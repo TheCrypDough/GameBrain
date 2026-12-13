@@ -12,6 +12,7 @@ import { availableRecordingPauses, browserQaPlanLimit, browserQaProfiles, browse
 import { repairAttempts, repairMinutes } from './browser-repair.mjs';
 import { captionText, captionTextLimit } from './captions.mjs';
 import { audioCueKinds, cutFormats, maxAudioCues } from './content-store.mjs';
+import { promoFormats, promoFraming } from './promo.mjs';
 import { creatorProfileLimits } from './creator-store.mjs';
 import { canRunDesktopStartup, desktopStartupMarkerLimit, desktopStartupSpecialist, desktopStartupTarget } from './desktop-startup.mjs';
 import { packageCheckLogLimit } from './godot-package-check.mjs';
@@ -1578,7 +1579,7 @@ export function councilPage(project, source, runs, scope, automatic) {
 }
 
 function captionTrack(track, path) {
-  return track ? `<track kind="captions" src="${path}" srclang="${e(track.language)}" label="${e(track.label)}" default>` : '';
+  return track ? `<track kind="captions" src="${path}" srclang="${e(track.language)}" label="${e(track.label)}"${track.burned ? '' : ' default'}>` : '';
 }
 
 function captionDownload(track, path) {
@@ -2682,7 +2683,7 @@ export function projectPage({ project, creatorProfileId, revisions, workingHisto
       </details>` : ''}
       ${availableRenders.length ? `<label>Finished video render<select name="filmRenderId">
         <option value="">Choose a render</option>${options(Object.fromEntries(availableRenders.map(render => [render.id,
-          `${render.title} · ${cutFormats[render.format]} · ${formatPostTime.format(render.created_at)}`])))}</select></label>
+          `${render.title} · ${cutFormats[render.format] ?? promoFormats[render.format]} · ${formatPostTime.format(render.created_at)}`])))}</select></label>
         <fieldset class="scope-actions"><legend>Optional video hosting</legend>
           <label><input type="checkbox" name="hostVideo" value="yes"> Host this finished video on Discover after acceptance and publication</label>
         </fieldset>
@@ -4138,12 +4139,13 @@ export function cutPage(project, { cut, storyboard, clips, sources, audioSources
   </form>` : ''}
     ${transcripts.filter(t => t.renderId === render.id).map(t => `<p><a href="${base}/${t.status === 'completed' ?
       'content/transcripts/' : 'missions/'}${e(t.id)}">${t.status === 'completed' ? 'Review dialogue' : 'Transcription mission'} · ${e(formatPostTime.format(new Date(t.created_at)))}</a></p>`).join('')}`;
-  const trailerForm = render => canPinTrailer ? `<form method="post" action="${path}/trailer">
+  const trailerForm = render => `<p><a class="quiet" href="${path}/trailers/${e(render.id)}">Create trailers and Shorts</a></p>` +
+    (canPinTrailer ? `<form method="post" action="${path}/trailer">
     <input type="hidden" name="renderId" value="${e(render.id)}">
     <input type="hidden" name="sha256" value="${e(render.preview.sha256)}">
     <button class="quiet">Pin and use as announcement trailer</button>
     <p class="muted">Keep this MP4 in Library and preview it in Marketing${render.captions ? ' with its ' + e(render.captions.label) + ' captions' : ''}. The saved announcement stays unchanged.</p>
-  </form>` : '';
+  </form>` : '');
   const audioOptions = Object.fromEntries(audioSources.map(audio => [audio.version_id, `${audio.title} · ${audio.label}`]));
   const narrationOptions = { '': 'No narration', ...audioOptions };
   if (narration && !narrationOptions[narration.version_id]) {
@@ -5470,6 +5472,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
         ${task.browser_finding_id ? `<a class="quiet" href="${project}/workbench/${e(task.browser_finding_id)}">Open finding</a>` : ''}
         ${task.roundtable_repair_id ? `<a class="quiet" href="${project}/missions/${e(task.roundtable_repair_id)}">Open browser repair mission</a>` : ''}
         ${edit.repair || ['roundtable', 'portable-retest', 'portable-pipeline'].includes(edit.browserQa.source) ? `<a class="quiet" href="${project}#revision-${e(edit.browserQa.revisionId)}">Open candidate revision</a>` : ''}` : ''}</div>` : ''}
+    ${edit?.promo && task.run_state === 'completed' && edit.format ? `<a href="${cutPath(mission.project_id, edit.promo.cutId)}/trailers/${e(edit.promo.renderId)}#promo-${e(task.delivery_id)}">Review ${e(promoFormats[edit.format])}</a>` : ''}
     ${edit?.playableTeaser ? `<div class="review"><h4>Opening-scene excerpt</h4>
       <p>${e(edit.playableTeaser.source.scene)} · ${clipSeconds(edit.playableTeaser.startMs)}–${clipSeconds(edit.playableTeaser.endMs)} seconds · ${e(teaserFormats[edit.format])}</p>
       <p>Source clip SHA-256 <code class="preview-hash">${e(edit.playableTeaser.source.file.sha256)}</code></p>
@@ -5590,7 +5593,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
     ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">
       <button class="quiet">Close after checking OpenBot</button></form>` : ''}
-    ${mission.state === 'draft' && !mission.weatherPass && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
+    ${mission.state === 'draft' && !mission.weatherPass && !mission.promo && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
   </li>`;
 }
 
@@ -5729,6 +5732,17 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
     <div class="hero"><a class="back" href="${index}">← Missions</a><h1>${e(mission.title)}</h1>
       <p class="prose">${e(mission.goal)}</p><p>Status · ${e(mission.complete ? 'Completed'
         : heldByRoundtable && mission.state === 'ready' ? 'Held by roundtable' : mission.state)}</p>
+      ${mission.promo ? `<section class="review"><h2>Private trailer exports</h2>
+        <p><strong>${e(mission.promo.title)}</strong> · ${e(mission.promo.brand)} · ${e(mission.promo.palette)}</p>
+        <p>${mission.promo.formats.map(f => e(promoFormats[f])).join(' + ')} · ${e(promoFraming[mission.promo.framing])}${mission.promo.framing === 'fill' ? ' · ' + mission.promo.focus + '%' : ''}</p>
+        <p>${mission.promo.startMs / 1000}–${mission.promo.endMs / 1000} s of source · 1.6 s opening · 2.2 s closing</p>
+        ${mission.promo.cards ? `<p>Opening · ${e(mission.promo.cards.hook)}</p><p>Invitation · ${e(mission.promo.cards.action)}</p>` :
+          '<p>The Trailer and Shorts Producer will write both cards from your direction and any selected dialogue.</p>'}
+        ${mission.promo.captions ? `<details><summary>${mission.promo.burn ? 'Printed captions and WebVTT' : 'WebVTT captions'}</summary>
+          <p class="prose">${e(captionText(mission.promo.captions.cues))}</p></details>` : ''}
+        <p>Source MP4 · <code class="preview-hash">${e(mission.promo.preview.sha256)}</code></p>
+        <p><a href="${cutPath(project.id, mission.promo.cutId)}/trailers/${e(mission.promo.renderId)}">${mission.complete ? 'Review private trailers' : 'Open trailer source'}</a></p>
+      </section>` : ''}
       ${mission.transcription ? `<p>Dialogue Specialist · <a href="${cutPath(project.id, mission.transcription.cutId)}">${e(mission.transcription.title)}</a> ·
         <a href="${projectPath(project.id)}/content/renders/${e(mission.transcription.renderId)}/preview">Listen to the original</a></p>
         <p>Local faster-whisper ${e(mission.transcription.model.version)} · ${mission.transcription.durationMs / 1000} s</p>
@@ -5858,7 +5872,7 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope,
         { canSaveDocuments, documents, canRetestProposal, canRetestMappedGodot, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines, testedBuildEngines })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
-      ${mission.state === 'draft' && !mission.weatherPass && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
+      ${mission.state === 'draft' && !mission.weatherPass && !mission.promo && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
           ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent =>
             [agent, agent === specialistConsultant.id ? 'Local named specialist' : agent])))}</select></label>`

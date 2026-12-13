@@ -155,7 +155,8 @@ export function createProjectAnnouncementStore(db, write, project, library, cont
         const media = trailer(projectId, trailerId);
         const track = media && content.trailerTrack(projectId, media.id);
         const draft = JSON.stringify({ pitch: text, window: releaseWindow, trailerId: media?.id ?? '',
-          ...(track && { trailerTrack: { renderId: track.renderId, sha256: track.sha256, language: track.language, label: track.label } }) });
+          ...(track && { trailerTrack: { renderId: track.renderId, sha256: track.sha256, language: track.language, label: track.label,
+            ...(track.burned && { burned: true }) } }) });
         db.prepare(`INSERT INTO project_announcement (project_id, draft, version) VALUES (?, ?, 1)
           ON CONFLICT(project_id) DO UPDATE SET draft = excluded.draft, version = project_announcement.version + 1`).run(projectId, draft);
       });
