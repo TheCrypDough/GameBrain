@@ -5394,8 +5394,8 @@ function councilEvidence(packet, base) {
 
 function sourceReplacement(change, restore = false) {
   if (change.changes) return `<div class="review"><h4>${restore ? 'Undo team edit' : 'Team proposal'} · ${change.changes.length} files</h4>
-    ${change.diagnosis ? `<h5>QA lead diagnosis · ${e(change.team[change.diagnosis.index].path)}</h5>
-      <p class="prose">${e(change.diagnosis.guidance)}</p>` : ''}
+    ${change.diagnosis ? `<h5>QA lead selected ${e(change.team[change.diagnosis.index].path)}</h5>
+      <details><summary>Read the lead’s suggestion</summary><p class="prose">${e(change.diagnosis.guidance)}</p></details>` : ''}
     <h5>QA &amp; Playtest Lead · Advisory review</h5><p class="prose">${e(change.review)}</p>
     <p class="muted">Times show local requests from the start of the team task. The model may queue them.</p>
     ${change.changes.map((edit, i) => `<h5>${e(findSpecialist(change.team[i].roleId).name)} · ${change.diagnosis && change.diagnosis.index !== i
@@ -5628,14 +5628,16 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
       : canRetestProposal && allowBrowserBuild);
   const project = projectPath(mission.project_id);
   const awaitingReport = mission.previewStatus?.live && (task.run_state !== 'completed' || (edit?.previewCycle && sourceChange && !passingRepair));
+  const feedback = edit?.sourceReview?.correction?.feedback;
   return `<li class="panel revision" id="task-${e(task.id)}"${awaitingReport ? ' data-awaiting-report' : ''}><header><h3>${e(task.specialist)}</h3>
       <span class="type">${e(mission.previewStatus && task.browser_qa_outcome === 'failed' ? 'Check failed' : runLabels[task.run_state] ?? 'Waiting to start')}</span></header>
     <p class="muted">${e(actionLabels[task.action])} · ${e(task.agent_id)}</p>
     <p class="prose">${e(task.instructions)}</p>
     ${edit?.previewCycle && task.action === 'build' ? `<p><strong>${edit.previewCycle.index ? 'Repair ' + e(edit.previewCycle.index) : 'Initial preview'}</strong>
       · Up to ${e(edit.previewCycle.retries)} repairs may start within ${e(edit.previewCycle.minutes)} minutes of authorization. Each repeats the original playtest.</p>` : ''}
-    ${edit?.sourceReview?.correction ? `<p>Previous check · ${e(edit.sourceReview.correction.feedback.passed)} of ${e(edit.sourceReview.correction.feedback.total)} steps passed.</p>
-      <p class="prose">${e(edit.sourceReview.correction.feedback.firstFailed ?? edit.sourceReview.correction.feedback.error ?? 'Check the previous report.')}</p>` : ''}
+    ${feedback ? `<p>Previous check · ${e(feedback.passed)} of ${e(feedback.total)} steps passed.</p>
+      <p class="prose">${e(feedback.firstFailed ?? feedback.error ?? 'Check the previous report.')}</p>
+      ${feedback.observedText !== undefined ? `<p class="prose"><strong>Game showed</strong> ${e(feedback.observedText || '(empty)')}</p>` : ''}` : ''}
     ${mission.proposal ? pipelineNote(task.agent_id, task.action) : ''}
     ${suggestedSearches.length ? `<ul class="index">${suggestedSearches.map(({ keywords }, index) => `<li>
       <a href="${project}/tools?from=${e(mission.id)}&amp;option=${index + 1}">Review keywords for ${e(keywords)}</a></li>`).join('')}</ul>` : ''}

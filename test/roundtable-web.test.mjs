@@ -261,7 +261,7 @@ async function studio(t, specialist, teamModel, coordinate = false) {
     return report;
   }
   return { workspace, state, store, worker, tick, project, base, route, origin, cookie, scope, fields, post, postPlaytestBrief, send, handoff, build, attach, models,
-    runBrowserCheck, runRepair, approveApply, finishApply, verifyAppliedRepair, expire() { at = Date.now() + 31 * 60_000; } };
+    runBrowserCheck, runRepair, approveApply, finishApply, verifyAppliedRepair, setClock(ms) { at = ms; } };
 }
 
 async function prepareVite(workspace) {
@@ -419,6 +419,9 @@ test('repair a team preview by changing only the failing assignment under one ap
   assert.deepEqual(finding.retests.map(item => [item.report_id, item.result]), [[passed.id, 'passed']]);
   const html = await (await send(path)).text();
   assert.match(html, /Kept from previous preview/u);
+  assert.match(html, /QA lead selected hud\.js/u);
+  assert.match(html, /Game showed/u);
+  assert.match(html, /Read the lead’s suggestion/u);
   assert.equal(html.match(/Draft apply mission/gu).length, 1);
   const apply = await post(applyRoute, {});
   assert.equal(details(apply).state, 'draft');
@@ -431,13 +434,13 @@ test('repair a team preview by changing only the failing assignment under one ap
   assert.deepEqual(store.catalog(), []);
 });
 
-for (const limit of ['time', 'attempts', 'mismatched receipt']) {
+for (const limit of ['the exact deadline', 'time after dispatch', 'attempts', 'mismatched receipt']) {
   test('automatic preview repairs stop on ' + limit, { skip: !chrome, timeout: 120_000 }, async t => {
-    const { workspace, base, fields, store, project, tick, post, send, expire, worker } = await studio(t, portableSpecialist);
+    const { workspace, base, fields, store, project, tick, post, send, setClock, worker } = await studio(t, portableSpecialist);
     await prepareRelay(workspace, ['rules.js', 'hud.js']);
     const input = correctionFields(fields().expectedScopeId);
     const path = await post(base + '/workbench/source-review', { ...input, sourceLead: 'yes',
-      previewRetries: '1', plan: input.plan.replace('Relay online.', 'No matching text.') });
+      previewRetries: limit === 'time after dispatch' ? '2' : '1', plan: input.plan.replace('Relay online.', 'No matching text.') });
     const details = () => store.missions.details(project, path.split('/').at(-1));
     if (limit === 'mismatched receipt') {
       const finish = store.browserQaJobs.finish;
@@ -458,15 +461,18 @@ for (const limit of ['time', 'attempts', 'mismatched receipt']) {
       const retry = JSON.parse(details().tasks[4].input).sourceReview;
       assert.deepEqual(retry.team, JSON.parse(details().tasks[1].source_change).team);
       assert.equal(retry.leadTaskId, undefined);
-      if (limit === 'time') {
-        expire();
+      const deadline = Date.parse(details().ready_at) + Number(input.previewMinutes) * 60_000;
+      assert.ok(Number.isFinite(deadline));
+      if (limit === 'the exact deadline') {
+        setClock(deadline);
         assert.equal(await worker.tick(), false);
         assert.equal(details().tasks[4].run_state, 'cancelled');
         assert.equal(store.projectDetails(project).revisions.length, 1);
       } else {
+        if (limit === 'time after dispatch') setClock(deadline - 1);
         for (let i = 0; i < 6; i++) await tick();
         assert.equal(details().tasks.length, 7);
-        assert.match(details().previewStatus.message, /Repair limit reached/u);
+        assert.match(details().previewStatus.message, limit === 'attempts' ? /Repair limit reached/u : /Repair time expired/u);
         assert.equal(store.projectDetails(project).revisions.length, 2);
         assert.deepEqual(store.workbench.details(project, first.browser_finding_id).retests.map(item => item.result), ['failed']);
         assert.equal((await send(path + '/tasks/' + details().tasks[4].id + '/source-change', {})).status, 409);

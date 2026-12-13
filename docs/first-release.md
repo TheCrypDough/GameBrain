@@ -1961,7 +1961,9 @@ If the timing works but the label is wrong, the QA & Playtest Lead can send the 
 
 **Pause dispatch** holds the next task. **Play this attempt** opens a specific revision. **Review failed check** opens the original finding with its retests. Only a proposal created in this sequence that passes the saved check can advance to a separate apply mission. An independently reviewed proposal created before a preview keeps its own approval path. Check the evidence before applying. A passing playtest covers only the behavior you specified.
 
-On December 13, 2026, the [portable game test](../test/roundtable-web.test.mjs) used native Windows Codex, local Ollama `qwen2.5:7b` and Chrome. Early runs repeated the failed proposal. With both the observed and expected text in the handoff, the HUD specialist corrected the message and the four original steps passed. Separate phone-width Chrome tests used scripted changes with real Vite and Godot Web exports. They exercised Scoped YOLO and mission approval respectively. To repeat the live team check, use the model and browser settings above and run `node --test --test-name-pattern="repair a team preview" test/roundtable-web.test.mjs`.
+On December 13, 2026, the [portable game test](../test/roundtable-web.test.mjs) used native Codex and local Ollama `qwen2.5:7b` on Windows and Ubuntu under WSL. Early runs repeated the failed proposal. With both the observed and expected text in the handoff, the HUD specialist corrected the message and the four original steps passed on both systems. The lead selected the right file but gave conflicting wording advice. Studio shows the observed text with the failed check and keeps the suggestion in its own disclosure.
+
+Separate phone-width Chrome tests used scripted changes with real Vite and Godot Web exports. They exercised Scoped YOLO and mission approval respectively. To repeat the live team check, use the model and browser settings above and run `node --test --test-name-pattern="repair a team preview" test/roundtable-web.test.mjs`.
 
 ### Approved source changes
 
