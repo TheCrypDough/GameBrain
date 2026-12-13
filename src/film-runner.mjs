@@ -11,6 +11,7 @@ import { stagePlayableTeaser } from './playable-film-teaser.mjs';
 import { measureFrames, sampleFilter, shotList } from './director-cuts.mjs';
 import { measureSound, saveEditFrames } from './edit-inspection.mjs';
 import { localSpeechModel, transcribeRender } from './speech-captions.mjs';
+import { timeNarration } from './narration-edit.mjs';
 
 const execute = promisify(execFile);
 const formats = { landscape: [1280, 720], portrait: [720, 1280] };
@@ -85,6 +86,7 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
   }
 
   async function render(job) {
+    if (job.input.editTiming) return timeNarration(job.input.editTiming, { speech, ffmpeg, probe, scratchRoot, libraryFiles });
     if (job.input.transcription) return transcribeRender(job.input.transcription, { scratchRoot, reviewMedia, speech, ffmpeg });
     if (job.input.comparisonVideo) {
       return renderComparisonVideo(job.input.comparisonVideo, { ffmpeg, probe, scratchRoot, libraryFiles, reviewMedia });
@@ -147,7 +149,7 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
           '-map', '0:v:0', '-map', audio ? '0:a:0' : '1:a:0', '-map_metadata', '-1', '-map_chapters', '-1',
           '-t', seconds(duration), '-filter_threads', '1', '-vf', filter, ...(audio ? ['-af', 'apad'] : []),
           '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-threads', '2', '-maxrate', '3M', '-bufsize', '6M',
-          '-c:a', 'aac', '-ar', '48000', '-ac', '2', '-fs', String(maxOutputBytes - encodedBytes), outputPath]);
+          '-c:a', captions ? 'alac' : 'aac', '-ar', '48000', '-ac', '2', '-fs', String(maxOutputBytes - encodedBytes), outputPath]);
         encodedBytes += (await stat(outputPath)).size;
         if (encodedBytes >= maxOutputBytes) throw new Error('The encoded cut exceeds 512 MiB.');
         const normalized = await inspectMedia(outputPath, { executable: probe, formatWhitelist: 'mov' });
@@ -159,6 +161,9 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
       }
       if (job.input.editScan) {
         const editShots = shotList(measurements);
+        if (job.input.editScan.sync && editShots.length < 2) {
+          throw new Error('Add another shot or shorten the locks. Two timed cuts need at least two unlocked shots.');
+        }
         if (job.input.editScan.vision) {
           await saveEditFrames(editShots, workbenchFiles, async (shot, at) => {
             const source = sources.get(clips[shot.clip - 1].version_id);
@@ -176,9 +181,12 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
       }
       const list = join(scratch, 'clips.txt');
       const final = join(scratch, 'preview.mp4');
-      const needsMix = voice || audioCues.length;
+      // AAC introduces encoder priming at each seam. For captioned cuts use a
+      // lossless intermediate, set exact clip boundaries and encode AAC once.
+      const needsMix = voice || audioCues.length || captions;
       const joined = needsMix ? join(scratch, 'joined.mp4') : final;
-      await writeFile(list, outputs.map(output => `file '${output}'\n`).join(''));
+      await writeFile(list, outputs.map((output, i) => `file '${output}'\n` +
+        (captions ? `duration ${seconds(clips[i].end_ms - clips[i].start_ms)}\n` : '')).join(''));
       await ffmpeg(['-protocol_whitelist', 'file', '-f', 'concat', '-safe', '1', '-i', list,
         '-c', 'copy', '-movflags', '+faststart', '-fs', String(maxOutputBytes), joined]);
       if (needsMix) await mixAudio(joined, final, scratch, voice, audioCues);
@@ -187,7 +195,7 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
       const audio = result.streams.find(track => track.type === 'audio');
       if ((await stat(final)).size >= maxOutputBytes || video?.codec !== 'h264' || video.width !== width || video.height !== height || audio?.codec !== 'aac'
         || audio.sampleRate !== 48000 || audio.channels !== 2 || result.durationSeconds === null
-        || Math.abs(result.durationSeconds - expectedDuration / 1000) > 0.08 + clips.length * 0.05) {
+        || Math.abs(result.durationSeconds - expectedDuration / 1000) > (captions ? 0.045 : 0.08 + clips.length * 0.05)) {
         throw new Error('The finished preview failed its picture, audio or duration check.');
       }
       if (captions) verifyCaptions(captions, Math.round(result.durationSeconds * 1000));

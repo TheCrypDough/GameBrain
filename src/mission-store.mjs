@@ -19,6 +19,7 @@ import { playerSettings } from './agent-playtest.mjs';
 import { playerEvidence, previousPlaytest } from './playtest-learning.mjs';
 import { canRenderCut, ffmpegSpecialist } from './film-runner.mjs';
 import { checkTranscript } from './speech-captions.mjs';
+import { dialogueWindows, timingDuration, timingRequest } from './narration-edit.mjs';
 import { checkEdit, editRegions, editTeam, fitMusic, lockDuration, pictureHash } from './director-cuts.mjs';
 import { describedShots, storyboardArtist } from './edit-inspection.mjs';
 import { canScreenFilm, filmAssemblySpecialist, filmScreeningIdentity } from './playable-film.mjs';
@@ -1501,11 +1502,14 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
   function editSource(missionId) {
     const steps = db.prepare('SELECT id, input FROM mission_task WHERE mission_id = ? ORDER BY position').all(missionId);
     const source = JSON.parse(steps[0]?.input ?? 'null');
-    if (!source?.editScan || steps.length !== (source.editScan.vision ? 6 : 5)) throw new StudioError('Edit mission not found.', 404);
+    if (!source?.editScan || steps.length !== 5 + Number(Boolean(source.editScan.vision)) + Number(Boolean(source.editScan.sync))) {
+      throw new StudioError('Edit mission not found.', 404);
+    }
     const [scan, ...rest] = steps;
+    const timing = source.editScan.sync && rest.shift();
     const inspection = source.editScan.vision && rest.shift();
     const [director, editor, ...renders] = rest;
-    return { ...source, ...editRegions(source.clips, source.editScan), scan, inspection, director, editor, renders, missionId };
+    return { ...source, ...editRegions(source.clips, source.editScan), scan, timing, inspection, director, editor, renders, missionId };
   }
 
   function measuredShots({ missionId, scan, editable: clips, inspection }) {
@@ -1519,15 +1523,24 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return shots;
   }
 
+  function timedDialogue({ editScan, missionId, timing }) {
+    if (!timing) return;
+    const report = repairResult(missionId, timing.id, 'ffmpeg')?.timing;
+    const durationMs = timingDuration(editScan.sync, report);
+    return { lines: dialogueWindows(editScan, report, durationMs), captions: report.captions, narration: editScan.sync.narration };
+  }
+
   function editContext(source, second) {
     const { missionId, inspection, editable: clips, editScan } = source;
     const measured = measuredShots(source);
     const shots = inspection ? describedShots(measured, repairResult(missionId, inspection.id, 'ollama')?.observations) : measured;
     const director = second && repairResult(missionId, source.director.id, 'ollama')?.editChoice;
-    if (second) checkEdit({ shots }, director);
+    const lines = timedDialogue(source)?.lines;
+    if (second) checkEdit({ shots, lines, openingMs: editScan.openingMs, endingMs: editScan.endingMs }, director);
     const ids = [...new Set(clips.map(c => c.sha256))];
     return { title: editScan.title, sources: clips.map((c, i) => ({ clip: i + 1, source: ids.indexOf(c.sha256) + 1, title: c.title })),
-      shots, openingMs: editScan.openingMs, endingMs: editScan.endingMs, ...(second && { director }) };
+      shots: lines ? shots.map(shot => ({ ...shot, label: clips[shot.clip - 1].title })) : shots,
+      openingMs: editScan.openingMs, endingMs: editScan.endingMs, ...(lines && { lines }), ...(second && { director }) };
   }
 
   function assembleEdit(source, variant) {
@@ -1537,7 +1550,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const sequence = checkEdit(context, plan);
     const selected = sequence.map(({ clip, start_ms, end_ms }) => ({ ...source.editable[clip - 1], start_ms, end_ms }));
     const clips = [...source.opening, ...selected, ...source.ending].map((clip, i) => ({ ...clip, position: i + 1 }));
-    return { title: `${variant} · ${plan.title}`, format: source.format, clips, audioCues: fitMusic(source.editScan.music, clips), plan };
+    const timed = timedDialogue(source);
+    const details = timed ? { captions: timed.captions, narration: timed.narration,
+      plan: { ...plan, lines: timed.lines, shots: sequence.map(({ number, part, line }) => ({ number, part, line })) } } : { plan };
+    return { title: `${variant} · ${plan.title}`, format: source.format, clips, audioCues: fitMusic(source.editScan.music, clips), ...details };
   }
 
   function shotSheet(source) {
@@ -1687,7 +1703,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const track = checkTranscript(input, repairResult(missionId, task.id, 'ffmpeg')?.transcript);
       return { missionId, input, render, track };
     },
-    draftDirectorCuts(projectId, cutId, { scopeId, requestId, direction, sourceHash, musicId, opening, ending }, validateTask, vision) {
+    draftDirectorCuts(projectId, cutId, { scopeId, requestId, direction, sourceHash, musicId, opening, ending, timing }, validateTask, vision, speech) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the source cut.');
       const goal = required(direction, 'Editing direction', 1800);
       const openingMs = lockDuration(opening), endingMs = lockDuration(ending);
@@ -1703,6 +1719,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           const saved = JSON.parse(prior.scan);
           if (saved.cutId !== cutId || saved.scopeId !== scopeId || saved.sourceHash !== sourceHash ||
               saved.vision?.digest !== vision?.digest || saved.vision?.model !== vision?.model ||
+              (saved.sync?.mode ?? '') !== (timing ?? '') || saved.sync?.model?.digest !== speech?.digest ||
               (saved.music?.id ?? '') !== (musicId ?? '') || saved.openingMs !== openingMs || saved.endingMs !== endingMs || prior.goal !== goal) {
             throw new StudioError('Reopen the cut to change the direction or timeline.', 409);
           }
@@ -1711,6 +1728,18 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         const source = content.recipe(projectId, cutId, { pictureOnly: true, musicId });
         if (pictureHash(source) !== sourceHash) throw new StudioError('The timeline changed. Review it before directing edits.', 409);
         const { cut, clips, music } = source;
+        const sync = timingRequest(timing, source, speech);
+        if (sync) {
+          content.verifyEditVoice(projectId, sync.narration);
+          const unique = new Map([...clips, music, sync.narration].filter(Boolean).map(c => [c.version_id, c.size]));
+          if ([...unique.values()].reduce((sum, size) => sum + size, 0) > 512 * 1024 * 1024) {
+            throw new StudioError('The selected footage, music and voice exceed 512 MiB.');
+          }
+          if (sync.captions && !sync.narration) {
+            const duration = timingDuration(sync, { audioMs: 0, captions: sync.captions });
+            dialogueWindows({ openingMs, endingMs }, sync, duration);
+          }
+        }
         editRegions(clips, { openingMs, endingMs });
         verifyFootage(projectId, clips, music);
         const id = create(projectId, { title: 'Two cuts · ' + cut.title, goal });
@@ -1719,20 +1748,25 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           const input = role ? { ...specialistWork(projectId, null, role, current, undefined, null), ...metadata }
             : { workspace: current.workspace, ...metadata };
           if (metadata.editInspection) delete input.specialistModel;
-          const task = { specialist: (role ?? ffmpegSpecialist).name, agentId: role ? specialistConsultant.id : ffmpegSpecialist.id,
+          const task = { specialist: metadata.editTiming ? 'Dialogue Specialist' : (role ?? ffmpegSpecialist).name, agentId: role ? specialistConsultant.id : ffmpegSpecialist.id,
             action: role ? 'plan' : 'render', instructions };
           validateTask(task, input);
           insertTask(id, ++position, task, input);
         }
         add('Measure light, changes between frames and source audio levels.' + (vision ? ' Save one private still per shot.' : ''),
-          { editScan: { cutId, title: cut.title, requestId, scopeId, sourceHash, music, openingMs, endingMs, vision, sound: true },
+          { editScan: { cutId, title: cut.title, requestId, scopeId, sourceHash, music, openingMs, endingMs, vision, sync, sound: true },
             clips, format: cut.format });
+        if (sync) add(sync.model ? 'Transcribe the exact pinned narration locally and measure its full duration.'
+          : 'Keep the saved caption timings and measure the selected voice take if present.', { editTiming: sync });
         if (vision) add('Describe the subject and setting of each sampled frame for the Director and Editor.',
           { editInspection: { modelRef: vision } }, storyboardArtist);
-        add('Choose the opening and pace of cut A using the shot list.', { editPlan: 'A' }, editTeam[0]);
-        add('Review A, propose a different cut B and recommend one.', { editPlan: 'B' }, editTeam[1]);
+        add(sync ? 'Match the timed lines to the shot list for cut A.' : 'Choose the opening and pace of cut A using the shot list.',
+          { editPlan: 'A' }, editTeam[0]);
+        add(sync ? 'Review A, choose alternate angles for the same timed lines and recommend one cut.'
+          : 'Review A, propose a different cut B and recommend one.', { editPlan: 'B' }, editTeam[1]);
         for (const variant of ['A', 'B']) {
-          add(`Render and check private preview ${variant} with source audio.`, { editRender: { variant, editId: randomUUID() } });
+          add(`Render and check private preview ${variant} with ${sync ? 'the timed caption track and selected sound' : 'source audio'}.`,
+            { editRender: { variant, editId: randomUUID() } });
         }
         if (current.mode === 'yolo') startReady(id, current);
         return id;
@@ -1781,7 +1815,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (!render?.preview) throw new StudioError('Both private previews must finish before comparison.', 409);
         const { title, format, clips, audioCues, editRender: { variant, editId, plan } } = JSON.parse(job.input);
         return { variant, editId, renderId: job.id, preview: render.preview, duration: render.durationSeconds,
-          title, format, clips, audioCues, plan };
+          title, format, clips, audioCues, plan, ...(source.timing && { narration: render.narration, captions: render.captions }) };
       });
       const sheet = source.inspection ? shotSheet(source) : [];
       return { missionId, goal, source: source.editScan, choices, sheet };
@@ -3923,6 +3957,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           if (input?.editScan) {
             if (input.editScan.scopeId !== current.id) throw new StudioError('The scope changed. Reopen the cut.', 409);
             verifyFootage(projectId, input.clips, input.editScan.music);
+            content.verifyEditVoice(projectId, input.editScan.sync?.narration);
           }
           if (input?.weatherPass) {
             if (input.weatherPass.scopeId !== current.id) throw new StudioError('The scope changed. Start a new weather pass.', 409);
@@ -4154,21 +4189,24 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (revision?.mission_id !== claim.mission_id) return { blockedReason: 'This prototype has no verified revision to test.' };
         Object.assign(input.browserQa, browserQaSnapshot(claim.project_id, revisionId, null, input.browserQa.profile));
       }
-      if (input?.editScan || input?.editInspection || input?.editPlan || input?.editRender) {
+      if (input?.editScan || input?.editTiming || input?.editInspection || input?.editPlan || input?.editRender) {
         try {
           const source = editSource(claim.mission_id);
           verifyFootage(claim.project_id, source.clips, source.editScan.music);
+          content.verifyEditVoice(claim.project_id, source.editScan.sync?.narration);
+          if (input.editTiming && !isDeepStrictEqual(input.editTiming, source.editScan.sync)) throw new Error('Unexpected recording.');
           if (input.editScan) input.clips = source.editable;
           if (input.editInspection) {
             input.editInspection.frames = measuredShots(source).map(({ number, frame }) => ({ number, image: frame.image }));
           }
           if (input.editPlan) input.specialistWork.directing = editContext(source, input.editPlan === 'B');
           if (input.editRender) {
-            const { title, format, clips, audioCues, plan } = assembleEdit(source, input.editRender.variant);
+            const { plan, ...recipe } = assembleEdit(source, input.editRender.variant);
             input.editRender.plan = plan;
-            Object.assign(input, { title, format, clips, audioCues });
+            Object.assign(input, recipe);
           }
-        } catch {
+        } catch (error) {
+          if (error instanceof StudioError) return { blockedReason: error.message };
           return { blockedReason: 'This edit needs the pinned original footage and valid shot choices from the team.' };
         }
       }

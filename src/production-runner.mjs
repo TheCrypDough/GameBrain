@@ -122,6 +122,8 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     }
     if (agentId === ffmpegSpecialist.id && action === 'render' &&
       !(input?.comparisonVideo?.sources?.length === 2 || ((input?.cutId || input?.editScan) && input.clips?.length) || input?.editRender ||
+        (input?.editTiming?.mode === 'captions' && input.editTiming.captions?.sha256) ||
+        (input?.editTiming?.mode === 'speech' && ffmpeg.speechModel && input.editTiming.model?.digest) ||
         (ffmpeg.speechModel && input?.transcription?.preview?.sha256 && input.transcription.model?.digest) ||
         (ffmpeg.canRenderPlayableTeaser && input?.playableTeaser?.source?.file))) {
       throw new StudioError('Draft the FFmpeg task from a saved cut, comparison or playable film.');

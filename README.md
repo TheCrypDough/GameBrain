@@ -6,6 +6,8 @@ The studio, evidence and release workflow should be usable with projects from an
 
 ## Project records
 
+In Content Studio, [direct two cuts to the same voiceover](docs/first-release.md#direct-two-cuts). Choose saved caption timings or have local Whisper time a pinned voice take. Compare the Film Director’s and Editor’s choices at the same moment, jump to a line and open either version for further editing.
+
 In Content Studio, [transcribe a finished cut](docs/first-release.md#transcribe-a-finished-cut) with local Whisper. Replay a line, fix its timing, download the edited WebVTT or save a private captioned version with the exact same picture and sound.
 
 In a new Three.js world or flight game, choose **[Film shot](docs/first-release.md#film-a-shot)** to record the 3D view. Follow a car from behind, face it from the road ahead, or switch to an overhead shot. Preview the take, save it to Library and open it as a cut. The offline HTML can also record and download takes.

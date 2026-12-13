@@ -526,9 +526,16 @@ export function createContentStore(db, write, project, storyboards, library) {
         throw new StudioError('Pin the original music before using this edit.', 409);
       }
     },
-    openEdit(projectId, { editId, title, format, clips: timeline, audioCues: music }) {
+    verifyEditVoice(projectId, voice) {
+      if (voice && db.prepare(`${audioSources} AND v.id = ?`).get(projectId, voice.version_id)?.sha256 !== voice.sha256) {
+        throw new StudioError('Pin the original voice take before using this edit.', 409);
+      }
+    },
+    openEdit(projectId, { editId, title, format, clips: timeline, audioCues: music, narration: voice, captions: track }) {
       return write(() => {
         this.verifyEditMusic(projectId, music[0]);
+        this.verifyEditVoice(projectId, voice);
+        if (track) verifyCaptions(track, timeline.reduce((sum, c) => sum + c.end_ms - c.start_ms, 0));
         for (const clip of timeline) {
           if (db.prepare(footage).get(projectId, clip.version_id)?.sha256 !== clip.sha256) {
             throw new StudioError('Pin the original footage before opening this edit.', 409);
@@ -538,6 +545,8 @@ export function createContentStore(db, write, project, storyboards, library) {
         if (db.prepare('SELECT id FROM content_cut WHERE project_id = ? AND id = ?').get(projectId, editId)) return editId;
         create(projectId, { title, format }, editId);
         timeline.forEach((clip, i) => insertClip(editId, clip.version_id, i + 1, clip.start_ms, clip.end_ms));
+        if (voice) db.prepare('INSERT INTO content_narration VALUES (?, ?)').run(editId, voice.version_id);
+        if (track) db.prepare('INSERT INTO content_caption VALUES (?, ?)').run(editId, JSON.stringify(track));
         for (const cue of music) {
           db.prepare('INSERT INTO content_audio_cue VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(randomUUID(), editId,
             cue.version_id, 'music', 0, cue.start_ms, cue.end_ms, cue.level, cue.fade_in_ms, cue.fade_out_ms);
@@ -554,8 +563,8 @@ export function createContentStore(db, write, project, storyboards, library) {
         throw new StudioError('Keep a local cut to 20 minutes or less.');
       }
       const bytes = new Map(shots.map(shot => [shot.version_id, shot.size]));
-      const voice = includeNarration && !pictureOnly ? narration(id) : null;
-      if (voice) bytes.set(voice.version_id, voice.size);
+      const voice = includeNarration ? narration(id) : null;
+      if (voice && !pictureOnly) bytes.set(voice.version_id, voice.size);
       const savedCues = audioCues(id);
       const cues = pictureOnly ? savedCues.filter(cue => cue.kind === 'music' && cue.id === musicId) : savedCues;
       if (pictureOnly && musicId && !cues.length) throw new StudioError('Select a music cue from this cut.', 409);
@@ -568,7 +577,7 @@ export function createContentStore(db, write, project, storyboards, library) {
         bytes.set(cue.version_id, cue.size);
       }
       if ([...bytes.values()].reduce((sum, size) => sum + size, 0) > maxSourceBytes) throw new StudioError('The selected source versions exceed 512 MiB.');
-      if (pictureOnly) return { cut: selected, clips: shots, audioCues: savedCues, music: cues[0] };
+      if (pictureOnly) return { cut: selected, clips: shots, audioCues: savedCues, music: cues[0], narration: voice, captions: captions(id) };
       const track = captions(id);
       if (track) verifyCaptions(track, duration);
       const storyboard = cutStoryboard(id);

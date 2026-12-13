@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, readdir, realpath, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, realpath, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -66,8 +66,10 @@ const direction = 'Use both shots. Start A dark, then bright. Start B bright and
 
 test('directs two private cuts from measured footage and opens either as a separate editable sequence', t => direct(t, false));
 test('Storyboard Artist inspects only approved frames and passes verified notes to both editors', t => direct(t, true));
+test('directs and reopens two cuts against saved captions without speech recognition', t => direct(t, false, 'captions'));
+test('pairs a measured voice take with inspected shots and keeps both cuts in sync', t => direct(t, true, 'speech'));
 
-async function direct(t, inspect) {
+async function direct(t, inspect, timing) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-edit-')));
   const sourceDirectory = join(root, 'in');
   const storageDirectory = join(root, 'renders');
@@ -76,7 +78,17 @@ async function direct(t, inspect) {
   const libraryFiles = createLibraryFiles({ sourceDirectory, storageDirectory: join(root, 'library') });
   const reviewMedia = createReviewMedia({ sourceDirectory, storageDirectory });
   const workbenchFiles = createWorkbenchFiles(join(root, 'workbench'));
-  const film = createFilmRunner({ jobs: store.ffmpegJobs, scratchRoot, libraryFiles, reviewMedia, workbenchFiles });
+  let recognitions = 0;
+  const speech = timing === 'speech' ? {
+    async inspect() { return { version: 'fixture', digest: 'c'.repeat(64) }; },
+    async recognize(pcm, digest) {
+      assert.equal(digest, 'c'.repeat(64));
+      assert.equal((await stat(pcm)).size, 64000);
+      recognitions++;
+      return { language: 'en', words: [[250, 800, 'Night.'], [1000, 1670, 'Day.']] };
+    }
+  } : null;
+  const film = createFilmRunner({ jobs: store.ffmpegJobs, scratchRoot, libraryFiles, reviewMedia, workbenchFiles, speech });
   const seen = [];
   const frames = [];
   const liveVision = inspect && visionModel && createOllamaBackend({ model: visionModel, vision: true,
@@ -103,6 +115,12 @@ async function direct(t, inspect) {
       const packet = JSON.parse(request.messages[1].content);
       seen.push(packet);
       if (live) return live.complete(request);
+      if (timing) {
+        const isB = Boolean(packet.directing.director);
+        const proposal = { title: 'Time', reason: 'Follow the words.',
+          matches: isB ? { line1: 2, line2: 1 } : { line1: 1, line2: 2 }, ...(isB && { preferred: 'A' }) };
+        return { complete: true, message: { role: 'assistant', content: JSON.stringify(proposal) } };
+      }
       return { complete: true, message: { role: 'assistant', content: JSON.stringify(packet.directing.director ? editor : director) } };
     }
   };
@@ -160,7 +178,26 @@ async function direct(t, inspect) {
   assert.equal((await send(direct, form)).status, 409);
   const scope = { workspace: root, mode: 'mission', agentIds: [specialistConsultant.id, ffmpegSpecialist.id], actions: ['plan', 'render'] };
   store.missions.saveScope(project, scope);
-  const html = await (await send(cut)).text();
+  let html = await (await send(cut)).text();
+  let voice, voiceId;
+  if (timing) {
+    const before = html.match(/name="sourceHash" value="([a-f0-9]+)"/u)[1];
+    assert.doesNotMatch(html, /name="timing"/u);
+    form.timing = timing;
+    if (speech) {
+      await ffmpeg(['-f', 'lavfi', '-i', 'sine=f=990:r=48000:d=2', join(sourceDirectory, 'voice.wav')]);
+      [voice, voiceId] = (await post('/studio/library/assets', { title: 'Voice', file: 'voice.wav', label: 'Dry' })).split('#version-');
+      await post(`${voice}/versions/${voiceId}/pin`, { projectId: project });
+      await post(cut + '/narration', { versionId: voiceId });
+    } else {
+      await post(cut + '/captions', { label: 'Saved', language: 'en',
+        cues: '00:00.250 --> 00:00.940\n<Night>.\n\n00:01.000 --> 00:01.940\nDay.' });
+    }
+    html = await (await send(cut)).text();
+    assert.match(html, /Time both edits to/u);
+    assert.equal(html.includes('value="speech"'), Boolean(speech));
+    assert.equal((await send(direct, { ...form, scopeId: store.missions.scope(project).id, sourceHash: before })).status, 409);
+  }
   assert.match(html, /Draft editing mission/u);
   form.sourceHash = html.match(/name="sourceHash" value="([a-f0-9]+)"/u)[1];
   form.scopeId = store.missions.scope(project).id;
@@ -169,7 +206,7 @@ async function direct(t, inspect) {
   else assert.equal((await send(direct, { ...form, inspect: 'frames' })).status, 409);
   assert.equal((await send(direct, { ...form, musicId: randomUUID() })).status, 409);
   form.musicId = store.content.details(project, cutId).audioCues[0].id;
-  assert.equal((await send(direct, { ...form, opening: '1', ending: '1' })).status, 400);
+  assert.equal((await send(direct, { ...form, opening: '1', ending: '1' })).status, timing === 'captions' ? 409 : 400);
   form.opening = '0.25';
   form.ending = '0.25';
   const path = await post(direct, form);
@@ -179,9 +216,18 @@ async function direct(t, inspect) {
   assert.equal((await send(direct, { ...form, ending: '0' })).status, 409);
   assert.equal((await send(direct, { ...form, direction: 'different' })).status, 409);
   const draft = store.missions.details(project, id);
+  if (timing) {
+    assert.equal((await send(direct, { ...form, timing: '' })).status, 409);
+    assert.match(await (await send(path)).text(), /Timing for both cuts/u);
+    if (speech) {
+      store.library.unpin(project, voiceId);
+      assert.equal((await send(path + '/authorize', { mode: 'mission', reviewed: draft.reviewKey })).status, 409);
+      await post(`${voice}/versions/${voiceId}/pin`, { projectId: project });
+    }
+  }
   assert.equal(draft.state, 'draft');
   assert.deepEqual(draft.tasks.slice(1, -2).map(task => task.specialist),
-    [...(inspect ? ['Storyboard Artist'] : []), 'Film Director', 'Editor']);
+    [...(timing ? ['Dialogue Specialist'] : []), ...(inspect ? ['Storyboard Artist'] : []), 'Film Director', 'Editor']);
   if (inspect) {
     assert.match(await (await send(path)).text(), /Storyboard Artist · up to 32 private frames/u);
     assert.equal((await send(direct, { ...form, inspect: '' })).status, 409);
@@ -195,7 +241,7 @@ async function direct(t, inspect) {
   await post(`${cut}/audio-cues/${form.musicId}/remove`, {});
   assert.equal((await send(direct, { ...form, requestId: randomUUID() })).status, 409);
   await post(path + '/authorize', { mode: 'mission', reviewed: draft.reviewKey });
-  for (let i = 0; i < 14 && await worker.tick(); i++) {
+  for (let i = 0; i < 18 && await worker.tick(); i++) {
     await runner.stop();
     at += 4000;
     if (inspect && i === 1) {
@@ -256,6 +302,21 @@ async function direct(t, inspect) {
   assert.equal(store.content.renders(project).length, 2);
   assert.deepEqual(await readdir(scratchRoot), []);
   const first = { renderId: choices[0].renderId, sha256: choices[0].preview.sha256 };
+  if (timing) {
+    assert.equal(recognitions, Number(Boolean(speech)));
+    assert.deepEqual(seen[0].directing.lines.map(l => l.text), [speech ? 'Night.' : '<Night>.', 'Day.']);
+    assert.deepEqual(seen[0].directing.lines, seen[1].directing.lines);
+    assert.equal(seen[0].directing.shots[0].label, 'Night & Day');
+    assert.match(page, /Switch to B at this moment/u);
+    assert.doesNotMatch(page, /<Night>/u);
+    assert.deepEqual(choices[0].captions, choices[1].captions);
+    if (speech) {
+      assert.ok(!JSON.stringify(seen).includes(voiceId));
+      store.library.unpin(project, voiceId);
+      assert.equal((await send(comparison + '/A', first)).status, 409);
+      await post(`${voice}/versions/${voiceId}/pin`, { projectId: project });
+    }
+  }
   assert.equal((await send(comparison + '/A', { ...first, sha256: '0'.repeat(64) })).status, 409);
   store.library.unpin(project, musicVersion);
   assert.equal((await send(comparison + '/A', first)).status, 409);
@@ -280,9 +341,20 @@ async function direct(t, inspect) {
     const [cue] = store.content.details(project, option.editId).audioCues;
     assert.equal(cue.version_id, musicVersion);
     assert.equal(cue.end_ms, 100 + times.reduce((sum, [start, end]) => sum + end - start, 0));
+    if (timing) {
+      const reopened = store.content.details(project, option.editId);
+      assert.deepEqual(reopened.captions, option.captions);
+      assert.equal(reopened.narration?.version_id, voiceId);
+      const duration = speech ? 2000 : 1940;
+      assert.equal(times.reduce((total, [a, b]) => total + b - a, 0), duration);
+      assert.ok(Math.abs(option.duration * 1000 - duration) < 45, String(option.duration));
+      const vtt = await send(`${base}/content/renders/${option.renderId}/captions`);
+      assert.equal(vtt.status, 200);
+      assert.match(await vtt.text(), /Day\./u);
+    }
     if (!live) {
       assert.equal(cue.fade_out_ms, 350);
-      assert.deepEqual(times.slice(1, -1), i ? [[1250, 1700], [500, 1250]] : [[500, 1250], [1550, 2000]]);
+      if (!timing) assert.deepEqual(times.slice(1, -1), i ? [[1250, 1700], [500, 1250]] : [[500, 1250], [1550, 2000]]);
       const { stdout } = await ffmpeg(['-ss', '0.45', '-i', join(storageDirectory, option.preview.id), '-vf', 'scale=1:1,format=gray',
         '-frames:v', '1', '-threads', '1', '-f', 'rawvideo', '-'], { encoding: 'buffer' });
       assert.ok(i ? stdout[0] > 240 : stdout[0] < 15);
@@ -313,6 +385,14 @@ async function direct(t, inspect) {
         await phone.goto(origin + comparison);
       }
       assert.equal(await phone.evaluate(() => document.body.scrollWidth), 390);
+      if (timing) {
+        await phone.locator('.line-matches').first().getByText(/Day\./u).tap();
+        await phone.waitForFunction(() => document.querySelector('video').currentTime >= 1);
+        const time = await phone.locator('video').first().evaluate(video => { video.pause(); return video.currentTime; });
+        await phone.getByText('Switch to B at this moment').tap();
+        await phone.waitForFunction(at => Math.abs(document.querySelectorAll('video')[1].currentTime - at) < 0.04, time);
+        await phone.waitForFunction(() => [...document.querySelectorAll('video')].every(v => v.textTracks[0]?.cues?.length === 2));
+      }
       await phone.locator('.shot-strip').first().getByRole('button', { name: 'Ending', exact: true }).tap();
       await phone.waitForFunction(() => document.querySelector('video').currentTime > 1);
       const download = phone.waitForEvent('download');
@@ -328,7 +408,7 @@ async function direct(t, inspect) {
   const again = await post(direct, { ...form, musicId: '', requestId: randomUUID(), scopeId: store.missions.scope(project).id,
     sourceHash: changed.match(/name="sourceHash" value="([a-f0-9]+)"/u)[1] });
   assert.equal(store.missions.details(project, again.split('/').at(-1)).state, 'ready');
-  if (!live && !inspect) {
+  if (!live && !inspect && !timing) {
     for (let i = 0; i < 8 && await worker.tick(); i++) {
       await runner.stop();
       at += 4000;
