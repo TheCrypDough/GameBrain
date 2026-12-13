@@ -38,6 +38,7 @@ import { canConveneCouncil, councilSeats, councilSpecialist } from './review-cou
 import { createSpecialistConversations, specialistMessageLimit } from './specialist-conversations.mjs';
 import { selectAdvice } from './advice-check.mjs';
 import { canConsultSpecialists, departmentNominees, findSpecialist, specialistConsultant, specialistNamed } from './specialist-roster.mjs';
+import { creativeGuides, guidedCrewLimit } from './creative-guide.mjs';
 import { weatherContext, weatherProposal, weatherTeam } from './weather-pass.mjs';
 import { cameraCrew, crewContext, crewSequence } from './camera-crew.mjs';
 import { checkFilmPath, checkFilmPick, filmTeam, lockedFilmRoutes } from './film-paths.mjs';
@@ -284,6 +285,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return db.prepare(`
       SELECT t.*, r.state AS run_state, r.delivery_id, r.answer, r.attention_count, r.last_error, r.updated_at,
         json_extract(j.result, '$.filmWork.completed') AS film_frames,
+        json_extract(j.input, '$.specialistWork.delegatedTask') AS delegated_task,
         json_extract(j.input, '$.model') AS local_model, json_extract(j.input, '$.digest') AS model_digest,
         CASE json_extract(j.input, '$.provider')
           WHEN 'omarchy' THEN 'Omarchy'
@@ -2199,6 +2201,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
   }
 
   function addCanvasPlanner(projectId, current, id, position, source, assignments, metadata, validateTask, compareAction) {
+    // The unchanged guided prompt requests one planning task per option.
+    // Custom briefs and explicit action comparisons retain their normal scope.
+    const singlePlan = metadata.canvasTeamReview?.singlePlan;
+    if (singlePlan) assignments = assignments?.filter(item => item.actions.includes('plan'))
+      .map(item => ({ ...item, actions: ['plan'] }));
     if (!canPlanCanvasReply(current) || !assignments?.length) {
       throw new StudioError('Allow Plan for the Main Studio Agent and at least one available assignment.', 409);
     }
@@ -2213,6 +2220,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const input = { workspace: current.workspace, ...consultations.taskSettings(projectId, studioLead.guideRoleId),
       ...(decisions.length && { projectDecisions: decisions }), ...metadata,
       leadReview: { project: { title, media, description }, brief: brief?.body ?? '', assignments, priorReports: 0,
+        ...(singlePlan && { maxTasks: 1 }),
         canvasReference: source.canvasReference, ...(compareAction && { compareAction }),
         ...(gameDesignVersion && { gameDesign: gameDesignVersion }) } };
     const task = { specialist: studioLead.name, agentId: studioLead.id, action: 'plan',
@@ -2623,7 +2631,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     directQuestion(projectId, requestId) {
       return Boolean(questionRequest(projectId, requestId)?.direct);
     },
-    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds, teamPlan, focus, assignments, compareAction = '', view, checkAdvice }, validateTask) {
+    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds, teamPlan, focus, assignments, compareAction = '', view, checkAdvice, delegate }, validateTask) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the Canvas question before sending.');
       const goal = required(question, 'Canvas question', specialistMessageLimit);
       const roles = [...new Set(roleIds)].map(findSpecialist);
@@ -2635,6 +2643,16 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       }
       if (teamPlan && (roles.length < 2 || roles.length >= maxMissionTasks)) {
         throw new StudioError(`Choose 2 to ${maxMissionTasks - 1} specialists to compare team replies.`);
+      }
+      if (delegate !== undefined) {
+        if (kind !== 'brief' || !Object.hasOwn(creativeGuides, delegate)) {
+          throw new StudioError('Choose a team guide for a saved brief.');
+        }
+        const lead = findSpecialist(creativeGuides[delegate].lead);
+        if (roles.length > guidedCrewLimit || roles.includes(lead)) {
+          throw new StudioError(`Choose up to ${guidedCrewLimit} specialists. The ${lead.name} is already included.`);
+        }
+        roles.unshift(lead);
       }
       const planningFocus = teamPlan && focus?.trim() ? required(focus, 'Planning focus', debriefQuestionLimit) : '';
       return write(() => {
@@ -2648,6 +2666,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         }
         const binding = direct && view && canvas.bind(projectId, view);
         const signature = createHash('sha256').update(JSON.stringify([kind, postId, scopeId, goal, roles.map(role => role.id),
+          ...(delegate ? ['delegate', delegate] : []),
           ...(direct ? [binding] : []),
           ...(checkAdvice ? ['check-advice', checkAdvice.designChoice, checkAdvice.testChoice] : []),
           ...(teamPlan ? ['team', planningFocus, compareAction] : [])])).digest('hex');
@@ -2660,7 +2679,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (checkAdvice && (!source.previousQuestion || source.roleId === 'independent-evidence-reviewer')) {
           throw new StudioError('Select a shared specialist answer to a Canvas question.');
         }
-        const id = create(projectId, { briefId: source.briefId, title: checkAdvice ? 'Canvas advice check' : teamPlan ? 'Canvas team plan' : 'Canvas specialist question', goal });
+        const id = create(projectId, { briefId: source.briefId, title: delegate ? 'Guided team discussion' : checkAdvice ? 'Canvas advice check' : teamPlan ? 'Canvas team plan' : 'Canvas specialist question', goal });
+        const taskIds = [];
         for (const [index, role] of roles.entries()) {
           const input = specialistWork(projectId, source.briefId, role, current);
           input.specialistWork.canvasSource = { ...source, body: source.body.slice(0, specialistMessageLimit),
@@ -2668,14 +2688,27 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           if (checkAdvice) input.specialistWork.checkAdvice = selectAdvice(input.specialistWork.canvasSource.body, checkAdvice);
           input.canvasQuestion = { scopeId, ...(!index && { requestId, signature, recipients: roles.map(role => role.name),
             ...(direct && { direct: true }), ...(teamPlan && { teamPlan: true, planningFocus }) }) };
+          if (delegate && !index) {
+            input.canvasQuestion.delegate = delegate;
+            input.specialistWork.crew = roles.slice(1).map(member => member.id);
+          } else if (delegate) {
+            input.canvasQuestion.leadTask = taskIds[0];
+            if (index > 1) input.canvasQuestion.previousTask = taskIds.at(-1);
+          }
           const task = { specialist: role.name, agentId: specialistConsultant.id, action: 'plan',
             instructions: checkAdvice ? 'Check whether the proposed test can demonstrate the recommended design. Cite the original reply.' :
+              delegate && !index ? `Give each person a specific planning assignment in order. Team: ${roles.slice(1).map(member => member.name).join(' → ')}.` :
+              delegate ? `Use the assignment from the ${roles[0].name}.${index > 1 ? ' Build on the reply from the ' + roles[index - 1].name + '.' : ''} ${roles[index + 1] ? 'Pass a concrete decision to the ' + roles[index + 1].name + '.' : 'Explain how the creator can test the combined advice.'}` :
               'Answer the creator’s Canvas question directly from your role. Explain a practical next step and how the creator can judge it.' };
           validateTask(task, input);
-          insertTask(id, index + 1, task, input);
+          taskIds.push(insertTask(id, index + 1, task, input));
         }
-        if (teamPlan) addCanvasPlanner(projectId, current, id, roles.length + 1, source, assignments,
-          { canvasQuestion: { scopeId }, canvasTeamReview: { focus: planningFocus || goal } }, validateTask, compareAction);
+        if (teamPlan) {
+          const singlePlan = delegate && !compareAction && planningFocus === creativeGuides[delegate].focus;
+          addCanvasPlanner(projectId, current, id, roles.length + 1, source, assignments,
+            { canvasQuestion: { scopeId }, canvasTeamReview: { focus: planningFocus || goal, ...(singlePlan && { singlePlan }) } },
+            validateTask, compareAction);
+        }
         if (current.mode === 'yolo') startReady(id, current);
         return id;
       });
@@ -5443,6 +5476,26 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         const expected = inventory?.manifestSha256 === input.qaPlanning.manifestSha256;
         input.qaPlanning.controls = expected ? inventory.controls : [];
         if (expected && input.qaPlanning.visual) input.qaPlanning.frame = inventory.frame;
+      }
+      if (input?.canvasQuestion?.leadTask) {
+        const { leadTask, previousTask } = input.canvasQuestion;
+        // Resolve the approved task IDs, never the newest replies from these roles.
+        const completed = db.prepare(`
+          SELECT t.specialist, r.answer, j.result FROM mission_task t
+          JOIN mission_run r ON r.task_id = t.id AND r.state = 'completed'
+          JOIN local_job j ON j.task_id = t.id AND j.id = r.delivery_id AND j.provider = 'ollama'
+            AND j.status = 'completed' AND j.answer = r.answer
+          WHERE t.mission_id = ? AND t.id = ? AND t.position = ? AND t.agent_id = ?`);
+        const lead = completed.get(claim.mission_id, leadTask, 1, specialistConsultant.id);
+        const jobs = lead?.result && JSON.parse(lead.result).delegation;
+        const job = jobs?.[claim.position - 2];
+        const prior = previousTask && completed.get(claim.mission_id, previousTask, claim.position - 1, specialistConsultant.id);
+        if (!job?.assignment || job.id !== input.specialistWork.roleId || (claim.position > 2 && !prior?.answer)) {
+          return { blockedReason: 'This specialist needs the original lead assignment and preceding handoff from this discussion.' };
+        }
+        input.specialistWork.delegatedTask = { lead: lead.specialist, assignment: job.assignment,
+          ...(prior && { previous: { author: prior.specialist, text: prior.answer.slice(0, specialistMessageLimit),
+            excerpt: prior.answer.length > specialistMessageLimit } }) };
       }
       if (input?.canvasTeamReview) {
         const group = canvasTeamSource(claim.project_id, claim.mission_id);

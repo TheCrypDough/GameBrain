@@ -49,6 +49,28 @@ With a local text model configured, allow **Plan** for **Local specialist conver
 
 You can also follow the lesson yourself and open the storyboard or prototype directly. The suggested questions are written prompts. Actual replies require a running model.
 
+#### Let a lead assign the work
+
+In **How the team works**, select **Let the … Lead assign the work**. The Game Systems Lead directs a game discussion. The Cinematics & Editorial Lead directs a film or playable film discussion. Choose up to six specialists in the order shown. With a Main Studio Agent comparison, choose at least two. Leave delegation unchecked to collect independent answers.
+
+The lead writes a short planning assignment for each person you chose. Check the handoff order before approval. The first specialist gets their own assignment. Each later specialist also receives up to 1,600 characters of the preceding reply from this discussion. Follow **Assigned by** and **Follows** on Canvas to see the original reports. The mission shows exactly which passage the next person received. A missing or failed handoff stops dependent work. Pausing holds the next assignment. Work already sent can finish.
+
+With delegation on, the default planning focus gives each proposal one **Plan** task. Edit the focus or choose an explicit action comparison to let the Main Studio Agent use other assignments within the project’s scope.
+
+On December 13, 2026, the embedded OpenBot transport ran three private discussions with Ollama `qwen2.5:7b` under Ubuntu WSL. Each used a fictional brief. The same local model took separate turns in each role. Here is what the teams proposed.
+
+| Brief | What passed between specialists | Turns including the lead and the Main Studio Agent |
+| --- | --- | --- |
+| Game · *Night Ferry* | The Gameplay Designer proposed smooth steering. The Playability Specialist asked whether a player lining up with the piers could tell the ferry was turning. | 4 |
+| Film · *The Lift* | The Film Director proposed an overhead shot. The Editor placed the cut against the bell. The Sound Effects Designer suggested a short metallic chime. | 5 |
+| Playable film · *The Lift* | The Film Director staged the choice. The Gameplay Designer linked ringing the bell to sunrise and waiting to a moonlit platform. The Playability Specialist proposed trying both paths. | 5 |
+
+In all three discussions the Main Studio Agent compared the reports. Selecting one proposal created a draft. These runs tested planning and handoffs. They did not build the game, render the film or playtest either ending.
+
+The same prompt can produce different advice. In one rehearsal a specialist replaced waiting with a long press. In another, both routes led to sunrise. The revised guide asks each specialist for both paths and presents the original brief after the previous suggestions. In the next run all three specialists retained the two endings, but each proposed task emphasized one path. Use **Check both plans against your brief** in the mission before choosing. For this example, try ringing the bell and doing nothing in each timing version. That gives you four checks.
+
+To repeat the [guided discussion check](../test/creative-guide.test.mjs), set `GAMEBRAIN_TEST_GUIDE_OPENBOT` to an installed local Ollama model with structured output support. Use `GAMEBRAIN_TEST_CODEX_EXECUTABLE` for the native executable if Codex is outside PATH. Run `node --test test/creative-guide.test.mjs`.
+
 ### Start from an idea
 
 Choose **Studio → Start a game**. Try **Moon Ferry**, **Under glass** or **Last frequency**, or describe a move, a response and a way to win. Edit the title, creator credit and public description separately. Only the private Canvas receives the brief. A game can reflect details you told the model, so play it before sharing.
@@ -1579,7 +1601,7 @@ The Main Studio Agent can propose two missions from a shared Canvas reply and a 
 #### Canvas team plans
 
 1. In **Missions**, allow **Plan** for Local specialist conversations and the Main Studio Agent. Allow the workers and actions you want the team to consider.
-2. Open **Ask specialists** on a Canvas brief or shared reply. Select 2–31 people. Check **Ask the Main Studio Agent to compare replies**. Each specialist answers the same question independently. The optional planning focus goes to the Main Studio Agent after everyone replies.
+2. Open **Ask specialists** on a Canvas brief or shared reply. Select 2–31 people. Check **Ask the Main Studio Agent to compare replies**. Each specialist answers the same question independently. To pass work from one specialist to the next, start a [guided team discussion](#let-a-lead-assign-the-work) from your brief. The optional planning focus goes to the Main Studio Agent after everyone replies.
 3. Leave both options open or ask for one project action versus planning first. For example, **Build now or plan first** requires an available build worker and a planner. Studio checks the assignments before saving the discussion. A portable build runs the configured pipeline on the existing source. Any implementation work needs its own assignment.
 4. Approve the question mission or use its existing Scoped YOLO setting. If someone fails to answer, Studio keeps the finished replies and stops the comparison. You can still plan from one completed reply.
 5. In **Live Canvas**, check the assigned action before expanding each option. When you request a specific action versus planning, Studio names the options from the validated assignments, such as **Build · Portable engine worker** and **Plan · QA & Playtest Lead**. The agent’s explanation can still suggest extra work. Expand the options to compare goals, tradeoffs and tasks. **Draft this mission** keeps the player and composer open. You can draft both options. Each has its own review and start action, including under Scoped YOLO. Studio rechecks the project scope at selection and authorization.

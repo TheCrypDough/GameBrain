@@ -5,9 +5,9 @@ export const actionLabels = Object.freeze(Object.fromEntries(productionActions.m
   [action, action === 'prepare-marketing' ? 'Prepare marketing assets' : action[0].toUpperCase() + action.slice(1)])));
 
 export function canvasAdvice({ source, focus, team }) {
-  return { author: source.author, text: source.body, precedingQuestion: source.previousQuestion,
+  return { author: source.author, precedingQuestion: source.previousQuestion,
     ...(team && { question: team.question, sourceExcerpt: source.excerpt, replies: team.replies.map(({ author, body, excerpt }) =>
-      ({ author, text: body, excerpt })) }), focus };
+      ({ author, text: body, excerpt })) }), text: source.body, focus };
 }
 
 /** The authenticated Studio service supplies the project and mission records. */

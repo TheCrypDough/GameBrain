@@ -1,7 +1,10 @@
+import { findSpecialist } from './specialist-roster.mjs';
+
 // Editable starting points for existing Canvas questions. These descriptions
 // are examples of the work to ask for, never simulated agent replies.
 export const creativeGuides = {
   game: {
+    lead: 'game-systems-lead',
     name: 'Game', title: 'What will the player try first?',
     lesson: 'Start with one action and a visible response. If a new player can tell what changed, you have a mechanic worth testing.',
     team: [
@@ -9,9 +12,10 @@ export const creativeGuides = {
       ['playability-specialist', 'Find where a first-time player might get stuck.']
     ],
     question: 'Use my brief to teach me how to design the first playable moment. From your own specialty, describe one move, the feedback it needs and one thing to watch for in a first playtest. Explain why it matters in plain language.',
-    focus: 'Compare two ways to prototype the first action. Give each option one short planning task. Say what the tester should try and how I can judge the result.'
+    focus: 'Compare two ways to prototype the first action. Name each option for the control or feedback that changes. Give each one short planning task. Say what the tester should try and how I can judge the result.'
   },
   film: {
+    lead: 'cinematics-editorial-lead',
     name: 'Film or video', title: 'What should the audience notice?',
     lesson: 'Try a cut just before a sound, then just after it. The first can build anticipation. The second gives the viewer time to react.',
     team: [
@@ -20,9 +24,10 @@ export const creativeGuides = {
       ['sound-effects-designer', 'Place a sound or a moment of silence against the cut.']
     ],
     question: 'Using my brief, teach me how to stage one moment. From your specialty, suggest a specific shot, edit or sound cue. Explain its effect in plain language and tell me what to look or listen for when I compare it with another version.',
-    focus: 'Compare a picture-first cut with a sound-first cut. Give each option one short planning task. Say what to pass to the other craft and how I can compare the cuts.'
+    focus: 'Compare two cuts titled “Picture first” and “Sound first”. Give each one short planning task. Say what to pass to the other craft and what to watch or listen for when I compare them.'
   },
   interactive: {
+    lead: 'cinematics-editorial-lead',
     name: 'Playable film', title: 'When does the viewer take control?',
     lesson: 'Give the audience time to read the scene before asking for a choice. Try the scene twice and check that the consequence is visible on both paths.',
     team: [
@@ -30,7 +35,32 @@ export const creativeGuides = {
       ['gameplay-designer', 'Connect each input to a different consequence.'],
       ['playability-specialist', 'Check that both paths make sense and return control.']
     ],
-    question: 'From your specialty, show me where this scene could become playable. Describe one meaningful choice and its two visible outcomes. Explain one timing tradeoff in plain language and how to test both paths.',
-    focus: 'Compare two ways to move from watching to playing. Give each option one short planning task. Show how to test the handoff and both outcomes.'
+    question: 'From your specialty, show me where this scene could become playable. Start with two lines, one per path. For each, name the viewer action and its visible result using the exact words from my brief when given. Then explain one timing tradeoff and how to test both paths. If waiting is a choice, leave the controls untouched.',
+    focus: 'Compare “Pause for input” and “Keep the scene moving”. Each version needs one short planning task. In each task, specify BOTH actions and their different visible results using the words of my original brief. Test both paths in both versions. If waiting is a choice it requires no input.'
   }
 };
+
+// Keep all assignments within a single structured local model response.
+export const guidedCrewLimit = 6;
+
+export function delegationFormat(crew) {
+  return { type: 'object', additionalProperties: false, required: crew,
+    properties: Object.fromEntries(crew.map(id => [id, { type: 'string', minLength: 1, maxLength: 240,
+      description: 'One short sentence in plain language for this specialist.' }])) };
+}
+
+export function delegationReport(crew, raw) {
+  let result;
+  try { result = JSON.parse(raw); } catch { result = null; }
+  const valid = result && !Array.isArray(result) && typeof result === 'object' &&
+    Object.keys(result).length === crew.length && crew.every(id => Object.hasOwn(result, id) &&
+      typeof result[id] === 'string' && result[id].trim() && result[id].length <= 240);
+  if (!valid) throw new Error('The lead must give each selected specialist one short assignment. No other recipients are allowed.');
+  const delegation = crew.map(id => ({ id, assignment: result[id].trim().replace(/\s+/gu, ' ') }));
+  if (delegation.some(job => /^[{\[]/u.test(job.assignment)) ||
+      new Set(delegation.map(job => job.assignment.toLowerCase())).size !== crew.length) {
+    throw new Error('Give each specialist a different plain sentence. Do not put JSON or lists inside an assignment.');
+  }
+  const answer = delegation.map(({ id, assignment }) => findSpecialist(id).name + ' — ' + assignment).join('\n');
+  return { status: 'completed', answer, data: { delegation } };
+}
