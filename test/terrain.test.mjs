@@ -914,6 +914,8 @@ func verify() -> void:
         regionUrl = new URL(page.url());
         await page.getByRole('link', { name: 'Use region in Weather and water' }).click();
         const primary = page.locator(`[data-landscape-tile="${regionUrl.searchParams.get('region')}"]`);
+        // The environment module sets the companion controls before revealing the editor.
+        await page.locator('[data-environment-json]:not([open])').waitFor({ state: 'attached' });
         assert.equal(await primary.isDisabled(), true);
         assert.equal(await page.locator('[data-landscape-tile]:checked').count(), 15);
         await page.getByLabel('Environment title').fill(title);
