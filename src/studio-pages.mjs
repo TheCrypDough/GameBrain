@@ -1173,6 +1173,15 @@ export function comparisonIndex(project, revisions, history) {
     </section></div>`, 'studio');
 }
 
+export function questionContext(base, post) {
+  if (post.reply_goal) return `<p class="muted">Re · ${e(post.reply_goal.slice(0, 90))}${post.reply_goal.length > 90 ? '…' : ''}</p>`;
+  if (!post.question_source) return '';
+  const { author, missionId, postId, canvasReference } = JSON.parse(post.question_source);
+  const view = canvasReference?.view;
+  return (missionId ? `<a class="lc-reference" href="${base}/missions/${e(missionId)}#task-${e(postId)}" target="_blank" rel="noopener">In reply to ${e(author)} ↗</a> ` : '') +
+    (view ? `<a class="lc-reference" href="${base}/canvas?question=${e(post.id)}">${e(canvasReference.label)}${view.ms === null ? '' : ' · ' + (view.ms / 1000).toFixed(3) + ' s'}</a>` : '');
+}
+
 export function planningEvidence(base, post) {
   if (!post.canvas_reference) return '';
   const { tests, label } = JSON.parse(post.canvas_reference);
@@ -2669,6 +2678,7 @@ function projectCanvas(path, conversation, missions, revision, { workingHistory,
             : handoff ? `<a href="${path}/missions/${e(post.mission_id)}#task-${e(post.id)}">Mission handoff · ${e(post.mission_title)}</a>` : ''}
           ${post.canvas_recipients ? `<p class="muted">Asked ${e(JSON.parse(post.canvas_recipients).join(', '))}</p>` : ''}
           ${post.canvas_question_mission ? `<a href="${path}/missions/${e(post.canvas_question_mission)}">Open Canvas question</a>` : ''}
+          ${questionContext(path, post)}
           ${post.note_revision ? `<a href="${path}/canvas?note=${e(post.id)}">Reopen ${e(post.note_label)}${post.note_ms === null ? '' : ' at ' + (post.note_ms / 1000).toFixed(3) + ' s'}</a>` : ''}
           ${planningEvidence(path, post)}
           <p class="prose">${e(post.note_revision ? post.body.slice(post.body.indexOf('\n') + 1) : post.body)}</p>
@@ -6250,6 +6260,8 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
         ${mission.canvasReference.tests.map(test => `<p><a href="${browserReportLink(projectPath(project.id), mission.canvasReference.revisionId, test.id)}">${e(test.profile)} ${e(test.storyRun ?? 'playtest')} · ${e(test.outcome)}</a> · ${e(test.passed)} checks passed</p>`).join('')}
         </div>` : ''}
       ${mission.canvasQuestion ? `<details open><summary>Canvas source post · ${e(mission.canvasQuestion.source.author)}</summary>
+        ${mission.canvasQuestion.direct && mission.canvasReference?.view ? `<a href="${projectPath(project.id)}/canvas?question=${e(mission.id)}">Reopen question on ${e(mission.canvasReference.label)}${mission.canvasReference.view.ms === null ? '' : ' · ' + (mission.canvasReference.view.ms / 1000).toFixed(3) + ' s'}</a>` : ''}
+        ${mission.canvasQuestion.source.previousView ? `<p>Earlier reply concerned ${e(mission.canvasQuestion.source.previousView.label)}</p>` : ''}
         ${mission.canvasQuestion.source.previousQuestion ? `<p class="muted prose">${e(mission.canvasQuestion.source.previousQuestion)}</p>` : ''}
         <p class="prose">${e(mission.canvasQuestion.source.body)}</p>
         ${playtestEvidence(mission.canvasQuestion.source.playtest)}

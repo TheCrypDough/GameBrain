@@ -272,4 +272,46 @@ test('Canvas routes a shared question and its follow-up to chosen specialists un
   assert.match(partial.at(-1).last_error, /needs every specialist reply/u);
   assert.equal(seen.length - before, 2);
   assert.ok(seen.slice(before).every(turn => !JSON.stringify(turn.packet).includes(group.focus)));
+
+  // A direct question can compare the whole team without first creating a
+  // brief. Only the selected shared reply goes into a follow-up.
+  const live = base + '/canvas';
+  const direct = { askTeam: 'yes', scopeId: group.scopeId, id: randomUUID(), brief: 'How can we signal low tide?',
+    revisionId: nextCut, source: 'revision', 'role-npc-writer': 'yes', 'role-qa-playtest-lead': 'yes', teamPlan: 'yes' };
+  const prior = store.conversation(project).recent.length;
+  assert.equal((await send(live, { ...direct, replyTo: privateTask.id })).status, 404);
+  assert.equal((await send(live.replace(project, other), { askTeam: 'yes', id: randomUUID(), brief: direct.brief,
+    'role-npc-writer': 'yes', scopeId: missions.scope(other).id, replyTo: qa.id })).status, 404);
+  assert.equal(store.conversation(project).recent.length, prior);
+  const posted = (await post(live, direct)).get('location');
+  const directId = posted.split('/').at(-1);
+  const directMission = missions.details(project, directId);
+  assert.equal(directMission.state, 'draft');
+  assert.equal(directMission.tasks.length, 3);
+  assert.ok(!directMission.brief);
+  assert.equal(await worker.tick(), false);
+  assert.equal((await post(live, direct)).get('location'), posted);
+  assert.equal((await send(live, { ...direct, revisionId: cut })).status, 409);
+  assert.equal((await send(live, { ...direct, replyTo: qa.id })).status, 409);
+  assert.equal((await send(live, { id: direct.id, brief: direct.brief })).status, 409);
+  assert.equal(store.conversation(project).recent.filter(item => item.body === direct.brief).length, 1);
+  assert.match(await (await send(posted)).text(), /Reopen question on New signal/u);
+  await authorize(base, directId);
+  await drain();
+  const [firstReply, secondReply, options] = missions.details(project, directId).tasks;
+  assert.equal(options.run_state, 'completed', options.last_error);
+  assert.deepEqual(seen.at(-1).packet.canvasReply.replies.map(item => item.text), [firstReply.answer, secondReply.answer]);
+  const again = { ...direct, teamPlan: 'no', 'role-qa-playtest-lead': 'no', id: randomUUID(), replyTo: firstReply.id,
+    revisionId: cut, brief: 'How would that idea work in this earlier version?' };
+  again.scopeId = missions.saveScope(project, { ...scope, mode: 'yolo' });
+  await post(live, again);
+  await drain();
+  const last = seen.at(-1).packet;
+  assert.equal(last.missionGoal, again.brief);
+  assert.equal(last.sourcePost.text, firstReply.answer);
+  assert.equal(last.sourcePost.precedingQuestion, direct.brief);
+  assert.equal(last.sourcePost.previousView.revisionId, nextCut);
+  assert.equal(last.canvasReference.revisionId, cut);
+  assert.doesNotMatch(JSON.stringify(last), /Private note|Walk the route|Foreign project/u);
+  assert.match(await (await send(live)).text(), /In reply to NPC Writer/u);
 });

@@ -130,6 +130,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       ...(camera && { cameraCrew: camera }),
       ...(!weather && !directing && !camera && { missionGoal: input.context.goal }),
       ...(canvasSource && { sourcePost: { author: canvasSource.author, text: canvasSource.body, excerpt: canvasSource.excerpt,
+        ...(canvasSource.previousView && { previousView: canvasSource.previousView }),
         ...(canvasSource.previousQuestion && { precedingQuestion: canvasSource.previousQuestion }) } }),
       ...(canvasSource?.canvasReference && { canvasReference: canvasSource.canvasReference }),
       ...(work.gameDesign && { gameDesign: work.gameDesign }),

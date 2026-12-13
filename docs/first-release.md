@@ -258,6 +258,8 @@ The current revision stays open when new work arrives. **Open latest** switches 
 
 **Post to chat** saves a brief with the selected revision and source. For footage, choose **Mark time** to pause and attach the current position. Follow the link above a note to reopen its source. Agents receive the text and reference. A post by itself does not give them live access to the display. Automatic tool search follows the project's existing scope. Use **Ask studio leads** to draft a Producer, Creative Director and Main Studio Agent review. The roundtable includes the department heads. In Scoped YOLO, the corresponding **Run** buttons queue that review immediately. Review a returned proposal before choosing a follow-up. Publishing remains separate.
 
+To ask for advice while you play or review a cut, choose [**Ask the team**](#canvas-specialist-questions). Your question and the named replies appear in the project conversation. Questions leave the brief and automatic tool search alone.
+
 Use **Record a Workbench finding** for a defect. A game can supply a frame through the capture protocol, or you can attach an image. Capturing a preview or gameplay frame saves its time and a screenshot. **Reopen footage on Canvas** goes back to that source even if the same revision has several clips. Playback positions are creator annotations. A browser can seek to a nearby decodable frame.
 
 #### Keep a working version
@@ -1494,7 +1496,20 @@ On December 5, 2026, Windows Chrome at 390 CSS pixels submitted a *Fog Relay* br
 
 ### Canvas specialist questions
 
-The creator can ask selected roles across departments about a Canvas brief or shared handoff. The question and replies appear on the shared Canvas. The mission records the selected post, the preceding question when available, and the project's current decisions. Each recipient receives the same source and can answer independently. Mission approval and Scoped YOLO govern when the requests start. A private specialist reply becomes a source only after the creator shares it. [Canvas question test](../test/canvas-questions.test.mjs)
+With a local text model configured, allow **Plan** for **Local specialist conversations** under **Missions**.
+
+1. On **Live Canvas**, choose **Ask the team**. **Studio leaders** selects the main studio agent, Project Lead, Producer / Coordinator and Creative Director. **All leads** adds every department head. Search across departments, adjust the checkboxes and choose **Use team**. You can pick up to 32 people. To request two proposals, select 2–31 people and allow **Plan** for the Main Studio Agent as well.
+2. Ask a question about the project or the open version. For footage, **Mark time** saves the position. Specialists receive text, version details, available review evidence and project decisions. Describe what happens on screen because the model cannot watch the player. The version link on the question reopens the saved source.
+3. Under **Mission approval**, choose **Draft question**, then **Review mission** to authorize the replies. **Scoped YOLO** queues the selected roles on send. If permission changes elsewhere, use **Change team** to check the new mode before retrying. An accepted send clears the recipients so the next post starts as an ordinary note.
+4. Choose **Reply** on a shared specialist answer. Keep the author or change the recipients. They receive the selected reply, up to 1,600 characters, and its preceding question when available. If you're now viewing a different revision, the earlier version is identified separately. For a question about the original post and its original evidence, use **Ask specialists** under that post. A private conversation stays out until you explicitly share a reply.
+
+On 13 December 2026, three private rehearsals used one local Qwen2.5 7B model in Ubuntu WSL with a test project called *Night watch*.
+
+- The Creative Director and QA & Playtest Lead answered the same harbor light question. The main studio agent used the director’s long–short–long pulse in a sound-off playtest goal.
+- All 17 leaders replied after mission approval. The Main Studio Agent compared **Steady Glow** and **Pulsing Light**. All 18 handoffs appeared on Canvas. Neither proposed mission started.
+- A separate **Plan from reply** run used one QA lead answer. The chosen proposal stayed in draft with the original revision. The QA answer recommended steady light but mentioned testing pulse timing. Read the advice critically before approving work. No player trial was conducted.
+
+Windows Chrome checked the lead presets, draft and Scoped YOLO behavior, a live game, a marked preview and a gameplay clip in a phone-sized viewport. Native Omarchy and physical phones remain unverified. [Live Canvas tests](../test/live-canvas.test.mjs) · [Question, privacy and comparison tests](../test/canvas-questions.test.mjs)
 
 ### Canvas reply plans
 
