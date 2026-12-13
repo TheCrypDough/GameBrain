@@ -241,6 +241,8 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     canPlanCanvas: Boolean(localText?.canPlanCanvas),
     async canvasQaModel() { return localText.canvasModel(); },
     canInspectArt: Boolean(localText?.canInspectArt),
+    canInspectShots: Boolean(localText?.canPlanCanvas && ffmpeg?.canSampleFrames),
+    async shotVisionModel() { return localText.canvasModel(); },
     async artVisionModel() { return localText.artVisionModel(); },
     portableEngineConfigured: Boolean(portableEngine?.hasPortableTools),
     canBuildUnity: Boolean(portableEngine?.canBuildUnity),

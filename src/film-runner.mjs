@@ -9,6 +9,7 @@ import { saveSnapshot } from './private-media.mjs';
 import { comparisonFont, renderComparisonVideo } from './comparison-video.mjs';
 import { stagePlayableTeaser } from './playable-film-teaser.mjs';
 import { measureFrames, sampleFilter, shotList } from './director-cuts.mjs';
+import { measureSound, saveEditFrames } from './edit-inspection.mjs';
 
 const execute = promisify(execFile);
 const formats = { landscape: [1280, 720], portrait: [720, 1280] };
@@ -19,7 +20,7 @@ const maxOutputBytes = 512 * 1024 * 1024;
 export const ffmpegSpecialist = { id: 'gamebrain-local-ffmpeg', name: 'Local FFmpeg worker', actions: ['render'] };
 export const canRenderCut = scope => Boolean(scope?.agents.includes(ffmpegSpecialist.id) && scope.actions.includes('render'));
 
-export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia, webBuilds, getWebRevision,
+export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia, workbenchFiles, webBuilds, getWebRevision,
   executable = process.env.GAMEBRAIN_FFMPEG ?? 'ffmpeg', probe = process.env.GAMEBRAIN_FFPROBE ?? 'ffprobe' }) {
   const run = (binary, args, deadline, options) => execute(binary, args, {
     timeout: deadline, maxBuffer: 64 * 1024, windowsHide: true, ...options
@@ -123,7 +124,15 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
             '-ss', seconds(clip.start_ms), '-threads', '2', '-i', source.path, '-t', seconds(duration),
             '-map', '0:v:0', '-an', '-filter_threads', '1', '-vf', sampleFilter, '-threads', '1', '-f', 'rawvideo', 'pipe:1'],
           { encoding: 'buffer', maxBuffer: 16 * 1024 * 1024 });
-          measurements.push(measureFrames(stdout, clip));
+          const group = measureFrames(stdout, clip);
+          if (job.input.editScan.sound && source.streams.some(track => track.type === 'audio')) {
+            const audio = await ffmpeg(['-protocol_whitelist', 'file', '-format_whitelist', sourceFormats,
+              '-ss', seconds(clip.start_ms), '-threads', '2', '-i', source.path, '-t', seconds(duration),
+              '-map', '0:a:0', '-vn', '-af', 'aresample=8000:first_pts=0', '-ac', '1', '-f', 's16le', 'pipe:1'],
+            { encoding: 'buffer', maxBuffer: 20 * 1024 * 1024 });
+            measureSound(group, audio.stdout, clip.start_ms);
+          }
+          measurements.push(group);
           continue;
         }
         expectedDuration += duration;
@@ -148,6 +157,18 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
       }
       if (job.input.editScan) {
         const editShots = shotList(measurements);
+        if (job.input.editScan.vision) {
+          await saveEditFrames(editShots, workbenchFiles, async (shot, at) => {
+            const source = sources.get(clips[shot.clip - 1].version_id);
+            const { stdout } = await ffmpeg(['-protocol_whitelist', 'file', '-format_whitelist', sourceFormats,
+              '-ss', seconds(at), '-threads', '2', '-i', source.path, '-t', seconds(shot.end_ms - at),
+              '-map', '0:v:0', '-an', '-frames:v', '1', '-filter_threads', '1',
+              '-vf', 'scale=448:448:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1',
+              '-c:v', 'mjpeg', '-q:v', '3', '-threads', '1', '-f', 'image2pipe', 'pipe:1'],
+            { encoding: 'buffer', maxBuffer: 512 * 1024 });
+            return stdout;
+          });
+        }
         return { status: 'completed', answer: `Measured light and frame changes for ${editShots.length} shot options across ${clips.length} clips.`,
           data: { editShots } };
       }
@@ -189,6 +210,7 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
   return {
     ...createLocalWorker({ jobs, perform: render }),
     canRenderPlayableTeaser: Boolean(webBuilds && getWebRevision),
+    canSampleFrames: Boolean(workbenchFiles),
     ready,
     async comparisonReady() {
       const [available, { stdout }] = await Promise.all([ready(), run(executable, ['-filters'], 5000), comparisonFont()]);
