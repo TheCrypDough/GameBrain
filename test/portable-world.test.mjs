@@ -397,6 +397,9 @@ async function screenSequence(t, { store, root, id, cookie, origin, launch, miss
   await page.locator('[data-read-plan]').click();
   const [revised] = await Promise.all([page.waitForEvent('download'), page.getByText('Download edited sequence').click()]);
   assert.deepEqual(JSON.parse(await readFile(await revised.path())), changed);
+  // Return from the export panel to the player. Some mobile Chromium builds
+  // suspend offscreen frames and cannot scroll back from an inner control.
+  await page.locator('iframe').scrollIntoViewIfNeeded();
   await view.locator('#play-move').click();
   await view.locator('#move-counter').filter({ hasText: /0\.[2-9] s/u }).waitFor();
   const samples = [];
@@ -816,6 +819,8 @@ test('start at sea, steer by the instruments and finish all three rescues offlin
   await page.goto(origin + play);
   const player = page.frameLocator('iframe');
   await player.getByText('0 / 3', { exact: true }).waitFor();
+  const box = await page.locator('iframe').boundingBox();
+  assert.ok(box.y >= 0 && box.y + box.height <= 780, 'The controls must fit on first load before any scroll.');
   await player.getByRole('button', { name: 'Move forward' }).tap();
   await player.locator('#knots').filter({ hasText: /[1-9]/u }).waitFor();
   await player.getByText('Boat tools').tap();

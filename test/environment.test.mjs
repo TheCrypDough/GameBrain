@@ -351,6 +351,8 @@ test('Studio previews, pins and reopens the exact portable environment and playa
       await viewer.goto(origin + `/releases/${release.id}/play?campaign=${campaign}`);
       const game = viewer.frameLocator('iframe');
       await game.getByLabel('Weather conditions').filter({ hasText: /Wind/u }).waitFor();
+      const frame = await viewer.locator('.web-player').boundingBox();
+      assert.ok(frame.y >= 0 && frame.y + frame.height <= 700, 'The Discover player fits at phone width.');
       await Promise.all([
         viewer.waitForResponse(result => new URL(result.url()).pathname === `/releases/${release.id}/experience`
           && result.status() === 204 && new URLSearchParams(result.request().postData()).get('phase') === 'start'),

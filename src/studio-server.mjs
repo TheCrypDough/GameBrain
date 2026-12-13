@@ -1058,6 +1058,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const campaign = store.audience.campaign(id, url.searchParams.get('campaign'));
           const live = audienceDialogue?.start(id, build, publicPlayer?.origin ?? origin);
           return player(response, { title: build.playableFilm?.title ?? entry.title, label: entry.revision, releaseDetails: entry.releaseDetails,
+            publicWorld: build.provenance?.engine === 'three' && build.provenance.source === 'environment',
             src: (publicPlayer?.origin ?? '') + (live ? `/live-play/${live}/` : `/play-assets/${id}/`),
             liveDialogue: Boolean(live), frameOrigin: publicPlayer?.origin, back: campaignReleasePath(id, campaign), backLabel: 'Release and feedback',
             experience: { endpoint: `${back}/experience`, campaign },
