@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { voiceDraft } from './voice-draft.mjs';
 import { noteLimit } from './live-canvas.mjs';
+import { advicePassages, adviceQuestion } from './advice-check.mjs';
 import { briefLimit } from './studio-store.mjs';
 import { maxMissionTasks } from './mission-store.mjs';
 import { leadReviewTeam } from './lead-review.mjs';
@@ -32,6 +33,10 @@ function postRow(base, post, { leads, roundtable, scopeId, mode, prototypes, cha
       ? proposalCard(JSON.parse(post.lead_proposal), base + '/missions', post.mission_id, post.id, post.proposal_missions, true, post.canvas_option) : ''}
     <div class="lc-tools">
       ${role ? `<button type="button" data-reply="${id}" data-role="${e(role.id)}">Reply</button>` : ''}
+      ${role && post.reply_goal && !post.lead_proposal && role.id !== 'independent-evidence-reviewer' ?
+        `<button type="button" aria-haspopup="dialog" data-check-advice="${canvasQuestionLink(base, 'handoff', post.id)}"
+          data-passages="${e(JSON.stringify(advicePassages(post.body.slice(0, specialistMessageLimit))))}"
+          data-scope="${e(scopeId)}" data-mode="${e(mode)}">Check advice</button>` : ''}
       ${mission ? `<a ${open} href="${mission}${handoff ? '#task-' + id : ''}">${post.lead_proposal ? 'Compare proposals' : e(post.mission_title)}</a>` : ''}
       ${post.automatic_tool_search_mission ? `<a ${open} href="${base}/missions/${e(post.automatic_tool_search_mission)}">Tool search</a>` : ''}
       ${brief || handoff ? `<a ${open} href="${canvasQuestionLink(base, post.kind, post.id)}">Ask specialists</a>` : ''}
@@ -98,6 +103,26 @@ function teamPicker(chat) {
     </div>
     <label class="lc-compare"${chat.compare ? '' : ' hidden'}><input type="checkbox" data-compare>Have the Main Studio Agent compare replies and propose two missions</label>
     <div class="row"><span role="status" data-count></span><button type="button" class="action" data-apply>Done</button></div>
+  </dialog>`;
+}
+
+function adviceDialog() {
+  return `<dialog class="lc-picker lc-advice" aria-labelledby="lc-advice-title">
+    <form data-review-advice method="post">
+      <h2 id="lc-advice-title">Check advice</h2>
+      <p>Ask the Independent Evidence Reviewer to check <strong data-advice-author></strong> against the original question and its saved evidence.</p>
+      <div data-advice-quote></div>
+      <label>Recommendation<select name="designChoice" required></select></label>
+      <label>Proposed test<select name="testChoice" required></select></label>
+      <input type="hidden" name="requestId" value="${randomUUID()}">
+      <input type="hidden" name="scopeId">
+      <input type="hidden" name="role-independent-evidence-reviewer" value="yes">
+      <input type="hidden" name="checkAdvice" value="yes">
+      <label>Question for the reviewer<textarea rows="4" name="question" maxlength="${specialistMessageLimit}" required>${e(adviceQuestion)}</textarea></label>
+      <p class="muted">Plan only · The reviewer may use the same local model. Check the answer before acting.</p>
+      <p role="status"></p>
+      <div class="row"><button type="button" class="quiet" data-dismiss>Cancel</button><button class="action" data-review-send></button></div>
+    </form>
   </dialog>`;
 }
 
@@ -199,6 +224,6 @@ export function liveCanvasPage(project, settings) {
         <section class="lc-queue"><header><h2>Recent missions</h2><span data-state>Connecting…</span>
           <a ${open} href="${base}/missions">All missions</a></header><ul data-queue>${feed.queue}</ul></section>
       </div>
-      ${feed.chat ? teamPicker(feed.chat) : ''}
+      ${feed.chat ? teamPicker(feed.chat) + adviceDialog() : ''}
     </section><script type="module" src="/live-canvas.js"></script>`, 'studio', undefined, true);
 }

@@ -349,7 +349,8 @@ async function askCanvas(runner, store, projectId, fields, source) {
   const { scopeId, focus, compareAction } = fields;
   const teamPlan = fields.teamPlan === 'yes';
   const assignments = teamPlan && await canvasPlanAssignments(runner, scope, scopeId, roleIds);
-  const id = store.missions.draftCanvasQuestion(projectId, { ...source, roleIds, scopeId, teamPlan, focus, assignments, compareAction },
+  const id = store.missions.draftCanvasQuestion(projectId, { ...source, roleIds, scopeId, teamPlan, focus, assignments, compareAction,
+    checkAdvice: fields.checkAdvice === 'yes' && { designChoice: fields.designChoice, testChoice: fields.testChoice } },
     (task, input) => runner.validateTask(task, input));
   return { id, mode: scope.mode };
 }
@@ -4526,8 +4527,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           if (method === 'POST') {
             const fields = await formData(request);
-            const { id } = await askCanvas(runner, store, projectId, fields, { kind, postId, requestId: fields.requestId, question: fields.question });
-            return redirect(response, `/studio/projects/${projectId}/missions/${id}`);
+            const question = await askCanvas(runner, store, projectId, fields, { kind, postId, requestId: fields.requestId, question: fields.question });
+            if (request.headers.accept === 'application/json') return canvasReply(response, { ...question, nextId: randomUUID() }, 201);
+            return redirect(response, `/studio/projects/${projectId}/missions/${question.id}`);
           }
         }
         const target = path.match(studioRoute);

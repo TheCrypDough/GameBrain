@@ -258,6 +258,42 @@ function teamComposer(picker) {
 }
 const picker = find('.lc-picker');
 const team = picker && teamComposer(picker);
+const advice = find('.lc-advice');
+const review = find('[data-review-advice]');
+if (advice) {
+  // Snapshot the original shared handoff and permission mode at open. The
+  // player, its mark and the owner's unsent message have their own state.
+  posts.addEventListener('click', event => {
+    const button = event.target.closest('[data-check-advice]');
+    if (!button || review.getAttribute('aria-busy') === 'true') return;
+    const row = button.closest('li');
+    find('[data-advice-author]').textContent = row.querySelector('strong').textContent;
+    if (review.getAttribute('action') !== button.dataset.checkAdvice) {
+      review.reset();
+      const passages = JSON.parse(button.dataset.passages);
+      const quote = find('[data-advice-quote]');
+      quote.replaceChildren(...passages.map((text, index) => {
+        const part = document.createElement('p');
+        part.textContent = (index + 1) + '. ' + text;
+        return part;
+      }));
+      if (row.querySelector('.prose').textContent.length > Number(picker.dataset.length)) quote.append('… (excerpt)');
+      for (const control of [review.elements.designChoice, review.elements.testChoice]) {
+        control.replaceChildren(...passages.map((text, i) => new Option((i + 1) + '. ' + text, String(i + 1))));
+      }
+      review.elements.testChoice.selectedIndex = Math.min(1, passages.length - 1);
+    }
+    review.action = button.dataset.checkAdvice;
+    review.elements.scopeId.value = button.dataset.scope;
+    find('[data-review-send]').textContent = button.dataset.mode === 'yolo' ? 'Check · Scoped YOLO' : 'Draft check';
+    notice(review.querySelector('[role="status"]'), '');
+    advice.showModal();
+  });
+  find('[data-dismiss]').addEventListener('click', () => advice.close());
+  advice.addEventListener('cancel', event => {
+    if (review.getAttribute('aria-busy') === 'true') event.preventDefault();
+  });
+}
 
 root.addEventListener('submit', async event => {
   const form = event.target;
@@ -265,10 +301,11 @@ root.addEventListener('submit', async event => {
   const brief = form === compose;
   const version = form.matches('[data-working-choice]');
   const proposal = form.matches('[data-proposal]');
-  if (!finding && !brief && !version && !proposal && !form.matches('[data-leads]')) return;
+  const checking = form === review;
+  if (!finding && !brief && !version && !proposal && !checking && !form.matches('[data-leads]')) return;
   event.preventDefault();
   if (form.getAttribute('aria-busy') === 'true') return;
-  const output = version ? find('[data-working-status]') : finding ? feedback : result;
+  const output = checking ? review.querySelector('[role="status"]') : version ? find('[data-working-status]') : finding ? feedback : result;
   if (finding && find('[data-capture]')?.disabled) {
     notice(output, 'Wait for the requested frame before saving.');
     return;
@@ -294,14 +331,22 @@ root.addEventListener('submit', async event => {
           ? 'Permissions changed. Choose Change team to review the new mode.' : 'Check Plan for Local specialist conversations.',
         '/missions?agents=1#scope', 'Review permissions ↗');
       }
-      if (version) refresh();
+      if (version || checking) refresh();
       return;
     }
     if (brief || finding) {
       form.reset();
       form.elements.id.value = data.nextId;
     }
-    if (brief) {
+    if (checking) {
+      review.reset();
+      review.removeAttribute('action');
+      review.elements.requestId.value = data.nextId;
+      advice.close();
+      const ready = data.mode === 'yolo';
+      notice(result, ready ? 'Advice check queued under Scoped YOLO.' : 'Advice check drafted.',
+        '/missions/' + data.id, ready ? 'Open mission ↗' : 'Review mission ↗');
+    } else if (brief) {
       if (mark) clearMark();
       team?.clear();
       if (fields.has('askTeam')) {
@@ -325,7 +370,7 @@ root.addEventListener('submit', async event => {
       notice(output, ready ? 'Queued under Scoped YOLO.' : 'Mission drafted.', '/missions/' + data.id,
         ready ? 'Open mission ↗' : 'Review mission ↗');
     }
-    refresh(brief);
+    refresh(brief || checking);
   } catch {
     notice(output, 'Save unconfirmed. Check your connection and project history before retrying.');
   } finally {

@@ -6264,6 +6264,8 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
         ${mission.canvasQuestion.source.previousView ? `<p>Earlier reply concerned ${e(mission.canvasQuestion.source.previousView.label)}</p>` : ''}
         ${mission.canvasQuestion.source.previousQuestion ? `<p class="muted prose">${e(mission.canvasQuestion.source.previousQuestion)}</p>` : ''}
         <p class="prose">${e(mission.canvasQuestion.source.body)}</p>
+        ${mission.canvasQuestion.advice ? `<p><strong>Recommendation</strong> · ${e(mission.canvasQuestion.advice.recommendation)}</p>
+          <p><strong>Proposed test</strong> · ${e(mission.canvasQuestion.advice.test)}</p>` : ''}
         ${playtestEvidence(mission.canvasQuestion.source.playtest)}
         ${mission.canvasQuestion.source.excerpt ? '<p>Source post excerpt</p>' : ''}
         <a href="${projectPath(project.id)}#conversation">Project conversation</a>
