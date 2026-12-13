@@ -29,7 +29,7 @@ import { releaseTarget } from './release-targets.mjs';
 import { steamCampaignTag, steamCampaignUrl, steamMetricEntries, steamMetrics } from './steam-campaign.mjs';
 import { hasRevisionPackage, isPrivateIOSPackage } from './revision-package.mjs';
 import { godotSpecialist } from './godot-runner.mjs';
-import { canConveneLeads, roundtableTeam } from './lead-review.mjs';
+import { canConveneLeads, canPlanCanvasReply, roundtableTeam } from './lead-review.mjs';
 import { debriefQuestionLimit, defaultDebriefQuestion } from './production-debrief.mjs';
 import { assetKinds, canInspectLibraryImage } from './library-files.mjs';
 import { marketingChannels, marketingCopyLimit } from './marketing-store.mjs';
@@ -2434,19 +2434,46 @@ function canvasReplyPlanLink(path, postId) {
 
 export { e, projectPath, layout, captionTrack, findingCaptureForm, formatPostTime, missionProgress, canvasQuestionLink, canvasReplyPlanLink };
 
-export function canvasReplyPlanPage(project, source, scope) {
+function teamComparison(scope) {
+  const actions = scope.actions.filter(action => action !== 'plan');
+  return actions.length ? `<label class="canvas-plan-focus">Mission comparison<select name="compareAction">
+    <option value="">Let the Main Studio Agent choose both options</option>
+    ${actions.map(action => `<option value="${e(action)}">${e(actionLabels[action])} now or plan first</option>`).join('')}
+  </select><small>Each action needs an available worker in this project.</small></label>` : '';
+}
+
+function teamAdvice(back, { source, team }, selectedId) {
+  const path = `${back}/missions/${e(team.missionId)}`;
+  return `<details open class="canvas-advice"><summary>Team replies · ${team.replies.length}</summary>
+    <p class="prose"><strong>Your question</strong><br>${e(team.question)}</p>
+    <details><summary>Source post · ${e(source.author)}</summary>
+      ${source.previousQuestion ? `<p class="muted prose">${e(source.previousQuestion)}</p>` : ''}
+      <p class="prose">${e(source.body)}</p>
+      ${source.excerpt ? '<p>Source post excerpt</p>' : ''}
+    </details>
+    <ol class="index">${team.replies.map(reply => `<li${reply.postId === selectedId ? ' aria-current="true"' : ''}>
+      <a href="${path}#task-${e(reply.postId)}">${e(reply.author)}${reply.excerpt ? ' · Read full reply' : ''}</a>
+      <p class="prose">${e(reply.body)}${reply.excerpt ? '…' : ''}</p></li>`).join('')}</ol>
+    <a href="${path}">Open Canvas question</a></details>`;
+}
+
+export function canvasReplyPlanPage(project, source, scope, group) {
   const back = projectPath(project.id);
   const path = canvasReplyPlanLink(back, source.postId);
   return layout('Plan from this reply', `<div class="hero"><a class="back" href="${back}#conversation">← Project conversation</a>
     <h1>Plan from this reply</h1></div><div class="detail-grid studio-grid">
-    <section class="panel"><h2>${e(source.author)}’s reply</h2>
+    <section class="panel">${group ? teamAdvice(back, group, source.postId) : `<h2>${e(source.author)}’s reply</h2>
       ${source.previousQuestion ? `<p class="muted prose">${e(source.previousQuestion)}</p>` : ''}
       <p class="prose">${e(source.body)}</p>
-      <a href="${back}/missions/${e(source.missionId)}#task-${e(source.postId)}">Open original handoff</a>
+      <a href="${back}/missions/${e(source.missionId)}#task-${e(source.postId)}">Open original handoff</a>`}
     </section><section class="panel"><h2>Mission options</h2>
       ${scope ? `<form method="post" action="${path}">
         <input type="hidden" name="scopeId" value="${e(scope.id)}">
         <input type="hidden" name="requestId" value="${randomUUID()}">
+        ${group ? `<fieldset class="scope-actions"><legend>Advice to use</legend>
+          <label><input type="radio" name="teamPlan" value="no" checked>Only ${e(source.author)}</label>
+          <label><input type="radio" name="teamPlan" value="yes">Compare all ${group.team.replies.length} replies</label>
+        </fieldset>${teamComparison(scope)}` : ''}
         <label>Planning focus <span class="muted">optional</span><textarea name="focus" maxlength="${debriefQuestionLimit}" rows="3"></textarea></label>
         <p>The Main Studio Agent will propose two options using assignments in the current scope. Your chosen mission starts as a separate draft.</p>
         <button class="action">${scope.mode === 'yolo' ? 'Request mission options' : 'Draft planning review'}</button>
@@ -2474,8 +2501,14 @@ export function canvasQuestionPage(project, source, scope) {
         ${area('question', 'Your question', specialistMessageLimit, source.playtest ?
           'Which choice or stopping point deserves attention? Recommend one change and a way to test it without making the game easier.' : '')}
         <fieldset class="scope-actions"><legend>Project leadership</legend>${recipients(studioLeadership)}</fieldset>
-        ${specialistTeams.map(team => `<details${[team.lead, ...team.specialists].some(selected) ? ' open' : ''}>
-          <summary>${e(team.name)}</summary><div class="scope-actions">${recipients([team.lead, ...team.specialists])}</div></details>`).join('')}
+        <div class="canvas-roles">${specialistTeams.map(team => `<details${[team.lead, ...team.specialists].some(selected) ? ' open' : ''}>
+          <summary>${e(team.name)}</summary><div class="scope-actions">${recipients([team.lead, ...team.specialists])}</div></details>`).join('')}</div>
+        ${canPlanCanvasReply(scope) ? `<fieldset class="scope-actions"><legend>After the team replies</legend>
+          <label><input type="checkbox" name="teamPlan" value="yes">Ask the Main Studio Agent to compare replies</label>
+          <small>Choose 2 to ${maxMissionTasks - 1} people. Once everyone replies, the agent weighs their advice and proposes two missions. You choose which to draft.</small>
+        </fieldset><label class="canvas-plan-focus">Planning focus for the Main Studio Agent (optional)
+          <textarea name="focus" rows="3" maxlength="${debriefQuestionLimit}" placeholder="Compare a quick playtest with a deeper change to the scene."></textarea>
+        </label>${teamComparison(scope)}` : `<p><a href="${back}/missions?agents=1#scope">Allow Plan for the Main Studio Agent</a> to compare replies and propose two missions.</p>`}
         <p>${scope.mode === 'yolo' ? 'Scoped YOLO starts the selected replies. Replies appear in the shared project conversation.'
           : 'Review and approve the question before the selected specialists reply in the shared project conversation.'}</p>
         <button class="action">${scope.mode === 'yolo' ? 'Send Canvas question' : 'Draft Canvas question'}</button>
@@ -5980,7 +6013,11 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
         <a href="${projectPath(project.id)}#conversation">Project conversation</a>
         ${mission.canvasQuestion.source.missionId ? `<a href="${index}/${e(mission.canvasQuestion.source.missionId)}#task-${e(mission.canvasQuestion.source.postId)}">Original handoff</a>` : ''}
       </details>` : ''}
-      ${mission.canvasReplyPlan ? `<details open><summary>Source Canvas reply · ${e(mission.canvasReplyPlan.source.author)}</summary>
+      ${mission.canvasQuestion?.teamPlan ? `<p>Once everyone replies, the Main Studio Agent compares the advice. Choosing a proposal creates a separate draft.</p>
+        ${mission.canvasQuestion.planningFocus ? `<p class="prose"><strong>Planning focus</strong><br>${e(mission.canvasQuestion.planningFocus)}</p>` : ''}` : ''}
+      ${mission.canvasReplyPlan?.team ? teamAdvice(projectPath(project.id), mission.canvasReplyPlan) +
+        (mission.proposal ? `<p class="prose">Planning focus · ${e(mission.canvasReplyPlan.focus)}</p>` : '')
+        : mission.canvasReplyPlan ? `<details open><summary>Source Canvas reply · ${e(mission.canvasReplyPlan.source.author)}</summary>
         ${mission.canvasReplyPlan.source.previousQuestion ? `<p class="muted prose">${e(mission.canvasReplyPlan.source.previousQuestion)}</p>` : ''}
         <p class="prose">${e(mission.canvasReplyPlan.source.body)}</p>
         ${mission.canvasReplyPlan.source.excerpt ? '<p>Source post excerpt</p>' : ''}

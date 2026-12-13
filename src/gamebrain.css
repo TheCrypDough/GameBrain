@@ -425,6 +425,19 @@ details p { margin-top: 7px; color: var(--muted); }
 .scope-actions { display: flex; gap: 6px 16px; flex-wrap: wrap; border: 1px solid var(--rule); margin: 0 0 14px; padding: 9px; }
 .scope-actions label { display: inline-flex; gap: 5px; align-items: center; margin: 0; }
 .scope-actions input { min-height: 0; width: auto; accent-color: var(--accent); }
+form:has([name=teamPlan][value=yes]:not(:checked)) .canvas-plan-focus { display: none; }
+.canvas-roles { margin-bottom: 18px; }
+.canvas-roles details { border-bottom: 1px solid var(--rule); }
+.canvas-roles summary { padding-block: 10px; cursor: pointer; }
+.canvas-roles .scope-actions { gap: 0 18px; padding-block: 4px; }
+.canvas-roles label { min-height: 42px; cursor: pointer; }
+.canvas-roles details:has(:checked) summary, .canvas-roles label:has(:checked) { color: var(--accent); }
+.canvas-roles details:has(:checked) summary::after { content: "✓"; float: right; }
+.canvas-advice > summary { font-weight: 700; font-size: 1.1rem; }
+.canvas-advice > p, .canvas-advice .index { margin-block: 14px; }
+.canvas-advice li { padding: 14px 0 14px 12px; border-left: 2px solid var(--rule); }
+.canvas-advice li[aria-current] { border-left-color: var(--accent); }
+.canvas-advice li a { display: inline-block; margin-bottom: 6px; }
 .mission-steps { margin: 0; padding-inline-start: 1.7rem; }
 .mission-steps li::marker { color: var(--accent); font: .78rem var(--mono); }
 .mission-steps .review h4 { margin: 0 0 5px; }

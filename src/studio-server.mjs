@@ -337,6 +337,17 @@ function scopedAssignments(runner, agents, scope, productionPipeline = false, ta
   });
 }
 
+async function canvasPlanAssignments(runner, scope, scopeId, roleIds) {
+  if (!canPlanCanvasReply(scope) || scope.id !== scopeId) throw new StudioError('Reopen Canvas and allow Plan for the Main Studio Agent.', 409);
+  const agents = await runner.listAgents?.().catch(() => []) ?? [];
+  if (!Array.isArray(agents) || !agents.some(agent => agent?.id === studioLead.id) || typeof runner.validateTask !== 'function') {
+    throw new StudioError('Start the configured local model for the Main Studio Agent.', 409);
+  }
+  const assignments = await scopedAssignments(runner, agents, scope);
+  return canConsultSpecialists(scope) && agents.some(agent => agent?.id === specialistConsultant.id)
+    ? nominatedAssignments(assignments, [...roleIds, projectLeadId]) : assignments;
+}
+
 function selectedMatrixWorkers(fields) {
   const prefix = 'target-';
   return Object.keys(fields).filter(key => key.startsWith(prefix) && fields[key] === 'yes').map(key => key.slice(prefix.length)).sort();
@@ -4339,19 +4350,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const project = store.project(projectId);
           const scope = store.missions.scope(projectId);
           const source = store.missions.canvasQuestionSource(projectId, 'handoff', postId);
-          if (method === 'GET') return page(response, canvasReplyPlanPage(project, source, canPlanCanvasReply(scope) ? scope : null));
+          const group = store.missions.canvasTeamSource(projectId, source.missionId, postId);
+          if (method === 'GET') return page(response, canvasReplyPlanPage(project, source, canPlanCanvasReply(scope) ? scope : null, group));
           if (method === 'POST') {
-            const { scopeId, requestId, focus } = await formData(request);
-            if (!canPlanCanvasReply(scope) || scope.id !== scopeId) throw new StudioError('Reopen the Canvas reply and allow Plan for the Main Studio Agent.', 409);
-            const agents = await runner.listAgents?.().catch(() => []) ?? [];
-            if (!Array.isArray(agents) || !agents.some(agent => agent?.id === studioLead.id) || typeof runner.validateTask !== 'function') {
-              throw new StudioError('Start the configured local model for the Main Studio Agent.', 409);
-            }
-            let assignments = await scopedAssignments(runner, agents, scope);
-            if (canConsultSpecialists(scope) && agents.some(agent => agent?.id === specialistConsultant.id)) {
-              assignments = nominatedAssignments(assignments, [source.roleId, projectLeadId]);
-            }
-            const id = store.missions.draftCanvasReplyPlan(projectId, { postId, scopeId, requestId, focus, assignments },
+            const { scopeId, requestId, focus, teamPlan, compareAction } = await formData(request);
+            const roles = teamPlan === 'yes' && group ? group.team.replies.map(reply => reply.roleId) : [source.roleId];
+            const assignments = await canvasPlanAssignments(runner, scope, scopeId, roles);
+            const id = store.missions.draftCanvasReplyPlan(projectId, { postId, scopeId, requestId, focus, assignments, compareAction, teamPlan: teamPlan === 'yes' },
               (task, input) => runner.validateTask(task, input));
             return redirect(response, `/studio/projects/${projectId}/missions/${id}`);
           }
@@ -4370,8 +4375,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (typeof runner.validateTask !== 'function') throw new StudioError('Start Studio with a configured local text model.', 409);
             const fields = await formData(request);
             const roleIds = Object.keys(fields).filter(name => name.startsWith('role-') && fields[name] === 'yes').map(name => name.slice(5));
-            const { scopeId, requestId, question } = fields;
-            const id = store.missions.draftCanvasQuestion(projectId, { kind, postId, roleIds, scopeId, requestId, question },
+            const { scopeId, requestId, question, focus, compareAction } = fields;
+            const teamPlan = fields.teamPlan === 'yes';
+            const assignments = teamPlan && await canvasPlanAssignments(runner, scope, scopeId, roleIds);
+            const id = store.missions.draftCanvasQuestion(projectId, { kind, postId, roleIds, scopeId, requestId, question, teamPlan, focus, assignments, compareAction },
               (task, input) => runner.validateTask(task, input));
             return redirect(response, `/studio/projects/${projectId}/missions/${id}`);
           }

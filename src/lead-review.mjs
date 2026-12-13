@@ -107,6 +107,29 @@ export function leadProposalFormat(assignments, maxTasks = 3) {
   });
 }
 
+// Keep each alternative tied to one permitted operation even on backends
+// that treat JSON schemas as hints. Reuse the normal proposal validator.
+export function canvasComparison(assignments, action) {
+  const route = operation => object({
+    title: text(100), goal: text(380), tradeoff: text(300),
+    assignment: { type: 'integer', enum: assignments.filter(item => item.actions.includes(operation)).map(item => item.number) },
+    instructions: text(320)
+  });
+  return {
+    format: object({ recommendation: { type: 'integer', enum: [1, 2] }, rationale: text(320),
+      actNow: route(action), planFirst: route('plan') }),
+    proposal(answer) {
+      let result;
+      try { result = JSON.parse(answer); } catch { throw new Error('The Main Studio Agent returned an unreadable comparison. Try a new review.'); }
+      const options = [result?.actNow, result?.planFirst].map((item, index) => ({
+        title: item?.title, goal: item?.goal, tradeoff: item?.tradeoff,
+        tasks: [{ assignment: item?.assignment, action: index ? 'plan' : action, instructions: item?.instructions }]
+      }));
+      return leadProposal(assignments, JSON.stringify({ recommendation: result?.recommendation, rationale: result?.rationale, options }));
+    }
+  };
+}
+
 export function leadProposal(assignments, answer, role = 'Main Studio Agent', maxTasks = 3, distinctAssignments = false) {
   try {
     const result = JSON.parse(answer);

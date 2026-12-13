@@ -5,6 +5,7 @@ import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { studioLead } from '../src/lead-review.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
@@ -25,8 +26,19 @@ test('Canvas routes a shared question and its follow-up to chosen specialists un
       const packet = JSON.parse(messages[1].content);
       const system = messages[0].content;
       seen.push({ packet, system });
+      if (packet.assignments) {
+        assert.ok(format);
+        const options = ['npc-writer', 'qa-playtest-lead'].map((roleId, index) => ({
+          title: index ? 'Check the beacon' : 'Write a line', goal: 'Clarify the signal.',
+          tradeoff: index ? 'Check first.' : 'Faster iteration.',
+          tasks: [{ assignment: packet.assignments.find(a => a.roleId === roleId).number, action: 'plan',
+            instructions: 'Explain the signal to the archivist.' }]
+        }));
+        return { complete: true, message: { role: 'assistant', content: JSON.stringify({ recommendation: 1, rationale: 'Make one line testable.', options }) } };
+      }
       assert.equal(format, null);
       if (packet.question) return { complete: true, message: { role: 'assistant', content: 'Private note for this consultation.' } };
+      if (packet.canvasReply) return { complete: true, message: { role: 'assistant', content: 'The light is our way home.' } };
       assert.match(system, /source post and preceding question as reference material/u);
       if (system.includes('Engineering Lead')) return { complete: false };
       const answer = system.includes('QA & Playtest Lead')
@@ -199,4 +211,59 @@ test('Canvas routes a shared question and its follow-up to chosen specialists un
     assert.ok(chat.some(item => item.body === 'Give the archivist one line after the muted cue.'));
     assert.ok(!chat.some(item => item.body === 'Private note for this consultation.'));
   } finally { reopened.close(); }
+
+  // Revisit the original replies after a different working version, follow-up and private consultation.
+  const route = base + '/conversation/plan/' + qa.id;
+  const planning = { ...scope, agentIds: [...scope.agentIds, studioLead.id] };
+  const group = { teamPlan: 'yes', requestId: randomUUID(), scopeId: missions.scope(project).id, focus: 'Compare a line with a silent cue.' };
+  assert.equal((await send(route, group)).status, 409);
+  assert.equal((await send(source, { ...form, ...group })).status, 409);
+  group.scopeId = missions.saveScope(project, planning);
+  assert.equal((await send(route.replace(qa.id, privateTask.id), group)).status, 404);
+  assert.equal((await send(route.replace(project, other), group)).status, 404);
+  const [failed, completed] = missions.details(project, second).tasks;
+  assert.equal((await send(route.replace(qa.id, failed.id), group)).status, 404);
+  assert.equal((await send(route.replace(qa.id, completed.id), group)).status, 409);
+  const groupPage = await (await send(route)).text();
+  assert.match(groupPage, /Compare all 2 replies/u);
+  assert.doesNotMatch(groupPage, /Private note|after the muted cue/u);
+  const planPath = (await post(route, group)).get('location');
+  assert.equal((await post(route, group)).get('location'), planPath);
+  assert.equal((await send(route, { ...group, teamPlan: 'no' })).status, 409);
+  const plan = planPath.split('/').at(-1);
+  assert.equal(missions.details(project, plan).state, 'draft');
+  assert.equal(await worker.tick(), false);
+  await authorize(base, plan);
+  await drain();
+  const planningPacket = seen.at(-1).packet;
+  assert.equal(planningPacket.canvasReference.revisionId, cut);
+  assert.equal(planningPacket.canvasReply.question, question);
+  assert.equal(planningPacket.canvasReply.focus, group.focus);
+  assert.deepEqual(planningPacket.canvasReply.replies.map(item => item.text), [writer.answer, qa.answer]);
+  assert.doesNotMatch(JSON.stringify(planningPacket), /Private note|Foreign project|after the muted cue/u);
+  const [lead] = missions.details(project, plan).tasks;
+  assert.equal(lead.run_state, 'completed', lead.last_error ?? lead.answer);
+  const choice = (await post(planPath + '/tasks/' + lead.id + '/proposal', { option: '0' })).get('location');
+  const work = choice.split('/').at(-1);
+  assert.equal(missions.details(project, work).state, 'draft');
+  await authorize(base, work);
+  await drain();
+  assert.deepEqual(seen.at(-1).packet.canvasReply, planningPacket.canvasReply);
+  assert.equal(seen.at(-1).packet.canvasReference.revisionId, cut);
+  assert.equal(missions.details(project, work).canvasReference.revisionId, cut);
+  assert.equal(missions.details(project, work).tasks[0].answer, 'The light is our way home.');
+
+  // A missing answer does not erase another recipient’s reply or produce invented consensus.
+  const missing = (await post(source, { ...group, requestId: randomUUID(), question, 'role-engineering-lead': 'yes',
+    'role-npc-writer': 'yes' })).get('location').split('/').at(-1);
+  assert.equal(missions.details(project, missing).state, 'draft');
+  assert.equal(await worker.tick(), false);
+  await authorize(base, missing);
+  const before = seen.length;
+  await drain();
+  const partial = missions.details(project, missing).tasks;
+  assert.deepEqual(partial.map(task => task.run_state), ['failed', 'completed', 'failed']);
+  assert.match(partial.at(-1).last_error, /needs every specialist reply/u);
+  assert.equal(seen.length - before, 2);
+  assert.ok(seen.slice(before).every(turn => !JSON.stringify(turn.packet).includes(group.focus)));
 });
