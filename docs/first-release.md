@@ -58,6 +58,18 @@ Choose **Open live Canvas** to watch progress. The developer saves the private r
 
 For an illustrated game, choose **Edit decisions** under the Canvas player to adjust its clues, correct and incorrect choices, consequences, ending and artwork. **Save and play revision** creates a new private game and keeps the source revision and its playtests intact. Test the new version separately. Editing these decisions uses no model.
 
+#### Check the clues
+
+A scripted test can win by pressing a bell even when the story asks for a whistle. To find that kind of problem, choose **Illustrated choices → Studio team** and leave **Check clues after the build** on. The review runs after the build and any selected playtests. It appears in the mission for approval or runs under the project's YOLO setting. To check a saved game, use **Canvas → Check clues**. You need a running local text model and Plan permission for specialist conversations.
+
+The Playability Specialist receives the objective and one scene at a time. It suggests an action before seeing the choices. Two fresh requests then include that suggestion and show the buttons in opposite orders. The reader gets no answer key, consequences, author notes, guides or earlier team conversations. The same model can do all three readings. A three-decision game uses ten model requests including the ending. These are text checks. The reader does not hear the sound.
+
+1. Follow the private review link in the mission, on Canvas or in the Discover listing preview. Check any decision where the reader picked the losing move, switched choices, couldn't decide, or inferred a different sound. Studio also calls out abbreviated labels. A warning can be wrong, and agreement can miss a confusing clue.
+2. In **Edit decisions**, compare the saved readings with the buttons. Choose **Play from here** for a live draft starting with two chances at that decision. Try the wrong answer too. If the correct move costs a chance, use **Swap outcomes** and check the consequence. On a phone, use **Edit decision** under the player to jump back.
+3. Edit the clue or moves and play again. Draft play stays in the browser and creates no test evidence. **Save and play revision** creates a private copy. Run the review and route tests again on the new version. Old readings stay linked to the saved game they reviewed.
+
+The findings are private advice. They never change the game or decide publication. If a review fails, the mission records the failure and the most recent completed report remains available.
+
 #### Sound clues in illustrated games
 
 For **Illustrated choices**, tell the developer what players should hear at each decision and at the ending. A brief can say “On the ridge, guide a lost caller by echoing a church bell, a train whistle and three knocks. Repeat the knocks at the door when the caller gets home.” Keep a readable clue for anyone playing silently.

@@ -46,6 +46,39 @@ export const storyDirection = 'Write an original, playable short choice game bas
   'Treat specialist handoffs as advice. Keep the owner’s objective and this format. No markup or code.';
 export const storyVersion = createHash('sha256').update(withSound).digest('hex');
 
+// Only trusted player code enters this sandbox. Draft text travels over a
+// private port after load and uses the exported player's textContent path.
+const player = withSound.slice(withSound.indexOf('<script>') + '<script>'.length, withSound.lastIndexOf('</script>'))
+  .replace("const game = JSON.parse(document.getElementById('game').textContent);", '')
+  .replace("if (ended) get('reset').focus", "if (ended && document.hasFocus()) get('reset').focus")
+  .replace('</script><script>', '\n');
+const rehearsalScript = `
+const channel = new MessageChannel();
+parent.postMessage('story-rehearsal', '*', [channel.port2]);
+channel.port1.onmessage = ({data}) => {
+  const game = data.game;
+  ${player}
+  function jump({game: draft, start}) {
+    Object.assign(game, draft);
+    document.title = document.querySelector('h1').textContent = game.title;
+    text('goal', game.objective);
+    index = start;
+    lives = 2;
+    moves = 0;
+    show('');
+  }
+  jump(data);
+  channel.port1.onmessage = event => jump(event.data);
+};`;
+const hash = content => "'sha256-" + createHash('sha256').update(content).digest('base64') + "'";
+const rehearsalStyle = withSound.match(/<style>([\s\S]+?)<\/style>/u)[1] +
+  '\nheader{min-height:155px}h1{padding:20px 20px 90px}article{padding:4px 18px 12px}';
+export const storyRehearsal = {
+  html: withSound.slice(0, withSound.indexOf('<script id="game"')).replace(/<style>[\s\S]+?<\/style>/u,
+    () => '<style>' + rehearsalStyle + '</style>') + '<script>' + rehearsalScript + '</script></body></html>',
+  policy: `sandbox allow-scripts; default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; style-src ${hash(rehearsalStyle)}; script-src ${hash(rehearsalScript)}`
+};
+
 export function validateStory(input) {
   if (!themes.includes(input?.theme) || !Array.isArray(input.turns) || input.turns.length < 3 || input.turns.length > 6) {
     throw new StudioError('The story needs an illustration and three to six turns.');

@@ -6,6 +6,8 @@ The studio, evidence and release workflow should be usable with projects from an
 
 ## Project records
 
+In **Illustrated choices**, [check the clues](docs/first-release.md#check-the-clues) with a local Playability Specialist. Compare two readings beside the moves, then choose **Play from here** to try your edits before saving a new revision.
+
 In an illustrated game, [add sound clues](docs/first-release.md#sound-clues-in-illustrated-games) to individual decisions or the ending. Preview each cue in **Edit decisions**. The exported game plays them offline.
 
 Choose **Studio → Start from an idea → [Speak a draft](docs/first-release.md#speak-a-draft)** to dictate a game idea with local Whisper. Check the words and insert them when ready. You can also dictate Canvas notes, project directions and specialist questions.

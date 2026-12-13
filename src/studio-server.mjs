@@ -123,7 +123,7 @@ import { liveCanvasPage, liveCanvasFeed, workingPanel } from './live-canvas-page
 import { ideaPage, storyEditorPage } from './idea-page.mjs';
 import { canRepairPrototype, repairablePrototype } from './prototype-repair.mjs';
 import { editablePrototype } from './prototype-edit.mjs';
-import { editStory, isStoryBuild, readStory, storyVersion } from './story-game.mjs';
+import { editStory, isStoryBuild, readStory, storyVersion, storyRehearsal } from './story-game.mjs';
 import { courierOf } from './sky-courier.mjs';
 import { isThreeGame, threeGame } from './three-game.mjs';
 import { threeStarters } from './three-starters.mjs';
@@ -816,6 +816,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         throw new StudioError('Submit this form from GameBrain.', 403);
       }
 
+      if (method === 'GET' && path === '/story-rehearsal.html') {
+        response.setHeader('Content-Security-Policy', storyRehearsal.policy);
+        return page(response, storyRehearsal.html);
+      }
       if (method === 'GET' && path === '/gamebrain.css') {
         response.setHeader('Content-Type', 'text/css; charset=utf-8');
         return response.end(stylesheet);
@@ -1185,13 +1189,25 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const project = store.project(projectId);
           const { label, build } = store.revisionWebBuild(projectId, revisionId);
           const story = await readStory(webBuilds, build);
+          const scope = store.missions.scope(projectId);
+          const canReview = async () => runner.canReviewClues && canConsultSpecialists(scope) && await runner.localTextReady?.();
           if (method === 'GET') {
-            response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'");
-            return page(response, storyEditorPage(project, revisionId, label, build, story));
+            response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'; frame-src 'self'");
+            return page(response, storyEditorPage(project, revisionId, label, build, story, {
+              report: store.missions.clueReport(projectId, revisionId, url.searchParams.get('review')),
+              scope, canReview: await canReview() }));
           }
           if (method !== 'POST') throw new StudioError('Method not allowed.', 405);
           back = path;
           const fields = await formData(request);
+          if (fields.intent === 'clues') {
+            if (!await canReview()) throw new StudioError('Check the local reader and specialist planning permissions.', 409);
+            const defaultReader = await runner.defaultReader();
+            if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before reviewing.', 401);
+            const id = store.missions.draftClueReview(projectId, revisionId, fields, defaultReader, (task, input) => runner.validateTask(task, input));
+            return redirect(response, `/studio/projects/${projectId}/missions/${id}`);
+          }
+          if (fields.intent) throw new StudioError('Choose a story editor action.');
           const sha256 = build.files[0].sha256;
           if (fields.sha256 !== sha256) throw new StudioError('Reopen the game to review its current decisions.', 409);
           const content = editStory(story, fields);
@@ -1226,6 +1242,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const phone = runner.browserQaConfigured && (!scope || canRunBrowserQa(scope));
           const teamAvailable = async () => models.length && (!scope || canConsultSpecialists(scope)) && await runner.localTextReady?.();
           if (method === 'GET') return page(response, ideaPage({ project, brief, source, scope, models, permitted, team: await teamAvailable(), phone,
+            canReviewClues: runner.canReviewClues,
             voice: !project && enableDictation(response),
             canRecord: runner.playtestFootageConfigured && reviewMedia, starter: url.searchParams.get('starter'), missionDispatch }));
           if (method !== 'POST') throw new StudioError('Method not allowed.', 405);
@@ -1237,6 +1254,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const mode = choice(fields.action, { mission: true, yolo: true }, 'execution mode');
           const crew = choice(fields.crew, { solo: true, team: true }, 'prototype team');
           const style = choice(fields.style, { story: true, custom: true, courier: true, three: true }, 'prototype style');
+          const reviewClues = fields.reviewClues === 'yes' && style === 'story' && crew === 'team';
+          if (reviewClues && !runner.canReviewClues) throw new StudioError('Reopen Studio to review available readers.', 409);
           if (!source && (fields.sourceId || fields.sourceSha256 || fields.target)) throw new StudioError('Choose a saved game note.', 409);
           if (!permitted || !models.length || !runner.draftPrototype || (crew === 'team' && !await teamAvailable()) || (fields.phone && !phone)) {
             throw new StudioError('Review the available model, specialists and project permissions before building.', 409);
@@ -1254,6 +1273,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             throw new StudioError('Enable Chromium and FFmpeg before recording a playtest.', 409);
           }
           const settings = { mode, style, requestId: fields.requestId, scopeId: fields.scopeId, team: crew === 'team',
+            defaultReader: reviewClues ? await runner.defaultReader() : undefined,
             ...(!source && style === 'courier' && { scenery: { world: fields.courierWorld, sky: fields.courierSky } }),
             ...(source && { edit: { source, fields: { sourceId: fields.sourceId, sourceSha256: fields.sourceSha256, style, target: fields.target } } }),
             record, opening: record && style === 'story' && openingClip(fields),
@@ -1359,6 +1379,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const voice = enableDictation(response, true);
           response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; frame-src 'self'; media-src 'self'${voice ? ' blob:' : ''}; script-src 'self'; img-src blob:; connect-src 'self'`);
           return page(response, liveCanvasPage(project, { feed, selected, revisions: store.comparisonRevisions(projectId),
+            clueReport: illustrated ? store.missions.clueReport(projectId, selected.id) : undefined,
             variants, view, screening, track, flight, illustrated, note, latest, working, voice }));
         }
         if (method === 'GET' && revisionPackage) {
@@ -4172,7 +4193,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const listing = store.listingPreview(projectId, revisionId, selected);
             const choices = libraryFiles && !listing.published ? store.releaseCovers.choices(projectId) : [];
             response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; img-src 'self'`);
-            return page(response, listingPreviewPage(projectId, revisionId, listing, choices, { draft, fromDraft }));
+            return page(response, listingPreviewPage(projectId, revisionId, listing, choices, { draft, fromDraft,
+              clueReport: store.missions.clueReport(projectId, revisionId) }));
           }
           back = `/studio/projects/${projectId}`;
           if (resource === 'decisions' && !revisionId) {
@@ -4619,7 +4641,8 @@ async function start() {
   const availableRoleBackends = roleConfig ? readLocalModelOptions(roleConfig, process.env.GAMEBRAIN_OLLAMA_ORIGIN, lmStudioOptions,
     { variable: 'GAMEBRAIN_ROLE_MODELS', minimum: 1, maximum: 8 }) : trialBackends;
   const textTransport = backend => localTransport === 'codex' ? createOpenBotTextBackend({ backend, scratchRoot: join(directory, 'codex-work') }) : backend;
-  const localText = textBackend && createLocalTextRunner({ jobs: store.ollamaJobs, loadReference, visionBackend,
+  const webBuilds = createWebBuilds({ sourceDirectory: process.env.GAMEBRAIN_WEB_SOURCE_DIR, storageDirectory: join(directory, 'web-builds') });
+  const localText = textBackend && createLocalTextRunner({ jobs: store.ollamaJobs, loadReference, visionBackend, webBuilds,
     loadArtImage: libraryImageLoader(store.artDirection, libraryFiles),
     loadQaFrame: workbenchFiles.readImage, backend: textTransport(textBackend),
     roleBackends: new Map([...availableRoleBackends].map(([id, backend]) => [id, textTransport(backend)])) });
@@ -4630,7 +4653,6 @@ async function start() {
     executable: process.env.GAMEBRAIN_UNREAL_EDITOR, outputRoot, studioState: directory }) : undefined;
   const reviewMedia = createReviewMedia({ sourceDirectory: process.env.GAMEBRAIN_REVIEW_SOURCE_DIR,
     storageDirectory: join(directory, 'review-media') });
-  const webBuilds = createWebBuilds({ sourceDirectory: process.env.GAMEBRAIN_WEB_SOURCE_DIR, storageDirectory: join(directory, 'web-builds') });
   const godot = process.env.GAMEBRAIN_LOCAL_GODOT === '1'
     ? createGodotRunner({ jobs: store.godotJobs, outputRoot: join(directory, 'godot-builds'),
       desktopChecks: { studioState: directory, scratchRoot: join(directory, 'godot-desktop-work') },

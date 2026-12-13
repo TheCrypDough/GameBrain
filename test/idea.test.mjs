@@ -27,7 +27,7 @@ import { threeStarters } from '../src/three-starters.mjs';
 import { storyChecks } from '../src/story-playtest.mjs';
 import { createWorkbenchFiles } from '../src/workbench-files.mjs';
 
-const executable = process.env.GAMEBRAIN_TEST_CHROMIUM;
+const executable = process.env.GAMEBRAIN_TEST_CHROMIUM || undefined;
 const realModel = process.env.GAMEBRAIN_TEST_IDEA_MODEL;
 const game = `<!doctype html><html><body><style>button{min-width:80px;min-height:48px}</style>
 <button id="action">Row</button><button id="reset">Restart</button><output id="moves">0</output>
@@ -35,7 +35,7 @@ const game = `<!doctype html><html><body><style>button{min-width:80px;min-height
 document.querySelector('#action').onclick = () => count.textContent = Number(count.textContent) + 1;
 document.querySelector('#reset').onclick = () => count.textContent = 0;</script></body></html>`;
 
-async function studio(t, { offline, model, html = game, story, patches = [], repairModel, duringRepair, record, pick } = {}) {
+async function studio(t, { offline, model, html = game, story, patches = [], repairModel, duringRepair, record, pick, clues } = {}) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-idea-')));
   const store = openStudio(':memory:');
   const builds = join(root, 'builds');
@@ -52,6 +52,9 @@ async function studio(t, { offline, model, html = game, story, patches = [], rep
     installedDigest: installed?.installedDigest ?? (async () => digest),
     async complete(request) {
       requests.push(request);
+      if (request.clueRead && typeof clues === 'function') {
+        return { complete: true, message: { role: 'assistant', content: JSON.stringify(await clues(request)) } };
+      }
       if (installed) return installed.complete(request);
       if (request.format?.properties?.choice) {
         const state = JSON.parse(request.messages.at(-1).content);
@@ -65,7 +68,7 @@ async function studio(t, { offline, model, html = game, story, patches = [], rep
       return { complete: true, message: { role: 'assistant', content } };
     } };
   let clock = Date.now();
-  const localText = offline ? undefined : createLocalTextRunner({ jobs: store.ollamaJobs, backend, clock: () => clock });
+  const localText = offline ? undefined : createLocalTextRunner({ jobs: store.ollamaJobs, backend, webBuilds: clues && webBuilds, clock: () => clock });
   const backends = new Map([['studio', backend]]);
   if (repairModel) backends.set('developer', createOllamaBackend({ model: repairModel }));
   const modelTrial = offline ? undefined : createModelTrial({ jobs: store.modelTrialJobs, webBuilds, backends, clock: () => clock });
@@ -548,6 +551,169 @@ async function noteOnGame(t, options, brief, settings = {}) {
     sourceId, sourceSha256: build.files[0].sha256, target: options.story ? 'ending' : 'code' };
   return { ...app, project, base, build, note, path: base + '/prototype/' + note, request };
 }
+
+const clueStory = { ...story, endingSound: 'wave',
+  turns: story.turns.map((turn, index) => index === 0 ? { ...turn, sound: 'wind' } : turn) };
+function clueReader({ messages }) {
+  const input = JSON.parse(messages[1].content);
+  if (input.ending) return { sound: 'knock' };
+  if (!input.A) return { sound: 'bell', action: 'Look for <land>.' };
+  const i = story.turns.findIndex(t => t.scene === input.scene);
+  return { pick: i === 0 ? input.A === story.turns[i].mistake ? 'A' : 'B' : i === 1 ? 'A' : 'X',
+    reason: 'Check <script>clue()</script> here.' };
+}
+
+test('clue review withholds answers and previous plans, scores both orders and stays on the approved game', async t => {
+  const { store, fields, run, post, page, form, requests, worker } = await studio(t, { story: clueStory, clues: clueReader });
+  assert.match(form, /name="reviewClues" value="yes" checked/u);
+  const path = await post('/studio/idea', { ...fields, style: 'story', crew: 'team', reviewClues: 'yes' });
+  const [, , , project, , id] = path.split('/');
+  const details = () => store.missions.details(project, id);
+  assert.match(await page(path), /Blind clue review/u);
+  assert.deepEqual(details().tasks.map(task => task.action), ['plan','plan','build','plan']);
+  assert.equal(await worker.tick(), false);
+  await post(path + '/authorize', { mode: 'mission', reviewed: details().reviewKey });
+  await run(4);
+  assert.ok(details().complete, JSON.stringify(details().tasks.map(task => [task.run_state, task.answer])));
+  const revision = details().prototype.revisionId;
+  const report = store.missions.clueReport(project, revision);
+  assert.equal(report?.missionId, id);
+  assert.deepEqual(report.decisions.map(d => d.finding), ['conflict','split','unclear']);
+  assert.deepEqual(report.decisions.map(d => d.checkCue), [true, false, false]);
+  assert.equal(report.ending.checkCue, true);
+  assert.equal(report.count, 4);
+  const reads = requests.filter(r => r.clueRead);
+  assert.equal(reads.length, 10);
+  for (const r of reads) {
+    assert.equal(r.messages.length, 2);
+    assert.doesNotMatch(JSON.stringify(r.messages), /Specialist handoff|Lost a light|Check <script>|"advance"|"mistake"/u);
+  }
+  const packets = reads.map(r => JSON.parse(r.messages[1].content));
+  for (const [i, turn] of story.turns.entries()) {
+    const [blind, first, reversed] = packets.slice(i * 3);
+    assert.deepEqual(blind, { objective: story.objective, scene: turn.scene });
+    assert.deepEqual(Object.keys(first), ['objective','scene','idea','A','B']);
+    assert.deepEqual(reversed, { ...first, A: first.B, B: first.A });
+  }
+  assert.deepEqual(packets.at(-1), { ending: story.ending });
+  const base = '/studio/projects/' + project, link = base + '/revisions/' + revision;
+  assert.match(await page(path), /See findings and edit decisions/u);
+  const editor = await page(link + '/story?review=' + id);
+  assert.match(editor, /4 spots to review/u);
+  assert.match(editor, /&lt;script&gt;clue/u);
+  assert.doesNotMatch(editor, /<script>clue/u);
+  assert.match(await page(base + '/canvas'), /Clue review · 4 flagged/u);
+  assert.match(await page(link + '/listing-preview'), /Clue review · 4 flagged/u);
+});
+
+test('clue review keeps the default reader approved before dispatch even across a model change', async t => {
+  const { store, fields, run, post, page, requests, change } = await studio(t, { story: clueStory, clues: clueReader });
+  const path = await post('/studio/idea', { ...fields, style: 'story', crew: 'team', reviewClues: 'yes' });
+  const [, , , project, , id] = path.split('/');
+  const details = () => store.missions.details(project, id);
+  const approved = { provider: 'ollama', model: 'studio:7b', digest: 'f'.repeat(64) };
+  assert.deepEqual(JSON.parse(details().tasks.at(-1).input).specialistModel, approved);
+  assert.ok((await page(path)).includes(approved.digest));
+  await post(path + '/authorize', { mode: 'mission', reviewed: details().reviewKey });
+  await run(3);
+  change();
+  await run(1);
+  const task = details().tasks.at(-1);
+  assert.equal(task.run_state, 'failed');
+  assert.match(task.answer, /approved local model or assignment changed/u);
+  assert.equal(requests.filter(r => r.clueRead).length, 0);
+  assert.equal(store.missions.clueReport(project, details().prototype.revisionId), undefined);
+});
+
+test('YOLO clue review pins each request and rejects malformed or interrupted readings without replacing the last report', async t => {
+  let behavior = 'normal';
+  const app = await noteOnGame(t, { story: clueStory, clues: r => {
+    if (behavior === 'invalid') return { ...clueReader(r), unknown: true };
+    if (behavior === 'changed') app.change();
+    return clueReader(r);
+  } }, 'Clarify the light.', { crew: 'team' });
+  const { base, build, project, store, request, post, send, run } = app;
+  const route = base + '/revisions/' + request.sourceId + '/story';
+  const review = { scopeId: request.scopeId, requestId: randomUUID(), intent: 'clues', manifestSha256: webBuildFingerprint(build) };
+  for (const bad of [{ scopeId: randomUUID() }, { manifestSha256: '0'.repeat(64) }, { requestId: '' }]) {
+    assert.equal((await send(route, { ...review, ...bad })).status, 409);
+  }
+  const initial = await post(route, review);
+  assert.equal(await post(route, review), initial);
+  await run(1);
+  const first = initial.split('/').at(-1);
+  assert.equal(JSON.parse(store.missions.details(project, first).tasks[0].input).specialistModel.digest, 'f'.repeat(64));
+  assert.equal(store.missions.clueReport(project, request.sourceId)?.missionId, first);
+  assert.equal(store.missions.clueReport(randomUUID(), request.sourceId), undefined);
+  for (behavior of ['invalid','changed']) {
+    const path = await post(route, { ...review, requestId: randomUUID() });
+    await run(1);
+    const id = path.split('/').at(-1);
+    const task = store.missions.details(project, id).tasks[0];
+    assert.equal(task.run_state, 'failed', task.answer);
+    assert.equal(store.missions.clueReport(project, request.sourceId, id), undefined);
+    assert.equal(store.missions.clueReport(project, request.sourceId).missionId, first);
+  }
+});
+
+test('Phone clue review runs alongside route tests, swaps outcomes and starts the revision with a clean record',
+  { skip: !executable }, async t => {
+    const { base, project, store, request, origin, cookie, run } = await noteOnGame(t, { story: clueStory, clues: clueReader },
+      'Clarify the lantern.', { crew: 'team', phone: 'yes', reviewClues: 'yes' });
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch({ executablePath: executable });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 320, height: 740 }, hasTouch: true });
+    const [name, value] = cookie.split('=');
+    await page.context().addCookies([{ name, value, url: origin }]);
+    page.setDefaultTimeout(6000);
+    await page.goto(origin + '/studio/idea?starter=tide');
+    const option = page.locator('[name=reviewClues]');
+    assert.ok(await option.isVisible());
+    await page.locator('[name=crew]').selectOption('solo');
+    assert.equal(await option.isVisible(), false);
+    await page.goto(origin + base + '/revisions/' + request.sourceId + '/story');
+    await page.getByText('4 spots to review').waitFor();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.getByText('Decision 1 · check').tap();
+    const player = page.frameLocator('iframe[title="Playable draft"]');
+    await page.locator('[data-try="1"]').tap();
+    await player.getByText(story.turns[1].scene).waitFor();
+    await player.getByRole('button', { name: story.turns[1].mistake, exact: true }).tap();
+    assert.equal(await player.locator('#feedback').textContent(), story.turns[1].setback);
+    await player.getByRole('button', { name: story.turns[1].advance, exact: true }).tap();
+    assert.equal(await player.locator('#scene').textContent(), story.turns[2].scene);
+    assert.equal(await page.locator('#clues button').isDisabled(), false);
+    await page.getByRole('link', { name: 'Edit decision 2' }).press('Enter');
+    await page.waitForURL('**/story#decision-2');
+    await page.locator('[name=theme]').selectOption('ridge');
+    await player.getByText(story.turns[1].scene).waitFor();
+    await page.locator('[data-swap="0"]').press('Enter');
+    await player.getByRole('button', { name: story.turns[0].mistake, exact: true }).tap();
+    await player.getByText(story.turns[1].scene).waitFor();
+    assert.equal(await page.locator('[name=advance0]').inputValue(), story.turns[0].mistake);
+    assert.equal(await page.locator('[name=mistake0]').inputValue(), story.turns[0].advance);
+    assert.ok(await page.locator('#clues button').isDisabled());
+    const ending = page.locator('[name=ending]');
+    await ending.fill('The lantern');
+    await player.getByText('The lantern', { exact: true }).waitFor();
+    assert.equal(await ending.evaluate(el => el === document.activeElement), true);
+    await ending.press('End');
+    await page.keyboard.type(' is lit.');
+    await player.getByText('The lantern is lit.', { exact: true }).waitFor();
+    await page.getByRole('link', { name: 'Save options' }).press('Enter');
+    await page.waitForURL('**/story#ending');
+    await page.getByText('Save and play revision').tap();
+    await page.waitForURL('**/canvas?revision=*');
+    const next = new URL(page.url()).searchParams.get('revision');
+    assert.equal(store.missions.clueReport(project, next), undefined);
+    assert.equal(store.missions.clueReport(project, request.sourceId).count, 4);
+    await page.goto(origin + base + '/revisions/' + next + '/story');
+    await page.locator('#clues button').tap();
+    await page.waitForURL('**/missions/*');
+    await run(1);
+    assert.equal(store.missions.clueReport(project, next)?.decisions[0].finding, 'match');
+  });
 
 async function playerGame(t, settings) {
   const app = await noteOnGame(t, settings, 'Play it without hints.', { crew: 'team', phone: 'yes' });

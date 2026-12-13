@@ -350,6 +350,25 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     }
   }
 
+  function clueSource(projectId, revisionId) {
+    const row = db.prepare(`SELECT v.label, v.mission_id, b.build FROM revision v
+      JOIN revision_web_build b ON b.revision_id = v.id WHERE v.project_id = ? AND v.id = ?`).get(projectId, revisionId);
+    if (!row) throw new StudioError('Choose an illustrated game in this project.', 404);
+    const build = JSON.parse(row.build);
+    if (!isStoryBuild(build)) throw new StudioError('Choose an illustrated game.', 409);
+    return { label: row.label, missionId: row.mission_id, build, manifestSha256: webBuildFingerprint(build) };
+  }
+
+  function clueTask(add, projectId, clueReview, defaultReader) {
+    const role = findSpecialist('playability-specialist');
+    // Preserve the assigned reader, but withhold project-specific hints and guides.
+    const specialistModel = consultations.modelReference(projectId, role.id) ?? defaultReader;
+    if (!specialistModel?.digest) throw new StudioError('Reopen Studio to select the local reader.', 409);
+    add({ specialist: role.name, agentId: specialistConsultant.id, action: 'plan',
+      instructions: 'Read each clue twice with the choices reversed. Compare picks and text descriptions of sound with the saved game. Report disagreements without editing.' },
+    { clueReview, specialistWork: { roleId: role.id }, specialistModel });
+  }
+
   function createBrowserQaDraft(projectId, current, plan, findingId) {
     if (!canRunBrowserQa(current)) {
       throw new StudioError('Allow Test for the Browser Playtest Specialist in this project’s mission scope.', 409);
@@ -607,6 +626,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
 
   function checkEditableTasks(projectId, missionId) {
     checkDraft(projectId, missionId);
+    if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.clueReview') IS NOT NULL").get(missionId)) {
+      throw new StudioError('Start a new clue review to change this mission.', 409);
+    }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.promo') IS NOT NULL").get(missionId)) {
       throw new StudioError('Reopen the finished cut to change the trailer mission.', 409);
     }
@@ -1197,7 +1219,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
   }
 
   // The caller holds the transaction for the initial project, brief, scope and all tasks.
-  function preparePrototype(projectId, briefId, { requestId, scopeId, mode, workspace, ref, team, phone, style, onFailure, checks, record, opening, edit, playerRunId, scenery }, validateTask) {
+  function preparePrototype(projectId, briefId, { requestId, scopeId, mode, workspace, ref, team, phone, style, onFailure, checks, record, opening, edit, playerRunId, scenery, defaultReader }, validateTask) {
     if (!batchIdPattern.test(requestId ?? '') || requireProject(projectId).media !== 'game') throw new StudioError('Reopen a game idea.');
     const run = playerRunId && browserReports.playerRun(projectId, playerRunId);
     const brief = run ? null : projectBrief(projectId, briefId);
@@ -1215,11 +1237,13 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const direction = sceneryDirection(settings);
     const trial = edit ? prototypeEditInput(ref, edit.source, edit.fields, checks) : prototypeInput(ref, brief.body, style, checks, settings);
     const customTest = phone && ['custom', 'three'].includes(style);
+    if (defaultReader && (style !== 'story' || !team)) throw new StudioError('Choose the studio team for an illustrated clue review.');
     if (onFailure && !customTest) throw new StudioError('Automatic repair requires custom code and a phone check.');
     const limits = onFailure && prototypeRepairLimits(onFailure.attempts, onFailure.minutes);
     if (checks && !customTest) throw new StudioError('Extra steps require custom code and a phone check.');
     if (record && !phone) throw new StudioError('Recording requires a phone check.');
     const signature = createHash('sha256').update(JSON.stringify([briefId, scopeId, mode, ref, team, phone, style,
+      ...(defaultReader ? ['review-clues'] : []),
       ...(limits ? [limits] : []), ...(checks ? [checks] : []), ...(record ? [opening ? 'opening' : true] : []),
       ...(edit ? [trial.edit] : []), ...(direction ? [settings] : []), ...(run ? [run.id, trial.promptSha256] : [])])).digest('hex');
     const previous = prototypeRequest(projectId, requestId);
@@ -1319,6 +1343,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         browserQa: { projectId, revisionId: recipe.revisionId, revisionLabel: recipe.revisionLabel, profile: run.plan.profile,
           player: run.plan.player } });
     }
+    if (defaultReader) clueTask(add, projectId, { scopeId: current.id, revisionId: recipe.revisionId }, defaultReader);
     if (current.mode === 'yolo') startReady(id, current);
     return id;
   }
@@ -3118,6 +3143,44 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return id;
       });
     },
+    draftClueReview(projectId, revisionId, { scopeId, requestId, manifestSha256 }, defaultReader, validateTask) {
+      return write(() => {
+        const current = scope(projectId);
+        if (!canConsultSpecialists(current) || scopeId !== current.id || !batchIdPattern.test(requestId ?? '')) {
+          throw new StudioError('Allow Plan for local specialist conversations and reopen the game.', 409);
+        }
+        const source = clueSource(projectId, revisionId);
+        if (manifestSha256 !== source.manifestSha256) throw new StudioError('Reopen the current game before reviewing.', 409);
+        const review = { scopeId, requestId, revisionId, manifestSha256 };
+        const existing = db.prepare(`SELECT m.id, t.input FROM mission m JOIN mission_task t ON t.mission_id = m.id
+          WHERE m.project_id = ? AND json_extract(t.input, '$.clueReview.requestId') = ?`).get(projectId, requestId);
+        if (existing) {
+          if (!isDeepStrictEqual(review, JSON.parse(existing.input).clueReview)) throw new StudioError('Reopen the game for a different review.', 409);
+          return existing.id;
+        }
+        const id = create(projectId, { title: 'Check clues · ' + source.label,
+          goal: 'Find unclear or misleading choices in the saved illustrated game. Keep the source unchanged.' });
+        clueTask((task, metadata) => {
+          const input = { workspace: current.workspace, ...metadata };
+          validateTask(task, input);
+          insertTask(id, 1, task, input);
+        }, projectId, review, defaultReader);
+        if (current.mode === 'yolo') startReady(id, current);
+        return id;
+      });
+    },
+    clueReport(projectId, revisionId, missionId = null) {
+      const row = db.prepare(`SELECT m.id, j.result FROM mission m JOIN mission_task t ON t.mission_id = m.id
+        JOIN mission_run r ON r.task_id = t.id AND r.state = 'completed'
+        JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.status = 'completed' AND j.provider = 'ollama'
+        WHERE m.project_id = ? AND json_extract(t.input, '$.clueReview.revisionId') = ? AND (? IS NULL OR m.id = ?)
+        ORDER BY j.created_at DESC, j.rowid DESC LIMIT 1`).get(projectId, revisionId, missionId, missionId);
+      if (!row?.result) return;
+      const report = JSON.parse(row.result).clueReview;
+      if (report?.revisionId === revisionId && report.manifestSha256 === clueSource(projectId, revisionId).manifestSha256) {
+        return { ...report, missionId: row.id };
+      }
+    },
     draftStoryPlaytest(projectId, { revisionId, manifestSha256, scopeId, requestId, profile, record, opening }) {
       return write(() => {
         const current = scope(projectId);
@@ -3876,6 +3939,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         weatherPass: firstInput?.weatherPass, editScan: firstInput?.editScan && { ...firstInput.editScan, clips: firstInput.clips },
         transcription: firstInput?.transcription,
         promo: firstInput?.promo,
+        clueReview: firstInput?.clueReview,
         prototype: firstInput?.prototype && !repair && { ...firstInput.prototype, saved: Boolean(db.prepare(
           'SELECT 1 FROM revision WHERE project_id = ? AND mission_id = ? AND id = ?').get(projectId, missionId, firstInput.prototype.revisionId)) },
         canvasQuestion: firstInput?.canvasQuestion && { ...firstInput.canvasQuestion, source: firstInput.specialistWork.canvasSource },
@@ -3996,6 +4060,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           const input = task.input && JSON.parse(task.input);
           if (input?.prototype && input.prototype.scopeId !== current.id) {
             throw new StudioError('The scope changed. Draft a new prototype from this brief.', 409);
+          }
+          if (input?.clueReview && (input.clueReview.scopeId !== current.id ||
+              (!input.prototype && clueSource(projectId, input.clueReview.revisionId).manifestSha256 !== input.clueReview.manifestSha256))) {
+            throw new StudioError('The review scope or saved game changed. Reopen the game.', 409);
           }
           if (input?.browserQa?.recordScope && input.browserQa.recordScope !== current.id) {
             throw new StudioError('The scope changed. Reopen the browser report and request a new recording.', 409);
@@ -4235,6 +4303,18 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     },
     dispatchInput(claim) {
       const input = claim.input ? JSON.parse(claim.input) : undefined;
+      if (input?.clueReview) {
+        const { revisionId, scopeId, manifestSha256 } = input.clueReview;
+        try {
+          const source = clueSource(claim.project_id, revisionId);
+          if (!input.specialistModel?.digest || scope(claim.project_id)?.id !== scopeId || (input.prototype
+            ? source.missionId !== claim.mission_id || input.prototype.revisionId !== revisionId
+            : source.manifestSha256 !== manifestSha256)) {
+            return { blockedReason: 'The clue review no longer matches the approved game or scope.' };
+          }
+          input.specialistWork.clueReview = { revisionId, manifestSha256: source.manifestSha256, build: source.build };
+        } catch (error) { return { blockedReason: error.message }; }
+      }
       if (input?.promo) {
         try {
           const promo = input.promo;
