@@ -414,7 +414,7 @@ test('Schema 76 gains a private working version without changing a review, listi
   } finally { restored.close(); }
 });
 
-test('schema 80 preserves an ordinary note and comparison from a schema 78 Studio', async t => {
+test('an upgrade preserves an ordinary note and comparison from a schema 78 Studio', async t => {
   const root = await mkdtemp(join(tmpdir(), 'gamebrain-outcome-migration-'));
   const file = join(root, 'studio.sqlite');
   t.after(() => rm(root, { recursive: true, force: true }));

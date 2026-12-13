@@ -185,6 +185,7 @@ const storyEditorRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uu
 const releaseRoute = new RegExp(`^/releases/(${uuid})(?:/(feedback|activity|experience|vote|rating|report|export|play|download|cover|watch(?:/media|/captions)?))?$`);
 const communityRoute = /^\/community(?:\/(join|sign-in|sign-out))?$/u;
 const communityFeedbackRoute = new RegExp(`^/community/feedback(?:/(${uuid}))?$`);
+const feedbackResultRoute = new RegExp(`^/community/feedback/(${uuid})/releases/(${uuid})$`);
 const communityReturn = new RegExp(`^(?:/(?:releases|projects)/${uuid}(?:\\?campaign=${uuid})?|/spotlight/${uuid}|/creators/${uuid}|/following|/community/feedback(?:/${uuid})?)$`);
 const creatorRoute = new RegExp(`^/creators/(${uuid})(/follow)?$`);
 const creatorStudioRoute = new RegExp(`^/studio/creators/(${uuid})$`);
@@ -1132,17 +1133,20 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           return page(response, publicRelease({ ...entry, url: releaseDestination(entry, origin) }, origin,
             url.searchParams.get('feedback') === 'sent', campaign,
             { viewer, vote, rating, reported, target, targets, parent: store.releaseParent(id),
+              linkedReport: store.feedbackFollowups.linkedReportState(viewer?.id, id),
               projectFollowed: viewer && store.announcements.isFollowing(entry.project_id, viewer.id),
               recommendations: store.releaseRecommendations(entry, target, targets) }));
         }
         if (method === 'GET' && operation === 'play') {
           const { entry, build } = playableRelease(id);
+          const viewer = store.community.viewer(origin, request.headers.cookie);
           const campaign = store.audience.campaign(id, url.searchParams.get('campaign'));
           const live = audienceDialogue?.start(id, build, publicPlayer?.origin ?? origin);
           return player(response, { title: build.playableFilm?.title ?? entry.title, label: entry.revision, releaseDetails: entry.releaseDetails,
             publicWorld: build.provenance?.engine === 'three' && build.provenance.source === 'environment',
             src: (publicPlayer?.origin ?? '') + (live ? `/live-play/${live}/` : `/play-assets/${id}/`),
             liveDialogue: Boolean(live), frameOrigin: publicPlayer?.origin, back: campaignReleasePath(id, campaign), backLabel: 'Release and feedback',
+            linkedRelease: store.feedbackFollowups.linkedReportState(viewer?.id, id) ? id : null,
             experience: { endpoint: `${back}/experience`, campaign },
             download: entry.hasWebDownload ? back + '/download' : null, offlineHtml: entry.offlineHtml, playableFilm: Boolean(build.playableFilm) });
         }
@@ -1172,7 +1176,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (operation === 'watch/captions') return serveCaptions(response, method, captions);
           const campaign = store.audience.campaign(id, url.searchParams.get('campaign'));
           response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; media-src 'self'; script-src 'self'; connect-src 'self'`);
-          return page(response, watchPage(entry, media, captions, campaign, store.community.viewer(origin, request.headers.cookie)));
+          const viewer = store.community.viewer(origin, request.headers.cookie);
+          return page(response, watchPage(entry, media, captions, campaign, viewer, store.feedbackFollowups.linkedReportState(viewer?.id, id)));
         }
         if (method === 'GET' && operation === 'export') {
           const entry = store.release(id);
@@ -1229,15 +1234,34 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         }
       }
 
+      const feedbackResult = path.match(feedbackResultRoute);
+      if (method === 'POST' && feedbackResult) {
+        const [, feedbackId, releaseId] = feedbackResult;
+        back = '/community/feedback/' + feedbackId;
+        const viewer = store.community.viewer(origin, request.headers.cookie);
+        if (!viewer) throw new StudioError('Sign in to Community to send a private result.', 401);
+        store.feedbackFollowups.respond(viewer.id, feedbackId, releaseId, await formData(request, 16 * 1024));
+        return redirect(response, back + '#result-' + releaseId);
+      }
+
       const communityFeedback = path.match(communityFeedbackRoute);
       if (method === 'GET' && communityFeedback) {
         const [, feedbackId] = communityFeedback;
         back = '/community/feedback';
         const viewer = store.community.viewer(origin, request.headers.cookie);
         if (!viewer) return redirect(response, '/community?' + new URLSearchParams({ returnTo: path }));
-        return page(response, feedbackId
-          ? feedbackThreadPage(store.feedbackFollowups.viewerThread(viewer.id, feedbackId))
-          : feedbackInboxPage(store.feedbackFollowups.inbox(viewer.id, Number(url.searchParams.get('page') ?? 1))));
+        const releaseId = url.searchParams.get('release');
+        const positionMs = url.searchParams.get('positionMs');
+        if (releaseId !== null && !new RegExp(`^${uuid}$`).test(releaseId)) throw new StudioError('Choose a release.');
+        if (positionMs !== null && (!releaseId || !/^(?:0|[1-9]\d{0,7})$/u.test(positionMs))) throw new StudioError('Choose a video moment.');
+        const target = releaseId && { releaseId, positionMs };
+        if (feedbackId) return page(response, feedbackThreadPage({ ...store.feedbackFollowups.viewerThread(viewer.id, feedbackId), target }));
+        const inbox = store.feedbackFollowups.inbox(viewer.id, Number(url.searchParams.get('page') ?? 1), releaseId);
+        if (target && inbox.page === 1 && !inbox.hasNext && inbox.threads.length === 1) {
+          const time = positionMs === null ? '' : '&positionMs=' + positionMs;
+          return redirect(response, `${back}/${inbox.threads[0].id}?release=${releaseId}${time}#result-${releaseId}`);
+        }
+        return page(response, feedbackInboxPage({ ...inbox, target }));
       }
       const community = path.match(communityRoute);
       if (community) {
@@ -2349,6 +2373,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const retestFindings = selected && !finding ? store.workbench.browserRetestFindings(projectId, selected.id) : [];
             const game = selected && !finding && webBuilds && store.revisionWebBuild(projectId, selected.id).build;
             return page(response, browserQaPage(project, { candidates, selected, finding, reproduce,
+              previousReplay: original && store.workbench.previousReplay(projectId, finding.feedback_id, original),
               reports: reproduce ? reports.filter(row => row.reported_finding_id === finding.id) : reports,
               courier: Boolean(courierOf(game)),
               three: isThreeGame(game),

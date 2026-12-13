@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { browserQaStep } from './browser-qa-plan.mjs';
+import { browserQaPlan, browserQaStep } from './browser-qa-plan.mjs';
 import { desktopStartupTarget } from './desktop-startup.mjs';
 import { androidStartupReceipts, supportsAndroidEmulator } from './android-startup.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
@@ -125,6 +125,11 @@ const retestHistory = `
   JOIN workbench_finding f ON f.id = original.finding_id AND f.revision_id = original.revision_id
   WHERE original.baseline_id IS NULL AND json_extract(original.result, '$.outcome') = 'failed'
 `;
+
+// Within a timestamp keep source order, then show unresolved checks first
+// across sources, just as the checked reply selection does.
+const retestOrder = `created_at DESC, row_number() OVER (PARTITION BY created_at, kind ORDER BY recent DESC),
+  result = 'passed', kind`;
 
 export function createWorkbenchStore(db, write, project, revision, browserQa, canvas) {
   function finding(projectId, id) {
@@ -274,6 +279,30 @@ export function createWorkbenchStore(db, write, project, revision, browserQa, ca
   return {
     finding,
     reportedBuild,
+    previousReplay(projectId, feedbackId, revision) {
+      // Only offer a run from the parent finding on this exact reported
+      // revision. A similar test elsewhere in the project is not relevant.
+      const prior = db.prepare(`WITH history AS (${retestHistory})
+        SELECT h.report_id, h.finding_id FROM feedback_result answer
+        JOIN feedback_detail parent ON parent.feedback_id = answer.feedback_id
+        JOIN release r ON r.id = answer.release_id AND r.project_id = ?
+        JOIN history h ON h.finding_id = parent.finding_id AND h.revision_id = r.revision_id
+        WHERE answer.report_id = ? AND h.kind = 'browser' AND r.revision_id = ?
+        ORDER BY h.created_at DESC, h.recent DESC LIMIT 1`).get(projectId, feedbackId, revision.id);
+      if (!prior) return;
+      const report = browserQa.get(projectId, prior.report_id);
+      if (report.finding_id !== prior.finding_id || report.revisionId !== revision.id ||
+        report.manifestSha256 !== webBuildFingerprint(JSON.parse(revision.build))) return;
+      const { profile, outcome, id } = report;
+      if (report.film) return { profile, outcome, id, film: true };
+      const plan = report.steps.map(browserQaStep).join('\n');
+      try {
+        if (isDeepStrictEqual(browserQaPlan({ profile, plan }).steps, report.steps)) return { profile, outcome, id, plan };
+      } catch (error) {
+        if (!(error instanceof StudioError)) throw error;
+        // Older or generated plans may not round-trip through today's editor.
+      }
+    },
     baseline,
     desktopBaseline,
     desktopRetestRevisions,
@@ -368,7 +397,7 @@ export function createWorkbenchStore(db, write, project, revision, browserQa, ca
         WITH retest_history AS (${retestHistory})
         SELECT f.id, f.title, f.revision_id, v.label AS revision_label,
           (SELECT CASE WHEN kind = 'manual' THEN result ELSE kind || '-' || result END
-           FROM retest_history WHERE finding_id = f.id ORDER BY created_at DESC, recent DESC LIMIT 1) AS last_result
+           FROM retest_history WHERE finding_id = f.id ORDER BY ${retestOrder} LIMIT 1) AS last_result
         ${fromFinding} WHERE v.project_id = ? AND (? = '' OR v.id = ?) ORDER BY f.rowid DESC LIMIT 26 OFFSET ?
       `).all(projectId, revisionId, revisionId, offset);
       const revisions = db.prepare('SELECT id, label FROM revision WHERE project_id = ? ORDER BY rowid DESC').all(projectId);
@@ -394,8 +423,9 @@ export function createWorkbenchStore(db, write, project, revision, browserQa, ca
             (json_extract(t.input, '$.browserQa.baselineReport') = ? OR json_extract(t.input, '$.desktopStartupBaselineReport') = ?)
         )) ORDER BY m.rowid DESC`).all(original?.id ?? null, id, projectId, id, original?.id ?? null, desktop?.id ?? null);
       const retests = db.prepare(`WITH retest_history AS (${retestHistory})
-        SELECT t.*, v.label FROM retest_history t JOIN revision v ON v.id = t.revision_id
-        WHERE t.finding_id = ? AND v.project_id = ? ORDER BY t.created_at DESC, t.recent DESC`).all(id, projectId);
+        SELECT t.*, (SELECT label FROM revision WHERE id = t.revision_id) AS label FROM retest_history t
+        WHERE t.finding_id = ? AND t.revision_id IN (SELECT id FROM revision WHERE project_id = ?)
+        ORDER BY ${retestOrder}`).all(id, projectId);
       return { item, missions, retests, baseline: original, desktopBaseline: desktop, androidBaseline: androidBaseline(projectId, id),
         candidates: laterRevisions(projectId, item.revision_id) };
     },
@@ -433,8 +463,11 @@ export function createWorkbenchStore(db, write, project, revision, browserQa, ca
     },
     recentForCouncil(revisionId) {
       return db.prepare(`SELECT title, observed, expected FROM workbench_finding w WHERE revision_id = ?
-        AND NOT EXISTS (SELECT 1 FROM feedback_detail d JOIN film_feedback_time t ON t.feedback_id = d.feedback_id
-          WHERE d.finding_id = w.id) ORDER BY w.rowid DESC LIMIT 4`)
+        AND NOT EXISTS (SELECT 1 FROM feedback_detail d
+          LEFT JOIN film_feedback_time t ON t.feedback_id = d.feedback_id
+          LEFT JOIN feedback_result result ON result.report_id = d.feedback_id
+          WHERE d.finding_id = w.id AND (t.feedback_id IS NOT NULL OR result.report_id IS NOT NULL))
+        ORDER BY w.rowid DESC LIMIT 4`)
         .all(revisionId).map(item => ({ title: item.title, observed: item.observed.slice(0, 350), expected: item.expected.slice(0, 250) }));
     }
   };

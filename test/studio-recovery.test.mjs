@@ -77,6 +77,10 @@ test('verified cold backup restores the actual Studio, with mission dispatch hel
     asset = await library.attach('radio.md', file => store.library.save(null, { title: 'Radio script', label: 'Approved' }, file));
     store.library.pin(project, asset.assetId, asset.versionId);
     const builds = createWebBuilds({ sourceDirectory: inputs, storageDirectory: join(source, 'web-builds') });
+    const earlierRevision = store.addRevision(project, { label: 'First radio test', destination: 'external',
+      url: 'https://example.test/first', notes: 'Earlier rehearsal.' });
+    store.review(project, earlierRevision, { reviewer: 'Fixture director', decision: 'accepted', evidence: 'Checked.' });
+    const earlierRelease = store.publish(project, earlierRevision);
     revision = await builds.attach('web', build => store.addRevision(project,
       { label: 'Recovery build', destination: 'browser', notes: 'Exact web revision.' }, null, null, build));
     store.postBrief(project, { id: canvasNote, brief: 'Restore the original signal timing.' }, { revisionId: revision, source: 'web' });
@@ -91,8 +95,9 @@ test('verified cold backup restores the actual Studio, with mission dispatch hel
     const seedOrigin = 'http://127.0.0.1';
     const session = await store.community.register(player, seedOrigin);
     const viewer = store.community.viewer(seedOrigin, session.split(';')[0]);
-    trackedFeedback = store.addFeedback(release, { note: 'The radio paused here.', updates: 'yes' }, viewer.id);
-    store.feedbackFollowups.send(project, trackedFeedback, { id: randomUUID(), note: reply });
+    trackedFeedback = store.addFeedback(earlierRelease, { note: 'The radio paused here.', updates: 'yes' }, viewer.id);
+    store.feedbackFollowups.send(project, trackedFeedback, { id: randomUUID(), note: reply, releaseId: release });
+    store.feedbackFollowups.respond(viewer.id, trackedFeedback, release, { result: 'persists', note: 'Third pulse still pauses.' });
     store.missions.saveScope(project, { workspace, mode: 'mission', agentIds: ['fixture-qa'], actions: ['test'] });
     mission = store.missions.create(project, { title: 'Retest the station', goal: 'Verify the exact archived revision.' });
     store.missions.addTask(project, mission, { specialist: 'QA', agentId: 'fixture-qa', action: 'test', instructions: 'Inspect the result.' });
@@ -206,6 +211,10 @@ test('verified cold backup restores the actual Studio, with mission dispatch hel
   assert.equal((await fetch(threadUrl, { redirect: 'manual' })).status, 303);
   const thread = await (await fetch(threadUrl, { headers: { Cookie: playerCookie } })).text();
   assert.ok(thread.includes('The radio paused here.') && thread.includes(reply));
+  assert.ok(thread.includes('Third pulse still pauses.') && thread.includes('Open my new report'));
+  const repeatPath = /href="(\/community\/feedback\/[a-f0-9-]+)">Open my new report/u.exec(thread)[1];
+  const repeatThread = await (await fetch(origin + repeatPath, { headers: { Cookie: playerCookie } })).text();
+  assert.ok(repeatThread.includes('Recovery build') && repeatThread.includes('Third pulse still pauses.') && repeatThread.includes('/community/feedback/' + trackedFeedback));
   const document = `/studio/library/assets/${asset.assetId}/versions/${asset.versionId}/download`;
   assert.equal((await get(document, false)).status, 401);
   assert.equal(await (await get(document)).text(), gdd);

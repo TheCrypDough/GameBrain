@@ -19,7 +19,7 @@ import { automaticToolSearchSchema, createToolSearchStore, toolSearchSchema } fr
 import { createStoryboardStore, storyboardSchema } from './storyboard-store.mjs';
 import { createReleaseCoverStore, releaseCoverSchema } from './release-cover-store.mjs';
 import { communitySchema, createCommunityStore, releaseRatingSchema } from './community-store.mjs';
-import { createFeedbackFollowupStore, feedbackFollowupSchema } from './feedback-followup-store.mjs';
+import { createFeedbackFollowupStore, feedbackFollowupSchema, feedbackResultSchema } from './feedback-followup-store.mjs';
 import { createCreatorStore, creatorSchema, ensureCreatorProfile } from './creator-store.mjs';
 import { parseReleaseDetails, releaseDetailsSchema, releasePlatforms, withReleaseDetails } from './release-details.mjs';
 import { currentRelease, releaseDownloadSchema, releaseRestoreSchema, releaseTarget, releaseTargetSchema } from './release-targets.mjs';
@@ -271,7 +271,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 80) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 81) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -355,6 +355,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 77) db.exec(cameraSequenceSchema);
       if (version <= 78) db.exec(filmOutcomeSchema);
       if (version <= 79) db.exec(filmFeedbackSchema);
+      if (version <= 80) db.exec(feedbackResultSchema);
     });
   } catch (error) {
     db.close();
@@ -639,7 +640,32 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const playableFilms = createPlayableFilmStore(db, write, project, content);
   const missions = createMissionStore(db, write, project, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
     marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserQa, canvasVersions, content, canvas, playableFilms);
-  const feedbackFollowups = createFeedbackFollowupStore(db, write, workbench);
+  const feedbackFollowups = createFeedbackFollowupStore(db, write, workbench, insertFeedback);
+
+  function insertFeedback(releaseId, feedback, accountId) {
+    const fields = typeof feedback === 'string' ? { note: feedback } : feedback ?? {};
+    if (fields.updates && fields.updates !== 'yes') throw new StudioError('Choose whether to receive private feedback updates.');
+    if (fields.updates === 'yes' && !accountId) throw new StudioError('Sign in to Community to receive private updates.', 401);
+    const entry = release(releaseId);
+    const id = randomUUID();
+    const kind = choice(fields.kind ?? 'general', feedbackKinds, 'feedback type');
+    const steps = optionalFeedback(fields.steps, 'Steps or location', feedbackLimits.steps);
+    const expected = optionalFeedback(fields.expected, 'Expected outcome', feedbackLimits.expected);
+    db.prepare('INSERT INTO feedback VALUES (?, ?, ?, ?)')
+      .run(id, releaseId, required(fields.note, 'Feedback', feedbackLimits.note), now());
+    if (fields.positionMs !== undefined) {
+      if (!entry.hasHostedVideo) throw new StudioError('Choose a moment in a hosted video.', 409);
+      const preview = filmPreview(db, entry.project_id, entry.revision_id);
+      const ms = checkFilmTime(preview, fields.positionMs);
+      db.prepare('INSERT INTO film_feedback_time VALUES (?, ?)').run(id, ms);
+    }
+    if (kind !== 'general' || steps || expected) {
+      db.prepare('INSERT INTO feedback_detail (feedback_id, kind, steps, expected) VALUES (?, ?, ?, ?)')
+        .run(id, kind, steps, expected);
+    }
+    if (fields.updates === 'yes') feedbackFollowups.enroll(id, accountId);
+    return id;
+  }
   const npcCards = createNpcStore(db, write, project);
 
   function candidateReview(projectId, missionId) {
@@ -926,6 +952,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       const audienceNotes = db.prepare(`
         SELECT f.note FROM feedback f JOIN release r ON r.id = f.release_id
         WHERE r.revision_id = ? AND NOT EXISTS (SELECT 1 FROM film_feedback_time t WHERE t.feedback_id = f.id)
+          AND NOT EXISTS (SELECT 1 FROM feedback_result response WHERE response.report_id = f.id)
         ORDER BY f.created_at DESC, f.rowid DESC LIMIT 6
       `).all(revisionId).map(({ note }) => note.slice(0, 300));
       return { version, revisionNotes: saved.notes, media, build: webBuild(revisionId), nativeBuild,
@@ -1176,12 +1203,19 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         listedTargets,
         feedback: db.prepare(`
           SELECT f.id, f.note, f.created_at, v.label, t.position_ms, COALESCE(d.kind, 'general') AS kind,
+            parent.feedback_id AS previous_report, latest.created_at AS answered_at,
+            latest.report_id AS repeat_report, answer.label AS answered_revision,
             COALESCE(d.steps, '') AS steps, COALESCE(d.expected, '') AS expected, d.finding_id,
             EXISTS(SELECT 1 FROM feedback_followup s WHERE s.feedback_id = f.id) AS followed FROM feedback f
           JOIN release r ON r.id = f.release_id JOIN revision v ON v.id = r.revision_id
           LEFT JOIN feedback_detail d ON d.feedback_id = f.id
           LEFT JOIN film_feedback_time t ON t.feedback_id = f.id
-          WHERE r.project_id = ? ORDER BY f.created_at DESC, f.rowid DESC
+          LEFT JOIN feedback_result parent ON parent.report_id = f.id
+          LEFT JOIN feedback_result latest ON latest.rowid = (
+            SELECT max(rowid) FROM feedback_result result WHERE result.feedback_id = f.id)
+          LEFT JOIN release revised ON revised.id = latest.release_id
+          LEFT JOIN revision answer ON answer.id = revised.revision_id
+          WHERE r.project_id = ? ORDER BY COALESCE(latest.created_at, f.created_at) DESC, f.rowid DESC
         `).all(id)
       };
     },
@@ -1416,30 +1450,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     },
     release,
     addFeedback(releaseId, feedback, accountId) {
-      const fields = typeof feedback === 'string' ? { note: feedback } : feedback ?? {};
-      if (fields.updates && fields.updates !== 'yes') throw new StudioError('Choose whether to receive private feedback updates.');
-      if (fields.updates === 'yes' && !accountId) throw new StudioError('Sign in to Community to receive private updates.', 401);
-      return write(() => {
-        const entry = release(releaseId);
-        const id = randomUUID();
-        const kind = choice(fields.kind ?? 'general', feedbackKinds, 'feedback type');
-        const steps = optionalFeedback(fields.steps, 'Steps or location', feedbackLimits.steps);
-        const expected = optionalFeedback(fields.expected, 'Expected outcome', feedbackLimits.expected);
-        db.prepare('INSERT INTO feedback VALUES (?, ?, ?, ?)')
-          .run(id, releaseId, required(fields.note, 'Feedback', feedbackLimits.note), now());
-        if (fields.positionMs !== undefined) {
-          if (!entry.hasHostedVideo) throw new StudioError('Choose a moment in a hosted video.', 409);
-          const preview = filmPreview(db, entry.project_id, entry.revision_id);
-          const ms = checkFilmTime(preview, fields.positionMs);
-          db.prepare('INSERT INTO film_feedback_time VALUES (?, ?)').run(id, ms);
-        }
-        if (kind !== 'general' || steps || expected) {
-          db.prepare('INSERT INTO feedback_detail (feedback_id, kind, steps, expected) VALUES (?, ?, ?, ?)')
-            .run(id, kind, steps, expected);
-        }
-        if (fields.updates === 'yes') feedbackFollowups.enroll(id, accountId);
-        return id;
-      });
+      return write(() => insertFeedback(releaseId, feedback, accountId));
     }
   };
 }

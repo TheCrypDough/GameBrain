@@ -5,7 +5,7 @@ import { artDecisions, artNoteLimit, artQuestionLimit, artReviewSpecialists } fr
 import { iosChannels } from './apple-distribution.mjs';
 import { decisionLimits, decisionOutcomes } from './project-decisions.mjs';
 import { campaignReleasePath } from './audience-store.mjs';
-import { feedbackUpdateLimit } from './feedback-followup-store.mjs';
+import { feedbackResults, feedbackUpdateLimit } from './feedback-followup-store.mjs';
 import { blenderModelSpecialist } from './blender-model-runner.mjs';
 import { blenderSpecialist, maxBlenderFrames } from './blender-runner.mjs';
 import { browserBuildSpecialist } from './browser-build-runner.mjs';
@@ -400,7 +400,7 @@ function ratingSummary(rating) {
 }
 
 export function publicRelease(entry, origin, submitted, campaign,
-  { viewer, vote, rating, reported, target, targets, parent, projectFollowed, recommendations = { creator: [], related: [] } }) {
+  { viewer, vote, rating, reported, target, targets, parent, projectFollowed, linkedReport, recommendations = { creator: [], related: [] } }) {
   const path = releasePath(entry.id);
   const hosted = entry.hasWebBuild || entry.hasHostedVideo || entry.hasHostedPackage;
   const downloads = targets.filter(item => item.kind === 'download');
@@ -465,6 +465,7 @@ export function publicRelease(entry, origin, submitted, campaign,
         ` : `<a class="quiet" href="/community?${e(new URLSearchParams({ returnTo }))}">Sign in to rate this release</a>`}
     </section>
     <section class="panel feedback"><h2>Send feedback</h2>
+      ${linkedReport ? `<div class="reply-actions">${feedbackReturn(entry.id)}</div>` : ''}
       <p class="muted">The creator receives your feedback for ${e(entry.revision)}.</p>
       ${submitted ? '<p class="notice" role="status">Feedback sent.</p>' : ''}
       <form action="${path}/feedback" method="post">${campaign ? `<input type="hidden" name="campaign" value="${e(campaign)}">` : ''}
@@ -605,18 +606,31 @@ export function communityPage(viewer, returnTo) {
         ${form('join', 'Create community account', 'new-password')}</section></div>`}`, 'community');
 }
 
-export function feedbackInboxPage({ threads, page, hasNext }) {
+function feedbackReturn(releaseId) {
+  return `<a class="quiet" href="/community/feedback?release=${e(releaseId)}">Return to my feedback</a>`;
+}
+
+function releaseBack(back, label, linkedRelease) {
+  if (!linkedRelease) return `<a class="back" href="${e(back)}">← ${e(label)}</a>`;
+  return `<div class="reply-actions">${feedbackReturn(linkedRelease)}<a href="${e(back)}">Release page</a></div>`;
+}
+
+export function feedbackInboxPage({ threads, page, hasNext, target }) {
   const path = '/community/feedback';
+  const filter = target ? 'release=' + e(target.releaseId) + (target.positionMs == null ? '' : '&amp;positionMs=' + e(target.positionMs)) : '';
+  const suffix = target ? '?' + filter + '#result-' + e(target.releaseId) : '';
+  const pagination = path + '?' + (filter ? filter + '&amp;' : '');
   return layout('My feedback', `<div class="hero"><a class="back" href="/community">← Community</a>
-    <h1>My feedback</h1></div>
+    <h1>My feedback</h1>${target ? '<p>Choose the report you tried on this release.</p>' : ''}</div>
     <section class="panel">${threads.length ? `<ul class="index">${threads.map(thread => `<li class="device-row">
-      <div><a href="${path}/${e(thread.id)}">${e(thread.title)} · ${e(thread.revision)}</a>
+      <div><a href="${path}/${e(thread.id)}${suffix}">${e(thread.title)} · ${e(thread.revision)}</a>
+        ${target ? `<p class="prose">${e(thread.note)}</p>` : ''}
         <p class="muted">${e(formatPostTime.format(new Date(thread.updated_at ?? thread.created_at)))}</p></div>
-      <span class="type">${thread.updated_at ? 'Creator replied' : 'Awaiting update'}</span></li>`).join('')}</ul>`
+      <span class="type">${thread.outcome ? feedbackResults[thread.outcome] : thread.updated_at ? 'Creator replied' : 'Awaiting update'}</span></li>`).join('')}</ul>`
       : '<p>No feedback on this page.</p>'}
       ${page > 1 || hasNext ? `<div class="row">
-        ${page > 1 ? `<a href="${path}?page=${page - 1}">Newer feedback</a>` : ''}
-        ${hasNext ? `<a href="${path}?page=${page + 1}">Older feedback</a>` : ''}
+        ${page > 1 ? `<a href="${pagination}page=${page - 1}">Newer feedback</a>` : ''}
+        ${hasNext ? `<a href="${pagination}page=${page + 1}">Older feedback</a>` : ''}
       </div>` : ''}</section>`, 'community');
 }
 
@@ -633,12 +647,47 @@ function checkedReplies(path, matches) {
       <a class="quiet" href="${path}?check=${e(row.checkId)}&amp;release=${e(row.id)}#compose">Reply about ${e(row.label)}</a></li>`).join('')}</ul></div>`;
 }
 
-export function feedbackThreadPage({ thread, updates, releases, options: matches, selected }, studio) {
+function resultForRelease(thread, update, target, studio) {
+  if (!update.latest_link || !update.release_id) return '';
+  const release = e(update.release_id);
+  const label = e(update.revision);
+  if (update.answered_at) {
+    const link = studio ? projectPath(thread.project_id) + '#feedback-' : '/community/feedback/';
+    return `<div class="private-result" id="result-${release}">
+      <h3>${studio ? 'Reporter’s result' : 'Your private result'} · ${label}</h3>
+      <p><strong>${update.report_id ? feedbackResults.persists : feedbackResults.fixed}</strong> ·
+        <time datetime="${e(update.answered_at)}">${e(formatPostTime.format(new Date(update.answered_at)))}</time></p>
+      ${update.report_id ? `${update.report_ms != null ? `<p>New moment · ${(update.report_ms / 1000).toFixed(3)} s</p>` : ''}
+        <p class="prose">${e(update.report_note)}</p>
+        <a href="${link}${e(update.report_id)}">${studio ? 'Review the repeat report' : 'Open my new report'}</a>` : ''}
+    </div>`;
+  }
+  if (studio || !update.release_available) return '';
+  const action = `/community/feedback/${e(thread.id)}/releases/${release}`;
+  const time = update.watchable && target?.releaseId === update.release_id ? target.positionMs : null;
+  return `<div class="private-result" id="result-${release}">
+    <h3>How did ${label} work for you?</h3>
+    <p class="muted">Send one private result to the creator for this release.</p>
+    <form method="post" action="${action}"><button class="quiet" name="result" value="fixed">${feedbackResults.fixed}</button></form>
+    <details${time != null ? ' open' : ''}><summary>${feedbackResults.persists}</summary>
+      <form class="review" method="post" action="${action}">
+        <input type="hidden" name="result" value="persists">
+        ${time != null ? `<label class="check"><input type="checkbox" name="positionMs" value="${e(time)}" checked> Include the new moment at ${(Number(time) / 1000).toFixed(3)} s</label>` : ''}
+        ${area('note', 'What still happens?', feedbackUpdateLimit)}
+        <p class="muted">This opens a new private report for ${label} in My feedback. The creator can reply there.</p>
+        <button class="action">Send repeat report</button>
+      </form>
+    </details>
+  </div>`;
+}
+
+export function feedbackThreadPage({ thread, updates, releases, options: matches, selected, previous, target }, studio) {
   return layout('Feedback for ' + thread.title, `<div class="hero">
     <a class="back" href="${e(studio?.back ?? '/community/feedback')}">← ${studio ? 'Audience feedback' : 'My feedback'}</a>
     <h1>${e(thread.title)}</h1><p>Private feedback · ${e(thread.revision)}
       ${thread.release_available ? ` · <a href="${releasePath(thread.release_id)}">Open reported release</a>` : ''}</p></div>
     <section class="panel"><h2>Original feedback</h2><p class="prose">${e(thread.note)}</p>
+      ${previous ? `<p><a href="${studio ? projectPath(thread.project_id) + '/feedback/' + e(previous) + '/updates' : '/community/feedback/' + e(previous)}">Earlier report</a></p>` : ''}
       ${thread.position_ms != null ? `<p>Reported moment · ${(thread.position_ms / 1000).toFixed(3)} s</p>` : ''}
       ${thread.steps ? `<div class="review"><h3>Steps or location</h3><p class="prose">${e(thread.steps)}</p></div>` : ''}
       ${thread.expected ? `<div class="review"><h3>Expected result</h3><p class="prose">${e(thread.expected)}</p></div>` : ''}
@@ -653,6 +702,7 @@ export function feedbackThreadPage({ thread, updates, releases, options: matches
             ${update.playable ? 'Play' : 'Watch'} ${e(update.revision)}</a>` : ''}
           <a href="${releasePath(update.release_id)}">Open ${e(update.revision)}</a></div>`
           : update.release_id ? '<p class="muted">The linked release is unavailable.</p>' : ''}
+        ${resultForRelease(thread, update, target, studio)}
       </li>`).join('')}</ul>` : '<p>No creator updates yet.</p>'}
       ${studio && !selected ? checkedReplies(studio.path, matches) : ''}
       ${studio ? `<form id="compose" class="review" method="post" action="${e(studio.path)}">
@@ -1872,10 +1922,11 @@ function captionDownload(track, path) {
   return track ? `<p><a class="quiet" href="${path}" download="captions.vtt">Download captions</a></p>` : '';
 }
 
-export function watchPage(entry, media, captions, campaign, viewer) {
+export function watchPage(entry, media, captions, campaign, viewer, linkedReport) {
   const path = releasePath(entry.id);
   return layout(`Watch ${entry.title}`, `
-    <div class="hero"><a class="back" href="${e(campaignReleasePath(entry.id, campaign))}">← Release and feedback</a><h1>${e(entry.title)}</h1>
+    <div class="hero${linkedReport ? ' feedback-screen' : ''}">
+      ${releaseBack(campaignReleasePath(entry.id, campaign), 'Release and feedback', linkedReport && entry.id)}<h1>${e(entry.title)}</h1>
       <p>${e(entry.creator)} · ${e(entry.revision)}</p>
       ${entry.releaseDetails ? `<details><summary>Release details</summary>${releaseGuide(entry.releaseDetails)}</details>` : ''}</div>
     <section class="panel"><video class="review-video" aria-label="${e(entry.title)}" controls playsinline preload="metadata"
@@ -1884,6 +1935,7 @@ export function watchPage(entry, media, captions, campaign, viewer) {
       ${captionTrack(captions, `${path}/watch/captions`)}
       Your browser does not support embedded video.
     </video>
+    ${linkedReport === 'pending' ? `<button type="button" class="quiet" data-return-moment="/community/feedback?release=${e(entry.id)}" hidden>Report this moment again</button>` : ''}
     <div data-film-feedback hidden>
       <button type="button" class="action" data-mark>Leave a note at this moment</button>
       <p role="status" data-receipt></p>
@@ -2118,14 +2170,14 @@ function playerDesktopPanel({ path, previous, platform, scope }, projectId, buil
   </details>`;
 }
 
-export function playPage({ title, label, src, back, backLabel, build, crew, capture, download, desktopGame, offlineHtml, flightProjects, launchProject, storyProjects, flightReport, rescueReport: rescuePath, playableFilm, characters, gameplay, releaseDetails, liveDialogue, experience, publicWorld }) {
+export function playPage({ title, label, src, back, backLabel, build, crew, capture, download, desktopGame, offlineHtml, flightProjects, launchProject, storyProjects, flightReport, rescueReport: rescuePath, playableFilm, characters, gameplay, releaseDetails, liveDialogue, experience, publicWorld, linkedRelease }) {
   const environment = publicWorld || (build?.provenance?.engine === 'three' && build.provenance.source === 'environment');
   const player = `<iframe class="web-player" title="Play ${e(title)}" src="${e(src)}" sandbox="allow-scripts allow-pointer-lock"
       allow="fullscreen *; gamepad *" allowfullscreen referrerpolicy="no-referrer"${experience ?
         ` data-release-experience="${e(experience.endpoint)}" data-campaign="${e(experience.campaign)}"` : ''}></iframe>`;
   return layout(`Play ${title}`, `
-    <div class="hero${environment ? ' world-player' : ''}">${environment ? '<div class="world-stage">' : ''}
-      <a class="back" href="${e(back)}">← ${e(backLabel)}</a>
+    <div class="hero${environment ? ' world-player' : linkedRelease ? ' feedback-screen' : ''}">${environment ? '<div class="world-stage">' : ''}
+      ${releaseBack(back, backLabel, linkedRelease)}
       <h1>${e(title)}</h1><p>${e(label)}</p>
       ${capture && playableFilm ? `<a class="quiet" href="${outcomeUrl(projectPath(capture.projectId), capture.revisionId)}">Review outcomes</a>` : ''}
       ${capture?.outcome && capture.outcome.revision_id !== capture.revisionId ? `<a class="action" href="${outcomeUrl(
@@ -2363,6 +2415,15 @@ export function findingPage(project, { item, missions, retests, candidates, base
     <p>Observed on <a href="${base}#revision-${e(item.revision_id)}">${e(item.revision_label)}</a>
       ${item.frame_ms === null ? '' : ` · ${(item.frame_ms / 1000).toFixed(3)} seconds`}</p>
       ${item.clip_id || item.frame_ms !== null ? `<a class="quiet" href="${base}/canvas?finding=${e(item.id)}">Reopen footage on Canvas</a>` : ''}</div>
+    ${reply?.previous ? `<p><a href="${base}/feedback/${e(reply.previous)}/updates">Earlier audience report</a></p>` : ''}
+    ${reply?.results.length ? `<section class="panel feedback"><h2>Reporter’s results</h2>
+      <p class="muted">These are the reporter’s observations. Your test history stays separate.</p>
+      <ul class="index">${reply.results.map(result => `<li><h3>${e(result.label)} · ${result.report_id ? feedbackResults.persists : feedbackResults.fixed}</h3>
+        ${result.report_id ? `<p>Check what changed on this version before asking the team to investigate.</p>
+          <a class="quiet" href="${base}${result.finding_id ? '/workbench/' + e(result.finding_id) : '#feedback-' + e(result.report_id)}">
+            ${result.finding_id ? 'Open the new finding' : 'Review the repeat report'}</a>` :
+          `<a href="${base}/feedback/${e(reply.id)}/updates#result-${e(result.release_id)}">Open private result</a>`}</li>`).join('')}</ul>
+    </section>` : ''}
     ${reply?.options.length ? `<section class="panel feedback">${checkedReplies(base + '/feedback/' + e(reply.id) + '/updates', reply.options)}</section>` : ''}
     ${filmReview ? editorialReview(base, path, item, scope, filmReview) : ''}
     <div class="detail-grid studio-grid"><section class="panel">
@@ -2476,8 +2537,8 @@ export function findingPage(project, { item, missions, retests, candidates, base
     </section>`, 'studio');
 }
 
-function browserQaStepFields({ optional = false, stepsField = 'plan', previewLead = false } = {}) {
-  return `<label>Browser profile<select name="profile">${options(browserQaProfiles)}</select></label>
+function browserQaStepFields({ optional = false, stepsField = 'plan', previewLead = false, replay } = {}) {
+  return `<label>Browser profile<select name="profile">${options(browserQaProfiles, replay?.profile)}</select></label>
     ${previewLead ? `<fieldset><legend>Let the QA Lead run the check</legend>
       <p>Write one action per line. Use “twice” or “3 times” to repeat it, up to 14 actions in total. Use the names on the controls. The lead can recognize a unique button or menu by name. Studio checks your exact result after the last action.</p>
       <label>What should the player do?<textarea name="previewObjective" rows="2" maxlength="${qaObjectiveLimit}" placeholder="Click the Pulse button twice."></textarea></label>
@@ -2487,7 +2548,7 @@ function browserQaStepFields({ optional = false, stepsField = 'plan', previewLea
         <label>Startup console message<input name="previewReady" maxlength="200"></label></details>
       <p class="muted">Studio runs the plan under this mission. You can pause dispatch between tasks.</p>
     </fieldset><p>Or leave the scenario blank and write your own steps.</p>` : ''}
-    ${optional ? `<label>Playtest steps<textarea name="${stepsField}" maxlength="${browserQaPlanLimit}" rows="4"></textarea></label>` : area(stepsField, 'Playtest steps', browserQaPlanLimit)}
+    ${optional ? `<label>Playtest steps<textarea name="${stepsField}" maxlength="${browserQaPlanLimit}" rows="4"></textarea></label>` : area(stepsField, 'Playtest steps', browserQaPlanLimit, replay?.plan)}
     <p class="muted">Write one step per line. Use a CSS selector or an accessible name such as <code>tap role=button[name="Charge"]</code> on the phone profile.
       Check exact visible text with <code>expect visible text="Signal restored"</code> or check that it is hidden with <code>expect hidden text="Signal restored"</code>.
       On a phone, <code>expect touch #action</code> checks that the control is on screen, at least 44 × 44 CSS pixels and reachable at its center.</p>
@@ -2634,7 +2695,7 @@ function playerAttempt(player, trace, image) {
     ${trace ? `<h4>${trace.first ? 'Second attempt · ' : ''}${e(trace.reason)} ${trace.moves.length} of ${player.moves} moves</h4>${history(trace.moves)}` : ''}`;
 }
 
-export function browserQaPage(project, { candidates, selected, finding, reproduce, filmRetest, reports, configured, canvasConfigured, scope, canRecord, canPin, storyFingerprint, courier, three, playerFingerprint, playerModels = [], visionPlayer, retestFindings = [] }) {
+export function browserQaPage(project, { candidates, selected, finding, reproduce, previousReplay, filmRetest, reports, configured, canvasConfigured, scope, canRecord, canPin, storyFingerprint, courier, three, playerFingerprint, playerModels = [], visionPlayer, retestFindings = [] }) {
   const models = !storyFingerprint && visionPlayer ? [...playerModels, { id: '@vision', label: 'Vision · ' + visionPlayer }] : playerModels;
   const base = projectPath(project.id);
   const path = `${base}/workbench/browser-qa`;
@@ -2727,16 +2788,23 @@ export function browserQaPage(project, { candidates, selected, finding, reproduc
               <button class="quiet">${report.reported_finding_id ? 'Use this failure for retests' : 'Save as Workbench finding'}</button></form>` : ''}</div>
       </li>`).join('')}</ul>` : '<p>No recorded browser playtests for this revision.</p>'}
     </section><section class="panel"><h2>Draft a playtest</h2>
+      ${previousReplay && scoped && configured ? `<div class="review">
+        <h3>Compare with the earlier test</h3>
+        <p>The last <a href="${browserReportLink(base, selected.id, previousReplay.id)}">replay on this build</a> ${e(previousReplay.outcome)}.
+        The reporter still saw a problem. Check the device and what they did differently.</p>
+        <p>${previousReplay.film ? 'The screening uses the earlier browser profile. Try the same choice and check where it leads.' :
+          'The earlier steps and browser profile are filled in below. Edit them to match the report.'}
+        ${canPlan && !previousReplay.film ? 'You can also ask the QA Lead for a new plan.' : ''}</p></div>` : ''}
       ${configured && scoped && selected.playable_film && (!finding || reproduce) ? `<form class="review" method="post" action="${path}">
         ${planFields}
         <input type="hidden" name="revisionId" value="${e(selected.id)}">
-        <label>Film screening profile<select name="profile">${options(browserQaProfiles, 'phone')}</select></label>
+        <label>Film screening profile<select name="profile">${options(browserQaProfiles, previousReplay?.film ? previousReplay.profile : 'phone')}</select></label>
         <p>Verify that each scene plays, its saved captions load and each choice opens the intended scene. Test timed choices again without input.</p>
         <button class="action" name="intent" value="film">Review playable film checks</button></form>` : ''}
       ${canPlan && !filmRetest ? `<form method="post" action="${path}">
         <input type="hidden" name="revisionId" value="${e(selected.id)}">
         ${planFields}
-        <label>Planning profile<select name="profile">${options(browserQaProfiles)}</select></label>
+        <label>Planning profile<select name="profile">${options(browserQaProfiles, previousReplay?.profile)}</select></label>
         ${area('objective', 'What should the QA Lead check?', qaObjectiveLimit)}
         <p>GameBrain opens the saved build to identify visible controls. The QA Lead proposes steps for you to review before running the test.</p>
         <button class="action" name="intent" value="plan">Ask the QA Lead to plan</button>
@@ -2744,7 +2812,7 @@ export function browserQaPage(project, { candidates, selected, finding, reproduc
           <label>Expected startup console message (optional)<input name="readyLog" maxlength="200"></label>
           <button class="quiet" name="intent" value="visual-plan">Draft canvas planning mission</button>
         </details>` : ''}</form>
-        <h3>Write your own steps</h3>` : ''}
+        <h3>${previousReplay?.plan ? 'Review the earlier steps' : 'Write your own steps'}</h3>` : ''}
       ${!configured ? '<p>Set the Chromium or Chrome executable on the Studio host to enable browser playtesting.</p>'
         : !scoped ? `<p><a href="${base}/missions?agents=1#scope">Allow Test for the Browser Playtest Specialist</a>.</p>`
         : filmRetest ? `<form method="post" action="${back}/browser-retest">
@@ -2752,7 +2820,7 @@ export function browserQaPage(project, { candidates, selected, finding, reproduc
           <button class="action">Draft playable film retest</button></form>`
         : `<form method="post" action="${path}"><input type="hidden" name="revisionId" value="${e(selected.id)}">
           ${planFields}
-          ${browserQaStepFields()}
+          ${browserQaStepFields({ replay: previousReplay })}
           <button class="action">Review playtest mission</button></form>`}
     </section></div>
     ${configured && scoped && retestFindings.length > 1 ? `<section class="panel feedback"><h2>Retest several findings</h2>
@@ -3200,6 +3268,9 @@ function audienceFeedbackRow(base, item) {
   return `<li class="feedback-row" id="feedback-${id}">
     <span class="type">${e(item.label)} · ${e(feedbackKinds[item.kind])}${timed ? ' · ' + time : ''}</span>
     <div class="review"><p class="prose">${e(item.note)}</p>
+      ${item.previous_report ? `<p>Repeat report · <a href="${base}#feedback-${e(item.previous_report)}">Earlier feedback</a></p>` : ''}
+      ${item.answered_at ? `<p class="notice">Reporter on ${e(item.answered_revision)} · ${item.repeat_report
+        ? `<a href="${base}#feedback-${e(item.repeat_report)}">Still happens</a>` : feedbackResults.fixed}</p>` : ''}
       ${item.steps ? `<div><h3>Steps or location</h3><p class="prose">${e(item.steps)}</p></div>` : ''}
       ${item.expected ? `<div><h3>Audience expectation</h3><p class="prose">${e(item.expected)}</p></div>` : ''}
       ${item.followed ? `<p><a href="${base}/feedback/${id}/updates">Open private feedback thread</a></p>` : ''}
