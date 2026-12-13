@@ -25,10 +25,13 @@ function compare(output) {
   const crew = rescueRun(0, 0);
   const weather = { currentEast: 1.5, currentNorth: -.65, windEast: -7, windNorth: 4 };
   const water = (x, z) => Math.sin(x / 4) * .27 + Math.cos(z / 3) * .18;
+  h.y = water(0, 0) + .17;
   const expected = [];
   for (let i = 0; i < 360; i++) {
-    const dt = i % 2 ? 1 / 45 : 1 / 72;
-    advanceLaunch(h, dt, i < 190 ? 1 : -1, i < 61 ? -.6 : i < 154 ? .5 : 0, weather, water);
+    const dt = Math.min(.05, i === 98 ? .18 : i % 2 ? 1 / 45 : 1 / 72);
+    const drive = i < 190 ? 1 : -1, steer = i < 61 ? -1 : i < 154 ? 1 : 0;
+    const magnitude = Math.max(1, Math.hypot(drive, steer));
+    advanceLaunch(h, dt, drive / magnitude, steer / magnitude, weather, water);
     guideRescue(crew, h, weather, dt);
     if (i % 60 === 59) expected.push(h.x, h.y, h.z, h.pitch, h.roll, h.heading, h.speed, h.elapsed, crew.rafts[0].x, crew.rafts[0].z);
   }
@@ -54,8 +57,10 @@ public static class Probe
             pickupRadius = 6, pickupSpeed = 3, alongsideSeconds = .45 };
         var w = new WeatherState { CurrentEast = 1.5, CurrentNorth = -.65, WindEast = -7, WindNorth = 4 };
         var h = new RescueRun(chart, 0, (x,z) => Sin(x / 4) * .27 + Cos(z / 3) * .18);
+        h.Pilot(.1, 0, 0, w);
+        if (h.Underway || h.Elapsed != 0 || h.Target.x != 0) throw new Exception("idle clock");
         for (int i = 0; i < 360; i++) {
-            h.Advance(i % 2 == 1 ? 1.0 / 45 : 1.0 / 72, i < 190 ? 1 : -1, i < 61 ? -.6 : i < 154 ? .5 : 0, w);
+            h.Pilot(i == 98 ? .18 : i % 2 == 1 ? 1.0 / 45 : 1.0 / 72, i < 190 ? 1 : -1, i < 61 ? -1 : i < 154 ? 1 : 0, w);
             if (i % 60 == 59) foreach (var v in new[] { h.X, h.Y, h.Z, h.Pitch, h.Roll, h.Heading, h.Speed, h.Elapsed, h.Target.x, h.Target.z })
                 Console.WriteLine(v.ToString("R", System.Globalization.CultureInfo.InvariantCulture));
         }
@@ -109,9 +114,11 @@ int main() {
     w.current = {1.5, -.65};
     w.wind = {-7, 4};
     std::cout << std::setprecision(17);
+    auto water = [](double x, double z){ return std::sin(x / 4) * .27 + std::cos(z / 3) * .18; };
+    h.Pilot(.1, 0, 0, w, water);
+    assert(!h.Underway && h.Elapsed == 0 && h.Target().x == 0);
     for (int i = 0; i < 360; i++) {
-        h.Advance(i % 2 ? 1.0 / 45 : 1.0 / 72, i < 190 ? 1 : -1, i < 61 ? -.6 : i < 154 ? .5 : 0, w,
-            [](double x, double z){ return std::sin(x / 4) * .27 + std::cos(z / 3) * .18; });
+        h.Pilot(i == 98 ? .18 : i % 2 ? 1.0 / 45 : 1.0 / 72, i < 190 ? 1 : -1, i < 61 ? -1 : i < 154 ? 1 : 0, w, water);
         if (i % 60 == 59) for (double v : {h.X, h.Y, h.Z, h.Pitch, h.Roll, h.Heading, h.Speed, h.Elapsed, h.Target().x, h.Target().z})
             std::cout << v << " ";
     }
@@ -141,7 +148,7 @@ int main() {
     for (int i = 0; i < 5; i++) h.Advance(.1, 0, 0, {}, flat);
     assert(h.Finished() && h.Aboard == 2);
     h.Reset(0);
-    assert(h.Aboard == 0 && h.Elapsed == 0 && h.Target().z == -44);
+    assert(!h.Underway && h.Aboard == 0 && h.Elapsed == 0 && h.Target().z == -44);
 }`);
   const binary = join(root, process.platform === 'win32' ? 'probe.exe' : 'probe');
   await run(compiler, ['-std=c++20', '-Wall', '-Wextra', '-Werror', '-I', source, 'probe.cpp', '-o', binary], { cwd: root });

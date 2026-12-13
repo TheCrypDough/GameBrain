@@ -29,14 +29,14 @@ struct Run
     std::vector<Point> Rafts;
     double X = 0, Y = 0, Z = 0, Vx = 0, Vz = 0, Heading = 0, Pitch = 0, Roll = 0;
     double Elapsed = 0, Alongside = 0, Speed = 0, vy = 0, yaw = 0, pitchSpeed = 0, rollSpeed = 0, remainder = 0;
-    bool Grounded = false;
+    bool Grounded = false, Underway = false;
     std::size_t Aboard = 0;
 
     void Reset(double level)
     {
         Rafts = chart.rafts;
         Aboard = 0;
-        Grounded = false;
+        Grounded = Underway = false;
         X = Z = Vx = Vz = Pitch = Roll = Elapsed = Alongside = Speed = vy = yaw = pitchSpeed = rollSpeed = remainder = 0;
         Y = level + .17;
         Heading = 0;
@@ -112,6 +112,18 @@ struct Run
         Pitch = std::max(-.62, std::min(.62, Pitch + pitchSpeed * Tick));
         Roll = std::max(-.76, std::min(.76, Roll + rollSpeed * Tick));
         Elapsed += Tick;
+    }
+
+    // Match the browser input vector before applying thrust and steering.
+    // The clock and crews wait for the first movement command.
+    void Pilot(double delta, double drive, double steer, const GameBrainWeather::State& state, const Surface& water)
+    {
+        if (delta <= 0 || Finished()) return;
+        const double length = Length(drive, steer);
+        if (length > 0) Underway = true;
+        if (!Underway) { Y = water(X, Z) + .17; return; }
+        const double scale = std::max(1.0, length);
+        Advance(std::min(.05, delta), drive / scale, steer / scale, state, water);
     }
 
     void Advance(double delta, double throttle, double wheel, const GameBrainWeather::State& state, const Surface& water)

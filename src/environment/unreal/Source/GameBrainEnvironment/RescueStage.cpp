@@ -85,10 +85,11 @@ void AGameBrainStage::UpdateRescue(AGameBrainExplorer& Explorer, APlayerControll
         if (Rescue.Finished()) ResetRescue();
         bTrialMenu = !bTrialMenu;
     }
-    const double Dt = bTrialMenu ? 0. : std::min(Step, .1);
-    Seconds += Dt;
+    const double Dt = bTrialMenu ? 0. : std::min(Step, .05);
+    if (Rescue.Underway) Seconds += Dt;
     const auto Weather = GameBrainWeather::sample(Profile, Seconds);
     auto SurfaceAt = [&](double X, double Z) { return WaterAt(Weather, FVector(-Z * 100, X * 100, 0)); };
+    if (!Rescue.Underway) Rescue.Y = SurfaceAt(0, 0) + .17;
     if (Dt > 0)
     {
         auto Held = [&](const FKey& Key, const FKey& Arrow, const FFlightButton& Pad)
@@ -97,7 +98,7 @@ void AGameBrainStage::UpdateRescue(AGameBrainExplorer& Explorer, APlayerControll
         };
         const double Wheel = Held(EKeys::D, EKeys::Right, UI.Right) - Held(EKeys::A, EKeys::Left, UI.Left);
         const double Throttle = Held(EKeys::W, EKeys::Up, UI.Up) - Held(EKeys::S, EKeys::Down, UI.Down);
-        Rescue.Advance(Dt, Throttle, Wheel, Weather, SurfaceAt);
+        Rescue.Pilot(Dt, Throttle, Wheel, Weather, SurfaceAt);
         if (Rescue.Finished()) bTrialMenu = true;
     }
     VesselPosition = FVector(-Rescue.Z, Rescue.X, Rescue.Y) * 100;
@@ -110,7 +111,7 @@ void AGameBrainStage::UpdateRescue(AGameBrainExplorer& Explorer, APlayerControll
         const auto& Crew = Rescue.Target();
         Beacon->SetWorldLocation(FVector(-Crew.z, Crew.x, SurfaceAt(Crew.x, Crew.z) + .23) * 100);
     }
-    if (bExpectsFitting && Dt > 0) PlaceOperator(Weather, Dt);
+    if (bExpectsFitting && Rescue.Underway && Dt > 0) PlaceOperator(Weather, Dt);
     WaterFocus = { Rescue.X, -Rescue.Z };
     WakeVelocity = { Rescue.Vx - Weather.current.east, -Rescue.Vz - Weather.current.north };
     const FRotator Yaw(0, VesselRotation.Yaw, 0);

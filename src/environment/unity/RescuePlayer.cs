@@ -74,9 +74,10 @@ namespace GameBrain.EnvironmentKit
                 if (boat.Finished) ResetRescue();
                 rescuePaused = !rescuePaused;
             }
-            float dt = rescuePaused ? 0 : Mathf.Min(.1f, Time.unscaledDeltaTime);
-            seaClock += dt;
+            float dt = rescuePaused ? 0 : Mathf.Min(.05f, Time.unscaledDeltaTime);
+            if (boat.Underway) seaClock += dt;
             state = EnvironmentModel.Sample(profile, seaClock);
+            if (!boat.Underway) boat.Y = RescueWater(0, 0) + .17;
             if (dt > 0)
             {
                 for (int i = 0; i < Input.touchCount; ++i)
@@ -89,7 +90,7 @@ namespace GameBrain.EnvironmentKit
                 int Axis(int i, KeyCode key, KeyCode arrow) => HeldFlight(i, key, arrow) ? 1 : 0;
                 int steer = Axis(1, KeyCode.D, KeyCode.RightArrow) - Axis(0, KeyCode.A, KeyCode.LeftArrow);
                 int drive = Axis(3, KeyCode.W, KeyCode.UpArrow) - Axis(2, KeyCode.S, KeyCode.DownArrow);
-                boat.Advance(dt, drive, steer, state);
+                boat.Pilot(dt, drive, steer, state);
                 if (boat.Finished) rescuePaused = true;
             }
             var position = new Vector3((float)boat.X, (float)boat.Y, -(float)boat.Z);
@@ -106,7 +107,7 @@ namespace GameBrain.EnvironmentKit
             if (region != null) eye.y = Mathf.Max(eye.y, Ground(eye.x, eye.z) + 1.4f);
             view.transform.position = eye;
             view.transform.LookAt(position + yaw * new Vector3(0, .85f, bowView ? 16 : 4));
-            if (dt > 0) UpdateGarment(dt);
+            if (boat.Underway && dt > 0) UpdateGarment(dt);
             UpdateWeather();
         }
 

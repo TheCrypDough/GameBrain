@@ -28,7 +28,7 @@ namespace GameBrain.EnvironmentKit
         public readonly RaftPoint[] Rafts;
         public double X, Y, Z, Vx, Vz, Heading, Pitch, Roll, Elapsed, Alongside, Speed;
         double vy, yaw, pitchSpeed, rollSpeed, remainder;
-        public bool Grounded;
+        public bool Grounded, Underway;
         public int Aboard;
         public bool Finished => Aboard == Rafts.Length;
         public RaftPoint Target => Rafts[Min(Aboard, Rafts.Length - 1)];
@@ -119,6 +119,18 @@ namespace GameBrain.EnvironmentKit
             Pitch = Max(-.62, Min(.62, Pitch + pitchSpeed * Tick));
             Roll = Max(-.76, Min(.76, Roll + rollSpeed * Tick));
             Elapsed += Tick;
+        }
+
+        // Match the browser input vector before applying thrust and steering.
+        // The clock and crews wait for the first movement command.
+        public void Pilot(double delta, double drive, double steer, WeatherState state)
+        {
+            if (delta <= 0 || Finished) return;
+            double length = Length(drive, steer);
+            if (length > 0) Underway = true;
+            if (!Underway) { Y = water(X, Z) + .17; return; }
+            double scale = Max(1, length);
+            Advance(Min(.05, delta), drive / scale, steer / scale, state);
         }
 
         public void Advance(double delta, double throttle, double wheel, WeatherState state)
