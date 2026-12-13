@@ -450,6 +450,19 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
         JOIN library_version v ON v.id = g.version_id JOIN library_asset a ON a.id = v.asset_id
         WHERE g.revision_id = ? ORDER BY v.created_at DESC, v.rowid DESC LIMIT 30`).all(revisionId);
     },
+    saveRecording(projectId, { title, duration }, snapshot, select) {
+      return write(() => {
+        project(projectId);
+        const tool = 'GameBrain voice recorder';
+        const previous = db.prepare(`${pinnedAssets} AND v.tool = ? AND v.sha256 = ? AND a.title = ?`)
+          .get(projectId, tool, snapshot.sha256, title);
+        const saved = previous ? { assetId: previous.asset_id, versionId: previous.version_id } :
+          saveVersion(null, { title, label: `Voice take · ${duration.toFixed(2)} s`, tool }, snapshot);
+        pinVersion(projectId, saved.versionId);
+        select?.(saved.versionId);
+        return saved;
+      });
+    },
     saveGameplayFootage(projectId, revisionId, snapshot, { inputSha256, durationSeconds, exactCopy = false }) {
       return write(() => {
         const savedRevision = revision(projectId, revisionId);

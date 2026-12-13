@@ -2739,7 +2739,7 @@ const cutPath = (projectId, cutId) => `${projectPath(projectId)}/content/cuts/${
 const storyboardPath = (projectId, id, version) => `${projectPath(projectId)}/content/storyboards${id ? `/${e(id)}` : ''}${version ? `/${e(version)}` : ''}`;
 const clipSeconds = milliseconds => milliseconds / 1000;
 
-export function contentPage(project, cuts) {
+export function contentPage(project, cuts, canRecord) {
   const path = projectPath(project.id);
   return layout('Content Studio', `
     <div class="hero"><a class="back" href="${path}">← ${e(project.title)}</a><h1>Content Studio</h1>
@@ -2749,6 +2749,7 @@ export function contentPage(project, cuts) {
         <a class="quiet" href="${path}/content/models">Blender models</a>
         <a class="quiet" href="${path}/content/motion">Motion capture</a>
         <a class="quiet" href="${path}/content/voice">Voice takes</a>
+        ${canRecord ? `<a class="quiet" href="${path}/content/record-voice">Record voice</a>` : ''}
         <a class="quiet" href="${path}/content/music">Generate music</a>
         <a class="quiet" href="${path}/content/tripo">Generate a 3D model</a>
         <a class="quiet" href="${path}/content/higgsfield">Higgsfield shots</a>
@@ -2971,13 +2972,14 @@ function voiceLabels(voices) {
   return Object.fromEntries(voices.map(voice => [`${voice.provider}:${voice.id}`, `${voice.name} · ${voiceProviders[voice.provider]}`]));
 }
 
-export function voiceTakesPage(project, voices, takes, scope, references = []) {
+export function voiceTakesPage(project, voices, takes, scope, references = [], canRecord) {
   const base = projectPath(project.id);
   const path = `${base}/content/voice`;
   const enabled = scope?.agents.includes(voiceSpecialist.id) && scope.actions.includes('render');
   return layout('Voice takes', `
     <div class="hero"><a class="back" href="${base}/content">← Content Studio</a><h1>Voice takes</h1>
-      <p>Review spoken lines and pin the takes you want to use in a cut.</p></div>
+      <p>Review spoken lines and pin the takes you want to use in a cut.</p>
+      ${canRecord ? `<a class="action" href="${base}/content/record-voice">Record voice</a>` : ''}</div>
     <section class="panel"><h2>Draft a take</h2>
       ${!voices.length ? '<p>Enable eSpeak NG or configure ElevenLabs on the Studio host to render a take.</p>'
         : !enabled ? `<p><a href="${base}/missions?agents=1#scope">Allow Render for the Voice and Narration Specialist</a>.</p>`
@@ -4122,7 +4124,7 @@ export function transcriptPage(projectId, { input, missionId, track, render }) {
 
 export function cutPage(project, { cut, storyboard, clips, sources, audioSources, narration, audioCues, captions }, renders,
   { voices = [], references = [], briefs = [], scopeId, canPinTrailer, edits = [], sourceHash, automatic, canInspectShots,
-    transcripts = [], canTranscribe } = {}) {
+    transcripts = [], canTranscribe, canRecord } = {}) {
   const path = cutPath(project.id, cut.id);
   const base = projectPath(project.id);
   const [latest, ...earlier] = renders;
@@ -4194,7 +4196,8 @@ export function cutPage(project, { cut, storyboard, clips, sources, audioSources
       ${edits.length ? `<h3>Recent editing missions</h3><ul>${edits.map(edit =>
         `<li><a href="${base}/missions/${e(edit.id)}">${e(edit.goal.slice(0, 110))}</a></li>`).join('')}</ul>` : ''}
     </section>` : ''}
-    <section class="panel feedback"><h2>Narration</h2>
+    <section class="panel feedback" id="narration"><h2>Narration</h2>
+      ${canRecord ? `<a class="quiet" href="${path}/record-voice">Record voice for this cut</a>` : ''}
       ${narration ? `<p>Selected take <a href="${assetPath(narration.asset_id)}#version-${e(narration.version_id)}">${e(narration.title)} · ${e(narration.label)}</a></p>` : ''}
       ${audioSources.length || narration ? `<p>The take starts at the beginning of the cut. Clip audio plays at 30% while narration is enabled.</p>
       <form method="post" action="${path}/narration"><label>Audio version<select name="versionId">

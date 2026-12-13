@@ -779,6 +779,21 @@ On Windows, TensorRT 10.8 and Warp 1.17 ran the official SOMA N1 FP16 model on a
 
 ### Voice takes and narration
 
+#### Record your own voice
+
+Open **Content Studio → Record voice** to make a standalone take. From a cut, open **Narration → Record voice for this cut** to read its saved captions and watch the most recent render on mute. The preview may predate timeline changes. A cut without a preview can still show caption cues. Paste a script or add performance notes for this session.
+
+1. Open Studio on localhost or use the private HTTPS address from your phone. Use a browser with microphone and Web Audio worklet support.
+2. Press **Record** and grant microphone access if prompted. The optional three-second count-in stays out of the WAV. **Cancel** during the countdown or **Stop** during recording releases the microphone. Hiding the page stops capture. Record up to three takes of three minutes each.
+3. Switch takes to audition them. The waveform shows high peaks in red. Adjust **In** and **Out** in seconds. Playback, download and saving use the selection, which must be at least 0.1 seconds long. With a muted render enabled, the picture starts from zero when you play the selection, just as narration does in a cut.
+4. **Download WAV** keeps a local copy. **Save to Library** sends only the selected mono PCM audio and title to the Studio host and pins the version to this project. **Save and use as narration** also selects it on this cut, retaining any previous take in Library. If the timeline changed, save separately and reopen the cut. A regular render stops at the end of the picture. Use [Direct two cuts](#direct-two-cuts) to arrange the footage around a longer recording.
+
+Leaving the page clears unsaved takes, trimmed ends and script notes. Save any work you want to keep. Microphone recording requires no voice provider or model. Rendering, Whisper and specialist work still use the project’s own mission settings.
+
+The Windows Chrome test uses a synthetic microphone. Run `node --test test/voice-recording.test.mjs` with `GAMEBRAIN_TEST_CHROMIUM` set to the browser executable and `GAMEBRAIN_TEST_FFMPEG=1`. It compares the trimmed local WAV to the exact Library bytes and renders the selected take. On 2026-12-12 an Ubuntu WSL Firefox rehearsal used a synthetic Web Audio stream. The initial mix with FFmpeg 6.1.1 stopped at the end of a short voice take. Aligning frame sizes and padding each input restored the full soundtrack. A regression test checks the original sound near the last frame. Physical microphone, phone and native Omarchy checks remain open.
+
+#### Generated takes
+
 On December 5, 2026, native eSpeak NG 1.51 and FFmpeg on Ubuntu under WSL rendered an approved script into a checked private MP3. Windows and Linux tests sent an ElevenLabs-shaped request to a fixture and verified that Scoped YOLO still required separate approval before any request. The returned MP3 was decoded and checked before Studio offered playback. Both paths checked project isolation, byte-range access, and an idempotent Library pin of the same bytes. The tests cleared the timeline selection after drafting, then decoded the finished revision to confirm the approved take remained audible in the cut. Live ElevenLabs generation and native Omarchy desktop acceptance remain open. [eSpeak NG options](https://github.com/espeak-ng/espeak-ng/blob/master/src/espeak-ng.1.ronn) · [ElevenLabs speech API](https://elevenlabs.io/docs/api-reference/text-to-speech/convert)
 
 ### Library script to narrated cut
