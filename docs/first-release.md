@@ -2087,6 +2087,17 @@ On December 13, 2026, a local OpenBot QA Lead using Qwen 2.5 7B proposed the fiv
 
 Run [the browser test](../test/browser-build-runner.test.mjs) with `GAMEBRAIN_TEST_VITE=1` and `GAMEBRAIN_TEST_CHROMIUM` pointing to Chrome. Set `GAMEBRAIN_TEST_QA_OPENBOT` to an installed local model name to exercise the real QA planner. Without a model the test uses a fixture planner. [Playable film test](../test/playable-film.test.mjs) · [Private update checks](../test/community.test.mjs)
 
+#### After the reporter tries the release
+
+1. The signed-in reporter opens a linked release, plays or watches, then chooses **Return to my feedback**. If several reports refer to this release, they choose the one they tried. On a film, **Report this moment again** pauses the revised video and offers its current playback time. The viewer can leave the time out.
+2. **Fixed for me** records a private confirmation. **Still happens** asks what the reporter observed and opens a new private report on that exact release. Each original thread accepts one result per linked release, even if the creator mentioned it more than once. Retry the same submission safely. A hold or withdrawal blocks new results. Previous replies and observations remain readable.
+3. In Studio, open **Audience feedback** or **Reporter’s results** on the earlier finding. A confirmation leaves independent QA checks intact. Follow a repeat report to its own finding. A new video time is validated on the new cut. The original time stays on the earlier cut.
+4. For a browser game or playable film, choose **Test the reported build**. If the earlier finding has a browser replay matching the saved build, inspect the linked test. Adjust the previous steps and profile for a game or review the screening profile for a playable film. Authorize the draft to run it. The earlier test and the reporter’s new observation remain independent. Only a matching failed check that the creator selects becomes the new finding’s starting point.
+
+The release URL carries no private thread identifier. Studio checks the Community account and the exact release link before saving. Repeat reports and their findings stay out of automatic Council input. A result removes the checked-reply shortcut for that thread and release. The creator can still write a general update.
+
+Schema 81 adds the release results. Existing threads start without a result. Before upgrading a populated host, stop Studio and back up its database and managed assets together. [Migration and account boundaries](../test/community.test.mjs) · [Cold restore](../test/studio-recovery.test.mjs) · [Film timing](../test/content.test.mjs) · [Playable-film rehearsal](../test/playable-film.test.mjs)
+
 #### From a viewer's note to a revised film
 
 On a hosted video's watch page, use **Leave a note at this moment**. The film pauses and the note keeps that time as you replay. **Move note to current time** moves the mark. Sending keeps your place. Signed-in viewers can request private updates.

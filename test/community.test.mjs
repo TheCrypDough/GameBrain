@@ -11,6 +11,48 @@ import { openStudio } from '../src/studio-store.mjs';
 
 const testChromium = process.env.GAMEBRAIN_TEST_CHROMIUM;
 
+test('schema 81 preserves existing linked releases without assuming a player confirmed them', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'gamebrain-feedback-result-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const file = join(root, 'studio.sqlite');
+  const initial = openStudio(file);
+  const origin = 'http://127.0.0.1';
+  let account, original, release, id, project;
+  try {
+    const session = await initial.community.register({ handle: 'test-user', password: 'A synthetic rehearsal password.' }, origin);
+    account = initial.community.viewer(origin, session.split(';')[0]).id;
+    project = initial.createProject({ title: 'Station', media: 'game', creator: 'Fixture', description: 'Radio puzzle' });
+    [original, release] = ['First', 'Second'].map(label => {
+      const revision = initial.addRevision(project, { label, destination: 'external', url: 'https://example.test/', notes: 'Fixture.' });
+      initial.review(project, revision, { decision: 'accepted', reviewer: 'Tester', evidence: 'Checked.' });
+      return initial.publish(project, revision);
+    });
+    id = initial.addFeedback(original, { note: 'Can you check the radio?', updates: 'yes' }, account);
+    initial.feedbackFollowups.send(project, id, { note: 'Try the second build.', releaseId: release, id: randomUUID() });
+  } finally { initial.close(); }
+  const old = new DatabaseSync(file);
+  try {
+    old.exec('DROP TABLE feedback_result; DROP INDEX feedback_update_release; PRAGMA user_version = 80;');
+  } finally { old.close(); }
+  const upgraded = openStudio(file);
+  try {
+    const saved = upgraded.feedbackFollowups.viewerThread(account, id);
+    assert.equal(saved.thread.release_id, original);
+    assert.equal(saved.updates[0].release_id, release);
+    assert.equal(saved.updates[0].answered_at, null);
+    upgraded.feedbackFollowups.respond(account, id, release, { result: 'fixed' });
+    upgraded.feedbackFollowups.respond(account, id, release, { result: 'fixed' });
+    assert.equal(upgraded.projectDetails(project).feedback.length, 1);
+    assert.ok(upgraded.feedbackFollowups.ownerThread(project, id).updates[0].answered_at);
+  } finally { upgraded.close(); }
+  const check = new DatabaseSync(file, { readOnly: true });
+  try {
+    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 81);
+    assert.equal(check.prepare('SELECT count(*) AS total FROM feedback_result').get().total, 1);
+    assert.deepEqual(check.prepare('PRAGMA foreign_key_check').all(), []);
+  } finally { check.close(); }
+});
+
 test('allows one signed-in upvote per account and project across release updates', async t => {
   const root = await mkdtemp(join(tmpdir(), 'gamebrain-community-'));
   const database = join(root, 'studio.sqlite');
@@ -212,12 +254,77 @@ test('allows one signed-in upvote per account and project across release updates
       assert.equal((await send(newPage)).status, 404);
       const held = await (await send(trackedThread, undefined, { cookie: first })).text();
       assert.match(held, /The linked release is unavailable/u);
+      const resultPath = trackedThread + '/releases/' + updated;
+      const repeat = { result: 'persists', note: 'Still stuck after six pulses. <test>' };
+      assert.doesNotMatch(held, /Send repeat report|Fixed for me/u);
+      assert.equal((await send(resultPath, repeat, { cookie: first })).status, 409);
       assert.doesNotMatch(held, new RegExp('href="' + newPage + '"', 'u'));
       assert.equal((await send(updates, { ...payload, id: randomUUID(), releaseId: updated }, { cookie: studio })).status, 409);
       const { holds } = store.moderation.dashboard();
       store.moderation.restore(holds.rows[0].revision_id, { heldBy: holds.rows[0].id, note: 'Fixture restore.' });
       assert.deepEqual(store.feedbackFollowups.ownerThread(project, id).options, [current]);
       assert.match(await (await send(trackedThread, undefined, { cookie: first })).text(), new RegExp('href="' + newPage + '"', 'u'));
+      assert.equal((await send(resultPath, repeat)).status, 401);
+      assert.equal((await send(resultPath, repeat, { cookie: studio })).status, 401);
+      assert.equal((await send(resultPath, repeat, { cookie: second })).status, 404);
+      assert.equal((await send(resultPath, repeat, { cookie: first, from: 'https://example.test' })).status, 403);
+      for (const invalid of [original, alternate, randomUUID()]) {
+        assert.equal((await send(trackedThread + '/releases/' + invalid, repeat, { cookie: first })).status, 404);
+      }
+      for (const invalid of [{ result: 'passed' }, { result: 'fixed', note: 'discarded?' }, { result: 'persists' },
+        { result: 'persists', note: ' ' }, { result: 'persists', note: 'x'.repeat(1201) }]) {
+        assert.equal((await send(resultPath, invalid, { cookie: first })).status, 400);
+      }
+      assert.equal((await send(resultPath, { ...repeat, positionMs: '1' }, { cookie: first })).status, 409);
+      assert.equal(store.projectDetails(project).feedback.filter(row => row.note === repeat.note).length, 0);
+      const lookup = inbox + '?release=' + updated;
+      assert.equal((await send(lookup, undefined, { cookie: first })).headers.get('location'), trackedThread + '?release=' + updated + '#result-' + updated);
+      assert.doesNotMatch(await (await send(lookup, undefined, { cookie: second })).text(), /keypad|Lighthouse Relay/u);
+      assert.equal((await send(updates, { ...failed, id: randomUUID() }, { cookie: studio })).status, 303);
+      assert.equal((await (await send(trackedThread, undefined, { cookie: first })).text()).match(/Send repeat report/gu).length, 1);
+      const confirmations = await Promise.all([1, 2].map(() => send(resultPath, repeat, { cookie: first })));
+      for (const confirmation of confirmations) {
+        assert.equal(confirmation.status, 303);
+        assert.equal(confirmation.headers.get('location'), trackedThread + '#result-' + updated);
+      }
+      assert.equal((await send(resultPath, { result: 'fixed' }, { cookie: first })).status, 409);
+      assert.equal((await send(resultPath, { ...repeat, note: 'Different.' }, { cookie: first })).status, 409);
+      const nextNotes = store.projectDetails(project).feedback.filter(row => row.note === repeat.note);
+      assert.equal(nextNotes.length, 1);
+      const [next] = nextNotes;
+      assert.equal(next.previous_report, id);
+      assert.equal(next.label, '2.0');
+      assert.equal(next.followed, 1);
+      const nextThread = inbox + '/' + next.id;
+      assert.equal((await send(nextThread, undefined, { cookie: second })).status, 404);
+      assert.match(await (await send(nextThread, undefined, { cookie: first })).text(), /Earlier report/u);
+      const receipt = await (await send(trackedThread, undefined, { cookie: first })).text();
+      assert.match(receipt, /Still stuck after six pulses. &lt;test&gt;/u);
+      assert.ok(receipt.includes(nextThread) && !receipt.includes('Send repeat report'));
+      assert.deepEqual(store.feedbackFollowups.ownerThread(project, id).options, []);
+      assert.equal((await send(updates, { ...stale, id: randomUUID(), checkId: current.checkId }, { cookie: studio })).status, 409);
+      const again = await send(studioProject + '/feedback/' + next.id + '/finding',
+        { title: 'Check the keypad again', observed: repeat.note, expected: 'All pulses register.' }, { cookie: studio });
+      assert.equal(again.status, 303);
+      const secondFinding = again.headers.get('location');
+      assert.equal(store.workbench.finding(project, secondFinding.split('/').at(-1)).revision_id, revisionId);
+      assert.ok((await (await send(findingPath, undefined, { cookie: studio })).text()).includes(secondFinding));
+      assert.equal(store.workbench.details(project, findingPath.split('/').at(-1)).retests[0].result, 'passed');
+      assert.doesNotMatch(JSON.stringify(store.councilSource(project, revisionId)), /Still stuck after six pulses/u);
+      for (const path of [newPage, newPage + '/export']) {
+        const text = await (await send(path, undefined, { cookie: first })).text();
+        assert.ok(!text.includes(next.id) && !text.includes(id) && !text.includes('Still stuck after six pulses'));
+      }
+      const another = (await send(release + '/feedback', { note: 'A separate issue', updates: 'yes' }, { cookie: first })).headers.get('location');
+      const otherUpdates = studioProject + '/feedback/' + another.split('/').at(-1) + '/updates';
+      assert.equal((await send(otherUpdates, { ...failed, id: randomUUID() }, { cookie: studio })).status, 303);
+      const choose = await send(lookup, undefined, { cookie: first });
+      assert.equal(choose.status, 200);
+      const choices = await choose.text();
+      assert.ok(choices.includes(another) && choices.includes(trackedThread) && choices.includes('A separate issue'));
+      assert.equal((await send(another + '/releases/' + updated, { result: 'fixed' }, { cookie: first })).status, 303);
+      assert.match(await (await send(another, undefined, { cookie: first })).text(), /Fixed for me/u);
+      assert.match(await (await send(inbox, undefined, { cookie: first })).text(), /Fixed for me/u);
     } finally {
       await browser?.close();
     }
@@ -226,6 +333,7 @@ test('allows one signed-in upvote per account and project across release updates
   await start();
   if (trackedThread) {
     assert.match(await (await send(trackedThread, undefined, { cookie: first })).text(), /restores the keypad input/u);
+    assert.match(await (await send(trackedThread, undefined, { cookie: first })).text(), /Still stuck after six pulses/u);
     assert.equal((await send(trackedThread, undefined, { cookie: second })).status, 404);
   }
   assert.match(await (await send(newPage, undefined, { cookie: second })).text(), /2 upvotes/u);

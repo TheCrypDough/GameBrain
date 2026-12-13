@@ -264,6 +264,10 @@ A public identity that connects a creator's work and links.
 
 A player's observations about a specific game or build, with visibility set by the applicable feedback flow.
 
+### Reporter’s result
+
+The original reporter can give one private answer for each release linked in a feedback thread. **Fixed for me** records what worked for that person. **Still happens** opens a linked repeat report on the release they tried. Both answers preserve the earlier finding, its checks and the creator’s release decision.
+
 ### Reported moment
 
 A viewer's private note at a playback time in one released video. The time stays on that version when a creator turns the report into a Workbench finding. The creator can choose a different time for the corresponding action in a later cut. A bookmark identifies where to look. Picture edits and sound placements come from the saved timeline.

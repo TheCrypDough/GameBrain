@@ -531,37 +531,85 @@ async function setup(t, native) {
       await game.locator('#reset').tap();
       await game.getByText('Signal charge 0 / 3', { exact: true }).waitFor();
       assert.equal(await game.locator('#frequency').inputValue(), '7');
+      await page.getByRole('link', { name: 'Return to my feedback' }).tap();
+      await page.getByRole('button', { name: 'Fixed for me' }).waitFor();
+      assert.equal(new URL(page.url()).hash, '#result-' + corrected);
+
+      const conversation = await (await viewer(thread)).text();
+      for (const hidden of [newest, checked.id, playerId, '#frequency', 'Browser replay passed', '/studio/']) {
+        assert.equal(conversation.includes(hidden), false, hidden);
+      }
+      for (const route of ['/releases/' + corrected, '/releases/' + corrected + '/export']) {
+        const publicText = await (await viewer(route)).text();
+        for (const hidden of [message, checked.id, playerNote, playerId]) assert.equal(publicText.includes(hidden), false);
+      }
+      assert.equal(store.workbench.finding(project, finding).revision_id, baseline);
+      assert.equal((await send(`/releases/${initialRelease}`, undefined, true)).status, 200);
+      const reopened = openStudio(join(studioState, 'studio.sqlite'));
+      try {
+        const saved = reopened.workbench.details(project, regressionId);
+        assert.equal(reopened.feedbackFollowups.ownerThread(project, feedbackId).options[0].checkId, checked.id);
+        assert.equal(reopened.workbench.details(project, playerId).baseline.id, reproduced.id);
+        assert.equal(saved.baseline.id, failed.id);
+        assert.deepEqual(saved.retests.map(item => item.result), ['passed', 'passed', 'failed']);
+      } finally {
+        reopened.close();
+      }
+      // The mission clock and a manual report can coincide. An old mission
+      // row number must never give a browser pass priority over that failure.
+      const collision = new DatabaseSync(join(studioState, 'studio.sqlite'));
+      try {
+        collision.prepare('INSERT INTO workbench_retest VALUES (?, ?, ?, ?, ?, ?)')
+          .run(randomUUID(), playerId, fixed.id, 'failed', 'Another device still fails.', checked.created_at);
+      } finally { collision.close(); }
+      assert.deepEqual(store.feedbackFollowups.ownerThread(project, feedbackId).options, []);
+      assert.equal((await send(updates, payload)).status, 409);
+
+      // The player's observation remains independent of the creator's latest test.
+      await page.getByRole('button', { name: 'Fixed for me' }).tap();
+      await page.getByRole('heading', { name: 'Your private result · Starts on channel 7' }).waitFor();
+      assert.equal(await page.getByRole('button', { name: 'Fixed for me' }).count(), 0);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+      await useAccount(cookie);
+      await page.goto(origin + playerFinding);
+      await page.getByRole('heading', { name: 'Starts on channel 7 · Fixed for me' }).waitFor();
+      assert.equal(store.workbench.details(project, playerId).retests[0].result, 'failed');
+      assert.equal(store.workbench.list(project, baseline, 1).rows.find(row => row.id === playerId).last_result, 'failed');
+      assert.equal(store.projectDetails(project).feedback.length, updated.feedback.length);
+      // A separate publication of the same revision can yield another observation.
+      // Reuse the exact earlier browser run only for the related finding.
+      const nextRelease = store.publish(project, fixed.id);
+      assert.notEqual(nextRelease, corrected);
+      await post(updates, { id: randomUUID(), note: 'Try the reset control after playing.', releaseId: nextRelease });
+      const again = await viewer(thread + '/releases/' + nextRelease, { result: 'persists', note: 'Private report about the reset.' });
+      assert.equal(again.status, 303);
+      const [repeat] = store.projectDetails(project).feedback.filter(row => row.previous_report === feedbackId);
+      const followup = await post(base + '/feedback/' + repeat.id + '/finding', {
+        title: 'Check reset', observed: 'Check again after resetting.', expected: playerExpected
+      });
+      await page.goto(origin + followup);
+      await page.getByRole('link', { name: 'Test the reported build' }).tap();
+      await page.getByRole('heading', { name: 'Compare with the earlier test' }).waitFor();
+      const earlier = await page.getByRole('link', { name: 'replay on this build' }).getAttribute('href');
+      assert.ok(earlier.includes(checked.id));
+      assert.equal(await page.getByRole('combobox', { name: 'Browser profile' }).inputValue(), 'phone');
+      const steps = page.getByRole('textbox', { name: 'Playtest steps' });
+      assert.equal(await steps.inputValue(), 'expect value #frequency | 7\ntap #pulse\ntap #pulse\ntap #pulse\nexpect text #status | Signal restored.');
+      await steps.fill(await steps.inputValue() + '\ntap #reset\nexpect value #frequency | 7');
+      await page.getByRole('button', { name: 'Review playtest mission' }).tap();
+      await page.waitForURL('**/missions/*');
+      const recheck = store.missions.details(project, new URL(page.url()).pathname.split('/').at(-1));
+      assert.equal(recheck.state, 'draft');
+      assert.equal(recheck.workbenchFinding.finding_id, followup.split('/').at(-1));
+      assert.equal(JSON.parse(recheck.tasks[0].input).browserQa.steps.length, 7);
+      assert.doesNotMatch(JSON.stringify(recheck.tasks), /Private report about the reset/u);
+      await run(new URL(page.url()).pathname);
+      const [repeatReport] = store.browserQaJobs.list(project, fixed.id);
+      assert.equal(repeatReport.reported_finding_id, followup.split('/').at(-1));
+      assert.deepEqual([repeatReport.passed, repeatReport.total, repeatReport.outcome], [7, 7, 'passed']);
+      assert.equal(store.workbench.baseline(project, playerId).id, reproduced.id);
     } finally { await phone.close(); }
-    const conversation = await (await viewer(thread)).text();
-    for (const hidden of [newest, checked.id, playerId, '#frequency', 'Browser replay passed', '/studio/']) {
-      assert.equal(conversation.includes(hidden), false, hidden);
-    }
-    for (const route of ['/releases/' + corrected, '/releases/' + corrected + '/export']) {
-      const publicText = await (await viewer(route)).text();
-      for (const hidden of [message, checked.id, playerNote, playerId]) assert.equal(publicText.includes(hidden), false);
-    }
-    assert.equal(store.workbench.finding(project, finding).revision_id, baseline);
-    assert.equal((await send(`/releases/${initialRelease}`, undefined, true)).status, 200);
-    const reopened = openStudio(join(studioState, 'studio.sqlite'));
-    try {
-      const saved = reopened.workbench.details(project, regressionId);
-      assert.equal(reopened.feedbackFollowups.ownerThread(project, feedbackId).options[0].checkId, checked.id);
-      assert.equal(reopened.workbench.details(project, playerId).baseline.id, reproduced.id);
-      assert.equal(saved.baseline.id, failed.id);
-      assert.deepEqual(saved.retests.map(item => item.result), ['passed', 'passed', 'failed']);
-    } finally {
-      reopened.close();
-    }
-    // The mission clock and a manual report can coincide. An old mission
-    // row number must never give a browser pass priority over that failure.
-    const collision = new DatabaseSync(join(studioState, 'studio.sqlite'));
-    try {
-      collision.prepare('INSERT INTO workbench_retest VALUES (?, ?, ?, ?, ?, ?)')
-        .run(randomUUID(), playerId, fixed.id, 'failed', 'Another device still fails.', checked.created_at);
-    } finally { collision.close(); }
-    assert.deepEqual(store.feedbackFollowups.ownerThread(project, feedbackId).options, []);
-    assert.equal((await send(updates, payload)).status, 409);
-    t.diagnostic('The player opened the retested release from the private thread and restored the signal in three taps.');
+    t.diagnostic('The player restored the signal in three taps and privately confirmed the checked release. A separate failing device test stayed recorded.');
 
     const alternateMission = await post(path, { revisionId: later.id, profile: 'desktop', plan: 'expect value #frequency | 5' });
     await run(alternateMission);

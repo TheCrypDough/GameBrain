@@ -628,6 +628,27 @@ async function filmStudio(t, { planning = false, timing = false, outcomes = fals
     const reply = await (await viewer(privateThread)).text();
     assert.ok(reply.includes('/releases/' + replacement + '/play'));
     assert.ok(!reply.includes(fromViewer.id) && !reply.includes(recheck.id));
+    const another = await viewer(privateThread + '/releases/' + replacement, {
+      result: 'persists', note: 'A private note about taking the echo path twice.'
+    });
+    assert.equal(another.status, 303);
+    const [returned] = store.projectDetails(project).feedback.filter(row => row.previous_report === privateThread.split('/').at(-1));
+    const followup = await post(base + '/feedback/' + returned.id + '/finding', {
+      title: 'Replay the choice after a restart', observed: 'Try the same choice twice.', expected: 'Hear the echo on both attempts.'
+    });
+    await page.goto(origin + followup);
+    await page.getByRole('link', { name: 'Test the reported build' }).click();
+    await page.getByRole('heading', { name: 'Compare with the earlier test' }).waitFor();
+    assert.ok((await page.getByRole('link', { name: 'replay on this build' }).getAttribute('href')).includes(recheck.id));
+    assert.equal(await page.getByLabel('Film screening profile').inputValue(), recheck.profile);
+    await page.getByRole('button', { name: 'Review playable film checks' }).click();
+    await page.waitForURL('**/missions/*');
+    const fresh = await runCheck(new URL(page.url()).pathname);
+    assert.equal(fresh.reported_finding_id, followup.split('/').at(-1));
+    assert.equal(fresh.revisionId, repairedRevision);
+    assert.equal(fresh.outcome, 'passed');
+    assert.equal(store.workbench.baseline(project, followup.split('/').at(-1)), null);
+    assert.equal(store.workbench.baseline(project, audienceFinding.split('/').at(-1)).id, fromViewer.id);
     store.withdraw(project, replacement);
     assert.ok(!(await (await viewer(privateThread)).text()).includes('/releases/' + replacement + '/play'));
     assert.equal(store.catalog().length, 0);

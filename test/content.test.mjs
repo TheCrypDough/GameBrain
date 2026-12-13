@@ -799,10 +799,51 @@ test('renders the approved timeline and publishes a verified captioned cut after
     for (const expected of [reply, 'Reported moment · 0.750 s', 'href="' + release + '"', 'href="' + newer + '"']) {
       assert.ok(returned.includes(expected), expected);
     }
-    for (const path of [newer, newer + '/export']) {
-      assert.doesNotMatch(await (await viewer(path)).text(), /Private viewer observation|Thanks for catching|Does the chime feel/u);
+    const resultPath = thread + '/releases/' + replacement;
+    const repeat = { result: 'persists', positionMs: '1125', note: 'The second chime cuts off on headphones.' };
+    assert.equal((await viewer(resultPath, { ...repeat, positionMs: '999999' })).status, 400);
+    assert.equal(store.projectDetails(project).feedback.filter(item => item.previous_report === report.id).length, 0);
+    if (page) {
+      await page.getByRole('link', { name: 'Return to my feedback' }).tap();
+      await page.getByRole('link', { name: /Watch Review cut/u }).tap();
+      await page.waitForURL(origin + newer + '/watch');
+      await page.waitForFunction(() => document.querySelector('video').readyState >= 1);
+      await page.locator('[data-return-moment]').waitFor();
+      assert.ok(await page.evaluate(() => document.querySelector('[data-return-moment]').getBoundingClientRect().bottom <= innerHeight));
+      await page.locator('video').evaluate(el => { el.currentTime = 1.125; });
+      await page.getByRole('button', { name: 'Report this moment again' }).tap();
+      await page.getByLabel('Include the new moment at 1.125 s').waitFor();
+      await page.getByLabel('What still happens?').fill(repeat.note);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await page.getByRole('button', { name: 'Send repeat report' }).tap();
+      await page.getByText('New moment · 1.125 s').waitFor();
+      await page.getByRole('link', { name: 'Open my new report' }).tap();
+      await page.getByText('Reported moment · 1.125 s').waitFor();
+      await page.getByRole('link', { name: 'Earlier report' }).tap();
+      await page.getByText('Reported moment · 0.750 s').waitFor();
+    } else assert.equal((await viewer(resultPath, repeat)).status, 303);
+    assert.equal((await viewer(resultPath, { ...repeat, positionMs: '001125' })).status, 303);
+    assert.equal((await viewer(resultPath, { ...repeat, positionMs: '1126' })).status, 409);
+    assert.doesNotMatch(await (await viewer(newer + '/watch')).text(), /Report this moment again/u);
+    const [again] = store.projectDetails(project).feedback.filter(item => item.previous_report === report.id);
+    assert.equal(again.position_ms, 1125);
+    const followup = await post(base + '/feedback/' + again.id + '/finding', {
+      title: 'Check the second chime', observed: again.note, expected: 'Hear the full chime.'
+    });
+    const revisedFinding = store.workbench.finding(project, followup.split('/').at(-1));
+    assert.equal(revisedFinding.revision_id, result.revision_id);
+    assert.equal(revisedFinding.frame_ms, 1125);
+    assert.equal(store.workbench.finding(project, findingId).frame_ms, 750);
+    assert.match(await (await send(followup)).text(), /id="film-review"/u);
+    assert.ok((await (await send(finding)).text()).includes(followup));
+    assert.doesNotMatch(JSON.stringify(store.councilSource(project, result.revision_id)), /second chime/u);
+    for (const path of [newer, newer + '/export', newer + '/watch']) {
+      assert.doesNotMatch(await (await viewer(path)).text(), /Private viewer observation|Thanks for catching|Does the chime feel|second chime/u);
     }
+    const pendingReport = store.addFeedback(releaseId, { note: 'Separate feedback.', updates: 'yes' }, store.community.viewer(origin, viewerCookie).id);
+    store.feedbackFollowups.send(project, pendingReport, { id: randomUUID(), note: reply, releaseId: replacement });
     await post(base + '/withdraw', { releaseId: replacement });
+    assert.equal((await viewer('/community/feedback/' + pendingReport + '/releases/' + replacement, repeat)).status, 409);
     assert.deepEqual(store.feedbackFollowups.ownerThread(project, report.id).options, []);
     const withdrawn = await (await viewer(thread)).text();
     assert.ok(withdrawn.includes(reply) && !withdrawn.includes(newer) && !withdrawn.includes(release));

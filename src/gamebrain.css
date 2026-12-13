@@ -434,6 +434,21 @@ form:has([name=record]:not(:checked)) .story-clip { display: none; }
 .checked-replies .quiet, .reply-actions { margin-top: 8px; }
 .reply-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .reply-actions a, .checked-replies a { min-height: 44px; display: inline-flex; align-items: center; overflow-wrap: anywhere; }
+[data-return-moment][hidden] { display: none; }
+[data-return-moment] { margin-top: 10px; min-height: 44px; }
+.hero.feedback-screen { padding: 0 0 12px; margin-bottom: 12px; }
+.feedback-screen h1 { margin-top: 10px; font-size: clamp(1.8rem, 4vw, 3rem); }
+.feedback-screen p { font-size: 1rem; margin-top: 6px; }
+@media (max-width: 680px) {
+  .feedback-screen .reply-actions { font-size: .9rem; }
+  .feedback-screen + .panel .review-video:not(:fullscreen) { max-height: clamp(240px, 100svh - 340px, 65vh); }
+}
+.private-result { border-top: 1px solid var(--rule); padding-top: 14px; margin-top: 12px; min-width: 0; scroll-margin-top: 18px; }
+.private-result h3 { overflow-wrap: anywhere; }
+.private-result summary { cursor: pointer; padding: 12px 0; color: var(--accent); }
+.private-result .check { display: flex; align-items: center; gap: 10px; }
+.private-result .check input { width: 20px; min-height: 20px; flex: none; accent-color: var(--accent); }
+.private-result:target { border-top-color: var(--accent); }
 .revision header { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 11px; }
 .revision > a { display: inline-block; margin-top: 10px; }
 .review { padding-top: 12px; border-top: 1px solid var(--rule); }

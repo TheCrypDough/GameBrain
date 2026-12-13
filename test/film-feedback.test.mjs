@@ -62,7 +62,7 @@ test('the sound role chooses an unspoiled listening check only for a timed cue c
   assert.match(general.read('{"listen":"Try softer footsteps.","replay":"Wait for a gap."}').answer, /softer footsteps/u);
 });
 
-test('schema 80 preserves an existing untimed audience note, finding and listing from schema 79', async t => {
+test('an upgrade preserves an existing untimed audience note, finding and listing from schema 79', async t => {
   const root = await mkdtemp(join(tmpdir(), 'gamebrain-film-migration-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const file = join(root, 'studio.sqlite');
@@ -88,7 +88,7 @@ test('schema 80 preserves an existing untimed audience note, finding and listing
     assert.deepEqual(upgraded.comparisons.forFinding(project, finding), []);
   } finally { upgraded.close(); }
   const check = new DatabaseSync(file, { readOnly: true });
-  assert.equal(check.prepare('PRAGMA user_version').get().user_version, 80);
+  assert.equal(check.prepare('PRAGMA user_version').get().user_version, 81);
   assert.deepEqual(check.prepare('PRAGMA foreign_key_check').all(), []);
   check.close();
 });

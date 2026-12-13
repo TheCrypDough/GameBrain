@@ -2,19 +2,29 @@ const experience = document.querySelector('[data-release-experience]');
 const momentForm = document.querySelector('[data-film-feedback]');
 if (experience instanceof HTMLVideoElement && momentForm) {
   const mark = momentForm.querySelector('[data-mark]');
+  const repeat = document.querySelector('[data-return-moment]');
+  const markedTime = () => Math.max(0, Math.min(Math.floor(experience.currentTime * 1000), Math.ceil(experience.duration * 1000) - 1));
   const form = momentForm.querySelector('form');
   const receipt = momentForm.querySelector('[data-receipt]');
   let sending = false;
   const update = () => {
     mark.disabled = sending || !Number.isFinite(experience.duration) || experience.duration <= 0 || experience.duration >= 86400 || experience.seeking;
+    if (repeat) repeat.disabled = mark.disabled;
   };
   for (const event of ['loadedmetadata', 'durationchange', 'seeking', 'seeked', 'emptied']) experience.addEventListener(event, update);
   update();
   momentForm.hidden = false;
+  if (repeat) {
+    repeat.hidden = false;
+    repeat.addEventListener('click', () => {
+      experience.pause();
+      location.assign(repeat.dataset.returnMoment + '&positionMs=' + markedTime());
+    });
+  }
   mark.addEventListener('click', () => {
     experience.pause();
     receipt.replaceChildren();
-    const ms = Math.max(0, Math.min(Math.floor(experience.currentTime * 1000), Math.ceil(experience.duration * 1000) - 1));
+    const ms = markedTime();
     form.elements.positionMs.value = ms;
     form.querySelector('[role="status"]').textContent = 'Note at ' + (ms / 1000).toFixed(3) + ' s. Replaying keeps this time.';
     mark.textContent = 'Move note to current time';
