@@ -270,7 +270,8 @@ export function createWorkbenchStore(db, write, project, revision, browserQa, ca
     addFeedbackFinding(projectId, feedbackId, input) {
       return write(() => {
         const source = db.prepare(`
-          SELECT r.revision_id, d.finding_id FROM feedback f JOIN release r ON r.id = f.release_id
+          SELECT r.revision_id, d.finding_id, t.position_ms FROM feedback f JOIN release r ON r.id = f.release_id
+          LEFT JOIN film_feedback_time t ON t.feedback_id = f.id
           LEFT JOIN feedback_detail d ON d.feedback_id = f.id
           WHERE r.project_id = ? AND f.id = ?
         `).get(projectId, feedbackId);
@@ -281,8 +282,8 @@ export function createWorkbenchStore(db, write, project, revision, browserQa, ca
         const title = required(input.title, 'Finding title', findingLimits.title);
         const observed = required(input.observed, 'What happened', findingLimits.observed);
         const expected = required(input.expected, 'Expected result', findingLimits.expected);
-        db.prepare('INSERT INTO workbench_finding VALUES (?, ?, ?, ?, ?, NULL, NULL, ?)')
-          .run(id, source.revision_id, title, observed, expected, now());
+        db.prepare('INSERT INTO workbench_finding VALUES (?, ?, ?, ?, ?, ?, NULL, ?)')
+          .run(id, source.revision_id, title, observed, expected, source.position_ms, now());
         db.prepare(`
           INSERT INTO feedback_detail (feedback_id, finding_id) VALUES (?, ?)
           ON CONFLICT(feedback_id) DO UPDATE SET finding_id = excluded.finding_id
@@ -385,7 +386,9 @@ export function createWorkbenchStore(db, write, project, revision, browserQa, ca
       });
     },
     recentForCouncil(revisionId) {
-      return db.prepare('SELECT title, observed, expected FROM workbench_finding WHERE revision_id = ? ORDER BY rowid DESC LIMIT 4')
+      return db.prepare(`SELECT title, observed, expected FROM workbench_finding w WHERE revision_id = ?
+        AND NOT EXISTS (SELECT 1 FROM feedback_detail d JOIN film_feedback_time t ON t.feedback_id = d.feedback_id
+          WHERE d.finding_id = w.id) ORDER BY w.rowid DESC LIMIT 4`)
         .all(revisionId).map(item => ({ title: item.title, observed: item.observed.slice(0, 350), expected: item.expected.slice(0, 250) }));
     }
   };

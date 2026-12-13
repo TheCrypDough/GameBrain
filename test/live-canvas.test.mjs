@@ -414,7 +414,7 @@ test('Schema 76 gains a private working version without changing a review, listi
   } finally { restored.close(); }
 });
 
-test('schema 79 preserves an ordinary note and comparison from a schema 78 Studio', async t => {
+test('schema 80 preserves an ordinary note and comparison from a schema 78 Studio', async t => {
   const root = await mkdtemp(join(tmpdir(), 'gamebrain-outcome-migration-'));
   const file = join(root, 'studio.sqlite');
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -427,7 +427,8 @@ test('schema 79 preserves an ordinary note and comparison from a schema 78 Studi
   first.comparisons.create(project, { id, baseline, candidate, criterion: 'Listen for a pause.' });
   first.close();
   const old = new DatabaseSync(file);
-  old.exec('DROP TABLE film_outcome_comparison; DROP TABLE film_outcome_note; PRAGMA user_version = 78;');
+  old.exec('DROP TABLE film_feedback_time; DROP TABLE film_feedback_comparison; DROP TABLE film_feedback_edit; ' +
+    'DROP TABLE film_outcome_comparison; DROP TABLE film_outcome_note; PRAGMA user_version = 78;');
   old.close();
   const migrated = openStudio(file);
   try {
@@ -436,6 +437,7 @@ test('schema 79 preserves an ordinary note and comparison from a schema 78 Studi
     assert.deepEqual(migrated.filmOutcomeNotes(project, baseline), []);
     assert.equal(migrated.comparisons.get(project, id).candidate_id, candidate);
     assert.equal(migrated.comparisons.filmPair(project, id), undefined);
+    assert.equal(migrated.comparisons.feedbackPair(project, id), undefined);
   } finally { migrated.close(); }
 });
 
@@ -845,6 +847,7 @@ test('Check advice keeps the original handoff and version, holds approval and pr
     await phone.goto(origin + path);
     const player = phone.frameLocator('iframe');
     await player.getByText('Signal').tap();
+    await player.locator('output', { hasText: /^1$/u }).waitFor();
     const draft = 'A different note for revision two.';
     await phone.locator('#lc-text').fill(draft);
     const button = phone.getByRole('button', { name: 'Check advice', exact: true });

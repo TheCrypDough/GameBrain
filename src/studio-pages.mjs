@@ -626,6 +626,7 @@ export function feedbackThreadPage({ thread, updates, releases }, studio) {
     <h1>${e(thread.title)}</h1><p>Private feedback · ${e(thread.revision)}
       ${thread.release_available ? ` · <a href="${releasePath(thread.release_id)}">Open reported release</a>` : ''}</p></div>
     <section class="panel"><h2>Original feedback</h2><p class="prose">${e(thread.note)}</p>
+      ${thread.position_ms != null ? `<p>Reported moment · ${(thread.position_ms / 1000).toFixed(3)} s</p>` : ''}
       ${thread.steps ? `<div class="review"><h3>Steps or location</h3><p class="prose">${e(thread.steps)}</p></div>` : ''}
       ${thread.expected ? `<div class="review"><h3>Expected result</h3><p class="prose">${e(thread.expected)}</p></div>` : ''}
       ${studio && thread.finding_id ? `<p><a href="${projectPath(thread.project_id)}/workbench/${e(thread.finding_id)}">Open Workbench finding</a></p>` : ''}
@@ -1222,16 +1223,25 @@ export function workingChoice(base, working, action, revisionId, label) {
     <button class="quiet">${e(label)}</button></form>`;
 }
 
-function comparisonVariant(base, variant, role, working) {
+function momentPlayer(media, ms) {
+  return `<div data-film-moment="${ms}">${media}
+    <div class="row"><button class="quiet" type="button" data-jump disabled>Go to ${(ms / 1000).toFixed(3)} s</button>
+      <button class="action" type="button" data-replay disabled>Replay with lead-in</button></div>
+    <p class="muted" role="status"></p></div>`;
+}
+
+function comparisonVariant(base, variant, role, working, momentMs) {
   const revision = `${base}/revisions/${e(variant.id)}`;
+  const player = variant.videoAvailable && `<video class="review-video" aria-label="Watch ${role.toLowerCase()} ${e(variant.label)}" controls playsinline preload="metadata">
+    <source src="${revision}/preview/media" type="${e(variant.media.type)}">
+    ${captionTrack(variant.captions, revision + '/preview/captions')}
+  </video>`;
   return `<section class="panel comparison-version">
     <h2>${role} <span class="muted">· ${e(variant.label)}</span></h2>
-    ${variant.src ? `<iframe class="web-player" title="Play ${role.toLowerCase()} ${e(variant.label)}" src="${e(variant.src)}"
+    ${momentMs !== undefined ? (player ? momentPlayer(player, momentMs) : '<p>Video unavailable on this host.</p>') :
+      variant.src ? `<iframe class="web-player" title="Play ${role.toLowerCase()} ${e(variant.label)}" src="${e(variant.src)}"
       sandbox="allow-scripts allow-pointer-lock" allow="fullscreen *; gamepad *" allowfullscreen referrerpolicy="no-referrer"></iframe>`
-      : variant.videoAvailable ? `<video class="review-video" aria-label="Watch ${role.toLowerCase()} ${e(variant.label)}" controls playsinline preload="metadata">
-        <source src="${revision}/preview/media" type="${e(variant.media.type)}">
-        ${captionTrack(variant.captions, revision + '/preview/captions')}
-      </video>` : ''}
+      : player || ''}
     <div class="row">
       ${variant.src ? `<a class="quiet" href="${revision}/play">Open player</a>` : ''}
       ${variant.videoAvailable ? `<a class="quiet" href="${revision}/preview">Open screening</a>` : ''}
@@ -1570,6 +1580,7 @@ function nextRevision(base, saved, { variant, listing, report, launch, draft, sc
 }
 
 export function comparisonPage(project, saved, [baseline, candidate], exportOptions) {
+  const { moment } = exportOptions;
   const base = projectPath(project.id);
   const path = `${base}/comparisons/${e(saved.id)}`;
   return layout('Revision comparison', `
@@ -1579,7 +1590,10 @@ export function comparisonPage(project, saved, [baseline, candidate], exportOpti
     ${exportOptions.next ? nextRevision(base, saved, exportOptions.next) : ''}
     ${exportOptions.filmReviewPair ? outcomeComparison(base, exportOptions.filmReviewPair, baseline, candidate) +
       '<details><summary>Full revisions and test results</summary>' : ''}
-    <div class="detail-grid comparison-grid">${comparisonVariant(base, baseline, 'Baseline', exportOptions.working)}${comparisonVariant(base, candidate, 'Candidate', exportOptions.working)}</div>
+    ${moment ? `<p><a href="${base}/workbench/${e(moment.findingId)}#film-review">Return to the reported moment</a> ·
+      Replay each cut from up to one second before its mark. Starting one pauses the other.</p>
+      <script src="/film-moment.js" defer></script>` : ''}
+    <div class="detail-grid comparison-grid">${comparisonVariant(base, baseline, 'Baseline', exportOptions.working, moment?.originalMs)}${comparisonVariant(base, candidate, 'Candidate', exportOptions.working, moment?.candidateMs)}</div>
     ${baseline.build && candidate.build && (exportOptions.playtest?.configured || exportOptions.playtest?.runs.length)
       ? comparisonPlaytests(base, path, exportOptions.playtest) : ''}
     ${exportOptions.startup ? comparisonStartupChecks(base, path, [baseline, candidate], exportOptions.startup) : ''}
@@ -1835,7 +1849,7 @@ function captionDownload(track, path) {
   return track ? `<p><a class="quiet" href="${path}" download="captions.vtt">Download captions</a></p>` : '';
 }
 
-export function watchPage(entry, media, captions, campaign) {
+export function watchPage(entry, media, captions, campaign, viewer) {
   const path = releasePath(entry.id);
   return layout(`Watch ${entry.title}`, `
     <div class="hero"><a class="back" href="${e(campaignReleasePath(entry.id, campaign))}">← Release and feedback</a><h1>${e(entry.title)}</h1>
@@ -1846,7 +1860,21 @@ export function watchPage(entry, media, captions, campaign) {
       <source src="${path}/watch/media" type="${e(media.type)}">
       ${captionTrack(captions, `${path}/watch/captions`)}
       Your browser does not support embedded video.
-    </video><p><a class="quiet" href="${path}/watch/media" download="film.mp4">Download video</a></p>
+    </video>
+    <div data-film-feedback hidden>
+      <button type="button" class="action" data-mark>Leave a note at this moment</button>
+      <p role="status" data-receipt></p>
+      <form hidden action="${path}/feedback" method="post" class="review">
+        <input type="hidden" name="positionMs">
+        ${campaign ? `<input type="hidden" name="campaign" value="${e(campaign)}">` : ''}
+        <p role="status"></p>
+        ${area('note', 'What did you notice here?', feedbackLimits.note)}
+        <label>What would you change? (optional)<textarea name="expected" rows="2" maxlength="${feedbackLimits.expected}"></textarea></label>
+        ${viewer ? '<label><input type="checkbox" name="updates" value="yes"> Receive private creator updates</label>' : ''}
+        <div class="row"><button class="action">Send private note</button><button type="reset" class="quiet">Cancel</button></div>
+      </form>
+    </div>
+    <p><a class="quiet" href="${path}/watch/media" download="film.mp4">Download video</a></p>
     ${captionDownload(captions, `${path}/watch/captions`)}</section><script src="/release-experience.js" defer></script>`, 'discovery');
 }
 
@@ -2245,8 +2273,66 @@ function browserReportLink(base, revisionId, reportId) {
   return `${base}/workbench/browser-qa?${e(query)}#report-${e(reportId)}`;
 }
 
+function editorialReview(base, path, item, scope, { note, candidates, canEdit, preview, configured, pairs, advice, cues, proposal }) {
+  const here = path + '/film-review';
+  const field = (name, value) => `<input type="hidden" name="${name}" value="${e(value)}">`;
+  const time = (note.frame_ms / 1000).toFixed(3);
+  const source = base + '/revisions/' + e(note.revision_id) + '/preview';
+  const review = preview && `<video class="review-video" aria-label="Reported cut" controls playsinline preload="metadata">
+    <source src="${source}/media" type="${e(preview.media.type)}">${captionTrack(preview.captions, source + '/captions')}</video>`;
+  return `<section class="panel" id="film-review">
+    <div class="detail-grid comparison-grid">
+      <div><h2>Reported moment · ${time} s</h2>
+        ${review ? momentPlayer(review, note.frame_ms) : '<p>Preview unavailable on this host.</p>'}
+        <p class="prose">${e(item.observed)}</p>
+        ${note.followed ? `<a href="${base}/feedback/${e(note.followed)}/updates">Reply privately to the viewer</a>` : ''}
+      </div>
+      <div>
+        <h2>Review with the film team</h2>
+        ${advice?.length ? `<div class="review"><h3>Latest handoff</h3><p class="prose">${e(advice[0].goal)}</p>
+          ${advice.map((row, i) => `<details${i === advice.length - 1 ? ' open' : ''}><summary>${e(row.specialist)}</summary>
+          <p class="prose">${e(row.answer)}</p></details>`).join('')}<a href="${base}/missions/${e(advice[0].mission_id)}">Open team discussion</a></div>` : ''}
+        ${proposal && !note.cut_id ? `<form method="post" action="${here}" class="review">
+          ${field('intent', 'edit')}${field('missionId', advice[0].mission_id)}
+          <h3>${e(cues.find(cue => cue.id === proposal.cueId)?.title)} · Proposed change</h3>
+          <p>${e(proposal.timing)}</p><button class="action">Copy and move this cue</button></form>` : ''}
+        <p>The Cinematics &amp; Editorial Lead briefs the Film Director, Editor and Sound Effects Designer. They receive your direction and the time. Describe what you see and hear.</p>
+        ${!configured ? '<p>Configure a local text model for specialist advice.</p>' : !canConsultSpecialists(scope)
+          ? `<a href="${base}/missions?agents=1#scope">Allow Plan for local specialists</a>` :
+          `<form method="post" action="${here}" class="review">${field('intent', 'ask')}${field('scopeId', scope.id)}${field('requestId', randomUUID())}
+            ${area('direction', 'Your direction for the team', 600)}
+            ${cues.length && !note.cut_id ? `<details><summary>Try a different cue time</summary>
+              <label>Sound in the released cut<select name="cue"><option value="">Discuss only</option>
+                ${options(Object.fromEntries(cues.map(c => [c.id, c.title + ' · ' + (c.at_ms / 1000).toFixed(3) + ' s'])))}</select></label>
+              <label>New start in seconds<input type="number" step="0.001" min="0" name="start" inputmode="decimal"></label>
+              <p>Studio calculates the timing from the saved edit. You can apply it to a copy after the team replies.</p></details>` : ''}
+            <p class="muted">The viewer’s text stays out of this discussion unless you include it. Review the mission before it runs.</p>
+            <button class="action">Draft film team review</button></form>`}
+        <div class="review"><h3>Try a change</h3>
+          <p>Hold the picture steady and move a sound. Does it anticipate the action or make it feel like a response?</p>
+          ${note.cut_id ? `<a class="quiet" href="${base}/content/cuts/${e(note.cut_id)}">Continue editing the copy</a>` : canEdit ?
+            `<form method="post" action="${here}">${field('intent', 'edit')}<button class="quiet">Copy the released timeline</button></form>` :
+            `<p>This video has no reusable timeline here. <a href="${base}/content">Prepare a new cut</a> to compare.</p>`}
+        </div>
+      </div>
+    </div>
+    <div class="review"><h2>Check the revision</h2>
+      ${pairs.map(row => `<p><a href="${base}/comparisons/${e(row.id)}">${e(row.candidate_label)} · ${e(comparisonVerdicts[row.verdict] ?? 'Review comparison')}</a></p>`).join('')}
+      ${!candidates.length ? '<p>Save a later video revision to compare this moment.</p>' :
+        `<form method="post" action="${here}">${field('intent', 'compare')}${field('requestId', randomUUID())}
+          <label>Revised cut<select name="candidate" required><option value="">Choose a later video</option>
+            ${options(Object.fromEntries(candidates.map(v => [v.id, v.label + ' · ' + v.id.slice(0, 8)])))}</select></label>
+          <label>Same moment in revised cut (seconds)<input name="candidateTime" type="number" inputmode="decimal" step="0.001" min="0" max="86399.999" value="${time}" required></label>
+          <p class="muted">If you trimmed the opening, adjust this time to follow the same action.</p>
+          ${area('criterion', 'What should improve?', comparisonLimits.criterion)}
+          <button class="action">Compare these moments</button>
+        </form>`}
+    </div>
+  </section><script src="/film-moment.js" defer></script>`;
+}
+
 export function findingPage(project, { item, missions, retests, candidates, baseline, desktopBaseline, androidBaseline }, scope, groups,
-  { browserRevisions, chosenRevision, browserQaConfigured, browserRepair, browserRebuild, prototypeModels, repairSource,
+  { filmReview, browserRevisions, chosenRevision, browserQaConfigured, browserRepair, browserRebuild, prototypeModels, repairSource,
     desktopRevisions, desktopRebuild, desktopCandidateRebuild, androidRevisions, androidRetestAvailable }) {
   const base = projectPath(project.id);
   const path = `${base}/workbench/${e(item.id)}`;
@@ -2254,10 +2340,11 @@ export function findingPage(project, { item, missions, retests, candidates, base
     <p>Observed on <a href="${base}#revision-${e(item.revision_id)}">${e(item.revision_label)}</a>
       ${item.frame_ms === null ? '' : ` · ${(item.frame_ms / 1000).toFixed(3)} seconds`}</p>
       ${item.clip_id || item.frame_ms !== null ? `<a class="quiet" href="${base}/canvas?finding=${e(item.id)}">Reopen footage on Canvas</a>` : ''}</div>
+    ${filmReview ? editorialReview(base, path, item, scope, filmReview) : ''}
     <div class="detail-grid studio-grid"><section class="panel">
       ${item.image ? `<img class="library-preview" src="${path}/image" alt="Screenshot for ${e(item.title)}">
         <details><summary>Image provenance</summary><p>SHA-256 <code class="preview-hash">${e(item.image.sha256)}</code></p></details>` : ''}
-      <div class="review"><h2>What happened</h2><p class="prose">${e(item.observed)}</p></div>
+      ${filmReview ? '' : `<div class="review"><h2>What happened</h2><p class="prose">${e(item.observed)}</p></div>`}
       <div class="review"><h2>Expected result</h2><p class="prose">${e(item.expected)}</p></div>
       ${item.feedback_id ? `<p><a href="${base}#feedback-${e(item.feedback_id)}">Original audience feedback</a></p>` : ''}
       ${baseline ? `<p><a href="${browserReportLink(base, baseline.revisionId, baseline.id)}">Original failed browser report</a></p>` : ''}
@@ -3065,19 +3152,21 @@ function projectCanvas(path, conversation, missions, revision, { workingHistory,
 
 function audienceFeedbackRow(base, item) {
   const id = e(item.id);
+  const timed = item.position_ms != null;
+  const time = timed ? (item.position_ms / 1000).toFixed(3) + ' s' : '';
   const observed = [item.note, item.steps && `Steps or location:\n${item.steps}`].filter(Boolean).join('\n\n');
   return `<li class="feedback-row" id="feedback-${id}">
-    <span class="type">${e(item.label)} · ${e(feedbackKinds[item.kind])}</span>
+    <span class="type">${e(item.label)} · ${e(feedbackKinds[item.kind])}${timed ? ' · ' + time : ''}</span>
     <div class="review"><p class="prose">${e(item.note)}</p>
       ${item.steps ? `<div><h3>Steps or location</h3><p class="prose">${e(item.steps)}</p></div>` : ''}
       ${item.expected ? `<div><h3>Audience expectation</h3><p class="prose">${e(item.expected)}</p></div>` : ''}
       ${item.followed ? `<p><a href="${base}/feedback/${id}/updates">Open private feedback thread</a></p>` : ''}
       ${item.finding_id ? `<a href="${base}/workbench/${e(item.finding_id)}">Open Workbench finding</a>` :
-        `<details><summary>Save as Workbench finding</summary><form class="review" method="post" action="${base}/feedback/${id}/finding">
-          ${input('title', 'Finding title', findingLimits.title)}
+        `<details><summary>${timed ? 'Review this moment' : 'Save as Workbench finding'}</summary><form class="review" method="post" action="${base}/feedback/${id}/finding">
+          ${timed ? `<label>Finding title<input name="title" value="Film review at ${time}" maxlength="${findingLimits.title}" required></label>` : input('title', 'Finding title', findingLimits.title)}
           ${observed.length > findingLimits.observed ? '<p class="muted">The original is longer than this summary. Edit the summary to keep the details needed for a retest.</p>' : ''}
           ${area('observed', 'Reported behavior', findingLimits.observed, observed.slice(0, findingLimits.observed))}
-          ${area('expected', 'Expected result', findingLimits.expected, item.expected ?? '')}
+          ${area('expected', 'Expected result', findingLimits.expected, item.expected || (timed ? 'Check the moment against the original and a revised cut.' : ''))}
           <button class="action">Save finding</button></form></details>`}
     </div></li>`;
 }
@@ -4858,7 +4947,7 @@ export function transcriptPage(projectId, { input, missionId, track, render }) {
     </form><script src="/transcript.js" defer></script>`, 'studio');
 }
 
-export function cutPage(project, { cut, storyboard, clips, sources, audioSources, narration, audioCues, captions }, renders,
+export function cutPage(project, { cut, feedback, storyboard, clips, sources, audioSources, narration, audioCues, captions }, renders,
   { voices = [], references = [], briefs = [], scopeId, canPinTrailer, edits = [], sourceHash, automatic, canInspectShots,
     transcripts = [], canTranscribe, canRecord } = {}) {
   const path = cutPath(project.id, cut.id);
@@ -4891,6 +4980,9 @@ export function cutPage(project, { cut, storyboard, clips, sources, audioSources
   return layout(cut.title, `
     <div class="hero"><a class="back" href="${base}/content">← Content Studio</a><h1>${e(cut.title)}</h1>
       <p>${e(cutFormats[cut.format])}</p>${storyboard ? `<a href="${storyboardPath(project.id, storyboard.id, storyboard.version)}">Source storyboard · Version ${storyboard.version}</a>` : ''}</div>
+    ${feedback ? `<section class="panel"><h2>Revising the moment at ${(feedback.frame_ms / 1000).toFixed(3)} s</h2>
+      <p>This copy started with the released cut. Change one thing, then render to save a private revision.</p>
+      <a class="quiet" href="${base}/workbench/${e(feedback.finding_id)}#film-review">${latest?.revision_id ? 'Compare the new cut' : 'Return to the note and team'}</a></section>` : ''}
     <div class="detail-grid studio-grid"><section><h2>Timeline</h2>
       ${clips.length ? `<ol class="mission-steps">${clips.map((clip, index) => cutClip(clip, index, clips.length, path)).join('')}</ol>
         <form method="post" action="${path}/render"><button class="action">Draft render mission</button></form>`

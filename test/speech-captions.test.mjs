@@ -196,6 +196,25 @@ test('review dialogue from a frozen private mix, keep a correction and release i
   assert.equal(store.content.details(project, cutId).captions, null);
   assert.equal(store.content.details(project, cutId).clips[0].start_ms, 2000);
 
+  // Caption corrections own a new media ID but still point to the first
+  // render through the transcription mission. Its live timeline has moved.
+  const [revision] = store.projectDetails(project).revisions;
+  assert.equal(store.content.comparisonPreview(project, revision.id).render.id, render.id);
+  const next = changed.slice(0, -8);
+  await post(next + '/review', { decision: 'accepted', reviewer: 'Fixture', evidence: 'Checked revised captions.' });
+  const key = /name="listingReviewKey" value="([a-f0-9]{64})"/u.exec(await (await send(next + '/listing-preview')).text())[1];
+  await post(next + '/publish', { listingReviewKey: key, packageSelection: 'yes',
+    expectedReleaseId: store.projectDetails(project).listing.release_id });
+  const released = store.projectDetails(project).listing.release_id;
+  const atStart = store.addFeedback(released, { note: 'Listen to the opening.', positionMs: '0' });
+  const finding = store.workbench.addFeedbackFinding(project, atStart, { title: 'Opening', observed: 'First frame', expected: 'Hear the first line.' });
+  assert.equal(store.workbench.finding(project, finding).frame_ms, 0);
+  const copy = store.content.copyForFeedback(project, finding);
+  const copied = store.content.details(project, copy);
+  assert.ok(copied.captions.cues.some(cue => cue.text === 'Another take.'));
+  assert.equal(copied.clips[0].start_ms, clip.start_ms);
+  assert.throws(() => store.addFeedback(released, { note: 'Invalid', positionMs: '99999' }), /within this video/u);
+
   if (chromiumPath) await checkPhone({ cookie, origin, mission, watch });
   store.missions.saveScope(project, { ...scope, mode: 'yolo' });
   const automatic = await post(path, { ...request, scopeId: store.missions.scope(project).id, requestId: randomUUID() });

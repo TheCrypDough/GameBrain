@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import { checkFilmTime, filmFinding, filmPreview } from './film-feedback.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 
 export const comparisonSchema = `
@@ -48,6 +49,12 @@ export function createComparisonStore(db, write, project, revision) {
     if (pair) return { noteId: pair.brief_id, candidate: JSON.parse(pair.candidate) };
   }
 
+  function feedbackPair(projectId, id) {
+    const pair = db.prepare(`SELECT f.finding_id, f.candidate_ms FROM film_feedback_comparison f
+      JOIN revision_comparison c ON c.id = f.comparison_id WHERE c.project_id = ? AND c.id = ?`).get(projectId, id);
+    if (pair) return { findingId: pair.finding_id, candidateMs: pair.candidate_ms };
+  }
+
   return {
     get,
     checkPreference(projectId, id, revisionId) {
@@ -57,6 +64,11 @@ export function createComparisonStore(db, write, project, revision) {
       }
     },
     filmPair,
+    feedbackPair,
+    forFinding(projectId, id) {
+      return db.prepare(comparisonRows + ` JOIN film_feedback_comparison f ON f.comparison_id = c.id
+        WHERE c.project_id = ? AND f.finding_id = ? ORDER BY c.rowid DESC LIMIT 10`).all(projectId, id);
+    },
     forFilmNote(projectId, noteId) {
       return db.prepare(comparisonRows + ` JOIN film_outcome_comparison f ON f.comparison_id = c.id
         WHERE c.project_id = ? AND f.brief_id = ? ORDER BY c.rowid DESC LIMIT 10`).all(projectId, noteId);
@@ -69,7 +81,7 @@ export function createComparisonStore(db, write, project, revision) {
         ORDER BY c.created_at DESC, c.rowid DESC LIMIT ? OFFSET ?`).all(projectId, pageSize + 1, offset);
       return { page, rows: rows.slice(0, pageSize), hasOlder: rows.length > pageSize };
     },
-    create(projectId, { id, baseline, candidate, criterion }, outcomePair) {
+    create(projectId, { id, baseline, candidate, criterion }, outcomePair, feedback, measurement) {
       if (typeof id !== 'string' || !comparisonId.test(id)) throw new StudioError('Refresh the comparison form before starting.');
       if (baseline === candidate) throw new StudioError('Choose two different revisions.');
       const question = required(criterion, 'Comparison criterion', comparisonLimits.criterion);
@@ -78,7 +90,16 @@ export function createComparisonStore(db, write, project, revision) {
         const second = revision(projectId, candidate ?? '');
         const result = db.prepare(`INSERT INTO revision_comparison (id, project_id, baseline_id, candidate_id, criterion, created_at)
           VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`).run(id, projectId, first.id, second.id, question, new Date().toISOString());
-        if (result.changes && outcomePair) {
+        if (result.changes && feedback) {
+          const note = filmFinding(db, projectId, feedback.findingId);
+          const before = filmPreview(db, projectId, first.id);
+          const after = filmPreview(db, projectId, second.id);
+          if (outcomePair || first.id !== note.revision_id || after.ordinal <= before.ordinal) {
+            throw new StudioError('Compare the reported film with a later video in this project.', 409);
+          }
+          const ms = checkFilmTime(after, feedback.candidateMs, measurement);
+          db.prepare('INSERT INTO film_feedback_comparison VALUES (?, ?, ?)').run(id, note.id, ms);
+        } else if (result.changes && outcomePair) {
           const { noteId, candidate: target } = outcomePair;
           const note = db.prepare(`SELECT 1 FROM canvas_note n JOIN film_outcome_note f ON n.brief_id = f.brief_id
             WHERE n.brief_id = ? AND n.revision_id = ?`).get(noteId, first.id);
@@ -87,7 +108,8 @@ export function createComparisonStore(db, write, project, revision) {
         } else if (!result.changes) {
           const saved = get(projectId, id);
           if (saved.baseline_id !== first.id || saved.candidate_id !== second.id || saved.criterion !== question ||
-              !isDeepStrictEqual(filmPair(projectId, id), outcomePair)) {
+              !isDeepStrictEqual(filmPair(projectId, id), outcomePair) ||
+              !isDeepStrictEqual(feedbackPair(projectId, id), feedback)) {
             throw new StudioError('This comparison already exists. Start a new one for a different criterion or pair.', 409);
           }
         }

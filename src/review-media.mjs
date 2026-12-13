@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, realpath, unlink } from 'node:fs/promises';
 import { extname, isAbsolute, join } from 'node:path';
 import { createPrivateStreamer, saveSnapshot } from './private-media.mjs';
+import { inspectMedia } from './inspect-media.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 import { inside, regularFile } from './studio-files.mjs';
 
@@ -75,6 +76,16 @@ export function createReviewMedia({ sourceDirectory, storageDirectory }) {
       }
     },
     verify(media) { return stream.verify(storedMedia(media)); },
+    async measureVideo(media) {
+      const saved = storedMedia(media);
+      return stream.withVerified(saved, async () => {
+        const info = await inspectMedia(saved.path, { formatWhitelist: 'mov,matroska,webm' }).catch(() => null);
+        if (!info?.durationSeconds || !info.streams.some(s => s.type === 'video')) {
+          throw new StudioError('Check this preview with ffprobe on the Studio host before comparing moments.', 409);
+        }
+        return { id: media.id, sha256: media.sha256, duration: info.durationSeconds };
+      });
+    },
     // Each attached revision owns its preview ID. Only copy when an earlier
     // revision already uses the render, and roll back if the revision fails.
     async attachCaptioned(render, save) {
