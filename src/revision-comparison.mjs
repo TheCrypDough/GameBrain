@@ -22,6 +22,11 @@ export const comparisonLimits = { criterion: 600, observations: 1800 };
 export const comparisonVerdicts = { baseline: 'Prefer baseline', candidate: 'Prefer candidate',
   equivalent: 'Equivalent on this criterion', inconclusive: 'Needs another check' };
 
+export function preferredRevision(comparison) {
+  if (comparison.verdict === 'baseline') return comparison.baseline_id;
+  if (comparison.verdict === 'candidate') return comparison.candidate_id;
+}
+
 const comparisonId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
 const pageSize = 30;
 const comparisonRows = `
@@ -45,6 +50,12 @@ export function createComparisonStore(db, write, project, revision) {
 
   return {
     get,
+    checkPreference(projectId, id, revisionId) {
+      const preferred = preferredRevision(get(projectId, id));
+      if (!preferred || preferred !== revisionId) {
+        throw new StudioError('Reopen the comparison and use its preferred revision.', 409);
+      }
+    },
     filmPair,
     forFilmNote(projectId, noteId) {
       return db.prepare(comparisonRows + ` JOIN film_outcome_comparison f ON f.comparison_id = c.id

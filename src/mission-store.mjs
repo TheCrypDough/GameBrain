@@ -2909,14 +2909,16 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return draft;
       });
     },
-    draftLaunchCampaign(projectId, { revisionId, version, scopeId, requestId }, validateTask) {
+    draftLaunchCampaign(projectId, { revisionId, version, scopeId, requestId, comparisonId, publicDetail }, validateTask) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the campaign before convening the launch team.', 409);
       return write(() => {
         const current = scope(projectId);
         if (current?.id !== scopeId || !canConsultSpecialists(current)) {
           throw new StudioError('Allow Plan for Local specialist conversations and review the current project scope.', 409);
         }
-        const signature = JSON.stringify([revisionId, version, scopeId]);
+        if (comparisonId !== undefined) comparisons.checkPreference(projectId, comparisonId, revisionId);
+        const detail = comparisonId && publicDetail?.trim() ? required(publicDetail, 'Detail for the launch team', 360) : '';
+        const signature = JSON.stringify([revisionId, version, scopeId, ...(comparisonId ? [comparisonId, detail] : [])]);
         const existing = db.prepare(`
           SELECT m.id, json_extract(t.input, '$.launchRequest.signature') AS signature
           FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
@@ -2927,16 +2929,29 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           return existing.id;
         }
         const snapshot = marketing.launchSnapshot(projectId, revisionId ?? '', version);
+        if (detail) snapshot.revision.publicDetail = detail;
         const id = create(projectId, { title: `Launch team · ${snapshot.revision.label}`,
           goal: 'Prepare social, store, press and newsletter copy for this saved revision and campaign brief. Save each draft for creator review.' });
+        let launchLead;
         for (const [index, member] of launchTeam.entries()) {
           const role = specialistNamed(member.role);
           const assignment = { specialist: role.name, agentId: specialistConsultant.id, action: 'plan', instructions: member.instructions };
-          const input = specialistWork(projectId, undefined, role, current);
+          // Design drafts and decisions can describe a later edit. Only the
+          // creator's audience-safe detail crosses over from this comparison.
+          const input = comparisonId ? specialistWork(projectId, undefined, role, current, undefined, null, [])
+            : specialistWork(projectId, undefined, role, current);
           input.specialistWork.launch = { campaign: snapshot.campaign, revision: snapshot.revision, ...(member.channel && { channel: member.channel }) };
-          if (index === 0) input.launchRequest = { id: requestId, signature };
+          if (detail && index === 0) {
+            input.specialistWork.crew = launchTeam.slice(1).map(writer => specialistNamed(writer.role).id);
+            assignment.instructions = 'Give each writer a different question to explore about the creator’s one public sentence.';
+          } else if (detail) {
+            input.launchLead = launchLead;
+            assignment.instructions = `Use the lead’s direction for ${member.channel} to pair a question with the creator’s exact sentence.`;
+          }
+          if (index === 0) input.launchRequest = { id: requestId, signature, ...(comparisonId && { comparisonId }) };
           validateTask(assignment, input);
-          insertTask(id, index + 1, assignment, input);
+          const taskId = insertTask(id, index + 1, assignment, input);
+          if (index === 0) launchLead = taskId;
         }
         if (current.mode === 'yolo') startReady(id, current);
         return id;
@@ -4937,6 +4952,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         higgsfieldCredits: requiresHiggsfieldCredits(steps),
         consultation: consultations.byMission(missionId), council, workbenchFinding, sourceBrowserFinding, mappedGodotCandidate, retestOutcomes,
         launch: firstInput?.specialistWork?.launch,
+        launchComparison: firstInput?.launchRequest?.comparisonId,
         announcementReview: firstInput?.specialistWork?.announcementReview,
         narratedCut: Boolean(firstInput?.narratedCut),
         playableTeaser: Boolean(firstInput?.playableTeaser),
@@ -5509,8 +5525,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         input.qaPlanning.controls = expected ? inventory.controls : [];
         if (expected && input.qaPlanning.visual) input.qaPlanning.frame = inventory.frame;
       }
-      if (input?.canvasQuestion?.leadTask) {
-        const { leadTask, previousTask } = input.canvasQuestion;
+      if (input?.canvasQuestion?.leadTask || input?.launchLead) {
+        const leadTask = input.launchLead ?? input.canvasQuestion.leadTask;
+        const previousTask = input.canvasQuestion?.previousTask;
         // Resolve the approved task IDs, never the newest replies from these roles.
         const completed = db.prepare(`
           SELECT t.specialist, r.answer, j.result FROM mission_task t
@@ -5522,7 +5539,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         const jobs = lead?.result && JSON.parse(lead.result).delegation;
         const job = jobs?.[claim.position - 2];
         const prior = previousTask && completed.get(claim.mission_id, previousTask, claim.position - 1, specialistConsultant.id);
-        if (!job?.assignment || job.id !== input.specialistWork.roleId || (claim.position > 2 && !prior?.answer)) {
+        if (!job?.assignment || job.id !== input.specialistWork.roleId || (!input.launchLead && claim.position > 2 && !prior?.answer)) {
           return { blockedReason: 'This specialist needs the original lead assignment and preceding handoff from this discussion.' };
         }
         input.specialistWork.delegatedTask = { lead: lead.specialist, assignment: job.assignment,
@@ -5537,7 +5554,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const collate = input?.leadReview || input?.council?.seat === 'improvement';
       const launch = input?.specialistWork?.launch;
       const useLaunchLead = Boolean(launch?.channel && !launch.followUp);
-      const priorLimit = input?.canvasQuestion || input?.filmPaths || input?.cameraCrew || input?.weatherPass || input?.editPlan || input?.editInspection ? 0 : input?.leadReview ? input.leadReview.priorReports ?? leadReviewTeam.length - 1
+      const priorLimit = input?.canvasQuestion || input?.launchLead || input?.filmPaths || input?.cameraCrew || input?.weatherPass || input?.editPlan || input?.editInspection ? 0 : input?.leadReview ? input.leadReview.priorReports ?? leadReviewTeam.length - 1
         : collate ? Object.keys(councilSeats).length - 1 : input?.council ? 0 : 1;
       const prior = db.prepare(`
         SELECT t.specialist, r.answer, json_extract(t.input, '$.leadReview.roleId') AS department,
