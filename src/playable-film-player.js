@@ -29,6 +29,7 @@ function playScene(id) {
   current = scene;
   start.hidden = true;
   screen.hidden = false;
+  video.controls = true;
   clearDecision();
   status.textContent = '';
   title.textContent = scene.label;
@@ -162,4 +163,11 @@ video.addEventListener('ended', () => {
   decision.hidden = false;
   decisionTitle.focus();
 });
+// Packaged timed films open on the creator's first frame. Rehearsals stay
+// idle until the creator starts playback, as do films without timers.
+if (document.body.hasAttribute('data-timed-film')) {
+  screen.hidden = false;
+  video.controls = false;
+  video.src = scenes.get(film.opening).clip;
+}
 start.disabled = false;

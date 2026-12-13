@@ -68,8 +68,18 @@ async function filmStudio(t, { planning = false, timing = false } = {}) {
   const browserQa = chrome && createBrowserQaRunner({ executable: chrome, webBuilds, workbenchFiles,
     jobs: browserJobs, getRevision: store.revisionWebBuild });
   let misrouteScreening = false;
+  let earlyTransition;
   const filmAssembly = createFilmAssemblyRunner({ jobs: store.filmAssemblyJobs, reviewMedia,
     webBuilds: { ...webBuilds, assemble(files, save) {
+      if (earlyTransition) {
+        const player = files.find(file => file.path === 'player.js');
+        const original = player.content.toString();
+        const broken = earlyTransition === 'after'
+          ? original.replace('performance.now() + seconds * 1000', 'performance.now() + 900')
+          : original.replace('selected = id;', 'return playScene(id);');
+        assert.notEqual(broken, original);
+        player.content = Buffer.from(broken);
+      }
       const selected = misrouteScreening ? files.map(file => file.path !== 'player.js' ? file : {
         ...file, content: Buffer.from(file.content.toString().replace('() => playScene(id)', "() => playScene(id === 's3' ? 's2' : id)"))
       }) : files;
@@ -182,6 +192,7 @@ async function filmStudio(t, { planning = false, timing = false } = {}) {
   if (planning || timing) {
     const exercise = planning ? testFilmTeam : testTimedFilm;
     return exercise(t, { store, project, other, root, author, renders, origin, cookie, send, post, model, filmPackets,
+      advanceEarly: mode => { earlyTransition = mode; },
       chrome, async step() { assert.equal(await worker.tick(), true); await runner.stop(); clock += 4000; } });
   }
 
@@ -844,7 +855,7 @@ async function filmStudio(t, { planning = false, timing = false } = {}) {
   });
 }
 
-async function testTimedFilm(t, { store, project, root, author, renders, origin, cookie, send, post, filmPackets, chrome, step }) {
+async function testTimedFilm(t, { store, project, root, author, renders, origin, cookie, send, post, filmPackets, chrome, step, advanceEarly }) {
   const form = { version: '0', title, opening: 's1', intent: 'save', 'scene-s1-choice-0': 'Restore the beacon',
     'scene-s1-target-0': 's2', 'scene-s1-choice-1': 'Wait for the echo', 'scene-s1-target-1': 's3',
     'scene-s1-wait': '2', 'scene-s1-seconds': '2', 'scene-s1-timing': 'after' };
@@ -890,6 +901,7 @@ async function testTimedFilm(t, { store, project, root, author, renders, origin,
   page.setDefaultTimeout(7000);
   const [name, value] = cookie.split('=');
   await page.context().addCookies([{ name, value, url: origin }]);
+  let failedHold;
   for (const [i, mode] of ['after', 'during'].entries()) {
     await page.goto(origin + author);
     const opening = page.locator('[data-film-scene="s1"]');
@@ -920,15 +932,33 @@ async function testTimedFilm(t, { store, project, root, author, renders, origin,
     }
     await page.getByRole('heading', { name: story[i ? 1 : 2].label }).waitFor();
     await page.getByRole('heading', { name: 'The end' }).waitFor();
-    const path = await post(author + '/screen', { scopeId, version: String(i + 1), requestId: randomUUID(),
-      profile: 'phone', revisionLabel: 'Test ' + mode });
-    const mission = await approved(path);
-    const report = store.browserQaJobs.get(project, mission.tasks[1].delivery_id);
+    async function screen(revisionLabel, finding) {
+      const path = await post(author + '/screen' + (finding ? '?finding=' + finding : ''),
+        { scopeId, version: String(i + 1), requestId: randomUUID(), ...(finding ? {} : { profile: 'phone' }), revisionLabel });
+      const mission = await approved(path);
+      return store.browserQaJobs.get(project, mission.tasks[1].delivery_id);
+    }
+    const report = await screen('Test ' + mode);
     assert.equal(report.outcome, 'passed', report.film.failure);
     assert.deepEqual([report.passed, report.total], [8, 8]);
     assert.deepEqual(report.film.coverage.filter(check => check.withoutInput),
       [{ scene: story[0].label, target: story[2].label, withoutInput: true, seconds: 2, mode }]);
     assert.ok(report.film.coverage.some(check => check.choice === 'Restore the beacon' && check.target === story[1].label));
+    advanceEarly(mode);
+    const early = await screen('Early cut ' + mode);
+    advanceEarly(null);
+    assert.equal(early.outcome, 'failed');
+    assert.ok(early.finding_id);
+    if (mode === 'after') {
+      failedHold = early;
+      assert.deepEqual(JSON.parse(early.film.checkKey), ['no-input', 's1', 's3', 'after', 2]);
+      assert.match(early.film.failure, /without input/u);
+    } else {
+      assert.match(early.film.failure, /choosing Restore the beacon/u);
+      const changed = await screen('Cannot replace the missing hold', failedHold.finding_id);
+      assert.equal(changed.outcome, 'failed');
+      assert.equal(changed.film.failure, 'Restore the original check before retesting. ' + failedHold.film.failure);
+    }
   }
 }
 

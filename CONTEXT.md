@@ -94,6 +94,10 @@ A timed excerpt of a specific recording placed on a cut as music or a sound effe
 
 A film with an opening scene, choices that lead to other scenes, and endings. A scene uses a finished render and can include captions. A playable film revision is the exact version screened, tested and published.
 
+### Timed choice
+
+An existing playable film choice that also takes effect when the viewer gives no input. The creator can hold the final frame for a decision or show the choices before the scene ends. The viewer can disable the timer and still reach every destination.
+
 ### Film screening mission
 
 One mission that assembles a saved playable film draft into a private revision and checks the scenes, captions, choices and endings of that revision before release. From a Workbench finding, it replays the original failed check and records the result in that finding’s retest history.

@@ -240,7 +240,7 @@ function filmPlayback({ title, opening, scenes }, sceneMedia) {
 }
 
 export function filmPlayerBody(film, script) {
-  return `${film.scenes.some(scene => scene.timing) ? `<p><label class="check"><input type="checkbox" id="untimed"> Give me unlimited time to choose</label></p>` : ''}
+  return `${film.scenes.some(scene => scene.timing) ? `<p class="play-settings"><label class="check"><input type="checkbox" id="untimed"> Give me unlimited time to choose</label></p>` : ''}
 <button type="button" id="start-film" class="action" disabled>Start film</button>
 <section id="screen" hidden><h2 id="scene-title" tabindex="-1"></h2><video class="review-video" controls playsinline preload="metadata"></video>
 <p id="playback-status" role="status"></p></section>
@@ -252,6 +252,7 @@ export function filmPlayerBody(film, script) {
 }
 
 function playerHtml(film) {
+  const timed = film.scenes.some(scene => scene.timing);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escape(film.title)}</title><style>
@@ -265,8 +266,31 @@ section{margin:1rem 0}p{margin:.4rem 0}
 padding:.55rem .9rem;border:1px solid #bce0c8;border-radius:.4rem;background:#193c2e;color:#fff;font:inherit;cursor:pointer}
 :focus-visible{outline:3px solid #ebd88d;outline-offset:4px}
 button[aria-pressed="true"]{background:#bce0c8;color:#111816}#choice-timer{overflow-wrap:anywhere}
+${timed ? `
+body{background:#101316;color:#f6f3ec;min-height:100vh}main{padding:clamp(.85rem,2.1vw,1.6rem);display:grid;
+grid-template-columns:1fr auto;align-items:center;gap:.8rem;max-width:min(68rem,105vh + 3rem)}
+h1{margin:0;min-width:0;font-size:clamp(1.8rem,4vw,2.6rem);letter-spacing:-.025em}
+.play-settings{font-size:.92rem;color:#ced4d8}.play-settings label{cursor:pointer;display:flex;align-items:center;gap:.45rem;min-height:2rem}
+.play-settings input{margin:0;width:1rem;height:1rem;accent-color:#e8bc7d}
+section{grid-column:1/-1;min-width:0;margin:0}#screen{grid-row:2}
+#scene-title{margin:0 0 .65rem;color:#e8bc7d;font-size:.86rem;font-weight:500}
+#scene-title:empty,#playback-status:empty{display:none}
+video{aspect-ratio:16/9;border-radius:.35rem;background:#090b0e}
+button{background:#20262c;color:#f6f3ec;border:1px solid #616970;
+padding:.65rem 1.15rem;text-align:center;font-weight:550}
+button:hover{border-color:#f3c47b}button[aria-pressed=true],#start-film{background:#f3c47b;color:#14171a;border-color:#f3c47b}
+#start-film{grid-column:1/-1;grid-row:2;z-index:1;justify-self:center;box-shadow:0 .3rem 2rem #000a;padding:.8rem 2rem}
+#start-film:not([hidden]) + #screen video{filter:brightness(.69)}
+#decision:not([hidden]){border-top:1px solid #343b40;padding-top:.8rem;display:grid;grid-template-columns:1fr auto;gap:.45rem 1rem;align-items:center}
+#decision-title{margin:0;font-size:1rem}#choice-timer{margin:0;color:#f3c47b;font-size:.94rem;font-variant-numeric:tabular-nums}
+.actions{grid-column:2;grid-row:1/3;justify-content:flex-end;max-width:36rem}
+@media(max-width:760px){main,#decision:not([hidden]){display:block}main{max-width:100%}#screen{position:relative}
+#start-film:not([hidden]){display:block;margin:.75rem auto;width:100%}#start-film:not([hidden]) + #screen video{filter:none}
+.play-settings{margin:.35rem 0 .55rem}#decision{margin-top:1rem}#choice-timer{margin-top:.45rem}
+.actions{margin-top:.8rem;max-width:none}.actions button{flex:1 1 8rem;padding:.65rem .55rem}}
+` : ''}
 </style></head>
-<body><main><h1>${escape(film.title)}</h1>${filmPlayerBody(film, 'player.js')}</main></body></html>`;
+<body${timed ? ' data-timed-film' : ''}><main><h1>${escape(film.title)}</h1>${filmPlayerBody(film, 'player.js')}</main></body></html>`;
 }
 
 export async function assemblePlayableFilm(draft, { webBuilds, reviewMedia }, save) {

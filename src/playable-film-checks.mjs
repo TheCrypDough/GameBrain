@@ -43,7 +43,9 @@ function choiceCheck(scenes, from, { label, next, withoutInput }) {
     return { description: `Play ${target.label} without input in ${scene.label} ${trigger}.`,
       key: JSON.stringify(['no-input', from, next, mode, seconds]) };
   }
-  return { description: `Play ${target.label} after choosing ${label} in ${scene.label}.`, key: JSON.stringify([from, label, next]) };
+  const key = [from, label, next];
+  if (scene.timing) key.push(scene.timing.mode, scene.timing.seconds, scene.timing.next);
+  return { description: `Play ${target.label} after choosing ${label} in ${scene.label}.`, key: JSON.stringify(key) };
 }
 
 function preservesCheck(film, scenes, opening, baseline) {
@@ -71,16 +73,44 @@ async function screenScene(frame, scene) {
   const expectedTitle = scene.choices.length ? 'Choose what happens next' : 'The end';
   // Stop inside the selection window so even a short clip can be tested
   // reliably. The actual media end still performs the transition.
-  await frame.locator('#screen video').evaluate((video, moving) => {
-    if (moving) {
+  await frame.locator('#screen video').evaluate(async (video, timing) => {
+    if (timing?.mode === 'during') {
       video.pause();
-      video.currentTime = Math.max(0, video.duration - 0.75);
+      const seek = time => new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('Could not seek to the decision window.')), 5000);
+        video.addEventListener('seeked', () => { clearTimeout(timer); resolve(); }, { once: true });
+        video.currentTime = time;
+      });
+      const start = video.duration - timing.seconds;
+      const menu = document.getElementById('decision');
+      if (start > 0.2) {
+        await seek(start - 0.2);
+        if (!menu.hidden) throw new Error('Choices appeared before the selection window.');
+      }
+      await seek(Math.max(0, start) + Math.min(0.15, video.duration / 4));
+      if (menu.hidden) throw new Error('The viewer lost part of the selection window.');
+      await seek(Math.max(0, video.duration - 0.75));
     } else if (!video.ended && video.duration - video.currentTime > 0.2) video.currentTime = video.duration - 0.15;
-  }, scene.timing?.mode === 'during');
+  }, scene.timing);
   await decision.getByRole('heading', { name: expectedTitle, exact: true }).waitFor({ timeout });
   const labels = await decision.getByRole('button').allTextContents();
   const expectedLabels = scene.choices.length ? scene.choices.map(choice => choice.label) : ['Start over'];
   if (JSON.stringify(labels) !== JSON.stringify(expectedLabels)) throw new Error('The player displayed the wrong scene choices.');
+}
+
+// Observe the real media event and scene change in the same browser clock.
+// Navigation, network and Playwright overhead must not count as a hold.
+function observeTransitions() {
+  const screen = document.getElementById('screen');
+  const log = {};
+  let end;
+  screen.querySelector('video').addEventListener('ended', () => { end = performance.now(); }, true);
+  new MutationObserver(([change]) => {
+    log.from = change.oldValue;
+    log.delay = end === undefined ? null : performance.now() - end;
+    end = undefined;
+  }).observe(screen, { attributeFilter: ['data-scene'], attributeOldValue: true });
+  return log;
 }
 
 export async function checkPlayableFilm({ frame, page, errors, browserVersion }, assetUrl, profile, baseline) {
@@ -109,16 +139,28 @@ export async function checkPlayableFilm({ frame, page, errors, browserVersion },
       }
     }
     const decision = frame.locator('#decision');
+    const timed = film.scenes.some(scene => scene.timing);
+    let transitions;
     async function follow(from, step) {
       checking = choiceCheck(scenes, from, step);
       const { timing } = scenes.get(from);
       const held = timing?.mode === 'after';
       if (!step.withoutInput) await activate(decision.getByRole('button', { name: step.label, exact: true }));
       if (timing) {
-        if (!held) await frame.locator('#screen video').evaluate(video => video.play());
+        if (!held) await frame.locator('#screen video').evaluate((video, source) => {
+          if (!video.paused || video.ended || video.closest('#screen').dataset.scene !== source) {
+            throw new Error('The choice cut away before the source finished playing.');
+          }
+          return video.play();
+        }, from);
         const extra = step.withoutInput && held ? timing.seconds * 1000 : 0;
         await (await frame.waitForFunction(id => document.getElementById('screen').dataset.scene === id,
           step.next, { timeout: timeout + extra })).dispose();
+        const observed = await transitions.jsonValue();
+        if (observed.from !== from || observed.delay === null || observed.delay < extra - 20 ||
+            observed.delay > extra + (step.withoutInput || !held ? 1000 : timeout)) {
+          throw new Error('The destination played at the wrong time.');
+        }
       }
       await play(step.next);
     }
@@ -129,12 +171,14 @@ export async function checkPlayableFilm({ frame, page, errors, browserVersion },
         checking = openFilm;
         if (started && !(await frame.goto(assetUrl, { timeout: 15_000 }))?.ok()) throw new Error('Could not reopen the saved film.');
         checking = opening;
+        if (timed) transitions = await frame.evaluateHandle(observeTransitions);
         await activate(frame.getByRole('button', { name: 'Start film', exact: true }));
         started = true;
         await play(film.opening);
         for (const step of path) await follow(step.from, step);
         const target = scenes.get(choice.next);
         await follow(id, choice);
+        await transitions?.dispose();
         coverage.push({ scene: scene.label, target: target.label, ...(choice.withoutInput
           ? { withoutInput: true, seconds: scene.timing.seconds, mode: scene.timing.mode } : { choice: choice.label }) });
       }
