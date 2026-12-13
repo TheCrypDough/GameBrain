@@ -68,7 +68,7 @@ async function refresh(own = false) {
     const src = player?.getAttribute('src');
     const response = await fetch(base + '/canvas/feed', {
       headers: { Accept: 'application/json', ...(tag && { 'If-None-Match': tag }),
-        ...(working && { 'X-Canvas-Revision': root.dataset.revision }),
+        ...(root.dataset.revision && { 'X-Canvas-Revision': root.dataset.revision }),
         ...(src && { 'X-Canvas-Screening': src.split('/')[2] }) },
       redirect: 'error', signal: AbortSignal.timeout(12000)
     });
@@ -97,8 +97,8 @@ async function refresh(own = false) {
         versions.prepend(new Option(`Latest · ${label} · ${id.slice(0, 7)}`, id));
         versions.value = choice;
       }
-      latest.hidden = !feed.latest || feed.latest.id === root.dataset.revision;
-      if (!latest.hidden) {
+      if (latest) latest.hidden = !feed.latest || feed.latest.id === root.dataset.revision;
+      if (latest && !latest.hidden) {
         latest.href = base + '/canvas?revision=' + encodeURIComponent(feed.latest.id);
         latest.textContent = 'Open latest · ' + feed.latest.label;
         const first = find('[data-first]');
@@ -306,10 +306,11 @@ root.addEventListener('submit', async event => {
   const version = form.matches('[data-working-choice]');
   const proposal = form.matches('[data-proposal]');
   const checking = form === review;
-  if (!finding && !brief && !version && !proposal && !checking && !form.matches('[data-leads]')) return;
+  const trial = form.matches('[data-trial]');
+  if (!finding && !brief && !version && !proposal && !checking && !trial && !form.matches('[data-leads]')) return;
   event.preventDefault();
   if (form.getAttribute('aria-busy') === 'true') return;
-  const output = checking ? review.querySelector('[role="status"]') : version ? find('[data-working-status]') : finding ? feedback : result;
+  const output = trial || checking ? form.querySelector('[role="status"]') : version ? find('[data-working-status]') : finding ? feedback : result;
   if (finding && find('[data-capture]')?.disabled) {
     notice(output, 'Wait for the requested frame before saving.');
     return;
@@ -342,7 +343,12 @@ root.addEventListener('submit', async event => {
       form.reset();
       form.elements.id.value = data.nextId;
     }
-    if (checking) {
+    if (trial) {
+      form.reset();
+      form.elements.requestId.value = data.nextId;
+      notice(output, fields.get('intent') === 'replay' ? 'Replay drafted. Return here from the completed mission for the result.' :
+        'Observations saved. Start the team when ready.', '/missions/' + data.id, 'Review draft ↗');
+    } else if (checking) {
       review.reset();
       review.removeAttribute('action');
       review.elements.requestId.value = data.nextId;
@@ -374,7 +380,7 @@ root.addEventListener('submit', async event => {
       notice(output, ready ? 'Queued under Scoped YOLO.' : 'Mission drafted.', '/missions/' + data.id,
         ready ? 'Open mission ↗' : 'Review mission ↗');
     }
-    refresh(brief || checking);
+    refresh(brief || checking || trial);
   } catch {
     notice(output, 'Save unconfirmed. Check your connection and project history before retrying.');
   } finally {
@@ -389,6 +395,13 @@ function clearMark() {
   mark.textContent = 'Mark time';
 }
 if (video) {
+  find('[data-replay-moment]')?.addEventListener('click', async () => {
+    const time = Number(video.dataset.seek || 0) / 1000;
+    if (!video.readyState || time > video.duration + .001) return notice(feedback, 'Check that the video and marked time are available.');
+    video.currentTime = Math.max(0, time - 1);
+    try { await video.play(); }
+    catch { notice(feedback, 'Press play on the video to continue.'); }
+  });
   const seek = () => {
     if (!video.dataset.seek) return;
     const time = Number(video.dataset.seek) / 1000;

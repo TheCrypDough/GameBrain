@@ -45,24 +45,28 @@ export const creativeGuides = {
 export const repeatGuides = {
   game: {
     roles: ['gameplay-designer', 'playability-specialist'],
+    changes: ['Pause between taps.', 'Try the same move more slowly.', 'Play with the sound off.'],
     lesson: 'Try the same move twice, once slowly and once in a rush. Watch whether the game responds and whether the player notices.',
     action: 'Tap reset twice in quick succession.',
     example: 'The lamp stays dark. Did the game miss the second tap?'
   },
   film: {
     roles: ['editor', 'sound-effects-designer'],
+    changes: ['Use a lower volume.', 'Watch without sound.', 'Listen with your eyes closed.'],
     lesson: 'Watch once with the sound off, then listen without the picture. Notice which cue tells you the moment has changed.',
     action: 'Play through the cut with headphones.',
     example: 'The bell seems to stop before the doors open.'
   },
   interactive: {
     roles: ['editor', 'playability-specialist'],
+    changes: ['Use a lower volume.', 'Choose the same path earlier.', 'Wait briefly before choosing.'],
     lesson: 'Try a choice as soon as it appears, then just before it disappears. Look for the first frame that tells you which path you took.',
     action: 'Choose the left path at the last moment.',
     example: 'The next scene starts before I know which path I took.'
   },
   content: {
     roles: ['audience-researcher', 'independent-evidence-reviewer'],
+    changes: ['Ask a first-time viewer to try.', 'Try without instructions.', 'Take more time on each step.'],
     lesson: 'Ask someone new to try it without instructions. Compare the first thing they notice with the thing you checked.',
     action: 'Open the example from the introduction.',
     example: 'People find the example but miss the next step.'

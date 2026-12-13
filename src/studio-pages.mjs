@@ -1269,7 +1269,8 @@ export function questionContext(base, post) {
   }
   if (post.reply_goal) return `<p class="muted">Re · ${e(post.reply_goal.slice(0, 90))}${post.reply_goal.length > 90 ? '…' : ''}</p>`;
   if (!post.question_source) return '';
-  const { author, missionId, postId, canvasReference, repeatFindingId } = JSON.parse(post.question_source);
+  const { author, missionId, postId, canvasReference, repeatFindingId, checkMissionId } = JSON.parse(post.question_source);
+  if (checkMissionId) return `<a class="lc-reference" href="${base}/canvas?check=${e(checkMissionId)}">${e(canvasReference.label)} · Creator observation</a>`;
   if (repeatFindingId) return `<a class="lc-reference" href="${base}/workbench/${e(repeatFindingId)}#repeat-review">${e(canvasReference.label)} · Repeat report</a>`;
   const view = canvasReference?.view;
   return (missionId ? `<a class="lc-reference" href="${base}/missions/${e(missionId)}#task-${e(postId)}" target="_blank" rel="noopener">In reply to ${e(author)} ↗</a> ` : '') +
@@ -6862,6 +6863,9 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
   godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines = [], testedBuildEngines = [] } = {}) {
   const index = `${projectPath(project.id)}/missions`;
   const path = `${index}/${e(mission.id)}`;
+  const source = mission.canvasReplyPlan?.source;
+  const trialId = mission.teamReplay?.checkId ?? mission.canvasQuestion?.source?.checkMissionId ?? source?.checkMissionId ??
+    (mission.proposal && source?.repeatFindingId && mission.id);
   const reviewedRevision = mission.council?.revision_id ?? mission.proposal?.revision_id;
   const evidence = mission.council && JSON.parse(mission.tasks[0].input).council.packet;
   const retests = mission.retestOutcomes;
@@ -6877,6 +6881,9 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
   return layout(mission.title, `
     <div class="hero"><a class="back" href="${index}">← Missions</a><h1>${e(mission.title)}</h1>
       <p class="prose">${e(mission.goal)}</p>
+      ${trialId ? `<p><a class="action" href="${projectPath(project.id)}/canvas?check=${e(trialId)}">${trialId === mission.id
+        ? 'Try this check on Canvas' : 'Return to the check on Canvas'}</a></p>
+        <p class="muted">Use the original version. You can try the check yourself before starting any team work.</p>` : ''}
       ${mission.previewStatus ? previewProgressPanel(mission.previewStatus, path, projectPath(project.id))
         : `<p>Status · ${e(mission.complete ? 'Completed'
           : heldByRoundtable && mission.state === 'ready' ? 'Held by roundtable' : mission.state)}</p>`}

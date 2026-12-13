@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtemp, realpath, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { browserQaPlan, browserQaSpecialist } from '../src/browser-qa-plan.mjs';
+import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
+import { createWorkbenchFiles } from '../src/workbench-files.mjs';
 import { creativeGuides, delegationReport } from '../src/creative-guide.mjs';
 import { playableComparison, repeatComparison, studioLead } from '../src/lead-review.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
@@ -186,13 +189,17 @@ async function crewStudio(t, { model, delegate, fixture, packets }) {
   const scratchRoot = model && delegate && await mkdtemp(join(tmpdir(), 'gamebrain-openbot-crew-'));
   const backend = scratchRoot ? createOpenBotTextBackend({ backend: observed, scratchRoot,
     executable: process.env.GAMEBRAIN_TEST_CODEX_EXECUTABLE }) : observed;
-  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } },
+  const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
+  const mediaRoot = await mkdtemp(join(tmpdir(), 'gamebrain-guide-film-'));
+  const webBuilds = createWebBuilds({ sourceDirectory: mediaRoot, storageDirectory: join(mediaRoot, 'web') });
+  const workbenchFiles = createWorkbenchFiles(join(mediaRoot, 'workbench'));
+  const browserQa = chrome && createBrowserQaRunner({ executable: chrome, webBuilds, workbenchFiles,
+    jobs: store.browserQaJobs, getRevision: store.revisionWebBuild });
+  const runner = createProductionRunner({ browserQa, openBot: { async listAgents() { return []; } },
     localText: createLocalTextRunner({ jobs: store.ollamaJobs, backend }) });
   const worker = createMissionWorker({ missions: store.missions, runner, interval: 0 });
   const key = 'guided-specialists-fixture';
-  const mediaRoot = await mkdtemp(join(tmpdir(), 'gamebrain-guide-film-'));
-  const server = createStudioServer({ store, runner, accessKey: key,
-    webBuilds: createWebBuilds({ storageDirectory: join(mediaRoot, 'web') }),
+  const server = createStudioServer({ store, runner, accessKey: key, webBuilds, workbenchFiles,
     reviewMedia: createReviewMedia({ storageDirectory: join(mediaRoot, 'media') })
   }).listen(0, '127.0.0.1');
   let browser;
@@ -216,7 +223,6 @@ async function crewStudio(t, { model, delegate, fixture, packets }) {
     return res.headers.get('location');
   };
   cookie = (await send('/studio/sign-in', { key })).headers.get('set-cookie').split(';')[0];
-  const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
   let screen;
   if (chrome) {
     const { chromium } = await import('playwright-core');
@@ -226,7 +232,7 @@ async function crewStudio(t, { model, delegate, fixture, packets }) {
     const [name, value] = cookie.split('=');
     await screen.context().addCookies([{ name, value, url: origin }]);
   }
-  return { store, runner, worker, send, post, origin, screen, browser, scratchRoot, backend };
+  return { store, runner, worker, send, post, origin, screen, browser, scratchRoot, backend, mediaRoot, webBuilds };
 }
 
 test('the comparison needs two different experiments and cannot change the assigned crafts or use a production action', () => {
@@ -238,6 +244,10 @@ test('the comparison needs two different experiments and cannot change the assig
     recommendation: 2, rationale: 'Check the mix.' };
   const report = proposal(JSON.stringify(answer));
   assert.match(report.answer, /Lower the volume/u);
+  const current = repeatComparison(assignments, { roles, action: 'Play twice.', changes: ['Lower the volume.'] });
+  assert.deepEqual(current.format.properties.vary.properties.change.enum, ['Lower the volume.']);
+  assert.deepEqual(current.proposal(JSON.stringify(answer)), report);
+  assert.throws(() => current.proposal(JSON.stringify({ ...answer, vary: { ...repeat, change: 'Edit the soundtrack.' } })));
   for (const option of report.data.leadProposal.options) {
     assert.match(option.goal, /^Play twice\./u);
     assert.match(option.tasks[0].instructions, /Play twice\./u);
@@ -263,7 +273,11 @@ test('a repeat report gets a private team comparison tied to the checked revisio
     provider: 'ollama', model: 'repeat-fixture', async installedDigest() { return 'a'.repeat(64); },
     async complete({ messages }) {
       const packet = JSON.parse(messages[1].content);
-      const answer = packet.crew ? JSON.stringify({
+      const answer = packet.assignments && !packet.experiment ? JSON.stringify({
+        recommendation: 1, rationale: 'Keep the play session short.',
+        options: ['Compare intervals', 'Ask a new player'].map((title, i) => ({ title, goal: 'Review the lamp cue.',
+          tradeoff: 'One session.', tasks: [{ action: 'plan', assignment: packet.assignments[i].number, instructions: 'Plan another check.' }] }))
+      }) : packet.crew ? JSON.stringify({
         'gameplay-designer': 'Isolate when the reset takes effect.',
         'playability-specialist': 'Find a visible cue that confirms the reset.'
       }) : packet.assignments ? JSON.stringify({
@@ -274,7 +288,7 @@ test('a repeat report gets a private team comparison tied to the checked revisio
       return { complete: true, message: { role: 'assistant', content: answer } };
     }
   };
-  const { store, runner, worker, send, post, origin, screen } = await crewStudio(t, { model, delegate: true, fixture, packets });
+  const { store, runner, worker, send, post, origin, screen, mediaRoot, webBuilds } = await crewStudio(t, { model, delegate: true, fixture, packets });
   const session = await store.community.register({ handle: 'private-listener', password: 'A synthetic test passphrase.' }, origin);
   const account = store.community.viewer(origin, session.split(';')[0]).id;
   const project = store.createProject({ media: 'game', title: 'Radio', creator: 'Studio', description: 'Tap to reset a radio signal.' });
@@ -290,7 +304,15 @@ test('a repeat report gets a private team comparison tied to the checked revisio
     title: 'Private title', observed: 'Private observation', expected: 'Private expectation'
   });
   const original = finding(feedback);
-  const { revision, release } = publish('Second');
+  await mkdir(join(mediaRoot, 'radio'));
+  await writeFile(join(mediaRoot, 'radio', 'index.html'), `<!doctype html><button>Reset</button><output>Ready</output>
+    <script>let taps = 0;document.querySelector('button').onclick = () => {
+      document.querySelector('output').value = ++taps === 2 ? 'Lamp dark' : 'Listening';
+    };</script>`);
+  const revision = await webBuilds.attach('radio', data => store.addRevision(project,
+    { label: 'Second', destination: 'browser', notes: 'A radio signal.' }, null, null, data));
+  store.review(project, revision, { decision: 'accepted', reviewer: 'QA', evidence: 'Private review.' });
+  const release = store.publish(project, revision);
   const record = result => store.workbench.retest(project, original, { result, revisionId: revision, notes: 'Private check.' });
   record('passed');
   store.feedbackFollowups.send(project, feedback, { id: randomUUID(), releaseId: release, note: 'Private reply.' });
@@ -300,7 +322,7 @@ test('a repeat report gets a private team comparison tied to the checked revisio
   const path = base + '/workbench/' + id;
   const route = path + '/repeat-review';
   const scopeId = store.missions.saveScope(project, { workspace: await realpath('.'), mode: 'yolo',
-    actions: ['plan', 'test'], agentIds: [studioLead.id, specialistConsultant.id] });
+    actions: ['plan', 'test'], agentIds: [studioLead.id, specialistConsultant.id, ...(screen ? [browserQaSpecialist.id] : [])] });
   const check = () => store.workbench.repeatReview(project, id)?.checkId;
   const observation = 'The lamp stays dark. Can we distinguish a missed tap from a late lamp?';
   const actionToRepeat = 'Tap reset twice in quick succession.';
@@ -317,7 +339,24 @@ test('a repeat report gets a private team comparison tied to the checked revisio
   fields.checkId = check();
   publish('Third');
   assert.equal(store.missions.list(project).length, 0);
+  const firstTap = browserQaPlan({ profile: 'phone', plan: 'expect text output | Ready\ntap button\nexpect text output | Listening' });
+  async function runQa(missionId) {
+    const run = () => store.missions.details(project, missionId);
+    assert.equal(run().state, 'draft');
+    assert.equal(await worker.tick(), false);
+    assert.deepEqual(JSON.parse(run().tasks[0].input).browserQa.steps, firstTap.steps);
+    await post(base + '/missions/' + missionId + '/authorize', { mode: 'yolo', reviewed: run().reviewKey });
+    for (let i = 0; i < 2; i++) { await worker.tick(); await runner.stop(); }
+    const report = store.browserQaJobs.get(project, run().tasks[0].delivery_id);
+    assert.equal(report.outcome, 'passed');
+    assert.equal(report.revisionId, revision);
+    assert.equal(report.reported_finding_id, id);
+    return report.id;
+  }
   if (screen) {
+    const baseline = store.missions.draftBrowserQa(project, { revisionId: revision, findingId: id, reproduce: true, ...firstTap });
+    fields.checkId = await runQa(baseline);
+    assert.equal(check(), fields.checkId);
     await screen.goto(origin + path);
     const review = screen.locator('#repeat-review');
     await review.locator('summary').tap();
@@ -380,8 +419,79 @@ test('a repeat report gets a private team comparison tied to the checked revisio
     await screen.waitForURL(origin + location + '#checks-' + planner.id);
     assert.equal(await screen.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
   }
+  const trial = base + '/canvas?check=' + draft.id;
+  assert.ok((await (await send(next)).text()).includes(trial));
+  const trialPage = await send(trial);
+  assert.equal(trialPage.status, 200);
+  assert.match(await trialPage.text(), /Play Second/u);
+  const other = store.createProject({ title: 'Elsewhere', media: 'film', description: 'A different place.', creator: 'Studio' });
+  assert.equal((await send(trial.replace(project, other))).status, 404);
+  assert.equal((await send(base + '/canvas?check=' + discussion().id)).status, 404);
+  assert.equal((await send(trial + '&revision=' + initial.revision)).status, 400);
+  const returned = { intent: 'observe', requestId: randomUUID(), scopeId, observed: 'The lamp stayed dark after two taps.' };
+  for (const [bad, status] of [[{ observed: ' ' }, 400], [{ changed: 'Unrequested' }, 400],
+    [{ scopeId: randomUUID() }, 409], [{ reportId: randomUUID() }, 409]]) {
+    assert.equal((await send(trial, { ...returned, ...bad })).status, status);
+  }
+  if (screen) {
+    await screen.goto(origin + next);
+    await screen.getByRole('link', { name: 'Try this check on Canvas' }).tap();
+    assert.equal(await screen.locator('[data-latest], [data-working], [aria-label="Revision source"]').count(), 0);
+    const panel = screen.locator('.lc-check');
+    await panel.locator('summary').tap();
+    const replay = { intent: 'replay', scopeId, requestId: await panel.locator('details [name=requestId]').inputValue() };
+    await panel.getByRole('button', { name: 'Draft browser replay' }).tap();
+    const link = panel.locator('details [role=status] a');
+    await link.waitFor();
+    const run = await post(trial, replay);
+    assert.equal(await link.getAttribute('href'), run);
+    const repeatId = await runQa(run.split('/').at(-1));
+    assert.notEqual(repeatId, fields.checkId);
+    const heartbeat = screen.waitForResponse(response => response.url() === origin + base + '/canvas/feed' &&
+      response.request().headers()['x-canvas-screening']);
+    await screen.reload();
+    const feed = await heartbeat;
+    assert.equal(feed.request().headers()['x-canvas-revision'], revision);
+    assert.equal(feed.headers()['x-canvas-expired'], undefined);
+    assert.equal(await panel.getByLabel('Include the script result above').isChecked(), false);
+    const game = screen.frameLocator('iframe[title="Play Second"]');
+    for (let i = 0; i < 2; i++) await game.getByRole('button', { name: 'Reset' }).tap();
+    assert.equal(await game.locator('output').innerText(), 'Lamp dark');
+    const summary = screen.getByLabel('What happened the first time?');
+    await summary.fill(returned.observed);
+    const form = panel.locator('form').last();
+    returned.requestId = await form.locator('[name=requestId]').inputValue();
+    await screen.locator('[data-restart]').tap();
+    await game.getByText('Ready').waitFor();
+    assert.equal(await summary.inputValue(), returned.observed);
+    await screen.getByRole('button', { name: 'Draft a team follow-up' }).tap();
+    await form.locator('[role=status] a').waitFor();
+    assert.equal(await screen.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+  }
+  const review = await post(trial, { ...returned, 'role-editor': 'yes', revisionId: initial.revision });
+  assert.equal(await post(trial, returned), review);
+  assert.equal((await send(trial, { ...returned, observed: 'Different.' })).status, 409);
+  const report = () => store.missions.details(project, review.split('/').at(-1));
+  assert.equal(report().state, 'draft');
+  assert.deepEqual(report().tasks.map(task => task.specialist), tasks.map(task => task.specialist));
+  assert.equal(report().workbenchFinding.finding_id, id);
+  assert.equal(report().canvasReference.revisionId, revision);
+  assert.deepEqual(report().canvasReference.tests, []);
+  assert.match(report().canvasQuestion.source.body, /Tap reset twice/u);
+  assert.equal(await worker.tick(), false);
+  await post(review + '/authorize', { mode: 'yolo', reviewed: report().reviewKey });
+  for (let i = 0; i < 8; i++) { await worker.tick(); await runner.stop(); }
+  assert.ok(report().complete, JSON.stringify(report().tasks.map(task => [task.run_state, task.answer?.slice(0, 95)])));
+  assert.equal(packets.length, 8);
+  assert.equal(packets[6].delegatedTask.previous.text, report().tasks[1].answer.slice(0, 1600));
+  assert.ok(packets.slice(4).every(packet => JSON.stringify(packet).includes(returned.observed) &&
+    packet.canvasReference.revisionId === revision));
+  assert.doesNotMatch(JSON.stringify(packets), /private-listener|Private (observation|repeat|expectation|check|original)/iu);
+  assert.ok((await (await send(base + '/canvas/feed')).json()).posts.includes(trial));
+  if (model) t.diagnostic(report().tasks.at(-1).answer.slice(0, 280));
   record('failed');
-  assert.doesNotMatch(await (await send(path)).text(), /id="repeat-review"/u);
+  if (screen) assert.equal(check(), store.missions.teamChecks.recent(project, store.missions.teamChecks.open(project, draft.id)).result.id);
+  else assert.doesNotMatch(await (await send(path)).text(), /id="repeat-review"/u);
   assert.equal(store.workbench.details(project, id).retests.length, 0);
   assert.equal(store.feedbackFollowups.viewerThread(account, followup.id).updates.length, 0);
 });

@@ -67,7 +67,7 @@ test('renders the approved timeline and publishes a verified captioned cut after
     async installedDigest() { return live ? live.installedDigest() : editorial ? editorial.installedDigest() : 'a'.repeat(64); },
     async complete(request) {
       const packet = JSON.parse(request.messages[1].content);
-      if (packet.canvasReference?.source === 'Repeat report') return filmCheckReply(packet);
+      if (['Repeat report', 'Creator observation'].includes(packet.canvasReference?.source)) return filmCheckReply(packet);
       if (packet.sourcePost?.author === 'Creator') {
         feedbackPackets.push(packet);
         assert.match(request.messages[0].content, /listen with sound on/u);
@@ -840,7 +840,12 @@ test('renders the approved timeline and publishes a verified captioned cut after
     assert.match(revisedPage, /id="film-review"/u);
     assert.match(revisedPage, /Creator preferred this cut\. Reported moment at 1\.125 seconds\./u);
     assert.match(revisedPage, /Cinematics &amp; Editorial Lead → Editor → Sound Effects Designer/u);
-    await runFilmCheck({ store, root, project, followup, post, interactive: false,
+    if (page) {
+      await page.context().clearCookies();
+      const [name, value] = cookie.split('=');
+      await page.context().addCookies([{ name, value, url: origin }]);
+    }
+    await runFilmCheck({ store, root, project, followup, post, page, origin, interactive: false,
       async step() { assert.ok(await worker.tick()); await runner.stop(); at += 4000; } });
     assert.deepEqual(store.content.momentReview(project, revisedFinding.id).advice, []);
     assert.ok((await (await send(finding)).text()).includes(followup));

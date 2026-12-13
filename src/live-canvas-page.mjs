@@ -150,7 +150,42 @@ function adviceDialog() {
   </dialog>`;
 }
 
-function preview(base, { selected, screening, view, track, note, feed }) {
+function checkPanel(base, trial) {
+  const { id, lead, roles, goal, limitation, variant, script, reply, replay, result, scopeId, canDiscuss } = trial;
+  const path = base + '/canvas?check=' + e(id);
+  const fields = intent => `<input type="hidden" name="intent" value="${intent}">
+    <input type="hidden" name="scopeId" value="${e(scopeId)}">
+    <input type="hidden" name="requestId" value="${randomUUID()}">`;
+  return `<section class="lc-check" aria-label="Try the team check">
+    <h2>${e(trial.title)} · ${e(trial.specialist)}</h2>
+    <p class="prose">${e(goal)}</p>
+    <p class="muted">${e(limitation)}</p>
+    ${replay ? `<p><a ${open} href="${base}/missions/${e(replay.id)}">Saved script · ${result
+      ? `${e(result.outcome)} · ${result.passed} of ${result.total} checks` : e(replay.progress || replay.state)} ↗</a>
+      ${result ? '<br>Only the saved steps were tested. Try the team’s check yourself.' : ''}</p>` : ''}
+    ${script ? `<details><summary>Replay the saved browser test</summary>
+      <p>The saved script runs separately on this build. Check the suggested action yourself.</p>
+      <p>${e(script.profile)} profile · ${script.film ? 'Film playback, choices and restart' : 'Recorded steps'}</p>
+      ${script.plan ? `<pre>${e(script.plan)}</pre>` : ''}
+      <form data-trial method="post" action="${path}">${fields('replay')}
+        <button class="quiet">Draft browser replay</button><p role="status"></p>
+      </form></details>` : ''}
+    ${reply ? `<a ${open} href="${base}/missions/${e(reply.id)}">Last team discussion ↗</a>` : ''}
+    ${canDiscuss ? `<form data-trial method="post" action="${path}">${fields('observe')}
+      <div class="lc-observations">
+        <label>What happened the first time?<textarea rows="2" name="observed" maxlength="520" required></textarea></label>
+        ${variant ? '<label>What happened after the change?<textarea rows="2" name="changed" maxlength="520" required></textarea></label>' : ''}
+      </div>
+      ${result ? `<label class="lc-attach"><input type="checkbox" name="reportId" value="${e(result.id)}"> Include the script result above</label>` : ''}
+      <p>${[lead, ...roles].map(role => e(findSpecialist(role).name)).join(' → ')} → Main Studio Agent</p>
+      <p class="muted">Your observations go to the project conversation. Starting the team requires approval. QA and release status stay unchanged.</p>
+      <button class="action">Draft a team follow-up</button><p role="status"></p>
+    </form>` : `<a ${open} href="${base}/missions?agents=1#scope">Set up a local model and Plan for specialists and the Main Studio Agent ↗</a>`}
+    <a ${open} href="${base}/workbench/${e(trial.findingId)}">Original finding ↗</a> · <a ${open} href="${base}/missions/${e(id)}">Chosen plan ↗</a>
+  </section>`;
+}
+
+function preview(base, { selected, screening, view, track, note, feed, trial }) {
   if (!selected) return `<div class="lc-wait"><div data-empty>${feed.firstSteps}</div>
     <a class="action" data-first hidden href="${base}/canvas">Open first revision</a></div>`;
   const path = `${base}/revisions/${e(selected.id)}`;
@@ -159,7 +194,7 @@ function preview(base, { selected, screening, view, track, note, feed }) {
   if (view.id === 'preview' || view.assetId) {
     const src = view.assetId ? `/studio/library/assets/${e(view.assetId)}/versions/${e(view.id)}/preview` : path + '/preview/media';
     return `<video class="review-video" aria-label="Watch ${e(selected.label)}" controls playsinline preload="metadata"
-      data-seek="${e(note?.position_ms)}" src="${src}">${captionTrack(track, path + '/preview/captions')}</video>`;
+      data-seek="${e(trial?.reference.view.ms ?? note?.position_ms)}" src="${src}">${captionTrack(track, path + '/preview/captions')}</video>`;
   }
   return `<div class="lc-wait"><h2>${e(selected.label)}</h2><p class="prose">${e(selected.notes)}</p>
     ${selected.url ? `<a class="quiet" target="_blank" rel="noreferrer" href="${e(selected.url)}">Open external destination ↗</a>` : ''}
@@ -167,7 +202,7 @@ function preview(base, { selected, screening, view, track, note, feed }) {
 }
 
 export function liveCanvasPage(project, settings) {
-  const { selected, feed, revisions, view, variants, flight, rescue, note, latest, screening } = settings;
+  const { selected, feed, revisions, view, variants, flight, rescue, note, latest, screening, trial } = settings;
   const base = projectPath(project.id);
   const id = e(selected?.id);
   const target = `${base}/revisions/${id}`;
@@ -183,19 +218,23 @@ export function liveCanvasPage(project, settings) {
       <div class="lc-layout">
         <section id="lc-preview" class="lc-player" aria-label="Revision preview">
           <div class="lc-toolbar">
-            ${selected ? `<form class="lc-select" action="${base}/canvas">
+            ${trial ? `<strong>${e(selected.label)}</strong> <a href="${base}/canvas?revision=${id}">Leave check</a>` :
+              selected ? `<form class="lc-select" action="${base}/canvas">
               <select name="revision" aria-label="Project revision">${revisions.map((r, i) =>
                 `<option value="${e(r.id)}"${selected.id === r.id ? ' selected' : ''}>${i ? '' : 'Latest · '}${e(r.label)} · ${e(r.id.slice(0, 7))}</option>`).join('')}</select>
               <button class="quiet">Open</button></form>` : '<h2>Project brief</h2>'}
-            <a data-latest href="${base}/canvas?revision=${e(latest?.id)}" ${current ? 'hidden' : ''}>Open latest${latest ? ' · ' + e(latest.label) : ''}</a>
+            ${trial ? '' : `<a data-latest href="${base}/canvas?revision=${e(latest?.id)}" ${current ? 'hidden' : ''}>Open latest${latest ? ' · ' + e(latest.label) : ''}</a>`}
             <a class="lc-jump" href="#lc-chat">Chat ↓</a>
             ${screening ? '<button type="button" data-restart>Restart</button><button type="button" data-expand>Full screen</button>' : ''}
+            ${trial && view.id === 'preview' ? `<button type="button" data-replay-moment>${trial.reference.view.ms === null
+              ? 'Replay video' : 'Replay around ' + stamp(trial.reference.view.ms)}</button>` : ''}
           </div>
           <div class="lc-screen">${preview(base, settings)}</div>
-          ${selected ? `<div data-working>${workingPanel(project.id, settings.working, selected.id)}</div>
+          ${trial ? checkPanel(base, trial) : ''}
+          ${selected && !trial ? `<div data-working>${workingPanel(project.id, settings.working, selected.id)}</div>
             <p role="status" data-working-status></p>` : ''}
           ${selected ? `<div class="lc-options">
-            ${variants.length > 1 ? `<form class="lc-select" action="${base}/canvas">
+            ${!trial && variants.length > 1 ? `<form class="lc-select" action="${base}/canvas">
               <input type="hidden" name="revision" value="${id}">
               <select aria-label="Revision source" name="view">${variants.map(v =>
                 `<option value="${e(v.id)}"${v === view ? ' selected' : ''}>${e(v.label)}</option>`).join('')}</select><button class="quiet">Switch</button></form>` : ''}
