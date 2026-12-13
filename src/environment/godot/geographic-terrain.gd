@@ -2,6 +2,7 @@ extends Node3D
 
 const Foliage = preload("res://foliage.gd")
 const Traffic = preload("res://traffic.gd")
+const Shore = preload("res://shore.gdshader")
 
 const TERRAIN_LAYER := 2
 const BUILDING_LAYER := 4
@@ -20,8 +21,13 @@ var unavailable_tiles := 0
 var foliage: Foliage
 var street_models: Dictionary = {}
 var traffic: Traffic
+var shore: ShaderMaterial
 
-func load_terrain(geography: Dictionary) -> bool:
+func load_terrain(geography: Dictionary, still_level := 0.0) -> bool:
+	if geography.has("coastalWaves") or geography.has("regionalWater"):
+		shore = ShaderMaterial.new()
+		shore.shader = Shore
+		shore.set_shader_parameter("still_level", still_level)
 	var city: Dictionary = geography.get("city", {})
 	var placement: Dictionary = geography.placement
 	var city_chunks: Array = city.get("chunks", [])
@@ -144,6 +150,8 @@ func mount_overview(record: Dictionary) -> bool:
 	for tile in tiles:
 		if tile.grounds:
 			tile.overview = names[tile.path]
+			if shore:
+				tile.overview.material_override = shore
 	add_child(model)
 	return true
 
@@ -173,6 +181,8 @@ func mount_tile(content: Node, city: Dictionary, chunk_buildings := 0, path := "
 		mesh.add_child(body)
 		body.add_child(collider)
 		if ground:
+			if shore:
+				mesh.material_override = shore
 			grounds += 1
 		else:
 			buildings += 1

@@ -245,7 +245,11 @@ with r.open(sys.argv[1],'w',width=300,height=200,count=1,dtype='float32',crs='EP
     await game.getByText('Heading', { exact: true }).waitFor();
     await game.locator('canvas[tabindex]').focus();
     await page.keyboard.down('ArrowRight');
-    await game.locator('#aboard').filter({ hasText: /^08\d°/u }).waitFor({ timeout: 18_000 });
+    // The heading can sweep through ten degrees between locator retries.
+    // Read it on animation frames and release the wheel before the boat coasts east.
+    const helm = await game.locator('#aboard').elementHandle();
+    const player = await helm.ownerFrame();
+    await player.waitForFunction(dial => /^08\d°/u.test(dial.textContent), helm, { timeout: 18_000 });
     await page.keyboard.up('ArrowRight');
     await page.keyboard.down('ArrowUp');
     await game.getByText(/Shallow water/u).waitFor({ timeout: 22_000 });
@@ -270,7 +274,7 @@ with r.open(sys.argv[1],'w',width=300,height=200,count=1,dtype='float32',crs='EP
   assert.deepEqual(JSON.parse(boat.get('launch.json')).rafts, []);
   assert.deepEqual(boat.get('terrain-credits.txt'), kit.get('terrain-credits.txt'));
   assert.equal(JSON.parse(boat.get('launch-build.json')).credit, store.library.pinnedEnvironment(project, build.id).kit.credit);
-  for (const name of ['geography.json', 'regional-water.bin', coastalWaveFile, 'terrain.glb']) {
+  for (const name of ['geography.json', 'regional-water.bin', coastalWaveFile, 'terrain.glb', 'shore.gdshader', 'shore.gdshaderinc']) {
     assert.ok(boat.has(name), name);
     assert.deepEqual(boat.get(name), kit.get(name));
   }
@@ -286,6 +290,8 @@ with r.open(sys.argv[1],'w',width=300,height=200,count=1,dtype='float32',crs='EP
   assert.doesNotMatch(pilot.stdout + pilot.stderr, /^(?:SCRIPT ERROR|ERROR):/mu);
   const crossing = JSON.parse(/^LAUNCH_RESULT (.+)$/mu.exec(pilot.stdout)[1]);
   assert.equal(crossing.rafts, 0);
+  assert.ok(crossing.dry > 1000 && crossing.wet > 100 && crossing.leaks === 0 && crossing.breakers > 0, JSON.stringify(crossing));
+  t.diagnostic(`Godot wake · ${crossing.wet} active cells, ${crossing.breakers} with foam in <8 cm, ${crossing.leaks} leaks across ${crossing.dry} dry cells`);
   assert.ok(crossing.stopped && crossing.bank > 8 && crossing.bank < 13 && crossing.west < -40, JSON.stringify(crossing));
   t.diagnostic(`Native launch stopped at ${crossing.bank.toFixed(2)} m east and reversed across the seam to ${crossing.west.toFixed(2)} m east`);
   const engine = join(root, 'engine');

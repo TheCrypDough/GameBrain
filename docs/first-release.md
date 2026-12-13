@@ -739,7 +739,11 @@ Open a saved timeline in **Content Studio → Weather and water**. Choose one st
 
 Use the arrows, WASD or the touch pad. **Reset** or **R** returns to launch. **Boat tools** includes a view from in front of the bow, motor and spray audio, weather playback, a manual camera where recording is supported and **Leave boat**. From the explorer choose **Pilot boat** or **Sea rescue** to board again. Weather controls change the conditions while the boat continues to move. For a planned camera path, leave the boat first.
 
-The launch samples the authored wave surface at six positions and integrates buoyancy, damping, pitch, roll, propulsion, drag, current and wind at 90 steps per simulated second. A 97 × 97 grid follows the boat and carries the wake with the current. The wake displaces the rendered surface and fades after passage. It does not feed back into hull buoyancy or reflect from the shoreline. This is a game simulation.
+The launch samples the authored wave surface at six positions and integrates buoyancy, damping, pitch, roll, propulsion, drag, current and wind at 90 steps per simulated second. A separate 97 × 97 grid follows the boat and carries the wake with the current. The wake displaces the rendered surface and fades after passage. Hull buoyancy uses the authored waves alone.
+
+For a visible shoreline response, enable **Depth-aware coastal waves** or **Extend water across connected terrain** before saving. Build a new Three.js revision or download its Godot boat project. Run parallel to the bank, then slow down to watch the wake arrive. It slows in shallows, reflects off dry cells and leaves foam on the water side. A dark wet strip, sand and exposed rock mark the still-water elevation and steep slopes. The colors come from terrain height and slope.
+
+Both players sample the regional depth mask when present and the coastal patch otherwise. Without either depth field the original open-water wake runs. The solver advances at 30 Hz with 38 cm spacing, caps wave speed at 4.8 m/s and limits displacement to 39% of local depth or 40 cm, whichever is smaller. The depth map and wake grid must resolve a barrier for it to block waves. Map edges close the water domain. Buildings, moving obstacles and hull feedback remain outside this model.
 
 #### Test and edit rescue
 
@@ -763,7 +767,7 @@ In the private player for a **Standard** or **Offline** revision that starts in 
 3. Edit raft positions and transfer thresholds in `launch.json`. Positions are in metres east and south from the start. The editable models are `launch.glb` and, in open water, `raft.glb`. Mapped launches have no rescue targets. The hull checks both starting headings and reports insufficient clearance. Choose deeper water in Studio if the hull cannot launch.
 4. Run `npm run test:godot -- <extracted-directory> smoke.gd` from the GameBrain checkout to test startup, steering, weather hold and reset. Open the included `environment.tscn` separately for the buoy and environment tools. Recording and publishing remain available in Studio.
 
-The [physics checks](../test/launch-physics.test.mjs) cover trim, turning, drift, rough seas, wake decay and pickup rules. The [browser rehearsal](../test/portable-world.test.mjs) steers by the on-screen instruments to finish an offline rescue and restart. The [coastal rehearsal](../test/coastal-waves.test.mjs) takes a mapped launch to a shoal and backs it out.
+The [physics checks](../test/launch-physics.test.mjs) cover trim, turning, drift, rough seas, wake decay and pickup rules. A short pulse tests the returning crest, delayed arrival over a shoal and isolation across a dry spit. Set `GAMEBRAIN_TEST_ENVIRONMENT_GODOT` to compare every height and foam byte at six instants on each of two maps. The [browser rehearsal](../test/portable-world.test.mjs) steers by the on-screen instruments to finish an offline rescue and restart. The [coastal rehearsal](../test/coastal-waves.test.mjs) drives to a sloping bank, checks for shoreline foam and dry-cell leaks in the exported Godot game, then reverses across a streamed tile seam.
 
 ### Volumetric storms
 

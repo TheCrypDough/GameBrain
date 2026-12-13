@@ -74,6 +74,29 @@ test('flight destinations keep exact decimal boundaries when float32 terrain edg
   }
 });
 
+test('shore shading follows the ground mesh in a district without repainting buildings or streets', async t => {
+  const surface = height => {
+    const g = new BufferGeometry();
+    g.setAttribute('position', new Float32BufferAttribute([-12, height, -12, 12, height, -12, 0, height, 12], 3));
+    g.setIndex([0, 2, 1]);
+    return new Mesh(g);
+  };
+  const ground = surface(0), roof = surface(3), street = surface(.01);
+  const district = new Scene();
+  district.add(roof, ground);
+  t.mock.method(GLTFLoader.prototype, 'loadAsync', async path => ({ scene: path === './district.glb' ? district : street }));
+  const grid = { westMeters: -12, southMeters: -12, eastMeters: 12, northMeters: 12 };
+  const city = { streets: { models: [{ tile: 1, model: 'streets.glb' }] }, highestRoof: 3,
+    terrainMesh: { vertices: 3, indices: 3, min: [-12, 0, -12], max: [12, 0, 12] } };
+  const site = { placement: { east: 0, north: 0, up: 0, span: 24 }, elevation: { max: 0 }, city };
+  const land = await landscape(new Scene(), site, grid, null, 0);
+  const painted = [];
+  land.shadeTerrain(mesh => painted.push(mesh));
+  assert.equal(painted.length, 1);
+  assert.equal(painted[0], ground);
+  assert.equal(land.height(0, 0), 3);
+});
+
 function trackingBytes() {
   const lat = latitude * Math.PI / 180;
   const lon = longitude * Math.PI / 180;
@@ -891,6 +914,8 @@ func verify() -> void:
         regionUrl = new URL(page.url());
         await page.getByRole('link', { name: 'Use region in Weather and water' }).click();
         const primary = page.locator(`[data-landscape-tile="${regionUrl.searchParams.get('region')}"]`);
+        // The environment module sets the companion controls before revealing the editor.
+        await page.locator('[data-environment-json]:not([open])').waitFor({ state: 'attached' });
         assert.equal(await primary.isDisabled(), true);
         assert.equal(await page.locator('[data-landscape-tile]:checked').count(), 15);
         await page.getByLabel('Environment title').fill(title);
