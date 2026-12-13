@@ -227,11 +227,11 @@ export function simulationReview(council) {
         const plan = i === 0 ? result?.[variable] : result?.steering;
         if (!measures.includes(plan?.measure)) throw new Error('Choose a supported playtest measure.');
         const weather = evidence.results.some(run => run.take === 'Alternate') ? 'each weather take separately' : 'the main weather take';
-        const fixed = rescue ? ` Keep the speed threshold at ${rescue.rules.pickupSpeed} m/s and the hold at ${rescue.rules.alongsideSeconds} s.` : '';
-        const route = move && !i ? `Keep the other crews, steering and ${rescue.rules.pickupRadius} m radius fixed.` : 'Keep the route fixed.';
-        return { title, goal: `${title}. Measure ${plan.measure} with human players on the same course.`,
+        const fixed = rescue ? ` Keep the ${rescue.rules.pickupSpeed} m/s limit and ${rescue.rules.alongsideSeconds} s hold.` : '';
+        const route = move && !i ? `Keep other crews, steering and the ${rescue.rules.pickupRadius} m radius fixed.` : 'Keep the route fixed.';
+        return { title, goal: `${title}. Measure ${plan.measure} with human players in both conditions.`,
           tradeoff: plan.tradeoff, tasks: [{ action: 'plan', assignment: plan.assignment,
-            instructions: `Plan a human playtest for ${weather}. ${title}. ${route}${fixed} Record ${plan.measure} for both conditions and define an acceptance threshold before testing.` }] };
+            instructions: `Plan a human playtest for ${weather}. ${title}. ${route}${fixed} Set a pass threshold first. Record ${plan.measure} in both runs.` }] };
       });
       return leadProposal(planners, JSON.stringify({ recommendation: result.recommendation, rationale: result.rationale, options }), 'Improvement Council');
     }

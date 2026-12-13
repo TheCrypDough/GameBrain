@@ -1335,8 +1335,19 @@ test('plan and preview a rerouted pickup only when replaying every pilot improve
   assert.equal(test.finishes, 3);
   assert.equal(test.move.crew, 4);
   assert.equal(test.move.finishes, 4);
-  const plan = simulationReview({ packet, seat: 'improvement', assignments: [{ actions: ['plan'], number: 1 }] });
+  const plan = simulationReview({ packet, seat: 'improvement', assignments: [{ actions: ['plan'], number: 1, name: 'Design', agentId: 'design' }] });
   assert.match(plan.nextTest, /Compare crew 4 at 86 m east, 56 m north and 116 m east, 125 m north/u);
+  const experiment = { assignment: 1, measure: 'time to each pickup', tradeoff: 'More sessions to compare.' };
+  const { options } = plan.proposal(JSON.stringify({ recommendation: 1, rationale: 'Verify the change with players.',
+    approach: experiment, steering: experiment })).data.leadProposal;
+  assert.equal(options.length, 2);
+  for (const option of options) {
+    const instructions = option.tasks[0].instructions;
+    assert.ok(instructions.length <= 320);
+    assert.match(instructions, /each weather take separately/u);
+    assert.match(instructions, /3 m\/s limit and 0\.75 s hold/u);
+  }
+  assert.match(options[0].tasks[0].instructions, /other crews, steering and the 6 m radius fixed/u);
   const preview = await send(route, { operation: 'approach', fingerprint: test.manifestSha256 });
   assert.equal(preview.status, 200);
   const markup = await preview.text();
