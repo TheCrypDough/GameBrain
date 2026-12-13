@@ -85,7 +85,7 @@ function compose(scene, frame, beat, lens, speed, duration) {
   if (available(x,y) < Math.min(distance * .35, 10)) { x *= -1; y *= -1; }
   const radius = Math.min(available(x,y) * .98, distance);
   const sign = lens.direction === 'clockwise' ? 1 : -1;
-  const altitude = Math.min(5000, roof + Math.max(5, distance * .45));
+  const altitude = Math.min(5000, Math.ceil((roof + Math.max(5, distance * .45)) * 100) / 100);
   const mark = (forward, side) => ({
     east: aim.east + forward * x + side * y, north: aim.north + forward * y - side * x, height: altitude
   });

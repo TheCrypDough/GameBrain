@@ -297,7 +297,9 @@ export function weather(renderer, scene, profile, landscape, coast, region) {
     poseForShot = cameraRoll?.pose();
     if (poseForShot) {
       const { eye, target, time } = poseForShot;
-      state = sampleEnvironment(profile, time);
+      // The explorer uses this same per-frame sample for current, wind and
+      // garment wetness after update(). Keep their forces on the shot cue.
+      Object.assign(state, sampleEnvironment(profile, time));
       filmCamera.copy(camera, false);
       filmCamera.fov = directedFov(camera.fov, camera.aspect, poseForShot.aspect);
       filmCamera.updateProjectionMatrix();

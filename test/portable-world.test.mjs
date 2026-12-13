@@ -266,6 +266,11 @@ async function screenSequence(t, { store, root, id, cookie, origin, launch, miss
     await view.locator('#move-time').fill(String(fraction));
     await view.locator('#sequence-at').filter({ hasText: 'Shot ' + (index + 1) }).waitFor();
     assert.equal(await view.locator('#other-take').getAttribute('aria-pressed'), String(sequence.shots[index].alternate));
+    const shot = sequence.shots[index];
+    const elapsed = sequence.duration * fraction - sequence.shots.slice(0,index).reduce((n,s) => n + s.plan.duration, 0);
+    const rain = shot.alternate ? 0 : Math.round(sampleEnvironment(environmentDefaults, shot.plan.cue + elapsed).rain);
+    // The explorer applies this sample to live cloth and buoy forces after drawing the weather.
+    await view.locator('#conditions').filter({ hasText: 'Rain ' + rain + ' mm/h' }).waitFor({ state: 'attached' });
     const reference = await view.locator('#composition').evaluate(async canvas => {
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       const out = document.createElement('canvas');
@@ -301,7 +306,8 @@ async function screenSequence(t, { store, root, id, cookie, origin, launch, miss
   }
   await page.context().setOffline(true);
   await page.goto(pathToFileURL(portableFile).href);
-  await page.getByText('View sequence', { exact: true }).filter({ visible: true }).click();
+  const openSequence = page.getByText('View sequence', { exact: true }).filter({ visible: true });
+  await openSequence.click();
   await page.locator('#shot-note').filter({ hasText: 'Recording starts at shot 1' }).waitFor();
   assert.deepEqual(JSON.parse(await page.locator('#move-recipe').inputValue()), sequence);
   await page.locator('#shot-path summary').click();

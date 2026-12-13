@@ -1660,7 +1660,9 @@ Build a new Three.js environment. For a self-contained copy, choose the offline 
 5. **Download sequence** above the private player saves the original JSON. To save edits, return to the sequence view, expand **Camera export · Blender and glTF**, choose **Read plan from player**, then **Download edited sequence**. Changes stay in the player until downloaded. Save recorded video separately through **Preview camera take → Save to Library**.
 6. For a single-file build, **Offline world with sequence** embeds the original camera choices and weather switches in a private copy. Open it and choose **View sequence**. Use the viewfinder’s **Download sequence** to save adjustments. Reopen a JSON file under **Reuse a camera plan** in a compatible world. The stored build and the public Discover player stay unchanged. The sequence file omits the brief, specialist notes and scene assets.
 
-The crew plans locally. Recording, exporting a camera and publishing remain separate creator actions. The [player checks](../test/portable-world.test.mjs) cover approval, a malformed YOLO handoff, signed-out and wrong-revision requests, private recording, frame comparisons and offline replay. Set `GAMEBRAIN_TEST_CAMERA_MODEL` to an installed Ollama model to exercise actual crew handoffs. Add `GAMEBRAIN_TEST_CHROMIUM` and `GAMEBRAIN_TEST_FFMPEG` for the live capture checks.
+The crew plans locally. Recording, exporting a camera and publishing remain separate creator actions. The camera, traffic, weather and live wind and water forces follow shot time. Cloth and buoy motion evolve live. Scrubbing does not rewind their physical state. Switching weather resets the garment as it does in the explorer.
+
+The [player checks](../test/portable-world.test.mjs) cover approval, a malformed YOLO handoff, signed-out and wrong-revision requests, private recording, frame comparisons and offline replay. Set `GAMEBRAIN_TEST_CAMERA_MODEL` to an installed Ollama model to exercise actual crew handoffs. Add `GAMEBRAIN_TEST_CHROMIUM` and `GAMEBRAIN_TEST_FFMPEG` for the live capture checks.
 
 ### Desktop game window capture
 
