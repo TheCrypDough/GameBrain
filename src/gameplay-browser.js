@@ -24,6 +24,41 @@ let recording;
 // An embedded game can offer footage, never select or save it by itself.
 // Keep any pending upload or screen recording intact until the owner chooses a take.
 if (camera && game) {
+  const form = document.querySelector('[data-camera-export]');
+  const readPlan = form?.querySelector('[data-read-plan]');
+  if (readPlan) {
+    const field = form.elements.plan, notice = form.querySelector('[role=status]');
+    let token, timer;
+    function clearPlan() {
+      token = null;
+      clearTimeout(timer);
+      readPlan.disabled = false;
+    }
+    readPlan.onclick = () => {
+      token = crypto.getRandomValues(new Uint32Array(4)).join('-');
+      readPlan.disabled = true;
+      notice.textContent = 'Reading the camera plan…';
+      timer = setTimeout(() => {
+        clearPlan();
+        notice.textContent = 'No response. Paste a plan or build a new environment revision.';
+      }, 4000);
+      game.contentWindow.postMessage({ type: 'gamebrain:camera-plan-request', token }, '*');
+    };
+    field.addEventListener('input', clearPlan);
+    game.addEventListener('load', clearPlan);
+    window.addEventListener('message', event => {
+      if (event.source !== game.contentWindow || event.origin !== 'null' || !token ||
+          event.data?.type !== 'gamebrain:camera-plan' || event.data.token !== token) return;
+      clearPlan();
+      const plan = event.data.plan;
+      if (typeof plan !== 'string' || !plan || plan.length > 2048) {
+        notice.textContent = 'Choose a camera move in Film shot first.';
+        return;
+      }
+      field.value = plan;
+      notice.textContent = 'Plan received. Review the coordinates before downloading.';
+    });
+  }
   let request, timeout, ready = false;
   function clear() {
     clearTimeout(timeout);

@@ -177,7 +177,20 @@ export async function landscape(scene, geography, grid, foliage, waterLevel) {
     : ground.every(tile => tile.overview) ? ground.map(tile => tile.overview.geometry) : [];
 
   return {
-    origin, bounds, water, relief,
+    origin, bounds, water, relief, highPoint: rayHeight - 20 - waterLevel,
+    reserveShot(samples) {
+      // Hold the corridor and the subject across the take so moving through a
+      // tile seam cannot evict either. Release on close, review or manual mode.
+      if (!samples) { this.shot = null; return; }
+      const required = tiles.filter(tile => samples.some(({ east, north }) =>
+        distance(tile.limits, point.set(east, -north), nearest) <= 350));
+      for (const tile of required) {
+        if (tile.failed) { tile.failed = false; unavailable--; }
+      }
+      this.shot = { required, focus: { x: samples[0].east, z: -samples[0].north } };
+      return () => required.some(tile => tile.failed) ? 'failed' :
+        required.every(tile => tile.node) ? 'ready' : 'loading';
+    },
     traffic,
     trackBuoy(position) { buoy = position; },
     loadedAt(x, z) {
@@ -213,7 +226,10 @@ export async function landscape(scene, geography, grid, foliage, waterLevel) {
       return !geography || tiles.some(tile => tile.ground && tile.node && tile.limits.containsPoint(point));
     },
     stream(focus, destination = []) {
-      if (traffic?.camera.focus) focus = traffic.camera.focus;
+      if (this.shot) {
+        focus = this.shot.focus;
+        destination = this.shot.required;
+      } else if (traffic?.camera.focus) focus = traffic.camera.focus;
       point.set(focus.x, focus.z);
       if (buoy) buoyPoint.set(buoy.x, buoy.z);
       // Keep the current view resident until the new ground and any overlapping city chunks are ready.

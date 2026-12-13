@@ -113,7 +113,7 @@ export function flightMap(renderer, land, location, arrive, relief) {
   }
 
   open.hidden = false;
-  open.addEventListener('click', () => {
+  land.mapImage = () => {
     if (!drawn) {
       if (relief) {
         canvas.width = relief.width;
@@ -124,6 +124,10 @@ export function flightMap(renderer, land, location, arrive, relief) {
       mark(document.getElementById('map-launch'), 0, 0);
       drawn = true;
     }
+    return canvas;
+  };
+  open.addEventListener('click', () => {
+    land.mapImage();
     const { x, z } = location();
     select(x, z);
     dialog.showModal();

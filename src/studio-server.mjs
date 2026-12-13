@@ -98,7 +98,7 @@ import { editShotPage, flightReportPage, improvePlaytestPage } from './studio-pa
 import { flightPaces, rehearseFlight } from './flight-rehearsal.mjs';
 import { checkFlightRuntime } from './flight-runtime.mjs';
 import { withPinnedEnvironment } from './environment-source.mjs';
-import { flightInputs, hasFlightCourse } from './flight-source.mjs';
+import { cameraExport, flightInputs, hasFlightCourse } from './flight-source.mjs';
 import { stageGodotFlight } from './godot-flight.mjs';
 import { stageUnityEnvironment } from './environment-unity.mjs';
 import { stageUnrealEnvironment, unrealEnvironmentStable, unrealEnvironmentPreview } from './environment-unreal.mjs';
@@ -1633,6 +1633,16 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               notes: `Flight time trial rebuilt from revision ${revisionId} · ${flightPaces[fields.pace]} time allowance.` }, null, null, candidate);
           });
           return redirect(response, `${base}/${revision}/flight`);
+        }
+        if (method === 'POST' && studioPlay?.[3] === 'export' && url.searchParams.get('format') === 'camera' && webBuilds) {
+          const [, projectId, revisionId] = studioPlay;
+          back = `/studio/projects/${projectId}/revisions/${revisionId}/play`;
+          const { build } = store.revisionWebBuild(projectId, revisionId);
+          const gltf = await cameraExport(build, webBuilds, await formData(request));
+          if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before exporting.', 401);
+          response.setHeader('Content-Type', 'model/gltf+json');
+          response.setHeader('Content-Disposition', `attachment; filename="gamebrain-camera-${revisionId}.gltf"`);
+          return response.end(JSON.stringify(gltf));
         }
         if (method === 'GET' && studioPlay && webBuilds) {
           const [, projectId, revisionId, operation] = studioPlay;
