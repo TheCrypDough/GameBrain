@@ -1,3 +1,5 @@
+import { shotPath } from './shot-path.mjs';
+
 // Copy the completed 3D framebuffer before WebGL discards it. Only the picture
 // enters the recorder. The player's menus, other windows and audio stay local.
 const sizes = { wide: [1280, 720], tall: [720, 1280], square: [960, 960] };
@@ -9,10 +11,16 @@ export function frameCrop(width, height, aspect) {
   return [(width - w) / 2, (height - h) / 2, w, h];
 }
 
-export function shotCamera(source) {
+// A wide crop from a narrow device throws away the top and bottom of the
+// sensor. Widen the lens first so the planned shot keeps its vertical field.
+export function directedFov(degrees, sourceAspect, frameAspect) {
+  return 360 / Math.PI * Math.atan(Math.tan(degrees * Math.PI / 360) * Math.max(1, frameAspect / sourceAspect));
+}
+
+export function shotCamera(source, land, profile) {
   const byId = id => document.getElementById(id);
   const dialog = byId('camera-roll');
-  if (!dialog || !source || !window.MediaRecorder?.isTypeSupported) return;
+  if (!dialog || !source?.isConnected || !land?.reserveShot || !window.MediaRecorder?.isTypeSupported) return;
   const canvas = byId('composition'), preview = byId('shot-preview'), link = byId('download-shot');
   const mime = mimeTypes.find(type => MediaRecorder.isTypeSupported(type));
   if (!mime || !canvas.captureStream) return;
@@ -23,6 +31,8 @@ export function shotCamera(source) {
   const start = byId('start-shot'), stop = byId('end-shot'), clock = stop.querySelector('span');
   const buttons = document.querySelectorAll('[data-film]');
   const standalone = window.parent === window;
+  const path = shotPath(land, profile);
+  let priming = false;
   let take, session, resume = false, connected = false;
   const inTrial = () => Boolean(document.body.dataset.trial);
   const paused = () => byId('play').getAttribute('aria-pressed') === 'false';
@@ -41,6 +51,9 @@ export function shotCamera(source) {
         parent.postMessage({ type: 'gamebrain:camera-supported' }, '*');
         setVisible();
         announce();
+      } else if (connected && event.data?.type === 'gamebrain:camera-plan-request' &&
+          typeof event.data.token === 'string' && event.data.token.length <= 64) {
+        parent.postMessage({ type: 'gamebrain:camera-plan', plan: path.recipe, token: event.data.token }, '*');
       } else if (connected && take && event.data?.type === 'gamebrain:camera-request' &&
           typeof event.data.token === 'string' && event.data.token.length <= 64) {
         parent.postMessage({ type: 'gamebrain:camera-take', token: event.data.token, blob: take }, '*');
@@ -55,6 +68,8 @@ export function shotCamera(source) {
   format.value = source.clientWidth < source.clientHeight ? 'tall' : 'wide';
   format.addEventListener('change', resize);
   function show(review, error) {
+    priming = false;
+    byId('move-label').hidden = review || inTrial();
     setup.hidden = canvas.hidden = start.hidden = review;
     byId('new-shot').hidden = preview.hidden = !review;
     byId('review-shot').hidden = review || !take;
@@ -70,7 +85,10 @@ export function shotCamera(source) {
       : inTrial() ? 'Recording starts the flight. Steer to begin. Only the game picture is recorded.'
         : 'Recording plays the weather from here. Change your view as you go. Controls and sound stay out of the shot.');
     if (!dialog.open) dialog.showModal();
+    path.setup();
+    if (error) note.textContent = error;
   }
+  byId('shot-move').addEventListener('change', () => show(false));
   for (const button of buttons) button.addEventListener('click', () => {
     resume = !inTrial() && !paused();
     if (resume) byId('play').click();
@@ -82,6 +100,7 @@ export function shotCamera(source) {
   dialog.addEventListener('keydown', event => event.stopPropagation());
   dialog.addEventListener('close', () => {
     preview.pause();
+    if (!session) { priming = false; path.release(); }
     if (resume && !inTrial() && paused()) byId('play').click();
     resume = false;
   });
@@ -90,6 +109,7 @@ export function shotCamera(source) {
     if (session?.recorder.state === 'recording') session.recorder.stop();
   }
   function release(active) {
+    path.release();
     clearTimeout(active.timer);
     active.stream.getTracks().forEach(track => track.stop());
     document.body.removeAttribute('data-filming');
@@ -97,7 +117,14 @@ export function shotCamera(source) {
     session = undefined;
   }
   start.addEventListener('click', () => {
-    if (session) return;
+    if (session || priming) return;
+    if (path.enabled) {
+      // Prime from the first pose even when the last preview ended elsewhere.
+      path.prime();
+      priming = true;
+    } else begin();
+  });
+  function begin() {
     const duration = Number(byId('shot-limit').value);
     const chunks = [];
     let bytes = 0, failed = false, stream;
@@ -137,13 +164,20 @@ export function shotCamera(source) {
     }
     resume = false;
     dialog.close();
-    if (inTrial()) byId('trial-go').click();
+    if (path.enabled) path.record(performance.now());
+    else if (inTrial()) byId('trial-go').click();
     else if (paused()) byId('play').click();
     document.body.setAttribute('data-filming', '');
     clock.textContent = duration + ' s';
     stop.hidden = false;
     source.focus({ preventScroll: true });
-  });
+  }
+  window.addEventListener('keydown', event => {
+    if (session && path.enabled) {
+      if (event.key === 'Escape') finish();
+      event.stopImmediatePropagation();
+    }
+  }, true);
   stop.addEventListener('click', finish);
   document.addEventListener('visibilitychange', () => { if (document.hidden) finish(); });
   window.addEventListener('pagehide', event => {
@@ -153,7 +187,10 @@ export function shotCamera(source) {
     if (link.href) URL.revokeObjectURL(link.href);
   });
 
-  return { frame() {
+  return { pose() {
+    const pose = path.frame(performance.now());
+    if (pose) return { ...pose, aspect: canvas.width / canvas.height };
+  }, frame() {
     if (!session && (!dialog.open || canvas.hidden)) return;
     if (session) {
       if (session.trial && document.body.dataset.trial !== 'playing') finish();
@@ -163,5 +200,9 @@ export function shotCamera(source) {
     if (!source.width || !source.height) return;
     context.drawImage(source, ...frameCrop(source.width, source.height, canvas.width / canvas.height),
       0, 0, canvas.width, canvas.height);
+    if (priming) {
+      priming = false;
+      if (path.enabled && dialog.open) begin();
+    }
   } };
 }

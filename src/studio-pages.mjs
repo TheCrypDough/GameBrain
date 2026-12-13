@@ -1742,6 +1742,16 @@ export function playPage({ title, label, src, back, backLabel, build, capture, d
           <a class="quiet" href="${e(download)}?format=unreal-preview">Download Unreal 5.9 Preview flight project</a>
         </div></section>` : ''}
       ${download ? `<a class="quiet" href="${e(download)}">Download ${playableFilm ? 'playable film' : 'browser'} ZIP</a>` : ''}</div>
+    ${capture && build?.provenance?.engine === 'three' && build.provenance.source === 'environment' ?
+      `<details class="panel"><summary>Camera export · Blender and glTF</summary>
+        <form method="post" action="${e(download)}?format=camera" data-camera-export>
+          <input type="hidden" name="manifest" value="${webBuildFingerprint(build)}">
+          <p>Choose a move in Film shot. Read the last prepared plan or paste one from the viewfinder. The export includes the animated camera in the original landscape coordinates.</p>
+          ${gameplay ? '<button type="button" class="quiet" data-read-plan>Read plan from player</button>' : ''}
+          <p role="status"></p>
+          <label>Camera plan JSON<textarea rows="3" name="plan" required maxlength="2048" spellcheck="false"></textarea></label>
+          <button class="action">Download camera animation</button>
+        </form></details>` : ''}
     ${gameplay ? gameplayTools(gameplay, 'player') : ''}
     <iframe class="web-player" title="Play ${e(title)}" src="${e(src)}" sandbox="allow-scripts allow-pointer-lock"
       allow="fullscreen *; gamepad *" allowfullscreen referrerpolicy="no-referrer"${experience ?

@@ -86,6 +86,10 @@
       <video id="shot-preview" aria-label="Review camera take" controls playsinline muted hidden></video>
     </div>
     <div id="shot-options">
+      <label id="move-label">Move<select id="shot-move">
+        <option value="free">Manual</option><option value="travel">Fly through</option>
+        <option value="track">Track subject</option><option value="orbit">Orbit</option>
+      </select></label>
       <label>Frame<select id="shot-frame">
         <option value="wide">Landscape 16∶9</option><option value="tall">Portrait 9∶16</option><option value="square">Square 1∶1</option>
       </select></label>
@@ -94,6 +98,40 @@
         <option value="15">15 seconds</option><option value="25">25 seconds</option>
       </select></label>
     </div>
+    <section id="shot-path" aria-label="Direct a camera move" hidden>
+      <div class="shot-scrub">
+        <button id="play-move">Preview</button>
+        <input id="move-time" type="range" min="0" max="1" step=".001" value="0" aria-label="Shot position">
+        <output id="move-counter" for="move-time">0.0 s</output>
+      </div>
+      <canvas id="move-map" width="600" height="420" aria-label="Camera path seen from above, north at the top"></canvas>
+      <div id="move-marks" role="group" aria-label="Place a mark">
+        <button data-mark="from">A · Start</button><button data-mark="to">B · End</button><button data-mark="aim">◎ Subject</button>
+      </div>
+      <p>Tap the map or enter metres from launch. Height is above still water.</p>
+      <div class="move-fields">
+        <label>East<input id="move-east" type="number" step="any"></label>
+        <label>North<input id="move-north" type="number" step="any"></label>
+        <label>Height<input id="move-height" type="number" step="any" max="5000"></label>
+        <label>Cue (s)<input id="move-cue" type="number" step="any" min="0"></label>
+        <label>Tilt down (°)<input id="move-angle" type="number" step="any" min="1" max="85"></label>
+        <label>Arc (±°)<input id="move-sweep" type="number" step="any" min="-360" max="360"></label>
+        <label>Speed<select id="move-ease"><option value="ease">Ease</option><option value="even">Even</option></select></label>
+      </div>
+      <div class="shot-buttons">
+        <button id="move-weather" hidden>Alternate weather</button>
+        <button id="reset-move">Reset path</button>
+        <button id="export-move">Download camera</button>
+      </div>
+      <p id="move-export-hint" hidden>For Blender, choose Camera export above the player.</p>
+      <details><summary>Reuse a camera plan</summary>
+        <p>Open a GameBrain camera or paste a saved plan. Weather follows the chosen take.</p>
+        <label>Camera file (.gltf or .json)<input id="open-plan" type="file" accept=".gltf,.json"></label>
+        <textarea id="move-recipe" aria-label="Camera plan JSON" rows="3" maxlength="2048" spellcheck="false"></textarea>
+        <div class="shot-buttons"><button id="select-plan">Select plan</button><button id="apply-plan">Load plan</button></div>
+        <p role="status" id="plan-result"></p>
+      </details>
+    </section>
     <p id="shot-note" role="status"></p>
     <div class="shot-buttons">
       <button id="start-shot">Start recording</button>

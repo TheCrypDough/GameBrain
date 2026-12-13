@@ -252,6 +252,8 @@ For an original neighborhood, choose **Generate a district** on a tile or region
 
 To bring the streets to life, open **Weather and water** with a paved district and choose **Light traffic** or **Rush hour**. In the browser, choose **Ride along** to follow a car. The scene kit includes an importer that turns the same routes into editable Blender animation. [City traffic and camera controls](docs/first-release.md#street-traffic)
 
+To film a skyline twice in different weather, choose **Explore world → Film shot → Orbit** in a new Three.js build. Mark the camera and subject, scrub the move, switch weather and record. Save the animated camera for Blender or reopen it in the player. [Direct a camera move](docs/first-release.md#direct-a-camera-move)
+
 In **Content Studio → Weather and water**, edit keyframes and scrub a timeline for wind, precipitation, visibility, waves and current. Save it to Library and download the portable JSON or the playable Godot project. Unzip the project and run it in Godot. Use WASD or the arrow keys to steer the buoy and **R** to restart. [Environment workflow and field units](docs/first-release.md#weather-and-water-timelines)
 
 Enable **Depth-aware coastal waves** with pinned terrain to export surf whose wavelength, height, and breaking foam respond to the seabed. The buoy and renderer read the same depth and wave field. [Coastal wave workflow](docs/first-release.md#depth-aware-coastal-waves)

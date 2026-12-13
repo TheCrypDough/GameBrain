@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { environmentWaves, sampleWater, stormCoverage, stormFlash, stormPeriod, stormStrike } from './environment-sampler.mjs';
+import { environmentWaves, sampleEnvironment, sampleWater, stormCoverage, stormFlash, stormPeriod, stormStrike } from './environment-sampler.mjs';
 import clouds from './storm-clouds.mjs';
 import waveSurface from './water-surface.mjs';
-import { shotCamera } from './shot-camera.mjs';
+import { directedFov, shotCamera } from './shot-camera.mjs';
 
 const tau = 2 * Math.PI;
 const cap = value => Math.max(0, Math.min(1, value));
@@ -260,7 +260,9 @@ function waterSurface(scene, size, profile, waves, coast, region) {
 }
 
 export function weather(renderer, scene, profile, landscape, coast, region) {
-  const cameraRoll = shotCamera(renderer.domElement);
+  const cameraRoll = shotCamera(renderer.domElement, landscape, profile);
+  const filmCamera = new THREE.PerspectiveCamera();
+  let poseForShot;
   const origin = landscape.origin;
   const sky = new THREE.Color();
   const sun = new THREE.DirectionalLight(0xfff1d9, 2.7);
@@ -292,6 +294,19 @@ export function weather(renderer, scene, profile, landscape, coast, region) {
   }
 
   function update(state, camera, running, focus, buoy, velocity) {
+    poseForShot = cameraRoll?.pose();
+    if (poseForShot) {
+      const { eye, target, time } = poseForShot;
+      state = sampleEnvironment(profile, time);
+      filmCamera.copy(camera, false);
+      filmCamera.fov = directedFov(camera.fov, camera.aspect, poseForShot.aspect);
+      filmCamera.updateProjectionMatrix();
+      filmCamera.position.set(eye.east, eye.height + profile.waterLevel, -eye.north);
+      filmCamera.lookAt(target.east, target.height + profile.waterLevel, -target.north);
+      filmCamera.updateMatrixWorld();
+      camera = filmCamera;
+      focus = camera.position;
+    }
     waterState = state;
     const wet = cap(state.rain / 46);
     sky.set(0xa9bfc4).lerp(new THREE.Color(0x4b656e), wet);
@@ -301,8 +316,8 @@ export function weather(renderer, scene, profile, landscape, coast, region) {
     scene.fog.far = state.visibility * 1.6;
     sun.intensity = 2.7 - wet * 1.76;
     landscape.wind(profile, state);
-    landscape.traffic?.frame(camera);
-    updateSurface(state, landscape.traffic?.camera.focus ?? focus, buoy, velocity);
+    if (!poseForShot) landscape.traffic?.frame(camera);
+    updateSurface(state, poseForShot ? focus : landscape.traffic?.camera.focus ?? focus, buoy, velocity);
     rain.count = Math.round(drops.length * wet);
     const center = camera.position;
     for (let i = 0; i < rain.count; i++) {
@@ -360,7 +375,8 @@ export function weather(renderer, scene, profile, landscape, coast, region) {
   return {
     update, waveAt,
     draw(camera) {
-      landscape.traffic?.frame(camera);
+      if (poseForShot) camera = filmCamera;
+      else landscape.traffic?.frame(camera);
       if (cloudsPass) cloudsPass.draw(camera);
       else renderer.render(scene, camera);
       cameraRoll?.frame();

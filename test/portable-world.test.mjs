@@ -63,7 +63,10 @@ async function worldStudio(t, { record = false } = {}) {
   let browser;
   t.after(async () => {
     await browser?.close();
-    if (server.listening) await new Promise(resolve => server.close(resolve));
+    if (server.listening) await new Promise(resolve => {
+      server.close(resolve);
+      server.closeAllConnections();
+    });
     store.close();
     await rm(root, { recursive: true, force: true, maxRetries: 4 });
   });
@@ -97,6 +100,103 @@ test('the viewfinder crops both orientations around the middle of the actual dra
   assert.deepEqual(frameCrop(1920, 1080, 1), [420, 0, 1080, 1080]);
   assert.deepEqual(frameCrop(720, 1280, 16/9), [0, 437.5, 720, 405]);
   assert.deepEqual(frameCrop(1280, 720, 9/16), [437.5, 0, 405, 720]);
+});
+
+test('a director marks a route, previews both weathers, films it, and exports a verified camera on a phone', {
+  timeout: 80_000, skip: !chrome || !process.env.GAMEBRAIN_TEST_FFMPEG
+}, async t => {
+  const { path, id, other, root, store, send, post, origin, cookie, launch } = await worldStudio(t, { record: true });
+  const save = async (title, profile) => new URL(await post(path, { title, timeline: JSON.stringify(profile) }), origin).searchParams.get('timeline');
+  const main = await save('Lagoon', environmentDefaults);
+  const cloudy = structuredClone(environmentDefaults);
+  cloudy.keyframes[0].rain = 46;
+  const alternateVersion = await save('Storm', cloudy);
+  const build = path + '/' + main + '/browser';
+  const play = await post(build, { label: 'Camera', portable: 'yes', alternateVersion });
+  const staged = await post(build, { label: 'Camera folder', portable: 'no', alternateVersion });
+  const browser = await launch();
+  const page = await browser.newPage({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.setDefaultTimeout(12000);
+  const [name, value] = cookie.split('=');
+  await page.context().addCookies([{ name, value, url: origin }]);
+  await page.goto(origin + play);
+  const view = page.frameLocator('iframe');
+  await view.locator('#time').fill('3.2');
+  await view.locator('[data-film]:visible').click();
+  await view.locator('#shot-move').selectOption('orbit');
+  await view.locator('#shot-limit').selectOption('5');
+  await view.locator('#move-height').fill('9');
+  await view.locator('#move-map').tap();
+  await view.locator('#move-east').fill('-12');
+  await view.locator('#move-north').fill('-7');
+  await view.locator('#move-sweep').fill('-90');
+  const recipe = await view.locator('#move-recipe').inputValue();
+  assert.equal(JSON.parse(recipe).cue, 3.2);
+  assert.deepEqual(JSON.parse(recipe).from, { east: -12, north: -7, height: 9 });
+  await view.locator('#play-move').click();
+  await view.locator('#move-counter').filter({ hasText: /[1-5]\.\d s/u }).waitFor();
+  await view.locator('#move-time').fill('0.8');
+  assert.equal(await view.locator('#move-counter').textContent(), '4.0 s');
+  await view.locator('#move-weather').click();
+  await view.locator('#shot-note').filter({ hasText: 'Alternate weather' }).waitFor();
+  assert.equal(await view.locator('#move-counter').textContent(), '4.0 s');
+  assert.equal(await view.locator('#move-recipe').inputValue(), recipe);
+  await view.locator('#move-sweep').fill('0');
+  assert.ok(await view.locator('#start-shot').isDisabled());
+  await view.locator('#shot-move').selectOption('travel');
+  await view.locator('#shot-note').filter({ hasText: 'Recording starts at A' }).waitFor();
+  await view.locator('#move-height').fill('-1');
+  assert.ok(await view.locator('#start-shot').isDisabled());
+  await view.locator('#shot-path summary').click();
+  await view.locator('#move-recipe').fill(recipe);
+  await view.locator('#apply-plan').click();
+  await view.locator('#shot-note').filter({ hasText: 'Recording starts at A' }).waitFor();
+  assert.ok(await view.locator('#camera-roll').evaluate(d => d.scrollWidth <= d.clientWidth + 1));
+  await view.locator('#start-shot').click();
+  await view.locator('body[data-directed]').waitFor({ state: 'attached' });
+  await page.keyboard.press('f');
+  await view.locator('#shot-preview').waitFor();
+  const duration = await view.locator('#shot-preview').evaluate(async v => {
+    await v.play(); v.pause();
+    return v.duration;
+  });
+  assert.ok(duration > 3.5, String(duration));
+  assert.equal(await view.locator('body').getAttribute('data-directed'), null);
+  const form = page.locator('[data-camera-export]');
+  await page.getByText('Camera export · Blender and glTF').press('Enter');
+  await view.locator('body').evaluate(() => parent.postMessage({ type: 'gamebrain:camera-plan', token: 'wrong', plan: 'bad' }, '*'));
+  assert.equal(await form.locator('textarea').inputValue(), '');
+  await form.locator('[data-read-plan]').click();
+  await form.getByText(/Plan received/u).waitFor();
+  assert.equal(await form.locator('textarea').inputValue(), recipe);
+  const [download] = await Promise.all([page.waitForEvent('download'), form.locator('.action').click()]);
+  const file = join(root,'camera.gltf');
+  await download.saveAs(file);
+  const gltf = JSON.parse(await readFile(file));
+  assert.deepEqual(gltf.extras.gamebrainCamera, JSON.parse(recipe));
+  await view.locator('#new-shot').press('Enter');
+  await view.locator('#reset-move').press('Enter');
+  assert.notEqual(await view.locator('#move-recipe').inputValue(), recipe);
+  await view.locator('#open-plan').setInputFiles(file);
+  await view.locator('#plan-result').filter({ hasText: 'Plan loaded' }).waitFor();
+  assert.equal(await view.locator('#move-recipe').inputValue(), recipe);
+  await view.locator('#open-plan').setInputFiles({ name: 'bad.gltf', mimeType: 'model/gltf+json',
+    buffer: Buffer.from('{"extras":{"gamebrainCamera":{"move":"bogus"}}}') });
+  await view.locator('#plan-result').filter({ hasText: 'Choose a GameBrain camera plan' }).waitFor();
+  assert.equal(await view.locator('#move-recipe').inputValue(), recipe);
+  for (const route of [play, staged]) {
+    const revision = store.revisionWebBuild(id, route.split('/').at(-2));
+    const url = route + '/export?format=camera';
+    const fields = { manifest: webBuildFingerprint(revision.build), plan: recipe };
+    assert.equal((await send(url, fields, false)).status, 401);
+    assert.equal((await send(url.replace(id, other), fields)).status, 404);
+    assert.equal((await send(url, { ...fields, manifest: 'stale' })).status, 409);
+    assert.equal((await send(url, { ...fields, plan: '{"bad":true}' })).status, 400);
+    assert.deepEqual(await (await send(url, fields)).json(), gltf);
+  }
+  assert.deepEqual(errors, []);
 });
 
 test('a private game camera records only the 3D picture and the creator opens a pinned cut', {
@@ -293,7 +393,9 @@ test('a portable world carries the reviewed weather takes from the private playe
   assert.equal(store.audience.projectReport(id).releases[0].destinations[0].label, 'Offline HTML');
   assert.deepEqual((await (await read(listing + '/export')).json()).offlineWorld, { url: origin + publicly, format: 'HTML' });
   for (const url of [listing, listing + '/play']) assert.ok((await (await read(url)).text()).includes('href="' + publicly + '"'));
-  assert.equal((await read(listing + '/download')).headers.get('content-type'), 'application/zip');
+  const archived = await read(listing + '/download');
+  assert.equal(archived.headers.get('content-type'), 'application/zip');
+  await archived.arrayBuffer();
   const shared = Buffer.from(await (await read(publicly)).arrayBuffer());
   assert.deepEqual(shared, bytes);
   assert.equal(digest(Buffer.from(await (await read('/play-assets/' + release.id + '/')).arrayBuffer())), digest(bytes));
@@ -326,7 +428,9 @@ test('a portable world carries the reviewed weather takes from the private playe
   await writeFile(stored, bytes);
   await post(project + '/withdraw', { releaseId: release.id });
   assert.equal((await read(publicly)).status, 404);
-  assert.equal((await send(download)).status, 200);
+  const restored = await send(download);
+  assert.equal(restored.status, 200);
+  assert.equal(digest(Buffer.from(await restored.arrayBuffer())), digest(bytes));
 });
 
 test('design a course, fly it offline and count only finished flights on Discover', { timeout: 80_000 }, async t => {

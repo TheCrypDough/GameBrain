@@ -1631,6 +1631,24 @@ Use a new Three.js environment revision in the private player with gameplay foot
 
 The [browser checks](../test/portable-world.test.mjs) include a recorded portrait take, a full-screen overlay that must stay out of the clip, a private cut, an offline square flight download and a public playthrough. Browser support and actual frame rate depend on the device. The mobile checks use touch emulation.
 
+#### Direct a camera move
+
+In a new Three.js environment, choose **Explore world** if the flight menu is open. Choose **Film shot** and set **Move**. The flight game itself uses manual control.
+
+| Move | What to place |
+| --- | --- |
+| Fly through | Travel from A to B, looking along the path. Set the downward tilt. |
+| Track subject | Travel from A to B while looking at one fixed point. Place the subject off the line to avoid a flip. |
+| Orbit | Circle a fixed subject from A at a constant height. A positive arc turns clockwise on the map. Use a negative arc to reverse it. |
+
+1. Select a mark and tap the map, or type signed metres east and north of launch. Height is metres above still water. Select **Ease** for a gentle start and finish, or **Even** for constant speed.
+2. Choose a frame, duration and **Cue** in seconds on the weather timeline. Drag the playhead or choose **Preview**. If the revision includes a second weather take, **Use alternate weather** keeps the same path and playhead. The camera and weather follow shot time. The live buoy and cloth keep their simulation state.
+3. The player loads tiles along the path and checks 129 camera positions against terrain and buildings. Raise a low mark if prompted. Check the rest in preview, especially narrow obstacles, trees and shots that leave the map. **Start recording** always begins at A. Real-time frame rate depends on the device.
+4. Save the silent take as described above. Save the camera separately. Offline, choose **Download camera**. In Studio, open **Camera export · Blender and glTF** above the private player, choose **Read plan from player**, review the last prepared plan and choose **Download camera animation**. A pasted plan is checked against the saved revision's bounds and cue range. Preview it in the player for the terrain check.
+5. To repeat the shot, choose a directed move and open **Reuse a camera plan**. Load the original GameBrain `.gltf` or a plan `.json` up to 64 KiB. You can also paste the plan and choose **Load plan**. Only the GameBrain plan is read. Edits made to glTF animation curves in other tools do not change that plan. Select the weather separately.
+
+**In Blender**, import the camera into the matching scene kit and set it as the active camera. Match the render aspect to the chosen frame. The file holds one camera with position and rotation sampled 30 times per second, plus the plan. It uses the original landscape coordinates with Y up and north along negative Z before import. To line it up with traffic, shift its first key to the scene start plus the cue in frames. A 7-second cue in a 24 fps scene starting at frame 1 puts the first key at frame 169. The browser's weather effects stay in the rendered take.
+
 ### Desktop game window capture
 
 The private Gameplay footage page can record a game window selected by the creator. Studio checks the window surface, records picture for up to 25 seconds, and holds the clip locally for preview. Saving it normalizes the video and links the private Library version to the selected revision. The saved clip can be used in a cut or comparison and reviewed from another signed-in device.

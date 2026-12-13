@@ -5,6 +5,8 @@ import { isDeepStrictEqual } from 'node:util';
 import { parseEnvironment } from './environment-sampler.mjs';
 import { withPinnedEnvironment } from './environment-source.mjs';
 import { flightBounds, flightCourse } from './environment/three/flight-course.mjs';
+import { checkedMove } from './environment/three/camera-move.mjs';
+import { cameraGltf } from './environment/three/camera-gltf.mjs';
 import { StudioError } from './studio-fields.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 
@@ -52,20 +54,8 @@ async function embeddedMembers(chunks, names) {
   return result;
 }
 
-// Callers check the entire manifest with webBuilds.verify before reading inputs.
-// A saved game can be rehearsed without the creator's current Library pins.
-export async function flightInputs(build, webBuilds, { timeline, map = false } = {}) {
-  if (!hasFlightCourse(build)) throw mismatch();
+async function worldFiles(build, webBuilds, names) {
   const { provenance } = build;
-  const names = provenance.files[alternate] ? [route, alternate] : [route];
-  if (!timeline) {
-    names.push('environment.json');
-    if (provenance.files['geography.json']) names.push('geography.json');
-    if (map && provenance.files['flight-map.png']) {
-      names.push('flight-map.png');
-      if (provenance.files['terrain-credits.txt']) names.push('terrain-credits.txt');
-    }
-  }
   const payload = {};
   if (provenance.offlineHtml) {
     const [file] = build.files;
@@ -80,10 +70,50 @@ export async function flightInputs(build, webBuilds, { timeline, map = false } =
       payload[name] = Buffer.concat(buffers);
     }
   }
-  try {
-    for (const name of names) {
-      if (!payload[name] || payload[name].length > maxBytes(name) || sha(payload[name]) !== provenance.files[name]) throw mismatch();
+  for (const name of names) {
+    if (!payload[name] || payload[name].length > maxBytes(name) || sha(payload[name]) !== provenance.files[name]) throw mismatch();
+  }
+  return payload;
+}
+
+export async function cameraExport(build, webBuilds, fields) {
+  const source = build.provenance;
+  if (source?.engine !== 'three' || source.source !== 'environment' || fields.manifest !== webBuildFingerprint(build)) {
+    throw new StudioError('Reopen the private environment to export its camera.', 409);
+  }
+  if (!fields.plan || fields.plan.length > 2048) throw new StudioError('Choose a camera plan.');
+  await webBuilds.verify(build);
+  const names = ['environment.json'];
+  if (source.files['geography.json']) names.push('geography.json');
+  const files = await worldFiles(build, webBuilds, names);
+  const profile = parseEnvironment(files['environment.json'].toString('utf8'));
+  const geo = files['geography.json'] && JSON.parse(files['geography.json']);
+  const origin = geo?.placement ?? { east: 0, north: 0, up: 0 };
+  const area = geo ? flightBounds(geo) : { west: -32, south: -21, east: 32, north: 21 };
+  if (!area || ![origin.east, origin.north, origin.up].every(Number.isFinite)) throw mismatch();
+  const bounds = { min: { x: area.west, y: -area.north }, max: { x: area.east, y: -area.south } };
+  let plan;
+  try { plan = checkedMove(JSON.parse(fields.plan), bounds, profile.keyframes.at(-1).at); }
+  catch { throw new StudioError('Use a valid plan inside this landscape with a cue on its timeline.'); }
+  return cameraGltf(plan, origin, profile.waterLevel);
+}
+
+// Callers check the entire manifest with webBuilds.verify before reading inputs.
+// A saved game can be rehearsed without the creator's current Library pins.
+export async function flightInputs(build, webBuilds, { timeline, map = false } = {}) {
+  if (!hasFlightCourse(build)) throw mismatch();
+  const { provenance } = build;
+  const names = provenance.files[alternate] ? [route, alternate] : [route];
+  if (!timeline) {
+    names.push('environment.json');
+    if (provenance.files['geography.json']) names.push('geography.json');
+    if (map && provenance.files['flight-map.png']) {
+      names.push('flight-map.png');
+      if (provenance.files['terrain-credits.txt']) names.push('terrain-credits.txt');
     }
+  }
+  const payload = await worldFiles(build, webBuilds, names);
+  try {
     const geography = timeline ? timeline.geography : payload['geography.json'] && JSON.parse(payload['geography.json']);
     const profile = timeline ? timeline.profile : parseEnvironment(payload['environment.json'].toString('utf8'));
     const origin = geography ? geography.placement : { east: 0, north: 0 };

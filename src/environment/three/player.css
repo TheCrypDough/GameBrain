@@ -86,6 +86,42 @@ body[data-ride] #ride { background: var(--gold); color: #102324; }
 #shot-options label { flex: 1; min-width: 0; color: #b3dbd4; font-size: 12px; margin-top: 12px; }
 #shot-options select { display: block; margin-top: 5px; width: 100%; min-height: 42px; font-size: 14px; }
 #shot-note { color: #c2d9d5; text-wrap: pretty; }
+#camera-roll [hidden] { display: none; }
+#camera-roll[data-path] { width: min(960px, 97vw); }
+#camera-roll[data-path][open] {
+  display: grid; grid-template-columns: minmax(0, 1.48fr) minmax(290px, 1fr);
+  column-gap: 16px; grid-template-rows: auto auto auto auto 1fr; align-items: start;
+}
+#camera-roll[data-path] .shot-heading { grid-column: 1/-1; }
+#camera-roll[data-path] .shot-monitor { height: clamp(170px, 46dvh, 390px); }
+#camera-roll[data-path] > :is(.shot-monitor, #shot-options, #shot-note, .shot-buttons) { grid-column: 1; }
+#shot-path { grid-area: 2/2/6/3; font-size: 12px; color: #c6dfdc; min-width: 0; }
+#move-map { display: block; width: 100%; height: clamp(130px, 24dvh, 250px); cursor: crosshair; border-radius: 6px; }
+#move-marks, .shot-scrub { display: flex; gap: 6px; align-items: center; margin: 8px 0; }
+#move-marks button, #move-time { min-width: 0; flex: 1; }
+#move-counter { font-variant-numeric: tabular-nums; min-width: 44px; }
+#move-marks button[aria-pressed="true"] { background: #ffdb91; color: #102526; font-weight: 650; }
+#shot-path p { margin: 6px 0 8px; }
+.move-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin-bottom: 10px; }
+.move-fields :is(select, input), #move-recipe {
+  display: block; width: 100%; min-width: 0; color: white; background: #091d1e; border: 1px solid #658680;
+  border-radius: 5px; padding: 6px; margin-top: 4px; min-height: 36px; font-size: 14px;
+}
+#shot-path details { margin-top: 12px; border-top: 1px solid #416265; padding-top: 9px; }
+#shot-path summary { cursor: pointer; color: #b9ffea; }
+#move-recipe { resize: vertical; margin-bottom: 6px; }
+#open-plan { display: block; max-width: 100%; margin-block: 5px 10px; }
+body[data-directed] :is(header, .controls) { visibility: hidden; }
+@media(max-width: 740px) {
+  #camera-roll[data-path][open] { display: block; padding: 10px; }
+  #camera-roll[data-path] .shot-monitor { height: clamp(110px, 26dvh, 255px); }
+  #camera-roll[data-path] > .shot-buttons { position: sticky; bottom: -10px; background: #102526; padding: 6px 0; }
+  #shot-path :is(input[type=number], textarea) { font-size: 16px; }
+  #shot-options { flex-wrap: wrap; }
+  #shot-options label { flex-basis: 90px; }
+  #shot-options #move-label { flex-basis: 100%; }
+  #shot-options select { font-size: 16px; }
+}
 .shot-buttons { flex-wrap: wrap; }
 .shot-buttons button, #download-shot { padding: 10px 12px; min-height: 42px; }
 #start-shot, #download-shot { font-weight: 650; color: #061818; background: var(--gold); border-radius: 6px; }
