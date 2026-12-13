@@ -1608,6 +1608,20 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return shots.map((shot, i) => ({ ...shot, title: source.editable[shot.clip - 1].title, subject: notes?.[i].subject }));
   }
 
+  function checkBlenderFilm(projectId, shot) {
+    const { film, source } = shot;
+    if (scope(projectId)?.id !== film.scopeId) throw new StudioError('The render scope changed. Draft a new film.', 409);
+    const sequence = library.cameraSequencePreview(projectId, source.version_id);
+    if (sequence.fingerprint !== film.fingerprint || sequence.revision_id !== film.revisionId ||
+        content.blenderSource(projectId, source.version_id).sha256 !== source.sha256) {
+      throw new StudioError('Reopen the pinned Blender sequence before rendering.', 409);
+    }
+    if (film.score && !content.filmScores(projectId).some(music =>
+      music.version_id === film.score.version_id && music.sha256 === film.score.sha256)) {
+      throw new StudioError('Restore the exact music version to this project before rendering.', 409);
+    }
+  }
+
   function weatherSource(projectId, pass) {
     const { timeline, profile, kit } = library.pinnedEnvironment(projectId, pass.versionId);
     if (profile.sha256 !== pass.profileSha256 || kit.sha256 !== pass.kitSha256 || kit.id !== pass.kitId) {
@@ -4136,6 +4150,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         }
         for (const task of steps) {
           const input = task.input && JSON.parse(task.input);
+          if (input?.blenderShot?.film) checkBlenderFilm(projectId, input.blenderShot);
           if (input?.prototype && input.prototype.scopeId !== current.id) {
             throw new StudioError('The scope changed. Draft a new prototype from this brief.', 409);
           }
@@ -4385,6 +4400,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     },
     dispatchInput(claim) {
       const input = claim.input ? JSON.parse(claim.input) : undefined;
+      if (input?.blenderShot?.film) {
+        try { checkBlenderFilm(claim.project_id, input.blenderShot); }
+        catch (error) { return { blockedReason: error.message }; }
+      }
       if (input?.clueReview) {
         const { revisionId, scopeId, manifestSha256 } = input.clueReview;
         try {

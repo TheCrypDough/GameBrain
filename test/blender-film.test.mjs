@@ -136,11 +136,15 @@ test('only the pinned sequence can select a full-film range, with fixed approval
   assert.equal(await worker.tick(), false);
   assert.deepEqual([blenderShot.startFrame, blenderShot.endFrame, blenderShot.format, blenderShot.camera], [1,360,'portrait','']);
   const next = { ...fields, scopeId: allow('yolo'), requestId: randomUUID() };
+  const updated = store.missions.details(id, path.split('/').at(-1));
+  assert.equal((await send(path + '/authorize', { mode: 'yolo', reviewed: updated.reviewKey })).status, 409);
   const automatic = await post(shots, next);
   assert.equal(await post(shots, next), automatic);
   assert.equal(store.missions.details(id, automatic.split('/').at(-1)).state, 'ready');
   store.library.unpin(id, fields.versionId);
   assert.equal((await send(shots, next)).status, 409);
+  await worker.tick();
+  assert.equal(store.missions.details(id, automatic.split('/').at(-1)).tasks[0].run_state, 'failed');
 });
 
 test('a replacement lease reuses verified frames, rerenders a damaged batch and clears its cache',
@@ -179,6 +183,9 @@ test('a scored portrait film survives all batch boundaries and opens a private t
     const progress = path + '?filmProgress=' + details().tasks[0].id;
     assert.equal((await send(path + '?filmProgress=' + randomUUID())).status, 404);
     assert.match(await (await send(path)).text(), /2.125 s, 85%/u);
+    store.library.unpin(id, score.versionId);
+    assert.equal((await send(path + '/authorize', { mode: 'mission', reviewed: details().reviewKey })).status, 409);
+    store.library.pin(id, score.assetId, score.versionId);
     await post(path + '/authorize', { mode: 'mission', reviewed: details().reviewKey });
     await worker.tick();
     const html = await (await send(path)).text();
