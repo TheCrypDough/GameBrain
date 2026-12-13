@@ -304,7 +304,12 @@ form:has([name=record]:not(:checked)) .story-clip { display: none; }
 .idea-form:has([name=crew] option[value=solo]:checked) .idea-clues { display: none; }
 .idea-clues:not(:has([name=sceneTeam]:checked)) .idea-builders,
 .idea-clues:has([name=sceneTeam]:checked) .idea-reader { display:none; }
-.idea-builders { border-left:2px solid var(--accent); padding-left:14px; }
+.idea-builders { border-left:2px solid var(--accent); padding-left:14px; margin-bottom:16px; }
+.idea-builders > p:first-child { margin-bottom:16px; }
+.idea-builders label:not(:first-of-type):nth-of-type(odd) { border-top:1px solid var(--rule); padding-top:14px; }
+.scene-assignments { list-style-position:inside; padding:0; }
+.scene-assignments > li { border-top:1px solid var(--rule); padding:14px 0; }
+.scene-assignments > li::marker { color:var(--accent); }
 .idea-form:has([name=phone]:not(:checked)) .idea-check ~ :is(.idea-story,.idea-courier),
 .idea-form:not(:has([name=style] option[value=story]:checked, input[name=style][value=story])) .idea-story,
 .idea-form:not(:has([name=style] option[value=courier]:checked, input[name=style][value=courier])) .idea-courier,

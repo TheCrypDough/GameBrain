@@ -641,6 +641,39 @@ test('three approved scene builders start together, finish out of order and deli
   }
 });
 
+test('a phone creator assigns scene models, approves a private build and reveals solutions on demand', { skip: !executable }, async t => {
+  const { origin, cookie, run, store } = await studio(t, { clues: clueReader,
+    scenes: request => request.format.properties.opening ? outline : sceneTurn(sceneIndex(request)) });
+  const { chromium } = await import('playwright-core');
+  const browser = await chromium.launch({ executablePath: executable });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 320, height: 740 }, hasTouch: true });
+  const [name, value] = cookie.split('=');
+  await page.context().addCookies([{ name, value, url: origin }]);
+  page.setDefaultTimeout(6000);
+  await page.goto(origin + '/studio/idea?starter=tide');
+  await page.locator('[name=sceneTeam]').check();
+  await page.locator('[name=turningPointModel]').selectOption('writer');
+  await page.locator('[name=turningPointDirection]').fill('Watch the flame.');
+  await page.locator('[name=phone]').uncheck();
+  await page.getByRole('button', { name: 'Review mission' }).tap();
+  await page.waitForURL('**/missions/*');
+  const path = page.url();
+  const assignments = page.locator('.scene-assignments');
+  assert.match(await assignments.innerText(), /Watch the flame\.[\s\S]*writer:3b/u);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  const approved = page.waitForResponse(response => response.url() === path + '/authorize' && response.request().method() === 'POST');
+  await page.getByRole('button', { name: 'Approve mission and queue work' }).tap();
+  assert.equal((await approved).status(), 303);
+  await run(4);
+  await page.goto(path);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  assert.doesNotMatch(await assignments.innerText(), /Safe course 1/u);
+  await assignments.getByText('Reveal solution and setback').nth(1).tap();
+  assert.match(await assignments.innerText(), /Safe course 1/u);
+  assert.equal(store.projects()[0].release_id, null);
+});
+
 test('parallel YOLO refuses malformed scenes, stale assignments and incomplete outlines without saving a partial game', async t => {
   for (const fault of ['extra', 'invalid', 'stale', 'drift', 'outline']) {
     let settled = 0;

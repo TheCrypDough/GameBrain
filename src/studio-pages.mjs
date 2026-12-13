@@ -1224,12 +1224,15 @@ function comparisonVariant(base, variant, role, working) {
 function sceneAssignments(team) {
   if (!team) return '';
   return `<h4>${team.outline ? e(team.outline.title) : 'Parallel scene builders'}</h4>
-    <ol class="artifact-list">${team.builders.map(({ ref, turn, note, elapsedMs, promptSha256 }, i) => `<li>
+    <ol class="artifact-list scene-assignments">${team.builders.map(({ ref, turn, note, elapsedMs, promptSha256 }, i) => `<li>
       <strong>${e(sceneRoles[i].label)} · ${e(sceneRoles[i].name)}</strong>
       ${note ? `<p>${e(note)}</p>` : ''}
       <p>${e(modelTrialProviders[ref.provider])} · ${e(ref.model)}${turn ? ` · ${(elapsedMs / 1000).toFixed(2)} s` : ''}</p>
-      ${turn ? `<p>${e(turn.scene)}</p><p>${e(turn.advance)} / ${e(turn.mistake)}</p>
-        <details><summary>Direction and consequence</summary><p>${e(team.outline[sceneRoles[i].slot])}</p><p>${e(turn.setback)}</p></details>` : ''}
+      ${turn ? `<p>${e(turn.scene)}</p>
+        <details><summary>Reveal solution and setback</summary>
+          <p>${e(team.outline[sceneRoles[i].slot])}</p>
+          <p><strong>Advance</strong> · ${e(turn.advance)}</p><p><strong>Mistake</strong> · ${e(turn.mistake)}</p>
+          <p>${e(turn.setback)}</p></details>` : ''}
       <details><summary>Model${turn ? ' and prompt' : ''} fingerprints</summary>
         <p>Model <code class="preview-hash">${e(ref.digest)}</code></p>
         ${turn ? `<p>Prompt <code class="preview-hash">${e(promptSha256)}</code></p>` : ''}
