@@ -189,9 +189,8 @@ export function createContentStore(db, write, project, storyboards, library) {
     return row;
   }
 
-  function create(projectId, input) {
+  function create(projectId, input, id = randomUUID()) {
     project(projectId);
-    const id = randomUUID();
     db.prepare('INSERT INTO content_cut VALUES (?, ?, ?, ?, ?)').run(id, projectId,
       required(input.title, 'Cut title', 100), choice(input.format, cutFormats, 'cut format'), now());
     return id;
@@ -518,7 +517,31 @@ export function createContentStore(db, write, project, storyboards, library) {
         throw new StudioError('Clip not found in this cut.', 404);
       }
     },
-    recipe(projectId, id, { includeNarration = true } = {}) {
+    verifyEditMusic(projectId, music) {
+      if (music && db.prepare(`${audioSources} AND v.id = ?`).get(projectId, music.version_id)?.sha256 !== music.sha256) {
+        throw new StudioError('Pin the original music before using this edit.', 409);
+      }
+    },
+    openEdit(projectId, { editId, title, format, clips: timeline, audioCues: music }) {
+      return write(() => {
+        this.verifyEditMusic(projectId, music[0]);
+        for (const clip of timeline) {
+          if (db.prepare(footage).get(projectId, clip.version_id)?.sha256 !== clip.sha256) {
+            throw new StudioError('Pin the original footage before opening this edit.', 409);
+          }
+        }
+        // Each render task reserves one ID. A retry reopens any subsequent manual changes.
+        if (db.prepare('SELECT id FROM content_cut WHERE project_id = ? AND id = ?').get(projectId, editId)) return editId;
+        create(projectId, { title, format }, editId);
+        timeline.forEach((clip, i) => insertClip(editId, clip.version_id, i + 1, clip.start_ms, clip.end_ms));
+        for (const cue of music) {
+          db.prepare('INSERT INTO content_audio_cue VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(randomUUID(), editId,
+            cue.version_id, 'music', 0, cue.start_ms, cue.end_ms, cue.level, cue.fade_in_ms, cue.fade_out_ms);
+        }
+        return editId;
+      });
+    },
+    recipe(projectId, id, { includeNarration = true, pictureOnly = false, musicId } = {}) {
       const selected = cut(projectId, id);
       const shots = clips(id);
       if (!shots.length) throw new StudioError('Add a clip before drafting a render.', 409);
@@ -527,18 +550,21 @@ export function createContentStore(db, write, project, storyboards, library) {
         throw new StudioError('Keep a local cut to 20 minutes or less.');
       }
       const bytes = new Map(shots.map(shot => [shot.version_id, shot.size]));
-      const voice = includeNarration ? narration(id) : null;
+      const voice = includeNarration && !pictureOnly ? narration(id) : null;
       if (voice) bytes.set(voice.version_id, voice.size);
-      const cues = audioCues(id);
+      const savedCues = audioCues(id);
+      const cues = pictureOnly ? savedCues.filter(cue => cue.kind === 'music' && cue.id === musicId) : savedCues;
+      if (pictureOnly && musicId && !cues.length) throw new StudioError('Select a music cue from this cut.', 409);
       const pinnedAudio = db.prepare(`${audioSources} AND v.id = ?`);
       for (const cue of cues) {
-        if (cue.at_ms + cue.end_ms - cue.start_ms > duration) {
+        if (!pictureOnly && cue.at_ms + cue.end_ms - cue.start_ms > duration) {
           throw new StudioError(`Move or trim ${cue.title} so its audio cue ends within the cut.`, 409);
         }
         if (!pinnedAudio.get(projectId, cue.version_id)) throw new StudioError(`Pin the selected version of ${cue.title} before drafting this render.`, 409);
         bytes.set(cue.version_id, cue.size);
       }
       if ([...bytes.values()].reduce((sum, size) => sum + size, 0) > maxSourceBytes) throw new StudioError('The selected source versions exceed 512 MiB.');
+      if (pictureOnly) return { cut: selected, clips: shots, audioCues: savedCues, music: cues[0] };
       const track = captions(id);
       if (track) verifyCaptions(track, duration);
       const storyboard = cutStoryboard(id);

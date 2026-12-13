@@ -4009,8 +4009,37 @@ export function musicPage(project, ready, cues, scope) {
     </section></div>`, 'studio');
 }
 
+function editTimeline(clips) {
+  return `<ol>${clips.map(clip => `<li>${e(clip.title)} · ${e(clip.label)} · ${clip.start_ms / 1000}–${clip.end_ms / 1000} s</li>`).join('')}</ol>`;
+}
+
+export function editComparisonPage(projectId, { missionId, source, goal, choices }) {
+  const base = projectPath(projectId);
+  return layout('Compare cuts', `
+    <div class="hero"><a class="back" href="${base}/missions/${e(missionId)}">← Editing mission</a>
+      <h1>Compare cuts</h1><p class="prose">${e(goal)}</p>
+      <p>Editor’s pick · <strong>${e(choices[1].plan.preferred)}</strong> · ${e(choices[1].plan.reason)}</p>
+      <p>Each option opens as a separate timeline with source audio. Opening it again keeps your changes.
+      <a href="${cutPath(projectId, source.cutId)}">Original · ${e(source.title)}</a></p></div>
+    <div class="detail-grid edit-options">${choices.map(({ title, plan, variant, renderId, preview, duration, clips, audioCues }, i) => `
+      <section class="panel"><p class="muted">${i ? 'Editor' : 'Film Director'} · ${duration.toFixed(2)} s</p>
+        <h2>${e(title)}</h2>
+        <video class="review-video" aria-label="Preview ${variant}" controls playsinline preload="metadata" src="${base}/content/renders/${e(renderId)}/preview"></video>
+        <p class="shot-strip">${source.openingMs ? `<span>Opening · ${source.openingMs / 1000} s</span>` : ''}
+          ${plan.shots.map(({ number, part }) => `<span>${number} · ${e(part)}</span>`).join('')}
+          ${source.endingMs ? `<span>Ending · ${source.endingMs / 1000} s</span>` : ''}</p>
+        ${audioCues.map(cue => `<p class="muted">Music · ${e(cue.title)} · ${(cue.end_ms - cue.start_ms) / 1000} s</p>`).join('')}
+        ${i ? '' : `<p>${e(plan.reason)}</p>`}
+        <form method="post" action="${base}/content/edits/${e(missionId)}/${variant}">
+          <input type="hidden" name="renderId" value="${e(renderId)}">
+          <input type="hidden" name="sha256" value="${e(preview.sha256)}">
+          <button class="action">Open ${variant} as editable cut</button>
+        </form><details><summary>Source timings · ${clips.length} clips</summary>${editTimeline(clips)}</details>
+      </section>`).join('')}</div>`, 'studio');
+}
+
 export function cutPage(project, { cut, storyboard, clips, sources, audioSources, narration, audioCues, captions }, renders,
-  { voices = [], references = [], briefs = [], scopeId, canPinTrailer } = {}) {
+  { voices = [], references = [], briefs = [], scopeId, canPinTrailer, edits = [], sourceHash, automatic } = {}) {
   const path = cutPath(project.id, cut.id);
   const base = projectPath(project.id);
   const [latest, ...earlier] = renders;
@@ -4026,6 +4055,7 @@ export function cutPage(project, { cut, storyboard, clips, sources, audioSources
     narrationOptions[narration.version_id] = `${narration.title} · ${narration.label}`;
   }
   const cuePath = path + '/audio-cues';
+  const music = audioCues.filter(c => c.kind === 'music');
   return layout(cut.title, `
     <div class="hero"><a class="back" href="${base}/content">← Content Studio</a><h1>${e(cut.title)}</h1>
       <p>${e(cutFormats[cut.format])}</p>${storyboard ? `<a href="${storyboardPath(project.id, storyboard.id, storyboard.version)}">Source storyboard · Version ${storyboard.version}</a>` : ''}</div>
@@ -4040,6 +4070,27 @@ export function cutPage(project, { cut, storyboard, clips, sources, audioSources
         ${trimFields()}<button class="quiet">Add clip</button></form>`
         : '<p>Pin an MP4 or WebM version to this project from the <a href="/studio/library">Library</a>.</p>'}
     </section></div>
+    ${clips.length || edits.length ? `<section class="panel feedback"><h2>Direct two cuts</h2>
+      ${!clips.length ? '' : sourceHash ? `<p>The Film Director and Editor will each assemble a private preview using measured light, frame changes and clip names. They can’t see or hear the footage.</p>
+        <p>Each cut keeps source audio. Narration, captions and other cues stay on this timeline.</p>
+        <form method="post" action="${path}/direct">
+          <input type="hidden" name="scopeId" value="${e(scopeId)}"><input type="hidden" name="requestId" value="${randomUUID()}">
+          <input type="hidden" name="sourceHash" value="${e(sourceHash)}">
+          ${music.length ? `<label>Music across both edits<select name="musicId">
+            <option value="">Source audio only</option>${music.map(c => `<option value="${e(c.id)}">${e(c.title)} · ${c.start_ms / 1000}–${c.end_ms / 1000} s · ${c.level}%</option>`).join('')}
+          </select></label><p class="muted">Your chosen excerpt starts at zero and fades out when the music or edit ends, whichever comes first.</p>` : ''}
+          <details><summary>Protect the opening or ending</summary>
+            <p>Keep these parts of your first and last clips intact in both edits. Leave at least 0.2 seconds for the team.</p>
+            <label>Opening in seconds<input type="number" name="opening" min="0" step="0.001" value="0"></label>
+            <label>Ending in seconds<input type="number" name="ending" min="0" step="0.001" value="0"></label>
+          </details>
+          <label>Editing direction<textarea required maxlength="1800" name="direction" rows="3"
+            placeholder="Build from stillness to a burst of motion. Try a shorter, faster opening for the second cut."></textarea></label>
+          <button class="action">${automatic ? 'Start both cuts · YOLO' : 'Draft editing mission'}</button>
+        </form>` : `<p>Configure a local model and FFmpeg, then <a href="${base}/missions?agents=1#scope">allow Plan for Local specialist conversations and Render for the local FFmpeg worker</a>.</p>`}
+      ${edits.length ? `<h3>Recent editing missions</h3><ul>${edits.map(edit =>
+        `<li><a href="${base}/missions/${e(edit.id)}">${e(edit.goal.slice(0, 110))}</a></li>`).join('')}</ul>` : ''}
+    </section>` : ''}
     <section class="panel feedback"><h2>Narration</h2>
       ${narration ? `<p>Selected take <a href="${assetPath(narration.asset_id)}#version-${e(narration.version_id)}">${e(narration.title)} · ${e(narration.label)}</a></p>` : ''}
       ${audioSources.length || narration ? `<p>The take starts at the beginning of the cut. Clip audio plays at 30% while narration is enabled.</p>
@@ -5428,7 +5479,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
     ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">
       <button class="quiet">Close after checking OpenBot</button></form>` : ''}
-    ${mission.state === 'draft' && !mission.weatherPass && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
+    ${mission.state === 'draft' && !mission.weatherPass && !mission.editScan && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
   </li>`;
 }
 
@@ -5567,6 +5618,12 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
     <div class="hero"><a class="back" href="${index}">← Missions</a><h1>${e(mission.title)}</h1>
       <p class="prose">${e(mission.goal)}</p><p>Status · ${e(mission.complete ? 'Completed'
         : heldByRoundtable && mission.state === 'ready' ? 'Held by roundtable' : mission.state)}</p>
+      ${mission.editScan ? `<p>Original · <a href="${cutPath(project.id, mission.editScan.cutId)}">${e(mission.editScan.title)}</a></p>
+        <details><summary>Footage selected for this mission</summary>${editTimeline(mission.editScan.clips)}</details>
+        ${mission.editScan.openingMs || mission.editScan.endingMs ? `<p>Protected opening · ${mission.editScan.openingMs / 1000} s · Ending · ${mission.editScan.endingMs / 1000} s</p>` : ''}
+        ${mission.editScan.music ? `<p>Music from the start · ${e(mission.editScan.music.title)} · ${mission.editScan.music.start_ms / 1000}–${mission.editScan.music.end_ms / 1000} s · ${mission.editScan.music.level}%</p>` : ''}
+        ${mission.complete ? `<a class="action" href="${projectPath(project.id)}/content/edits/${e(mission.id)}">Compare both cuts</a>`
+          : '<p>The team will render two private options with source audio. Choose which to open after both previews finish.</p>'}` : ''}
       ${mission.weatherPass ? `<p>Source · <a href="${projectPath(project.id)}/content/environment?timeline=${e(mission.weatherPass.versionId)}">${e(mission.weatherPass.title)}</a></p>
         ${mission.complete ? `<a class="action" href="${projectPath(project.id)}/content/environment?pass=${e(mission.id)}">Compare weather pass</a>`
           : '<p>Each specialist builds on the preceding handoff. Compare the finished pass before saving it as a new environment.</p>'}` : ''}
@@ -5675,7 +5732,7 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope,
         { canSaveDocuments, documents, canRetestProposal, canRetestMappedGodot, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines, testedBuildEngines })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
-      ${mission.state === 'draft' && !mission.weatherPass && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
+      ${mission.state === 'draft' && !mission.weatherPass && !mission.editScan && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
           ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent =>
             [agent, agent === specialistConsultant.id ? 'Local named specialist' : agent])))}</select></label>`

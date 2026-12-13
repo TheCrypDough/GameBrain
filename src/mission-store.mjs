@@ -18,6 +18,7 @@ import { courierRuns, courierSettings, sceneryDirection } from './sky-courier.mj
 import { playerSettings } from './agent-playtest.mjs';
 import { playerEvidence, previousPlaytest } from './playtest-learning.mjs';
 import { canRenderCut, ffmpegSpecialist } from './film-runner.mjs';
+import { checkEdit, editRegions, editTeam, fitMusic, lockDuration, pictureHash } from './director-cuts.mjs';
 import { canScreenFilm, filmAssemblySpecialist, filmScreeningIdentity } from './playable-film.mjs';
 import { canRunGodotPackagedCheck as packageCheckScope, godotSpecialist } from './godot-runner.mjs';
 import { portableSpecialist } from './portable-engine.mjs';
@@ -163,7 +164,7 @@ const allowsFrozenDesktopStartup = (scope, inputs) => scope.actions.includes('te
   inputs?.every(input => scope.agents.includes(input?.desktopStartupAssignment?.agentId ?? desktopStartupSpecialist.id));
 
 export function createMissionStore(db, write, requireProject, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
-  marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserReports, canvasVersions) {
+  marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserReports, canvasVersions, content) {
   function scope(projectId) {
     const row = db.prepare(`SELECT s.*, r.scope_id IS NOT NULL AS automaticCouncil, tools.scope_id IS NOT NULL AS automaticToolSearch
       FROM execution_scope s LEFT JOIN automatic_council_scope r ON r.scope_id = s.id
@@ -602,6 +603,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
 
   function checkEditableTasks(projectId, missionId) {
     checkDraft(projectId, missionId);
+    if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.editScan') IS NOT NULL").get(missionId)) {
+      throw new StudioError('Start a new pair of cuts to change the source or direction.', 409);
+    }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.weatherPass') IS NOT NULL").get(missionId)) {
       throw new StudioError('Start a new weather pass to change its direction or source.', 409);
     }
@@ -1480,6 +1484,46 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       ...(reference && { reference }) } };
   }
 
+  function verifyFootage(projectId, clips, music) {
+    content.verifyEditMusic(projectId, music);
+    for (const clip of clips) {
+      if (library.videoSource(projectId, clip.version_id).sha256 !== clip.sha256) {
+        throw new StudioError('Restore the pinned footage for this edit.', 409);
+      }
+    }
+  }
+
+  function editSource(missionId) {
+    const steps = db.prepare('SELECT id, input FROM mission_task WHERE mission_id = ? ORDER BY position').all(missionId);
+    const source = JSON.parse(steps[0]?.input ?? 'null');
+    if (!source?.editScan || steps.length !== 5) throw new StudioError('Edit mission not found.', 404);
+    return { ...source, ...editRegions(source.clips, source.editScan), steps, missionId };
+  }
+
+  function editContext({ missionId, steps, editable: clips, editScan }, second) {
+    const shots = repairResult(missionId, steps[0].id, 'ffmpeg')?.editShots;
+    if (!shots?.length || shots.length > 32 || shots.some((shot, i) => {
+      const clip = clips[shot.clip - 1];
+      return !clip || shot.number !== i + 1 || !Number.isInteger(shot.start_ms) || !Number.isInteger(shot.end_ms)
+        || shot.start_ms < clip.start_ms || shot.end_ms > clip.end_ms || shot.end_ms - shot.start_ms < 100;
+    })) throw new StudioError('Measure the original footage first.', 409);
+    const director = second && repairResult(missionId, steps[1].id, 'ollama')?.editChoice;
+    if (second) checkEdit({ shots }, director);
+    const ids = [...new Set(clips.map(c => c.sha256))];
+    return { title: editScan.title, sources: clips.map((c, i) => ({ clip: i + 1, source: ids.indexOf(c.sha256) + 1, title: c.title })),
+      shots, openingMs: editScan.openingMs, endingMs: editScan.endingMs, ...(second && { director }) };
+  }
+
+  function assembleEdit(source, variant) {
+    const second = variant === 'B';
+    const context = editContext(source, second);
+    const plan = repairResult(source.missionId, source.steps[second ? 2 : 1].id, 'ollama')?.editChoice;
+    const sequence = checkEdit(context, plan);
+    const selected = sequence.map(({ clip, start_ms, end_ms }) => ({ ...source.editable[clip - 1], start_ms, end_ms }));
+    const clips = [...source.opening, ...selected, ...source.ending].map((clip, i) => ({ ...clip, position: i + 1 }));
+    return { title: `${variant} · ${plan.title}`, format: source.format, clips, audioCues: fitMusic(source.editScan.music, clips), plan };
+  }
+
   function weatherSource(projectId, pass) {
     const { timeline, profile, kit } = library.pinnedEnvironment(projectId, pass.versionId);
     if (profile.sha256 !== pass.profileSha256 || kit.sha256 !== pass.kitSha256 || kit.id !== pass.kitId) {
@@ -1566,6 +1610,69 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
 
   return {
     scope,
+    draftDirectorCuts(projectId, cutId, { scopeId, requestId, direction, sourceHash, musicId, opening, ending }, validateTask) {
+      if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the source cut.');
+      const goal = required(direction, 'Editing direction', 1800);
+      const openingMs = lockDuration(opening), endingMs = lockDuration(ending);
+      return write(() => {
+        const current = scope(projectId);
+        if (!canConsultSpecialists(current) || !canRenderCut(current) || current.id !== scopeId) {
+          throw new StudioError('Allow specialist planning and FFmpeg rendering, then reopen the cut.', 409);
+        }
+        const prior = db.prepare(`SELECT m.id, m.goal, json_extract(t.input, '$.editScan') AS scan
+          FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+          WHERE m.project_id = ? AND json_extract(t.input, '$.editScan.requestId') = ?`).get(projectId, requestId);
+        if (prior) {
+          const saved = JSON.parse(prior.scan);
+          if (saved.cutId !== cutId || saved.scopeId !== scopeId || saved.sourceHash !== sourceHash ||
+              (saved.music?.id ?? '') !== (musicId ?? '') || saved.openingMs !== openingMs || saved.endingMs !== endingMs || prior.goal !== goal) {
+            throw new StudioError('Reopen the cut to change the direction or timeline.', 409);
+          }
+          return prior.id;
+        }
+        const source = content.recipe(projectId, cutId, { pictureOnly: true, musicId });
+        if (pictureHash(source) !== sourceHash) throw new StudioError('The timeline changed. Review it before directing edits.', 409);
+        const { cut, clips, music } = source;
+        editRegions(clips, { openingMs, endingMs });
+        verifyFootage(projectId, clips, music);
+        const id = create(projectId, { title: 'Two cuts · ' + cut.title, goal });
+        function add(position, instructions, metadata, role) {
+          const input = role ? { ...specialistWork(projectId, null, role, current, undefined, null), ...metadata }
+            : { workspace: current.workspace, ...metadata };
+          const task = { specialist: (role ?? ffmpegSpecialist).name, agentId: role ? specialistConsultant.id : ffmpegSpecialist.id,
+            action: role ? 'plan' : 'render', instructions };
+          validateTask(task, input);
+          insertTask(id, position, task, input);
+        }
+        add(1, 'Measure brightness and changes between frames in the selected clips.',
+          { editScan: { cutId, title: cut.title, requestId, scopeId, sourceHash, music, openingMs, endingMs }, clips, format: cut.format });
+        add(2, 'Choose the opening and pace of cut A using the shot timings.', { editPlan: 'A' }, editTeam[0]);
+        add(3, 'Review A, propose a different cut B and recommend one.', { editPlan: 'B' }, editTeam[1]);
+        for (const [i, variant] of ['A', 'B'].entries()) {
+          add(i + 4, `Render and check private preview ${variant} with source audio.`, { editRender: { variant, editId: randomUUID() } });
+        }
+        if (current.mode === 'yolo') startReady(id, current);
+        return id;
+      });
+    },
+    recentEdits(projectId, cutId) {
+      return db.prepare(`SELECT m.id, m.goal FROM mission m JOIN mission_task t ON m.id = t.mission_id
+        WHERE m.project_id = ? AND t.position = 1 AND json_extract(t.input, '$.editScan.cutId') = ?
+        ORDER BY m.rowid DESC LIMIT 5`).all(projectId, cutId);
+    },
+    editChoices(projectId, missionId) {
+      const { goal } = mission(projectId, missionId);
+      const source = editSource(missionId);
+      const choices = source.steps.slice(3).map(step => {
+        const { editRender: { variant, editId } } = JSON.parse(step.input);
+        const render = repairResult(missionId, step.id, 'ffmpeg');
+        if (!render?.preview) throw new StudioError('Both private previews must finish before comparison.', 409);
+        const job = db.prepare('SELECT delivery_id FROM mission_run WHERE task_id = ?').get(step.id);
+        return { variant, editId, renderId: job.delivery_id, preview: render.preview, duration: render.durationSeconds,
+          ...assembleEdit(source, variant) };
+      });
+      return { missionId, goal, source: source.editScan, choices };
+    },
     draftWeatherPass(projectId, { versionId, scopeId, requestId, direction }, validateTask) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the saved environment to direct a weather pass.');
       const goal = required(direction, 'Weather direction', specialistMessageLimit);
@@ -3564,7 +3671,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       } : null;
       return { ...row, tasks: steps, complete: steps.length > 0 && steps.every(task => task.run_state === 'completed'),
         canDebrief: canDebrief(steps), productionDebrief: firstInput?.productionDebrief,
-        weatherPass: firstInput?.weatherPass,
+        weatherPass: firstInput?.weatherPass, editScan: firstInput?.editScan && { ...firstInput.editScan, clips: firstInput.clips },
         prototype: firstInput?.prototype && !repair && { ...firstInput.prototype, saved: Boolean(db.prepare(
           'SELECT 1 FROM revision WHERE project_id = ? AND mission_id = ? AND id = ?').get(projectId, missionId, firstInput.prototype.revisionId)) },
         canvasQuestion: firstInput?.canvasQuestion && { ...firstInput.canvasQuestion, source: firstInput.specialistWork.canvasSource },
@@ -3694,6 +3801,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           }
           if (input?.storyCheck && input.storyCheck.scopeId !== current.id) {
             throw new StudioError('The scope changed. Reopen the illustrated game and request new checks.', 409);
+          }
+          if (input?.editScan) {
+            if (input.editScan.scopeId !== current.id) throw new StudioError('The scope changed. Reopen the cut.', 409);
+            verifyFootage(projectId, input.clips, input.editScan.music);
           }
           if (input?.weatherPass) {
             if (input.weatherPass.scopeId !== current.id) throw new StudioError('The scope changed. Start a new weather pass.', 409);
@@ -3921,6 +4032,20 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (revision?.mission_id !== claim.mission_id) return { blockedReason: 'This prototype has no verified revision to test.' };
         Object.assign(input.browserQa, browserQaSnapshot(claim.project_id, revisionId, null, input.browserQa.profile));
       }
+      if (input?.editScan || input?.editPlan || input?.editRender) {
+        try {
+          const source = editSource(claim.mission_id);
+          verifyFootage(claim.project_id, source.clips, source.editScan.music);
+          if (input.editScan) input.clips = source.editable;
+          if (input.editPlan) input.specialistWork.directing = editContext(source, input.editPlan === 'B');
+          if (input.editRender) {
+            const { title, format, clips, audioCues } = assembleEdit(source, input.editRender.variant);
+            Object.assign(input, { title, format, clips, audioCues });
+          }
+        } catch {
+          return { blockedReason: 'This edit needs the pinned original footage and valid shot choices from the team.' };
+        }
+      }
       if (input?.weatherPass) {
         const pass = input.weatherPass;
         try {
@@ -4032,7 +4157,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const collate = input?.leadReview || input?.council?.seat === 'improvement';
       const launch = input?.specialistWork?.launch;
       const useLaunchLead = Boolean(launch?.channel && !launch.followUp);
-      const priorLimit = input?.canvasQuestion || input?.weatherPass ? 0 : input?.leadReview ? input.leadReview.priorReports ?? leadReviewTeam.length - 1
+      const priorLimit = input?.canvasQuestion || input?.weatherPass || input?.editPlan ? 0 : input?.leadReview ? input.leadReview.priorReports ?? leadReviewTeam.length - 1
         : collate ? Object.keys(councilSeats).length - 1 : input?.council ? 0 : 1;
       const prior = db.prepare(`
         SELECT t.specialist, r.answer, json_extract(t.input, '$.leadReview.roleId') AS department,
