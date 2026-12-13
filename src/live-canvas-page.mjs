@@ -124,6 +124,7 @@ export function liveCanvasPage(project, settings) {
             ${settings.illustrated ? `<a ${open} href="${target}/story">Edit decisions</a>
               <a ${open} href="${target}/story#clues">${settings.clueReport ? 'Clue review · ' + settings.clueReport.count + ' flagged' : 'Check clues'}</a>
               <a ${open} href="${target}/story#writing">${settings.writingReport ? 'Writing review · ' + settings.writingReport.count + ' flagged' : 'Check writing'}</a>
+              <a href="${target}/play/export?format=godot-story" download>Godot project</a>
               <a ${open} href="${base}/workbench/browser-qa?revision=${id}#story-checks">Test both endings</a>` : ''}
             ${screening && project.media === 'game' ? `<a ${open} href="${base}/workbench/browser-qa?revision=${id}#agent-player">Let an agent play</a>` : ''}
             ${screening ? `<a ${open} href="${target}/play">Player &amp; exports</a>` : ''}

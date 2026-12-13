@@ -102,6 +102,7 @@ import { checkFlightRuntime } from './flight-runtime.mjs';
 import { withPinnedEnvironment } from './environment-source.mjs';
 import { cameraExport, cameraScene, flightInputs, hasFlightCourse } from './flight-source.mjs';
 import { stageGodotFlight } from './godot-flight.mjs';
+import { downloadStoryProject, storyProject } from './story-project.mjs';
 import { stageUnityEnvironment } from './environment-unity.mjs';
 import { stageUnrealEnvironment, unrealEnvironmentStable, unrealEnvironmentPreview } from './environment-unreal.mjs';
 import { maxLandscapeTiles } from './environment-landscape.mjs';
@@ -1721,6 +1722,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const { label, build } = store.revisionWebBuild(projectId, revisionId);
           const flightProjects = hasFlightCourse(build) && Boolean(libraryFiles && environmentScratchRoot);
           const format = url.searchParams.get('format');
+          if (operation === 'export' && ['story-json', 'godot-story'].includes(format)) {
+            const project = await storyProject(webBuilds, build, format === 'godot-story');
+            if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again to export the game.', 401);
+            return await downloadStoryProject(response, revisionId, project);
+          }
           if (operation === 'export' && format === 'camera-player') {
             const { sequence } = store.missions.cameraSequence(projectId, revisionId, url.searchParams.get('sequence'));
             return await downloadWebBuild(response, build, webBuilds, 'html', sequence);
@@ -1758,7 +1764,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           const screening = prepareScreening(revisionId, build, origin, session);
           return player(response, { title: build.playableFilm?.title ?? store.project(projectId).title, label, ...screening,
-            back, backLabel: 'Revision review', build, download: path + '/export', flightProjects, crew,
+            back, backLabel: 'Revision review', build, download: path + '/export', flightProjects, storyProjects: isStoryBuild(build), crew,
             flightReport: hasFlightCourse(build) && `/studio/projects/${projectId}/revisions/${revisionId}/flight`, playableFilm: Boolean(build.playableFilm),
             capture: { projectId, revisionId }, gameplay: gameplay && `/studio/projects/${projectId}/revisions/${revisionId}/gameplay` });
         }

@@ -5,6 +5,8 @@ import { mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/pro
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { promisify } from 'node:util';
+import yauzl from 'yauzl';
 import { checkPlayerStep } from '../src/agent-playtest.mjs';
 import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
@@ -576,6 +578,71 @@ const outline = { title: story.title, theme: story.theme, objective: story.objec
   opening: 'Avoid the reef.', turningPoint: 'Shield the lantern.', finale: 'Steer east.' };
 const sceneIndex = request => sceneRoles.findIndex(role => request.messages[0].content.includes(role.name));
 const sceneTurn = i => ({ sound: 'none', ...clueStory.turns[i] });
+
+test('private story exports pin the selected game and keep project notes, model choices and the browser player out', async t => {
+  const original = { ...clueStory, title: 'The <shore> 🌕', turns: clueStory.turns.map((turn, i) =>
+    ({ ...turn, scene: i === 0 ? '🌊' : turn.scene })) };
+  const { project, base, send, page, post, builds, build, request, store, origin } =
+    await noteOnGame(t, { story: original }, 'Unpublished owner note.');
+  const route = base + '/revisions/' + request.sourceId;
+  const play = route + '/play', url = play + '/export?format=godot-story';
+  const noAuth = await fetch(origin + url, { redirect: 'manual' });
+  assert.notEqual(noAuth.status, 200);
+  assert.match(await page(play), /Download Godot story project/u);
+  assert.match(await page(base + '/canvas'), /format=godot-story/u);
+  const fields = { sha256: build.files[0].sha256, title: 'Revised', objective: original.objective, theme: original.theme,
+    ending: original.ending, label: 'A later revision' };
+  for (const [i, item] of original.turns.entries()) for (const [key, value] of Object.entries(item)) fields[key + i] = value;
+  await post(route + '/story', fields);
+  assert.notEqual(store.latestRevision(project).id, request.sourceId);
+  const data = await send(play + '/export?format=story-json');
+  assert.equal(data.headers.get('content-type'), 'application/json');
+  const raw = await data.text();
+  const portable = JSON.parse(raw);
+  assert.deepEqual(portable, { schema: 1, ...original, turns: original.turns.map((turn, i) =>
+    ({ ...turn, advanceButton: (turn.scene.length + i) % 2 ? 'B' : 'A' })), chances: 2 });
+  assert.equal(portable.turns[0].advanceButton, 'A');
+  const response = await send(url);
+  assert.equal(response.headers.get('content-type'), 'application/zip');
+  assert.match(response.headers.get('content-disposition'), /attachment; filename="gamebrain-story-.*\.zip"/u);
+  const bytes = Buffer.from(await response.arrayBuffer());
+  assert.deepEqual(Buffer.from(await (await send(url)).arrayBuffer()), bytes);
+  const zip = await promisify(yauzl.fromBuffer)(bytes, { lazyEntries: true });
+  const files = {};
+  try {
+    for await (const entry of zip.eachEntry()) {
+      const input = await promisify(zip.openReadStream.bind(zip))(entry);
+      const parts = [];
+      for await (const chunk of input) parts.push(chunk);
+      files[entry.fileName] = Buffer.concat(parts);
+    }
+  } finally { zip.close(); }
+  assert.deepEqual(Object.keys(files).sort(), ['story.tscn','story.gd','illustration.gd','story.json','story-build.json',
+    'gamebrain-godot.json','smoke.gd','project.godot','export_presets.cfg','README.md','sounds/wind.wav','sounds/wave.wav'].sort());
+  assert.equal(files['story.json'].toString(), raw);
+  const receipt = JSON.parse(files['story-build.json']);
+  assert.equal(receipt.browserFingerprint, webBuildFingerprint(build));
+  assert.equal(receipt.sourceSha256, build.files[0].sha256);
+  for (const [name, buffer] of Object.entries(files)) {
+    if (name !== 'story-build.json') assert.equal(createHash('sha256').update(buffer).digest('hex'), receipt.files[name]);
+    if (!name.endsWith('.wav')) assert.doesNotMatch(buffer.toString(), /Unpublished owner note|studio:7b|promptSha256|<!doctype html>/iu);
+  }
+  assert.doesNotMatch(files['project.godot'].toString(), /shore/u);
+  assert.equal(store.projects()[0].release_id, null);
+  const other = await post('/studio/idea', { requestId: randomUUID(), title: 'Other', brief: 'Elsewhere', creator: 'Test', description: 'Test', action: 'save' });
+  assert.notEqual((await send(url.replace(project, other.split('/')[3]))).status, 200);
+  await writeFile(join(builds, build.id, 'index.html'), 'edited after approval');
+  for (const target of [url, play + '/export?format=story-json']) assert.notEqual((await send(target)).status, 200);
+});
+
+test('non-story games cannot request a native story project', async t => {
+  const { post, send, run, fields, store } = await studio(t);
+  const path = await post('/studio/idea', { ...fields, action: 'yolo' });
+  await run(1);
+  const project = path.split('/')[3], revision = store.latestRevision(project);
+  const play = '/studio/projects/' + project + '/revisions/' + revision.id + '/play/export?format=';
+  for (const format of ['story-json', 'godot-story']) assert.equal((await send(play + format)).status, 404);
+});
 
 test('three approved scene builders start together, finish out of order and deliver one editable game for a blind read', async t => {
   const pending = [], started = [], finished = [];

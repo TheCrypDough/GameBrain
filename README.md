@@ -8,6 +8,8 @@ The studio, evidence and release workflow should be usable with projects from an
 
 In **Illustrated choices → Studio team**, [build three scenes in parallel](docs/first-release.md#build-three-scenes-in-parallel). Assign the opening, turning point and finale to local specialists, each with a model and a direction of your own. A fresh Playability Specialist [checks the clues](docs/first-release.md#check-the-clues) in both button orders. A Narrative Continuity Specialist [checks the writing](docs/first-release.md#check-the-writing). Try a rewrite in the player before saving it as a new revision.
 
+Take a saved illustrated game from **Canvas → Godot project** into an editable native player. [Export a story](docs/first-release.md#export-an-illustrated-game) with its exact choices, animated setting, sound cues, route tests and Windows and Linux desktop presets. Other engines can use the same story JSON and WAV files.
+
 In an illustrated game, [add sound clues](docs/first-release.md#sound-clues-in-illustrated-games) to individual decisions or the ending. Preview each cue in **Edit decisions**. The exported game plays them offline.
 
 Choose **Studio → Start from an idea → [Speak a draft](docs/first-release.md#speak-a-draft)** to dictate a game idea with local Whisper. Check the words and insert them when ready. You can also dictate Canvas notes, project directions and specialist questions.
