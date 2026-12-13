@@ -5768,6 +5768,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
     ${edit?.canvasEdit ? canvasEditContext(project, edit.canvasEdit) : ''}
     ${edit?.sourceCoordination ? `<div class="review"><h4>Team assignment plan</h4>
       <p>The lead can read only the shortlisted project files below. Each specialist receives one selected file. The lead can stop if the goal does not need two edits.</p>
+      ${edit.sourceCoordination.previewGoal ? '<p>The lead compares each file with your planned actions and exact result. If two changes cannot be quoted exactly, the lead may write broader briefs for files it marked for editing. Check the report for skipped files.</p>' : ''}
       <ul>${edit.sourceCoordination.files.map(file => `<li><code>${e(file.path)}</code> · ${formatBytes.format(file.bytes)} bytes</li>`).join('')}</ul></div>` : ''}
     ${edit?.sourceReview ? `<div class="review"><h4>${edit.sourceReview.coordinate ? 'File shortlist' : 'Selected source files'}</h4>
       <p>Local Ollama model ${e(edit.sourceReview.model)} · <code>${e(edit.sourceReview.digest.slice(0, 12))}</code></p>

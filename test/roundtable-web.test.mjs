@@ -70,7 +70,13 @@ async function studio(t, specialist, teamModel, coordinate = false) {
         });
         content = JSON.stringify({ actions, resultTarget: canvas ? 0 : target('status'), rationale: 'Send pulses and check the signal.' });
       }
-      if (packet.shortlist) {
+      if (packet.shortlist && packet.playtest) {
+        content = JSON.stringify({
+          'rules.js': { current: 'window.threshold = 1;', required: 'window.threshold = 2;', edit: true, roleId: 'gameplay-systems-engineer' },
+          'hud.js': { current: 'Signal restored.', required: 'Channel secured.', edit: true, roleId: 'menu-and-hud-specialist' },
+          'index.html': { current: '', required: '', edit: false, roleId: 'controls-designer' }
+        });
+      } else if (packet.shortlist) {
         const number = name => packet.shortlist.find(item => item.path === name).file;
         content = JSON.stringify({ reason: 'Coordinate the rule with the HUD.', work: [
           { file: number('rules.js'), roleId: 'gameplay-designer', instruction: JSON.stringify(['window.threshold = 1;', 'window.threshold = 2;']) },
@@ -105,10 +111,11 @@ async function studio(t, specialist, teamModel, coordinate = false) {
       const { team, question } = job.input.sourceReview;
       if (team) {
         const selected = await readSelected(job.workspace, files.map(file => file.path), true, true);
-        return proposeTogether(team, selected, { question }, async ({ assignment, teamReview, teamDiagnosis, correction }) => {
+        return proposeTogether(team, selected, { question }, async ({ assignment, teamReview, teamDiagnosis, correction, verifiedMatch }) => {
           if (teamDiagnosis) return JSON.stringify({ file: 2, guidance: 'Correct just the success message.' });
           if (teamReview) return 'Check both changes together. <script>data</script>';
-          const [before, after] = JSON.parse(assignment.instruction);
+          const [before, after] = verifiedMatch ? [verifiedMatch.before, verifiedMatch.after] :
+            JSON.parse(assignment.instruction);
           return JSON.stringify({ before, after: correction ? 'Relay online.' : after, summary: 'Update ' + assignment.path, check: 'Play the relay.' });
         }, job.input.sourceReview.correction);
       }
@@ -429,12 +436,48 @@ test('a plain language preview assigns the team and the QA Lead checks the resul
   assert.deepEqual(store.catalog(), []);
 });
 
-test('a preview can play named controls without IDs but skips ambiguous, hidden and unsafe names', { skip: !chrome, timeout: 500_000 }, async t => {
+async function checkRebuiltMenu(app, missionPath, report, steps, originalPage) {
+  const { project, workspace, base, store, post, approveApply } = app;
+  const read = path => readFile(join(workspace, path), 'utf8');
+  assert.equal(await read('rules.js'), 'window.threshold = 1;\n');
+  assert.equal(await read('hud.js'), 'window.message = "Signal restored.";\n');
+  const draft = await post(missionPath + '/tasks/' + report.id + '/apply-preview', {});
+  const applied = await approveApply(draft, 6);
+  assert.ok(applied.complete, JSON.stringify(applied.tasks.map(task => task.answer)));
+  const replay = store.browserQaJobs.get(project, applied.tasks[2].delivery_id);
+  assert.equal(replay.outcome, 'passed');
+  assert.deepEqual(replay.steps, steps);
+  assert.equal(await read('index.html'), originalPage);
+  assert.equal(await read('rules.js'), 'window.threshold = 2;\n');
+  assert.equal(await read('hud.js'), 'window.message = "Channel secured.";\n');
+  const { chromium } = await import('playwright-core');
+  const browser = await chromium.launch({ executablePath: chrome, chromiumSandbox: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    const [name, value] = app.cookie.split('=');
+    await page.context().addCookies([{ name, value, url: app.origin }]);
+    await page.goto(app.origin + base + '/revisions/' + replay.revisionId + '/play');
+    const game = page.frameLocator('iframe');
+    const pulse = game.getByRole('button', { name: 'Pulse', exact: true });
+    const status = game.locator('output');
+    await pulse.tap();
+    await pulse.tap();
+    assert.equal(await status.innerText(), 'Waiting');
+    await game.getByRole('combobox', { name: 'Channel' }).selectOption('7');
+    await pulse.tap();
+    assert.equal(await status.innerText(), 'Waiting');
+    await pulse.tap();
+    assert.equal(await status.innerText(), 'Channel secured.');
+  } finally { await browser.close(); }
+}
+
+for (const automatic of [true, false]) test('a preview can play named controls without IDs but skips ambiguous, hidden and unsafe names · ' +
+  (automatic ? 'lead assignments' : 'owner assignments'), { skip: !chrome, timeout: 500_000 }, async t => {
   const model = process.env.GAMEBRAIN_TEST_CODEX_SOURCE_MODEL;
   const app = await studio(t, portableSpecialist, model, true);
   const { project, workspace, base, store, fields, tick, models } = app;
   await prepareRelay(workspace, ['rules.js', 'hud.js']);
-  await writeFile(join(workspace, 'index.html'), `<!doctype html>
+  const originalPage = `<!doctype html>
     <label>Channel <select aria-label="Channel"><option value="2">Two</option><option value="7">Seven</option></select></label>
     <button aria-label="Pulse">♫</button><output>Waiting</output>
     <button>Repeat</button><button>Repeat</button><button hidden>Hidden</button>
@@ -444,26 +487,33 @@ test('a preview can play named controls without IDs but skips ambiguous, hidden 
     let count = 0; document.querySelector('button').onclick = () => {
       if (document.querySelector('select').value === '7' && ++count === window.threshold)
         document.querySelector('output').textContent = window.message;
-    };</script>`);
-  // Hold the two source assignments fixed to test the QA Lead on the new controls.
+    };</script>`;
+  await writeFile(join(workspace, 'index.html'), originalPage);
   const input = { ...correctionFields(fields().expectedScopeId, model), plan: '', question: relayGoal,
-    ...(model && { instruction1: 'Change only window.message from "Signal restored." to "Channel secured." Keep the period.' }),
+    ...(automatic ? { sourceLead: 'yes' } : model && { instruction1: 'Change only window.message from "Signal restored." to "Channel secured." Keep the period.' }),
     previewObjective: 'Select Seven in Channel\nTap Pulse twice', previewExpected: 'Channel secured.' };
   const path = await submitTeamOnPhone(app, base + '/workbench/source-review', input);
   const tasks = () => store.missions.details(project, path.split('/').at(-1)).tasks;
-  for (let i = 0; i < 3; i++) {
+  const offset = Number(automatic);
+  for (let i = 0; i < 3 + offset; i++) {
     await tick(); await tick();
     const task = tasks()[i];
+    if (automatic && i === 0) t.diagnostic(task.answer ?? task.last_error);
     assert.equal(task.run_state, 'completed', task.last_error ?? task.answer);
   }
-  assert.ok(tasks()[2].browser_qa_controls, tasks()[2].answer);
-  const controls = JSON.parse(tasks()[2].browser_qa_controls);
+  if (automatic) {
+    assert.deepEqual(models[0].playtest, { actions: [{ action: 'Select Seven in Channel', count: 1 }, { action: 'Tap Pulse', count: 2 }],
+      expectedText: 'Channel secured.' });
+    assert.deepEqual(JSON.parse(tasks()[1].source_change).team.map(member => member.path), ['rules.js', 'hud.js']);
+  }
+  assert.ok(tasks()[2 + offset].browser_qa_controls, tasks()[2 + offset].answer);
+  const controls = JSON.parse(tasks()[2 + offset].browser_qa_controls);
   const channel = 'role=combobox[name="Channel"]', pulse = 'role=button[name="Pulse"]';
   assert.deepEqual(controls.map(control => control.selector), [channel, pulse, 'role=button[name="Locked"]', 'output']);
   assert.deepEqual(controls[2].operations, ['expect visible']);
   for (let i = 0; i < 4; i++) await tick();
-  const report = tasks()[4];
-  assert.ok(report, tasks()[3].last_error);
+  const report = tasks()[4 + offset];
+  assert.ok(report, tasks()[3 + offset].last_error);
   const { steps, observedText } = store.browserQaJobs.get(project, report.delivery_id);
   t.diagnostic((model || 'Fixture') + ' · QA Lead ' + JSON.stringify(steps));
   assert.deepEqual(steps, [{ operation: 'select', selector: channel, value: '7' },
@@ -471,6 +521,11 @@ test('a preview can play named controls without IDs but skips ambiguous, hidden 
     { operation: 'expect text', selector: 'output', value: input.previewExpected }]);
   assert.equal(report.browser_qa_outcome, 'passed', report.answer + ' Observed ' + observedText);
   assert.ok(models.at(-1).controls.every(control => !('id' in control) && !('selector' in control)));
+  if (automatic) {
+    await checkRebuiltMenu(app, path, report, steps, originalPage);
+    assert.equal(models.filter(model => model.playtest).length, 1);
+    assert.equal(models.filter(model => model.expectedResult).length, 1);
+  }
   assert.deepEqual(store.catalog(), []);
 });
 
@@ -1106,6 +1161,50 @@ for (const [label, builder] of [['portable web', portableSpecialist], ['Vite', b
 }
 
 for (const godot of [false, true]) {
+  const leadModel = process.env.GAMEBRAIN_TEST_CODEX_SOURCE_MODEL;
+  test('local leads assign, build and play ' + (godot ? 'Godot Web' : 'Three.js'),
+    { skip: !leadModel || !chrome || (godot ? !godotExecutable : !nativeVite), timeout: 550_000 }, async t => {
+    const builder = godot ? godotSpecialist : browserBuildSpecialist;
+    const app = await studio(t, builder, leadModel, true);
+    const { workspace, base, store, project, fields, tick, post } = app;
+    if (godot) await cp(new URL('../fixtures/godot/weather-signal/', import.meta.url), workspace, { recursive: true });
+    else await prepareVite(workspace);
+    const files = godot ? ['tuning.json', 'station-panel.gd'] : ['station.mjs', 'index.html'];
+    const read = () => Promise.all(files.map(path => readFile(join(workspace, path), 'utf8')));
+    const originals = await read();
+    const input = { scopeId: fields().expectedScopeId, requestId: randomUUID(), builder: builder.id, paths: files.join('\n'),
+      sourceLead: 'yes', sourceTeam: 'yes', previewAction: 'start', profile: 'phone', previewExpected: 'Channel secured.',
+      ...(godot ? { preset: 'Web', previewOutcome: 'log', previewReady: 'Weather Signal station panel ready.', previewExpected: 'Signal restored.',
+        question: 'Require four pulses instead of three. Rename the Send a pulse button to Link channel. Keep channel 7 and the success message unchanged.',
+        previewObjective: ['Press Tab', 'Press Enter', 'Press ArrowDown twice', 'Press Enter', 'Press Tab', 'Press Enter four times'].join('\n') }
+        : { question: 'Rename the Send a pulse button to Link channel. Change the success message from Signal restored. to Channel secured. Keep channel 7 and the three pulses unchanged.',
+          previewObjective: 'Choose channel 7\nTap Link channel three times' }) };
+    const path = await post(base + '/workbench/source-review', input);
+    const tasks = () => store.missions.details(project, path.split('/').at(-1)).tasks;
+    for (let i = 0; i < 6; i++) {
+      await tick(); await tick();
+      const task = tasks()[i];
+      if (i === 0) t.diagnostic(task.answer ?? task.last_error);
+      assert.equal(task.run_state, 'completed', task.last_error ?? task.answer);
+      if (i === 1) t.diagnostic(JSON.stringify(JSON.parse(task.source_change).changes.map(edit => [edit.before, edit.after])));
+    }
+    const preview = tasks()[5];
+    const report = store.browserQaJobs.get(project, preview.delivery_id);
+    t.diagnostic(JSON.stringify(report.steps));
+    assert.equal(report.outcome, 'passed', preview.answer);
+    assert.deepEqual(await read(), originals);
+    const apply = await post(path + '/tasks/' + preview.id + '/apply-preview', {});
+    const saved = await app.approveApply(apply, 6);
+    assert.ok(saved.complete, JSON.stringify(saved.tasks.map(task => task.answer)));
+    const replay = store.browserQaJobs.get(project, saved.tasks[2].delivery_id);
+    assert.deepEqual(replay.steps, report.steps);
+    assert.equal(replay.outcome, 'passed');
+    const expected = godot ? [originals[0].replace('"pulses": 3', '"pulses": 4'), originals[1].replace('Send a pulse', 'Link channel')]
+      : [originals[0].replace('Signal restored.', 'Channel secured.'), originals[1].replace('Send a pulse', 'Link channel')];
+    assert.deepEqual(await read(), expected);
+    assert.deepEqual(store.catalog(), []);
+  });
+
   test('QA Lead maps a preview scenario to ' + (godot ? 'Godot Web' : 'Vite'),
     { skip: !chrome || (godot && !godotExecutable), timeout: 180_000 }, async t => {
     const builder = godot ? godotSpecialist : browserBuildSpecialist;

@@ -3474,6 +3474,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           const metadata = { workspace: current.workspace, ...consultations.taskSettings(projectId, studioLead.guideRoleId),
             ...(decisions.length && { projectDecisions: decisions }), ...(plan && { canvasReplyPlan: plan.canvasReplyPlan }),
             sourceCoordination: { scopeId, files: review.files, question: review.question, ...(finding && { finding }),
+              ...(preview?.settings.playtest?.previewGoal && { previewGoal: preview.settings.playtest.previewGoal }),
               ...(plan && { option: { title: plan.selected.title, goal: plan.selected.goal } }) } };
           preview?.validateTask(lead, metadata);
           source.sourceReview.leadTaskId = insertTask(id, 1, lead, metadata);
