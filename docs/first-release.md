@@ -72,6 +72,18 @@ Each optional direction goes to just that scene's builder. Review the assignment
 
 The mission shows the returned scenes, model and prompt fingerprints and elapsed times. Only the game goes into the playable HTML. A fresh blind reading follows any selected phone tests. The reader may use the same local model in a new context. It gets no outline, planning history or answer key. Check the story yourself too. A reader can choose the intended action even when a clue gives away the solution or contradicts an earlier scene. Use **Edit decisions** to refine the game, then test the new revision.
 
+#### Export an illustrated game
+
+Select the exact saved revision in **Canvas**. Choose **Godot project** for the ZIP. For just the data, open **Player & exports → Download story JSON**. From **Edit decisions** you can follow the export link for the saved game. Save any changes as a new revision first to export those edits.
+
+The private downloads include the answer key. Studio verifies the original HTML against its recorded hash and exports the game data alone. Project conversations, model assignments, review notes and the browser runtime stay outside the download. The ZIP includes the source SHA-256 and a file list with hashes in `story-build.json`. The original revision stays on Canvas.
+
+1. Extract the ZIP, open `project.godot` in [Godot 4.7.2](https://godotengine.org/download/archive/4.7.2-stable/) and press F5. The native player supports touch, mouse, A and B to choose, R to restart and optional sound replay.
+2. Edit `story.json` for text or actions, `story.tscn` for layout and `illustration.gd` for artwork. To adapt the game to another engine, read the JSON turns in order. `advanceButton` explicitly assigns A or B to the winning action. The other action costs one of two chances and repeats the scene. Audio references point to the included mono 24 kHz WAVs. The player uses native drawings and an offline rendering of the original cue score.
+3. Run `godot --headless --script res://smoke.gd` from the project folder. With matching export templates installed, use the Windows Desktop or Linux Desktop preset. You can also select the extracted project as a workspace for the [local Godot mission worker](#local-godot-mission-worker). Review [Godot credits](https://docs.godotengine.org/en/stable/about/complying_with_licenses.html) and distribution rights before sharing.
+
+On 2026-12-13, Godot 4.7.2 tested all four settings and three through six decisions on Windows and Ubuntu WSL. Studio exported and booted x64 desktop builds of the directed Clockwork Orchard revision on both. The packaged Linux game was also played through defeat, restart and victory on an isolated X display. Native Omarchy, physical touch devices and signing remain separate checks.
+
 #### Check the writing
 
 In **Build three scenes in parallel**, leave **Check story continuity** on to send the original brief and completed game to the Narrative Continuity Specialist after the blind review. Each reviewer can have a different local model. The editor sees both moves and their outcomes. The blind reader still gets only player-facing clues and choices.

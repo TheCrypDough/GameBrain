@@ -1782,7 +1782,7 @@ function cameraCrewPanel({ path, scope, configured, proposal, blender }, project
   </section>`;
 }
 
-export function playPage({ title, label, src, back, backLabel, build, crew, capture, download, offlineHtml, flightProjects, flightReport, playableFilm, characters, gameplay, releaseDetails, liveDialogue, experience }) {
+export function playPage({ title, label, src, back, backLabel, build, crew, capture, download, offlineHtml, flightProjects, storyProjects, flightReport, playableFilm, characters, gameplay, releaseDetails, liveDialogue, experience }) {
   return layout(`Play ${title}`, `
     <div class="hero"><a class="back" href="${e(back)}">← ${e(backLabel)}</a>
       <h1>${e(title)}</h1><p>${e(label)}</p>
@@ -1790,6 +1790,12 @@ export function playPage({ title, label, src, back, backLabel, build, crew, capt
       ${releaseDetails ? `<details><summary>Release details</summary>${releaseGuide(releaseDetails)}</details>` : ''}
       ${flightReport ? `<a class="action" href="${e(flightReport)}">Test flight balance</a>` : ''}
       ${download && (offlineHtml || build?.provenance?.offlineHtml) ? `<a class="action" href="${e(download)}?format=html">Download offline HTML</a>` : ''}
+      ${download && storyProjects ? `<section aria-label="Editable story project">
+        <h2>Continue in another engine</h2>
+        <p>Take this revision into Godot 4 with editable scenes, sounds and route tests. Story JSON includes the answers and button order for other engines.</p>
+        <div class="row"><a class="quiet" href="${e(download)}?format=godot-story">Download Godot story project</a>
+          <a class="quiet" href="${e(download)}?format=story-json">Download story JSON</a></div>
+      </section>` : ''}
       ${download && flightProjects ? `<section aria-label="Editable flight projects">
         <h2>Continue in another engine</h2>
         <p>These private projects include the verified route, environment and weather takes.</p>

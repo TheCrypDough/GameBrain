@@ -118,6 +118,7 @@ export function storyEditorPage(project, revisionId, label, build, story, { repo
     <h1>Edit decisions</h1>
     <p class="muted">Players can turn on sound or replay each cue. Keep the clue in the text for players who play silently.</p>
     <p class="muted">Save a separate private revision. The original game and its test results stay intact.</p>
+    <p><a href="${base}/revisions/${revisionId}/play">Export the saved game to Godot or story JSON</a></p>
     ${clueSummary(base, revisionId, build, report, scope, canReview)}
     ${writingSummary(base, revisionId, build, writing, scope, canReview)}
     <form method="post" class="idea-form story-edit" action="${base}/revisions/${revisionId}/story">
