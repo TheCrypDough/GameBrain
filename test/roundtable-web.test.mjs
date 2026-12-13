@@ -82,7 +82,7 @@ async function studio(t, specialist) {
       const [selected] = await readSelected(job.workspace, [files[0].path], true);
       assert.equal(selected.file.sha256, files[0].sha256);
       const [before, after] = files[0].path === 'tuning.json' ? ['"pulses": 3', '"pulses": 4']
-        : ['Relay fault.', repair.tried.length ? 'Signal restored.' : 'Still faulty.'];
+        : !repair ? ['Signal restored.', 'Channel secured.'] : ['Relay fault.', repair.tried.length ? 'Signal restored.' : 'Still faulty.'];
       return sourceChangeProposal(selected, JSON.stringify({ before, after, summary: 'Restore the expected signal response.', check: 'Replay the owner’s browser check.' }));
     } }),
     async ready() { return true; },
@@ -237,9 +237,7 @@ async function studio(t, specialist) {
     runBrowserCheck, runRepair, approveApply, finishApply, verifyAppliedRepair };
 }
 
-test('production roundtable builds a frozen Vite export for private browser play', { timeout: 150_000 }, async t => {
-  const app = await studio(t, browserBuildSpecialist);
-  const { workspace } = app;
+async function prepareVite(workspace) {
   const html = join(workspace, 'index.html');
   const cli = join(workspace, 'node_modules/vite/bin/vite.js');
   if (nativeVite) {
@@ -256,6 +254,74 @@ const output = process.argv.at(-1); mkdirSync(output); copyFileSync('index.html'
     await writeFile(html, `<!doctype html><h1>Weather Signal</h1><button id="pulse">Send a pulse</button><p id="status">Waiting</p>
 <script>document.querySelector('#pulse').addEventListener('click', () => document.querySelector('#status').textContent = 'Signal restored.');</script>`);
   }
+  return { html, cli };
+}
+
+for (const godot of [false, true]) {
+  test(`preview one source proposal in ${godot ? 'Godot Web' : 'Vite'} without modifying the project`,
+    { skip: godot && !godotExecutable, timeout: 180_000 }, async t => {
+    const builder = godot ? godotSpecialist : browserBuildSpecialist;
+    const { base, store, project, workspace, fields, post, send, tick } = await studio(t, builder);
+    if (godot) await cp(new URL('../fixtures/godot/weather-signal/', import.meta.url), workspace, { recursive: true });
+    else await prepareVite(workspace);
+    const paths = godot ? 'tuning.json' : nativeVite ? 'station.mjs' : 'index.html';
+    const file = join(workspace, paths);
+    const original = await readFile(file, 'utf8');
+    const details = path => store.missions.details(project, path.split('/').at(-1));
+    const approve = async path => {
+      const draft = details(path);
+      assert.equal(draft.state, 'draft');
+      await post(path + '/authorize', { mode: 'yolo', reviewed: draft.reviewKey });
+    };
+    const proposal = await post(base + '/workbench/source-review', { paths, proposeChange: 'yes', question: 'Try a different pulse.' });
+    await approve(proposal);
+    await tick();
+    await tick();
+    const [task] = details(proposal).tasks;
+    assert.equal(task.run_state, 'completed', task.answer);
+    const route = proposal + '/tasks/' + task.id + '/source-preview';
+    const plan = godot ? 'expect log | Weather Signal tuning: channel 7, 4 pulses.'
+      : [...(nativeVite ? ['select #frequency | 7', 'tap #pulse', 'tap #pulse'] : []), 'tap #pulse', 'expect text #status | Channel secured.'].join('\n');
+    const preview = () => ({ builder: builder.id, scopeId: fields().expectedScopeId, requestId: randomUUID(),
+      ...(godot && { preset: 'Web' }), ...(chrome && { profile: 'phone', plan }) });
+    await writeFile(file, original + '\n');
+    assert.equal((await send(route, preview())).status, 409);
+    await writeFile(file, original);
+    const stale = await post(route, preview());
+    await writeFile(file, original + '\n');
+    await approve(stale);
+    await tick();
+    await tick();
+    assert.equal(details(stale).tasks[0].run_state, 'failed');
+    assert.equal(store.projectDetails(project).revisions.length, 0);
+    await writeFile(file, original);
+    const path = await post(route, preview());
+    await approve(path);
+    await tick();
+    await tick();
+    const [built] = details(path).tasks;
+    assert.equal(built.run_state, 'completed', built.last_error ?? built.answer);
+    const [revision] = store.projectDetails(project).revisions;
+    const { build } = store.revisionWebBuild(project, revision.id);
+    assert.equal(build.provenance.stagedChange.taskId, task.id);
+    assert.equal(build.provenance.stagedChange.file.sha256, JSON.parse(task.source_change).resultHash);
+    if (chrome) {
+      await tick();
+      await tick();
+      const check = details(path).tasks[1];
+      assert.equal(check.browser_qa_outcome, 'passed', check.answer);
+    }
+    assert.equal(await readFile(file, 'utf8'), original);
+    assert.deepEqual(store.catalog(), []);
+    assert.throws(() => store.publish(project, revision.id), /Record acceptance/u);
+    t.diagnostic(`Previewed ${paths} in ${build.provenance.tool} ${build.provenance.version}.`);
+  });
+}
+
+test('production roundtable builds a frozen Vite export for private browser play', { timeout: 150_000 }, async t => {
+  const app = await studio(t, browserBuildSpecialist);
+  const { workspace } = app;
+  const { html, cli } = await prepareVite(workspace);
   const original = await readFile(html, 'utf8');
   const staleParent = await app.post(app.route, app.fields());
   await writeFile(html, original + '\n<!-- Changed after convening -->');

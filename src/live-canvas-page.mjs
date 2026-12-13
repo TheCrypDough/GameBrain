@@ -22,7 +22,7 @@ function postRow(base, post, { leads, roundtable, scopeId, mode, prototypes }) {
     ${planningEvidence(base, post)}
     <p class="prose">${e(post.note_revision ? noteText(post.body) : post.body)}</p>
     ${post.lead_proposal && !post.handoff_hold
-      ? proposalCard(JSON.parse(post.lead_proposal), base + '/missions', post.mission_id, post.id, post.proposal_missions, true) : ''}
+      ? proposalCard(JSON.parse(post.lead_proposal), base + '/missions', post.mission_id, post.id, post.proposal_missions, true, post.canvas_option) : ''}
     <div class="lc-tools">
       ${mission ? `<a ${open} href="${mission}${handoff ? '#task-' + id : ''}">${post.lead_proposal ? 'Compare proposals' : e(post.mission_title)}</a>` : ''}
       ${post.automatic_tool_search_mission ? `<a ${open} href="${base}/missions/${e(post.automatic_tool_search_mission)}">Tool search</a>` : ''}

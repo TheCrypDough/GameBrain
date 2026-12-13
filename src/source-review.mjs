@@ -58,7 +58,11 @@ export function createSourceReviewRunner({ jobs, scratchRoot, studioState, model
       throw new Error('The project files changed after this review was drafted. Draft a new review for the current bytes.');
     }
     if (await backend.installedDigest() !== sourceReview.digest) throw new Error('The local model changed. Draft a new source review.');
-    const payload = { question: sourceReview.question, ...(sourceReview.finding && { finding: sourceReview.finding }),
+    const { canvasEdit, canvasReplyPlan, projectDecisions } = job.input;
+    const payload = { ...(canvasEdit && { canvasOption: { title: canvasEdit.selected.title, goal: canvasEdit.selected.goal,
+        suggestion: canvasEdit.selected.tasks.map(task => task.instructions), focus: canvasReplyPlan.focus,
+        ...(projectDecisions?.length && { decisions: projectDecisions }) } }),
+      question: sourceReview.question, ...(sourceReview.finding && { finding: sourceReview.finding }),
       ...(sourceReview.repair && { repair: sourceReview.repair }),
       ...(sourceReview.proposeChange && { proposeChange: true }),
       files: selected.map(({ file, source }) => ({ path: file.path, source })) };
@@ -92,8 +96,9 @@ export function createSourceReviewRunner({ jobs, scratchRoot, studioState, model
     },
     queue(task) {
       if (task.action === 'improve') return worker.queue(task);
-      const { sourceReview } = task.input;
-      return worker.queue({ ...task, input: { sourceReview, model: sourceReview.model, digest: sourceReview.digest, provider: 'codex-local' } });
+      const { sourceReview, canvasEdit, canvasReplyPlan, projectDecisions } = task.input;
+      return worker.queue({ ...task, input: { sourceReview, model: sourceReview.model, digest: sourceReview.digest, provider: 'codex-local',
+        ...(canvasEdit && { canvasEdit, canvasReplyPlan, projectDecisions }) } });
     }
   };
 }

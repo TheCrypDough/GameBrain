@@ -2345,9 +2345,34 @@ export function browserQaPage(project, { candidates, selected, finding, filmRete
       </form></section>` : ''}` : '<section class="panel"><p>Attach a playable browser build to a revision to run browser QA.</p></section>'}`, 'studio');
 }
 
-export function sourceReviewPage(project, scoped, configured, finding) {
+function canvasEditContext(base, plan) {
+  const { fromMission, fromTask, selected } = plan;
+  return `<div class="review"><h3>${e(selected.title)}</h3><p class="prose">${e(selected.goal)}</p>
+    <p class="muted prose">${e(selected.tradeoff)}</p>
+    <ul>${selected.tasks.map(task => `<li class="prose">${e(task.instructions)}</li>`).join('')}</ul>
+    <a href="${base}/missions/${e(fromMission)}#task-${e(fromTask)}">Original Canvas proposal</a></div>`;
+}
+
+export function sourceReviewPage(project, scoped, configured, finding, plan, scopeId) {
   const base = projectPath(project.id);
   const workbench = `${base}/workbench`;
+  if (plan) return layout('Propose a code change', `<div class="hero"><a class="back" href="${base}/canvas">← Live Canvas</a>
+    <h1>Propose a code change</h1><p>Choose one file from the project workspace. Review the replacement before building a preview or changing the original.</p></div>
+    <div class="detail-grid studio-grid"><section class="panel"><h2>Chosen option</h2>${canvasEditContext(base, plan)}
+      <p class="muted prose">Planning focus · ${e(plan.canvasReplyPlan.focus)}</p></section>
+    <section class="panel"><h2>Change to try</h2>
+      ${!configured ? '<p>Configure native Codex and a local Ollama model with <code>GAMEBRAIN_CODEX_REVIEW_MODEL</code> on the Studio host.</p>'
+        : !scoped ? `<a href="${base}/missions?agents=1#scope">Allow Plan for the Project Source Review Specialist</a>`
+        : `<form method="post" action="${workbench}/source-review">
+          <input type="hidden" name="fromMission" value="${e(plan.fromMission)}"><input type="hidden" name="fromTask" value="${e(plan.fromTask)}">
+          <input type="hidden" name="option" value="${plan.option}"><input type="hidden" name="scopeId" value="${e(scopeId)}">
+          <input type="hidden" name="requestId" value="${randomUUID()}">
+          <label>Project file<input name="paths" required maxlength="${sourceReviewLimits.pathList}" placeholder="src/game.js"></label>
+          <p class="muted">Use a relative path with forward slashes. The file must be UTF-8 text up to 12 KiB.</p>
+          ${area('question', 'What should change and how will you check it?', sourceReviewLimits.question, plan.selected.goal)}
+          <p>The specialist reads the selected file, the option, planning focus and recorded project decisions. This review leaves the workspace unchanged.</p>
+          <button class="action">Draft source review</button></form>`}
+    </section></div>`, 'studio');
   const back = finding ? `${workbench}/${e(finding.id)}` : workbench;
   return layout('Source review', `<div class="hero"><a class="back" href="${back}">← ${finding ? 'Finding' : 'Workbench'}</a>
     <h1>Source review</h1><p>Ask a local specialist to read selected project files and propose a check for a later build.</p>
@@ -2573,7 +2598,7 @@ function projectCanvas(path, conversation, missions, revision, { workingHistory,
           ${handoff && !post.lead_proposal ? `<a class="quiet" href="${canvasReplyPlanLink(path, post.id)}">Plan from this reply</a>` : ''}
           ${post.lead_proposal ? `<details><summary>Compare mission options</summary>
             ${post.handoff_hold ? `<p class="notice">${e(post.handoff_hold)}</p>` : ''}
-            ${proposalCard(JSON.parse(post.lead_proposal), `${path}/missions`, post.mission_id, post.id, post.proposal_missions)}
+            ${proposalCard(JSON.parse(post.lead_proposal), `${path}/missions`, post.mission_id, post.id, post.proposal_missions, false, post.canvas_option)}
           </details>` : ''}
           ${post.kind !== 'brief' ? '' : `<div class="row"><a href="${path}/missions?brief=${e(post.id)}#new-mission">Draft a mission from this brief</a>
             ${post.automatic_tool_search_mission ? `<a href="${path}/missions/${e(post.automatic_tool_search_mission)}">Open automatic tool search plan</a>` : ''}
@@ -5258,7 +5283,7 @@ function pipelineNote(agent, action) {
     ? '<p class="muted">This worker builds the existing source. Any code changes need a separate task.</p>' : '';
 }
 
-export function proposalCard(proposal, missionsPath, sourceMission, taskId, linkedMissions, inline = false) {
+export function proposalCard(proposal, missionsPath, sourceMission, taskId, linkedMissions, inline = false, canEdit = false) {
   const path = `${missionsPath}/${e(sourceMission)}/tasks/${e(taskId)}/proposal`;
   const missionIds = linkedMissions ? JSON.parse(linkedMissions) : {};
   const cards = proposal.options.map((option, index) => {
@@ -5268,7 +5293,8 @@ export function proposalCard(proposal, missionsPath, sourceMission, taskId, link
         <p class="prose">${e(task.instructions)}</p>${pipelineNote(task.agentId, task.action)}</li>`).join('')}</ol>
       ${missionIds[index] ? `<p><a class="quiet"${inline ? ' target="_blank" rel="noopener"' : ''} href="${missionsPath}/${e(missionIds[index])}">Open mission</a></p>`
         : `<form method="post" action="${path}"${inline ? ' data-proposal' : ''}><input type="hidden" name="option" value="${index}">
-          <button class="quiet">Draft this mission</button></form>`}`;
+          <button class="quiet">Draft this mission</button></form>`}
+      ${canEdit ? `<p><a ${inline ? 'target="_blank" rel="noopener"' : ''} href="${missionsPath.slice(0, -'/missions'.length)}/workbench/source-review?fromMission=${e(sourceMission)}&amp;fromTask=${e(taskId)}&amp;option=${index}">Propose a code change</a></p>` : ''}`;
     return inline ? `<details data-option="${index}"><summary>${e(option.title)}${recommendation}</summary>${body}</details>`
       : `<section class="panel revision"><h4>${e(option.title)}</h4>${recommendation}${body}</section>`;
   });
@@ -5480,7 +5506,27 @@ function filmScreeningEvidence(source, revisionId, project) {
   ${revisionId ? `<a class="quiet" href="${project}#revision-${e(revisionId)}">Open screening revision</a>` : ''}`;
 }
 
-function taskCard(task, mission, path, scope, { canSaveDocuments, documents, canRetestProposal, canRetestMappedGodot, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid,
+function sourcePreviewForm(path, task, scope, tools) {
+  const builders = [
+    [browserBuildSpecialist.id, 'Vite', tools?.vite],
+    [portableSpecialist.id, 'Portable browser export', tools?.portable],
+    [godotSpecialist.id, 'Godot Web', tools?.godot]
+  ].filter(([id, , enabled]) => enabled && scope?.agents.includes(id));
+  if (!builders.length || scope.workspace !== task.proposal_workspace || !scope.actions.includes('build')) {
+    return `<p>To try the change on a staged copy, allow Build for a local Vite, portable web or Godot Web worker in the original workspace.</p>`;
+  }
+  return `<details class="review source-preview"><summary>Preview without applying</summary>
+    <form method="post" action="${path}/tasks/${e(task.id)}/source-preview">
+      <input type="hidden" name="scopeId" value="${e(scope.id)}"><input type="hidden" name="requestId" value="${randomUUID()}">
+      <label>Preview builder<select name="builder">${builders.map(([id, name]) => `<option value="${id}">${name}</option>`).join('')}</select></label>
+      ${builders.some(([id]) => id === godotSpecialist.id) ? '<label class="preview-preset">Godot Web preset<input name="preset" value="Web" maxlength="100"></label>' : ''}
+      <p>Review the exact edit and build configuration before starting. Project tools run locally on staged source. Portable exports must declare the edited file and all files needed to build.</p>
+      ${tools.qa && canRunBrowserQa(scope) ? `<details><summary>Check the preview automatically (optional)</summary>${browserQaStepFields({ optional: true })}</details>` : ''}
+      <button class="action">Draft playable preview</button>
+    </form></details>`;
+}
+
+function taskCard(task, mission, path, scope, { canSaveDocuments, documents, previewTools, canRetestProposal, canRetestMappedGodot, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid,
   editorRepairEngines, testedBuildEngines }) {
   const edit = task.input ? JSON.parse(task.input) : null;
   const patch = task.prototype_change && JSON.parse(task.prototype_change);
@@ -5600,7 +5646,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
           <a href="${canvasQuestionLink(project, 'handoff', task.id)}">Ask about this reply</a>
           <a href="${canvasReplyPlanLink(project, task.id)}">Plan from this reply</a></div>` : ''}</div>` : ''}
     ${task.lead_proposal && task.run_state === 'completed'
-      ? proposalCard(JSON.parse(task.lead_proposal), `${project}/missions`, mission.id, task.id, task.proposal_missions) : ''}
+      ? proposalCard(JSON.parse(task.lead_proposal), `${project}/missions`, mission.id, task.id, task.proposal_missions, false, edit?.canvasTeamReview || edit?.canvasReplyRequest) : ''}
     ${qaProposal && task.run_state === 'completed' ? `<div class="review"><h4>Proposed browser playtest</h4>
         <p>${e(edit.qaPlanning.revisionLabel)} · ${e(browserQaProfiles[qaProposal.profile])}</p>
         <p>Build SHA-256 <code class="preview-hash">${e(edit.qaPlanning.manifestSha256)}</code></p>
@@ -5609,6 +5655,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
     ${proposal && task.run_state === 'completed' ? `${tuningChanges(proposal)}
       <form method="post" action="${path}/tasks/${e(task.id)}/tuning"><button class="quiet">Draft tuning edit</button></form>` : ''}
     ${edit?.tuning ? `${tuningChanges(edit.tuning)}<p><a href="${projectPath(mission.project_id)}/missions/${e(edit.sourceMission)}#task-${e(edit.sourceTask)}">Source tuning proposal</a></p>` : ''}
+    ${edit?.canvasEdit ? canvasEditContext(project, edit.canvasEdit) : ''}
     ${edit?.sourceReview ? `<div class="review"><h4>Selected source files</h4>
       <p>Local Ollama model ${e(edit.sourceReview.model)} · <code>${e(edit.sourceReview.digest.slice(0, 12))}</code></p>
       <ul class="artifact-list">${edit.sourceReview.files.map(file => `<li>${e(file.path)} · ${formatBytes.format(file.bytes)} bytes
@@ -5617,6 +5664,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
         : edit.sourceReview.proposeChange ? 'Codex will read this file and propose an exact replacement for separate approval.'
         : 'Codex will read these exact file versions through the local model and return a report.'}</p></div>` : ''}
     ${sourceChange && task.run_state === 'completed' ? `${sourceReplacement(sourceChange)}
+      ${!edit?.repair ? sourcePreviewForm(path, task, scope, previewTools) : ''}
       ${canVerifyRepair ? `<form method="post" action="${path}/tasks/${e(task.id)}/apply-browser-repair">
         <button class="action">Draft apply and retest</button></form>` : ''}
       ${allowCandidate ? `<form method="post" action="${path}/tasks/${e(task.id)}/browser-candidate">
@@ -5643,7 +5691,9 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
     ${edit?.browserAssets?.assets.length ? `<div class="review"><h4>Library assets in this build</h4>
       ${browserAssetEvidence(edit.browserAssets.assets)}</div>` : ''}
     ${edit?.filmScreening ? filmScreeningEvidence(edit.filmScreening, task.film_screening_revision, project) : ''}
-    ${task.browser_build && mission.complete && !edit?.prototype && !edit?.repairBuild && !edit?.roundtableRevision && !edit?.appliedRevision && !edit?.browserRebuild ? edit?.browserCandidate
+    ${edit?.sourcePreview && task.run_state === 'completed' ? `<p><a class="action" href="${project}/canvas?revision=${e(edit.sourcePreview.revisionId)}">Play staged change</a></p>
+      <p>The source proposal stays separate. Return to it to draft an apply mission.</p>` : ''}
+    ${task.browser_build && mission.complete && !edit?.sourcePreview && !edit?.prototype && !edit?.repairBuild && !edit?.roundtableRevision && !edit?.appliedRevision && !edit?.browserRebuild ? edit?.browserCandidate
       ? `<a class="quiet" href="${project}#revision-${e(mission.id)}">Open candidate revision</a>`
       : `<a class="quiet" href="${project}?browserBuild=${e(task.delivery_id)}#revisions">Use build in a revision</a>` : ''}
     ${edit?.qaPlanning?.modelRef && task.run_state !== 'completed' ? `<p>Canvas vision model ${e(edit.qaPlanning.modelRef.model)} ·
@@ -5929,7 +5979,7 @@ function prototypeHistory(project, repair, canContinue) {
     <p>Play each version before accepting it. The replay covers only the recorded checks.</p></section>`;
 }
 
-export function missionPage(project, mission, scope, groups, { canContinueRepair = false, canSaveDocuments = false, documents = [], references = [], canRetestProposal = false, canRetestMappedGodot = false, canRetestGodotRepair = false,
+export function missionPage(project, mission, scope, groups, { canContinueRepair = false, canSaveDocuments = false, documents = [], references = [], previewTools, canRetestProposal = false, canRetestMappedGodot = false, canRetestGodotRepair = false,
   godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines = [], testedBuildEngines = [] } = {}) {
   const index = `${projectPath(project.id)}/missions`;
   const path = `${index}/${e(mission.id)}`;
@@ -6094,7 +6144,7 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
     </div>
     <div class="detail-grid studio-grid"><section><h2>Specialist sequence</h2>
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope,
-        { canSaveDocuments, documents, canRetestProposal, canRetestMappedGodot, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines, testedBuildEngines })).join('')}</ol>`
+        { canSaveDocuments, documents, previewTools, canRetestProposal, canRetestMappedGodot, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines, testedBuildEngines })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
       ${mission.state === 'draft' && !mission.cameraCrew && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.blenderFilm && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>

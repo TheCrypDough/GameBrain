@@ -1,10 +1,17 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { browserQaSpecialist } from '../src/browser-qa-plan.mjs';
+import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
+import { createLocalWorker } from '../src/local-worker.mjs';
+import { sourceChangeProposal, validateSourceChange } from '../src/source-changes.mjs';
+import { readSelected } from '../src/source-files.mjs';
+import { applyReviewedSource, createSourceReviewRunner, sourceSpecialist } from '../src/source-review.mjs';
+import { createWorkbenchFiles } from '../src/workbench-files.mjs';
 import { canvasComparison, studioLead } from '../src/lead-review.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
@@ -47,7 +54,7 @@ async function verifyReplyPlan(t, live, team = false) {
   const webBuilds = createWebBuilds({ storageDirectory: join(state, 'web-builds') });
   const { missions } = store;
   const source = '<!doctype html><title>Lantern Relay</title><button id="pulse">Send pulse</button><p id="status">Signal waiting.</p>' +
-    '<script>document.querySelector("#pulse").onclick = () => { document.querySelector("#status").textContent = "Lantern lit."; };</script>';
+    '<script>let pulses = 0; document.querySelector("#pulse").onclick = () => { if (++pulses >= 1) document.querySelector("#status").textContent = "Lantern lit."; };</script>';
   await writeFile(join(workspace, 'scene.html'), source);
   await writeFile(join(workspace, 'export.mjs'), `import { copyFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -96,13 +103,34 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
       return { complete: true, message: { role: 'assistant', content } };
     }
   };
-  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } },
+  const workbenchFiles = createWorkbenchFiles(join(state, 'workbench'));
+  const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
+  const browserQa = chrome && createBrowserQaRunner({ jobs: store.browserQaJobs, webBuilds, workbenchFiles, executable: chrome,
+    getRevision: store.revisionWebBuild, getCandidate: store.browserBuildJobs.candidate });
+  const nativeSource = team && live && process.env.GAMEBRAIN_TEST_CODEX_SOURCE_MODEL;
+  const sourceReview = nativeSource ? createSourceReviewRunner({ jobs: store.sourceReviewJobs, scratchRoot: join(state, 'source-review'),
+    model: nativeSource, address: process.env.GAMEBRAIN_OLLAMA_ORIGIN, executable: process.env.GAMEBRAIN_TEST_CODEX_EXECUTABLE }) : {
+    ...createLocalWorker({ jobs: store.sourceReviewJobs, async perform(job) {
+      if (job.action === 'improve') return applyReviewedSource(job.workspace, job.input, state);
+      const [selected] = await readSelected(workspace, ['scene.html'], true);
+      assert.equal(job.input.canvasEdit.selected.title, 'Build the lantern cue');
+      assert.equal(job.input.canvasReplyPlan.team.replies.length, 2);
+      return sourceChangeProposal(selected, JSON.stringify({ summary: 'Require two pulses to light the lantern.',
+        before: '++pulses >= 1', after: '++pulses >= 2', check: 'Tap twice.' }));
+    } }),
+    async ready() { return true; }, validate() {}, validateChange: validateSourceChange,
+    async draft(directory, fields) {
+      const [selected] = await readSelected(directory, [fields.paths], true);
+      return { question: fields.question, files: [selected.file], model: 'local-fixture', digest: 'a'.repeat(64), proposeChange: fields.proposeChange === 'yes' };
+    }
+  };
+  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, sourceReview, browserQa,
     localText: createLocalTextRunner({ jobs: store.ollamaJobs, backend }),
     portableEngine: createPortableEngineRunner({ jobs: store.portableEngines, webBuilds,
       outputRoot: join(state, 'portable-packages'), tools: new Map([['node', process.execPath]]) }) });
   const worker = createMissionWorker({ missions, runner, interval: 0 });
   const accessKey = 'canvas-reply-plan-studio-fixture';
-  const server = createStudioServer({ store, runner, accessKey, webBuilds }).listen(0, '127.0.0.1');
+  const server = createStudioServer({ store, runner, accessKey, webBuilds, workbenchFiles }).listen(0, '127.0.0.1');
   t.after(async () => {
     if (server.listening) await new Promise(resolve => server.close(resolve));
     await runner.stop();
@@ -321,4 +349,121 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
       await game.getByText('Lantern lit.', { exact: true }).waitFor();
     }, false);
   }
+  if (!team || (live && !nativeSource)) return;
+  const reviewRoute = base + '/workbench/source-review';
+  const from = { fromMission: planId, fromTask: planningTask.id, option: String(buildIndex) };
+  const sourceLink = reviewRoute + '?' + new URLSearchParams(from);
+  assert.match(await (await send(base + '/canvas')).text(), /Propose a code change/u);
+  assert.match(await (await send(sourceLink)).text(), /Allow Plan for the Project Source Review Specialist/u);
+  assert.equal((await send(sourceLink.replace(project, other))).status, 404);
+  assert.equal((await send(sourceLink.replace(planningTask.id, reply.id))).status, 404);
+  const scopeWithReview = { ...scope, agentIds: [...scope.agentIds, sourceSpecialist.id, browserQaSpecialist.id],
+    actions: ['plan', 'improve', 'build', 'test'] };
+  const editScopeId = missions.saveScope(project, scopeWithReview);
+  const editFields = { ...from, scopeId: editScopeId, requestId: randomUUID(), paths: 'scene.html',
+    question: 'The owner wants two pulses before the lantern lights. Change only the comparison threshold from 1 to 2 in ++pulses >= 1. Keep both exact messages, selectors and everything else. Verify the first tap still reads Signal waiting. and the second reads Lantern lit.' };
+  assert.equal((await send(reviewRoute, editFields, false)).status, 401);
+  assert.equal((await send(reviewRoute, { ...editFields, scopeId })).status, 409);
+  assert.equal((await send(reviewRoute, { ...editFields, paths: '../outside.html' })).status, 400);
+  let reviewPath;
+  if (chrome) await withPhone(async page => {
+    await page.goto(origin + base + '/canvas');
+    const option = page.locator(`[data-post="handoff-${planningTask.id}"] [data-option="${buildIndex}"]`);
+    await option.locator('summary').click();
+    const opened = page.waitForEvent('popup');
+    await option.getByRole('link', { name: 'Propose a code change' }).click();
+    const tab = await opened;
+    await tab.getByRole('heading', { name: 'Propose a code change' }).waitFor();
+    assert.equal(tab.url(), origin + sourceLink);
+    await tab.getByLabel('Project file').fill(editFields.paths);
+    await tab.getByLabel('What should change').fill(editFields.question);
+    editFields.requestId = await tab.locator('input[name=requestId]').inputValue();
+    assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth), 390);
+    await tab.getByRole('button', { name: 'Draft source review' }).click();
+    await tab.getByText('Original Canvas proposal', { exact: true }).waitFor();
+    reviewPath = new URL(tab.url()).pathname;
+  });
+  else reviewPath = (await post(reviewRoute, editFields)).get('location');
+  assert.equal((await post(reviewRoute, editFields)).get('location'), reviewPath);
+  assert.equal((await send(reviewRoute, { ...editFields, option: '1' })).status, 409);
+  function details(path) { return missions.details(project, path.split('/').at(-1)); }
+  async function approve(path) {
+    assert.equal(details(path).state, 'draft');
+    assert.equal(await worker.tick(), false);
+    await post(path + '/authorize', { mode: 'yolo', reviewed: details(path).reviewKey });
+  }
+  const reviewed = details(reviewPath);
+  assert.deepEqual(reviewed.canvasReplyPlan, work.canvasReplyPlan);
+  assert.match(await (await send(reviewPath)).text(), /Original Canvas proposal/u);
+  await approve(reviewPath);
+  await finishTask();
+  const [edit] = details(reviewPath).tasks;
+  assert.equal(edit.run_state, 'completed', edit.answer ?? edit.last_error);
+  assert.ok(edit.source_change, edit.answer);
+  const proposed = JSON.parse(edit.source_change);
+  const expected = source.replace('++pulses >= 1', '++pulses >= 2');
+  assert.equal(source.replace(proposed.before, proposed.after), expected);
+  const reviewTask = reviewPath + '/tasks/' + edit.id;
+  const previewRoute = reviewTask + '/source-preview';
+  const preview = { scopeId: editScopeId, requestId: randomUUID(), builder: portableSpecialist.id, ...(chrome &&
+    { profile: 'phone', plan: 'tap #pulse\nexpect text #status | Signal waiting.\ntap #pulse\nexpect text #status | Lantern lit.' }) };
+  assert.equal((await send(previewRoute, { ...preview, builder: 'unregistered' })).status, 409);
+  assert.equal((await send(previewRoute.replace(project, other), preview)).status, 404);
+  let previewPath;
+  if (chrome) await withPhone(async page => {
+    await page.goto(origin + reviewPath);
+    await page.getByText('Preview without applying', { exact: true }).click();
+    const form = page.locator('.source-preview form');
+    await form.getByLabel('Preview builder').selectOption(preview.builder);
+    await form.getByText('Check the preview automatically (optional)', { exact: true }).click();
+    await form.getByLabel('Browser profile').selectOption(preview.profile);
+    await form.getByLabel('Playtest steps').fill(preview.plan);
+    preview.requestId = await form.locator('input[name=requestId]').inputValue();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+    await form.getByRole('button', { name: 'Draft playable preview' }).click();
+    await page.getByText('Open the source proposal', { exact: true }).waitFor();
+    previewPath = new URL(page.url()).pathname;
+  });
+  else previewPath = (await post(previewRoute, preview)).get('location');
+  assert.equal((await post(previewRoute, preview)).get('location'), previewPath);
+  assert.equal((await send(previewRoute, { ...preview, scopeId })).status, 409);
+  if (chrome) assert.equal((await send(previewRoute, { ...preview, plan: 'expect visible #pulse' })).status, 409);
+  assert.equal((await send(previewPath + '/tasks/' + details(previewPath).tasks[0].id + '/remove', {})).status, 409);
+  assert.match(await (await send(previewPath)).text(), /replacement applies to the staged build copy/u);
+  await approve(previewPath);
+  await finishTask();
+  const [built] = details(previewPath).tasks;
+  assert.equal(built.run_state, 'completed', built.last_error ?? built.answer);
+  const { sourcePreview } = JSON.parse(built.input);
+  const candidate = store.revisionWebBuild(project, sourcePreview.revisionId);
+  assert.equal(candidate.build.provenance.stagedChange.file.sha256, proposed.resultHash);
+  assert.equal(candidate.build.provenance.stagedChange.taskId, edit.id);
+  assert.equal(await readFile(join(workspace, 'scene.html'), 'utf8'), source);
+  assert.equal((await store.browserBuildJobs.list(project)).length, 1);
+  if (chrome) {
+    await finishTask();
+    const check = details(previewPath).tasks[1];
+    assert.equal(check.run_state, 'completed', check.answer ?? check.last_error);
+    assert.equal(check.browser_qa_outcome, 'passed', check.answer);
+    await withPhone(async page => {
+      await page.goto(origin + previewPath);
+      await page.getByRole('link', { name: 'Play staged change' }).click();
+      const game = page.frameLocator('iframe');
+      const tap = () => game.getByRole('button', { name: 'Send pulse' }).tap();
+      await tap();
+      assert.equal(await game.locator('#status').textContent(), 'Signal waiting.');
+      await tap();
+      await game.getByText('Lantern lit.', { exact: true }).waitFor();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+    });
+  }
+  const apply = (await post(reviewTask + '/source-change', {})).get('location');
+  assert.equal(await readFile(join(workspace, 'scene.html'), 'utf8'), source);
+  await approve(apply);
+  await finishTask();
+  assert.equal(await readFile(join(workspace, 'scene.html'), 'utf8'), expected);
+  assert.equal((await send(previewRoute, { ...preview, requestId: randomUUID() })).status, 409);
+  assert.equal((await send('/play-assets/' + release + '/index.html', undefined, false)).status, 200);
+  assert.equal(await (await send('/play-assets/' + release + '/index.html', undefined, false)).text(), source);
+  if (nativeSource) t.diagnostic('Local Codex via OpenBot proposed ' + proposed.before + ' → ' + proposed.after + '. Staged and applied ' + proposed.resultHash);
 }
