@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>GameBrain 3D</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--ink:#0c1631;--accent:#ffde82}
+body{margin:0;background:var(--ink);color:#fffaf1;font:550 15px/1.35 system-ui,sans-serif;overflow:hidden}
+#world,main{position:fixed;inset:0;width:100%;height:100%}
+#world{touch-action:none;outline-offset:-4px}
+main{display:flex;flex-direction:column;justify-content:space-between;gap:8px;
+ background:linear-gradient(#09122da3,transparent 30%,transparent 66%,#060e23de);
+ padding:clamp(14px,3.4vw,40px);padding-bottom:max(env(safe-area-inset-bottom),clamp(14px,3vw,32px));pointer-events:none}
+header,footer{pointer-events:auto;text-shadow:0 2px 8px #0107229e}
+header{display:grid;grid-template-columns:1fr auto;gap:7px 16px;align-items:start}
+h1,p{margin:0;overflow-wrap:anywhere;text-wrap:balance}
+h1{font:750 clamp(25px,4vw,51px)/1.02 system-ui;letter-spacing:-.035em}
+#goal{max-width:51ch;line-height:1.42;grid-column:1;font-size:clamp(14px,1.5vw,18px)}
+aside{display:flex;align-items:center;gap:16px;text-align:right;grid-column:2;grid-row:1/3}
+aside span,#result{font:bold 11px/1.25 ui-monospace,monospace;letter-spacing:.15em;color:var(--accent)}
+output{display:block;color:white;letter-spacing:0;font:bold 21px/1.25 system-ui}
+footer{width:min(100%,520px);align-self:center;text-align:center}
+#scene{grid-column:1/-1;font-weight:700;color:var(--accent);font-size:clamp(14px,1.5vw,18px)}
+#scene:empty{display:none}
+#status{font-size:clamp(15px,2vw,19px);font-weight:700;min-height:1.4em;margin:4px auto 14px;max-width:45ch}
+nav{display:grid;grid-template-columns:1fr 1.14fr 1fr;gap:9px}
+button{min-width:0;overflow-wrap:anywhere;touch-action:manipulation;user-select:none;background:#0e1a32db;
+ color:inherit;box-shadow:0 6px 20px #02102c3d,inset 0 1px #ffffff1f;border:1px solid #ffffff66;
+ padding:9px 7px;min-height:54px;font:700 clamp(14px,1.8vw,17px)/1.15 system-ui;border-radius:15px;cursor:pointer}
+button:focus-visible{outline:3px solid white;outline-offset:2px}
+#reset{width:48px;min-height:48px;font-size:22px}
+#action,body.done #reset{background:var(--accent);color:var(--ink);border-color:transparent}
+button:enabled:active,button.pressed{transform:translateY(2px);filter:brightness(1.2)}
+button:disabled{opacity:.62;cursor:default}
+body.done #result{font:900 clamp(23px,4vw,40px)/1 system-ui;letter-spacing:-.025em}
+@media(max-width:560px){header{gap:8px 12px}#goal{grid-column:1/-1}aside{grid-row:1;gap:10px}aside span{font-size:9px}
+ output{font-size:17px}button{min-height:51px}nav{gap:6px}}
+@media(max-height:530px){main{padding:8px 14px}header{gap:4px 10px}h1{font-size:21px}#goal{max-width:58ch;font-size:12px;grid-column:1}
+ aside{grid-row:1/3}footer{width:100%;display:grid;grid-template-columns:1fr 1.1fr;gap:0 14px;text-align:left;align-items:center}
+ #status{font-size:14px;margin:0}nav{grid-column:2;grid-row:1/3}button{min-height:46px;font-size:14px}}
+</style>
+</head>
+<body>
+<canvas id="world" tabindex="0" aria-label="3D game"></canvas>
+<main>
+  <header><h1 id="title"></h1><p id="goal"></p>
+    <aside><span>POINTS<output id="score">0</output></span><span>MOVES<output id="moves">0</output></span>
+      <button id="reset" type="button" aria-label="Restart" title="Restart (R)">↻</button>
+    </aside>
+    <p id="scene"></p>
+  </header>
+  <footer>
+    <span id="result" role="status">Loading</span>
+    <p id="status" aria-live="polite">Preparing the scene…</p>
+    <nav aria-label="Play">
+      <button id="left" title="Left arrow or A" disabled></button>
+      <button id="action" title="Space" disabled></button>
+      <button id="right" title="Right arrow or D" disabled></button>
+    </nav>
+  </footer>
+</main>
+<!-- game -->
+<!-- engine -->
+</body>
+</html>

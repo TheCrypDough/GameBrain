@@ -1200,9 +1200,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const settings = style === 'courier' && !edit ? courierSettings(scenery) : {};
     const direction = sceneryDirection(settings);
     const trial = edit ? prototypeEditInput(ref, edit.source, edit.fields, checks) : prototypeInput(ref, brief.body, style, checks, settings);
-    if (onFailure && (!phone || style !== 'custom')) throw new StudioError('Automatic repair requires custom code and a phone check.');
+    const customTest = phone && ['custom', 'three'].includes(style);
+    if (onFailure && !customTest) throw new StudioError('Automatic repair requires custom code and a phone check.');
     const limits = onFailure && prototypeRepairLimits(onFailure.attempts, onFailure.minutes);
-    if (checks && (!phone || style !== 'custom')) throw new StudioError('Extra steps require custom code and a phone check.');
+    if (checks && !customTest) throw new StudioError('Extra steps require custom code and a phone check.');
     if (record && !phone) throw new StudioError('Recording requires a phone check.');
     const signature = createHash('sha256').update(JSON.stringify([briefId, scopeId, mode, ref, team, phone, style,
       ...(limits ? [limits] : []), ...(checks ? [checks] : []), ...(record ? [opening ? 'opening' : true] : []),
@@ -1254,6 +1255,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       ] : style === 'courier' ? [
         ['gameplay-designer', 'Design a 3D courier run. Name cargo and destination, choose islands, city or glacier, and place six gates in left, center or right lanes. Keep the owner’s route. Use under 100 words.'],
         ['playability-specialist', 'Review the six gates for clarity on a phone. A first miss costs a shield and a second ends the flight. Give a clear playability check and one recommendation in under 100 words.']
+      ] : style === 'three' ? [
+        ['gameplay-designer', 'Design a compact 3D scene and original rules for three labeled buttons. Describe a reachable win and a meaningful first move on the center button. Preserve the owner’s rules. Use under 100 words.'],
+        ['playability-specialist', 'Check the design for clear feedback on a phone. Suggest a winning sequence using the three button names. The player supplies restart, moves, score and a result. Use under 100 words.']
       ] : [
         ['gameplay-designer', style === 'story' ? 'Propose a sequence of three to six concrete choices from the brief. Each must have a fair clue in the text and two short actions. Stay under 120 words.' :
           'Propose one small phone game loop for the brief. Honor the owner’s controls and sequence exactly. The first tap on #action must increment #moves from 0 to 1. Describe the win and restart. Give the developer a concise handoff under 150 words.'],
@@ -1270,6 +1274,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     add({ specialist: 'Browser game developer', agentId: modelTrialSpecialist.id, action: 'build',
       instructions: (edit ? 'Revise the selected game (' + trial.edit.label + ')' :
         style === 'courier' ? 'Build a six-gate Three.js courier game' :
+        style === 'three' ? 'Code a custom Three.js game' :
           style === 'story' ? 'Write an illustrated choice game' : 'Code a self-contained game') +
         ' from this brief' + (team ? ' and both specialist handoffs' : '') +
         (trial.edit?.retryUnchanged ? '. Retry once if the selected part is identical.' : '') +
@@ -1285,8 +1290,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         profile: 'phone', source: 'prototype' }, record, opening);
     } else if (phone) {
       const plan = browserQaPlan({ profile: 'phone',
-        plan: 'expect touch #action\nexpect touch #reset\n' +
-          'expect text #moves | 0\ntap #action\nexpect text #moves | 1\ntap #reset\nexpect text #moves | 0' + (checks ? '\n' + checks : '') });
+        plan: (style === 'three' ? 'expect touch #left\nexpect touch #right\nexpect touch #action\nexpect touch #reset\n' :
+          'expect touch #action\nexpect touch #reset\nexpect text #moves | 0\n') +
+          'tap #action\nexpect text #moves | 1\ntap #reset\nexpect text #moves | 0' + (checks ? '\n' + checks : '') });
       add({ specialist: browserQaSpecialist.name, agentId: browserQaSpecialist.id, action: 'test',
         instructions: 'Check one move and reset on the saved build. Record a Workbench finding on a failed check.' },
       { browserQa: { ...plan, projectId, revisionId: recipe.revisionId, revisionLabel: recipe.revisionLabel, source: 'prototype',
@@ -1324,7 +1330,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         proof.reportId === patch.reportId && proof.attempt === patch.attempt) &&
       result.prototypeChange?.file?.sha256 === proof.sourceSha256 && result.prototypeChange.resultHash === build.files?.[0]?.sha256
       : !proof && !build?.modelTrial?.edit && build?.modelTrial?.promptSha256 === expected?.promptSha256;
-    if (!expected || !build?.id || !verified || !['model', 'provider', 'digest', 'storyVersion', 'courierVersion'].every(key => build.modelTrial?.[key] === expected[key]) ||
+    if (!expected || !build?.id || !verified || !['model', 'provider', 'digest', 'storyVersion', 'courierVersion', 'threeVersion'].every(key => build.modelTrial?.[key] === expected[key]) ||
         Object.entries(expected.scenery ?? {}).some(([key, value]) => build.modelTrial?.courier?.[key] !== value) ||
         db.prepare('SELECT 1 FROM revision WHERE project_id = ? AND label = ?').get(claim.project_id, revisionLabel)) {
       db.prepare("UPDATE mission_run SET state = 'failed', last_error = ? WHERE task_id = ?")
