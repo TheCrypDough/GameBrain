@@ -5,24 +5,35 @@ import { StudioError } from './studio-fields.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 
 const modules = ['flight-course.mjs', 'environment-sampler.mjs', 'flight-game.mjs', 'scene.mjs'];
+const rescueModules = ['launch-physics.mjs', 'pilot.mjs', 'environment-sampler.mjs', 'scene.mjs'];
 const normalize = bytes => bytes.toString('utf8').replaceAll('\r\n', '\n');
-async function digestRules(load) {
+async function digestRules(load, names = modules) {
   const hash = createHash('sha256');
-  for (const name of modules) hash.update(normalize(await load(name))).update('\0');
+  for (const name of names) hash.update(normalize(await load(name))).update('\0');
   return hash.digest('hex');
 }
 
-export const flightRuleSha256 = await digestRules(name => readFile(new URL(
-  name === 'environment-sampler.mjs' ? './' + name : './environment/three/' + name, import.meta.url)));
+const loadSource = name => readFile(new URL(
+  name === 'environment-sampler.mjs' ? './' + name : './environment/three/' + name, import.meta.url));
+export const flightRuleSha256 = await digestRules(loadSource);
+export const rescueRuleSha256 = await digestRules(loadSource, rescueModules);
 export const simulatorSha256 = createHash('sha256').update(flightRuleSha256)
   .update(normalize(await readFile(new URL('./flight-rehearsal.mjs', import.meta.url)))).digest('hex');
 
 export class FlightRuntimeMismatch extends StudioError {}
+export class RescueRuntimeMismatch extends StudioError {}
+const wrongRescue = () => new RescueRuntimeMismatch('Studio cannot match this player to the rescue rules. Test the saved game directly.', 409);
 const incompatible = () => new FlightRuntimeMismatch('The saved player and Studio flight rules do not match. Use the original player to test this revision.', 409);
 
 export async function stagedFlightRules(directory) {
   const hash = await digestRules(name => readFile(join(directory, name)));
   if (hash !== flightRuleSha256) throw incompatible();
+  return hash;
+}
+
+export async function stagedRescueRules(directory) {
+  const hash = await digestRules(name => readFile(join(directory, name)), rescueModules);
+  if (hash !== rescueRuleSha256) throw wrongRescue();
   return hash;
 }
 
@@ -35,28 +46,48 @@ const initialRules = 'c3d566ffbb712762cef292704ec19d76f6b739e26a1a205a854e96c041
 // Only this exact module set preserves the original flight loop and inputs.
 // A future change to any of the four modules requires a fresh comparison.
 const boatExplorerRules = '41f35b7cbbfa104e2655ea150dc238a58bd1a22bb2ef4c5003b5e7385ccfde08';
+// Only the new argument to pilot() changed in the shared scene. The flight
+// course still owns the frame until the player leaves the trial.
+const editableBoatRules = 'ffdc9d2c98cafcd28742fea05ce1e67db2b2ef1f0bbea28599e586b5a08650d8';
 function compatible(rules) {
-  return rules === flightRuleSha256 || (rules === initialRules && flightRuleSha256 === boatExplorerRules);
+  return rules === flightRuleSha256 || ([initialRules, boatExplorerRules].includes(rules) && flightRuleSha256 === editableBoatRules);
 }
 
-export async function checkFlightRuntime(build, webBuilds) {
+export const checkFlightRuntime = (build, webBuilds) => checkRuntime(build, webBuilds, {
+  receipt: build.flightRuntime, names: modules, matches: compatible, failure: incompatible, scriptHash: compatible(initialRules) && initialPlayer
+});
+
+// The original fixed pickup radii, speeds and drifting raft positions are
+// exactly the defaults for editable rescues. Never match on version alone.
+const fixedRescue = 'a386323750c821504a8500a6f696b18a15cf7a437e3824ebea32ecc19cf8d155';
+const editableRescue = 'a323ece917d1df47e9802cca8cbe5c73bab97a604e1273c49f3fe04a47dd8c7d';
+export function checkRescueRuntime(build, webBuilds) {
+  const legacy = !Object.hasOwn(build.provenance, 'rescue') && rescueRuleSha256 === editableRescue;
+  return checkRuntime(build, webBuilds, {
+    receipt: build.rescueRuntime, names: rescueModules, failure: wrongRescue,
+    matches: rules => rules === rescueRuleSha256 || (legacy && rules === fixedRescue),
+    scriptHash: legacy && 'b45620b6be296f0f6c1fab27b3446cabf388f2e17707482c4e5f26c677eceef1'
+  });
+}
+
+async function checkRuntime(build, webBuilds, { receipt, names, matches, failure, scriptHash }) {
   // The private receipt binds the actual staged modules to this verified manifest.
-  if (build.flightRuntime) {
-    if (!compatible(build.flightRuntime.rules) || build.flightRuntime.manifest !== webBuildFingerprint(build)) throw incompatible();
+  if (receipt) {
+    if (!matches(receipt.rules) || receipt.manifest !== webBuildFingerprint(build)) throw failure();
     return;
   }
   if (!build.provenance.offlineHtml) {
     const rules = await digestRules(async name => {
       const asset = build.files.find(file => file.path === name);
-      if (!asset || asset.bytes > 128 * 1024) throw incompatible();
+      if (!asset || asset.bytes > 128 * 1024) throw failure();
       const chunks = [];
       for await (const chunk of webBuilds.archiveChunks(build, asset)) chunks.push(chunk);
       return Buffer.concat(chunks);
-    });
-    if (!compatible(rules)) throw incompatible();
+    }, names);
+    if (!matches(rules)) throw failure();
     return;
   }
-  if (!compatible(initialRules) || build.files.length !== 1) throw incompatible();
+  if (!scriptHash || build.files.length !== 1) throw failure();
   const start = '<script>';
   const code = [];
   let bytes = 0, tail = '';
@@ -68,10 +99,10 @@ export async function checkFlightRuntime(build, webBuilds) {
       if (at < 0) { tail = text.slice(1 - start.length); continue; }
       text = text.slice(at + start.length);
     }
-    if ((bytes += text.length) > 4 * 1024 * 1024) throw incompatible();
+    if ((bytes += text.length) > 4 * 1024 * 1024) throw failure();
     code.push(text);
   }
   const script = normalize(Buffer.from(code.join(''), 'latin1'));
   const closing = '</script>\n</body></html>';
-  if (!script.endsWith(closing) || createHash('sha256').update(script.slice(0, -closing.length)).digest('hex') !== initialPlayer) throw incompatible();
+  if (!script.endsWith(closing) || createHash('sha256').update(script.slice(0, -closing.length)).digest('hex') !== scriptHash) throw failure();
 }

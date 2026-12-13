@@ -61,9 +61,9 @@ export function launchSound(button) {
       volume.gain.setTargetAtTime(.026 + .041 * power, time, .11);
       wash.gain.setTargetAtTime(Math.min(.33, .025 + power * .22 + .005 * hull.impact + .003 * state.rain), time, .12);
     },
-    rescue(count) {
+    rescue(finished) {
       if (!audio) return;
-      const notes = count === 3 ? [440, 554, 659, 880] : [440, 659];
+      const notes = finished ? [440, 554, 659, 880] : [440, 659];
       for (const [index, hz] of notes.entries()) {
         const signal = audio.createOscillator(), gain = audio.createGain();
         const time = audio.currentTime + index * .125;

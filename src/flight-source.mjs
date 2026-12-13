@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { parseEnvironment } from './environment-sampler.mjs';
 import { withPinnedEnvironment } from './environment-source.mjs';
+import { checkedRescue } from './rescue-rules.mjs';
 import { flightBounds, flightCourse } from './environment/three/flight-course.mjs';
 import { checkedMove, checkedSequence } from './environment/three/camera-move.mjs';
 import { cameraGltf } from './environment/three/camera-gltf.mjs';
@@ -24,6 +25,8 @@ export function hasSeaLaunch({ provenance }) {
   return provenance?.engine === 'three' && provenance.source === 'environment' && provenance.atSea === true &&
     Boolean(provenance.files?.['environment.json']) && !provenance.files[route];
 }
+
+export const hasRescue = build => hasSeaLaunch(build) && !build.provenance.files['geography.json'];
 
 // Read only the requested small JSON members. The HTML can contain hundreds of MiB of models.
 async function embeddedMembers(chunks, names) {
@@ -191,16 +194,20 @@ export async function flightInputs(build, webBuilds, { timeline, map = false } =
   } catch { throw mismatch(); }
 }
 
-async function seaInputs(build, webBuilds, { profile }) {
+export async function seaInputs(build, webBuilds, timeline) {
   const names = ['environment-build.json', ...(build.provenance.files[alternate] ? [alternate] : [])];
+  if (!timeline) names.push('environment.json');
   try {
     const payload = await worldFiles(build, webBuilds, names);
     delete payload['environment-build.json'];
+    const profile = timeline?.profile ?? parseEnvironment(payload['environment.json'].toString('utf8'));
+    const rules = hasRescue(build) ? checkedRescue(build.provenance.rescue) : null;
+    let second;
     if (payload[alternate]) {
-      const second = parseEnvironment(JSON.stringify({ ...profile, keyframes: JSON.parse(payload[alternate]) }));
+      second = parseEnvironment(JSON.stringify({ ...profile, keyframes: JSON.parse(payload[alternate]) }));
       if (second.keyframes.at(-1).at !== profile.keyframes.at(-1).at) throw mismatch();
     }
-    return { payload };
+    return { payload, rules, profile, second };
   } catch { throw new StudioError('The saved launch or its weather differs from the browser revision.', 409); }
 }
 

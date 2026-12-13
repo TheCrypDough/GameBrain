@@ -27,7 +27,7 @@ export const stageGodotLaunch = (options, use) => stageGame(options, use, 'launc
 async function stageGame(options, use, name, withSource, createRuntime) {
   const { selection } = options;
   return withSource(options, async ({ scratch, directory, files, browserFingerprint }) => {
-    const runtime = await createRuntime(Boolean(selection.timeline.profile.garment), Boolean(selection.timeline.geography));
+    const runtime = await createRuntime(Boolean(selection.timeline.profile.garment), Boolean(selection.timeline.geography), options.build.provenance.rescue);
     if (selection.timeline.geography?.traffic) runtime['import-traffic.py'] = await readFile(new URL('./blender/import-traffic.py', import.meta.url));
     const project = { ...runtime };
     const hashes = Object.fromEntries(Object.entries(project).map(([name, bytes]) => [name, createHash('sha256').update(bytes).digest('hex')]));

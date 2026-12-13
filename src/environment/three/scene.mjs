@@ -192,7 +192,7 @@ async function start() {
   const velocity = new THREE.Vector2();
   const next = new THREE.Vector2();
   const limit = (regional ? land.bounds : land.water).clone().expandByScalar(-0.7);
-  const skipper = pilot({ scene, camera, land, conditions, profile, buoy: boat, flightCourse: Boolean(course),
+  const skipper = pilot({ scene, camera, land, conditions, profile, buoy: boat, flightCourse: Boolean(course), rescue: manifest.rescue,
     afloat: geography && ((x, z) => {
       if (x < limit.min.x || x > limit.max.x || z < limit.min.y || z > limit.max.y || !land.loadedAt(x, z)) return false;
       const ground = land.height(x, z);

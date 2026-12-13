@@ -83,6 +83,7 @@ import { copernicusOptions } from './copernicus-elevation.mjs';
 import { environmentDefaults } from './environment-kit.mjs';
 import { flightBounds, starterGates } from './environment/three/flight-course.mjs';
 import { flightPaces } from './flight-rehearsal.mjs';
+import { rescueReport, rescueOutcome } from './rescue-report.mjs';
 import { companionFieldPrefix, maxLandscapeTiles } from './environment-landscape.mjs';
 import { clothMaterials, environmentSourceLimit } from './environment-sampler.mjs';
 
@@ -1782,7 +1783,16 @@ function cameraCrewPanel({ path, scope, configured, proposal, blender }, project
   </section>`;
 }
 
-export function playPage({ title, label, src, back, backLabel, build, crew, capture, download, offlineHtml, flightProjects, launchProject, storyProjects, flightReport, playableFilm, characters, gameplay, releaseDetails, liveDialogue, experience, publicWorld }) {
+export function rescueReportPage(data) {
+  const content = rescueReport(data, e);
+  if (!data.offline) return layout('Rescue chart', content + '<script type="module" src="/environment/rescue-chart.js"></script>', 'studio');
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+    <title>Rescue chart · GameBrain</title><style>${data.offline.stylesheet}</style></head>
+    <body><main class="shell">${content}</main><script>${data.offline.script}</script></body></html>`;
+}
+
+export function playPage({ title, label, src, back, backLabel, build, crew, capture, download, offlineHtml, flightProjects, launchProject, storyProjects, flightReport, rescueReport: rescuePath, playableFilm, characters, gameplay, releaseDetails, liveDialogue, experience, publicWorld }) {
   const environment = publicWorld || (build?.provenance?.engine === 'three' && build.provenance.source === 'environment');
   const player = `<iframe class="web-player" title="Play ${e(title)}" src="${e(src)}" sandbox="allow-scripts allow-pointer-lock"
       allow="fullscreen *; gamepad *" allowfullscreen referrerpolicy="no-referrer"${experience ?
@@ -1795,6 +1805,7 @@ export function playPage({ title, label, src, back, backLabel, build, crew, capt
       ${environment ? player + '</div>' : ''}
       ${releaseDetails ? `<details><summary>Release details</summary>${releaseGuide(releaseDetails)}</details>` : ''}
       ${flightReport ? `<a class="action" href="${e(flightReport)}">Test flight balance</a>` : ''}
+      ${rescuePath ? `<a class="action" href="${e(rescuePath)}">Test and edit rescue</a>` : ''}
       ${download && (offlineHtml || build?.provenance?.offlineHtml) ? `<a class="action" href="${e(download)}?format=html">Download offline HTML</a>` : ''}
       ${download && storyProjects ? `<section aria-label="Editable story project">
         <h2>Continue in another engine</h2>
@@ -5254,6 +5265,12 @@ function councilEvidence(packet, base) {
       ${artifact.sha256 ? `<code>${e(artifact.sha256)}</code>` : ''}</li>`).join('')}</ul>
     ${packet.creatorComparisons?.length ? `<h4>Creator comparisons</h4>${creatorComparisons(packet.creatorComparisons, base)}` : ''}
     ${packet.flightSimulationUnavailable ? `<p>Simulation unavailable. ${e(packet.flightSimulationUnavailable)}</p>` : ''}
+    ${packet.rescueSimulationUnavailable ? `<p>Simulation unavailable. ${e(packet.rescueSimulationUnavailable)}</p>` : ''}
+    ${packet.rescueSimulation ? `<h4>Simulated rescue runs</h4>
+      <p>${e(packet.rescueSimulation.method)}</p>
+      <ul>${packet.rescueSimulation.results.map(run => `<li>${e(run.take)} · ${e(run.steering)} · ${e(rescueOutcome(run))} · ${run.passes} missed passes</li>`).join('')}</ul>
+      <p>${e(packet.rescueSimulation.advice)}</p>
+      <a href="${base}/revisions/${e(packet.revision.id)}/rescue">Replay and tune rescue</a>` : ''}
     ${packet.flightSimulation ? `<h4>Simulated flight runs</h4>
       <p>${e(packet.flightSimulation.method)}</p>
       <ul>${packet.flightSimulation.results.map(run => `<li>${e(run.take)} · ${e(run.steering)} · ${e(flightOutcome(run))}</li>`).join('')}</ul>

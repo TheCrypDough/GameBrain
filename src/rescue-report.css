@@ -1,0 +1,45 @@
+.rescue-report [hidden] { display: none !important; }
+.rescue-report .flight-stage { grid-template-columns: minmax(0, 1.8fr) minmax(310px, 1fr); }
+.rescue-report .flight-plot { background: #0e252c; }
+.rescue-report .flight-plot canvas { height: clamp(340px, 44vh, 480px); }
+.rescue-report .flight-plot canvas[data-place] { cursor: crosshair; }
+.rescue-report [data-live] { min-height: 22px; color: #c2dadb; font-size: .85rem; text-align: center; margin-top: 6px; }
+.rescue-report .flight-scores > p, .rescue-settings p { font-size: .9rem; color: var(--muted); margin: 12px 0 16px; }
+.rescue-run { margin-top: 14px; padding: 0 0 17px; border-bottom: 1px solid var(--rule); font-size: .86rem; color: var(--muted); }
+.rescue-run > span:first-child { color: var(--mint); font-weight: 600; }
+.rescue-run > span:first-child::before { content: ''; display: inline-block; height: 0; width: 23px; border-top: 3px solid; margin-right: 7px; vertical-align: middle; }
+.rescue-run:nth-of-type(even) > span:first-child { color: var(--gold); }
+.rescue-run:nth-of-type(even) > span:first-child::before { border-top-style: dashed; }
+.rescue-run strong { display: block; font-size: 1.38rem; color: var(--ink); margin: 1px 0; letter-spacing: -.03em; }
+.rescue-before { color: var(--gold); }
+.rescue-splits { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
+.rescue-splits button { background: #2c322d; border: 1px solid #515750; border-radius: 4px; color: var(--ink); padding: 8px; font: .82rem var(--mono); min-height: 38px; }
+.rescue-splits button:hover { border-color: var(--gold); }
+.rescue-advice { padding: 18px 0; line-height: 1.55; }
+.rescue-advice strong { color: var(--mint); }
+.rescue-advice form { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.rescue-report[data-changed] .rescue-advice form { display: none; }
+.rescue-settings { margin: 10px 0 24px; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); border: 1px solid var(--rule); }
+.rescue-settings > div { padding: 22px; background: var(--panel); }
+.rescue-settings > div + div { border-left: 1px solid var(--rule); }
+.rescue-place label, .rescue-settings .row label { display: flex; align-items: center; gap: 12px; margin-bottom: 0; }
+.rescue-place { margin-top: 8px; }
+.rescue-place select, .rescue-settings .row select { width: auto; }
+.rescue-points > div { display: grid; grid-template-columns: 24px repeat(2, minmax(0, 1fr)); align-items: end; gap: 12px; margin-top: 10px; }
+.rescue-points strong { color: var(--gold); padding-bottom: 10px; }
+.rescue-points label { margin: 0; }
+.rescue-thresholds { display: flex; flex-wrap: wrap; gap: 10px; }
+.rescue-thresholds label { flex: 1 1 100px; }
+.rescue-edit :is(input,select) { min-width: 0; font-size: 1rem; }
+.rescue-save { padding-top: 14px; border-top: 1px solid var(--rule); }
+.rescue-report[data-changed] [data-dirty], .rescue-edit [aria-pressed="true"] { color: var(--gold); }
+@media(max-width: 820px) {
+  .rescue-report .flight-stage, .rescue-settings { grid-template-columns: minmax(0,1fr); }
+  .rescue-settings > div { padding: 16px; }
+  .rescue-settings > div + div { border-left: 0; border-top: 1px solid var(--rule); }
+  .rescue-report .flight-plot canvas { height: clamp(290px, 38vh, 380px); }
+  .rescue-report .flight-time { gap: 6px; }
+  .rescue-report .flight-time button { padding-inline: 10px; }
+  .rescue-report .flight-plot .row { gap: 6px; }
+  .rescue-report .flight-plot select { font-size: .85rem; padding-inline: 5px; }
+}

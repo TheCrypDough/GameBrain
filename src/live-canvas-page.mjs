@@ -86,7 +86,7 @@ function preview(base, { selected, screening, view, track, note }) {
 }
 
 export function liveCanvasPage(project, settings) {
-  const { selected, feed, revisions, view, variants, flight, note, latest, screening } = settings;
+  const { selected, feed, revisions, view, variants, flight, rescue, note, latest, screening } = settings;
   const base = projectPath(project.id);
   const id = e(selected?.id);
   const target = `${base}/revisions/${id}`;
@@ -121,6 +121,7 @@ export function liveCanvasPage(project, settings) {
             <a ${open} href="${base}#revision-${id}">Review</a>
             <a ${open} href="${target}/council">Review council</a>
             ${flight ? `<a ${open} href="${target}/flight">Test flight balance</a>` : ''}
+            ${rescue ? `<a ${open} href="${target}/rescue">Test and edit rescue</a>` : ''}
             ${settings.illustrated ? `<a ${open} href="${target}/story">Edit decisions</a>
               <a ${open} href="${target}/story#clues">${settings.clueReport ? 'Clue review · ' + settings.clueReport.count + ' flagged' : 'Check clues'}</a>
               <a ${open} href="${target}/story#writing">${settings.writingReport ? 'Writing review · ' + settings.writingReport.count + ' flagged' : 'Check writing'}</a>

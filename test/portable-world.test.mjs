@@ -32,8 +32,10 @@ import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { specialistConsultant } from '../src/specialist-roster.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createWebBuilds, webBuildFingerprint } from '../src/web-build.mjs';
-import { councilPacket, councilSpecialist } from '../src/review-council.mjs';
-import { checkFlightRuntime, flightRuleSha256, simulatorSha256 } from '../src/flight-runtime.mjs';
+import { councilPacket, councilSpecialist, simulationReview } from '../src/review-council.mjs';
+import { checkFlightRuntime, checkRescueRuntime, flightRuleSha256, rescueRuleSha256, simulatorSha256 } from '../src/flight-runtime.mjs';
+import { seaInputs } from '../src/flight-source.mjs';
+import { rehearseRescue } from '../src/rescue-rehearsal.mjs';
 
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
@@ -1253,13 +1255,19 @@ async function crossing({ post, path, origin }) {
 const flightModel = process.env.GAMEBRAIN_TEST_FLIGHT_MODEL;
 test('an installed local council reads the crosswind results and proposes the next test', {
   skip: !flightModel, timeout: 500_000
-}, async t => {
+}, t => liveCouncil(t, flightModel, false));
+const rescueModel = process.env.GAMEBRAIN_TEST_RESCUE_MODEL;
+test('an installed local council proposes controlled human tests for the rescue', {
+  skip: !rescueModel, timeout: 500_000
+}, t => liveCouncil(t, rescueModel, true));
+
+async function liveCouncil(t, model, rescue) {
   const studio = await worldStudio(t);
   const { store, root, id, post, path, storageDirectory } = studio;
   const { version, alternateVersion, gates } = await crossing(studio);
   let now = Date.now();
   const clock = () => now;
-  const localText = createOllamaRunner({ jobs: store.ollamaJobs, model: flightModel, clock });
+  const localText = createOllamaRunner({ jobs: store.ollamaJobs, model, clock });
   const runner = createProductionRunner({ localText, openBot: { async listAgents() { return []; } } });
   const webBuilds = createWebBuilds({ storageDirectory });
   const reviewNewRevision = createAutomaticRevisionReview({ store, runner, webBuilds, clock });
@@ -1267,7 +1275,8 @@ test('an installed local council reads the crosswind results and proposes the ne
   try {
     store.missions.saveScope(id, { mode: 'yolo', workspace: root, automaticCouncil: true,
       agentIds: [councilSpecialist.id, 'gamebrain-ollama-producer', 'gamebrain-ollama-design'], actions: ['plan'] });
-    const play = await post(path + '/' + version + '/browser', { label: 'Crosswind', flightGame: 'yes', courseTitle: 'Crosswind',
+    const play = await post(path + '/' + version + '/browser', rescue ? { label: 'Rough water', atSea: 'yes', alternateVersion }
+      : { label: 'Crosswind', flightGame: 'yes', courseTitle: 'Crosswind',
       coursePace: 'expert', courseGates: JSON.stringify(gates), alternateVersion });
     const revision = play.split('/').at(-2);
     for (let i = 0; i < 6; i++) {
@@ -1289,13 +1298,227 @@ test('an installed local council reads the crosswind results and proposes the ne
     const plan = JSON.parse(result.tasks[2].lead_proposal);
     for (const option of plan.options) t.diagnostic(option.goal + ' ' + option.tasks[0].instructions);
     const proposals = JSON.stringify(plan.options);
-    assert.match(proposals, /\b72(?:s|[ -]second[s]?)?\b/iu);
-    assert.match(proposals, /\b97(?:s|[ -]second[s]?)?\b/iu);
+    if (rescue) {
+      assert.match(proposals, /6 m and [57] m pickup circles/u);
+      assert.match(proposals, /combined steering/u);
+      assert.match(proposals, /each weather take separately/u);
+    } else {
+      assert.match(proposals, /\b72(?:s|[ -]second[s]?)?\b/iu);
+      assert.match(proposals, /\b97(?:s|[ -]second[s]?)?\b/iu);
+    }
     assert.match(proposals, /single[ -]key/iu);
     assert.deepEqual(store.catalog(), []);
   } finally {
     await worker.stop();
     await runner.stop();
+  }
+}
+
+test('plan and preview a rerouted pickup only when replaying every pilot improves the finish count', async t => {
+  const { path, id, store, post, send, origin, storageDirectory } = await worldStudio(t);
+  const profile = { ...environmentDefaults, keyframes: environmentDefaults.keyframes.map((frame, i) =>
+    ({ ...frame, visibility: [1250, 170, 720, 1100][i], waveHeight: [.75, 1.6, .95, .5][i], rain: [0, 14, 7, 0][i] })) };
+  const second = { ...profile, keyframes: profile.keyframes.map((frame, i) => ({ ...frame, windEast: -21, windNorth: 7,
+    waveHeight: [1.2, 2.1, 1.9, .9][i], rain: [4, 36, 12, 6][i], currentEast: 1.1, currentNorth: -.4 })) };
+  const save = async (title, weather) => new URL(await post(path, { title, timeline: JSON.stringify(weather) }), origin).searchParams.get('timeline');
+  const version = await save('Passage', profile);
+  const alternateVersion = await save('Squall', second);
+  const play = await post(path + '/' + version + '/browser', { label: 'Harbour', atSea: 'yes', alternateVersion });
+  const fingerprint = webBuildFingerprint(store.revisionWebBuild(id, play.split('/').at(-2)).build);
+  const fields = { label: 'Outer Channel', fingerprint, crews: 4, operation: 'save', radius: 6, speed: 3, hold: .75,
+    east0: 0, north0: 36, east1: -52, north1: 74, east2: 22, north2: 125, east3: 86, north3: 56 };
+  const route = await post(play.slice(0, -5) + '/rescue', fields);
+  const webBuilds = createWebBuilds({ storageDirectory });
+  const evidence = report => councilPacket(store.councilSource(id, report.split('/').at(-2)), null, { webBuilds, automatic: true });
+  const packet = await evidence(route);
+  const test = packet.rescueSimulation;
+  assert.equal(test.finishes, 3);
+  assert.equal(test.move.crew, 4);
+  assert.equal(test.move.finishes, 4);
+  const plan = simulationReview({ packet, seat: 'improvement', assignments: [{ actions: ['plan'], number: 1, name: 'Design', agentId: 'design' }] });
+  assert.match(plan.nextTest, /Compare crew 4 at 86 m east, 56 m north and 116 m east, 125 m north/u);
+  const experiment = { assignment: 1, measure: 'time to each pickup', tradeoff: 'More sessions to compare.' };
+  const { options } = plan.proposal(JSON.stringify({ recommendation: 1, rationale: 'Verify the change with players.',
+    approach: experiment, steering: experiment })).data.leadProposal;
+  assert.equal(options.length, 2);
+  for (const option of options) {
+    const instructions = option.tasks[0].instructions;
+    assert.ok(instructions.length <= 320);
+    assert.match(instructions, /each weather take separately/u);
+    assert.match(instructions, /3 m\/s limit and 0\.75 s hold/u);
+  }
+  assert.match(options[0].tasks[0].instructions, /other crews, steering and the 6 m radius fixed/u);
+  const preview = await send(route, { operation: 'approach', fingerprint: test.manifestSha256 });
+  assert.equal(preview.status, 200);
+  const markup = await preview.text();
+  assert.match(markup, /Unsaved preview/u);
+  assert.match(markup, /4 \/ 4/u);
+  assert.match(markup, /Crew 4 moved from 86 m east, 56 m north to 116 m east, 125 m north/u);
+  const revised = await post(route, { ...fields, label: 'North passage', fingerprint: test.manifestSha256, east3: 116, north3: 125 });
+  assert.deepEqual((await evidence(revised)).rescueSimulation.results, test.move.results);
+  assert.deepEqual((await evidence(route)).rescueSimulation, test);
+  assert.equal((await send(revised, { operation: 'approach', fingerprint: (await evidence(revised)).rescueSimulation.manifestSha256 })).status, 409);
+});
+
+const originalRescue = process.env.GAMEBRAIN_TEST_LEGACY_RESCUE_HTML;
+test('rehearse the fixed three-raft offline player without a receipt', {
+  skip: !originalRescue && 'Supply the first Three.js rescue HTML.'
+}, async () => {
+  const html = await readFile(originalRescue, 'utf8');
+  const provenance = JSON.parse(Buffer.from(html.split('id="file:environment-build.json">')[1].split('<')[0], 'base64'));
+  const build = { files: [{ path: 'index.html' }], provenance };
+  const webBuilds = { archiveChunks: () => createReadStream(originalRescue) };
+  await checkRescueRuntime(build, webBuilds);
+  const { summary } = await rehearseRescue(await seaInputs(build, webBuilds));
+  assert.equal(summary.finishes, 2);
+  assert.equal(summary.results[0].reached, 3);
+  await assert.rejects(checkRescueRuntime({ ...build, provenance: { ...provenance, rescue: summary.rules } }, webBuilds),
+    /match this player/u);
+});
+
+test('test, compare and revise drifting crews in both formats without altering the saved rescue', { timeout: 120000 }, async t => {
+  const studio = await worldStudio(t);
+  const { id, path, root, other, post, send, read, store, origin, launch, storageDirectory, cookie } = studio;
+  const webBuilds = createWebBuilds({ storageDirectory });
+  const { version, alternateVersion, wind } = await crossing(studio);
+  const packet = revision => councilPacket(store.councilSource(id, revision), null, { webBuilds, automatic: true });
+  for (const portable of ['no', 'yes']) {
+    const label = 'Bells ' + portable + ' </h1><script>window.injected=true</script>';
+    const play = await post(path + '/' + version + '/browser', { label, portable, atSea: 'yes', alternateVersion });
+    const report = play.slice(0, -5) + '/rescue';
+    const revision = play.split('/').at(-2);
+    const { build } = store.revisionWebBuild(id, revision);
+    const fingerprint = webBuildFingerprint(build);
+    assert.deepEqual(build.rescueRuntime, { rules: rescueRuleSha256, manifest: fingerprint });
+    assert.match(await (await send(play)).text(), /Test and edit rescue/u);
+    assert.ok((await (await send(studio.project + '/canvas?revision=' + revision)).text()).includes(`href="${report}"`));
+    assert.equal((await send(report.replace('/rescue', '/flight'))).status, 404);
+    const first = (await packet(revision)).rescueSimulation;
+    assert.equal(first.manifestSha256, fingerprint);
+    assert.equal(first.results.length, 4);
+    assert.deepEqual(first.results.map(run => run.take), ['Main', 'Main', 'Alternate', 'Alternate']);
+    assert.ok(first.results.some(r => r.finished));
+    assert.ok(first.results.some(r => !r.finished && r.missed && Number.isFinite(r.closest)));
+    const fields = { label: 'Harbor reach ' + portable, operation: 'save', fingerprint, crews: '1', radius: '8', speed: '3.5',
+      hold: '0.75', east0: '0', north0: '32' };
+    assert.equal((await read(report)).headers.get('location'), '/studio/sign-in');
+    assert.equal((await send(report, fields, false)).status, 401);
+    assert.equal((await send(report.replace(id, other), fields)).status, 404);
+    assert.equal((await send(report, { ...fields, fingerprint: '0'.repeat(64) })).status, 409);
+    for (const invalid of [{ crews: 7 }, { north0: 1 }, { north0: '' }, { east0: 'NaN' }, { hold: 0 }, { radius: 10 },
+      { speed: 1.1 }, { crews: 2, east1: '8', north1: '34' }, { north0: 190 }]) {
+      assert.equal((await send(report, { ...fields, ...invalid })).status, 400, JSON.stringify(invalid));
+    }
+    const prior = store.library.pinnedEnvironment(id, version);
+    store.library.unpin(id, version);
+    assert.equal((await send(report, fields)).status, 409);
+    const preview = await send(report, { ...fields, operation: 'preview' });
+    assert.equal(preview.status, 200);
+    assert.match(await preview.text(), /Unsaved preview/u);
+    const replay = await send(report + '?format=html');
+    assert.match(replay.headers.get('content-disposition'), /gamebrain-rescue-/u);
+    const html = await replay.text();
+    assert.ok(html.includes(fingerprint));
+    for (const value of [label, 'Director private notes', '<form', '/studio/projects/', 'src="/environment/', id, version]) {
+      assert.ok(!html.includes(value), value);
+    }
+    store.library.pin(id, prior.timeline.asset_id, version);
+    let next;
+    if (chrome && portable === 'yes') {
+      const browser = await launch();
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      page.setDefaultTimeout(10000);
+      const [name, value] = cookie.split('=');
+      await page.context().addCookies([{ name, value, url: origin }]);
+      const errors = [];
+      page.on('pageerror', error => errors.push(error.message));
+      const file = join(root, 'rescue-chart.html');
+      await writeFile(file, html);
+      await page.context().setOffline(true);
+      await page.goto(pathToFileURL(file).href);
+      assert.equal(await page.getByRole('heading', { level: 1 }).textContent(), label);
+      assert.equal(await page.evaluate(() => window.injected), undefined);
+      await page.getByLabel('Replay weather').selectOption('2');
+      await page.getByRole('button', { name: 'Replay', exact: true }).tap();
+      await page.getByRole('button', { name: 'Pause' }).tap();
+      assert.ok(Number(await page.getByRole('slider').inputValue()) < 8);
+      await page.getByLabel('Replay weather').selectOption('0');
+      await page.getByRole('button', { name: /Replay Combined keys pickup 1 /u }).tap();
+      assert.equal(+await page.getByRole('slider').inputValue(), first.results[0].splits[0]);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+      await page.context().setOffline(false);
+      await page.goto(origin + report);
+      await page.locator('[value="compare"]').tap();
+      await page.getByText(/Unsaved preview/u).waitFor();
+      assert.equal(+await page.getByLabel('Radius').inputValue(), first.radius);
+      await page.getByLabel('Crews', { exact: true }).selectOption('4');
+      await page.getByText('Place on chart').tap();
+      await page.getByLabel('Select raft').selectOption('3');
+      await page.locator('canvas').tap({ position: { x: 105, y: 205 } });
+      await page.getByRole('button', { name: 'Done' }).tap();
+      assert.ok(+await page.getByLabel('Crew 4 north').inputValue() < 0);
+      await page.getByLabel('Crews', { exact: true }).selectOption('1');
+      await page.getByLabel('Crew 1 north').fill('32');
+      await page.getByLabel('Radius').selectOption('8');
+      await page.getByLabel('Max speed').selectOption('3.5');
+      await page.getByLabel('Hold', { exact: true }).selectOption('0.75');
+      await page.getByLabel('New revision name').fill(fields.label);
+      await page.getByRole('button', { name: 'Test changes' }).tap();
+      await page.getByText(/1 crew · 8 m radius/u).waitFor();
+      await page.getByRole('button', { name: 'Save new revision' }).tap();
+      await page.getByText('Open previous chart').waitFor();
+      next = new URL(page.url()).pathname;
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+      const response = await send(next.replace(/rescue$/u, 'play/export?format=html'));
+      const game = join(root, 'edited.html');
+      await writeFile(game, Buffer.from(await response.arrayBuffer()));
+      await page.context().setOffline(true);
+      await page.goto(pathToFileURL(game).href);
+      await page.locator('#aboard').filter({ hasText: '0 / 1' }).waitFor();
+      assert.match(await page.locator('#helm-hint').textContent(), /3\.5 m\/s within 8 m/u);
+      assert.equal(await page.locator('#bearing').textContent(), '32 m');
+      await page.keyboard.down('ArrowUp');
+      await page.waitForFunction(() => parseFloat(document.querySelector('#bearing').textContent) < 15);
+      await page.keyboard.up('ArrowUp');
+      await page.keyboard.down('ArrowDown');
+      await page.waitForFunction(() => parseFloat(document.querySelector('#knots').textContent) < 2);
+      await page.keyboard.up('ArrowDown');
+      await page.getByText(/Rescue complete/u).waitFor();
+      assert.deepEqual(errors, []);
+    } else next = await post(report, fields);
+    const nextId = next.split('/').at(-2);
+    const updated = store.revisionWebBuild(id, nextId).build;
+    assert.notEqual(nextId, revision);
+    assert.equal(Boolean(updated.provenance.offlineHtml), portable === 'yes');
+    assert.deepEqual(updated.provenance.files, build.provenance.files);
+    const { manifestSha256, ...summary } = first;
+    assert.deepEqual(updated.rescueParent, { fingerprint: manifestSha256, revisionId: revision, summary });
+    const current = (await packet(nextId)).rescueSimulation;
+    assert.deepEqual(current.rules, { rafts: [{ x: 0, z: -32 }], pickupSpeed: 3.5, pickupRadius: 8, alongsideSeconds: .75 });
+    assert.deepEqual((await packet(revision)).rescueSimulation, first);
+    const files = await projectFiles(await send(next.replace(/rescue$/u, 'play/export?format=godot')), 'launch');
+    assert.deepEqual(JSON.parse(files.get('launch.json')), current.rules);
+    assert.deepEqual(JSON.parse(files.get('alternate-weather.json')), wind.keyframes);
+    if (portable === 'yes' && process.env.GAMEBRAIN_TEST_ENVIRONMENT_GODOT) {
+      const folder = join(root, 'revised-boat');
+      await mkdir(folder);
+      for (const [name, bytes] of files) {
+        assert.match(name, /^[\w.-]+$/u);
+        await writeFile(join(folder, name), bytes);
+      }
+      const packed = await playPacked(process.env.GAMEBRAIN_TEST_ENVIRONMENT_GODOT, root, folder, 'launch');
+      assert.deepEqual(packed.crews, [0, 1]);
+      assert.ok(packed.restore && packed.finish > 0 && packed.finish < 15, JSON.stringify(packed));
+      assert.equal(packed.alternate, wind.keyframes[0].rain);
+    }
+    assert.equal(store.catalog().length, 0);
+    const wrong = { ...build, rescueRuntime: { ...build.rescueRuntime, rules: '0'.repeat(64) } };
+    await assert.rejects(checkRescueRuntime(wrong, webBuilds), /match this player/u);
+    await assert.rejects(seaInputs({ ...build, provenance: { ...build.provenance, rescue: current.rules } }, webBuilds), /differs/u);
+    await writeFile(join(storageDirectory, build.id, portable === 'yes' ? 'index.html' : 'launch-physics.mjs'), 'changed');
+    assert.equal((await send(report)).status, 409);
+    assert.equal((await send(report, fields)).status, 409);
+    assert.equal((await send(next)).status, 200);
   }
 });
 
