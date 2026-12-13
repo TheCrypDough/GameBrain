@@ -10,6 +10,7 @@ import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { leadReviewTeam } from '../src/lead-review.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
+import { adviceQuestion } from '../src/advice-check.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createOllamaRunner } from '../src/ollama-runner.mjs';
@@ -586,6 +587,94 @@ test('mobile group chat selects every lead or individual roles and continues a l
     assert.equal(await player.locator('output').textContent(), '1');
     assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 390);
     assert.deepEqual(errors, []);
+  } finally { await worker.stop(); await runner.stop(); }
+});
+
+test('Check advice keeps the original handoff and version, holds approval and preserves the mobile draft',
+  { skip: !chrome }, async t => {
+  const recommendation = 'Use a steady glow. Count the flashes to check it.';
+  const correction = 'A steady light has no flashes to count. Check visibility with sound muted.';
+  const turns = [];
+  const { store, project, origin, base, path, page, root, runner, build, request } = await fixture(t, studio =>
+    createProductionRunner({ openBot: { async listAgents() { return []; } },
+      localText: createLocalTextRunner({ jobs: studio.ollamaJobs, backend: {
+        provider: 'ollama', model: 'advice:fixture', async installedDigest() { return 'c'.repeat(64); },
+        async complete({ messages }) {
+          turns.push({ system: messages[0].content, packet: JSON.parse(messages[1].content) });
+          return { complete: true, message: { role: 'assistant', content: turns.length === 1 ? recommendation : JSON.stringify({
+            designEffect: 'Continuous light.', testRequirement: 'Brightness changes.',
+            verdict: 'conflict', reason: correction, passCondition: 'Look for a continuous glow.'
+          }) } };
+        }
+      } }) }));
+  const worker = createMissionWorker({ missions: store.missions, runner, interval: 0 });
+  const scope = { workspace: root, mode: 'yolo', agentIds: [specialistConsultant.id], actions: ['plan'] };
+  const drain = async () => { for (let i = 0; i < 5 && await worker.tick(); i++) await runner.stop(); };
+  try {
+    const first = await build();
+    const brief = 'Which light pattern works in fog, and how would we check it?';
+    const original = await request(path, { scopeId: store.missions.saveScope(project, scope), askTeam: 'yes',
+      id: randomUUID(), revisionId: first, source: 'web', brief, 'role-qa-playtest-lead': 'yes' });
+    const { id } = await original.json();
+    await drain();
+    const [answer] = store.missions.details(project, id).tasks;
+    const second = await build();
+    const phone = await page(390);
+    await phone.goto(origin + path);
+    const player = phone.frameLocator('iframe');
+    await player.getByText('Signal').tap();
+    const draft = 'A different note for revision two.';
+    await phone.locator('#lc-text').fill(draft);
+    const button = phone.getByRole('button', { name: 'Check advice', exact: true });
+    await button.tap();
+    const dialog = phone.getByRole('dialog');
+    assert.equal(await dialog.getByLabel('Recommendation').inputValue(), '1');
+    assert.equal(await dialog.getByLabel('Proposed test').inputValue(), '2');
+    const question = dialog.getByLabel('Question for the reviewer');
+    assert.equal(await question.inputValue(), adviceQuestion);
+    assert.equal(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth), true);
+    const edit = 'Is counting flashes consistent with this recommendation?';
+    await question.fill(edit);
+    const scopeId = store.missions.saveScope(project, { ...scope, mode: 'mission' });
+    await dialog.getByText('Check · Scoped YOLO').tap();
+    await dialog.getByText(/Reopen the Canvas question/u).waitFor();
+    assert.equal(store.missions.list(project).length, 1);
+    await dialog.getByText('Cancel').tap();
+    await phone.locator('[data-check-advice][data-mode="mission"]').tap();
+    assert.equal(await question.inputValue(), edit);
+    const requestId = await dialog.locator('input[name="requestId"]').inputValue();
+    await dialog.getByText('Draft check').tap();
+    await phone.getByText('Review mission ↗').waitFor();
+    const [item] = store.missions.list(project);
+    const check = store.missions.details(project, item.id);
+    assert.equal(check.state, 'draft');
+    assert.equal(check.canvasReference.revisionId, first);
+    assert.equal(check.canvasQuestion.source.postId, answer.id);
+    assert.deepEqual(check.canvasQuestion.recipients, ['Independent Evidence Reviewer']);
+    assert.equal(await worker.tick(), false);
+    const retry = await request(base + '/conversation/question/handoff/' + answer.id,
+      { requestId, scopeId, question: edit, 'role-independent-evidence-reviewer': 'yes', checkAdvice: 'yes', designChoice: '1', testChoice: '2' });
+    assert.equal((await retry.json()).id, item.id);
+    const changed = await request(base + '/conversation/question/handoff/' + answer.id,
+      { requestId, scopeId, question: edit, 'role-independent-evidence-reviewer': 'yes', checkAdvice: 'yes', designChoice: '2', testChoice: '1' });
+    assert.equal(changed.status, 409);
+    await button.tap();
+    assert.equal(await dialog.getByLabel('Proposed test').inputValue(), '2');
+    assert.equal(await question.inputValue(), adviceQuestion);
+    await dialog.getByText('Cancel').tap();
+    await request(base + '/missions/' + item.id + '/authorize', { mode: 'mission', reviewed: check.reviewKey });
+    await drain();
+    await phone.getByText(correction, { exact: false }).waitFor();
+    assert.equal(await button.count(), 1);
+    assert.equal(turns.length, 2);
+    assert.match(turns[1].system, /You are GameBrain’s Independent Evidence Reviewer/u);
+    assert.equal(turns[1].packet.sourcePost.recommendation + ' ' + turns[1].packet.sourcePost.test, recommendation);
+    assert.equal(turns[1].packet.sourcePost.precedingQuestion, brief);
+    assert.equal(turns[1].packet.canvasReference.revisionId, first);
+    assert.equal(turns[1].packet.missionGoal, edit);
+    assert.equal(await phone.locator('#lc-text').inputValue(), draft);
+    assert.equal(await phone.locator('.lc').getAttribute('data-revision'), second);
+    assert.equal(await player.locator('output').textContent(), '1');
   } finally { await worker.stop(); await runner.stop(); }
 });
 

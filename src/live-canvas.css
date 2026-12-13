@@ -72,7 +72,7 @@
 .lc [data-compose] { padding: 14px; border-top: 1px solid var(--rule); }
 .lc [data-compose] label { margin-bottom: 7px; }
 .lc [data-compose] textarea { display: block; line-height: 1.4; font-size: 1rem; }
-.lc:not(.lc-chat-enabled) [data-reply] { display: none; }
+.lc:not(.lc-chat-enabled) :is([data-reply], [data-check-advice]) { display: none; }
 .lc-recipient, .lc-targets { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
 .lc [data-compose] .lc-recipient label { margin: 0; }
 .lc-recipient a, .lc-recipient button, .lc-targets button, .lc-presets button {
@@ -87,6 +87,16 @@
 }
 .lc-picker[open] { display: flex; flex-direction: column; gap: 10px; }
 .lc-picker::backdrop { background: rgb(0 0 0 / .67); }
+.lc-advice { height: auto; max-height: calc(100dvh - 24px); }
+.lc-advice form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.lc-advice label, .lc-advice select { min-width: 0; text-overflow: ellipsis; }
+.lc-advice p, .lc-advice label { margin: 0; }
+.lc-advice [role="status"]:empty { display: none; }
+.lc-advice textarea { display: block; font-size: 1rem; line-height: 1.4; }
+.lc-advice [data-advice-quote] {
+  border-left: 2px solid var(--mint); padding-left: 12px; margin: 0;
+  overflow-y: auto; max-height: 18dvh; white-space: pre-wrap;
+}
 .lc-picker .row { justify-content: space-between; }
 .lc-picker .lc-presets { justify-content: start; gap: 6px 18px; }
 .lc-picker .lc-presets button:last-child { margin-left: auto; }

@@ -35,6 +35,7 @@ import { unrealBuildSpecialist } from './unreal-desktop.mjs';
 import { canConveneLeads, canPlanCanvasReply, leadReviewTeam, leadScopeMessage, nominatedAssignments, projectLeadId, reviewTeam, studioLead } from './lead-review.mjs';
 import { canConveneCouncil, councilSeats, councilSpecialist } from './review-council.mjs';
 import { createSpecialistConversations, specialistMessageLimit } from './specialist-conversations.mjs';
+import { selectAdvice } from './advice-check.mjs';
 import { canConsultSpecialists, departmentNominees, findSpecialist, specialistConsultant, specialistNamed } from './specialist-roster.mjs';
 import { weatherContext, weatherProposal, weatherTeam } from './weather-pass.mjs';
 import { cameraCrew, crewContext, crewSequence } from './camera-crew.mjs';
@@ -2540,10 +2541,13 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     directQuestion(projectId, requestId) {
       return Boolean(questionRequest(projectId, requestId)?.direct);
     },
-    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds, teamPlan, focus, assignments, compareAction = '', view }, validateTask) {
+    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds, teamPlan, focus, assignments, compareAction = '', view, checkAdvice }, validateTask) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the Canvas question before sending.');
       const goal = required(question, 'Canvas question', specialistMessageLimit);
       const roles = [...new Set(roleIds)].map(findSpecialist);
+      if (checkAdvice && (kind !== 'handoff' || teamPlan || roles.length !== 1 || roles[0]?.id !== 'independent-evidence-reviewer')) {
+        throw new StudioError('Choose one shared answer for the Independent Evidence Reviewer.');
+      }
       if (!roles.length || roles.length > maxMissionTasks || roles.some(role => !role)) {
         throw new StudioError(`Choose between 1 and ${maxMissionTasks} specialists from the Studio roster.`);
       }
@@ -2563,6 +2567,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         const binding = direct && view && canvas.bind(projectId, view);
         const signature = createHash('sha256').update(JSON.stringify([kind, postId, scopeId, goal, roles.map(role => role.id),
           ...(direct ? [binding] : []),
+          ...(checkAdvice ? ['check-advice', checkAdvice.designChoice, checkAdvice.testChoice] : []),
           ...(teamPlan ? ['team', planningFocus, compareAction] : [])])).digest('hex');
         const existing = questionRequest(projectId, requestId);
         if (existing) {
@@ -2570,15 +2575,20 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           return existing.id;
         }
         const source = direct ? directSource(projectId, postId, binding) : canvasQuestionSource(projectId, kind, postId);
-        const id = create(projectId, { briefId: source.briefId, title: teamPlan ? 'Canvas team plan' : 'Canvas specialist question', goal });
+        if (checkAdvice && (!source.previousQuestion || source.roleId === 'independent-evidence-reviewer')) {
+          throw new StudioError('Select a shared specialist answer to a Canvas question.');
+        }
+        const id = create(projectId, { briefId: source.briefId, title: checkAdvice ? 'Canvas advice check' : teamPlan ? 'Canvas team plan' : 'Canvas specialist question', goal });
         for (const [index, role] of roles.entries()) {
           const input = specialistWork(projectId, source.briefId, role, current);
           input.specialistWork.canvasSource = { ...source, body: source.body.slice(0, specialistMessageLimit),
             excerpt: source.body.length > specialistMessageLimit };
+          if (checkAdvice) input.specialistWork.checkAdvice = selectAdvice(input.specialistWork.canvasSource.body, checkAdvice);
           input.canvasQuestion = { scopeId, ...(!index && { requestId, signature, recipients: roles.map(role => role.name),
             ...(direct && { direct: true }), ...(teamPlan && { teamPlan: true, planningFocus }) }) };
           const task = { specialist: role.name, agentId: specialistConsultant.id, action: 'plan',
-            instructions: 'Answer the creator’s Canvas question directly from your role. Explain a practical next step and how the creator can judge it.' };
+            instructions: checkAdvice ? 'Check whether the proposed test can demonstrate the recommended design. Cite the original reply.' :
+              'Answer the creator’s Canvas question directly from your role. Explain a practical next step and how the creator can judge it.' };
           validateTask(task, input);
           insertTask(id, index + 1, task, input);
         }
@@ -4704,7 +4714,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         clueReview: firstInput?.clueReview,
         prototype: firstInput?.prototype && !repair && { ...firstInput.prototype, saved: Boolean(db.prepare(
           'SELECT 1 FROM revision WHERE project_id = ? AND mission_id = ? AND id = ?').get(projectId, missionId, firstInput.prototype.revisionId)) },
-        canvasQuestion: firstInput?.canvasQuestion && { ...firstInput.canvasQuestion, source: firstInput.specialistWork.canvasSource },
+        canvasQuestion: firstInput?.canvasQuestion && { ...firstInput.canvasQuestion, source: firstInput.specialistWork.canvasSource,
+          advice: firstInput.specialistWork.checkAdvice },
         canvasReference: firstInput?.specialistWork?.canvasSource?.canvasReference ?? firstInput?.leadReview?.canvasReference
           ?? firstInput?.canvasReplyPlan?.source.canvasReference,
         canvasReplyPlan: firstInput?.canvasReplyPlan ?? (proposal?.canvas_reply_plan ? JSON.parse(proposal.canvas_reply_plan) : null),

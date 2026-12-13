@@ -5,6 +5,7 @@ import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { adviceHandoff, advicePassages, adviceQuestion, selectAdvice } from '../src/advice-check.mjs';
 import { studioLead } from '../src/lead-review.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
@@ -12,6 +13,26 @@ import { createProductionRunner } from '../src/production-runner.mjs';
 import { specialistConsultant } from '../src/specialist-roster.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
+
+test('advice checks cite saved passages, distinguish uncertainty and reject unsupported reports', () => {
+  const source = { body: 'Use a steady light.\nCount the flashes.', excerpt: true };
+  assert.deepEqual(advicePassages(source.body), ['Use a steady light.', 'Count the flashes.']);
+  const selection = selectAdvice(source.body, { designChoice: '1', testChoice: '2' });
+  const data = { designEffect: 'Continuous light.', testRequirement: 'Brightness changes.',
+    verdict: 'conflict', reason: 'Counting requires changes in brightness.',
+    passCondition: 'Players locate the steady light with sound muted.' };
+  const parse = changes => adviceHandoff(selection, source.excerpt, JSON.stringify({ ...data, ...changes })).answer;
+  assert.match(parse({}), /conflict.*“Use a steady light\.”.*“Count the flashes\.”.*excerpt only.*No playtest/su);
+  assert.match(parse({ verdict: 'unclear' }), /More information needed/u);
+  for (const testChoice of ['-1', '0', '3', '1.2', 'invented', undefined]) {
+    assert.throws(() => selectAdvice(source.body, { designChoice: '1', testChoice }), /Select a recommendation/u);
+  }
+  for (const invalid of [{ verdict: 'passed' }, { test: 'invented' },
+    { reason: ' ' }, { passCondition: 'x'.repeat(501) }, { extra: true }]) {
+    assert.throws(() => parse(invalid), /complete advice check/u);
+  }
+  assert.throws(() => adviceHandoff(selection, false, '{}'), /complete advice check/u);
+});
 
 test('Canvas routes a shared question and its follow-up to chosen specialists under the project scope', async t => {
   const workspace = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-canvas-question-')));
@@ -314,4 +335,15 @@ test('Canvas routes a shared question and its follow-up to chosen specialists un
   assert.equal(last.canvasReference.revisionId, cut);
   assert.doesNotMatch(JSON.stringify(last), /Private note|Walk the route|Foreign project/u);
   assert.match(await (await send(live)).text(), /In reply to NPC Writer/u);
+  const reviewer = { scopeId: again.scopeId, question: adviceQuestion, requestId: randomUUID(),
+    'role-independent-evidence-reviewer': 'yes', checkAdvice: 'yes', designChoice: '1', testChoice: '1' };
+  assert.equal((await send(privateSource, reviewer)).status, 404);
+  assert.equal((await send(source, reviewer)).status, 400);
+  assert.equal((await send(replySource, { ...reviewer, 'role-npc-writer': 'yes' })).status, 400);
+  const reviewPath = (await post(replySource, reviewer)).get('location');
+  assert.equal((await send(replySource, { ...reviewer, checkAdvice: 'no' })).status, 409);
+  const oneReview = missions.details(project, reviewPath.split('/').at(-1));
+  assert.equal(oneReview.tasks.length, 1);
+  assert.equal(oneReview.state, 'ready');
+  assert.equal(JSON.parse(oneReview.tasks[0].input).specialistWork.checkAdvice.recommendation, oneReview.canvasQuestion.source.body);
 });

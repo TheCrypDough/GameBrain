@@ -1511,6 +1511,14 @@ On 13 December 2026, three private rehearsals used one local Qwen2.5 7B model in
 
 Windows Chrome checked the lead presets, draft and Scoped YOLO behavior, a live game, a marked preview and a gameplay clip in a phone-sized viewport. Native Omarchy and physical phones remain unverified. [Live Canvas tests](../test/live-canvas.test.mjs) · [Question, privacy and comparison tests](../test/canvas-questions.test.mjs)
 
+#### Check advice
+
+Use **Check advice** on a specialist's shared Canvas answer. Select the numbered passage containing the recommendation and the one describing its test. The first two passages are preselected. You can choose the same passage for both if needed. The reviewer gets up to the first 1,600 characters of the reply, the original question and that answer's saved version evidence. Keep your current preview and unsent message open.
+
+Edit the question and choose **Draft check** for approval or **Check · Scoped YOLO** to queue under that mode. A check uses one Plan task. GameBrain copies the selected passages from the saved answer. The Independent Evidence Reviewer explains what the test requires and where it agrees or conflicts with the advice, or flags uncertainty. Its proposed pass condition is an opinion. A review never records a player test or approves a release.
+
+On 13 December 2026, local Qwen2.5 7B in Ubuntu WSL reviewed two supplied QA answers for the same fog scene. Earlier trials let the model choose its own evidence and it mistook counting flashes for the design. With the recommendation and test selected separately, it flagged counting flashes under a steady glow as contradictory and accepted a sound-off navigation check using the steady light. Two examples on one model cannot establish general accuracy. Check the quotations yourself before acting.
+
 ### Canvas reply plans
 
 The Main Studio Agent can propose two missions from a shared Canvas reply and a creator’s focus. The planning request saves the selected advice and available assignments. The chosen option inherits that advice and the reviewed project decisions. The creator reviews the new draft under the current scope before starting it, including when Scoped YOLO started the planning request.
