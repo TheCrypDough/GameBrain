@@ -2075,7 +2075,7 @@ export function findingPage(project, { item, missions, retests, candidates, base
 function browserQaStepFields({ optional = false, stepsField = 'plan', previewLead = false } = {}) {
   return `<label>Browser profile<select name="profile">${options(browserQaProfiles)}</select></label>
     ${previewLead ? `<fieldset><legend>Let the QA Lead run the check</legend>
-      <p>Write one action per line. Use “twice” or “3 times” to repeat it, up to 14 actions in total. The lead picks visible controls with IDs. Studio checks your exact result after the last action.</p>
+      <p>Write one action per line. Use “twice” or “3 times” to repeat it, up to 14 actions in total. Use the names on the controls. The lead can recognize a unique button or menu by name. Studio checks your exact result after the last action.</p>
       <label>What should the player do?<textarea name="previewObjective" rows="2" maxlength="${qaObjectiveLimit}" placeholder="Click the Pulse button twice."></textarea></label>
       <label>Check for<select name="previewOutcome">${options(previewResults, 'text')}</select></label>
       <label>Exact expected result<input name="previewExpected" maxlength="200" placeholder="Relay online."></label>

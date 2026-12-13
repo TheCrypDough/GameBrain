@@ -59,7 +59,9 @@ async function studio(t, specialist, teamModel, coordinate = false) {
       if (live) return live.complete(request);
       let content = 'Keep the relay playable and review the browser build.';
       if (packet.expectedResult) {
-        const target = id => packet.controls.find(item => item.id === id).number;
+        const target = id => packet.controls.find(item => item.id === id ||
+          (!item.id && ({ frequency: item.label === 'Channel', pulse: item.label === 'Pulse',
+            canvas: item.kind === 'canvas', status: item.kind === 'output' || item.role === 'status' })[id])).number;
         const canvas = packet.expectedResult.operation === 'expect log';
         const actions = packet.requests.map(({ operation, key }) => {
           if (canvas) return { target: target('canvas'), operation, value: key ?? '' };
@@ -366,6 +368,8 @@ const correctionFields = (scopeId, model) => ({ scopeId, requestId: randomUUID()
   profile: 'phone', plan: 'tap #pulse\nexpect text #status | Waiting\ntap #pulse\nexpect text #status | Relay online.',
   previewRetries: '2', previewMinutes: '15' });
 
+const relayGoal = 'Players must tap twice to restore the relay. Keep Waiting after one tap. After two taps show exactly Channel secured. Keep the existing page and controls unchanged.';
+
 test('a plain language preview assigns the team and the QA Lead checks the result without manual steps',
   { skip: !chrome, timeout: 500_000 }, async t => {
   const model = process.env.GAMEBRAIN_TEST_CODEX_SOURCE_MODEL;
@@ -374,7 +378,7 @@ test('a plain language preview assigns the team and the QA Lead checks the resul
   await prepareRelay(workspace, ['rules.js', 'hud.js']);
   const route = base + '/workbench/source-review';
   const input = { ...correctionFields(fields().expectedScopeId), plan: '', sourceLead: 'yes',
-    question: 'Players must tap twice to restore the relay. Keep Waiting after one tap. After two taps show exactly Channel secured. Keep the existing page and controls unchanged.',
+    question: relayGoal,
     previewObjective: 'Tap the Pulse button twice. Read the status after the second tap.', previewExpected: 'Channel secured.' };
   for (const invalid of [{ previewExpected: '' }, { previewObjective: '' }, { previewExpected: 'x\ny' },
     { previewOutcome: 'script' }, { plan: 'expect visible #pulse' }]) {
@@ -423,6 +427,71 @@ test('a plain language preview assigns the team and the QA Lead checks the resul
   assert.deepEqual(store.browserQaJobs.get(project, replay.delivery_id).steps, expected);
   assert.equal(models.filter(packet => packet.expectedResult).length, 1);
   assert.deepEqual(store.catalog(), []);
+});
+
+test('a preview can play named controls without IDs but skips ambiguous, hidden and unsafe names', { skip: !chrome, timeout: 500_000 }, async t => {
+  const model = process.env.GAMEBRAIN_TEST_CODEX_SOURCE_MODEL;
+  const { project, workspace, base, store, post, fields, tick, models } = await studio(t, portableSpecialist, model, true);
+  await prepareRelay(workspace, ['rules.js', 'hud.js']);
+  await writeFile(join(workspace, 'index.html'), `<!doctype html>
+    <label>Channel <select aria-label="Channel"><option value="2">Two</option><option value="7">Seven</option></select></label>
+    <button aria-label="Pulse">♫</button><output>Waiting</output>
+    <button>Repeat</button><button>Repeat</button><button hidden>Hidden</button>
+    <button>Choice | decoy</button><button>Do &gt;&gt; not match</button>
+    <button aria-hidden="true">Hidden role</button><button disabled>Locked</button>
+    <script src="rules.js"></script><script src="hud.js"></script><script>
+    let count = 0; document.querySelector('button').onclick = () => {
+      if (document.querySelector('select').value === '7' && ++count === window.threshold)
+        document.querySelector('output').textContent = window.message;
+    };</script>`);
+  const input = { ...correctionFields(fields().expectedScopeId), sourceLead: 'yes', plan: '', question: relayGoal,
+    previewObjective: 'Select Seven in Channel\nTap Pulse twice', previewExpected: 'Channel secured.' };
+  const path = await post(base + '/workbench/source-review', input);
+  const tasks = () => store.missions.details(project, path.split('/').at(-1)).tasks;
+  for (let i = 0; i < 4; i++) {
+    await tick(); await tick();
+    const task = tasks()[i];
+    assert.equal(task.run_state, 'completed', task.last_error ?? task.answer);
+  }
+  const changes = JSON.parse(tasks()[1].source_change);
+  t.diagnostic('Team edits ' + JSON.stringify(changes.changes.map((edit, i) => [changes.team[i].instruction, edit.before, edit.after])));
+  assert.ok(tasks()[3].browser_qa_controls, tasks()[3].answer);
+  const controls = JSON.parse(tasks()[3].browser_qa_controls);
+  const channel = 'role=combobox[name="Channel"]', pulse = 'role=button[name="Pulse"]';
+  assert.deepEqual(controls.map(control => control.selector), [channel, pulse, 'role=button[name="Locked"]', 'output']);
+  assert.deepEqual(controls[2].operations, ['expect visible']);
+  for (let i = 0; i < 4; i++) await tick();
+  const report = tasks()[5];
+  assert.ok(report, tasks()[4].last_error);
+  const { steps, observedText } = store.browserQaJobs.get(project, report.delivery_id);
+  t.diagnostic((model || 'Fixture') + ' · QA Lead ' + JSON.stringify(steps));
+  assert.deepEqual(steps, [{ operation: 'select', selector: channel, value: '7' },
+    { operation: 'tap', selector: pulse }, { operation: 'tap', selector: pulse },
+    { operation: 'expect text', selector: 'output', value: input.previewExpected }]);
+  assert.equal(report.browser_qa_outcome, 'passed', report.answer + ' Observed ' + observedText);
+  assert.ok(models.at(-1).controls.every(control => !('id' in control) && !('selector' in control)));
+  assert.deepEqual(store.catalog(), []);
+});
+
+test('a preview can use a sole canvas while skipping duplicate names beyond the scan limit', { skip: !chrome }, async t => {
+  const { project, workspace, base, store, post, fields, tick } = await studio(t, portableSpecialist);
+  await prepareRelay(workspace, ['rules.js', 'hud.js']);
+  await writeFile(join(workspace, 'index.html'), `<!doctype html>
+    <canvas tabindex="0"></canvas><p role="status">Waiting</p>
+    <output>One</output><output>Two</output><button>Double</button>
+    ${'<button hidden>Unused</button>'.repeat(260)}<button>Double</button><button id="restart">Restart</button>
+    <script src="rules.js"></script><script src="hud.js"></script><script>
+    document.querySelector('canvas').onkeydown = event => { if (event.key === 'Enter') console.log(window.message); };
+    </script>`);
+  const input = { ...correctionFields(fields().expectedScopeId), plan: '', previewObjective: 'Press Enter',
+    previewOutcome: 'log', previewExpected: 'Channel secured.' };
+  const path = await post(base + '/workbench/source-review', input);
+  for (let i = 0; i < 10; i++) await tick();
+  const { tasks } = store.missions.details(project, path.split('/').at(-1));
+  assert.deepEqual(JSON.parse(tasks[2].browser_qa_controls).map(c => c.selector), ['#restart', 'canvas', '[role="status"]']);
+  assert.equal(tasks[4].browser_qa_outcome, 'passed', tasks[4].answer);
+  assert.deepEqual(store.browserQaJobs.get(project, tasks[4].delivery_id).steps,
+    [{ operation: 'press', selector: 'canvas', value: 'Enter' }, { operation: 'expect log', value: input.previewExpected }]);
 });
 
 test('a planned preview retains the first scenario for repairs and stops on a substituted test', { skip: !chrome, timeout: 120_000 }, async t => {
@@ -827,7 +896,7 @@ test('Main Studio Agent chooses a team from a shortlist and drives one private p
   const route = base + '/workbench/source-review';
   const input = { scopeId: fields().expectedScopeId, sourceTeam: 'yes', sourceLead: 'yes', requestId: randomUUID(),
     paths: 'hud.js\nrules.js\nindex.html', previewAction: 'start', builder: portableSpecialist.id,
-    question: 'Players must tap twice to restore the relay. Keep Waiting after one tap. After two taps show exactly Channel secured. Keep the existing page and controls unchanged.',
+    question: relayGoal,
     ...(chrome && { profile: 'phone', plan: 'tap #pulse\nexpect text #status | Waiting\ntap #pulse\nexpect text #status | Channel secured.' }) };
   assert.equal((await send(route + '/files', { ...input, suggest: 'yes' }, false)).status, 401);
   assert.equal((await send(route, { ...input, paths: 'hud.js' })).status, 400);

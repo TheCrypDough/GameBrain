@@ -136,45 +136,82 @@ async function inspectControls(frame, profile) {
   }
 }
 
-function scanControls(frame, useTouch) {
-  return frame.evaluate(useTouch => {
-    const interactive = 'button, [role="button"], a[href], select, canvas, input[type="range"], input[type="checkbox"], input[type="radio"]';
-    const elements = Array.from(document.querySelectorAll('[id]')).slice(0, 256).filter(element =>
-      /^[a-zA-Z_][a-zA-Z0-9_-]{0,79}$/.test(element.id) &&
+async function scanControls(frame, useTouch) {
+  const interactive = 'button, [role="button"], a[href], select, canvas, input[type="range"], input[type="checkbox"], input[type="radio"]';
+  const query = ':is(' + interactive + ', output, [role="status"]):not([id])';
+  const candidates = await frame.evaluate(({ useTouch, interactive, query }) => {
+    // Scan separately so a crowd of anonymous controls cannot displace existing ID targets.
+    const elements = Array.from(document.querySelectorAll(query)).slice(0, 256);
+    const identified = Array.from(document.querySelectorAll('[id]')).slice(0, 256).filter(element =>
+      /^[a-zA-Z_][a-zA-Z0-9_-]{0,79}$/.test(element.id) && document.querySelectorAll('#' + element.id).length === 1);
+    const ordered = [...identified, ...elements].filter(element =>
       element.checkVisibility({ opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true }) &&
-      document.querySelectorAll('#' + element.id).length === 1 && !element.matches('input:not([type="range"], [type="checkbox"], [type="radio"]), textarea, iframe, script, style'));
-    const controls = [...elements.filter(element => element.matches(interactive)), ...elements.filter(element => !element.matches(interactive))]
-      .slice(0, 24).map((element, index) => {
-        const operations = ['expect visible'];
-        const text = element.innerText?.trim().slice(0, 120);
-        const label = (element.getAttribute('aria-label') || element.labels?.[0]?.innerText)?.trim().slice(0, 100);
-        const kind = element.tagName.toLowerCase();
-        const role = element.getAttribute('role')?.trim().slice(0, 40);
-        if (text) operations.push('expect text');
-        const select = kind === 'select';
-        const value = (select || element.matches('input[type="range"]')) ? element.value.slice(0, 120) : undefined;
-        if (value !== undefined) operations.push('expect value');
-        const options = select ? [...element.options].filter(option => !option.disabled && option.value.trim() &&
-          option.value.length <= 100 && !/[\u0000-\u001f\u007f]/.test(option.value)).slice(0, 16)
-          .map(option => ({ value: option.value, label: option.text.trim().slice(0, 100) })) : undefined;
-        if (!element.matches(':disabled, [aria-disabled="true"]') && element.matches(interactive)) {
-          if (select) {
-            if (options.length) operations.push('select');
-          } else {
-            operations.push('click', 'press');
-            if (useTouch) operations.push('tap');
-          }
+      !element.matches('input:not([type="range"], [type="checkbox"], [type="radio"]), textarea, iframe, script, style'));
+    const unique = (element, selector) => element.matches(selector) && document.querySelectorAll(selector).length === 1;
+    function describe(element) {
+      const operations = ['expect visible'];
+      const text = element.innerText?.trim().slice(0, 120);
+      const label = (element.getAttribute('aria-label') || element.labels?.[0]?.innerText)?.trim().slice(0, 100);
+      const kind = element.tagName.toLowerCase();
+      const role = element.getAttribute('role')?.trim().slice(0, 40);
+      let selector = element.id && '#' + element.id;
+      let index;
+      if (!selector) {
+        selector = ['canvas', 'output', '[role="status"]'].find(css => unique(element, css));
+        if (!selector) {
+          const type = role === 'button' ? 'button' : ({ button: 'button', a: 'link', select: 'combobox',
+            input: element.type === 'range' ? 'slider' : element.type })[kind];
+          const name = (label || (['button', 'link'].includes(type) && text) || '').replace(/\s+/g, ' ').trim();
+          if (!type || !name || name.length > 100 || /["\\\u0000-\u001f\u007f]|>>| \| /.test(name)) return;
+          selector = 'role=' + type + '[name="' + name + '"]';
+          index = elements.indexOf(element);
         }
-        return { number: index + 1, selector: '#' + element.id, kind, operations,
-          ...(label && { label }), ...(role && { role }), ...(text && { text }), ...(value !== undefined && { value }), ...(options && { options }) };
-      });
-    let size = 0;
-    const encoder = new TextEncoder();
-    return controls.filter(control => {
-      size += encoder.encode(JSON.stringify(control)).length;
-      return size <= 8000;
-    });
-  }, useTouch);
+      }
+      // Named locators support inputs and visibility. The exact text/value checks use CSS.
+      if (index === undefined && (text || element.matches('output, [role="status"]'))) operations.push('expect text');
+      const select = kind === 'select';
+      const value = (select || element.matches('input[type="range"]')) ? element.value.slice(0, 120) : undefined;
+      if (value !== undefined && index === undefined) operations.push('expect value');
+      const options = select ? [...element.options].filter(option => !option.disabled && option.value.trim() &&
+        option.value.length <= 100 && !/[\u0000-\u001f\u007f]/.test(option.value)).slice(0, 16)
+        .map(option => ({ value: option.value, label: option.text.trim().slice(0, 100) })) : undefined;
+      if (!element.matches(':disabled, [aria-disabled="true"]') && element.matches(interactive)) {
+        if (select) {
+          if (options.length) operations.push('select');
+        } else {
+          operations.push('click', 'press');
+          if (useTouch) operations.push('tap');
+        }
+      }
+      return { index, selector, kind, operations,
+        ...(label && { label }), ...(role && { role }), ...(text && { text }), ...(value !== undefined && { value }), ...(options && { options }) };
+    }
+    const controls = [];
+    for (const element of [...ordered.filter(el => el.matches(interactive)), ...ordered.filter(el => !el.matches(interactive))]) {
+      const control = describe(element);
+      if (control) controls.push(control);
+      if (controls.length === 48) break;
+    }
+    return controls;
+  }, { useTouch, interactive, query });
+  const controls = [];
+  let size = 0;
+  for (const { index, ...item } of candidates) {
+    // Verify the actual playback locator, including ambiguity outside the bounded scan.
+    // The DOM position is only for inspection. Never replay by position.
+    if (index !== undefined) {
+      const target = browserQaAccessibleTarget(item.selector);
+      if (!target?.role || !await frame.getByRole(target.role, { name: target.name, exact: true }).evaluateAll(
+        (matches, { query, index }) => matches.length === 1 && matches[0] === document.querySelectorAll(query)[index],
+        { query, index })) continue;
+    }
+    const control = { number: controls.length + 1, ...item };
+    size += Buffer.byteLength(JSON.stringify(control));
+    if (size > 8000) break;
+    controls.push(control);
+    if (controls.length === 24) break;
+  }
+  return controls;
 }
 
 async function waitForLog(logs, expected) {
