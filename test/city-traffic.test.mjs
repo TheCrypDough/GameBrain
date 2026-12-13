@@ -25,6 +25,10 @@ test('traffic is opt-in, requires a city and follows the integrated rain curve t
   for (const [seconds, elapsed] of [[10, 8.1], [30, 20.5], [0, 0], [5, 4.525], [10, 8.1]]) {
     assert.ok(Math.abs(trafficClock(keys, seconds) - elapsed) < 1e-7);
   }
+  const storm = [{ at: 0, rain: 0 }, { at: 10, rain: 92 }, { at: 20, rain: 0 }];
+  for (const [seconds, elapsed] of [[20, 14.3], [5, 4.05], [15, 10.25], [10, 7.15], [23, 17.3]]) {
+    assert.ok(Math.abs(trafficClock(storm, seconds) - elapsed) < 1e-7);
+  }
 });
 
 // Two inclined triangles, in the same east/up/south frame as a street GLB.

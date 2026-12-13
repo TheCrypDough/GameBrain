@@ -32,7 +32,6 @@ struct Route
 
 inline double clock(const GameBrainWeather::Profile& weather, double seconds)
 {
-    auto speed = [](const GameBrainWeather::Frame& key) { return 1 - .38 * std::min(1., key.rain / 46); };
     double time = 0;
     const auto& keys = weather.frames;
     for (size_t i = 1; i < keys.size(); i++)
@@ -40,9 +39,12 @@ inline double clock(const GameBrainWeather::Profile& weather, double seconds)
         const auto& a = keys[i-1];
         const auto& b = keys[i];
         double dt = std::min(seconds, b.at) - a.at;
-        time += dt * (speed(a) + .5 * dt / (b.at - a.at) * (speed(b) - speed(a)));
+        double end = a.rain + (b.rain - a.rain) * dt / (b.at - a.at);
+        double low = std::min(a.rain, end) / 46, high = std::max(a.rain, end) / 46;
+        double wet = high <= 1 ? (low + high) / 2 : low >= 1 ? 1 : 1 - (1-low)*(1-low) / (2*(high-low));
+        time += dt * (1 - .38 * wet);
         if (seconds <= b.at) return time;
     }
-    return time + (seconds - keys.back().at) * speed(keys.back());
+    return time + (seconds - keys.back().at) * (1 - .38 * std::min(1., keys.back().rain / 46));
 }
 }

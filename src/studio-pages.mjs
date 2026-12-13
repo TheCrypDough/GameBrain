@@ -3381,7 +3381,8 @@ export function environmentPage(project, configured, drafts, draft, tiles, terra
   const districts = [...cities];
   if (selectedCity && !districts.some(city => city.id === selectedCity)) {
     districts.unshift(district ?? { id: selectedCity, title: draft.geography.city.title, terrain_version: source,
-      receipt: draft.geography.city.chunks && { companions: draft.geography.landscape.neighbors } });
+      receipt: { streets: draft.geography.city.streets,
+        companions: draft.geography.city.chunks ? draft.geography.landscape.neighbors : [] } });
   }
   const cityRecord = city => typeof city.receipt === 'string' ? JSON.parse(city.receipt) : city.receipt;
   const cityTiles = city => cityRecord(city)?.companions ?? [];

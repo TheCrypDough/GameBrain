@@ -14,18 +14,17 @@ def read(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def speed(key):
-    return 1 - .38 * min(1, key["rain"] / 46)
-
-
 def clock(keys, seconds):
     elapsed = 0
     for a, b in zip(keys, keys[1:]):
         dt = min(seconds, b["at"]) - a["at"]
-        elapsed += dt * (speed(a) + .5 * dt * (speed(b) - speed(a)) / (b["at"] - a["at"]))
+        end = a["rain"] + (b["rain"] - a["rain"]) * dt / (b["at"] - a["at"])
+        low, high = sorted((a["rain"] / 46, end / 46))
+        wet = (low + high) / 2 if high <= 1 else 1 if low >= 1 else 1 - (1-low)**2 / (2*(high-low))
+        elapsed += dt * (1 - .38 * wet)
         if seconds <= b["at"]:
             return elapsed
-    return elapsed + (seconds - keys[-1]["at"]) * speed(keys[-1])
+    return elapsed + (seconds - keys[-1]["at"]) * (1 - .38 * min(1, keys[-1]["rain"] / 46))
 
 
 def animate(obj, points, phase, offset, frames):

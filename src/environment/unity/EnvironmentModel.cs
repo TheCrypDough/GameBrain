@@ -34,18 +34,20 @@ namespace GameBrain.EnvironmentKit
 
         public static double Clock(Keyframe[] keys, double seconds)
         {
-            double Speed(Keyframe frame) => 1 - .38 * Math.Min(1, frame.rain / 46);
             double clock = 0;
             for (int i = 1; i < keys.Length; i++)
             {
                 var a = keys[i-1];
                 var b = keys[i];
                 double dt = Math.Min(seconds, b.at) - a.at;
-                clock += dt * (Speed(a) + .5 * dt / (b.at - a.at) * (Speed(b) - Speed(a)));
+                double end = a.rain + (b.rain - a.rain) * dt / (b.at - a.at);
+                double low = Math.Min(a.rain, end) / 46, high = Math.Max(a.rain, end) / 46;
+                double wet = high <= 1 ? (low + high) / 2 : low >= 1 ? 1 : 1 - (1-low)*(1-low) / (2*(high-low));
+                clock += dt * (1 - .38 * wet);
                 if (seconds <= b.at) return clock;
             }
             var last = keys[keys.Length - 1];
-            return clock + (seconds - last.at) * Speed(last);
+            return clock + (seconds - last.at) * (1 - .38 * Math.Min(1, last.rain / 46));
         }
     }
 

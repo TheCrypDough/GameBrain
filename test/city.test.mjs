@@ -18,6 +18,7 @@ import { Vector3 } from 'three';
 import { createEarthIntake, earthRadius } from '../src/google-earth.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
+import { environmentPage } from '../src/studio-pages.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createTerrainIntake } from '../src/terrain-intake.mjs';
 import { environmentDefaults } from '../src/environment-kit.mjs';
@@ -664,6 +665,10 @@ func verify():
         quit(1)
         return
     var initial = street_tiles(landscape)
+    var squall = [{"at": 0, "rain": 0}, {"at": 10, "rain": 92}, {"at": 20, "rain": 0}]
+    if landscape.traffic and absf(landscape.traffic.traffic_clock(squall, 20.0) - 14.3) > 0.000001:
+        quit(2)
+        return
     var cycle = []
     var cars = []
     for radius in [1800.0, 0.0, 1800.0]:
@@ -794,6 +799,10 @@ func verify():
     assert.ok(env.geography.foliage.count > 0);
     const stage = await zipContents(Buffer.from(await (await download(env.kit_asset, env.kit_version)).arrayBuffer()));
     const traffic = env.geography.traffic;
+    // The selected city and terrain can fall outside the recent pinned items.
+    const restored = environmentPage({ id: project, ...projectFields }, true, [env], env, [], null, [], null);
+    assert.match(restored, /data-city-tiles="" data-paved selected>Glasswater<\/option>/u);
+    assert.match(restored, /<option value="busy" selected>Rush hour<\/option>/u);
     assert.equal(traffic.count, 48);
     assert.equal(hash(stage.get('traffic.glb')), traffic.fleetSha256);
     assert.equal(traffic.routes.length, 8);

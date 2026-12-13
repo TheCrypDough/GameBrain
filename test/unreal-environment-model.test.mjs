@@ -57,6 +57,14 @@ int main()
     profile.thunder = true;
     profile.frames = { ${frames} };
     GameBrainTraffic::Route road{{0,1,2,3, 2,3,4,5, 6,1,2,3}};
+    Profile squall;
+    for (int i = 0; i < 3; ++i) {
+        Frame key{};
+        key.at = i * 10;
+        key.rain = i == 1 ? 92 : 0;
+        squall.frames.push_back(key);
+    }
+    if (std::abs(GameBrainTraffic::clock(squall, 20) - 14.3) > 1e-8) return 20;
     if (road.sample(7) != std::array<double, 3>{2,3,4} || road.sample(-2) != road.sample(1)
         || std::abs(GameBrainTraffic::clock(profile, 15) - 15 * (1 - .19 * 42 / 46)) > 1e-8) return 19;
     Coast coast{ 2, 42, { ${packed.map(v => `static_cast<float>(${v})`).join(', ')} } };

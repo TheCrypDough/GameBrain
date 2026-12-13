@@ -64,19 +64,24 @@ func move_cars(keys: Array, seconds: float) -> void:
 	for kind in range(3):
 		fleet[kind].visible_instance_count = visible_counts[kind]
 
-func speed(key: Dictionary) -> float:
-	return 1.0 - 0.38 * minf(1.0, float(key.rain) / 46.0)
-
 func traffic_clock(keys: Array, seconds: float) -> float:
 	var elapsed := 0.0
 	for i in range(1, keys.size()):
 		var a: Dictionary = keys[i - 1]
 		var b: Dictionary = keys[i]
 		var dt := minf(seconds, b.at) - float(a.at)
-		elapsed += dt * lerpf(speed(a), speed(b), 0.5 * dt / (b.at - a.at))
+		var finish := lerpf(a.rain, b.rain, dt / (b.at - a.at))
+		var low := minf(a.rain, finish) / 46.0
+		var high := maxf(a.rain, finish) / 46.0
+		var wet := 1.0
+		if high <= 1.0:
+			wet = (low + high) / 2.0
+		elif low < 1.0:
+			wet -= (1.0 - low) * (1.0 - low) / (2.0 * (high - low))
+		elapsed += dt * (1.0 - 0.38 * wet)
 		if seconds <= b.at:
 			return elapsed
-	return elapsed + (seconds - float(keys.back().at)) * speed(keys.back())
+	return elapsed + (seconds - float(keys.back().at)) * (1.0 - 0.38 * minf(1.0, float(keys.back().rain) / 46.0))
 
 func route_point(track: PackedFloat64Array, seconds: float) -> Vector3:
 	var t := fposmod(seconds, track[-4])

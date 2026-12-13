@@ -43,6 +43,8 @@ var input = JsonDocument.Parse(File.ReadAllText(args[0])).RootElement;
 var profile = JsonSerializer.Deserialize<EnvironmentProfile>(input.GetProperty("profile").GetRawText(),
     new JsonSerializerOptions { IncludeFields = true });
 var road = new CityLoop { points = new double[] { 0,1,2,3, 2,3,4,5, 6,1,2,3 } };
+var squall = new[] { new Keyframe(), new Keyframe { at = 10, rain = 92 }, new Keyframe { at = 20 } };
+if (Math.Abs(TrafficPlan.Clock(squall, 20) - 14.3) > 1e-8) throw new Exception("Rain threshold mismatch.");
 if (road.Sample(7) != (2d,3d,4d) || road.Sample(-2) != road.Sample(1)
     || Math.Abs(TrafficPlan.Clock(profile.keyframes, 15) - 15 * (1 - .19 * 42 / 46)) > 1e-8)
     throw new Exception("Unexpected route phase or traffic clock.");

@@ -1,17 +1,20 @@
 import * as THREE from 'three';
 
-// Integrate interpolated speed factors, so pause, seeking and changing weather takes
+// Integrate speed over the interpolated rain, so pause, seeking and changing weather takes
 // give the same fleet position as replaying from the start.
 export function trafficClock(keys, seconds) {
-  const speed = key => 1 - .38 * Math.min(1, key.rain / 46);
   let elapsed = 0;
   for (let i = 1; i < keys.length; i++) {
     const a = keys[i-1], b = keys[i];
     const dt = Math.min(seconds, b.at) - a.at;
-    elapsed += dt * (speed(a) + .5 * dt / (b.at - a.at) * (speed(b) - speed(a)));
+    const end = a.rain + (b.rain - a.rain) * dt / (b.at - a.at);
+    const low = Math.min(a.rain, end) / 46, high = Math.max(a.rain, end) / 46;
+    // Across the cap subtract the triangular area below full wetness.
+    const wet = high <= 1 ? (low + high) / 2 : low >= 1 ? 1 : 1 - (1-low) ** 2 / (2 * (high-low));
+    elapsed += dt * (1 - .38 * wet);
     if (seconds <= b.at) return elapsed;
   }
-  return elapsed + (seconds - keys.at(-1).at) * speed(keys.at(-1));
+  return elapsed + (seconds - keys.at(-1).at) * (1 - .38 * Math.min(1, keys.at(-1).rain / 46));
 }
 
 export function routePoint(track, seconds, out) {
