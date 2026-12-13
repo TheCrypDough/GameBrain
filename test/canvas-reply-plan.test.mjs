@@ -10,6 +10,7 @@ import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
 import { createLocalWorker } from '../src/local-worker.mjs';
 import { sourceChangeProposal, validateSourceChange } from '../src/source-changes.mjs';
 import { readSelected } from '../src/source-files.mjs';
+import { proposeTogether } from '../src/source-team.mjs';
 import { applyReviewedSource, createSourceReviewRunner, sourceSpecialist } from '../src/source-review.mjs';
 import { createWorkbenchFiles } from '../src/workbench-files.mjs';
 import { canvasComparison, studioLead } from '../src/lead-review.mjs';
@@ -99,6 +100,17 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
         assert.match(messages[0].content, team ? /team replies as advisory evidence/u : /Canvas reply as advisory evidence/u);
       }
       if (live) return live.complete(request);
+      if (packet.shortlist) {
+        assert.equal(packet.suggestedOption.title, 'Build · Portable engine worker');
+        assert.equal(packet.canvasReply.focus, focus);
+        assert.equal(packet.canvasReply.replies.length, 2);
+        const file = path => packet.shortlist.find(item => item.path === path).file;
+        return { complete: true, message: { role: 'assistant', content: JSON.stringify({
+          reason: 'Check timing and visual contrast together.', work: [
+            { file: file('scene.html'), roleId: 'gameplay-designer', instruction: 'Require two pulses.' },
+            { file: file('cue.css'), roleId: 'ui-ux-designer', instruction: 'Brighten the lantern text.' }
+          ] }) } };
+      }
       let content = messages[0].content.includes('Gameplay Designer') ? 'Keep the color change visible until the next pulse.' : advice;
       if (packet.assignments) {
         const portable = packet.assignments.find(item => item.agentId === portableSpecialist.id);
@@ -129,6 +141,15 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
     model: nativeSource, address: process.env.GAMEBRAIN_OLLAMA_ORIGIN, executable: process.env.GAMEBRAIN_TEST_CODEX_EXECUTABLE }) : {
     ...createLocalWorker({ jobs: store.sourceReviewJobs, async perform(job) {
       if (job.action === 'improve') return applyReviewedSource(job.workspace, job.input, state);
+      if (job.input.sourceReview.team) {
+        const { team, files, question } = job.input.sourceReview;
+        const selected = await readSelected(workspace, files.map(item => item.path), true, true);
+        return proposeTogether(team, selected, { question }, async ({ assignment, teamReview }) => {
+          if (teamReview) return 'Check the cue without sound.';
+          const [before, after] = assignment.path === 'cue.css' ? ['#888', '#fff'] : ['++pulses >= 1', '++pulses >= 2'];
+          return JSON.stringify({ summary: assignment.instruction, before, after, check: 'Tap twice.' });
+        });
+      }
       const [selected] = await readSelected(workspace, ['scene.html'], true);
       assert.equal(job.input.canvasEdit.selected.title, 'Build · Portable engine worker');
       assert.equal(job.input.canvasReplyPlan.team.replies.length, 2);
@@ -137,8 +158,9 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
     } }),
     async ready() { return true; }, validate() {}, validateChange: validateSourceChange,
     async draft(directory, fields) {
-      const [selected] = await readSelected(directory, [fields.paths], true);
-      return { question: fields.question, files: [selected.file], model: 'local-fixture', digest: 'a'.repeat(64), proposeChange: fields.proposeChange === 'yes' };
+      const selected = await readSelected(directory, fields.paths.split(/\r?\n/u), true);
+      return { question: fields.question, files: selected.map(item => item.file), model: 'local-fixture', digest: 'a'.repeat(64),
+        proposeChange: fields.proposeChange === 'yes', ...(fields.sourceLead === 'yes' && { coordinate: true }) };
     }
   };
   const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, sourceReview, browserQa,
@@ -568,4 +590,23 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
   assert.equal(await readFile(join(workspace, 'scene.html'), 'utf8'), source);
   assert.equal(store.revisionWebBuild(project, sourcePreview.revisionId).build.provenance.stagedChange.file.sha256, proposed.resultHash);
   if (nativeSource) t.diagnostic('Local Codex via OpenBot proposed ' + proposed.before + ' → ' + proposed.after + '. Staged, applied and restored ' + proposed.resultHash);
+  if (oneMission) {
+    await writeFile(join(workspace, 'cue.css'), '#status { color: #888; }');
+    const fields = { ...from, scopeId: editScopeId, requestId: randomUUID(), paths: 'scene.html\ncue.css',
+      sourceTeam: 'yes', sourceLead: 'yes', question: 'Require two pulses and use brighter status text.' };
+    const delegated = (await post(reviewRoute, fields)).get('location');
+    assert.equal((await post(reviewRoute, fields)).get('location'), delegated);
+    assert.equal((await send(reviewRoute, { ...fields, question: 'Different goal.' })).status, 409);
+    assert.deepEqual(details(delegated).canvasReplyPlan, work.canvasReplyPlan);
+    await approve(delegated);
+    await finishTask();
+    const [lead] = details(delegated).tasks;
+    assert.equal(lead.run_state, 'completed', lead.answer);
+    await finishTask();
+    const [, assignment] = details(delegated).tasks;
+    assert.equal(assignment.run_state, 'completed', assignment.answer);
+    assert.deepEqual(JSON.parse(assignment.source_change).team.map(member => member.path), ['scene.html', 'cue.css']);
+    assert.equal(await readFile(join(workspace, 'scene.html'), 'utf8'), source);
+    assert.equal(await readFile(join(workspace, 'cue.css'), 'utf8'), '#status { color: #888; }');
+  }
 }

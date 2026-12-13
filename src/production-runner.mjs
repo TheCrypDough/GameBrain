@@ -14,6 +14,7 @@ import { androidStartupSpecialist } from './android-startup.mjs';
 import { ffmpegSpecialist } from './film-runner.mjs';
 import { filmAssemblySpecialist } from './playable-film.mjs';
 import { roundtableSeat, studioLead } from './lead-review.mjs';
+import { validateShortlist } from './source-coordinator.mjs';
 import { localTextSpecialists } from './local-text-runner.mjs';
 import { councilSeats, councilSpecialist } from './review-council.mjs';
 import { sourceSpecialist } from './source-review.mjs';
@@ -176,7 +177,9 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
       throw new StudioError('Draft the Unreal desktop build from Missions.');
     }
     if (networkBuild && entry.runner === networkBuild && action) networkBuild.validate(agentId, action, input);
-    if (agentId === studioLead.id && action === 'plan' && !input?.leadReview?.assignments?.length) {
+    if (agentId === studioLead.id && action === 'plan' && input?.sourceCoordination) {
+      validateShortlist(input.sourceCoordination.files);
+    } else if (agentId === studioLead.id && action === 'plan' && !input?.leadReview?.assignments?.length) {
       throw new StudioError('Start the Main Studio Agent from a lead review on the project Canvas.');
     }
     if (agentId === specialistConsultant.id && action === 'plan' && !input?.qaPlanning && !findSpecialist(input?.consultation?.roleId ?? input?.specialistWork?.roleId)

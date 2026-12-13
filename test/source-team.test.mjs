@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import fs, { link, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
+import fs, { link, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { readSelected } from '../src/source-files.mjs';
+import { readSelected, suggestSourceFiles } from '../src/source-files.mjs';
+import { assignedReview, coordinationReport, coordinationRequest, validateShortlist } from '../src/source-coordinator.mjs';
 import { applyReviewedSource } from '../src/source-review.mjs';
 import { matchesSourcePlan, proposeTogether, validateAssignments } from '../src/source-team.mjs';
 
@@ -28,6 +29,54 @@ async function fixture(t, count = 2) {
   const read = () => Promise.all(files.map(file => readFile(file, 'utf8')));
   return { dir, team, original, files, paths, selected, propose, read };
 }
+
+test('the lead can delegate only distinct roster roles on the pinned shortlist', async t => {
+  const { dir, files, selected } = await fixture(t, 3);
+  const plan = { question: 'Change the relay.', files: selected.map(item => item.file) };
+  const { packet, format } = await coordinationRequest(dir, plan);
+  const reversed = { ...plan, files: plan.files.toReversed() };
+  assert.deepEqual((await coordinationRequest(dir, reversed)).packet, packet);
+  assert.deepEqual(packet.shortlist.map(item => item.file), [1, 2, 3]);
+  assert.equal(packet.shortlist[1].source, selected[1].source);
+  assert.equal(packet.roster.includes('qa-playtest-lead'), false);
+  assert.deepEqual(format.properties.work.items.properties.file.enum, [1, 2, 3]);
+  const first = { file: 2, roleId: ids[0], instruction: 'First edit.' };
+  const second = { file: 1, roleId: ids[1], instruction: 'Second edit.' };
+  const report = work => coordinationReport(plan, JSON.stringify({ work, reason: 'Explain the split.' }));
+  assert.throws(() => report([]), /stopped before assigning/u);
+  for (const invalid of [{ file: 0 }, { file: 4 }, { file: '1' }, { file: 2 }, { roleId: ids[0] },
+    { roleId: 'qa-playtest-lead' }, { roleId: 'not-a-role' }, { instruction: ' ' }]) {
+    assert.throws(() => report([first, { ...second, ...invalid }]));
+  }
+  const receipt = report([first, second]).data.sourceDelegation;
+  const other = coordinationReport(reversed, JSON.stringify({ work: [first, second], reason: 'Same edits.' }));
+  assert.deepEqual(other.data.sourceDelegation.team, receipt.team);
+  const review = { ...plan, leadTaskId: 'local-lead' };
+  assert.deepEqual(assignedReview(review, receipt).files, [plan.files[1], plan.files[0]]);
+  assert.throws(() => assignedReview(review, null), /no matching/u);
+  assert.throws(() => assignedReview(review, { ...receipt, shortlist: plan.files.toReversed() }), /no matching/u);
+  assert.throws(() => assignedReview(review, { ...receipt, team: [receipt.team[0], { ...receipt.team[1], path: 'other.js' }] }), /different/u);
+  assert.throws(() => validateShortlist(plan.files.map(file => ({ ...file, bytes: 5000 }))), /12 KiB/u);
+  await writeFile(files[2], 'changed after drafting');
+  await assert.rejects(coordinationRequest(dir, plan), /shortlist changed/u);
+});
+
+test('gameplay file suggestions are bounded metadata and skip generated folders and private names', async t => {
+  const { dir } = await fixture(t, 2);
+  for (const folder of ['src', 'node_modules', 'vendor', '.local', 'dist']) {
+    await mkdir(join(dir, folder));
+    await writeFile(join(dir, folder, 'gameplay.js'), 'example source');
+  }
+  for (const name of ['.env', 'private.js', 'export.mjs', 'smoke.gd', 'auth.json', 'api-key.js', 'package.json', 'config.js']) {
+    await writeFile(join(dir, name), 'example source');
+  }
+  const result = await suggestSourceFiles(dir);
+  assert.deepEqual(result.files.map(item => item.path).sort(), ['relay-0.js', 'relay-1.js', 'src/gameplay.js']);
+  assert.doesNotMatch(JSON.stringify(result), /example source|private-/u);
+  for (let i = 0; i < 10; i++) await writeFile(join(dir, 'control-' + i + '.js'), 'x'.repeat(2200));
+  const more = await suggestSourceFiles(dir);
+  assert.ok(more.files.length <= 6 && more.total <= 12288);
+});
 
 test('four independent builders run two at once, followed by a fresh read-only joint review', async t => {
   const { propose, selected, team } = await fixture(t, 4);
@@ -63,6 +112,33 @@ test('four independent builders run two at once, followed by a fresh read-only j
   assert.equal(matchesSourcePlan(result, { ...plan, team: team.toReversed() }), false);
   assert.equal(matchesSourcePlan(result, { ...plan, files: plan.files.toReversed() }), false);
   assert.equal(matchesSourcePlan({ ...result, review: '' }, plan), false);
+});
+
+test('an empty-file proposal gets one isolated correction and a second erasure stops the team', async t => {
+  const { propose, selected, read, original } = await fixture(t);
+  const blank = after => JSON.stringify({ before: selected[0].source, after, summary: 'Erase it', check: 'Check' });
+  const calls = [];
+  const first = async request => {
+    calls.push(request);
+    if (request.teamReview) return 'Check two values.';
+    if (request.assignment.path === selected[1].file.path) return answer(1);
+    return request.retryEmptyFile ? answer(0) : blank('');
+  };
+  const result = await propose(first);
+  assert.deepEqual(result.changes.map(edit => edit.attempts), [2, 1]);
+  assert.equal(calls.length, 4);
+  assert.equal(calls[2].retryEmptyFile, true);
+  assert.deepEqual(calls[2].files, calls[0].files);
+  assert.equal(calls[3].teamReview.edits[0].after, 'const value = 1;');
+  let attempts = 0;
+  await assert.rejects(propose(async request => {
+    assert.equal(request.teamReview, undefined);
+    if (request.assignment.path === selected[1].file.path) return answer(1);
+    attempts++;
+    return blank(' \n');
+  }), /leave the file empty/u);
+  assert.equal(attempts, 2);
+  assert.deepEqual(await read(), original);
 });
 
 test('a missing edit drains the other turn, stops later builders and never requests review', async t => {

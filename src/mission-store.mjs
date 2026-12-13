@@ -42,6 +42,7 @@ import { artQuestionLimit, artReviewSpecialists } from './art-direction-store.mj
 import { sourceSpecialist } from './source-review.mjs';
 import { matchesResult } from './source-changes.mjs';
 import { matchesSourcePlan, validateAssignments, validateSourceProposal } from './source-team.mjs';
+import { assignedReview, validateShortlist } from './source-coordinator.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 import { voiceScriptLimit, voiceSpecialist } from './voice-runner.mjs';
 import { musicSpecialist } from './lyria-runner.mjs';
@@ -1433,6 +1434,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return existing?.id;
   }
 
+  function resolveSourceTeam(missionId, review) {
+    return review?.leadTaskId ? assignedReview(review, repairResult(missionId, review.leadTaskId, 'ollama')?.sourceDelegation) : review;
+  }
+
   function sourcePreviewContext(projectId, missionId, taskId, settings) {
     const parent = mission(projectId, missionId);
     const step = tasks(missionId).find(task => task.id === taskId && task.agent_id === sourceSpecialist.id &&
@@ -1444,6 +1449,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const signature = createHash('sha256').update(JSON.stringify([missionId, taskId, scopeId, builder, preset, playtest])).digest('hex');
     const change = JSON.parse(step.source_change);
     const source = JSON.parse(step.input);
+    source.sourceReview = resolveSourceTeam(missionId, source.sourceReview);
     if (!matchesSourcePlan(change, source.sourceReview)) throw new StudioError('Review the original file assignments before previewing.', 409);
     return { current, briefId: parent.brief_id, signature, change,
       existing: repeatedPreview(projectId, requestId, signature), source };
@@ -1461,7 +1467,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         (agentId === portableSpecialist.id && !input.portable?.webExport)) {
       throw new StudioError('Refresh the builder and its source snapshot before previewing.', 409);
     }
-    const { files, team } = source.sourceReview;
+    const { files, team, leadTaskId } = source.sourceReview;
     for (const file of files) {
       if (input.godotWeb) godotRepairFile(file.path, input.godotWeb.script);
       if (input.viteBuild) browserRepairFile(file.path, { tool: 'vite' });
@@ -1471,16 +1477,17 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       }
     }
     const revisionId = randomUUID();
-    const label = team ? 'Team edit · ' + files.length + ' files' : files[0].path;
+    const label = team ? 'Team edit · ' + files.length + ' files' : leadTaskId ? 'Team edit' : files[0].path;
     const revisionLabel = 'Preview · ' + (source.canvasEdit?.selected.title ?? label).slice(0, 72) + ' · ' + revisionId.slice(0, 8);
     const id = change ? create(projectId, { briefId, title: revisionLabel, goal: change.summary }) : missionId;
-    const position = change ? 1 : 2;
+    const position = change ? 1 : leadTaskId ? 3 : 2;
     const build = { specialist: worker.name, agentId, action: 'build',
-      instructions: team ? 'Build all team replacements together in a staged copy. Save a private playable revision.'
+      instructions: team || leadTaskId ? 'Build all team replacements together in a staged copy. Save a private playable revision.'
         : change ? 'Apply the reviewed replacement to a staged copy. Build and save a private playable revision.'
         : 'Build the specialist’s replacement on a staged copy without another review. Save a private playable revision.' };
     const data = { ...input, browserCandidate: { missionId, taskId, baselineSource,
-      ...(change ? { change } : team ? { reviewedTeam: { files, team } } : { reviewedFile: files[0] }) },
+      ...(change ? { change } : leadTaskId ? { reviewedTeam: { files, leadTaskId } }
+        : team ? { reviewedTeam: { files, team } } : { reviewedFile: files[0] }) },
       sourcePreview: { requestId, signature, scopeId, revisionId, revisionLabel },
       ...(change && source.canvasReplyPlan && { canvasReplyPlan: source.canvasReplyPlan }) };
     validateTask(build, data);
@@ -1500,7 +1507,12 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     if (!candidate.reviewedFile && !candidate.reviewedTeam) return candidate.change;
     if (candidate.missionId !== missionId) return;
     const change = repairResult(missionId, candidate.taskId, 'codex-source')?.sourceChange;
-    if (matchesSourcePlan(change, candidate.reviewedTeam ?? { files: [candidate.reviewedFile] })) return change;
+    try {
+      const plan = resolveSourceTeam(missionId, candidate.reviewedTeam ?? { files: [candidate.reviewedFile] });
+      if (matchesSourcePlan(change, plan)) return change;
+    } catch (error) {
+      if (!(error instanceof StudioError)) throw error;
+    }
   }
 
   function previewStatus(row, steps, active) {
@@ -1515,12 +1527,17 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const held = row.state === 'paused' || row.scope_id !== active?.id;
     const stopped = next?.run_state && !running.includes(next.run_state);
     const live = row.state === 'ready' && !held && Boolean(next) && !stopped;
+    const review = live && next.agent_id === sourceSpecialist.id && next.input && JSON.parse(next.input).sourceReview;
+    const team = review?.team ?? (review?.leadTaskId && repairResult(row.id, review.leadTaskId, 'ollama')?.sourceDelegation?.team);
+    const specialists = Array.isArray(team) && team.map(member => findSpecialist(member.roleId)?.name).filter(Boolean);
     const message = !next ? (outcome === 'passed' ? 'Preview ready · Playtest passed'
       : outcome === 'failed' ? 'Preview ready · Playtest failed' : qa ? 'Preview ready · Check the playtest report' : 'Preview ready')
       : row.state === 'draft' ? 'Awaiting authorization'
       : stopped ? next.specialist + ' stopped · Check the task report'
       : held ? (row.state === 'paused' ? 'Mission paused' : 'Project scope changed')
-      : next.action === 'plan' ? 'Proposing the edit' : next.action === 'build' ? 'Building a private copy' : 'Testing the preview';
+      : next.agent_id === studioLead.id ? 'Assigning specialists'
+      : specialists?.length ? 'Proposing edits · ' + specialists.join(' + ') : next.action === 'plan' ? 'Proposing the edit'
+      : next.action === 'build' ? 'Building a private copy' : 'Testing the preview';
     return { live, message, revisionId: ready ? revisionId : null, findingId: qa?.browser_finding_id ?? null,
       steps: steps.map(step => ({ specialist: step.specialist, state: step.run_state === 'completed'
         ? (step.action === 'test' ? step.browser_qa_outcome ?? 'reported' : 'completed')
@@ -3179,8 +3196,13 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (current?.id !== scopeId || !current?.agents.includes(sourceSpecialist.id) || !current.actions.includes('plan')) {
           throw new StudioError('Allow Plan for the Project Source Review Specialist in this project’s mission scope.', 409);
         }
-        if (review.team) validateAssignments(review.team, review.files);
-        if ((origin || preview) && (!review.proposeChange || (!review.team && review.files.length !== 1))) {
+        if (review.coordinate) {
+          if (!canPlanCanvasReply(current) || review.team || !review.proposeChange || review.repair) {
+            throw new StudioError('Allow Plan for the Main Studio Agent and choose an unassigned source shortlist.', 409);
+          }
+          validateShortlist(review.files);
+        } else if (review.team) validateAssignments(review.team, review.files);
+        if ((origin || preview) && (!review.proposeChange || (!review.coordinate && !review.team && review.files.length !== 1))) {
           throw new StudioError('Select one project file for a change proposal.');
         }
         const plan = origin && canvasOption(projectId, origin);
@@ -3206,7 +3228,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           const existing = repeatedPreview(projectId, preview.settings.requestId, signature);
           if (existing) return existing;
         }
-        const title = review.team ? (preview ? 'Team preview' : 'Team edit') + ' · ' + review.files.length + ' files'
+        const title = review.coordinate ? (preview ? 'Lead and preview' : 'Assign a team') + ' · ' + review.files.length + ' candidates'
+          : review.team ? (preview ? 'Team preview' : 'Team edit') + ' · ' + review.files.length + ' files'
           : preview ? 'Edit preview · ' + review.files[0].path.slice(0, 96)
           : plan ? 'Source edit · ' + plan.selected.title : item ? `Source review · ${item.title}` : 'Review project source';
         const id = create(projectId, { briefId: plan?.briefId, title, goal: review.question });
@@ -3214,13 +3237,25 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           ...(preview && { buildProposal: true }),
           ...(plan && { canvasEdit: { fromMission: plan.fromMission, fromTask: plan.fromTask, option: plan.option, selected: plan.selected,
             scopeId, signature, requestId: origin.requestId }, canvasReplyPlan: plan.canvasReplyPlan, projectDecisions: plan.projectDecisions }) };
-        const task = { specialist: sourceSpecialist.name, agentId: sourceSpecialist.id, action: 'plan', instructions: review.team
-          ? 'Assign one isolated proposal per file. Ask the QA & Playtest Lead to review the whole set before returning it.'
+        if (review.coordinate) {
+          const decisions = plan?.projectDecisions ?? projectDecisions.context(projectId);
+          const lead = { specialist: studioLead.name, agentId: studioLead.id, action: 'plan',
+            instructions: 'Read the listed source files. Choose two to four that need changes, assign a distinct specialist to each and explain the plan.' };
+          const metadata = { workspace: current.workspace, ...consultations.taskSettings(projectId, studioLead.guideRoleId),
+            ...(decisions.length && { projectDecisions: decisions }), ...(plan && { canvasReplyPlan: plan.canvasReplyPlan }),
+            sourceCoordination: { scopeId, files: review.files, question: review.question, ...(finding && { finding }),
+              ...(plan && { option: { title: plan.selected.title, goal: plan.selected.goal } }) } };
+          preview?.validateTask(lead, metadata);
+          source.sourceReview.leadTaskId = insertTask(id, 1, lead, metadata);
+          if (decisions.length) source.projectDecisions = decisions;
+        }
+        const task = { specialist: sourceSpecialist.name, agentId: sourceSpecialist.id, action: 'plan', instructions: review.team || review.coordinate
+          ? 'Request one isolated proposal per assigned file. Ask the QA & Playtest Lead to review the whole set before returning it.'
           : plan ? 'Read the selected file and propose one exact replacement for the creator’s requested outcome. Treat the chosen Canvas option as advice.'
           : review.proposeChange ? 'Propose one exact replacement in the selected file and describe an observable playtest.'
           : 'Read the selected project files and report the observed behavior and a concrete check for a later build.' };
         if (preview) preview.validateTask(task, source);
-        const taskId = insertTask(id, 1, task, source);
+        const taskId = insertTask(id, review.coordinate ? 2 : 1, task, source);
         if (item) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, item.id);
         if (preview) {
           addSourcePreview(projectId, { missionId: id, taskId, current, source, signature }, preview);
@@ -3276,7 +3311,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           throw new StudioError('Allow Improve for the Project Source Review Specialist in the proposal’s workspace.', 409);
         }
         const sourceChange = JSON.parse(step.source_change);
-        const plan = JSON.parse(step.input)?.sourceReview;
+        const plan = resolveSourceTeam(missionId, JSON.parse(step.input)?.sourceReview);
         if ((sourceChange.changes || plan?.team) && (verifyBrowser || !matchesSourcePlan(sourceChange, plan))) {
           throw new StudioError('Choose a complete team proposal that matches the file assignments.', 409);
         }
@@ -4531,6 +4566,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           if (input?.teaserRequest && input.teaserRequest.scopeId !== current.id) {
             throw new StudioError('Draft another teaser under the current scope.', 409);
           }
+          if (input?.sourceCoordination && input.sourceCoordination.scopeId !== current.id) {
+            throw new StudioError('The project scope changed. Review the source shortlist again.', 409);
+          }
           if (input?.sourcePreview && input.sourcePreview.scopeId !== current.id) {
             throw new StudioError('The preview scope changed. Draft a new preview from the source proposal.', 409);
           }
@@ -4705,6 +4743,13 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     },
     dispatchInput(claim) {
       const input = claim.input ? JSON.parse(claim.input) : undefined;
+      if (input?.sourceReview?.leadTaskId) {
+        try { input.sourceReview = resolveSourceTeam(claim.mission_id, input.sourceReview); }
+        catch (error) {
+          if (!(error instanceof StudioError)) throw error;
+          return { blockedReason: error.message };
+        }
+      }
       if (input?.blenderShot?.film) {
         try { checkBlenderFilm(claim.project_id, input.blenderShot); }
         catch (error) { return { blockedReason: error.message }; }

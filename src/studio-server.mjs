@@ -63,7 +63,7 @@ import { downloadSteamKit, prepareSteamDepot, steamKitInput } from './steam-kit.
 import { createSteamInstallCheck, steamInstallSelection } from './steam-install.mjs';
 import { canConsultSpecialists, departments, findSpecialist, specialistConsultant } from './specialist-roster.mjs';
 import { createSourceReviewRunner, sourceSpecialist } from './source-review.mjs';
-import { listSourceFolder, readSelected } from './source-files.mjs';
+import { listSourceFolder, readSelected, suggestSourceFiles } from './source-files.mjs';
 import { createStudioSessions } from './studio-sessions.mjs';
 import { recoveryRecord } from './studio-recovery.mjs';
 import { openStudio, StudioError } from './studio-store.mjs';
@@ -590,7 +590,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
   }
   const expectedKey = digest(accessKey);
   function previewTools() {
-    return { vite: runner.browserBuildConfigured, godot: runner.canBuildGodotWeb,
+    return { vite: runner.browserBuildConfigured, godot: runner.canBuildGodotWeb, coordinator: runner.localTextConfigured,
       portable: runner.portableEngineConfigured, qa: runner.browserQaConfigured };
   }
 
@@ -2255,8 +2255,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if ((sourceReviewTarget[2] || input.scopeId !== undefined) && input.scopeId !== scope.id) {
             throw new StudioError('Project scope changed. Reopen source review to use the current workspace.', 409);
           }
+          if ((input.sourceLead === 'yes' || input.suggest === 'yes') &&
+              (!runner.localTextConfigured || !canPlanCanvasReply(scope) || input.scopeId !== scope.id)) {
+            throw new StudioError('Enable local planning and allow Plan for the Main Studio Agent in this workspace.', 409);
+          }
           if (sourceReviewTarget[2]) {
-            const listing = await listSourceFolder(scope.workspace, input.folder);
+            const listing = input.suggest === 'yes' ? await suggestSourceFiles(scope.workspace) : await listSourceFolder(scope.workspace, input.folder);
             if (store.missions.scope(projectId)?.id !== scope.id) throw new StudioError('Reopen source review under the new scope.', 409);
             return canvasReply(response, listing);
           }
