@@ -57,6 +57,34 @@ namespace GameBrain.EnvironmentKit.Tests
         }
 
         [Test]
+        public void RescueStartsAtRestAndCountsOnlyCompletedTransfers()
+        {
+            var source = AssetDatabase.LoadAssetAtPath<TextAsset>(Data + "scene.json");
+            var chart = JsonUtility.FromJson<RescueScene>(source.text).rescue;
+            if (chart?.rafts == null || chart.rafts.Length == 0) return;
+            var layout = JsonUtility.FromJson<SceneData>(source.text);
+            Assert.That(chart.moored, Is.EqualTo(layout.regionalColumns > 0));
+            if (AssetDatabase.LoadAssetAtPath<TextAsset>(Data + "alternate-weather.json"))
+                Assert.That(chart.alternate.Length, Is.GreaterThanOrEqualTo(2));
+            var region = chart.moored ? new RegionalField(
+                AssetDatabase.LoadAssetAtPath<TextAsset>(Data + "regional-water.bytes").bytes, layout) : null;
+            var mask = AssetDatabase.LoadAssetAtPath<TextAsset>(Data + "rescue-buildings.bytes");
+            var boat = new RescueRun(chart, 0, (x, z) => 0, region, mask?.bytes);
+            Assert.That(boat.Elapsed, Is.Zero);
+            Assert.That(boat.Distance, Is.GreaterThanOrEqualTo(20));
+            for (int i = 0; i < chart.rafts.Length; i++)
+            {
+                boat.X = chart.rafts[i].x;
+                boat.Z = chart.rafts[i].z;
+                boat.Advance(.1, 0, 0, default);
+                Assert.That(boat.Aboard, Is.EqualTo(i));
+                for (int frame = 0; frame < 21 && boat.Aboard == i; frame++) boat.Advance(.1, 0, 0, default);
+                Assert.That(boat.Aboard, Is.EqualTo(i + 1));
+            }
+            Assert.That(boat.Finished, Is.True);
+        }
+
+        [Test]
         public void PinnedTerrainAndDistrictImportAsEditableGeometry()
         {
             var source = AssetDatabase.LoadAssetAtPath<TextAsset>(Data + "scene.json");

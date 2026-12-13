@@ -365,6 +365,19 @@ with r.open(sys.argv[1],'w',width=300,height=200,count=1,dtype='float32',crs='EP
   assert.ok(rescueKit.has('raft.glb'));
   assert.match(rescueKit.get('helm.gd').toString(), /"GROUND SPEED" if hull\.rules\.get\("moored", false\) else "WATER SPEED"/u);
   assert.deepEqual(JSON.parse(rescueKit.get('launch.json')), { ...saved.provenance.rescue, moored: true });
+  for (const [format, data, suffix] of [
+    ['unity', 'Assets/GameBrain/EnvironmentData/', '.bytes'],
+    ['unreal-preview', 'Content/GameBrainData/', '.bin']
+  ]) {
+    const zip = await send(savedPlayer + '/export?format=' + format);
+    assert.equal(zip.status, 200);
+    const kit = await readKit(Buffer.from(await zip.arrayBuffer()));
+    const { rescue } = JSON.parse(kit.get(data + 'scene.json'));
+    assert.deepEqual(rescue.rafts, saved.provenance.rescue.rafts);
+    assert.ok(rescue.moored && !rescue.buildings);
+    for (const name of ['regional-water', 'coastal-waves'])
+      assert.deepEqual(kit.get(data + name + suffix), rescueKit.get(name + '.bin'));
+  }
   const pinned = store.library.pinnedEnvironment(project, build.id);
   store.library.unpin(project, build.id);
   const replay = await send(chart + '?format=html');

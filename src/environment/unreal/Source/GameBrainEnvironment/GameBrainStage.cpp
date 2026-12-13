@@ -102,7 +102,7 @@ void AGameBrainEnvironmentHUD::DrawHUD()
     if (!Canvas || !GEngine) return;
     for (TActorIterator<AGameBrainStage> Stage(GetWorld()); Stage; ++Stage)
     {
-        if (DrawFlight(*Stage)) break;
+        if (DrawFlight(*Stage) || DrawRescue(*Stage)) break;
         const FString Controls = Stage->bFlying
             ? TEXT("WASD move  •  arrows look  •  E/Q climb/descend  •  F water view  •  R restart")
             : Stage->FittingStatus.IsEmpty() ? TEXT("WASD steer  •  arrows look  •  F fly  •  R restart")
@@ -350,6 +350,39 @@ bool AGameBrainStage::LoadTimeline()
         if (!LoadField(TEXT("regional-water.bin"), Basin.columns * Basin.rows, Basin.depths) ||
             !Basin.valid() || Basin.depth(0, 0) < .69999) return false;
     }
+    const TSharedPtr<FJsonObject>* Mission;
+    if (Layout->TryGetObjectField(TEXT("rescue"), Mission))
+    {
+        const auto& R = **Mission;
+        auto& Chart = Rescue.chart;
+        const TArray<TSharedPtr<FJsonValue>> *Rafts, *Alternate;
+        bool Buildings = false;
+        if (!Course.gates.empty() || !R.TryGetBoolField(TEXT("moored"), Chart.moored) || Chart.moored != Basin.valid() ||
+            !R.TryGetBoolField(TEXT("buildings"), Buildings) || (Buildings && !Chart.moored) ||
+            !R.TryGetArrayField(TEXT("rafts"), Rafts) || Rafts->Num() < 1 || Rafts->Num() > 6 ||
+            !R.TryGetArrayField(TEXT("alternate"), Alternate)) return false;
+        if (!Alternate->IsEmpty() && (Alternate->Num() < 2 || Alternate->Num() > 48 || !ReadFrames(*Alternate, OtherFrames)
+            || OtherFrames.back().at != Profile.frames.back().at)) return false;
+        Chart.pickupRadius = Number(R, TEXT("pickupRadius"));
+        Chart.pickupSpeed = Number(R, TEXT("pickupSpeed"));
+        Chart.alongsideSeconds = Number(R, TEXT("alongsideSeconds"));
+        if (Chart.pickupRadius < 3 || Chart.pickupRadius > 9 || Chart.pickupSpeed < 1 || Chart.pickupSpeed > 5 ||
+            Chart.alongsideSeconds < .25 || Chart.alongsideSeconds > 2) return false;
+        for (const auto& Raft : *Rafts)
+        {
+            double X, Z;
+            if (Raft->Type != EJson::Object || !Raft->AsObject()->TryGetNumberField(TEXT("x"), X) ||
+                !Raft->AsObject()->TryGetNumberField(TEXT("z"), Z) || std::abs(X) > 180 || std::abs(Z) > 180) return false;
+            Chart.rafts.push_back({X, Z});
+        }
+        if (Chart.moored) Rescue.basin = &Basin;
+        if (Buildings)
+        {
+            TArray<uint8> Mask;
+            if (!FFileHelper::LoadFileToArray(Mask, *DataFile(TEXT("rescue-buildings.bin"))) || Mask.Num() != (361 * 361 + 7) / 8) return false;
+            Rescue.buildings.assign(Mask.GetData(), Mask.GetData() + Mask.Num());
+        }
+    }
     if (SourceCredit.IsEmpty())
     {
         Layout->TryGetStringField(TEXT("credit"), SourceCredit);
@@ -373,6 +406,7 @@ void AGameBrainStage::BeginPlay()
     CreateWater();
     CreateRain();
     if (!Course.gates.empty()) BuildFlight();
+    if (!Rescue.chart.rafts.empty()) BuildRescue();
     if (bExpectsFitting)
     {
         VesselPosition = WorldPoint(0, 0, Profile.waterLevel + .13);
@@ -402,7 +436,7 @@ void AGameBrainStage::CreateWater()
 {
     Columns = FMath::Clamp(FMath::CeilToInt(Width / .69) + 1, 24, 141);
     Rows = FMath::Clamp(FMath::CeilToInt(Length / .69) + 1, 24, 141);
-    if (Basin.valid()) Columns = Rows = 193;
+    if (Basin.valid() || !Rescue.chart.rafts.empty()) Columns = Rows = 193;
     TArray<int32> Triangles;
     for (int32 Row = 0; Row < Rows; ++Row)
     {
@@ -447,6 +481,18 @@ void AGameBrainStage::UpdateWater(const State& Weather)
             const double Height = GameBrainWeather::regionalWater(Profile, Waves, Weather, X, Y, Coast, Depth);
             V = WorldPoint(X, Y, GameBrainWeather::lerp(Height, Profile.waterLevel, GameBrainWeather::smooth(32, 90, Range)));
             Foam = .58 * GameBrainWeather::wake({X - VesselPosition.Y / Cm, Y - VesselPosition.X / Cm}, WakeVelocity);
+        }
+        else if (!Rescue.chart.rafts.empty())
+        {
+            auto Axis = [](int32 Index, int32 Count)
+            {
+                const double T = double(Index) / (Count - 1) - .5;
+                return 1024 * T * (.055 + 3.78 * T * T);
+            };
+            const double X = WaterFocus.east + Axis(I % Columns, Columns);
+            const double Y = WaterFocus.north + Axis(I / Columns, Rows);
+            V = WorldPoint(X, Y, GameBrainWeather::water(Profile, Waves, Weather, X, Y));
+            Foam = .58 * GameBrainWeather::wake({X - WaterFocus.east, Y - WaterFocus.north}, WakeVelocity);
         }
         else
         {
@@ -646,6 +692,11 @@ void AGameBrainStage::PoseVessel(FVector WaterPosition, const State& Weather, do
     WaterPosition.Z = Cm * (WaterAt(Weather, WaterPosition) + .13);
     VesselPosition = WaterPosition;
     VesselRotation = FRotator(FMath::Clamp(Pitch, -24., 24.), Yaw, FMath::Clamp(Roll, -24., 24.));
+    PlaceOperator(Weather, Step);
+}
+
+void AGameBrainStage::PlaceOperator(const State& Weather, double Step)
+{
     const FTransform Pose(VesselRotation, VesselPosition);
     Buoy->SetWorldLocationAndRotation(Pose.TransformPosition(FVector(0, 0, 5.75)), VesselRotation);
     if (!IsValid(FittedOperator) || !FittedOperator->IsMounted())
@@ -696,6 +747,11 @@ void AGameBrainStage::Tick(float DeltaSeconds)
     APlayerController* Controller = GetWorld()->GetFirstPlayerController();
     auto* Explorer = Controller ? Cast<AGameBrainExplorer>(Controller->GetPawn()) : nullptr;
     if (!Explorer) return;
+    if (!Rescue.chart.rafts.empty())
+    {
+        UpdateRescue(*Explorer, *Controller, DeltaSeconds);
+        return;
+    }
     bool Reset = Controller->WasInputKeyJustPressed(EKeys::R);
     if (!Course.gates.empty() && UpdateFlight(*Explorer, *Controller, DeltaSeconds, Reset)) return;
     Seconds += DeltaSeconds;

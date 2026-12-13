@@ -1215,7 +1215,7 @@ test('a private story, boat or flight ' + (desktopGodot ? 'builds and passes ind
   assert.deepEqual(await readdir(scratch), []);
 });
 
-test('private Godot launch preserves either browser format and the packed rescue plays to completion', { timeout: 100_000 }, async t => {
+test('private rescue projects preserve either browser format and the packed Godot rescue plays to completion', { timeout: 100_000 }, async t => {
   const { path, root, id, other, store, send, read, post, origin, scratch, storageDirectory } = await worldStudio(t);
   const save = async (title, profile) => new URL(await post(path, { title, timeline: JSON.stringify(profile) }), origin).searchParams.get('timeline');
   const profile = { ...environmentDefaults, keyframes: environmentDefaults.keyframes.map((frame, i) =>
@@ -1231,13 +1231,20 @@ test('private Godot launch preserves either browser format and the packed rescue
     const play = await post(builder, { label: 'Rescue ' + portable, portable, atSea: 'yes', ...(portable === 'yes' && { alternateVersion: alt }) });
     const url = play + '/export?format=godot';
     const { build } = store.revisionWebBuild(id, play.split('/').at(-2));
-    assert.match(await (await send(play)).text(), /Download Godot boat project/u);
+    const page = await (await send(play)).text();
+    assert.match(page, /Download Godot boat project/u);
+    const download = format => play + '/export?format=' + format;
+    for (const format of Object.keys(engines)) {
+      assert.ok(page.includes(download(format)));
+      assert.equal((await read(download(format))).status, 401);
+      assert.equal((await send(download(format).replace(id, other))).status, 404);
+    }
     assert.equal((await read(url)).status, 401);
     assert.equal((await send(url.replace(id, other))).status, 404);
-    assert.equal((await send(play + '/export?format=unity')).status, 404);
     const pinned = store.library.pinnedEnvironment(id, version);
     store.library.unpin(id, version);
     assert.equal((await send(url)).status, 409);
+    for (const format of Object.keys(engines)) assert.equal((await send(download(format))).status, 409);
     store.library.pin(id, pinned.timeline.asset_id, version);
     const files = await projectFiles(await send(url), 'launch');
     const receipt = JSON.parse(files.get('launch-build.json'));
@@ -1251,6 +1258,25 @@ test('private Godot launch preserves either browser format and the packed rescue
     assert.ok([...files.values()].every(bytes => !bytes.includes('Private storm notes')));
     assert.equal(files.has('alternate-weather.json'), portable === 'yes');
     if (portable === 'yes') assert.deepEqual(JSON.parse(files.get('alternate-weather.json')), wet.keyframes);
+    for (const [format, target] of Object.entries(engines)) {
+      const project = await projectFiles(await send(download(format)), 'launch');
+      const unity = format === 'unity';
+      const data = unity ? 'Assets/GameBrain/EnvironmentData/' : 'Content/GameBrainData/';
+      const stamp = JSON.parse(project.get(unity ? 'environment-unity.json' : 'environment-unreal.json'));
+      assert.equal(stamp.version, target);
+      if (!unity) assert.equal(stamp.preview, format === 'unreal-preview');
+      assert.equal(stamp.browserFingerprint, receipt.browserFingerprint);
+      assert.equal(stamp.convertedSha256, digest(project.get(data + 'scene.json')));
+      assert.deepEqual(project.get(data + 'environment.json'), files.get('environment.json'));
+      assert.deepEqual(JSON.parse(project.get(data + 'scene.json')).rescue, {
+        ...JSON.parse(files.get('launch.json')), moored: false, buildings: false,
+        alternate: portable === 'yes' ? wet.keyframes : []
+      });
+      assert.ok(project.has(unity ? 'Assets/GameBrain/Runtime/RescueRules.cs' : 'Source/GameBrainEnvironment/RescueRules.h'));
+      assert.ok(project.has(unity ? 'Assets/GameBrain/Runtime/RescuePlayer.cs' : 'Source/GameBrainEnvironment/RescueStage.cpp'));
+      if (!unity) assert.ok(project.has('Source/GameBrainEnvironment/StageControls.h'));
+      assert.ok([...project.values()].every(bytes => !bytes.includes('Private storm notes')));
+    }
     await t.waitFor(async () => assert.deepEqual(await readdir(scratch), []), { timeout: 3000 });
     const executable = process.env.GAMEBRAIN_TEST_ENVIRONMENT_GODOT;
     if (executable) {
@@ -1279,10 +1305,12 @@ test('private Godot launch preserves either browser format and the packed rescue
     await post(revision + '/web-download', { visibility: 'public' });
     await post(revision + '/publish', {});
     const listing = '/releases/' + store.catalog()[0].id;
-    assert.doesNotMatch(await (await read(listing + '/play')).text(), /Download Godot boat project|Build a desktop game|direct=desktop/u);
+    assert.doesNotMatch(await (await read(listing + '/play')).text(), /Download Godot boat project|rescue project|Build a desktop game|direct=desktop/u);
+    for (const format of Object.keys(engines)) assert.equal((await read(listing + '/download?format=' + format)).status, 404);
     assert.equal((await read(listing + '/download?format=godot')).status, 404);
     await writeFile(join(storageDirectory, build.id, portable === 'yes' ? 'index.html' : 'environment-build.json'), 'changed');
     assert.equal((await send(url)).status, 409);
+    for (const format of Object.keys(engines)) assert.equal((await send(download(format))).status, 409);
   }
 });
 

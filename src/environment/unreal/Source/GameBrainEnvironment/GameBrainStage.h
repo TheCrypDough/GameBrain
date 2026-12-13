@@ -8,6 +8,7 @@
 #include "ProceduralMeshComponent.h"
 #include "EnvironmentModel.h"
 #include "FlightRules.h"
+#include "RescueRules.h"
 #include "Traffic.h"
 #include "FittingModel.h"
 #include "GameBrainStage.generated.h"
@@ -44,6 +45,7 @@ class AGameBrainEnvironmentHUD : public AHUD
 public:
     virtual void DrawHUD() override;
     bool DrawFlight(const AGameBrainStage& Stage);
+    bool DrawRescue(const AGameBrainStage& Stage);
 };
 
 UCLASS()
@@ -108,6 +110,12 @@ private:
     TObjectPtr<UProceduralMeshComponent> Beacon;
     GameBrainFlight::Course Course;
     GameBrainFlight::Run Trial;
+    GameBrainRescue::Run Rescue;
+    bool bBowView = false;
+    void BuildRescue();
+    void ResetRescue();
+    void UpdateRescue(AGameBrainExplorer& Explorer, APlayerController& Controller, double Step);
+    void PlaceOperator(const GameBrainWeather::State& Weather, double Step);
     std::vector<GameBrainWeather::Frame> OtherFrames;
     FString CourseTitle;
     double Best[2] = {};
@@ -115,6 +123,8 @@ private:
     void BuildFlight();
     void ResetFlight();
     void PauseFlight();
+    bool StageFocused(APlayerController& Controller);
+    void UpdateStageWeather(const GameBrainWeather::State& Weather, const FVector& Eye);
     bool UpdateFlight(AGameBrainExplorer& Explorer, APlayerController& Controller, double Step, bool& Reset);
     double FlightAltitude(GameBrainWeather::Vector Point) const;
 

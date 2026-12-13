@@ -1889,10 +1889,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return await downloadWebBuild(response, build, webBuilds, 'html', sequence);
           }
           if (operation === 'export' && flightExports.has(format)) {
-            const launch = format === 'godot' && hasSeaLaunch(build);
-            if (!launch && !hasFlightCourse(build)) throw new StudioError('Choose a Three.js flight course revision.', 404);
+            const launch = hasSeaLaunch(build) && (format === 'godot' || hasRescue(build));
+            if (!launch && !hasFlightCourse(build)) throw new StudioError('Choose a Three.js flight course or rescue revision.', 404);
             if (!flightProjects && !launchProject) throw new StudioError('Configure the Library to export this project.', 409);
-            const { stage, version } = launch ? { stage: stageGodotLaunch } : flightExports.get(format);
+            const { stage, version } = launch && format === 'godot' ? { stage: stageGodotLaunch } : flightExports.get(format);
             const timeline = build.provenance.environmentVersion;
             const selection = store.library.pinnedEnvironment(projectId, timeline);
             return await stage({ build, webBuilds, selection, libraryFiles, version, scratchRoot: environmentScratchRoot }, async file => {

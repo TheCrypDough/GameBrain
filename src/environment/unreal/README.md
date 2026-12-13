@@ -10,6 +10,10 @@ py AssemblePinnedGameBrainEnvironment.py
 
 The script opens or creates **GameBrain/PinnedEnvironment**. Play the level. If a flight course is included, press **Enter** and steer with WASD, the arrows or the pad. The clock starts when you move. Reach the gold beacons in order before time runs out. Press **P** to pause, **R** to retry or **T** to switch between racing and exploring. If a second take is included, choose **Weather** from the menu to start fresh under different conditions. Each take has a separate session best.
 
+For a rescue, choose **Start rescue**. Use WASD, arrows or the on-screen controls. Hold **S** to brake and reverse. Follow the bearing and distance to the flagged raft. Stay within the pickup radius below the indicated speed until the transfer completes. Speed is relative to the water for drifting crews and over ground for moored crews. **V** switches between chase and bow views. **P** pauses or resumes. **R** resets the run. Changing weather in the pause menu starts a new run.
+
+Test both views, pause on focus loss, a fast pass, a full rescue and a restart. On mapped water, try reversing off a shoal. City collisions use the saved building mask within 180 metres east, west, north and south of the start. If you move buildings or reshape terrain, regenerate the chart and collision data in GameBrain. The chart is in `Content/GameBrainData/scene.json`. Run **GameBrain.Environment.SeaRescue** in Editor automation to check pickup timing and reset.
+
 Before packaging, check that switching apps or clicking another editor panel during a race pauses it. Return to the viewport and confirm the timer and beacon count hold until you choose **Resume**. Then retry, change weather if available, finish the course and switch back to exploration.
 
 When exploring, steer the water camera with **WASD**. Press **F** to switch to flyover, use **E/Q** to climb or descend, and use the arrow keys to look. **R** restarts the timeline. Saved edits to the level are preserved when you run assembly again.
