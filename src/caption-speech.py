@@ -40,8 +40,11 @@ def run():
     if fingerprint(folder) != digest:
         return {"changed": True}
     audio = np.fromfile(sys.argv[3], dtype="<i2").astype(np.float32) / 32768.0
-    segments, info = model.transcribe(audio, vad_filter=True, word_timestamps=True,
-                                      condition_on_previous_text=False, beam_size=5)
+    # A short pause can mark a new line even while the musical score continues.
+    segments, info = model.transcribe(
+        audio, vad_filter=True, vad_parameters={"min_silence_duration_ms": 650, "speech_pad_ms": 200},
+        word_timestamps=True, condition_on_previous_text=False, beam_size=5,
+    )
     words = []
     for segment in segments:
         for w in segment.words or []:

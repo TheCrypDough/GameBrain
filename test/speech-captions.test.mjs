@@ -152,7 +152,9 @@ test('review dialogue from a frozen private mix, keep a correction and release i
   assert.ok(track.cues.length >= 2);
   if (live) {
     assert.match(track.cues.map(c => c.text).join(' '), /last taxi.*streets/iu);
-    assert.ok(track.cues.at(-1).start > 3500);
+    const street = track.cues.find(c => /streets/iu.test(c.text));
+    assert.ok(street.start > 3500 && street.start < 5600);
+    assert.ok(track.cues.find(c => /taxi/iu.test(c.text)).end < street.start);
     await assert.rejects(live.recognize(liveAudio, digest), /model changed/u);
   }
   assert.equal((await send(url.replace(project, other))).status, 404);

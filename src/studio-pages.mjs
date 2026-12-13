@@ -4244,6 +4244,11 @@ export function cutPage(project, { cut, storyboard, clips, sources, audioSources
       ${storyboard ? `<a class="quiet" href="${base}/content/playable-film?render=${e(latest.id)}">Use in playable film</a>` : ''}
       <a class="quiet" href="${base}#${latest.revision_id ? `revision-${e(latest.revision_id)}` : 'revisions'}">${latest.revision_id ? 'Open revision' : 'Add to revision queue'}</a></div>
       ${speechForm(latest)}${trailerForm(latest)}
+      ${!canTranscribe ? `<details><summary>Set up local dialogue captions</summary>
+        <p>On the Studio host, set <code>GAMEBRAIN_WHISPER_PYTHON</code> to a Python executable with faster-whisper installed
+          and <code>GAMEBRAIN_WHISPER_MODEL</code> to a local Whisper model folder in CTranslate2 format.
+          Use absolute paths, enable the local FFmpeg worker and restart Studio. Allow Render for that worker in the project scope.</p>
+        <p>You can still enter timed text under Captions.</p></details>` : ''}
       ${earlier.length ? `<details><summary>Earlier renders</summary><ul class="index">${earlier.map(render =>
         `<li><a href="${base}/content/renders/${e(render.id)}/preview">${e(formatPostTime.format(render.created_at))}</a>
           ${speechForm(render)}${trailerForm(render)}</li>`).join('')}</ul></details>` : ''}
