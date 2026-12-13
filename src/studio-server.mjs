@@ -18,6 +18,7 @@ import { announcementCampaignPath } from './project-announcement-store.mjs';
 import { gameDesignMarkdown } from './game-design-store.mjs';
 import { createBrowserQaRunner } from './browser-qa-runner.mjs';
 import { verifyCaptions, webVtt } from './captions.mjs';
+import { reviewedSpeechTrack } from './speech-captions.mjs';
 import { comparisonVideoPlan } from './comparison-video.mjs';
 import { productionActions } from './dispatch-task.mjs';
 import { createEditorTestRunner, editorRepairFile, editorSpecialists, editorTestReference, verifyEditorReport } from './editor-tests.mjs';
@@ -71,7 +72,7 @@ import { browserRepairBuilder, browserRepairFile, canRepairBrowser, godotRepairF
 import { createModelTrial, modelTrialSpecialist, readTrialModels } from './model-trial.mjs';
 import { createGitHubToolSearch, toolQuery } from './tool-search.mjs';
 import { readLocalModelOptions } from './local-model-options.mjs';
-import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, creatorLeaderboardPage, cutPage, editComparisonPage, editorRegressionPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, moderationPage, playPage, playableFilmPage, playableTeaserPage, previewPage, productionDebriefPage, projectDecisionsPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, specialistConversationPage, specialistDirectory, spotlightPage, spotlightRoundPage, steamKitPage, studioHome, studioSpotlightPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
+import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, creatorLeaderboardPage, cutPage, editComparisonPage, editorRegressionPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, moderationPage, playPage, playableFilmPage, playableTeaserPage, previewPage, productionDebriefPage, projectDecisionsPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, specialistConversationPage, specialistDirectory, spotlightPage, spotlightRoundPage, steamKitPage, studioHome, studioSpotlightPage, transcriptPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
 import { createVoiceRunner, voiceProviders, voiceScriptLimit, voiceSpecialist } from './voice-runner.mjs';
 import { createLyriaRunner } from './lyria-runner.mjs';
 import { createTripoRunner } from './tripo-runner.mjs';
@@ -128,6 +129,7 @@ const canvasStyle = await readFile(new URL('./live-canvas.css', import.meta.url)
 const canvasScript = await readFile(new URL('./live-canvas-browser.js', import.meta.url), 'utf8');
 const findingScript = await readFile(new URL('./workbench-browser.js', import.meta.url), 'utf8');
 const gameplayScript = await readFile(new URL('./gameplay-browser.js', import.meta.url), 'utf8');
+const transcriptScript = await readFile(new URL('./transcript-browser.js', import.meta.url), 'utf8');
 const environmentScripts = new Map(await Promise.all([
   ['/environment/flight-editor.js', './flight-editor.js'],
   ['/environment/flight-replay.js', './flight-replay.js'],
@@ -172,8 +174,9 @@ const revisionPackageRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(
 const councilRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/council$`);
 const comparisonRoute = new RegExp(`^/studio/projects/(${uuid})/comparisons(?:/(${uuid})(?:/(playtest|desktop-startup|render|renders/([a-f0-9]{64})/library))?)?$`);
 const editRoute = new RegExp(`^/studio/projects/(${uuid})/content/edits/(${uuid})(?:/(A|B|shots))?$`);
+const transcriptRoute = new RegExp(`^/studio/projects/(${uuid})/content/transcripts/(${uuid})(?:/(download|save))?$`);
 const editFrameRoute = new RegExp(`^/studio/projects/(${uuid})/content/edits/(${uuid})/frames/([1-9][0-9]?)$`);
-const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?:/(${uuid})(?:/(clips|render|direct|narrated-render|narration|captions|audio-cues|trailer)(?:/(${uuid})/(trim|up|down|remove|save))?)?)?)?$`);
+const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?:/(${uuid})(?:/(clips|render|direct|transcribe|narrated-render|narration|captions|audio-cues|trailer)(?:/(${uuid})/(trim|up|down|remove|save))?)?)?)?$`);
 const storyboardRoute = new RegExp(`^/studio/projects/(${uuid})/content/storyboards(?:/(${uuid})(?:/(sequence|shots)(?:/(${uuid})/(save|up|down|remove))?|/([1-9][0-9]{0,14})(?:/(rough-cut|review))?)?)?$`);
 const voiceRoute = new RegExp(`^/studio/projects/(${uuid})/content/voice(?:/([a-f0-9]{64})/(preview|library))?$`);
 const musicRoute = new RegExp(`^/studio/projects/(${uuid})/content/music(?:/([a-f0-9]{64})/(preview|library))?$`);
@@ -807,6 +810,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       if (method === 'GET' && path === '/gameplay.js') {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
         return response.end(gameplayScript);
+      }
+      if (method === 'GET' && path === '/transcript.js') {
+        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+        return response.end(transcriptScript);
       }
       if (method === 'GET' && path === '/release-activity.js') {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
@@ -2901,6 +2908,39 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const [, projectId, missionId, number] = shotFrame;
           return await workbenchFiles.serve(request, response, store.missions.editFrame(projectId, missionId, Number(number)));
         }
+        const transcript = path.match(transcriptRoute);
+        if (transcript && reviewMedia) {
+          const [, projectId, missionId, action] = transcript;
+          const base = `/studio/projects/${projectId}`;
+          back = `${base}/missions/${missionId}`;
+          const review = store.missions.transcript(projectId, missionId);
+          if (method === 'GET' && !action) {
+            response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; media-src 'self'; script-src 'self'");
+            return page(response, transcriptPage(projectId, review));
+          }
+          if (method === 'POST' && action) {
+            back = `${base}/content/transcripts/${missionId}`;
+            const fields = await formData(request, 384 * 1024);
+            const captionTrack = reviewedSpeechTrack(review, fields);
+            const ensureSession = () => {
+              if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again to review captions.', 401);
+            };
+            ensureSession();
+            if (action === 'download') {
+              response.setHeader('Content-Disposition', 'attachment; filename="dialogue.vtt"');
+              return serveCaptions(response, method, captionTrack);
+            }
+            const revisionId = await reviewMedia.attachCaptioned(review.render, media => {
+              ensureSession();
+              return store.addRevision(projectId, {
+                label: fields.revision, missionId, destination: 'watch',
+                notes: `${captionTrack.cues.length} reviewed captions · ${captionTrack.label} · ${review.input.title} · MP4 SHA-256 ${media.sha256}`
+              }, null, media, null, null, { hostVideo: true, captionTrack });
+            });
+            return redirect(response, `${base}/revisions/${revisionId}/preview`);
+          }
+          throw new StudioError('Choose a caption review action.', 405);
+        }
         const edits = path.match(editRoute);
         if (edits) {
           const [, projectId, missionId, variant] = edits;
@@ -2962,9 +3002,24 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return page(response, cutPage(store.project(projectId), details, content.renders(projectId, cutId),
               { voices, references, briefs, scopeId: scope?.id, canPinTrailer: Boolean(libraryFiles && reviewMedia),
                 edits: store.missions.recentEdits(projectId, cutId), automatic: scope?.mode === 'yolo',
+                canTranscribe: Boolean(runner.speechModel && reviewMedia && canRenderCut(scope)),
+                transcripts: store.missions.recentTranscripts(projectId, cutId),
                 canInspectShots: Boolean(workbenchFiles && runner.canInspectShots),
                 sourceHash: libraryFiles && reviewMedia && runner.filmRenderConfigured && canRenderCut(scope) &&
                   canConsultSpecialists(scope) && typeof runner.validateTask === 'function' && pictureHash(details) }));
+          }
+          if (method === 'POST' && operation === 'transcribe' && !clipId) {
+            const fields = await formData(request);
+            const scope = store.missions.scope(projectId);
+            if (!runner.speechModel || !reviewMedia || !canRenderCut(scope) || scope.id !== fields.scopeId) {
+              throw new StudioError('Configure local speech recognition and allow FFmpeg rendering, then reopen the cut.', 409);
+            }
+            const source = content.cutRender(projectId, cutId, fields.renderId ?? '');
+            if (source.preview.sha256 !== fields.sha256) throw new StudioError('Reopen the verified recording.', 409);
+            const model = await runner.speechModel().catch(() => null);
+            if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again to transcribe.', 401);
+            const id = store.missions.draftTranscription(projectId, cutId, fields, model, (task, input) => runner.validateTask(task, input));
+            return redirect(response, `${projectPath}/missions/${id}`);
           }
           if (method === 'POST' && operation === 'direct' && !clipId) {
             if (!libraryFiles || !reviewMedia || !runner.filmRenderConfigured || typeof runner.validateTask !== 'function') {

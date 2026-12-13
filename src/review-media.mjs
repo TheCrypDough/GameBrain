@@ -75,6 +75,22 @@ export function createReviewMedia({ sourceDirectory, storageDirectory }) {
       }
     },
     verify(media) { return stream.verify(storedMedia(media)); },
+    // Each attached revision owns its preview ID. Only copy when an earlier
+    // revision already uses the render, and roll back if the revision fails.
+    async attachCaptioned(render, save) {
+      const media = render.preview;
+      return stream.withVerified(storedMedia(media), async (handle, info) => {
+        if (!render.revision_id) return save(media);
+        const copy = await snapshot(handle, info, media.type);
+        try {
+          if (copy.sha256 !== media.sha256 || copy.size !== media.size) throw new StudioError('The source video changed.', 409);
+          return await save(copy);
+        } catch (error) {
+          await unlink(join(storageDirectory, copy.id));
+          throw error;
+        }
+      });
+    },
     withVerified(media, use) { return stream.withVerified(storedMedia(media), use); },
     async attach(input, save) {
       const { handle, info, type } = await openSource(input);

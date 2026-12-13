@@ -18,6 +18,7 @@ import { courierRuns, courierSettings, sceneryDirection } from './sky-courier.mj
 import { playerSettings } from './agent-playtest.mjs';
 import { playerEvidence, previousPlaytest } from './playtest-learning.mjs';
 import { canRenderCut, ffmpegSpecialist } from './film-runner.mjs';
+import { checkTranscript } from './speech-captions.mjs';
 import { checkEdit, editRegions, editTeam, fitMusic, lockDuration, pictureHash } from './director-cuts.mjs';
 import { describedShots, storyboardArtist } from './edit-inspection.mjs';
 import { canScreenFilm, filmAssemblySpecialist, filmScreeningIdentity } from './playable-film.mjs';
@@ -604,6 +605,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
 
   function checkEditableTasks(projectId, missionId) {
     checkDraft(projectId, missionId);
+    if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.transcription') IS NOT NULL").get(missionId)) {
+      throw new StudioError('Draft captions again to change the recording or speech model.', 409);
+    }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.editScan') IS NOT NULL").get(missionId)) {
       throw new StudioError('Start a new pair of cuts to change the source or direction.', 409);
     }
@@ -1628,8 +1632,61 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return id;
   }
 
+  function transcriptionSource(projectId, input) {
+    const render = content.cutRender(projectId, input.cutId, input.renderId);
+    if (!isDeepStrictEqual(render.preview, input.preview) || Math.round(render.durationSeconds * 1000) !== input.durationMs) {
+      throw new StudioError('The saved render changed. Reopen the cut.', 409);
+    }
+    return render;
+  }
+
   return {
     scope,
+    draftTranscription(projectId, cutId, { renderId, sha256, scopeId, requestId }, model, validateTask) {
+      if (!batchIdPattern.test(requestId ?? '') || !/^[a-f0-9]{64}$/u.test(model?.digest ?? '') || !model.version) {
+        throw new StudioError('Check the local speech model and reopen the cut.', 409);
+      }
+      return write(() => {
+        const current = scope(projectId);
+        if (!canRenderCut(current) || current.id !== scopeId) throw new StudioError('Allow FFmpeg rendering and reopen the cut.', 409);
+        const render = content.cutRender(projectId, cutId, renderId ?? '');
+        if (render.preview.sha256 !== sha256) throw new StudioError('Reopen the verified recording.', 409);
+        const transcription = { cutId, renderId, scopeId, requestId, model, preview: render.preview,
+          durationMs: Math.round(render.durationSeconds * 1000), title: render.title };
+        const prior = db.prepare(`SELECT m.id, t.input FROM mission m JOIN mission_task t ON t.mission_id = m.id
+          WHERE m.project_id = ? AND json_extract(t.input, '$.transcription.requestId') = ?`).get(projectId, requestId);
+        if (prior) {
+          if (!isDeepStrictEqual(JSON.parse(prior.input).transcription, transcription)) {
+            throw new StudioError('Reopen the cut to transcribe a different recording.', 409);
+          }
+          return prior.id;
+        }
+        const task = { specialist: 'Dialogue Specialist', agentId: ffmpegSpecialist.id, action: 'render',
+          instructions: 'Verify the approved MP4 and use the selected local speech model to draft a timed caption track for review.' };
+        const input = { workspace: current.workspace, transcription };
+        validateTask(task, input);
+        const id = create(projectId, { title: 'Captions · ' + render.title,
+          goal: 'Transcribe the final mix locally. Leave the original captions and all public releases unchanged.' });
+        insertTask(id, 1, task, input);
+        if (current.mode === 'yolo') startReady(id, current);
+        return id;
+      });
+    },
+    recentTranscripts(projectId, cutId) {
+      return db.prepare(`SELECT m.id, m.created_at, r.state AS status, json_extract(t.input, '$.transcription.renderId') AS renderId
+        FROM mission m JOIN mission_task t ON t.mission_id = m.id LEFT JOIN mission_run r ON r.task_id = t.id
+        WHERE m.project_id = ? AND json_extract(t.input, '$.transcription.cutId') = ?
+        ORDER BY m.created_at DESC, m.rowid DESC LIMIT 12`).all(projectId, cutId);
+    },
+    transcript(projectId, missionId) {
+      mission(projectId, missionId);
+      const [task] = tasks(missionId);
+      const input = task?.input && JSON.parse(task.input).transcription;
+      if (!input) throw new StudioError('Transcription mission not found.', 404);
+      const render = transcriptionSource(projectId, input);
+      const track = checkTranscript(input, repairResult(missionId, task.id, 'ffmpeg')?.transcript);
+      return { missionId, input, render, track };
+    },
     draftDirectorCuts(projectId, cutId, { scopeId, requestId, direction, sourceHash, musicId, opening, ending }, validateTask, vision) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the source cut.');
       const goal = required(direction, 'Editing direction', 1800);
@@ -3728,6 +3785,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       return { ...row, tasks: steps, complete: steps.length > 0 && steps.every(task => task.run_state === 'completed'),
         canDebrief: canDebrief(steps), productionDebrief: firstInput?.productionDebrief,
         weatherPass: firstInput?.weatherPass, editScan: firstInput?.editScan && { ...firstInput.editScan, clips: firstInput.clips },
+        transcription: firstInput?.transcription,
         prototype: firstInput?.prototype && !repair && { ...firstInput.prototype, saved: Boolean(db.prepare(
           'SELECT 1 FROM revision WHERE project_id = ? AND mission_id = ? AND id = ?').get(projectId, missionId, firstInput.prototype.revisionId)) },
         canvasQuestion: firstInput?.canvasQuestion && { ...firstInput.canvasQuestion, source: firstInput.specialistWork.canvasSource },
@@ -3857,6 +3915,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           }
           if (input?.storyCheck && input.storyCheck.scopeId !== current.id) {
             throw new StudioError('The scope changed. Reopen the illustrated game and request new checks.', 409);
+          }
+          if (input?.transcription) {
+            if (input.transcription.scopeId !== current.id) throw new StudioError('Scope changed. Reopen the cut to transcribe it.', 409);
+            transcriptionSource(projectId, input.transcription);
           }
           if (input?.editScan) {
             if (input.editScan.scopeId !== current.id) throw new StudioError('The scope changed. Reopen the cut.', 409);
@@ -4078,6 +4140,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     },
     dispatchInput(claim) {
       const input = claim.input ? JSON.parse(claim.input) : undefined;
+      if (input?.transcription) {
+        try { transcriptionSource(claim.project_id, input.transcription); }
+        catch (error) { return { blockedReason: error.message }; }
+      }
       if (input?.prototype && input.modelTrial) {
         input.modelTrial = prototypePrompt(claim, input);
         if (!input.modelTrial) return { blockedReason: 'The prototype requires both specialist handoffs.' };
