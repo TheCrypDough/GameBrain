@@ -856,6 +856,10 @@ test('writing review checks answer phrases, stray settings and private rewrite t
   assert.equal(calls.length, 2);
   assert.deepEqual(calls[1].format.required, ['objective']);
   assert.equal(JSON.parse(calls[0].messages[1].content).ownerDirection, review.direction);
+  const retry = JSON.parse(calls[1].messages[1].content);
+  assert.equal(retry.ownerDirection, review.direction);
+  assert.deepEqual(retry.decisions, JSON.parse(calls[0].messages[1].content).decisions);
+  assert.deepEqual(retry.text, JSON.parse(calls[0].messages[1].content).text);
   assert.equal(store.missions.clueReport(project, request.sourceId), undefined);
   assert.equal(store.missions.clueReport(randomUUID(), request.sourceId, null, 'writing'), undefined);
   assert.match(await page(path), /Keep the gull &lt;aboard&gt;/u);
@@ -879,6 +883,21 @@ test('writing review checks answer phrases, stray settings and private rewrite t
     assert.equal(report(failedId), undefined);
     assert.equal(report().missionId, repeat.split('/').at(-1));
   }
+});
+
+test('continuity review accepts a losing move label as evidence of a contradictory outcome', async t => {
+  const sample = { ...story, turns: story.turns.map((turn, i) => i === 1 ? { ...turn, advance: 'Ring the bell',
+    mistake: 'Blow the whistle', setback: 'The bell wakes the watchman.' } : turn) };
+  const { store, run, post, base, project, build, request } = await noteOnGame(t, { story: sample, clues: true,
+    writing: req => req.format.properties.suggestions ? { suggestions: [{ kind: 'continuity', field: 'setback1',
+      quote: 'The bell', reason: 'The losing button plays a whistle.', replacement: 'The whistle wakes the watchman.' }] } :
+      { setback1: 'Blow the whistle' } }, 'Check the outcome.', { crew: 'team' });
+  await post(base + '/revisions/' + request.sourceId + '/story', { scopeId: request.scopeId,
+    requestId: randomUUID(), intent: 'writing', manifestSha256: webBuildFingerprint(build) });
+  await run(1);
+  const report = store.missions.clueReport(project, request.sourceId, null, 'writing');
+  assert.equal(report.suggestions[0].evidence, 'Blow the whistle');
+  assert.equal(report.suggestions[0].replacement, 'The whistle wakes the watchman.');
 });
 
 test('continuity review requires evidence from another passage and withholds a swap of losing and winning actions', async t => {
