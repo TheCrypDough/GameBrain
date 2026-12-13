@@ -1769,7 +1769,7 @@ function cameraCrewPanel({ path, scope, configured, proposal, blender }, project
     <ol>${sequence.shots.map(({ plan, alternate }, i) => `<li><strong>${e(intents[i])}</strong>
       <p class="muted">${{ travel: 'Fly through', orbit: 'Orbit', track: 'Track subject' }[plan.move]} · ${plan.duration} s · ${alternate ? 'Alternate' : 'Main'} weather from ${plan.cue} s</p></li>`).join('')}</ol>
     <div class="row">${gameplay ? '<button class="action" data-open-sequence disabled>Open in viewfinder</button>' : ''}
-      <button class="quiet" data-save-sequence>Download sequence</button>
+      <button class="quiet" data-save-sequence disabled>Download sequence</button>
       ${blender ? `<form method="post" action="${e(path)}/export?format=blender" target="_blank" rel="noopener">
         <input type="hidden" name="manifest" value="${webBuildFingerprint(build)}">
         <input type="hidden" name="plan" value="${e(JSON.stringify(sequence))}">
@@ -1788,11 +1788,12 @@ export function playPage({ title, label, src, back, backLabel, build, crew, capt
       allow="fullscreen *; gamepad *" allowfullscreen referrerpolicy="no-referrer"${experience ?
         ` data-release-experience="${e(experience.endpoint)}" data-campaign="${e(experience.campaign)}"` : ''}></iframe>`;
   return layout(`Play ${title}`, `
-    <div class="hero${environment ? ' world-player' : ''}"><a class="back" href="${e(back)}">← ${e(backLabel)}</a>
+    <div class="hero${environment ? ' world-player' : ''}">${environment ? '<div class="world-stage">' : ''}
+      <a class="back" href="${e(back)}">← ${e(backLabel)}</a>
       <h1>${e(title)}</h1><p>${e(label)}</p>
       ${liveDialogue ? '<p class="muted">This game offers AI character dialogue. Your messages are sent to the game host’s local model.</p>' : ''}
+      ${environment ? player + '</div>' : ''}
       ${releaseDetails ? `<details><summary>Release details</summary>${releaseGuide(releaseDetails)}</details>` : ''}
-      ${environment ? player : ''}
       ${flightReport ? `<a class="action" href="${e(flightReport)}">Test flight balance</a>` : ''}
       ${download && (offlineHtml || build?.provenance?.offlineHtml) ? `<a class="action" href="${e(download)}?format=html">Download offline HTML</a>` : ''}
       ${download && storyProjects ? `<section aria-label="Editable story project">

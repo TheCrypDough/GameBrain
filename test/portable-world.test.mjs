@@ -55,7 +55,7 @@ async function projectFiles(response) {
   return files;
 }
 
-async function worldStudio(t, { record = false, textBackend, executable } = {}) {
+async function worldStudio(t, { record = false, textBackend, executable, title = 'Tide race' } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'gamebrain-portable-'));
   const storageDirectory = join(root, 'builds');
   const scratch = join(root, 'scratch');
@@ -94,7 +94,7 @@ async function worldStudio(t, { record = false, textBackend, executable } = {}) 
     return response.headers.get('location');
   }
   cookie = (await send('/studio/sign-in', { key })).headers.get('set-cookie').split(';')[0];
-  const fields = { title: 'Tide race', creator: 'Studio', media: 'game', description: 'A port in the storm.' };
+  const fields = { title, creator: 'Studio', media: 'game', description: 'A port in the storm.' };
   const id = store.createProject(fields);
   const other = store.createProject({ ...fields, title: 'Other world' });
   const project = '/studio/projects/' + id;
@@ -796,12 +796,13 @@ test('a portable world carries the reviewed weather takes from the private playe
 });
 
 test('start at sea, steer by the instruments and finish all three rescues offline', { timeout: 120_000 }, async t => {
-  const { path, id, root, origin, store, post, send, cookie, launch } = await worldStudio(t);
+  const title = 'Breakwater Rescue along the northern channels and the outer islands · '.repeat(2).slice(0, 120);
+  const { path, id, root, origin, store, post, send, cookie, launch } = await worldStudio(t, { title });
   const main = { ...environmentDefaults, keyframes: environmentDefaults.keyframes.map((frame, i) =>
     ({ ...frame, visibility: [1250, 170, 720, 1100][i], waveHeight: [.75, 1.6, .95, .5][i], rain: [0, 14, 7, 0][i] })) };
   const version = new URL(await post(path, { title: 'Breakwater Rescue', timeline: JSON.stringify(main) }), origin).searchParams.get('timeline');
   const build = path + '/' + version + '/browser';
-  const fields = { label: 'Breakwater Rescue', atSea: 'yes' };
+  const fields = { label: 'First crossing with the storm forecast and a following current · '.repeat(2).slice(0, 80), atSea: 'yes' };
   assert.equal((await send(build, { ...fields, flightGame: 'yes' })).status, 400);
   const play = await post(build, fields);
   const saved = store.revisionWebBuild(id, play.split('/').at(-2)).build;
@@ -833,6 +834,15 @@ test('start at sea, steer by the instruments and finish all three rescues offlin
   await player.getByText('Sea rescue', { exact: true }).filter({ visible: true }).tap();
   await player.getByText('Boat tools').tap();
   await player.getByText('Boat sound off').waitFor();
+  const revision = play.slice(0, -5);
+  await post(revision + '/release-details', { instructions: 'Follow the compass to three rafts.' });
+  await post(revision + '/review', { decision: 'accepted', reviewer: 'Creator', evidence: 'Checked the launch.' });
+  await post(revision + '/publish', {});
+  await page.goto(origin + '/releases/' + store.catalog()[0].id + '/play');
+  await page.getByText('Release details', { exact: true }).waitFor();
+  const publicBox = await page.locator('iframe').boundingBox();
+  assert.ok(publicBox.y >= 0 && publicBox.y + publicBox.height <= 780);
+  await page.frameLocator('iframe').getByRole('button', { name: 'Move forward' }).tap();
   await page.goto(origin + path + '?timeline=' + version);
   await page.getByLabel('Start with a sea rescue').check();
   await page.getByLabel('Build format').selectOption('yes');
