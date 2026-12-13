@@ -985,7 +985,13 @@ function assetVersion(asset, version, projects, pins) {
       ${version.blender_motion_rights ? `<p>Motion usage rights · ${e(version.blender_motion_rights)}</p>` : ''}` : ''}
     ${version.nedo_kit_asset ? `<p><a href="${assetPath(version.nedo_kit_asset)}#version-${e(version.nedo_kit_version)}">Source deformation kit</a></p>` : ''}
     ${version.gameplay_revision_id ? `<p><a href="${projectPath(version.gameplay_project_id)}/revisions/${e(version.gameplay_revision_id)}/gameplay">Source revision · ${e(version.gameplay_revision_label)}</a>
-      · ${version.gameplay_duration.toFixed(2)} s</p>` : ''}
+      · ${version.gameplay_duration.toFixed(2)} s</p>
+      ${linked.some(pin => pin.id === version.gameplay_project_id) ? `<form class="row" method="post" action="${projectPath(version.gameplay_project_id)}/revisions/${e(version.gameplay_revision_id)}/gameplay/cut">
+        <input type="hidden" name="versionId" value="${e(version.id)}">
+        <label>Cut format<select name="format">${options(cutFormats)}</select></label>
+        <button class="action">Open as editable cut</button>
+        <a href="${projectPath(version.gameplay_project_id)}/marketing/announcement?trailer=${e(version.id)}">Use as announcement trailer</a>
+      </form>` : ''}` : ''}
     <dl class="asset-metadata">
       ${version.credit ? `<dt>Credit</dt><dd>${e(version.credit)}</dd>` : ''}
       ${version.rights ? `<dt>Usage rights</dt><dd>${e(version.rights)}</dd>` : ''}
@@ -1621,7 +1627,8 @@ function gameplayTools(path, capture) {
     <h2>Gameplay footage</h2>
     <div class="row">${capture ? `<button class="quiet" type="button" data-record hidden>${capture === 'window' ? 'Record game window' : 'Record gameplay'}</button>
       <button class="quiet" type="button" data-stop hidden>Stop recording</button>` : ''}
-      ${capture === 'player' ? `<a href="${e(path)}">Saved footage</a>` : ''}
+      ${capture === 'player' ? `<button class="quiet" type="button" data-camera-take hidden>Preview camera take</button>
+        <a href="${e(path)}">Saved footage</a>` : ''}
       <label>Upload a clip<input type="file" accept=".mp4,.webm,video/mp4,video/webm" aria-describedby="gameplay-limits"></label>
       <button class="action" type="button" data-save disabled>Save to Library</button></div>
     <p class="muted" id="gameplay-limits">MP4 or WebM up to ${gameplayLimits.seconds} seconds and ${bytesMiB} MiB.</p>

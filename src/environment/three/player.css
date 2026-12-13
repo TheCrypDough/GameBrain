@@ -54,6 +54,54 @@ output[hidden] { display: none; }
 body[data-ride] :is(.steer, #position, #sea, #cloth-state, #view-mode, #cloth-view, #map-open) { display: none; }
 body[data-ride] .timeline { max-width: min(450px, 100%); margin-left: auto; }
 body[data-ride] #ride { background: var(--gold); color: #102324; }
+#angle { font-size: 12px; margin: 0; }
+#angle select, #shot-options select {
+  border: 1px solid #749691;
+  border-radius: 6px;
+  background: #123131;
+  color: #ecfffe;
+  min-height: 36px;
+  padding-inline: 5px;
+  font: inherit;
+}
+[data-film], #review-shot { color: #b9ffea; }
+#camera-roll {
+  background: #102526;
+  color: #f4fffc;
+  width: min(530px, 96vw);
+  max-height: 94dvh;
+  padding: 14px;
+  border: 1px solid #658680;
+  border-radius: 12px;
+}
+#camera-roll::backdrop { background: #011417ac; }
+.shot-heading, .shot-buttons, #shot-options:not([hidden]) { display: flex; gap: 8px; align-items: center; }
+.shot-heading { justify-content: space-between; margin-bottom: 12px; }
+.shot-heading h2 { margin: 0; font-size: 20px; }
+.shot-monitor {
+  display: grid; place-items: center; height: clamp(115px, 40dvh, 320px);
+  border-radius: 6px; overflow: hidden; background: #061011;
+}
+.shot-monitor > * { width: 100%; height: 100%; min-height: 0; min-width: 0; object-fit: contain; }
+#shot-options label { flex: 1; min-width: 0; color: #b3dbd4; font-size: 12px; margin-top: 12px; }
+#shot-options select { display: block; margin-top: 5px; width: 100%; min-height: 42px; font-size: 14px; }
+#shot-note { color: #c2d9d5; text-wrap: pretty; }
+.shot-buttons { flex-wrap: wrap; }
+.shot-buttons button, #download-shot { padding: 10px 12px; min-height: 42px; }
+#start-shot, #download-shot { font-weight: 650; color: #061818; background: var(--gold); border-radius: 6px; }
+#end-shot {
+  position: fixed; top: max(12px, env(safe-area-inset-top)); right: 12px;
+  padding: 8px 12px; min-height: 42px; font-weight: 650; font-variant-numeric: tabular-nums;
+  border-radius: 24px; border-color: #ff957d; background: #401d1af2;
+}
+#end-shot::before { content: ''; display: inline-block; background: #ff866c; width: 10px; height: 10px; margin-right: 6px; }
+body[data-trial] #end-shot { top: auto; bottom: 15%; left: 50%; right: auto; transform: translateX(-50%); }
+body[data-filming] [data-film] { display: none; }
+body[data-filming] header { max-width: calc(100% - 165px); }
+@media(max-height: 450px) {
+  .shot-monitor { height: 26dvh; }
+  #shot-note { margin-block: 7px; }
+}
 @media (max-width: 480px) {
   header { font-size: 13px; inset-inline: 8px; padding: 9px 10px; }
   .controls { inset-inline: 8px; }

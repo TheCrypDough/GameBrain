@@ -1507,6 +1507,22 @@ Studio offers paces that leave room under 25 seconds. Actual page and assertion 
 
 The [idea tests](../test/idea.test.mjs) exercise browser recording with `GAMEBRAIN_TEST_CHROMIUM` set to the Chromium executable and `GAMEBRAIN_TEST_FFMPEG=1`. They check decoded pixels, a failed first version and passing repair, desktop replay, scope changes, private playback, cross-project access, altered bytes, cut timing and an unpublished announcement draft.
 
+### Film a shot
+
+Use a new Three.js environment revision in the private player with gameplay footage enabled, or open its offline HTML in a browser that supports canvas recording. Earlier exports keep their original controls. The public Discover player leaves the camera tools hidden.
+
+1. For a street sequence, choose **Explore world → Ride along**. Choose **Chase**, **Front** or **Overhead** and drag **Weather time** to the moment you want. **Next car** changes the subject. You can also film from the buoy, the flyover, or the flight menu.
+2. Choose **Film shot**. The viewfinder shows the center crop of your current game window. Choose landscape (1280 × 720), portrait (720 × 1280) or square (960 × 960). A similarly shaped game window preserves more detail.
+3. Choose 5, 10, 15 or 25 seconds and **Start recording**. The weather plays from your cue. On the flight menu this starts or resumes the game, so steer as usual. You can switch cars or camera angles during a take. **Stop** ends it early. Pausing or completing a recorded flight also ends the take.
+4. Review the silent take. Only the rendered 3D picture is recorded. Browser controls, menus, microphone and desktop stay out of the file. The camera holds one take in this page. A successful new recording replaces it. Save it before leaving.
+5. **Offline** — Choose **Download take**. The browser chooses WebM or MP4. You can upload the file to a revision’s Gameplay footage page later.
+6. **Private player** — Choose **Preview camera take** above the game. Review it, then choose **Save to Library**. The local FFmpeg worker checks and converts the clip to H.264 MP4. Saving is a separate action. Unrequested clips cannot replace a selected upload.
+7. On the Library version select the **Cut format** and **Open as editable cut**. The cut starts with the entire verified clip. Choose landscape or portrait for the edit, even if the source is square. Add sound cues, captions and other clips before rendering. **Use as announcement trailer** opens a separate draft with this version selected. Neither action publishes the work.
+
+**Web engine integration.** Other games can implement the same exchange from the sandboxed private player. The game sends `gamebrain:camera-online` when ready. Studio sends `gamebrain:camera-connect` on load and on that message. Each message is an object with a `type` field. The game checks that the sender is its parent and replies `gamebrain:camera-supported`. After recording, it sends `gamebrain:camera-ready`. Only the creator’s preview action sends `gamebrain:camera-request` with a one-use `token`. Reply with `gamebrain:camera-take`, the same `token` and a `blob` of type `video/webm` or `video/mp4`. Studio accepts replies from its own sandboxed frame within four seconds, up to 32 MiB. No Studio credentials are required by the game. Imported clips are limited to 30 seconds.
+
+The [browser checks](../test/portable-world.test.mjs) include a recorded portrait take, a full-screen overlay that must stay out of the clip, a private cut, an offline square flight download and a public playthrough. Browser support and actual frame rate depend on the device. The mobile checks use touch emulation.
+
 ### Desktop game window capture
 
 The private Gameplay footage page can record a game window selected by the creator. Studio checks the window surface, records picture for up to 25 seconds, and holds the clip locally for preview. Saving it normalizes the video and links the private Library version to the selected revision. The saved clip can be used in a cut or comparison and reviewed from another signed-in device.

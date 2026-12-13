@@ -48,6 +48,7 @@
         <button id="trial-go">Start flight</button>
         <button id="trial-retry" hidden>Restart</button>
         <button id="trial-exit">Explore world</button>
+        <button data-film hidden>Film shot</button>
       </div>
     </section>
   </aside>
@@ -64,6 +65,10 @@
         <button id="view-mode">Fly over</button>
         <button id="ride" aria-pressed="false" hidden>Ride along</button>
         <button id="next-car" hidden>Next car</button>
+        <label id="angle" hidden>Camera <select aria-label="Ride camera">
+          <option value="chase">Chase</option><option value="lead">Front</option><option value="sky">Overhead</option>
+        </select></label>
+        <button data-film hidden>Film shot</button>
         <button id="map-open" aria-haspopup="dialog" aria-keyshortcuts="M" hidden>Map</button>
         <button id="cloth-view" aria-pressed="false" hidden>Inspect cape</button>
         <button id="play" aria-pressed="true">Pause weather</button>
@@ -73,6 +78,30 @@
       <details id="credits" hidden><summary>Credits</summary><p id="credit-text"></p><a id="terrain-credits" href="./terrain-credits.txt" hidden>Full terrain credits</a></details>
     </div>
   </section>
+  <button id="end-shot" hidden>Stop · <span></span></button>
+  <dialog id="camera-roll" aria-labelledby="shot-title">
+    <div class="shot-heading"><h2 id="shot-title">Film a shot</h2><button id="close-shot">Close</button></div>
+    <div class="shot-monitor">
+      <canvas id="composition" aria-label="Live camera framing"></canvas>
+      <video id="shot-preview" aria-label="Review camera take" controls playsinline muted hidden></video>
+    </div>
+    <div id="shot-options">
+      <label>Frame<select id="shot-frame">
+        <option value="wide">Landscape 16∶9</option><option value="tall">Portrait 9∶16</option><option value="square">Square 1∶1</option>
+      </select></label>
+      <label>Stop after<select id="shot-limit">
+        <option value="5">5 seconds</option><option value="10" selected>10 seconds</option>
+        <option value="15">15 seconds</option><option value="25">25 seconds</option>
+      </select></label>
+    </div>
+    <p id="shot-note" role="status"></p>
+    <div class="shot-buttons">
+      <button id="start-shot">Start recording</button>
+      <a id="download-shot" hidden>Download take</a>
+      <button id="new-shot" hidden>Set up another shot</button>
+      <button id="review-shot" hidden>Last take</button>
+    </div>
+  </dialog>
   <dialog id="flight-map" aria-labelledby="map-title" aria-describedby="map-hint">
     <div>
       <div class="map-heading">

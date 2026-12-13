@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { Matrix4, Scene, Vector3 } from 'three';
+import { Matrix4, PerspectiveCamera, Scene, Vector3 } from 'three';
 import { trafficPlan } from '../src/city-traffic.mjs';
 import { streetClearance, streetPlan } from '../src/city-streets.mjs';
 import { trafficFleet } from '../src/traffic-fleet.mjs';
@@ -97,7 +97,8 @@ test('vehicle batches stay in phase across unload, reload, pause and rewind', as
   const fleet = await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length), '');
   const scene = new Scene();
   let visible = true;
-  const traffic = cityTraffic(scene, fleet.scene, plan, () => visible);
+  const controls = { selected: -1, angle: 'chase', caption() {} };
+  const traffic = cityTraffic(scene, fleet.scene, plan, () => visible, controls);
   function sample(seconds) {
     traffic.update(keys, seconds);
     const matrix = new Matrix4();
@@ -116,4 +117,17 @@ test('vehicle batches stay in phase across unload, reload, pause and rewind', as
   assert.deepEqual(scene.children.map(group => group.count), [0,0,0]);
   visible = true;
   assert.deepEqual(first, sample(5));
+  const camera = new PerspectiveCamera(59, 16/9, .12, 6500);
+  controls.selected = 0;
+  const eyes = [];
+  for (const angle of ['chase', 'lead', 'sky']) {
+    controls.angle = angle;
+    assert.deepEqual(sample(5), first);
+    traffic.frame(camera);
+    const center = point.clone().project(camera);
+    assert.ok(Math.abs(center.x) < .3 && Math.abs(center.y) < .4 && Math.abs(center.z) < 1);
+    eyes.push(camera.position.clone());
+  }
+  assert.ok(eyes[0].distanceTo(eyes[1]) > 10);
+  assert.equal(eyes[2].y, point.y + 27);
 });

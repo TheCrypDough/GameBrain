@@ -13,6 +13,9 @@ import yauzl from 'yauzl';
 import { runGodotSmoke } from '../src/godot-smoke.mjs';
 import { fly, newFlight } from '../src/environment/three/flight-course.mjs';
 import { environmentDefaults } from '../src/environment-kit.mjs';
+import { frameCrop } from '../src/environment/three/shot-camera.mjs';
+import { createGameplayIntake } from '../src/gameplay-footage.mjs';
+import { inspectMedia } from '../src/inspect-media.mjs';
 import { unityEnvironmentVersion } from '../src/environment-unity.mjs';
 import { unrealEnvironmentStable, unrealEnvironmentPreview } from '../src/environment-unreal.mjs';
 import { clothDefaults, stormDefaults, sampleEnvironment, sampleWind } from '../src/environment-sampler.mjs';
@@ -47,14 +50,16 @@ async function projectFiles(response) {
   return files;
 }
 
-async function worldStudio(t) {
+async function worldStudio(t, { record = false } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'gamebrain-portable-'));
   const storageDirectory = join(root, 'builds');
   const scratch = join(root, 'scratch');
   const store = openStudio(join(root, 'studio.sqlite'));
   const key = 'portable-world-private-test-key';
+  const libraryFiles = createLibraryFiles({ storageDirectory: join(root, 'library') });
   const server = createStudioServer({ store, accessKey: key, webBuilds: createWebBuilds({ storageDirectory }),
-    libraryFiles: createLibraryFiles({ storageDirectory: join(root, 'library') }), environmentScratchRoot: scratch });
+    gameplay: record && createGameplayIntake({ libraryFiles, scratchRoot: join(root, 'footage') }),
+    libraryFiles, environmentScratchRoot: scratch });
   let browser;
   t.after(async () => {
     await browser?.close();
@@ -87,6 +92,101 @@ async function worldStudio(t) {
   }
   return { path, project, id, other, root, storageDirectory, scratch, store, send, post, read, origin, cookie, launch };
 }
+
+test('the viewfinder crops both orientations around the middle of the actual drawing buffer', () => {
+  assert.deepEqual(frameCrop(1920, 1080, 1), [420, 0, 1080, 1080]);
+  assert.deepEqual(frameCrop(720, 1280, 16/9), [0, 437.5, 720, 405]);
+  assert.deepEqual(frameCrop(1280, 720, 9/16), [437.5, 0, 405, 720]);
+});
+
+test('a private game camera records only the 3D picture and the creator opens a pinned cut', {
+  timeout: 90_000, skip: !chrome || !process.env.GAMEBRAIN_TEST_FFMPEG
+}, async t => {
+  const { path, root, id, other, store, send, post, origin, cookie, launch } = await worldStudio(t, { record: true });
+  const saved = await post(path, { title: 'Morning patrol', timeline: JSON.stringify(environmentDefaults) });
+  const build = path + '/' + new URL(saved, origin).searchParams.get('timeline') + '/browser';
+  const play = await post(build, { label: 'Private shot', portable: 'yes' });
+  const play2 = await post(build, { label: 'Second version', portable: 'no' });
+  const revision = play.split('/').at(-2);
+  const browser = await launch();
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  page.setDefaultTimeout(12_000);
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => {
+    if (message.type() === 'error' && message.location().url !== origin + '/favicon.ico') {
+      errors.push(message.location().url + ' ' + message.text().slice(0, 220));
+    }
+  });
+  const [name, value] = cookie.split('=');
+  await page.context().addCookies([{ name, value, url: origin }]);
+  await page.goto(origin + play);
+  const view = page.frameLocator('iframe');
+  await view.locator('#time').fill('3.2');
+  await view.getByRole('button', { name: 'Film shot' }).tap();
+  await view.locator('#shot-frame').selectOption('tall');
+  await view.locator('#shot-limit').selectOption('5');
+  await view.locator('#start-shot').tap();
+  await view.locator('#end-shot').waitFor();
+  // A DOM overlay on top of the viewport must never be part of the shot.
+  await view.locator('header').evaluate(node => {
+    node.style.cssText = 'position:fixed;inset:0;z-index:1000;max-width:none;width:100%;background:#ff00ff';
+  });
+  await view.locator('#shot-preview').waitFor();
+  await view.locator('#shot-preview').evaluate(async video => { await video.play(); video.pause(); });
+  assert.equal(await view.locator('#download-shot').isVisible(), false);
+  const hostPreview = page.locator('.footage-preview');
+  const save = page.getByRole('button', { name: 'Save to Library' });
+  await view.locator('body').evaluate(() => parent.postMessage({ type: 'gamebrain:camera-take', token: 'wrong',
+    blob: new Blob(['unsolicited'], { type: 'video/webm' }) }, '*'));
+  await page.waitForTimeout(100);
+  assert.equal(await save.isEnabled(), false);
+  assert.equal(await hostPreview.isVisible(), false);
+  const request = page.getByRole('button', { name: 'Preview camera take' });
+  await request.scrollIntoViewIfNeeded();
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  await request.tap();
+  await hostPreview.waitFor();
+  assert.deepEqual(store.library.gameplayFootage(id, revision), []);
+  const [response] = await Promise.all([
+    page.waitForResponse(r => r.url().endsWith('/gameplay') && r.request().method() === 'POST'), save.tap()
+  ]);
+  assert.equal(response.status(), 201, response.ok() ? undefined : await response.text());
+  await page.waitForURL(/\/studio\/library\/assets\//u);
+  const [recorded] = store.library.gameplayFootage(id, revision);
+  const file = join(root, 'library', recorded.version_id);
+  const media = await inspectMedia(file);
+  assert.equal(media.streams.length, 1);
+  const [picture] = media.streams;
+  assert.deepEqual([picture.codec, picture.width, picture.height], ['h264', 720, 1280]);
+  assert.ok(media.durationSeconds > 3 && media.durationSeconds < 6);
+  const { stdout: pixels } = await promisify(execFile)(process.env.GAMEBRAIN_FFMPEG ?? 'ffmpeg',
+    ['-v', 'error', '-ss', '2', '-i', file, '-vf', 'scale=16:16,format=rgb24', '-frames:v', '1', '-f', 'rawvideo', '-'],
+    { encoding: 'buffer', windowsHide: true });
+  assert.ok(pixels.some((x, i) => i % 3 === 1 && x > 40), 'Expected the 3D world, without the magenta overlay');
+  assert.equal(await page.getByRole('link', { name: 'Use as announcement trailer' }).getAttribute('href'),
+    '/studio/projects/' + id + '/marketing/announcement?trailer=' + recorded.version_id);
+  await page.getByLabel('Cut format').selectOption('portrait');
+  await page.getByRole('button', { name: 'Open as editable cut' }).tap();
+  await page.waitForURL(/\/content\/cuts\/[^/]+$/u);
+  await page.getByRole('heading', { name: 'Timeline' }).waitFor();
+  const cut = new URL(page.url()).pathname;
+  await page.close();
+  const edit = store.content.details(id, cut.split('/').at(-1));
+  assert.equal(edit.cut.format, 'portrait');
+  assert.deepEqual(edit.clips.map(x => [x.version_id, x.start_ms, x.end_ms]),
+    [[recorded.version_id, 0, Math.round(recorded.duration * 1000)]]);
+  const target = play.slice(0, -5) + '/gameplay/cut';
+  const fields = { versionId: recorded.version_id, format: 'portrait' };
+  assert.equal(await post(target, fields), cut);
+  assert.equal((await send(target, fields, false)).status, 401);
+  assert.equal((await send(target.replace(id, other), fields)).status, 404);
+  assert.equal((await send(play2.slice(0, -5) + '/gameplay/cut', fields)).status, 409);
+  assert.equal((await send(target, { ...fields, format: 'other' })).status, 400);
+  await writeFile(file, 'tampered');
+  assert.equal((await send(target, fields)).status, 409);
+  assert.deepEqual(errors, []);
+});
 
 test('a portable world carries the reviewed weather takes from the private player through Discover and offline', { timeout: 80_000 }, async t => {
   const { path, project, id, other, root, storageDirectory, scratch, store, send, post, read, origin, cookie, launch } = await worldStudio(t);
@@ -292,13 +392,27 @@ test('design a course, fly it offline and count only finished flights on Discove
   await offline.context().setOffline(true);
   offline.on('request', req => { if (/^https?:/u.test(req.url())) errors.push(req.url()); });
   await offline.goto(pathToFileURL(file).href);
-  await offline.locator('#trial-go').tap();
+  await offline.locator('#trial-card [data-film]').tap();
+  await offline.locator('#shot-frame').selectOption('square');
+  await offline.locator('#start-shot').tap();
   const right = offline.locator('[data-direction="right"]');
   const box = await right.boundingBox();
   await offline.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await offline.mouse.down();
   await offline.locator('#trial-title').filter({ hasText: 'Course complete' }).waitFor();
   await offline.mouse.up();
+  const take = offline.locator('#shot-preview');
+  await take.waitFor();
+  assert.deepEqual(await take.evaluate(async v => {
+    await v.play();
+    v.pause();
+    return [v.videoWidth, v.videoHeight];
+  }), [960, 960]);
+  const [shot] = await Promise.all([offline.waitForEvent('download'), offline.locator('#download-shot').tap()]);
+  const bytes = await readFile(await shot.path());
+  assert.ok(bytes.length > 1000);
+  assert.match(shot.suggestedFilename(), /^GameBrain-shot\.(webm|mp4)$/u);
+  await offline.locator('#close-shot').tap();
   assert.match(await offline.locator('#trial-best').textContent(), /Session best/u);
   await offline.locator('#trial-exit').tap();
   await offline.locator('#trial-enter').tap();
@@ -321,6 +435,8 @@ test('design a course, fly it offline and count only finished flights on Discove
     response.status() === 204 && new URLSearchParams(response.request().postData()).get('phase') === phase);
   await viewer.goto(origin + listing + '/play');
   const game = viewer.frameLocator('iframe');
+  await game.locator('#trial-go').waitFor();
+  assert.equal(await game.locator('#trial-card [data-film]').isVisible(), false);
   const audience = () => store.audience.projectReport(id).releases[0];
   await Promise.all([report('start'), game.locator('#trial-go').click()]);
   await viewer.keyboard.press('KeyM');
