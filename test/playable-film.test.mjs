@@ -539,6 +539,29 @@ async function filmStudio(t, { planning = false, timing = false, outcomes = fals
     const finding = await post(route + '/' + failed.id + '/finding', {});
     assert.match(await (await send(finding)).text(), /Playable film QA · Wrong destination/u);
 
+    // A separate report on the exact public release needs its own original
+    // failure, even if the test team already spotted the same problem.
+    store.review(project, brokenRevision, { reviewer: 'Fixture', decision: 'accepted', evidence: 'Rehearse an escaped regression on loopback.' });
+    const reportedRelease = store.publish(project, brokenRevision);
+    const account = await send('/community/join', { handle: 'Echo_Screening', password: 'A local fixture passphrase.' }, { auth: false });
+    const viewerCookie = account.headers.get('set-cookie').split(';')[0];
+    const viewer = (path, data) => fetch(origin + path, { redirect: 'manual', method: data ? 'POST' : 'GET',
+      body: data && new URLSearchParams(data), headers: { Origin: origin, Cookie: viewerCookie } });
+    const note = 'I chose Follow the echo and got the beacon ending.';
+    const reported = await viewer('/releases/' + reportedRelease + '/feedback', { note, updates: 'yes' });
+    const privateThread = reported.headers.get('location');
+    const feedback = base + '/feedback/' + privateThread.split('/').at(-1);
+    const audienceFinding = await post(feedback + '/finding', { title: 'Wrong ending from a viewer',
+      observed: note, expected: 'The echo choice opens the echo ending.' });
+    await page.goto(origin + audienceFinding);
+    await page.getByRole('link', { name: 'Test the reported build' }).click();
+    await page.getByRole('button', { name: 'Review playable film checks' }).click();
+    await page.waitForURL('**/missions/*');
+    const fromViewer = await runCheck(new URL(page.url()).pathname);
+    assert.equal(fromViewer.film.failure, failed.film.failure);
+    assert.notEqual(fromViewer.id, failed.id);
+    assert.equal(await post(route + '/' + fromViewer.id + '/finding', {}), audienceFinding);
+
     const plain = await webBuilds.assemble([{ path: 'index.html', content: Buffer.from('<!doctype html><title>Flat project</title>') }], saved =>
       store.addRevision(project, { label: 'Generic browser build', destination: 'browser', notes: 'No authored film graph.' }, null, null, saved));
     assert.equal((await send(route, { ...request, revisionId: plain })).status, 409);
@@ -590,6 +613,23 @@ async function filmStudio(t, { planning = false, timing = false, outcomes = fals
     assert.equal(retested.finding_id, findingId);
     assert.equal(retested.film.originalCheck, failed.film.failure);
     assert.match(await (await send(finding)).text(), /7 of 7 scene and choice checks passed/u);
+    const recheck = await runCheck(await post(audienceFinding + '/browser-retest', { revisionId: repairedRevision }));
+    assert.equal(recheck.film.originalCheck, fromViewer.film.failure);
+    assert.equal(recheck.outcome, 'passed');
+    assert.equal((await send(base + '/revisions/' + repairedRevision + '/publish', {})).status, 409);
+    await post(base + '/revisions/' + repairedRevision + '/review', { reviewer: 'Screening',
+      decision: 'accepted', evidence: 'Checked both routes and the original failed choice.' });
+    await post(base + '/revisions/' + repairedRevision + '/publish', {});
+    const replacement = store.projectDetails(project).listing.release_id;
+    assert.equal((await send(feedback + '/updates', { id: randomUUID(), note: 'Wrong report.', releaseId: replacement,
+      checkId: retested.id })).status, 409);
+    await post(feedback + '/updates', { id: randomUUID(), note: 'Please choose Follow the echo again.',
+      releaseId: replacement, checkId: recheck.id });
+    const reply = await (await viewer(privateThread)).text();
+    assert.ok(reply.includes('/releases/' + replacement + '/play'));
+    assert.ok(!reply.includes(fromViewer.id) && !reply.includes(recheck.id));
+    store.withdraw(project, replacement);
+    assert.ok(!(await (await viewer(privateThread)).text()).includes('/releases/' + replacement + '/play'));
     assert.equal(store.catalog().length, 0);
   });
 

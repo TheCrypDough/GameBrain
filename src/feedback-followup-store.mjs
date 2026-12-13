@@ -32,22 +32,39 @@ const readThread = `
   LEFT JOIN film_feedback_time t ON t.feedback_id = f.id
   LEFT JOIN feedback_detail d ON d.feedback_id = f.id`;
 
-export function createFeedbackFollowupStore(db, write) {
-  function ownerThread(projectId, id) {
+export function createFeedbackFollowupStore(db, write, workbench) {
+  function ownerThread(projectId, id, optional = false) {
     const thread = db.prepare(`${readThread} WHERE p.id = ? AND f.id = ?`).get(projectId, id);
-    if (!thread) throw new StudioError('Feedback with private updates was not found in this project.', 404);
+    if (!thread && !optional) throw new StudioError('Feedback with private updates was not found in this project.', 404);
     return thread;
   }
 
   function laterReleases(thread, selected = null) {
-    return db.prepare(`SELECT r.id, v.label
+    return db.prepare(`SELECT r.id, r.revision_id, v.label
       FROM release r JOIN revision v ON v.id = r.revision_id
       WHERE r.project_id = ? AND v.rowid > ? AND (? IS NULL OR r.id = ?) AND ${available('r')}
       ORDER BY v.rowid DESC, r.rowid DESC`).all(thread.project_id, thread.revision_position, selected, selected);
   }
 
+  function matches(thread, releases) {
+    if (!thread.finding_id || !releases.length) return [];
+    const checks = new Map(workbench.replyChecks(thread.project_id, thread.finding_id).map(row => [row.revision_id, row]));
+    return releases.flatMap(release => {
+      const check = checks.get(release.revision_id);
+      return check ? [{ ...release, checkId: check.id, kind: check.kind }] : [];
+    });
+  }
+
+  function selectedCheck(options, checkId, releaseId) {
+    const match = options.find(row => row.checkId === checkId && row.id === releaseId);
+    if (!match) throw new StudioError('The check or release changed. Reopen the feedback thread to review the latest result.', 409);
+    return match;
+  }
+
   function updates(id) {
     return db.prepare(`SELECT u.id, u.note, u.created_at, u.release_id, v.label AS revision,
+      EXISTS (SELECT 1 FROM revision_web_build WHERE revision_id = v.id) AS playable,
+      EXISTS (SELECT 1 FROM revision_preview WHERE revision_id = v.id AND hosted = 1) AS watchable,
       r.id IS NOT NULL AND ${available('r')} AS release_available
       FROM feedback_update u LEFT JOIN release r ON r.id = u.release_id LEFT JOIN revision v ON v.id = r.revision_id
       WHERE u.feedback_id = ? ORDER BY u.rowid`).all(id);
@@ -72,11 +89,18 @@ export function createFeedbackFollowupStore(db, write) {
       if (!thread) throw new StudioError('Feedback thread not found.', 404);
       return { thread, updates: updates(id) };
     },
-    ownerThread(projectId, id) {
-      const thread = ownerThread(projectId, id);
-      return { thread, updates: updates(id), releases: laterReleases(thread) };
+    forFinding(projectId, id) {
+      const thread = ownerThread(projectId, id, true);
+      if (thread?.finding_id) return { id, options: matches(thread, laterReleases(thread)) };
     },
-    send(projectId, feedbackId, { id, note: input, releaseId }) {
+    ownerThread(projectId, id, checkId, releaseId) {
+      const thread = ownerThread(projectId, id);
+      const releases = laterReleases(thread);
+      const options = matches(thread, releases);
+      const selected = checkId != null || releaseId != null ? selectedCheck(options, checkId, releaseId) : null;
+      return { thread, updates: updates(id), releases, options, selected };
+    },
+    send(projectId, feedbackId, { id, note: input, releaseId, checkId }) {
       if (!updateId.test(id ?? '')) throw new StudioError('Open the feedback thread again to write an update.');
       const note = required(input, 'Private update', feedbackUpdateLimit);
       const target = releaseId || null;
@@ -89,7 +113,9 @@ export function createFeedbackFollowupStore(db, write) {
           }
           return id;
         }
-        if (target && !laterReleases(thread, target).length) {
+        const releases = target ? laterReleases(thread, target) : [];
+        if (checkId !== undefined) selectedCheck(matches(thread, releases), checkId, target);
+        if (target && !releases.length) {
           throw new StudioError('Choose a later published revision of this project that readers can open.', 409);
         }
         db.prepare('INSERT INTO feedback_update VALUES (?, ?, ?, ?, ?)').run(id, feedbackId, note, target, new Date().toISOString());

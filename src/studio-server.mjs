@@ -2331,7 +2331,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const findingId = url.searchParams.get('finding');
             const finding = findingId ? store.workbench.finding(projectId, findingId) : null;
             const filmRetest = finding && Boolean(store.workbench.baseline(projectId, finding.id)?.film);
-            const candidates = store.browserQaRevisions(projectId, finding, filmRetest);
+            const reproduce = url.searchParams.get('reproduce') === 'yes';
+            const original = reproduce && finding && store.workbench.reportedBuild(projectId, finding.id);
+            if (reproduce && !original) throw new StudioError('Reopen the player report to check its original build.', 409);
+            const candidates = original ? [original] : store.browserQaRevisions(projectId, finding, filmRetest);
             const requested = url.searchParams.get('revision');
             const selected = requested ? candidates.find(item => item.id === requested) : candidates[0];
             if (requested && !selected) throw new StudioError('Browser revision not found.', 404);
@@ -2345,7 +2348,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; img-src 'self'; media-src 'self'`);
             const retestFindings = selected && !finding ? store.workbench.browserRetestFindings(projectId, selected.id) : [];
             const game = selected && !finding && webBuilds && store.revisionWebBuild(projectId, selected.id).build;
-            return page(response, browserQaPage(project, { candidates, selected, finding, reports,
+            return page(response, browserQaPage(project, { candidates, selected, finding, reproduce,
+              reports: reproduce ? reports.filter(row => row.reported_finding_id === finding.id) : reports,
               courier: Boolean(courierOf(game)),
               three: isThreeGame(game),
               storyFingerprint: game && isStoryBuild(game) && webBuildFingerprint(game),
@@ -2401,13 +2405,15 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               const modelRef = visual && runner.canPlanCanvas && await runner.canvasQaModel().catch(() => null);
               if (visual && !modelRef) throw new StudioError('Check the installed local Ollama vision model before drafting a canvas plan.', 409);
               const id = store.missions.draftBrowserQaPlanning(projectId, { revisionId: fields.revisionId, findingId: fields.findingId,
-                profile: fields.profile, objective: fields.objective, readyLog: fields.readyLog, modelRef, scopeId: scope.id });
+                profile: fields.profile, objective: fields.objective, readyLog: fields.readyLog, modelRef, scopeId: scope.id,
+                reproduce: fields.reproduce === 'yes' });
               return redirect(response, `${base}/missions/${id}`);
             }
             const plan = fields.intent === 'film'
               ? { profile: choice(fields.profile, browserQaProfiles, 'browser profile'), film: true }
               : browserQaPlan(fields);
-            const id = store.missions.draftBrowserQa(projectId, { ...plan, revisionId: fields.revisionId, findingId: fields.findingId });
+            const id = store.missions.draftBrowserQa(projectId, { ...plan, revisionId: fields.revisionId, findingId: fields.findingId,
+              reproduce: fields.reproduce === 'yes' });
             return redirect(response, `${base}/missions/${id}`);
           }
         }
@@ -2469,7 +2475,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         if (feedbackUpdate) {
           const [, projectId, feedbackId] = feedbackUpdate;
           back = `/studio/projects/${projectId}#feedback-${feedbackId}`;
-          if (method === 'GET') return page(response, feedbackThreadPage(store.feedbackFollowups.ownerThread(projectId, feedbackId), { back, path }));
+          if (method === 'GET') return page(response, feedbackThreadPage(store.feedbackFollowups.ownerThread(projectId, feedbackId,
+            url.searchParams.get('check'), url.searchParams.get('release')), { back, path }));
           const id = store.feedbackFollowups.send(projectId, feedbackId, await formData(request, 16 * 1024));
           return redirect(response, path + '#update-' + id);
         }
@@ -2597,6 +2604,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method === 'GET' && id && !action) {
             response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; img-src 'self'`);
             const details = workbench.details(projectId, id);
+            const canReproduce = details.item.feedback_id && !details.baseline && Boolean(workbench.reportedBuild(projectId, id));
+            const reply = details.item.feedback_id && store.feedbackFollowups.forFinding(projectId, details.item.feedback_id);
             let filmReview;
             if (details.item.feedback_id && details.item.frame_ms !== null) {
               const source = store.content.momentReview(projectId, id);
@@ -2631,7 +2640,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const desktopCandidateRebuild = candidate?.workers.every(agentId => available.some(worker => worker.id === agentId))
               ? candidate.targets.map(target => target.expectedTarget.platform) : null;
             return page(response, findingPage(project, details, scope, departments,
-              { filmReview, browserRevisions, chosenRevision, browserRepair, browserRebuild, prototypeModels, repairSource, browserQaConfigured: runner.browserQaConfigured,
+              { filmReview, canReproduce, reply, browserRevisions, chosenRevision, browserRepair, browserRebuild, prototypeModels, repairSource, browserQaConfigured: runner.browserQaConfigured,
                 desktopRevisions, desktopRebuild, desktopCandidateRebuild, androidRevisions, androidRetestAvailable }));
           }
           if ((method === 'GET' || method === 'HEAD') && action === 'image' && workbenchFiles) {

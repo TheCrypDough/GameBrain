@@ -620,7 +620,20 @@ export function feedbackInboxPage({ threads, page, hasNext }) {
       </div>` : ''}</section>`, 'community');
 }
 
-export function feedbackThreadPage({ thread, updates, releases }, studio) {
+const replyEvidence = {
+  browser: 'Browser replay passed', desktop: 'Desktop startup passed', android: 'Android startup passed',
+  manual: 'Creator recorded a pass', editorial: 'Creator preferred this cut'
+};
+
+function checkedReplies(path, matches) {
+  if (!matches?.length) return '';
+  return `<div class="checked-replies"><h3>Reply about a checked release</h3>
+    <p>Invite the reporter to try the version you reviewed.</p>
+    <ul class="index">${matches.map(row => `<li><p>${e(replyEvidence[row.kind])} · Release ${e(row.id.slice(0, 8))}</p>
+      <a class="quiet" href="${path}?check=${e(row.checkId)}&amp;release=${e(row.id)}#compose">Reply about ${e(row.label)}</a></li>`).join('')}</ul></div>`;
+}
+
+export function feedbackThreadPage({ thread, updates, releases, options: matches, selected }, studio) {
   return layout('Feedback for ' + thread.title, `<div class="hero">
     <a class="back" href="${e(studio?.back ?? '/community/feedback')}">← ${studio ? 'Audience feedback' : 'My feedback'}</a>
     <h1>${e(thread.title)}</h1><p>Private feedback · ${e(thread.revision)}
@@ -632,16 +645,26 @@ export function feedbackThreadPage({ thread, updates, releases }, studio) {
       ${studio && thread.finding_id ? `<p><a href="${projectPath(thread.project_id)}/workbench/${e(thread.finding_id)}">Open Workbench finding</a></p>` : ''}
     </section>
     <section class="panel feedback"><h2>Creator updates</h2>
-      ${updates.length ? `<ul class="index">${updates.map(update => `<li class="review" id="update-${e(update.id)}">
+      ${updates.length ? `<ul class="index">${updates.toReversed().map(update => `<li class="review" id="update-${e(update.id)}">
         <time datetime="${e(update.created_at)}">${e(formatPostTime.format(new Date(update.created_at)))}</time>
         <p class="prose">${e(update.note)}</p>
-        ${update.release_available ? `<p><a href="${releasePath(update.release_id)}">Open ${e(update.revision)}</a></p>`
+        ${update.release_available ? `<div class="reply-actions">
+          ${!studio && (update.playable || update.watchable) ? `<a class="action" href="${releasePath(update.release_id)}/${update.playable ? 'play' : 'watch'}">
+            ${update.playable ? 'Play' : 'Watch'} ${e(update.revision)}</a>` : ''}
+          <a href="${releasePath(update.release_id)}">Open ${e(update.revision)}</a></div>`
           : update.release_id ? '<p class="muted">The linked release is unavailable.</p>' : ''}
       </li>`).join('')}</ul>` : '<p>No creator updates yet.</p>'}
-      ${studio ? `<form class="review" method="post" action="${e(studio.path)}">
+      ${studio && !selected ? checkedReplies(studio.path, matches) : ''}
+      ${studio ? `<form id="compose" class="review" method="post" action="${e(studio.path)}">
         <input type="hidden" name="id" value="${randomUUID()}">
+        ${selected ? `<h3>${e(replyEvidence[selected.kind])}</h3>
+          <p>Linking <a href="${releasePath(selected.id)}">${e(selected.label)} · ${e(selected.id.slice(0, 8))}</a>.</p>
+          <p>Describe what changed and what to try. Only your message and the release link go to the reporter.</p>
+          <input type="hidden" name="checkId" value="${e(selected.checkId)}">
+          <input type="hidden" name="releaseId" value="${e(selected.id)}">
+          <a href="${e(studio.path)}#compose">Write a general update instead</a>` : ''}
         ${area('note', 'Private update', feedbackUpdateLimit)}
-        ${releases.length ? `<label>Link a later published revision (optional)<select name="releaseId">
+        ${!selected && releases.length ? `<label>Link a later published revision (optional)<select name="releaseId">
           <option value="">Choose a release</option>${options(Object.fromEntries(releases.map(item => [item.id, item.label])))}
         </select></label>` : ''}
         <button class="action">Post private update</button></form>` : ''}
@@ -2332,7 +2355,7 @@ function editorialReview(base, path, item, scope, { note, candidates, canEdit, p
 }
 
 export function findingPage(project, { item, missions, retests, candidates, baseline, desktopBaseline, androidBaseline }, scope, groups,
-  { filmReview, browserRevisions, chosenRevision, browserQaConfigured, browserRepair, browserRebuild, prototypeModels, repairSource,
+  { filmReview, canReproduce, reply, browserRevisions, chosenRevision, browserQaConfigured, browserRepair, browserRebuild, prototypeModels, repairSource,
     desktopRevisions, desktopRebuild, desktopCandidateRebuild, androidRevisions, androidRetestAvailable }) {
   const base = projectPath(project.id);
   const path = `${base}/workbench/${e(item.id)}`;
@@ -2340,6 +2363,7 @@ export function findingPage(project, { item, missions, retests, candidates, base
     <p>Observed on <a href="${base}#revision-${e(item.revision_id)}">${e(item.revision_label)}</a>
       ${item.frame_ms === null ? '' : ` · ${(item.frame_ms / 1000).toFixed(3)} seconds`}</p>
       ${item.clip_id || item.frame_ms !== null ? `<a class="quiet" href="${base}/canvas?finding=${e(item.id)}">Reopen footage on Canvas</a>` : ''}</div>
+    ${reply?.options.length ? `<section class="panel feedback">${checkedReplies(base + '/feedback/' + e(reply.id) + '/updates', reply.options)}</section>` : ''}
     ${filmReview ? editorialReview(base, path, item, scope, filmReview) : ''}
     <div class="detail-grid studio-grid"><section class="panel">
       ${item.image ? `<img class="library-preview" src="${path}/image" alt="Screenshot for ${e(item.title)}">
@@ -2347,6 +2371,10 @@ export function findingPage(project, { item, missions, retests, candidates, base
       ${filmReview ? '' : `<div class="review"><h2>What happened</h2><p class="prose">${e(item.observed)}</p></div>`}
       <div class="review"><h2>Expected result</h2><p class="prose">${e(item.expected)}</p></div>
       ${item.feedback_id ? `<p><a href="${base}#feedback-${e(item.feedback_id)}">Original audience feedback</a></p>` : ''}
+      ${reply && !filmReview ? `<p><a href="${base}/feedback/${e(reply.id)}/updates">Reply privately to the reporter</a></p>` : ''}
+      ${canReproduce ? `<div class="review"><h2>Check the reported build</h2>
+        <p>Start where the player did. If a check fails for the same reason, save it here to replay those steps after the fix.</p>
+        <a class="action" href="${base}/workbench/browser-qa?finding=${e(item.id)}&amp;reproduce=yes">Test the reported build</a></div>` : ''}
       ${baseline ? `<p><a href="${browserReportLink(base, baseline.revisionId, baseline.id)}">Original failed browser report</a></p>` : ''}
       ${baseline?.film ? `<p><a href="${base}/content/playable-film?finding=${e(item.id)}">Edit film draft for this finding</a></p>` : ''}
       ${desktopBaseline ? `<p><a href="${base}/missions/${e(desktopBaseline.missionId)}#task-${e(desktopBaseline.taskId)}">Original failed desktop report</a></p>` : ''}
@@ -2434,7 +2462,10 @@ export function findingPage(project, { item, missions, retests, candidates, base
       ${candidates.length && !desktopBaseline ? `<p><a href="${base}/workbench/browser-qa?finding=${e(item.id)}">Run browser QA for this finding</a></p>` : ''}
       ${retests.length ? `<ul class="index">${retests.map(retest => `<li class="device-row"><div>
         <a href="${base}#revision-${e(retest.revision_id)}">${e(retest.label)}</a><p class="prose">${e(retest.notes)}</p>
-        ${retest.kind === 'browser' ? `<a href="${browserReportLink(base, retest.revision_id, retest.report_id)}">Open retest report</a>` : ''}
+        ${retest.kind === 'browser' ? `<a href="${browserReportLink(base, retest.revision_id, retest.report_id)}">Open retest report</a>
+          ${item.feedback_id && retest.result === 'passed' ? `<div class="reply-actions">
+            <a class="quiet" href="${base}/revisions/${e(retest.revision_id)}/play">Play the tested build</a>
+            <a href="${base}#revision-${e(retest.revision_id)}">Review for release</a></div>` : ''}` : ''}
         ${retest.kind === 'desktop' || retest.kind === 'android' ? `<a href="${base}/missions/${e(retest.mission_id)}#task-${e(retest.task_id)}">Open ${retest.kind === 'desktop' ? 'desktop' : 'Android'} retest report</a>` : ''}</div>
         <span class="type">${e(({ desktop: desktopRetestResults, browser: browserRetestResults, android: androidRetestResults }[retest.kind] ?? retestResults)[retest.result])}</span></li>`).join('')}</ul>` : '<p class="muted">No retest recorded yet.</p>'}
       ${candidates.length ? `<form method="post" action="${path}/retest">
@@ -2603,19 +2634,25 @@ function playerAttempt(player, trace, image) {
     ${trace ? `<h4>${trace.first ? 'Second attempt · ' : ''}${e(trace.reason)} ${trace.moves.length} of ${player.moves} moves</h4>${history(trace.moves)}` : ''}`;
 }
 
-export function browserQaPage(project, { candidates, selected, finding, filmRetest, reports, configured, canvasConfigured, scope, canRecord, canPin, storyFingerprint, courier, three, playerFingerprint, playerModels = [], visionPlayer, retestFindings = [] }) {
+export function browserQaPage(project, { candidates, selected, finding, reproduce, filmRetest, reports, configured, canvasConfigured, scope, canRecord, canPin, storyFingerprint, courier, three, playerFingerprint, playerModels = [], visionPlayer, retestFindings = [] }) {
   const models = !storyFingerprint && visionPlayer ? [...playerModels, { id: '@vision', label: 'Vision · ' + visionPlayer }] : playerModels;
   const base = projectPath(project.id);
   const path = `${base}/workbench/browser-qa`;
   const back = finding ? `${base}/workbench/${e(finding.id)}` : `${base}/workbench`;
   const findingField = finding ? `<input type="hidden" name="finding" value="${e(finding.id)}">` : '';
+  const planFields = finding ? `<input type="hidden" name="findingId" value="${e(finding.id)}">
+    ${reproduce ? '<input type="hidden" name="reproduce" value="yes">' : ''}` : '';
   const scoped = scope?.agents.includes(browserQaSpecialist.id) && scope.actions.includes('test');
   const canPlan = configured && canPlanBrowserQa(scope, specialistConsultant.id);
   return layout('Browser QA', `<div class="hero"><a class="back" href="${back}">← ${finding ? 'Finding' : 'Workbench'}</a>
-    <h1>Browser QA</h1>${finding ? `<p>Retest <a href="${back}">${e(finding.title)}</a> on a later revision.</p>` : '<p>Playtest a saved browser revision.</p>'}</div>
+    <h1>Browser QA</h1>${reproduce ? `<p>Reproduce <a href="${back}">${e(finding.title)}</a> on the reported build.</p>`
+      : finding ? `<p>Retest <a href="${back}">${e(finding.title)}</a> on a later revision.</p>` : '<p>Playtest a saved browser revision.</p>'}</div>
     ${selected ? `<div class="detail-grid studio-grid"><section class="panel"><h2>Saved revision</h2>
-      <form method="get" action="${path}">${findingField}<label>Revision<select name="revision">${options(Object.fromEntries(candidates.map(item => [item.id, item.label])), selected.id)}</select></label>
-      <button class="quiet">Open revision checks</button></form>
+      ${reproduce ? `<h3>${e(selected.label)}</h3>
+        <p class="prose">${e(finding.observed)}</p><h3>Expected result</h3><p class="prose">${e(finding.expected)}</p>
+        <p>Describe a repeatable check in your own words. The QA Lead receives your objective and the inspected build. The player's note stays here.</p>`
+        : `<form method="get" action="${path}">${findingField}<label>Revision<select name="revision">${options(Object.fromEntries(candidates.map(item => [item.id, item.label])), selected.id)}</select></label>
+        <button class="quiet">Open revision checks</button></form>`}
       ${playerFingerprint ? `<section id="agent-player" class="review">
         <h3>Let an agent play</h3>
         <p>Follow a local model’s choices in the mission. A fresh browser must repeat the win for a pass.</p>
@@ -2664,6 +2701,7 @@ export function browserQaPage(project, { candidates, selected, finding, filmRete
         ${report.playerModel ? `<p>Independent replay · <a href="${base}/missions/${e(report.mission_id)}">See ${e(report.playerModel.model)}’s choices</a></p>` : ''}
         ${playtestFootage(base, report, scope, canRecord && scoped, canPin)}
         ${report.firstFailed ? `<p>First unfinished step <code>${e(browserQaStep(report.firstFailed))}</code></p>` : ''}
+        ${report.observedOption ? `<p>The menu showed <strong>${e(report.observedOption)}</strong>. The check expected value <strong>${e(report.firstFailed?.value)}</strong>.</p>` : ''}
         ${report.observedText !== undefined ? `<p>Observed text <code>${e(JSON.stringify(report.observedText))}</code></p>` : ''}
         ${report.layoutProblem ? `<p>${e(report.layoutProblem)}</p>` : ''}
         ${storyLayoutHelp(base, report)}
@@ -2683,17 +2721,21 @@ export function browserQaPage(project, { candidates, selected, finding, filmRete
         <details><summary>Final frame</summary><img class="library-preview" loading="lazy" src="${path}/${e(report.id)}/screenshot" alt="Final frame from this browser playtest"></details>
         <div class="row"><a href="${base}/missions/${e(report.mission_id)}">Open mission</a>
           ${report.finding_id ? `<a href="${base}/workbench/${e(report.finding_id)}">Open finding</a>` : report.outcome === 'failed' ?
-            `<form method="post" action="${path}/${e(report.id)}/finding"><button class="quiet">Save as Workbench finding</button></form>` : ''}</div>
+            `<form method="post" action="${path}/${e(report.id)}/finding">
+              ${report.reported_finding_id ? `<p>Does this match the <a href="${base}/workbench/${e(report.reported_finding_id)}">player's report</a>?
+                Saving sets this as the original check for future retests.</p>` : ''}
+              <button class="quiet">${report.reported_finding_id ? 'Use this failure for retests' : 'Save as Workbench finding'}</button></form>` : ''}</div>
       </li>`).join('')}</ul>` : '<p>No recorded browser playtests for this revision.</p>'}
     </section><section class="panel"><h2>Draft a playtest</h2>
-      ${configured && scoped && selected.playable_film && !finding ? `<form class="review" method="post" action="${path}">
+      ${configured && scoped && selected.playable_film && (!finding || reproduce) ? `<form class="review" method="post" action="${path}">
+        ${planFields}
         <input type="hidden" name="revisionId" value="${e(selected.id)}">
         <label>Film screening profile<select name="profile">${options(browserQaProfiles, 'phone')}</select></label>
         <p>Verify that each scene plays, its saved captions load and each choice opens the intended scene. Test timed choices again without input.</p>
         <button class="action" name="intent" value="film">Review playable film checks</button></form>` : ''}
       ${canPlan && !filmRetest ? `<form method="post" action="${path}">
         <input type="hidden" name="revisionId" value="${e(selected.id)}">
-        ${finding ? `<input type="hidden" name="findingId" value="${e(finding.id)}">` : ''}
+        ${planFields}
         <label>Planning profile<select name="profile">${options(browserQaProfiles)}</select></label>
         ${area('objective', 'What should the QA Lead check?', qaObjectiveLimit)}
         <p>GameBrain opens the saved build to identify visible controls. The QA Lead proposes steps for you to review before running the test.</p>
@@ -2709,7 +2751,7 @@ export function browserQaPage(project, { candidates, selected, finding, filmRete
           <input type="hidden" name="revisionId" value="${e(selected.id)}">
           <button class="action">Draft playable film retest</button></form>`
         : `<form method="post" action="${path}"><input type="hidden" name="revisionId" value="${e(selected.id)}">
-          ${finding ? `<input type="hidden" name="findingId" value="${e(finding.id)}">` : ''}
+          ${planFields}
           ${browserQaStepFields()}
           <button class="action">Review playtest mission</button></form>`}
     </section></div>
@@ -6423,6 +6465,8 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
       ${edit.browserQa.baselineReport ? `<p><a href="${browserReportLink(project, edit.browserQa.baselineRevision, edit.browserQa.baselineReport)}">Original failed browser report</a></p>` : ''}
       ${edit.browserQa.previewReportId ? `<p><a href="${browserReportLink(project, edit.browserQa.previewRevisionId, edit.browserQa.previewReportId)}">Passing preview report</a></p>` : ''}
       ${edit.browserQa.findingId ? `<p><a href="${project}/workbench/${e(edit.browserQa.findingId)}">Source Workbench finding</a></p>` : ''}
+      ${edit.browserQa.reportedFindingId ? `<p>Testing the original build for a <a href="${project}/workbench/${e(edit.browserQa.reportedFindingId)}">player report</a>.
+        ${task.browser_qa_outcome === 'failed' && !task.browser_finding_id ? 'Open the report to decide whether this failure matches.' : ''}</p>` : ''}
       ${edit.browserQa.readyLog ? `<p>Expected startup message <code>${e(edit.browserQa.readyLog)}</code></p>` : ''}
       ${edit.browserQa.opening ? '<p>Record the opening move. Hold the first two clues for 3.5 seconds each. Stop before the second move and save the private silent clip only after checking the ending.</p>' :
         edit.browserQa.record && edit.browserQa.storyRun ? '<p>Record the winning route only. Hold each decision and the ending for 3.5 seconds, or 1.8 seconds for six decisions. Save a private silent MP4 on a pass. Limit 25 seconds.</p>' :

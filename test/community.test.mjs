@@ -143,6 +143,28 @@ test('allows one signed-in upvote per account and project across release updates
       assert.equal(finding.status, 303);
       assert.match(await (await send(updates, undefined, { cookie: studio })).text(), /Open Workbench finding/u);
       const payload = { id: randomUUID(), note: reply };
+      const findingPath = finding.headers.get('location');
+      const revisionId = store.release(updated).revision_id;
+      const recorded = { revisionId, result: 'passed', notes: 'Private manual observations about the keypad.' };
+      const record = result => send(findingPath + '/retest', { ...recorded, result }, { cookie: studio });
+      assert.equal((await record('passed')).status, 303);
+      const [manual] = store.feedbackFollowups.ownerThread(project, id).options;
+      assert.equal(manual.kind, 'manual');
+      const shortcut = updates + '?check=' + manual.checkId + '&release=' + updated;
+      const reviewed = await send(shortcut, undefined, { cookie: studio });
+      assert.equal(reviewed.status, 200);
+      assert.match(await reviewed.text(), /Creator recorded a pass/u);
+      assert.equal((await send(shortcut, undefined, { cookie: first })).status, 303);
+      assert.equal((await record('failed')).status, 303);
+      assert.deepEqual(store.feedbackFollowups.ownerThread(project, id).options, []);
+      assert.equal((await send(shortcut, undefined, { cookie: studio })).status, 409);
+      const stale = { ...payload, releaseId: updated, checkId: manual.checkId };
+      assert.equal((await send(updates, stale, { cookie: studio })).status, 409);
+      assert.equal((await record('passed')).status, 303);
+      const [current] = store.feedbackFollowups.ownerThread(project, id).options;
+      assert.notEqual(current.checkId, manual.checkId);
+      assert.equal((await send(updates, stale, { cookie: studio })).status, 409);
+      assert.doesNotMatch(await (await send(trackedThread, undefined, { cookie: first })).text(), /Private manual|Creator recorded a pass/u);
       for (const releaseId of [alternate, original, randomUUID()]) {
         assert.equal((await send(updates, { ...payload, releaseId }, { cookie: studio })).status, 409);
       }
@@ -185,6 +207,8 @@ test('allows one signed-in upvote per account and project across release updates
       store.moderation.fileReport(updated, viewer.id, { category: 'other', details: 'Verify private links while this release is held.' });
       const { pending } = store.moderation.dashboard();
       store.moderation.decide(pending.rows[0].id, { action: 'hold', note: 'Fixture hold.' });
+      assert.deepEqual(store.feedbackFollowups.ownerThread(project, id).options, []);
+      assert.equal((await send(updates, { ...stale, id: randomUUID(), checkId: current.checkId }, { cookie: studio })).status, 409);
       assert.equal((await send(newPage)).status, 404);
       const held = await (await send(trackedThread, undefined, { cookie: first })).text();
       assert.match(held, /The linked release is unavailable/u);
@@ -192,6 +216,7 @@ test('allows one signed-in upvote per account and project across release updates
       assert.equal((await send(updates, { ...payload, id: randomUUID(), releaseId: updated }, { cookie: studio })).status, 409);
       const { holds } = store.moderation.dashboard();
       store.moderation.restore(holds.rows[0].revision_id, { heldBy: holds.rows[0].id, note: 'Fixture restore.' });
+      assert.deepEqual(store.feedbackFollowups.ownerThread(project, id).options, [current]);
       assert.match(await (await send(trackedThread, undefined, { cookie: first })).text(), new RegExp('href="' + newPage + '"', 'u'));
     } finally {
       await browser?.close();

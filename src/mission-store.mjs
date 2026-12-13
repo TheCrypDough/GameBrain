@@ -370,11 +370,15 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       brief: source.brief_id ? projectBrief(projectId, source.brief_id) : null, gameplay: gameplay.answer, playability: playability.answer };
   }
 
-  function browserQaSnapshot(projectId, revisionId, findingId, profile, film = false) {
+  function browserQaSnapshot(projectId, revisionId, findingId, profile, film = false, reproduce = false) {
     const selected = db.prepare(`SELECT v.label, v.rowid AS position, b.build FROM revision v JOIN revision_web_build b ON b.revision_id = v.id
       WHERE v.project_id = ? AND v.id = ?`).get(projectId, revisionId);
     if (!selected) throw new StudioError('Choose a saved browser revision from this project.', 404);
-    if (findingId) {
+    if (reproduce) {
+      if (!findingId || workbench.reportedBuild(projectId, findingId)?.id !== revisionId) {
+        throw new StudioError('Choose the original browser release of a player report without a saved check.', 409);
+      }
+    } else if (findingId) {
       const finding = workbench.finding(projectId, findingId);
       const original = db.prepare('SELECT rowid AS position FROM revision WHERE id = ?').get(finding.revision_id);
       if (selected.position <= original.position) throw new StudioError('Select a later browser revision for this finding.', 409);
@@ -382,6 +386,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const build = JSON.parse(selected.build);
     if (film && !build.playableFilm) throw new StudioError('Choose a saved playable film revision from this project.', 409);
     return { projectId, revisionId, revisionLabel: selected.label, buildId: build.id, manifestSha256: webBuildFingerprint(build), profile,
+      ...(reproduce && { reportedFindingId: findingId }),
       ...(film && { film: true }) };
   }
 
@@ -4043,9 +4048,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return id;
       });
     },
-    draftBrowserQa(projectId, { revisionId, findingId, profile, steps, film }) {
+    draftBrowserQa(projectId, { revisionId, findingId, profile, steps, film, reproduce }) {
       return write(() => createBrowserQaDraft(projectId, scope(projectId),
-        { ...browserQaSnapshot(projectId, revisionId, findingId, profile, film), ...(steps && { steps }) }, findingId));
+        { ...browserQaSnapshot(projectId, revisionId, findingId, profile, film, reproduce), ...(steps && { steps }) }, findingId));
     },
     draftPlayer(projectId, fields, previousId) {
       const { revisionId, manifestSha256, scopeId, requestId, profile, record } = fields;
@@ -4329,13 +4334,13 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return id;
       });
     },
-    draftBrowserQaPlanning(projectId, { revisionId, findingId, profile, objective, scopeId, modelRef, readyLog }) {
+    draftBrowserQaPlanning(projectId, { revisionId, findingId, profile, objective, scopeId, modelRef, readyLog, reproduce }) {
       return write(() => {
         const current = scope(projectId);
         if (current?.id !== scopeId || !canPlanBrowserQa(current, specialistConsultant.id)) {
           throw new StudioError('Allow Plan for local specialists and Test for the Browser Playtest Specialist.', 409);
         }
-        const revision = browserQaSnapshot(projectId, revisionId, findingId, choice(profile, browserQaProfiles, 'browser profile'));
+        const revision = browserQaSnapshot(projectId, revisionId, findingId, choice(profile, browserQaProfiles, 'browser profile'), false, reproduce);
         const goal = required(objective, 'Playtest objective', qaObjectiveLimit);
         const visual = Boolean(modelRef);
         const startup = visual && readyLog?.trim() ? required(readyLog, 'Expected startup log', 200) : undefined;
@@ -4350,7 +4355,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             : 'Use the observed controls to propose one executable scenario with an expected result.' },
         { workspace: current.workspace, qaPlanning: { ...revision, objective: goal, ...(findingId && { findingId }),
           ...(visual && { visual, modelRef }) } });
-        if (current.mode === 'yolo') startReady(draft, current);
+        if (reproduce) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(draft, findingId);
+        else if (current.mode === 'yolo') startReady(draft, current);
         return draft;
       });
     },
@@ -4366,7 +4372,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (saved?.previewGoal) throw new StudioError('This preview already includes the playtest.', 409);
         const current = scope(projectId);
         if (!saved || current?.workspace !== step.proposal_workspace) throw new StudioError('Reopen the playtest planning workspace to use this proposal.', 409);
-        const exact = browserQaSnapshot(projectId, saved.revisionId, saved.findingId, saved.profile);
+        const exact = browserQaSnapshot(projectId, saved.revisionId, saved.findingId, saved.profile, false, Boolean(saved.reportedFindingId));
         if (exact.buildId !== saved.buildId || exact.manifestSha256 !== saved.manifestSha256) {
           throw new StudioError('The inspected browser revision changed. Request a new playtest plan.', 409);
         }

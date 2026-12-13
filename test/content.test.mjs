@@ -772,6 +772,9 @@ test('renders the approved timeline and publishes a verified captioned cut after
     const replacement = store.projectDetails(project).listing.release_id;
     assert.notEqual(replacement, releaseId);
     const newer = '/releases/' + replacement;
+    const [choice] = store.feedbackFollowups.ownerThread(project, report.id).options;
+    assert.deepEqual([choice.kind, choice.checkId, choice.id], ['editorial', pairId, replacement]);
+    assert.match(await (await send(finding)).text(), /Creator preferred this cut/u);
     assert.deepEqual(Buffer.from(await (await viewer(newer + '/watch/media')).arrayBuffer()), await readFile(corrected));
     assert.deepEqual(Buffer.from(await (await viewer(watch + '/media')).arrayBuffer()), bytes);
     assert.equal(await (await viewer(newer + '/watch/captions')).text(), expectedVtt);
@@ -791,6 +794,8 @@ test('renders the approved timeline and publishes a verified captioned cut after
       await page.waitForURL(origin + newer);
     } else await post(updates, { ...update, releaseId: replacement });
     const returned = await (await viewer(thread)).text();
+    assert.ok(returned.includes('href="' + newer + '/watch"'));
+    assert.doesNotMatch(returned, /Creator preferred this cut|Does the chime feel/u);
     for (const expected of [reply, 'Reported moment · 0.750 s', 'href="' + release + '"', 'href="' + newer + '"']) {
       assert.ok(returned.includes(expected), expected);
     }
@@ -798,6 +803,7 @@ test('renders the approved timeline and publishes a verified captioned cut after
       assert.doesNotMatch(await (await viewer(path)).text(), /Private viewer observation|Thanks for catching|Does the chime feel/u);
     }
     await post(base + '/withdraw', { releaseId: replacement });
+    assert.deepEqual(store.feedbackFollowups.ownerThread(project, report.id).options, []);
     const withdrawn = await (await viewer(thread)).text();
     assert.ok(withdrawn.includes(reply) && !withdrawn.includes(newer) && !withdrawn.includes(release));
   });

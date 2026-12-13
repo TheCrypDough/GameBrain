@@ -1,6 +1,7 @@
 import { StudioError } from './studio-fields.mjs';
 
 const reports = `SELECT j.id, j.created_at, m.id AS mission_id, m.title,
+  json_extract(t.input, '$.browserQa.reportedFindingId') AS reported_finding_id,
   json_extract(j.input, '$.browserQa.recordOf') AS recorded_from,
   clip.id AS clip_version, clip.asset_id AS clip_asset,
   json_extract(j.input, '$.browserQa.steps') AS steps, json_extract(j.result, '$.browserQa') AS report,
