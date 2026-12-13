@@ -55,7 +55,7 @@ async function projectFiles(response) {
   return files;
 }
 
-async function worldStudio(t, { record = false, textBackend, executable } = {}) {
+async function worldStudio(t, { record = false, textBackend, executable, title = 'Tide race' } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'gamebrain-portable-'));
   const storageDirectory = join(root, 'builds');
   const scratch = join(root, 'scratch');
@@ -94,7 +94,7 @@ async function worldStudio(t, { record = false, textBackend, executable } = {}) 
     return response.headers.get('location');
   }
   cookie = (await send('/studio/sign-in', { key })).headers.get('set-cookie').split(';')[0];
-  const fields = { title: 'Tide race', creator: 'Studio', media: 'game', description: 'A port in the storm.' };
+  const fields = { title, creator: 'Studio', media: 'game', description: 'A port in the storm.' };
   const id = store.createProject(fields);
   const other = store.createProject({ ...fields, title: 'Other world' });
   const project = '/studio/projects/' + id;
@@ -366,6 +366,15 @@ test('a creator edits the camera crew sequence and records all three views to th
   await screenSequence(t, await crewFixture(t));
 });
 
+// Let the compositor move the game surface out of the way before clicking a
+// control below it. An immediate auto-scroll and click can hit the canvas.
+async function center(target) {
+  await target.evaluate(async element => {
+    element.scrollIntoView({ block: 'center', behavior: 'instant' });
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+}
+
 async function screenSequence(t, { store, root, id, cookie, origin, launch, mission, review, sequence, portableFile }) {
   const browser = await launch();
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
@@ -378,6 +387,7 @@ async function screenSequence(t, { store, root, id, cookie, origin, launch, miss
   await page.getByText('Review camera sequence', { exact: true }).click();
   await page.waitForURL(origin + review);
   const view = page.frameLocator('iframe');
+  await center(page.locator('[data-save-sequence]'));
   const [saved] = await Promise.all([page.waitForEvent('download'), page.locator('[data-save-sequence]').click()]);
   assert.deepEqual(JSON.parse(await readFile(await saved.path())), sequence);
   await page.locator('[data-open-sequence]').tap();
@@ -397,6 +407,9 @@ async function screenSequence(t, { store, root, id, cookie, origin, launch, miss
   await page.locator('[data-read-plan]').click();
   const [revised] = await Promise.all([page.waitForEvent('download'), page.getByText('Download edited sequence').click()]);
   assert.deepEqual(JSON.parse(await readFile(await revised.path())), changed);
+  // Return from the export panel to the player. Some mobile Chromium builds
+  // suspend offscreen frames and cannot scroll back from an inner control.
+  await center(page.locator('iframe'));
   await view.locator('#play-move').click();
   await view.locator('#move-counter').filter({ hasText: /0\.[2-9] s/u }).waitFor();
   const samples = [];
@@ -581,12 +594,6 @@ test('a private game camera records only the 3D picture and the creator opens a 
   await page.context().addCookies([{ name, value, url: origin }]);
   await page.goto(origin + play);
   const view = page.frameLocator('iframe');
-  async function center(target) {
-    await target.evaluate(async element => {
-      element.scrollIntoView({ block: 'center', behavior: 'instant' });
-      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    });
-  }
   await view.locator('#time').fill('3.2');
   await center(page.locator('iframe'));
   const film = view.getByRole('button', { name: 'Film shot' });
@@ -790,6 +797,105 @@ test('a portable world carries the reviewed weather takes from the private playe
   const restored = await send(download);
   assert.equal(restored.status, 200);
   assert.equal(digest(Buffer.from(await restored.arrayBuffer())), digest(bytes));
+});
+
+test('start at sea, steer by the instruments and finish all three rescues offline', { timeout: 120_000 }, async t => {
+  const title = 'Breakwater Rescue along the northern channels and the outer islands · '.repeat(2).slice(0, 120);
+  const { path, id, root, origin, store, post, send, cookie, launch } = await worldStudio(t, { title });
+  const main = { ...environmentDefaults, keyframes: environmentDefaults.keyframes.map((frame, i) =>
+    ({ ...frame, visibility: [1250, 170, 720, 1100][i], waveHeight: [.75, 1.6, .95, .5][i], rain: [0, 14, 7, 0][i] })) };
+  const version = new URL(await post(path, { title: 'Breakwater Rescue', timeline: JSON.stringify(main) }), origin).searchParams.get('timeline');
+  const build = path + '/' + version + '/browser';
+  const fields = { label: 'First crossing with the storm forecast and a following current · '.repeat(2).slice(0, 80), atSea: 'yes' };
+  assert.equal((await send(build, { ...fields, flightGame: 'yes' })).status, 400);
+  const play = await post(build, fields);
+  const saved = store.revisionWebBuild(id, play.split('/').at(-2)).build;
+  assert.equal(saved.provenance.atSea, true);
+  assert.ok(saved.files.some(entry => entry.path === 'launch-physics.mjs'));
+  if (!chrome) return;
+  const browser = await launch();
+  const page = await browser.newPage({ viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true });
+  const [name, value] = cookie.split('=');
+  const errors = [];
+  page.setDefaultTimeout(12_000);
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => { if (message.type() === 'error') errors.push(message.text().slice(0, 400)); });
+  await page.context().addCookies([{ name, value, url: origin }]);
+  await page.goto(origin + play);
+  const player = page.frameLocator('iframe');
+  await player.getByText('0 / 3', { exact: true }).waitFor();
+  const box = await page.locator('iframe').boundingBox();
+  assert.ok(box.y >= 0 && box.y + box.height <= 780, 'The controls must fit on first load before any scroll.');
+  await player.getByRole('button', { name: 'Move forward' }).tap();
+  await player.locator('#knots').filter({ hasText: /[1-9]/u }).waitFor();
+  await player.getByText('Boat tools').tap();
+  await player.getByText('Boat sound off').tap();
+  await player.getByText('Boat sound on').waitFor();
+  await player.getByText('Bow view').tap();
+  await player.getByText('Chase view').waitFor();
+  await player.getByText('Leave boat').tap();
+  await player.getByText('Fly over').waitFor();
+  await player.getByText('Sea rescue', { exact: true }).filter({ visible: true }).tap();
+  await player.getByText('Boat tools').tap();
+  await player.getByText('Boat sound off').waitFor();
+  const revision = play.slice(0, -5);
+  await post(revision + '/release-details', { instructions: 'Follow the compass to three rafts.' });
+  await post(revision + '/review', { decision: 'accepted', reviewer: 'Creator', evidence: 'Checked the launch.' });
+  await post(revision + '/publish', {});
+  await page.goto(origin + '/releases/' + store.catalog()[0].id + '/play');
+  await page.getByText('Release details', { exact: true }).waitFor();
+  const publicBox = await page.locator('iframe').boundingBox();
+  assert.ok(publicBox.y >= 0 && publicBox.y + publicBox.height <= 780);
+  await page.frameLocator('iframe').getByRole('button', { name: 'Move forward' }).tap();
+  await page.goto(origin + path + '?timeline=' + version);
+  await page.getByLabel('Start with a sea rescue').check();
+  await page.getByLabel('Build format').selectOption('yes');
+  await page.getByRole('button', { name: 'Build Three.js revision' }).tap();
+  await page.waitForURL(/\/play$/u);
+  const route = new URL(page.url()).pathname + '/export?format=html';
+  const file = join(root, 'rescue.html');
+  const response = await send(route);
+  assert.equal(response.status, 200);
+  await writeFile(file, Buffer.from(await response.arrayBuffer()));
+  await page.context().setOffline(true);
+  page.on('request', req => { if (/^https?:/u.test(req.url())) errors.push(req.url()); });
+  await page.goto(pathToFileURL(file).href);
+  await page.locator('#aboard').filter({ hasText: '0 / 3' }).waitFor();
+  await page.evaluate(() => {
+    window.finished = 0;
+    window.addEventListener('message', event => {
+      if (event.data?.type === 'gamebrain:experience' && event.data.phase === 'complete') window.finished++;
+    });
+  });
+  // Follow only the range, compass and speed shown to the player.
+  const held = new Set(), crews = new Set();
+  for (let i = 0; i < 790; i++) {
+    const { count, angle, speed, distance } = await page.evaluate(() => ({
+      count: document.querySelector('#aboard').textContent,
+      angle: parseFloat(document.querySelector('#beacon span').style.transform.slice(7)),
+      speed: parseFloat(document.querySelector('#knots').textContent),
+      distance: parseFloat(document.querySelector('#bearing').textContent)
+    }));
+    crews.add(count);
+    if (count === '3 / 3') break;
+    const keys = new Set();
+    if (distance > 5 && Math.abs(angle) > .14) keys.add(angle > 0 ? 'ArrowRight' : 'ArrowLeft');
+    const target = distance <= 5 ? 0 : Math.abs(angle) > .68 ? 1.2 : Math.min(11, Math.max(2.5, (distance - 3) * .9));
+    if (speed < target - .45) keys.add('ArrowUp');
+    if (speed > target + 1.45) keys.add('ArrowDown');
+    for (const key of held) if (!keys.has(key)) { await page.keyboard.up(key); held.delete(key); }
+    for (const key of keys) if (!held.has(key)) { await page.keyboard.down(key); held.add(key); }
+    await page.waitForTimeout(75);
+  }
+  for (const key of held) await page.keyboard.up(key);
+  assert.deepEqual([...crews], ['0 / 3', '1 / 3', '2 / 3', '3 / 3']);
+  await page.getByText(/All three crews safe/u).waitFor();
+  t.diagnostic('Rescue complete in ' + await page.locator('#bearing').textContent());
+  await page.getByRole('button', { name: 'Reset', exact: true }).tap();
+  await page.locator('#aboard').filter({ hasText: '0 / 3' }).waitFor();
+  assert.equal(await page.locator('#bearing').textContent(), '44 m');
+  assert.equal(await page.evaluate(() => window.finished), 1);
+  assert.deepEqual(errors, []);
 });
 
 test('design a course, fly it offline and count only finished flights on Discover', { timeout: 80_000 }, async t => {
@@ -1136,6 +1242,10 @@ test('rehearse both weathers, change the time allowance and verify an independen
     assert.equal(first.flightRuleSha256, flightRuleSha256);
     assert.equal(first.simulatorSha256, simulatorSha256);
     assert.deepEqual(build.flightRuntime, { rules: flightRuleSha256, manifest: fingerprint });
+    const prior = { rules: 'c3d566ffbb712762cef292704ec19d76f6b739e26a1a205a854e96c041377bf4', manifest: fingerprint };
+    await checkFlightRuntime({ ...build, flightRuntime: prior }, webBuilds);
+    await assert.rejects(checkFlightRuntime({ ...build, flightRuntime: { ...prior, manifest: '0'.repeat(64) } }, webBuilds),
+      /flight rules do not match/u);
     await assert.rejects(checkFlightRuntime({ ...build, flightRuntime: { rules: '0'.repeat(64), manifest: fingerprint } }, webBuilds),
       /flight rules do not match/u);
     const legacy = { ...build, flightRuntime: undefined };

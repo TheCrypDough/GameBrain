@@ -31,10 +31,18 @@ export async function stagedFlightRules(directory) {
 const initialPlayer = 'a85cd0def3fd5b6631a3f37c7ae3353f1842bac92c3e0bdb5989284fa9d040c5';
 const initialRules = 'c3d566ffbb712762cef292704ec19d76f6b739e26a1a205a854e96c041377bf4';
 
+// The boat is an explorer mode after the early return for an active flight.
+// Only this exact module set preserves the original flight loop and inputs.
+// A future change to any of the four modules requires a fresh comparison.
+const boatExplorerRules = '41f35b7cbbfa104e2655ea150dc238a58bd1a22bb2ef4c5003b5e7385ccfde08';
+function compatible(rules) {
+  return rules === flightRuleSha256 || (rules === initialRules && flightRuleSha256 === boatExplorerRules);
+}
+
 export async function checkFlightRuntime(build, webBuilds) {
   // The private receipt binds the actual staged modules to this verified manifest.
   if (build.flightRuntime) {
-    if (build.flightRuntime.rules !== flightRuleSha256 || build.flightRuntime.manifest !== webBuildFingerprint(build)) throw incompatible();
+    if (!compatible(build.flightRuntime.rules) || build.flightRuntime.manifest !== webBuildFingerprint(build)) throw incompatible();
     return;
   }
   if (!build.provenance.offlineHtml) {
@@ -45,10 +53,10 @@ export async function checkFlightRuntime(build, webBuilds) {
       for await (const chunk of webBuilds.archiveChunks(build, asset)) chunks.push(chunk);
       return Buffer.concat(chunks);
     });
-    if (rules !== flightRuleSha256) throw incompatible();
+    if (!compatible(rules)) throw incompatible();
     return;
   }
-  if (flightRuleSha256 !== initialRules || build.files.length !== 1) throw incompatible();
+  if (!compatible(initialRules) || build.files.length !== 1) throw incompatible();
   const start = '<script>';
   const code = [];
   let bytes = 0, tail = '';

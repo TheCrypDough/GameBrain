@@ -3,6 +3,7 @@ import { environmentWaves, sampleEnvironment, sampleWater, stormCoverage, stormF
 import clouds from './storm-clouds.mjs';
 import waveSurface from './water-surface.mjs';
 import { directedFov, shotCamera } from './shot-camera.mjs';
+import { launchWake, wakeSide } from './launch-wake.mjs';
 
 const tau = 2 * Math.PI;
 const cap = value => Math.max(0, Math.min(1, value));
@@ -175,7 +176,14 @@ function waterSurface(scene, size, profile, waves, coast, region) {
     bed.needsUpdate = true;
   }
   const [phase, gain] = waveTextures(coast);
+  const wake = launchWake();
+  const wash = new THREE.DataTexture(wake.pixels, wakeSide, wakeSide);
+  wash.minFilter = wash.magFilter = THREE.LinearFilter;
+  wash.needsUpdate = true;
+  let ocean;
   const uniforms = {
+    underway: { value: false }, open_sea: { value: false },
+    wake_field: { value: wash }, wake_center: { value: new THREE.Vector2() },
     time_seconds: { value: 0 }, wave_height: { value: 0 }, wind_chop: { value: 0 }, rainfall: { value: 0 },
     water_drift: { value: new THREE.Vector2() },
     phase_offsets: { value: new THREE.Vector3(...waves.map(band => band.phase)) },
@@ -200,6 +208,15 @@ function waterSurface(scene, size, profile, waves, coast, region) {
       uniform sampler2D regional_bed;
       uniform vec2 water_focus;
       uniform vec4 water_rect, hull_motion;
+      uniform bool underway, open_sea;
+      uniform vec2 wake_center;
+      uniform sampler2D wake_field;
+      vec2 wash_at(vec2 point) {
+        vec2 offset = (point * vec2(1., -1.) - wake_center) / ${wake.span.toFixed(4)};
+        if (max(abs(offset.x), abs(offset.y)) >= .5) return vec2(0.);
+        vec2 texel = texture2D(wake_field, .5 + offset * ${((wakeSide - 1) / wakeSide).toFixed(7)}).rg;
+        return vec2((texel.r * 255. - 128.) / 310., texel.g);
+      }
       varying vec2 water_position;
       uniform float time_seconds, wave_height, wind_chop, coastal_span, coastal_width;
       uniform vec2 water_drift;
@@ -212,7 +229,11 @@ function waterSurface(scene, size, profile, waves, coast, region) {
     shader.vertexShader = shared + shader.vertexShader.replace('#include <begin_vertex>', `
       #include <begin_vertex>
       vec2 point = vec2(position.x, -position.z);
-      if (regional_enabled) {
+      if (open_sea) {
+        vec2 edge = max(abs(point) - .60, 0.) / .40;
+        point = water_focus + point * 49. + sign(point) * 3000. * edge * edge * edge * edge;
+        transformed.xz = vec2(point.x, -point.y);
+      } else if (regional_enabled) {
         point = regional_point(point);
         transformed.xz = vec2(point.x, -point.y);
       }
@@ -222,8 +243,16 @@ function waterSurface(scene, size, profile, waves, coast, region) {
         wave_data = vec3(wave(wave_a, phase_offsets.x, amplitudes.x, point).x
           + wave(wave_b, phase_offsets.y, amplitudes.y, point).x
           + wave(wave_c, phase_offsets.z, amplitudes.z, point).x, 1.0, 0.0);`}
+      if (open_sea) wave_data.x *= 1. - smoothstep(34., 85., distance(point, water_focus));
+      if (underway) {
+        wave_data.x += wash_at(point).x;
+        if (regional_enabled || coastal_enabled) {
+          float limit = max(0., wave_data.y) * .39;
+          wave_data.x = clamp(wave_data.x, -limit, limit);
+        }
+      }
       transformed.y += wave_data.x;
-      wave_data.x /= max(wave_height * 0.5, 0.01);
+      wave_data.x /= max(wave_height * 0.5, underway ? .22 : .01);
       `);
     shader.fragmentShader = shared + 'uniform float rainfall;\n' + shader.fragmentShader;
     shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
@@ -233,9 +262,26 @@ function waterSurface(scene, size, profile, waves, coast, region) {
         if (bed_depth <= 0.0) discard;
         diffuseColor.rgb = regional_color(diffuseColor.rgb, water_position, bed_depth, wave_data.x);
       } else if (coastal_enabled && wave_data.y <= 0.0) discard;
+      if (underway && !regional_enabled) {
+        diffuseColor.rgb = regional_color(diffuseColor.rgb, water_position, coastal_enabled ? wave_data.y : 12., wave_data.x);
+      }
       float foam = smoothstep(0.72, 1.0, wave_data.x) * clamp(wave_height * 0.45, 0.0, 0.75)
         + wave_data.z * smoothstep(-0.16, 0.14, wave_data.x) * 0.8;
       if (regional_enabled) foam *= smoothstep(0.0, 1.2, wave_height) * water_noise(water_position * 1.9 - water_drift);
+      if (underway) {
+        vec3 normal_w = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
+        float reflection = pow(1. - clamp(abs(dot(normalize(vViewPosition), normal_w)), 0., 1.), 3.);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.23, .43, .54), reflection * .87);
+        if (open_sea) {
+          vec3 sky_ray = inverseTransformDirection(reflect(-normalize(vViewPosition), normal_w), viewMatrix);
+          float glint = max(0., dot(sky_ray, normalize(vec3(-.37,.142,-1.))));
+          diffuseColor.rgb *= vec3(.42, .86, 1.);
+          diffuseColor.rgb += vec3(1.,.61,.23) * (pow(glint, 130.) * .52 + pow(glint, 2100.) * 2.)
+            * max(0., 1. - rainfall / 38.) * ${profile.storm ? '0.' : '1.'};
+        }
+        float trail = wash_at(water_position).y;
+        foam += smoothstep(.02, .68, trail) * (.32 + .92 * water_noise((water_position - water_drift) * 4.));
+      }
       diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - min(rainfall / 190.0, 0.35)), vec3(0.57, 0.82, 0.82), clamp(foam, 0.0, 1.0));
       `);
   };
@@ -246,7 +292,19 @@ function waterSurface(scene, size, profile, waves, coast, region) {
   surface.computeBoundingSphere();
   surface.boundingSphere.radius += 6;
   scene.add(sea);
-  return (state, focus, buoy, velocity) => {
+  function launch(hull, state, delta, offshore) {
+    uniforms.underway.value = Boolean(hull);
+    uniforms.open_sea.value = Boolean(hull && offshore);
+    if (hull && offshore && !ocean) ocean = new THREE.PlaneGeometry(2, 2, 280, 280).rotateX(-Math.PI / 2);
+    sea.geometry = hull && offshore ? ocean : surface;
+    sea.frustumCulled = !region && !uniforms.open_sea.value;
+    if (!hull) { wake.reset(); return; }
+    if (wake.update(hull, state, delta)) wash.needsUpdate = true;
+    uniforms.wake_center.value.set(wake.east, wake.south);
+    uniforms.water_focus.value.set(hull.x, -hull.z);
+    uniforms.hull_motion.value.set(0, 0, 0, 0);
+  }
+  function update(state, focus, buoy, velocity) {
     if (region) {
       uniforms.water_focus.value.set(focus.x, -focus.z);
       uniforms.hull_motion.value.set(buoy.x, -buoy.z, velocity.x - state.currentEast, -velocity.y - state.currentNorth);
@@ -256,7 +314,8 @@ function waterSurface(scene, size, profile, waves, coast, region) {
     uniforms.wind_chop.value = state.windChop;
     uniforms.rainfall.value = state.rain;
     uniforms.water_drift.value.set(state.driftEast, state.driftNorth);
-  };
+  }
+  return { launch, update };
 }
 
 export function weather(renderer, scene, profile, landscape, coast, region) {
@@ -271,7 +330,7 @@ export function weather(renderer, scene, profile, landscape, coast, region) {
   scene.fog = new THREE.Fog(0x9db8c0, 20, 300);
   const landSize = landscape.water.getSize(new THREE.Vector2());
   const waves = environmentWaves(profile.seed, origin.east, origin.north);
-  const updateSurface = waterSurface(scene, landSize, profile, waves, coast, region);
+  const surface = waterSurface(scene, landSize, profile, waves, coast, region);
   const rain = new THREE.InstancedMesh(new THREE.BoxGeometry(0.034, 0.49, 0.034),
     new THREE.MeshBasicMaterial({ color: 0xaec6d6 }), 160);
   const random = randomStream(profile.seed);
@@ -319,7 +378,7 @@ export function weather(renderer, scene, profile, landscape, coast, region) {
     sun.intensity = 2.7 - wet * 1.76;
     landscape.wind(profile, state);
     if (!poseForShot) landscape.traffic?.frame(camera);
-    updateSurface(state, poseForShot ? focus : landscape.traffic?.camera.focus ?? focus, buoy, velocity);
+    surface.update(state, poseForShot ? focus : landscape.traffic?.camera.focus ?? focus, buoy, velocity);
     rain.count = Math.round(drops.length * wet);
     const center = camera.position;
     for (let i = 0; i < rain.count; i++) {
@@ -375,7 +434,7 @@ export function weather(renderer, scene, profile, landscape, coast, region) {
   }
 
   return {
-    update, waveAt,
+    update, waveAt, launch: surface.launch,
     draw(camera) {
       if (poseForShot) camera = filmCamera;
       else landscape.traffic?.frame(camera);

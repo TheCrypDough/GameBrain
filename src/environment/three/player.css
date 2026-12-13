@@ -50,6 +50,51 @@ output[hidden] { display: none; }
   background: #132828eb;
 }
 .actions { display: flex; flex-wrap: wrap; gap: 4px; }
+body[data-ride] #helm-toggle, #angle[hidden], body[data-pilot] :is(#view-mode, #ride, #cloth-view, #map-open, #trial-enter, [data-sequence-open], #cloth-state, #sea, #position, #title) { display: none; }
+body[data-pilot] header { top: auto; bottom: max(10px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); font-size: 12px; }
+body[data-pilot] :is(header, .timeline), #helm-panel, #helm-hint {
+  background: #081d2cec; box-shadow: 0 6px 22px #08213129; border: 1px solid #9bdef339; border-radius: 12px;
+}
+body[data-pilot] :is(header, .timeline) { padding: 9px 11px; }
+body[data-pilot] .timeline { max-width: min(278px, 100% - 148px); max-height: 65dvh; overflow-y: auto; }
+body[data-pilot] #helm-tools { margin: 0 0 6px auto; display: block; min-height: 40px; font-weight: 600; }
+body[data-pilot] #helm-tools[aria-expanded=false] { margin: 0; }
+body[data-pilot] #helm-tools[aria-expanded=false] ~ :is(label,details),
+body[data-pilot] #helm-tools[aria-expanded=false] ~ .actions > :not(#reset) { display: none; }
+body[data-pilot] #helm-tools[aria-expanded=false] + .actions { margin-top: 5px; }
+body[data-pilot] #reset { flex: 1; }
+body[data-pilot] :is(.timeline, .steer) button { background: #123344; border-color: #6594a4; }
+body[data-pilot] .steer button { min-height: 48px; font-size: 21px; }
+body[data-pilot] .steer [data-held], body[data-pilot] #reset { background: var(--gold); border-color: var(--gold); color: #0a2634; }
+#helm { position: fixed; inset: max(12px, env(safe-area-inset-top)) 0 auto; pointer-events: none; text-align: center; }
+#helm-panel {
+  display: grid; grid-template-columns: 1fr 1.05fr 1fr; align-items: center;
+  width: min(420px, 95vw); margin: auto; padding: 9px 0; font-variant-numeric: tabular-nums;
+}
+#helm-panel small { color: #87dbdc; text-transform: uppercase; letter-spacing: .12em; font-size: 10px; font-weight: bold; }
+#helm-panel strong { display: block; font-size: 18px; }
+#beacon { display: flex; gap: 9px; align-items: center; justify-content: center; color: var(--gold); }
+#beacon span { font-size: 26px; font-weight: 700; }
+#helm-hint { margin: 7px auto; width: fit-content; max-width: 92vw; padding: 7px 13px; font-size: 13px; color: #fff1c9; }
+#helm-hint:empty { display: none; }
+@media (max-width: 900px) {
+  body[data-pilot] header { top: 16px; bottom: auto; left: 8px; transform: none; max-width: 25vw; }
+}
+@media (max-width: 820px) {
+  body[data-pilot] header { top: auto; bottom: 124px; max-width: 136px; font-size: 11px; }
+  body[data-pilot] #conditions { display: none; }
+  body[data-pilot] header:has(#takes[hidden]):has(#status:empty) { display: none; }
+  body[data-pilot] .take-controls { flex-wrap: wrap; }
+  body[data-pilot] .take-controls button { padding: 2px 4px; font-size: 11px; min-height: 30px; }
+  body[data-pilot] #cues { display: none; }
+}
+@media (max-height: 480px) {
+  body[data-pilot] header { bottom: 120px; top: auto; }
+  body[data-pilot] .timeline { max-width: min(290px, 39vw); font-size: 12px; }
+  body[data-pilot] .timeline button { min-height: 30px; }
+  #helm-panel { padding: 4px 0; }
+  #helm-hint { margin-top: 3px; padding-block: 4px; }
+}
 #ride-info { color: var(--gold); font-weight: 650; font-variant-numeric: tabular-nums; }
 body[data-ride] :is(.steer, #position, #sea, #cloth-state, #view-mode, #cloth-view, #map-open) { display: none; }
 body[data-ride] .timeline { max-width: min(450px, 100%); margin-left: auto; }

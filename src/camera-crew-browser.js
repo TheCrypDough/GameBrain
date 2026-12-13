@@ -3,13 +3,15 @@ const open = panel.querySelector('[data-open-sequence]');
 const notice = panel.querySelector('[role=status]');
 const game = document.querySelector('iframe.web-player');
 const sequence = JSON.parse(panel.dataset.cameraSequence);
-panel.querySelector('[data-save-sequence]').onclick = () => {
+const save = panel.querySelector('[data-save-sequence]');
+save.onclick = () => {
   const link = document.createElement('a');
   link.href = URL.createObjectURL(new Blob([JSON.stringify(sequence)], { type: 'application/json' }));
   link.download = 'GameBrain-sequence.json';
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 30000);
 };
+save.disabled = false;
 if (open && game) {
   let waiting;
   function connect() {

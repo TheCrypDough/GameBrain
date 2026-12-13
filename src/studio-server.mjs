@@ -1058,6 +1058,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const campaign = store.audience.campaign(id, url.searchParams.get('campaign'));
           const live = audienceDialogue?.start(id, build, publicPlayer?.origin ?? origin);
           return player(response, { title: build.playableFilm?.title ?? entry.title, label: entry.revision, releaseDetails: entry.releaseDetails,
+            publicWorld: build.provenance?.engine === 'three' && build.provenance.source === 'environment',
             src: (publicPlayer?.origin ?? '') + (live ? `/live-play/${live}/` : `/play-assets/${id}/`),
             liveDialogue: Boolean(live), frameOrigin: publicPlayer?.origin, back: campaignReleasePath(id, campaign), backLabel: 'Release and feedback',
             experience: { endpoint: `${back}/experience`, campaign },
@@ -2920,7 +2921,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const alternate = fields.alternateVersion && store.library.pinnedEnvironment(projectId, fields.alternateVersion);
             const portable = fields.portable === 'yes';
             const course = fields.flightGame === 'yes' ? { title: fields.courseTitle, pace: fields.coursePace, gates: fields.courseGates } : null;
-            const revision = await stageThreeEnvironment({ selection, alternate, portable, course, libraryFiles, webBuilds, scratchRoot: environmentScratchRoot }, build => {
+            const atSea = fields.atSea === 'yes';
+            const revision = await stageThreeEnvironment({ selection, alternate, portable, course, atSea, libraryFiles, webBuilds, scratchRoot: environmentScratchRoot }, build => {
               if (sessions.find(origin, request.headers.cookie)?.id !== session.id) {
                 throw new StudioError('Sign in again before creating the browser revision.', 401);
               }
@@ -2934,6 +2936,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               return store.addRevision(projectId, { label, destination: 'browser',
                 notes: (portable ? 'Offline HTML' : 'Three.js') + ' environment assembled from the pinned timeline and terrain kit.' +
                   (alternate ? ' Alternate weather from ' + alternate.timeline.title + '.' : '') +
+                  (atSea ? (selection.timeline.geography ? ' Coastal launch.' : ' Open-water rescue.') : '') +
                   (course ? ' Flight time trial · ' + course.title : '') }, null, null, build);
             });
             return redirect(response, `${base}/revisions/${revision}/play`);

@@ -1769,7 +1769,7 @@ function cameraCrewPanel({ path, scope, configured, proposal, blender }, project
     <ol>${sequence.shots.map(({ plan, alternate }, i) => `<li><strong>${e(intents[i])}</strong>
       <p class="muted">${{ travel: 'Fly through', orbit: 'Orbit', track: 'Track subject' }[plan.move]} · ${plan.duration} s · ${alternate ? 'Alternate' : 'Main'} weather from ${plan.cue} s</p></li>`).join('')}</ol>
     <div class="row">${gameplay ? '<button class="action" data-open-sequence disabled>Open in viewfinder</button>' : ''}
-      <button class="quiet" data-save-sequence>Download sequence</button>
+      <button class="quiet" data-save-sequence disabled>Download sequence</button>
       ${blender ? `<form method="post" action="${e(path)}/export?format=blender" target="_blank" rel="noopener">
         <input type="hidden" name="manifest" value="${webBuildFingerprint(build)}">
         <input type="hidden" name="plan" value="${e(JSON.stringify(sequence))}">
@@ -1782,11 +1782,17 @@ function cameraCrewPanel({ path, scope, configured, proposal, blender }, project
   </section>`;
 }
 
-export function playPage({ title, label, src, back, backLabel, build, crew, capture, download, offlineHtml, flightProjects, storyProjects, flightReport, playableFilm, characters, gameplay, releaseDetails, liveDialogue, experience }) {
+export function playPage({ title, label, src, back, backLabel, build, crew, capture, download, offlineHtml, flightProjects, storyProjects, flightReport, playableFilm, characters, gameplay, releaseDetails, liveDialogue, experience, publicWorld }) {
+  const environment = publicWorld || (build?.provenance?.engine === 'three' && build.provenance.source === 'environment');
+  const player = `<iframe class="web-player" title="Play ${e(title)}" src="${e(src)}" sandbox="allow-scripts allow-pointer-lock"
+      allow="fullscreen *; gamepad *" allowfullscreen referrerpolicy="no-referrer"${experience ?
+        ` data-release-experience="${e(experience.endpoint)}" data-campaign="${e(experience.campaign)}"` : ''}></iframe>`;
   return layout(`Play ${title}`, `
-    <div class="hero"><a class="back" href="${e(back)}">← ${e(backLabel)}</a>
+    <div class="hero${environment ? ' world-player' : ''}">${environment ? '<div class="world-stage">' : ''}
+      <a class="back" href="${e(back)}">← ${e(backLabel)}</a>
       <h1>${e(title)}</h1><p>${e(label)}</p>
       ${liveDialogue ? '<p class="muted">This game offers AI character dialogue. Your messages are sent to the game host’s local model.</p>' : ''}
+      ${environment ? player + '</div>' : ''}
       ${releaseDetails ? `<details><summary>Release details</summary>${releaseGuide(releaseDetails)}</details>` : ''}
       ${flightReport ? `<a class="action" href="${e(flightReport)}">Test flight balance</a>` : ''}
       ${download && (offlineHtml || build?.provenance?.offlineHtml) ? `<a class="action" href="${e(download)}?format=html">Download offline HTML</a>` : ''}
@@ -1807,7 +1813,7 @@ export function playPage({ title, label, src, back, backLabel, build, crew, capt
         </div></section>` : ''}
       ${download ? `<a class="quiet" href="${e(download)}">Download ${playableFilm ? 'playable film' : 'browser'} ZIP</a>` : ''}</div>
     ${capture && crew ? cameraCrewPanel(crew, capture.projectId, build, gameplay) : ''}
-    ${capture && build?.provenance?.engine === 'three' && build.provenance.source === 'environment' ?
+    ${capture && environment ?
       `<details class="panel"><summary>Camera export · Blender and glTF</summary>
         <form method="post" action="${e(download)}?format=camera" data-camera-export>
           <input type="hidden" name="manifest" value="${webBuildFingerprint(build)}">
@@ -1824,9 +1830,7 @@ export function playPage({ title, label, src, back, backLabel, build, crew, capt
       ${crew.scenes.map(scene => `<div class="row"><a href="${assetPath(scene.asset_id)}/versions/${e(scene.version_id)}/download">Download .blend · ${e(scene.label)}</a>
         <a class="quiet" href="${projectPath(capture.projectId)}/content/shots?sequence=${e(scene.version_id)}">Preview a cut</a></div>`).join('')}</section>` : ''}
     ${gameplay ? gameplayTools(gameplay, 'player') : ''}
-    <iframe class="web-player" title="Play ${e(title)}" src="${e(src)}" sandbox="allow-scripts allow-pointer-lock"
-      allow="fullscreen *; gamepad *" allowfullscreen referrerpolicy="no-referrer"${experience ?
-        ` data-release-experience="${e(experience.endpoint)}" data-campaign="${e(experience.campaign)}"` : ''}></iframe>
+    ${environment ? '' : player}
     ${experience ? '<script src="/release-experience.js" defer></script>' : ''}
     ${characters ? `<section class="panel feedback"><h2>Live characters in this revision</h2>
       <p>${characters.characters.map(card => e(card.name) + ' · v' + e(card.version)).join(', ')}</p>
@@ -3590,6 +3594,9 @@ export function environmentPage(project, configured, drafts, draft, tiles, terra
       ${browserReady ? `<form method="post" action="${path}/${e(draft.id)}/browser">
         <label>Browser revision label<input name="label" maxlength="80" value="${e(draft.title.slice(0, 62))} · Three.js" required></label>
         ${courseEditor(path, draft)}
+        <label><input type="checkbox" name="atSea" value="yes"> ${draft.geography ? 'Start at the helm' : 'Start with a sea rescue'}</label>
+        <p class="muted">${draft.geography ? 'Pilot the launch in navigable water around the mapped starting point. Allow at least 5 m of open water and 30 cm of depth.'
+    : 'Recover three drifting crews in open water. The boat and rafts respond to this timeline.'} Choose one starting activity. The boat is also available while exploring.</p>
         <label>Alternate weather<select name="alternateVersion">
           <option value="">Only this take</option>
           ${drafts.filter(item => item.id !== draft.id && item.profile.keyframes.at(-1).at === draft.profile.keyframes.at(-1).at)
