@@ -44,7 +44,8 @@ test('playable proposals can name a fork but cannot select footage or add work',
   }
   for (const input of [{ paths: plan.paths.map(p => ({ ...p, input: 'wait' })) },
     { paths: plan.paths.map(p => ({ ...p, input: 'invalid' })) }, { paths: [plan.paths[0]] }, { paths: [plan.paths[0], plan.paths[0]] },
-    { opening: 'Sunrise!' }, { moving: { ...plan.moving, assignment: 3 } }]) {
+    { opening: 'Sunrise!' }, { opening: 'A truncated scene,' }, { opening: 'One long scene title that should be shorter' },
+    { moving: { ...plan.moving, assignment: 3 } }]) {
     assert.throws(() => comparison.proposal(JSON.stringify({ ...plan, ...input })), /two distinct/u);
   }
   const answer = comparison.proposal(JSON.stringify({ ...plan, renderId: 'not-allowed',

@@ -150,7 +150,11 @@ async function filmStudio(t, { planning = false, timing = false } = {}) {
     await browser?.close();
     await worker.stop();
     await runner.stop();
-    if (server.listening) await new Promise(resolve => server.close(resolve));
+    if (server.listening) await new Promise(resolve => {
+      server.close(resolve);
+      // A browser registered by a later cleanup can still hold a speculative connection.
+      server.closeAllConnections();
+    });
     store.close();
     await rm(root, { recursive: true, force: true });
   });
@@ -919,6 +923,11 @@ async function testTimedFilm(t, { store, project, root, webStore, author, render
     await page.goto(origin + chosen);
     await page.getByRole('link', { name: 'Open in playable film editor' }).tap();
     await page.waitForURL(origin + editor);
+    const jump = page.getByRole('link', { name: /Edit scenes/u });
+    assert.ok((await jump.boundingBox()).y < 812);
+    await jump.tap();
+    await page.waitForURL(origin + editor + '#film-scenes');
+    assert.ok((await page.locator('#film-scenes').boundingBox()).y < 812);
     for (const [i, scene] of story.entries()) {
       const row = page.locator('[data-film-scene="' + scene.id + '"]');
       assert.equal(await row.getByLabel('Scene title').inputValue(), scene.label);

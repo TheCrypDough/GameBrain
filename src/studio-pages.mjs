@@ -3253,17 +3253,17 @@ function filmDirection(project, direction, graph) {
       c.label === action && labels.get(c.next) === outcome && (timing?.next === c.next) === (direction.waitChoice === i + 1))) &&
     (!timing || timing.mode === direction.mode);
   return `<section class="panel film-direction">
-    <span class="eyebrow">Chosen plan · ${e(direction.title)}</span><h2>${e(direction.opening)}</h2>
+    <div><span class="eyebrow">Chosen plan · ${e(direction.title)}</span><h2>${e(direction.opening)}</h2>
     ${direction.brief.length > 240 ? `<details><summary>Original brief${direction.excerpt ? ' (excerpt)' : ''}</summary><p class="prose">${e(direction.brief)}</p></details>`
       : `<p class="prose">${e(direction.brief)}${direction.excerpt ? ' … (excerpt)' : ''}</p>`}
-    ${openingPaths(direction)}
+    <div class="row"><a href="${missions}/${e(direction.missionId)}">Chosen mission</a>
+      <a href="${missions}/${e(direction.fromMission)}#task-${e(direction.fromTask)}">Team discussion</a></div></div>
+    <div>${openingPaths(direction)}
     ${graph ? `<p>${matches ? 'The saved opening, choices and destination names match the plan.' :
       'The saved opening, paths or timing differ from the plan. Check your edits before screening.'}</p>` : ''}
     <p class="muted">${direction.waitChoice
       ? (direction.mode === 'during' ? 'Offer the choices while the shot plays. ' : 'Hold the last frame while viewers decide. ') +
-        'Try one run without touching the controls. ' : 'Try both paths. '}Watch the clips to confirm each outcome.</p>
-    <div class="row"><a href="${missions}/${e(direction.missionId)}">Chosen mission</a>
-      <a href="${missions}/${e(direction.fromMission)}#task-${e(direction.fromTask)}">Team discussion</a></div></section>`;
+        'Try one run without touching the controls. ' : 'Try both paths. '}Watch the clips to confirm each outcome.</p></div></section>`;
 }
 
 export function playableFilmPage(project, draft, renders, available, finding, incomingRender, screeningScope, team, plan, fromPlan) {
@@ -3327,9 +3327,10 @@ export function playableFilmPage(project, draft, renders, available, finding, in
       </details><button type="button" class="quiet" data-remove-scene disabled>Remove scene</button></fieldset>`;
   };
   return layout('Playable film', `
-    <div class="hero"><a class="back" href="${finding ? `${projectPath(project.id)}/workbench/${e(finding.id)}` : path}">← ${finding ? 'Workbench finding' : 'Content Studio'}</a><h1>Playable film</h1>
+    <div class="hero${direction ? ' guide-hero' : ''}"><a class="back" href="${finding ? `${projectPath(project.id)}/workbench/${e(finding.id)}` : path}">← ${finding ? 'Workbench finding' : 'Content Studio'}</a><h1>Playable film</h1>
+      ${direction && available ? '<a class="quiet" href="#film-scenes">Edit scenes ↓</a>' : ''}
       ${finding ? `<p>Expected on the next revision</p><p class="prose">${e(finding.failure)}</p>`
-        : '<p>Choose finished renders and decide what the viewer can do when each scene ends.</p>'}
+        : direction ? '' : '<p>Choose finished renders and decide what the viewer can do when each scene ends.</p>'}
       ${available && incomingMessage ? `<p>${e(incomingMessage)}</p>` : ''}
       ${plan ? `<p>Editing proposal ${plan.key} · ${e(plan.name)}. Save to replace the choices in draft ${draft.version}.
         <a href="${path}/playable-film/paths?mission=${e(plan.missionId)}">Compare both versions</a></p>`
@@ -3342,14 +3343,14 @@ export function playableFilmPage(project, draft, renders, available, finding, in
       !renders.length && !direction && !draft ? `<p><a href="${path}">Render a cut</a> before creating the playable film.</p>` :
       `<form method="post" action="${action}" data-film-editor data-scene-limit="${filmSceneLimit}">
         <input type="hidden" name="version" value="${draft?.version ?? 0}">
-        ${needsFootage && (direction || !renders.length) ? `<p>Save your paths, then <a href="${path}">render your scenes</a> and choose a clip for each one before screening.</p>` : ''}
+        ${!renders.length ? `<p>Save your paths, then <a href="${path}">render your scenes</a> before screening.</p>` : ''}
         ${direction && !fromPlan ? '<label class="check"><input type="checkbox" name="detachPlan" value="yes">Remove the plan link on save. Keep my film.</label>' : ''}
         <section class="panel detail-grid">
           <label>Film title<input name="title" value="${e(draft?.title ?? project.title)}" maxlength="100"></label>
           <label>Opening scene<select name="opening" data-scene-target><option value="">Choose the opening</option>
             ${options(sceneNames, draft?.opening ?? scenes[0].id)}</select></label>
         </section>
-        <div class="detail-grid" data-film-scenes>${scenes.map(row).join('')}</div>
+        <div class="detail-grid" id="film-scenes" data-film-scenes>${scenes.map(row).join('')}</div>
         <template data-scene-template>${row(seed('new'))}</template>
         <button type="button" class="quiet" data-add-scene disabled>Add scene</button>
         <section class="panel">

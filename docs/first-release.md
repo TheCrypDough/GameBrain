@@ -1110,7 +1110,9 @@ On December 5, 2026, approved FFmpeg missions rendered the three captioned scene
 
 Studio keeps the brief or excerpt, the chosen proposal and a link to the team with the private draft. Saving another proposal changes this reference. You can remove the link on save and keep the film. A screening retains the comparison for its exact draft. The player and ZIP include the scene titles and choice labels you saved. Review those words before sharing. Private plan metadata stays in Studio.
 
-Studio compares the opening name, action and destination names and automatic path and mode. It cannot tell from a title whether a clip shows the right outcome. Watch the cut before accepting a revision.
+Studio compares the opening title, the actions and their destinations. It also checks which path follows silence and whether the picture holds or keeps moving. It cannot tell from a title whether a clip shows the right outcome. Watch the cut before accepting a revision.
+
+On December 13, 2026, one local Qwen 2.5 7B model took five turns through the embedded OpenBot transport under Ubuntu WSL. For *The Lift*, the Main Studio Agent recommended pausing. The rehearsal selected the other option, kept the team's labels and paired the three scenes with original demo footage rendered by FFmpeg. With three seconds to choose during playback, ringing the bell led to sunrise and no input to the moonlit platform. Both paths played offline in Chrome at 375 and 1280 CSS pixels. This was a private test with synthetic material. [Guided team tests](../test/creative-guide.test.mjs) and [timed screening tests](../test/playable-film.test.mjs) exercise the same handoff.
 
 #### Make waiting a choice
 
