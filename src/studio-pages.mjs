@@ -2353,6 +2353,16 @@ function canvasEditContext(base, plan) {
     <a href="${base}/missions/${e(fromMission)}#task-${e(fromTask)}">Original Canvas proposal</a></div>`;
 }
 
+function sourcePicker() {
+  return `<details class="source-picker" hidden data-limit="${sourceReviewLimits.files}">
+    <summary>Browse project files</summary>
+    <p class="muted">Choose by name and size. Drafting a review checks the selected files.</p>
+    <strong tabindex="-1"></strong><p class="muted" role="status"></p>
+    <input type="search" hidden aria-label="Filter this folder" placeholder="Filter this folder">
+    <div class="source-list"></div>
+  </details><script defer src="/source-picker.js"></script>`;
+}
+
 export function sourceReviewPage(project, scoped, configured, finding, plan, scopeId) {
   const base = projectPath(project.id);
   const workbench = `${base}/workbench`;
@@ -2368,6 +2378,7 @@ export function sourceReviewPage(project, scoped, configured, finding, plan, sco
           <input type="hidden" name="option" value="${plan.option}"><input type="hidden" name="scopeId" value="${e(scopeId)}">
           <input type="hidden" name="requestId" value="${randomUUID()}">
           <label>Project file<input name="paths" required maxlength="${sourceReviewLimits.pathList}" placeholder="src/game.js"></label>
+          ${sourcePicker()}
           <p class="muted">Use a relative path with forward slashes. The file must be UTF-8 text up to 12 KiB.</p>
           ${area('question', 'What should change and how will you check it?', sourceReviewLimits.question, plan.selected.goal)}
           <p>The specialist reads the selected file, the option, planning focus and recorded project decisions. This review leaves the workspace unchanged.</p>
@@ -2382,7 +2393,9 @@ export function sourceReviewPage(project, scoped, configured, finding, plan, sco
       : !scoped ? `<p><a href="${base}/missions?agents=1#scope">Allow Plan for the Project Source Review Specialist</a>.</p>`
       : `<form method="post" action="${workbench}/source-review">
         ${finding ? `<input type="hidden" name="findingId" value="${e(finding.id)}">` : ''}
+        <input type="hidden" name="scopeId" value="${e(scopeId)}">
         ${area('paths', 'Relative paths, one per line', sourceReviewLimits.pathList)}
+        ${sourcePicker()}
         <p class="muted">Select up to ${sourceReviewLimits.files} UTF-8 project files and 12 KiB in total. Use slashes between folders.</p>
         ${area('question', 'Review question', sourceReviewLimits.question, finding ? 'What in these files could explain the finding, and how should we verify it?' : '')}
         <fieldset class="scope-actions"><legend>Optional follow-up</legend>

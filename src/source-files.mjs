@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { realpath } from 'node:fs/promises';
+import { lstat, opendir, realpath } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { StudioError } from './studio-fields.mjs';
 import { inside, readChunks, regularFile } from './studio-files.mjs';
@@ -10,6 +10,43 @@ const textFormats = new Set(['.c', '.cc', '.cpp', '.h', '.hpp', '.cs', '.java', 
   '.go', '.html', '.css', '.js', '.jsx', '.mjs', '.ts', '.tsx', '.rb', '.rs', '.lua', '.py', '.txt', '.md', '.ini', '.cfg', '.toml',
   '.json', '.xml', '.yaml', '.yml', '.uproject', '.uplugin', '.gdshader', '.shader', '.hlsl', '.glsl', '.frag', '.vert', '.tscn',
   '.tres', '.godot', '.unity', '.prefab', '.asset', '.usda', '.ink', '.yarn']);
+
+const pickerExcluded = new Set(['node_modules', 'dist', 'build', 'coverage', 'intermediate', 'deriveddatacache', '__pycache__']);
+const visibleName = name => name && name.trim() === name && !name.startsWith('.') &&
+  !/[\\:\p{Cc}\p{Cf}]/u.test(name) && !pickerExcluded.has(name.toLowerCase());
+
+// Only inspect metadata in the one directory the signed-in creator opened.
+export async function listSourceFolder(workspace, folder = '') {
+  const parts = folder ? folder.split('/') : [];
+  if (folder.length > sourceReviewLimits.pathList || !parts.every(visibleName)) {
+    throw new StudioError('Choose a visible project folder.');
+  }
+  const directory = join(workspace, ...parts);
+  const entries = [];
+  let scanned = 0;
+  try {
+    if ((folder && !inside(workspace, directory)) || await realpath(directory) !== directory) throw new Error();
+    const before = await lstat(directory);
+    if (!before.isDirectory()) throw new Error();
+    for await (const item of await opendir(directory)) {
+      if (++scanned > 256) break;
+      const { name } = item;
+      const path = folder ? folder + '/' + name : name;
+      if (!visibleName(name) || path.length > sourceReviewLimits.pathList || item.isSymbolicLink()) continue;
+      if (item.isDirectory()) entries.push({ name, folder: true });
+      else if (item.isFile() && textFormats.has(extname(name).toLowerCase())) {
+        const info = await lstat(join(directory, name)).catch(() => null);
+        if (info?.isFile() && info.size && info.size <= sourceReviewLimits.bytes) entries.push({ name, bytes: info.size });
+      }
+    }
+    const after = await lstat(directory);
+    if (before.ino !== after.ino || before.dev !== after.dev || await realpath(directory) !== directory) throw new Error();
+  } catch {
+    throw new StudioError('This folder is unavailable. Open a folder inside the project workspace.', 409);
+  }
+  entries.sort((a, b) => Number(!!b.folder) - Number(!!a.folder) || a.name.localeCompare(b.name, 'en'));
+  return { folder, entries, truncated: scanned > 256 };
+}
 
 export async function readSelected(workspace, paths, editable = false) {
   if (!paths.length || paths.length > sourceReviewLimits.files || new Set(paths).size !== paths.length) {

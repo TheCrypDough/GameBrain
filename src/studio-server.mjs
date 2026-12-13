@@ -63,7 +63,7 @@ import { downloadSteamKit, prepareSteamDepot, steamKitInput } from './steam-kit.
 import { createSteamInstallCheck, steamInstallSelection } from './steam-install.mjs';
 import { canConsultSpecialists, departments, findSpecialist, specialistConsultant } from './specialist-roster.mjs';
 import { createSourceReviewRunner, sourceSpecialist } from './source-review.mjs';
-import { readSelected } from './source-files.mjs';
+import { listSourceFolder, readSelected } from './source-files.mjs';
 import { createStudioSessions } from './studio-sessions.mjs';
 import { recoveryRecord } from './studio-recovery.mjs';
 import { openStudio, StudioError } from './studio-store.mjs';
@@ -140,6 +140,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
 const canvasStyle = await readFile(new URL('./live-canvas.css', import.meta.url), 'utf8');
 const canvasScript = await readFile(new URL('./live-canvas-browser.js', import.meta.url), 'utf8');
 const findingScript = await readFile(new URL('./workbench-browser.js', import.meta.url), 'utf8');
+const sourcePickerScript = await readFile(new URL('./source-picker.js', import.meta.url), 'utf8');
 const gameplayScript = await readFile(new URL('./gameplay-browser.js', import.meta.url), 'utf8');
 const cameraCrewScript = await readFile(new URL('./camera-crew-browser.js', import.meta.url), 'utf8');
 const filmProgressScript = await readFile(new URL('./film-progress.js', import.meta.url), 'utf8');
@@ -241,7 +242,7 @@ const workbenchRoute = new RegExp(`^/studio/projects/(${uuid})/workbench(?:/(${u
 const editorRegressionRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/editor-checks(?:/(?:(batch-retest)|([a-f0-9]{64})(?:/(retest))?))?$`);
 const feedbackFindingRoute = new RegExp(`^/studio/projects/(${uuid})/feedback/(${uuid})/finding$`);
 const feedbackUpdateRoute = new RegExp(`^/studio/projects/(${uuid})/feedback/(${uuid})/updates$`);
-const sourceReviewRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/source-review$`);
+const sourceReviewRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/source-review(/files)?$`);
 const browserQaRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/browser-qa(?:/([a-f0-9]{64})/(screenshot|inspection|finding|record|clip|pin|cut|improve))?$`);
 const publicAssetsRoute = new RegExp(`^/play-assets/(${uuid})/(.*)$`);
 const privateAssetsRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/(.*)$/u;
@@ -868,6 +869,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       if (method === 'GET' && path === '/workbench.js') {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
         return response.end(findingScript);
+      }
+      if (method === 'GET' && path === '/source-picker.js') {
+        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+        return response.end(sourcePickerScript);
       }
       if (method === 'GET' && path === '/film-progress.js') {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
@@ -2209,6 +2214,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const scope = store.missions.scope(projectId);
           const scoped = scope?.agents.includes(sourceSpecialist.id) && scope.actions.includes('plan');
           back = path;
+          if (sourceReviewTarget[2] && method !== 'POST') throw new StudioError('Open the file picker in source review.', 405);
           if (method === 'GET') {
             const findingId = url.searchParams.get('finding');
             const finding = findingId && store.workbench.finding(projectId, findingId);
@@ -2216,11 +2222,22 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (plan && (finding || (scoped && plan.workspace !== scope.workspace))) {
               throw new StudioError('Open the Canvas option in the original project workspace.', 409);
             }
+            if (scoped && runner.sourceReviewConfigured) {
+              response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'; connect-src 'self'");
+            }
             return page(response, sourceReviewPage(project, scoped, runner.sourceReviewConfigured, finding, plan, scope?.id));
           }
           if (!runner.sourceReviewConfigured) throw new StudioError('Local source review is unavailable on this host.', 409);
           if (!scoped) throw new StudioError('Allow Plan for the Project Source Review Specialist in the project scope first.', 409);
           const input = await formData(request);
+          if ((sourceReviewTarget[2] || input.scopeId !== undefined) && input.scopeId !== scope.id) {
+            throw new StudioError('Project scope changed. Reopen source review to use the current workspace.', 409);
+          }
+          if (sourceReviewTarget[2]) {
+            const listing = await listSourceFolder(scope.workspace, input.folder);
+            if (store.missions.scope(projectId)?.id !== scope.id) throw new StudioError('Reopen source review under the new scope.', 409);
+            return canvasReply(response, listing);
+          }
           if (input.findingId) store.workbench.finding(projectId, input.findingId);
           const origin = input.fromMission && store.missions.canvasOption(projectId, input);
           if (origin && (scope.id !== input.scopeId || origin.workspace !== scope.workspace || input.findingId)) {

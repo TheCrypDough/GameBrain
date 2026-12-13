@@ -427,6 +427,20 @@ details p { margin-top: 7px; color: var(--muted); }
 .scope-actions input { min-height: 0; width: auto; accent-color: var(--accent); }
 form:has([name=teamPlan][value=yes]:not(:checked)) .canvas-plan-focus { display: none; }
 .source-preview form { display: grid; gap: 14px; margin-block: 14px; }
+.source-picker { min-width: 0; overflow-wrap: anywhere; }
+.source-picker summary { color: var(--accent); min-height: 44px; padding-block: 10px; }
+.source-picker strong { font: 14px var(--mono); }
+.source-picker p { margin: 4px 0 10px; }
+.source-picker [hidden] { display: none; }
+.source-picker input { margin-bottom: 8px; }
+.source-list { max-height: min(40vh, 360px); overflow-y: auto; }
+.source-list button {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 46px;
+  padding: 9px 12px; text-align: left; color: var(--ink); background: var(--canvas); border: 0; border-bottom: 1px solid var(--rule);
+}
+.source-list button:focus-visible { outline-offset: -3px; }
+.source-list button:hover, .source-list button:hover small { color: var(--accent); }
+.source-list small { white-space: nowrap; color: var(--muted); font: 12px var(--mono); }
 .source-preview select { max-width: 100%; }
 .source-preview:has([name=builder] option:not([value=gamebrain-godot]):checked) .preview-preset { display: none; }
 .canvas-roles { margin-bottom: 18px; }
