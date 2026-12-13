@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
+import { createReadStream } from 'node:fs';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -519,6 +520,14 @@ test('an installed local council reads the crosswind results and proposes the ne
   }
 });
 
+const originalFlight = process.env.GAMEBRAIN_TEST_LEGACY_FLIGHT_HTML;
+test('the original offline player can still be rehearsed without a receipt', {
+  skip: !originalFlight && 'Supply an HTML export with the pre-receipt flight player.'
+}, async () => {
+  await checkFlightRuntime({ files: [{ path: 'index.html' }], provenance: { offlineHtml: true } },
+    { archiveChunks: () => createReadStream(originalFlight) });
+});
+
 test('rehearse both weathers, change the time allowance and verify an independent revision', { timeout: 90_000 }, async t => {
   const studio = await worldStudio(t);
   const { id, path, root, other, post, send, read, store, origin, launch, storageDirectory, cookie } = studio;
@@ -542,7 +551,10 @@ test('rehearse both weathers, change the time allowance and verify an independen
     await assert.rejects(checkFlightRuntime({ ...build, flightRuntime: { rules: '0'.repeat(64), manifest: fingerprint } }, webBuilds),
       /flight rules do not match/u);
     const legacy = { ...build, flightRuntime: undefined };
-    await checkFlightRuntime(legacy, webBuilds);
+    // A current bundle with its receipt stripped is different from the one pre-receipt player.
+    // A multi-file revision can still be checked directly against the flight rule modules.
+    if (portable === 'yes') await assert.rejects(checkFlightRuntime(legacy, webBuilds), /flight rules do not match/u);
+    else await checkFlightRuntime(legacy, webBuilds);
     assert.deepEqual(first.options.map(o => o.finishes), [3, 4, 4]);
     assert.equal(first.results[3].missed, 6);
     assert.equal(first.results[3].extraSeconds, .67);

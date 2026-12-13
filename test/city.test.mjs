@@ -644,6 +644,9 @@ print("STREETS", len(roads))
 func _initialize():
     call_deferred("verify")
 
+func street_tiles(landscape):
+    return landscape.find_children("StreetSurface", "Node3D", true, false).size()
+
 func verify():
     var landscape = Node3D.new()
     landscape.set_script(load("res://geographic-terrain.gd"))
@@ -652,18 +655,23 @@ func verify():
     if not landscape.load_terrain(geography):
         quit(1)
         return
-    for step in range(24):
-        landscape.update_visible_tiles(Vector2.ZERO, 1800.0)
-        await physics_frame
-        await process_frame
+    var initial = street_tiles(landscape)
+    var cycle = []
+    for radius in [1800.0, 0.0, 1800.0]:
+        for step in range(24):
+            landscape.update_visible_tiles(Vector2.ZERO, radius)
+            await physics_frame
+            await process_frame
+        cycle.append(street_tiles(landscape))
+    print("STREET_TILES ", initial, " ", cycle)
     print("CITY_COUNT ", landscape.building_count)
-    print("STREET_TILES ", landscape.find_children("StreetSurface", "Node3D", true, false).size())
     quit()
 `);
         const { stdout } = await run(godot, ['--headless', '--path', cityProject, '--script', check],
           { timeout: 30_000, windowsHide: true });
         assert.ok(stdout.split(/\r?\n/u).includes('CITY_COUNT ' + summary.placed), stdout);
-        assert.ok(stdout.split(/\r?\n/u).includes('STREET_TILES ' + pavement.models.length), stdout);
+        const count = pavement.models.length;
+        assert.ok(stdout.split(/\r?\n/u).includes(`STREET_TILES 1 [${count}, 1, ${count}]`), stdout);
       }
       const screening = await post(environmentPath + '/' + env.id + '/browser', new URLSearchParams({ label: 'Beacon Hill opening' }));
       const { build } = store.revisionWebBuild(project, screening.split('/').at(-2));

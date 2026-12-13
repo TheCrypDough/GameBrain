@@ -230,6 +230,8 @@ For **City districts**, install Shapely in the terrain Python environment (`pyth
 
 From a completed terrain region, choose **Build city across this region** to use one footprint file for all its tiles. The regional Blender scene includes the full terrain and editable buildings. **Use district in a weather scene** packages the exact terrain and streams building groups as the player approaches in Godot. [Regional city workflow](docs/first-release.md#terrain-aligned-city-districts)
 
+For an original neighborhood, choose **Generate a district** on a tile or region. Try a village, courtyard blocks or a downtown skyline. **Preview district** shows which streets and building sites clear the water and grade limits. **Build this plan and pin** creates editable Blender buildings and pavement. In a weather scene, fly over the same streets in Godot or Three.js. [District settings and street layout](docs/first-release.md#generate-a-fictional-district)
+
 In **Content Studio → Weather and water**, edit keyframes and scrub a timeline for wind, precipitation, visibility, waves and current. Save it to Library and download the portable JSON or the playable Godot project. Unzip the project and run it in Godot. Use WASD or the arrow keys to steer the buoy and **R** to restart. [Environment workflow and field units](docs/first-release.md#weather-and-water-timelines)
 
 Enable **Depth-aware coastal waves** with pinned terrain to export surf whose wavelength, height, and breaking foam respond to the seabed. The buoy and renderer read the same depth and wave field. [Coastal wave workflow](docs/first-release.md#depth-aware-coastal-waves)
