@@ -113,6 +113,14 @@ export async function landscape(scene, geography, grid, foliage, waterLevel) {
     const root = new THREE.Group();
     root.position.copy(offset);
     root.add(model);
+    if (tile.street) {
+      try {
+        root.add((await loader.loadAsync('./' + tile.street)).scene);
+      } catch (error) {
+        disposeScene(model);
+        throw error;
+      }
+    }
     model.traverse(mesh => {
       if (!mesh.isMesh) return;
       if (!mesh.geometry.boundsTree) mesh.geometry.boundsTree = new MeshBVH(mesh.geometry, { indirect: true });
@@ -144,6 +152,7 @@ export async function landscape(scene, geography, grid, foliage, waterLevel) {
   if (geography) {
     tiles.push(describe(geography.city && !geography.city.chunks ? 'district.glb' : 'terrain.glb', grid, true));
     for (const neighbor of geography.landscape?.neighbors ?? []) tiles.push(describe(neighbor.model, neighbor.grid, true));
+    for (const street of geography.city?.streets?.models ?? []) tiles[street.tile - 1].street = street.model;
     for (const chunk of geography.city?.chunks ?? []) tiles.push(describe(chunk.model, chunk.bounds, false));
     const overview = geography.landscape?.overview;
     if (overview) await loadOverview(overview).catch(error => console.warn('Terrain overview unavailable. ' + error.message));

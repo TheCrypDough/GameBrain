@@ -12,6 +12,7 @@ import { inflateSync } from 'node:zlib';
 import yauzl from 'yauzl';
 import { createCityIntake, citySettings } from '../src/city-intake.mjs';
 import { cityDefaults, cityRecipe, districtPlan, districtStyles } from '../src/city-generator.mjs';
+import { streetBoxes, streetClearance, streetModels } from '../src/city-streets.mjs';
 import { createEarthIntake, earthRadius } from '../src/google-earth.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
@@ -74,7 +75,7 @@ test('seeded blocks, courtyards and skyline heights respect terrain cells, water
   const input = Object.fromEntries(Object.entries(cityDefaults).map(([key,value]) => [key,String(value)]));
   const recipe = cityRecipe(input);
   for (const patch of [{ columns: '21' }, { seed: '4294967296' }, { rows: '0' }, { style: 'unknown' },
-    { water: 'NaN' }, { grade: '0' }, { north: '101' }, { east: '-1' }]) {
+    { streets: 'invalid' }, { water: 'NaN' }, { grade: '0' }, { north: '101' }, { east: '-1' }]) {
     assert.throws(() => cityRecipe({ ...input, ...patch }));
   }
   const anchor = { latitude: 47.62, longitude: -122.345, radius: earthRadius };
@@ -83,8 +84,23 @@ test('seeded blocks, courtyards and skyline heights respect terrain cells, water
     heights: new Float32Array(101 * 201).fill(14) });
   const landscape = { bounds, samples: { height: () => 14 }, surfaces: [tile(-1000),tile(0)] };
   const plan = patch => districtPlan(anchor, landscape, { ...recipe, ...patch });
+  const { streets, ...legacy } = input;
+  assert.equal(streets, 'paved');
+  assert.equal(recipe.version, 2);
+  assert.equal(cityRecipe(legacy).version, 1);
+  assert.deepEqual(cityRecipe({ ...input, streets: 'none' }), cityRecipe(legacy));
+  assert.equal(districtPlan(anchor, landscape, cityRecipe(legacy)).streets, null);
   for (const style of Object.keys(districtStyles)) {
     const a = plan({ style });
+    assert.deepEqual(a.bytes, plan({ style, streets: 'none' }).bytes);
+    assert.equal(a.streets.nodes.length, 49);
+    assert.equal(a.streets.links.length, 84);
+    assert.equal(a.streets.width, style === 'village' ? 5 : 8);
+    for (const box of streetBoxes(a.streets)) {
+      for (const { rings: [[[x,y], , [right,top]]] } of a.lots) {
+        assert.ok(right <= box.x || x >= box.right || top <= box.y || y >= box.top);
+      }
+    }
     assert.deepEqual(a.bytes, plan({ style }).bytes);
     assert.notDeepEqual(a.bytes, plan({ style, seed: 43 }).bytes);
     const { features } = JSON.parse(a.bytes);
@@ -103,6 +119,11 @@ test('seeded blocks, courtyards and skyline heights respect terrain cells, water
   assert.equal(plan({ east: 100, north: 100 }).area.south, 400);
   const single = { columns: 1, rows: 1 };
   assert.equal(plan(single).lots.length, 1);
+  landscape.surfaces[1].heights[101 * 95] = 0;
+  assert.equal(plan(single).streets.blocked.water, 1, 'Water at the seam removes the entire north link');
+  assert.equal(plan(single).streets.links.length, 3);
+  assert.equal(streetClearance(plan(single).streets)(0, 46, 0), false);
+  landscape.surfaces[1].heights.fill(14);
   landscape.surfaces[1].heights[101 * 100 + 1] = 0;
   assert.equal(plan(single).summary.water, 1);
   landscape.surfaces[1].heights.fill(14);
@@ -116,7 +137,20 @@ test('seeded blocks, courtyards and skyline heights respect terrain cells, water
   const heights = Float32Array.from({ length: 33 * 33 }, (_, i) => i % 33 < 16 ? 13.951 : 14.049);
   const slope = districtPlan(anchor, { ...landscape, bounds: grid, surfaces: [{ grid, heights }] }, { ...recipe, ...single, grade: 1 });
   assert.equal(slope.summary.steep, 1);
+  assert.deepEqual(slope.streets.blocked, { water: 0, steep: 2 });
   assert.equal(slope.lots.length, 0);
+});
+
+test('pavement receipts require a matching, unique terrain tile per file and exact link counts', () => {
+  const record = { model: 'streets-1.glb', tile: 1, sha256: 'a'.repeat(64), triangles: 100 };
+  const receipt = { source: { generation: { streets: { links: [[0,1]] } } } };
+  assert.throws(() => streetModels(receipt, 2));
+  assert.deepEqual(streetModels({ source: {} }, 2), []);
+  for (const models of [[record,record], [{ ...record, tile: 2 }], [{ ...record, tile: 3, model: 'streets-3.glb' }],
+    [{ ...record, sha256: 'bad' }], [{ ...record, triangles: 0 }]]) {
+    assert.throws(() => streetModels({ ...receipt, streets: { segments: 1, models } }, 2));
+  }
+  assert.throws(() => streetModels({ ...receipt, streets: { segments: 2, models: [record] } }, 2));
 });
 
 test('an oversized feature is rejected before geographic projection or triangulation', {
@@ -503,6 +537,8 @@ func verify():
       assert.equal(render.status, 200, html.slice(-550));
       const previewKey = html.match(/name="previewKey" value="([0-9a-f]{64})"/u)[1];
       assert.match(html, /District plan with \d+ buildings/u);
+      assert.match(html, /\d+ paved segments · 8 m wide/u);
+      assert.equal((await send(path, form({ operation: 'generate', streets: 'none', previewKey }))).status, 409);
       assert.equal((await send(path, form({ operation: 'generate', seed: 16, previewKey }))).status, 409);
       assert.equal((await send(path, form({ footprint: 'bad' }))).status, 400);
       assert.equal((await send(path, form({ columns: '19' }))).status, 422);
@@ -535,6 +571,7 @@ func verify():
         await page.goto(created.href);
         await page.getByRole('link', { name: 'Reuse district recipe' }).click();
         assert.equal(await page.getByLabel('Floor height (m)').inputValue(), '3.5');
+        assert.equal(await page.getByRole('combobox', { name: 'Streets' }).inputValue(), 'paved');
         await page.getByRole('button', { name: 'Preview district' }).click();
         await page.locator('#district-preview svg').waitFor();
         assert.equal(await page.locator('[name=previewKey]').inputValue(), previewKey);
@@ -542,6 +579,15 @@ func verify():
       } else created = new URL(await post(path, form({ operation: 'generate', previewKey })), origin);
       const skyline = store.library.pinnedCity(project, created.hash.slice(6));
       const { summary, source, chunks } = skyline.receipt;
+      const pavement = skyline.receipt.streets;
+      assert.equal(source.release, 'GameBrain district generator v2');
+      assert.equal(pavement.segments, source.generation.streets.links.length);
+      if (!nativeDem) {
+        assert.equal(pavement.segments, 40);
+        assert.equal(pavement.models.length, 4);
+        // Five 8 m strips in each direction, minus the 25 common intersections.
+        assert.equal(pavement.areaSquareMeters, 2 * 5 * 400 * 8 - 25 * 64);
+      }
       assert.equal(summary.placed, source.generation.summary.buildings);
       assert.ok(summary.placed > 10 && summary.floors === summary.placed);
       assert.equal(chunks.length, 4);
@@ -551,7 +597,24 @@ func verify():
       assert.equal(features.length, summary.placed);
       const blend = join(root, 'skyline.blend');
       await writeFile(blend, Buffer.from(await (await download(skyline.asset_id, skyline.id)).arrayBuffer()));
-      const { stdout } = await run(blender, ['--background', blend, '--python-expr', probe], { timeout: 30_000 });
+      const streetsProbe = probe + `
+from mathutils.bvhtree import BVHTree
+from mathutils import Vector
+grounds = []
+for obj in bpy.data.collections["Editable Terrain"].objects:
+    obj.data.calc_loop_triangles()
+    grounds.append(BVHTree.FromPolygons([v.co for v in obj.data.vertices],
+        [tuple(tri.vertices) for tri in obj.data.loop_triangles], all_triangles=True))
+roads = bpy.data.collections["Editable Streets"].objects
+for road in roads:
+    for face in road.data.polygons:
+        start = face.center + Vector((0, 0, 1))
+        gaps = [tree.ray_cast(start, Vector((0,0,-1)), 2)[3] for tree in grounds]
+        assert any(d is not None and abs(d - 1.055) < .002 for d in gaps), (face.center, gaps)
+print("STREETS", len(roads))
+`;
+      const { stdout } = await run(blender, ['--background', blend, '--python-expr', streetsProbe], { timeout: 30_000 });
+      assert.ok(stdout.includes('STREETS ' + pavement.models.length), stdout);
       assert.deepEqual(JSON.parse(/^CHECK (.+)$/mu.exec(stdout)[1]), features.map(f =>
         [f.id, f.properties.num_floors * 3.5, 'floors']).sort());
       const savedWeather = new URL(await post(environmentPath, weatherForm({ cityVersion: skyline.id, title: 'Beacon Hill rain',
@@ -559,7 +622,13 @@ func verify():
       const env = store.library.environment(project, savedWeather.searchParams.get('timeline'));
       assert.equal(env.geography.city.buildings, summary.placed);
       const files = await zipContents(Buffer.from(await (await download(env.kit_asset, env.kit_version)).arrayBuffer()));
-      for (const { model } of chunks) {
+      assert.deepEqual(env.geography.city.streets.models, pavement.models);
+      if (!nativeDem) {
+        const relief = files.get('flight-map.png');
+        const pixels = inflateSync(relief.subarray(41, 41 + relief.readUInt32BE(33)));
+        assert.equal(pixels.readUIntBE(384 * (768 * 3 + 1) + 384 * 3 + 1, 3), 0x3a4956);
+      }
+      for (const { model } of [...chunks, ...pavement.models]) {
         const bytes = files.get(model);
         assert.deepEqual(bytes, kit.get(model));
         const glb = await readGlbDocument(bytes, bytes.length);
@@ -588,20 +657,24 @@ func verify():
         await physics_frame
         await process_frame
     print("CITY_COUNT ", landscape.building_count)
+    print("STREET_TILES ", landscape.find_children("StreetSurface", "Node3D", true, false).size())
     quit()
 `);
         const { stdout } = await run(godot, ['--headless', '--path', cityProject, '--script', check],
           { timeout: 30_000, windowsHide: true });
         assert.ok(stdout.split(/\r?\n/u).includes('CITY_COUNT ' + summary.placed), stdout);
+        assert.ok(stdout.split(/\r?\n/u).includes('STREET_TILES ' + pavement.models.length), stdout);
       }
       const screening = await post(environmentPath + '/' + env.id + '/browser', new URLSearchParams({ label: 'Beacon Hill opening' }));
       const { build } = store.revisionWebBuild(project, screening.split('/').at(-2));
-      for (const { model } of chunks) assert.equal(build.provenance.files[model], hash(kit.get(model)));
+      for (const { model } of [...chunks, ...pavement.models]) assert.equal(build.provenance.files[model], hash(kit.get(model)));
       if (page) {
+        const loaded = page.waitForResponse(response => response.ok() && /\/streets-\d+\.glb$/u.test(response.url()));
         await page.goto(origin + screening);
         const game = page.frameLocator('iframe');
         await game.getByRole('button', { name: 'Fly over' }).click();
         await game.getByRole('button', { name: 'Return to buoy' }).waitFor();
+        await loaded;
         await game.getByLabel('Weather time').fill('15');
         await game.getByLabel('Weather conditions').filter({ hasText: /15\.0 s · Rain 42/u }).waitFor();
       }
@@ -675,6 +748,11 @@ func verify():
     const pinned = store.library.pinnedCity(project, cityVersion);
     const { summary } = pinned.receipt.source.generation;
     assert.ok(summary.water > 0 && summary.buildings > 40, JSON.stringify(summary));
+    const streets = pinned.receipt.source.generation.streets;
+    assert.ok(streets.blocked.water > 0 && streets.links.length > 0);
+    assert.equal(streets.links.length + streets.blocked.water + streets.blocked.steep, 8 * 8 + 7 * 9);
+    const [surface] = pinned.receipt.streets.models;
+    assert.equal(surface.model, 'streets-1.glb');
     const conditions = { ...environmentDefaults, keyframes: environmentDefaults.keyframes.map((key, i) =>
       ({ ...key, visibility: [1600, 540, 1050, 1600][i] })) };
     const environmentPath = content + '/environment';
@@ -684,6 +762,11 @@ func verify():
     const env = store.library.environment(project, saved.searchParams.get('timeline'));
     assert.equal(env.geography.city.buildings, summary.buildings);
     assert.ok(env.geography.foliage.count > 0);
+    const stage = await zipContents(Buffer.from(await (await download(env.kit_asset, env.kit_version)).arrayBuffer()));
+    const onStreet = streetClearance(streets);
+    for (const { plants } of JSON.parse(stage.get('foliage.json')).groups) {
+      for (const [kind, x, y, , size] of plants) assert.equal(onStreet(x, y, size * [.47, .67, .83][kind]), false);
+    }
     const screening = await post(environmentPath + '/' + env.id + '/browser', new URLSearchParams({
       label: 'Glasswater flight', flightGame: 'yes', portable: 'yes', courseTitle: 'Glasswater Run', coursePace: 'easy',
       courseGates: JSON.stringify([[-175,215],[-310,530],[-73,637],[171,595],[254,260],[0,0]]) }));
@@ -691,6 +774,18 @@ func verify():
     assert.deepEqual(build.files.map(file => file.path), ['index.html']);
     const bytes = await readFile(join(root, 'web-builds', build.id, 'index.html'));
     assert.equal(hash(bytes), build.files[0].sha256);
+    for (const [format, data, models] of [
+      ['unity', 'Assets/GameBrain/EnvironmentData/', 'Assets/GameBrain/EnvironmentData/'],
+      ['unreal', 'Content/GameBrainData/', 'Build/GameBrain/Input/']
+    ]) {
+      const response = await send(screening + '/export?format=' + format);
+      assert.equal(response.status, 200, format);
+      const projectFiles = await zipContents(Buffer.from(await response.arrayBuffer()));
+      const { tiles } = JSON.parse(projectFiles.get(data + 'scene.json'));
+      assert.deepEqual(tiles.map(t => t.model), ['district.glb', surface.model]);
+      assert.deepEqual(tiles[1], { ...tiles[0], model: surface.model, visualOnly: true });
+      assert.equal(hash(projectFiles.get(models + surface.model)), surface.sha256);
+    }
     if (page) {
       await page.goto(origin + screening);
       const game = page.frameLocator('iframe');
@@ -698,7 +793,7 @@ func verify():
       await game.getByRole('button', { name: 'Start flight' }).click();
       await game.getByRole('button', { name: 'Pause' }).waitFor();
     }
-    t.diagnostic(`Glasswater · ${summary.buildings} buildings · ${summary.water} wet sites excluded · ${env.geography.foliage.count} plants · ${bytes.length} bytes`);
+    t.diagnostic(`Glasswater · ${summary.buildings} buildings · ${summary.water} wet sites excluded · ${streets.links.length} streets · ${streets.blocked.water} wet and ${streets.blocked.steep} steep links excluded · ${env.geography.foliage.count} plants · ${bytes.length} bytes`);
     const target = process.env.GAMEBRAIN_TEST_DISTRICT_HTML;
     if (target) await writeFile(target, bytes, { flag: 'wx' });
   });

@@ -59,6 +59,7 @@ namespace GameBrain.EnvironmentKit
         public string model;
         public float west, south, east, north;
         public bool keep;
+        public bool visualOnly;
     }
 
     [Serializable]

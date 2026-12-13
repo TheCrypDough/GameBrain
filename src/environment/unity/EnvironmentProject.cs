@@ -104,6 +104,7 @@ namespace GameBrain.EnvironmentKit.Editor
                 var prefab = (GameObject)PrefabUtility.InstantiatePrefab(imported[i], tile.transform);
                 // glTFast mirrors X on import. Rotate once so Unity +X is east and +Z is north.
                 PlaceGeography(prefab.transform, layout);
+                if (layout.tiles[i].visualOnly) continue;
                 foreach (var filter in prefab.GetComponentsInChildren<MeshFilter>(true))
                 {
                     if (filter.sharedMesh == null || filter.GetComponent<Collider>() != null) continue;

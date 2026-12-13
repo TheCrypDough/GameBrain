@@ -7,17 +7,21 @@ export async function environmentLayout(selection, directory) {
   const origin = geography?.placement ?? { up: 0, east: 0, north: 0, span: 56 };
   const grid = geography && JSON.parse(await readFile(join(directory, 'terrain.json'), 'utf8')).grid;
   const tiles = [];
-  function include(model, bounds) {
+  function include(model, bounds, visualOnly = false) {
     const west = bounds.westMeters - origin.east;
     const south = bounds.southMeters - origin.north;
     const east = bounds.eastMeters - origin.east;
     const north = bounds.northMeters - origin.north;
     const water = origin.span / 2 + 2;
-    tiles.push({ model, west, south, east, north, keep: east >= -water && west <= water && north >= -water && south <= water });
+    tiles.push({ model, west, south, east, north, keep: east >= -water && west <= water && north >= -water && south <= water,
+      ...(visualOnly && { visualOnly }) });
   }
   if (geography) {
     include(geography.city && !geography.city.chunks ? 'district.glb' : 'terrain.glb', grid);
     for (const tile of layout?.neighbors ?? []) include(tile.model, tile.grid);
+    for (const road of geography.city?.streets?.models ?? []) {
+      include(road.model, road.tile === 1 ? grid : layout.neighbors[road.tile - 2].grid, true);
+    }
     for (const chunk of geography.city?.chunks ?? []) include(chunk.model, chunk.bounds);
   }
   const plants = [];

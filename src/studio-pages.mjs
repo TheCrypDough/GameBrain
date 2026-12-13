@@ -73,7 +73,7 @@ import { motionbricksModel, motionbricksSpecialist } from './motionbricks-runner
 import { nedoSpecialist } from './nedo-runner.mjs';
 import { liveFittingInputs } from './nedo-live-data.mjs';
 import { terrainGridSizes, terrainLandforms, terrainRegionSizes } from './terrain-intake.mjs';
-import { cityDefaults, districtStyles } from './city-generator.mjs';
+import { cityDefaults, districtStyles, streetModes } from './city-generator.mjs';
 import { copernicusOptions } from './copernicus-elevation.mjs';
 import { environmentDefaults } from './environment-kit.mjs';
 import { flightBounds, starterGates } from './environment/three/flight-course.mjs';
@@ -3679,7 +3679,9 @@ function districtFields(recipe, floorHeight) {
   const field = (key, label, min, max) => `<label>${label}<input name="${key}" type="number" min="${min}" max="${max}"
     value="${e(recipe[key])}" required></label>`;
   return `<label>Layout<select name="style">${options(districtStyles, recipe.style)}</select></label>
-    <p class="muted">Allow 64 m per village block, 84 m for courtyards or 100 m downtown. Gaps between blocks reserve space for streets.</p>
+    <p class="muted">Allow 64 m per village block, 84 m for courtyards or 100 m downtown.</p>
+    <label>Streets<select name="streets">${options(streetModes, recipe.streets ?? 'none')}</select></label>
+    <p class="muted">Each stretch between junctions must clear the same water and grade checks as a building site.</p>
     <div class="row">${field('columns', 'Block columns', 1, 20)}${field('rows', 'Block rows', 1, 20)}</div>
     <div class="row">${field('seed', 'Seed', 0, 4294967295)}
       <label>Floor height (m)<input name="floorHeight" type="number" min="2" max="8" step="0.001" value="${e(floorHeight)}" required></label></div>
@@ -3690,7 +3692,7 @@ function districtFields(recipe, floorHeight) {
     <button class="action" name="operation" value="preview">Preview district</button>`;
 }
 
-function districtMap({ relief, lots, area: { width, depth, west, south } }) {
+function districtMap({ relief, lots, streets, area: { width, depth, west, south } }) {
   const colors = ['#2b6596','#42877d','#538f78','#6a9a79','#86a479','#a2b482','#c0c88d'];
   const layers = colors.map(() => '');
   for (const [j, row] of relief.entries()) {
@@ -3709,15 +3711,19 @@ function districtMap({ relief, lots, area: { width, depth, west, south } }) {
     shadow += path(Math.min(9, 1 + floors * .45));
     roofs[floors > 10 ? 2 : floors > 3 ? 1 : 0] += path(0);
   }
+  const points = streets?.nodes.map(([x,y]) => `${round(x - west)} ${round(south + depth - y)}`);
+  const roads = streets?.links.map(([a,b]) => `M${points[a]}L${points[b]}`).join('');
   return `<svg viewBox="0 0 ${width} ${depth}" role="img" aria-label="District plan with ${lots.length} buildings, north up">
     <g shape-rendering="crispEdges" transform="scale(${width / relief[0].length} ${depth / relief.length})">
       ${layers.map((d,i) => d && `<path fill="${colors[i]}" d="${d}"/>`).join('')}</g>
+    ${roads ? `<g fill="none" stroke-linecap="square"><path stroke="#d0cab9" stroke-width="${streets.width}" d="${roads}"/>
+      <path stroke="#263746" stroke-width="${streets.width * .75}" d="${roads}"/></g>` : ''}
     <g fill-rule="evenodd"><path fill="#0c2638" opacity=".55" d="${shadow}"/>
     ${roofs.map((d,i) => d && `<path stroke="#283b44" stroke-width=".9" fill="${['#ffefc1','#ffb668','#ec6541'][i]}" d="${d}"/>`).join('')}</g></svg>`;
 }
 
 function districtPreview(path, preview) {
-  const { input, key, area, summary } = preview;
+  const { input, key, area, summary, streets } = preview;
   const { generator, terrainVersion, companionVersions, title, floorHeight } = input;
   const { version, ...settings } = generator;
   const fields = { title, terrainVersion, floorHeight, ...settings, previewKey: key,
@@ -3728,6 +3734,7 @@ function districtPreview(path, preview) {
       <h2>${e(title)}</h2><p>${summary.buildings} buildings · ${area.width} × ${area.depth} m · North up</p>
       <p class="muted">Cream roofs mark 1–3 floors, orange 4–10 and red 11 or more. Blue marks water at ${generator.water} m.</p>
       <p>${summary.parks} open blocks · ${summary.water} sites excluded for water · ${summary.steep} for steep terrain</p>
+      ${streets ? `<p>${streets.links.length} paved segments · ${streets.width} m wide · ${streets.blocked.water} blocked by water · ${streets.blocked.steep} by grade</p>` : ''}
       ${summary.buildings ? `<p>Tallest building · ${summary.tallestFloors} floors · ${Number((floorHeight * summary.tallestFloors).toFixed(3))} m</p>
         <form method="post" action="${path}" enctype="multipart/form-data">
           ${Object.entries(fields).map(([name,value]) => `<input type="hidden" name="${e(name)}" value="${e(value)}">`).join('')}
@@ -3778,7 +3785,7 @@ export function cityPage(project, ready, tiles, districts, selected, region = []
       ${districts.length ? `<ul class="index">${districts.map(district => `<li class="project-row" id="city-${e(district.id)}">
         <div><h3><a href="${assetPath(district.asset_id)}#version-${e(district.id)}">${e(district.title)}</a></h3>
           <p class="muted">${e(district.receipt.summary.placed)} buildings · ${district.receipt.source.generation ?
-            `Fictional · ${e(districtStyles[district.receipt.source.generation.generator.style])} · Seed ${e(district.receipt.source.generation.generator.seed)}` :
+            `Fictional · ${e(districtStyles[district.receipt.source.generation.generator.style])} · Seed ${e(district.receipt.source.generation.generator.seed)}${district.receipt.streets ? ` · ${district.receipt.streets.segments} paved segments` : ''}` :
             `${e(district.receipt.summary.reported)} reported heights · ${e(district.receipt.summary.floors + district.receipt.summary.fallback)} estimated · ${e(district.receipt.summary.skipped)} skipped`}</p></div>
         <div class="row">
           ${district.receipt.source.generation ? `<a class="quiet" href="${path}?reuse=${e(district.id)}#district-settings">Reuse district recipe</a>` : ''}

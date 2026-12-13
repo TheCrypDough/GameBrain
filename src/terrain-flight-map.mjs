@@ -1,4 +1,5 @@
 import { crc32, deflateSync } from 'node:zlib';
+import { streetBoxes } from './city-streets.mjs';
 
 export const flightMapFile = 'flight-map.png';
 
@@ -54,7 +55,7 @@ function roofMask(buildings, width, height, west, north, dx, dy) {
 const ramp = [[22, 76, 97], [98, 169, 138], [225, 201, 145], [255, 247, 228]];
 const breaks = [0, .57, .9, 1];
 
-export function flightMap(bounds, samples, buildings, depthAt) {
+export function flightMap(bounds, samples, buildings, depthAt, streets) {
   const { westMeters: west, northMeters: north } = bounds;
   const spanX = bounds.eastMeters - west, spanY = north - bounds.southMeters;
   const scale = 768 / Math.max(spanX, spanY);
@@ -70,6 +71,14 @@ export function flightMap(bounds, samples, buildings, depthAt) {
     high = Math.max(high, value);
   }
   const roofs = roofMask(buildings, width, height, west, north, dx, dy);
+  const roads = streets && new Uint8Array(width * height);
+  if (streets) for (const box of streetBoxes(streets)) {
+    const start = Math.max(0, Math.ceil((box.x - west) / dx - .5));
+    const end = Math.min(width - 1, Math.floor((box.right - west) / dx - .5));
+    const first = Math.max(0, Math.ceil((north - box.top) / dy - .5));
+    const last = Math.min(height - 1, Math.floor((north - box.y) / dy - .5));
+    if (end >= start) for (let row = first; row <= last; row++) roads.fill(1, row * width + start, row * width + end + 1);
+  }
   const range = Math.max(.01, high - low);
   const pixels = Buffer.alloc((width * 3 + 1) * height);
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
@@ -85,6 +94,10 @@ export function flightMap(bounds, samples, buildings, depthAt) {
     const depth = depthAt?.(west + (x + .5) * dx, north - (y + .5) * dy);
     if (depth > 0) {
       pixels.writeUIntBE(depth < 1 ? 0x52d6d1 : depth < 4 ? 0x188cba : 0x105385, at, 3);
+      continue;
+    }
+    if (roads?.[i]) {
+      pixels.writeUIntBE(0x3a4956, at, 3);
       continue;
     }
     const z = Math.max(0, Math.min(1, (elevations[i] - low) / range));

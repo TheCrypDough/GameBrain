@@ -17,6 +17,7 @@ var tiles: Array[Dictionary] = []
 var pending: Dictionary = {}
 var unavailable_tiles := 0
 var foliage: Foliage
+var street_models: Dictionary = {}
 
 func load_terrain(geography: Dictionary) -> bool:
 	var city: Dictionary = geography.get("city", {})
@@ -30,6 +31,10 @@ func load_terrain(geography: Dictionary) -> bool:
 	var primary := "res://terrain.glb" if combined_city.is_empty() else "res://district.glb"
 	var landscape: Dictionary = geography.get("landscape", {})
 	var neighbors: Array = landscape.get("neighbors", [])
+	for street in city.get("streets", {}).get("models", []):
+		var index := int(street.tile)
+		var ground_path := primary if index == 1 else "res://" + str(neighbors[index - 2].model)
+		street_models[ground_path] = "res://" + str(street.model)
 	if geography.has("flightMap"):
 		landscape_bounds = tile_bounds(geography.flightMap.bounds)
 	if geography.has("foliage"):
@@ -58,7 +63,8 @@ func load_terrain(geography: Dictionary) -> bool:
 	if not mount_tile(read_tile(primary), city, 0, primary):
 		return false
 	for tile in neighbors:
-		if not mount_tile(read_tile("res://" + str(tile.model)), {}):
+		var path := "res://" + str(tile.model)
+		if not mount_tile(read_tile(path), {}, 0, path):
 			return false
 	return terrain_count == 1 + neighbors.size() and building_count == int(city.get("buildings", 0))
 
@@ -157,10 +163,20 @@ func mount_tile(content: Node, city: Dictionary, chunk_buildings := 0, path := "
 		content.free()
 		return null
 	var tile := content as Node3D
-	if foliage and chunk_buildings == 0:
+	if (foliage and chunk_buildings == 0) or street_models.has(path):
 		tile = Node3D.new()
 		tile.add_child(content)
-		foliage.mount(path, tile)
+		if street_models.has(path):
+			var streets := read_tile(street_models[path])
+			if not streets is Node3D:
+				if streets:
+					streets.free()
+				tile.free()
+				return null
+			streets.name = "StreetSurface"
+			tile.add_child(streets)
+		if foliage:
+			foliage.mount(path, tile)
 	add_child(tile)
 	terrain_count += grounds
 	building_count += buildings

@@ -10,6 +10,7 @@ import yauzl from 'yauzl';
 import { buildCoastalWaveField } from './coastal-wave-field.mjs';
 import { buildRegionalWater } from './regional-water.mjs';
 import { flightMap } from './terrain-flight-map.mjs';
+import { streetClearance, streetModels } from './city-streets.mjs';
 import { terrainCreditsFile, terrainNotices } from './terrain-attribution.mjs';
 import { buildingChunkGeometry, cityModelLimit, districtGeometry, insideBuilding } from './environment-district.mjs';
 import { companionFieldPrefix, composeLandscape, maxLandscapeTiles } from './environment-landscape.mjs';
@@ -152,6 +153,8 @@ async function geographicCity({ tiles, citySource, libraryFiles, scratch }) {
     const regional = city.receipt.schema === 2;
     const chunks = regional ? city.receipt.chunks : [];
     const modelNames = regional ? chunks.map(chunk => chunk.model) : ['district.glb'];
+    const roads = streetModels(city.receipt, tiles.length);
+    for (const street of roads) modelNames.push(street.model);
     const pathMap = Object.fromEntries(modelNames.map(name => [name, join(scratch, name)]));
     const creditedTiles = [city.receipt.terrain, ...(city.receipt.companions ?? [])];
     const notices = terrainNotices(creditedTiles.map(tile => tile.source));
@@ -169,6 +172,11 @@ async function geographicCity({ tiles, citySource, libraryFiles, scratch }) {
           return reference.sceneVersion !== source?.terrain.id || reference.sceneSha256 !== source.terrain.sha256 ||
             reference.kitVersion !== source.kit.id || !isDeepStrictEqual(reference.grid, source.receipt.grid);
         })) throw new Error('The city terrain reference changed.');
+    for (const { model, sha256 } of roads) {
+      if (createHash('sha256').update(await readFile(files[model])).digest('hex') !== sha256) {
+        throw new Error('A saved street surface has changed.');
+      }
+    }
     let buildings, layer;
     if (regional) {
       buildings = [];
@@ -187,7 +195,8 @@ async function geographicCity({ tiles, citySource, libraryFiles, scratch }) {
     }
     return { files, buildings, source: receipt.source, city: { title: city.title, sceneVersion: city.id, sceneAsset: city.asset_id,
       kitVersion: kit.id, kitAsset: kit.asset_id, kitSha256: kit.sha256, buildings: buildings.length,
-      highestRoof: Math.max(...buildings.map(building => building.roof)), ...layer } };
+      highestRoof: Math.max(...buildings.map(building => building.roof)), ...layer,
+      ...(roads.length && { streets: { ...receipt.source.generation.streets, ...receipt.streets } }) } };
   } catch (error) {
     if (error instanceof StudioError) throw error;
     throw new StudioError('The city kit could not be matched to its exact saved terrain and mesh. Restore the source kits to continue.', 409);
@@ -206,7 +215,7 @@ function distanceToBuildings(buildings, east, north) {
   return Math.sqrt(distance);
 }
 
-function vegetation(placement, water, height, step, seed, buildings) {
+function vegetation(placement, water, height, step, seed, buildings, onStreet) {
   const { east, north, span, up } = placement;
   const half = span / 2;
   const spacing = Math.max(span / 54, 0.6);
@@ -215,7 +224,8 @@ function vegetation(placement, water, height, step, seed, buildings) {
   for (let x = -half + spacing; x <= half - spacing; x += spacing) {
     for (let y = -half + spacing; y <= half - spacing; y += spacing) {
       const elevation = height(east + x, north + y);
-      if (elevation < water + 0.08 || elevation > water + 3.5 || insideBuilding(buildings, east + x, north + y, 0.1)) continue;
+      if (elevation < water + 0.08 || elevation > water + 3.5 || insideBuilding(buildings, east + x, north + y, 0.1) ||
+          onStreet(east + x, north + y, .15)) continue;
       const touchesWater = [[-1, 0], [1, 0], [0, -1], [0, 1]].some(([dx, dy]) => {
         const reachX = Math.max(-half, Math.min(half, x + dx * wetDistance));
         const reachY = Math.max(-half, Math.min(half, y + dy * wetDistance));
@@ -345,7 +355,9 @@ export async function geographicEnvironment({ placement, profile, terrain, kit, 
   const chosen = { ...placement, east, north };
   const coastal = placement.coastalWaves && buildCoastalWaveField(profile, chosen, height);
   const regional = placement.regionalWater && buildRegionalWater(bounds, chosen, water, height);
-  const reeds = vegetation(chosen, water, height, metersPerSample, profile.seed, buildings);
+  const streets = district?.city.streets;
+  const onStreet = streetClearance(streets);
+  const reeds = vegetation(chosen, water, height, metersPerSample, profile.seed, buildings, onStreet);
   const extras = {};
   const neighbors = tiles.slice(1).map((tile, index) => {
     const name = `terrain-${index + 2}`;
@@ -364,8 +376,8 @@ export async function geographicEnvironment({ placement, profile, terrain, kit, 
   })));
   const canopy = placement.woodland && buildFoliage(tiles.map((tile, index) => ({
     tile, model: index === 0 ? primaryModel : neighbors[index - 1].model
-  })), water, profile.seed, buildings);
-  const map = flightMap(bounds, terrainSamples, buildings, regional?.depthAt);
+  })), water, profile.seed, buildings, onStreet);
+  const map = flightMap(bounds, terrainSamples, buildings, regional?.depthAt, streets);
   const geography = { schema: 1, placement: chosen, terrain: referenceFor(primary), flightMap: map.record,
     ...(district && { city: district.city }),
     ...(coastal && { coastalWaves: coastal.record }),
