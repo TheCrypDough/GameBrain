@@ -68,10 +68,12 @@ test('renders the approved timeline and publishes a verified captioned cut after
       const packet = JSON.parse(request.messages[1].content);
       if (packet.sourcePost?.author === 'Creator') {
         feedbackPackets.push(packet);
+        assert.match(request.messages[0].content, /listen with sound on/u);
+        assert.doesNotMatch(request.messages[0].content, /with sound off/u);
         if (editorial) return editorial.complete(request);
         const content = JSON.stringify(packet.crew ? Object.fromEntries(packet.crew.map(member =>
-          [member.id, 'Review chime placement as ' + member.role])) : request.format.required.includes('viewer')
-          ? { viewer: feedbackPackets.length === 2 ? 'Invent a third time at 0.825 s.' : 'The later chime answers the cut.', risk: 'The early chime could feel like a warning.' }
+          [member.id, feedbackPackets.length === 1 ? 'Review 0.950 s post-cut as ' + member.role : 'Review chime placement as ' + member.role])) : request.format.required.includes('viewer')
+          ? { viewer: feedbackPackets.length === 3 ? 'Invent a third time at 0.825 s.' : 'The later chime answers the cut.', risk: 'The early chime could feel like a warning.' }
           : request.format.required.includes('edit') ? { edit: 'Move the chime later.', keep: 'Keep the same picture.' }
             : { listen: 'Listen for the bell after blue.', replay: 'Alternate the cuts at equal volume.' });
         return { complete: true, message: { role: 'assistant', content } };
@@ -681,13 +683,17 @@ test('renders the approved timeline and publishes a verified captioned cut after
     assert.deepEqual(advice.tasks.map(r => r.specialist), ['Cinematics & Editorial Lead', 'Film Director', 'Editor', 'Sound Effects Designer']);
     if (editorial) for (const task of advice.tasks) t.diagnostic(task.specialist + ' · ' + task.answer.slice(0, 210));
     assert.ok(feedbackPackets.length >= 4);
-    if (!editorial) assert.equal(feedbackPackets.length, 5);
+    if (!editorial) assert.equal(feedbackPackets.length, 6);
     assert.match(advice.tasks[1].answer, /^Audience — .*\nRisk — /u);
     assert.match(advice.tasks[2].answer, /^Edit — .*\nHold steady — /u);
     assert.match(advice.tasks[3].answer, /^Listen for — .*\nReplay check — /u);
-    assert.ok(advice.tasks.slice(1).every(task => !task.answer.includes('0.750')));
-    assert.doesNotMatch(JSON.stringify(advice.tasks.map(row => row.answer)), /0\.825/u);
+    assert.ok(advice.tasks.every(task => !/\p{Nd}/u.test(task.answer)));
     assert.ok(feedbackPackets.every(p => p.canvasReference.revisionId === saved.id && p.canvasReference.view.ms === 750));
+    for (const packet of feedbackPackets) {
+      assert.equal(packet.sourcePost.text, packet.missionGoal);
+      assert.match(packet.missionGoal, /original sound starts before.*proposed sound starts after/u);
+      assert.doesNotMatch(packet.missionGoal, /0\.950/u);
+    }
     assert.ok(feedbackPackets.at(-1).delegatedTask.previous);
     assert.doesNotMatch(JSON.stringify(feedbackPackets), /Private viewer observation/u);
     const html = await (await send(finding)).text();

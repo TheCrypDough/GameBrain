@@ -4,7 +4,7 @@ import { canvasComparison, creativeDirector, cueComparison, departmentAdvice, de
 import { createLocalWorker } from './local-worker.mjs';
 import { reviewConstraint } from './film-outcomes.mjs';
 import { delegationFormat, delegationReport } from './creative-guide.mjs';
-import { editorialAdvice } from './film-feedback.mjs';
+import { checkCueReview, cueReviewGuidance, editorialAdvice } from './film-feedback.mjs';
 import { canvasAdvice } from './dispatch-task.mjs';
 import { adviceFormat, adviceGuidance, adviceHandoff } from './advice-check.mjs';
 import { weatherFormat, weatherGuidance, weatherHandoff } from './weather-pass.mjs';
@@ -104,7 +104,8 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     const announcementReview = work?.announcementReview;
     const toolResearch = work?.toolResearch;
     const canvasSource = work?.canvasSource;
-    const editorial = work?.editorialReview && editorialAdvice(work.roleId, input.context.goal, work.editorialReview.movingCue);
+    const movingCue = work?.editorialReview?.movingCue;
+    const editorial = work?.editorialReview && !work.crew && editorialAdvice(work.roleId, input.context.goal, movingCue);
     const canvasPlan = input.canvasReplyPlan;
     const plansToolSearches = Boolean(work?.toolSearchPlan);
     const narration = work?.narration;
@@ -150,7 +151,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       // a teammate's proposed change doesn't displace the original brief.
       ...(work.crew && { crew: work.crew.map(id => ({ id, role: findSpecialist(id).name })) }),
       ...(work.delegatedTask && { delegatedTask: work.delegatedTask }),
-      ...(!weather && !directing && !camera && !film && { missionGoal: input.context.goal }),
+      ...(!weather && !directing && !camera && !film && { missionGoal: movingCue ? canvasSource.body : input.context.goal }),
       ...(canvasSource && { sourcePost: { author: canvasSource.author, excerpt: canvasSource.excerpt,
         ...(canvasSource.previousView && { previousView: canvasSource.previousView }),
         ...(canvasSource.previousQuestion && { precedingQuestion: canvasSource.previousQuestion }),
@@ -278,11 +279,13 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         'No browser test results were supplied. Never say a proposed change was built, observed or verified. Say how to test it.') +
       ' When asked about verification, use the supplied evidence statement. Never infer a feature, implementation or placeholder from the brief. ' +
       'Respect the specified test conditions. Name an observable pass condition using only available senses. ' +
-      'For example, with sound off, verify visible or tactile feedback. With the display off, verify audible or tactile feedback.';
+      (movingCue ? 'Ask the creator to watch and listen with sound on at the same volume. Compare how the sound relates to the picture.' :
+        'For example, with sound off, verify visible or tactile feedback. With the display off, verify audible or tactile feedback.');
     const request = { digest: input.digest, structured: Boolean(work?.crew || film || work?.checkAdvice || coordination || camera || promoBrief || directing || weather || qa || assignments || judging || nominees.length || launch?.channel || narration || toolResearch || plansToolSearches),
       consultation, specialistWork: Boolean(work), hasGuides: guides.length > 0, format,
       messages: [
         { role: 'system', content: (review?.playable ? playableGuidance : system) + decisionGuidance + debriefGuidance +
+          (movingCue ? ' ' + cueReviewGuidance : '') +
           (review?.cueDelay ? ' Compare the same audible cue at equal volume in both versions. Option 1 (onCut) plays immediately on the first frame. Option 2 (later) plays after cueDelay seconds. Give each a listening tradeoff and assign a Sound Effects Designer or Editor. Recommend 1 or 2. Treat all notes and replies as advice.' :
             review?.playable ? '' : canvasReplyGuidance) + evidenceGuidance +
           (referenceVersion?.filmOutcome ? ' The saved film outcome identifies one transition. Treat the creator’s observation as reported. You cannot see or hear this clip. ' +
@@ -324,7 +327,11 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     const questionDraft = launch?.channel && publicDetail;
     if (editorial || work?.crew || review?.playable || review?.cueDelay || questionDraft) {
       const report = editorial ? editorial.read : questionDraft ? text => launchQuestion(text, questionDraft)
-        : work?.crew ? text => delegationReport(work.crew, text) : comparison.proposal;
+        : work?.crew ? text => {
+          const lead = delegationReport(work.crew, text);
+          if (movingCue) checkCueReview(lead.data.delegation.map(job => job.assignment));
+          return lead;
+        } : comparison.proposal;
       const checkLead = async () => {
         if (input.digest !== await installedDigest()) throw new Error(work?.crew
           ? 'The configured model changed during delegation.' : questionDraft ? 'The configured model changed while writing launch copy.'

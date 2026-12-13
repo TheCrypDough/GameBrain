@@ -25,15 +25,25 @@ test('a proposed cue uses cut-relative positions from trimmed clips and a specif
   const recipe = { clips, audioCues: [cue, { ...cue, id: 'b', at_ms: 1900 }] };
   const onCut = cueStudy(recipe, 1810, 'b', '1.8');
   assert.match(onCut.timing, /100 ms after the cut.*1\.800 s \(on the cut\)/u);
+  assert.match(onCut.placement, /starts after.*starts on.*earlier/u);
+  assert.match(cueStudy(recipe, 0, 'a', '0.2').placement, /starts before.*starts before.*later/u);
+  const single = cueStudy({ clips: [clips[0]], audioCues: [cue] }, 0, 'a', '0.4');
+  assert.match(single.placement, /plays later/u);
+  assert.doesNotMatch(single.placement, /picture cut/u);
   assert.equal(cueStudy(recipe, 0, 'a', '0').to, 0);
   assert.match(cueStudy(recipe, 0, 'a', '2.4').timing, /0\.900 s.*800 ms before/u);
   assert.throws(() => cueStudy(recipe, 0, 'a', '2.401'), /whole cue/u);
   assert.throws(() => cueStudy(recipe, 0, 'c', '0.25'), /Select one/u);
   const editor = editorialAdvice('editor', onCut.timing, true);
   assert.throws(() => editor.read('{"edit":"Remove the chime","keep":"Same volume"}'), /same audible cue/u);
-  assert.throws(() => editor.read('{"edit":"Play at 1.825 s","keep":"Same volume"}'), /timing/u);
-  assert.throws(() => editor.read(JSON.stringify({ edit: 'Play later.\nTry 1.825 s.', keep: 'Same volume' })), /timing/u);
-  assert.match(editor.read('{"edit":"Play at 1.8 s","keep":"Same volume"}').answer, /Hold steady/u);
+  assert.throws(() => editor.read('{"edit":"Compare presence or absence","keep":"Same volume"}'), /same audible cue/u);
+  assert.throws(() => editor.read('{"edit":"Play with sound off","keep":"Same picture"}'), /same audible cue/u);
+  assert.throws(() => editor.read('{"edit":"Play at 1.8 s post-cut","keep":"Same volume"}'), /number/u);
+  assert.throws(() => editor.read(JSON.stringify({ edit: 'Play later.\nTry 1.825 s.', keep: 'Same volume' })), /number/u);
+  assert.match(editor.read('{"edit":"Play on the cut","keep":"Same volume"}').answer, /Hold steady/u);
+  const ordinary = editorialAdvice('editor', onCut.timing);
+  assert.throws(() => ordinary.read('{"edit":"Play at 1.825 s","keep":"Same volume"}'), /timing/u);
+  assert.match(ordinary.read('{"edit":"Play at 1.8 s","keep":"Same volume"}').answer, /Hold steady/u);
 });
 
 test('schema 80 preserves an existing untimed audience note, finding and listing from schema 79', async t => {
