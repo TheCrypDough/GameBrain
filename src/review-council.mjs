@@ -191,7 +191,8 @@ export function simulationReview(council) {
   if (!evidence || council.packet.observations || Object.keys(council.packet.qa).length ||
       council.packet.findings?.length || council.packet.creatorComparisons?.length || council.audienceNotes?.length) return;
   if (council.seat !== 'improvement') {
-    const angle = council.seat === 'experience' ? (rescue ? 'Ask when a player understood how to brake and hold alongside a drifting raft.'
+    const angle = council.seat === 'experience' ? (rescue ? rescue.moored
+      ? 'Ask how players found a clear channel and slowed alongside a moored raft.' : 'Ask when a player understood how to brake and hold alongside a drifting raft.'
       : 'Ask about decisions at a particular beacon, including single-key steering.')
       : 'Ask for repeatable checks with a stopwatch and recorded inputs for each weather take.';
     return { nextTest: `Only simulated runs were measured. ${evidence.focus} Ask a short human playtest question for each unrated observation. ${angle} Never report absence of issues.` };

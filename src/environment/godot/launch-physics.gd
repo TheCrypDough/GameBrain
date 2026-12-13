@@ -41,6 +41,9 @@ func fits(centre: Vector2, angle: float, afloat: Callable) -> bool:
 			return false
 	return true
 
+func transfer_speed() -> float:
+	return velocity.length() if rules.get("moored", false) else speed
+
 func advance(seconds: float, input: Vector2, state: Dictionary, surface: Callable, afloat: Callable) -> void:
 	remainder += minf(0.1, seconds)
 	var current: Vector2 = state.current * Vector2(1, -1)
@@ -50,9 +53,10 @@ func advance(seconds: float, input: Vector2, state: Dictionary, surface: Callabl
 		remainder -= STEP
 	if aboard == rafts.size():
 		return
-	for i in rafts.size():
-		rafts[i] += current * seconds
-	if point.distance_to(rafts[aboard]) <= rules.pickupRadius and speed <= rules.pickupSpeed:
+	if not rules.get("moored", false):
+		for i in rafts.size():
+			rafts[i] += current * seconds
+	if point.distance_to(rafts[aboard]) <= rules.pickupRadius and transfer_speed() <= rules.pickupSpeed:
 		alongside += seconds
 	else:
 		alongside = 0.0

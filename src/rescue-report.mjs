@@ -13,6 +13,7 @@ function resultCard(run, before, i, e) {
       <strong>${e(rescueOutcome(run))}</strong>
       ${comparison}
       <div>${run.passes} missed passes · ${run.fastEntries} fast entries</div>
+      ${run.groundings !== undefined ? `<div>${run.groundings} grounding events</div>` : ''}
       ${!run.finished ? `<div>Closest approach to crew ${run.missed} was ${run.closest} m</div>` : ''}
       ${run.splits.length ? `<div class="rescue-splits">${run.splits.map((time, index) =>
         `<button type="button" data-at="${time}" aria-label="Replay ${e(run.steering)} pickup ${index + 1} at ${time} seconds">${index + 1} · ${time}s</button>`).join('')}</div>` : ''}
@@ -55,7 +56,7 @@ export function rescueReport(data, e) {
   const { runs, summary, path, label, previous, preview, parent, offline, fingerprint } = data;
   const base = path.slice(0, -'/rescue'.length);
   const { rules, results } = summary;
-  const replay = { rules, tracks: runs.map(run => run.track) };
+  const replay = { rules, tracks: runs.map(run => run.track), ...(data.chart && { chart: data.chart }) };
   const comparison = previous?.simulatorSha256 === summary.simulatorSha256 && previous?.rescueRuleSha256 === summary.rescueRuleSha256;
   const moved = comparison && previous.rules.rafts.flatMap((p, i) => {
     const point = rules.rafts[i];
@@ -78,10 +79,11 @@ export function rescueReport(data, e) {
       ${!offline && parent ? `<a href="${e(base.slice(0, base.lastIndexOf('/')))}/${e(parent.revisionId)}/rescue">Open previous chart</a>` : ''}</p>` : ''}
     <section class="flight-stage" aria-label="Rescue replay" data-rescue="${e(JSON.stringify(replay))}">
       <div class="flight-plot">
-        <div class="row"><h2 data-heading>Open water</h2>
+        <div class="row"><h2 data-heading>${data.chart ? 'Coastal rescue' : 'Open water'}</h2>
           ${runs.length === 4 ? '<select aria-label="Replay weather"><option value="0">Main weather</option><option value="2">Alternate weather</option></select>' : '<span>Main weather</span>'}</div>
         <div class="row rescue-place" hidden><label>Move<select aria-label="Select raft"></select></label><button type="button" class="quiet" data-done>Done</button></div>
-        <canvas aria-label="North-up chart of the launch, drifting crews and simulated boat tracks"></canvas>
+        <canvas aria-label="North-up chart of the launch, ${data.chart ? 'moored' : 'drifting'} crews and simulated boat tracks"></canvas>
+        ${data.chart ? '<p>Place crews in blue water. Teal marks shallows and tight channels. Brown marks land and the map edge. Crews stay moored. Match their speed over the ground.</p>' : ''}
         <div class="flight-time">
           <button type="button" class="action">Replay</button>
           <input aria-label="Replay time in seconds" type="range" min="0" step=".01" max="1" value="0">
@@ -91,6 +93,7 @@ export function rescueReport(data, e) {
       <div class="flight-scores"><h2 data-scores>Pickup times</h2>
         ${results.map((run, i) => resultCard(run, comparison && previous.results[i], i, e)).join('')}
         <p>A fast entry exceeds the pickup speed. A missed pass leaves the circle without a rescue.</p>
+        ${data.chart ? '<p>Both pilots steer directly toward the next crew. They check the saved depth grid. Try the route in the game to check terrain, buildings and turns around islands.</p>' : ''}
       </div>
     </section>
     <div class="rescue-advice"><strong>${e(summary.focus)}</strong> ${e(summary.advice)}

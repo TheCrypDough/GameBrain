@@ -12,7 +12,7 @@ func run() -> void:
 	stage.tick(Vector2.ZERO, 0.1)
 	var h = stage.hull
 	var result := {}
-	if stage.terrain:
+	if stage.terrain and h.rafts.is_empty():
 		h.heading = PI / 2
 		for i in 180:
 			stage.tick(Vector2.UP, 1.0 / 30)
@@ -70,6 +70,7 @@ func run() -> void:
 		h = stage.hull
 		result.cleared = stage.wake.foam.count(0.0) == 97 * 97 and not stage.motor.playing
 		result.crews = [0]
+		var anchors: Array = h.rafts.duplicate()
 		for i in 1800:
 			var offset: Vector2 = h.rafts[h.aboard] - h.point
 			var angle := wrapf(offset.angle() + PI / 2 - h.heading, -PI, PI)
@@ -78,17 +79,21 @@ func run() -> void:
 			if distance > 5 and absf(angle) > 0.14:
 				input.x = signf(angle)
 			var target := 0.0 if distance <= 5 else 1.2 if absf(angle) > 0.68 else clampf((distance - 3) * 0.9, 2.5, 11)
-			if h.speed < target - 0.45:
+			var speed: float = h.velocity.length() if stage.terrain else h.speed
+			if speed < target - 0.45:
 				input.y = -1
-			elif h.speed > target + 1.45:
+			elif speed > target + 1.45:
 				input.y = 1
 			stage.tick(input.limit_length(), 1.0 / 30)
+			if stage.terrain and i % 12 == 0:
+				await process_frame
 			if result.crews.back() != h.aboard:
 				result.crews.append(h.aboard)
 				await process_frame
 			if h.finished > 0:
 				break
 		result.finish = h.finished
+		result.moored = anchors == h.rafts
 		result.visible = stage.raft.visible
 		stage.command(KEY_R)
 		result.restore = stage.hull.aboard == 0 and stage.hull.point == Vector2.ZERO

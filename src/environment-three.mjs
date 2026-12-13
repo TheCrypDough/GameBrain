@@ -8,6 +8,7 @@ import { flightBounds, flightCourse } from './environment/three/flight-course.mj
 import { flightInputs } from './flight-source.mjs';
 import { checkFlightRuntime, stagedFlightRules, stagedRescueRules } from './flight-runtime.mjs';
 import { checkedRescue } from './rescue-rules.mjs';
+import { checkMoorings, coastalBuildings, coastalCourse, coastalWaters, obstructionFile } from './coastal-rescue.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 import { portableWorld } from './portable-world.mjs';
 import { StudioError } from './studio-fields.mjs';
@@ -85,11 +86,11 @@ export async function rebuildRescue({ build, revisionId, inputs, summary, rescue
   const source = build.provenance;
   if (selection.timeline.id !== source.environmentVersion || selection.kit.id !== source.kitVersion ||
       selection.kit.sha256 !== source.kitSha256 || selection.profile.sha256 !== source.profileSha256 ||
-      selection.timeline.geography) {
+      Boolean(selection.timeline.geography) !== Boolean(inputs.waters)) {
     throw new StudioError('Restore the original timeline and environment kit before rebuilding this rescue.', 409);
   }
   const parent = { revisionId, fingerprint: webBuildFingerprint(build), summary };
-  return stageThreeEnvironment({ ...options, portable: Boolean(source.offlineHtml), atSea: true, rescue,
+  return stageThreeEnvironment({ ...options, portable: Boolean(source.offlineHtml), atSea: true, rescue, coastalRescue: Boolean(inputs.waters),
     frozenWeather: inputs.payload['alternate-weather.json'] }, candidate => {
     if (!isDeepStrictEqual(source.files, candidate.provenance.files)) {
       throw new StudioError('The rebuilt world differs from the saved rescue.', 409);
@@ -99,7 +100,9 @@ export async function rebuildRescue({ build, revisionId, inputs, summary, rescue
   });
 }
 
-export async function stageThreeEnvironment({ selection, libraryFiles, webBuilds, scratchRoot, portable = false, alternate, course, atSea, rescue, frozenWeather }, save) {
+export async function stageThreeEnvironment({ selection, libraryFiles, webBuilds, scratchRoot, portable = false, alternate, course, atSea, rescue, coastalRescue, frozenWeather }, save) {
+  const geography = selection.timeline.geography;
+  if (coastalRescue && (!atSea || !geography?.regionalWater)) throw new StudioError('Choose a launch with water across connected terrain.');
   if (atSea && course) throw new StudioError('Choose one starting activity. You can board the boat after leaving the flight trial.');
   let trial;
   if (course) {
@@ -123,7 +126,17 @@ export async function stageThreeEnvironment({ selection, libraryFiles, webBuilds
     const provenance = environmentProvenance(selection, 'three', version, files);
     provenance.cameraSequence = 1;
     if (atSea) provenance.atSea = true;
-    if (atSea && !selection.timeline.geography) provenance.rescue = checkedRescue(rescue);
+    if (atSea && !geography) provenance.rescue = checkedRescue(rescue);
+    if (coastalRescue) {
+      const buildings = geography.city && await coastalBuildings(output, geography, selection.timeline.profile.waterLevel);
+      if (buildings) {
+        files[obstructionFile] = createHash('sha256').update(buildings).digest('hex');
+        await writeFile(join(output, obstructionFile), buildings, { flag: 'wx' });
+      }
+      const waters = coastalWaters(geography, await readFile(join(output, 'regional-water.bin')),
+        geography.coastalWaves && await readFile(join(output, 'coastal-waves.bin')), buildings);
+      provenance.rescue = checkMoorings(waters, checkedRescue(rescue ?? coastalCourse(waters)));
+    }
     const rescueRules = provenance.rescue && await stagedRescueRules(output);
     const rules = trial && await stagedFlightRules(output);
     if (trial) {

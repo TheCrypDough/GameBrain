@@ -3745,7 +3745,12 @@ export function environmentPage(project, configured, drafts, draft, tiles, terra
       ${browserReady ? `<form method="post" action="${path}/${e(draft.id)}/browser">
         <label>Browser revision label<input name="label" maxlength="80" value="${e(draft.title.slice(0, 62))} · Three.js" required></label>
         ${courseEditor(path, draft)}
-        <label><input type="checkbox" name="atSea" value="yes"> ${draft.geography ? 'Start at the helm' : 'Start with a sea rescue'}</label>
+        ${draft.geography?.regionalWater ? `<label>Boat activity<select name="atSea">
+          <option value="">Board later</option><option value="yes">Start at the helm</option>
+          <option value="rescue">Coastal rescue</option></select></label>
+          <p class="muted">Coastal rescue places up to three moored crews along clear channels. Edit the route in the private player.</p>`
+        : `<label><input type="checkbox" name="atSea" value="yes"> ${draft.geography ? 'Start at the helm' : 'Start with a sea rescue'}</label>
+          ${draft.geography ? '<p class="muted">Enable water across connected terrain when saving a timeline to unlock coastal rescue.</p>' : ''}`}
         <p class="muted">${draft.geography ? 'Pilot the launch in navigable water around the mapped starting point. Allow at least 5 m of open water and 30 cm of depth.'
     : 'Recover three drifting crews in open water. The boat and rafts respond to this timeline.'} Choose one starting activity. The boat is also available while exploring.</p>
         <label>Alternate weather<select name="alternateVersion">

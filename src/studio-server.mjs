@@ -1689,7 +1689,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const [, projectId, revisionId] = rescueReport;
           const base = `/studio/projects/${projectId}/revisions`;
           const { build, label } = store.revisionWebBuild(projectId, revisionId);
-          if (!hasRescue(build)) throw new StudioError('Choose an open-water rescue revision.', 404);
+          if (!hasRescue(build)) throw new StudioError('Choose a sea rescue revision.', 404);
           back = `${base}/${revisionId}/play`;
           const configured = Boolean(libraryFiles && environmentScratchRoot);
           const fingerprint = webBuildFingerprint(build);
@@ -3084,8 +3084,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const alternate = fields.alternateVersion && store.library.pinnedEnvironment(projectId, fields.alternateVersion);
             const portable = fields.portable === 'yes';
             const course = fields.flightGame === 'yes' ? { title: fields.courseTitle, pace: fields.coursePace, gates: fields.courseGates } : null;
-            const atSea = fields.atSea === 'yes';
-            const revision = await stageThreeEnvironment({ selection, alternate, portable, course, atSea, libraryFiles, webBuilds, scratchRoot: environmentScratchRoot }, build => {
+            const coastalRescue = fields.atSea === 'rescue';
+            const atSea = fields.atSea === 'yes' || coastalRescue;
+            const revision = await stageThreeEnvironment({ selection, alternate, portable, course, atSea, coastalRescue, libraryFiles, webBuilds, scratchRoot: environmentScratchRoot }, build => {
               if (sessions.find(origin, request.headers.cookie)?.id !== session.id) {
                 throw new StudioError('Sign in again before creating the browser revision.', 401);
               }
@@ -3099,7 +3100,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               return store.addRevision(projectId, { label, destination: 'browser',
                 notes: (portable ? 'Offline HTML' : 'Three.js') + ' environment assembled from the pinned timeline and terrain kit.' +
                   (alternate ? ' Alternate weather from ' + alternate.timeline.title + '.' : '') +
-                  (atSea ? (selection.timeline.geography ? ' Coastal launch.' : ' Open-water rescue.') : '') +
+                  (coastalRescue ? ` Coastal rescue · Moored crews: ${build.provenance.rescue.rafts.length}.`
+                    : atSea ? (selection.timeline.geography ? ' Coastal launch.' : ' Open-water rescue.') : '') +
                   (course ? ' Flight time trial · ' + course.title : '') }, null, null, build);
             });
             return redirect(response, `${base}/revisions/${revision}/play`);
