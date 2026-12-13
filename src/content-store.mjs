@@ -204,6 +204,20 @@ export function createContentStore(db, write, project, storyboards, library) {
     db.prepare('INSERT INTO content_clip VALUES (?, ?, ?, ?, ?, ?)').run(randomUUID(), id, versionId, position, start, end);
   }
 
+  function singleRecording(projectId, versionId, sha256, title, seconds, format) {
+    const pinned = db.prepare(footage).get(projectId, versionId ?? '');
+    if (!pinned || pinned.sha256 !== sha256) throw new StudioError('Pin this exact recording first.', 409);
+    const end = Math.round(seconds * 1000);
+    const existing = db.prepare(`SELECT c.id FROM content_cut c JOIN content_clip x ON x.cut_id = c.id
+      WHERE c.project_id = ? AND c.format = ? AND x.version_id = ? AND x.start_ms = 0 AND x.end_ms = ?
+      AND (SELECT count(*) FROM content_clip WHERE cut_id = c.id) = 1 ORDER BY c.rowid DESC LIMIT 1`)
+      .get(projectId, format, pinned.id, end);
+    if (existing) return existing.id;
+    const id = create(projectId, { title: ('Gameplay · ' + title).slice(0, 100), format });
+    insertClip(id, pinned.id, 1, 0, end);
+    return id;
+  }
+
   function cutStoryboard(id) {
     return db.prepare('SELECT storyboard_id AS id, version FROM storyboard_cut WHERE cut_id = ?').get(id);
   }
@@ -361,19 +375,16 @@ export function createContentStore(db, write, project, storyboards, library) {
     },
     create,
     fromPlaytest(projectId, report) {
+      return write(() => singleRecording(projectId, report.clip_version, report.clip.media.sha256, report.title,
+        report.clip.durationSeconds, report.profile === 'phone' ? 'portrait' : 'landscape'));
+    },
+    fromGameplay(projectId, revisionId, version, format) {
       return write(() => {
-        const pinned = db.prepare(footage).get(projectId, report.clip_version ?? '');
-        if (!pinned || pinned.sha256 !== report.clip.media.sha256) throw new StudioError('Pin this exact recording first.', 409);
-        const format = report.profile === 'phone' ? 'portrait' : 'landscape';
-        const end = Math.round(report.clip.durationSeconds * 1000);
-        const existing = db.prepare(`SELECT c.id FROM content_cut c JOIN content_clip x ON x.cut_id = c.id
-          WHERE c.project_id = ? AND c.format = ? AND x.version_id = ? AND x.start_ms = 0 AND x.end_ms = ?
-          AND (SELECT count(*) FROM content_clip WHERE cut_id = c.id) = 1 ORDER BY c.rowid DESC LIMIT 1`)
-          .get(projectId, format, pinned.id, end);
-        if (existing) return existing.id;
-        const id = create(projectId, { title: ('Gameplay · ' + report.title).slice(0, 100), format });
-        insertClip(id, pinned.id, 1, 0, end);
-        return id;
+        const clip = db.prepare(`SELECT g.duration, r.label FROM library_gameplay g JOIN revision r ON r.id = g.revision_id
+          WHERE r.project_id = ? AND r.id = ? AND g.version_id = ?`).get(projectId, revisionId, version.version_id);
+        if (!clip) throw new StudioError('Choose a clip from this revision.', 409);
+        return singleRecording(projectId, version.version_id, version.sha256, clip.label, clip.duration,
+          choice(format, cutFormats, 'cut format'));
       });
     },
     fromStoryboard(projectId, boardId, version) {

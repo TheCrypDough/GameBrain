@@ -6,6 +6,7 @@ const start = panel.querySelector('[data-record]');
 const stop = panel.querySelector('[data-stop]');
 const status = panel.querySelector('[role="status"]');
 const game = document.querySelector('.web-player');
+const camera = panel.querySelector('[data-camera-take]');
 const windowCapture = panel.dataset.captureMode === 'window';
 const surface = windowCapture ? 'window' : 'browser';
 const limit = Number(panel.dataset.byteLimit);
@@ -19,6 +20,67 @@ let clipType;
 let previewUrl;
 let stream;
 let recording;
+
+// An embedded game can offer footage, never select or save it by itself.
+// Keep any pending upload or screen recording intact until the owner chooses a take.
+if (camera && game) {
+  let request, timeout, ready = false;
+  function clear() {
+    clearTimeout(timeout);
+    request = undefined;
+    camera.disabled = !ready;
+  }
+  function connect() {
+    game.contentWindow.postMessage({ type: 'gamebrain:camera-connect' }, '*');
+  }
+  game.addEventListener('load', () => {
+    clear();
+    camera.hidden = true;
+    ready = false;
+    connect();
+  });
+  connect();
+  camera.addEventListener('click', () => {
+    if (!ready || request || upload.disabled) return;
+    request = crypto.getRandomValues(new Uint32Array(4)).join('-');
+    camera.disabled = true;
+    timeout = setTimeout(() => {
+      clear();
+      status.textContent = 'No camera take received. Try recording another shot.';
+    }, 4000);
+    game.contentWindow.postMessage({ type: 'gamebrain:camera-request', token: request }, '*');
+  });
+  window.addEventListener('message', event => {
+    if (event.source !== game.contentWindow || event.origin !== 'null') return;
+    const data = event.data;
+    if (data?.type === 'gamebrain:camera-online') return connect();
+    if (data?.type === 'gamebrain:camera-supported') {
+      camera.hidden = false;
+      camera.disabled = !ready || Boolean(request);
+      return;
+    }
+    if (data?.type === 'gamebrain:camera-ready') {
+      ready = true;
+      camera.hidden = false;
+      if (!request) camera.disabled = false;
+      return;
+    }
+    if (!request || data?.type !== 'gamebrain:camera-take' || data.token !== request) return;
+    clear();
+    if (upload.disabled) return;
+    const file = data.blob;
+    if (!(file instanceof Blob) || !file.size || file.size > limit || !['video/mp4', 'video/webm'].includes(file.type)) {
+      status.textContent = 'The game returned an invalid camera take.';
+      return;
+    }
+    upload.value = '';
+    selectClip(file, file.type);
+    preview.scrollIntoView({ block: 'center' });
+  });
+  upload.addEventListener('change', clear);
+  start?.addEventListener('click', clear);
+  save.addEventListener('click', clear);
+}
 
 function selectClip(file, type) {
   if (previewUrl) URL.revokeObjectURL(previewUrl);

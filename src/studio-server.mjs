@@ -199,7 +199,7 @@ const flightExports = new Map([
   ['unreal-preview', { stage: stageUnrealEnvironment, version: unrealEnvironmentPreview }]
 ]);
 const playableTeaserRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/teaser(?:/([a-f0-9]{64})/press)?$`);
-const gameplayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/gameplay$`);
+const gameplayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/gameplay(/cut)?$`);
 const playableFilmRoute = new RegExp(`^/studio/projects/(${uuid})/content/playable-film(?:/(rehearse|screen))?$`);
 const findingCaptureRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/findings$`);
 const workbenchRoute = new RegExp(`^/studio/projects/(${uuid})/workbench(?:/(${uuid})(?:/(image|mission|retest|browser-retest|browser-repair|prototype-repair|browser-rebuild|desktop-retest|desktop-rebuild|desktop-candidate-rebuild|android-retest))?)?$`);
@@ -1623,10 +1623,19 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         }
         const gameplayTarget = path.match(gameplayRoute);
         if (gameplayTarget) {
-          const [, projectId, revisionId] = gameplayTarget;
+          const [, projectId, revisionId, cut] = gameplayTarget;
           const project = store.project(projectId);
           const revision = store.revision(projectId, revisionId);
           back = `/studio/projects/${projectId}#revision-${revisionId}`;
+          if (cut) {
+            if (method !== 'POST' || !libraryFiles) throw new StudioError('This recording action is unavailable.', 405);
+            const fields = await formData(request);
+            const version = store.library.videoSource(projectId, fields.versionId);
+            await libraryFiles.verify({ ...version, id: version.version_id });
+            if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before creating a cut.', 401);
+            const id = store.content.fromGameplay(projectId, revisionId, version, fields.format);
+            return redirect(response, `/studio/projects/${projectId}/content/cuts/${id}`);
+          }
           if (method === 'GET') {
             if (gameplay && project.media === 'game') response.setHeader('Permissions-Policy', 'display-capture=(self)');
             response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; script-src 'self'; connect-src 'self'; media-src blob:`);

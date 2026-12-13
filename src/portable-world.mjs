@@ -43,7 +43,7 @@ export async function portableWorld({ directory, scratch, files, modules }) {
   const output = join(scratch, 'portable');
   const [html, css, ...licenses] = await Promise.all(['index.html', 'player.css', 'THREE-LICENSE.txt', 'THREE-MESH-BVH-LICENSE.txt']
     .map(file => readFile(join(directory, file), 'utf8')));
-  const policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src blob:; base-uri 'none'; form-action 'none'";
+  const policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src blob:; connect-src blob:; base-uri 'none'; form-action 'none'";
   const page = html.replace(/<link rel="stylesheet".*?>/u, () => `<meta http-equiv="Content-Security-Policy" content="${policy}">\n<style>${css}</style>`)
     .replace(/<script type="importmap">.*?<\/script>/u, '').replace('<script type="module" src="./scene.mjs"></script>', '')
     .replace('</body>', '').replace('</html>', '');

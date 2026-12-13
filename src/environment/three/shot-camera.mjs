@@ -1,0 +1,167 @@
+// Copy the completed 3D framebuffer before WebGL discards it. Only the picture
+// enters the recorder. The player's menus, other windows and audio stay local.
+const sizes = { wide: [1280, 720], tall: [720, 1280], square: [960, 960] };
+const mimeTypes = ['video/webm;codecs=vp8', 'video/webm;codecs=vp9', 'video/mp4;codecs=avc1.42E01F'];
+const byteLimit = 32 * 1024 * 1024;
+
+export function frameCrop(width, height, aspect) {
+  const w = Math.min(width, height * aspect), h = Math.min(height, width / aspect);
+  return [(width - w) / 2, (height - h) / 2, w, h];
+}
+
+export function shotCamera(source) {
+  const byId = id => document.getElementById(id);
+  const dialog = byId('camera-roll');
+  if (!dialog || !source || !window.MediaRecorder?.isTypeSupported) return;
+  const canvas = byId('composition'), preview = byId('shot-preview'), link = byId('download-shot');
+  const mime = mimeTypes.find(type => MediaRecorder.isTypeSupported(type));
+  if (!mime || !canvas.captureStream) return;
+  const context = canvas.getContext('2d', { alpha: false });
+  if (!context) return;
+  const type = mime.split(';')[0];
+  const setup = byId('shot-options'), format = byId('shot-frame'), note = byId('shot-note');
+  const start = byId('start-shot'), stop = byId('end-shot'), clock = stop.querySelector('span');
+  const buttons = document.querySelectorAll('[data-film]');
+  const standalone = window.parent === window;
+  let take, session, resume = false, connected = false;
+  const inTrial = () => Boolean(document.body.dataset.trial);
+  const paused = () => byId('play').getAttribute('aria-pressed') === 'false';
+  const setVisible = () => { for (const button of buttons) button.hidden = false; };
+  const announce = () => {
+    if (connected && take) parent.postMessage({ type: 'gamebrain:camera-ready' }, '*');
+  };
+
+  if (standalone) setVisible();
+  else {
+    // The private player opts in. Discover never asks for takes.
+    window.addEventListener('message', event => {
+      if (event.source !== parent) return;
+      if (event.data?.type === 'gamebrain:camera-connect') {
+        connected = true;
+        parent.postMessage({ type: 'gamebrain:camera-supported' }, '*');
+        setVisible();
+        announce();
+      } else if (connected && take && event.data?.type === 'gamebrain:camera-request' &&
+          typeof event.data.token === 'string' && event.data.token.length <= 64) {
+        parent.postMessage({ type: 'gamebrain:camera-take', token: event.data.token, blob: take }, '*');
+      }
+    });
+    parent.postMessage({ type: 'gamebrain:camera-online' }, '*');
+  }
+
+  function resize() {
+    [canvas.width, canvas.height] = sizes[format.value];
+  }
+  format.value = source.clientWidth < source.clientHeight ? 'tall' : 'wide';
+  format.addEventListener('change', resize);
+  function show(review, error) {
+    setup.hidden = canvas.hidden = start.hidden = review;
+    byId('new-shot').hidden = preview.hidden = !review;
+    byId('review-shot').hidden = review || !take;
+    link.hidden = !standalone || !review;
+    byId('shot-title').textContent = review ? 'Review take' : 'Film a shot';
+    if (!review) {
+      preview.pause();
+      resize();
+    }
+    note.textContent = error || (review
+      ? standalone ? 'Download this silent take before recording another.' :
+        'Choose Preview camera take above the player, then Save to Library. A new recording replaces this take.'
+      : inTrial() ? 'Recording starts the flight. Steer to begin. Only the game picture is recorded.'
+        : 'Recording plays the weather from here. Change your view as you go. Controls and sound stay out of the shot.');
+    if (!dialog.open) dialog.showModal();
+  }
+  for (const button of buttons) button.addEventListener('click', () => {
+    resume = !inTrial() && !paused();
+    if (resume) byId('play').click();
+    show(false);
+  });
+  byId('review-shot').addEventListener('click', () => show(true));
+  byId('new-shot').addEventListener('click', () => show(false));
+  byId('close-shot').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('keydown', event => event.stopPropagation());
+  dialog.addEventListener('close', () => {
+    preview.pause();
+    if (resume && !inTrial() && paused()) byId('play').click();
+    resume = false;
+  });
+
+  function finish() {
+    if (session?.recorder.state === 'recording') session.recorder.stop();
+  }
+  function release(active) {
+    clearTimeout(active.timer);
+    active.stream.getTracks().forEach(track => track.stop());
+    document.body.removeAttribute('data-filming');
+    stop.hidden = true;
+    session = undefined;
+  }
+  start.addEventListener('click', () => {
+    if (session) return;
+    const duration = Number(byId('shot-limit').value);
+    const chunks = [];
+    let bytes = 0, failed = false, stream;
+    try {
+      stream = canvas.captureStream(30);
+      const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 5_000_000 });
+      const active = { stream, recorder, trial: inTrial(), until: performance.now() + duration * 1000 };
+      recorder.addEventListener('dataavailable', ({ data }) => {
+        bytes += data.size;
+        if (bytes > byteLimit) { failed = true; finish(); }
+        else if (data.size) chunks.push(data);
+      });
+      recorder.addEventListener('error', () => { failed = true; finish(); });
+      recorder.addEventListener('stop', () => {
+        if (session !== active) return;
+        release(active);
+        if (!inTrial() && !paused()) byId('play').click();
+        if (document.body.dataset.trial === 'playing') byId('trial-pause').click();
+        if (failed || !chunks.length) {
+          show(false, 'The camera could not finish this take. Try a shorter recording.');
+          return;
+        }
+        take = new Blob(chunks, { type });
+        if (link.href) URL.revokeObjectURL(link.href);
+        preview.src = link.href = URL.createObjectURL(take);
+        link.download = 'GameBrain-shot.' + type.slice(6);
+        show(true);
+        announce();
+      }, { once: true });
+      recorder.start(500);
+      session = active;
+      active.timer = setTimeout(finish, duration * 1000);
+    } catch {
+      stream?.getTracks().forEach(track => track.stop());
+      note.textContent = 'Recording is unavailable in this browser. Try Studio’s gameplay recorder.';
+      return;
+    }
+    resume = false;
+    dialog.close();
+    if (inTrial()) byId('trial-go').click();
+    else if (paused()) byId('play').click();
+    document.body.setAttribute('data-filming', '');
+    clock.textContent = duration + ' s';
+    stop.hidden = false;
+    source.focus({ preventScroll: true });
+  });
+  stop.addEventListener('click', finish);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) finish(); });
+  window.addEventListener('pagehide', event => {
+    finish();
+    if (event.persisted) return;
+    if (session) release(session);
+    if (link.href) URL.revokeObjectURL(link.href);
+  });
+
+  return { frame() {
+    if (!session && (!dialog.open || canvas.hidden)) return;
+    if (session) {
+      if (session.trial && document.body.dataset.trial !== 'playing') finish();
+      const count = Math.max(0, Math.ceil((session.until - performance.now()) / 1000)) + ' s';
+      if (clock.textContent !== count) clock.textContent = count;
+    }
+    if (!source.width || !source.height) return;
+    context.drawImage(source, ...frameCrop(source.width, source.height, canvas.width / canvas.height),
+      0, 0, canvas.width, canvas.height);
+  } };
+}

@@ -63,17 +63,21 @@ export function cityTraffic(scene, fleet, plan, resident, controls) {
           camera.focus = focus.copy(pose.position);
           // Find a position on the same bend at a fixed distance. Fixed time offsets
           // would put the camera inside a vehicle when it brakes at a junction.
-          const setback = window.innerWidth < window.innerHeight ? 13 : 10.8;
+          const setback = controls.portrait ? 13 : 10.8;
           let near = 0, far = 6;
           for (let search = 0; search < 13; search++) {
             const dt = (near + far) / 2;
-            routePoint(points, t - dt, eye);
+            routePoint(points, controls.angle === 'lead' ? t + dt : t - dt, eye);
             if (focus.distanceToSquared(eye) < setback * setback) near = dt;
             else far = dt;
           }
           target.copy(focus).lerp(eye, -.22);
           target.y += 1.15;
-          eye.y += 4.8;
+          eye.y += controls.angle === 'lead' ? 2.9 : 4.8;
+          if (controls.angle === 'sky') {
+            target.copy(focus);
+            eye.set(focus.x, focus.y + 27, focus.z + .5);
+          }
           controls.caption(model.name, Math.floor((index - 1) / plan.perRoute) + 1, resident(focus.x, focus.z));
         }
         if (!resident(pose.position.x, pose.position.z)) continue;
@@ -97,25 +101,30 @@ export function cityTraffic(scene, fleet, plan, resident, controls) {
 export function rideControls(count) {
   const ride = document.getElementById('ride'), next = document.getElementById('next-car');
   const info = document.getElementById('ride-info');
-  const controls = { selected: -1, caption(name, block, loaded) {
-    const message = loaded ? `${name} · Loop ${block} · Car ${controls.selected + 1} of ${count}` : 'Loading street…';
-    if (info.textContent !== message) info.textContent = message;
-  } };
+  const angle = document.getElementById('angle');
+  const controls = { selected: -1, angle: 'chase',
+    get portrait() { return window.innerWidth < window.innerHeight; },
+    caption(name, block, loaded) {
+      const message = loaded ? `${name} · Loop ${block} · Car ${controls.selected + 1} of ${count}` : 'Loading street…';
+      if (info.textContent !== message) info.textContent = message;
+    }
+  };
   function setActive(enabled) {
     controls.selected = enabled ? 0 : -1;
     document.body.toggleAttribute('data-ride', enabled);
     ride.setAttribute('aria-pressed', String(enabled));
     ride.textContent = enabled ? 'Exit ride' : 'Ride along';
-    info.hidden = next.hidden = !enabled;
+    info.hidden = next.hidden = angle.hidden = !enabled;
   }
   ride.hidden = false;
+  angle.querySelector('select').addEventListener('change', event => { controls.angle = event.target.value; });
   ride.addEventListener('click', () => setActive(controls.selected < 0));
   next.addEventListener('click', () => { controls.selected = (controls.selected + 1) % count; });
   for (const id of ['trial-enter', 'reset', 'map-open', 'view-mode', 'cloth-view']) {
     document.getElementById(id).addEventListener('click', () => setActive(false));
   }
   window.addEventListener('keydown', event => {
-    if (controls.selected >= 0 && !event.target.matches?.('input') &&
+    if (controls.selected >= 0 && !event.target.matches?.('input,select') &&
       /^(Arrow\w+|Key[WASDFCMR]|Escape)$/u.test(event.code)) setActive(false);
   });
   return controls;

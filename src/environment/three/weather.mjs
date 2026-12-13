@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { environmentWaves, sampleWater, stormCoverage, stormFlash, stormPeriod, stormStrike } from './environment-sampler.mjs';
 import clouds from './storm-clouds.mjs';
 import waveSurface from './water-surface.mjs';
+import { shotCamera } from './shot-camera.mjs';
 
 const tau = 2 * Math.PI;
 const cap = value => Math.max(0, Math.min(1, value));
@@ -259,6 +260,7 @@ function waterSurface(scene, size, profile, waves, coast, region) {
 }
 
 export function weather(renderer, scene, profile, landscape, coast, region) {
+  const cameraRoll = shotCamera(renderer.domElement);
   const origin = landscape.origin;
   const sky = new THREE.Color();
   const sun = new THREE.DirectionalLight(0xfff1d9, 2.7);
@@ -361,6 +363,7 @@ export function weather(renderer, scene, profile, landscape, coast, region) {
       landscape.traffic?.frame(camera);
       if (cloudsPass) cloudsPass.draw(camera);
       else renderer.render(scene, camera);
+      cameraRoll?.frame();
     },
     resize: () => cloudsPass?.resize(),
     unlock: () => thunder && thunder.unlock(),
