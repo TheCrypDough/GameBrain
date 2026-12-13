@@ -35,8 +35,8 @@ export const creativeGuides = {
       ['gameplay-designer', 'Connect each input to a different consequence.'],
       ['playability-specialist', 'Check that both paths make sense and return control.']
     ],
-    question: 'From your specialty, show me where this scene could become playable. Describe one meaningful choice and its two visible outcomes. Explain one timing tradeoff in plain language and how to test both paths.',
-    focus: 'Compare two ways to give the viewer control, titled “Pause for input” and “Keep the scene moving”. Both versions must offer both endings. Give each version one short planning task to test when control changes and how to reach both endings.'
+    question: 'From your specialty, show me where this scene could become playable. Describe one choice and two visible outcomes. Preserve the actions and outcomes in my brief. If waiting is a choice, test it without pressing anything. Explain one timing tradeoff and how to test both paths.',
+    focus: 'Compare “Pause for input” and “Keep the scene moving”. In each version, keep both actions and their outcomes from my brief, even if a teammate changed them. Give each version one short planning task that tests both paths. Waiting means no input.'
   }
 };
 

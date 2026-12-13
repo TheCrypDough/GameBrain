@@ -5940,6 +5940,10 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
         ${mission.canvasQuestion && task.run_state === 'completed' ? `<div class="row">
           <a href="${canvasQuestionLink(project, 'handoff', task.id)}">Ask about this reply</a>
           <a href="${canvasReplyPlanLink(project, task.id)}">Plan from this reply</a></div>` : ''}</div>` : ''}
+    ${task.lead_proposal && task.run_state === 'completed' && edit?.canvasTeamReview && mission.canvasQuestion?.delegate
+      ? `<details open><summary>Check both plans against your brief${mission.canvasQuestion.source.excerpt ? ' · Excerpt' : ''}</summary>
+        <p class="prose">${e(mission.canvasQuestion.source.body)}</p>
+        <p class="muted">Did the team change a choice, a cue or an outcome you wanted to keep?</p></details>` : ''}
     ${task.lead_proposal && task.run_state === 'completed'
       ? proposalCard(JSON.parse(task.lead_proposal), `${project}/missions`, mission.id, task.id, task.proposal_missions, false, edit?.canvasTeamReview || edit?.canvasReplyRequest) : ''}
     ${edit?.qaPlanning?.previewGoal ? `<div class="review"><h4>QA Lead scenario</h4>

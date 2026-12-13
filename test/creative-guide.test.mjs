@@ -301,6 +301,8 @@ async function exercise(t, delegate, guideId = 'film') {
     }
     const detail = await (await send(location)).text();
     assert.match(detail, /Handoff order/u);
+    assert.ok(detail.includes('Check both plans against your brief</summary>'));
+    assert.ok(detail.split('Check both plans against your brief</summary>')[1].split('</details>')[0].includes(brief));
     assert.ok(detail.includes('From ' + tasks[1].specialist));
     const activity = await (await send(canvas + '/feed')).json();
     assert.ok(activity.posts.includes(location + '#task-' + tasks[0].id));
