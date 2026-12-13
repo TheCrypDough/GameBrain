@@ -29,7 +29,7 @@ import { releaseTarget } from './release-targets.mjs';
 import { steamCampaignTag, steamCampaignUrl, steamMetricEntries, steamMetrics } from './steam-campaign.mjs';
 import { hasRevisionPackage, isPrivateIOSPackage } from './revision-package.mjs';
 import { godotSpecialist } from './godot-runner.mjs';
-import { canConveneLeads, canPlanCanvasReply, roundtableTeam } from './lead-review.mjs';
+import { canConveneLeads, canPlanCanvasReply, canvasAssignmentTitle, roundtableTeam } from './lead-review.mjs';
 import { debriefQuestionLimit, defaultDebriefQuestion } from './production-debrief.mjs';
 import { assetKinds, canInspectLibraryImage } from './library-files.mjs';
 import { marketingChannels, marketingCopyLimit } from './marketing-store.mjs';
@@ -48,7 +48,7 @@ import { teaserFormats } from './playable-film-teaser.mjs';
 import { moderationActions, reportCategories, reportLimit } from './moderation-store.mjs';
 import { spotlightNoteLimit } from './spotlight-store.mjs';
 import { briefLimit, destinations, feedbackKinds, feedbackLimits, mediaTypes } from './studio-store.mjs';
-import { productionActions } from './dispatch-task.mjs';
+import { actionLabels, productionActions } from './dispatch-task.mjs';
 import { canConveneCouncil, councilBases, councilNotesLimit, councilRubric, councilSeats } from './review-council.mjs';
 import { comparisonLimits, comparisonVerdicts } from './revision-comparison.mjs';
 import { comparisonAudio, comparisonLayouts } from './comparison-video.mjs';
@@ -99,8 +99,6 @@ const formatBytes = new Intl.NumberFormat('en');
 const formatPostTime = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const formatUtc = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
 const modes = { mission: 'Mission approval', yolo: 'Scoped YOLO' };
-const actionLabels = Object.fromEntries(productionActions.map(action =>
-  [action, action === 'prepare-marketing' ? 'Prepare marketing assets' : action[0].toUpperCase() + action.slice(1)]));
 
 function layout(title, content, section = '', graph, canvas = false) {
   return `<!doctype html>
@@ -2347,7 +2345,10 @@ export function browserQaPage(project, { candidates, selected, finding, filmRete
 
 function canvasEditContext(base, plan) {
   const { fromMission, fromTask, selected } = plan;
-  return `<div class="review"><h3>${e(selected.title)}</h3><p class="prose">${e(selected.goal)}</p>
+  const heading = canvasAssignmentTitle(selected.tasks);
+  return `<div class="review"><h3>${e(heading)}</h3>
+    ${heading === selected.title ? '' : `<p class="muted prose">Agent suggestion · ${e(selected.title)}</p>`}
+    <p class="prose">${e(selected.goal)}</p>
     <p class="muted prose">${e(selected.tradeoff)}</p>
     <ul>${selected.tasks.map(task => `<li class="prose">${e(task.instructions)}</li>`).join('')}</ul>
     <a href="${base}/missions/${e(fromMission)}#task-${e(fromTask)}">Original Canvas proposal</a></div>`;
@@ -5299,17 +5300,21 @@ function pipelineNote(agent, action) {
 export function proposalCard(proposal, missionsPath, sourceMission, taskId, linkedMissions, inline = false, canEdit = false) {
   const path = `${missionsPath}/${e(sourceMission)}/tasks/${e(taskId)}/proposal`;
   const missionIds = linkedMissions ? JSON.parse(linkedMissions) : {};
+  const headings = proposal.options.map(option => canEdit ? canvasAssignmentTitle(option.tasks) : option.title);
+  const sameAction = headings[0] === headings[1];
   const cards = proposal.options.map((option, index) => {
     const recommendation = index + 1 === proposal.recommendation ? '<span class="type">Recommended</span>' : '';
-    const body = `<p class="prose">${e(option.goal)}</p><p class="muted prose">${e(option.tradeoff)}</p>
+    const heading = (sameAction ? 'Option ' + (index + 1) + ' · ' : '') + headings[index];
+    const suggestion = headings[index] === option.title ? '' : `<p class="muted prose">Agent suggestion · ${e(option.title)}</p>`;
+    const body = `${suggestion}<p class="prose">${e(option.goal)}</p><p class="muted prose">${e(option.tradeoff)}</p>
       <ol>${option.tasks.map(task => `<li><strong>${e(task.specialist)} · ${e(actionLabels[task.action])}</strong>
         <p class="prose">${e(task.instructions)}</p>${pipelineNote(task.agentId, task.action)}</li>`).join('')}</ol>
       ${missionIds[index] ? `<p><a class="quiet"${inline ? ' target="_blank" rel="noopener"' : ''} href="${missionsPath}/${e(missionIds[index])}">Open mission</a></p>`
         : `<form method="post" action="${path}"${inline ? ' data-proposal' : ''}><input type="hidden" name="option" value="${index}">
           <button class="quiet">Draft this mission</button></form>`}
       ${canEdit ? `<p><a ${inline ? 'target="_blank" rel="noopener"' : ''} href="${missionsPath.slice(0, -'/missions'.length)}/workbench/source-review?fromMission=${e(sourceMission)}&amp;fromTask=${e(taskId)}&amp;option=${index}">Propose a code change</a></p>` : ''}`;
-    return inline ? `<details data-option="${index}"><summary>${e(option.title)}${recommendation}</summary>${body}</details>`
-      : `<section class="panel revision"><h4>${e(option.title)}</h4>${recommendation}${body}</section>`;
+    return inline ? `<details data-option="${index}"><summary>${e(heading)}${recommendation}</summary>${body}</details>`
+      : `<section class="panel revision"><h4>${e(heading)}</h4>${recommendation}${body}</section>`;
   });
   return `<div class="${inline ? 'lc-proposals' : 'review'}">${cards.join('')}</div>`;
 }

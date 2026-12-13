@@ -33,6 +33,19 @@ test('A forced comparison cannot assign build work to a planner even if a backen
     planFirst: option })), /eligible assignments/u);
 });
 
+test('A forced comparison labels the validated assignments even if the model swaps the titles', () => {
+  const comparison = canvasComparison([{ number: 1, name: 'Planner', actions: ['plan'] },
+    { number: 2, name: 'Browser worker', actions: ['build'] }], 'build');
+  assert.equal(comparison.format.properties.actNow.properties.title, undefined);
+  const option = { goal: 'Check the next cue.', tradeoff: 'Time', instructions: 'Check the timing.' };
+  const plan = comparison.proposal(JSON.stringify({ recommendation: 2, rationale: 'Check first.',
+    actNow: { ...option, title: 'Plan next steps', assignment: 2 },
+    planFirst: { ...option, title: 'Build the game', assignment: 1 } }));
+  assert.deepEqual(plan.data.leadProposal.options.map(item => item.title), ['Build · Browser worker', 'Plan · Planner']);
+  assert.match(plan.answer, /^I recommend Plan · Planner\./u);
+  assert.doesNotMatch(plan.answer, /Build the game|Plan next steps/u);
+});
+
 const liveModel = process.env.GAMEBRAIN_TEST_CANVAS_REPLY_MODEL;
 test('Live Ollama Canvas advice becomes a separately approved mission and playable release',
   { skip: !liveModel, timeout: 420_000 }, t => verifyReplyPlan(t, createOllamaBackend({
@@ -114,7 +127,7 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
     ...createLocalWorker({ jobs: store.sourceReviewJobs, async perform(job) {
       if (job.action === 'improve') return applyReviewedSource(job.workspace, job.input, state);
       const [selected] = await readSelected(workspace, ['scene.html'], true);
-      assert.equal(job.input.canvasEdit.selected.title, 'Build the lantern cue');
+      assert.equal(job.input.canvasEdit.selected.title, 'Build · Portable engine worker');
       assert.equal(job.input.canvasReplyPlan.team.replies.length, 2);
       return sourceChangeProposal(selected, JSON.stringify({ summary: 'Require two pulses to light the lantern.',
         before: '++pulses >= 1', after: '++pulses >= 2', check: 'Tap twice.' }));
@@ -286,6 +299,8 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
       await page.locator('[data-state]', { hasText: /^Live$/u }).waitFor();
       const row = page.locator(`[data-post="handoff-${planningTask.id}"]`);
       const buildOption = row.locator('[data-option="0"]');
+      assert.match(await buildOption.locator('summary').textContent(), /^Build · Portable engine worker/u);
+      assert.match(await row.locator('[data-option="1"] summary').textContent(), /^Plan · /u);
       await page.locator('#lc-text').fill('Keep this unsent thought.');
       await row.locator('[data-option="1"] summary').tap();
       await buildOption.locator('summary').tap();
@@ -312,6 +327,7 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
   assert.deepEqual(await repeat.json(), { id: workId, existing: true });
   const work = missions.details(project, workId);
   assert.equal(work.state, 'draft');
+  if (team) assert.equal(work.title, 'Build · Portable engine worker');
   assert.equal(work.proposal.mission_id, planId);
   if (team) {
     assert.equal(work.canvasReplyPlan.source.postId, briefId);
@@ -377,6 +393,7 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
     await option.getByRole('link', { name: 'Propose a code change' }).click();
     const tab = await opened;
     await tab.getByRole('heading', { name: 'Propose a code change' }).waitFor();
+    await tab.getByRole('heading', { name: 'Build · Portable engine worker' }).waitFor();
     assert.equal(tab.url(), origin + sourceLink);
     await tab.getByLabel('What should change').fill(editFields.question);
     await tab.getByText('Browse project files', { exact: true }).tap();
