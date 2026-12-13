@@ -69,6 +69,17 @@ summary{font-weight:600}details[open]>summary{margin-bottom:11px}
 .message .avatar{font-size:.76rem;text-align:center;font-weight:650;border-radius:50%;height:31px;line-height:31px;color:#ffcf8b;background:#413222}
 .message:nth-child(even) .avatar{background:#263a40;color:#bcdfed}.message strong{font-size:.92rem}
 #crew .message+.message{padding-top:14px;border-top:1px solid var(--line)}
+#soundAdvice strong{color:#bcdfed}
+#soundAdvice{line-height:1.4}
+#listen{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+#listen button{padding-inline:5px}
+#voices{border:0;padding:0}
+#voices summary{color:var(--quiet);font-size:.92rem;min-height:26px}
+#work:has(#soundAdvice){gap:9px}
+#work:has(#soundAdvice) textarea{min-height:72px}
+#voices #log{display:block;border:0;padding:0;background:none;margin:0}
+#voices #log>.row{display:none}
+#versions:has(.audition){color:var(--gold)}
 .task{border-left:2px solid var(--line);padding-left:10px;display:grid;gap:2px}
 .task.active{border-color:var(--gold)}.task strong{font-size:.92rem}.task span{font-size:.91rem}
 progress{width:100%;height:8px;accent-color:var(--gold)}
@@ -90,7 +101,7 @@ progress{width:100%;height:8px;accent-color:var(--gold)}
 <body>
 <div class="wrap">
 <header><div class="logo"><svg class="brand" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M22 7 13 2 3 8v11l10 5 10-6v-6H13v5l5-3M8 16V10l5-3 4 2"/></svg>GameBrain</div><small class="hide-sm">/ &nbsp; Studio &nbsp; / &nbsp; The Lift</small><span style="flex:1"></span><span class="kicker">Offline prototype</span><small class="hide-sm">Scripted crew · Private</small></header>
-<div class="title"><h1>The Lift</h1><p>Can you take a scene from the first reference to a finished cut and see who did what?</p></div>
+<div class="title"><h1>The Lift</h1><p>Can you hear both edits and keep your note on the right frame?</p></div>
 <nav id="routes" aria-label="Walkthroughs"></nav>
 <main>
 <div>
@@ -548,47 +559,69 @@ function privatePlayer(cut,route){
   const $=id=>document.getElementById(id), esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
   const btn=(a,t,c='',more='')=>`<button data-a="${a}" class="${c}" ${more}>${t}</button>`;
   const main=(a,t)=>btn(a,t,'main');
-  let s=studio.initial('film'),timer,playing=false,exportId=0,exporting=false,currentNote=null,details=false,compareTo=null;
+  let s=studio.initial('film'),timer,playing=false,exportId=0,exporting=false,currentNote=null,details=false,preview=null;
+  const log=$('log');
   const sessions=new Map(),screen=$('stage'),context=screen.getContext('2d');
   const ctrl=transport(screen,$('overlay'),paint,result=>{
-    playing=false;
-    remember();
-    if(compareTo!==null){
-      act('view',compareTo);
-      audition();
+    if(preview){
+      if(preview.next.length)listenTo(preview.next.shift());
+      else endPreview();
       return
     }
+    playing=false;
+    remember();
     if(result&&s.phase==='compare')s=studio.update(s,{type:'proof',value:result});
     $('play').textContent='▶ Play';
     if(!result)return;
     renderPanel()
   });
   function halt(){
+    if(preview)endPreview();
     ctrl.stop();playing=false;$('play').textContent='▶ Play';
-    clearTimeout(timer);exportId++;exporting=false;compareTo=null
+    clearTimeout(timer);exportId++;exporting=false
   }
   function play(cut,from=0,review=false){
     halt();playing=true;$('play').textContent='Ⅱ Pause';
     const route=review&&studio.isGame(s)?s.route:'film';
     ctrl.screen(cut,route,from,review)
   }
-  function audition(){
-    const d=studio.selected(s),start=studio.timeOf(d.order,'A2');
-    halt();playing=true;$('play').textContent='Ⅱ Pause';
+  // Listening never selects another revision, advances the note or counts as a screening.
+  function audition(button,first,...next){
+    if(preview?.button===button){endPreview();return}
+    halt();
+    preview={button,next};
+    button.setAttribute('aria-pressed','true');
+    $('play').textContent='■ Stop';
+    listenTo(first);
+    if(innerWidth<=760)$('stage').scrollIntoView({block:'start'})
+  }
+  function listenTo(d){
+    preview.cut=d;
+    const start=studio.timeOf(d.order,'A2');
+    $('versions').innerHTML=`<span class="audition">Preview · ${d.name}</span>`;
+    timeline(d);
     ctrl.screen(d,'film',Math.max(0,start-20),false,start+36)
   }
+  function endPreview(){
+    ctrl.stop();
+    preview.button.setAttribute('aria-pressed','false');
+    preview=null;
+    $('play').textContent='▶ Play';
+    renderMonitor()
+  }
   function paint(f){
-    s.frame=f;
-    const p=studio.place(studio.selected(s).order,f),pad=n=>String(n).padStart(2,'0');
+    if(!preview)s.frame=f;
+    const p=studio.place((preview?.cut??studio.selected(s)).order,f),pad=n=>String(n).padStart(2,'0');
     $('clock').textContent=`00:${pad(Math.floor(f/24))}:${pad(f%24)}`;
     $('where').innerHTML=`<span class="wide">Frame </span>${f} &nbsp;·&nbsp; <span id="place">${p.tag} +${p.offset}</span>`;
     $('scrub').value=f;
     for(const b of $('strip').children)b.setAttribute('aria-current',String(b.dataset.tag===p.tag));
-    if($('anchor'))$('anchor').textContent=`Note on ${studio.selected(s).name} · ${p.tag} +${p.offset} · frame ${f}`
+    if(!preview&&$('anchor'))$('anchor').textContent=`Note on ${studio.selected(s).name} · ${p.tag} +${p.offset} · frame ${f}`
   }
   function seek(f){
     if(exporting)return;
-    ctrl.stop();playing=false;compareTo=null;$('play').textContent='▶ Play';
+    if(preview)endPreview();
+    ctrl.stop();playing=false;$('play').textContent='▶ Play';
     s=studio.update(s,{type:'seek',value:Math.max(0,Math.min(155,f))});
     project.draw(context,studio.selected(s),s.frame,'ring',s.phase==='offline');paint(s.frame)
   }
@@ -596,10 +629,13 @@ function privatePlayer(cut,route){
     const d=studio.selected(s);
     $('monitor').textContent=s.phase==='offline'?'Missing insert':s.phase==='conflict'?'Cue comparison':s.cuts.length?'Private cut':'Camera study';
     $('versions').innerHTML=s.cuts.length?s.cuts.map((c,i)=>btn('version',c.name,'',`data-v="${i}" aria-pressed="${s.view===i}" ${s.proposal?'disabled':''}`)).join(''):'<span class="id">A · B · A</span>';
-    $('strip').style.gridTemplateColumns=d.order.map(p=>p.frames+'fr').join(' ');
-    $('strip').innerHTML=d.order.map(p=>btn('seek',`${p.tag}<span>${p.name}</span><small>${p.frames} frames</small>`,'',`data-v="${studio.timeOf(d.order,p.tag)}" data-tag="${p.tag}"`)).join('');
+    timeline(d);
     paint(s.frame);project.draw(context,d,s.frame,'ring',s.phase==='offline');
     $('play').disabled=s.phase==='offline'||s.phase==='running';
+  }
+  function timeline(d){
+    $('strip').style.gridTemplateColumns=d.order.map(p=>p.frames+'fr').join(' ');
+    $('strip').innerHTML=d.order.map(p=>btn('seek',`${p.tag}<span>${p.name}</span><small>${p.frames} frames</small>`,'',`data-v="${studio.timeOf(d.order,p.tag)}" data-tag="${p.tag}"`)).join('');
     const k=studio.cue(d);
     $('cue').innerHTML=`<i style="left:${k/156*100}%"></i><b ${k<70?'style="left:42%"':''}>Bell · frame ${k}</b>`;
   }
@@ -652,7 +688,14 @@ function privatePlayer(cut,route){
     const position=studio.timeOf(d.order,'A2')+7;
     const old=s.notes.map((n,i)=>btn('inspect',`${n.revision} · ${n.tag} +${n.offset} · frame ${n.frame}`,'',`data-v="${n.version}" data-f="${n.frame}"`)+`<p>${esc(n.text)}</p>`).join('');
     const listen=`<div class="row">${btn('door','Doors · '+position)}${btn('sample','▶ Hear this edit')}</div>`;
-    const hint=`<p class="tip">The bell ${d.delay===7?'matches the opening. You hear what you see.':'leads the doors by seven frames. The sound tells you where to look.'}</p>`;
+    const hint=`<p id="soundAdvice" class="tip"><strong>Sound Effects Designer</strong> · ${d.name} · ${d.delay===7
+      ?`I put the bell on the opening at ${position}. Does it sound like the doors caused it?`
+      :`I put the bell at ${position-7}. Listen for the seven frames before the doors move.`}</p>
+      <div id="listen" aria-label="Preview bell timing">
+        ${btn('early','▶ Cut · '+(position-7),'','aria-pressed="false"')}
+        ${btn('late','▶ Doors · '+position,'','aria-pressed="false"')}
+      </div>
+      <details id="voices"><summary>Studio conversation · ${s.dialog.length} messages</summary></details>`;
     if(s.phase==='master'&&!history)return `<h2>Private master · ${d.name}</h2>
       <p>Approved in this rehearsal. ${studio.isGame(s)?'Open the exported HTML to play it offline.':'The movie contains 156 frames and the final mix. Open it in a video player that supports AVI.'}</p>
       ${main('download',studio.isGame(s)?'Download playable scene':'Download movie · AVI')}
@@ -662,8 +705,8 @@ function privatePlayer(cut,route){
     if(history)return `<h2>${d.name} · Earlier cut</h2>${hint}${listen}
       ${main('latest','Return to '+s.cuts[latest].name)}<h3>Original notes</h3>${old}`;
     const compare=s.phase==='compare',last=s.notes.at(-1);
-    const guided=compare?`<h2>Review ${d.name}</h2><p>Bell at frame ${studio.cue(d)} · ${d.delay?'on the opening':'on the cut'}</p>
-      ${hint}<div class="row">${btn('both','▶ Compare '+s.cuts[s.view-1].name+' → '+d.name)}${btn('sample','▶ This cut')}</div>
+    const guided=compare?`${hint}<h2>Review ${d.name}</h2>
+      <div class="row">${btn('both','▶ Compare '+s.cuts[s.view-1].name+' → '+d.name)}${btn('sample','▶ This cut')}</div>
       <div class="group"><small>Note kept on ${last.revision} · ${last.tag} +${last.offset}</small><p>${esc(last.text)}</p>
       ${btn('inspect','Open original · frame '+last.frame,'',`data-v="${last.version}" data-f="${last.frame}"`)}</div>
       <hr><h3>${studio.isGame(s)?'Playability review':'Screen the revised cut'}</h3>
@@ -671,8 +714,8 @@ function privatePlayer(cut,route){
       <div>${studio.valid(s).map(key=>`<div class="${s.proof.includes(key)?'gold':'muted'}">${s.proof.includes(key)?'✓':'○'} ${checkNames[key]}</div>`).join('')}</div>
       ${main('screen',s.route==='game'?'Enter lift from game':s.route==='choice'?'Test a choice':'▶ Screen full cut')}
       ${btn('accept','Approve private master',studio.canApprove(s)?'main':'',studio.canApprove(s)?'':'disabled')}`:
-      `<h2>Direct the next edit</h2>${hint}${listen}`;
-    const form=`<div class="stack"><label><span id="anchor"></span><textarea id="feedback" maxlength="420" rows="3">${esc(currentNote?.text??(d.delay===0?'Let the bell ring just as the doors begin to open.':'Let the bell lead the doors so we anticipate movement.'))}</textarea></label>
+      `${hint}${btn('door','Place note on doors · '+position)}`;
+    const form=`<div class="stack"><label><span id="anchor"></span><textarea id="feedback" maxlength="420" rows="2">${esc(currentNote?.text??(d.delay===0?'Let the bell ring just as the doors begin to open.':'Let the bell lead the doors so we anticipate movement.'))}</textarea></label>
       <label>Bell timing<select id="delay"><option value="7">With the doors · +7 frames</option><option value="0">On the cut · +0 frames</option></select></label>
       ${s.route==='choice'?'<small>Keep the reveal after the choice.</small>':'<label>Sequence<select id="move"><option value="no">Lift → bell → return</option><option value="yes">Return → lift → bell</option></select></label>'}
       <small>The scripted Editor follows the timing and order you select. Your words travel with the frame.</small>
@@ -719,10 +762,15 @@ function privatePlayer(cut,route){
         <p class="tip">An early bell creates anticipation. A bell on the movement makes the cause feel certain.</p>
         ${main('keepEarly','Keep the Editor’s timing')}${btn('keepLate','Keep the Sound Designer’s timing')}${btn('accept','Try finishing with both edits')}`
     }else{
-      title=phase==='master'?'05 / Delivery':'04 / Picture & sound';part=review()
+      title=phase==='master'?'05 / Delivery':phase==='review'?'04 / Direct the edit':'04 / Picture & sound';part=review()
     }
+    const voicesOpen=$('voices')?.open;
     $('work').innerHTML=`<div class="row between"><strong id="step">${title}</strong><span class="id">${route}</span></div>
       <div id="banner" role="status" class="banner">${esc(s.message)}</div>${part}`;
+    if($('voices')){
+      $('voices').append(log);
+      $('voices').open=!!voicesOpen
+    }else $('work').after(log);
     if($('feedback')){
       const d=studio.selected(s),p=studio.place(d.order,s.frame);
       $('delay').value=String(currentNote?.delay??(d.delay===0?7:0));
@@ -798,20 +846,16 @@ function privatePlayer(cut,route){
       return
     }
     if(a==='play'){
+      if(preview)return endPreview();
       if(playing)return seek(s.frame);
       remember();play(cut,s.frame===155?0:s.frame);return
     }
-    if(a==='both'){
-      const latest=s.view;
-      act('view',latest-1);audition();compareTo=latest;
-      if(innerWidth<=760)$('stage').scrollIntoView({block:'start'});
-      return
-    }
-    if(a==='screen'||a==='early'||a==='late'||a==='sample'){
+    if(a==='both')return audition(b,s.cuts[s.view-1],cut);
+    if(a==='sample')return audition(b,cut);
+    if(a==='early'||a==='late')return audition(b,{...cut,delay:a==='late'?7:0});
+    if(a==='screen'){
       remember();
-      const sample=a==='early'||a==='late'?{...cut,delay:a==='late'?7:0}:cut;
-      if(a==='early'||a==='late')$('cue').innerHTML=`<i style="left:${studio.cue(sample)/156*100}%"></i><b>Audition · ${studio.cue(sample)}</b>`;
-      play(sample,a==='screen'?0:Math.max(0,studio.cue(sample)-24),a==='screen');
+      play(cut,0,true);
       if(innerWidth<=760)$('stage').scrollIntoView({block:'start'});return
     }
     if(a==='version'||a==='inspect'){
