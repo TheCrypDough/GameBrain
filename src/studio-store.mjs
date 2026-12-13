@@ -32,7 +32,7 @@ import { createWorkbenchStore, feedbackDetailSchema, findingLimits, workbenchBro
 import { createEditorTestStore } from './editor-test-store.mjs';
 import { listDesktopStartupChecks } from './desktop-startup.mjs';
 import { editorTestReference } from './editor-tests.mjs';
-import { citySchema, createLibraryStore, earthCameraSchema, environmentSchema, geographicEnvironmentSchema, gameplayFootageSchema, geniePlaythroughSchema, libraryFlowSchema, libraryHandoffSchema, librarySchema, libraryShotSchema, nedoRuntimeSchema, nedoSchema, somaMotionSchema, terrainSchema } from './library-store.mjs';
+import { cameraSequenceSchema, citySchema, createLibraryStore, earthCameraSchema, environmentSchema, geographicEnvironmentSchema, gameplayFootageSchema, geniePlaythroughSchema, libraryFlowSchema, libraryHandoffSchema, librarySchema, libraryShotSchema, nedoRuntimeSchema, nedoSchema, somaMotionSchema, terrainSchema } from './library-store.mjs';
 import { canvasNoteSchema, canvasVersionSchema, createCanvasReader, createCanvasVersions, noteLimit } from './live-canvas.mjs';
 import { editablePrototype } from './prototype-edit.mjs';
 import { createGodotBuildStore, godotJobSchema } from './godot-jobs.mjs';
@@ -268,7 +268,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 77) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 78) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -349,6 +349,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 74) db.exec(nedoRuntimeSchema);
       if (version <= 75) db.exec(canvasNoteSchema);
       if (version <= 76) db.exec(canvasVersionSchema);
+      if (version <= 77) db.exec(cameraSequenceSchema);
     });
   } catch (error) {
     db.close();

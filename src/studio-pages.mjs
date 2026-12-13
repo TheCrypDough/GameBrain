@@ -12,7 +12,7 @@ import { browserAssetDirectory, browserAssetPathLimit } from './browser-assets.m
 import { availableRecordingPauses, browserQaPlanLimit, browserQaProfiles, browserQaSpecialist, browserQaStep, canPlanBrowserQa, canRunBrowserQa, qaObjectiveLimit } from './browser-qa-plan.mjs';
 import { repairAttempts, repairMinutes } from './browser-repair.mjs';
 import { captionText, captionTextLimit } from './captions.mjs';
-import { audioCueKinds, cutFormats, maxAudioCues } from './content-store.mjs';
+import { audioCueKinds, blenderFormats, cutFormats, maxAudioCues } from './content-store.mjs';
 import { promoFormats, promoFraming } from './promo.mjs';
 import { creatorProfileLimits } from './creator-store.mjs';
 import { canRunDesktopStartup, desktopStartupMarkerLimit, desktopStartupSpecialist, desktopStartupTarget } from './desktop-startup.mjs';
@@ -1724,7 +1724,7 @@ export function flightReportPage({ course, runs, summary, chart, path = '', fing
     <body><main class="shell">${content}</main><script>${offline.script}</script></body></html>`;
 }
 
-function cameraCrewPanel({ path, scope, configured, proposal }, projectId, build, gameplay) {
+function cameraCrewPanel({ path, scope, configured, proposal, blender }, projectId, build, gameplay) {
   const base = projectPath(projectId);
   if (!proposal) return `<details class="panel"><summary>Direct a three-shot sequence</summary>
     <p>The Film Director plans the action. The Blender Camera and Shots Specialist places the cameras. The Editor chooses the pace. Preview all three shots before recording.</p>
@@ -1749,6 +1749,10 @@ function cameraCrewPanel({ path, scope, configured, proposal }, projectId, build
       <p class="muted">${{ travel: 'Fly through', orbit: 'Orbit', track: 'Track subject' }[plan.move]} · ${plan.duration} s · ${alternate ? 'Alternate' : 'Main'} weather from ${plan.cue} s</p></li>`).join('')}</ol>
     <div class="row">${gameplay ? '<button class="action" data-open-sequence disabled>Open in viewfinder</button>' : ''}
       <button class="quiet" data-save-sequence>Download sequence</button>
+      ${blender ? `<form method="post" action="${e(path)}/export?format=blender" target="_blank" rel="noopener">
+        <input type="hidden" name="manifest" value="${webBuildFingerprint(build)}">
+        <input type="hidden" name="plan" value="${e(JSON.stringify(sequence))}">
+        <button class="quiet">Pin crew’s Blender scene</button></form>` : ''}
       ${build.provenance.offlineHtml ? `<a class="quiet" href="${e(path)}/export?format=camera-player&amp;sequence=${e(missionId)}">Offline world with sequence</a>` : ''}
       <a href="${e(path)}">New direction</a></div>
     <p class="muted">These downloads contain the crew’s original plan. For your changes, update the shot, then choose Camera export and Read plan from player.</p>
@@ -1785,7 +1789,13 @@ export function playPage({ title, label, src, back, backLabel, build, crew, capt
           <p role="status"></p>
           <label>Camera plan JSON<textarea rows="3" name="plan" required maxlength="8192" spellcheck="false"></textarea></label>
           <button class="action">Download camera animation</button>
+          ${crew?.blender ? `<button class="quiet" formaction="${e(download)}?format=blender" formtarget="_blank">Pin Blender scene from three shots</button>
+            <p class="muted">Opens the private .blend in a new tab with editable cameras, scenery and timeline cuts. Lighting and water approximate the forecast. Live effects and cloth stay in the player.</p>`
+            : crew ? '<p class="muted">Set GAMEBRAIN_BLENDER on the Studio host to assemble three shots into a private Blender scene.</p>' : ''}
         </form></details>` : ''}
+    ${capture && crew?.scenes?.length ? `<section class="panel"><h2>Pinned Blender sequences</h2>
+      ${crew.scenes.map(scene => `<div class="row"><a href="${assetPath(scene.asset_id)}/versions/${e(scene.version_id)}/download">Download .blend · ${e(scene.label)}</a>
+        <a class="quiet" href="${projectPath(capture.projectId)}/content/shots?sequence=${e(scene.version_id)}">Preview a cut</a></div>`).join('')}</section>` : ''}
     ${gameplay ? gameplayTools(gameplay, 'player') : ''}
     <iframe class="web-player" title="Play ${e(title)}" src="${e(src)}" sandbox="allow-scripts allow-pointer-lock"
       allow="fullscreen *; gamepad *" allowfullscreen referrerpolicy="no-referrer"${experience ?
@@ -3074,7 +3084,8 @@ export function storyboardRenderPage(project, render, { source, board, unchanged
     </section>`, 'studio');
 }
 
-export function blenderShotsPage(project, sources, renders, scope, followup) {
+export function blenderShotsPage(project, sources, renders, scope, followup, sequence) {
+  const format = { wide: 'landscape', tall: 'portrait', square: 'square' }[sequence?.frame];
   const base = projectPath(project.id);
   const enabled = scope?.agents.includes(blenderSpecialist.id) && scope.actions.includes('render');
   const source = followup && storyboardPath(project.id, followup.board.id, followup.board.version);
@@ -3082,19 +3093,26 @@ export function blenderShotsPage(project, sources, renders, scope, followup) {
     <div class="hero"><a class="back" href="${source ? `${source}#shot-${e(followup.shot.id)}` : `${base}/content`}">← ${source ? 'Storyboard shot' : 'Content Studio'}</a><h1>${source ? e(followup.shot.title) : 'Blender shots'}</h1>
     ${source ? `<p>Storyboard · Version ${followup.board.version} · ${e(cutFormats[followup.board.format])}</p>
       <p class="prose">${e(followup.shot.picture)}</p>` : '<p>Render a camera and frame range from a pinned Blender file.</p>'}</div>
+    ${sequence ? `<section class="panel"><h2>Three cameras · ${sequence.frames / 24} s</h2>
+      <p>${e(blenderFormats[format])} · 24 fps · Frames 1–${sequence.frames}</p>
+      <p>Cameras start at frames 1, ${sequence.second_start} and ${sequence.third_start}.${enabled ? ' The preview below spans the first cut.' : ''}</p>
+      <div class="row"><a class="action" href="${assetPath(sequence.asset_id)}/versions/${e(sequence.version_id)}/download">Download editable .blend</a>
+      <a href="${base}/revisions/${e(sequence.revision_id)}/play">Return to the world</a></div></section>` : ''}
     <section class="panel"><h2>Draft a shot</h2>
       ${!enabled ? `<p><a href="${base}/missions?agents=1#scope">Allow Render for the Blender Camera and Shots Specialist</a>.</p>`
         : sources.length ? `<form class="review" method="post" action="${base}/content/shots">
           ${source ? `<input type="hidden" name="boardId" value="${e(followup.board.id)}">
             <input type="hidden" name="boardVersion" value="${followup.board.version}">
-            <input type="hidden" name="shotId" value="${e(followup.shot.id)}">` : input('title', 'Shot title', 100)}
+            <input type="hidden" name="shotId" value="${e(followup.shot.id)}">` : sequence
+            ? '<label>Shot title<input name="title" maxlength="100" value="First cut" required></label>' : input('title', 'Shot title', 100)}
           <label>Pinned Blender version<select name="versionId">${options(Object.fromEntries(sources.map(source =>
-            [source.version_id, `${source.title} · ${source.label}`])))}</select></label>
+            [source.version_id, `${source.title} · ${source.label}`])), sequence?.version_id)}</select></label>
           <label>Scene name (optional)<input name="scene" maxlength="128" placeholder="Use the saved scene"></label>
           <label>Camera name (optional)<input name="camera" maxlength="128" placeholder="Use the scene camera"></label>
-          ${source ? '' : `<label>Frame format<select name="format">${options(cutFormats)}</select></label>`}
-          <label>First frame<input name="startFrame" type="number" min="1" max="9999" step="1" value="1" required></label>
-          <label>Last frame<input name="endFrame" type="number" min="1" max="9999" step="1" value="24" required></label>
+          <label><input type="checkbox" name="timelineCameras" value="yes"${sequence ? ' checked' : ''}> Follow timeline camera cuts (leave camera name blank)</label>
+          ${source ? '' : `<label>Frame format<select name="format">${options(blenderFormats, format)}</select></label>`}
+          <label>First frame<input name="startFrame" type="number" min="1" max="9999" step="1" value="${sequence ? sequence.second_start - 12 : 1}" required></label>
+          <label>Last frame<input name="endFrame" type="number" min="1" max="9999" step="1" value="${sequence ? sequence.second_start + 11 : 24}" required></label>
           <p class="muted">Use a packed scene and up to ${maxBlenderFrames} frames for the preview.</p>
           <button class="action">Draft render mission</button></form>`
         : '<p>Pin an exact .blend version from the <a href="/studio/library?kind=model">Library</a>.</p>'}
@@ -3102,6 +3120,7 @@ export function blenderShotsPage(project, sources, renders, scope, followup) {
     ${renders.length ? `<section class="feedback"><h2>Finished shots</h2>
       ${renders.map(render => `<article class="panel revision"><h3>${e(render.title)}</h3>
         <p class="muted">${e(render.blender.scene)} · ${e(render.blender.camera)} · Frames ${render.blender.startFrame}–${render.blender.endFrame} · Blender ${e(render.blender.version)}</p>
+        ${render.blender.cuts?.length > 1 ? `<p>${render.blender.cuts.map(cut => `Frame ${cut.frame} · ${e(cut.camera)}`).join(' → ')}</p>` : ''}
         <video class="review-video" controls playsinline preload="none" src="${base}/content/renders/${e(render.id)}/preview"></video>
         <div class="row"><a class="quiet" href="${base}/missions/${e(render.mission_id)}">Render mission</a>
         ${render.storyboard ? `<a class="quiet" href="${base}/content/renders/${e(render.id)}/storyboard">Review for storyboard</a>` : ''}
@@ -5584,8 +5603,8 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       <a href="${project}/content/higgsfield">${task.run_state === 'completed' ? 'Watch and pin to Library' : 'Open Higgsfield shots'}</a></div>` : ''}
     ${edit?.blenderShot ? `<div class="review"><h4>Blender shot</h4>
       <p><a href="${assetPath(edit.blenderShot.source.asset_id)}#version-${e(edit.blenderShot.source.version_id)}">${e(edit.blenderShot.source.title)} · ${e(edit.blenderShot.source.label)}</a></p>
-      <p>${e(edit.blenderShot.scene || 'Saved scene')} · ${e(edit.blenderShot.camera || 'Scene camera')}
-        · Frames ${edit.blenderShot.startFrame}–${edit.blenderShot.endFrame} · ${e(cutFormats[edit.blenderShot.format])}</p>
+      <p>${e(edit.blenderShot.scene || 'Saved scene')} · ${edit.blenderShot.timelineCameras ? 'Timeline cameras' : e(edit.blenderShot.camera || 'Scene camera')}
+        · Frames ${edit.blenderShot.startFrame}–${edit.blenderShot.endFrame} · ${e(blenderFormats[edit.blenderShot.format])}</p>
       <a href="${projectPath(mission.project_id)}/content/shots">Open Blender shots</a>
       ${edit.blenderShot.storyboard && task.run_state === 'completed' ? `<a href="${projectPath(mission.project_id)}/content/renders/${e(task.delivery_id)}/storyboard">Review for storyboard</a>` : ''}</div>` : ''}
     ${edit?.blenderModel ? `<div class="review"><h4>Blender model</h4>

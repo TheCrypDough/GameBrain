@@ -15,10 +15,13 @@ import { fly, newFlight } from '../src/environment/three/flight-course.mjs';
 import { environmentDefaults } from '../src/environment-kit.mjs';
 import { frameCrop } from '../src/environment/three/shot-camera.mjs';
 import { createGameplayIntake } from '../src/gameplay-footage.mjs';
+import { createBlenderSequenceIntake, sequenceFrames } from '../src/blender-sequence.mjs';
+import { blenderSpecialist, createBlenderRunner } from '../src/blender-runner.mjs';
+import { createReviewMedia } from '../src/review-media.mjs';
 import { inspectMedia } from '../src/inspect-media.mjs';
 import { unityEnvironmentVersion } from '../src/environment-unity.mjs';
 import { unrealEnvironmentStable, unrealEnvironmentPreview } from '../src/environment-unreal.mjs';
-import { clothDefaults, stormDefaults, sampleEnvironment, sampleWind } from '../src/environment-sampler.mjs';
+import { clothDefaults, environmentWaves, stormDefaults, sampleEnvironment, sampleWater, sampleWind } from '../src/environment-sampler.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { createAutomaticRevisionReview, createStudioServer } from '../src/studio-server.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
@@ -52,18 +55,21 @@ async function projectFiles(response) {
   return files;
 }
 
-async function worldStudio(t, { record = false, textBackend } = {}) {
+async function worldStudio(t, { record = false, textBackend, executable } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'gamebrain-portable-'));
   const storageDirectory = join(root, 'builds');
   const scratch = join(root, 'scratch');
   const store = openStudio(join(root, 'studio.sqlite'));
   const key = 'portable-world-private-test-key';
   const libraryFiles = createLibraryFiles({ storageDirectory: join(root, 'library') });
-  const runner = textBackend ? createProductionRunner({ openBot: { async listAgents() { return []; } },
+  const reviewMedia = executable && createReviewMedia({ storageDirectory: join(root, 'review') });
+  const blender = executable && createBlenderRunner({ jobs: store.blenderJobs, scratchRoot: scratch, libraryFiles, reviewMedia, executable });
+  const runner = textBackend ? createProductionRunner({ openBot: { async listAgents() { return []; } }, blender,
     localText: createLocalTextRunner({ jobs: store.ollamaJobs, backend: textBackend }) }) : undefined;
   const server = createStudioServer({ store, runner, accessKey: key, webBuilds: createWebBuilds({ storageDirectory }),
     gameplay: record && createGameplayIntake({ libraryFiles, scratchRoot: join(root, 'footage') }),
-    libraryFiles, environmentScratchRoot: scratch });
+    blenderSequence: executable && createBlenderSequenceIntake({ executable, scratchRoot: scratch, libraryFiles }),
+    reviewMedia, libraryFiles, environmentScratchRoot: scratch });
   let browser;
   t.after(async () => {
     await browser?.close();
@@ -101,7 +107,7 @@ async function worldStudio(t, { record = false, textBackend } = {}) {
   return { path, project, id, other, root, storageDirectory, scratch, store, send, post, read, origin, cookie, launch, runner };
 }
 
-async function crewFixture(t, model) {
+async function crewFixture(t, model, executable) {
   const opening = { move: 'travel', subject: 'launch', weather: 'main', cue: 0, intent: 'Skim <the bay>.' };
   const turn = { ...opening, move: 'orbit', cue: 15, intent: 'Circle the buoy.' };
   const ending = { ...turn, move: 'track', subject: 'center', weather: 'alternate', cue: 30, intent: 'Leave the storm behind.' };
@@ -130,7 +136,7 @@ async function crewFixture(t, model) {
       return { complete: true, message: { role: 'assistant', content: JSON.stringify(part) } };
     }
   };
-  const world = await worldStudio(t, { record: true, textBackend });
+  const world = await worldStudio(t, { record: true, textBackend, executable });
   const { path, store, runner, send, post, origin, root, id, other } = world;
   const { missions } = store;
   const worker = createMissionWorker({ missions, runner, interval: 0 });
@@ -210,12 +216,126 @@ async function crewFixture(t, model) {
     assert.deepEqual(seen, [0,1,2,0,1]);
     assert.equal((await send(play + '?sequence=' + second.split('/').at(-1))).status, 409);
   }
-  return { ...world, mission, review, sequence, portableFile: file };
+  return { ...world, mission, review, sequence, portableFile: file, manifest, play, staged, revisionId, drain, main };
 }
 
 test('three approved crew handoffs produce a revision-bound sequence and reject a broken YOLO handoff', async t => {
-  await crewFixture(t);
+  const { sequence, send, play, manifest } = await crewFixture(t);
+  assert.equal((await send(play + '/export?format=blender', { manifest, plan: JSON.stringify(sequence) })).status, 409);
+  const second = structuredClone(environmentDefaults);
+  second.keyframes.forEach(key => { key.rain = 0; });
+  const origin = { east: 300, north: -412, up: 27 };
+  const { cuts, frames } = sequenceFrames({ sequence, profile: environmentDefaults, second, origin });
+  assert.deepEqual(cuts, [1, 121, 241]);
+  assert.equal(frames.length, 360);
+  for (const [i, { plan }] of sequence.shots.entries()) {
+    const first = frames[cuts[i] - 1];
+    assert.deepEqual(first.eye, [300 + plan.from.east, -412 + plan.from.north, 27 + environmentDefaults.waterLevel + plan.from.height]);
+    assert.equal(first.time, plan.cue);
+    assert.equal(frames[cuts[i] + 118].time, plan.cue + 119 / 24);
+  }
+  assert.ok(frames[120].rain > 0);
+  assert.equal(frames[240].rain, 0);
+  assert.equal(frames[240].traffic, sequence.shots[2].plan.cue);
+  const waves = environmentWaves(environmentDefaults.seed, origin.east, origin.north);
+  for (const i of [0, 100, 119, 120, 226, 240, 359]) {
+    const row = frames[i], forecast = i >= 240 ? second : environmentDefaults;
+    const state = sampleEnvironment(forecast, row.time);
+    const level = sampleWater(forecast, waves, state, -7, -4);
+    const displacement = waves.reduce((sum, wave, j) => {
+      const phase = wave.phase + wave.waveNumber * (-7 * wave.east - 4 * wave.north);
+      return sum + row.swell[2*j] * Math.sin(phase) + row.swell[2*j+1] * Math.cos(phase);
+    }, 0);
+    assert.ok(Math.abs(level - forecast.waterLevel - displacement) < 1e-10);
+    assert.equal(row.buoy[0], origin.up + level + .13);
+  }
 });
+const blenderExe = process.env.GAMEBRAIN_TEST_BLENDER;
+test('pin a crew scene, edit the sequence and render across the cut with the approved Blender worker',
+  { skip: !blenderExe, timeout: 180000 }, async t => {
+    const { store, id, other, root, project, review, manifest, play, staged, send, post, sequence, revisionId,
+      drain, main, scratch, launch, origin, cookie } = await crewFixture(t, undefined, blenderExe);
+    const endpoint = play + '/export?format=blender';
+    const fields = { manifest, plan: JSON.stringify(sequence) };
+    assert.match(await (await send(review)).text(), /Pin crew’s Blender scene/u);
+    assert.equal((await send(endpoint, fields, false)).status, 401);
+    assert.equal((await send(endpoint.replace(id, other), fields)).status, 404);
+    assert.equal((await send(endpoint, { ...fields, manifest: 'stale' })).status, 409);
+    assert.equal((await send(endpoint, { ...fields, plan: JSON.stringify(sequence.shots[0].plan) })).status, 400);
+    const preview = await post(endpoint, fields);
+    if (chrome) {
+      const browser = await launch();
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      const [name, value] = cookie.split('=');
+      await page.context().addCookies([{ name, value, url: origin }]);
+      await page.goto(origin + review);
+      const [tab] = await Promise.all([page.context().waitForEvent('page'), page.getByText('Pin crew’s Blender scene').tap()]);
+      await tab.waitForURL(origin + preview);
+      await tab.getByText('Download editable .blend').waitFor();
+      assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth), 390);
+      assert.equal(page.url(), origin + review);
+      await browser.close();
+    }
+    const [scene] = store.library.cameraSequences(id, revisionId);
+    assert.equal(preview, project + '/content/shots?sequence=' + scene.version_id);
+    assert.equal((await send(preview.replace(id, other))).status, 409);
+    const result = await (await send(preview)).text();
+    assert.match(result, /Cameras start at frames 1, 121 and 241/u);
+    const download = /href="([^"]+)">Download editable .blend/u.exec(result)[1];
+    const bytes = Buffer.from(await (await send(download)).arrayBuffer());
+    assert.equal(bytes.subarray(0,7).toString(), 'BLENDER');
+    assert.equal(digest(bytes), store.library.version(scene.asset_id, scene.version_id).sha256);
+    assert.match(await (await send(play)).text(), /Pinned Blender sequences/u);
+    store.library.unpin(id, scene.version_id);
+    assert.equal((await send(preview)).status, 409);
+    assert.equal(await post(endpoint, fields), preview);
+    assert.equal(store.library.cameraSequences(id, revisionId).length, 1);
+    const edited = structuredClone(sequence);
+    edited.shots[0].plan.duration = 10;
+    edited.shots.forEach(shot => { shot.plan.frame = 'square'; });
+    const change = { ...fields, plan: JSON.stringify(edited) };
+    const changed = await post(endpoint, change);
+    assert.notEqual(changed, preview);
+    assert.match(await (await send(changed)).text(), /Cameras start at frames 1, 241 and 361/u);
+    assert.equal(store.library.cameraSequences(id, revisionId).length, 2);
+    const stagedId = staged.split('/').at(-2);
+    const folder = await post(staged + '/export?format=blender', {
+      ...change, manifest: webBuildFingerprint(store.revisionWebBuild(id, stagedId).build)
+    });
+    assert.notEqual(folder, changed);
+    store.missions.saveScope(id, { workspace: root, mode: 'mission', agentIds: [blenderSpecialist.id], actions: ['render'] });
+    const page = await (await send(changed)).text();
+    assert.match(page, /name="timelineCameras" value="yes" checked/u);
+    assert.match(page, /value="square" selected/u);
+    assert.match(page, /name="startFrame"[^>]+value="229"/u);
+    const versionId = changed.split('=').at(-1);
+    assert.ok(page.includes('value="' + versionId + '" selected'));
+    const shots = project + '/content/shots';
+    const shot = { versionId, format: 'square', title: 'Across the cut', startFrame: '240', endFrame: '241', timelineCameras: 'yes' };
+    assert.equal((await send(shots, { ...shot, camera: 'Wrong' })).status, 400);
+    const mission = await post(shots, shot);
+    const details = () => store.missions.details(id, mission.split('/').at(-1));
+    assert.equal(details().state, 'draft');
+    assert.match(await (await send(mission)).text(), /Timeline cameras/u);
+    await post(mission + '/authorize', { mode: 'mission', reviewed: details().reviewKey });
+    await drain();
+    assert.equal(details().complete, true, details().tasks[0].answer);
+    const [render] = store.content.blenderRenders(id);
+    assert.deepEqual([render.blender.camera, render.blender.frames, render.width, render.height], ['Timeline cameras', 2, 960, 960]);
+    assert.deepEqual(render.blender.cuts, [{ frame: 240, camera: '01 · Travel' }, { frame: 241, camera: '02 · Orbit' }]);
+    const clip = join(root, 'cut.mp4');
+    await writeFile(clip, Buffer.from(await (await send(project + '/content/renders/' + render.id + '/preview')).arrayBuffer()));
+    const { stdout } = await promisify(execFile)(process.env.GAMEBRAIN_FFMPEG ?? 'ffmpeg', [
+      '-loglevel', 'error', '-i', clip, '-an', '-vf', 'scale=32:32', '-pix_fmt', 'gray', '-f', 'rawvideo', '-'
+    ], { windowsHide: true, encoding: 'buffer' });
+    assert.equal(stdout.length, 2048);
+    assert.ok(stdout.subarray(0,1024).some((value, i) => Math.abs(value - stdout[i + 1024]) > 20));
+    assert.deepEqual(await readdir(scratch), []);
+    assert.deepEqual(Buffer.from(await (await send(download)).arrayBuffer()), bytes);
+    store.library.unpin(id, store.library.pinnedEnvironment(id, main).kit.id);
+    assert.equal((await send(endpoint, fields)).status, 409);
+  });
+
 const crewModel = process.env.GAMEBRAIN_TEST_CAMERA_MODEL;
 test('installed local film crew turns the brief into three directed camera moves', { skip: !crewModel, timeout: 360000 }, async t => {
   const world = await crewFixture(t, crewModel);

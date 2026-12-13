@@ -20,11 +20,19 @@ def render_shot():
     if scene is None:
         raise RuntimeError("The requested scene is unavailable in the pinned Blender file.")
     camera = scene.objects.get(spec["camera"]) if spec["camera"] else scene.camera
-    if camera is None or camera.type != "CAMERA":
-        raise RuntimeError("Choose an existing camera in the requested scene.")
-
-    for marker in scene.timeline_markers:
-        if marker.camera:
+    markers = sorted((m for m in scene.timeline_markers if m.camera), key=lambda m: m.frame)
+    if spec.get("timelineCameras"):
+        if not markers or markers[0].frame > spec["startFrame"] or len({m.frame for m in markers}) != len(markers):
+            raise RuntimeError("Bind one camera per cut, starting at or before the first requested frame.")
+        for marker in markers:
+            if marker.camera.type != "CAMERA" or marker.camera.name not in scene.objects:
+                raise RuntimeError("A timeline camera is unavailable.")
+            if marker.frame <= spec["startFrame"]:
+                camera = marker.camera
+    else:
+        if camera is None or camera.type != "CAMERA":
+            raise RuntimeError("Choose an existing camera in the requested scene.")
+        for marker in markers:
             marker.camera = None
     scene.camera = camera
     scene.frame_start = spec["startFrame"]
@@ -54,11 +62,30 @@ def render_shot():
     render.image_settings.color_mode = "RGB"
     render.image_settings.color_depth = "8"
 
-    outcome = bpy.ops.render.render(animation=True, scene=scene.name)
+    cuts = []
+
+    def remember_camera(active, *_):
+        if not cuts or cuts[-1]["camera"] != active.camera.name:
+            cuts.append({"frame": active.frame_current, "camera": active.camera.name})
+
+    # Blender updates its marker binding during the render, after render_pre.
+    bpy.app.handlers.render_write.append(remember_camera)
+    try:
+        outcome = bpy.ops.render.render(animation=True, scene=scene.name)
+    finally:
+        bpy.app.handlers.render_write.remove(remember_camera)
     if "FINISHED" not in outcome:
         raise RuntimeError("Blender did not finish rendering the selected shot.")
+    expected = [{"frame": spec["startFrame"], "camera": camera.name}]
+    if spec.get("timelineCameras"):
+        for marker in markers:
+            if spec["startFrame"] < marker.frame <= spec["endFrame"] and marker.camera.name != expected[-1]["camera"]:
+                expected.append({"frame": marker.frame, "camera": marker.camera.name})
+    if cuts != expected:
+        raise RuntimeError("The cameras used by Blender differed from the selected shot.")
     (work / "shot.json").write_text(json.dumps({
-        "scene": scene.name, "camera": camera.name, "fps": fps, "version": bpy.app.version_string
+        "scene": scene.name, "camera": "Timeline cameras" if spec.get("timelineCameras") else camera.name,
+        "fps": fps, "version": bpy.app.version_string, "cuts": cuts
     }), encoding="utf-8")
 
 

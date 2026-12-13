@@ -114,6 +114,20 @@ export async function cameraScene(build, webBuilds, manifest) {
     weather: { main: cues(profile.keyframes), ...(other && { alternate: cues(other) }) } };
 }
 
+export async function cameraSequenceSource(build, webBuilds, fields) {
+  if (build.provenance?.cameraSequence !== 1 || !fields.plan || fields.plan.length > 8192) {
+    throw new StudioError('Choose a three-shot sequence from a current environment revision.');
+  }
+  const { profile, geo, origin, bounds, other } = await cameraWorld(build, webBuilds, fields.manifest, true);
+  const end = profile.keyframes.at(-1).at;
+  const second = other && parseEnvironment(JSON.stringify({ ...profile, keyframes: other }));
+  if (second && second.keyframes.at(-1).at !== end) throw mismatch();
+  try {
+    const sequence = checkedSequence(JSON.parse(fields.plan), bounds, end, Boolean(second));
+    return { sequence, profile, geo, origin, second };
+  } catch { throw new StudioError('Use three valid shots in one frame format, with cues from this revision.'); }
+}
+
 export async function cameraExport(build, webBuilds, fields) {
   if (!fields.plan || fields.plan.length > 8192) throw new StudioError('Choose a camera plan.');
   const { profile, origin, bounds } = await cameraWorld(build, webBuilds, fields.manifest);

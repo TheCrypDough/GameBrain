@@ -1664,6 +1664,19 @@ The crew plans locally. Recording, exporting a camera and publishing remain sepa
 
 The [player checks](../test/portable-world.test.mjs) cover approval, a malformed YOLO handoff, signed-out and wrong-revision requests, private recording, frame comparisons and offline replay. Set `GAMEBRAIN_TEST_CAMERA_MODEL` to an installed Ollama model to exercise actual crew handoffs. Add `GAMEBRAIN_TEST_CHROMIUM` and `GAMEBRAIN_TEST_FFMPEG` for the live capture checks.
 
+#### Take the sequence into Blender
+
+Set `GAMEBRAIN_BLENDER` on the Studio host to the native executable or `blender` on PATH. Keep the original environment timeline and its kit pinned. Studio schema 78 associates a private scene with its source revision and camera choices. Back up the database and managed assets together before upgrading a populated host.
+
+1. Choose **Pin crew’s Blender scene** for the crew’s proposal. For your own changes, update each shot in the viewfinder, return to the sequence, then choose **Camera export → Read plan from player → Pin Blender scene from three shots**. You can also paste a compatible sequence JSON there.
+2. Open **Download editable .blend** in the new tab. The private player lists pinned scenes for that revision. Saving the same choices again reuses the verified copy. Changes create a separate asset. The source world and public release stay unchanged.
+3. In Blender, scrub the timeline in camera view. Each marker selects the next camera. The three cameras share a 59° vertical field of view. The file uses metres, 24 fps, and the chosen landscape, portrait or square format. Open **GameBrain sequence.json** and **Credits.txt** in the Text Editor for the reusable plan and source credits.
+4. For a Studio review, allow **Render** for the Blender Camera and Shots Specialist and configure FFmpeg and ffprobe. **Preview a cut** selects the exact pinned version and one second around the first change. Adjust the range up to 96 frames, draft the mission and review it before authorizing. **Follow timeline camera cuts** uses the markers. Clear it for a single saved or named camera. The complete 15–25 seconds remain editable in Blender.
+
+The scene includes the kit’s terrain, buildings, streets, woodland and moving vehicles when available. Vehicle timing uses the selected forecast and cue at each cut. The six swell shapes reproduce the three open-water bands near launch and fade into a rippled surface in the distance. The buoy samples local water at launch. Lighting and surface shading approximate weather. Live steering, garment simulation, rain particles, thunder, browser shaders and audio are outside this handoff.
+
+Set `GAMEBRAIN_TEST_BLENDER` to exercise the native [sequence and render checks](../test/portable-world.test.mjs). They use a temporary Studio, the local Blender executable, FFmpeg and ffprobe. Add `GAMEBRAIN_TEST_CHROMIUM` for the phone-width browser check. The [Blender runner tests](../test/blender-runner.test.mjs) cover named cameras and storyboard review.
+
 ### Desktop game window capture
 
 The private Gameplay footage page can record a game window selected by the creator. Studio checks the window surface, records picture for up to 25 seconds, and holds the clip locally for preview. Saving it normalizes the video and links the private Library version to the selected revision. The saved clip can be used in a cut or comparison and reviewed from another signed-in device.

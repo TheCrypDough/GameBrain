@@ -86,6 +86,7 @@ import { createSorceressRunner } from './sorceress-runner.mjs';
 import { createGoogleImageRunner } from './google-image-runner.mjs';
 import { createFlowIntake, createGenieIntake } from './google-media-intake.mjs';
 import { createEarthIntake } from './google-earth.mjs';
+import { createBlenderSequenceIntake } from './blender-sequence.mjs';
 import { createTerrainIntake, terrainDownloadModes } from './terrain-intake.mjs';
 import { createCityIntake } from './city-intake.mjs';
 import { createNedoIntake, nedoSurfaceLimit } from './nedo-intake.mjs';
@@ -560,7 +561,7 @@ function canConveneDesktopStartup(runner, scope) {
 }
 
 export function createStudioServer({ store, accessKey, runner = createOpenBotClient(), privateOrigin, publicPlayerOrigin, reviewMedia, webBuilds, prototypeWorkspace,
-  libraryFiles, workbenchFiles, npcPreview, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, earth, terrain, city, nedo, nedoRunner, genie, motion, gameplay, environmentScratchRoot,
+  libraryFiles, workbenchFiles, npcPreview, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, earth, terrain, city, nedo, nedoRunner, genie, motion, gameplay, environmentScratchRoot, blenderSequence,
   githubToolSearch = createGitHubToolSearch(), missionDispatch = true, publicNpcs = false, screeningClock = Date.now, dictationModel }) {
   if (typeof accessKey !== 'string' || accessKey.length < 20 || accessKey.length > 256) {
     throw new Error('The Studio access key must be 20–256 characters.');
@@ -1650,6 +1651,28 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const id = store.missions.draftCameraCrew(projectId, revisionId, fields, scene, (task, input) => runner.validateTask(task, input));
           return redirect(response, `/studio/projects/${projectId}/missions/${id}`);
         }
+        if (method === 'POST' && studioPlay?.[3] === 'export' && url.searchParams.get('format') === 'blender' && webBuilds) {
+          const [, projectId, revisionId] = studioPlay;
+          back = `/studio/projects/${projectId}/revisions/${revisionId}/play`;
+          if (!blenderSequence) throw new StudioError('Configure native Blender on the Studio host first.', 409);
+          const { build } = store.revisionWebBuild(projectId, revisionId);
+          const p = build.provenance;
+          if (p?.cameraSequence !== 1) throw new StudioError('Choose a current environment revision.', 409);
+          const fields = await formData(request);
+          const selection = store.library.pinnedEnvironment(projectId, p.environmentVersion);
+          const check = () => {
+            if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again to save the sequence.', 401);
+            const current = store.library.pinnedEnvironment(projectId, p.environmentVersion);
+            if (current.profile.sha256 !== p.profileSha256 || current.kit.id !== p.kitVersion || current.kit.sha256 !== p.kitSha256) {
+              throw new StudioError('Restore the pinned environment kit for this revision.', 409);
+            }
+          };
+          const saved = await blenderSequence({ build, webBuilds, fields, selection, check,
+            reuse: fingerprint => store.library.cameraSequenceVersion(projectId, revisionId, fingerprint),
+            save: (spec, snapshot) => store.library.pinCameraSequence(projectId, revisionId,
+              { ...spec, credit: p.credit, rights: p.rights }, snapshot) });
+          return redirect(response, `/studio/projects/${projectId}/content/shots?sequence=${saved.versionId}`);
+        }
         if (method === 'POST' && studioPlay?.[3] === 'export' && url.searchParams.get('format') === 'camera' && webBuilds) {
           const [, projectId, revisionId] = studioPlay;
           back = `/studio/projects/${projectId}/revisions/${revisionId}/play`;
@@ -1693,6 +1716,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (operation === 'export') return await downloadWebBuild(response, build, webBuilds, url.searchParams.get('format'));
           const sequenceId = url.searchParams.get('sequence');
           const crew = build.provenance?.cameraSequence === 1 && {
+            blender: Boolean(blenderSequence), scenes: store.library.cameraSequences(projectId, revisionId),
             path, scope: store.missions.scope(projectId), configured: Boolean(runner.localTextConfigured),
             proposal: sequenceId && store.missions.cameraSequence(projectId, revisionId, sequenceId)
           };
@@ -2529,7 +2553,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method === 'GET') {
             response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; media-src 'self'`);
             return page(response, blenderShotsPage(store.project(projectId), store.content.blenderSources(projectId),
-              store.content.blenderRenders(projectId), store.missions.scope(projectId), followup));
+              store.content.blenderRenders(projectId), store.missions.scope(projectId), followup,
+              !followup && fields.sequence ? store.library.cameraSequencePreview(projectId, fields.sequence) : null));
           }
           const shot = store.content.blenderShot(projectId, followup ? { ...fields, title: followup.shot.title, format: followup.board.format } : fields);
           if (followup) {
@@ -4718,6 +4743,8 @@ async function start() {
     ? createSteamInstallCheck({ steamapps: process.env.GAMEBRAIN_STEAMAPPS_DIR }) : undefined;
   const flow = createFlowIntake({ scratchRoot: join(directory, 'flow-work') });
   const genie = createGenieIntake({ scratchRoot: join(directory, 'genie-work') });
+  const blenderSequence = process.env.GAMEBRAIN_BLENDER ? createBlenderSequenceIntake({
+    executable: process.env.GAMEBRAIN_BLENDER, scratchRoot: join(directory, 'render-work'), libraryFiles }) : undefined;
   const earth = process.env.GAMEBRAIN_BLENDER ? createEarthIntake({ executable: process.env.GAMEBRAIN_BLENDER,
     scratchRoot: join(directory, 'render-work') }) : undefined;
   const terrain = process.env.GAMEBRAIN_BLENDER && process.env.GAMEBRAIN_TERRAIN_PYTHON ? createTerrainIntake({
@@ -4806,7 +4833,7 @@ async function start() {
     reviewNewRevision: createAutomaticRevisionReview({ store, runner, reviewMedia, webBuilds, androidApks, androidBundles }) });
   const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles,
     dictationModel: localSpeechModel(),
-    workbenchFiles, npcPreview, publicNpcs, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, earth, terrain, city, nedo, nedoRunner, genie, motion, gameplay,
+    workbenchFiles, npcPreview, publicNpcs, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, earth, terrain, city, nedo, nedoRunner, genie, motion, gameplay, blenderSequence,
     environmentScratchRoot: join(directory, 'render-work'),
     prototypeWorkspace: join(directory, 'prototype-work'),
     privateOrigin: process.env.GAMEBRAIN_PRIVATE_ORIGIN, publicPlayerOrigin: process.env.GAMEBRAIN_PUBLIC_PLAYER_ORIGIN,

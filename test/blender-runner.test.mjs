@@ -214,6 +214,7 @@ bpy.ops.wm.save_as_mainfile(filepath=str(inbox / "unpacked.blend"))
     const [render] = store.content.blenderRenders(project);
     assert.deepEqual(render.storyboard, { id: boardId, version: 2, shotId: boardShot.id });
     assert.deepEqual([render.blender.scene, render.blender.camera, render.blender.frames], ['Fixture Set', 'Story Camera', 4]);
+    assert.deepEqual(render.blender.cuts, [{ frame: 2, camera: 'Story Camera' }]);
     assert.match(render.blender.version, /^\d+\.\d+/u);
     assert.ok(Math.abs(render.durationSeconds - 4 / 24) < 0.04);
     assert.deepEqual(await readFile(join(inbox, 'shot.blend')), source);
