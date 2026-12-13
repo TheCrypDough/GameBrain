@@ -5,7 +5,8 @@ import { promisify } from 'node:util';
 import { createLocalWorker } from './local-worker.mjs';
 import { createOllamaBackend } from './ollama-runner.mjs';
 import { reviewWithCodex } from './openbot-source/local-codex-turn.mjs';
-import { applySourceChange, restoreSourceChange, sourceChangeProposal, validateSourceChange } from './source-changes.mjs';
+import { applySourceChange, restoreSourceChange, sourceChangeProposal } from './source-changes.mjs';
+import { draftAssignments, proposeTogether, validateAssignments, validateSourceProposal } from './source-team.mjs';
 import { StudioError, required } from './studio-fields.mjs';
 import { readSelected, sourceReviewLimits } from './source-files.mjs';
 import { browserWorkspaceDigest } from './staged-workspace.mjs';
@@ -14,6 +15,7 @@ export const sourceSpecialist = { id: 'gamebrain-codex-source-review', name: 'Pr
 const execute = promisify(execFile);
 export async function applyReviewedSource(workspace, input, studioState) {
   const { sourceChange, browserApply } = input;
+  validateSourceProposal(sourceChange);
   if (input.sourceRestore) return restoreSourceChange(workspace, sourceChange);
   if (browserApply) {
     if (!studioState) throw new Error('The Studio state directory is needed to verify this browser repair before applying it.');
@@ -41,11 +43,13 @@ export function createSourceReviewRunner({ jobs, scratchRoot, studioState, model
 
   function validate(input) {
     if (!input || !Array.isArray(input.files) || !input.files.length || typeof input.model !== 'string' || !input.model ||
-      (input.proposeChange && input.files.length !== 1) ||
+      (input.proposeChange && !input.team && input.files.length !== 1) ||
+      (input.team && (!input.proposeChange || input.repair)) ||
       typeof input.question !== 'string' || !input.question.trim() || input.question.length > sourceReviewLimits.question ||
       typeof input.digest !== 'string' || !/^[a-f0-9]{64}$/u.test(input.digest)) {
       throw new StudioError('Draft a source review in Workbench with files selected from the project.', 409);
     }
+    if (input.team) validateAssignments(input.team, input.files);
   }
 
   async function perform(job) {
@@ -53,21 +57,26 @@ export function createSourceReviewRunner({ jobs, scratchRoot, studioState, model
     const sourceReview = job.input.sourceReview;
     validate(sourceReview);
     if (sourceReview.model !== model) throw new Error('The configured local model changed. Draft a new source review.');
-    const selected = await readSelected(job.workspace, sourceReview.files.map(file => file.path), sourceReview.proposeChange);
+    const selected = await readSelected(job.workspace, sourceReview.files.map(file => file.path), sourceReview.proposeChange, Boolean(sourceReview.team));
     if (selected.some(({ file }, index) => file.sha256 !== sourceReview.files[index].sha256 || file.bytes !== sourceReview.files[index].bytes)) {
       throw new Error('The project files changed after this review was drafted. Draft a new review for the current bytes.');
     }
     if (await backend.installedDigest() !== sourceReview.digest) throw new Error('The local model changed. Draft a new source review.');
     const { canvasEdit, canvasReplyPlan, projectDecisions } = job.input;
-    const payload = { ...(canvasEdit && { canvasOption: { title: canvasEdit.selected.title, goal: canvasEdit.selected.goal,
+    const context = { ...(canvasEdit && { canvasOption: { title: canvasEdit.selected.title, goal: canvasEdit.selected.goal,
         suggestion: canvasEdit.selected.tasks.map(task => task.instructions), focus: canvasReplyPlan.focus,
         ...(projectDecisions?.length && { decisions: projectDecisions }) } }),
       question: sourceReview.question, ...(sourceReview.finding && { finding: sourceReview.finding }),
-      ...(sourceReview.repair && { repair: sourceReview.repair }),
+      ...(sourceReview.repair && { repair: sourceReview.repair }) };
+    const turn = async payload => {
+      const answer = await reviewWithCodex({ scratchRoot, executable, model, port: backend.port, payload, open });
+      if (await backend.installedDigest() !== sourceReview.digest) throw new Error('The local model changed during the review.');
+      return answer;
+    };
+    if (sourceReview.team) return proposeTogether(sourceReview.team, selected, context, turn);
+    const answer = await turn({ ...context,
       ...(sourceReview.proposeChange && { proposeChange: true }),
-      files: selected.map(({ file, source }) => ({ path: file.path, source })) };
-    const answer = await reviewWithCodex({ scratchRoot, executable, model, port: backend.port, payload, open });
-    if (await backend.installedDigest() !== sourceReview.digest) throw new Error('The local model changed during the review.');
+      files: selected.map(({ file, source }) => ({ path: file.path, source })) });
     if (sourceReview.proposeChange) {
       const result = sourceChangeProposal(selected[0], answer);
       if (sourceReview.repair && (!result.data?.sourceChange ||
@@ -82,17 +91,18 @@ export function createSourceReviewRunner({ jobs, scratchRoot, studioState, model
 
   const worker = createLocalWorker({ jobs, perform });
   return {
-    ...worker, validate, validateChange: validateSourceChange,
+    ...worker, validate, validateChange: validateSourceProposal,
     async ready() { return Boolean(await availableDigest()); },
     async draft(workspace, input) {
       const paths = required(input.paths, 'Project files', sourceReviewLimits.pathList).split(/\r?\n/u).map(path => path.trim()).filter(Boolean);
       const question = required(input.question, 'Review question', sourceReviewLimits.question);
-      const proposeChange = input.proposeChange === 'yes';
-      if (proposeChange && paths.length !== 1) throw new StudioError('Select one file for a source change proposal.');
-      const [files, digest] = await Promise.all([readSelected(workspace, paths, proposeChange), availableDigest().catch(() => {
+      const team = input.sourceTeam === 'yes' && draftAssignments(paths, input);
+      const proposeChange = Boolean(team) || input.proposeChange === 'yes';
+      if (!team && proposeChange && paths.length !== 1) throw new StudioError('Select one file for a source change proposal.');
+      const [files, digest] = await Promise.all([readSelected(workspace, paths, proposeChange, Boolean(team)), availableDigest().catch(() => {
         throw new StudioError('Make native Codex and the configured Ollama text model available on this host.', 409);
       })]);
-      return { files: files.map(({ file }) => file), model, digest, question, ...(proposeChange && { proposeChange }) };
+      return { files: files.map(({ file }) => file), model, digest, question, ...(proposeChange && { proposeChange }), ...(team && { team }) };
     },
     queue(task) {
       if (task.action === 'improve') return worker.queue(task);

@@ -40,7 +40,8 @@ import { weatherContext, weatherProposal, weatherTeam } from './weather-pass.mjs
 import { cameraCrew, crewContext, crewSequence } from './camera-crew.mjs';
 import { artQuestionLimit, artReviewSpecialists } from './art-direction-store.mjs';
 import { sourceSpecialist } from './source-review.mjs';
-import { validateSourceChange } from './source-changes.mjs';
+import { matchesResult } from './source-changes.mjs';
+import { matchesSourcePlan, validateAssignments, validateSourceProposal } from './source-team.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 import { voiceScriptLimit, voiceSpecialist } from './voice-runner.mjs';
 import { musicSpecialist } from './lyria-runner.mjs';
@@ -289,7 +290,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           ELSE 'Ollama'
         END AS model_provider,
         json_extract(j.result, '$.tuning') AS tuning_proposal, json_extract(j.result, '$.sourceChange') AS source_change, j.workspace AS proposal_workspace,
-        json_extract(j.result, '$.sourceApplied.file') AS applied_source, json_extract(j.result, '$.browserBuild.id') AS browser_build,
+        json_extract(j.result, '$.sourceApplied.file') AS applied_source, json_extract(j.result, '$.sourceApplied.files') AS applied_files,
+        json_extract(j.result, '$.browserBuild.id') AS browser_build,
         json_extract(j.result, '$.browserBuild.modelTrial') AS model_trial_result,
         json_extract(j.result, '$.prototypeChange') AS prototype_change,
         json_extract(j.result, '$.browserQa.outcome') AS browser_qa_outcome,
@@ -485,6 +487,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       throw new StudioError('Allow Build for the original worker and Test for Browser Playtest in the proposal’s workspace.', 409);
     }
     const change = JSON.parse(step.source_change);
+    if (change.changes) throw new StudioError('Use a private preview to test the whole team proposal.', 409);
     if (mapped) {
       const { provenance } = JSON.parse(db.prepare('SELECT build FROM revision_web_build WHERE revision_id = ?').get(replay.baselineRevision).build);
       godotRepairFile(change.file.path, provenance.godotWeb.smoke.slice(6));
@@ -1439,8 +1442,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     previewWorker(current, step.proposal_workspace, settings);
     const { scopeId, builder, requestId, preset, playtest } = settings;
     const signature = createHash('sha256').update(JSON.stringify([missionId, taskId, scopeId, builder, preset, playtest])).digest('hex');
-    return { current, briefId: parent.brief_id, signature, change: JSON.parse(step.source_change),
-      existing: repeatedPreview(projectId, requestId, signature), source: JSON.parse(step.input) };
+    const change = JSON.parse(step.source_change);
+    const source = JSON.parse(step.input);
+    if (!matchesSourcePlan(change, source.sourceReview)) throw new StudioError('Review the original file assignments before previewing.', 409);
+    return { current, briefId: parent.brief_id, signature, change,
+      existing: repeatedPreview(projectId, requestId, signature), source };
   }
 
   // A combined preview resolves its replacement from the preceding task at dispatch.
@@ -1455,21 +1461,26 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         (agentId === portableSpecialist.id && !input.portable?.webExport)) {
       throw new StudioError('Refresh the builder and its source snapshot before previewing.', 409);
     }
-    const file = change?.file ?? source.sourceReview.files[0];
-    if (input.godotWeb) godotRepairFile(file.path, input.godotWeb.script);
-    if (input.viteBuild) browserRepairFile(file.path, { tool: 'vite' });
-    if (input.portable && (file.path === 'gamebrain-pipeline.json' ||
-        !input.portable.inputPaths.some(path => file.path === path || file.path.startsWith(path + '/')))) {
-      throw new StudioError('Choose a gameplay file from the portable pipeline’s declared inputs.', 409);
+    const { files, team } = source.sourceReview;
+    for (const file of files) {
+      if (input.godotWeb) godotRepairFile(file.path, input.godotWeb.script);
+      if (input.viteBuild) browserRepairFile(file.path, { tool: 'vite' });
+      if (input.portable && (file.path === 'gamebrain-pipeline.json' ||
+          !input.portable.inputPaths.some(path => file.path === path || file.path.startsWith(path + '/')))) {
+        throw new StudioError('Choose a gameplay file from the portable pipeline’s declared inputs.', 409);
+      }
     }
     const revisionId = randomUUID();
-    const revisionLabel = 'Preview · ' + (source.canvasEdit?.selected.title ?? file.path).slice(0, 72) + ' · ' + revisionId.slice(0, 8);
+    const label = team ? 'Team edit · ' + files.length + ' files' : files[0].path;
+    const revisionLabel = 'Preview · ' + (source.canvasEdit?.selected.title ?? label).slice(0, 72) + ' · ' + revisionId.slice(0, 8);
     const id = change ? create(projectId, { briefId, title: revisionLabel, goal: change.summary }) : missionId;
     const position = change ? 1 : 2;
     const build = { specialist: worker.name, agentId, action: 'build',
-      instructions: change ? 'Apply the reviewed replacement to a staged copy. Build and save a private playable revision.'
+      instructions: team ? 'Build all team replacements together in a staged copy. Save a private playable revision.'
+        : change ? 'Apply the reviewed replacement to a staged copy. Build and save a private playable revision.'
         : 'Build the specialist’s replacement on a staged copy without another review. Save a private playable revision.' };
-    const data = { ...input, browserCandidate: { missionId, taskId, baselineSource, ...(change ? { change } : { reviewedFile: file }) },
+    const data = { ...input, browserCandidate: { missionId, taskId, baselineSource,
+      ...(change ? { change } : team ? { reviewedTeam: { files, team } } : { reviewedFile: files[0] }) },
       sourcePreview: { requestId, signature, scopeId, revisionId, revisionLabel },
       ...(change && source.canvasReplyPlan && { canvasReplyPlan: source.canvasReplyPlan }) };
     validateTask(build, data);
@@ -1486,12 +1497,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
   }
 
   function previewChange(missionId, candidate) {
-    if (!candidate.reviewedFile) return candidate.change;
+    if (!candidate.reviewedFile && !candidate.reviewedTeam) return candidate.change;
     if (candidate.missionId !== missionId) return;
     const change = repairResult(missionId, candidate.taskId, 'codex-source')?.sourceChange;
-    if (!isDeepStrictEqual(change?.file, candidate.reviewedFile)) return;
-    try { validateSourceChange(change); } catch { return; }
-    return change;
+    if (matchesSourcePlan(change, candidate.reviewedTeam ?? { files: [candidate.reviewedFile] })) return change;
   }
 
   function previewStatus(row, steps, active) {
@@ -1524,8 +1533,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const { missionId, taskId } = input.browserCandidate;
     const change = previewChange(claim.mission_id, input.browserCandidate);
     const proof = build?.provenance?.stagedChange;
-    if (!change || !proof || proof.missionId !== missionId || proof.taskId !== taskId || !isDeepStrictEqual(proof.original, change.file) ||
-        proof.file?.path !== change.file.path || proof.file.sha256 !== change.resultHash || proof.file.bytes !== change.resultBytes) {
+    const edits = change?.changes ?? [change];
+    const receipts = change?.changes ? proof?.files : [proof];
+    if (!change || !proof || proof.missionId !== missionId || proof.taskId !== taskId ||
+        !Array.isArray(receipts) || receipts.length !== edits.length ||
+        edits.some((edit, i) => !isDeepStrictEqual(receipts[i]?.original, edit.file) || !matchesResult(receipts[i].file, edit))) {
       db.prepare("UPDATE mission_run SET state = 'failed', last_error = ? WHERE task_id = ?")
         .run('The build receipt did not match the reviewed source replacement. No preview was saved.', claim.id);
       return;
@@ -3167,7 +3179,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (current?.id !== scopeId || !current?.agents.includes(sourceSpecialist.id) || !current.actions.includes('plan')) {
           throw new StudioError('Allow Plan for the Project Source Review Specialist in this project’s mission scope.', 409);
         }
-        if ((origin || preview) && (!review.proposeChange || review.files.length !== 1)) {
+        if (review.team) validateAssignments(review.team, review.files);
+        if ((origin || preview) && (!review.proposeChange || (!review.team && review.files.length !== 1))) {
           throw new StudioError('Select one project file for a change proposal.');
         }
         const plan = origin && canvasOption(projectId, origin);
@@ -3193,15 +3206,17 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           const existing = repeatedPreview(projectId, preview.settings.requestId, signature);
           if (existing) return existing;
         }
-        const title = preview ? 'Edit preview · ' + review.files[0].path.slice(0, 96)
+        const title = review.team ? (preview ? 'Team preview' : 'Team edit') + ' · ' + review.files.length + ' files'
+          : preview ? 'Edit preview · ' + review.files[0].path.slice(0, 96)
           : plan ? 'Source edit · ' + plan.selected.title : item ? `Source review · ${item.title}` : 'Review project source';
         const id = create(projectId, { briefId: plan?.briefId, title, goal: review.question });
         const source = { workspace: current.workspace, sourceReview: { ...review, ...(finding && { finding }) },
           ...(preview && { buildProposal: true }),
           ...(plan && { canvasEdit: { fromMission: plan.fromMission, fromTask: plan.fromTask, option: plan.option, selected: plan.selected,
             scopeId, signature, requestId: origin.requestId }, canvasReplyPlan: plan.canvasReplyPlan, projectDecisions: plan.projectDecisions }) };
-        const task = { specialist: sourceSpecialist.name, agentId: sourceSpecialist.id, action: 'plan', instructions: plan
-          ? 'Read the selected file and propose one exact replacement for the creator’s requested outcome. Treat the chosen Canvas option as advice.'
+        const task = { specialist: sourceSpecialist.name, agentId: sourceSpecialist.id, action: 'plan', instructions: review.team
+          ? 'Assign one isolated proposal per file. Ask the QA & Playtest Lead to review the whole set before returning it.'
+          : plan ? 'Read the selected file and propose one exact replacement for the creator’s requested outcome. Treat the chosen Canvas option as advice.'
           : review.proposeChange ? 'Propose one exact replacement in the selected file and describe an observable playtest.'
           : 'Read the selected project files and report the observed behavior and a concrete check for a later build.' };
         if (preview) preview.validateTask(task, source);
@@ -3261,6 +3276,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           throw new StudioError('Allow Improve for the Project Source Review Specialist in the proposal’s workspace.', 409);
         }
         const sourceChange = JSON.parse(step.source_change);
+        const plan = JSON.parse(step.input)?.sourceReview;
+        if ((sourceChange.changes || plan?.team) && (verifyBrowser || !matchesSourcePlan(sourceChange, plan))) {
+          throw new StudioError('Choose a complete team proposal that matches the file assignments.', 409);
+        }
         const finding = db.prepare('SELECT finding_id FROM workbench_mission WHERE mission_id = ?').get(missionId);
         let verified;
         if (verifyBrowser) {
@@ -3301,7 +3320,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (existing) return existing.id;
         const id = create(projectId, { title: verified ? 'Apply and retest browser repair' : 'Apply source change', goal: sourceChange.summary });
         const applyId = insertTask(id, 1, { specialist: sourceSpecialist.name, agentId: sourceSpecialist.id, action: 'improve',
-          instructions: 'Verify the original file digest, apply the approved replacement and record the saved bytes.' },
+          instructions: sourceChange.changes ? 'Verify every original file, check all replacements and apply the team edit together.'
+            : 'Verify the original file digest, apply the approved replacement and record the saved bytes.' },
         { workspace: current.workspace, sourceChange, sourceMission: missionId, sourceTask: taskId,
           ...(verified && { browserApply: { ...verified.browserApply, candidateRevisionId: verified.candidateRevisionId } }) });
         if (verified) {
@@ -3324,7 +3344,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       return write(() => {
         mission(projectId, missionId);
         const step = tasks(missionId).find(task => task.id === taskId && task.agent_id === sourceSpecialist.id &&
-          task.action === 'improve' && task.run_state === 'completed' && task.applied_source);
+          task.action === 'improve' && task.run_state === 'completed' && (task.applied_source || task.applied_files));
         const saved = step?.input && JSON.parse(step.input);
         if (!saved?.sourceChange || saved.sourceRestore) {
           throw new StudioError('Choose a completed source edit from this project.', 404);
@@ -3335,9 +3355,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           throw new StudioError('Allow Improve for the Project Source Review Specialist in the original edit’s workspace.', 409);
         }
         const change = saved.sourceChange;
-        validateSourceChange(change);
-        const applied = JSON.parse(step.applied_source);
-        if (applied.path !== change.file.path || applied.sha256 !== change.resultHash || applied.bytes !== change.resultBytes) {
+        validateSourceProposal(change);
+        const edits = change.changes ?? [change];
+        const applied = change.changes ? JSON.parse(step.applied_files) : [JSON.parse(step.applied_source)];
+        if (!Array.isArray(applied) || applied.length !== edits.length || edits.some((edit, i) => !matchesResult(applied[i], edit))) {
           throw new StudioError('The source edit has no matching applied file receipt.', 409);
         }
         const reason = required(fields.reason, 'Undo reason', 300);
@@ -3347,7 +3368,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (existing) return existing.id;
         const id = create(projectId, { title: 'Undo source edit', goal: reason });
         insertTask(id, 1, { specialist: sourceSpecialist.name, agentId: sourceSpecialist.id, action: 'improve',
-          instructions: 'Verify the applied file digest and restore the exact original bytes.' },
+          instructions: change.changes ? 'Verify all applied files and restore their original bytes together.'
+            : 'Verify the applied file digest and restore the exact original bytes.' },
         { workspace: current.workspace, sourceChange: change, sourceRestore: { missionId, taskId } });
         const finding = db.prepare('SELECT finding_id FROM workbench_mission WHERE mission_id = ?').get(missionId);
         if (finding) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, finding.finding_id);
@@ -4814,7 +4836,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           return { blockedReason };
         }
       }
-      if (input?.sourcePreview && input.browserCandidate?.reviewedFile) {
+      if (input?.sourcePreview && (input.browserCandidate?.reviewedFile || input.browserCandidate?.reviewedTeam)) {
         const change = previewChange(claim.mission_id, input.browserCandidate);
         if (!change) return { blockedReason: 'The specialist did not propose a usable change for the selected file. No preview was built.' };
         input.browserCandidate.change = change;

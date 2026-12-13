@@ -4,7 +4,7 @@ import { extname } from 'node:path';
 import { promisify } from 'node:util';
 import { readSelected, sourceDigest, sourceReviewLimits } from './source-files.mjs';
 import { StudioError, required } from './studio-fields.mjs';
-import { replaceProjectFile } from './studio-files.mjs';
+import { prepareProjectFile, replaceProjectFile } from './studio-files.mjs';
 
 const execute = promisify(execFile);
 const scriptExtensions = new Set(['.mjs', '.js', '.cjs']);
@@ -182,5 +182,76 @@ async function writeSourceVersion(workspace, change, restore) {
     data: { sourceApplied: { file: saved.file, syntax: checks ?? null } } };
 }
 
-export const applySourceChange = (workspace, change) => writeSourceVersion(workspace, change, false);
-export const restoreSourceChange = (workspace, change) => writeSourceVersion(workspace, change, true);
+export function matchesResult(file, change) {
+  return file?.path === change.file.path && file.sha256 === change.resultHash && file.bytes === change.resultBytes;
+}
+
+// Prepare and check every replacement before the first rename. A later conflict
+// can only roll back a file that still matches the bytes this run wrote.
+async function writeTeamVersions(workspace, changes, restore) {
+  changes.forEach(validateSourceChange);
+  const paths = changes.map(change => change.file.path);
+  const load = () => readSelected(workspace, paths, true, true);
+  const initial = await load();
+  const entries = changes.map((change, i) => {
+    const original = change.file;
+    const result = { path: original.path, sha256: change.resultHash, bytes: change.resultBytes };
+    const current = initial[i];
+    const target = restore ? original : result;
+    const expected = restore ? result : original;
+    const verifier = restore ? undefined : candidateVerifier(extname(original.path).toLowerCase());
+    return { current, target, expected, verifier, change };
+  });
+  const matches = (file, version) => file.sha256 === version.sha256 && file.bytes === version.bytes;
+  const complete = selected => selected.every(({ file }, i) => matches(file, entries[i].target));
+  const pending = [];
+  const written = [];
+  async function confirm(entry, version) {
+    const [item] = await readSelected(workspace, [version.path], true, true);
+    if (item.actual !== entry.current.actual || !matches(item.file, version)) {
+      throw new Error('Source changed at ' + version.path + '. Inspect the project before retrying.');
+    }
+  }
+  try {
+    if (complete(initial)) {
+      for (const entry of entries) await entry.verifier?.(entry.current.actual);
+    } else {
+      if (entries.some(({ current, expected }) => !matches(current.file, expected))) {
+        throw new Error('The project no longer matches the entire team edit. Check all selected files before retrying.');
+      }
+      for (const { current, target, verifier, change } of entries) {
+        const bytes = restore ? originalBytes(current.source, change) : replaceOnce(current.source, change).bytes;
+        if (!matches({ sha256: sourceDigest(bytes), bytes: bytes.length }, target)) throw new Error('Team replacement differs from the approved result.');
+        pending.push(await prepareProjectFile(current.actual, bytes, current.mode, verifier));
+      }
+      for (const [i, entry] of entries.entries()) {
+        await confirm(entry, entry.expected);
+        await pending[i].commit();
+        written.push(entry);
+      }
+    }
+    const saved = await load();
+    if (!complete(saved)) throw new Error('The saved team files differ from the approved result.');
+    const files = saved.map(({ file }) => file);
+    return { status: 'completed', answer: (restore ? 'Verified original files' : 'Verified team edits') + '\n' +
+      files.map(file => file.path + ' · SHA-256 ' + file.sha256).join('\n'), data: { sourceApplied: { files } } };
+  } catch (error) {
+    const unresolved = [];
+    for (const entry of written.reverse()) {
+      const { actual, source, mode } = entry.current;
+      try {
+        await replaceProjectFile(actual, Buffer.from(source), mode, () => confirm(entry, entry.target));
+        await confirm(entry, entry.expected);
+      } catch { unresolved.push(entry.target.path); }
+    }
+    if (unresolved.length) throw new Error('Team edit stopped. Check these files before recovery: ' + unresolved.join(', '));
+    throw error;
+  } finally {
+    await Promise.all(pending.map(file => file.discard()));
+  }
+}
+
+const writeProposal = (workspace, change, restore) => change?.changes
+  ? writeTeamVersions(workspace, change.changes, restore) : writeSourceVersion(workspace, change, restore);
+export const applySourceChange = (workspace, change) => writeProposal(workspace, change, false);
+export const restoreSourceChange = (workspace, change) => writeProposal(workspace, change, true);

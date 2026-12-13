@@ -1494,7 +1494,7 @@ Run `node --test test/canvas-questions.test.mjs test/canvas-reply-plan.test.mjs`
 
 Use this when a Canvas suggestion needs different game behavior. For example, try two taps to light a lantern while the released version still lights it after one.
 
-**Propose and build in one mission** is available from Canvas and **Workbench → Review project source**. You can also start from a finding. Select one file, describe the change, expand this option and select the web builder. Include optional Browser QA steps like the ones below. **Draft edit and preview** saves the entire sequence for authorization. With Scoped YOLO, **Start edit and preview** starts the sequence directly. Repeating the same submission opens the same mission.
+**Propose and build in one mission** is available from Canvas and **Workbench → Review project source**. You can also start from a finding. Select one file or assign a [team edit](#team-edits), describe the change, expand this option and select the web builder. Include optional Browser QA steps like the ones below. **Draft edit and preview** saves the entire sequence for authorization. With Scoped YOLO, **Start edit and preview** starts the sequence directly. Repeating the same submission opens the same mission.
 
 Only choose this combined route with trusted build tools and projects. Tools may run generated code with the Studio host’s permissions before you see the edit. The change goes into a staged copy. A missing replacement or a changed build input stops the build. **Pause dispatch** holds the next task. Use **Resume dispatch** to continue under the same scope.
 
@@ -1914,11 +1914,23 @@ To repeat the Windows check, set `GAMEBRAIN_TEST_OPENBOT_LM_STUDIO_MODEL` to the
 
 ### Embedded source review
 
-In **Workbench → Review project source** or a Canvas change proposal, open **Browse project files**. Each tap opens one folder on the Studio host. The picker lists folders, names and sizes of possible source files. Browsing leaves their contents on the host and makes no model request. Studio checks the files when you draft the review. Workbench can combine six files within 12 KiB total. A change proposal uses one file.
+In **Workbench → Review project source** or a Canvas change proposal, open **Browse project files**. Each tap opens one folder on the Studio host. The picker lists folders, names and sizes of possible source files. Browsing leaves their contents on the host and makes no model request. Studio checks the files when you draft the review. A read-only question can combine six files within 12 KiB total. For edits, use a single file or [assign a team](#team-edits).
 
 Use **Filter this folder** when ten or more entries are listed. The picker examines up to 256 entries per folder and skips hidden names, symbolic links, common generated folders and oversized files. If a path is missing, type it relative to the project, such as `scenes/controls.gd`. After a scope change, reopen the review. [Picker and source review tests](../test/source-review.test.mjs)
 
 On December 5, 2026, native Linux Codex CLI 0.151.0 used the embedded OpenBot transport to complete an approved source review of a small GDScript puzzle on Ubuntu under WSL. Ollama 0.17.0 served the installed `qwen2.5:7b` model. The local request check captured one packet with the selected source, the review question and the linked text finding. The packet excluded tools and credentials. The report correctly described the channel wrap and appeared on the mission, Canvas, and finding history. Windows and Linux fixtures also check project isolation, changed file and model digests, unexpected tool activity and mismatched turn IDs. The selected source bytes were preserved. Native Omarchy desktop acceptance remains open. [Codex App Server protocol](https://developers.openai.com/codex/app-server) · [Ollama Responses compatibility](https://docs.ollama.com/api/openai-compatibility)
+
+### Team edits
+
+Choose **Split the edit across specialists** before browsing. Select two to four different UTF-8 project files, each up to 12 KiB, without file links. Assign a different roster specialist to each and write a short brief. For example, give the Gameplay Designer the file that counts pulses and the Menu and HUD Specialist the success message. In the shared question, describe what should happen together. The first pulse should leave the relay waiting and the second should display “Channel secured.”
+
+The Project Source Review Specialist runs one **Plan** task with up to two isolated, read-only Codex requests at a time. Each specialist receives the shared goal and project context, its own file and its own brief. The QA & Playtest Lead gets a fresh session with the question, file briefs and exact proposed replacements. All requests use the same local model, which may queue them. The mission shows request times and the lead’s advisory review. A failed or missing proposal stops the handoff. Use [Browser QA](#browser-qa-missions) to test behavior.
+
+Inspect the proposal first or [preview the changes together](#preview-a-source-change). Each file must qualify for the selected builder. The existing automated repair loops still target one file. The team preview checks every original and replacement against the staged build receipt. **Draft apply mission** and **Undo this edit** each require their own authorization under **Improve**.
+
+Studio checks every selected version and prepares all replacements, including JavaScript and JSON syntax checks, before changing working files. If a later write fails, Studio tries to restore earlier files whose contents still match its writes. Inspect any reported conflicts before retrying. A crash or power failure can leave a partial edit. Keep a project backup.
+
+On December 13, 2026, [the team rehearsal](../test/roundtable-web.test.mjs) used native Windows Codex with local Ollama `qwen2.5:7b`. At 390 CSS pixels, Chrome assigned the two specialists and tested the waiting and success messages after one and two taps. Separate runs used scripted edits and real Vite and Godot Web builds. Chrome checked a button label and a success message in Three.js and the combined tuning log in Godot. Each rehearsal checked that a preview preserved both source files, then applied and undid the edit. [Failure tests](../test/source-team.test.mjs) cover missing proposals, stale files, syntax errors, interrupted writes and concurrent saves.
 
 ### Approved source changes
 

@@ -89,7 +89,7 @@ export async function readProviderKey(path, provider, pattern = /^[a-zA-Z0-9_-]{
   }
 }
 
-export async function replaceProjectFile(path, bytes, mode, confirm, verify) {
+export async function prepareProjectFile(path, bytes, mode, verify) {
   const temporary = join(dirname(path), `.gamebrain-${randomUUID()}${verify ? extname(path) : '.tmp'}`);
   const handle = await open(temporary, 'wx', mode);
   try {
@@ -101,10 +101,20 @@ export async function replaceProjectFile(path, bytes, mode, confirm, verify) {
       await handle.close();
     }
     const evidence = await verify?.(temporary);
-    await confirm();
-    await rename(temporary, path);
-    return evidence;
-  } finally {
+    return { evidence, commit: () => rename(temporary, path), discard: () => rm(temporary, { force: true }) };
+  } catch (error) {
     await rm(temporary, { force: true });
+    throw error;
+  }
+}
+
+export async function replaceProjectFile(path, bytes, mode, confirm, verify) {
+  const pending = await prepareProjectFile(path, bytes, mode, verify);
+  try {
+    await confirm();
+    await pending.commit();
+    return pending.evidence;
+  } finally {
+    await pending.discard();
   }
 }

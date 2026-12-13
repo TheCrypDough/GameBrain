@@ -414,6 +414,21 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
     assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth), 390);
     await choose.tap();
     assert.equal(await tab.getByLabel('Project file').inputValue(), editFields.paths);
+    if (combined) {
+      const split = tab.getByLabel('Split the edit across specialists');
+      await split.check();
+      await tab.getByText('Browse project files', { exact: true }).tap();
+      await tab.getByRole('button', { name: /^export\.mjs/u }).tap();
+      assert.equal(await tab.getByLabel('Project file').inputValue(), 'scene.html\nexport.mjs');
+      await tab.locator('[name=role0]').selectOption('gameplay-designer');
+      await tab.locator('[name=role1]').selectOption('gameplay-designer');
+      assert.equal(await tab.locator('[name=role1]').evaluate(select => select.validity.customError), true);
+      await tab.locator('[name=role1]').selectOption('browser-release-specialist');
+      assert.equal(await tab.locator('[name=role1]').evaluate(select => select.validity.customError), false);
+      assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth), 390);
+      await split.uncheck();
+      await tab.getByLabel('Project file').fill(editFields.paths);
+    }
     assert.equal(await tab.getByLabel('What should change').inputValue(), editFields.question);
     editFields.requestId = await tab.locator('input[name=requestId]').inputValue();
     assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth), 390);
