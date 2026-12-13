@@ -131,6 +131,7 @@ import { maxInspectionImageBytes } from './raster-image.mjs';
 import { liveCanvasPage, liveCanvasFeed, workingPanel } from './live-canvas-page.mjs';
 import { ideaPage, storyEditorPage, videoIdeaPage } from './idea-page.mjs';
 import { creativeGuides } from './creative-guide.mjs';
+import { observationQuestion } from './team-check.mjs';
 import { editorialQuestion, filmComparisonTime } from './film-feedback.mjs';
 import { canRepairPrototype, repairablePrototype } from './prototype-repair.mjs';
 import { editablePrototype } from './prototype-edit.mjs';
@@ -1460,6 +1461,29 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const { src } = prepareScreening(revisionId, build, origin, session, projectId);
             return canvasReply(response, { src });
           }
+          const checkId = url.searchParams.get('check');
+          if (checkId !== null && !operation && ['revision', 'view', 'note', 'question', 'finding'].some(key => url.searchParams.has(key))) {
+            throw new StudioError('Open a team check on its original revision.');
+          }
+          if (method === 'POST' && !operation && checkId !== null) {
+            const fields = await formData(request);
+            const { scopeId, requestId } = fields;
+            let id;
+            if (fields.intent === 'replay') {
+              if (!runner.browserQaConfigured) throw new StudioError('Browser playtesting is unavailable on this host.', 409);
+              id = store.missions.draftTeamReplay(projectId, checkId, fields);
+            } else if (fields.intent === 'observe') {
+              const observation = store.missions.teamChecks.discussion(projectId, checkId, fields.reportId);
+              const draft = await askCanvas(runner, store, projectId, {
+                scopeId, teamPlan: 'yes',
+                focus: 'Interpret my observations. Compare two ways to investigate the remaining uncertainty. Name one piece of evidence for each and recommend the next step. Keep the original check separate from suggestions.',
+                ...Object.fromEntries(observation.roles.map(role => ['role-' + role, 'yes']))
+              }, { kind: 'direct', requestId, observation, question: observationQuestion(observation, fields) });
+              id = draft.id;
+            } else throw new StudioError('Choose a replay or report your observations.');
+            if (request.headers.accept === 'application/json') return canvasReply(response, { id, nextId: randomUUID() }, 201);
+            return redirect(response, back + '/missions/' + id);
+          }
           if (method === 'POST' && !operation) {
             const fields = await formData(request);
             if (fields.askTeam || fields.replyTo || fields.teamPlan || Object.keys(fields).some(key => key.startsWith('role-'))) {
@@ -1526,8 +1550,17 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             note = { revision_id: item.revision_id, clip_id: item.clip_id, source: 'preview', position_ms: item.frame_ms,
               body: item.title + '\n' + item.observed };
           }
-          const revisionId = note?.revision_id ?? url.searchParams.get('revision') ?? working?.current.id;
-          const choice = note?.clip_id ?? note?.source ?? url.searchParams.get('view');
+          let trial;
+          if (checkId !== null) {
+            const checks = store.missions.teamChecks;
+            const check = checks.open(projectId, checkId);
+            const script = runner.browserQaConfigured && canRunBrowserQa(scope) &&
+              store.workbench.reportedBuild(projectId, check.findingId) && checks.script(projectId, check);
+            trial = { ...check, ...checks.recent(projectId, check), script, scopeId: scope?.id,
+              canDiscuss: Boolean(chatScope && canPlanCanvasReply(scope)) };
+          }
+          const revisionId = trial?.reference.revisionId ?? note?.revision_id ?? url.searchParams.get('revision') ?? working?.current.id;
+          const choice = trial?.reference.view.source ?? note?.clip_id ?? note?.source ?? url.searchParams.get('view');
           const variants = [];
           let selected, view, screening, track, flight, rescue, illustrated;
           if (revisionId !== undefined) {
@@ -1555,7 +1588,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           return page(response, liveCanvasPage(project, { feed, selected, revisions: store.comparisonRevisions(projectId),
             clueReport: illustrated ? store.missions.clueReport(projectId, selected.id) : undefined,
             writingReport: illustrated ? store.missions.clueReport(projectId, selected.id, null, 'writing') : undefined,
-            variants, view, screening, track, flight, rescue, illustrated, note, latest, working, voice }));
+            variants, view, screening, track, flight, rescue, illustrated, note, latest, working, voice, trial }));
         }
         if (method === 'GET' && revisionPackage) {
           const [, projectId, revisionId] = revisionPackage;

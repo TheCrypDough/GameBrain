@@ -122,7 +122,7 @@ async function filmStudio(t, { planning = false, timing = false, outcomes = fals
     ...(live && { ...live }),
     async complete(request) {
       const packet = JSON.parse(request.messages[1].content);
-      if (packet.canvasReference?.source === 'Repeat report') return filmCheckReply(packet);
+      if (['Repeat report', 'Creator observation'].includes(packet.canvasReference?.source)) return filmCheckReply(packet);
       if ((timing || outcomes) && !packet.filmPaths) {
         guidePackets.push(packet);
         if (live) return live.complete(request);
@@ -654,7 +654,7 @@ async function filmStudio(t, { planning = false, timing = false, outcomes = fals
     assert.equal(fresh.revisionId, repairedRevision);
     assert.equal(fresh.outcome, 'passed');
     assert.equal(store.workbench.repeatReview(project, fresh.reported_finding_id).checkId, fresh.id);
-    await runFilmCheck({ store, root, project, followup, post, interactive: true,
+    await runFilmCheck({ store, root, project, followup, post, page, origin, interactive: true,
       async step() { assert.ok(await worker.tick()); await runner.stop(); clock += 4000; } });
     assert.equal(store.workbench.baseline(project, followup.split('/').at(-1)), null);
     assert.equal(store.workbench.baseline(project, audienceFinding.split('/').at(-1)).id, fromViewer.id);

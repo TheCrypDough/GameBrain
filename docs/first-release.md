@@ -2112,7 +2112,14 @@ Open the new finding and look for **What did the check miss?** Studio shows the 
 | Playable film | Cinematics & Editorial | Editor → Playability Specialist |
 | Other content | QA & Playtest | Audience Researcher → Independent Evidence Reviewer |
 
-[Discussion and proposal checks](../test/creative-guide.test.mjs) · [Two film rehearsals](../fixtures/film/repeat-review.mjs)
+#### Try the team’s check on Canvas
+
+1. In the chosen plan, select **Try this check on Canvas**. You can do this before starting the planning task. Canvas opens the reported revision even if the project has advanced. For an external release, check that the destination still serves that version.
+2. Play the game or try the film choice. For a marked video, playback opens at the reported moment. **Replay around** starts up to one second earlier so you can hear what leads into the cut. Enter what you noticed. If you chose a variation, try the same action again with that one change and record the difference. Restarting in Canvas keeps the fields intact. Submit before leaving the page.
+3. If you have a matching passing browser script and Test access for the Browser Playtest Specialist, **Replay the saved browser test** shows the steps or playable-film checks. Review and start the separate draft, then **Return to the check on Canvas**. A script that verified one tap can pass while the second tap still fails. Only tick **Include the script result above** if you want the team to see the latest replay summary.
+4. Choose **Draft a team follow-up**. This saves your observations in the private project conversation. Review and start the draft to send them through the same lead and specialist handoffs. The Main Studio Agent compares next steps. Both drafts wait for approval in scoped YOLO. The discussion leaves QA, the release and the reporter’s thread unchanged.
+
+[Game and team checks](../test/creative-guide.test.mjs) · [Two film rehearsals](../fixtures/film/repeat-review.mjs)
 
 Schema 81 adds the release results. Existing threads start without a result. Before upgrading a populated host, stop Studio and back up its database and managed assets together. [Migration and account boundaries](../test/community.test.mjs) · [Cold restore](../test/studio-recovery.test.mjs) · [Film timing](../test/content.test.mjs) · [Playable-film rehearsal](../test/playable-film.test.mjs)
 

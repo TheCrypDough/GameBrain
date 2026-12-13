@@ -16,6 +16,18 @@
 .lc-layout > *, .lc-select > *, .lc-select { min-width: 0; }
 .lc-player, .lc-thread, .lc-queue { border: 1px solid var(--rule); background: var(--panel); }
 .lc-toolbar, .lc-options { padding: 10px 14px; }
+.lc-check { padding: 16px; border-top: 2px solid var(--mint); border-bottom: 1px solid var(--rule); }
+.lc-check h2, .lc-check a, .lc-check summary { color: var(--mint); }
+.lc-check form, .lc-observations { display: grid; gap: 12px; min-width: 0; }
+.lc-check form { margin-block: 14px; font-size: .92rem; }
+.lc-check form p, .lc-check label { margin: 0; }
+.lc-check summary { cursor: pointer; padding-block: 10px; }
+.lc-check pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.lc-check button { justify-self: start; }
+.lc-observations { grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
+.lc-observations textarea { min-height: 78px; }
+.lc-attach { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.lc-attach input { width: 18px; min-height: 18px; }
 .lc-version { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 14px; font-size: .875rem; border-bottom: 1px solid var(--rule); overflow-wrap: anywhere; }
 .lc-version > div { flex: 1 1 220px; min-width: 0; }
 .lc-version strong { color: var(--accent); }
