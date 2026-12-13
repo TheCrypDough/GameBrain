@@ -885,6 +885,11 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     project,
     revision,
     projectBrief,
+    latestStandaloneBrief(projectId) {
+      return db.prepare(`SELECT id, body FROM project_brief b WHERE project_id = ?
+        AND NOT EXISTS (SELECT 1 FROM canvas_note n WHERE n.brief_id = b.id)
+        ORDER BY created_at DESC, rowid DESC LIMIT 1`).get(projectId);
+    },
     recentBriefs(projectId) {
       return db.prepare('SELECT id, body FROM project_brief WHERE project_id = ? ORDER BY rowid DESC LIMIT 12').all(projectId);
     },

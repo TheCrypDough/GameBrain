@@ -39,6 +39,16 @@ Choose **Studio → Start a film or video**. Write or dictate a private treatmen
 
 Choose **Storyboard this brief** for a new sequence. The full brief stays visible alongside the form. When it fits, it also fills the sequence direction. For longer treatments, write the direction for this sequence in your own words. Each storyboard version keeps the original brief for the artist and editor, even after new Canvas messages arrive. Choose **Start a cut** to edit existing Library footage instead. Continue with [storyboards and rough cuts](#storyboards-and-rough-cuts) or [Content Studio cuts](#content-studio-cuts).
 
+### Plan with the team
+
+Before the first revision, **Canvas → Plan with the team** opens the latest brief. Try **Game**, **Film or video** or **Playable film** to see a short lesson, a suggested question and each specialist’s part in the work. Switching resets the form and keeps your project format and saved brief. Opening a guide sends nothing.
+
+For example, imagine an elevator stopping between floors. The Film Director can choose where to put the viewer, the Editor can decide when to cut and the Sound Effects Designer can place a bell against the silence. Switch to **Playable film** to ask when the viewer should take control and how to test both outcomes.
+
+With a local text model configured, allow **Plan** for **Local specialist conversations** in Missions. Edit the question and choose who should answer. To compare replies, allow **Plan** for the **Main Studio Agent**, keep at least two specialists selected and edit the planning focus. In Mission mode, review and approve the draft to start work. **Scoped YOLO** starts the selected work when you send the question. The team replies in the private conversation. Choosing one of the lead’s two proposals creates a separate draft.
+
+You can also follow the lesson yourself and open the storyboard or prototype directly. The suggested questions are written prompts. Actual replies require a running model.
+
 ### Start from an idea
 
 Choose **Studio → Start a game**. Try **Moon Ferry**, **Under glass** or **Last frequency**, or describe a move, a response and a way to win. Edit the title, creator credit and public description separately. Only the private Canvas receives the brief. A game can reflect details you told the model, so play it before sharing.

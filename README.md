@@ -10,6 +10,8 @@ The studio, evidence and release workflow should be usable with projects from an
 - **Start a film or video** saves a [private treatment](docs/first-release.md#start-a-film-or-video) on Canvas. Storyboard the brief or start editing existing footage. A finished cut can go straight to review.
 - For a [playable film](docs/first-release.md#playable-films), connect finished scenes and rehearse the viewer’s choices.
 
+Unsure where to begin? Open **Canvas → [Plan with the team](docs/first-release.md#plan-with-the-team)** after saving a brief. Explore the same idea as a game, a film or a playable scene. Pick the specialists, ask for advice and compare two possible next jobs.
+
 ## Project records
 
 To turn a saved boat game, flight course or illustrated choice story into a Windows or Linux download, open **Build a desktop game** in the [private player](docs/first-release.md#build-a-desktop-game). The Godot worker builds it on the Studio host. A separate tester launches the package before you review the new private revision.

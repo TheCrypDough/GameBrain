@@ -1,0 +1,36 @@
+// Editable starting points for existing Canvas questions. These descriptions
+// are examples of the work to ask for, never simulated agent replies.
+export const creativeGuides = {
+  game: {
+    name: 'Game', title: 'What will the player try first?',
+    lesson: 'Start with one action and a visible response. If a new player can tell what changed, you have a mechanic worth testing.',
+    team: [
+      ['gameplay-designer', 'Define the first move and how the world responds.'],
+      ['playability-specialist', 'Find where a first-time player might get stuck.']
+    ],
+    question: 'Use my brief to teach me how to design the first playable moment. From your own specialty, describe one move, the feedback it needs and one thing to watch for in a first playtest. Explain why it matters in plain language.',
+    focus: 'Compare two ways to prototype the first action. Give each option one short planning task. Say what the tester should try and how I can judge the result.'
+  },
+  film: {
+    name: 'Film or video', title: 'What should the audience notice?',
+    lesson: 'Try a cut just before a sound, then just after it. The first can build anticipation. The second gives the viewer time to react.',
+    team: [
+      ['film-director', 'Choose what the viewer should see and feel.'],
+      ['editor', 'Decide when to cut and what changes if you wait.'],
+      ['sound-effects-designer', 'Place a sound or a moment of silence against the cut.']
+    ],
+    question: 'Using my brief, teach me how to stage one moment. From your specialty, suggest a specific shot, edit or sound cue. Explain its effect in plain language and tell me what to look or listen for when I compare it with another version.',
+    focus: 'Compare a picture-first cut with a sound-first cut. Give each option one short planning task. Say what to pass to the other craft and how I can compare the cuts.'
+  },
+  interactive: {
+    name: 'Playable film', title: 'When does the viewer take control?',
+    lesson: 'Give the audience time to read the scene before asking for a choice. Try the scene twice and check that the consequence is visible on both paths.',
+    team: [
+      ['film-director', 'Set up the choice through framing and performance.'],
+      ['gameplay-designer', 'Connect each input to a different consequence.'],
+      ['playability-specialist', 'Check that both paths make sense and return control.']
+    ],
+    question: 'From your specialty, show me where this scene could become playable. Describe one meaningful choice and its two visible outcomes. Explain one timing tradeoff in plain language and how to test both paths.',
+    focus: 'Compare two ways to move from watching to playing. Give each option one short planning task. Show how to test the handoff and both outcomes.'
+  }
+};
