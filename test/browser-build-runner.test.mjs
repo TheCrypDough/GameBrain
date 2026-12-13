@@ -5,6 +5,7 @@ import { once } from 'node:events';
 import { cp, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -16,6 +17,7 @@ import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createLocalWorker } from '../src/local-worker.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createOllamaBackend } from '../src/ollama-runner.mjs';
+import { createOpenBotTextBackend } from '../src/openbot-text-backend.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { councilPacket } from '../src/review-council.mjs';
 import { sourceChangeProposal } from '../src/source-changes.mjs';
@@ -30,7 +32,7 @@ import { createWorkbenchFiles } from '../src/workbench-files.mjs';
 const runShell = promisify(exec);
 const realVite = process.env.GAMEBRAIN_TEST_VITE === '1';
 const testChromium = process.env.GAMEBRAIN_TEST_CHROMIUM;
-const testModel = process.env.GAMEBRAIN_TEST_QA_OLLAMA;
+const testModel = process.env.GAMEBRAIN_TEST_QA_OPENBOT || process.env.GAMEBRAIN_TEST_QA_OLLAMA;
 const viteFixture = new URL('../fixtures/three/weather-signal/', import.meta.url);
 const version = '1.0.0';
 const mockTool = `
@@ -81,7 +83,11 @@ async function setup(t, native) {
   };
   const modelInputs = [];
   let modelOutput;
-  const liveBackend = browserQa && testModel && createOllamaBackend({ model: testModel, address: process.env.GAMEBRAIN_OLLAMA_ORIGIN });
+  const localModel = browserQa && testModel && createOllamaBackend({ model: testModel, address: process.env.GAMEBRAIN_OLLAMA_ORIGIN });
+  const liveBackend = localModel && process.env.GAMEBRAIN_TEST_QA_OPENBOT
+    ? createOpenBotTextBackend({ backend: localModel, scratchRoot: join(root, 'qa-openbot') }) : localModel;
+  const startupGoal = 'First use expect value to verify that the channel dropdown already has value "7" at startup. ' +
+    'Leave the dropdown untouched. Then tap Send a pulse three times. Finally expect the exact status text "Signal restored."';
   const localText = browserQa && createLocalTextRunner({ jobs: store.ollamaJobs, backend: {
     provider: liveBackend?.provider ?? 'ollama', model: liveBackend?.model ?? 'qa-fixture',
     installedDigest: liveBackend?.installedDigest ?? (() => 'c'.repeat(64)),
@@ -98,7 +104,7 @@ async function setup(t, native) {
       const status = packet.controls.find(control => control.initialText === 'Signal charge 0 / 3').number;
       return { complete: true, message: { role: 'assistant', content: JSON.stringify({
         rationale: 'Channel 7 and three pulses should restore the signal on a phone.',
-        steps: [{ operation: 'select', target: channel, value: '7' },
+        steps: [{ operation: packet.objective === startupGoal ? 'expect value' : 'select', target: channel, value: '7' },
           ...Array.from({ length: 3 }, () => ({ operation: 'tap', target: pulse, value: '' })),
           { operation: 'expect text', target: status, value: 'Signal restored.' }]
       }) } };
@@ -304,6 +310,84 @@ async function setup(t, native) {
 
     const details = () => store.workbench.details(project, regressionId);
     assert.deepEqual(details().retests, []);
+    const joined = await send('/community/join', { handle: 'Signal_Viewer', password: 'A fixture password with spaces.' }, true);
+    const viewerCookie = joined.headers.get('set-cookie').split(';')[0];
+    const viewer = (route, data) => fetch(origin + route, { method: data ? 'POST' : 'GET', redirect: 'manual',
+      headers: { Origin: origin, Cookie: viewerCookie }, body: data && new URLSearchParams(data) });
+    const playerNote = 'My private report. The receiver starts on the wrong channel.';
+    const playerExpected = 'I can send three pulses immediately without changing channel.';
+    const response = await viewer('/releases/' + initialRelease + '/feedback', {
+      note: playerNote, expected: playerExpected, kind: 'friction', updates: 'yes' });
+    const thread = response.headers.get('location');
+    assert.match(thread, /^\/community\/feedback\/[a-f0-9-]+$/u);
+    const feedbackId = thread.split('/').at(-1);
+    const playerFinding = await post(base + '/feedback/' + feedbackId + '/finding',
+      { title: 'Start tuned to the relay', observed: playerNote, expected: playerExpected });
+    const playerId = playerFinding.split('/').at(-1);
+    const playerHistory = () => store.workbench.details(project, playerId);
+    const originalPath = path + '?finding=' + playerId + '&reproduce=yes';
+    const testOriginal = { findingId: playerId, reproduce: 'yes', revisionId: baseline, profile: 'phone', plan: regression.join('\n') };
+    assert.equal((await send(originalPath + '&revision=' + later.id)).status, 404);
+    assert.equal((await send(originalPath.replace(project, other))).status, 404);
+    for (const changes of [{ revisionId: later.id }, { findingId: '' }, { findingId: regressionId, revisionId: later.id }, { reproduce: '' }]) {
+      assert.equal((await send(path, { ...testOriginal, ...changes })).status, 409);
+    }
+    assert.equal((await send(path, testOriginal, true)).status, 401);
+    const scope = { workspace, mode: 'yolo', agentIds: [browserQaSpecialist.id, specialistConsultant.id], actions: ['test', 'plan'] };
+    store.missions.saveScope(project, scope);
+    const changeChannel = await post(path, { ...testOriginal, plan: plan.join('\n') });
+    assert.equal(await worker.tick(), false);
+    await run(changeChannel, 'yolo');
+    const [unrelatedPass] = store.browserQaJobs.list(project, baseline);
+    assert.equal(unrelatedPass.reported_finding_id, playerId);
+    assert.equal(unrelatedPass.outcome, 'passed');
+    assert.equal((await send(path + '/' + unrelatedPass.id + '/finding', {})).status, 409);
+    assert.equal(playerHistory().baseline, null);
+    const planOriginal = await post(path, { ...testOriginal, intent: 'plan', objective: startupGoal });
+    assert.equal(await worker.tick(), false);
+    await run(planOriginal, 'yolo');
+    for (let i = 0; i < 2; i++) {
+      assert.equal(await worker.tick(), true);
+      await runner.stop();
+      time += 4000;
+    }
+    assert.doesNotMatch(JSON.stringify(modelInputs), /My private report/u);
+    const lead = store.missions.details(project, planOriginal.split('/').at(-1)).tasks[1];
+    assert.equal(lead.run_state, 'completed', lead.answer);
+    const leadTest = await post(planOriginal + '/tasks/' + lead.id + '/qa-playtest', {});
+    assert.equal(await worker.tick(), false);
+    await run(leadTest, 'yolo');
+    const [reproduced] = store.browserQaJobs.list(project, baseline);
+    assert.deepEqual(reproduced.steps, failed.steps, JSON.stringify(reproduced.steps));
+    assert.equal(reproduced.observedOption, '3');
+    assert.equal(reproduced.outcome, 'failed');
+    t.diagnostic(`${liveBackend?.provider ?? 'Fixture'} QA Lead · ${lead.answer}`);
+    const useFailure = path + '/' + reproduced.id + '/finding';
+    assert.equal(playerHistory().baseline, null);
+    const reviewBrowser = await chromium.launch({ executablePath: testChromium, chromiumSandbox: true });
+    try {
+      const page = await reviewBrowser.newPage({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
+      page.setDefaultTimeout(7000);
+      const [name, value] = cookie.split('=');
+      await page.context().addCookies([{ name, value, url: origin }]);
+      await page.goto(origin + playerFinding);
+      await page.getByRole('link', { name: 'Test the reported build' }).tap();
+      await page.getByText(playerNote, { exact: true }).waitFor();
+      await page.getByText('The menu showed 3. The check expected value 7.').waitFor();
+      assert.equal(await page.locator('select[name="revision"]').count(), 0);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+      await page.getByRole('button', { name: 'Use this failure for retests' }).tap();
+      await page.waitForURL(origin + playerFinding);
+      await page.getByRole('link', { name: 'Original failed browser report' }).waitFor();
+    } finally { await reviewBrowser.close(); }
+    assert.equal(await post(useFailure, {}), playerFinding);
+    assert.equal((await send(path, testOriginal)).status, 409);
+    assert.equal(playerHistory().item.observed, playerNote);
+    assert.equal(playerHistory().baseline.id, reproduced.id);
+    assert.equal(playerHistory().item.feedback_id, feedbackId);
+    assert.deepEqual(playerHistory().retests, []);
+    assert.deepEqual(playerHistory().item.image, reproduced.image);
+    store.missions.saveScope(project, { ...scope, agentIds: [browserQaSpecialist.id], actions: ['test'] });
     const regressionPath = regressionFinding + '/browser-retest';
     assert.equal((await send(regressionPath, { revisionId: later.id })).status, 409);
     assert.equal((await send(regressionPath.replace(project, other), { revisionId: later.id })).status, 404);
@@ -382,24 +466,102 @@ async function setup(t, native) {
     assert.match(await (await send(regressionFinding)).text(), /Original failed browser report[\s\S]*Browser QA passed[\s\S]*Browser QA failed/u);
     assert.equal(store.workbench.list(project, '', 1).rows.find(row => row.id === regressionId).last_result, 'browser-passed');
     assert.equal(store.browserQaJobs.get(project, failed.id).outcome, 'failed');
+    const linkedReplay = await post(playerFinding + '/browser-retest', { revisionId: fixed.id });
+    await run(linkedReplay);
+    const [checked] = playerHistory().retests;
+    assert.equal(checked.revision_id, fixed.id);
+    assert.equal(checked.result, 'passed');
+    assert.equal(checked.kind, 'browser');
+    assert.deepEqual(store.browserQaJobs.get(project, checked.report_id).steps, reproduced.steps);
+    const updates = base + '/feedback/' + feedbackId + '/updates';
+    assert.deepEqual(store.feedbackFollowups.ownerThread(project, feedbackId).options, []);
+    assert.doesNotMatch(await (await send(playerFinding)).text(), /Reply about a checked release/u);
     assert.equal((await send(base + '/revisions/' + fixed.id + '/publish', {})).status, 409);
     store.review(project, fixed.id, { reviewer: 'Fixture creator', decision: 'accepted', evidence: 'Checked the passing five-step replay.' });
     await post(`${base}/revisions/${fixed.id}/publish`, {});
     const updated = store.projectDetails(project);
     assert.notEqual(updated.listing.release_id, initialRelease);
     assert.equal(store.release(updated.listing.release_id).revision_id, fixed.id);
-    assert.equal(updated.feedback[0].finding_id, finding);
+    assert.equal(updated.feedback.find(row => row.id === reportFromPlayer.id).finding_id, finding);
+    assert.equal(updated.feedback.find(row => row.id === feedbackId).finding_id, playerId);
+    const corrected = updated.listing.release_id;
+    const unrelated = store.addRevision(project, { label: 'Newer release', destination: 'external', url: 'https://example.test/',
+      notes: 'Unrelated update.' });
+    store.review(project, unrelated, { reviewer: 'Fixture', decision: 'accepted', evidence: 'Reviewed separately.' });
+    const newest = store.publish(project, unrelated);
+    const message = 'Please try sending three pulses without changing the channel.';
+    const payload = { note: message, id: randomUUID(), releaseId: corrected, checkId: checked.report_id };
+    for (const change of [{ checkId: fixedReport.id }, { releaseId: newest }, { releaseId: initialRelease }, { releaseId: '' }]) {
+      assert.equal((await send(updates, { ...payload, ...change })).status, 409);
+    }
+    const checkedReply = store.feedbackFollowups.ownerThread(project, feedbackId).options;
+    assert.deepEqual(checkedReply.map(r => [r.kind, r.id, r.checkId]), [['browser', corrected, checked.id]]);
+    assert.equal((await send(updates + '?check=' + checked.id + '&release=' + newest)).status, 409);
+    assert.doesNotMatch(await (await send(savedFinding)).text(), /Reply privately|Reply about a checked release/u);
+    const phone = await chromium.launch({ executablePath: testChromium, chromiumSandbox: true });
+    try {
+      const page = await phone.newPage({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
+      page.setDefaultTimeout(8000);
+      async function useAccount(raw) {
+        const [name, value] = raw.split('=');
+        await page.context().clearCookies();
+        await page.context().addCookies([{ name, value, url: origin }]);
+      }
+      await useAccount(cookie);
+      await page.goto(origin + playerFinding);
+      await page.getByRole('link', { name: 'Reply about Starts on channel 7' }).tap();
+      await page.getByRole('heading', { name: 'Browser replay passed' }).waitFor();
+      const compose = page.locator('#compose');
+      assert.equal(await compose.locator('[name=releaseId]').inputValue(), corrected);
+      assert.equal(await compose.locator('[name=checkId]').inputValue(), checked.id);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+      await compose.getByLabel('Private update', { exact: true }).fill(message);
+      await compose.getByRole('button', { name: 'Post private update' }).tap();
+      await page.getByText(message, { exact: true }).waitFor();
+      await useAccount(viewerCookie);
+      await page.goto(origin + thread);
+      await page.getByText(message, { exact: true }).waitFor();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+      await page.getByRole('link', { name: 'Play Starts on channel 7' }).tap();
+      await page.waitForURL(origin + '/releases/' + corrected + '/play');
+      const game = page.frameLocator('iframe');
+      assert.equal(await game.locator('#frequency').inputValue(), '7');
+      for (let i = 0; i < 3; i++) await game.locator('#pulse').tap();
+      await game.getByText('Signal restored.', { exact: true }).waitFor();
+      await game.locator('#reset').tap();
+      await game.getByText('Signal charge 0 / 3', { exact: true }).waitFor();
+      assert.equal(await game.locator('#frequency').inputValue(), '7');
+    } finally { await phone.close(); }
+    const conversation = await (await viewer(thread)).text();
+    for (const hidden of [newest, checked.id, playerId, '#frequency', 'Browser replay passed', '/studio/']) {
+      assert.equal(conversation.includes(hidden), false, hidden);
+    }
+    for (const route of ['/releases/' + corrected, '/releases/' + corrected + '/export']) {
+      const publicText = await (await viewer(route)).text();
+      for (const hidden of [message, checked.id, playerNote, playerId]) assert.equal(publicText.includes(hidden), false);
+    }
     assert.equal(store.workbench.finding(project, finding).revision_id, baseline);
     assert.equal((await send(`/releases/${initialRelease}`, undefined, true)).status, 200);
     const reopened = openStudio(join(studioState, 'studio.sqlite'));
     try {
       const saved = reopened.workbench.details(project, regressionId);
+      assert.equal(reopened.feedbackFollowups.ownerThread(project, feedbackId).options[0].checkId, checked.id);
+      assert.equal(reopened.workbench.details(project, playerId).baseline.id, reproduced.id);
       assert.equal(saved.baseline.id, failed.id);
       assert.deepEqual(saved.retests.map(item => item.result), ['passed', 'passed', 'failed']);
     } finally {
       reopened.close();
     }
-    t.diagnostic('Published feedback led to QA on a later revision. The staged candidate and the replacement release passed the original five-step replay.');
+    // The mission clock and a manual report can coincide. An old mission
+    // row number must never give a browser pass priority over that failure.
+    const collision = new DatabaseSync(join(studioState, 'studio.sqlite'));
+    try {
+      collision.prepare('INSERT INTO workbench_retest VALUES (?, ?, ?, ?, ?, ?)')
+        .run(randomUUID(), playerId, fixed.id, 'failed', 'Another device still fails.', checked.created_at);
+    } finally { collision.close(); }
+    assert.deepEqual(store.feedbackFollowups.ownerThread(project, feedbackId).options, []);
+    assert.equal((await send(updates, payload)).status, 409);
+    t.diagnostic('The player opened the retested release from the private thread and restored the signal in three taps.');
 
     const alternateMission = await post(path, { revisionId: later.id, profile: 'desktop', plan: 'expect value #frequency | 5' });
     await run(alternateMission);

@@ -639,7 +639,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const playableFilms = createPlayableFilmStore(db, write, project, content);
   const missions = createMissionStore(db, write, project, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
     marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserQa, canvasVersions, content, canvas, playableFilms);
-  const feedbackFollowups = createFeedbackFollowupStore(db, write);
+  const feedbackFollowups = createFeedbackFollowupStore(db, write, workbench);
   const npcCards = createNpcStore(db, write, project);
 
   function candidateReview(projectId, missionId) {

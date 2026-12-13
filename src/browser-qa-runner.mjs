@@ -303,7 +303,7 @@ async function playtest(chromium, executable, origin, plan, footage, guard) {
     let passed = 0;
     let stopRecording = plan.record && await footage?.capture(page).catch(() => null);
     let capture, inputs = 0;
-    let observedText, layoutProblem, layoutIssue;
+    let observedText, observedOption, layoutProblem, layoutIssue;
     const pixels = [];
     for (const step of plan.steps) {
       guard?.();
@@ -340,6 +340,13 @@ async function playtest(chromium, executable, origin, plan, footage, guard) {
           const actual = await frame.locator(`css=${step.selector}`).textContent({ timeout: 300 }).catch(() => null);
           if (actual !== null) observedText = actual.trim().slice(0, 160);
         }
+        if (step.operation === 'expect value' && !step.playerCheck) {
+          // Report the visible selection only. Never capture typed field values.
+          const selected = await frame.locator(`css=${step.selector}`).evaluate(el =>
+            el instanceof HTMLSelectElement && !el.multiple && el.getClientRects().length && el.selectedOptions.length
+              ? el.selectedOptions[0].label.trim().slice(0, 120) : null, undefined, { timeout: 300 }).catch(() => null);
+          if (selected) observedOption = selected;
+        }
         break;
       }
       passed++;
@@ -351,7 +358,7 @@ async function playtest(chromium, executable, origin, plan, footage, guard) {
     return { outcome: passed === plan.steps.length && !errors.length ? 'passed' : 'failed', passed,
       capture,
       total: plan.steps.length, errors, browserVersion, screenshot, ...(pixels.length && { pixels }),
-      ...(observedText !== undefined && { observedText }), ...(layoutProblem && { layoutProblem }),
+      ...(observedText !== undefined && { observedText }), ...(observedOption && { observedOption }), ...(layoutProblem && { layoutProblem }),
       ...(layoutIssue && { layoutIssue }) };
   }, observeGameLogs(origin, expectedLogs, logs));
 }

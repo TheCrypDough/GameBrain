@@ -429,6 +429,11 @@ form:has([name=record]:not(:checked)) .story-clip { display: none; }
 .sign-in { max-width: 480px; }
 .sign-in form, .feedback form, .review, .revision details, .revision form, .departments { margin-top: 14px; }
 .feedback { max-width: 760px; }
+.checked-replies { margin-block: 12px; }
+.checked-replies li { padding-block: 12px 4px; }
+.checked-replies .quiet, .reply-actions { margin-top: 8px; }
+.reply-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.reply-actions a, .checked-replies a { min-height: 44px; display: inline-flex; align-items: center; overflow-wrap: anywhere; }
 .revision header { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 11px; }
 .revision > a { display: inline-block; margin-top: 10px; }
 .review { padding-top: 12px; border-top: 1px solid var(--rule); }

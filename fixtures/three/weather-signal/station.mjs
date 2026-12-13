@@ -105,6 +105,7 @@ function createStationPreview(container) {
 let charge = 0;
 let showCharge = () => {};
 const frequency = document.querySelector('#frequency');
+const startingChannel = frequency.value;
 const status = document.querySelector('#status');
 try {
   showCharge = createStationPreview(document.querySelector('#scene'));
@@ -133,7 +134,7 @@ document.querySelector('#pulse').addEventListener('click', () => {
   update(ready ? undefined : 'Pulse lost. Tune to channel 7 and try again. Signal charge 0 / 3.');
 });
 document.querySelector('#reset').addEventListener('click', () => {
-  frequency.value = '3';
+  frequency.value = startingChannel;
   charge = 0;
   update();
 });

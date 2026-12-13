@@ -4,6 +4,7 @@ import { browserQaStep } from './browser-qa-plan.mjs';
 import { desktopStartupTarget } from './desktop-startup.mjs';
 import { androidStartupReceipts, supportsAndroidEmulator } from './android-startup.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
+import { webBuildFingerprint } from './web-build.mjs';
 
 export const workbenchSchema = `
   CREATE TABLE workbench_finding (
@@ -197,12 +198,34 @@ export function createWorkbenchStore(db, write, project, revision, browserQa, ca
       .map(({ id, label }) => ({ id, label }));
   }
 
+  // An audience finding can have one original failed check. Other playtests
+  // on the same build, even failures, are independent of that conversation.
+  function reportedBuild(projectId, id) {
+    return db.prepare(`SELECT v.id, v.label, b.build, json_extract(b.build, '$.playableFilm') IS NOT NULL AS playable_film
+      ${fromFinding} JOIN revision_web_build b ON b.revision_id = v.id
+      JOIN feedback_detail d ON d.finding_id = f.id JOIN feedback a ON a.id = d.feedback_id
+      JOIN release r ON r.id = a.release_id AND r.project_id = v.project_id AND r.revision_id = v.id
+      WHERE v.project_id = ? AND f.id = ? AND NOT EXISTS (
+        SELECT 1 FROM workbench_browser_finding saved WHERE saved.finding_id = f.id)`).get(projectId, id);
+  }
+
   function recordBrowserFinding(projectId, reportId) {
     const report = browserQa.get(projectId, reportId);
     if (report.outcome !== 'failed' || !report.image || !(report.steps.length || report.film?.failure)) {
       throw new StudioError('Choose a failed browser report with a recorded check and a final frame.', 409);
     }
     if (report.finding_id) return report.finding_id;
+    if (report.reported_finding_id) {
+      const id = report.reported_finding_id;
+      const target = reportedBuild(projectId, id);
+      if (!target || target.id !== report.revisionId || webBuildFingerprint(JSON.parse(target.build)) !== report.manifestSha256 ||
+          !db.prepare('SELECT 1 FROM workbench_mission WHERE finding_id = ? AND mission_id = ?').get(id, report.mission_id)) {
+        throw new StudioError('Reopen the reported finding. Its original check or build has changed.', 409);
+      }
+      db.prepare('INSERT INTO workbench_browser_finding (finding_id, report_id) VALUES (?, ?)').run(id, report.id);
+      db.prepare('UPDATE workbench_finding SET image = ? WHERE id = ? AND image IS NULL').run(JSON.stringify(report.image), id);
+      return id;
+    }
     const observedRevision = revision(projectId, report.revisionId);
     const failedStep = report.firstFailed && browserQaStep(report.firstFailed);
     const title = (`${report.film ? 'Playable film QA' : 'Browser QA'} · ` +
@@ -250,6 +273,7 @@ export function createWorkbenchStore(db, write, project, revision, browserQa, ca
 
   return {
     finding,
+    reportedBuild,
     baseline,
     desktopBaseline,
     desktopRetestRevisions,
@@ -374,6 +398,28 @@ export function createWorkbenchStore(db, write, project, revision, browserQa, ca
         WHERE t.finding_id = ? AND v.project_id = ? ORDER BY t.created_at DESC, t.recent DESC`).all(id, projectId);
       return { item, missions, retests, baseline: original, desktopBaseline: desktop, androidBaseline: androidBaseline(projectId, id),
         candidates: laterRevisions(projectId, item.revision_id) };
+    },
+    // One current result per exact revision. Rank failures and inconclusive
+    // reviews too, so an older pass cannot hide a subsequent problem.
+    replyChecks(projectId, findingId) {
+      return db.prepare(`WITH history AS (${retestHistory}), checks AS (
+        SELECT id, revision_id, kind, result, created_at, recent FROM history WHERE finding_id = ?
+        UNION ALL
+        SELECT c.id, c.candidate_id, 'editorial', c.verdict, c.reviewed_at, c.rowid
+          FROM film_feedback_comparison pair JOIN revision_comparison c ON c.id = pair.comparison_id
+          JOIN workbench_finding w ON w.id = pair.finding_id AND w.revision_id = c.baseline_id
+          WHERE w.id = ? AND c.project_id = ? AND c.reviewed_at IS NOT NULL
+      ), per_kind AS (
+        SELECT c.*, row_number() OVER (PARTITION BY c.revision_id, c.kind ORDER BY c.created_at DESC, c.recent DESC) AS latest
+        FROM checks c JOIN revision v ON v.id = c.revision_id WHERE v.project_id = ?
+      ), ranked AS (
+        -- Row IDs order events within one source only. For a tie between
+        -- sources, a failure or inconclusive review takes precedence.
+        SELECT *, row_number() OVER (PARTITION BY revision_id
+          ORDER BY created_at DESC, result IN ('passed', 'candidate') ASC, kind) AS position
+        FROM per_kind WHERE latest = 1
+      ) SELECT id, revision_id, kind FROM ranked WHERE position = 1 AND result IN ('passed', 'candidate')`)
+        .all(findingId, findingId, projectId, projectId);
     },
     retest(projectId, id, input) {
       return write(() => {

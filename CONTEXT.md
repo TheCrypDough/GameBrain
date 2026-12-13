@@ -272,6 +272,8 @@ A viewer's private note at a playback time in one released video. The time stays
 
 A private record of a problem observed on a specific saved revision. It records the expected behavior and can link to the original report, follow-up missions and later retests.
 
+For a reported browser build, the creator can attach a matching failed check to the finding. This preserves the original revision and the steps to repeat after a correction. For an opted-in reporter, a checked reply pairs a later available release with the current result for that same finding and revision. Studio names the evidence, including a manual pass or a preferred film cut. The reporter sees the creator's message and the chosen release link.
+
 ### Editor regression
 
 A completed editor check that recorded a failed suite. Workbench links its original report to retests against reviewed source from the project workspace.

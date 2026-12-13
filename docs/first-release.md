@@ -2074,6 +2074,19 @@ The HTTP regression posted friction feedback to an older release while a newer r
 
 Windows Chrome at 390 CSS pixels submitted the public form, opened the resulting report through Marketing and saved it as a finding on the original revision without horizontal overflow. A separate automated run built and published the Vite Weather Signal fixture, submitted feedback, and completed a linked Chromium playtest. After a five-step replay passed on an updated build, the test explicitly accepted and published that revision. The original release still opened and its note stayed on the original build. The run used fixture specialist responses. [Browser build and QA regression](../test/browser-build-runner.test.mjs)
 
+#### From a player's report to a checked reply
+
+1. In the finding, choose **Test the reported build**. Start on the exact release the player used. Describe the expected result in your own words for the QA Lead or enter the steps yourself. For a playable film you can check its saved choices. The lead gets your objective and inspected controls. The original feedback stays out of that planning request.
+2. Review the plan and authorize the check. If it fails, compare the first failure and screenshot with the report. Choose **Use this failure for retests** only when they match. This attaches the check to the existing finding. A different failure can wait for investigation.
+3. Replay the original steps and browser profile or the original film check on a later saved revision. Play the tested build, review it for release and publish it when ready. A pass alone does not publish anything.
+4. For a reporter who requested updates, use **Reply about a checked release**. Check the release name and the evidence, write what to try, then post the private update. The reporting account can play a browser build or watch a hosted cut directly from that message.
+
+Studio matches the finding and exact revision even if a newer release is available. It labels a browser replay, desktop or Android startup, a creator-recorded pass and an editorial preference separately. A newer failure or inconclusive result on that revision removes the shortcut. Ties between evidence sources favor the unresolved result. Opening and sending both recheck the selection. General correspondence remains available separately. A held or withdrawn release loses its link.
+
+On December 13, 2026, a local OpenBot QA Lead using Qwen 2.5 7B proposed the five steps for *Weather Signal*. Chrome found channel 3 where the first step expected 7, before any pulses. A scripted fixture change selected 7 on a new build. The same five steps then passed. A 375-pixel walkthrough opened that exact release from the private reply, restored the signal in three taps and reset to channel 7. The playable-film regression also replayed a wrong ending and verified the revised choices. These runs used synthetic projects and local publications.
+
+Run [the browser test](../test/browser-build-runner.test.mjs) with `GAMEBRAIN_TEST_VITE=1` and `GAMEBRAIN_TEST_CHROMIUM` pointing to Chrome. Set `GAMEBRAIN_TEST_QA_OPENBOT` to an installed local model name to exercise the real QA planner. Without a model the test uses a fixture planner. [Playable film test](../test/playable-film.test.mjs) · [Private update checks](../test/community.test.mjs)
+
 #### From a viewer's note to a revised film
 
 On a hosted video's watch page, use **Leave a note at this moment**. The film pauses and the note keeps that time as you replay. **Move note to current time** moves the mark. Sending keeps your place. Signed-in viewers can request private updates.
