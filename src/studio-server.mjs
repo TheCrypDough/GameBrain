@@ -2062,6 +2062,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const prototypeModels = runner.browserQaConfigured && canRepairPrototype(scope, modelTrialSpecialist.id) &&
               details.baseline?.steps?.length && repairablePrototype(store.revisionWebBuild(projectId, details.baseline.revisionId).build)
               ? runner.modelTrialOptions : [];
+            const repairFrom = url.searchParams.get('repairFrom');
+            const repairSource = repairFrom && store.missions.prototypeRepairSource(projectId, id, repairFrom);
             const rebuildSource = runner.browserQaConfigured && canRunBrowserQa(scope) && scope.actions.includes('build') &&
               details.baseline?.steps?.length && store.browserBuildJobs.portableSource(projectId, details.baseline.revisionId);
             const browserRebuild = rebuildSource && rebuildSource.workspace === scope.workspace && scope.agents.includes(rebuildSource.agentId) &&
@@ -2079,7 +2081,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const desktopCandidateRebuild = candidate?.workers.every(agentId => available.some(worker => worker.id === agentId))
               ? candidate.targets.map(target => target.expectedTarget.platform) : null;
             return page(response, findingPage(project, details, scope, departments,
-              { browserRevisions, chosenRevision, browserRepair, browserRebuild, prototypeModels, browserQaConfigured: runner.browserQaConfigured,
+              { browserRevisions, chosenRevision, browserRepair, browserRebuild, prototypeModels, repairSource, browserQaConfigured: runner.browserQaConfigured,
                 desktopRevisions, desktopRebuild, desktopCandidateRebuild, androidRevisions, androidRetestAvailable }));
           }
           if ((method === 'GET' || method === 'HEAD') && action === 'image' && workbenchFiles) {
@@ -2159,10 +2161,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           if (method === 'POST' && action === 'prototype-repair') {
             if (!runner.browserQaConfigured || !runner.draftPrototype) throw new StudioError('Enable a local model and browser playtesting.', 409);
-            const { requestId, scopeId, model, objective, attempts, minutes } = await formData(request);
+            const { requestId, scopeId, model, objective, attempts, minutes, repairFrom } = await formData(request);
             const ref = await runner.draftPrototype(model);
             if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before building.', 401);
-            const draft = store.missions.draftPrototypeRepair(projectId, { findingId: id, requestId, scopeId, ref, objective, attempts, minutes });
+            const draft = store.missions.draftPrototypeRepair(projectId, { findingId: id, requestId, scopeId, ref, objective, attempts, minutes, repairFrom });
             return redirect(response, `${base}/missions/${draft}`);
           }
           if (method === 'POST' && action === 'browser-repair') {
@@ -3339,9 +3341,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           if (method === 'GET' && missionId && !operation) {
             const details = missions.details(projectId, missionId);
-            if (details.tasks.some(task => task.player_trace)) response.setHeader('Content-Security-Policy',
+            if (details.prototypeRepair || details.tasks.some(task => task.player_trace)) response.setHeader('Content-Security-Policy',
               response.getHeader('Content-Security-Policy') + "; img-src 'self'");
             return page(response, missionPage(project, details, missions.scope(projectId), departments, {
+              canContinueRepair: Boolean(details.prototypeRepair && runner.browserQaConfigured && runner.modelTrialOptions?.length &&
+                canRepairPrototype(missions.scope(projectId), modelTrialSpecialist.id)),
               canSaveDocuments: Boolean(libraryFiles),
               canRetestProposal: runner.browserBuildConfigured && runner.browserQaConfigured,
               canRetestMappedGodot: runner.browserQaConfigured && Boolean(details.mappedGodotCandidate) &&
