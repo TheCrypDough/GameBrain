@@ -54,6 +54,7 @@ import { comparisonLimits, comparisonVerdicts } from './revision-comparison.mjs'
 import { comparisonAudio, comparisonLayouts } from './comparison-video.mjs';
 import { gameplayLimits } from './gameplay-footage.mjs';
 import { modelTrialProviders, sliceTrialPrompt } from './model-trial.mjs';
+import { sceneRoles } from './scene-team.mjs';
 import { moveLimits } from './agent-playtest.mjs';
 import { editTargets } from './prototype-edit.mjs';
 import { courierTargets } from './sky-courier.mjs';
@@ -1220,8 +1221,26 @@ function comparisonVariant(base, variant, role, working) {
   </section>`;
 }
 
+function sceneAssignments(team) {
+  if (!team) return '';
+  return `<h4>${team.outline ? e(team.outline.title) : 'Parallel scene builders'}</h4>
+    <ol class="artifact-list scene-assignments">${team.builders.map(({ ref, turn, note, elapsedMs, promptSha256 }, i) => `<li>
+      <strong>${e(sceneRoles[i].label)} · ${e(sceneRoles[i].name)}</strong>
+      ${note ? `<p>${e(note)}</p>` : ''}
+      <p>${e(modelTrialProviders[ref.provider])} · ${e(ref.model)}${turn ? ` · ${(elapsedMs / 1000).toFixed(2)} s` : ''}</p>
+      ${turn ? `<p>${e(turn.scene)}</p>
+        <details><summary>Reveal solution and setback</summary>
+          <p>${e(team.outline[sceneRoles[i].slot])}</p>
+          <p><strong>Advance</strong> · ${e(turn.advance)}</p><p><strong>Mistake</strong> · ${e(turn.mistake)}</p>
+          <p>${e(turn.setback)}</p></details>` : ''}
+      <details><summary>Model${turn ? ' and prompt' : ''} fingerprints</summary>
+        <p>Model <code class="preview-hash">${e(ref.digest)}</code></p>
+        ${turn ? `<p>Prompt <code class="preview-hash">${e(promptSha256)}</code></p>` : ''}
+      </details></li>`).join('')}</ol>`;
+}
+
 function modelTrialEvidence(base, trial) {
-  return `<details><summary>${e(modelTrialProviders[trial.provider])} · ${e(trial.model)} · ${(trial.elapsedMs / 1000).toFixed(2)} s generation</summary>
+  return `${sceneAssignments(trial.sceneTeam)}<details><summary>${trial.sceneTeam ? 'Director · ' : ''}${e(modelTrialProviders[trial.provider])} · ${e(trial.model)} · ${(trial.elapsedMs / 1000).toFixed(2)} s ${trial.sceneTeam ? 'total' : 'generation'}</summary>
     <p>Model SHA-256 <code class="preview-hash">${e(trial.digest)}</code></p>
     <p>Prompt SHA-256 <code class="preview-hash">${e(trial.promptSha256)}</code></p>
     ${trial.slice ? `<p><a href="${base}/game-design/${e(trial.slice.designVersion)}">Game design · Version ${e(trial.slice.designVersion)}</a>
@@ -5452,7 +5471,8 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
         <p>Result SHA-256 <code class="preview-hash">${e(patch.resultHash)}</code></p></details>` : ''}
       </div>` : ''}
     ${task.model_trial_result ? modelTrialEvidence(project, JSON.parse(task.model_trial_result)) : edit?.modelTrial ? `
-      <p>${e(modelTrialProviders[edit.modelTrial.provider])} · ${e(edit.modelTrial.model)}</p>
+      ${sceneAssignments(edit.modelTrial.sceneTeam)}
+      <p>${edit.modelTrial.sceneTeam ? 'Director · ' : ''}${e(modelTrialProviders[edit.modelTrial.provider])} · ${e(edit.modelTrial.model)}</p>
       <p class="muted">Model SHA-256 <code class="preview-hash">${e(edit.modelTrial.digest)}</code></p>
       <p class="muted">${edit.prototype?.team ? 'Base prompt before both handoffs' : source ? 'Prompt before adding verified source' : 'Prompt'} SHA-256 <code class="preview-hash">${e(edit.modelTrial.promptSha256)}</code></p>` : ''}
     ${edit?.portable ? `<details><summary>Review pipeline commands and inputs</summary>

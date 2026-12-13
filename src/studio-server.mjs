@@ -72,6 +72,7 @@ import { createDictation } from './voice-draft.mjs';
 import { releaseGenres, releasePlatforms } from './release-details.mjs';
 import { browserRepairBuilder, browserRepairFile, canRepairBrowser, godotRepairFile, repairAttempts, repairMinutes, validateGodotRepairPlan } from './browser-repair.mjs';
 import { createModelTrial, modelTrialSpecialist, readTrialModels } from './model-trial.mjs';
+import { sceneRoles } from './scene-team.mjs';
 import { createGitHubToolSearch, toolQuery } from './tool-search.mjs';
 import { readLocalModelOptions } from './local-model-options.mjs';
 import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, creatorLeaderboardPage, cutPage, editComparisonPage, editorRegressionPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, moderationPage, playPage, playableFilmPage, playableTeaserPage, previewPage, productionDebriefPage, projectDecisionsPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, specialistConversationPage, specialistDirectory, spotlightPage, spotlightRoundPage, steamKitPage, studioHome, studioSpotlightPage, transcriptPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
@@ -1276,13 +1277,24 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const mode = choice(fields.action, { mission: true, yolo: true }, 'execution mode');
           const crew = choice(fields.crew, { solo: true, team: true }, 'prototype team');
           const style = choice(fields.style, { story: true, custom: true, courier: true, three: true }, 'prototype style');
-          const reviewClues = fields.reviewClues === 'yes' && style === 'story' && crew === 'team';
+          const parallel = fields.sceneTeam === 'yes' && style === 'story' && crew === 'team';
+          if (parallel && source) throw new StudioError('Scene builders are available for new games only.');
+          const reviewClues = parallel || (fields.reviewClues === 'yes' && style === 'story' && crew === 'team');
           if (reviewClues && !runner.canReviewClues) throw new StudioError('Reopen Studio to review available readers.', 409);
           if (!source && (fields.sourceId || fields.sourceSha256 || fields.target)) throw new StudioError('Choose a saved game note.', 409);
           if (!permitted || !models.length || !runner.draftPrototype || (crew === 'team' && !await teamAvailable()) || (fields.phone && !phone)) {
             throw new StudioError('Review the available model, specialists and project permissions before building.', 409);
           }
           const ref = await runner.draftPrototype(fields.model);
+          const sceneModels = [];
+          if (parallel) {
+            const assigned = new Map([[ref.id, ref]]);
+            for (const { slot } of sceneRoles) {
+              const model = fields[slot + 'Model'] || ref.id;
+              if (!assigned.has(model)) assigned.set(model, await runner.draftPrototype(model));
+              sceneModels.push({ ref: assigned.get(model), note: fields[slot + 'Direction']?.trim() });
+            }
+          }
           let workspace = scope?.workspace;
           if (!scope) {
             await mkdir(prototypeWorkspace, { recursive: true, mode: 0o700 });
@@ -1295,6 +1307,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             throw new StudioError('Enable Chromium and FFmpeg before recording a playtest.', 409);
           }
           const settings = { mode, style, requestId: fields.requestId, scopeId: fields.scopeId, team: crew === 'team',
+            ...(parallel && { sceneModels }),
             defaultReader: reviewClues ? await runner.defaultReader() : undefined,
             ...(!source && style === 'courier' && { scenery: { world: fields.courierWorld, sky: fields.courierSky } }),
             ...(source && { edit: { source, fields: { sourceId: fields.sourceId, sourceSha256: fields.sourceSha256, style, target: fields.target } } }),

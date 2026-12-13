@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { createLocalWorker } from './local-worker.mjs';
+import { buildScenes } from './scene-team.mjs';
 import { localModelProviders, readLocalModelOptions } from './local-model-options.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 import { storyDirection, audibleStoryFormat, cueDirection, storyGame, storyVersion } from './story-game.mjs';
@@ -121,9 +122,10 @@ export function createModelTrial({ jobs, backends, webBuilds, clock = Date.now }
     if (trial.promptSha256 !== hash(JSON.stringify(trial.messages))) throw new Error('The saved trial prompt changed.');
     const patch = trial.edit ? await readPrototypeEdit(webBuilds, trial) : trial.patch && await readPrototypePatch(webBuilds, trial);
     let messages = patch?.messages ?? trial.messages;
-    if (trial.digest !== await backend.installedDigest()) throw new Error('The installed trial model changed after the mission was drafted.');
+    if (!trial.sceneTeam && trial.digest !== await backend.installedDigest()) throw new Error('The installed trial model changed after the mission was drafted.');
     const started = performance.now();
     async function generate() {
+      if (trial.sceneTeam) return buildScenes(trial, target);
       const completion = await backend.complete({ digest: trial.digest, messages, format: trial.format,
         structured: true, prototype: trial.slice || trial.prototype ? 'slice' : true });
       if (trial.digest !== await backend.installedDigest()) throw new Error('The installed trial model changed during generation.');
@@ -138,7 +140,7 @@ export function createModelTrial({ jobs, backends, webBuilds, clock = Date.now }
       if (patch) await webBuilds.verify((trial.edit ?? trial.patch).document);
       return patch ? patch.apply(completion) : { html: prototypeHtml(completion, trial.storyVersion) };
     }
-    const { html, change, courier } = await generate().catch(error => {
+    const { html, change, courier, sceneTeam } = await generate().catch(error => {
       if (!(error instanceof UnchangedStory) || !trial.edit?.retryUnchanged) throw error;
       const [system, request] = messages;
       patch.evidence.unchangedPromptSha256 = hash(JSON.stringify(messages));
@@ -148,6 +150,7 @@ export function createModelTrial({ jobs, backends, webBuilds, clock = Date.now }
     });
     const elapsedMs = Math.max(1, Math.round(performance.now() - started));
     const modelTrial = { provider: trial.provider, model: trial.model, digest: trial.digest,
+      ...(sceneTeam && { sceneTeam }),
       ...(trial.threeVersion && { threeVersion }),
       ...(courier && { courierVersion, courier, courierSeed: trial.edit?.courierSeed ?? courierSeed(courier.title) }),
       promptSha256: hash(JSON.stringify(messages)), elapsedMs, ...(trial.slice && { slice: trial.slice }),
@@ -155,7 +158,8 @@ export function createModelTrial({ jobs, backends, webBuilds, clock = Date.now }
       ...(trial.storyVersion && { storyVersion: trial.storyVersion }) };
     return webBuilds.assemble([{ path: 'index.html', content: Buffer.from(html) }], build => ({
       status: 'completed',
-      answer: change ? change.summary + '\n\nSuggested check: ' + change.check
+      answer: sceneTeam ? 'Three specialists built one decision each from a shared outline. The illustrated game is ready for private review.'
+        : change ? change.summary + '\n\nSuggested check: ' + change.check
         : modelTrialProviders[trial.provider] + ' ' + trial.model + ' produced a private browser prototype for playtesting.',
       data: { browserBuild: { ...build, modelTrial }, ...(change && { prototypeChange: change }) }
     }));
