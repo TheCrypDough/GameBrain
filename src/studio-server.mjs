@@ -24,6 +24,7 @@ import { createEditorTestRunner, editorRepairFile, editorSpecialists, editorTest
 import { canRunDesktopStartup, createDesktopStartupRunner, desktopRecipeStartupAssignment, desktopStartupMarker, desktopStartupSpecialist,
   desktopStartupTarget, draftDesktopStartup, verifyDesktopStartupPackage } from './desktop-startup.mjs';
 import { canRenderCut, createFilmRunner, ffmpegSpecialist } from './film-runner.mjs';
+import { pictureHash } from './director-cuts.mjs';
 import { canRunGodotPackagedCheck, createGodotRunner, godotSpecialist } from './godot-runner.mjs';
 import { draftGodotScenePlacement } from './godot-scene-placement.mjs';
 import { draftGodotPackageCheck, godotPackageLogLine } from './godot-package-check.mjs';
@@ -70,7 +71,7 @@ import { browserRepairBuilder, browserRepairFile, canRepairBrowser, godotRepairF
 import { createModelTrial, modelTrialSpecialist, readTrialModels } from './model-trial.mjs';
 import { createGitHubToolSearch, toolQuery } from './tool-search.mjs';
 import { readLocalModelOptions } from './local-model-options.mjs';
-import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, creatorLeaderboardPage, cutPage, editorRegressionPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, moderationPage, playPage, playableFilmPage, playableTeaserPage, previewPage, productionDebriefPage, projectDecisionsPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, specialistConversationPage, specialistDirectory, spotlightPage, spotlightRoundPage, steamKitPage, studioHome, studioSpotlightPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
+import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, creatorLeaderboardPage, cutPage, editComparisonPage, editorRegressionPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, moderationPage, playPage, playableFilmPage, playableTeaserPage, previewPage, productionDebriefPage, projectDecisionsPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, specialistConversationPage, specialistDirectory, spotlightPage, spotlightRoundPage, steamKitPage, studioHome, studioSpotlightPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
 import { createVoiceRunner, voiceProviders, voiceScriptLimit, voiceSpecialist } from './voice-runner.mjs';
 import { createLyriaRunner } from './lyria-runner.mjs';
 import { createTripoRunner } from './tripo-runner.mjs';
@@ -139,6 +140,7 @@ const releaseActivityScript = Buffer.concat([audienceBrowser, await readFile(new
 const releaseExperienceScript = Buffer.concat([audienceBrowser, playedMedia, await readFile(new URL('./release-experience.js', import.meta.url))]);
 const browserAssetScript = await readFile(new URL('./browser-asset-form.js', import.meta.url), 'utf8');
 const playableFilmForm = await readFile(new URL('./playable-film-form.js', import.meta.url), 'utf8');
+const editPlayback = await readFile(new URL('./edit-playback.js', import.meta.url), 'utf8');
 const uuid = '[a-f0-9-]{36}';
 const studioId = new RegExp(`^${uuid}$`);
 const liveCanvasRoute = new RegExp(`^/studio/projects/(${uuid})/canvas(?:/(feed|restart|working))?$`);
@@ -169,7 +171,8 @@ const androidBundleRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${
 const revisionPackageRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/package$`);
 const councilRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/council$`);
 const comparisonRoute = new RegExp(`^/studio/projects/(${uuid})/comparisons(?:/(${uuid})(?:/(playtest|desktop-startup|render|renders/([a-f0-9]{64})/library))?)?$`);
-const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?:/(${uuid})(?:/(clips|render|narrated-render|narration|captions|audio-cues|trailer)(?:/(${uuid})/(trim|up|down|remove|save))?)?)?)?$`);
+const editRoute = new RegExp(`^/studio/projects/(${uuid})/content/edits/(${uuid})(?:/(A|B))?$`);
+const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?:/(${uuid})(?:/(clips|render|direct|narrated-render|narration|captions|audio-cues|trailer)(?:/(${uuid})/(trim|up|down|remove|save))?)?)?)?$`);
 const storyboardRoute = new RegExp(`^/studio/projects/(${uuid})/content/storyboards(?:/(${uuid})(?:/(sequence|shots)(?:/(${uuid})/(save|up|down|remove))?|/([1-9][0-9]{0,14})(?:/(rough-cut|review))?)?)?$`);
 const voiceRoute = new RegExp(`^/studio/projects/(${uuid})/content/voice(?:/([a-f0-9]{64})/(preview|library))?$`);
 const musicRoute = new RegExp(`^/studio/projects/(${uuid})/content/music(?:/([a-f0-9]{64})/(preview|library))?$`);
@@ -815,6 +818,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       if (method === 'GET' && path === '/browser-asset-form.js') {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
         return response.end(browserAssetScript);
+      }
+      if (method === 'GET' && path === '/edit-playback.js') {
+        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+        return response.end(editPlayback);
       }
       if (method === 'GET' && path === '/playable-film-form.js') {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
@@ -2888,6 +2895,31 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return redirect(response, `${base}/missions/${id}`);
           }
         }
+        const edits = path.match(editRoute);
+        if (edits) {
+          const [, projectId, missionId, variant] = edits;
+          back = `/studio/projects/${projectId}/missions/${missionId}`;
+          const review = store.missions.editChoices(projectId, missionId);
+          if (method === 'GET' && !variant) {
+            response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; media-src 'self'; script-src 'self'`);
+            return page(response, editComparisonPage(projectId, review));
+          }
+          if (method !== 'POST' || !variant || !libraryFiles || !reviewMedia) throw new StudioError('Open a finished edit from its comparison.', 405);
+          const { renderId, sha256 } = await formData(request);
+          const selected = review.choices.find(item => item.variant === variant);
+          if (!selected || selected.renderId !== renderId || selected.preview.sha256 !== sha256) {
+            throw new StudioError('Review this exact preview before opening the edit.', 409);
+          }
+          await reviewMedia.verify(selected.preview);
+          for (const versionId of new Set(selected.clips.map(clip => clip.version_id))) {
+            const version = store.library.videoSource(projectId, versionId);
+            await libraryFiles.verify({ ...version, id: versionId });
+          }
+          for (const cue of selected.audioCues) await libraryFiles.verify({ ...cue, id: cue.version_id });
+          if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before creating a cut.', 401);
+          const id = store.content.openEdit(projectId, selected);
+          return redirect(response, `/studio/projects/${projectId}/content/cuts/${id}`);
+        }
         const contentTarget = path.match(contentRoute);
         if (contentTarget) {
           const [, projectId, resource, cutId, operation, clipId, action] = contentTarget;
@@ -2911,7 +2943,18 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const briefs = canConsultSpecialists(scope) && voices.some(voice => voice.provider === 'espeak') &&
               await runner.localTextReady?.() ? store.recentBriefs(projectId) : [];
             return page(response, cutPage(store.project(projectId), details, content.renders(projectId, cutId),
-              { voices, references, briefs, scopeId: scope?.id, canPinTrailer: Boolean(libraryFiles && reviewMedia) }));
+              { voices, references, briefs, scopeId: scope?.id, canPinTrailer: Boolean(libraryFiles && reviewMedia),
+                edits: store.missions.recentEdits(projectId, cutId), automatic: scope?.mode === 'yolo',
+                sourceHash: libraryFiles && reviewMedia && runner.filmRenderConfigured && canRenderCut(scope) &&
+                  canConsultSpecialists(scope) && typeof runner.validateTask === 'function' && pictureHash(details) }));
+          }
+          if (method === 'POST' && operation === 'direct' && !clipId) {
+            if (!libraryFiles || !reviewMedia || !runner.filmRenderConfigured || typeof runner.validateTask !== 'function') {
+              throw new StudioError('Configure Library, private previews, a local model and FFmpeg.', 409);
+            }
+            const missionId = store.missions.draftDirectorCuts(projectId, cutId, await formData(request),
+              (task, input) => runner.validateTask(task, input));
+            return redirect(response, `${projectPath}/missions/${missionId}`);
           }
           if (method === 'POST' && operation === 'trailer' && !clipId) {
             if (!libraryFiles || !reviewMedia) throw new StudioError('Studio media storage is unavailable.', 409);

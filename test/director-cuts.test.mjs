@@ -1,0 +1,256 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { mkdir, mkdtemp, readdir, realpath, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { promisify } from 'node:util';
+import { checkEdit, editRegions, lockDuration, measureFrames, shotList } from '../src/director-cuts.mjs';
+import { createFilmRunner, ffmpegSpecialist } from '../src/film-runner.mjs';
+import { createLibraryFiles } from '../src/library-files.mjs';
+import { createLocalTextRunner } from '../src/local-text-runner.mjs';
+import { createMissionWorker } from '../src/mission-worker.mjs';
+import { createOllamaBackend } from '../src/ollama-runner.mjs';
+import { createProductionRunner } from '../src/production-runner.mjs';
+import { createReviewMedia } from '../src/review-media.mjs';
+import { specialistConsultant } from '../src/specialist-roster.mjs';
+import { createStudioServer } from '../src/studio-server.mjs';
+import { openStudio } from '../src/studio-store.mjs';
+import { createWebBuilds } from '../src/web-build.mjs';
+
+const shot = (number, part = 'whole') => ({ number, part });
+const director = { title: 'Sunrise', reason: 'Hold the opening.', shots: [shot(1), shot(2, 'ending')] };
+const editor = { title: '<After dark>', reason: 'Shorter lead.', shots: [shot(2, 'opening'), shot(1)], preferred: 'B' };
+
+test('keeps protected footage outside the choices, even for whole locked clips', () => {
+  const clips = [1, 2, 3].map(n => ({ start_ms: 100, end_ms: n * 500 }));
+  assert.deepEqual(editRegions(clips, { openingMs: 400, endingMs: 1400 }),
+    { opening: [clips[0]], editable: [clips[1]], ending: [clips[2]] });
+  assert.throws(() => editRegions(clips, { openingMs: 450, endingMs: 0 }), /locks/u);
+  for (const invalid of ['-1', '0.01', '1e-1', '3601', '0.0001']) assert.throws(() => lockDuration(invalid));
+});
+
+test('selects bounded measurements, rejects invented shots, repeated trims and model-supplied files', () => {
+  assert.equal(measureFrames(Buffer.alloc(48 * 27), { start_ms: 0, end_ms: 100 })[0].end_ms, 100);
+  const group = measureFrames(Buffer.alloc(48 * 27 * 80), { start_ms: 250, end_ms: 10250 });
+  assert.equal(group.length, 3);
+  const shots = shotList(Array(20).fill(group));
+  assert.equal(shots.length, 32);
+  assert.equal(new Set(shots.map(s => s.clip)).size, 20);
+  assert.equal(shots[0].start_ms, 250);
+  assert.equal(shots[1].end_ms, 10250);
+  for (const wrong of [{ shots: [] }, { shots: [shot(33)] }, { shots: [shot(1), shot(1)] },
+    { shots: [shot(1, 'later')] }, { shots: [{ ...shot(1), filename: 'other.mov' }] }, { path: '../' },
+    { shots: director.shots }, { preferred: 'C' }]) {
+    assert.throws(() => checkEdit({ shots, director }, { ...editor, ...wrong }), /distinct|repeated/u);
+  }
+});
+
+test('splitting a shot on a second copy of the footage does not produce a different edit', () => {
+  const shots = [{ number: 1, clip: 1, start_ms: 0, end_ms: 2000 }, { number: 2, clip: 2, start_ms: 0, end_ms: 1000 },
+    { number: 3, clip: 3, start_ms: 1000, end_ms: 2000 }];
+  const context = { shots, sources: shots.map(() => ({ source: 1 })), director: { ...director, shots: [shot(1)] } };
+  assert.throws(() => checkEdit(context, { ...editor, shots: [shot(2), shot(3)] }), /repeated/u);
+  assert.equal(checkEdit(context, { ...editor, shots: [shot(3), shot(2)] }).length, 2);
+});
+
+const ffmpeg = (args, options) => promisify(execFile)(process.env.GAMEBRAIN_FFMPEG ?? 'ffmpeg',
+  ['-nostdin', '-v', 'error', ...args], { timeout: 20000, ...options });
+const model = process.env.GAMEBRAIN_TEST_EDIT_OLLAMA;
+const direction = 'Use both shots. Start A dark, then bright. Start B bright and finish dark, with a shorter first shot.';
+
+test('directs two private cuts from measured footage and opens either as a separate editable sequence', async t => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-edit-')));
+  const sourceDirectory = join(root, 'in');
+  const storageDirectory = join(root, 'renders');
+  const scratchRoot = join(root, 'scratch');
+  const store = openStudio(join(root, 'studio.sqlite'));
+  const libraryFiles = createLibraryFiles({ sourceDirectory, storageDirectory: join(root, 'library') });
+  const reviewMedia = createReviewMedia({ sourceDirectory, storageDirectory });
+  const film = createFilmRunner({ jobs: store.ffmpegJobs, scratchRoot, libraryFiles, reviewMedia });
+  const seen = [];
+  const live = model && createOllamaBackend({ model });
+  const backend = {
+    provider: 'ollama', model: model || 'editing:fixture',
+    async installedDigest() { return live ? live.installedDigest() : 'a'.repeat(64); },
+    async complete(request) {
+      const packet = JSON.parse(request.messages[1].content);
+      seen.push(packet);
+      if (live) return live.complete(request);
+      return { complete: true, message: { role: 'assistant', content: JSON.stringify(packet.directing.director ? editor : director) } };
+    }
+  };
+  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, ffmpeg: film,
+    localText: createLocalTextRunner({ jobs: store.ollamaJobs, backend }) });
+  const accessKey = 'editing-room-fixture';
+  const webBuilds = createWebBuilds({ storageDirectory: join(root, 'web') });
+  const server = createStudioServer({ store, runner, accessKey, reviewMedia, libraryFiles, webBuilds });
+  let at = Date.now();
+  const worker = createMissionWorker({ missions: store.missions, runner, clock: () => at });
+  t.after(async () => {
+    if (server.listening) await new Promise(resolve => server.close(resolve));
+    await runner.stop();
+    store.close();
+    await rm(root, { recursive: true, force: true });
+  });
+  if (!await film.ready().catch(() => false)) {
+    if (process.env.GAMEBRAIN_TEST_FFMPEG === '1' || live) assert.fail('FFmpeg unavailable.');
+    return t.skip('Needs FFmpeg with H.264 and AAC.');
+  }
+  await mkdir(sourceDirectory);
+  await ffmpeg(['-f', 'lavfi', '-i', 'sine=f=330:r=48000:d=3', join(sourceDirectory, 'music.wav')]);
+  await ffmpeg(['-f', 'lavfi', '-i', 'color=black:s=320x180:r=24:d=1.25', '-f', 'lavfi', '-i', 'color=white:s=320x180:r=24:d=1.25',
+    '-filter_complex', '[0:v][1:v]concat=n=2:v=1:a=0', '-c:v', 'libx264', '-threads', '1', join(sourceDirectory, 'day.mp4')]);
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  let cookie = '';
+  const send = (path, fields, signed = true) => fetch(origin + path, { redirect: 'manual',
+    headers: { Origin: origin, Cookie: signed ? cookie : '' }, ...(fields && { method: 'POST', body: new URLSearchParams(fields) }) });
+  async function post(path, fields) {
+    const result = await send(path, fields);
+    assert.equal(result.status, 303, (await result.text()).slice(-900));
+    return result.headers.get('location');
+  }
+  cookie = (await send('/studio/sign-in', { key: accessKey })).headers.get('set-cookie').split(';')[0];
+  const fields = { title: 'Dawn', media: 'film', creator: 'Fixture', description: 'Two shots.' };
+  const project = store.createProject(fields);
+  const other = store.createProject(fields);
+  const base = `/studio/projects/${project}`;
+  const cut = await post(base + '/content/cuts', { title: 'Original', format: 'landscape' });
+  const cutId = cut.split('/').at(-1);
+  const [asset, versionId] = (await post('/studio/library/assets', { title: 'Night & Day', file: 'day.mp4', label: 'Raw' })).split('#version-');
+  await post(`${asset}/versions/${versionId}/pin`, { projectId: project });
+  await post(cut + '/clips', { versionId, start: '0.25', end: '2.25' });
+  const [music, musicVersion] = (await post('/studio/library/assets', { title: 'Bell', file: 'music.wav', label: 'Mix' })).split('#version-');
+  await post(`${music}/versions/${musicVersion}/pin`, { projectId: project });
+  await post(cut + '/audio-cues', { versionId: musicVersion, kind: 'music', start: '0.1', end: '2.1', level: '90',
+    at: '0', fadeIn: '0.1', fadeOut: '0' });
+  const clip = store.content.details(project, cutId).clips[0];
+  const direct = cut + '/direct';
+  const form = { requestId: randomUUID(), direction };
+  assert.equal((await send(direct, form, false)).status, 401);
+  assert.equal((await send(direct, form)).status, 409);
+  const scope = { workspace: root, mode: 'mission', agentIds: [specialistConsultant.id, ffmpegSpecialist.id], actions: ['plan', 'render'] };
+  store.missions.saveScope(project, scope);
+  const html = await (await send(cut)).text();
+  assert.match(html, /Draft editing mission/u);
+  form.sourceHash = html.match(/name="sourceHash" value="([a-f0-9]+)"/u)[1];
+  form.scopeId = store.missions.scope(project).id;
+  assert.equal((await send(direct, { ...form, musicId: randomUUID() })).status, 409);
+  form.musicId = store.content.details(project, cutId).audioCues[0].id;
+  assert.equal((await send(direct, { ...form, opening: '1', ending: '1' })).status, 400);
+  form.opening = '0.25';
+  form.ending = '0.25';
+  const path = await post(direct, form);
+  const id = path.split('/').at(-1);
+  const comparison = base + '/content/edits/' + id;
+  assert.equal(await post(direct, form), path);
+  assert.equal((await send(direct, { ...form, ending: '0' })).status, 409);
+  assert.equal((await send(direct, { ...form, direction: 'different' })).status, 409);
+  const draft = store.missions.details(project, id);
+  assert.equal(draft.state, 'draft');
+  assert.deepEqual(draft.tasks.slice(1, 3).map(task => task.specialist), ['Film Director', 'Editor']);
+  assert.equal((await send(`${path}/tasks/${draft.tasks[0].id}/remove`, {})).status, 409);
+  assert.equal((await send(comparison)).status, 409);
+  assert.equal(await worker.tick(), false);
+  await post(`${cut}/clips/${clip.id}/trim`, { start: '0', end: '0.85' });
+  await post(`${cut}/audio-cues/${form.musicId}/remove`, {});
+  assert.equal((await send(direct, { ...form, requestId: randomUUID() })).status, 409);
+  await post(path + '/authorize', { mode: 'mission', reviewed: draft.reviewKey });
+  for (let i = 0; i < 14 && await worker.tick(); i++) {
+    await runner.stop();
+    at += 4000;
+  }
+  const done = store.missions.details(project, id);
+  assert.equal(done.complete, true, JSON.stringify(done.tasks.map(task => [task.run_state, task.answer, task.last_error])));
+  assert.equal(seen.length, 2);
+  assert.equal(seen[0].missionGoal, direction);
+  assert.equal(seen[0].directing.director, undefined);
+  assert.ok(seen[1].directing.director);
+  assert.equal(JSON.stringify(seen).includes(versionId), false);
+  assert.match(await (await send(path)).text(), /Compare both cuts/u);
+  assert.equal((await send(comparison.replace(project, other))).status, 404);
+  assert.match((await send(comparison, undefined, false)).headers.get('location'), /^\/studio\/sign-in/u);
+  const page = await (await send(comparison)).text();
+  assert.match(page, /Open B as editable cut/u);
+  assert.doesNotMatch(page, /<After dark>/u);
+  const { choices } = store.missions.editChoices(project, id);
+  assert.equal(store.content.renders(project, cutId).length, 0);
+  assert.equal(store.content.renders(project).length, 2);
+  assert.deepEqual(await readdir(scratchRoot), []);
+  const first = { renderId: choices[0].renderId, sha256: choices[0].preview.sha256 };
+  assert.equal((await send(comparison + '/A', { ...first, sha256: '0'.repeat(64) })).status, 409);
+  store.library.unpin(project, musicVersion);
+  assert.equal((await send(comparison + '/A', first)).status, 409);
+  await post(`${music}/versions/${musicVersion}/pin`, { projectId: project });
+  store.library.unpin(project, versionId);
+  assert.equal((await send(comparison + '/A', first)).status, 409);
+  await post(`${asset}/versions/${versionId}/pin`, { projectId: project });
+  for (const [i, option] of choices.entries()) {
+    const open = comparison + '/' + option.variant;
+    const data = { renderId: option.renderId, sha256: option.preview.sha256 };
+    assert.equal((await send(open, { ...data, renderId: choices[1 - i].renderId })).status, 409);
+    assert.equal((await send(open, data, false)).status, 401);
+    const created = await post(open, data);
+    assert.equal(created, base + '/content/cuts/' + option.editId);
+    const timeline = () => store.content.details(project, option.editId).clips;
+    const times = timeline().map(c => [c.start_ms, c.end_ms]);
+    assert.deepEqual(times[0], [250, 500]);
+    assert.deepEqual(times.at(-1), [2000, 2250]);
+    const [cue] = store.content.details(project, option.editId).audioCues;
+    assert.equal(cue.version_id, musicVersion);
+    assert.equal(cue.end_ms, 100 + times.reduce((sum, [start, end]) => sum + end - start, 0));
+    if (!live) {
+      assert.equal(cue.fade_out_ms, 350);
+      assert.deepEqual(times.slice(1, -1), i ? [[1250, 1700], [500, 1250]] : [[500, 1250], [1550, 2000]]);
+      const { stdout } = await ffmpeg(['-ss', '0.45', '-i', join(storageDirectory, option.preview.id), '-vf', 'scale=1:1,format=gray',
+        '-frames:v', '1', '-threads', '1', '-f', 'rawvideo', '-'], { encoding: 'buffer' });
+      assert.ok(i ? stdout[0] > 240 : stdout[0] < 15);
+    }
+    await post(`${created}/clips/${timeline()[0].id}/trim`, { start: '0.1', end: '0.8' });
+    assert.equal(await post(open, data), created);
+    assert.equal(timeline()[0].start_ms, 100);
+  }
+  assert.equal(store.content.details(project, cutId).clips[0].end_ms, 850);
+  if (process.env.GAMEBRAIN_TEST_CHROMIUM) {
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch({ executablePath: process.env.GAMEBRAIN_TEST_CHROMIUM, chromiumSandbox: true });
+    try {
+      const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      phone.setDefaultTimeout(10000);
+      await phone.context().addCookies([{ name: cookie.split('=')[0], value: cookie.split('=')[1], url: origin }]);
+      await phone.goto(origin + path);
+      await phone.getByText('Compare both cuts').tap();
+      await phone.waitForURL(origin + comparison);
+      await phone.waitForFunction(() => [...document.querySelectorAll('video')].every(video => video.readyState >= 1));
+      assert.equal(await phone.locator('video').count(), 2);
+      assert.equal(await phone.evaluate(() => document.body.scrollWidth), 390);
+      await phone.locator('.shot-strip').first().getByRole('button', { name: 'Ending', exact: true }).tap();
+      await phone.waitForFunction(() => document.querySelector('video').currentTime > 1);
+      const download = phone.waitForEvent('download');
+      await phone.getByText('Download MP4').last().tap();
+      assert.equal((await download).suggestedFilename(), 'GameBrain-B.mp4');
+      await phone.getByText('Open B as editable cut').tap();
+      await phone.waitForURL(origin + base + '/content/cuts/' + choices[1].editId);
+      assert.equal(await phone.locator('form[action$="/direct"]').count(), 1);
+    } finally { await browser.close(); }
+  }
+  store.missions.saveScope(project, { ...scope, mode: 'yolo' });
+  const changed = await (await send(cut)).text();
+  const again = await post(direct, { ...form, musicId: '', requestId: randomUUID(), scopeId: store.missions.scope(project).id,
+    sourceHash: changed.match(/name="sourceHash" value="([a-f0-9]+)"/u)[1] });
+  assert.equal(store.missions.details(project, again.split('/').at(-1)).state, 'ready');
+  if (!live) {
+    for (let i = 0; i < 8 && await worker.tick(); i++) {
+      await runner.stop();
+      at += 4000;
+    }
+    const failed = store.missions.details(project, again.split('/').at(-1));
+    assert.equal(failed.tasks[1].run_state, 'failed');
+    assert.match(failed.tasks[1].answer, /distinct shot numbers/u);
+    assert.equal(store.content.renders(project).length, 2);
+  }
+});

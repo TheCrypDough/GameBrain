@@ -121,7 +121,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
       throw new StudioError('Configure browser export storage on the local Godot worker.', 409);
     }
     if (agentId === ffmpegSpecialist.id && action === 'render' &&
-      !(input?.comparisonVideo?.sources?.length === 2 || (input?.cutId && input.clips?.length) ||
+      !(input?.comparisonVideo?.sources?.length === 2 || ((input?.cutId || input?.editScan) && input.clips?.length) || input?.editRender ||
         (ffmpeg.canRenderPlayableTeaser && input?.playableTeaser?.source?.file))) {
       throw new StudioError('Draft the FFmpeg task from a saved cut, comparison or playable film.');
     }

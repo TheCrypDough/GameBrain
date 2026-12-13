@@ -8,6 +8,7 @@ import { verifyCaptions } from './captions.mjs';
 import { saveSnapshot } from './private-media.mjs';
 import { comparisonFont, renderComparisonVideo } from './comparison-video.mjs';
 import { stagePlayableTeaser } from './playable-film-teaser.mjs';
+import { measureFrames, sampleFilter, shotList } from './director-cuts.mjs';
 
 const execute = promisify(execFile);
 const formats = { landscape: [1280, 720], portrait: [720, 1280] };
@@ -96,6 +97,7 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
     try {
       const sources = new Map();
       const outputs = [];
+      const measurements = [];
       let expectedDuration = 0;
       let encodedBytes = 0;
       for (const clip of clips) {
@@ -116,6 +118,14 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
           throw new Error(`${clip.filename} ends before the selected ${seconds(clip.end_ms)} seconds.`);
         }
         const duration = clip.end_ms - clip.start_ms;
+        if (job.input.editScan) {
+          const { stdout } = await ffmpeg(['-protocol_whitelist', 'file', '-format_whitelist', sourceFormats,
+            '-ss', seconds(clip.start_ms), '-threads', '2', '-i', source.path, '-t', seconds(duration),
+            '-map', '0:v:0', '-an', '-filter_threads', '1', '-vf', sampleFilter, '-threads', '1', '-f', 'rawvideo', 'pipe:1'],
+          { encoding: 'buffer', maxBuffer: 16 * 1024 * 1024 });
+          measurements.push(measureFrames(stdout, clip));
+          continue;
+        }
         expectedDuration += duration;
         const audio = source.streams.some(track => track.type === 'audio');
         const output = `clip-${outputs.length}.mp4`;
@@ -135,6 +145,11 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
           throw new Error(`${clip.filename} could not supply picture for the full selected trim.`);
         }
         outputs.push(output);
+      }
+      if (job.input.editScan) {
+        const editShots = shotList(measurements);
+        return { status: 'completed', answer: `Measured light and frame changes for ${editShots.length} shot options across ${clips.length} clips.`,
+          data: { editShots } };
       }
       const list = join(scratch, 'clips.txt');
       const final = join(scratch, 'preview.mp4');
