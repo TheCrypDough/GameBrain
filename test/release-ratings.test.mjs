@@ -29,7 +29,7 @@ test('rates a released revision once per account across publication links, moder
   }
   t.after(async () => {
     await close();
-    await rm(directory, { recursive: true, force: true });
+    await rm(directory, { recursive: true, force: true, maxRetries: 4, retryDelay: 75 });
   });
   await open();
   const send = (path, fields, cookie = '', from = origin) => fetch(origin + path, { redirect: 'manual',

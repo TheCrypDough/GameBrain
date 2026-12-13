@@ -60,6 +60,7 @@ test('invalid film team handoffs cannot change footage, create traps or omit sce
     p => { p.links.s1 = [{ label: 'Loop', next: 's1' }]; },
     p => { p.links.s2[0].next = 's99'; },
     p => { p.links.s2[1].label = p.links.s2[0].label; },
+    p => { p.links.s2[1].label = 'STOP  the taxi!'; },
     p => { p.links.s2[0].label = 'The passenger'; },
     p => { p.links.s3[1].next = 's1'; },
     p => { p.links.s3[0].renderId = 'substitute'; },

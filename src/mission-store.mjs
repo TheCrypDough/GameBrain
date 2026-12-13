@@ -2785,7 +2785,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (!board.shots.length) throw new StudioError('Add a shot before drafting a storyboard review.', 409);
         const current = scope(projectId);
         if (!canConsultSpecialists(current)) throw new StudioError('Allow Plan for Local specialist conversations in the project scope.', 409);
-        const briefId = db.prepare('SELECT id FROM project_brief WHERE project_id = ? ORDER BY rowid DESC LIMIT 1').get(projectId)?.id ?? null;
+        const briefId = board.sourceBriefId ??
+          db.prepare('SELECT id FROM project_brief WHERE project_id = ? ORDER BY rowid DESC LIMIT 1').get(projectId)?.id ?? null;
         const existing = db.prepare(`SELECT m.id FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
           WHERE m.project_id = ? AND m.state = 'draft' AND m.brief_id IS ? AND json_extract(t.input, '$.storyboardReview.id') = ?
             AND json_extract(t.input, '$.storyboardReview.version') = ? AND json_extract(t.input, '$.storyboardReview.scopeId') = ?`)

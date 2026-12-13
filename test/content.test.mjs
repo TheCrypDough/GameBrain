@@ -793,14 +793,24 @@ test('renders the approved timeline and publishes a verified captioned cut after
     assert.match(store.audience.analysisDraft(project, { releaseId, campaignId: campaign }).goal, /Hosted player reports: 1 start and 1 completion/u);
   });
 
-  await t.test('takes a reviewed storyboard version to a private cut of the exact footage', async () => {
-    const film = store.createProject({ ...fields, title: 'The Signal Room' });
+  await t.test('keeps the original video brief through storyboard edits, team review, rough cut and release', async () => {
+    const sourceBriefId = randomUUID();
+    const treatment = 'A missed call in an empty control room. ' + 'Hold on the last light. '.repeat(60) + 'End in silence.';
+    const canvas = await post('/studio/idea/video', { ...fields, title: 'The Signal Room', requestId: sourceBriefId, brief: treatment });
+    const film = canvas.split('/')[3];
     const filmBase = `/studio/projects/${film}`;
     const index = `${filmBase}/content/storyboards`;
     await ffmpeg(['-i', join(sourceDirectory, 'red.mp4'), '-frames:v', '1', '-threads', '1', join(sourceDirectory, 'red.png')]);
     const still = await importAsset('Signal light still', 'red.png');
     for (const asset of [red, blue, still]) await post(`${asset.path}/pin`, { projectId: film });
-    const sequence = { title: 'The signal returns', intent: 'Show the monitor before the light switches on.', format: 'landscape' };
+    const sequence = { title: 'The signal returns', intent: 'Show the monitor before the light switches on.', format: 'landscape', sourceBriefId };
+    const prefill = index + '?brief=' + sourceBriefId;
+    assert.match(await (await send(canvas)).text(), /Storyboard this brief/u);
+    assert.equal((await send(prefill.replace(film, other))).status, 404);
+    assert.equal((await send(index.replace(film, other), { fields: { ...sequence, requestId: randomUUID() } })).status, 404);
+    const form = await (await send(prefill)).text();
+    assert.ok(form.includes(treatment));
+    assert.match(form, /name="intent"[^>]*><\/textarea>/u);
     let requestId = randomUUID();
     let board;
     if (testChromium) {
@@ -810,8 +820,8 @@ test('renders the approved timeline and publishes a verified captioned cut after
         const editor = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
         const [name, value] = cookie.split('=');
         await editor.context().addCookies([{ name, value, url: origin }]);
-        await editor.goto(origin + filmBase + '/content');
-        await editor.getByRole('link', { name: 'Storyboards' }).tap();
+        await editor.goto(origin + prefill);
+        assert.equal(await editor.locator('[name="sourceBriefId"]').inputValue(), sourceBriefId);
         await editor.getByLabel('Sequence title').fill(sequence.title);
         await editor.getByLabel('What should this sequence communicate?').fill(sequence.intent);
         requestId = await editor.locator('input[name="requestId"]').inputValue();
@@ -835,6 +845,9 @@ test('renders the approved timeline and publishes a verified captioned cut after
     }
     const boardId = board.split('/').at(-1);
     assert.equal(await post(index, { ...sequence, requestId }), board);
+    const laterId = randomUUID();
+    store.postBrief(film, { id: laterId, brief: 'Unrelated ideas for a different sequence.' });
+    assert.equal((await send(index, { fields: { ...sequence, requestId, sourceBriefId: laterId } })).status, 409);
     assert.equal((await send(board + '/2', { authenticated: false })).headers.get('location'), '/studio/sign-in');
     assert.equal((await send(board.replace(film, other) + '/2')).status, 404);
     const monitor = { title: 'The monitor', picture: 'A blue monitor flickers.', notes: 'Cut on the flicker.', start: '0.2', end: '0.9' };
@@ -859,6 +872,8 @@ test('renders the approved timeline and publishes a verified captioned cut after
     assert.equal((await send(`${review}/tasks/${draft.tasks[0].id}/remove`, { fields: {} })).status, 409);
     await post(save, { ...monitor, expected: '5', picture: 'A newer version changes the framing.', videoId: blue.versionId });
     assert.match(await (await send(version)).text(), /A blue monitor flickers/u);
+    assert.equal(store.storyboards.get(film, boardId).sourceBriefId, sourceBriefId);
+    assert.ok((await (await send(version)).text()).includes(treatment));
     assert.doesNotMatch(await (await send(version)).text(), /Save shot/u);
     store.library.unpin(film, blue.versionId);
     assert.equal((await send(version + '/rough-cut', { fields: {} })).status, 409);
@@ -887,6 +902,7 @@ test('renders the approved timeline and publishes a verified captioned cut after
     };
     await run(review, 2);
     assert.deepEqual(storyboardPackets.map(item => item.artist), [true, false]);
+    assert.ok(storyboardPackets.every(({ packet }) => packet.canvasBrief === treatment));
     assert.deepEqual(storyboardPackets[0].packet.storyboard, storyboardPackets[1].packet.storyboard);
     assert.equal(storyboardPackets[1].packet.storyboard.shots[0].picture, monitor.picture);
     assert.equal(storyboardPackets[1].packet.priorHandoff, 'Hold on the monitor before the lamp comes on.');
@@ -900,6 +916,16 @@ test('renders the approved timeline and publishes a verified captioned cut after
     await post(filmBase + '/revisions', { label: 'Storyboard screening', notes: 'Review the sequence before release.', destination: 'watch', filmRenderId: finished.id, hostVideo: 'yes' });
     const [revision] = store.projectDetails(film).revisions;
     assert.equal((await send(`${filmBase}/revisions/${revision.id}/publish`, { fields: {} })).status, 409);
+    await post(`${filmBase}/revisions/${revision.id}/review`, { decision: 'accepted', reviewer: 'Screening', evidence: 'Verified both shots.' });
+    await post(`${filmBase}/revisions/${revision.id}/publish`, {});
+    const listing = '/releases/' + store.projectDetails(film).listing.release_id;
+    const stream = await send(listing + '/watch/media', { authenticated: false });
+    assert.deepEqual(Buffer.from(await stream.arrayBuffer()), await readFile(join(storageDirectory, finished.preview.id)));
+    for (const path of [listing, listing + '/watch', listing + '/export']) {
+      const publicPage = await send(path, { authenticated: false });
+      assert.equal(publicPage.status, 200);
+      assert.doesNotMatch(await publicPage.text(), /missed call|Unrelated ideas/u);
+    }
     const playablePath = `${filmBase}/content/playable-film`;
     const addRender = `${playablePath}?render=${finished.id}`;
     assert.ok((await (await send(rough)).text()).includes(`href="${addRender}">Use in playable film`));

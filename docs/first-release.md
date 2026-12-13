@@ -37,7 +37,7 @@ Run `node --test test/voice-draft.test.mjs`. Set `GAMEBRAIN_TEST_CHROMIUM` for t
 
 Choose **Studio → Start a film or video**. Write or dictate a private treatment, add a working title and credit, and check the separate public description. **Save video brief** opens a private film project on Canvas without scheduling work. No model or game engine is required to write and save the brief.
 
-Choose **Storyboard this brief** for a new sequence. The full brief stays visible alongside the form. When it fits, it also fills the sequence direction. For longer treatments, write the direction for this sequence in your own words. Choose **Start a cut** to edit existing Library footage instead. Continue with [storyboards and rough cuts](#storyboards-and-rough-cuts) or [Content Studio cuts](#content-studio-cuts).
+Choose **Storyboard this brief** for a new sequence. The full brief stays visible alongside the form. When it fits, it also fills the sequence direction. For longer treatments, write the direction for this sequence in your own words. Each storyboard version keeps the original brief for the artist and editor, even after new Canvas messages arrive. Choose **Start a cut** to edit existing Library footage instead. Continue with [storyboards and rough cuts](#storyboards-and-rough-cuts) or [Content Studio cuts](#content-studio-cuts).
 
 ### Start from an idea
 

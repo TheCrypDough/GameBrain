@@ -88,13 +88,17 @@ export function checkFilmPath(source, plan, writer) {
   const scenes = source.scenes.map(scene => {
     const choices = plan.links[scene.id];
     if (!Array.isArray(choices) || choices.length > filmChoiceLimit) throw new StudioError('Use zero to three choices at each scene.');
+    const used = new Set();
     return { ...scene, choices: choices.map(choice => {
       exact(choice, ['label', 'next']);
       if (choice.next === scene.id || !source.scenes.some(other => other.id === choice.next)) {
         throw new StudioError('Each choice must lead to another supplied scene.');
       }
       const label = line(choice.label, 'Choice', 80);
-      if (!key(label) || titles.has(key(label))) throw new StudioError('Write new action labels instead of repeating scene titles.');
+      const normalized = key(label);
+      if (!normalized || titles.has(normalized)) throw new StudioError('Write new action labels instead of repeating scene titles.');
+      if (used.has(normalized)) throw new StudioError('Use distinct choice labels at each fork.');
+      used.add(normalized);
       return { label, next: choice.next };
     }) };
   });

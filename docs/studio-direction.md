@@ -2,6 +2,14 @@
 
 Recorded from the founder interview on 2026-12-05. The founder is the first user. GameBrain should take him from an idea he cannot yet build to running a studio that can finish his own ambitious games, films, playable movies and other creative projects.
 
+## One creator studio
+
+On December 13, 2026 the founder chose a single app that keeps Director’s filmmaking tools and GameBrain’s game production tools. The separate Director interface stays available until the combined workflow proves that creators can finish their work and recover it. The [GameBrain and Director integration Wayfinder](https://github.com/TheCrypDough/GameBrain/issues/341) tracks the decisions and evidence for that transition.
+
+Specialist interactions should guide the work. Use OpenBot as the starting point for agent coordination, Marker as a reference for the game workspace and Director for filmmaking. A creator can begin with a description of the experience and decide whether it should be watched, played or both. Keep the project, brief, conversation and reviewed work together as the format evolves.
+
+For example, a creator asks for an elevator that stops between floors. The lead asks what the audience should feel. The Film Director and Sound Designer can try a long silence before the bell. For a playable scene, the Gameplay Designer can make the bell a response to a choice. Let the creator watch or play the alternatives, hear why the timing matters and direct the next change. Show who owns the work, what they handed over and which approval or test comes next. The creator should be able to learn by directing the team without first learning every tool.
+
 ## Equal production paths
 
 On December 13, 2026 the founder reaffirmed that GameBrain is both a game studio and a video studio. A film, series, Short or other standalone video is a finished work in its own right. Interactive films combine the two paths by choice.

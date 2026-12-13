@@ -86,8 +86,16 @@ async function filmStudio(t, planning = false) {
           return { complete: true, message: { role: 'assistant', content: JSON.stringify({
             recommend: 'B', reason: '“Can you hear me?” makes the ridge a personal decision.' }) } };
         }
-        assert.ok(request.structured && request.format.properties.links.properties.s1);
         const director = packet.filmPaths.version === 'B';
+        if (packet.filmPaths.routes) {
+          const actions = director ? { s1_to_s2: 'I’ll keep the lamp lit', s1_to_s3: 'Can you hear me?' } :
+            { s1_to_s2: 'Break radio silence', s1_to_s3: 'Answer the echo' };
+          assert.ok(request.structured && request.format.properties.actions);
+          if (director && !packet.correction) actions.s1_to_s2 = 'Can  you hear me?';
+          return { complete: true, message: { role: 'assistant', content: JSON.stringify({
+            name: 'Locked paths', note: 'Keep the chosen endings.', actions }) } };
+        }
+        assert.ok(request.structured && request.format.properties.links.properties.s1);
         const content = JSON.stringify({
           name: director ? 'Risk the silence' : 'The warning', note: 'Whose reply matters most?',
           links: { s1: director ? [{ label: 'Can you hear me?', next: 's3' }, { label: 'I’ll keep the lamp lit', next: 's2' }] :
@@ -938,6 +946,26 @@ async function testFilmTeam(t, { store, project, other, root, author, renders, o
   assert.equal((await send(compare)).status, 409);
   assert.equal((await send(author + '/rehearse?mission=' + id + '&option=B')).status, 409);
   assert.equal((await send(author + '/rehearse?version=2')).status, 200);
+  if (!model) {
+    const lockedFields = { ...fields, requestId: randomUUID(), version: '2', lock: 'yes' };
+    const locked = await post(route, lockedFields);
+    const lockedId = locked.split('/').at(-1);
+    assert.equal((await send(route, { ...fields, version: '2', requestId: lockedFields.requestId })).status, 409);
+    const lockedMission = store.missions.details(project, lockedId);
+    await post(locked + '/authorize', { mode: 'mission', reviewed: lockedMission.reviewKey });
+    for (let i = 0; i < 6; i++) await step();
+    const versions = store.missions.filmPaths(project, lockedId);
+    assert.equal(versions.locked, true);
+    assert.equal(versions.recommend, 'B');
+    for (const option of [versions.A, versions.B]) {
+      assert.deepEqual(option.links.s1.map(c => c.next), latest.scenes[0].choices.map(c => c.next));
+    }
+    const corrected = filmPackets.filter(packet => packet.correction);
+    assert.equal(corrected.length, 1);
+    assert.match(corrected[0].correction, /distinct choice labels/u);
+    assert.equal(corrected[0].filmPaths.A, undefined);
+    assert.deepEqual(store.playableFilms.draft(project), latest);
+  }
   const another = await post(route, { ...fields, requestId: randomUUID(), version: '2' });
   const reviewed = store.missions.details(project, another.split('/').at(-1)).reviewKey;
   const scopeId = store.missions.saveScope(project, { ...scope, mode: 'yolo' });

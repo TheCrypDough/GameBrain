@@ -3072,10 +3072,11 @@ export function storyboardListPage(project, boards, brief) {
         <p class="muted">${board.shots.length} ${board.shots.length === 1 ? 'shot' : 'shots'} · Version ${board.version}</p></li>`).join('')}</ul>`
         : '<p class="muted">No sequences yet.</p>'}
       ${brief ? `<h3>Private Canvas brief</h3><p class="prose">${e(brief.body)}</p>
-        <p class="muted">Use the brief to plan this sequence. You can give each sequence its own direction.</p>` : ''}</section>
+        <p class="muted">The artist and editor will receive this brief when you request a review. You can give each sequence its own direction.</p>` : ''}</section>
     <section class="panel"><h2>New sequence</h2><form method="post" action="${path}">
+      ${brief ? `<input type="hidden" name="sourceBriefId" value="${e(brief.id)}">` : ''}
       <input type="hidden" name="requestId" value="${randomUUID()}">${storyboardSequenceFields(brief ? {
-        title: project.title.slice(0, 100), intent: brief.body.length <= 1400 ? brief.body : ''
+        title: project.title.length <= 100 ? project.title : '', intent: brief.body.length <= 1400 ? brief.body : ''
       } : undefined)}
       <button class="action">Create storyboard</button></form></section></div>`, 'studio');
 }
@@ -3095,7 +3096,7 @@ function storyboardShotFields(stills, footage, shot = {}) {
     ${trimFields(times)}`;
 }
 
-export function storyboardPage(project, { selected, versions, cut, stills, footage }, { editing, canPlan, canPreview }) {
+export function storyboardPage(project, { selected, versions, cut, stills, footage, sourceBrief }, { editing, canPlan, canPreview }) {
   const base = storyboardPath(project.id);
   const path = storyboardPath(project.id, selected.id);
   const saved = storyboardPath(project.id, selected.id, selected.version);
@@ -3105,6 +3106,7 @@ export function storyboardPage(project, { selected, versions, cut, stills, foota
   const allFootage = selected.shots.length && selected.shots.every(shot => shot.video);
   return layout(selected.title, `<div class="hero"><a class="back" href="${base}">← Storyboards</a><h1>${e(selected.title)}</h1>
       <p>${e(cutFormats[selected.format])} · Version ${selected.version}</p><p class="prose">${e(selected.intent)}</p>
+      ${sourceBrief ? `<details><summary>Original Canvas brief</summary><p class="prose">${e(sourceBrief.body)}</p></details>` : ''}
       ${editing ? '' : `<p><a href="${path}">Edit latest version</a></p>`}</div>
     <div class="detail-grid studio-grid"><section><h2>Shots</h2>
       ${selected.shots.length ? `<ol class="mission-steps">${selected.shots.map((shot, index) => {

@@ -20,6 +20,14 @@ The project's living record of the intended player experience. It describes the 
 
 A film, scene, or other sequence described as ordered shots with framing, action, optional stills and selected footage. Each edit saves a version. A rough cut starts with one storyboard version’s footage and trims, then has its own editable timeline.
 
+### Shot placement
+
+One use of a shot in a sequence. If a film returns to the same wide shot after a close-up, the two placements can have different durations, cues and review notes.
+
+### Director
+
+The filmmaking application whose tools are being brought into the shared studio. The Film Director is the specialist who directs a scene.
+
 ### Specialist
 
 An intelligence accountable for work in a specific craft, such as narrative, level design, or quality assurance. A specialist can use several tools and can give evidence-based advice about choices within its remit.
