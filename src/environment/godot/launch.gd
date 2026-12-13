@@ -156,7 +156,7 @@ func setup_effects() -> void:
 func reset_launch() -> void:
 	restart()
 	hull = Hull.new(water_level, mission)
-	wake = Wake.new()
+	wake = Wake.new(sampler)
 	water_material.set_shader_parameter("wake_field", wake.texture)
 	helm.hull = hull
 	helm.pointers.clear()

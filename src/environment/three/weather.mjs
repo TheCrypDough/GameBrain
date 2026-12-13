@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { environmentWaves, sampleEnvironment, sampleWater, stormCoverage, stormFlash, stormPeriod, stormStrike } from './environment-sampler.mjs';
+import { environmentWaves, sampleEnvironment, sampleRegionalDepth, sampleWater, stormCoverage, stormFlash, stormPeriod, stormStrike } from './environment-sampler.mjs';
 import clouds from './storm-clouds.mjs';
 import waveSurface from './water-surface.mjs';
+import shore from './shore.mjs';
 import { directedFov, shotCamera } from './shot-camera.mjs';
-import { launchWake, wakeSide } from './launch-wake.mjs';
+import { launchWake, wakeBed, wakeSide } from './launch-wake.mjs';
 
 const tau = 2 * Math.PI;
 const cap = value => Math.max(0, Math.min(1, value));
@@ -176,7 +177,8 @@ function waterSurface(scene, size, profile, waves, coast, region) {
     bed.needsUpdate = true;
   }
   const [phase, gain] = waveTextures(coast);
-  const wake = launchWake();
+  const depths = wakeBed(coast, region);
+  const wake = launchWake(depths && ((x, north) => sampleRegionalDepth(depths, x, north)));
   const wash = new THREE.DataTexture(wake.pixels, wakeSide, wakeSide);
   wash.minFilter = wash.magFilter = THREE.LinearFilter;
   wash.needsUpdate = true;
@@ -318,7 +320,24 @@ function waterSurface(scene, size, profile, waves, coast, region) {
   return { launch, update };
 }
 
+function shoreMaterial(mesh, level) {
+  const material = new THREE.MeshStandardMaterial({ roughness: .94 });
+  material.onBeforeCompile = shader => {
+    shader.uniforms.still_level = { value: level };
+    const varyings = 'varying vec3 shore_point; varying float shore_up;\n';
+    shader.vertexShader = varyings + 'uniform float still_level;\n' + shader.vertexShader.replace('#include <project_vertex>', `
+      #include <project_vertex>
+      shore_point = (modelMatrix * vec4(transformed, 1.)).xyz;
+      shore_point.y -= still_level;
+      shore_up = normalize(mat3(modelMatrix) * objectNormal).y;`);
+    shader.fragmentShader = varyings + shore + '\n' + shader.fragmentShader.replace('#include <color_fragment>',
+      'diffuseColor.rgb = shore_color(shore_point, shore_up);');
+  };
+  mesh.material = material;
+}
+
 export function weather(renderer, scene, profile, landscape, coast, region) {
+  if (coast || region) landscape.shadeTerrain(mesh => shoreMaterial(mesh, profile.waterLevel));
   const cameraRoll = shotCamera(renderer.domElement, landscape, profile);
   const filmCamera = new THREE.PerspectiveCamera();
   let poseForShot;

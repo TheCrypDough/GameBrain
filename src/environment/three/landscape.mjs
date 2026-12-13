@@ -104,6 +104,21 @@ export async function landscape(scene, geography, grid, foliage, waterLevel) {
   let buoy;
   const buoyPoint = new THREE.Vector2();
   let beach;
+  let shadeGround;
+
+  function dressTerrain(tile, mesh) {
+    if (!shadeGround || !tile.ground) return;
+    // A combined district can have many building meshes beside the terrain.
+    if (tile.path === 'district.glb') {
+      const signature = geography.city.terrainMesh;
+      const geometry = mesh.geometry;
+      if (geometry.attributes.position.count !== signature.vertices || geometry.index?.count !== signature.indices) return;
+      geometry.computeBoundingBox();
+      if (geometry.boundingBox.min.distanceTo(new THREE.Vector3(...signature.min)) >= .03 ||
+          geometry.boundingBox.max.distanceTo(new THREE.Vector3(...signature.max)) >= .03) return;
+    }
+    shadeGround(mesh);
+  }
 
   function describe(path, grid, ground) {
     const limits = localBounds(grid);
@@ -127,6 +142,7 @@ export async function landscape(scene, geography, grid, foliage, waterLevel) {
       if (!mesh.isMesh) return;
       if (!mesh.geometry.boundsTree) mesh.geometry.boundsTree = new MeshBVH(mesh.geometry, { indirect: true });
       mesh.raycast = acceleratedRaycast;
+      dressTerrain(tile, mesh);
       tile.meshes.push(mesh);
       colliders.add(mesh);
     });
@@ -180,6 +196,13 @@ export async function landscape(scene, geography, grid, foliage, waterLevel) {
 
   return {
     beach,
+    shadeTerrain(paint) {
+      shadeGround = paint;
+      for (const tile of ground) {
+        if (tile.overview) paint(tile.overview);
+        for (const mesh of tile.meshes) dressTerrain(tile, mesh);
+      }
+    },
     origin, bounds, water, relief, highPoint: rayHeight - 20 - waterLevel,
     reserveShot(samples) {
       // Hold the corridor and the subject across the take so moving through a

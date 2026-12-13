@@ -89,7 +89,7 @@ func _ready() -> void:
 		geography = site
 		terrain = GeographicTerrain.new()
 		add_child(terrain)
-		if not terrain.load_terrain(geography):
+		if not terrain.load_terrain(geography, float(source.waterLevel)):
 			push_error("The pinned geographic terrain could not be opened.")
 			set_physics_process(false)
 			return

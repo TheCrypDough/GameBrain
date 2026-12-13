@@ -276,7 +276,7 @@ To finish the whole sequence in Studio, open **Render the full film** on a pinne
 
 In **Content Studio → Weather and water**, edit keyframes and scrub a timeline for wind, precipitation, visibility, waves and current. Save it to Library and download the portable JSON or the playable Godot project. Unzip the project and run it in Godot. Use WASD or the arrow keys to steer the buoy and **R** to restart. [Environment workflow and field units](docs/first-release.md#weather-and-water-timelines)
 
-Enable **Depth-aware coastal waves** with pinned terrain to export surf whose wavelength, height, and breaking foam respond to the seabed. The buoy and renderer read the same depth and wave field. [Coastal wave workflow](docs/first-release.md#depth-aware-coastal-waves)
+Enable **Depth-aware coastal waves** with pinned terrain to export surf whose wavelength, height, and breaking foam respond to the seabed. Choose **Start at the helm** and drive alongside a mapped bank. In Three.js and Godot the wake slows over shoals, reflects from the shoreline and leaves foam in the shallows. **Extend water across connected terrain** also enables this effect. [Coastal waves](docs/first-release.md#depth-aware-coastal-waves) · [Pilot the launch](docs/first-release.md#pilot-the-launch)
 
 From a pinned geographic tile, choose **Use terrain in a weather scene**. Set the still-water height in the tile’s local Up frame and the width of the water patch. Enter launch coordinates or leave both blank to find a submerged launch. The Godot project includes the exact terrain mesh, terrain collision and shoreline foliage. [Geographic weather workflow](docs/first-release.md#weather-on-geographic-terrain)
 

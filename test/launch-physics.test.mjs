@@ -1,9 +1,16 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { promisify } from 'node:util';
 import { advanceLaunch, fitsChannel, guideRescue, launchHull, rescueRun } from '../src/environment/three/launch-physics.mjs';
-import { launchWake, wakeSide } from '../src/environment/three/launch-wake.mjs';
-import { environmentWaves, sampleEnvironment, sampleWater } from '../src/environment-sampler.mjs';
+import { launchWake, wakeBed, wakeSide } from '../src/environment/three/launch-wake.mjs';
+import { environmentWaves, loadCoastalWaves, loadRegionalWater, sampleEnvironment, sampleRegionalDepth, sampleWater } from '../src/environment-sampler.mjs';
 import { environmentDefaults } from '../src/environment-kit.mjs';
+import { buildCoastalWaveField } from '../src/coastal-wave-field.mjs';
+import { buildRegionalWater } from '../src/regional-water.mjs';
 
 const calm = { windEast: 0, windNorth: 0, currentEast: 0, currentNorth: 0 };
 const flat = () => 0;
@@ -74,6 +81,112 @@ test('the moving wave field remembers turns, drifts with current, then settles w
   w.reset();
   w.update(hull, calm, .05);
   assert.ok(w.pixels.every((n, i) => n === (i % 4 ? 0 : 128)));
+});
+
+test('a pulse slows over shoals, reflects from a dry spit and leaves foam only on the near side', () => {
+  const deep = launchWake(() => 8), sea = launchWake(), shallow = launchWake(() => .42);
+  const bank = launchWake(east => east >= 3.9 && east <= 5 ? -1 : 8);
+  const hull = launchHull(0, 0, 0);
+  function peak(w, column, channel = 0) {
+    let value = 0;
+    for (let row = 0; row < wakeSide; row++) {
+      const at = row * wakeSide + (wakeSide - 1) / 2 + column;
+      value = Math.max(value, Math.abs(w.pixels[4 * at + channel] - (channel ? 0 : 128)));
+    }
+    return value;
+  }
+  for (let frame = 0; frame < 65; frame++) {
+    hull.speed = frame < 4 ? 9 : 0;
+    for (const w of [sea, deep, shallow, bank]) w.update(hull, calm, 1 / 30);
+    assert.deepEqual(deep.pixels, sea.pixels);
+    for (let col = 11; col <= 48; col++) {
+      assert.equal(peak(bank, col) + peak(bank, col, 1), 0);
+    }
+    if (frame === 19) {
+      assert.ok(peak(deep, 10) > 10 && peak(shallow, 10) === 0);
+      assert.ok(peak(bank, 10, 1) > 80 && peak(deep, 10, 1) === 0);
+    }
+    if (frame === 39) assert.ok(peak(deep, 14) > 10 && peak(shallow, 10) > 5);
+    // The returning crest reaches the original bow after the offshore pulse has passed.
+    if (frame === 49) assert.ok(peak(bank, 3) >= 8 && peak(deep, 3) <= 2);
+  }
+});
+
+test('drift and scroll never carry a wake through a dry ridge or leave stale pressure after reset', () => {
+  const w = launchWake((east, north) => north >= 3 && north < 4 ? -1 : 6);
+  const hull = launchHull(0, 0, 0);
+  for (let frame = 0; frame < 52; frame++) {
+    hull.x = frame * .31;
+    hull.speed = frame < 30 ? 11 : 0;
+    w.update(hull, { ...calm, currentEast: -2, currentNorth: 8 }, 1 / 30);
+    for (let row = 0; row < wakeSide && (48 - row) * .38 - w.south >= 3; row++) {
+      for (let col = 0; col < wakeSide; col++) {
+        const at = (row * wakeSide + col) * 4;
+        assert.equal(w.pixels[at], 128);
+        assert.equal(w.pixels[at + 1], 0);
+      }
+    }
+  }
+  w.reset();
+  w.update(hull, calm, 1 / 30);
+  assert.ok(w.pixels.every((n, i) => n === (i % 4 ? 0 : 128)));
+});
+
+test('bow pressure cannot seed waves on the far side of a one-cell bank beside the hull', () => {
+  const w = launchWake(east => east > 1 && east < 1.4 ? 0 : 6);
+  const hull = { ...launchHull(0, 0, 0), speed: 10 };
+  for (let i = 0; i < 25; i++) w.update(hull, calm, 1 / 30);
+  for (let row = 0; row < wakeSide; row++) {
+    for (let col = 51; col < wakeSide; col++) {
+      const at = (row * wakeSide + col) * 4;
+      assert.equal(w.pixels[at], 128);
+      assert.equal(w.pixels[at + 1], 0);
+    }
+  }
+});
+
+const godot = process.env.GAMEBRAIN_TEST_ENVIRONMENT_GODOT;
+test('Godot and Three.js agree on displaced water and foam over a patch and a larger connected basin', {
+  skip: !godot && 'Set GAMEBRAIN_TEST_ENVIRONMENT_GODOT.', timeout: 30000
+}, async t => {
+  const root = await mkdtemp(join(tmpdir(), 'gamebrain-wake-'));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 3 }));
+  for (const name of ['sampler.gd', 'launch-physics.gd', 'launch-wake.gd']) {
+    await copyFile(new URL('../src/environment/godot/' + name, import.meta.url), join(root, name));
+  }
+  await copyFile(new URL('./fixtures/godot-wake.gd', import.meta.url), join(root, 'probe.gd'));
+  await writeFile(join(root, 'project.godot'), 'config_version=5\n');
+  const origin = { east: 0, north: 0, up: 0, span: 48 };
+  const patch = buildCoastalWaveField(environmentDefaults, origin, (e, n) => .135 * n + .043 * e - .613);
+  const basin = buildRegionalWater({ westMeters: -19, southMeters: -22, eastMeters: 39, northMeters: 26, metersPerSample: .75 },
+    origin, 0, (e, n) => .21 * e + .05 * n - 1.127);
+  for (const map of [patch, basin]) await writeFile(join(root, map.record.file), map.bytes);
+  const frames = Array.from({ length: 90 }, (_, i) => ({
+    x: Math.min(2, i * .05), z: -Math.min(2, i * .07), heading: i / 30, speed: i < 24 ? 7 : 0, impact: 0,
+    currentEast: .36, currentNorth: .55
+  }));
+  await writeFile(join(root, 'input.json'), JSON.stringify({ patch: patch.record, basin: basin.record, frames }));
+  const { stdout, stderr } = await promisify(execFile)(godot, ['--headless', '--path', root, '--script', 'probe.gd'],
+    { timeout: 22000, windowsHide: true });
+  assert.doesNotMatch(stdout + stderr, /^(?:SCRIPT ERROR|ERROR):/mu);
+  const coast = loadCoastalWaves(patch.bytes, patch.record);
+  for (const region of [null, loadRegionalWater(basin.bytes, basin.record)]) {
+    const name = region ? 'regional' : 'coastal';
+    const bed = wakeBed(coast, region);
+    const w = launchWake((east, north) => sampleRegionalDepth(bed, east, north));
+    const bytes = await readFile(join(root, name + '.bin'));
+    let offset = 0, largest = 0;
+    for (const [i, frame] of frames.entries()) {
+      w.update(frame, frame, 1 / 30);
+      if ((i + 1) % 15) continue;
+      for (let j = 0; j < w.pixels.length; j += 4) {
+        largest = Math.max(largest, Math.abs(bytes[offset++] - w.pixels[j]), Math.abs(bytes[offset++] - w.pixels[j + 1]));
+      }
+    }
+    assert.equal(offset, bytes.length);
+    assert.ok(largest <= 1, name + ' channel difference ' + largest);
+    t.diagnostic(name + ' · compared ' + offset + ' channel values · max difference ' + largest);
+  }
 });
 
 test('the skipper must stay alongside each drifting crew at low relative speed in order', () => {

@@ -16,12 +16,39 @@ func run() -> void:
 		h.heading = PI / 2
 		for i in 180:
 			stage.tick(Vector2.UP, 1.0 / 30)
+			# The renderer requests nearby tiles in _process, outside tick().
+			if i % 12 == 0:
+				await process_frame
 			if h.grounded:
 				break
 		result.bank = h.point.x
 		result.stopped = h.grounded
-		for i in 240:
+		# Let the slower wake catch the grounded bow and reach the bank.
+		for i in 60:
+			stage.tick(Vector2.ZERO, 1.0 / 30)
+		var wake = stage.wake
+		result.dry = 0
+		result.leaks = 0
+		result.wet = 0
+		result.breakers = 0
+		for row in wake.N:
+			for col in wake.N:
+				var p: Vector2 = wake.centre + Vector2(col - wake.HALF, row - wake.HALF) * wake.DX
+				var cell: int = row * wake.N + col
+				var active: bool = wake.pixels[cell * 2] != 128 or wake.pixels[cell * 2 + 1] > 0
+				var depth: float = stage.sampler.regional_depth(Vector2(p.x, -p.y))
+				if depth <= 0:
+					result.dry += 1
+					if active:
+						result.leaks += 1
+				elif active:
+					result.wet += 1
+					if depth < 0.08 and wake.pixels[cell * 2 + 1] > 5:
+						result.breakers += 1
+		for i in 300:
 			stage.tick(Vector2.DOWN, 1.0 / 30)
+			if i % 12 == 0:
+				await process_frame
 			if h.point.x < -40 or (h.grounded and h.point.x < 0):
 				break
 		result.west = h.point.x
