@@ -452,6 +452,12 @@ form:has([name=record]:not(:checked)) .story-clip { display: none; }
 .revision header { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 11px; }
 .revision > a { display: inline-block; margin-top: 10px; }
 .review { padding-top: 12px; border-top: 1px solid var(--rule); }
+#repeat-review summary { color: var(--accent); cursor: pointer; padding-block: 10px; }
+#repeat-review form { display: grid; gap: 12px; margin-top: 12px; }
+#repeat-review form p { margin: 0; }
+#repeat-review .action { justify-self: start; }
+.experiment-options { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); }
+.experiment-options .panel { margin: 0; min-width: 0; }
 .review-evidence dt { font-weight: 650; margin-top: 12px; }
 .review-evidence dd { margin: 4px 0 0; }
 .review-evidence dd p { margin-top: 4px; }

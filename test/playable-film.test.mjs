@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { filmCheckReply, runFilmCheck } from '../fixtures/film/repeat-review.mjs';
 import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -121,6 +122,7 @@ async function filmStudio(t, { planning = false, timing = false, outcomes = fals
     ...(live && { ...live }),
     async complete(request) {
       const packet = JSON.parse(request.messages[1].content);
+      if (packet.canvasReference?.source === 'Repeat report') return filmCheckReply(packet);
       if ((timing || outcomes) && !packet.filmPaths) {
         guidePackets.push(packet);
         if (live) return live.complete(request);
@@ -637,6 +639,10 @@ async function filmStudio(t, { planning = false, timing = false, outcomes = fals
       title: 'Replay the choice after a restart', observed: 'Try the same choice twice.', expected: 'Hear the echo on both attempts.'
     });
     await page.goto(origin + followup);
+    const coaching = page.locator('#repeat-review');
+    assert.ok((await coaching.locator('a').first().getAttribute('href')).includes(recheck.id));
+    await coaching.locator('summary').click();
+    assert.match(await coaching.innerText(), /Cinematics & Editorial Lead → Editor → Playability Specialist/u);
     await page.getByRole('link', { name: 'Test the reported build' }).click();
     await page.getByRole('heading', { name: 'Compare with the earlier test' }).waitFor();
     assert.ok((await page.getByRole('link', { name: 'replay on this build' }).getAttribute('href')).includes(recheck.id));
@@ -647,6 +653,9 @@ async function filmStudio(t, { planning = false, timing = false, outcomes = fals
     assert.equal(fresh.reported_finding_id, followup.split('/').at(-1));
     assert.equal(fresh.revisionId, repairedRevision);
     assert.equal(fresh.outcome, 'passed');
+    assert.equal(store.workbench.repeatReview(project, fresh.reported_finding_id).checkId, fresh.id);
+    await runFilmCheck({ store, root, project, followup, post, interactive: true,
+      async step() { assert.ok(await worker.tick()); await runner.stop(); clock += 4000; } });
     assert.equal(store.workbench.baseline(project, followup.split('/').at(-1)), null);
     assert.equal(store.workbench.baseline(project, audienceFinding.split('/').at(-1)).id, fromViewer.id);
     store.withdraw(project, replacement);

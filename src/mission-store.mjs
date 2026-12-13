@@ -2230,6 +2230,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       ...(decisions.length && { projectDecisions: decisions }), ...metadata,
       leadReview: { project: { title, media, description }, brief: brief?.body ?? '', assignments, priorReports: 0,
         ...(singlePlan && { maxTasks: 1 }),
+        ...(metadata.canvasTeamReview?.experiment && { experiment: metadata.canvasTeamReview.experiment }),
         ...(metadata.canvasTeamReview?.playable && { playable: true }),
         ...(metadata.canvasTeamReview?.cueDelay && { cueDelay: metadata.canvasTeamReview.cueDelay }),
         canvasReference: source.canvasReference, ...(compareAction && { compareAction }),
@@ -2665,7 +2666,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     directQuestion(projectId, requestId) {
       return Boolean(questionRequest(projectId, requestId)?.direct);
     },
-    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds, teamPlan, focus, assignments, compareAction = '', view, checkAdvice, delegate, playableGuide, outcomeReview, cueDelay, filmFindingId, study, cueBrief }, validateTask) {
+    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds, teamPlan, focus, assignments, compareAction = '', view, checkAdvice, delegate, playableGuide, outcomeReview, cueDelay, filmFindingId, study, cueBrief, repeat, repeatAction }, validateTask) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the Canvas question before sending.');
       const goal = required(question, 'Canvas question', specialistMessageLimit);
       const roles = [...new Set(roleIds)].map(findSpecialist);
@@ -2678,7 +2679,13 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       if (teamPlan && (roles.length < 2 || roles.length >= maxMissionTasks)) {
         throw new StudioError(`Choose 2 to ${maxMissionTasks - 1} specialists to compare team replies.`);
       }
-      if (delegate !== undefined) {
+      if (repeat) {
+        if (kind !== 'direct' || postId || !teamPlan || delegate || compareAction || !isDeepStrictEqual(roleIds, repeat.roles)) {
+          throw new StudioError('Reopen the repeat report to review its team.', 409);
+        }
+        delegate = 'repeat';
+        roles.unshift(findSpecialist(repeat.lead));
+      } else if (delegate !== undefined) {
         const editorial = filmFindingId && kind === 'direct' && delegate === 'film' && !postId;
         if ((!editorial && kind !== 'brief') || !Object.hasOwn(creativeGuides, delegate)) {
           throw new StudioError('Choose a team guide for a saved brief.');
@@ -2709,6 +2716,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           ...(playable ? ['playable-opening'] : []),
           ...(outcomeReview ? ['outcome-review'] : []),
           ...(moment ? ['film-finding', moment.id, study] : []),
+          ...(repeat ? ['repeat', repeat.findingId, repeat.checkId, repeatAction] : []),
           ...(direct ? [binding] : []),
           ...(checkAdvice ? ['check-advice', checkAdvice.designChoice, checkAdvice.testChoice] : []),
           ...(teamPlan ? ['team', planningFocus, compareAction] : [])])).digest('hex');
@@ -2717,14 +2725,21 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           if (existing.signature !== signature) throw new StudioError('Open a new Canvas question to change the post, question or recipients.', 409);
           return existing.id;
         }
-        const source = moment ? { kind: 'direct', author: 'Creator', body: cueBrief ?? goal,
+        // Agent availability was checked asynchronously. Recheck the exact
+        // evidence and team under the write lock before saving any tasks.
+        if (repeat && !isDeepStrictEqual(repeat, workbench.repeatReview(projectId, repeat.findingId))) {
+          throw new StudioError('The check changed. Review the latest result before asking the team.', 409);
+        }
+        const source = repeat ? { kind: 'direct', author: 'Studio check', body: repeat.reference.evidence,
+          canvasReference: repeat.reference, repeatFindingId: repeat.findingId }
+          : moment ? { kind: 'direct', author: 'Creator', body: cueBrief ?? goal,
           canvasReference: planningReference(projectId, null, binding) }
           : direct ? directSource(projectId, postId, binding) : canvasQuestionSource(projectId, kind, postId);
         if (checkAdvice && (!source.previousQuestion || source.roleId === 'independent-evidence-reviewer')) {
           throw new StudioError('Select a shared specialist answer to a Canvas question.');
         }
-        const id = create(projectId, { briefId: source.briefId, title: moment ? 'Review a film moment' : delegate ? 'Guided team discussion' : checkAdvice ? 'Canvas advice check' : teamPlan ? 'Canvas team plan' : 'Canvas specialist question', goal });
-        if (moment) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, moment.id);
+        const id = create(projectId, { briefId: source.briefId, title: repeat ? 'What did the check miss?' : moment ? 'Review a film moment' : delegate ? 'Guided team discussion' : checkAdvice ? 'Canvas advice check' : teamPlan ? 'Canvas team plan' : 'Canvas specialist question', goal });
+        if (moment || repeat) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, repeat?.findingId ?? moment.id);
         const taskIds = [];
         for (const [index, role] of roles.entries()) {
           const input = specialistWork(projectId, source.briefId, role, current);
@@ -2751,13 +2766,14 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           taskIds.push(insertTask(id, index + 1, task, input));
         }
         if (teamPlan) {
-          const singlePlan = playable || outcomeReview || (delegate && !compareAction && planningFocus === creativeGuides[delegate].focus);
+          const singlePlan = Boolean(repeat) || playable || outcomeReview || (delegate && !compareAction && planningFocus === creativeGuides[delegate].focus);
           addCanvasPlanner(projectId, current, id, roles.length + 1, source, assignments,
             { canvasQuestion: { scopeId }, canvasTeamReview: { focus: planningFocus || goal,
+              ...(repeat && { repeatCheckId: repeat.checkId, experiment: { roles: repeat.roles, action: repeatAction } }),
               ...(singlePlan && { singlePlan }), ...(playable && { playable }), ...(cueDelay && { cueDelay }) } },
             validateTask, compareAction);
         }
-        if (!moment && current.mode === 'yolo') startReady(id, current);
+        if (!moment && !repeat && current.mode === 'yolo') startReady(id, current);
         return id;
       });
     },
@@ -4560,8 +4576,12 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           if (!metadata.releaseCandidate) validateTask(task, metadata);
           return metadata;
         });
-        return saveProposal(projectId, taskId, index, briefId, selected, inputs, playtest, roundtableRepair, startupMarker,
+        const draft = saveProposal(projectId, taskId, index, briefId, selected, inputs, playtest, roundtableRepair, startupMarker,
           current.id, { designVersion: reviewedDesign?.version, decisions: reviewedDecisions, debrief, canvasReplyPlan, validateTask });
+        if (canvasReplyPlan?.source?.repeatFindingId) {
+          db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(draft, canvasReplyPlan.source.repeatFindingId);
+        }
+        return draft;
       });
     },
     draftRender(projectId, recipe, { scopeId, requestId } = {}) {

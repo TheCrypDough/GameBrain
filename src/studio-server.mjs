@@ -248,7 +248,7 @@ const filmOutcomeRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uu
 const gameplayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/gameplay(/cut)?$`);
 const playableFilmRoute = new RegExp(`^/studio/projects/(${uuid})/content/playable-film(?:/(rehearse|screen|paths))?$`);
 const findingCaptureRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/findings$`);
-const workbenchRoute = new RegExp(`^/studio/projects/(${uuid})/workbench(?:/(${uuid})(?:/(image|mission|retest|film-review|browser-retest|browser-repair|prototype-repair|browser-rebuild|desktop-retest|desktop-rebuild|desktop-candidate-rebuild|android-retest))?)?$`);
+const workbenchRoute = new RegExp(`^/studio/projects/(${uuid})/workbench(?:/(${uuid})(?:/(image|mission|retest|repeat-review|film-review|browser-retest|browser-repair|prototype-repair|browser-rebuild|desktop-retest|desktop-rebuild|desktop-candidate-rebuild|android-retest))?)?$`);
 const editorRegressionRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/editor-checks(?:/(?:(batch-retest)|([a-f0-9]{64})(?:/(retest))?))?$`);
 const feedbackFindingRoute = new RegExp(`^/studio/projects/(${uuid})/feedback/(${uuid})/finding$`);
 const feedbackUpdateRoute = new RegExp(`^/studio/projects/(${uuid})/feedback/(${uuid})/updates$`);
@@ -2580,6 +2580,20 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const base = `/studio/projects/${projectId}`;
           back = `${base}/workbench${id ? `/${id}` : ''}`;
           const workbench = store.workbench;
+          if (method === 'POST' && action === 'repeat-review') {
+            const { scopeId, requestId, checkId, observation, actionToRepeat } = await formData(request);
+            const repeat = workbench.repeatReview(projectId, id);
+            if (!repeat || repeat.checkId !== checkId) throw new StudioError('Reopen the repeat report to check the latest evidence.', 409);
+            const repeatAction = required(actionToRepeat, 'Action to repeat', 140);
+            const { id: missionId } = await askCanvas(runner, store, projectId, {
+              scopeId, teamPlan: 'yes',
+              focus: 'Compare repeating the same steps with changing one condition. Use the existing version. Give me one action and one thing to look or listen for in each check. Recommend the simplest check first.',
+              ...Object.fromEntries(repeat.roles.map(role => ['role-' + role, 'yes']))
+            }, { kind: 'direct', requestId, repeat, repeatAction,
+              question: 'What did the check miss? Investigate without editing this version.\nAction to repeat · ' + repeatAction + '\n' +
+                required(observation, 'Your summary for the team', 900) });
+            return redirect(response, base + '/missions/' + missionId);
+          }
           if (method === 'POST' && action === 'film-review') {
             const fields = await formData(request);
             const { note } = store.content.momentReview(projectId, id);
@@ -2631,6 +2645,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const details = workbench.details(projectId, id);
             const canReproduce = details.item.feedback_id && !details.baseline && Boolean(workbench.reportedBuild(projectId, id));
             const reply = details.item.feedback_id && store.feedbackFollowups.forFinding(projectId, details.item.feedback_id);
+            if (reply?.previous) {
+              const review = workbench.repeatReview(projectId, id);
+              if (review) reply.repeat = { ...review, configured: runner.localTextConfigured !== false && typeof runner.validateTask === 'function',
+                advice: workbench.repeatAdvice(projectId, id, review.checkId) };
+            }
             let filmReview;
             if (details.item.feedback_id && details.item.frame_ms !== null) {
               const source = store.content.momentReview(projectId, id);

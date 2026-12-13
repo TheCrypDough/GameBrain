@@ -5,6 +5,12 @@ import { desktopStartupTarget } from './desktop-startup.mjs';
 import { androidStartupReceipts, supportsAndroidEmulator } from './android-startup.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
+import { repeatGuides } from './creative-guide.mjs';
+
+export const replyEvidence = {
+  browser: 'Browser replay passed', desktop: 'Desktop startup passed', android: 'Android startup passed',
+  manual: 'Creator recorded a pass', editorial: 'Creator preferred this cut'
+};
 
 export const workbenchSchema = `
   CREATE TABLE workbench_finding (
@@ -279,6 +285,51 @@ export function createWorkbenchStore(db, write, project, revision, browserQa, ca
   return {
     finding,
     reportedBuild,
+    repeatReview(projectId, id) {
+      // The private thread supplies the relationship only. Never copy notes,
+      // test instructions, screenshots or identities into a team question.
+      const row = db.prepare(`SELECT v.id AS revisionId, v.label, p.media, b.build, review.decision,
+          parent.finding_id AS original, f.frame_ms AS ms
+        ${fromFinding} JOIN project p ON p.id = v.project_id
+        JOIN feedback_detail d ON d.finding_id = f.id JOIN feedback a ON a.id = d.feedback_id
+        JOIN feedback_result res ON res.report_id = a.id AND res.release_id = a.release_id
+        JOIN release r ON r.id = res.release_id AND r.project_id = p.id AND r.revision_id = v.id
+        JOIN feedback_detail parent ON parent.feedback_id = res.feedback_id
+        LEFT JOIN revision_web_build b ON b.revision_id = v.id LEFT JOIN review ON review.revision_id = v.id
+        WHERE p.id = ? AND f.id = ? AND NOT EXISTS (
+          SELECT 1 FROM workbench_browser_finding saved WHERE saved.finding_id = f.id)`).get(projectId, id);
+      if (!row) return;
+      const { revisionId, label, original, ms } = row;
+      const build = row.build && JSON.parse(row.build);
+      const fresh = build && browserQa.latestForFinding(projectId, id, revisionId);
+      const check = fresh ? { id: fresh.id, kind: 'browser' } :
+        original && this.replyChecks(projectId, original).find(item => item.revision_id === revisionId);
+      if (!check) return;
+      const tests = [];
+      let evidence = replyEvidence[check.kind] + '.';
+      if (check.kind === 'browser') {
+        const report = fresh || browserQa.get(projectId, check.id);
+        if (!build || report.revisionId !== revisionId || report.outcome !== 'passed' ||
+            (!fresh && report.finding_id !== original) || report.manifestSha256 !== webBuildFingerprint(build)) return;
+        const { profile, passed, total, outcome } = report;
+        tests.push({ id: check.id, profile, passed, outcome });
+        evidence += ` ${passed} of ${total} checks on the ${profile} profile.`;
+      }
+      const medium = build?.playableFilm ? 'interactive' : ms !== null ? 'film' : row.media;
+      const guide = repeatGuides[medium];
+      if (ms !== null) evidence += ` Reported moment at ${(ms / 1000).toFixed(3)} seconds.`;
+      return { findingId: id, original, checkId: check.id, kind: check.kind, ...guide,
+        lead: medium === 'film' || medium === 'interactive' ? 'cinematics-editorial-lead' : 'qa-playtest-lead',
+        reference: { revisionId, label, source: 'Repeat report', review: row.decision, tests, evidence,
+          ...(ms !== null && { view: { source: 'preview', ms } }) } };
+    },
+    repeatAdvice(projectId, id, checkId) {
+      return db.prepare(`SELECT m.id, m.state, t.id AS task, r.state AS progress, r.answer
+        FROM workbench_mission w JOIN mission m ON m.id = w.mission_id
+        JOIN mission_task t ON t.mission_id = m.id LEFT JOIN mission_run r ON r.task_id = t.id
+        WHERE m.project_id = ? AND w.finding_id = ? AND json_extract(t.input, '$.canvasTeamReview.repeatCheckId') = ?
+        ORDER BY m.rowid DESC LIMIT 1`).get(projectId, id, checkId);
+    },
     previousReplay(projectId, feedbackId, revision) {
       // Only offer a run from the parent finding on this exact reported
       // revision. A similar test elsewhere in the project is not relevant.

@@ -588,6 +588,8 @@ async function setup(t, native) {
         title: 'Check reset', observed: 'Check again after resetting.', expected: playerExpected
       });
       await page.goto(origin + followup);
+      // A newer manual failure superseded the parent replay.
+      assert.equal(await page.locator('#repeat-review').count(), 0);
       await page.getByRole('link', { name: 'Test the reported build' }).tap();
       await page.getByRole('heading', { name: 'Compare with the earlier test' }).waitFor();
       const earlier = await page.getByRole('link', { name: 'replay on this build' }).getAttribute('href');
@@ -607,6 +609,13 @@ async function setup(t, native) {
       const [repeatReport] = store.browserQaJobs.list(project, fixed.id);
       assert.equal(repeatReport.reported_finding_id, followup.split('/').at(-1));
       assert.deepEqual([repeatReport.passed, repeatReport.total, repeatReport.outcome], [7, 7, 'passed']);
+      await page.goto(origin + followup);
+      const coaching = page.locator('#repeat-review');
+      assert.match(await coaching.innerText(), /7 of 7 checks on the phone profile/u);
+      assert.ok((await coaching.locator('a').first().getAttribute('href')).includes(repeatReport.id));
+      await coaching.locator('summary').tap();
+      assert.match(await coaching.innerText(), /QA & Playtest Lead → Gameplay Designer → Playability Specialist/u);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
       assert.equal(store.workbench.baseline(project, playerId).id, reproduced.id);
     } finally { await phone.close(); }
     t.diagnostic('The player restored the signal in three taps and privately confirmed the checked release. A separate failing device test stayed recorded.');

@@ -64,6 +64,12 @@ export function createBrowserQaStore(db) {
       return db.prepare(`${reports} AND json_extract(j.result, '$.browserQa.revisionId') = ?
         ORDER BY j.created_at DESC, j.rowid DESC LIMIT 20`).all(projectId, revisionId).map(record);
     },
+    latestForFinding(projectId, findingId, revisionId) {
+      const row = db.prepare(`${reports} AND json_extract(t.input, '$.browserQa.reportedFindingId') = ?
+        AND json_extract(j.result, '$.browserQa.revisionId') = ?
+        ORDER BY r.updated_at DESC, r.rowid DESC LIMIT 1`).get(projectId, findingId, revisionId);
+      return row && record(row);
+    },
     get(projectId, id) {
       const row = db.prepare(`${reports} AND j.id = ?`).get(projectId, id);
       if (!row) throw new StudioError('Browser playtest report not found.', 404);

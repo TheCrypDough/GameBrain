@@ -2096,6 +2096,24 @@ Run [the browser test](../test/browser-build-runner.test.mjs) with `GAMEBRAIN_TE
 
 The release URL carries no private thread identifier. Studio checks the Community account and the exact release link before saving. Repeat reports and their findings stay out of automatic Council input. A result removes the checked-reply shortcut for that thread and release. The creator can still write a general update.
 
+#### When a check passed and the problem came back
+
+Open the new finding and look for **What did the check miss?** Studio shows the last completed browser reproduction for this finding on the reported build. Until there is one, it uses the earlier finding’s current check on that revision. A passing check or a preferred edit qualifies. A failed or inconclusive result in that history removes the shortcut. The original finding and its evidence stay available.
+
+1. Try the suggested check yourself or open **Ask the team for two checks**. For example, a player taps reset twice and the lamp stays dark. The game might have missed a tap, or the lamp might be slow. A passing startup check alone cannot tell you which.
+2. Enter **Action to repeat** and **Your summary for the team**. Leave out private details. The team gets those words, the check summary, version, any marked playback time and normal project context. The private thread, reporter identity, screenshots, observations and test notes are never copied into this discussion automatically. You can inspect the draft in the shared project conversation.
+3. **Draft team discussion** requires a configured local text model and Plan access for Local specialist conversations and the Main Studio Agent. Start the reviewed draft even in scoped YOLO. The lead delegates, the second specialist receives the first handoff and the Main Studio Agent compares the suggestions.
+4. Return to the finding and choose **Compare both checks**. Each option preserves your action. One repeats it unchanged. The other varies a condition, such as the pause between taps. Read the expected signal and the limits of each check. Model suggestions can be wrong. Choosing one creates a separate planning draft linked to this finding. It does not run a test, edit a release, mark a problem fixed or message the reporter.
+
+| Reported work | Lead | Handoff |
+| --- | --- | --- |
+| Game | QA & Playtest | Gameplay Designer → Playability Specialist |
+| Film or marked video | Cinematics & Editorial | Editor → Sound Effects Designer |
+| Playable film | Cinematics & Editorial | Editor → Playability Specialist |
+| Other content | QA & Playtest | Audience Researcher → Independent Evidence Reviewer |
+
+[Discussion and proposal checks](../test/creative-guide.test.mjs) · [Two film rehearsals](../fixtures/film/repeat-review.mjs)
+
 Schema 81 adds the release results. Existing threads start without a result. Before upgrading a populated host, stop Studio and back up its database and managed assets together. [Migration and account boundaries](../test/community.test.mjs) · [Cold restore](../test/studio-recovery.test.mjs) · [Film timing](../test/content.test.mjs) · [Playable-film rehearsal](../test/playable-film.test.mjs)
 
 #### From a viewer's note to a revised film
