@@ -5,8 +5,56 @@ const heading = picker.querySelector('strong');
 const statusLine = picker.querySelector('[role=status]');
 const list = picker.querySelector('.source-list');
 const filter = picker.querySelector('input[type=search]');
+const team = form.elements.sourceTeam;
+const panel = form.querySelector('.source-team');
+const assignments = panel.querySelector('.assignments');
+const filePaths = () => paths.value.split('\n').map(line => line.trim()).filter(Boolean);
+const briefs = new Map();
 let current = '';
 let pending;
+
+function updateAssignments() {
+  const selected = filePaths();
+  panel.querySelector('div').hidden = !team.checked;
+  if (form.elements.proposeChange) form.elements.proposeChange.disabled = team.checked;
+  const valid = selected.length >= 2 && selected.length <= 4 &&
+    new Set(selected.map(path => path.normalize('NFC').toLowerCase())).size === selected.length;
+  const hint = valid ? '' : 'Choose two to four different files for a team edit.';
+  panel.querySelector('[role=status]').textContent = hint;
+  paths.setCustomValidity(team.checked ? hint : '');
+  assignments.replaceChildren();
+  if (!team.checked) return;
+  for (const [index, path] of [...new Set(selected)].slice(0, 4).entries()) {
+    const row = panel.querySelector('template').content.firstElementChild.cloneNode(true);
+    row.querySelector('legend').textContent = path;
+    row.querySelector('input').name = 'teamPath' + index;
+    row.querySelector('input').value = path;
+    row.querySelector('select').name = 'role' + index;
+    row.querySelector('textarea').name = 'instruction' + index;
+    row.querySelector('select').value = briefs.get(path)?.role ?? '';
+    row.querySelector('textarea').value = briefs.get(path)?.brief ?? '';
+    assignments.append(row);
+  }
+  checkRoles();
+}
+
+function checkRoles() {
+  const chosen = new Set();
+  for (const select of assignments.querySelectorAll('select')) {
+    select.setCustomValidity(select.value && chosen.has(select.value) ? 'Choose a different specialist for this file.' : '');
+    chosen.add(select.value);
+  }
+}
+
+assignments.addEventListener('input', event => {
+  const row = event.target.closest('fieldset');
+  briefs.set(row.querySelector('input').value, { role: row.querySelector('select').value, brief: row.querySelector('textarea').value });
+  if (event.target.tagName === 'SELECT') checkRoles();
+});
+team.addEventListener('change', updateAssignments);
+paths.addEventListener('input', updateAssignments);
+panel.hidden = false;
+updateAssignments();
 
 function addChoice(name, detail, choose, searchable = true) {
   const button = document.createElement('button');
@@ -22,18 +70,19 @@ function addChoice(name, detail, choose, searchable = true) {
 }
 
 function selectFile(path) {
-  const selected = new Set(paths.tagName === 'INPUT' ? [] : paths.value.split('\n').map(line => line.trim()).filter(Boolean));
+  const selected = new Set(paths.hasAttribute('data-single') && !team.checked ? [] : filePaths());
   selected.add(path);
-  if (selected.size > 1 && form.elements.proposeChange?.checked) {
+  if (!team.checked && selected.size > 1 && form.elements.proposeChange?.checked) {
     statusLine.textContent = 'A proposed edit uses one file. Clear the other paths first.';
     return;
   }
   const value = [...selected].join('\n');
-  if (selected.size > Number(picker.dataset.limit) || value.length > paths.maxLength) {
+  if (selected.size > (team.checked ? 4 : Number(picker.dataset.limit)) || value.length > paths.maxLength) {
     statusLine.textContent = 'Remove a path before adding another file.';
     return;
   }
   paths.value = value;
+  updateAssignments();
   picker.open = false;
   paths.focus();
 }

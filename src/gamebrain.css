@@ -438,6 +438,12 @@ form:has([name=teamPlan][value=yes]:not(:checked)) .canvas-plan-focus { display:
 .preview-progress b[data-state=waiting] { color: var(--muted); }
 .preview-progress [hidden] { display: none; }
 .source-picker { min-width: 0; overflow-wrap: anywhere; }
+.source-team, .source-team > div, .source-team fieldset { min-width: 0; overflow-wrap: anywhere; }
+.source-team[hidden], .source-team [hidden] { display: none; }
+.source-team .assignments { display: grid; gap: 1rem; min-width: 0; }
+.source-team .assignments label { display: grid; min-width: 0; }
+.source-team .assignments legend { max-width: 100%; color: var(--accent); font: 14px var(--mono); }
+.source-team .assignments :is(select, textarea) { width: 100%; min-width: 0; }
 .source-picker summary { color: var(--accent); min-height: 44px; padding-block: 10px; }
 .source-picker strong { font: 14px var(--mono); }
 .source-picker p { margin: 4px 0 10px; }

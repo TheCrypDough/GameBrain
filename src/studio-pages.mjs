@@ -66,7 +66,7 @@ import { maxScreenshotBytes } from './workbench-files.mjs';
 import { androidRetestResults, browserRetestResults, desktopRetestResults, findingLimits, retestResults } from './workbench-store.mjs';
 import { specialistMessageLimit } from './specialist-conversations.mjs';
 import { toolCandidateLimit, toolQueryLimit, toolQuestionLimit, toolResearchRoleId } from './tool-search.mjs';
-import { canConsultSpecialists, leadershipNames, specialistConsultant, specialistTeams, studioLeadership } from './specialist-roster.mjs';
+import { canConsultSpecialists, findSpecialist, leadershipNames, specialistConsultant, specialistTeams, studioLeadership } from './specialist-roster.mjs';
 import { voiceProviders, voiceScriptLimit, voiceSpecialist } from './voice-runner.mjs';
 import { musicPromptLimit, musicSpecialist } from './lyria-runner.mjs';
 import { tripoFaceLimits, tripoPromptLimit, tripoSpecialist } from './tripo-runner.mjs';
@@ -2361,7 +2361,24 @@ function sourcePicker() {
     <strong tabindex="-1"></strong><p class="muted" role="status"></p>
     <input type="search" hidden aria-label="Filter this folder" placeholder="Filter this folder">
     <div class="source-list"></div>
-  </details><script defer src="/source-picker.js"></script>`;
+  </details>
+  <fieldset hidden class="scope-actions source-team"><legend>Team edit</legend>
+    <label><input type="checkbox" name="sourceTeam" value="yes"> Split the edit across specialists</label>
+    <div hidden>
+      <p>Choose two to four files, one per line, up to 12 KiB each. Give each specialist one file and a brief. They share your goal and work in pairs on the same local model.</p>
+      <p class="muted">The QA &amp; Playtest Lead reviews the proposed changes together in a fresh session. Run a playtest to check actual behavior.</p>
+      <p role="status"></p>
+      <div class="assignments"></div>
+      <template><fieldset class="review"><legend></legend>
+        <input type="hidden">
+        <label>Specialist<select required><option value="">Choose a specialist</option>
+          ${specialistTeams.map(({ name, specialists }) => `<optgroup label="${e(name)}">${specialists.map(role =>
+            `<option value="${e(role.id)}">${e(role.name)}</option>`).join('')}</optgroup>`).join('')}
+        </select></label>
+        <label>File brief<textarea rows="2" required maxlength="350" placeholder="What should change in this file?"></textarea></label>
+      </fieldset></template>
+    </div>
+  </fieldset><script defer src="/source-picker.js"></script>`;
 }
 
 export function sourceReviewPage(project, scoped, configured, finding, plan, scope, tools) {
@@ -2369,7 +2386,7 @@ export function sourceReviewPage(project, scoped, configured, finding, plan, sco
   const base = projectPath(project.id);
   const workbench = `${base}/workbench`;
   if (plan) return layout('Propose a code change', `<div class="hero"><a class="back" href="${base}/canvas">← Live Canvas</a>
-    <h1>Propose a code change</h1><p>Choose one project file. Review the suggested edit first or have the team build a private preview.</p></div>
+    <h1>Propose a code change</h1><p>Choose a project file or split the work across specialists. Review the edits first or build a private preview.</p></div>
     <div class="detail-grid studio-grid"><section class="panel"><h2>Chosen option</h2>${canvasEditContext(base, plan)}
       <p class="muted prose">Planning focus · ${e(plan.canvasReplyPlan.focus)}</p></section>
     <section class="panel"><h2>Change to try</h2>
@@ -2379,11 +2396,11 @@ export function sourceReviewPage(project, scoped, configured, finding, plan, sco
           <input type="hidden" name="fromMission" value="${e(plan.fromMission)}"><input type="hidden" name="fromTask" value="${e(plan.fromTask)}">
           <input type="hidden" name="option" value="${plan.option}"><input type="hidden" name="scopeId" value="${e(scopeId)}">
           <input type="hidden" name="requestId" value="${randomUUID()}">
-          <label>Project file<input name="paths" required maxlength="${sourceReviewLimits.pathList}" placeholder="src/game.js"></label>
+          <label>Project file<textarea name="paths" data-single rows="2" required maxlength="${sourceReviewLimits.pathList}" placeholder="src/game.js"></textarea></label>
           ${sourcePicker()}
           <p class="muted">Use a relative path with forward slashes. The file must be UTF-8 text up to 12 KiB.</p>
           ${area('question', 'What should change and how will you check it?', sourceReviewLimits.question, plan.selected.goal)}
-          <p>The specialist reads the selected file, the option, planning focus and recorded project decisions. This review leaves the workspace unchanged.</p>
+          <p>Each specialist reads their file, the option, planning focus and recorded project decisions. This review leaves the workspace unchanged.</p>
           <button class="action">Draft source review</button>
           ${combinedPreview(scope, tools)}</form>`}
     </section></div>`, 'studio');
@@ -2400,7 +2417,7 @@ export function sourceReviewPage(project, scoped, configured, finding, plan, sco
         <input type="hidden" name="requestId" value="${randomUUID()}">
         ${area('paths', 'Relative paths, one per line', sourceReviewLimits.pathList)}
         ${sourcePicker()}
-        <p class="muted">Select up to ${sourceReviewLimits.files} UTF-8 project files and 12 KiB in total. Use slashes between folders.</p>
+        <p class="muted">For a single review, select up to ${sourceReviewLimits.files} UTF-8 project files and 12 KiB in total. Use slashes between folders.</p>
         ${area('question', 'Review question', sourceReviewLimits.question, finding ? 'What in these files could explain the finding, and how should we verify it?' : '')}
         <fieldset class="scope-actions"><legend>Optional follow-up</legend>
           <label><input type="checkbox" name="proposeChange" value="yes"> Propose one edit to the selected file</label></fieldset>
@@ -5370,6 +5387,11 @@ function councilEvidence(packet, base) {
 }
 
 function sourceReplacement(change, restore = false) {
+  if (change.changes) return `<div class="review"><h4>${restore ? 'Undo team edit' : 'Team proposal'} · ${change.changes.length} files</h4>
+    <h5>QA &amp; Playtest Lead · Advisory review</h5><p class="prose">${e(change.review)}</p>
+    <p class="muted">Times show local requests from the start of the team task. The model may queue them.</p>
+    ${change.changes.map((edit, i) => `<h5>${e(findSpecialist(change.team[i].roleId).name)} · ${e(edit.startedMs)}–${e(edit.finishedMs)} ms</h5>
+      <p class="prose">${e(edit.summary)}</p>${sourceReplacement(edit, restore)}`).join('')}</div>`;
   const [currentHash, targetHash] = restore ? [change.resultHash, change.file.sha256] : [change.file.sha256, change.resultHash];
   const [current, target] = restore ? [change.after, change.before] : [change.before, change.after];
   return `<div class="review"><h4>${restore ? 'Restore the original source' : 'Exact source replacement'}</h4>
@@ -5546,7 +5568,7 @@ function combinedPreview(scope, tools) {
   if (!fields) return '<p class="muted">To include a playable preview, allow Build for a local Vite, portable web or Godot Web worker.</p>';
   return `<details class="review source-preview"><summary>Propose and build in one mission</summary>
     <div class="preview-options">
-      <p>Choose one file. The specialist will propose an edit and the builder will try it on a staged copy. The working file and live release stay unchanged.</p>
+      <p>The builder tries the proposed edits together on a staged copy. The working files and live release stay unchanged.</p>
       ${fields}
       <p><strong>Only use trusted projects.</strong> Local tools can execute generated code with the host account’s permissions before you see the edit. To inspect it first, use the review button above.</p>
       <button class="quiet" name="previewAction" value="draft">Draft edit and preview</button>
@@ -5700,17 +5722,21 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
     ${edit?.canvasEdit ? canvasEditContext(project, edit.canvasEdit) : ''}
     ${edit?.sourceReview ? `<div class="review"><h4>Selected source files</h4>
       <p>Local Ollama model ${e(edit.sourceReview.model)} · <code>${e(edit.sourceReview.digest.slice(0, 12))}</code></p>
+      ${edit.sourceReview.team ? `<h5>File assignments</h5><ol>${edit.sourceReview.team.map(member =>
+        `<li><strong>${e(findSpecialist(member.roleId).name)}</strong> · <code>${e(member.path)}</code><p class="prose">${e(member.instruction)}</p></li>`).join('')}</ol>
+        <p>One proposal per file, followed by a separate QA &amp; Playtest Lead review.</p>` : ''}
       <ul class="artifact-list">${edit.sourceReview.files.map(file => `<li>${e(file.path)} · ${formatBytes.format(file.bytes)} bytes
         <code class="preview-hash">${e(file.sha256)}</code></li>`).join('')}</ul>
       <p>${edit.sourceReview.repair ? 'Codex proposes a replacement for this attempt against the original file.'
         : edit.buildProposal ? 'This mission sends the proposed edit directly to the local builder. Build tools may execute generated code with host permissions before you see it. Applying the edit to your project is separate.'
+        : edit.sourceReview.team ? 'Review the full set before you build or apply it.'
         : edit.sourceReview.proposeChange ? 'Codex will read this file and propose an exact replacement for separate approval.'
         : 'Codex will read these exact file versions through the local model and return a report.'}</p></div>` : ''}
     ${sourceChange && task.run_state === 'completed' ? `${sourceReplacement(sourceChange)}
       ${!edit?.repair ? sourcePreviewForm(path, task, scope, previewTools) : ''}
       ${canVerifyRepair ? `<form method="post" action="${path}/tasks/${e(task.id)}/apply-browser-repair">
         <button class="action">Draft apply and retest</button></form>` : ''}
-      ${allowCandidate ? `<form method="post" action="${path}/tasks/${e(task.id)}/browser-candidate">
+      ${allowCandidate && !sourceChange.changes ? `<form method="post" action="${path}/tasks/${e(task.id)}/browser-candidate">
         <button class="quiet">${mappedGodot ? 'Build and retest on Godot worker' : 'Build and retest proposal'}</button></form>` : ''}
       ${edit?.repair && !passingRepair ? '' : allowSourceChange ? `<form method="post" action="${path}/tasks/${e(task.id)}/source-change"><button class="quiet">Draft apply mission</button></form>`
         : `<p><a href="${projectPath(mission.project_id)}/missions#scope">Allow Improve for the Project Source Review Specialist</a>.</p>`}` : ''}
@@ -5719,7 +5745,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
         <p><a href="${project}#revision-${e(edit.browserApply.candidateRevisionId)}">Passing staged revision</a></p>` : ''}
       ${edit.sourceRestore ? `<p><a href="${project}/missions/${e(edit.sourceRestore.missionId)}#task-${e(edit.sourceRestore.taskId)}">Originally applied edit</a></p>`
         : `<p><a href="${project}/missions/${e(edit.sourceMission)}#task-${e(edit.sourceTask)}">Source change proposal</a></p>`}` : ''}
-    ${task.applied_source && task.run_state === 'completed' && edit?.sourceChange && !edit.sourceRestore &&
+    ${(task.applied_source || task.applied_files) && task.run_state === 'completed' && edit?.sourceChange && !edit.sourceRestore &&
       allowSourceChange && scope.workspace === task.proposal_workspace ? `<details><summary>Undo this edit</summary>
       <form method="post" action="${path}/tasks/${e(task.id)}/undo-source">
         <label>Undo reason<textarea name="reason" rows="2" maxlength="300" required></textarea></label>
@@ -5730,6 +5756,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
       <p>SHA-256 <code class="preview-hash">${e(edit.browserSource.file.sha256)}</code></p>
       <a href="${project}/missions/${e(edit.browserSource.missionId)}#task-${e(edit.browserSource.taskId)}">Open completed source edit</a></div>` : ''}
     ${edit?.browserCandidate ? `${edit.browserCandidate.change ? sourceReplacement(edit.browserCandidate.change)
+      : edit.browserCandidate.reviewedTeam ? '<p>Build all assigned files together. A missing replacement stops the preview.</p>'
       : `<p>Use the proposed change to <code>${e(edit.browserCandidate.reviewedFile.path)}</code> from the first task. Without a valid replacement the build stops.</p>`}
       <p>The replacement applies to the staged build copy. <a href="${project}/missions/${e(edit.browserCandidate.missionId)}#task-${e(edit.browserCandidate.taskId)}">Open the source proposal</a>.</p>` : ''}
     ${edit?.browserAssets?.assets.length ? `<div class="review"><h4>Library assets in this build</h4>

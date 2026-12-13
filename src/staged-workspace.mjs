@@ -29,15 +29,21 @@ export async function stageSourceReplacement(directory, files, candidate, limits
     throw new Error('The workspace no longer matches the repair baseline. Check the current source before starting another repair.');
   }
   if (!change || earlierHashes.includes(change.resultHash)) throw new Error('The repair produced no new source replacement.');
-  const file = files.find(entry => entry.path === change.file.path);
-  if (!file || file.sha256 !== change.file.sha256 || file.bytes !== change.file.bytes) {
-    throw new Error('The source file changed after the proposal. Draft a new source review from the current version.');
-  }
-  const bytes = files.reduce((total, entry) => total + entry.bytes, 0) - file.bytes + change.resultBytes;
+  const edits = change.changes ?? [change];
+  const replacements = edits.map(edit => {
+    const file = files.find(entry => entry.path === edit.file.path);
+    if (!file || file.sha256 !== edit.file.sha256 || file.bytes !== edit.file.bytes) {
+      throw new Error('The source file changed after the proposal. Draft a new source review from the current version.');
+    }
+    return { original: edit.file, file };
+  });
+  const bytes = files.reduce((total, entry) => total + entry.bytes, 0) +
+    edits.reduce((sum, edit) => sum - edit.file.bytes + edit.resultBytes, 0);
   if (bytes > limits.bytes) throw new Error(`Keep the staged project source within ${sizeLabel(limits.bytes)}.`);
   const { data } = await applySourceChange(directory, change);
-  Object.assign(file, data.sourceApplied.file);
-  return { missionId, taskId, original: change.file, file };
+  const saved = data.sourceApplied.files ?? [data.sourceApplied.file];
+  replacements.forEach(({ file }, index) => Object.assign(file, saved[index]));
+  return { missionId, taskId, ...(change.changes ? { files: replacements } : replacements[0]) };
 }
 
 export async function stageWorkspace(workspace, staged, studioState, omit, limits = defaultStageLimits) {

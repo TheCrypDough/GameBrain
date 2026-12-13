@@ -48,7 +48,7 @@ export async function listSourceFolder(workspace, folder = '') {
   return { folder, entries, truncated: scanned > 256 };
 }
 
-export async function readSelected(workspace, paths, editable = false) {
+export async function readSelected(workspace, paths, editable = false, team = false) {
   if (!paths.length || paths.length > sourceReviewLimits.files || new Set(paths).size !== paths.length) {
     throw new StudioError(`Choose one to ${sourceReviewLimits.files} different project files.`);
   }
@@ -66,7 +66,7 @@ export async function readSelected(workspace, paths, editable = false) {
       if (!inside(workspace, actual) || (editable && actual !== candidate)) throw new Error();
       const file = await regularFile(actual);
       handle = file.handle;
-      if (!file.info.size || file.info.size > remaining) throw new Error();
+      if (!file.info.size || file.info.size > remaining || (team && file.info.nlink !== 1)) throw new Error();
       const chunks = [];
       for await (const chunk of readChunks(handle, 0, file.info.size - 1)) chunks.push(chunk);
       const bytes = Buffer.concat(chunks);
@@ -74,10 +74,11 @@ export async function readSelected(workspace, paths, editable = false) {
       const current = await handle.stat();
       if (source.includes('\0') || current.size !== file.info.size || current.ctimeMs !== file.info.ctimeMs ||
         current.mtimeMs !== file.info.mtimeMs || await realpath(candidate) !== actual) throw new Error();
-      remaining -= bytes.length;
+      if (!team) remaining -= bytes.length;
       results.push({ file: { path, bytes: bytes.length, sha256: sourceDigest(bytes) }, source, actual, mode: file.info.mode & 0o777 });
     } catch {
-      throw new StudioError('Select readable UTF-8 text files within this project, up to 12 KiB combined.', 409);
+      throw new StudioError(team ? 'Assign regular UTF-8 project files without links, up to 12 KiB each.'
+        : 'Select readable UTF-8 text files within this project, up to 12 KiB combined.', 409);
     } finally {
       await handle?.close();
     }

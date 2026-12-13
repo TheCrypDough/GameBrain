@@ -4289,8 +4289,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               if (workspace !== current.workspace) {
                 throw new StudioError('Verify the workspace and enable the selected browser build worker.', 409);
               }
-              const [selected] = await readSelected(workspace, [change.file.path], true);
-              if (!isDeepStrictEqual(selected.file, change.file)) throw new StudioError('The proposed file changed. Review its current source before previewing.', 409);
+              const edits = change.changes ?? [change];
+              const selected = await readSelected(workspace, edits.map(edit => edit.file.path), true, Boolean(change.changes));
+              if (selected.some(({ file }, i) => !isDeepStrictEqual(file, edits[i].file))) {
+                throw new StudioError('The proposed file changed. Review its current source before previewing.', 409);
+              }
               const recipe = await previewRecipe(workspace, settings);
               const draftId = missions.draftSourcePreview(projectId, missionId, taskId, settings, recipe,
                 (task, metadata) => runner.validateTask(task, metadata));

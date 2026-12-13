@@ -18,9 +18,10 @@ import { createLocalWorker } from '../src/local-worker.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createPortableEngineRunner, portableSpecialist } from '../src/portable-engine.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
-import { sourceChangeProposal, validateSourceChange } from '../src/source-changes.mjs';
+import { sourceChangeProposal } from '../src/source-changes.mjs';
+import { draftAssignments, proposeTogether, validateSourceProposal } from '../src/source-team.mjs';
 import { readSelected } from '../src/source-files.mjs';
-import { applyReviewedSource, sourceSpecialist } from '../src/source-review.mjs';
+import { applyReviewedSource, createSourceReviewRunner, sourceSpecialist } from '../src/source-review.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createWebBuilds, webBuildFingerprint } from '../src/web-build.mjs';
@@ -30,7 +31,7 @@ const godotExecutable = process.env.GAMEBRAIN_TEST_GODOT_WEB;
 const nativeVite = process.env.GAMEBRAIN_TEST_VITE === '1';
 const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
 
-async function studio(t, specialist) {
+async function studio(t, specialist, teamModel) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-roundtable-web-')));
   const workspace = join(root, 'workspace');
   const state = join(root, 'studio');
@@ -75,10 +76,20 @@ async function studio(t, specialist) {
     getRevision: store.revisionWebBuild, getCandidate: store.browserBuildJobs.candidate }) : undefined;
   const portableEngine = isPortable ? createPortableEngineRunner({ jobs: store.portableEngines, webBuilds,
     outputRoot: join(state, 'portable-packages'), tools: new Map([['node', process.execPath]]), clock: () => at }) : undefined;
-  const sourceReview = {
+  const sourceReview = teamModel ? createSourceReviewRunner({ jobs: store.sourceReviewJobs, scratchRoot: join(state, 'codex'),
+    model: teamModel, address: process.env.GAMEBRAIN_OLLAMA_ORIGIN, executable: process.env.GAMEBRAIN_TEST_CODEX_EXECUTABLE }) : {
     ...createLocalWorker({ jobs: store.sourceReviewJobs, clock: () => at, async perform(job) {
       if (job.action === 'improve') return applyReviewedSource(job.workspace, job.input, state);
       const { repair, files } = job.input.sourceReview;
+      const { team, question } = job.input.sourceReview;
+      if (team) {
+        const selected = await readSelected(job.workspace, files.map(file => file.path), true, true);
+        return proposeTogether(team, selected, { question }, async ({ assignment, teamReview }) => {
+          if (teamReview) return 'Check both changes together. <script>data</script>';
+          const [before, after] = JSON.parse(assignment.instruction);
+          return JSON.stringify({ before, after, summary: 'Update ' + assignment.path, check: 'Play the relay.' });
+        });
+      }
       const [selected] = await readSelected(job.workspace, [files[0].path], true);
       assert.equal(selected.file.sha256, files[0].sha256);
       if (job.input.sourceReview.question === 'Report only.') return { status: 'completed', answer: 'No change needed.' };
@@ -88,10 +99,13 @@ async function studio(t, specialist) {
     } }),
     async ready() { return true; },
     validate() {},
-    validateChange: validateSourceChange,
+    validateChange: validateSourceProposal,
     async draft(workspace, input) {
-      const [selected] = await readSelected(workspace, [input.paths], true);
-      return { question: input.question, files: [selected.file], model: 'fixture-source-review', digest: 'b'.repeat(64), proposeChange: true };
+      const paths = input.paths.split(/\r?\n/u);
+      const team = input.sourceTeam === 'yes' && draftAssignments(paths, input);
+      const selected = await readSelected(workspace, paths, true, Boolean(team));
+      return { question: input.question, files: selected.map(item => item.file), model: 'fixture-source-review', digest: 'b'.repeat(64),
+        proposeChange: true, ...(team && { team }) };
     }
   };
   const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, localText, browserBuild, godot, browserQa, sourceReview, portableEngine });
@@ -256,6 +270,139 @@ const output = process.argv.at(-1); mkdirSync(output); copyFileSync('index.html'
 <script>document.querySelector('#pulse').addEventListener('click', () => document.querySelector('#status').textContent = 'Signal restored.');</script>`);
   }
   return { html, cli };
+}
+
+async function submitTeamOnPhone({ origin, cookie }, route, fields) {
+  const { chromium } = await import('playwright-core');
+  const browser = await chromium.launch({ executablePath: chrome, chromiumSandbox: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const [name, value] = cookie.split('=');
+    await page.context().addCookies([{ name, value, url: origin }]);
+    await page.goto(origin + route);
+    await page.getByLabel('Split the edit across specialists').check();
+    for (const i of [0, 1]) {
+      await page.getByText('Browse project files', { exact: true }).click();
+      await page.getByRole('button', { name: new RegExp(fields['teamPath' + i]) }).tap();
+      await page.locator('[name=role' + i + ']').selectOption(fields['role' + i]);
+      await page.locator('[name=instruction' + i + ']').fill(fields['instruction' + i]);
+    }
+    const paths = page.locator('[name=paths]');
+    await paths.fill(fields.teamPath1 + '\n' + fields.teamPath0);
+    assert.equal(await page.locator('[name=role0]').inputValue(), fields.role1);
+    await paths.fill(fields.paths);
+    assert.equal(await page.locator('[name=instruction0]').inputValue(), fields.instruction0);
+    await page.getByLabel('Review question').fill(fields.question);
+    await page.getByText('Propose and build in one mission').click();
+    await page.getByLabel('Preview builder').selectOption(fields.builder);
+    await page.getByText('Check the preview automatically (optional)').click();
+    await page.getByLabel('Browser profile').selectOption('phone');
+    await page.getByLabel('Playtest steps').fill(fields.plan);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    await page.getByRole('button', { name: /Start edit and preview/u }).tap();
+    await page.waitForURL('**/missions/*');
+    await page.getByText('File assignments', { exact: true }).waitFor();
+    return new URL(page.url()).pathname;
+  } finally { await browser.close(); }
+}
+
+for (const [label, builder] of [['portable web', portableSpecialist], ['Vite', browserBuildSpecialist], ['Godot Web', godotSpecialist]]) {
+  const portable = builder === portableSpecialist;
+  const godot = builder === godotSpecialist;
+  test('preview team edits in ' + label, { skip: (godot && !godotExecutable) || (builder === browserBuildSpecialist && !nativeVite),
+    timeout: 300_000 }, async t => {
+    const model = portable && process.env.GAMEBRAIN_TEST_CODEX_SOURCE_MODEL;
+    const app = await studio(t, builder, model);
+    const { base, store, project, workspace, fields, post, send, tick } = app;
+    const route = base + '/workbench/source-review';
+    const details = path => store.missions.details(project, path.split('/').at(-1));
+    const sources = portable ? ['rules.js', 'hud.js'] : godot ? ['tuning.json', 'station-panel.gd'] : ['station.mjs', 'index.html'];
+    const replacements = portable ? [['window.threshold = 1;', 'window.threshold = 2;'], ['Signal restored.', 'Channel secured.']]
+      : godot ? [['"pulses": 3', '"pulses": 4'], ['Weather Signal tuning:', 'Relay tuning:']]
+      : [['Signal restored.', 'Channel secured.'], ['Send a pulse', 'Link channel']];
+    if (portable) {
+      const host = { win32: 'windows', darwin: 'macos', linux: 'linux' }[process.platform];
+      await writeFile(join(workspace, 'rules.js'), 'window.threshold = 1;\n');
+      await writeFile(join(workspace, 'hud.js'), 'window.message = "Signal restored.";\n');
+      await writeFile(join(workspace, 'index.html'), '<!doctype html><button id="pulse">Pulse</button><p id="status">Waiting</p>' +
+        '<script src="rules.js"></script><script src="hud.js"></script><script>let count = 0; document.querySelector("#pulse").onclick = () => {' +
+        'if (++count >= window.threshold) document.querySelector("#status").textContent = window.message; };</script>');
+      await writeFile(join(workspace, 'export.mjs'), "import { copyFile } from 'node:fs/promises'; import { join } from 'node:path';" +
+        "for (const file of ['index.html', 'rules.js', 'hud.js']) await copyFile(file, join(process.argv[2], file));");
+      await writeFile(join(workspace, 'gamebrain-pipeline.json'), JSON.stringify({ engine: 'Relay', version: process.versions.node,
+        inputs: [...sources, 'index.html', 'export.mjs'], profiles: { [host]: { webExport: true,
+          probe: { tool: 'node', args: ['--version'], line: process.version }, build: [{ tool: 'node', args: ['export.mjs', '{output}'] }] } } }));
+    } else if (godot) await cp(new URL('../fixtures/godot/weather-signal/', import.meta.url), workspace, { recursive: true });
+    else await prepareVite(workspace);
+    const plan = portable ? 'tap #pulse\nexpect text #status | Waiting\ntap #pulse\nexpect text #status | Channel secured.'
+      : godot ? 'expect log | Relay tuning: channel 7, 4 pulses.'
+      : 'expect text #pulse | Link channel\nselect #frequency | 7\ntap #pulse\ntap #pulse\ntap #pulse\nexpect text #status | Channel secured.';
+    const read = () => Promise.all(sources.map(file => readFile(join(workspace, file), 'utf8')));
+    const originals = await read();
+    const expected = originals.map((text, i) => text.replace(...replacements[i]));
+    const input = { sourceTeam: 'yes', paths: sources.join('\n'), scopeId: fields().expectedScopeId, requestId: randomUUID(),
+      question: 'Update the relay interaction. Follow your file brief exactly and keep all other behavior unchanged.',
+      role0: 'gameplay-designer', role1: 'menu-and-hud-specialist', teamPath0: sources[0], teamPath1: sources[1],
+      instruction0: model ? 'Change only window.threshold = 1; to window.threshold = 2; so the relay requires two pulses.' : JSON.stringify(replacements[0]),
+      instruction1: model ? 'In window.message change only Signal restored. to Channel secured. Keep the quotation marks.' : JSON.stringify(replacements[1]),
+      builder: builder.id, previewAction: 'start', ...(godot && { preset: 'Web' }), ...(chrome && { profile: 'phone', plan }) };
+    for (const invalid of [{ role1: 'qa-playtest-lead' }, { role1: input.role0 }, { teamPath1: input.teamPath0 }, { instruction1: '' }]) {
+      assert.equal((await send(route, { ...input, ...invalid })).status, 400);
+    }
+    if (portable) {
+      await writeFile(join(workspace, 'outside.js'), 'outside');
+      assert.equal((await send(route, { ...input, paths: 'rules.js\noutside.js', teamPath1: 'outside.js' })).status, 409);
+    }
+    const path = chrome && portable ? await submitTeamOnPhone(app, route, input) : await post(route, input);
+    const mission = details(path);
+    assert.equal(mission.state, 'ready');
+    assert.equal(mission.tasks.length, chrome ? 3 : 2);
+    for (const [i] of mission.tasks.entries()) {
+      await tick();
+      await tick();
+      const task = details(path).tasks[i];
+      assert.equal(task.run_state, 'completed', task.last_error ?? task.answer);
+    }
+    const [edit, build, qa] = details(path).tasks;
+    const change = JSON.parse(edit.source_change);
+    assert.equal(change.changes.length, 2);
+    assert.ok(change.review);
+    const html = await (await send(path)).text();
+    assert.match(html, /QA &amp; Playtest Lead · Advisory review/u);
+    assert.doesNotMatch(html, /<script>data<\/script>/u);
+    const { revisionId } = JSON.parse(build.input).sourcePreview;
+    const { provenance } = store.revisionWebBuild(project, revisionId).build;
+    assert.deepEqual(provenance.stagedChange.files.map(item => item.file.sha256), change.changes.map(item => item.resultHash));
+    if (chrome) assert.equal(qa.browser_qa_outcome, 'passed', qa.answer);
+    assert.deepEqual(await read(), originals);
+    assert.deepEqual(store.catalog(), []);
+    const taskRoute = path + '/tasks/' + edit.id;
+    const preview = { ...input, requestId: randomUUID() };
+    await writeFile(join(workspace, sources[1]), originals[1] + '\n');
+    assert.equal((await send(taskRoute + '/source-preview', preview)).status, 409);
+    await writeFile(join(workspace, sources[1]), originals[1]);
+    const draft = await post(taskRoute + '/source-preview', preview);
+    assert.equal(details(draft).state, 'draft');
+    const approve = async path => {
+      const held = details(path);
+      assert.equal(held.state, 'draft');
+      await post(path + '/authorize', { mode: 'yolo', reviewed: held.reviewKey });
+      await tick();
+      await tick();
+      const [task] = details(path).tasks;
+      assert.equal(task.run_state, 'completed', task.last_error ?? task.answer);
+      return task;
+    };
+    const apply = await post(taskRoute + '/source-change', {});
+    assert.deepEqual(await read(), originals);
+    const applied = await approve(apply);
+    assert.deepEqual(await read(), expected);
+    assert.match(await (await send(apply)).text(), /Undo this edit/u);
+    const undo = await post(apply + '/tasks/' + applied.id + '/undo-source', { reason: 'Return to the original relay.' });
+    await approve(undo);
+    assert.deepEqual(await read(), originals);
+    t.diagnostic([model || 'Fixture', label, ...change.changes.map(edit => edit.startedMs + '–' + edit.finishedMs + 'ms')].join(' · '));
+  });
 }
 
 for (const godot of [false, true]) {
