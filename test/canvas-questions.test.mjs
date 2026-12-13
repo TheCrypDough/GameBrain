@@ -246,8 +246,14 @@ test('Canvas routes a shared question and its follow-up to chosen specialists un
   const choice = (await post(planPath + '/tasks/' + lead.id + '/proposal', { option: '0' })).get('location');
   const work = choice.split('/').at(-1);
   assert.equal(missions.details(project, work).state, 'draft');
+  const alternate = (await post(planPath + '/tasks/' + lead.id + '/proposal', { option: '1' })).get('location').split('/').at(-1);
+  assert.notEqual(alternate, work);
+  assert.deepEqual(missions.details(project, alternate).canvasReplyPlan, missions.details(project, work).canvasReplyPlan);
+  assert.equal((await send(base + '/missions/' + alternate + '/authorize',
+    { mode: 'mission', reviewed: missions.details(project, work).reviewKey })).status, 409);
   await authorize(base, work);
   await drain();
+  assert.equal(missions.details(project, alternate).state, 'draft');
   assert.deepEqual(seen.at(-1).packet.canvasReply, planningPacket.canvasReply);
   assert.equal(seen.at(-1).packet.canvasReference.revisionId, cut);
   assert.equal(missions.details(project, work).canvasReference.revisionId, cut);

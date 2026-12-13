@@ -5253,18 +5253,21 @@ function tuningChanges({ file, before, after }) {
       `<li>${e(name)} · ${e(before[name])} → ${e(after[name])}</li>`).join('')}</ul></div>`;
 }
 
-function proposalCard(proposal, missionsPath, sourceMission, taskId, linkedMissions) {
+export function proposalCard(proposal, missionsPath, sourceMission, taskId, linkedMissions, inline = false) {
   const path = `${missionsPath}/${e(sourceMission)}/tasks/${e(taskId)}/proposal`;
   const missionIds = linkedMissions ? JSON.parse(linkedMissions) : {};
-  return `<div class="review">
-    ${proposal.options.map((option, index) => `<section class="panel revision">
-      <h4>${e(option.title)}</h4>${index + 1 === proposal.recommendation ? '<span class="type">Recommended</span>' : ''}
-      <p class="prose">${e(option.goal)}</p><p class="muted prose">${e(option.tradeoff)}</p>
+  const cards = proposal.options.map((option, index) => {
+    const recommendation = index + 1 === proposal.recommendation ? '<span class="type">Recommended</span>' : '';
+    const body = `<p class="prose">${e(option.goal)}</p><p class="muted prose">${e(option.tradeoff)}</p>
       <ol>${option.tasks.map(task => `<li><strong>${e(task.specialist)} · ${e(actionLabels[task.action])}</strong>
         <p class="prose">${e(task.instructions)}</p></li>`).join('')}</ol>
-      ${missionIds[index] ? `<p><a class="quiet" href="${missionsPath}/${e(missionIds[index])}">Open mission</a></p>`
-        : `<form method="post" action="${path}"><input type="hidden" name="option" value="${index}">
-          <button class="quiet">Draft this mission</button></form>`}</section>`).join('')}</div>`;
+      ${missionIds[index] ? `<p><a class="quiet"${inline ? ' target="_blank" rel="noopener"' : ''} href="${missionsPath}/${e(missionIds[index])}">Open mission</a></p>`
+        : `<form method="post" action="${path}"${inline ? ' data-proposal' : ''}><input type="hidden" name="option" value="${index}">
+          <button class="quiet">Draft this mission</button></form>`}`;
+    return inline ? `<details data-option="${index}"><summary>${e(option.title)}${recommendation}</summary>${body}</details>`
+      : `<section class="panel revision"><h4>${e(option.title)}</h4>${recommendation}${body}</section>`;
+  });
+  return `<div class="${inline ? 'lc-proposals' : 'review'}">${cards.join('')}</div>`;
 }
 
 function councilRatings(ratings) {

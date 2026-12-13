@@ -4276,11 +4276,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (operation === 'tasks' && taskAction === 'proposal') {
               const { option } = await formData(request);
               const { existing, selected, current, frozenInputs } = missions.proposalSelection(projectId, missionId, taskId, option);
+              const inline = request.headers.accept === 'application/json';
+              if (existing && inline) return canvasReply(response, { id: existing, existing: true });
               if (existing) return redirect(response, `${index}/${existing}`);
               const inputs = frozenInputs ?? await Promise.all(selected.tasks.map(task =>
                 runner.prepareProposalTask?.(task, current.workspace) ?? { workspace: current.workspace }));
               const draftId = missions.draftProposal(projectId, missionId, taskId, option, (task, input) => runner.validateTask?.(task, input),
                 { scopeId: current.id, inputs });
+              if (inline) return canvasReply(response, { id: draftId }, 201);
               return redirect(response, `${index}/${draftId}`);
             }
             if (operation === 'tasks' && taskAction === 'library') {

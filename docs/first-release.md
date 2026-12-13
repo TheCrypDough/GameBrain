@@ -1474,6 +1474,22 @@ The creator can ask selected roles across departments about a Canvas brief or sh
 
 The Main Studio Agent can propose two missions from a shared Canvas reply and a creator’s focus. The planning request saves the selected advice and available assignments. The chosen option inherits that advice and the reviewed project decisions. The creator reviews the new draft under the current scope before starting it, including when Scoped YOLO started the planning request.
 
+#### Canvas team plans
+
+1. In **Missions**, allow **Plan** for Local specialist conversations and the Main Studio Agent. Allow the workers and actions you want the team to consider.
+2. Open **Ask specialists** on a Canvas brief or shared reply. Select 2–31 people. Check **Ask the Main Studio Agent to compare replies**. Each specialist answers the same question independently. The optional planning focus goes to the Main Studio Agent after everyone replies.
+3. Leave both options open or ask for one project action versus planning first. For example, **Build now or plan first** requires an available build worker and a planner. Studio checks the assignments before saving the discussion. A portable build runs the configured pipeline on the existing source. Any implementation work needs its own assignment.
+4. Approve the question mission or use its existing Scoped YOLO setting. If someone fails to answer, Studio keeps the finished replies and stops the comparison. You can still plan from one completed reply.
+5. In **Live Canvas**, expand the proposed missions to compare goals, tradeoffs and tasks. **Draft this mission** keeps the player and composer open. You can draft both options. Each has its own review and start action, including under Scoped YOLO. Studio rechecks the project scope at selection and authorization.
+
+For an earlier question, open **Plan from reply** on a specialist’s answer. Once all recipients have replied, you can use just that reply or compare all the replies from the same question. A group plan keeps the original source, question, named replies and planning focus. It includes up to 1,600 characters per reply within a shared 6,400-character budget. Follow the name to read a longer reply in full. Other threads and private consultations stay outside the comparison.
+
+On December 13, 2026, Ubuntu under WSL ran the Gameplay Designer, QA & Playtest Lead and Main Studio Agent with Ollama `qwen2.5:7b` at digest `845dbda0ea48`. The team compared a browser export with preparing a playtest. After separate approval, the Node pipeline built the existing Lantern Relay fixture and the reviewed release served the same bytes on an isolated local Discover site. In a separate run with scripted replies, Chrome at 390 CSS pixels kept an unsent note and both expanded options during drafting, then showed “Lantern lit.” after a tap on the released game. These runs cover a configured portable browser build. Native Omarchy and physical phone testing remain open.
+
+Run `node --test test/canvas-questions.test.mjs test/canvas-reply-plan.test.mjs`. Set `GAMEBRAIN_TEST_CHROMIUM` to a Chrome executable for the phone layout, or `GAMEBRAIN_TEST_CANVAS_TEAM_MODEL` to an installed Ollama text model for the real team rehearsal.
+
+#### Single reply rehearsal
+
 The workflow test uses a QA reply to propose a browser build, runs a real Node-backed portable pipeline after approval, and plays the accepted Lantern Relay export from local Discover. Phone-width Chrome exercises plan creation and verifies the lantern’s response to a pulse. The planning responses use a model fixture. [Canvas reply plan test](../test/canvas-reply-plan.test.mjs)
 
 On December 6, 2026, a separate Ubuntu 24.04 run used Ollama 0.17.0 with `qwen2.5:7b` at digest `845dbda0ea48`. The QA & Playtest Lead recommended the exact visible cue. The Main Studio Agent read that saved reply and proposed a scoped Build option with the same wording. After separate authorization, the native Node pipeline exported Lantern Relay. The reviewed local Discover release served the exact export, and Chrome at 390 CSS pixels showed “Lantern lit.” after a tap. The rehearsal used the existing browser fixture and an isolated runner. [Live Ubuntu rehearsal](https://github.com/TheCrypDough/GameBrain/actions/runs/47696303070) · [Ollama model](https://ollama.com/library/qwen2.5:7b)

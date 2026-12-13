@@ -137,17 +137,22 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
   const precedingQuestion = team ? 'The existing game displays "Lantern lit." after Send pulse. How can a player recognize that cue with no sound? Include the exact message in one short recommendation from your role.' : live
     ? 'Recommend the exact visible acknowledgement "Lantern lit." after Send pulse, then describe one way to test it with audio muted. Keep the answer to two short sentences.'
     : 'What makes the visual signal clear to a first-time player?';
-  const questionPath = base + '/conversation/question/brief/' + briefId;
-  const questionFields = { scopeId, requestId: randomUUID(), question: precedingQuestion,
-    ...(team && { 'role-gameplay-designer': 'yes', teamPlan: 'yes', focus, compareAction: 'build' }), 'role-qa-playtest-lead': 'yes' };
-  let questionLocation;
-  if (team && process.env.GAMEBRAIN_TEST_CHROMIUM) {
+  async function withPhone(check, signedIn = true) {
     const { chromium } = await import('playwright-core');
     const browser = await chromium.launch({ executablePath: process.env.GAMEBRAIN_TEST_CHROMIUM, chromiumSandbox: true });
     try {
       const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
       const [name, value] = cookie.split('=');
-      await page.context().addCookies([{ name, value, url: origin }]);
+      if (signedIn) await page.context().addCookies([{ name, value, url: origin }]);
+      await check(page);
+    } finally { await browser.close(); }
+  }
+  const questionPath = base + '/conversation/question/brief/' + briefId;
+  const questionFields = { scopeId, requestId: randomUUID(), question: precedingQuestion,
+    ...(team && { 'role-gameplay-designer': 'yes', teamPlan: 'yes', focus, compareAction: 'build' }), 'role-qa-playtest-lead': 'yes' };
+  let questionLocation;
+  if (team && process.env.GAMEBRAIN_TEST_CHROMIUM) {
+    await withPhone(async page => {
       await page.goto(origin + questionPath);
       questionFields.requestId = await page.locator('input[name=requestId]').inputValue();
       await page.getByLabel('Your question').fill(precedingQuestion);
@@ -162,7 +167,7 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
       await page.getByRole('button', { name: 'Send Canvas question' }).click();
       await page.getByRole('heading', { name: 'Canvas team plan', level: 1 }).waitFor();
       questionLocation = new URL(page.url()).pathname;
-    } finally { await browser.close(); }
+    });
   } else questionLocation = (await post(questionPath, questionFields)).get('location');
   const replyMissionId = questionLocation.split('/').at(-1);
   assert.equal((await post(questionPath, questionFields)).get('location'), questionLocation);
@@ -196,12 +201,7 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
     assert.equal(replies.length, 2);
     assert.match(await (await send(planRoute)).text(), /Compare all 2 replies/u);
   } else if (process.env.GAMEBRAIN_TEST_CHROMIUM) {
-    const { chromium } = await import('playwright-core');
-    const browser = await chromium.launch({ executablePath: process.env.GAMEBRAIN_TEST_CHROMIUM, chromiumSandbox: true });
-    try {
-      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-      const [name, value] = cookie.split('=');
-      await page.context().addCookies([{ name, value, url: origin }]);
+    await withPhone(async page => {
       await page.goto(origin + base);
       await page.getByRole('link', { name: 'Plan from this reply' }).click();
       await page.getByText(reply.answer, { exact: true }).waitFor();
@@ -211,7 +211,7 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
       await page.getByRole('button', { name: 'Request mission options' }).click();
       await page.getByRole('heading', { name: 'Plan from Canvas reply', level: 1 }).waitFor();
       planPath = new URL(page.url()).pathname;
-    } finally { await browser.close(); }
+    });
   } else planPath = (await post(planRoute, fields)).get('location');
   const planId = planPath.split('/').at(-1);
   if (!team) {
@@ -249,9 +249,37 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
   missions.saveScope(project, { ...scope, actions: ['plan'] });
   assert.equal((await send(option, selection)).status, 409);
   missions.saveScope(project, scope);
-  const workPath = (await post(option, selection)).get('location');
+  let workPath;
+  if (team && process.env.GAMEBRAIN_TEST_CHROMIUM) {
+    await withPhone(async page => {
+      await page.goto(origin + base + '/canvas');
+      await page.locator('[data-state]', { hasText: /^Live$/u }).waitFor();
+      const row = page.locator(`[data-post="handoff-${planningTask.id}"]`);
+      const buildOption = row.locator('[data-option="0"]');
+      await page.locator('#lc-text').fill('Keep this unsent thought.');
+      await row.locator('[data-option="1"] summary').tap();
+      await buildOption.locator('summary').tap();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+      await buildOption.getByRole('button', { name: 'Draft this mission' }).tap();
+      await page.getByText('Mission drafted for review.', { exact: false }).waitFor();
+      const linked = buildOption.getByRole('link', { name: 'Open mission' });
+      await linked.waitFor();
+      workPath = await linked.getAttribute('href');
+      assert.equal(new URL(page.url()).pathname, base + '/canvas');
+      assert.equal(await page.locator('#lc-text').inputValue(), 'Keep this unsent thought.');
+      assert.equal(await row.locator('details[open]').count(), 2);
+      await page.goto(origin + planRoute);
+      assert.equal(await page.getByLabel('Mission comparison').isVisible(), false);
+      await page.getByLabel('Compare all 2 replies').check();
+      await page.getByLabel('Mission comparison').selectOption('build');
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+    });
+  } else workPath = (await post(option, selection)).get('location');
   const workId = workPath.split('/').at(-1);
   assert.equal((await post(option, selection)).get('location'), workPath);
+  const repeat = await fetch(origin + option, { method: 'POST', headers: { Origin: origin, Cookie: cookie, Accept: 'application/json' },
+    body: new URLSearchParams(selection), redirect: 'error' });
+  assert.deepEqual(await repeat.json(), { id: workId, existing: true });
   const work = missions.details(project, workId);
   assert.equal(work.state, 'draft');
   assert.equal(work.proposal.mission_id, planId);
@@ -283,14 +311,11 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
   const release = store.catalog()[0].id;
   assert.equal(await (await send('/play-assets/' + release + '/index.html', undefined, false)).text(), source);
   if (process.env.GAMEBRAIN_TEST_CHROMIUM) {
-    const { chromium } = await import('playwright-core');
-    const browser = await chromium.launch({ executablePath: process.env.GAMEBRAIN_TEST_CHROMIUM, chromiumSandbox: true });
-    try {
-      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    await withPhone(async page => {
       await page.goto(origin + '/releases/' + release + '/play');
       const game = page.frameLocator('iframe');
       await game.getByRole('button', { name: 'Send pulse' }).tap();
       await game.getByText('Lantern lit.', { exact: true }).waitFor();
-    } finally { await browser.close(); }
+    }, false);
   }
 }
