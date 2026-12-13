@@ -1536,6 +1536,13 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const shots = inspection ? describedShots(measured, repairResult(missionId, inspection.id, 'ollama')?.observations) : measured;
     const director = second && repairResult(missionId, source.director.id, 'ollama')?.editChoice;
     const lines = timedDialogue(source)?.lines;
+    if (lines) {
+      const slots = 32 - source.opening.length - source.ending.length;
+      const longest = Math.max(...shots.map(shot => shot.end_ms - shot.start_ms));
+      if (lines.at(-1).to - lines[0].from > slots * longest) {
+        throw new StudioError('The voice or captions need more footage than 32 clips can cover. Add longer continuous takes or split the scene.', 409);
+      }
+    }
     if (second) checkEdit({ shots, lines, openingMs: editScan.openingMs, endingMs: editScan.endingMs }, director);
     const ids = [...new Set(clips.map(c => c.sha256))];
     return { title: editScan.title, sources: clips.map((c, i) => ({ clip: i + 1, source: ids.indexOf(c.sha256) + 1, title: c.title })),

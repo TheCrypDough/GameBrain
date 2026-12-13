@@ -47,7 +47,7 @@ export function fitMusic(cue, clips) {
 }
 
 // Retain only numeric measurements from the decoded luminance planes.
-export function measureFrames(bytes, { start_ms, end_ms }) {
+export function measureFrames(bytes, { start_ms, end_ms }, { timed = false } = {}) {
   if (!bytes.length || bytes.length % frameSize) throw new Error('Could not sample the selected footage.');
   const frames = [];
   for (let offset = 0; offset < bytes.length; offset += frameSize) {
@@ -71,7 +71,9 @@ export function measureFrames(bytes, { start_ms, end_ms }) {
   let index = 0;
   for (let i = 1; i < edges.length; i++) {
     const length = edges[i] - edges[i - 1];
-    const parts = Math.ceil(length / 4000);
+    // Do not spend the 32 timeline slots on arbitrary four-second chunks
+    // when the voice sets the pace. Still split on measured scene changes.
+    const parts = timed ? 1 : Math.ceil(length / 4000);
     let start = edges[i - 1];
     for (let part = 1; part <= parts; part++) {
       const end = edges[i - 1] + Math.round(length * part / parts);

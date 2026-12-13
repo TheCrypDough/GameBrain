@@ -29,7 +29,7 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
   });
   const ffmpeg = (args, options) => run(executable, ['-hide_banner', '-nostdin', '-loglevel', 'error', ...args], timeout, options);
 
-  async function mixAudio(joined, final, scratch, narration, cues) {
+  async function mixAudio(joined, final, scratch, narration, cues, timelineMs) {
     const inputs = ['-protocol_whitelist', 'file', '-f', 'mov', '-i', joined];
     const audioSources = new Map();
     async function stageAudio(asset) {
@@ -56,8 +56,11 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
       return source;
     }
 
-    const filters = [];
-    const mix = ['[0:a:0]'];
+    // An input with missing or short audio must never end the narration or
+    // score early. Make the first input span the complete timeline in samples.
+    const filters = [`[0:a:0]aresample=48000:async=1:first_pts=0,apad=whole_len=${timelineMs * 48},` +
+      `atrim=end_sample=${timelineMs * 48},asetpts=N/SR/TB[bed]`];
+    const mix = ['[bed]'];
     if (narration) {
       mix.push(`[${(await stageAudio(narration)).index}:a:0]`);
     }
@@ -78,8 +81,10 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
     }
     const weights = narration ? ['0.3', '1'] : ['1'];
     for (const cue of cues) weights.push('1');
-    filters.push(`${mix.join('')}amix=inputs=${mix.length}:duration=first:normalize=0:weights='${weights.join(' ')}',` +
-      'alimiter=limit=0.95:level=false:latency=true[mix]');
+    // With different input frame sizes FFmpeg 6.1 can stop "first" before
+    // queued samples drain. Let every track run to the exact sample boundary.
+    filters.push(`${mix.join('')}amix=inputs=${mix.length}:duration=longest:normalize=0:weights='${weights.join(' ')}',` +
+      `atrim=end_sample=${timelineMs * 48},alimiter=limit=0.95:level=false:latency=true[mix]`);
     await ffmpeg([...inputs, '-filter_complex_threads', '1', '-filter_complex', filters.join(';'),
       '-map', '0:v:0', '-map', '[mix]', '-map_metadata', '-1', '-c:v', 'copy', '-c:a', 'aac', '-ar', '48000', '-ac', '2',
       '-movflags', '+faststart', '-fs', String(maxOutputBytes), final]);
@@ -128,7 +133,7 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
             '-ss', seconds(clip.start_ms), '-threads', '2', '-i', source.path, '-t', seconds(duration),
             '-map', '0:v:0', '-an', '-filter_threads', '1', '-vf', sampleFilter, '-threads', '1', '-f', 'rawvideo', 'pipe:1'],
           { encoding: 'buffer', maxBuffer: 16 * 1024 * 1024 });
-          const group = measureFrames(stdout, clip);
+          const group = measureFrames(stdout, clip, { timed: Boolean(job.input.editScan.sync) });
           if (job.input.editScan.sound && source.streams.some(track => track.type === 'audio')) {
             const audio = await ffmpeg(['-protocol_whitelist', 'file', '-format_whitelist', sourceFormats,
               '-ss', seconds(clip.start_ms), '-threads', '2', '-i', source.path, '-t', seconds(duration),
@@ -189,12 +194,14 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
         (captions ? `duration ${seconds(clips[i].end_ms - clips[i].start_ms)}\n` : '')).join(''));
       await ffmpeg(['-protocol_whitelist', 'file', '-f', 'concat', '-safe', '1', '-i', list,
         '-c', 'copy', '-movflags', '+faststart', '-fs', String(maxOutputBytes), joined]);
-      if (needsMix) await mixAudio(joined, final, scratch, voice, audioCues);
+      if (needsMix) await mixAudio(joined, final, scratch, voice, audioCues, expectedDuration);
       const result = await inspectMedia(final, { executable: probe, formatWhitelist: 'mov' });
       const video = result.streams.find(track => track.type === 'video');
       const audio = result.streams.find(track => track.type === 'audio');
       if ((await stat(final)).size >= maxOutputBytes || video?.codec !== 'h264' || video.width !== width || video.height !== height || audio?.codec !== 'aac'
         || audio.sampleRate !== 48000 || audio.channels !== 2 || result.durationSeconds === null
+        || (needsMix && (audio.durationSeconds == null || Math.abs(audio.durationSeconds - expectedDuration / 1000) > 0.025))
+        || (captions && (video.durationSeconds == null || Math.abs(video.durationSeconds - expectedDuration / 1000) > 0.045))
         || Math.abs(result.durationSeconds - expectedDuration / 1000) > (captions ? 0.045 : 0.08 + clips.length * 0.05)) {
         throw new Error('The finished preview failed its picture, audio or duration check.');
       }

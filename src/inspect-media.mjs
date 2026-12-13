@@ -23,7 +23,8 @@ export async function inspectMedia(file, { executable = process.env.GAMEBRAIN_FF
       codec: stream.codec_name,
       ...(stream.codec_type === 'video' && { width: stream.width, height: stream.height, frameRate: stream.avg_frame_rate,
         frameCount: Number(stream.nb_frames) || null, durationSeconds: duration(stream.duration) }),
-      ...(stream.codec_type === 'audio' && { channels: stream.channels, sampleRate: Number(stream.sample_rate) || null }),
+      ...(stream.codec_type === 'audio' && { channels: stream.channels, sampleRate: Number(stream.sample_rate) || null,
+        durationSeconds: duration(stream.duration) }),
       language: stream.tags?.language ?? null
     }))
   };

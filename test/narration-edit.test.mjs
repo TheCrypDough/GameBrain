@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseCaptions } from '../src/captions.mjs';
-import { checkEdit, editFormat } from '../src/director-cuts.mjs';
+import { checkEdit, editFormat, measureFrames } from '../src/director-cuts.mjs';
 import { dialogueWindows, matchDialogue, timingDuration, timingRequest } from '../src/narration-edit.mjs';
 
 const shots = [3000, 1200, 1800].map((duration, i) => ({
@@ -13,6 +13,13 @@ const captions = parseCaptions({ label: 'Voice', language: 'en',
 const lines = dialogueWindows(locks, { captions }, 4500);
 const context = { ...locks, shots, lines };
 const a = { title: 'Day', reason: 'Stay wide.', matches: { line1: 1, line2: 2 } };
+
+test('a timed edit keeps continuous takes long enough to carry extended narration', () => {
+  const bytes = Buffer.alloc(48 * 27 * 8 * 150);
+  const clip = { start_ms: 0, end_ms: 150000 };
+  assert.equal(measureFrames(bytes, clip).length, 38);
+  assert.equal(measureFrames(bytes, clip, { timed: true }).length, 1);
+});
 
 test('checks the pinned recording, transcript, speech model and both timing limits', () => {
   const narration = { sha256: 'a'.repeat(64) };

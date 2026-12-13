@@ -9,6 +9,7 @@ import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { checkEdit, editRegions, lockDuration, measureFrames, shotList } from '../src/director-cuts.mjs';
 import { createFilmRunner, ffmpegSpecialist } from '../src/film-runner.mjs';
+import { inspectMedia } from '../src/inspect-media.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
@@ -348,6 +349,9 @@ async function direct(t, inspect, timing) {
       const duration = speech ? 2000 : 1940;
       assert.equal(times.reduce((total, [a, b]) => total + b - a, 0), duration);
       assert.ok(Math.abs(option.duration * 1000 - duration) < 45, String(option.duration));
+      const media = await inspectMedia(join(storageDirectory, option.preview.id));
+      const audio = media.streams.find(s => s.type === 'audio');
+      assert.ok(Math.abs(audio.durationSeconds * 1000 - duration) < 25, String(audio.durationSeconds));
       const vtt = await send(`${base}/content/renders/${option.renderId}/captions`);
       assert.equal(vtt.status, 200);
       assert.match(await vtt.text(), /Day\./u);
