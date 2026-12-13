@@ -309,8 +309,13 @@ async function exercise(t, delegate, guideId = 'film') {
     assert.ok(activity.posts.includes('Assigned by '));
     assert.ok(activity.posts.includes('Follows '));
     assert.ok(!tasks[0].answer.includes('— {'));
+    const comparison = packets.at(-1).canvasReply;
+    assert.equal(comparison.text, brief);
+    assert.deepEqual(Object.keys(comparison).slice(-2), ['text', 'focus']);
     assert.deepEqual(replies[0].crew.map(item => item.role), tasks.slice(1, -1).map(task => task.specialist));
     for (const [i, task] of tasks.slice(1, -1).entries()) {
+      const fields = Object.keys(replies[i + 1]);
+      assert.ok(fields.indexOf('sourcePost') > fields.indexOf('delegatedTask'));
       const job = replies[i + 1].delegatedTask;
       assert.equal(job.lead, tasks[0].specialist);
       assert.ok(tasks[0].answer.includes(task.specialist + ' — ' + job.assignment));
