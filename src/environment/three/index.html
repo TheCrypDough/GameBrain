@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="gamebrain-sequence" content="">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Environment</title>
   <link rel="stylesheet" href="./player.css">
@@ -48,6 +49,7 @@
         <button id="trial-go">Start flight</button>
         <button id="trial-retry" hidden>Restart</button>
         <button id="trial-exit">Explore world</button>
+        <button data-sequence-open hidden>View sequence</button>
         <button data-film hidden>Film shot</button>
       </div>
     </section>
@@ -69,6 +71,7 @@
           <option value="chase">Chase</option><option value="lead">Front</option><option value="sky">Overhead</option>
         </select></label>
         <button data-film hidden>Film shot</button>
+        <button data-sequence-open hidden>View sequence</button>
         <button id="map-open" aria-haspopup="dialog" aria-keyshortcuts="M" hidden>Map</button>
         <button id="cloth-view" aria-pressed="false" hidden>Inspect cape</button>
         <button id="play" aria-pressed="true">Pause weather</button>
@@ -87,7 +90,8 @@
     </div>
     <div id="shot-options">
       <label id="move-label">Move<select id="shot-move">
-        <option value="free">Manual</option><option value="travel">Fly through</option>
+        <option id="crew-mode" value="sequence" hidden>Three-shot sequence</option>
+        <option value="free" selected>Manual</option><option value="travel">Fly through</option>
         <option value="track">Track subject</option><option value="orbit">Orbit</option>
       </select></label>
       <label>Frame<select id="shot-frame">
@@ -105,6 +109,17 @@
         <output id="move-counter" for="move-time">0.0 s</output>
       </div>
       <canvas id="move-map" width="600" height="420" aria-label="Camera path seen from above, north at the top"></canvas>
+      <div id="sequence-view" hidden>
+        <p id="sequence-at"></p>
+        <p>Choose a shot to adjust its camera or export it for Blender.</p>
+        <div id="sequence-shots"></div>
+        <button id="save-sequence">Download sequence</button>
+      </div>
+      <div id="sequence-edit" hidden>
+        <div class="shot-buttons"><button id="keep-shot">Update shot</button><button id="revert-shot">Back to sequence</button></div>
+        <p role="status" id="sequence-error"></p>
+      </div>
+      <div id="single-shot">
       <div id="move-marks" role="group" aria-label="Place a mark">
         <button data-mark="from">A · Start</button><button data-mark="to">B · End</button><button data-mark="aim">◎ Subject</button>
       </div>
@@ -124,10 +139,11 @@
         <button id="export-move">Download camera</button>
       </div>
       <p id="move-export-hint" hidden>For Blender, choose Camera export above the player.</p>
+      </div>
       <details><summary>Reuse a camera plan</summary>
-        <p>Open a GameBrain camera or paste a saved plan. Weather follows the chosen take.</p>
+        <p>Open a GameBrain camera or sequence, or paste a saved plan. A sequence includes weather choices.</p>
         <label>Camera file (.gltf or .json)<input id="open-plan" type="file" accept=".gltf,.json"></label>
-        <textarea id="move-recipe" aria-label="Camera plan JSON" rows="3" maxlength="2048" spellcheck="false"></textarea>
+        <textarea id="move-recipe" aria-label="Camera plan JSON" rows="3" maxlength="8192" spellcheck="false"></textarea>
         <div class="shot-buttons"><button id="select-plan">Select plan</button><button id="apply-plan">Load plan</button></div>
         <p role="status" id="plan-result"></p>
       </details>

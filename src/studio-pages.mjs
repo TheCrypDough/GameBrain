@@ -1724,7 +1724,40 @@ export function flightReportPage({ course, runs, summary, chart, path = '', fing
     <body><main class="shell">${content}</main><script>${offline.script}</script></body></html>`;
 }
 
-export function playPage({ title, label, src, back, backLabel, build, capture, download, offlineHtml, flightProjects, flightReport, playableFilm, characters, gameplay, releaseDetails, liveDialogue, experience }) {
+function cameraCrewPanel({ path, scope, configured, proposal }, projectId, build, gameplay) {
+  const base = projectPath(projectId);
+  if (!proposal) return `<details class="panel"><summary>Direct a three-shot sequence</summary>
+    <p>The Film Director plans the action. The Blender Camera and Shots Specialist places the cameras. The Editor chooses the pace. Preview all three shots before recording.</p>
+    ${!configured ? '<p>Configure a local text model to direct the camera crew.</p>' : !canConsultSpecialists(scope)
+      ? `<a href="${base}/missions?agents=1#scope">Allow Plan for Local specialist conversations</a>` :
+      `<form method="post" action="${e(path)}?direct=sequence">
+        <input type="hidden" name="manifest" value="${webBuildFingerprint(build)}">
+        <input type="hidden" name="scopeId" value="${e(scope.id)}">
+        <input type="hidden" name="requestId" value="${randomUUID()}">
+        <label>Direction<textarea name="direction" required maxlength="${specialistMessageLimit}" rows="3"
+          placeholder="Start at launch, orbit the skyline at peak rain, then pull back as the sky clears."></textarea></label>
+        <label>Frame<select name="frame"><option value="wide">Landscape · 16∶9</option><option value="tall">Portrait · 9∶16</option><option value="square">Square</option></select></label>
+        <button class="action">${scope.mode === 'yolo' ? 'Run camera crew' : 'Draft camera mission'}</button>
+        <p class="muted">${scope.mode === 'yolo' ? 'YOLO starts all three local assignments in order.' : 'Review the three assignments before they run.'} Recording is a separate step.</p>
+      </form>`}
+  </details>`;
+  const { sequence, missionId, intents, goal } = proposal;
+  return `<section class="panel" data-camera-sequence="${e(JSON.stringify(sequence))}">
+    <a href="${base}/missions/${e(missionId)}">← Camera crew</a>
+    <h2>Three shots · ${sequence.duration} s</h2><p>${e(goal)}</p>
+    <ol>${sequence.shots.map(({ plan, alternate }, i) => `<li><strong>${e(intents[i])}</strong>
+      <p class="muted">${{ travel: 'Fly through', orbit: 'Orbit', track: 'Track subject' }[plan.move]} · ${plan.duration} s · ${alternate ? 'Alternate' : 'Main'} weather from ${plan.cue} s</p></li>`).join('')}</ol>
+    <div class="row">${gameplay ? '<button class="action" data-open-sequence disabled>Open in viewfinder</button>' : ''}
+      <button class="quiet" data-save-sequence>Download sequence</button>
+      ${build.provenance.offlineHtml ? `<a class="quiet" href="${e(path)}/export?format=camera-player&amp;sequence=${e(missionId)}">Offline world with sequence</a>` : ''}
+      <a href="${e(path)}">New direction</a></div>
+    <p class="muted">These downloads contain the crew’s original plan. For your changes, update the shot, then choose Camera export and Read plan from player.</p>
+    <p role="status">${gameplay ? 'Waiting for the player. You can also open the sequence file offline.' : 'Open the sequence in the offline player. Enable gameplay footage for in-page recording.'}</p>
+    <script type="module" src="/camera-crew.js"></script>
+  </section>`;
+}
+
+export function playPage({ title, label, src, back, backLabel, build, crew, capture, download, offlineHtml, flightProjects, flightReport, playableFilm, characters, gameplay, releaseDetails, liveDialogue, experience }) {
   return layout(`Play ${title}`, `
     <div class="hero"><a class="back" href="${e(back)}">← ${e(backLabel)}</a>
       <h1>${e(title)}</h1><p>${e(label)}</p>
@@ -1742,6 +1775,7 @@ export function playPage({ title, label, src, back, backLabel, build, capture, d
           <a class="quiet" href="${e(download)}?format=unreal-preview">Download Unreal 5.9 Preview flight project</a>
         </div></section>` : ''}
       ${download ? `<a class="quiet" href="${e(download)}">Download ${playableFilm ? 'playable film' : 'browser'} ZIP</a>` : ''}</div>
+    ${capture && crew ? cameraCrewPanel(crew, capture.projectId, build, gameplay) : ''}
     ${capture && build?.provenance?.engine === 'three' && build.provenance.source === 'environment' ?
       `<details class="panel"><summary>Camera export · Blender and glTF</summary>
         <form method="post" action="${e(download)}?format=camera" data-camera-export>
@@ -1749,7 +1783,7 @@ export function playPage({ title, label, src, back, backLabel, build, capture, d
           <p>Choose a move in Film shot. Read the last prepared plan or paste one from the viewfinder. The export includes the animated camera in the original landscape coordinates.</p>
           ${gameplay ? '<button type="button" class="quiet" data-read-plan>Read plan from player</button>' : ''}
           <p role="status"></p>
-          <label>Camera plan JSON<textarea rows="3" name="plan" required maxlength="2048" spellcheck="false"></textarea></label>
+          <label>Camera plan JSON<textarea rows="3" name="plan" required maxlength="8192" spellcheck="false"></textarea></label>
           <button class="action">Download camera animation</button>
         </form></details>` : ''}
     ${gameplay ? gameplayTools(gameplay, 'player') : ''}
@@ -5611,7 +5645,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
     ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">
       <button class="quiet">Close after checking OpenBot</button></form>` : ''}
-    ${mission.state === 'draft' && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
+    ${mission.state === 'draft' && !mission.cameraCrew && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
   </li>`;
 }
 
@@ -5782,6 +5816,9 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
         ${mission.editScan.music ? `<p>Music from the start · ${e(mission.editScan.music.title)} · ${mission.editScan.music.start_ms / 1000}–${mission.editScan.music.end_ms / 1000} s · ${mission.editScan.music.level}%</p>` : ''}
         ${mission.complete ? `<a class="action" href="${projectPath(project.id)}/content/edits/${e(mission.id)}">Compare both cuts</a>`
           : '<p>The team will render two private options with source audio. Choose which to open after both previews finish.</p>'}` : ''}
+      ${mission.cameraCrew ? `<p>Camera source · ${e(mission.cameraCrew.revisionLabel)} · ${e(mission.cameraCrew.frame)}</p>
+        ${mission.complete ? `<a class="action" href="${projectPath(project.id)}/revisions/${e(mission.cameraCrew.revisionId)}/play?sequence=${e(mission.id)}">Review camera sequence</a>` :
+          '<p>Three local handoffs will prepare a sequence for your review. No recording starts automatically.</p>'}` : ''}
       ${mission.weatherPass ? `<p>Source · <a href="${projectPath(project.id)}/content/environment?timeline=${e(mission.weatherPass.versionId)}">${e(mission.weatherPass.title)}</a></p>
         ${mission.complete ? `<a class="action" href="${projectPath(project.id)}/content/environment?pass=${e(mission.id)}">Compare weather pass</a>`
           : '<p>Each specialist builds on the preceding handoff. Compare the finished pass before saving it as a new environment.</p>'}` : ''}
@@ -5890,7 +5927,7 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope,
         { canSaveDocuments, documents, canRetestProposal, canRetestMappedGodot, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines, testedBuildEngines })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
-      ${mission.state === 'draft' && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
+      ${mission.state === 'draft' && !mission.cameraCrew && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
           ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent =>
             [agent, agent === specialistConsultant.id ? 'Local named specialist' : agent])))}</select></label>`

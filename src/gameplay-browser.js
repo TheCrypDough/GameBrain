@@ -51,12 +51,15 @@ if (camera && game) {
           event.data?.type !== 'gamebrain:camera-plan' || event.data.token !== token) return;
       clearPlan();
       const plan = event.data.plan;
-      if (typeof plan !== 'string' || !plan || plan.length > 2048) {
+      if (typeof plan !== 'string' || !plan || plan.length > field.maxLength) {
         notice.textContent = 'Choose a camera move in Film shot first.';
         return;
       }
       field.value = plan;
       notice.textContent = 'Plan received. Review the coordinates before downloading.';
+      let sequence = false;
+      try { sequence = Array.isArray(JSON.parse(plan)?.shots); } catch { /* Server validates the final form. */ }
+      form.querySelector('.action').textContent = sequence ? 'Download edited sequence' : 'Download camera animation';
     });
   }
   let request, timeout, ready = false;

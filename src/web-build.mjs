@@ -32,7 +32,27 @@ const fileIdentity = info => [info.dev, info.ino, info.size, info.mtimeMs, info.
 
 export const webBuildFingerprint = build => createHash('sha256').update(JSON.stringify(build.files)).digest('hex');
 
-export async function downloadWebBuild(response, build, webBuilds, format = null) {
+// Private export only. Put the validated route in the template's inert header
+// without buffering a whole landscape or altering the stored revision.
+async function* cameraCopy(chunks, sequence) {
+  const tag = Buffer.from('<meta name="gamebrain-sequence" content="">');
+  let prefix = Buffer.alloc(0);
+  for await (const chunk of chunks) {
+    if (!prefix) { yield chunk; continue; }
+    prefix = Buffer.concat([prefix, chunk]);
+    const index = prefix.indexOf(tag);
+    if (index >= 0 && index < 1024) {
+      yield prefix.subarray(0, index);
+      const content = Buffer.from(JSON.stringify(sequence)).toString('base64');
+      yield Buffer.from(`<meta name="gamebrain-sequence" content="${content}">`);
+      yield prefix.subarray(index + tag.length);
+      prefix = null;
+    } else if (prefix.length > 1024 + tag.length) throw new StudioError('No camera sequence slot in this build.', 409);
+  }
+  if (prefix) throw new StudioError('Incomplete camera sequence player.', 409);
+}
+
+export async function downloadWebBuild(response, build, webBuilds, format = null, sequence = null) {
   if (format === 'html') {
     const [asset] = build.files;
     if (build.provenance?.offlineHtml !== true || build.provenance.source !== 'environment' ||
@@ -41,10 +61,11 @@ export async function downloadWebBuild(response, build, webBuilds, format = null
     }
     await webBuilds.verify(build);
     response.setHeader('Content-Type', 'application/octet-stream');
-    response.setHeader('Content-Disposition', `attachment; filename="gamebrain-world-${build.id}.html"`);
+    response.setHeader('Content-Disposition', `attachment; filename="gamebrain-${sequence ? 'sequence' : 'world'}-${build.id}.html"`);
     response.setHeader('Content-Security-Policy', "sandbox; default-src 'none'");
     response.setHeader('X-Content-Type-Options', 'nosniff');
-    return await pipeline(Readable.from(webBuilds.archiveChunks(build, asset), { objectMode: false }), response);
+    const chunks = webBuilds.archiveChunks(build, asset);
+    return await pipeline(Readable.from(sequence ? cameraCopy(chunks, sequence) : chunks, { objectMode: false }), response);
   }
   await webBuilds.verify(build);
   const archive = new ZipFile();

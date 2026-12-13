@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { Quaternion, Vector3 } from 'three';
-import { checkedMove, defaultMove, shotPose } from '../src/environment/three/camera-move.mjs';
+import { checkedMove, checkedSequence, defaultMove, sequencePosition, shotPose } from '../src/environment/three/camera-move.mjs';
+import { crewHandoff, crewSequence } from '../src/camera-crew.mjs';
 import { directedFov, frameCrop } from '../src/environment/three/shot-camera.mjs';
 import { cameraGltf } from '../src/environment/three/camera-gltf.mjs';
 
@@ -43,6 +44,36 @@ test('plan validation rejects a singular view, invalid cue or coordinates and di
     assert.throws(() => checkedMove({ ...orbit, ...bad }, bounds, 50));
   }
   assert.deepEqual(checkedMove({ ...orbit, notes: 'private', aim: { ...orbit.aim, secret: true } }, bounds, 50), orbit);
+});
+
+test('cuts have exact boundaries and imported sequences cannot control other player state', () => {
+  const a = { alternate: false, plan: { ...raw, duration: 5 } };
+  const b = { alternate: true, plan: orbit };
+  const sequence = checkedSequence({ version: 1, shots: [a, { ...b, private: true }, b], duration: 100, extra: 'ignored' }, bounds, 50, true);
+  assert.deepEqual(sequence, { version: 1, shots: [a,b,b], duration: 25 });
+  for (const [time, index, progress] of [[-1,0,0], [5,1,0], [10,1,.5], [15,2,0], [25,2,1], [28,2,1]]) {
+    assert.deepEqual(sequencePosition(sequence, time/25), { ...sequence.shots[index], index, progress });
+  }
+  assert.throws(() => checkedSequence(sequence, bounds, 50, false));
+  for (const shots of [[a,b], [a,a,a,a], [b,b,b], [a,b,{ ...a, alternate: 'yes' }],
+    [a,b,{ ...a, plan: { ...orbit, frame: 'tall' } }]]) {
+    assert.throws(() => checkedSequence({ version: 1, shots }, bounds, 50, true));
+  }
+});
+
+test('crew stages around a landmark at the edge and rejects invented subjects, weather or unassigned fields', () => {
+  const scene = { bounds, end: 50, roof: 100, subjects: { street: { east: -100, north: 100, height: 1 } }, weather: { main: {} } };
+  const shot = { move: 'track', subject: 'street', weather: 'main', cue: 0, intent: 'Arrival' };
+  const director = { opening: shot, turn: { ...shot, move: 'travel' }, ending: { ...shot, move: 'orbit' }, note: 'Three views' };
+  const side = { side: 'west', framing: 'wide', direction: 'counterclockwise' };
+  const camera = { opening: side, turn: side, ending: side, note: 'From the side' };
+  const edit = { opening: 'even', turn: 'even', ending: 'ease', rhythm: '5-10-5', note: 'Hold the arrival' };
+  for (const bad of [{ subject: 'tower' }, { weather: 'alternate' }, { cue: 51 }, { side: 'south' }]) {
+    assert.throws(() => crewHandoff({ scene, stage: 0 }, JSON.stringify({ ...director, opening: { ...shot, ...bad } })));
+  }
+  const { sequence } = crewSequence({ scene, frame: 'tall' }, [director, camera, edit]);
+  assert.equal(sequence.duration, 20);
+  assert.ok(sequence.shots.every(s => s.plan.from.height > scene.roof && s.plan.frame === 'tall'));
 });
 
 test('camera glTF preserves the world offset, aim and quaternion continuity across the complete arc', () => {

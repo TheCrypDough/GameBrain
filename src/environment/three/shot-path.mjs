@@ -1,4 +1,4 @@
-import { checkedMove, defaultMove, routeMarks, shotPose } from './camera-move.mjs';
+import { checkedMove, checkedSequence, defaultMove, routeMarks, sequencePosition, shotPose } from './camera-move.mjs';
 import { cameraGltf } from './camera-gltf.mjs';
 
 const el = id => document.getElementById(id);
@@ -78,6 +78,53 @@ export function shotPath(land, profile) {
   let draft, plan, samples, availability, selected = 'from', ready = false;
   let playing, recording, fraction = 0, dirty = false;
   const alternate = () => el('other-take').getAttribute('aria-pressed') === 'true';
+  const validateSequence = value => checkedSequence(value, land.bounds, end, !el('takes').hidden);
+  const all = () => move.value === 'sequence' && Boolean(sequence);
+  let sequence, editing, routes;
+  const setWeather = other => {
+    if (alternate() !== other) el(other ? 'other-take' : 'primary-take').click();
+  };
+  function openSequence(checked) {
+    sequence = checked;
+    editing = undefined;
+    el('crew-mode').hidden = false;
+    move.value = 'sequence';
+    setup();
+  }
+  function loadMove(loaded) {
+    draft = structuredClone(loaded);
+    move.value = loaded.move;
+    format.value = loaded.frame;
+    format.dispatchEvent(new Event('change'));
+    limit.value = loaded.duration;
+    cue.value = loaded.cue;
+    el('move-angle').value = loaded.angle;
+    el('move-sweep').value = loaded.sweep;
+    el('move-ease').value = loaded.ease ? 'ease' : 'even';
+    selected = 'from';
+    setup();
+  }
+  el('revert-shot').onclick = () => openSequence(sequence);
+  el('keep-shot').onclick = () => {
+    if (!ready || editing === undefined) return;
+    const shots = sequence.shots.slice();
+    shots[editing] = { plan, alternate: alternate() };
+    try { openSequence(validateSequence({ version: 1, shots })); }
+    catch (error) { el('sequence-error').textContent = error.message; }
+  };
+  function sequenceButtons() {
+    const names = { travel: 'Fly through', orbit: 'Orbit', track: 'Track subject' };
+    el('sequence-shots').replaceChildren(...sequence.shots.map(({ plan: shot, alternate: other }, index) => {
+      const button = document.createElement('button');
+      button.textContent = `${index + 1} · ${names[shot.move]} · ${shot.duration} s · ${other ? 'Alternate' : 'Main'}`;
+      button.onclick = () => {
+        editing = index;
+        setWeather(other);
+        loadMove(shot);
+      };
+      return button;
+    }));
+  }
 
   function selectMark(key) {
     selected = key;
@@ -103,17 +150,19 @@ export function shotPath(land, profile) {
   function position(t) {
     fraction = t;
     scrub.value = t;
-    el('move-counter').textContent = (t * Number(limit.value)).toFixed(1) + ' s';
+    el('move-counter').textContent = (t * (all() ? sequence.duration : Number(limit.value))).toFixed(1) + ' s';
     dirty = true;
   }
   function compile() {
     release();
     lastPlan = null;
     download.disabled = true;
+    el('keep-shot').disabled = true;
+    el('sequence-error').textContent = '';
     play.disabled = record.disabled = true;
     el('plan-result').textContent = '';
     try {
-      plan = checkedMove({ ...draft, move: move.value, duration: Number(limit.value), frame: format.value,
+      plan = all() ? sequence : checkedMove({ ...draft, move: move.value, duration: Number(limit.value), frame: format.value,
         cue: cue.valueAsNumber, angle: el('move-angle').valueAsNumber, sweep: el('move-sweep').valueAsNumber,
         ease: el('move-ease').value === 'ease' }, land.bounds, end);
     } catch (error) {
@@ -121,8 +170,10 @@ export function shotPath(land, profile) {
       recipe.value = '';
       return;
     }
-    samples = Array.from({ length: 129 }, (_, i) => shotPose(plan, i / 128).eye);
-    availability = land.reserveShot(plan.move === 'travel' ? samples : [...samples, plan.aim]);
+    const shots = all() ? sequence.shots.map(s => s.plan) : [plan];
+    routes = shots.map(shot => Array.from({ length: 129 }, (_, i) => shotPose(shot, i / 128).eye));
+    samples = routes.flat();
+    availability = land.reserveShot([...samples, ...shots.filter(shot => shot.move !== 'travel').map(shot => shot.aim)]);
     note.textContent = 'Preparing the landscape along this route…';
     recipe.value = JSON.stringify(plan);
     position(fraction);
@@ -131,6 +182,23 @@ export function shotPath(land, profile) {
     const on = !el('move-label').hidden && move.value !== 'free';
     panel.hidden = !on;
     dialog.toggleAttribute('data-path', on);
+    const montage = on && all();
+    el('single-shot').hidden = montage;
+    el('sequence-view').hidden = !montage;
+    panel.toggleAttribute('data-sequence', montage);
+    format.disabled = montage;
+    limit.parentElement.hidden = montage;
+    el('sequence-edit').hidden = montage || editing === undefined;
+    if (editing !== undefined) el('keep-shot').textContent = 'Update shot ' + (editing + 1);
+    if (montage) {
+      editing = undefined;
+      sequenceButtons();
+      format.value = sequence.shots[0].plan.frame;
+      format.dispatchEvent(new Event('change'));
+      position(0);
+      compile();
+      return;
+    }
     if (!on) {
       release();
       record.disabled = false;
@@ -175,7 +243,8 @@ export function shotPath(land, profile) {
     }
     const low = samples.find(p => p.height + profile.waterLevel < land.height(p.east, -p.north) + 1);
     if (low) {
-      note.textContent = `Raise the camera near east ${Math.round(low.east)} m, north ${Math.round(low.north)} m. The path meets the terrain or a building.`;
+      note.textContent = (all() ? 'Shot ' + (routes.findIndex(route => route.includes(low)) + 1) + ' · ' : '') +
+        `Raise the camera near east ${Math.round(low.east)} m, north ${Math.round(low.north)} m. The path meets the terrain or a building.`;
       return;
     }
     const { min, max } = land.bounds;
@@ -183,12 +252,15 @@ export function shotPath(land, profile) {
     ready = true;
     lastPlan = plan;
     download.disabled = false;
+    el('keep-shot').disabled = false;
     play.disabled = record.disabled = false;
     note.textContent = (edge ? 'The orbit leaves the mapped area. ' : '') +
-      `${alternate() ? 'Alternate' : 'Main'} weather from ${plan.cue} s. Recording starts at A. Check clearance in preview.`;
+      (all() ? `Recording starts at shot 1 and runs for ${sequence.duration} seconds. Preview both cuts.${offline ? '' : ' Save edits with Read plan from player above.'}` :
+        `${alternate() ? 'Alternate' : 'Main'} weather from ${plan.cue} s. Recording starts at A. Check clearance in preview.`);
   }
   for (const button of marks) button.onclick = () => selectMark(button.dataset.mark);
   el('move-map').onclick = event => {
+    if (all()) return;
     const point = map.point(event);
     if (!point) return;
     const { min, max } = land.bounds;
@@ -212,15 +284,24 @@ export function shotPath(land, profile) {
   el('reset-move').onclick = () => setup(true);
   download.hidden = !offline;
   el('move-export-hint').hidden = offline;
-  download.onclick = () => {
-    if (!offline || !ready) return;
-    const content = cameraGltf(plan, land.origin, profile.waterLevel);
+  function saveFile(content, type, filename) {
     const link = document.createElement('a');
-    link.href = URL.createObjectURL(new Blob([JSON.stringify(content)], { type: 'model/gltf+json' }));
-    link.download = 'GameBrain-camera.gltf';
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(content)], { type }));
+    link.download = filename;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+  }
+  download.onclick = () => {
+    if (!offline || !ready || all()) return;
+    saveFile(cameraGltf(plan, land.origin, profile.waterLevel), 'model/gltf+json', 'GameBrain-camera.gltf');
   };
+  el('save-sequence').hidden = !offline;
+  el('save-sequence').onclick = () => saveFile(sequence, 'application/json', 'GameBrain-sequence.json');
+  function applyPlan(value) {
+    if (value?.shots) openSequence(validateSequence(value));
+    else loadMove(checkedMove(value?.extras?.gamebrainCamera ?? value, land.bounds, end));
+    el('plan-result').textContent = 'Plan loaded.';
+  }
   el('select-plan').onclick = () => { recipe.focus(); recipe.select(); };
   el('open-plan').onchange = async event => {
     const input = event.target, file = input.files[0];
@@ -231,26 +312,12 @@ export function shotPath(land, profile) {
       const value = JSON.parse(await file.text());
       if (!dialog.open || panel.hidden || recording !== undefined) return;
       // Read just the numeric plan. No dependency, model or URI in a file is loaded.
-      const loaded = checkedMove(value?.extras?.gamebrainCamera ?? value, land.bounds, end);
-      recipe.value = JSON.stringify(loaded);
-      el('apply-plan').click();
+      applyPlan(value);
     } catch { el('plan-result').textContent = 'Choose a GameBrain camera plan that fits this landscape (64 KiB max).'; }
   };
   el('apply-plan').onclick = () => {
-    try {
-      const loaded = checkedMove(JSON.parse(recipe.value), land.bounds, end);
-      draft = loaded;
-      move.value = loaded.move;
-      format.value = loaded.frame;
-      format.dispatchEvent(new Event('change'));
-      limit.value = loaded.duration;
-      cue.value = loaded.cue;
-      el('move-angle').value = loaded.angle;
-      el('move-sweep').value = loaded.sweep;
-      el('move-ease').value = loaded.ease ? 'ease' : 'even';
-      setup();
-      el('plan-result').textContent = 'Plan loaded.';
-    } catch { el('plan-result').textContent = 'Could not load this plan. Check the format, coordinates and weather cue.'; }
+    try { applyPlan(JSON.parse(recipe.value)); }
+    catch { el('plan-result').textContent = 'Could not load this plan. Check the format, coordinates and weather cue.'; }
   };
   scrub.oninput = () => { pause(); position(scrub.valueAsNumber); };
   play.onclick = () => {
@@ -261,7 +328,8 @@ export function shotPath(land, profile) {
   };
   new ResizeObserver(() => { dirty = true; }).observe(el('move-map'));
   return {
-    setup, release,
+    setup, release, openSequence, validateSequence,
+    get duration() { return plan?.duration; },
     get recipe() { return lastPlan ? JSON.stringify(lastPlan) : ''; },
     prime() { pause(); position(0); },
     get enabled() { return Boolean(plan && ready); },
@@ -277,13 +345,21 @@ export function shotPath(land, profile) {
         position(Math.min(1, (now - epoch) / (1000 * plan.duration)));
         if (fraction === 1) pause();
       }
-      const { eye, target } = shotPose(plan, fraction);
+      const shot = all() ? sequencePosition(plan, fraction) : { plan, progress: fraction, index: 0 };
+      const { eye, target } = shotPose(shot.plan, shot.progress);
       if (dirty && dialog.open) {
-        map.draw(plan, samples, eye, selected);
+        map.draw(shot.plan, routes[shot.index], eye, all() ? undefined : selected);
+        if (all()) {
+          el('sequence-at').textContent = `Shot ${shot.index + 1} of 3 · ${(shot.progress * shot.plan.duration).toFixed(1)} s · Cue ${shot.plan.cue} s`;
+          for (const [index, button] of [...el('sequence-shots').children].entries()) {
+            button.setAttribute('aria-current', String(index === shot.index));
+          }
+        }
         dirty = false;
       }
       if (!ready) return;
-      return { eye, target, time: plan.cue + fraction * plan.duration };
+      if (all()) setWeather(shot.alternate);
+      return { eye, target, time: shot.plan.cue + shot.progress * shot.plan.duration };
     }
   };
 }
