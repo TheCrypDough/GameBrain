@@ -366,6 +366,15 @@ test('a creator edits the camera crew sequence and records all three views to th
   await screenSequence(t, await crewFixture(t));
 });
 
+// Let the compositor move the game surface out of the way before clicking a
+// control below it. An immediate auto-scroll and click can hit the canvas.
+async function center(target) {
+  await target.evaluate(async element => {
+    element.scrollIntoView({ block: 'center', behavior: 'instant' });
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+}
+
 async function screenSequence(t, { store, root, id, cookie, origin, launch, mission, review, sequence, portableFile }) {
   const browser = await launch();
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
@@ -378,6 +387,7 @@ async function screenSequence(t, { store, root, id, cookie, origin, launch, miss
   await page.getByText('Review camera sequence', { exact: true }).click();
   await page.waitForURL(origin + review);
   const view = page.frameLocator('iframe');
+  await center(page.locator('[data-save-sequence]'));
   const [saved] = await Promise.all([page.waitForEvent('download'), page.locator('[data-save-sequence]').click()]);
   assert.deepEqual(JSON.parse(await readFile(await saved.path())), sequence);
   await page.locator('[data-open-sequence]').tap();
@@ -399,7 +409,7 @@ async function screenSequence(t, { store, root, id, cookie, origin, launch, miss
   assert.deepEqual(JSON.parse(await readFile(await revised.path())), changed);
   // Return from the export panel to the player. Some mobile Chromium builds
   // suspend offscreen frames and cannot scroll back from an inner control.
-  await page.locator('iframe').scrollIntoViewIfNeeded();
+  await center(page.locator('iframe'));
   await view.locator('#play-move').click();
   await view.locator('#move-counter').filter({ hasText: /0\.[2-9] s/u }).waitFor();
   const samples = [];
@@ -584,12 +594,6 @@ test('a private game camera records only the 3D picture and the creator opens a 
   await page.context().addCookies([{ name, value, url: origin }]);
   await page.goto(origin + play);
   const view = page.frameLocator('iframe');
-  async function center(target) {
-    await target.evaluate(async element => {
-      element.scrollIntoView({ block: 'center', behavior: 'instant' });
-      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    });
-  }
   await view.locator('#time').fill('3.2');
   await center(page.locator('iframe'));
   const film = view.getByRole('button', { name: 'Film shot' });
