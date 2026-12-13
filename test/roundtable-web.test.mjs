@@ -383,6 +383,22 @@ for (const [label, builder] of [['portable web', portableSpecialist], ['Vite', b
     await writeFile(join(workspace, sources[1]), originals[1]);
     const draft = await post(taskRoute + '/source-preview', preview);
     assert.equal(details(draft).state, 'draft');
+    if (portable) {
+      const finish = store.portableEngines.finish;
+      const missing = t.mock.method(store.portableEngines, 'finish', function (id, token, result, at) {
+        result.data?.browserBuild?.provenance.stagedChange.files.pop();
+        return finish.call(this, id, token, result, at);
+      });
+      await post(draft + '/authorize', { mode: 'yolo', reviewed: details(draft).reviewKey });
+      await tick();
+      await tick();
+      missing.mock.restore();
+      const [rejected] = details(draft).tasks;
+      assert.equal(rejected.run_state, 'failed');
+      assert.match(rejected.last_error, /receipt did not match/u);
+      assert.equal(store.projectDetails(project).revisions.length, 1);
+      assert.deepEqual(await read(), originals);
+    }
     const approve = async path => {
       const held = details(path);
       assert.equal(held.state, 'draft');
