@@ -125,7 +125,7 @@ test('upgrades an existing conversation and keeps historical notes with their or
   const revisionId = first.addRevision(project, { ...version, url: 'https://example.test/' });
   first.close();
   const prior = new DatabaseSync(file);
-  prior.exec('DROP TABLE canvas_version_change; DROP TABLE gameplay_finding; DROP TABLE canvas_note; PRAGMA user_version = 75;');
+  prior.exec('DROP TABLE library_camera_sequence; DROP TABLE canvas_version_change; DROP TABLE gameplay_finding; DROP TABLE canvas_note; PRAGMA user_version = 75;');
   prior.close();
   const second = openStudio(file);
   const id = randomUUID();
@@ -151,7 +151,7 @@ test('Schema 76 gains a private working version without changing a review, listi
   const second = store.addRevision(project, { ...version, label: 'Console build', destination: 'download', url: 'https://example.test/second' });
   store.close();
   const prior = new DatabaseSync(file);
-  prior.exec('DROP TABLE canvas_version_change; PRAGMA user_version = 76;');
+  prior.exec('DROP TABLE library_camera_sequence; DROP TABLE canvas_version_change; PRAGMA user_version = 76;');
   prior.close();
   store = openStudio(file);
   const initial = store.canvasVersions.state(project);

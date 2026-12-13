@@ -256,6 +256,8 @@ To film a skyline twice in different weather, choose **Explore world → Film sh
 
 To let the film crew set up a sequence, open **Direct a three-shot sequence** in the private player. The Film Director, Blender Camera and Shots Specialist and Editor turn a brief into three editable moves. Watch the cuts, change a shot and record the whole sequence into the private Library. [Direct the camera crew](docs/first-release.md#direct-the-camera-crew)
 
+With native Blender configured, choose **Pin crew’s Blender scene** or save your own three shots from **Camera export**. Download the editable 24 fps scene, or draft a short preview across a cut. The scene includes the landscape, animated cameras, weather-driven light and water, and any street traffic and woodland in the kit. [Take the sequence into Blender](docs/first-release.md#take-the-sequence-into-blender)
+
 In **Content Studio → Weather and water**, edit keyframes and scrub a timeline for wind, precipitation, visibility, waves and current. Save it to Library and download the portable JSON or the playable Godot project. Unzip the project and run it in Godot. Use WASD or the arrow keys to steer the buoy and **R** to restart. [Environment workflow and field units](docs/first-release.md#weather-and-water-timelines)
 
 Enable **Depth-aware coastal waves** with pinned terrain to export surf whose wavelength, height, and breaking foam respond to the seabed. The buoy and renderer read the same depth and wave field. [Coastal wave workflow](docs/first-release.md#depth-aware-coastal-waves)

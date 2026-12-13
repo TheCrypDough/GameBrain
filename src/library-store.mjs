@@ -36,6 +36,20 @@ export const librarySchema = `
   PRAGMA user_version = 12;
 `;
 
+export const cameraSequenceSchema = `
+  CREATE TABLE library_camera_sequence (
+    revision_id TEXT NOT NULL REFERENCES revision(id),
+    fingerprint TEXT NOT NULL,
+    version_id TEXT NOT NULL UNIQUE REFERENCES library_version(id),
+    frame TEXT NOT NULL,
+    second_start INTEGER NOT NULL,
+    third_start INTEGER NOT NULL,
+    frames INTEGER NOT NULL,
+    PRIMARY KEY(revision_id, fingerprint)
+  ) STRICT;
+  PRAGMA user_version = 78;
+`;
+
 export const libraryShotSchema = `
   CREATE TABLE library_shot (
     render_id TEXT PRIMARY KEY REFERENCES local_job(id),
@@ -337,6 +351,12 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
     return db.prepare('INSERT INTO project_library_version VALUES (?, ?, ?) ON CONFLICT DO NOTHING').run(projectId, versionId, now()).changes > 0;
   }
 
+  function cameraSequenceVersion(projectId, revisionId, fingerprint) {
+    revision(projectId, revisionId);
+    return db.prepare(`SELECT v.* FROM library_camera_sequence s JOIN library_version v ON v.id = s.version_id
+      WHERE s.revision_id = ? AND s.fingerprint = ?`).get(revisionId, fingerprint);
+  }
+
   function nedoRuntimeSource(projectId, sceneVersion) {
     const run = db.prepare(`${nedoRuns} AND v.id = ?`).get(projectId, sceneVersion);
     if (!run) throw new StudioError('This deformation run is unavailable in the project.', 404);
@@ -444,6 +464,35 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
       };
     },
     version,
+    cameraSequences(projectId, revisionId) {
+      revision(projectId, revisionId);
+      return db.prepare(`SELECT s.*, v.asset_id, v.label FROM library_camera_sequence s
+        JOIN library_version v ON v.id = s.version_id JOIN project_library_version p ON p.version_id = v.id
+        WHERE p.project_id = ? AND s.revision_id = ? ORDER BY v.rowid DESC LIMIT 20`).all(projectId, revisionId);
+    },
+    cameraSequencePreview(projectId, versionId) {
+      const scene = db.prepare(`SELECT s.*, v.asset_id FROM library_camera_sequence s
+        JOIN library_version v ON v.id = s.version_id JOIN project_library_version p ON p.version_id = v.id
+        JOIN revision r ON r.id = s.revision_id AND r.project_id = p.project_id
+        WHERE p.project_id = ? AND s.version_id = ?`).get(projectId, versionId);
+      if (!scene) throw new StudioError('Pin the sequence to this project before previewing it.', 409);
+      return scene;
+    },
+    cameraSequenceVersion,
+    pinCameraSequence(projectId, revisionId, { fingerprint, version, frame, cuts, frames, credit, rights }, snapshot) {
+      return write(() => {
+        const { label } = revision(projectId, revisionId);
+        const previous = cameraSequenceVersion(projectId, revisionId, fingerprint);
+        if (!previous && !snapshot) throw new StudioError('Reopen the sequence before pinning it.', 409);
+        const saved = previous ? { assetId: previous.asset_id, versionId: previous.id } : saveVersion(null, { title: label.slice(0, 92) + ' · Camera sequence',
+          label: `${frames} frames · ${frame} · ${fingerprint.slice(0, 8)}`, credit, rights,
+          tool: `GameBrain · Blender ${version}` }, snapshot);
+        if (!previous) db.prepare('INSERT INTO library_camera_sequence VALUES (?, ?, ?, ?, ?, ?, ?)')
+          .run(revisionId, fingerprint, saved.versionId, frame, cuts[1], cuts[2], frames);
+        pinVersion(projectId, saved.versionId);
+        return saved;
+      });
+    },
     gameplayFootage(projectId, revisionId) {
       revision(projectId, revisionId);
       return db.prepare(`SELECT a.id AS asset_id, a.title, v.id AS version_id, g.duration FROM library_gameplay g

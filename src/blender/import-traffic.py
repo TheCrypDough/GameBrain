@@ -66,7 +66,6 @@ def build(source, target, start=0, duration=None):
         if hashlib.sha256(path.read_bytes()).hexdigest() != expected[path.name]:
             raise ValueError(f"Restore the original {path.name} from the project.")
     geo = read(source)
-    plan = geo["traffic"]
     city = json.loads(scene["City geographic reference"])
     if (city["terrain"]["sceneVersion"] != geo["terrain"]["sceneVersion"]
             or city.get("streets", {}).get("models") != geo["city"]["streets"]["models"]
@@ -81,6 +80,18 @@ def build(source, target, start=0, duration=None):
     fps = scene.render.fps / scene.render.fps_base
     steps = math.ceil(duration * 10)
     frames = [(1 + duration * i / steps * fps, clock(keys, start + duration * i / steps)) for i in range(steps + 1)]
+    count = add_traffic(root, geo, frames)
+    scene.frame_start = 1
+    scene.frame_end = math.ceil(frames[-1][0])
+    scene.frame_set(1)
+    scene["Traffic start (seconds)"] = start
+    bpy.ops.wm.save_as_mainfile(filepath=str(target), compress=True)
+    print(f"GameBrain traffic saved {count} vehicles over {duration:g} seconds.")
+
+
+def add_traffic(root, geo, frames):
+    scene = bpy.context.scene
+    plan = geo["traffic"]
     origin = geo["placement"]
     offset = Vector((origin["east"], origin["north"], origin["up"]))
     if bpy.ops.import_scene.gltf(filepath=str(root / "traffic.glb")) != {"FINISHED"}:
@@ -101,13 +112,9 @@ def build(source, target, start=0, duration=None):
             obj.scale = (plan["scale"],) * 3
             animate(obj, route["points"], route["phase"] + slot / plan["perRoute"], offset, frames)
             count += 1
-    scene.frame_start = 1
-    scene.frame_end = math.ceil(frames[-1][0])
-    scene.frame_set(1)
-    scene["Traffic start (seconds)"] = start
-    bpy.ops.wm.save_as_mainfile(filepath=str(target), compress=True)
-    print(f"GameBrain traffic saved {count} vehicles over {duration:g} seconds.")
+    return count
 
 
-args = sys.argv[sys.argv.index("--") + 1:]
-build(Path(args[0]), Path(args[1]), *map(float, args[2:]))
+if __name__ == "__main__":
+    args = sys.argv[sys.argv.index("--") + 1:]
+    build(Path(args[0]), Path(args[1]), *map(float, args[2:]))

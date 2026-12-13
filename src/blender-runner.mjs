@@ -8,7 +8,7 @@ import { createLocalWorker } from './local-worker.mjs';
 
 const helper = fileURLToPath(new URL('./blender/render-shot.py', import.meta.url));
 const execute = promisify(execFile);
-const formats = { landscape: [1280, 720], portrait: [720, 1280] };
+const formats = { landscape: [1280, 720], portrait: [720, 1280], square: [960, 960] };
 export const blenderSpecialist = { id: 'gamebrain-local-blender', name: 'Blender Camera and Shots Specialist', actions: ['render'] };
 export const maxBlenderFrames = 96;
 
@@ -20,14 +20,14 @@ export function createBlenderRunner({ jobs, scratchRoot, libraryFiles, reviewMed
   const run = (binary, args, timeout, cwd) => execute(binary, args, { timeout, cwd, maxBuffer: 2 * 1024 * 1024, windowsHide: true });
 
   async function perform(job) {
-    const { source, title, scene, camera, format, startFrame, endFrame, storyboard } = job.input.blenderShot;
+    const { source, title, scene, camera, timelineCameras, format, startFrame, endFrame, storyboard } = job.input.blenderShot;
     const [width, height] = formats[format];
     await mkdir(scratchRoot, { recursive: true, mode: 0o700 });
     const scratch = await mkdtemp(join(scratchRoot, 'shot-'));
     try {
       await libraryFiles.stageBlender(source, join(scratch, 'source.blend'));
       const request = join(scratch, 'request.json');
-      await writeFile(request, JSON.stringify({ scene, camera, width, height, startFrame, endFrame }), { mode: 0o600 });
+      await writeFile(request, JSON.stringify({ scene, camera, timelineCameras, width, height, startFrame, endFrame }), { mode: 0o600 });
       await run(executable, ['--background', '--factory-startup', '--disable-autoexec', '--python-exit-code', '1',
         '--python', helper, '--', request], 480_000, scratch);
       const receipt = JSON.parse(await readFile(join(scratch, 'shot.json'), 'utf8'));

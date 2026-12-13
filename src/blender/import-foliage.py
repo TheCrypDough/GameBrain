@@ -8,13 +8,7 @@ import bpy
 from mathutils import Matrix
 
 
-source, target = map(Path, sys.argv[sys.argv.index("--") + 1:])
-if target.suffix.lower() != ".blend" or target.exists():
-    raise ValueError("Choose a new .blend destination.")
-record = json.loads(source.read_text(encoding="utf-8"))
 labels = ("evergreen", "broadleaf", "shrub")
-if record.get("schema") != 1 or tuple(record.get("species", [])) != labels:
-    raise ValueError("Open a GameBrain foliage.json file.")
 
 
 def material(name, color):
@@ -63,23 +57,34 @@ def make_prototype(kind, bark, leaves):
     return trunk
 
 
-bark = material("GameBrain bark", (0.08, 0.053, 0.030))
-colors = ((0.031, 0.085, 0.041), (0.072, 0.168, 0.044), (0.136, 0.202, 0.061))
-prototypes = [make_prototype(kind, bark, material(f"GameBrain {label}", colors[kind]))
-              for kind, label in enumerate(labels)]
-woodland = bpy.data.collections.new("GameBrain Woodland")
-bpy.context.scene.collection.children.link(woodland)
-bpy.context.scene.unit_settings.system = "METRIC"
-for group in record["groups"]:
-    tile = bpy.data.collections.new(f'Woodland {Path(group["model"]).stem}')
-    woodland.children.link(tile)
-    for kind, east, north, up, height, yaw in group["plants"]:
-        plant = bpy.data.objects.new(labels[kind].capitalize(), prototypes[kind].data)
-        plant.location = (east, north, up)
-        plant.scale = (height,) * 3
-        plant.rotation_euler.z = yaw
-        tile.objects.link(plant)
+def add_foliage(record):
+    if record.get("schema") != 1 or tuple(record.get("species", [])) != labels:
+        raise ValueError("Open a GameBrain foliage.json file.")
+    bark = material("GameBrain bark", (0.08, 0.053, 0.030))
+    colors = ((0.031, 0.085, 0.041), (0.072, 0.168, 0.044), (0.136, 0.202, 0.061))
+    prototypes = [make_prototype(kind, bark, material(f"GameBrain {label}", colors[kind]))
+                  for kind, label in enumerate(labels)]
+    woodland = bpy.data.collections.new("GameBrain Woodland")
+    bpy.context.scene.collection.children.link(woodland)
+    bpy.context.scene.unit_settings.system = "METRIC"
+    for group in record["groups"]:
+        tile = bpy.data.collections.new(f'Woodland {Path(group["model"]).stem}')
+        woodland.children.link(tile)
+        for kind, east, north, up, height, yaw in group["plants"]:
+            plant = bpy.data.objects.new(labels[kind].capitalize(), prototypes[kind].data)
+            plant.location = (east, north, up)
+            plant.scale = (height,) * 3
+            plant.rotation_euler.z = yaw
+            tile.objects.link(plant)
 
-for prototype in prototypes:
-    bpy.data.objects.remove(prototype, do_unlink=True)
-bpy.ops.wm.save_as_mainfile(filepath=str(target.resolve()))
+    for prototype in prototypes:
+        bpy.data.objects.remove(prototype, do_unlink=True)
+
+
+if __name__ == "__main__":
+    source, target = map(Path, sys.argv[sys.argv.index("--") + 1:])
+    if target.suffix.lower() != ".blend" or target.exists():
+        raise ValueError("Choose a new .blend destination.")
+    record = json.loads(source.read_text(encoding="utf-8"))
+    add_foliage(record)
+    bpy.ops.wm.save_as_mainfile(filepath=str(target.resolve()))

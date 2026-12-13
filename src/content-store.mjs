@@ -4,6 +4,7 @@ import { parseCaptions, verifyCaptions } from './captions.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 
 export const cutFormats = { landscape: 'Landscape 16:9', portrait: 'Portrait 9:16' };
+export const blenderFormats = { ...cutFormats, square: 'Square 1:1' };
 export const audioCueKinds = { music: 'Music', effect: 'Sound effect' };
 export const maxAudioCues = 8;
 const maxClips = 32;
@@ -286,9 +287,13 @@ export function createContentStore(db, write, project, storyboards, library) {
       if (endFrame < startFrame || endFrame - startFrame + 1 > maxBlenderFrames) {
         throw new StudioError(`Choose an ordered range of up to ${maxBlenderFrames} frames.`);
       }
+      const camera = optionalName(input.camera, 'Camera name');
+      const timelineCameras = input.timelineCameras === 'yes';
+      if (timelineCameras && camera) throw new StudioError('Choose either timeline cuts or a named camera.');
       return {
-        title: required(input.title, 'Shot title', 100), format: choice(input.format, cutFormats, 'frame format'),
-        startFrame, endFrame, source, scene: optionalName(input.scene, 'Scene name'), camera: optionalName(input.camera, 'Camera name')
+        title: required(input.title, 'Shot title', 100), format: choice(input.format, blenderFormats, 'frame format'),
+        startFrame, endFrame, source, scene: optionalName(input.scene, 'Scene name'), camera,
+        ...(timelineCameras && { timelineCameras })
       };
     },
     blenderRenders(projectId) {
