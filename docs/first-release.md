@@ -1571,6 +1571,25 @@ When a roundtable playtest fails, Studio records a Workbench finding against the
 
 On December 5, 2026, the native Windows Three.js/Vite and Godot 4.7.2 fixtures completed the handoff from failed browser checks to passing staged candidates. Vite took two attempts. Godot passed 14 Chrome checks after adjusting the expected pulse count. The tests verified a private finding on failure, a pause before repair, a changed authorization on retry, a blocked repair without the required scope, and unchanged source bytes. Local model and source proposals came from fixtures. Native Omarchy and live model repair through this handoff remain open. [Roundtable browser repair tests](../test/roundtable-web.test.mjs)
 
+#### Plan a preview in plain language
+
+Use the same local text model and Browser Playtest setup as [QA Lead planning](#qa-lead-playtest-planning). Allow **Plan** for **Local specialist conversations** and **Test** for **Browser Playtest Specialist**. From either preview route, open **Check the preview automatically**. Choose **Phone** to test taps.
+
+Under **Let the QA Lead run the check**, enter one player action per line. For example, try the following on a game with a channel selector and a pulse button.
+
+```text
+Choose channel 7
+Tap Pulse three times
+```
+
+Choose **Visible text** and enter the exact final message, including punctuation. You can also check a control value or a console message. A game with a slow startup can supply a ready message in **Wait for game startup**. Studio waits for that message during both inspection and playback.
+
+Use **Tap**, **Click**, **Press**, **Select** or **Choose** to specify the action type. End the line with “twice” or a count such as “4 times” to repeat. Studio accepts up to 14 inputs. The QA Lead receives the objective and visible controls with IDs. It can select the wrong control or option. Review the executed steps with the report. For intermediate assertions, coordinates, controls that appear later or a specific sequence of selectors, leave the scenario empty and write **Playtest steps** instead.
+
+The preview authorization includes inspecting, planning and running the check. **Pause dispatch** holds the next task. To review a generated plan before authorizing playback, build without automatic checks and use **Ask the QA Lead to plan** on the saved revision. Automatic preview repairs and the final rebuild reuse the original steps without asking the lead again.
+
+On December 13, 2026, a [phone-width Chromium rehearsal](../test/roundtable-web.test.mjs) used local Ollama `qwen2.5:7b` and Codex. The Main Studio Agent chose the team. An early QA response included 14 actions for a two-tap request. Studio now requires one choice per line and expands repeats itself. The rerun checked two taps and the exact success text on the preview and rebuilt game. Scripted QA choices also exercised real Three.js and Godot Web exports, including a dropdown, keyboard input and a console check.
+
 #### Apply a passing preview
 
 Open a passing **Browser playtest** task in a source preview mission. Choose **Draft apply and retest**. This works for a single file or a team, including previews built from a previously reviewed proposal. Allow **Improve** for Source Review, **Build** for the original web builder and **Test** for Browser Playtest in the same workspace.

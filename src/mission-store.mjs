@@ -8,7 +8,7 @@ import { motionbricksSpecialist } from './motionbricks-runner.mjs';
 import { nedoSpecialist } from './nedo-runner.mjs';
 import { browserBuildSpecialist } from './browser-build-runner.mjs';
 import { browserAssetSelection } from './browser-assets.mjs';
-import { availableRecordingPauses, browserQaPlan, browserQaProfiles, browserQaSpecialist, canPlanBrowserQa, canRunBrowserQa, matchesPreviewCheck, qaObjectiveLimit, qaPlanningRole } from './browser-qa-plan.mjs';
+import { availableRecordingPauses, browserQaPlan, browserQaProfiles, browserQaSpecialist, canPlanBrowserQa, canRunBrowserQa, matchesPreviewCheck, previewCheck, qaObjectiveLimit, qaPlanningRole } from './browser-qa-plan.mjs';
 import { browserRepairBuilder, browserRepairFile, canRepairBrowser, godotRepairFile, isTwoStepRepair, repairAttempts, repairFeedback, repairMinutes,
   repairStatus, repairTimeEnded, repairTimeout, validateGodotRepairPlan } from './browser-repair.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
@@ -1424,7 +1424,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       throw new StudioError('Allow the selected build and test workers in the original project workspace.', 409);
     }
     if (start && current.mode !== 'yolo') throw new StudioError('Review and authorize this preview in mission approval mode.', 409);
-    if (cycle && (!playtest?.steps?.length || cycle.index !== 0 || !Object.hasOwn(repairAttempts, cycle.retries) ||
+    if (playtest?.previewGoal && !canPlanBrowserQa(current, specialistConsultant.id)) {
+      throw new StudioError('Allow Plan for local specialist conversations so the QA Lead can choose the player actions.', 409);
+    }
+    if (cycle && ((!playtest?.steps?.length && !playtest?.previewGoal) || cycle.index !== 0 || !Object.hasOwn(repairAttempts, cycle.retries) ||
         !Object.hasOwn(repairMinutes, cycle.minutes) || !current.actions.includes('plan') || !current.agents.includes(sourceSpecialist.id))) {
       throw new StudioError('Allow Plan for Source Review and set a browser check and bounded repair limits.', 409);
     }
@@ -1502,7 +1505,22 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       ...(change && source.canvasReplyPlan && { canvasReplyPlan: source.canvasReplyPlan }) };
     validateTask(build, data);
     insertTask(id, position, build, data);
-    if (playtest) {
+    if (playtest?.previewGoal) {
+      const { profile, previewGoal } = playtest;
+      const target = { projectId, missionId: id, revisionId, revisionLabel, profile };
+      const inspect = { specialist: browserQaSpecialist.name, agentId: browserQaSpecialist.id, action: 'test',
+        instructions: 'Open the new preview and identify the visible controls for this scenario.' };
+      const inspectInput = { workspace: current.workspace, browserQa: { ...target, inspect: true, source: 'preview-inspection',
+        ...(previewGoal.readyLog && { readyLog: previewGoal.readyLog }) } };
+      validateTask(inspect, inspectInput);
+      insertTask(id, position + 1, inspect, inspectInput);
+      const plan = { specialist: findSpecialist(qaPlanningRole).name, agentId: specialistConsultant.id, action: 'plan',
+        instructions: 'Choose the player inputs on the observed controls. Studio will run the test and check the creator’s exact result.' };
+      const planInput = { workspace: current.workspace, ...consultations.taskSettings(projectId, qaPlanningRole),
+        ...(cycle && { previewCycle: cycle }), qaPlanning: { ...target, ...playtest } };
+      validateTask(plan, planInput);
+      insertTask(id, position + 2, plan, planInput);
+    } else if (playtest) {
       const test = { specialist: browserQaSpecialist.name, agentId: browserQaSpecialist.id, action: 'test',
         instructions: 'Check the staged game against the creator’s steps and record the result on that preview.' };
       const testInput = { workspace: current.workspace, ...(cycle && { previewCycle: cycle }), browserQa: { ...playtest, projectId, missionId: id, revisionId,
@@ -1547,7 +1565,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const held = row.state === 'paused' || row.scope_id !== active?.id;
     const stopped = next?.run_state && !running.includes(next.run_state);
     const live = row.state === 'ready' && !held && Boolean(next) && !stopped;
-    const review = live && next.agent_id === sourceSpecialist.id && next.input && JSON.parse(next.input).sourceReview;
+    const pending = live && next.input && JSON.parse(next.input);
+    const review = next?.agent_id === sourceSpecialist.id && pending?.sourceReview;
     const team = review?.team ?? (review?.leadTaskId && repairResult(row.id, review.leadTaskId, 'ollama')?.sourceDelegation?.team);
     const specialists = Array.isArray(team) && team.map(member => findSpecialist(member.roleId)?.name).filter(Boolean);
     const status = !next ? (applied ? (outcome === 'passed' ? 'Project rebuilt · Playtest passed' : 'Project rebuilt · Review the failed check')
@@ -1558,6 +1577,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       : stopped ? next.specialist + ' stopped · Check the task report'
       : held ? (row.state === 'paused' ? 'Mission paused' : 'Project scope changed')
       : applied ? ({ improve: 'Checking and applying the preview', build: 'Rebuilding the saved project', test: 'Replaying the preview checks' })[next.action]
+      : pending?.browserQa?.inspect ? 'Inspecting the game controls'
+      : pending?.qaPlanning ? 'QA Lead is planning the player actions'
       : next.agent_id === studioLead.id ? 'Assigning specialists'
       : review?.correction ? (review.team ? 'Diagnosing and correcting one assignment' : 'Correcting the failed edit')
       : specialists?.length ? 'Proposing edits · ' + specialists.join(' + ') : next.action === 'plan' ? 'Proposing the edit'
@@ -1678,18 +1699,62 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     throw new StudioError('The saved build does not match the preview recipe. Create a new preview.', 409);
   }
 
+  function browserInspection(missionId, position) {
+    const inspected = db.prepare(`SELECT json_extract(j.input, '$.browserQa') AS plan,
+        json_extract(j.result, '$.browserQaInventory') AS inventory
+      FROM mission_task t JOIN mission_run r ON r.task_id = t.id AND r.state = 'completed'
+      JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.provider = 'browser-qa' AND j.status = 'completed'
+      WHERE t.mission_id = ? AND t.position = ?`).get(missionId, position);
+    const inventory = inspected?.inventory && JSON.parse(inspected.inventory);
+    const plan = inspected?.plan && JSON.parse(inspected.plan);
+    return { inventory, plan };
+  }
+
+  // The lead chooses observed inputs once. Only the validated scenario goes into
+  // the test task, so subsequent repairs and the final rebuild share it verbatim.
+  function schedulePreviewCheck(claim, input) {
+    const { project_id: projectId, mission_id: missionId, position } = claim;
+    const { qaPlanning, previewCycle, workspace } = input;
+    const { revisionId, revisionLabel, profile } = qaPlanning;
+    const { inventory, plan } = browserInspection(missionId, position - 1);
+    const proposal = repairResult(missionId, claim.id, 'ollama')?.browserQaProposal;
+    const snapshot = browserQaSnapshot(projectId, revisionId, null, profile);
+    let checked;
+    if (plan?.source === 'preview-inspection' && plan.inspect && plan.projectId === projectId && plan.missionId === missionId &&
+        plan.revisionId === revisionId && plan.profile === profile && plan.buildId === snapshot.buildId &&
+        plan.manifestSha256 === snapshot.manifestSha256 && inventory?.manifestSha256 === snapshot.manifestSha256) {
+      try { checked = previewCheck({ ...qaPlanning, controls: inventory.controls }, proposal); }
+      catch { /* An invalid worker response must stop this task without queuing inputs. */ }
+    }
+    if (!checked || !isDeepStrictEqual(proposal, checked)) {
+      db.prepare("UPDATE mission_run SET state = 'failed', last_error = ? WHERE task_id = ?")
+        .run('The QA plan did not match the inspected preview and expected result. Review the controls or use manual steps.', claim.id);
+      return;
+    }
+    insertTask(missionId, position + 1, { specialist: browserQaSpecialist.name, agentId: browserQaSpecialist.id, action: 'test',
+      instructions: 'Play the approved scenario on the inspected game and check the exact result.' },
+    { workspace, ...(previewCycle && { previewCycle }), browserQa: { projectId, missionId, revisionId, revisionLabel, profile,
+      source: 'source-preview', steps: checked.steps } });
+  }
+
+  function previewBuilderFor(steps, test) {
+    const id = test?.input && JSON.parse(test.input)?.browserQa?.revisionId;
+    return id && steps.find(step => step.action === 'build' && step.input && JSON.parse(step.input)?.sourcePreview?.revisionId === id);
+  }
+
   function passingPreview(projectId, missionId, source, steps) {
     const build = steps.find(step => step.position === source.position + 1);
-    const test = steps.find(step => step.position === source.position + 2);
     if (!build?.input || JSON.parse(build.input).browserCandidate?.taskId !== source.id) return false;
+    const test = steps.find(step => step.browser_qa_outcome && previewBuilderFor(steps, step) === build);
     return previewEvidence(projectId, missionId, build, test)?.report.outcome === 'passed';
   }
 
   function advancePreview(claim, input, at) {
     const { project_id: projectId, mission_id: missionId, position } = claim;
     const steps = tasks(missionId);
-    const buildTask = steps.find(step => step.position === position - 1);
-    const evidence = previewEvidence(projectId, missionId, buildTask, steps.find(step => step.id === claim.id));
+    const test = steps.find(step => step.id === claim.id);
+    const buildTask = previewBuilderFor(steps, test);
+    const evidence = previewEvidence(projectId, missionId, buildTask, test);
     if (!evidence) {
       db.prepare("UPDATE mission_run SET state = 'failed', last_error = ? WHERE task_id = ?")
         .run('The playtest report did not match the staged preview and approved steps. No repair was queued.', claim.id);
@@ -3464,7 +3529,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         mission(projectId, missionId);
         const steps = tasks(missionId);
         const test = steps.find(step => step.id === taskId);
-        const builder = steps.find(step => step.position === test?.position - 1);
+        const builder = previewBuilderFor(steps, test);
         const evidence = previewEvidence(projectId, missionId, builder, test);
         if (evidence?.report.outcome !== 'passed') {
           throw new StudioError('Choose a completed preview with a passing browser playtest.', 409);
@@ -4006,6 +4071,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         const existing = db.prepare('SELECT mission_id FROM mission_proposal_draft WHERE source_task_id = ? AND option_index = 0').get(taskId);
         if (existing) return existing.mission_id;
         const saved = JSON.parse(step.input).qaPlanning;
+        if (saved?.previewGoal) throw new StudioError('This preview already includes the playtest.', 409);
         const current = scope(projectId);
         if (!saved || current?.workspace !== step.proposal_workspace) throw new StudioError('Reopen the playtest planning workspace to use this proposal.', 409);
         const exact = browserQaSnapshot(projectId, saved.revisionId, saved.findingId, saved.profile);
@@ -5132,7 +5198,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           return { blockedReason: 'Browser playtest requires the verified export from this portable build.' };
         }
       }
-      if (input?.browserQa?.source === 'source-preview') {
+      if (['source-preview', 'preview-inspection'].includes(input?.browserQa?.source)) {
         const { revisionId, profile } = input.browserQa;
         const revision = db.prepare('SELECT mission_id FROM revision WHERE project_id = ? AND id = ?').get(claim.project_id, revisionId);
         if (revision?.mission_id !== claim.mission_id) return { blockedReason: 'The playable source preview could not be verified.' };
@@ -5145,13 +5211,12 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         Object.assign(input.browserQa, browserQaSnapshot(claim.project_id, revisionId, findingId, profile, true));
       }
       if (input?.qaPlanning) {
-        const row = db.prepare(`
-          SELECT json_extract(j.result, '$.browserQaInventory') AS inventory
-          FROM mission_task t JOIN mission_run r ON r.task_id = t.id AND r.state = 'completed'
-          JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.provider = 'browser-qa' AND j.status = 'completed'
-          WHERE t.mission_id = ? AND t.position = ?
-        `).get(claim.mission_id, claim.position - 1);
-        const inventory = row?.inventory && JSON.parse(row.inventory);
+        if (input.qaPlanning.previewGoal) {
+          const { revisionId, profile } = input.qaPlanning;
+          const actual = browserQaSnapshot(claim.project_id, revisionId, null, profile);
+          Object.assign(input.qaPlanning, actual);
+        }
+        const { inventory } = browserInspection(claim.mission_id, claim.position - 1);
         const expected = inventory?.manifestSha256 === input.qaPlanning.manifestSha256;
         input.qaPlanning.controls = expected ? inventory.controls : [];
         if (expected && input.qaPlanning.visual) input.qaPlanning.frame = inventory.frame;
@@ -5218,15 +5283,17 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const screening = claim.agent_id === filmAssemblySpecialist.id && claim.input && JSON.parse(claim.input).filmScreening;
       const prototype = claim.agent_id === modelTrialSpecialist.id && claim.input && JSON.parse(claim.input);
       const preview = claim.action === 'build' && claim.input && JSON.parse(claim.input);
-      const launch = claim.agent_id === specialistConsultant.id && claim.input && JSON.parse(claim.input).specialistWork?.launch;
+      const consultation = claim.agent_id === specialistConsultant.id && claim.input && JSON.parse(claim.input);
+      const launch = consultation?.specialistWork?.launch;
       if (state !== 'completed' || (!roundtable?.roundtableRecipes && !desktop?.roundtableDesktop && !apkCheck && !film?.roundtableFilmRevision &&
-        !screening && !prototype?.prototype && !launch?.channel && !preview?.sourcePreview &&
+        !screening && !prototype?.prototype && !launch?.channel && !preview?.sourcePreview && !consultation?.qaPlanning?.previewGoal &&
         ![browserQaSpecialist.id, godotSpecialist.id,
         editorSpecialists.unity.id, editorSpecialists.unreal.id].includes(claim.agent_id))) return save();
       return write(() => {
         const saved = save();
         if (!saved) return false;
         if (preview?.sourcePreview) saveSourcePreview(claim, preview);
+        else if (consultation?.qaPlanning?.previewGoal) schedulePreviewCheck(claim, consultation);
         else if (roundtable?.roundtableRecipes) followRoundtable(claim, roundtable);
         else if (desktop?.roundtableDesktop) saveCheckedDesktopRevision(claim, desktop);
         else if (apkCheck) {

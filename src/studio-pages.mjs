@@ -9,7 +9,7 @@ import { blenderModelSpecialist } from './blender-model-runner.mjs';
 import { blenderSpecialist, maxBlenderFrames } from './blender-runner.mjs';
 import { browserBuildSpecialist } from './browser-build-runner.mjs';
 import { browserAssetDirectory, browserAssetPathLimit } from './browser-assets.mjs';
-import { availableRecordingPauses, browserQaPlanLimit, browserQaProfiles, browserQaSpecialist, browserQaStep, canPlanBrowserQa, canRunBrowserQa, qaObjectiveLimit } from './browser-qa-plan.mjs';
+import { availableRecordingPauses, browserQaPlanLimit, browserQaProfiles, browserQaSpecialist, browserQaStep, canPlanBrowserQa, canRunBrowserQa, previewResults, qaObjectiveLimit } from './browser-qa-plan.mjs';
 import { repairAttempts, repairMinutes } from './browser-repair.mjs';
 import { captionText, captionTextLimit } from './captions.mjs';
 import { audioCueKinds, blenderFormats, cutFormats, maxAudioCues } from './content-store.mjs';
@@ -2072,8 +2072,17 @@ export function findingPage(project, { item, missions, retests, candidates, base
     </section>`, 'studio');
 }
 
-function browserQaStepFields({ optional = false, stepsField = 'plan' } = {}) {
+function browserQaStepFields({ optional = false, stepsField = 'plan', previewLead = false } = {}) {
   return `<label>Browser profile<select name="profile">${options(browserQaProfiles)}</select></label>
+    ${previewLead ? `<fieldset><legend>Let the QA Lead run the check</legend>
+      <p>Write one action per line. Use “twice” or “3 times” to repeat it, up to 14 actions in total. The lead picks visible controls with IDs. Studio checks your exact result after the last action.</p>
+      <label>What should the player do?<textarea name="previewObjective" rows="2" maxlength="${qaObjectiveLimit}" placeholder="Click the Pulse button twice."></textarea></label>
+      <label>Check for<select name="previewOutcome">${options(previewResults, 'text')}</select></label>
+      <label>Exact expected result<input name="previewExpected" maxlength="200" placeholder="Relay online."></label>
+      <details><summary>Wait for game startup</summary>
+        <label>Startup console message<input name="previewReady" maxlength="200"></label></details>
+      <p class="muted">Studio runs the plan under this mission. You can pause dispatch between tasks.</p>
+    </fieldset><p>Or leave the scenario blank and write your own steps.</p>` : ''}
     ${optional ? `<label>Playtest steps<textarea name="${stepsField}" maxlength="${browserQaPlanLimit}" rows="4"></textarea></label>` : area(stepsField, 'Playtest steps', browserQaPlanLimit)}
     <p class="muted">Write one step per line. Use a CSS selector or an accessible name such as <code>tap role=button[name="Charge"]</code> on the phone profile.
       Check exact visible text with <code>expect visible text="Signal restored"</code> or check that it is hidden with <code>expect hidden text="Signal restored"</code>.
@@ -5570,7 +5579,8 @@ function previewFields(scope, tools) {
   return `<label>Preview builder<select name="builder">${builders.map(([id, name]) => `<option value="${id}">${name}</option>`).join('')}</select></label>
     ${builders.some(([id]) => id === godotSpecialist.id) ? '<label class="preview-preset">Godot Web preset<input name="preset" value="Web" maxlength="100"></label>' : ''}
     <p class="portable-hint">Portable exports must declare the edited file and all files needed to build.</p>
-    ${tools.qa && canRunBrowserQa(scope) ? `<details><summary>Check the preview automatically (optional)</summary>${browserQaStepFields({ optional: true })}
+    ${tools.qa && canRunBrowserQa(scope) ? `<details><summary>Check the preview automatically (optional)</summary>${browserQaStepFields({
+      optional: true, previewLead: tools.coordinator && canPlanBrowserQa(scope, specialistConsultant.id) })}
       ${tools.canRepair && scope.actions.includes('plan') && scope.agents.includes(sourceSpecialist.id) ? `
         <label>After a failed playtest<select name="previewRetries"><option value="">Stop and show the result</option>
           <option value="1">Allow 1 repair</option><option value="2">Allow 2 repairs</option><option value="3">Allow 3 repairs</option></select></label>
@@ -5616,8 +5626,11 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
   const suggestedSearches = task.run_state === 'completed' && task.tool_search_plan ? JSON.parse(task.tool_search_plan) : [];
   const sourceChange = task.source_change ? JSON.parse(task.source_change) : null;
   const allowSourceChange = scope?.agents.includes(sourceSpecialist.id) && scope.actions.includes('improve');
-  const passingRepair = mission.tasks.some(step => step.position === task.position + (mission.desktopRepair || mission.androidRepair || mission.editorRepair ? 1 : 2) &&
-    step.run_state === 'completed' && (step.browser_qa_outcome ?? step.desktop_outcome ?? step.editor_outcome) === 'passed');
+  const staged = edit?.previewCycle && sourceChange && mission.tasks.find(step => step.position === task.position + 1);
+  const passingRepair = staged ? mission.tasks.some(step => step.run_state === 'completed' && step.browser_qa_outcome === 'passed' &&
+    JSON.parse(step.input).browserQa.revisionId === JSON.parse(staged.input).sourcePreview.revisionId)
+    : mission.tasks.some(step => step.position === task.position + (mission.desktopRepair || mission.androidRepair || mission.editorRepair ? 1 : 2) &&
+      step.run_state === 'completed' && (step.browser_qa_outcome ?? step.desktop_outcome ?? step.editor_outcome) === 'passed');
   const allowBrowserBuild = scope?.agents.includes(browserBuildSpecialist.id) && scope.actions.includes('build');
   const repairBuilder = mission.browserRepair && mission.tasks.find(step => step.position === task.position + 1)?.agent_id;
   const canVerifyRepair = allowSourceChange && passingRepair && canRunBrowserQa(scope) && scope.actions.includes('build') &&
@@ -5630,7 +5643,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
   const awaitingReport = mission.previewStatus?.live && (task.run_state !== 'completed' || (edit?.previewCycle && sourceChange && !passingRepair));
   const feedback = edit?.sourceReview?.correction?.feedback;
   const previewBuilder = edit?.browserQa?.source === 'source-preview' && task.run_state === 'completed' && task.browser_qa_outcome === 'passed' &&
-    mission.tasks.find(step => step.position === task.position - 1)?.agent_id;
+    mission.tasks.find(step => step.action === 'build' && JSON.parse(step.input)?.sourcePreview?.revisionId === edit.browserQa.revisionId)?.agent_id;
   const applyPreview = previewBuilder && allowSourceChange && previewTools?.canRepair && previewTools.qa && canRunBrowserQa(scope) &&
     scope.workspace === edit.workspace && scope.actions.includes('build') && scope.agents.includes(previewBuilder) &&
     ({ [browserBuildSpecialist.id]: previewTools.vite, [godotSpecialist.id]: previewTools.godot, [portableSpecialist.id]: previewTools.portable })[previewBuilder];
@@ -5739,7 +5752,12 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
           <a href="${canvasReplyPlanLink(project, task.id)}">Plan from this reply</a></div>` : ''}</div>` : ''}
     ${task.lead_proposal && task.run_state === 'completed'
       ? proposalCard(JSON.parse(task.lead_proposal), `${project}/missions`, mission.id, task.id, task.proposal_missions, false, edit?.canvasTeamReview || edit?.canvasReplyRequest) : ''}
-    ${qaProposal && task.run_state === 'completed' ? `<div class="review"><h4>Proposed browser playtest</h4>
+    ${edit?.qaPlanning?.previewGoal ? `<div class="review"><h4>QA Lead scenario</h4>
+      <ol>${edit.qaPlanning.previewGoal.requests.map(({ action, count }) => `<li>${e(action)}${count > 1 ? ' × ' + e(count) : ''}</li>`).join('')}</ol>
+      <p>${e(browserQaProfiles[edit.qaPlanning.profile])} · ${e(previewResults[edit.qaPlanning.previewGoal.operation.slice('expect '.length)])}</p>
+      <p>Expected result <strong>${e(edit.qaPlanning.previewGoal.value)}</strong></p>
+      <p>The test runs automatically. Repairs and rebuilds repeat the same steps.</p></div>`
+    : qaProposal && task.run_state === 'completed' ? `<div class="review"><h4>Proposed browser playtest</h4>
         <p>${e(edit.qaPlanning.revisionLabel)} · ${e(browserQaProfiles[qaProposal.profile])}</p>
         <p>Build SHA-256 <code class="preview-hash">${e(edit.qaPlanning.manifestSha256)}</code></p>
         <ol>${qaProposal.steps.map(step => `<li><code>${e(browserQaStep(step))}</code></li>`).join('')}</ol>

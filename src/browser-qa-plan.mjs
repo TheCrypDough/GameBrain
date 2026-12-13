@@ -11,6 +11,7 @@ export function availableRecordingPauses(steps) {
 }
 export const qaPlanningRole = 'qa-playtest-lead';
 export const qaObjectiveLimit = 1000;
+export const previewResults = { text: 'Visible text', value: 'Control value', log: 'Game console message' };
 const plannedOperations = ['click', 'tap', 'select', 'press', 'expect text', 'expect value', 'expect visible'];
 const visualOperations = ['click', 'tap', 'press', 'expect pixel', 'expect log'];
 const pattern = /^(click|tap|press|select|expect text|expect value|expect visible|expect hidden|expect pixel|expect touch) (.+)$/u;
@@ -85,7 +86,99 @@ export function canRunBrowserQa(scope) {
   return Boolean(scope?.agents.includes(browserQaSpecialist.id) && scope.actions.includes('test'));
 }
 
-export function browserQaProposalFormat(controls, visual) {
+const counts = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen'];
+const keys = /^(?:[a-zA-Z0-9]|Enter|Space|Tab|Backspace|Arrow(?:Up|Down|Left|Right)|Escape|Home|End)$/u;
+
+// Allocate one control choice per line. The worker cannot invent additional
+// inputs, change an explicit action or decide how many times it runs.
+function previewActions(objective, profile) {
+  let total = 0;
+  return objective.split(/\r?\n/u).map(line => line.trim()).filter(Boolean).map(line => {
+    const instruction = line.replace(/[.!?]\s+(?:read|check|verify|expect)\b.*/iu, '').replace(/[.!?]$/u, '').trim();
+    if (/\b(?:and|then)\s+(?:tap|click|press|select|choose)\b/iu.test(instruction)) {
+      throw new StudioError('Write each player action on a separate line.');
+    }
+    const times = /\s+(once|twice|thrice|(\w+)\s+times?)$/iu.exec(instruction);
+    const word = times?.[2]?.toLowerCase();
+    const count = !times ? 1 : word ? (/^\d+$/u.test(word) ? Number(word) : counts.indexOf(word))
+      : { once: 1, twice: 2, thrice: 3 }[times[1].toLowerCase()];
+    total += count;
+    if (count < 1 || total > 14) throw new StudioError('Use up to 14 player actions including repeats. Write counts like “twice” or “3 times”.');
+    const action = times ? instruction.slice(0, times.index).trim() : instruction;
+    const verb = /^(tap|click|select|choose|press)\b/iu.exec(action)?.[1].toLowerCase();
+    const operation = verb === 'choose' ? 'select' : verb;
+    if (operation === 'tap' && profile !== 'phone') throw new StudioError('Choose Phone for taps or use click for a desktop playtest.');
+    const key = operation === 'press' && action.slice(5).trim();
+    return { action, count, ...(operation && { operation }), ...(key && keys.test(key) && { key }) };
+  });
+}
+
+export function previewPlaytest({ profile, plan, previewObjective, previewExpected, previewOutcome, previewReady }) {
+  if (!previewObjective?.trim() && !previewExpected?.trim() && !previewReady?.trim()) {
+    return plan?.trim() ? browserQaPlan({ profile, plan }) : undefined;
+  }
+  if (plan?.trim()) throw new StudioError('Choose a QA Lead scenario or enter manual steps. Clear the other option first.');
+  const objective = required(previewObjective, 'Player actions', qaObjectiveLimit);
+  const value = required(previewExpected, 'Exact expected result', 200);
+  const operation = 'expect ' + choice(previewOutcome ?? 'text', previewResults, 'expected result type');
+  const readyLog = previewReady?.trim() && required(previewReady, 'Startup message', 200);
+  if ([value, readyLog].some(text => text && /[\u0000-\u001f\u007f]/u.test(text))) {
+    throw new StudioError('Use one line per expected result or startup message.');
+  }
+  return { profile: choice(profile, browserQaProfiles, 'browser profile'), objective,
+    previewGoal: { operation, value, requests: previewActions(objective, profile), ...(readyLog && { readyLog }) } };
+}
+
+const previewInputs = ['click', 'tap', 'select', 'press'];
+
+// The lead can choose inputs and an observed target. Studio supplies the pass condition.
+export function previewCheck(planning, proposal) {
+  const { controls, profile, previewGoal: goal } = planning;
+  const { actions, resultTarget } = proposal;
+  const rationale = required(proposal.rationale, 'Playtest rationale', 320);
+  if (!Array.isArray(actions) || !actions.length || actions.length !== goal.requests.length) throw new Error('Invalid preview actions.');
+  const steps = actions.flatMap(({ operation, target, value }, i) => {
+    const requested = goal.requests[i];
+    const control = controls.find(item => item.number === target);
+    if ((requested.operation && operation !== requested.operation) || (requested.key && value !== requested.key) ||
+        !previewInputs.includes(operation) || !control?.operations.includes(operation) ||
+        typeof value !== 'string' || /[\u0000-\u001f\u007f]/u.test(value) ||
+        (operation === 'select' && !control.options?.some(option => option.value === value)) ||
+        (operation === 'press' && !keys.test(value)) ||
+        (['click', 'tap'].includes(operation) && value !== '')) throw new Error('Invalid preview input.');
+    return Array.from({ length: requested.count }, () => ({ operation, selector: control.selector, ...(value && { value }) }));
+  });
+  if (goal.readyLog) steps.unshift({ operation: 'expect log', value: goal.readyLog });
+  const { operation, value } = goal;
+  if (operation === 'expect log' && resultTarget === 0) steps.push({ operation, value });
+  else {
+    const result = controls.find(item => item.number === resultTarget);
+    if (!result?.operations.includes(operation)) throw new Error('Invalid preview result target.');
+    steps.push({ operation, selector: result.selector, value });
+  }
+  const parsed = browserQaPlan({ profile, plan: steps.map(browserQaStep).join('\n') });
+  if (!isDeepStrictEqual(steps, parsed.steps)) throw new Error('The check changed during validation.');
+  return { ...parsed, rationale, actions, resultTarget };
+}
+
+export function browserQaProposalFormat(controls, visual, goal) {
+  if (goal) {
+    const allowed = previewInputs.filter(op => goal.requests.some(request => !request.operation || request.operation === op));
+    const inputs = controls.filter(control => control.operations.some(op => allowed.includes(op)));
+    const results = goal.operation === 'expect log' ? [0] : controls.filter(c => c.operations.includes(goal.operation)).map(c => c.number);
+    if (!inputs.length || !results.length) throw new Error('No visible controls support this scenario. Use manual steps or try another result type.');
+    return { type: 'object', additionalProperties: false, required: ['rationale', 'actions', 'resultTarget'], properties: {
+      rationale: { type: 'string', minLength: 1, maxLength: 320 },
+      actions: { type: 'array', minItems: goal.requests.length, maxItems: goal.requests.length, items: {
+        type: 'object', additionalProperties: false, required: ['operation', 'target', 'value'], properties: {
+          operation: { type: 'string', enum: allowed.filter(op => inputs.some(c => c.operations.includes(op))) },
+          target: { type: 'integer', enum: inputs.map(control => control.number) },
+          value: { type: 'string', maxLength: 100 }
+        }
+      } },
+      resultTarget: { type: 'integer', enum: results }
+    } };
+  }
   return { type: 'object', additionalProperties: false, required: ['rationale', 'steps'], properties: {
     rationale: { type: 'string', minLength: 1, maxLength: 320 },
     steps: { type: 'array', minItems: 1, maxItems: 10, items: {
@@ -115,6 +208,10 @@ function visualStep(planning, control, operation, value) {
 export function browserQaProposal(planning, answer) {
   try {
     const result = JSON.parse(answer);
+    if (planning.previewGoal) {
+      const proposal = previewCheck(planning, result);
+      return { status: 'completed', answer: proposal.rationale, data: { browserQaProposal: proposal } };
+    }
     const rationale = required(result.rationale, 'Playtest rationale', 320);
     if (!Array.isArray(result.steps) || !result.steps.length || result.steps.length > 10) throw new Error();
     const lines = result.steps.map(({ target, operation, value }) => {

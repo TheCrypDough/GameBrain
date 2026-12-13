@@ -12,7 +12,7 @@ import { createMotionBricksRunner, motionbricksDraft, motionbricksSpecialist } f
 import { createGenieRunner, geniePreviewDraft, genieSpecialist } from './genie-runner.mjs';
 import { blenderSpecialist, createBlenderRunner } from './blender-runner.mjs';
 import { browserBuildSpecialist, createBrowserBuildRunner } from './browser-build-runner.mjs';
-import { browserQaPlan, browserQaProfiles, browserQaSpecialist, canPlanBrowserQa, canRunBrowserQa } from './browser-qa-plan.mjs';
+import { browserQaPlan, browserQaProfiles, browserQaSpecialist, canPlanBrowserQa, canRunBrowserQa, previewPlaytest } from './browser-qa-plan.mjs';
 import { campaignReleasePath } from './audience-store.mjs';
 import { announcementCampaignPath } from './project-announcement-store.mjs';
 import { gameDesignMarkdown } from './game-design-store.mjs';
@@ -594,11 +594,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       portable: runner.portableEngineConfigured, qa: runner.browserQaConfigured, canRepair: runner.sourceReviewConfigured };
   }
 
-  function previewSettings({ scopeId, requestId, builder, preset, profile, plan, previewRetries, previewMinutes }) {
+  function previewSettings({ scopeId, requestId, builder, preset, previewRetries, previewMinutes, ...fields }) {
     if (!runner.freezeRoundtablePipeline) throw new StudioError('Enable a local browser build worker.', 409);
-    const playtest = plan?.trim() ? browserQaPlan({ plan, profile }) : undefined;
+    const playtest = previewPlaytest(fields);
+    if (playtest?.previewGoal && !runner.localTextConfigured) throw new StudioError('Enable local specialist planning for the QA Lead.', 409);
     if (playtest && !runner.browserQaConfigured) throw new StudioError('Enable browser playtesting on this host.', 409);
-    if (previewRetries && !playtest) throw new StudioError('Enter browser playtest steps before allowing automatic preview repairs.');
+    if (previewRetries && !playtest) throw new StudioError('Describe a QA scenario or enter steps before allowing preview repairs.');
     if (previewRetries && !runner.sourceReviewConfigured) throw new StudioError('Enable Source Review for automatic preview repairs.', 409);
     const cycle = previewRetries && { index: 0, retries: Number(choice(previewRetries, repairAttempts, 'preview repair limit')),
       minutes: Number(choice(previewMinutes, repairMinutes, 'preview repair time')) };
