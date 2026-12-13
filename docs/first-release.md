@@ -1503,7 +1503,13 @@ With a local text model configured, allow **Plan** for **Local specialist conver
 3. Under **Mission approval**, choose **Draft question**, then **Review mission** to authorize the replies. **Scoped YOLO** queues the selected roles on send. If permission changes elsewhere, use **Change team** to check the new mode before retrying. An accepted send clears the recipients so the next post starts as an ordinary note.
 4. Choose **Reply** on a shared specialist answer. Keep the author or change the recipients. They receive the selected reply, up to 1,600 characters, and its preceding question when available. If you're now viewing a different revision, the earlier version is identified separately. For a question about the original post and its original evidence, use **Ask specialists** under that post. A private conversation stays out until you explicitly share a reply.
 
-On 13 December 2026, local Qwen2.5 7B in Ubuntu WSL answered as Creative Director and QA & Playtest Lead on the same harbor light question. The main studio agent used the director’s long–short–long pulse in a sound-off playtest goal. This exercised three roles on one local model. Windows Chrome checked the lead presets, draft and Scoped YOLO behavior, a live game, a marked preview and a gameplay clip in a phone-sized viewport. Native Omarchy and physical phones remain unverified. [Live Canvas tests](../test/live-canvas.test.mjs) · [Question, privacy and comparison tests](../test/canvas-questions.test.mjs)
+On 13 December 2026, three private rehearsals used one local Qwen2.5 7B model in Ubuntu WSL with a test project called *Night watch*.
+
+- The Creative Director and QA & Playtest Lead answered the same harbor light question. The main studio agent used the director’s long–short–long pulse in a sound-off playtest goal.
+- All 17 leaders replied after mission approval. The Main Studio Agent compared **Steady Glow** and **Pulsing Light**. All 18 handoffs appeared on Canvas. Neither proposed mission started.
+- A separate **Plan from reply** run used one QA lead answer. The chosen proposal stayed in draft with the original revision. The QA answer recommended steady light but mentioned testing pulse timing. Read the advice critically before approving work. No player trial was conducted.
+
+Windows Chrome checked the lead presets, draft and Scoped YOLO behavior, a live game, a marked preview and a gameplay clip in a phone-sized viewport. Native Omarchy and physical phones remain unverified. [Live Canvas tests](../test/live-canvas.test.mjs) · [Question, privacy and comparison tests](../test/canvas-questions.test.mjs)
 
 ### Canvas reply plans
 
