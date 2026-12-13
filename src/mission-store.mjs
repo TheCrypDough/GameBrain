@@ -359,13 +359,14 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return { label: row.label, missionId: row.mission_id, build, manifestSha256: webBuildFingerprint(build) };
   }
 
-  function clueTask(add, projectId, clueReview) {
+  function clueTask(add, projectId, clueReview, defaultReader) {
     const role = findSpecialist('playability-specialist');
     // Preserve the assigned reader, but withhold project-specific hints and guides.
-    const specialistModel = consultations.modelReference(projectId, role.id);
+    const specialistModel = consultations.modelReference(projectId, role.id) ?? defaultReader;
+    if (!specialistModel?.digest) throw new StudioError('Reopen Studio to select the local reader.', 409);
     add({ specialist: role.name, agentId: specialistConsultant.id, action: 'plan',
       instructions: 'Read each clue twice with the choices reversed. Compare picks and text descriptions of sound with the saved game. Report disagreements without editing.' },
-    { clueReview, specialistWork: { roleId: role.id }, ...(specialistModel && { specialistModel }) });
+    { clueReview, specialistWork: { roleId: role.id }, specialistModel });
   }
 
   function createBrowserQaDraft(projectId, current, plan, findingId) {
@@ -1218,7 +1219,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
   }
 
   // The caller holds the transaction for the initial project, brief, scope and all tasks.
-  function preparePrototype(projectId, briefId, { requestId, scopeId, mode, workspace, ref, team, phone, style, onFailure, checks, record, opening, edit, playerRunId, scenery, reviewClues }, validateTask) {
+  function preparePrototype(projectId, briefId, { requestId, scopeId, mode, workspace, ref, team, phone, style, onFailure, checks, record, opening, edit, playerRunId, scenery, defaultReader }, validateTask) {
     if (!batchIdPattern.test(requestId ?? '') || requireProject(projectId).media !== 'game') throw new StudioError('Reopen a game idea.');
     const run = playerRunId && browserReports.playerRun(projectId, playerRunId);
     const brief = run ? null : projectBrief(projectId, briefId);
@@ -1236,13 +1237,13 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const direction = sceneryDirection(settings);
     const trial = edit ? prototypeEditInput(ref, edit.source, edit.fields, checks) : prototypeInput(ref, brief.body, style, checks, settings);
     const customTest = phone && ['custom', 'three'].includes(style);
-    if (reviewClues && (style !== 'story' || !team)) throw new StudioError('Choose the studio team for an illustrated clue review.');
+    if (defaultReader && (style !== 'story' || !team)) throw new StudioError('Choose the studio team for an illustrated clue review.');
     if (onFailure && !customTest) throw new StudioError('Automatic repair requires custom code and a phone check.');
     const limits = onFailure && prototypeRepairLimits(onFailure.attempts, onFailure.minutes);
     if (checks && !customTest) throw new StudioError('Extra steps require custom code and a phone check.');
     if (record && !phone) throw new StudioError('Recording requires a phone check.');
     const signature = createHash('sha256').update(JSON.stringify([briefId, scopeId, mode, ref, team, phone, style,
-      ...(reviewClues ? ['review-clues'] : []),
+      ...(defaultReader ? ['review-clues'] : []),
       ...(limits ? [limits] : []), ...(checks ? [checks] : []), ...(record ? [opening ? 'opening' : true] : []),
       ...(edit ? [trial.edit] : []), ...(direction ? [settings] : []), ...(run ? [run.id, trial.promptSha256] : [])])).digest('hex');
     const previous = prototypeRequest(projectId, requestId);
@@ -1342,7 +1343,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         browserQa: { projectId, revisionId: recipe.revisionId, revisionLabel: recipe.revisionLabel, profile: run.plan.profile,
           player: run.plan.player } });
     }
-    if (reviewClues) clueTask(add, projectId, { scopeId: current.id, revisionId: recipe.revisionId });
+    if (defaultReader) clueTask(add, projectId, { scopeId: current.id, revisionId: recipe.revisionId }, defaultReader);
     if (current.mode === 'yolo') startReady(id, current);
     return id;
   }
@@ -3142,7 +3143,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return id;
       });
     },
-    draftClueReview(projectId, revisionId, { scopeId, requestId, manifestSha256 }, validateTask) {
+    draftClueReview(projectId, revisionId, { scopeId, requestId, manifestSha256 }, defaultReader, validateTask) {
       return write(() => {
         const current = scope(projectId);
         if (!canConsultSpecialists(current) || scopeId !== current.id || !batchIdPattern.test(requestId ?? '')) {
@@ -3163,7 +3164,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           const input = { workspace: current.workspace, ...metadata };
           validateTask(task, input);
           insertTask(id, 1, task, input);
-        }, projectId, review);
+        }, projectId, review, defaultReader);
         if (current.mode === 'yolo') startReady(id, current);
         return id;
       });
@@ -4306,7 +4307,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         const { revisionId, scopeId, manifestSha256 } = input.clueReview;
         try {
           const source = clueSource(claim.project_id, revisionId);
-          if (scope(claim.project_id)?.id !== scopeId || (input.prototype
+          if (!input.specialistModel?.digest || scope(claim.project_id)?.id !== scopeId || (input.prototype
             ? source.missionId !== claim.mission_id || input.prototype.revisionId !== revisionId
             : source.manifestSha256 !== manifestSha256)) {
             return { blockedReason: 'The clue review no longer matches the approved game or scope.' };

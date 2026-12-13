@@ -329,6 +329,10 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     voiceOptions() { return voice?.options() ?? []; },
     async localTextReady() { return await localText?.ready().catch(() => false) ?? false; },
     canReviewClues: Boolean(localText?.canReviewClues),
+    async defaultReader() {
+      try { return await localText.defaultModel(); }
+      catch { throw new StudioError('Start the local reader before drafting the clue review.', 409); }
+    },
     specialistModelOptions() { return localText?.roleModelOptions ?? []; },
     async specialistModel(id) {
       if (!localText?.roleModelOptions?.some(option => option.id === id)) throw new StudioError('Choose a configured local model for this specialist.');

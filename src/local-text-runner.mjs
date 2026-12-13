@@ -261,6 +261,9 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
   return {
     ...worker,
     async ready() { await backend.installedDigest(); return true; },
+    async defaultModel() {
+      return { provider: backend.provider, model: backend.model, digest: await backend.installedDigest() };
+    },
     roleModelOptions: [...roleBackends].map(([id, selected]) => ({ id, provider: selected.provider, model: selected.model })),
     async roleModel(id) {
       const selected = roleBackends.get(id);

@@ -1202,8 +1202,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const fields = await formData(request);
           if (fields.intent === 'clues') {
             if (!await canReview()) throw new StudioError('Check the local reader and specialist planning permissions.', 409);
+            const defaultReader = await runner.defaultReader();
             if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before reviewing.', 401);
-            const id = store.missions.draftClueReview(projectId, revisionId, fields, (task, input) => runner.validateTask(task, input));
+            const id = store.missions.draftClueReview(projectId, revisionId, fields, defaultReader, (task, input) => runner.validateTask(task, input));
             return redirect(response, `/studio/projects/${projectId}/missions/${id}`);
           }
           if (fields.intent) throw new StudioError('Choose a story editor action.');
@@ -1271,7 +1272,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (record && (!runner.playtestFootageConfigured || !reviewMedia)) {
             throw new StudioError('Enable Chromium and FFmpeg before recording a playtest.', 409);
           }
-          const settings = { mode, style, requestId: fields.requestId, scopeId: fields.scopeId, team: crew === 'team', reviewClues,
+          const settings = { mode, style, requestId: fields.requestId, scopeId: fields.scopeId, team: crew === 'team',
+            defaultReader: reviewClues ? await runner.defaultReader() : undefined,
             ...(!source && style === 'courier' && { scenery: { world: fields.courierWorld, sky: fields.courierSky } }),
             ...(source && { edit: { source, fields: { sourceId: fields.sourceId, sourceSha256: fields.sourceSha256, style, target: fields.target } } }),
             record, opening: record && style === 'story' && openingClip(fields),

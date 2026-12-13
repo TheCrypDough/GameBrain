@@ -27,7 +27,7 @@ import { threeStarters } from '../src/three-starters.mjs';
 import { storyChecks } from '../src/story-playtest.mjs';
 import { createWorkbenchFiles } from '../src/workbench-files.mjs';
 
-const executable = process.env.GAMEBRAIN_TEST_CHROMIUM;
+const executable = process.env.GAMEBRAIN_TEST_CHROMIUM || undefined;
 const realModel = process.env.GAMEBRAIN_TEST_IDEA_MODEL;
 const game = `<!doctype html><html><body><style>button{min-width:80px;min-height:48px}</style>
 <button id="action">Row</button><button id="reset">Restart</button><output id="moves">0</output>
@@ -606,6 +606,25 @@ test('clue review withholds answers and previous plans, scores both orders and s
   assert.match(await page(link + '/listing-preview'), /Clue review · 4 flagged/u);
 });
 
+test('clue review keeps the default reader approved before dispatch even across a model change', async t => {
+  const { store, fields, run, post, page, requests, change } = await studio(t, { story: clueStory, clues: clueReader });
+  const path = await post('/studio/idea', { ...fields, style: 'story', crew: 'team', reviewClues: 'yes' });
+  const [, , , project, , id] = path.split('/');
+  const details = () => store.missions.details(project, id);
+  const approved = { provider: 'ollama', model: 'studio:7b', digest: 'f'.repeat(64) };
+  assert.deepEqual(JSON.parse(details().tasks.at(-1).input).specialistModel, approved);
+  assert.ok((await page(path)).includes(approved.digest));
+  await post(path + '/authorize', { mode: 'mission', reviewed: details().reviewKey });
+  await run(3);
+  change();
+  await run(1);
+  const task = details().tasks.at(-1);
+  assert.equal(task.run_state, 'failed');
+  assert.match(task.answer, /approved local model or assignment changed/u);
+  assert.equal(requests.filter(r => r.clueRead).length, 0);
+  assert.equal(store.missions.clueReport(project, details().prototype.revisionId), undefined);
+});
+
 test('YOLO clue review pins each request and rejects malformed or interrupted readings without replacing the last report', async t => {
   let behavior = 'normal';
   const app = await noteOnGame(t, { story: clueStory, clues: r => {
@@ -623,6 +642,7 @@ test('YOLO clue review pins each request and rejects malformed or interrupted re
   assert.equal(await post(route, review), initial);
   await run(1);
   const first = initial.split('/').at(-1);
+  assert.equal(JSON.parse(store.missions.details(project, first).tasks[0].input).specialistModel.digest, 'f'.repeat(64));
   assert.equal(store.missions.clueReport(project, request.sourceId)?.missionId, first);
   assert.equal(store.missions.clueReport(randomUUID(), request.sourceId), undefined);
   for (behavior of ['invalid','changed']) {
