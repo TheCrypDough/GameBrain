@@ -22,6 +22,7 @@ import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createWebBuilds, webBuildFingerprint } from '../src/web-build.mjs';
 import { storyGame, storySounds } from '../src/story-game.mjs';
+import { repeatedMoves } from '../src/story-review.mjs';
 import { courierGame, courierVersion, validateCourier } from '../src/sky-courier.mjs';
 import { changeThreeGame, threeDirection, threeGame, threeSource, threeVersion } from '../src/three-game.mjs';
 import { threeStarters } from '../src/three-starters.mjs';
@@ -36,7 +37,7 @@ const game = `<!doctype html><html><body><style>button{min-width:80px;min-height
 document.querySelector('#action').onclick = () => count.textContent = Number(count.textContent) + 1;
 document.querySelector('#reset').onclick = () => count.textContent = 0;</script></body></html>`;
 
-async function studio(t, { offline, model, html = game, story, patches = [], repairModel, duringRepair, record, pick, clues, scenes } = {}) {
+async function studio(t, { offline, model, html = game, story, patches = [], repairModel, duringRepair, record, pick, clues, scenes, writing } = {}) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-idea-')));
   const store = openStudio(':memory:');
   const builds = join(root, 'builds');
@@ -53,6 +54,9 @@ async function studio(t, { offline, model, html = game, story, patches = [], rep
     installedDigest: installed?.installedDigest ?? (async () => digest),
     async complete(request) {
       requests.push(request);
+      if (request.writingReview && writing) {
+        return { complete: true, message: { role: 'assistant', content: JSON.stringify(await writing(request)) } };
+      }
       if (request.clueRead && typeof clues === 'function') {
         return { complete: true, message: { role: 'assistant', content: JSON.stringify(await clues(request)) } };
       }
@@ -642,7 +646,9 @@ test('three approved scene builders start together, finish out of order and deli
 });
 
 test('a phone creator assigns scene models, approves a private build and reveals solutions on demand', { skip: !executable }, async t => {
-  const { origin, cookie, run, store } = await studio(t, { clues: clueReader,
+  const { origin, cookie, run, store, requests } = await studio(t, { clues: clueReader,
+    writing: () => ({ suggestions: [{ field: 'scene1', kind: 'continuity', quote: 'Gust hits lantern!', reason: 'Clarify the danger.', replacement: 'A gale threatens the lantern.' },
+      { field: 'setback0', kind: 'spoiler', quote: 'Lost a light.', reason: 'Hints at the answer.', replacement: 'The light fades.' }] }),
     scenes: request => request.format.properties.opening ? outline : sceneTurn(sceneIndex(request)) });
   const { chromium } = await import('playwright-core');
   const browser = await chromium.launch({ executablePath: executable });
@@ -653,6 +659,7 @@ test('a phone creator assigns scene models, approves a private build and reveals
   page.setDefaultTimeout(6000);
   await page.goto(origin + '/studio/idea?starter=tide');
   await page.locator('[name=sceneTeam]').check();
+  assert.ok(await page.locator('[name=reviewWriting]').isChecked());
   await page.locator('[name=turningPointModel]').selectOption('writer');
   await page.locator('[name=turningPointDirection]').fill('Watch the flame.');
   await page.locator('[name=phone]').uncheck();
@@ -660,17 +667,52 @@ test('a phone creator assigns scene models, approves a private build and reveals
   await page.waitForURL('**/missions/*');
   const path = page.url();
   const assignments = page.locator('.scene-assignments');
+  assert.ok(await page.getByText('Writing review', { exact: true }).isVisible());
   assert.match(await assignments.innerText(), /Watch the flame\.[\s\S]*writer:3b/u);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   const approved = page.waitForResponse(response => response.url() === path + '/authorize' && response.request().method() === 'POST');
   await page.getByRole('button', { name: 'Approve mission and queue work' }).tap();
   assert.equal((await approved).status(), 303);
-  await run(4);
+  await run(5);
   await page.goto(path);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   assert.doesNotMatch(await assignments.innerText(), /Safe course 1/u);
   await assignments.getByText('Reveal solution and setback').nth(1).tap();
   assert.match(await assignments.innerText(), /Safe course 1/u);
+  const { id } = store.projects()[0];
+  const revision = store.latestRevision(id).id;
+  assert.equal(store.missions.clueReport(id, revision).decisions.length, 3);
+  assert.equal(store.missions.clueReport(id, revision, null, 'writing').count, 1);
+  assert.equal(store.missions.clueReport(id, revision, null, 'writing').suggestions[0].quote, story.turns[1].scene);
+  const editorInput = JSON.parse(requests.at(-1).messages[1].content);
+  assert.equal(editorInput.ownerDirection, store.missions.details(id, path.split('/').at(-1)).brief.body);
+  assert.doesNotMatch(JSON.stringify(editorInput), /Watch the flame/u);
+  assert.equal(editorInput.decisions[1].mistake, 'Unsafe course 1');
+  await page.getByRole('link', { name: 'Review the wording in Edit decisions' }).tap();
+  await page.waitForURL('**/story?writing=*#writing');
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.locator('#writing nav a').first().tap();
+  const tryEdit = page.locator('[data-rewrite="scene1"]');
+  const field = page.locator('[name=scene1]');
+  await tryEdit.tap();
+  assert.equal(await field.inputValue(), 'A gale threatens the lantern.');
+  await page.locator('[data-try="1"]').tap();
+  const preview = page.frameLocator('iframe[title="Playable draft"]');
+  await preview.getByText('A gale threatens the lantern.').waitFor();
+  assert.ok(await page.locator('#writing button').isDisabled());
+  await page.locator('[data-return]').tap();
+  await page.waitForURL('**#decision-2');
+  await tryEdit.tap();
+  assert.equal(await field.inputValue(), story.turns[1].scene);
+  assert.ok(await page.locator('#writing button').isEnabled());
+  await field.fill('My own edit.');
+  assert.ok(await tryEdit.isDisabled());
+  await field.fill(story.turns[1].scene);
+  await tryEdit.tap();
+  await page.getByText('Save and play revision').tap();
+  await page.waitForURL('**/canvas?revision=*');
+  assert.equal(store.projectDetails(id).revisions.length, 2);
+  assert.equal(store.missions.clueReport(id, store.latestRevision(id).id, null, 'writing'), undefined);
   assert.equal(store.projects()[0].release_id, null);
 });
 
@@ -764,6 +806,122 @@ test('clue review keeps the default reader approved before dispatch even across 
   assert.match(task.answer, /approved local model or assignment changed/u);
   assert.equal(requests.filter(r => r.clueRead).length, 0);
   assert.equal(store.missions.clueReport(project, details().prototype.revisionId), undefined);
+});
+
+test('writing review checks answer phrases, stray settings and private rewrite targets independently of blind readings', async t => {
+  const sample = { ...story, objective: 'Lift the sail, TURN to PORT and follow the gull.',
+    turns: story.turns.map((turn, i) => ({ ...turn, advance: ['Lift your sail', 'Turn to port', 'Follow a gull'][i],
+      ...(i === 2 && { setback: 'You lose the last flower in the garden.' }) })) };
+  assert.deepEqual(repeatedMoves(sample).map(note => note.decision), [1, 2, 3]);
+  assert.deepEqual(repeatedMoves({ ...sample, objective: 'Sailing into the harbor.' }), []);
+  let behavior = 'normal';
+  const change = { field: 'setback2', kind: 'continuity', quote: 'the garden', reason: 'An unrelated setting <ship>.', replacement: 'The tide pushes you back.' };
+  const app = await noteOnGame(t, { story: sample, clues: true, writing: request => {
+    if (behavior === 'changed') app.change();
+    if (behavior === 'unknown') return { suggestions: [{ ...change, field: 'advance2' }] };
+    if (behavior === 'invented') return { suggestions: [{ ...change, quote: 'Never said' }] };
+    if (behavior === 'missing') return { suggestions: [{ ...change, reason: '' }] };
+    if (behavior === 'duplicates') return { suggestions: [change, change] };
+    if (request.format.properties.setback2) return { setback2: '' };
+    if (!request.format.properties.suggestions) {
+      if (behavior === 'extra') return { objective: 'Find the harbor.', ending: 'A different story.' };
+      return { objective: behavior === 'repeat' ? 'Turn to port!' : 'Return to the harbor at dawn.' };
+    }
+    return { suggestions: [change, { field: 'objective', kind: 'spoiler', quote: 'Lift', reason: 'Spells out the route.', replacement: 'Lift the sail again.' }] };
+  } }, 'Check the world.', { crew: 'team' });
+  const { base, build, project, store, request, post, send, page, run, requests } = app;
+  const route = base + '/revisions/' + request.sourceId + '/story';
+  const review = { scopeId: request.scopeId, requestId: randomUUID(), intent: 'writing', direction: 'Keep the gull <aboard>.',
+    manifestSha256: webBuildFingerprint(build) };
+  const report = id => store.missions.clueReport(project, request.sourceId, id, 'writing');
+  for (const bad of [{ scopeId: randomUUID() }, { manifestSha256: '0'.repeat(64) }, { requestId: '' }]) {
+    assert.equal((await send(route, { ...review, ...bad })).status, 409);
+  }
+  assert.equal((await send(route, { ...review, direction: 'x'.repeat(1801) })).status, 400);
+  const path = await post(route, review);
+  assert.equal(await post(route, review), path);
+  for (const bad of [{ direction: 'Another note.' }, { intent: 'clues' }]) {
+    assert.equal((await send(route, { ...review, ...bad })).status, 409);
+  }
+  await run(1);
+  const id = path.split('/').at(-1);
+  const task = store.missions.details(project, id).tasks[0];
+  assert.equal(task.run_state, 'completed', task.answer);
+  assert.equal(task.specialist, 'Narrative Continuity Specialist');
+  assert.deepEqual(report().settings, [{ field: 'setback2', word: 'garden' }]);
+  assert.equal(report().count, 2);
+  assert.equal(report().suggestions.length, 2);
+  assert.equal(report().suggestions[1].replacement, 'Return to the harbor at dawn.');
+  const calls = requests.filter(r => r.writingReview);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[1].format.required, ['objective']);
+  assert.equal(JSON.parse(calls[0].messages[1].content).ownerDirection, review.direction);
+  const retry = JSON.parse(calls[1].messages[1].content);
+  assert.equal(retry.ownerDirection, review.direction);
+  assert.deepEqual(retry.decisions, JSON.parse(calls[0].messages[1].content).decisions);
+  assert.deepEqual(retry.text, JSON.parse(calls[0].messages[1].content).text);
+  assert.equal(store.missions.clueReport(project, request.sourceId), undefined);
+  assert.equal(store.missions.clueReport(randomUUID(), request.sourceId, null, 'writing'), undefined);
+  assert.match(await page(path), /Keep the gull &lt;aboard&gt;/u);
+  assert.match(await page(route), /An unrelated setting &lt;ship&gt;/u);
+  assert.match(await page(base + '/canvas'), /Writing review · 2 flagged/u);
+  const preview = await page(base + '/revisions/' + request.sourceId + '/listing-preview');
+  assert.match(preview, /Writing review · 2 flagged/u);
+  assert.doesNotMatch(preview, /Keep the gull|Return to the harbor at dawn/u);
+  assert.equal(store.projectDetails(project).revisions.length, 1);
+  behavior = 'repeat';
+  const repeat = await post(route, { ...review, direction: 'Mention the garden.', requestId: randomUUID() });
+  await run(1);
+  assert.deepEqual(report().settings, []);
+  assert.deepEqual(report().suggestions, []);
+  assert.equal(report(id).suggestions.length, 2);
+  for (behavior of ['unknown', 'invented', 'missing', 'duplicates', 'extra', 'changed']) {
+    const failed = await post(route, { ...review, requestId: randomUUID() });
+    await run(1);
+    const failedId = failed.split('/').at(-1);
+    assert.equal(store.missions.details(project, failedId).tasks[0].run_state, 'failed', behavior);
+    assert.equal(report(failedId), undefined);
+    assert.equal(report().missionId, repeat.split('/').at(-1));
+  }
+});
+
+test('continuity review accepts a losing move label as evidence of a contradictory outcome', async t => {
+  const sample = { ...story, turns: story.turns.map((turn, i) => i === 1 ? { ...turn, advance: 'Ring the bell',
+    mistake: 'Blow the whistle', setback: 'The bell wakes the watchman.' } : turn) };
+  const { store, run, post, base, project, build, request } = await noteOnGame(t, { story: sample, clues: true,
+    writing: req => req.format.properties.suggestions ? { suggestions: [{ kind: 'continuity', field: 'setback1',
+      quote: 'The bell', reason: 'The losing button plays a whistle.', replacement: 'The whistle wakes the watchman.' }] } :
+      { setback1: 'Blow the whistle' } }, 'Check the outcome.', { crew: 'team' });
+  await post(base + '/revisions/' + request.sourceId + '/story', { scopeId: request.scopeId,
+    requestId: randomUUID(), intent: 'writing', manifestSha256: webBuildFingerprint(build) });
+  await run(1);
+  const report = store.missions.clueReport(project, request.sourceId, null, 'writing');
+  assert.equal(report.suggestions[0].evidence, 'Blow the whistle');
+  assert.equal(report.suggestions[0].replacement, 'The whistle wakes the watchman.');
+});
+
+test('continuity review requires evidence from another passage and withholds a swap of losing and winning actions', async t => {
+  const sample = { ...story, turns: story.turns.map((turn, i) => i === 1 ? { ...turn, advance: 'Ring the bell',
+    mistake: 'Blow the whistle', setback: 'The whistle wakes the sleeping watchman.' } : turn) };
+  const { store, run, post, requests, base, project, build, request, page } = await noteOnGame(t,
+    { story: sample, clues: true, writing: req => {
+      if (req.format.properties.suggestions) return { suggestions: [
+        { kind: 'continuity', field: 'setback1', quote: 'whistle', reason: 'Check the choice.', replacement: 'The bell wakes the watchman.' },
+        { kind: 'continuity', field: 'setback0', quote: 'Lost', reason: 'Verify the consequence.', replacement: 'The boat drifts.' },
+        { kind: 'continuity', field: 'ending', quote: 'Harbor lit', reason: 'The lamps must stay dark.', replacement: 'We arrive safely in darkness.' }
+      ] };
+      return { setback0: 'A made-up reference', ending: 'lamps must stay dark' };
+    } }, 'Check continuity.', { crew: 'team' });
+  const route = base + '/revisions/' + request.sourceId + '/story';
+  await post(route, { scopeId: request.scopeId, requestId: randomUUID(), intent: 'writing',
+    direction: 'The lamps must stay dark.', manifestSha256: webBuildFingerprint(build) });
+  await run(1);
+  const support = JSON.parse(requests.at(-1).messages[1].content);
+  assert.deepEqual(support.checkOutcomes, ['setback0', 'ending']);
+  assert.doesNotMatch(JSON.stringify(support), /Check the choice|arrive safely|Verify the consequence/u);
+  const report = store.missions.clueReport(project, request.sourceId, null, 'writing');
+  assert.deepEqual(report.suggestions.map(item => item.field), ['ending']);
+  assert.match(await page(route), /Compare with “lamps must stay dark”/u);
 });
 
 test('YOLO clue review pins each request and rejects malformed or interrupted readings without replacing the last report', async t => {

@@ -6,7 +6,7 @@ The studio, evidence and release workflow should be usable with projects from an
 
 ## Project records
 
-In **Illustrated choices → Studio team**, [build three scenes in parallel](docs/first-release.md#build-three-scenes-in-parallel). Assign the opening, turning point and finale to local specialists, each with a model and a direction of your own. A fresh Playability Specialist [checks the clues](docs/first-release.md#check-the-clues) in both button orders. Choose **Play from here** to try edits before saving a new revision.
+In **Illustrated choices → Studio team**, [build three scenes in parallel](docs/first-release.md#build-three-scenes-in-parallel). Assign the opening, turning point and finale to local specialists, each with a model and a direction of your own. A fresh Playability Specialist [checks the clues](docs/first-release.md#check-the-clues) in both button orders. A Narrative Continuity Specialist [checks the writing](docs/first-release.md#check-the-writing). Try a rewrite in the player before saving it as a new revision.
 
 In an illustrated game, [add sound clues](docs/first-release.md#sound-clues-in-illustrated-games) to individual decisions or the ending. Preview each cue in **Edit decisions**. The exported game plays them offline.
 

@@ -72,6 +72,18 @@ Each optional direction goes to just that scene's builder. Review the assignment
 
 The mission shows the returned scenes, model and prompt fingerprints and elapsed times. Only the game goes into the playable HTML. A fresh blind reading follows any selected phone tests. The reader may use the same local model in a new context. It gets no outline, planning history or answer key. Check the story yourself too. A reader can choose the intended action even when a clue gives away the solution or contradicts an earlier scene. Use **Edit decisions** to refine the game, then test the new revision.
 
+#### Check the writing
+
+In **Build three scenes in parallel**, leave **Check story continuity** on to send the original brief and completed game to the Narrative Continuity Specialist after the blind review. Each reviewer can have a different local model. The editor sees both moves and their outcomes. The blind reader still gets only player-facing clues and choices.
+
+For any saved illustrated game, open **Canvas → Check writing**. Give the editor optional direction about what must stay true. The review uses the saved game and this note. It requires a running local text model and Plan permission for specialist conversations. Review the mission before approval or use the project's scoped YOLO mode. Each review can make up to three local requests across the initial read, a check on outcomes and focused rewrites.
+
+Studio flags passages that share the first two significant words with a winning move. It also checks for the English name of a different illustration setting in only one passage, absent from the title and direction. For example, a garden scene might have inherited a reference to a harbor. These are prompts for judgment. Intentional tutorials and stories with several locations can trigger them. A model can miss subtler contradictions or suggest a change that hurts the story.
+
+The editor can propose up to four replacements across the objective, clues, consequences and ending. Studio checks the quoted passages against the saved text. A setback or ending may reveal a solution. A proposed change to one needs a setting flag or support from another passage or the supplied direction. A second reading checks for that support without seeing the first opinion. Studio can request a focused rewrite if an automatic flag remains. It withholds suggestions that still trigger those checks.
+
+Select a passage in the report and choose **Try wording**. Use **Play from here** to test it and **Undo wording** to revert. If you've typed your own change in the field, Studio disables the suggestion to protect that edit. **Save and play revision** keeps the original. Run the browser tests and blind review again on the new version. The private Discover listing preview links to the writing and clue reviews for that revision. Review notes stay private.
+
 #### Check the clues
 
 A scripted test can win by pressing a bell even when the story asks for a whistle. To find that kind of problem, choose **Illustrated choices → Studio team** and leave **Check clues after the build** on. The review runs after the build and any selected playtests. It appears in the mission for approval or runs under the project's YOLO setting. To check a saved game, use **Canvas → Check clues**. You need a running local text model and Plan permission for specialist conversations.

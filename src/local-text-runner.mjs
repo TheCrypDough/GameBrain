@@ -7,6 +7,7 @@ import { crewFormat, crewGuidance, crewHandoff } from './camera-crew.mjs';
 import { editFormat, editGuidance, editHandoff } from './director-cuts.mjs';
 import { promoCopyFormat, promoGuidance, promoHandoff } from './promo.mjs';
 import { reviewClues } from './clue-review.mjs';
+import { reviewStory, storyReviewer } from './story-review.mjs';
 import { inspectShots, storyboardArtist } from './edit-inspection.mjs';
 import { launchCopyFormat, marketingChannels, readLaunchCopy } from './marketing-store.mjs';
 import { steamMetricEntries } from './steam-campaign.mjs';
@@ -59,6 +60,10 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     }
     const consultation = assignment.id === specialistConsultant.id ? input.consultation : null;
     const work = assignment.id === specialistConsultant.id ? input.specialistWork : null;
+    if (work?.writingReview) {
+      if (work.roleId !== storyReviewer) throw new Error('Writing review requires the Narrative Continuity Specialist.');
+      return reviewStory(work.writingReview, selected, input.digest, webBuilds);
+    }
     if (work?.clueReview) {
       if (work.roleId !== 'playability-specialist') throw new Error('Clue review requires the Playability Specialist.');
       return reviewClues(work.clueReview, selected, input.digest, webBuilds);

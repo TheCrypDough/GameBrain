@@ -60,7 +60,50 @@ function clueDetails(item) {
   </details>`;
 }
 
-export function storyEditorPage(project, revisionId, label, build, story, { report, scope, canReview } = {}) {
+function writingSummary(base, revisionId, build, report, scope, canReview) {
+  const fields = new Set(report ? [...report.repeats, ...report.settings, ...report.suggestions].map(item => item.field) : []);
+  const label = field => field === 'objective' ? 'Objective' : field === 'ending' ? 'Ending' :
+    'Decision ' + (Number(field.match(/\d+$/u)[0]) + 1) + (field.startsWith('scene') ? ' · clue' : ' · consequence');
+  return `<section id="writing" aria-label="Writing review">
+    <div class="clue-header"><div>
+      <p class="type">Narrative Continuity Specialist${report ? ' · ' + e(report.model) : ''}</p>
+      <h2>${report ? fields.size ? fields.size + (fields.size === 1 ? ' passage to check' : ' passages to check')
+        : 'No writing concerns flagged' : 'Check the writing'}</h2>
+    </div></div>
+    <p class="muted">Studio checks for repeated answers and unexpected settings. The editor reads the full saved game, including the winning moves, and suggests wording you can try below.</p>
+    ${report ? `<nav aria-label="Writing findings">${[...fields].map(field => `<a href="#wording-${e(field)}">${label(field)}</a>`).join('')}
+      <a href="${base}/missions/${e(report.missionId)}">Writing mission ↗</a></nav>` : ''}
+    ${canReview ? `<form method="post" action="${base}/revisions/${revisionId}/story">
+      <input type="hidden" name="intent" value="writing">
+      <input type="hidden" name="scopeId" value="${e(scope.id)}">
+      <input type="hidden" name="requestId" value="${randomUUID()}">
+      <input type="hidden" name="manifestSha256" value="${webBuildFingerprint(build)}">
+      <label>Story direction (optional)<textarea name="direction" rows="2" maxlength="1800"
+        placeholder="What must stay true about the world, characters or goal?"></textarea></label>
+      <button class="quiet">${scope.mode === 'yolo' ? 'Run writing review · YOLO' : 'Draft writing review'}</button>
+      <p hidden role="status">Save your changes to review the new revision.</p></form>` : ''}
+  </section>`;
+}
+
+function writingNotes(report, field) {
+  if (!report) return '';
+  const repeats = report.repeats.filter(item => item.field === field);
+  const settings = report.settings.filter(item => item.field === field);
+  const change = report.suggestions.find(item => item.field === field);
+  if (!change && !settings.length && !repeats.length) return '';
+  return `<aside class="story-suggestion" id="wording-${field}">
+    ${repeats.length ? `<p class="clue-warning">Does this give away the answer?</p>
+      ${repeats.map(item => `<p>Decision ${item.decision} · Shares words with “${e(item.advance)}”</p>`).join('')}` : ''}
+    ${settings.map(item => `<p class="clue-warning">Does “${e(item.word)}” belong here? It names a different illustration and appears only in this passage.</p>`).join('')}
+    ${change ? `<p><strong>Editor’s note</strong> · “${e(change.quote)}”</p><p>${e(change.reason)}</p>
+      ${change.evidence ? `<p>Compare with “${e(change.evidence)}”</p>` : ''}
+      <p data-wording>${e(change.replacement)}</p>
+      <button type="button" class="quiet" data-rewrite="${field}" hidden>Try wording</button>
+      <p role="status" hidden>Your draft differs from the reviewed text. Your changes are preserved.</p>` : ''}
+  </aside>`;
+}
+
+export function storyEditorPage(project, revisionId, label, build, story, { report, writing, scope, canReview } = {}) {
   const picker = (name, caption, selected) => `<div class="row sound-picker" data-sound-picker>
     <label>${caption}<select name="${name}">${Object.entries(storySounds).map(([id, sound]) =>
       `<option value="${id}"${id === (selected || 'none') ? ' selected' : ''}>${sound}</option>`).join('')}</select></label>
@@ -68,7 +111,7 @@ export function storyEditorPage(project, revisionId, label, build, story, { repo
   const base = projectPath(project.id);
   const field = (name, caption, value, limit) => `<label>${caption}
     <input name="${name}" maxlength="${limit}" value="${e(value)}" required></label>`;
-  const area = (name, caption, value, limit) => `<label>${caption}
+  const area = (name, caption, value, limit) => `${writingNotes(writing, name)}<label>${caption}
     <textarea rows="3" name="${name}" maxlength="${limit}" required>${e(value)}</textarea></label>`;
   return layout('Edit decisions', `<section class="idea">
     <a class="back" href="${base}/canvas?revision=${revisionId}">← ${e(project.title)} · ${e(label)}</a>
@@ -76,6 +119,7 @@ export function storyEditorPage(project, revisionId, label, build, story, { repo
     <p class="muted">Players can turn on sound or replay each cue. Keep the clue in the text for players who play silently.</p>
     <p class="muted">Save a separate private revision. The original game and its test results stay intact.</p>
     ${clueSummary(base, revisionId, build, report, scope, canReview)}
+    ${writingSummary(base, revisionId, build, writing, scope, canReview)}
     <form method="post" class="idea-form story-edit" action="${base}/revisions/${revisionId}/story">
       <input type="hidden" name="sha256" value="${e(build.files[0].sha256)}">
       <div>${story.turns.map((turn, i) => `<section class="panel" id="decision-${i + 1}">
@@ -208,6 +252,8 @@ export function ideaPage({ project, brief, source, scope, models, permitted, tea
                   <option value="">Use build model</option>${models.map(model => `<option value="${e(model.id)}">${e(model.label)}</option>`).join('')}</select></label>
                   <label>${e(label)} direction (optional)<input name="${slot}Direction" maxlength="240" placeholder="A note for this builder only"></label>`).join('')}
                 <p class="muted">Requests start together. Your local model server may queue them.</p>
+                <label class="idea-check"><input type="checkbox" name="reviewWriting" value="yes" checked>Check story continuity</label>
+                <p>The Narrative Continuity Specialist compares the finished game with your brief and suggests rewrites after the blind review.</p>
               </div>`}
               <label class="idea-check idea-reader"><input type="checkbox" name="reviewClues" value="yes" checked>Check clues after the build</label>
               <p class="muted">A fresh reading without the answer key checks both button orders and compares sound labels.</p></div>` : ''}

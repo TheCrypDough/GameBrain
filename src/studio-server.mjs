@@ -1218,12 +1218,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'; frame-src 'self'");
             return page(response, storyEditorPage(project, revisionId, label, build, story, {
               report: store.missions.clueReport(projectId, revisionId, url.searchParams.get('review')),
+              writing: store.missions.clueReport(projectId, revisionId, url.searchParams.get('writing'), 'writing'),
               scope, canReview: await canReview() }));
           }
           if (method !== 'POST') throw new StudioError('Method not allowed.', 405);
           back = path;
           const fields = await formData(request);
-          if (fields.intent === 'clues') {
+          if (fields.intent === 'clues' || fields.intent === 'writing') {
             if (!await canReview()) throw new StudioError('Check the local reader and specialist planning permissions.', 409);
             const defaultReader = await runner.defaultReader();
             if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before reviewing.', 401);
@@ -1307,7 +1308,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             throw new StudioError('Enable Chromium and FFmpeg before recording a playtest.', 409);
           }
           const settings = { mode, style, requestId: fields.requestId, scopeId: fields.scopeId, team: crew === 'team',
-            ...(parallel && { sceneModels }),
+            ...(parallel && { sceneModels, reviewWriting: fields.reviewWriting === 'yes' }),
             defaultReader: reviewClues ? await runner.defaultReader() : undefined,
             ...(!source && style === 'courier' && { scenery: { world: fields.courierWorld, sky: fields.courierSky } }),
             ...(source && { edit: { source, fields: { sourceId: fields.sourceId, sourceSha256: fields.sourceSha256, style, target: fields.target } } }),
@@ -1415,6 +1416,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; frame-src 'self'; media-src 'self'${voice ? ' blob:' : ''}; script-src 'self'; img-src blob:; connect-src 'self'`);
           return page(response, liveCanvasPage(project, { feed, selected, revisions: store.comparisonRevisions(projectId),
             clueReport: illustrated ? store.missions.clueReport(projectId, selected.id) : undefined,
+            writingReport: illustrated ? store.missions.clueReport(projectId, selected.id, null, 'writing') : undefined,
             variants, view, screening, track, flight, illustrated, note, latest, working, voice }));
         }
         if (method === 'GET' && revisionPackage) {
@@ -4313,7 +4315,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const choices = libraryFiles && !listing.published ? store.releaseCovers.choices(projectId) : [];
             response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; img-src 'self'`);
             return page(response, listingPreviewPage(projectId, revisionId, listing, choices, { draft, fromDraft,
-              clueReport: store.missions.clueReport(projectId, revisionId) }));
+              clueReport: store.missions.clueReport(projectId, revisionId),
+              writingReport: store.missions.clueReport(projectId, revisionId, null, 'writing') }));
           }
           back = `/studio/projects/${projectId}`;
           if (resource === 'decisions' && !revisionId) {

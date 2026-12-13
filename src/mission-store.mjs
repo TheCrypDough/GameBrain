@@ -52,6 +52,7 @@ import { higgsfieldSpecialist } from './higgsfield-runner.mjs';
 import { gameDesignMarkdown } from './game-design-store.mjs';
 import { modelTrialInput, modelTrialProviders, modelTrialSpecialist, prototypeInput, prototypeWithHandoffs, sliceTrialInput } from './model-trial.mjs';
 import { matchesSceneTeam, planScenes } from './scene-team.mjs';
+import { storyReviewer } from './story-review.mjs';
 import { canRepairPrototype, preferredPrototypeTest, prototypeRepairInput, prototypeRepairLimits, samePrototypeTest } from './prototype-repair.mjs';
 import { editReference, prototypeEditInput } from './prototype-edit.mjs';
 import { launchTeam } from './marketing-store.mjs';
@@ -363,12 +364,14 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
   }
 
   function clueTask(add, projectId, clueReview, defaultReader) {
-    const role = findSpecialist('playability-specialist');
+    const writing = clueReview.kind === 'writing';
+    const role = findSpecialist(writing ? storyReviewer : 'playability-specialist');
     // Preserve the assigned reader, but withhold project-specific hints and guides.
     const specialistModel = consultations.modelReference(projectId, role.id) ?? defaultReader;
     if (!specialistModel?.digest) throw new StudioError('Reopen Studio to select the local reader.', 409);
     add({ specialist: role.name, agentId: specialistConsultant.id, action: 'plan',
-      instructions: 'Read each clue twice with the choices reversed. Compare picks and text descriptions of sound with the saved game. Report disagreements without editing.' },
+      instructions: writing ? 'Read the full story including the answers. Check for spoilers and continuity problems. Propose wording without changing the game.'
+        : 'Read each clue twice with the choices reversed. Compare picks and text descriptions of sound with the saved game. Report disagreements without editing.' },
     { clueReview, specialistWork: { roleId: role.id }, specialistModel });
   }
 
@@ -1228,7 +1231,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
   }
 
   // The caller holds the transaction for the initial project, brief, scope and all tasks.
-  function preparePrototype(projectId, briefId, { requestId, scopeId, mode, workspace, ref, team, phone, style, onFailure, checks, record, opening, edit, playerRunId, scenery, defaultReader, sceneModels }, validateTask) {
+  function preparePrototype(projectId, briefId, { requestId, scopeId, mode, workspace, ref, team, phone, style, onFailure, checks, record, opening, edit, playerRunId, scenery, defaultReader, sceneModels, reviewWriting }, validateTask) {
     if (!batchIdPattern.test(requestId ?? '') || requireProject(projectId).media !== 'game') throw new StudioError('Reopen a game idea.');
     const run = playerRunId && browserReports.playerRun(projectId, playerRunId);
     const brief = run ? null : projectBrief(projectId, briefId);
@@ -1247,6 +1250,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     if (sceneModels && (!defaultReader || !team || edit || style !== 'story')) {
       throw new StudioError('Parallel builders need a new illustrated story, the Studio team and a blind clue review.');
     }
+    if (reviewWriting && !sceneModels) throw new StudioError('Select the parallel scene team for this review.');
     const base = edit ? prototypeEditInput(ref, edit.source, edit.fields, checks) : prototypeInput(ref, brief.body, style, checks, settings);
     const trial = sceneModels ? planScenes(base, sceneModels) : base;
     const customTest = phone && ['custom', 'three'].includes(style);
@@ -1258,6 +1262,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const signature = createHash('sha256').update(JSON.stringify([briefId, scopeId, mode, ref, team, phone, style,
       ...(defaultReader ? ['review-clues'] : []),
       ...(trial.sceneTeam ? [trial.sceneTeam, defaultReader] : []),
+      ...(reviewWriting ? ['review-writing'] : []),
       ...(limits ? [limits] : []), ...(checks ? [checks] : []), ...(record ? [opening ? 'opening' : true] : []),
       ...(edit ? [trial.edit] : []), ...(direction ? [settings] : []), ...(run ? [run.id, trial.promptSha256] : [])])).digest('hex');
     const previous = prototypeRequest(projectId, requestId);
@@ -1361,6 +1366,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           player: run.plan.player } });
     }
     if (defaultReader) clueTask(add, projectId, { scopeId: current.id, revisionId: recipe.revisionId }, defaultReader);
+    if (reviewWriting) clueTask(add, projectId, { scopeId: current.id, revisionId: recipe.revisionId,
+      kind: 'writing', direction: brief.body }, defaultReader);
     if (current.mode === 'yolo') startReady(id, current);
     return id;
   }
@@ -3230,7 +3237,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return id;
       });
     },
-    draftClueReview(projectId, revisionId, { scopeId, requestId, manifestSha256 }, defaultReader, validateTask) {
+    draftClueReview(projectId, revisionId, { scopeId, requestId, manifestSha256, intent, direction }, defaultReader, validateTask) {
       return write(() => {
         const current = scope(projectId);
         if (!canConsultSpecialists(current) || scopeId !== current.id || !batchIdPattern.test(requestId ?? '')) {
@@ -3238,14 +3245,17 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         }
         const source = clueSource(projectId, revisionId);
         if (manifestSha256 !== source.manifestSha256) throw new StudioError('Reopen the current game before reviewing.', 409);
-        const review = { scopeId, requestId, revisionId, manifestSha256 };
+        const writing = intent === 'writing';
+        const review = { scopeId, requestId, revisionId, manifestSha256,
+          ...(writing && { kind: 'writing', direction: direction?.trim() ? required(direction, 'Story direction', 1800) : '' }) };
         const existing = db.prepare(`SELECT m.id, t.input FROM mission m JOIN mission_task t ON t.mission_id = m.id
           WHERE m.project_id = ? AND json_extract(t.input, '$.clueReview.requestId') = ?`).get(projectId, requestId);
         if (existing) {
           if (!isDeepStrictEqual(review, JSON.parse(existing.input).clueReview)) throw new StudioError('Reopen the game for a different review.', 409);
           return existing.id;
         }
-        const id = create(projectId, { title: 'Check clues · ' + source.label,
+        const id = create(projectId, writing ? { title: 'Check writing · ' + source.label,
+          goal: 'Check the full game for spoilers and story continuity. Suggest changes for the owner to try privately.' } : { title: 'Check clues · ' + source.label,
           goal: 'Find unclear or misleading choices in the saved illustrated game. Keep the source unchanged.' });
         clueTask((task, metadata) => {
           const input = { workspace: current.workspace, ...metadata };
@@ -3256,14 +3266,15 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return id;
       });
     },
-    clueReport(projectId, revisionId, missionId = null) {
+    clueReport(projectId, revisionId, missionId = null, kind = 'clues') {
       const row = db.prepare(`SELECT m.id, j.result FROM mission m JOIN mission_task t ON t.mission_id = m.id
         JOIN mission_run r ON r.task_id = t.id AND r.state = 'completed'
         JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.status = 'completed' AND j.provider = 'ollama'
         WHERE m.project_id = ? AND json_extract(t.input, '$.clueReview.revisionId') = ? AND (? IS NULL OR m.id = ?)
-        ORDER BY j.created_at DESC, j.rowid DESC LIMIT 1`).get(projectId, revisionId, missionId, missionId);
+          AND COALESCE(json_extract(t.input, '$.clueReview.kind'), 'clues') = ?
+        ORDER BY j.created_at DESC, j.rowid DESC LIMIT 1`).get(projectId, revisionId, missionId, missionId, kind);
       if (!row?.result) return;
-      const report = JSON.parse(row.result).clueReview;
+      const report = JSON.parse(row.result)[kind === 'writing' ? 'writingReview' : 'clueReview'];
       if (report?.revisionId === revisionId && report.manifestSha256 === clueSource(projectId, revisionId).manifestSha256) {
         return { ...report, missionId: row.id };
       }
@@ -4423,7 +4434,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             : source.manifestSha256 !== manifestSha256)) {
             return { blockedReason: 'The clue review no longer matches the approved game or scope.' };
           }
-          input.specialistWork.clueReview = { revisionId, manifestSha256: source.manifestSha256, build: source.build };
+          const saved = { revisionId, manifestSha256: source.manifestSha256, build: source.build };
+          if (input.clueReview.kind === 'writing') input.specialistWork.writingReview = { ...saved, direction: input.clueReview.direction };
+          else input.specialistWork.clueReview = saved;
         } catch (error) { return { blockedReason: error.message }; }
       }
       if (input?.promo) {

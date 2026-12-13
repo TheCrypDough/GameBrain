@@ -497,7 +497,7 @@ export function publicRelease(entry, origin, submitted, campaign,
 }
 
 export function listingPreviewPage(projectId, revisionId, { entry, target, targets, canPublish, held, decision, isCurrent,
-  expectedReleaseId, expectedRestoreId, reviewKey, published, cover }, coverChoices, { draft, fromDraft, clueReport }) {
+  expectedReleaseId, expectedRestoreId, reviewKey, published, cover }, coverChoices, { draft, fromDraft, clueReport, writingReport }) {
   const project = projectPath(projectId);
   const revision = `${project}/revisions/${e(revisionId)}`;
   const downloadPath = (path, option) => path + (option?.platform === 'android' ? '/android-apk' : '/package');
@@ -519,6 +519,7 @@ export function listingPreviewPage(projectId, revisionId, { entry, target, targe
     <div class="hero"><a class="back" href="${project}#revision-${e(revisionId)}">← Back to revision</a>
       <p class="type">Private Discover listing preview</p><h1>${e(entry.title)}</h1>
       ${clueReport ? `<p><a href="${revision}/story?review=${e(clueReport.missionId)}#clues">Clue review · ${clueReport.count} flagged</a> · Private advice only</p>` : ''}
+      ${writingReport ? `<p><a href="${revision}/story?writing=${e(writingReport.missionId)}#writing">Writing review · ${writingReport.count} flagged</a> · Private advice only</p>` : ''}
       <p>${e(entry.creator)} · ${e(mediaTypes[entry.media])} · ${e(entry.revision)}</p>
     </div>
     <div class="detail-grid"><section class="panel"><h2>About this release</h2>
@@ -5571,7 +5572,11 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       : `<a class="quiet" href="${project}?browserBuild=${e(task.delivery_id)}#revisions">Use build in a revision</a>` : ''}
     ${edit?.qaPlanning?.modelRef && task.run_state !== 'completed' ? `<p>Canvas vision model ${e(edit.qaPlanning.modelRef.model)} ·
       <code>${e(edit.qaPlanning.modelRef.digest.slice(0, 12))}</code></p>` : ''}
-    ${edit?.clueReview ? `<div class="review"><h4>Blind clue review</h4>
+    ${edit?.clueReview?.kind === 'writing' ? `<div class="review"><h4>Writing review</h4>
+      <p>The editor reads the full game including the answers, checks the setting and looks for clues that give away a move. Suggestions stay private.</p>
+      ${edit.clueReview.direction ? `<details><summary>Owner direction for this review</summary><p class="prose">${e(edit.clueReview.direction)}</p></details>` : ''}
+      ${task.run_state === 'completed' ? `<a href="${projectPath(mission.project_id)}/revisions/${e(edit.clueReview.revisionId)}/story?writing=${e(mission.id)}#writing">Review the wording in Edit decisions</a>` : ''}
+    </div>` : edit?.clueReview ? `<div class="review"><h4>Blind clue review</h4>
       <p>The reader gets the objective and each scene, then sees both orders of the moves. Studio checks the picks against the saved answers and compares the sound labels. This task leaves the game unchanged.</p>
       ${task.run_state === 'completed' ? `<a href="${projectPath(mission.project_id)}/revisions/${e(edit.clueReview.revisionId)}/story?review=${e(mission.id)}#clues">See findings and edit decisions</a>` : ''}
     </div>` : ''}
