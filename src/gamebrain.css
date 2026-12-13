@@ -432,6 +432,24 @@ details p { margin-top: 7px; color: var(--muted); }
 .scope-actions { display: flex; gap: 6px 16px; flex-wrap: wrap; border: 1px solid var(--rule); margin: 0 0 14px; padding: 9px; }
 .scope-actions label { display: inline-flex; gap: 5px; align-items: center; margin: 0; }
 .scope-actions input { min-height: 0; width: auto; accent-color: var(--accent); }
+.hero.guide-hero { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 20px; margin-bottom: 20px; padding: 25px 0 18px; }
+.guide-hero .back { width: 100%; overflow-wrap: anywhere; }
+.guide-hero h1 { font-size: clamp(2rem, 4vw, 3.25rem); margin: 0 auto 0 0; }
+.guide-hero .row, .hero.guide-hero p { margin: 0; max-width: 100%; }
+.hero.guide-hero p { font-size: .9rem; width: 100%; }
+.guide-hero nav :is(a, strong) { display: inline-flex; align-items: center; min-height: 44px; font-size: .92rem; }
+.guide-hero [aria-current] { color: var(--accent); border-bottom: 2px solid currentColor; }
+@media (min-width: 900px) { .guided-plan { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.guided-plan .scope-actions { min-width: 0; line-height: 1.45; }
+.guided-plan .guide-team { display: grid; grid-template-columns: 1fr; gap: 10px; padding: 14px; margin: 20px 0 26px; }
+.guide-team label { display: flex; gap: 12px; align-items: flex-start; min-height: 44px; cursor: pointer; }
+.guide-team small { display: block; margin-top: 3px; font-size: .87rem; font-weight: 400; color: var(--muted); }
+.guided-plan .panel p + p { margin-top: 12px; }
+.guided-plan textarea { font-weight: 400; line-height: 1.4; }
+.guided-plan textarea[name=question] { min-height: 9em; }
+.guided-plan textarea[name=focus] { min-height: 6em; }
+.guided-plan form > details { margin: 10px 0 15px; }
+.guided-plan .action { margin-top: 12px; }
 form:has([name=teamPlan][value=yes]:not(:checked)) .canvas-plan-focus { display: none; }
 .source-preview form, .source-preview .preview-options { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-block: 14px; }
 .source-preview .preview-options button { white-space: normal; }

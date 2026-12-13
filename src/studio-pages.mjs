@@ -67,6 +67,7 @@ import { androidRetestResults, browserRetestResults, desktopRetestResults, findi
 import { specialistMessageLimit } from './specialist-conversations.mjs';
 import { toolCandidateLimit, toolQueryLimit, toolQuestionLimit, toolResearchRoleId } from './tool-search.mjs';
 import { canConsultSpecialists, findSpecialist, leadershipNames, specialistConsultant, specialistTeams, studioLeadership } from './specialist-roster.mjs';
+import { creativeGuides } from './creative-guide.mjs';
 import { voiceProviders, voiceScriptLimit, voiceSpecialist } from './voice-runner.mjs';
 import { musicPromptLimit, musicSpecialist } from './lyria-runner.mjs';
 import { tripoFaceLimits, tripoPromptLimit, tripoSpecialist } from './tripo-runner.mjs';
@@ -2623,38 +2624,61 @@ export function canvasReplyPlanPage(project, source, scope, group) {
     </section></div>`, 'studio');
 }
 
-export function canvasQuestionPage(project, source, scope) {
+export function canvasQuestionPage(project, source, scope, guideId, configured = true) {
   const back = projectPath(project.id);
   const path = canvasQuestionLink(back, source.kind, source.postId);
-  const selected = role => role.id === source.roleId || (source.playtest && role.id === 'gameplay-designer');
-  const recipients = roles => roles.map(role => `<label><input type="checkbox" name="role-${e(role.id)}" value="yes"${selected(role) ? ' checked' : ''}>
+  const guide = guideId && creativeGuides[guideId];
+  const selected = role => guide ? guide.team.some(([id]) => id === role.id)
+    : role.id === source.roleId || (source.playtest && role.id === 'gameplay-designer');
+  const recipients = roles => roles.filter(role => !guide || !selected(role)).map(role => `<label><input type="checkbox" name="role-${e(role.id)}" value="yes"${selected(role) ? ' checked' : ''}>
     ${e(role.name)}</label>`).join('');
-  return layout('Ask specialists', `<div class="hero"><a class="back" href="${back}#conversation">← Project conversation</a>
-    <h1>Ask specialists</h1></div><div class="detail-grid studio-grid">
-    <section class="panel"><h2>Source post</h2><p><strong>${e(source.author)}</strong></p>
+  const title = guide ? 'Plan with the team' : 'Ask specialists';
+  const ready = scope && (!guide || configured);
+  const team = guide && ready ? `<fieldset class="scope-actions guide-team"><legend>Suggested team</legend>
+    ${guide.team.map(([id, task]) => `<label><input type="checkbox" form="guided-question" name="role-${id}" value="yes" checked>
+      <span><strong>${e(findSpecialist(id).name)}</strong><small>${task}</small></span></label>`).join('')}</fieldset>` : '';
+  return layout(title, `<div class="hero${guide ? ' guide-hero' : ''}">${guide ? `<a class="back" href="${back}/canvas">← ${e(project.title)} · Canvas</a>` :
+      `<a class="back" href="${back}#conversation">← Project conversation</a>`}
+    <h1>${title}</h1>
+    ${guide ? `<nav class="row" aria-label="Explore this brief">${Object.entries(creativeGuides).map(([id, item]) =>
+      id === guideId ? `<strong aria-current="page">${item.name}</strong>` :
+        `<a class="quiet" href="${path}?guide=${id}">${item.name}</a>`).join('')}</nav>
+      <p>Switching resets the question and team. Your project format stays the same.</p>` : ''}
+    </div><div class="detail-grid ${guide ? 'guided-plan' : 'studio-grid'}">
+    <section class="panel">${guide ? '<h2>Your brief</h2>' : `<h2>Source post</h2><p><strong>${e(source.author)}</strong></p>`}
       ${source.previousQuestion ? `<p class="muted prose">${e(source.previousQuestion)}</p>` : ''}
       <p class="prose">${e(source.body)}</p>
+      ${guide ? `${team}<h2>${guide.title}</h2><p>${guide.lesson}</p>
+        <p>${guideId === 'interactive' ? `<a href="${back}/content/playable-film">Open playable films</a>` :
+          guideId === 'film' ? `<a href="${back}/content/storyboards?brief=${e(source.postId)}">Storyboard this idea</a>` :
+            project.media === 'game' ? `<a href="${back}/prototype/${e(source.postId)}">Build a prototype</a>` :
+              '<a href="/studio/idea">Start a game project</a>'}</p>` : ''}
       ${playtestEvidence(source.playtest)}
       ${source.missionId ? `<a href="${back}/missions/${e(source.missionId)}#task-${e(source.postId)}">Open original handoff</a>` : ''}
     </section><section class="panel"><h2>Question for the team</h2>
-      ${scope ? `<form method="post" action="${path}">
+      ${guide && !ready ? `<p class="prose">${e(guide.question)}</p>
+        ${guide.team.map(([id, task]) => `<p><strong>${e(findSpecialist(id).name)}</strong> · ${task}</p>`).join('')}` : ''}
+      ${ready ? `<form method="post" action="${path}"${guide ? ' id="guided-question"' : ''}>
         <input type="hidden" name="scopeId" value="${e(scope.id)}">
         <input type="hidden" name="requestId" value="${randomUUID()}">
-        ${area('question', 'Your question', specialistMessageLimit, source.playtest ?
-          'Which choice or stopping point deserves attention? Recommend one change and a way to test it without making the game easier.' : '')}
+        ${area('question', 'Your question', specialistMessageLimit, guide?.question ?? (source.playtest ?
+          'Which choice or stopping point deserves attention? Recommend one change and a way to test it without making the game easier.' : ''))}
+        ${guide ? '<details><summary>Invite other specialists</summary>' : ''}
         <fieldset class="scope-actions"><legend>Project leadership</legend>${recipients(studioLeadership)}</fieldset>
-        <div class="canvas-roles">${specialistTeams.map(team => `<details${[team.lead, ...team.specialists].some(selected) ? ' open' : ''}>
+        <div class="canvas-roles">${specialistTeams.map(team => `<details${!guide && [team.lead, ...team.specialists].some(selected) ? ' open' : ''}>
           <summary>${e(team.name)}</summary><div class="scope-actions">${recipients([team.lead, ...team.specialists])}</div></details>`).join('')}</div>
+        ${guide ? '</details>' : ''}
         ${canPlanCanvasReply(scope) ? `<fieldset class="scope-actions"><legend>After the team replies</legend>
-          <label><input type="checkbox" name="teamPlan" value="yes">Ask the Main Studio Agent to compare replies</label>
+          <label><input type="checkbox" name="teamPlan" value="yes"${guide ? ' checked' : ''}>Ask the Main Studio Agent to compare replies</label>
           <small>Choose 2 to ${maxMissionTasks - 1} people. Once everyone replies, the agent weighs their advice and proposes two missions. You choose which to draft.</small>
         </fieldset><label class="canvas-plan-focus">Planning focus for the Main Studio Agent (optional)
-          <textarea name="focus" rows="3" maxlength="${debriefQuestionLimit}" placeholder="Compare a quick playtest with a deeper change to the scene."></textarea>
+          <textarea name="focus" rows="3" maxlength="${debriefQuestionLimit}" placeholder="Compare a quick playtest with a deeper change to the scene.">${e(guide?.focus)}</textarea>
         </label>${teamComparison(scope)}` : `<p><a href="${back}/missions?agents=1#scope">Allow Plan for the Main Studio Agent</a> to compare replies and propose two missions.</p>`}
         <p>${scope.mode === 'yolo' ? 'Scoped YOLO starts the selected replies. Replies appear in the shared project conversation.'
           : 'Review and approve the question before the selected specialists reply in the shared project conversation.'}</p>
         <button class="action">${scope.mode === 'yolo' ? 'Send Canvas question' : 'Draft Canvas question'}</button>
-      </form>` : `<a href="${back}/missions?agents=1#scope">Allow Plan for Local specialist conversations in Missions</a>`}
+      </form>` : `${guide && !configured ? '<p>Start the local text model on your Studio host to get specialist replies. You can still plan the scene yourself.</p>' : ''}
+        ${!scope ? `<a href="${back}/missions?agents=1#scope">Allow Plan for Local specialist conversations in Missions</a>` : ''}`}
     </section></div>`, 'studio');
 }
 

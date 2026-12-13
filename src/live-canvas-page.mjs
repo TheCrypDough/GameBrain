@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { creativeGuides } from './creative-guide.mjs';
 import { voiceDraft } from './voice-draft.mjs';
 import { noteLimit } from './live-canvas.mjs';
 import { advicePassages, adviceQuestion } from './advice-check.mjs';
@@ -55,10 +56,31 @@ function postRow(base, post, { leads, roundtable, scopeId, mode, prototypes, fil
   </li>`;
 }
 
-export function liveCanvasFeed(projectId, { recent }, missions, permissions) {
+function firstSteps(base, brief, permissions) {
+  if (!brief || !(permissions.prototypes || permissions.filmProject)) return `<h2>Start with a brief</h2>
+    <p>Describe what the player or viewer should experience in the project conversation.</p>
+    <a class="quiet" ${open} href="${base}#revisions">Add a revision</a>`;
+  const type = permissions.filmProject ? 'film' : 'game';
+  const guide = creativeGuides[type];
+  const path = canvasQuestionLink(base, 'brief', brief.id);
+  const direct = type === 'film'
+    ? `<a class="quiet" ${open} href="${base}/content/storyboards?brief=${e(brief.id)}">Plan shots</a>`
+    : `<a class="quiet" ${open} href="${base}/prototype/${e(brief.id)}">Try a first build</a>`;
+  return `<p class="lc-guide-label">From your latest brief</p>
+    <p class="lc-excerpt">${e(brief.body)}</p>
+    <h2>${guide.title}</h2><p>${guide.lesson}</p>
+    <div class="lc-start-links">
+      <a class="action" ${open} href="${path}?guide=${type}">Plan with the team</a>${direct}
+      <a ${open} href="${path}?guide=interactive">Explore a playable film</a>
+      <a ${open} href="${base}#revisions">Add a revision</a>
+    </div>`;
+}
+
+export function liveCanvasFeed(projectId, { recent }, missions, permissions, brief) {
   const base = projectPath(projectId);
   return {
     chat: permissions.chat,
+    firstSteps: firstSteps(base, brief, permissions),
     posts: recent.map(post => postRow(base, post, permissions)).join('') ||
       '<li class="lc-empty">Share your first brief. Describe what the player or viewer should experience.</li>',
     queue: missions.map(item => `<li><a ${open} href="${base}/missions/${e(item.id)}">${e(item.title)}</a>
@@ -127,10 +149,8 @@ function adviceDialog() {
   </dialog>`;
 }
 
-function preview(base, { selected, screening, view, track, note }) {
-  if (!selected) return `<div class="lc-wait"><div data-empty><h2>Start with a brief</h2>
-    <p>Use the conversation to plan the first version or bring an existing build into the project.</p>
-    <a class="quiet" ${open} href="${base}#revisions">Add a revision</a></div>
+function preview(base, { selected, screening, view, track, note, feed }) {
+  if (!selected) return `<div class="lc-wait"><div data-empty>${feed.firstSteps}</div>
     <a class="action" data-first hidden href="${base}/canvas">Open first revision</a></div>`;
   const path = `${base}/revisions/${e(selected.id)}`;
   if (screening) return `<iframe title="Play ${e(selected.label)}" class="web-player" src="${e(screening.src)}"

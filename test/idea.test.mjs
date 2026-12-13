@@ -484,6 +484,14 @@ test('Save a private idea without a model or any permissions', async t => {
   assert.equal(store.missions.list(project.id).length, 0);
   assert.match(await page(canvas), /&lt;script&gt;private/u);
   assert.match(await page(canvas), /Build prototype/u);
+  const guide = '/studio/projects/' + project.id + '/conversation/question/brief/' + fields.requestId + '?guide=game';
+  assert.ok((await page(canvas)).includes(guide));
+  const plan = await page(guide);
+  assert.match(plan, /What will the player try first\?/u);
+  assert.match(plan, /Start the local text model/u);
+  assert.match(plan, /Build a prototype/u);
+  assert.doesNotMatch(plan, /<script>private|name="role-|Draft Canvas question/u);
+  assert.equal(store.missions.list(project.id).length, 0);
   assert.doesNotMatch(await page('/'), /Night crew|Moon ferry|private&lt;/u);
 });
 

@@ -127,6 +127,7 @@ import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 import { maxInspectionImageBytes } from './raster-image.mjs';
 import { liveCanvasPage, liveCanvasFeed, workingPanel } from './live-canvas-page.mjs';
 import { ideaPage, storyEditorPage, videoIdeaPage } from './idea-page.mjs';
+import { creativeGuides } from './creative-guide.mjs';
 import { canRepairPrototype, repairablePrototype } from './prototype-repair.mjs';
 import { editablePrototype } from './prototype-edit.mjs';
 import { editStory, isStoryBuild, readStory, storyVersion, storyRehearsal } from './story-game.mjs';
@@ -1441,13 +1442,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const scope = store.missions.scope(projectId);
           const chatScope = canConsultSpecialists(scope) && runner.localTextConfigured !== false &&
             typeof runner.validateTask === 'function' ? scope : null;
+          const working = store.canvasVersions.state(projectId);
+          const latest = working?.latest;
           const feed = liveCanvasFeed(projectId, store.conversation(projectId), store.missions.list(projectId, 4), {
             leads: canConveneLeads(scope), roundtable: canConveneLeads(scope, true), scopeId: scope?.id, mode: scope?.mode,
             prototypes: project.media === 'game', filmProject: project.media === 'film',
             chat: chatScope && { scopeId: scope.id, mode: scope.mode, compare: canPlanCanvasReply(scope) }
-          });
-          const working = store.canvasVersions.state(projectId);
-          const latest = working?.latest;
+          }, latest ? undefined : store.latestStandaloneBrief(projectId));
           if (operation === 'feed') {
             const token = request.headers['x-canvas-screening'];
             if (token) {
@@ -4567,7 +4568,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const scope = store.missions.scope(projectId);
           if (method === 'GET') {
             const source = store.missions.canvasQuestionSource(projectId, kind, postId);
-            return page(response, canvasQuestionPage(project, source, canConsultSpecialists(scope) ? scope : null));
+            const guide = url.searchParams.get('guide');
+            if (guide !== null && (kind !== 'brief' || !Object.hasOwn(creativeGuides, guide))) {
+              throw new StudioError('Choose a guide for a project brief.');
+            }
+            return page(response, canvasQuestionPage(project, source, canConsultSpecialists(scope) ? scope : null,
+              guide, runner.localTextConfigured !== false && typeof runner.validateTask === 'function'));
           }
           if (method === 'POST') {
             const fields = await formData(request);

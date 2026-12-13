@@ -79,6 +79,10 @@ async function refresh(own = false) {
       if (!response.ok) throw new Error();
       const feed = await response.json();
       if (feed.posts !== previous?.posts) updatePosts(feed.posts, own);
+      const empty = find('[data-empty]');
+      if (empty && !feed.latest && feed.firstSteps !== previous?.firstSteps && empty.innerHTML !== feed.firstSteps) {
+        empty.innerHTML = feed.firstSteps;
+      }
       if (feed.queue !== previous?.queue) find('[data-queue]').innerHTML = feed.queue;
       if (working && feed.versionKey !== working.firstElementChild?.dataset.versionKey) {
         working.innerHTML = feed.working;
