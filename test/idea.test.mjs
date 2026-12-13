@@ -618,7 +618,9 @@ test('private story exports pin the selected game and keep project notes, model 
     }
   } finally { zip.close(); }
   assert.deepEqual(Object.keys(files).sort(), ['story.tscn','story.gd','illustration.gd','story.json','story-build.json',
-    'gamebrain-godot.json','smoke.gd','project.godot','export_presets.cfg','README.md','sounds/wind.wav','sounds/wave.wav'].sort());
+    'gamebrain-godot.json','smoke.gd','project.godot','player-icon.svg','export_presets.cfg','README.md','sounds/wind.wav','sounds/wave.wav'].sort());
+  assert.match(files['player-icon.svg'].toString(), /^<svg .*width="512" height="512"/u);
+  assert.doesNotMatch(files['player-icon.svg'].toString(), /\bhref=|<script/iu);
   assert.equal(files['story.json'].toString(), raw);
   const receipt = JSON.parse(files['story-build.json']);
   assert.equal(receipt.browserFingerprint, webBuildFingerprint(build));
