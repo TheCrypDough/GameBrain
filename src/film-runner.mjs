@@ -12,6 +12,7 @@ import { measureFrames, sampleFilter, shotList } from './director-cuts.mjs';
 import { measureSound, saveEditFrames } from './edit-inspection.mjs';
 import { localSpeechModel, transcribeRender } from './speech-captions.mjs';
 import { timeNarration } from './narration-edit.mjs';
+import { renderPromo } from './promo-renderer.mjs';
 
 const execute = promisify(execFile);
 const formats = { landscape: [1280, 720], portrait: [720, 1280] };
@@ -92,6 +93,7 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
   }
 
   async function render(job) {
+    if (job.input.promo) return renderPromo(job.input.promo, job.input.format, { ffmpeg, probe, scratchRoot, reviewMedia });
     if (job.input.editTiming) return timeNarration(job.input.editTiming, { speech, ffmpeg, probe, scratchRoot, libraryFiles });
     if (job.input.transcription) return transcribeRender(job.input.transcription, { scratchRoot, reviewMedia, speech, ffmpeg });
     if (job.input.comparisonVideo) {
@@ -231,6 +233,10 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
     canSampleFrames: Boolean(workbenchFiles),
     speechModel: speech && reviewMedia ? () => speech.inspect() : undefined,
     ready,
+    async promoReady() {
+      const [available, { stdout }] = await Promise.all([ready(), run(executable, ['-filters'], 5000), comparisonFont()]);
+      return Boolean(reviewMedia && available && ['drawtext', 'drawbox', 'boxblur', 'tpad', 'overlay'].every(filter => stdout.includes(' ' + filter + ' ')));
+    },
     async comparisonReady() {
       const [available, { stdout }] = await Promise.all([ready(), run(executable, ['-filters'], 5000), comparisonFont()]);
       return available && ['drawtext', 'hstack', 'vstack'].every(filter => stdout.includes(' ' + filter + ' '));

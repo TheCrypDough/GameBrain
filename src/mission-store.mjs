@@ -20,6 +20,7 @@ import { playerEvidence, previousPlaytest } from './playtest-learning.mjs';
 import { canRenderCut, ffmpegSpecialist } from './film-runner.mjs';
 import { checkTranscript } from './speech-captions.mjs';
 import { dialogueWindows, timingDuration, timingRequest } from './narration-edit.mjs';
+import { promoCopy, promoFormats, promoPlan } from './promo.mjs';
 import { checkEdit, editRegions, editTeam, fitMusic, lockDuration, pictureHash } from './director-cuts.mjs';
 import { describedShots, storyboardArtist } from './edit-inspection.mjs';
 import { canScreenFilm, filmAssemblySpecialist, filmScreeningIdentity } from './playable-film.mjs';
@@ -606,6 +607,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
 
   function checkEditableTasks(projectId, missionId) {
     checkDraft(projectId, missionId);
+    if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.promo') IS NOT NULL").get(missionId)) {
+      throw new StudioError('Reopen the finished cut to change the trailer mission.', 409);
+    }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.transcription') IS NOT NULL").get(missionId)) {
       throw new StudioError('Draft captions again to change the recording or speech model.', 409);
     }
@@ -1655,6 +1659,12 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return id;
   }
 
+  function promoSource(projectId, promo) {
+    const render = transcriptionSource(projectId, promo);
+    if (render.captions?.sha256 !== promo.captionHash) throw new StudioError('The approved caption track changed.', 409);
+    return render;
+  }
+
   function transcriptionSource(projectId, input) {
     const render = content.cutRender(projectId, input.cutId, input.renderId);
     if (!isDeepStrictEqual(render.preview, input.preview) || Math.round(render.durationSeconds * 1000) !== input.durationMs) {
@@ -1665,6 +1675,44 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
 
   return {
     scope,
+    draftPromo(projectId, cutId, renderId, fields, validateTask) {
+      const { scopeId, requestId } = fields;
+      return write(() => {
+        const current = scope(projectId);
+        if (!canRenderCut(current) || current.id !== scopeId || !batchIdPattern.test(requestId ?? '')) {
+          throw new StudioError('Allow FFmpeg rendering and reopen the trailer form.', 409);
+        }
+        const render = content.cutRender(projectId, cutId, renderId);
+        const promo = { scopeId, requestId, ...promoPlan(cutId, render, fields) };
+        const prior = db.prepare(`SELECT m.id, t.input FROM mission m JOIN mission_task t ON t.mission_id = m.id
+          WHERE m.project_id = ? AND t.position = 1 AND json_extract(t.input, '$.promo.requestId') = ?`).get(projectId, requestId);
+        if (prior) {
+          if (!isDeepStrictEqual(JSON.parse(prior.input).promo, promo)) throw new StudioError('Reopen this render to change the trailer settings.', 409);
+          return prior.id;
+        }
+        const id = create(projectId, { title: 'Trailers · ' + promo.title,
+          goal: promo.direction || 'Prepare private promotional cuts with the approved cards, framing and caption settings.' });
+        let position = 0, writer;
+        function add(task, metadata) {
+          const input = { workspace: current.workspace, promo, ...metadata };
+          validateTask(task, input);
+          return insertTask(id, ++position, task, input);
+        }
+        if (promo.direction) {
+          const role = specialistNamed('Trailer and Shorts Producer');
+          writer = add({ specialist: role.name, agentId: specialistConsultant.id, action: 'plan',
+            instructions: 'Write one opening hook and a closing invitation for the selected excerpt. Use the same lines in all formats.' },
+          specialistWork(projectId, null, role, current, undefined, null));
+        }
+        for (const format of promo.formats) {
+          add({ specialist: ffmpegSpecialist.name, agentId: ffmpegSpecialist.id, action: 'render',
+            instructions: `Prepare ${promoFormats[format]} with title cards and check the finished picture and sound.` },
+          { format, ...(writer && { promoWriter: writer }) });
+        }
+        if (current.mode === 'yolo') startReady(id, current);
+        return id;
+      });
+    },
     draftTranscription(projectId, cutId, { renderId, sha256, scopeId, requestId }, model, validateTask) {
       if (!batchIdPattern.test(requestId ?? '') || !/^[a-f0-9]{64}$/u.test(model?.digest ?? '') || !model.version) {
         throw new StudioError('Check the local speech model and reopen the cut.', 409);
@@ -3827,6 +3875,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         canDebrief: canDebrief(steps), productionDebrief: firstInput?.productionDebrief,
         weatherPass: firstInput?.weatherPass, editScan: firstInput?.editScan && { ...firstInput.editScan, clips: firstInput.clips },
         transcription: firstInput?.transcription,
+        promo: firstInput?.promo,
         prototype: firstInput?.prototype && !repair && { ...firstInput.prototype, saved: Boolean(db.prepare(
           'SELECT 1 FROM revision WHERE project_id = ? AND mission_id = ? AND id = ?').get(projectId, missionId, firstInput.prototype.revisionId)) },
         canvasQuestion: firstInput?.canvasQuestion && { ...firstInput.canvasQuestion, source: firstInput.specialistWork.canvasSource },
@@ -3956,6 +4005,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           }
           if (input?.storyCheck && input.storyCheck.scopeId !== current.id) {
             throw new StudioError('The scope changed. Reopen the illustrated game and request new checks.', 409);
+          }
+          if (input?.promo) {
+            if (input.promo.scopeId !== current.id) throw new StudioError('The scope changed. Reopen the trailer form.', 409);
+            promoSource(projectId, input.promo);
           }
           if (input?.transcription) {
             if (input.transcription.scopeId !== current.id) throw new StudioError('Scope changed. Reopen the cut to transcribe it.', 409);
@@ -4182,6 +4235,19 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     },
     dispatchInput(claim) {
       const input = claim.input ? JSON.parse(claim.input) : undefined;
+      if (input?.promo) {
+        try {
+          const promo = input.promo;
+          promoSource(claim.project_id, promo);
+          if (input.specialistWork) {
+            input.specialistWork.promoBrief = { title: promo.title, brand: promo.brand,
+              durationMs: promo.endMs - promo.startMs, formats: promo.formats,
+              dialogue: promo.captions?.cues.map(c => c.text).join(' ').slice(0, 3000) };
+          } else if (input.promoWriter) {
+            promo.cards = promoCopy(repairResult(claim.mission_id, input.promoWriter, 'ollama')?.cards);
+          }
+        } catch (error) { return { blockedReason: error.message }; }
+      }
       if (input?.transcription) {
         try { transcriptionSource(claim.project_id, input.transcription); }
         catch (error) { return { blockedReason: error.message }; }

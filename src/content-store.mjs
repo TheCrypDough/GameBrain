@@ -605,12 +605,23 @@ export function createContentStore(db, write, project, storyboards, library) {
       if (!row) throw new StudioError('Choose a finished render from this cut.', 404);
       return renderRecord(row);
     },
+    promotions(projectId, cutId, renderId) {
+      return db.prepare(`${completedRender} AND j.provider = 'ffmpeg' AND json_extract(j.input, '$.promo.cutId') = ?
+        AND json_extract(j.input, '$.promo.renderId') = ? ORDER BY j.created_at DESC, j.rowid DESC`)
+        .all(projectId, cutId, renderId).map(renderRecord);
+    },
+    trailerRender(projectId, cutId, renderId) {
+      const row = db.prepare(`${completedRender} AND j.provider = 'ffmpeg' AND j.id = ?
+        AND COALESCE(${renderedCut}, json_extract(j.input, '$.promo.cutId')) = ?`).get(projectId, renderId, cutId);
+      if (!row) throw new StudioError('Choose a finished trailer from this cut.', 404);
+      return renderRecord(row);
+    },
     // Only the original, pinned render in this project can supply a public caption track.
     trailerTrack(projectId, versionId) {
       const source = db.prepare(`SELECT j.id, json_extract(j.result, '$.captions') AS track ${completedTask}
         JOIN library_render s ON s.render_id = j.id JOIN library_version v ON v.id = s.version_id
         JOIN project_library_version p ON p.version_id = v.id AND p.project_id = m.project_id
-        ${finishedInProject} AND j.provider = 'ffmpeg' AND ${renderedCut} IS NOT NULL
+        ${finishedInProject} AND j.provider = 'ffmpeg' AND COALESCE(${renderedCut}, json_extract(j.input, '$.promo.cutId')) IS NOT NULL
           AND v.id = ? AND v.sha256 = json_extract(j.result, '$.preview.sha256')`).get(projectId, versionId);
       if (!source?.track) return null;
       const track = JSON.parse(source.track);

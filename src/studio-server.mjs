@@ -76,6 +76,7 @@ import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAs
 import { createVoiceRunner, voiceProviders, voiceScriptLimit, voiceSpecialist } from './voice-runner.mjs';
 import { readVoiceRecording, voiceSeconds } from './voice-recording.mjs';
 import { recordingPage } from './recording-page.mjs';
+import { promoPage } from './promo-page.mjs';
 import { createLyriaRunner } from './lyria-runner.mjs';
 import { createTripoRunner } from './tripo-runner.mjs';
 import { createHiggsfieldRunner } from './higgsfield-runner.mjs';
@@ -146,6 +147,7 @@ const browserAssetScript = await readFile(new URL('./browser-asset-form.js', imp
 const playableFilmForm = await readFile(new URL('./playable-film-form.js', import.meta.url), 'utf8');
 const editPlayback = await readFile(new URL('./edit-playback.js', import.meta.url), 'utf8');
 const voiceRecorder = await readFile(new URL('./voice-recorder.js', import.meta.url), 'utf8');
+const promoScript = await readFile(new URL('./promo-preview.js', import.meta.url), 'utf8');
 const voiceInput = await readFile(new URL('./voice-input.js', import.meta.url), 'utf8');
 const uuid = '[a-f0-9-]{36}';
 const studioId = new RegExp(`^${uuid}$`);
@@ -184,6 +186,7 @@ const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?
 const storyboardRoute = new RegExp(`^/studio/projects/(${uuid})/content/storyboards(?:/(${uuid})(?:/(sequence|shots)(?:/(${uuid})/(save|up|down|remove))?|/([1-9][0-9]{0,14})(?:/(rough-cut|review))?)?)?$`);
 const voiceRoute = new RegExp(`^/studio/projects/(${uuid})/content/voice(?:/([a-f0-9]{64})/(preview|library))?$`);
 const recordingRoute = new RegExp(`^/studio/projects/(${uuid})/content/(?:cuts/(${uuid})/)?record-voice$`);
+const promoRoute = new RegExp(`^/studio/projects/(${uuid})/content/cuts/(${uuid})/trailers/([a-f0-9]{64})$`);
 const musicRoute = new RegExp(`^/studio/projects/(${uuid})/content/music(?:/([a-f0-9]{64})/(preview|library))?$`);
 const blenderShotsRoute = new RegExp(`^/studio/projects/(${uuid})/content/shots$`);
 const blenderModelsRoute = new RegExp(`^/studio/projects/(${uuid})/content/models(?:/([a-f0-9]{64})/(download|library))?$`);
@@ -835,6 +838,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       if (method === 'GET' && (path === '/voice-recorder.js' || path === '/voice-input.js')) {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
         return response.end(path === '/voice-input.js' ? voiceInput : voiceRecorder);
+      }
+      if (method === 'GET' && path === '/promo-preview.js') {
+        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+        return response.end(promoScript);
       }
       if (method === 'GET' && path === '/edit-playback.js') {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
@@ -3013,6 +3020,34 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const id = store.content.openEdit(projectId, selected);
           return redirect(response, `/studio/projects/${projectId}/content/cuts/${id}`);
         }
+        const promoTarget = path.match(promoRoute);
+        if (promoTarget) {
+          const [, projectId, cutId, renderId] = promoTarget;
+          const base = `/studio/projects/${projectId}`;
+          back = `${base}/content/cuts/${cutId}`;
+          if (!reviewMedia) throw new StudioError('Enable private media storage to make trailers.', 409);
+          const render = store.content.cutRender(projectId, cutId, renderId);
+          const scope = store.missions.scope(projectId);
+          const ready = Boolean(runner.validateTask && canRenderCut(scope) && await runner.promoReady?.().catch(() => false));
+          if (method === 'GET') {
+            response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; media-src 'self'; script-src 'self'");
+            return page(response, promoPage({ project: store.project(projectId), cutId, render, scope, ready,
+              producer: canConsultSpecialists(scope) && await runner.localTextReady?.(),
+              exports: store.content.promotions(projectId, cutId, renderId), canPin: Boolean(libraryFiles) }));
+          }
+          if (method === 'POST') {
+            back = path;
+            if (!ready) throw new StudioError('Enable local FFmpeg, configure a title font and allow Render in the project scope.', 409);
+            const fields = await formData(request);
+            if (fields.copy === 'producer' && (!canConsultSpecialists(scope) || !await runner.localTextReady?.())) {
+              throw new StudioError('Enable a local text model and allow Plan for Local specialist conversations.', 409);
+            }
+            await reviewMedia.verify(render.preview);
+            if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again to create trailers.', 401);
+            const missionId = store.missions.draftPromo(projectId, cutId, renderId, fields, (task, input) => runner.validateTask(task, input));
+            return redirect(response, `${base}/missions/${missionId}`);
+          }
+        }
         const contentTarget = path.match(contentRoute);
         if (contentTarget) {
           const [, projectId, resource, cutId, operation, clipId, action] = contentTarget;
@@ -3090,7 +3125,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method === 'POST' && operation === 'trailer' && !clipId) {
             if (!libraryFiles || !reviewMedia) throw new StudioError('Studio media storage is unavailable.', 409);
             const { renderId, sha256 } = await formData(request);
-            const render = content.cutRender(projectId, cutId, renderId ?? '');
+            const render = content.trailerRender(projectId, cutId, renderId ?? '');
             if (render.preview.sha256 !== sha256) throw new StudioError('Review the finished cut before pinning it.', 409);
             if (render.captions) verifyCaptions(render.captions, Math.round(render.durationSeconds * 1000));
             const pinned = await pinRender(projectId, render.id, render.preview, {

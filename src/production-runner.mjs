@@ -122,6 +122,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     }
     if (agentId === ffmpegSpecialist.id && action === 'render' &&
       !(input?.comparisonVideo?.sources?.length === 2 || ((input?.cutId || input?.editScan) && input.clips?.length) || input?.editRender ||
+        (ffmpeg.promoReady && input?.promo?.preview?.sha256 && input.promo.formats?.includes(input.format)) ||
         (input?.editTiming?.mode === 'captions' && input.editTiming.captions?.sha256) ||
         (input?.editTiming?.mode === 'speech' && ffmpeg.speechModel && input.editTiming.model?.digest) ||
         (ffmpeg.speechModel && input?.transcription?.preview?.sha256 && input.transcription.model?.digest) ||
@@ -257,6 +258,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     playableTeaserConfigured: Boolean(ffmpeg?.canRenderPlayableTeaser),
     filmScreeningConfigured: Boolean(filmAssembly && browserQa),
     comparisonVideoConfigured: Boolean(ffmpeg?.comparisonReady),
+    async promoReady() { return await ffmpeg?.promoReady?.() ?? false; },
     async comparisonVideoReady() { return await ffmpeg?.comparisonReady?.() ?? false; },
     modelTrialOptions: modelTrial?.options ?? [],
     draftPrototype: modelTrial?.draftOne,
