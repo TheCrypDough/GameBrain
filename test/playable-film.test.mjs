@@ -11,18 +11,21 @@ import { browserQaSpecialist } from '../src/browser-qa-plan.mjs';
 import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
 import { creativeGuides } from '../src/creative-guide.mjs';
 import { createFilmRunner, ffmpegSpecialist } from '../src/film-runner.mjs';
-import { studioLead } from '../src/lead-review.mjs';
+import { filmOutcomes, outcomeQuestion, recordedOutcome } from '../src/film-outcomes.mjs';
+import { cueComparison, studioLead } from '../src/lead-review.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createOllamaBackend } from '../src/ollama-runner.mjs';
+import { createOpenBotTextBackend } from '../src/openbot-text-backend.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { createFilmAssemblyRunner, filmAssemblySpecialist } from '../src/playable-film.mjs';
 import { createReviewMedia } from '../src/review-media.mjs';
 import { specialistConsultant } from '../src/specialist-roster.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
+import { backupStudio, restoreStudioBackup } from '../src/studio-recovery.mjs';
 import { openStudio } from '../src/studio-store.mjs';
-import { createWebBuilds } from '../src/web-build.mjs';
+import { createWebBuilds, webBuildFingerprint } from '../src/web-build.mjs';
 import { zipWebFiles } from '../src/web-upload.mjs';
 import { createWorkbenchFiles } from '../src/workbench-files.mjs';
 
@@ -40,8 +43,27 @@ test('renders, reviews, exports and publishes one captioned film with two playab
 test('film team proposes two playable versions with no changes until save', { timeout: 360_000 }, t => filmStudio(t, { planning: true }));
 test('timed choices preserve both outcomes through the film team, rehearsal and browser screening',
   { timeout: 180_000 }, t => filmStudio(t, { timing: true }));
+test('a film outcome note goes from a saved choice through the team to a private comparison',
+  { timeout: 900_000 }, t => filmStudio(t, { outcomes: true }));
 
-async function filmStudio(t, { planning = false, timing = false } = {}) {
+test('film sound proposals preserve a custom delay and an active choice even with conflicting model fields', () => {
+  const ref = { trigger: 'button', action: 'Ring', to: 'Sunrise' };
+  const { cueDelay } = outcomeQuestion('sound', ref, '0.35');
+  assert.equal(cueDelay, '0.350');
+  for (const delay of ['0', '0.0001', '3600.1', '4e3', '']) assert.throws(() => outcomeQuestion('sound', ref, delay));
+  const comparison = cueComparison(['editor', 'sound-effects-designer', 'gameplay-designer'].map((roleId, i) =>
+    ({ number: i + 1, roleId, name: roleId, actions: ['plan'] })), cueDelay, ref);
+  const answer = { recommendation: 2, rationale: 'Let the image lead.',
+    onCut: { assignment: 1, tradeoff: 'A sharper cut.', title: 'Mute the shot' },
+    later: { assignment: 2, tradeoff: 'A softer start.', instructions: 'Wait instead.' } };
+  const { options } = comparison.proposal(JSON.stringify(answer)).data.leadProposal;
+  assert.match(options[0].title, /0\.000 s/u);
+  assert.match(options[1].tasks[0].instructions, /0\.350 s from the cut. Choose “Ring”/u);
+  answer.later.assignment = 3;
+  assert.throws(() => comparison.proposal(JSON.stringify(answer)), /eligible assignments/u);
+});
+
+async function filmStudio(t, { planning = false, timing = false, outcomes = false } = {}) {
   const tools = await Promise.all([runFile(ffmpeg, ['-encoders']), runFile(ffprobe, ['-version'])])
     .catch(error => { if (error.code !== 'ENOENT') throw error; return null; });
   if (!tools || !/\blibx264\b/u.test(tools[0].stdout)) {
@@ -51,7 +73,7 @@ async function filmStudio(t, { planning = false, timing = false } = {}) {
 
   const root = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-playable-film-')));
   const incoming = join(root, 'incoming');
-  const mediaStore = join(root, 'renders');
+  const mediaStore = join(root, 'review-media');
   const webStore = join(root, 'web-builds');
   const store = openStudio(join(root, 'studio.sqlite'));
   const libraryFiles = createLibraryFiles({ sourceDirectory: incoming, storageDirectory: join(root, 'library') });
@@ -91,15 +113,24 @@ async function filmStudio(t, { planning = false, timing = false } = {}) {
   const model = planning && process.env.GAMEBRAIN_TEST_FILM_OLLAMA;
   const filmPackets = [];
   const guidePackets = [];
+  const outcomeModel = outcomes && process.env.GAMEBRAIN_TEST_OUTCOME_OPENBOT;
+  const live = outcomeModel && createOpenBotTextBackend({ scratchRoot: join(root, 'outcome-team'),
+    backend: createOllamaBackend({ model: outcomeModel }) });
   const localText = createLocalTextRunner({ jobs: store.ollamaJobs, backend: model ? createOllamaBackend({ model }) : {
     provider: 'ollama', model: 'fixture-teaser-launch', async installedDigest() { return 'f'.repeat(64); },
+    ...(live && { ...live }),
     async complete(request) {
       const packet = JSON.parse(request.messages[1].content);
-      if (timing && !packet.filmPaths) {
+      if ((timing || outcomes) && !packet.filmPaths) {
         guidePackets.push(packet);
+        if (live) return live.complete(request);
         let content = 'Try the beacon and then leave the controls alone.';
         if (packet.crew) content = JSON.stringify(Object.fromEntries(packet.crew.map(({ id }) => [id, 'Check the relay as ' + id])));
-        if (packet.assignments) {
+        if (outcomes && packet.assignments) {
+          content = JSON.stringify({ recommendation: 1, rationale: 'Let the cue carry across the cut.',
+            onCut: { assignment: packet.assignments.find(a => a.roleId === 'sound-effects-designer').number, tradeoff: 'The cue may mask the cut.' },
+            later: { assignment: packet.assignments.find(a => a.roleId === 'editor').number, tradeoff: 'The cue may trail the action.' } });
+        } else if (packet.assignments) {
           const task = { tradeoff: 'A pause breaks the rhythm.',
             assignment: packet.assignments.find(a => a.roleId === 'gameplay-designer').number,
             watchFor: 'Check for hesitation near the cut.' };
@@ -192,12 +223,22 @@ async function filmStudio(t, { planning = false, timing = false } = {}) {
   store.missions.saveScope(project, { workspace: root, mode: 'mission', agentIds: [ffmpegSpecialist.id], actions: ['render'] });
 
   const renders = [];
+  let sound;
   for (const scene of story) {
     const library = await post('/studio/library/assets', { title: scene.label, label: 'Camera original', file: scene.id + '.mp4' });
     const [asset, versionId] = library.split('#version-');
     await post(asset + '/versions/' + versionId + '/pin', { projectId: project });
     const cut = await post(base + '/content/cuts', { title: scene.label, format: 'landscape' });
     await post(cut + '/clips', { versionId, start: '0', end: '1' });
+    if (outcomes && scene.id === 's3') {
+      await runFile(ffmpeg, ['-v', 'error', '-nostdin', '-f', 'lavfi', '-i', 'sine=f=1600:r=44100:d=0.3', join(incoming, 'cue.wav')]);
+      const audio = await post('/studio/library/assets', { title: 'Relay chime', label: 'Cue', file: 'cue.wav' });
+      const [asset, version] = audio.split('#version-');
+      await post(asset + '/versions/' + version + '/pin', { projectId: project });
+      const cue = { versionId: version, kind: 'effect', at: '0.2', start: '0', end: '0.15', level: '80', fadeIn: '0', fadeOut: '0' };
+      await post(cut + '/audio-cues', cue);
+      sound = { cut, cue };
+    }
     await post(cut + '/captions', { label: 'English captions', language: 'en', cues: '00:00.050 --> 00:00.850\n' + scene.caption });
     const mission = await post(cut + '/render', {});
     const id = mission.split('/').at(-1);
@@ -211,10 +252,10 @@ async function filmStudio(t, { planning = false, timing = false } = {}) {
     renders.push(store.content.renders(project, cut.split('/').at(-1))[0]);
   }
 
-  if (planning || timing) {
-    const exercise = planning ? testFilmTeam : testTimedFilm;
+  if (planning || timing || outcomes) {
+    const exercise = planning ? testFilmTeam : outcomes ? testOutcomeNote : testTimedFilm;
     return exercise(t, { store, project, other, root, webStore, author, renders, origin, cookie, send, post, model, filmPackets, guidePackets,
-      advanceEarly: mode => { earlyTransition = mode; },
+      live, sound, advanceEarly: mode => { earlyTransition = mode; },
       chrome, async step() { assert.equal(await worker.tick(), true); await runner.stop(); clock += 4000; } });
   }
 
@@ -364,6 +405,7 @@ async function filmStudio(t, { planning = false, timing = false } = {}) {
   assert.match(await (await send(release, undefined, { auth: false })).text(), /Play in browser/u);
   const publicShare = await (await send(release + '/export', undefined, { auth: false })).json();
   assert.equal(publicShare.destination.url, origin + release + '/play');
+  assert.doesNotMatch(await (await send(release + '/play', undefined, { auth: false })).text(), /Review outcomes|\/outcomes/u);
   const copy = await post(base + '/marketing/assets', { revisionId: revision.id, channel: 'social',
     title: 'Play The Last Relay', copy: 'Pick the beacon or the echo and watch how the story ends.' });
   const copyId = copy.split('#asset-')[1];
@@ -875,6 +917,228 @@ async function filmStudio(t, { planning = false, timing = false } = {}) {
     assert.equal(manifest.media[0].sha256, render.preview.sha256);
     assert.deepEqual(archive.get(manifest.media[0].path), teaserBytes);
   });
+}
+
+async function testOutcomeNote(t, { store, project, other, root, webStore, author, renders, origin, cookie, send, post, guidePackets, chrome, step, live, sound }) {
+  const base = '/studio/projects/' + project;
+  const { missions, playableFilms } = store;
+  const form = { version: '0', title, opening: 's1', intent: 'review', revision: 'First signal',
+    'scene-s1-choice-0': 'Call', 'scene-s1-target-0': 's2', 'scene-s1-choice-1': 'Listen', 'scene-s1-target-1': 's3',
+    'scene-s1-wait': '2', 'scene-s1-seconds': '3', 'scene-s1-timing': 'after' };
+  for (const [i, scene] of story.entries()) {
+    form['scene-' + scene.id + '-label'] = scene.label;
+    form['scene-' + scene.id + '-render'] = renders[i].id;
+  }
+  const play = await post(author, form);
+  const original = play.split('/').at(-2);
+  const review = base + '/revisions/' + original + '/outcomes';
+  const originalBuild = store.revisionWebBuild(project, original).build;
+  const manifest = webBuildFingerprint(originalBuild);
+  const observation = 'The echo arrives too late <private>. Let it start as the shot changes.';
+  const note = { requestId: randomUUID(), intent: 'note', route: 's1-s3-wait', manifest, observation };
+  missions.saveScope(project, { workspace: root, mode: 'yolo', agentIds: [specialistConsultant.id], actions: ['plan'], automaticToolSearch: true });
+  const priorCount = missions.list(project).length;
+  assert.ok((await (await send(play)).text()).includes(review));
+  assert.equal((await send(review, note, { auth: false })).status, 401);
+  assert.equal((await send(review.replace(project, other), note)).status, 404);
+  for (const change of [{ route: 's1-s2-wait' }, { route: 's3-s1' }, { manifest: 'd'.repeat(64) }]) {
+    assert.equal((await send(review, { ...note, ...change })).status, 409);
+  }
+  let page;
+  if (chrome) {
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch({ executablePath: chrome });
+    t.after(() => browser.close());
+    page = await browser.newPage({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
+    page.setDefaultTimeout(8000);
+    const [name, value] = cookie.split('=');
+    await page.context().addCookies([{ name, value, url: origin }]);
+    await page.goto(origin + play);
+    await page.getByRole('link', { name: 'Review outcomes' }).tap();
+    await page.getByText(/Choose a path ·/u).tap();
+    await Promise.all([page.waitForNavigation(), page.getByRole('link', { name: /No input · Listen/u }).tap()]);
+    await page.waitForFunction(() => [...document.querySelectorAll('video')].every(v => v.readyState >= 1));
+    const outcome = page.getByLabel('Selected outcome');
+    assert.ok((await outcome.getAttribute('src')).endsWith('/' + renders[2].preview.id + '.mp4'));
+    assert.equal(await outcome.locator('track').count(), 1);
+    await page.getByLabel(/What did you notice/u).fill(observation);
+    note.requestId = await page.locator('[name=requestId]').inputValue();
+    await Promise.all([page.waitForNavigation(), page.getByRole('button', { name: 'Save outcome note' }).tap()]);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+  }
+  const link = await post(review, note);
+  assert.equal(missions.list(project).length, priorCount);
+  assert.equal(link, review + '?note=' + note.requestId);
+  const before = store.canvasNote(project, note.requestId);
+  assert.equal(before.filmOutcome.sha256, renders[2].preview.sha256);
+  assert.equal(before.filmOutcome.trigger, 'wait');
+  assert.equal(before.filmOutcome.to, story[2].label);
+  assert.equal(store.filmOutcomeNotes(project, original).length, 1);
+  assert.equal((await send(review, { ...note, route: 's1-s3' })).status, 409);
+  assert.equal((await send(link.replace(project, other))).status, 404);
+  assert.equal((await send(link + '&candidate=' + original)).status, 400);
+  const html = await (await send(link)).text();
+  assert.ok(html.includes(sound.cut + '#audio-cues'));
+  assert.ok(html.includes('&lt;private&gt;') && !html.includes('<private>'));
+  assert.ok((await (await send(base + '/canvas')).text()).includes(link));
+  const scope = { workspace: root, mode: 'mission', agentIds: [specialistConsultant.id, studioLead.id, ffmpegSpecialist.id], actions: ['plan', 'render'] };
+  const scopeId = missions.saveScope(project, scope);
+  const ask = { intent: 'ask', team: 'sound', requestId: randomUUID(), scopeId, teamPlan: 'yes' };
+  assert.equal((await send(link, { ...ask, scopeId: randomUUID() })).status, 409);
+  assert.equal((await send(link, { ...ask, team: 'constructor' })).status, 400);
+  assert.equal((await send(link, { ...ask, delay: '-1' })).status, 400);
+  if (page) {
+    await page.goto(origin + link);
+    await page.getByLabel(/Sound and dialogue/u).check();
+    assert.equal(await page.getByLabel('Later cue in seconds').inputValue(), '0.200');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    ask.requestId = await page.locator('form:has([value=ask]) [name=requestId]').inputValue();
+    await Promise.all([page.waitForNavigation(), page.getByRole('button', { name: 'Draft review mission' }).tap()]);
+  }
+  const mission = await post(link, ask);
+  if (page) assert.equal(new URL(page.url()).pathname, mission);
+  assert.equal(await post(link, ask), mission);
+  assert.equal((await send(link, { ...ask, team: 'edit' })).status, 409);
+  assert.equal((await send(link, { ...ask, delay: '0.5' })).status, 409);
+  const details = () => missions.details(project, mission.split('/').at(-1));
+  assert.equal(details().state, 'draft');
+  assert.match(details().goal, /0\.000 seconds and 0\.200 seconds/u);
+  assert.deepEqual(details().tasks.map(task => task.specialist),
+    ['Cinematics & Editorial Lead', 'Sound Effects Designer', 'Editor', 'Main Studio Agent']);
+  assert.ok((await (await send(mission)).text()).includes(link));
+  await post(mission + '/authorize', { mode: 'mission', reviewed: details().reviewKey });
+  for (const task of details().tasks) { await step(); await step(); }
+  assert.ok(details().complete, JSON.stringify(details().tasks.map(task => task.last_error)));
+  if (live) for (const task of details().tasks) {
+    assert.equal(task.model_provider, 'OpenBot transport / Ollama');
+    t.diagnostic(task.specialist + ' · ' + task.answer.slice(0, 450));
+    if (task.lead_proposal) t.diagnostic(JSON.stringify(JSON.parse(task.lead_proposal).options));
+  }
+  for (const packet of guidePackets) {
+    assert.equal(packet.canvasReference.revisionId, original);
+    assert.equal(packet.canvasReference.filmOutcome.trigger, 'wait');
+    assert.equal(packet.canvasReference.filmOutcome.action, 'Listen');
+    assert.equal(packet.canvasReference.filmOutcome.noteId, note.requestId);
+  }
+  assert.equal(guidePackets.at(-1).canvasReply.text, before.body);
+  const options = JSON.parse(details().tasks.at(-1).lead_proposal).options;
+  assert.deepEqual(options.map(item => item.title), ['Cue on the cut · 0.000 s', 'Cue after the cut · 0.200 s']);
+  assert.ok(options.every((item, i) => item.tasks.length === 1 && item.tasks[0].action === 'plan' &&
+    item.tasks[0].instructions.includes(i ? '0.200 s' : '0.000 s') && item.tasks[0].instructions.includes('controls untouched') &&
+    item.goal.includes('same audible cue')));
+  assert.ok((await (await send(link)).text()).includes(mission));
+  const draft = author + '?outcome=' + note.requestId;
+  assert.ok((await (await send(draft)).text()).includes('echo arrives too late'));
+  assert.equal((await send(draft + '&version=1')).status, 400);
+  const cutId = sound.cut.split('/').at(-1);
+  const [cue] = store.content.details(project, cutId).audioCues;
+  assert.equal(cue.at_ms, 200);
+  await post(sound.cut + '/audio-cues/' + cue.id + '/save', { ...sound.cue, at: '0' });
+  const render = await post(sound.cut + '/render', {});
+  const job = missions.details(project, render.split('/').at(-1));
+  await post(render + '/authorize', { mode: 'mission', reviewed: job.reviewKey });
+  await step();
+  await step();
+  const [early] = store.content.renders(project, cutId);
+  assert.equal(early.audioCues[0].at_ms, 0);
+  assert.notEqual(early.preview.sha256, renders[2].preview.sha256);
+  const edit = { ...form, version: '1', revision: 'Earlier signal', 'scene-s3-render': early.id };
+  let revised;
+  if (page) {
+    await page.goto(origin + link);
+    await page.getByRole('link', { name: 'Open current draft with note' }).tap();
+    await page.locator('[name=scene-s3-render]').selectOption(early.id);
+    await page.getByLabel('Revision label').fill(edit.revision);
+    await Promise.all([page.waitForNavigation(), page.getByRole('button', { name: 'Create private revision' }).tap()]);
+    revised = new URL(page.url()).pathname;
+    await page.getByRole('link', { name: 'Compare with original outcome' }).tap();
+  } else revised = (await post(draft, edit)).split('?')[0];
+  const candidate = revised.split('/').at(-2);
+  const target = link + '&candidate=' + candidate;
+  const second = store.revisionWebBuild(project, candidate).build;
+  const pair = { intent: 'compare', requestId: randomUUID(), route: 's1-s3-wait', manifest: webBuildFingerprint(second),
+    criterion: 'Does the echo carry across the cut?' };
+  assert.equal((await send(target, { ...pair, manifest })).status, 409);
+  assert.equal((await send(link.replace(original, candidate))).status, 404);
+  if (page) {
+    await page.getByLabel(/Path in Earlier signal/u).selectOption(pair.route);
+    await page.getByLabel('What should improve?').fill(pair.criterion);
+    pair.requestId = await page.locator('form:has([value="compare"]) [name=requestId]').inputValue();
+    await Promise.all([page.waitForNavigation(), page.getByRole('button', { name: 'Compare outcomes' }).tap()]);
+    await page.waitForFunction(() => [...document.querySelectorAll('.outcome-review video')].filter(v => v.readyState >= 1).length === 2);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    assert.ok((await page.getByLabel('Baseline outcome').getAttribute('src')).endsWith(renders[2].preview.id + '.mp4'));
+    assert.ok((await page.getByLabel('Candidate outcome').getAttribute('src')).endsWith(early.preview.id + '.mp4'));
+    for (const variant of ['candidate', 'baseline']) {
+      const replay = page.getByRole('button', { name: 'Replay ' + variant });
+      await replay.tap();
+      assert.equal(await replay.getAttribute('aria-pressed'), 'true');
+      await page.waitForFunction(() => {
+        const playing = document.querySelector('[data-outcome-clip]:not([hidden]) video');
+        return playing.currentTime > 0 && document.querySelector('[data-outcome-clip][hidden] video').paused;
+      });
+    }
+  }
+  const comparison = await post(target, pair);
+  assert.equal((await send(target, { ...pair, route: 's1-s3' })).status, 409);
+  assert.ok((await (await send(comparison)).text()).includes('The outcome video files differ.'));
+  const result = await post(comparison, { verdict: 'candidate', observations: 'The cue lands at the cut.' });
+  assert.equal(result, comparison);
+  assert.equal(store.comparisons.forFilmNote(project, note.requestId)[0].verdict, 'candidate');
+  assert.equal(store.comparisons.filmPair(project, pair.requestId).candidate.mode, 'after');
+  assert.deepEqual(store.canvasNote(project, note.requestId), before);
+  assert.equal(playableFilms.draft(project).version, 2);
+  assert.equal((await send(revised.replace('/play', '/publish'), {})).status, 409);
+  for (const build of [originalBuild, second]) {
+    const html = await readFile(join(webStore, build.id, 'index.html'), 'utf8');
+    for (const privateData of [note.requestId, 'echo arrives too late', pair.criterion, 'filmOutcome']) assert.ok(!html.includes(privateData));
+  }
+  assert.equal(store.catalog().length, 0);
+  if (!live) {
+    const yolo = missions.saveScope(project, { ...scope, mode: 'yolo' });
+    const askTiming = { intent: 'ask', team: 'timing', requestId: randomUUID(), scopeId: yolo };
+    const reviewTiming = await post(link, askTiming);
+    const timing = () => missions.details(project, reviewTiming.split('/').at(-1));
+    assert.equal(timing().state, 'ready');
+    assert.deepEqual(timing().tasks.map(task => task.specialist),
+      ['Cinematics & Editorial Lead', 'Gameplay Designer', 'Playability Specialist']);
+    for (const task of timing().tasks) { await step(); await step(); }
+    assert.ok(timing().complete);
+    assert.equal(guidePackets.at(-1).canvasReference.revisionId, original);
+    assert.equal(await post(link, askTiming), reviewTiming);
+  }
+  const backup = await mkdtemp(join(tmpdir(), 'gamebrain-outcome-restore-'));
+  t.after(() => rm(backup, { recursive: true, force: true }));
+  const state = join(backup, 'relocated');
+  await backupStudio(root, join(backup, 'archive'));
+  await restoreStudioBackup(join(backup, 'archive'), state);
+  const recovered = openStudio(join(state, 'studio.sqlite'));
+  try {
+    const files = createWebBuilds({ storageDirectory: join(state, 'web-builds') });
+    assert.deepEqual(recovered.canvasNote(project, note.requestId), before);
+    assert.equal(recovered.comparisons.get(project, pair.requestId).verdict, 'candidate');
+    const saved = recovered.comparisons.filmPair(project, pair.requestId);
+    for (const [id, ref] of [[original, before.filmOutcome], [candidate, saved.candidate]]) {
+      const { build } = recovered.revisionWebBuild(project, id);
+      await files.verify(build);
+      const { to } = recordedOutcome(await filmOutcomes(build, files), ref);
+      // Listen for the added 1600 Hz tone in the actual exported clips. The
+      // underlying 490 Hz scene audio stays present in both windows.
+      const { stdout } = await runFile(ffmpeg, ['-v', 'error', '-i', join(state, 'web-builds', build.id, to.clip),
+        '-vn', '-t', '0.4', '-ac', '1', '-ar', '16000', '-f', 's16le', 'pipe:1'], { encoding: 'buffer' });
+      function tone(offsetMs) {
+        let x = 0, y = 0;
+        for (let i = 0; i < 1280; i++) {
+          const sample = stdout.readInt16LE((offsetMs * 16 + i) * 2);
+          x += sample * Math.cos(i * Math.PI / 5);
+          y += sample * Math.sin(i * Math.PI / 5);
+        }
+        return Math.hypot(x, y) / 1280;
+      }
+      const atCut = tone(40), delayed = tone(240);
+      assert.ok(id === original ? delayed > 4 * atCut : atCut > 4 * delayed, JSON.stringify({ atCut, delayed }));
+    }
+  } finally { recovered.close(); }
 }
 
 async function testTimedFilm(t, { store, project, root, webStore, author, renders, origin, cookie, send, post, filmPackets, guidePackets, chrome, step, advanceEarly }) {

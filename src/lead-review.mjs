@@ -198,6 +198,32 @@ export function playableComparison(assignments) {
   } };
 }
 
+// A model can recommend a version. The creator owns the two timestamps and
+// the saved player owns the trigger, even if a specialist misunderstands them.
+export function cueComparison(assignments, delay, ref) {
+  const crew = assignments.filter(a => ['sound-effects-designer', 'editor'].includes(a.roleId) && a.actions.includes('plan'));
+  const version = object({ assignment: { type: 'integer', enum: crew.map(a => a.number) }, tradeoff: text(300) });
+  const format = object({ onCut: version, later: version, recommendation: { type: 'integer', enum: [1, 2] }, rationale: text(320) });
+  const trigger = ref.trigger === 'wait' ? 'Leave the controls untouched.' : 'Choose “' + ref.action + '”.';
+  return { format, proposal(answer) {
+    let result;
+    try { result = JSON.parse(answer); } catch { throw new Error('Return the two cue options as JSON.'); }
+    const options = [result?.onCut, result?.later].map((item, i) => {
+      const stamp = (i ? delay : '0.000') + ' s';
+      return {
+        title: (i ? 'Cue after the cut · ' : 'Cue on the cut · ') + stamp,
+        goal: 'Keep picture and controls fixed. Play the same audible cue at ' + stamp + ' from the first frame of “' + ref.to + '”.',
+        tradeoff: item?.tradeoff,
+        tasks: [{ assignment: item?.assignment, action: 'plan',
+          instructions: 'Plan a listening test with the same audible cue at ' + stamp + ' from the cut. ' + trigger +
+            ' Check whether the sound makes the transition clear.' }]
+      };
+    });
+    return validateProposal(crew, { recommendation: result?.recommendation, rationale: result?.rationale, options },
+      'Main Studio Agent', 1, false);
+  } };
+}
+
 export function leadProposal(assignments, answer, role = 'Main Studio Agent', maxTasks = 3, distinctAssignments = false) {
   let result;
   try { result = JSON.parse(answer); } catch { result = null; }

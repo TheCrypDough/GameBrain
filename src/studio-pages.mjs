@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { outcomeLabel, outcomeTeams, outcomeTiming, reviewConstraint } from './film-outcomes.mjs';
 import { voiceDraft } from './voice-draft.mjs';
 import { artDecisions, artNoteLimit, artQuestionLimit, artReviewSpecialists } from './art-direction-store.mjs';
 import { iosChannels } from './apple-distribution.mjs';
@@ -1364,6 +1365,114 @@ function comparisonStartupChecks(base, path, [baseline, candidate], { platform, 
     </section>`;
 }
 
+function outcomeUrl(base, revisionId, noteId) {
+  return base + '/revisions/' + e(revisionId) + '/outcomes' + (noteId ? '?note=' + e(noteId) : '');
+}
+
+function outcomeVideo(src, scene, title) {
+  const captions = scene.captions;
+  return `<video class="review-video" aria-label="${e(title)}" src="${e(src + scene.clip)}" controls playsinline preload="metadata">
+    ${captions ? `<track kind="captions" src="${e(src + captions.path)}" srclang="${e(captions.language)}" label="${e(captions.label)}" default>` : ''}
+    </video>`;
+}
+
+const observation = note => note.body.split('\n').slice(3).join('\n');
+
+function outcomeComparison(base, { note, before, after }, baseline, candidate) {
+  const version = (title, variant, path) => `<article class="panel" data-outcome-clip><span class="eyebrow">${title} · ${e(variant.label)}</span>
+    ${outcomeVideo(variant.src, path.to, title + ' outcome')}
+    <h3>${e(outcomeLabel(path.reference))}</h3>
+    <p>${e(outcomeTiming(path.reference))}</p>
+    <a href="${base}/revisions/${e(variant.id)}/play">Play ${title.toLowerCase()} from the start</a></article>`;
+  return `<section class="outcome-review" aria-label="Compare outcomes">
+    <a href="${outcomeUrl(base, note.revision_id, note.brief_id)}">Original outcome note</a>
+    <blockquote class="prose">${e(observation(note))}</blockquote>
+    <div data-outcome-replay hidden>
+      <button type="button" class="quiet">Replay baseline</button>
+      <button type="button" class="quiet">Replay candidate</button>
+      <span role="status"></span>
+    </div>
+    ${version('Baseline', baseline, before)}${version('Candidate', candidate, after)}
+    <script defer src="/film-outcome.js"></script>
+    <p>${before.to.sha256 === after.to.sha256 ? 'Both outcomes use the same video file.' : 'The outcome video files differ.'}
+      ${before.reference.trigger !== after.reference.trigger ? 'The trigger changed. One version requires a choice and the other follows silence.' : ''}
+      Play each film to check the transition in context.</p></section>`;
+}
+
+export function filmOutcomePage(project, { original, selected, src, note, candidate, scope, configured, recent, alternatives, pairs, discussions, sourceCut }) {
+  const base = projectPath(project.id);
+  const url = outcomeUrl(base, original.revisionId);
+  const current = outcomeUrl(base, original.revisionId, note?.brief_id);
+  const routes = (paths, key) => options(Object.fromEntries([...paths].map(([id, path]) => [id, outcomeLabel(path.reference)])), key);
+  const ref = selected.reference;
+  const field = (name, value) => `<input type="hidden" name="${name}" value="${e(value)}">`;
+  const request = intent => field('intent', intent) + field('requestId', randomUUID());
+  const review = note && `<section class="panel">
+    <h2>Ask the team</h2>
+    ${!configured ? '<p>Configure a local text model to ask the team. You can still edit and compare the film.</p>' :
+      !canConsultSpecialists(scope) ? `<p><a href="${base}/missions?agents=1#scope">Allow Plan for Local specialist conversations</a></p>` :
+      `<form action="${current}" method="post">
+        ${request('ask')}${field('scopeId', scope.id)}
+        <p>The Cinematics &amp; Editorial Lead assigns the work. Specialists read your note and the saved path. They cannot see or hear the clip.</p>
+        <fieldset class="outcome-teams"><legend>What needs attention?</legend>
+          ${Object.entries(outcomeTeams).map(([key, team]) => `<label><input type="radio" name="team" value="${key}" required>
+            <span>${e(team.label)}<small>${team.roles.map(id => e(findSpecialist(id).name)).join(' → ')}</small>
+              <small class="outcome-question">${e(team.question)}</small></span></label>`).join('')}
+          <label class="sound-offset">Later cue in seconds<input name="delay" inputmode="decimal" value="0.200" maxlength="8"></label>
+        </fieldset>
+        <p>${e(reviewConstraint(ref))}</p>
+        ${canPlanCanvasReply(scope) ? '<label class="check"><input type="checkbox" name="teamPlan" value="yes" checked>Ask the Main Studio Agent for two proposals</label>' : ''}
+        <button class="action">${scope.mode === 'yolo' ? 'Send to team · Scoped YOLO' : 'Draft review mission'}</button>
+      </form>`}
+    ${discussions.map(item => `<p><a href="${base}/missions/${e(item.id)}">Team discussion · ${e(item.goal)}</a></p>`).join('')}
+    </section>`;
+  const compare = note && `<section class="panel">
+    <h2>Revise and compare</h2>
+    ${sourceCut ? `<p><a href="${cutPath(project.id, sourceCut.id)}#audio-cues" target="_blank" rel="noopener">Edit sound in ${e(sourceCut.title)} ↗</a></p>
+      <p class="muted">This opens the current source cut. It may have changed. Cue time starts at the first frame of the outcome. Render the changed cut, then select it for this scene in the film draft.</p>` : ''}
+    <p>Save a new private revision, then choose its corresponding path. The original stays available.</p>
+    <a class="quiet" href="${base}/content/playable-film?outcome=${e(note.brief_id)}">Open current draft with note</a>
+    ${alternatives.length ? `<form method="get" action="${url}">${field('note', note.brief_id)}
+      <label>Other playable revision<select name="candidate" required>
+        <option value="">Choose a revision</option>${options(Object.fromEntries(alternatives.map(item =>
+          [item.id, item.label + ' · ' + item.id.slice(0, 8)])), candidate?.revisionId)}</select></label>
+      <button class="quiet">Show its paths</button></form>` : ''}
+    ${candidate ? `<form method="post" action="${current}&amp;candidate=${e(candidate.revisionId)}">
+      ${request('compare')}${field('manifest', candidate.paths.values().next().value.reference.manifest)}
+      <label>Path in ${e(candidate.label)}<select name="route" required><option value="">Choose the corresponding path</option>
+        ${routes(candidate.paths)}</select></label>
+      ${area('criterion', 'What should improve?', comparisonLimits.criterion, observation(note).slice(0, comparisonLimits.criterion))}
+      <button class="action">Compare outcomes</button></form>` : ''}
+    ${pairs.map(item => `<p><a href="${base}/comparisons/${e(item.id)}">${e(item.candidate_label)} · ${e(comparisonVerdicts[item.verdict] ?? 'Review comparison')}</a></p>`).join('')}
+    </section>`;
+  return layout('Review a film outcome', `<div class="hero guide-hero">
+    <a class="back" href="${base}/revisions/${e(original.revisionId)}/play">← Play ${e(original.label)}</a>
+    <h1>Review a film outcome</h1><a class="quiet" href="${base}/canvas">Project Canvas</a>
+    <p>${e(project.title)} · ${e(original.label)} · Private review</p></div>
+    <div class="outcome-review">
+      ${note ? `<div class="row"><h2>${e(outcomeLabel(ref))}</h2><a href="${url}">Review another path</a></div>` :
+        `<details class="panel outcome-picker"><summary>Choose a path · ${e(outcomeLabel(ref))}</summary>
+          <nav aria-label="Paths in the film">${[...original.paths].map(([key, item]) =>
+            `<a href="${url}?route=${e(key)}"${key === ref.key ? ' aria-current="page"' : ''}>${e(outcomeLabel(item.reference))}</a>`).join('')}</nav>
+        </details>`}
+      <div class="detail-grid comparison-grid">
+        <article><h3>Before · ${e(ref.from)}</h3>${outcomeVideo(src, selected.from, 'Before the choice')}</article>
+        <article><h3>Outcome · ${e(ref.to)}</h3>${outcomeVideo(src, selected.to, 'Selected outcome')}</article>
+      </div>
+      <p><strong>${ref.trigger === 'wait' ? 'Leave the controls untouched' : 'Choose “' + e(ref.action) + '”'}</strong> · ${e(outcomeTiming(ref))}
+        These clips play separately. Replay the full film to judge the cut.</p>
+      ${note ? `<blockquote class="prose">${e(observation(note))}</blockquote><div class="detail-grid comparison-grid">${review}${compare}</div>` :
+        `<form class="panel" method="post" action="${url}">
+          ${request('note')}${field('route', ref.key)}${field('manifest', ref.manifest)}
+          ${area('observation', 'What did you notice? What should happen instead?', 900)}
+          <p>Save a private Canvas note on ${e(outcomeLabel(ref))}. You can ask specialists after saving.</p>
+          <button class="action">Save outcome note</button></form>`}
+      ${recent.length ? `<h2>Recent notes on this revision</h2><ul class="index">${recent.map(item =>
+        `<li><a href="${outcomeUrl(base, original.revisionId, item.id)}">${e(outcomeLabel(item.outcome))}</a>
+          <p class="prose">${e(observation(item))}</p></li>`).join('')}</ul>` : ''}
+    </div>`, 'studio');
+}
+
 export function comparisonPage(project, saved, [baseline, candidate], exportOptions) {
   const base = projectPath(project.id);
   const path = `${base}/comparisons/${e(saved.id)}`;
@@ -1371,10 +1480,13 @@ export function comparisonPage(project, saved, [baseline, candidate], exportOpti
     <div class="hero"><a class="back" href="${base}/comparisons">← Compare revisions</a><h1>Revision comparison</h1>
       <p>${e(project.title)}</p></div>
     <section class="panel"><h2>Shared criterion</h2><p class="prose">${e(saved.criterion)}</p></section>
+    ${exportOptions.filmReviewPair ? outcomeComparison(base, exportOptions.filmReviewPair, baseline, candidate) +
+      '<details><summary>Full revisions and test results</summary>' : ''}
     <div class="detail-grid comparison-grid">${comparisonVariant(base, baseline, 'Baseline', exportOptions.working)}${comparisonVariant(base, candidate, 'Candidate', exportOptions.working)}</div>
     ${baseline.build && candidate.build && (exportOptions.playtest?.configured || exportOptions.playtest?.runs.length)
       ? comparisonPlaytests(base, path, exportOptions.playtest) : ''}
     ${exportOptions.startup ? comparisonStartupChecks(base, path, [baseline, candidate], exportOptions.startup) : ''}
+    ${exportOptions.filmReviewPair ? '</details>' : ''}
     <section class="panel comparison-verdict"><h2>Comparison verdict</h2>
       ${saved.verdict ? `<p><strong>${e(comparisonVerdicts[saved.verdict])}</strong></p><p class="prose">${e(saved.observations)}</p>
         <div class="row"><a class="quiet" href="${base}/revisions/${e(baseline.id)}/council">Baseline council</a>
@@ -1511,7 +1623,8 @@ function revisionCard(revision, path, canRecordGameplay, desktopStartupPlatform,
       ${revision.browserBuild?.offlineHtml ? `<a class="quiet" href="${target}/play/export?format=html">Download offline HTML</a>` : ''}
       <a class="quiet" href="${path}/workbench/browser-qa?revision=${e(revision.id)}">Browser QA</a>` : ''}
     ${revision.hasPreview ? `<a class="quiet" href="${target}/preview">Watch private preview</a>` : ''}
-    ${revision.hasPlayableFilm ? `<a class="quiet" href="${target}/teaser">Opening-scene teaser</a>` : ''}
+    ${revision.hasPlayableFilm ? `<a class="quiet" href="${target}/outcomes">Review outcomes</a>
+      <a class="quiet" href="${target}/teaser">Opening-scene teaser</a>` : ''}
     ${revision.buildEvidence?.platform === 'android' && (revision.buildEvidence.jobId || revision.buildEvidence.kind === 'android-apk') ?
       `<a class="quiet" href="${target}/android-apk">Download private Android APK</a>` : ''}
     ${revision.buildEvidence?.kind === 'android-bundle' ?
@@ -1867,6 +1980,9 @@ export function playPage({ title, label, src, back, backLabel, build, crew, capt
     <div class="hero${environment ? ' world-player' : ''}">${environment ? '<div class="world-stage">' : ''}
       <a class="back" href="${e(back)}">← ${e(backLabel)}</a>
       <h1>${e(title)}</h1><p>${e(label)}</p>
+      ${capture && playableFilm ? `<a class="quiet" href="${outcomeUrl(projectPath(capture.projectId), capture.revisionId)}">Review outcomes</a>` : ''}
+      ${capture?.outcome && capture.outcome.revision_id !== capture.revisionId ? `<a class="action" href="${outcomeUrl(
+        projectPath(capture.projectId), capture.outcome.revision_id, capture.outcome.brief_id)}&amp;candidate=${e(capture.revisionId)}">Compare with original outcome</a>` : ''}
       ${liveDialogue ? '<p class="muted">This game offers AI character dialogue. Your messages are sent to the game host’s local model.</p>' : ''}
       ${environment ? player + '</div>' : ''}
       ${releaseDetails ? `<details><summary>Release details</summary>${releaseGuide(releaseDetails)}</details>` : ''}
@@ -2753,6 +2869,7 @@ function projectCanvas(path, conversation, missions, revision, { workingHistory,
           ${post.canvas_question_mission ? `<a href="${path}/missions/${e(post.canvas_question_mission)}">Open Canvas question</a>` : ''}
           ${questionContext(path, post)}
           ${post.note_revision ? `<a href="${path}/canvas?note=${e(post.id)}">Reopen ${e(post.note_label)}${post.note_ms === null ? '' : ' at ' + (post.note_ms / 1000).toFixed(3) + ' s'}</a>` : ''}
+          ${post.film_note ? `<a href="${outcomeUrl(path, post.note_revision, post.id)}">Review outcome</a>` : ''}
           ${planningEvidence(path, post)}
           <p class="prose">${e(post.note_revision ? post.body.slice(post.body.indexOf('\n') + 1) : post.body)}</p>
           ${post.kind === 'question' ? '' : `<a class="quiet" href="${canvasQuestionLink(path, post.kind, post.id)}">${handoff ? 'Ask about this reply' : 'Ask specialists about this brief'}</a>`}
@@ -3266,9 +3383,10 @@ function filmDirection(project, direction, graph) {
         'Try one run without touching the controls. ' : 'Try both paths. '}Watch the clips to confirm each outcome.</p></div></section>`;
 }
 
-export function playableFilmPage(project, draft, renders, available, finding, incomingRender, screeningScope, team, plan, fromPlan) {
+export function playableFilmPage(project, draft, renders, available, finding, incomingRender, screeningScope, team, plan, fromPlan, outcome) {
   const path = projectPath(project.id) + '/content';
-  const action = path + '/playable-film' + (fromPlan ? '?fromPlan=' + e(fromPlan.missionId) : finding ? '?finding=' + e(finding.id) : '');
+  const action = path + '/playable-film' + (outcome ? '?outcome=' + e(outcome.brief_id)
+    : fromPlan ? '?fromPlan=' + e(fromPlan.missionId) : finding ? '?finding=' + e(finding.id) : '');
   const direction = fromPlan ?? draft?.direction;
   const seed = id => ({ id, label: '', renderId: '', choices: [] });
   const scenes = draft ? [...draft.scenes] : ['s1', 's2', 's3'].map(seed);
@@ -3337,6 +3455,12 @@ export function playableFilmPage(project, draft, renders, available, finding, in
       : fromPlan ? `<p>${draft ? `Showing your saved scenes. Saving will attach this plan to draft ${draft.version} for comparison. Your existing names, footage and timing are yours to edit.`
         : 'Review the suggested opening and two paths below. You can save before choosing footage.'}</p>`
       : !draft && renders.length && available ? '<p>Want the film team to write the choices? Save at least three named scenes with renders and pick an opening first.</p>' : ''}</div>
+    ${outcome ? `<section class="panel outcome-review">
+      <a href="${outcomeUrl(projectPath(project.id), outcome.revision_id, outcome.brief_id)}">Return to original outcome</a>
+      <h2>${e(outcomeLabel(outcome.filmOutcome))}</h2>
+      <blockquote class="prose">${e(observation(outcome))}</blockquote>
+      <p>You’re editing the current draft. Its scenes may have changed since this note. Check the destination before replacing footage.
+        Create a private revision to compare with the original.</p></section>` : ''}
     ${direction ? filmDirection(projectPath(project.id), direction, draft) : ''}
     ${available && team ? filmTeamPanel(project.id, draft, team) : ''}
     ${!available ? '<p>Playable film storage is unavailable on this host.</p>' :
@@ -6499,6 +6623,7 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
         <a href="${projectPath(project.id)}#conversation">Project conversation</a>
         ${mission.canvasQuestion.source.missionId ? `<a href="${index}/${e(mission.canvasQuestion.source.missionId)}#task-${e(mission.canvasQuestion.source.postId)}">Original handoff</a>` : ''}
       </details>` : ''}
+      ${mission.canvasReference?.filmOutcome ? `<p><a class="quiet" href="${outcomeUrl(projectPath(project.id), mission.canvasReference.revisionId, mission.canvasReference.filmOutcome.noteId)}">Review outcome and compare revisions</a></p>` : ''}
       ${mission.canvasQuestion?.delegate ? `<p class="prose"><strong>Handoff order</strong><br>${mission.canvasQuestion.recipients.map(e).join(' → ')}</p>` : ''}
       ${mission.canvasQuestion?.teamPlan ? `<p>Once everyone replies, the Main Studio Agent compares the advice. Choosing a proposal creates a separate draft.</p>
         ${mission.canvasQuestion.planningFocus ? `<p class="prose"><strong>Planning focus</strong><br>${e(mission.canvasQuestion.planningFocus)}</p>` : ''}` : ''}
