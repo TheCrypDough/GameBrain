@@ -22,6 +22,10 @@ A selected specialist’s answer to a chosen Canvas plan. For a game it gives on
 
 When a creator revises the work from a Canvas note, the note identifies the original revision. Game edits carry the first move and can repeat the original phone test. Film edits use the saved screening’s clips, trims and position, even if the live timeline has changed. A comparison records a preference between two saved revisions. Acceptance, a campaign draft and publication are separate decisions.
 
+### Comparison evidence
+
+The observations available for a particular pair of saved revisions. For a game these can include the two playtest reports, their final frames and whether the same steps were selected. For a film the saved trim boundaries can link a moment to its new time when the same placement contains it exactly once. Advice from a specialist discussion stays with the evidence used in that discussion. The creator supplies the verdict.
+
 ### Storyboard
 
 A film, scene, or other sequence described as ordered shots with framing, action, optional stills and selected footage. Each edit saves a version. A rough cut starts with one storyboard version’s footage and trims, then has its own editable timeline.

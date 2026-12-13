@@ -1300,7 +1300,7 @@ function momentPlayer(media, ms) {
     <p class="muted" role="status"></p></div>`;
 }
 
-function comparisonVariant(base, variant, role, working, momentMs) {
+function comparisonVariant(base, variant, role, working, momentMs, screeningShown) {
   const revision = `${base}/revisions/${e(variant.id)}`;
   const player = variant.videoAvailable && `<video class="review-video" aria-label="Watch ${role.toLowerCase()} ${e(variant.label)}" controls playsinline preload="metadata">
     <source src="${revision}/preview/media" type="${e(variant.media.type)}">
@@ -1311,7 +1311,7 @@ function comparisonVariant(base, variant, role, working, momentMs) {
     ${momentMs !== undefined ? (player ? momentPlayer(player, momentMs) : '<p>Video unavailable on this host.</p>') :
       variant.src ? `<iframe class="web-player" title="Play ${role.toLowerCase()} ${e(variant.label)}" src="${e(variant.src)}"
       sandbox="allow-scripts allow-pointer-lock" allow="fullscreen *; gamepad *" allowfullscreen referrerpolicy="no-referrer"></iframe>`
-      : player || ''}
+      : screeningShown ? '' : player || ''}
     <div class="row">
       ${variant.src ? `<a class="quiet" href="${revision}/play">Open player</a>` : ''}
       ${variant.videoAvailable ? `<a class="quiet" href="${revision}/preview">Open screening</a>` : ''}
@@ -1649,36 +1649,105 @@ function nextRevision(base, saved, { variant, listing, report, launch, draft, sc
   </section>`;
 }
 
+function comparisonCoach(base, path, guide, variants, verdict) {
+  const { evidence, frames, crew, reviews, scope } = guide;
+  const film = evidence.kind === 'film';
+  const roles = ['Original', 'Revision'];
+  const times = [evidence.originalMs, evidence.candidateMs];
+  const delta = evidence.shiftMs;
+  const seconds = ms => (ms / 1000).toFixed(3) + ' s';
+  const change = film ? {
+    unique: delta ? `The marked picture moves ${seconds(Math.abs(delta))} ${delta < 0 ? 'earlier' : 'later'} in cut ${e(evidence.variant)}.`
+      : 'The marked picture keeps its place on the timeline.',
+    removed: 'The new cut leaves out the marked part of this clip.',
+    repeated: 'The new cut uses this moment more than once. Check each occurrence.',
+    unknown: 'There is no reliable match for this moment in the new cut.'
+  }[evidence.match] : !evidence.tests ? 'Play both builds to check the first move.'
+    : evidence.sameSteps ? `Both versions used the same ${evidence.tests[0].total}-step test.` : 'These playtests used different steps or devices.';
+  const visuals = film ? variants.every(v => v.videoAvailable) : guide.canShowFrames && frames?.every(f => f.available);
+  const current = reviews.find(r => r.current && r.reports.at(-1)?.answer);
+  const lead = current?.reports.at(-1);
+  const discussions = reviews.map(review => `<p><a href="${base}/missions/${e(review.id)}">${review.current ? 'Team discussion' : 'Earlier evidence'} · ${review.reports.at(-1)?.answer ? 'Complete' : e(review.state)}</a></p>`).join('');
+  return `<section class="panel compare-coach" id="compare-coach">
+    <div class="row"><h2>${film ? 'Review the timing' : 'Compare the playtests'}</h2>
+      ${guide.noteId ? `<a href="${base}/canvas?note=${e(guide.noteId)}">Original note</a>` : ''}
+      ${film ? '' : '<a href="#comparison-versions">Play both builds</a>'}
+      <a href="${lead ? '#comparison-advice' : '#comparison-verdict'}">${verdict ? 'View verdict' : 'Record a preference'}</a></div>
+    <p>${change}</p>
+    ${visuals ? `<div data-compare-pair>
+      <div class="compare-switch" hidden>${roles.map((role, i) => `<button type="button" class="quiet" aria-pressed="${!i}">${film ? 'Replay ' + role.toLowerCase() : role}</button>`).join('')}</div>
+      ${variants.map((variant, i) => {
+        const url = base + '/revisions/' + e(variant.id) + '/preview';
+        const test = evidence.tests?.[i];
+        const detail = film ? times[i] === undefined ? 'Full cut' : 'Timeline · ' + seconds(times[i])
+          : `${e(browserQaProfiles[test.profile])} · ${test.passed}/${test.total} · ${e(test.outcome)}`;
+        return `<figure data-comparison-side>
+          <figcaption><strong>${roles[i]}</strong> · ${film ? detail :
+            `<a href="${browserReportLink(base, variant.id, frames[i].id)}">${detail}</a>`}</figcaption>
+          ${film ? `<video controls playsinline preload="metadata" aria-label="${roles[i]} screening" data-time="${times[i] ?? 0}"
+            src="${url}/media">${captionTrack(variant.captions, url + '/captions')}</video>` :
+            `<a href="${base}/workbench/browser-qa/${e(frames[i].id)}/screenshot"><img alt="${roles[i]} final playtest frame"
+              src="${base}/workbench/browser-qa/${e(frames[i].id)}/screenshot"></a>`}
+        </figure>`;
+      }).join('')}<p role="status" class="muted"></p>
+    </div><script src="/comparison-guide.js" defer></script>` : ''}
+    <p class="muted">${film ? `${visuals ? 'Replay starts up to one second before each mark. ' : ''}${times[1] === undefined ? 'The revision starts from the beginning. ' : ''}Times follow the saved clip trims. Listen for where the sound falls against the picture.`
+      : `${visuals ? 'These are the final frames. ' : ''}${e(evidence.revisedPlan?.check ?? 'Try the same action in both players below. Which response is easier to understand?')}`}</p>
+    ${lead ? '' : discussions}
+    ${!guide.configured || !canConsultSpecialists(scope) ? `<a href="${base}/missions?agents=1#scope">Set up local planning to ask the team</a>` :
+      `<details class="compare-consult"${current ? '' : ' open'}><summary>Ask the team what to look for</summary>
+        <p>${crew.map(e).join(' → ')}</p>
+        <p class="muted">They get your comparison question and ${film ? 'clip timing' : 'available test results and move descriptions'}. You check the actual picture and sound.</p>
+        <form method="post" action="${path}/guide">
+          <input type="hidden" name="requestId" value="${randomUUID()}"><input type="hidden" name="scopeId" value="${e(scope.id)}">
+          <input type="hidden" name="signature" value="${e(guide.signature)}">
+          <button class="action">${scope.mode === 'yolo' ? 'Start team discussion · Scoped YOLO' : 'Draft team discussion'}</button>
+        </form></details>`}
+    ${lead ? `<div class="compare-lesson" id="comparison-advice"><strong>${e(lead.specialist)}</strong><p class="prose">${e(lead.answer)}</p>
+      <details><summary>How the team reached this advice</summary>
+        ${current.reports.slice(0, -1).map(report => `<p><strong>${e(report.specialist)}</strong></p><p class="prose">${e(report.answer)}</p>`).join('')}
+        ${discussions}
+      </details></div>` : ''}
+  </section>`;
+}
+
 export function comparisonPage(project, saved, [baseline, candidate], exportOptions) {
   const { moment } = exportOptions;
+  const verdicts = exportOptions.guide ? { ...comparisonVerdicts, baseline: 'Prefer original', candidate: 'Prefer revision' } : comparisonVerdicts;
   const base = projectPath(project.id);
   const path = `${base}/comparisons/${e(saved.id)}`;
+  const decision = `<section class="panel comparison-verdict" id="comparison-verdict"><h2>Comparison verdict</h2>
+      ${saved.verdict ? `<p><strong>${e(verdicts[saved.verdict])}</strong></p>
+        ${exportOptions.next ? '<a href="#next-revision">Continue with preferred revision</a>'
+          : `<p class="prose">${e(saved.observations)}</p><p>No version was preferred. Check both revisions before choosing one for release.</p>`}
+        <div class="row"><a class="quiet" href="${base}/revisions/${e(baseline.id)}/council">Baseline council</a>
+        <a class="quiet" href="${base}/revisions/${e(candidate.id)}/council">Candidate council</a></div>`
+        : `<form method="post" action="${path}">
+          <label>Verdict<select name="verdict" required><option value="">Choose a verdict</option>${options(verdicts)}</select></label>
+          ${area('observations', 'What did you observe?', comparisonLimits.observations)}
+          <button class="action">Record verdict</button></form>`}
+    </section>`;
   return layout('Revision comparison', `
     <div class="hero"><a class="back" href="${base}/comparisons">← Compare revisions</a><h1>Revision comparison</h1>
       <p>${e(project.title)}</p></div>
     <section class="panel"><h2>Shared criterion</h2><p class="prose">${e(saved.criterion)}</p></section>
+    ${exportOptions.guide ? comparisonCoach(base, path, exportOptions.guide, [baseline, candidate], saved.verdict) + decision : ''}
     ${exportOptions.next ? nextRevision(base, saved, exportOptions.next) : ''}
     ${exportOptions.filmReviewPair ? outcomeComparison(base, exportOptions.filmReviewPair, baseline, candidate) +
       '<details><summary>Full revisions and test results</summary>' : ''}
     ${moment ? `<p><a href="${base}/workbench/${e(moment.findingId)}#film-review">Return to the reported moment</a> ·
       Replay each cut from up to one second before its mark. Starting one pauses the other.</p>
       <script src="/film-moment.js" defer></script>` : ''}
-    <div class="detail-grid comparison-grid">${comparisonVariant(base, baseline, 'Baseline', exportOptions.working, moment?.originalMs)}${comparisonVariant(base, candidate, 'Candidate', exportOptions.working, moment?.candidateMs)}</div>
+    <div class="detail-grid comparison-grid" id="comparison-versions">${[baseline, candidate].map((v, i) =>
+      comparisonVariant(base, v, i ? 'Candidate' : 'Baseline', exportOptions.working, i ? moment?.candidateMs : moment?.originalMs,
+        exportOptions.guide?.evidence.kind === 'film' && baseline.videoAvailable && candidate.videoAvailable)).join('')}</div>
+    ${exportOptions.guide?.evidence.kind === 'game' ? '<a href="#compare-coach">Back to the playtests and verdict</a>' : ''}
     ${baseline.build && candidate.build && (exportOptions.playtest?.configured || exportOptions.playtest?.runs.length)
       ? comparisonPlaytests(base, path, exportOptions.playtest) : ''}
     ${exportOptions.startup ? comparisonStartupChecks(base, path, [baseline, candidate], exportOptions.startup) : ''}
     ${exportOptions.filmReviewPair ? '</details>' : ''}
-    <section class="panel comparison-verdict"><h2>Comparison verdict</h2>
-      ${saved.verdict ? `<p><strong>${e(comparisonVerdicts[saved.verdict])}</strong></p>
-        ${exportOptions.next ? '<a href="#next-revision">Continue with preferred revision</a>'
-          : `<p class="prose">${e(saved.observations)}</p><p>No version was preferred. Check both revisions before choosing one for release.</p>`}
-        <div class="row"><a class="quiet" href="${base}/revisions/${e(baseline.id)}/council">Baseline council</a>
-        <a class="quiet" href="${base}/revisions/${e(candidate.id)}/council">Candidate council</a></div>`
-        : `<form method="post" action="${path}">
-          <label>Verdict<select name="verdict" required><option value="">Choose a verdict</option>${options(comparisonVerdicts)}</select></label>
-          ${area('observations', 'What did you observe?', comparisonLimits.observations)}
-          <button class="action">Record verdict</button></form>`}
-    </section>${exportOptions.configured || exportOptions.renders.length
+    ${exportOptions.guide ? '' : decision}
+    ${exportOptions.configured || exportOptions.renders.length
       ? comparisonVideoExport(base, path, [baseline, candidate], exportOptions) : ''}`, 'studio');
 }
 
@@ -6783,7 +6852,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
       ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
     ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">
       <button class="quiet">Close after checking OpenBot</button></form>` : ''}
-    ${mission.state === 'draft' && !mission.cameraCrew && !mission.filmPaths && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.blenderFilm && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
+    ${mission.state === 'draft' && !mission.cameraCrew && !mission.filmPaths && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.comparisonCoach && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.blenderFilm && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
   </li>`;
 }
 
@@ -7123,6 +7192,9 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
           <ul>${mission.launch.revision.openingTeasers.map(teaser =>
             `<li>${e(teaserFormats[teaser.format])} · ${e(teaser.durationSeconds.toFixed(2))} seconds</li>`).join('')}</ul>` : ''}
         <a href="${projectPath(project.id)}/marketing?revision=${e(mission.launch.revision.id)}#release-copy">Open release copy</a></details>` : ''}
+      ${mission.comparisonCoach ? `<p><a href="${projectPath(project.id)}/comparisons/${e(mission.comparisonCoach.comparisonId)}#compare-coach">Return to the comparison</a></p>
+        ${mission.comparisonCoach.reports ? `<p>Reports used in this discussion · ${mission.comparisonCoach.reports.map(({ revisionId, id }, i) =>
+          `<a href="${browserReportLink(projectPath(project.id), revisionId, id)}">${i ? 'Revision' : 'Original'}</a>`).join(' · ')}</p>` : ''}` : ''}
       ${mission.comparisonQa ? `<p><a href="${projectPath(project.id)}/comparisons/${e(mission.comparisonQa.comparisonId)}#comparison-playtests">Source comparison</a></p>` : ''}
       ${mission.comparisonStartup ? `<p><a href="${projectPath(project.id)}/comparisons/${e(mission.comparisonStartup.comparisonId)}#comparison-startup">Source comparison</a></p>` : ''}
       ${mission.state !== 'draft' && !mission.previewStatus?.live ? `<p><a class="quiet" href="${path}">Refresh progress</a></p>` : ''}
@@ -7131,7 +7203,7 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope,
         { canSaveDocuments, documents, previewTools, canRetestProposal, canRetestMappedGodot, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines, testedBuildEngines })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
-      ${mission.state === 'draft' && !mission.cameraCrew && !mission.filmPaths && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.blenderFilm && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
+      ${mission.state === 'draft' && !mission.cameraCrew && !mission.filmPaths && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.comparisonCoach && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.blenderFilm && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
           ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent =>
             [agent, agent === specialistConsultant.id ? 'Local named specialist' : agent])))}</select></label>`

@@ -222,6 +222,12 @@ async function exercise(t, liveBackends) {
     const completed = store.missions.details(project, playtestId).tasks;
     assert.deepEqual(completed.map(task => task.run_state), ['completed', 'completed'], completed.map(task => task.answer).join('\n'));
     reports = completed.map(task => store.browserQaJobs.get(project, task.delivery_id));
+    const pair = store.comparisons.get(project, comparison.split('/').at(-1));
+    const guide = store.missions.comparisonGuide(project, pair);
+    assert.equal(guide.evidence.sameSteps, true);
+    assert.deepEqual(guide.frames.map(frame => frame.id), reports.map(report => report.id));
+    assert.deepEqual(guide.evidence.tests.map(test => test.passed), reports.map(report => report.passed));
+    assert.equal(guide.noteId, undefined);
     assert.deepEqual(reports.map(report => report.manifestSha256), [fingerprint(older), fingerprint(newer)]);
     const resultsPage = await (await send(comparison)).text();
     assert.match(resultsPage, /Baseline report/u);

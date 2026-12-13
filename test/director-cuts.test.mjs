@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { checkEdit, editingMoment, editRegions, lockDuration, measureFrames, shotList } from '../src/director-cuts.mjs';
+import { coachingAnswer, comparePlacement } from '../src/comparison-coaching.mjs';
 import { createFilmRunner, ffmpegSpecialist } from '../src/film-runner.mjs';
 import { inspectMedia } from '../src/inspect-media.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
@@ -63,6 +64,33 @@ test('a mark stays on the right placement when protected footage shifts or leave
   assert.equal(moment(2, 200, 500).clip, 2);
   assert.equal(moment(3, 699).clip, 2);
   assert.equal(moment(3, 700).locked, 'ending');
+});
+
+test('a review follows one placement through a new edit and never guesses at a missing or repeated mark', () => {
+  const a = { id: 'first', version_id: 'same', sha256: 'video', start_ms: 100, end_ms: 1100 };
+  const b = { ...a, id: 'return' };
+  const compare = (selected, sourceMs = 300, duration = 3) => comparePlacement({ original: [a, b], selected, duration,
+    variant: 'A', review: { moment: { clip: 2, sourceMs }, positionMs: sourceMs + 900 } });
+  assert.equal(compare([a, b]).shiftMs, 0);
+  assert.equal(compare([b, a]).shiftMs, -1000);
+  assert.equal(compare([b, a], 100).candidateMs, 0);
+  const split = [{ ...b, end_ms: 300 }, a, { ...b, start_ms: 300 }];
+  assert.equal(compare(split).candidateMs, 1200);
+  assert.equal(compare(split, 299).candidateMs, 199);
+  assert.equal(compare([a, { ...b, end_ms: 300 }]).match, 'removed');
+  assert.equal(compare([{ ...b, sha256: 'other' }]).match, 'removed');
+  assert.equal(compare([b, b]).match, 'repeated');
+  assert.equal(compare([b, b]).candidateMs, undefined);
+  assert.equal(compare([a, b], 300, 1.2).match, 'unknown');
+});
+
+test('specialists can discuss the second shot without inventing a timestamp for it', () => {
+  const advice = tryThis => coachingAnswer(JSON.stringify({ tryThis, why: 'Check the rhythm.' }));
+  assert.equal(advice('Watch the second shot.').answer, 'Watch the second shot. Check the rhythm.');
+  for (const sentence of ['At 1000 ms.', 'Try 0:04.', 'Wait two seconds.', 'Jump ahead one second.', '**Watch**',
+    'Tap the #action button.', 'Watch both side by side.']) {
+    assert.throws(() => advice(sentence), /qualitative check/);
+  }
 });
 
 test('splitting a shot on a second copy of the footage does not produce a different edit', () => {

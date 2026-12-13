@@ -75,6 +75,17 @@ Check the audio choices. Separate sound effects stay with the original. You can 
 
 **Compare with original** starts with your note. Turn it into a question you can answer by trying both versions. Record your preference, choose whether to accept that revision, then prepare its campaign and preview the listing. Saving a release draft keeps it private. Publishing is a separate action.
 
+#### Ask the team what to look for
+
+On a revision comparison, give the team one question you can answer by playing or watching. Try “Does the button tell me where the boat will go?” or “Does the bell give me time to anticipate the doors opening?”
+
+- **Browser game** · Switch between the original and revised playtest frames. These show where each test ended, which can be after a restart. Open a report to see the actual script. Play both builds yourself to judge the response. The Gameplay Designer proposes a check, the Playability Specialist responds and the Game Systems Lead brings both reports together.
+- **Film** · Replay the original and the revision. GameBrain follows the marked use of the clip through trims and reordering. The times come from the saved timeline, so use playback to judge the sound and picture together. If the edit drops or repeats the moment, the new cut plays from the beginning. The Editor explains the timing, the Sound Effects Designer suggests a listening check and the Cinematics & Editorial Lead brings both reports together.
+
+Choose **Draft team discussion** and review the three Plan tasks. In scoped YOLO the button starts the discussion. The team receives text evidence. You see the frames or hear the sound. Studio shows measured times separately. If a specialist invents a timestamp or fails the reply format, they get one chance to select a prepared **Studio exercise** for their role. Open the comparison again from the mission for the lead’s advice and both specialist replies. You still choose the verdict.
+
+The game view follows a guided edit or the latest completed **Shared browser playtest** for the pair. Running a new shared test keeps the earlier advice with its original evidence. The film view follows a revision saved from a timed Canvas edit. Other comparisons keep their existing players and review options.
+
 #### Find your first audience
 
 Your first brief can start a marketing conversation before you have a build, footage or release date. Choose **Find your first audience** on Canvas or **Audience** in the planning guide.

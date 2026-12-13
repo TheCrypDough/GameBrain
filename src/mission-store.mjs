@@ -42,6 +42,7 @@ import { canConsultSpecialists, departmentNominees, findSpecialist, specialistCo
 import { creativeGuides, guidedCrewLimit } from './creative-guide.mjs';
 import { createTeamChecks } from './team-check.mjs';
 import { productionHandoff, prototypePhonePlan, reviewMove, savedGame } from './production-handoff.mjs';
+import { comparisonCrew, comparisonStudy } from './comparison-coaching.mjs';
 import { weatherContext, weatherProposal, weatherTeam } from './weather-pass.mjs';
 import { cameraCrew, crewContext, crewSequence } from './camera-crew.mjs';
 import { checkFilmPath, checkFilmPick, filmTeam, lockedFilmRoutes } from './film-paths.mjs';
@@ -714,6 +715,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.slicePlan') IS NOT NULL").get(missionId)) {
       throw new StudioError('A first playable slice plan keeps its gameplay and playtest handoff together.', 409);
+    }
+    if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.comparisonCoach') IS NOT NULL").get(missionId)) {
+      throw new StudioError('The comparison keeps both specialists and the department lead together.', 409);
     }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.storyboardReview') IS NOT NULL").get(missionId)) {
       throw new StudioError('A storyboard review keeps the artist and editor handoffs together.', 409);
@@ -4304,6 +4308,51 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return id;
       });
     },
+    comparisonGuide(projectId, saved) {
+      const study = comparisonStudy(db, browserReports, projectId, saved);
+      if (!study) return;
+      const reviews = comparisonCheckMissions(projectId, saved.id, 'comparisonCoach').map(run => {
+        const steps = tasks(run.id);
+        return { ...run, current: JSON.parse(steps[0].input).comparisonCoach.signature === study.signature,
+          reports: steps.map(t => ({ specialist: t.specialist, answer: t.run_state === 'completed' ? t.answer : null })) };
+      });
+      return { ...study, reviews, crew: comparisonCrew(study.evidence.kind).map(([role]) => role) };
+    },
+    draftComparisonGuide(projectId, comparisonId, { requestId, scopeId, signature }, validateTask) {
+      if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the comparison to ask the team.');
+      return write(() => {
+        const current = scope(projectId);
+        if (!canConsultSpecialists(current) || current.id !== scopeId) {
+          throw new StudioError('Check Plan permission and reopen the comparison.', 409);
+        }
+        const saved = comparisons.get(projectId, comparisonId);
+        const prior = db.prepare(`SELECT m.id, t.input -> '$.comparisonCoach' AS metadata
+          FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+          WHERE m.project_id = ? AND t.input ->> '$.comparisonCoach.requestId' = ?`).get(projectId, requestId);
+        const comparisonCoach = { comparisonId, scopeId, requestId, signature };
+        if (prior) {
+          const { reports, ...request } = JSON.parse(prior.metadata);
+          if (!isDeepStrictEqual(request, comparisonCoach)) throw new StudioError('Reopen the comparison to start a new discussion.', 409);
+          return prior.id;
+        }
+        const study = comparisonStudy(db, browserReports, projectId, saved);
+        if (!study || study.signature !== signature) throw new StudioError('The comparison evidence changed. Review it again.', 409);
+        if (study.frames) comparisonCoach.reports = study.frames.map(({ id }, i) =>
+          ({ id, revisionId: i ? saved.candidate_id : saved.baseline_id }));
+        const id = create(projectId, { title: study.evidence.kind === 'game' ? 'Compare the playtests' : 'Compare the edit',
+          goal: saved.criterion });
+        comparisonCrew(study.evidence.kind).forEach(([name, instructions], i) => {
+          const role = specialistNamed(name);
+          const input = { ...specialistWork(projectId, null, role, current, undefined, null, []), comparisonCoach };
+          input.specialistWork.comparison = study.evidence;
+          const task = { specialist: role.name, agentId: specialistConsultant.id, action: 'plan', instructions };
+          validateTask(task, input);
+          insertTask(id, i + 1, task, input);
+        });
+        if (current.mode === 'yolo') startReady(id, current);
+        return id;
+      });
+    },
     draftComparisonPlaytest(projectId, comparisonId, { requestId, scopeId, profile, steps }) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Refresh the comparison playtest form before submitting.');
       return write(() => {
@@ -5098,6 +5147,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         announcementReview: firstInput?.specialistWork?.announcementReview,
         narratedCut: Boolean(firstInput?.narratedCut),
         playableTeaser: Boolean(firstInput?.playableTeaser),
+        comparisonCoach: firstInput?.comparisonCoach,
         comparisonQa: firstInput?.comparisonQa,
         comparisonStartup: firstInput?.comparisonStartup,
         prototypeRepair: prototypeRepair && { ...prototypeRepair, status: repairStatus(steps, prototypeRepair),
@@ -5272,6 +5322,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           const releaseCandidate = input?.roundtableRecipes?.[0]?.input.releaseCandidate;
           if (releaseCandidate && releaseCandidate.scopeId !== current.id) {
             throw new StudioError('Draft another release candidate roundtable under the current scope.', 409);
+          }
+          if (input?.comparisonCoach && input.comparisonCoach.scopeId !== current.id) {
+            throw new StudioError('Reopen the comparison under the current scope.', 409);
           }
           if (input?.comparisonQa && input.comparisonQa.scopeId !== current.id) {
             throw new StudioError('Draft another comparison playtest under the current scope.', 409);
@@ -5693,11 +5746,12 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (!group) return { blockedReason: 'The Main Studio Agent needs every specialist reply. Plan from a completed reply or ask the team again.' };
         input.canvasReplyPlan = { focus: input.canvasTeamReview.focus, ...group };
       }
-      const collate = input?.leadReview || input?.council?.seat === 'improvement';
+      const compareLead = input?.comparisonCoach && claim.position === 3;
+      const collate = input?.leadReview || input?.council?.seat === 'improvement' || compareLead;
       const launch = input?.specialistWork?.launch;
       const useLaunchLead = Boolean(launch?.channel && !launch.followUp);
       const priorLimit = input?.canvasQuestion || input?.launchLead || input?.filmPaths || input?.cameraCrew || input?.weatherPass || input?.editPlan || input?.editInspection ? 0 : input?.leadReview ? input.leadReview.priorReports ?? leadReviewTeam.length - 1
-        : collate ? Object.keys(councilSeats).length - 1 : input?.council ? 0 : 1;
+        : compareLead ? 2 : collate ? Object.keys(councilSeats).length - 1 : input?.council ? 0 : 1;
       const prior = db.prepare(`
         SELECT t.specialist, r.answer, json_extract(t.input, '$.leadReview.roleId') AS department,
           json_extract(j.result, '$.departmentAdvice.nominee') AS nominee
@@ -5728,7 +5782,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           goal: claim.goal, tasks: [{ id: claim.id, agentId: claim.agent_id, action: claim.action,
             instructions: claim.instructions, priorAnswer: prior[0]?.answer?.slice(0, 1500), input,
             ...(collate && { priorReports: prior.toReversed().map(report =>
-              ({ specialist: report.specialist, report: report.answer.slice(0, input.council ? 2000 : input.leadReview.roundtable ? 400 : 900),
+              ({ specialist: report.specialist, report: report.answer.slice(0, input.council ? 2000 : input.leadReview?.roundtable ? 400 : 900),
                 ...(report.nominee && { nominee: report.nominee }) })) }),
             ...(input?.consultation && { specialistHistory: consultations.recentHandoffs(claim.mission_id) }) }] },
         taskId: claim.id

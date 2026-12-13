@@ -96,17 +96,21 @@ export function savedGame(db, projectId, revisionId) {
   if (task?.firstMove) return { ...task, firstMove: JSON.parse(task.firstMove) };
 }
 
+export function prototypeReport(db, reports, projectId, revisionId) {
+  const test = db.prepare(`SELECT r.delivery_id FROM revision v JOIN mission_task t ON t.mission_id = v.mission_id
+      JOIN mission_run r ON r.task_id = t.id AND r.state = 'completed'
+      WHERE v.project_id = ? AND v.id = ? AND t.input ->> '$.browserQa.revisionId' = v.id
+        AND t.input ->> '$.browserQa.source' IN ('prototype','prototype-repair')`).get(projectId, revisionId);
+  return test && reports.get(projectId, test.delivery_id);
+}
+
 export function reviewMove(db, reports, projectId, revisionId, build, style) {
   const firstMove = savedGame(db, projectId, revisionId)?.firstMove;
   if (!firstMove) return;
   const review = { firstMove };
   if (['custom', 'three'].includes(style)) {
-    const test = db.prepare(`SELECT r.delivery_id FROM revision v JOIN mission_task t ON t.mission_id = v.mission_id
-      JOIN mission_run r ON r.task_id = t.id AND r.state = 'completed'
-      WHERE v.project_id = ? AND v.id = ? AND t.input ->> '$.browserQa.revisionId' = v.id
-        AND t.input ->> '$.browserQa.source' IN ('prototype','prototype-repair')`).get(projectId, revisionId);
-    if (test) {
-      const report = reports.get(projectId, test.delivery_id);
+    const report = prototypeReport(db, reports, projectId, revisionId);
+    if (report) {
       const prefix = prototypePhonePlan(style).steps;
       if (report.revisionId !== revisionId || webBuildFingerprint(build) !== report.manifestSha256 ||
           report.profile !== 'phone' || report.total !== report.steps.length ||
