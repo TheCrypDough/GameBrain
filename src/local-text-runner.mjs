@@ -5,6 +5,7 @@ import { createLocalWorker } from './local-worker.mjs';
 import { weatherFormat, weatherGuidance, weatherHandoff } from './weather-pass.mjs';
 import { editFormat, editGuidance, editHandoff } from './director-cuts.mjs';
 import { promoCopyFormat, promoGuidance, promoHandoff } from './promo.mjs';
+import { reviewClues } from './clue-review.mjs';
 import { inspectShots, storyboardArtist } from './edit-inspection.mjs';
 import { launchCopyFormat, marketingChannels, readLaunchCopy } from './marketing-store.mjs';
 import { steamMetricEntries } from './steam-campaign.mjs';
@@ -44,7 +45,7 @@ const roles = [
 ];
 export const localTextSpecialists = roles.map(({ id, name, actions }) => ({ id, name, actions }));
 
-export function createLocalTextRunner({ jobs, backend, visionBackend, roleBackends = new Map(), loadQaFrame, loadArtImage, loadReference, clock = Date.now }) {
+export function createLocalTextRunner({ jobs, backend, visionBackend, roleBackends = new Map(), loadQaFrame, loadArtImage, loadReference, webBuilds, clock = Date.now }) {
   async function perform(job) {
     const input = job.input;
     const art = input.artInspection;
@@ -57,6 +58,10 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     }
     const consultation = assignment.id === specialistConsultant.id ? input.consultation : null;
     const work = assignment.id === specialistConsultant.id ? input.specialistWork : null;
+    if (work?.clueReview) {
+      if (work.roleId !== 'playability-specialist') throw new Error('Clue review requires the Playability Specialist.');
+      return reviewClues(work.clueReview, selected, input.digest, webBuilds);
+    }
     if (input.editInspection) {
       if (work?.roleId !== storyboardArtist.id) throw new Error('Shot inspection requires the Storyboard Artist.');
       return inspectShots(input, selected, loadQaFrame);
@@ -264,6 +269,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       return { id, model, provider, digest: await selected.installedDigest() };
     },
     canPlanCanvas: Boolean(visionBackend && loadQaFrame),
+    canReviewClues: Boolean(webBuilds),
     async canvasModel() {
       if (!visionBackend || !loadQaFrame) throw new Error('Configure an installed local vision model and Workbench screenshot storage.');
       return visionModelRef();

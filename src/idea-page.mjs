@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { voiceDraft } from './voice-draft.mjs';
 import { e, layout, projectPath, storyClipField } from './studio-pages.mjs';
 import { storySounds, storyThemes } from './story-game.mjs';
+import { webBuildFingerprint } from './web-build.mjs';
+import { clueLabels } from './clue-review.mjs';
 import { isThreeGame } from './three-game.mjs';
 import { threeStarters } from './three-starters.mjs';
 import { editTargets, storyPart } from './prototype-edit.mjs';
@@ -15,7 +17,49 @@ const starters = {
   signal: ['Last frequency', 'Find a lost radio station on a mountain ridge. Tune up or down one step at a time. Make the signal bars glow as you approach the hidden frequency. Rescue the caller in six moves.']
 };
 
-export function storyEditorPage(project, revisionId, label, build, story) {
+function clueSummary(base, revisionId, build, report, scope, canReview) {
+  return `<section id="clues" aria-label="Clue review">
+    <div class="clue-header"><div>
+      <p class="type">Playability Specialist${report ? ' · ' + e(report.model) : ''}</p>
+      <h2>${report ? report.count ? report.count + (report.count === 1 ? ' spot to review' : ' spots to review')
+        : 'No disagreements flagged' : 'Check the clues'}</h2></div>
+      ${canReview ? `<form method="post" action="${base}/revisions/${revisionId}/story">
+        <input type="hidden" name="intent" value="clues">
+        <input type="hidden" name="scopeId" value="${e(scope.id)}">
+        <input type="hidden" name="requestId" value="${randomUUID()}">
+        <input type="hidden" name="manifestSha256" value="${webBuildFingerprint(build)}">
+        <button class="quiet">${scope.mode === 'yolo' ? 'Run clue review · YOLO' : 'Draft clue review'}</button>
+        <p hidden role="status">Save your changes to review the new revision.</p>
+      </form>` : `<a href="${base}/missions#scope">Set up local text and specialist planning</a>`}
+    </div>
+    <p class="muted">The reader gets the saved clues without the answer key, then tries both button orders.
+      It compares sound labels by text. Listen and play to judge the result.</p>
+    ${report ? `<nav aria-label="Review findings">${report.decisions.map((_, i) =>
+      `<a href="#decision-${i + 1}"${report.flagged.includes(i + 1) ? ' class="flagged"' : ''}>Decision ${i + 1}${report.flagged.includes(i + 1) ? ' · check' : ''}</a>`).join('')}
+      ${report.ending.checkCue ? '<a href="#ending" class="flagged">Ending · check sound</a>' : ''}
+      <a href="${base}/missions/${e(report.missionId)}">Review mission ↗</a></nav>` : ''}
+  </section>`;
+}
+
+const cueNote = item => item?.checkCue ? `<p class="clue-warning">Reader inferred · ${storySounds[item.expected]}<br>
+  Saved sound · ${storySounds[item.cue]}. Listen and compare.</p>` : '';
+
+function clueDetails(item) {
+  if (!item) return '';
+  const check = item.finding !== 'match' || item.shorthand || item.checkCue;
+  return `<details class="clue-detail"${check ? ' open' : ''}>
+    <summary>${clueLabels[item.finding]}</summary>
+    ${item.finding === 'conflict' ? '<p>Check the winning move. If the outcomes are reversed, swap them and revise the consequence.</p>'
+      : item.finding !== 'match' ? '<p>Does either button name the action the clue calls for? Try each move in the draft.</p>' : ''}
+    <p>Before seeing the buttons, the reader suggested <strong>${e(item.action)}</strong>.</p>
+    ${item.shorthand ? '<p class="clue-warning">Check whether players will understand the abbreviated button labels.</p>' : ''}
+    ${cueNote(item)}
+    ${item.readings.map(({ A, B, pick, reason }, i) => `<div><small>${i ? 'Reversed' : 'First reading'} · A “${e(A)}” · B “${e(B)}”</small>
+      <p><strong>${pick ? e(pick) : 'Undecided'}</strong> · ${e(reason)}</p></div>`).join('')}
+  </details>`;
+}
+
+export function storyEditorPage(project, revisionId, label, build, story, { report, scope, canReview } = {}) {
   const picker = (name, caption, selected) => `<div class="row sound-picker" data-sound-picker>
     <label>${caption}<select name="${name}">${Object.entries(storySounds).map(([id, sound]) =>
       `<option value="${id}"${id === (selected || 'none') ? ' selected' : ''}>${sound}</option>`).join('')}</select></label>
@@ -30,25 +74,36 @@ export function storyEditorPage(project, revisionId, label, build, story) {
     <h1>Edit decisions</h1>
     <p class="muted">Players can turn on sound or replay each cue. Keep the clue in the text for players who play silently.</p>
     <p class="muted">Save a separate private revision. The original game and its test results stay intact.</p>
-    <form method="post" class="idea-form" action="${base}/revisions/${revisionId}/story">
+    ${clueSummary(base, revisionId, build, report, scope, canReview)}
+    <form method="post" class="idea-form story-edit" action="${base}/revisions/${revisionId}/story">
       <input type="hidden" name="sha256" value="${e(build.files[0].sha256)}">
       <div>${story.turns.map((turn, i) => `<section class="panel" id="decision-${i + 1}">
-        <h2>Decision ${i + 1}</h2>
+        <div class="clue-header"><h2>Decision ${i + 1}</h2>
+          <button type="button" class="quiet" hidden data-try="${i}">Play from here</button></div>
+        ${clueDetails(report?.decisions[i])}
         ${area('scene' + i, 'Scene and clue', turn.scene, 280)}
         ${picker('sound' + i, 'Sound for decision ' + (i + 1), turn.sound)}
         ${field('advance' + i, 'Move that advances', turn.advance, 70)}
         ${field('mistake' + i, 'Move that costs a chance', turn.mistake, 70)}
+        <button type="button" class="quiet" hidden data-swap="${i}">Swap outcomes</button>
+        <p hidden role="status">Moves swapped. Check that the consequence still fits the losing move.</p>
         ${area('setback' + i, 'Consequence', turn.setback, 220)}
-      </section>`).join('')}</div>
-      <div><section class="panel"><h2>Game</h2>
+      </section>`).join('')}
+      <section class="panel"><h2>Game</h2>
         ${field('title', 'In-game title', story.title, 72)}
         <label>Illustration<select name="theme">${Object.entries(storyThemes).map(([id, title]) =>
           `<option value="${id}"${id === story.theme ? ' selected' : ''}>${title}</option>`).join('')}</select></label>
         ${area('objective', 'Objective', story.objective, 180)}
-        ${area('ending', 'Ending', story.ending, 240)}
+        <div id="ending">${cueNote(report?.ending)}${area('ending', 'Ending', story.ending, 240)}</div>
         ${picker('endingSound', 'Ending sound', story.endingSound)}
         ${field('label', 'New revision name', 'Story edit · ' + randomUUID().slice(0, 8), 80)}
         <button class="action">Save and play revision</button></section></div>
+      <div id="rehearsal" hidden>
+        <div class="clue-header"><h2>Try your draft</h2><a href="#ending">Save options</a></div>
+        <p class="muted">Edits restart this preview. Progress stays here.</p>
+        <iframe title="Playable draft" sandbox="allow-scripts"></iframe>
+        <div class="clue-header"><a data-return href="#decision-1">Edit decision 1</a><a href="#clues">Clue review ↑</a></div>
+      </div>
     </form></section><script type="module" src="/story-sound-editor.js"></script>`, 'studio');
 }
 
@@ -77,7 +132,7 @@ function revisionFields(source) {
       <p>The developer reads ${isThreeGame(build) ? 'the 3D scene and game rules' : 'this game’s HTML'} and replaces one matching passage. Review the code change before sharing.</p>`}`;
 }
 
-export function ideaPage({ project, brief, source, scope, models, permitted, team, phone, canRecord, starter, missionDispatch, voice }) {
+export function ideaPage({ project, brief, source, scope, models, permitted, team, phone, canRecord, canReviewClues, starter, missionDispatch, voice }) {
   const scenery = (key, label, choices, preset) => `<label>${label}<select name="${key}">
     <option value="">Team chooses</option>${Object.entries(choices).map(([id, name]) =>
       `<option value="${id}"${starter === 'sky' && id === preset ? ' selected' : ''}>${name}</option>`).join('')}</select></label>`;
@@ -144,6 +199,8 @@ export function ideaPage({ project, brief, source, scope, models, permitted, tea
               <option value="solo">Solo developer</option></select></label>
             <p class="muted">${team ? 'Studio team adds a Gameplay Designer and Playability Specialist. Both send their plans to the developer. Solo goes straight to the build.' :
               'Solo builds directly from your idea. Team mode needs a running local text model and permission for specialist planning.'}</p>
+            ${team && canReviewClues ? `<div class="idea-story idea-clues"><label class="idea-check"><input type="checkbox" name="reviewClues" value="yes" checked>Check clues after the build</label>
+              <p class="muted">A fresh reading without the answer key checks both button orders and compares sound labels.</p></div>` : ''}
             ${phone ? `<label class="idea-check"><input type="checkbox" name="phone" value="yes" checked>Playtest on an emulated phone</label>
               <p class="idea-story muted">Test both endings, restart and recovery from each mistake.</p>
               <p class="idea-courier muted">Check two misses and a restart, then fly all six gates for a perfect delivery.</p>

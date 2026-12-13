@@ -328,6 +328,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     },
     voiceOptions() { return voice?.options() ?? []; },
     async localTextReady() { return await localText?.ready().catch(() => false) ?? false; },
+    canReviewClues: Boolean(localText?.canReviewClues),
     specialistModelOptions() { return localText?.roleModelOptions ?? []; },
     async specialistModel(id) {
       if (!localText?.roleModelOptions?.some(option => option.id === id)) throw new StudioError('Choose a configured local model for this specialist.');

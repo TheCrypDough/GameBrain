@@ -1,5 +1,72 @@
 import { createStoryAudio } from './story-audio.js';
 let context, player;
+const review = document.querySelector('#clues form');
+const form = document.querySelector('.story-edit');
+const panel = document.getElementById('rehearsal');
+const frame = panel.querySelector('iframe');
+const sections = [...form.querySelectorAll('[id^=decision-]')];
+let port, theme, start = 0;
+function rehearse() {
+  if (!panel.hasAttribute('data-open') && matchMedia('(max-width: 820px)').matches) return;
+  const back = panel.querySelector('[data-return]');
+  back.href = start === sections.length ? '#ending' : '#decision-' + (start + 1);
+  back.textContent = start === sections.length ? 'Edit ending' : 'Edit decision ' + (start + 1);
+  const field = name => form.elements[name].value.trim();
+  const cue = name => field(name) === 'none' ? undefined : field(name);
+  const game = { title: field('title'), objective: field('objective'), theme: field('theme'),
+    ending: field('ending'), endingSound: cue('endingSound'),
+    turns: sections.map((_, i) => ({ scene: field('scene' + i), advance: field('advance' + i),
+      mistake: field('mistake' + i), setback: field('setback' + i), sound: cue('sound' + i) })) };
+  if (theme !== game.theme) {
+    // The offline renderer creates its palette once, when the player loads.
+    theme = game.theme;
+    port?.close();
+    port = null;
+    frame.src = '/story-rehearsal.html';
+  } else port?.postMessage({ game, start });
+}
+window.addEventListener('message', event => {
+  if (event.source !== frame.contentWindow || event.origin !== 'null' || event.data !== 'story-rehearsal' ||
+      !event.ports[0] || port) return;
+  port = event.ports[0];
+  rehearse();
+});
+panel.hidden = false;
+matchMedia('(max-width: 820px)').addEventListener('change', rehearse);
+form.querySelectorAll('[data-try]').forEach(button => {
+  button.hidden = false;
+  button.onclick = () => {
+    start = Number(button.dataset.try);
+    player?.stop();
+    panel.dataset.open = '';
+    rehearse();
+    if (matchMedia('(max-width: 820px)').matches) panel.scrollIntoView({ block: 'start' });
+    frame.focus({ preventScroll: true });
+  };
+});
+for (const link of document.querySelectorAll('#clues a[href^="#decision-"]')) {
+  link.onclick = () => { start = Number(link.hash.split('-')[1]) - 1; rehearse(); };
+}
+rehearse();
+form.addEventListener('input', event => {
+  const selected = sections.indexOf(event.target.closest('section'));
+  if (selected !== -1) start = selected;
+  else if (event.target.name.startsWith('ending')) start = sections.length;
+  if (event.target.name !== 'label') rehearse();
+  if (!review) return;
+  review.querySelector('button').disabled = true;
+  review.querySelector('[role=status]').hidden = false;
+});
+document.querySelectorAll('[data-swap]').forEach(button => {
+  button.hidden = false;
+  button.onclick = () => {
+    const fields = button.form.elements, index = button.dataset.swap;
+    const advance = fields['advance' + index], mistake = fields['mistake' + index];
+    [advance.value, mistake.value] = [mistake.value, advance.value];
+    advance.dispatchEvent(new Event('input', { bubbles: true }));
+    button.nextElementSibling.hidden = false;
+  };
+});
 document.querySelectorAll('[data-sound-picker]').forEach(section => {
   const select = section.querySelector('select'), button = section.querySelector('button');
   button.hidden = false;
