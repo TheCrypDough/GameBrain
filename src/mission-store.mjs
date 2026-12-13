@@ -248,6 +248,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
   function tasks(missionId) {
     return db.prepare(`
       SELECT t.*, r.state AS run_state, r.delivery_id, r.answer, r.attention_count, r.last_error, r.updated_at,
+        json_extract(j.result, '$.filmWork.completed') AS film_frames,
         json_extract(j.input, '$.model') AS local_model, json_extract(j.input, '$.digest') AS model_digest,
         CASE json_extract(j.input, '$.provider')
           WHEN 'omarchy' THEN 'Omarchy'
@@ -304,7 +305,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       FROM mission_task t LEFT JOIN mission_run r ON r.task_id = t.id
       LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id
         AND j.provider IN ('ollama', 'codex-source', 'vite', 'browser-qa', 'tripo', 'higgsfield', 'sorceress', 'google-image', 'genie', 'model-trial', 'godot', 'unity', 'unreal',
-          'desktop-startup', 'android-startup', 'portable-engine', 'network-build')
+          'desktop-startup', 'android-startup', 'portable-engine', 'network-build', 'blender')
       LEFT JOIN library_handoff h ON h.task_id = t.id LEFT JOIN library_version v ON v.id = h.version_id
       LEFT JOIN workbench_desktop_finding d ON d.report_id = j.id
       LEFT JOIN workbench_browser_finding browser_finding ON browser_finding.report_id = j.id
@@ -660,6 +661,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.blenderShot.storyboard') IS NOT NULL").get(missionId)) {
       throw new StudioError('Draft a new render to change the storyboard shot or camera.', 409);
+    }
+    if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.blenderShot.film') IS NOT NULL").get(missionId)) {
+      throw new StudioError('Draft a new film to change its approved sequence or score.', 409);
     }
     if (artDirection.fromMission(projectId, missionId) || db.prepare(`SELECT 1 FROM mission_task
       WHERE mission_id = ? AND json_extract(input, '$.artInspection') IS NOT NULL`).get(missionId)) {
@@ -3720,11 +3724,24 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (!current?.agents.includes(blenderSpecialist.id) || !current.actions.includes('render')) {
           throw new StudioError('Allow Render for the Blender Camera and Shots Specialist in this project’s mission scope.', 409);
         }
+        if (shot.film) {
+          if (shot.film.scopeId !== current.id || !batchIdPattern.test(shot.film.requestId ?? '')) {
+            throw new StudioError('Reopen the film settings to review the current render scope.', 409);
+          }
+          const previous = db.prepare(`SELECT m.id, t.input FROM mission m JOIN mission_task t ON t.mission_id = m.id
+            WHERE m.project_id = ? AND json_extract(t.input, '$.blenderShot.film.requestId') = ?`).get(projectId, shot.film.requestId);
+          if (previous) {
+            if (!isDeepStrictEqual(JSON.parse(previous.input).blenderShot, shot)) throw new StudioError('Reopen the film settings to change the render.', 409);
+            return previous.id;
+          }
+        }
         const draft = create(projectId, { title: `Render ${shot.title}`,
-          goal: 'Render the selected camera and frame range from the pinned Blender scene into a verified private MP4.' });
+          goal: shot.film ? 'Render all three shots from the pinned sequence. Verify every camera cut, the picture duration and the stereo track in a private MP4.'
+            : 'Render the selected camera and frame range from the pinned Blender scene into a verified private MP4.' });
         insertTask(draft, 1, { specialist: blenderSpecialist.name, agentId: blenderSpecialist.id, action: 'render',
           instructions: 'Render the reviewed shot and open the resulting preview for review.' },
         { workspace: current.workspace, blenderShot: shot });
+        if (shot.film && current.mode === 'yolo') startReady(draft, current);
         return draft;
       });
     },
@@ -4017,6 +4034,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         automaticToolSearchScopeId: firstInput?.specialistWork?.toolSearchPlan?.automaticScopeId,
         toolResearch: firstInput?.specialistWork?.toolResearch,
         storyboardBlenderShot: Boolean(firstInput?.blenderShot?.storyboard),
+        blenderFilm: Boolean(firstInput?.blenderShot?.film),
         sliceTrial: firstInput?.modelTrial?.slice && { ...firstInput.modelTrial.slice, prompt: firstInput.modelTrial.messages[1].content },
         brief: row.brief_id ? projectBrief(projectId, row.brief_id) : null,
         leadReview: steps.some(task => task.input && JSON.parse(task.input).leadReview), proposal, roundtable, isProductionRoundtable, roundtableMissions,

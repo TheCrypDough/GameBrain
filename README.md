@@ -258,6 +258,8 @@ To let the film crew set up a sequence, open **Direct a three-shot sequence** in
 
 With native Blender configured, choose **Pin crew’s Blender scene** or save your own three shots from **Camera export**. Download the editable 24 fps scene, or draft a short preview across a cut. The scene includes the landscape, animated cameras, weather-driven light and water, and any street traffic and woodland in the kit. [Take the sequence into Blender](docs/first-release.md#take-the-sequence-into-blender)
 
+To finish the whole sequence in Studio, open **Render the full film** on a pinned sequence. Pick a motion study, HD or Full HD and optionally add pinned music. Review the private MP4, download it or use **Pin and open trailer draft** to prepare an announcement. [Render a complete Blender film](docs/first-release.md#render-a-complete-blender-film)
+
 In **Content Studio → Weather and water**, edit keyframes and scrub a timeline for wind, precipitation, visibility, waves and current. Save it to Library and download the portable JSON or the playable Godot project. Unzip the project and run it in Godot. Use WASD or the arrow keys to steer the buoy and **R** to restart. [Environment workflow and field units](docs/first-release.md#weather-and-water-timelines)
 
 Enable **Depth-aware coastal waves** with pinned terrain to export surf whose wavelength, height, and breaking foam respond to the seabed. The buoy and renderer read the same depth and wave field. [Coastal wave workflow](docs/first-release.md#depth-aware-coastal-waves)

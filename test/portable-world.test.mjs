@@ -336,6 +336,24 @@ test('pin a crew scene, edit the sequence and render across the cut with the app
     assert.equal((await send(endpoint, fields)).status, 409);
   });
 
+test('native Blender renders a whole crew film in Studio', {
+  skip: !blenderExe || process.env.GAMEBRAIN_TEST_BLENDER_FILM !== '1', timeout: 1800000
+}, async t => {
+  const { store, root, id, project, play, post, manifest, sequence, drain, scratch } = await crewFixture(t, undefined, blenderExe);
+  const preview = await post(play + '/export?format=blender', { manifest, plan: JSON.stringify(sequence) });
+  store.missions.saveScope(id, { workspace: root, mode: 'mission', agentIds: [blenderSpecialist.id], actions: ['render'] });
+  const path = await post(project + '/content/shots', { renderFilm: 'yes', versionId: preview.split('=').at(-1),
+    scopeId: store.missions.scope(id).id, requestId: randomUUID(), quality: 'study', title: 'The whole bay' });
+  const details = () => store.missions.details(id, path.split('/').at(-1));
+  await post(path + '/authorize', { mode: 'mission', reviewed: details().reviewKey });
+  await drain();
+  assert.equal(details().complete, true, details().tasks[0].answer);
+  const [render] = store.content.blenderRenders(id);
+  assert.deepEqual(render.blender.cuts.map(cut => cut.frame), [1,121,241]);
+  assert.deepEqual([render.width, render.height, render.durationSeconds, render.blender.frames], [640,360,15,360]);
+  assert.deepEqual(await readdir(scratch), []);
+});
+
 const crewModel = process.env.GAMEBRAIN_TEST_CAMERA_MODEL;
 test('installed local film crew turns the brief into three directed camera moves', { skip: !crewModel, timeout: 360000 }, async t => {
   const world = await crewFixture(t, crewModel);

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { maxBlenderFrames } from './blender-runner.mjs';
+import { filmQualities } from './blender-film.mjs';
 import { parseCaptions, verifyCaptions } from './captions.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 
@@ -280,6 +281,26 @@ export function createContentStore(db, write, project, storyboards, library) {
       return db.prepare(`${blenderVersions} ORDER BY a.title, v.created_at DESC`).all(projectId);
     },
     blenderSource,
+    filmScores(projectId) {
+      return db.prepare(`${audioSources} ORDER BY a.title, v.created_at DESC`).all(projectId);
+    },
+    blenderFilm(projectId, fields) {
+      const sequence = library.cameraSequencePreview(projectId, fields.versionId ?? '');
+      const source = blenderSource(projectId, sequence.version_id);
+      const quality = choice(fields.quality, filmQualities, 'render quality');
+      const film = { quality, requestId: fields.requestId, scopeId: fields.scopeId, fingerprint: sequence.fingerprint,
+        revisionId: sequence.revision_id, starts: [1, sequence.second_start, sequence.third_start] };
+      if (fields.scoreId) {
+        const music = db.prepare(`${audioSources} AND v.id = ?`).get(projectId, fields.scoreId);
+        if (!music) throw new StudioError('Pin the selected score in this project first.', 409);
+        if (!/^(?:[1-9]\d?|100)$/u.test(fields.level ?? '')) throw new StudioError('Choose a music level from 1 to 100%.');
+        const { credit, rights } = library.version(music.asset_id, music.version_id);
+        film.score = { ...music, credit, rights, offsetMs: milliseconds(fields.offset), level: Number(fields.level) };
+      }
+      const format = { wide: 'landscape', tall: 'portrait', square: 'square' }[sequence.frame];
+      return { source: { ...source }, title: required(fields.title, 'Film title', 100), format, scene: '', camera: '', timelineCameras: true,
+        startFrame: 1, endFrame: sequence.frames, film };
+    },
     blenderShot(projectId, input) {
       const source = blenderSource(projectId, input.versionId);
       const startFrame = frameNumber(input.startFrame);
