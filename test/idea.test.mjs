@@ -10,6 +10,7 @@ import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createModelTrial, modelTrialSpecialist } from '../src/model-trial.mjs';
+import { matchesSceneTeam, sceneRoles } from '../src/scene-team.mjs';
 import { createOllamaBackend } from '../src/ollama-runner.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
@@ -35,7 +36,7 @@ const game = `<!doctype html><html><body><style>button{min-width:80px;min-height
 document.querySelector('#action').onclick = () => count.textContent = Number(count.textContent) + 1;
 document.querySelector('#reset').onclick = () => count.textContent = 0;</script></body></html>`;
 
-async function studio(t, { offline, model, html = game, story, patches = [], repairModel, duringRepair, record, pick, clues } = {}) {
+async function studio(t, { offline, model, html = game, story, patches = [], repairModel, duringRepair, record, pick, clues, scenes } = {}) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-idea-')));
   const store = openStudio(':memory:');
   const builds = join(root, 'builds');
@@ -56,6 +57,9 @@ async function studio(t, { offline, model, html = game, story, patches = [], rep
         return { complete: true, message: { role: 'assistant', content: JSON.stringify(await clues(request)) } };
       }
       if (installed) return installed.complete(request);
+      if (scenes && request.prototype) {
+        return { complete: true, message: { role: 'assistant', content: JSON.stringify(await scenes(request, this.model)) } };
+      }
       if (request.format?.properties?.choice) {
         const state = JSON.parse(request.messages.at(-1).content);
         return { complete: true, message: { role: 'assistant', content: JSON.stringify(await pick(state)) } };
@@ -70,6 +74,7 @@ async function studio(t, { offline, model, html = game, story, patches = [], rep
   let clock = Date.now();
   const localText = offline ? undefined : createLocalTextRunner({ jobs: store.ollamaJobs, backend, webBuilds: clues && webBuilds, clock: () => clock });
   const backends = new Map([['studio', backend]]);
+  if (scenes) backends.set('writer', { ...backend, model: 'writer:3b', installedDigest: async () => scenes.digest ?? 'b'.repeat(64) });
   if (repairModel) backends.set('developer', createOllamaBackend({ model: repairModel }));
   const modelTrial = offline ? undefined : createModelTrial({ jobs: store.modelTrialJobs, webBuilds, backends, clock: () => clock });
   const browserQa = executable && createBrowserQaRunner({ jobs: store.browserQaJobs, workbenchFiles, executable, webBuilds, footage, backends,
@@ -563,6 +568,109 @@ function clueReader({ messages }) {
     reason: 'Check <script>clue()</script> here.' };
 }
 
+const outline = { title: story.title, theme: story.theme, objective: story.objective, ending: story.ending, endingSound: 'wave',
+  opening: 'Avoid the reef.', turningPoint: 'Shield the lantern.', finale: 'Steer east.' };
+const sceneIndex = request => sceneRoles.findIndex(role => request.messages[0].content.includes(role.name));
+const sceneTurn = i => ({ sound: 'none', ...clueStory.turns[i] });
+
+test('three approved scene builders start together, finish out of order and deliver one editable game for a blind read', async t => {
+  const pending = [], started = [], finished = [];
+  const scenes = async (request, model) => {
+    if (request.format.properties.opening) return outline;
+    const i = sceneIndex(request);
+    started.push([i, model]);
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('Scene requests did not overlap.')), 1500);
+      pending[i] = () => { clearTimeout(timer); resolve(); };
+      if (started.length === 3) for (const j of [2, 0, 1]) queueMicrotask(pending[j]);
+    });
+    finished.push(i);
+    return sceneTurn(i);
+  };
+  const { form, send, fields, post, page, requests, worker, run, store, builds } = await studio(t, { scenes, clues: clueReader });
+  assert.match(form, /Build three scenes in parallel/u);
+  const settings = { ...fields, style: 'story', crew: 'team', sceneTeam: 'yes', turningPointModel: 'writer', finaleDirection: 'Waves <break> here' };
+  assert.equal((await send('/studio/idea', { ...settings, openingDirection: 'a'.repeat(241) })).status, 400);
+  assert.equal((await send('/studio/idea', { ...settings, openingModel: 'unconfigured' })).status, 400);
+  assert.deepEqual(store.projects(), []);
+  const path = await post('/studio/idea', settings);
+  assert.equal(await post('/studio/idea', settings), path);
+  assert.equal((await send('/studio/idea', { ...settings, finaleModel: 'writer' })).status, 409);
+  assert.equal((await send('/studio/idea', { ...settings, finaleDirection: 'Changed' })).status, 409);
+  const [, , , project, , id] = path.split('/');
+  const details = () => store.missions.details(project, id);
+  const draft = await page(path);
+  assert.match(draft, /Turning point · Encounter Designer[\s\S]*writer:3b/u);
+  assert.match(draft, /Waves &lt;break&gt; here/u);
+  assert.match(draft, /Blind clue review/u);
+  assert.equal(await worker.tick(), false);
+  assert.equal(requests.length, 0);
+  await post(path + '/authorize', { mode: 'mission', reviewed: details().reviewKey });
+  await run(4);
+  assert.ok(details().complete, JSON.stringify(details().tasks.map(t => [t.run_state, t.answer])));
+  assert.deepEqual(started, [[0, 'studio:7b'], [1, 'writer:3b'], [2, 'studio:7b']]);
+  assert.deepEqual(finished, [2, 0, 1]);
+  const revisionId = details().prototype.revisionId;
+  const { build } = store.revisionWebBuild(project, revisionId);
+  assert.equal(await readFile(join(builds, build.id, 'index.html'), 'utf8'), storyGame(clueStory));
+  assert.equal(store.projectDetails(project).revisions.length, 1);
+  assert.equal(store.projects()[0].release_id, null);
+  assert.equal(store.missions.clueReport(project, revisionId).decisions.length, 3);
+  const team = build.modelTrial.sceneTeam;
+  assert.doesNotMatch(JSON.stringify(team), /Waves <break>/u);
+  assert.deepEqual(requests.filter(r => JSON.stringify(r.messages).includes(settings.finaleDirection)), [requests[5]]);
+  assert.deepEqual(team.builders.map(b => b.turn), [0, 1, 2].map(sceneTurn));
+  assert.equal(team.builders[1].ref.digest, 'b'.repeat(64));
+  for (const [i, request] of requests.slice(3, 6).entries()) {
+    assert.match(request.messages[1].content, /Specialist handoff 1[\s\S]*Specialist handoff 2/u);
+    assert.ok(request.messages[1].content.includes(fields.brief));
+    assert.ok(request.messages[1].content.includes(JSON.stringify(outline)));
+    assert.equal(team.builders[i].promptSha256, createHash('sha256').update(JSON.stringify(request.messages)).digest('hex'));
+  }
+  for (const read of requests.filter(r => r.clueRead)) {
+    assert.doesNotMatch(JSON.stringify(read.messages), /Specialist handoff|Shield the lantern|Shared outline|"mistake"/u);
+  }
+  assert.match(await page(path), /Foam marks the reef[\s\S]*A gust hits the lantern/u);
+  const expected = { sceneTeam: structuredClone(team), messages: requests[2].messages };
+  expected.sceneTeam.builders[2].note = settings.finaleDirection;
+  assert.ok(matchesSceneTeam(expected, build));
+  for (const mutate of [b => b.ref.digest = 'f'.repeat(64), b => b.turn.scene = 'Other scene', b => b.promptSha256 = '0'.repeat(64)]) {
+    const copy = structuredClone(build);
+    mutate(copy.modelTrial.sceneTeam.builders[1]);
+    assert.equal(matchesSceneTeam(expected, copy), false);
+  }
+});
+
+test('parallel YOLO refuses malformed scenes, stale assignments and incomplete outlines without saving a partial game', async t => {
+  for (const fault of ['extra', 'invalid', 'stale', 'drift', 'outline']) {
+    let settled = 0;
+    const scenes = async request => {
+      if (request.format.properties.opening) return fault === 'outline' ? { ...outline, finale: '' } : outline;
+      const i = sceneIndex(request);
+      if (i === 1) {
+        if (fault === 'drift') scenes.digest = 'c'.repeat(64);
+        if (fault === 'invalid') return { ...sceneTurn(i), mistake: sceneTurn(i).advance };
+        if (fault === 'extra') return { ...sceneTurn(i), title: 'Replace the whole game' };
+      }
+      await new Promise(resolve => setTimeout(resolve, 15));
+      settled++;
+      return sceneTurn(i);
+    };
+    const { store, fields, run, post, requests } = await studio(t, { scenes, clues: clueReader });
+    const path = await post('/studio/idea', { ...fields, action: 'yolo', style: 'story', crew: 'team', sceneTeam: 'yes', turningPointModel: 'writer' });
+    const [, , , project, , id] = path.split('/');
+    if (fault === 'stale') scenes.digest = 'a'.repeat(64);
+    await run(3);
+    const failed = store.missions.details(project, id);
+    assert.equal(failed.tasks[2].run_state, 'failed', fault);
+    assert.match(failed.tasks[2].answer ?? failed.tasks[2].last_error, fault === 'outline' ? /director/u : /Encounter Designer/u);
+    assert.equal(settled, fault === 'drift' ? 3 : ['outline', 'stale'].includes(fault) ? 0 : 2);
+    assert.equal(failed.prototype.saved, false);
+    assert.equal(store.projectDetails(project).revisions.length, 0);
+    assert.equal(requests.some(r => r.clueRead), false);
+  }
+});
+
 test('clue review withholds answers and previous plans, scores both orders and stays on the approved game', async t => {
   const { store, fields, run, post, page, form, requests, worker } = await studio(t, { story: clueStory, clues: clueReader });
   assert.match(form, /name="reviewClues" value="yes" checked/u);
@@ -670,7 +778,12 @@ test('Phone clue review runs alongside route tests, swaps outcomes and starts th
     await page.goto(origin + '/studio/idea?starter=tide');
     const option = page.locator('[name=reviewClues]');
     assert.ok(await option.isVisible());
+    await page.locator('[name=sceneTeam]').check();
+    assert.ok(await page.locator('[name=turningPointModel]').isVisible());
+    assert.equal(await option.isVisible(), false);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.locator('[name=crew]').selectOption('solo');
+    assert.equal(await page.locator('[name=finaleDirection]').isVisible(), false);
     assert.equal(await option.isVisible(), false);
     await page.goto(origin + base + '/revisions/' + request.sourceId + '/story');
     await page.getByText('4 spots to review').waitFor();

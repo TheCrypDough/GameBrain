@@ -58,6 +58,20 @@ Choose **Open live Canvas** to watch progress. The developer saves the private r
 
 For an illustrated game, choose **Edit decisions** under the Canvas player to adjust its clues, correct and incorrect choices, consequences, ending and artwork. **Save and play revision** creates a new private game and keeps the source revision and its playtests intact. Test the new version separately. Editing these decisions uses no model.
 
+#### Build three scenes in parallel
+
+For a new **Illustrated choices** game, select **Studio team → Build three scenes in parallel**. Start with one installed local model for all roles. With several configured, choose a different model for each scene if you like. The build model directs the story. The two planning handoffs and your brief establish the outline. Put anything the whole team needs in the brief.
+
+| Decision | Builder | Example direction for Clockwork Orchard |
+| --- | --- | --- |
+| Opening | Worldbuilding Specialist | Show the soil splitting around a clockwork tree. Let the player water the roots or drain the soil. |
+| Turning point | Encounter Designer | The brass flower has a bell engraved on its petals. Let players choose between ringing a bell and blowing a whistle. |
+| Finale | Quest Writer | Frost creeps over the last pear. Give the player a heater and a cold air vent. |
+
+Each optional direction goes to just that scene's builder. Review the assignments before approval or use the project's scoped YOLO mode. The three requests start together. A local server can queue them or run them concurrently. Each specialist supplies one scene, two actions, a consequence and a sound cue. Studio waits for all three, checks the model versions and combines the results in story order. A failed build saves no partial revision. Start another build from the saved brief to change an assignment.
+
+The mission shows the returned scenes, model and prompt fingerprints and elapsed times. Only the game goes into the playable HTML. A fresh blind reading follows any selected phone tests. The reader may use the same local model in a new context. It gets no outline, planning history or answer key. Check the story yourself too. A reader can choose the intended action even when a clue gives away the solution or contradicts an earlier scene. Use **Edit decisions** to refine the game, then test the new revision.
+
 #### Check the clues
 
 A scripted test can win by pressing a bell even when the story asks for a whistle. To find that kind of problem, choose **Illustrated choices → Studio team** and leave **Check clues after the build** on. The review runs after the build and any selected playtests. It appears in the mission for approval or runs under the project's YOLO setting. To check a saved game, use **Canvas → Check clues**. You need a running local text model and Plan permission for specialist conversations.

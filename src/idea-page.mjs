@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { voiceDraft } from './voice-draft.mjs';
 import { e, layout, projectPath, storyClipField } from './studio-pages.mjs';
 import { storySounds, storyThemes } from './story-game.mjs';
+import { sceneRoles } from './scene-team.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 import { clueLabels } from './clue-review.mjs';
 import { isThreeGame } from './three-game.mjs';
@@ -199,7 +200,16 @@ export function ideaPage({ project, brief, source, scope, models, permitted, tea
               <option value="solo">Solo developer</option></select></label>
             <p class="muted">${team ? 'Studio team adds a Gameplay Designer and Playability Specialist. Both send their plans to the developer. Solo goes straight to the build.' :
               'Solo builds directly from your idea. Team mode needs a running local text model and permission for specialist planning.'}</p>
-            ${team && canReviewClues ? `<div class="idea-story idea-clues"><label class="idea-check"><input type="checkbox" name="reviewClues" value="yes" checked>Check clues after the build</label>
+            ${team && canReviewClues ? `<div class="idea-story idea-clues">
+              ${source ? '' : `<label class="idea-check"><input type="checkbox" name="sceneTeam" value="yes">Build three scenes in parallel</label>
+              <div class="idea-builders">
+                <p>The build model directs the story. Each specialist writes one decision from the same outline. A blind clue review is included.</p>
+                ${sceneRoles.map(({ slot, name, label }) => `<label>${e(label)} · ${e(name)}<select name="${slot}Model">
+                  <option value="">Use build model</option>${models.map(model => `<option value="${e(model.id)}">${e(model.label)}</option>`).join('')}</select></label>
+                  <label>${e(label)} direction (optional)<input name="${slot}Direction" maxlength="240" placeholder="A note for this builder only"></label>`).join('')}
+                <p class="muted">Requests start together. Your local model server may queue them.</p>
+              </div>`}
+              <label class="idea-check idea-reader"><input type="checkbox" name="reviewClues" value="yes" checked>Check clues after the build</label>
               <p class="muted">A fresh reading without the answer key checks both button orders and compares sound labels.</p></div>` : ''}
             ${phone ? `<label class="idea-check"><input type="checkbox" name="phone" value="yes" checked>Playtest on an emulated phone</label>
               <p class="idea-story muted">Test both endings, restart and recovery from each mistake.</p>

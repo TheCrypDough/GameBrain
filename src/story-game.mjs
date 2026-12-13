@@ -79,17 +79,19 @@ export const storyRehearsal = {
   policy: `sandbox allow-scripts; default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; style-src ${hash(rehearsalStyle)}; script-src ${hash(rehearsalScript)}`
 };
 
+export function validateStoryTurn(turn) {
+  const advance = required(turn?.advance, 'Advance', 70), mistake = required(turn?.mistake, 'Mistake', 70);
+  if (advance.toLowerCase() === mistake.toLowerCase()) throw new StudioError('Give the two moves different labels.');
+  return { scene: required(turn.scene, 'Scene', 280), advance, mistake, setback: required(turn.setback, 'Setback', 220),
+    ...sound(turn.sound) };
+}
+
 export function validateStory(input) {
   if (!themes.includes(input?.theme) || !Array.isArray(input.turns) || input.turns.length < 3 || input.turns.length > 6) {
     throw new StudioError('The story needs an illustration and three to six turns.');
   }
   const game = { title: required(input.title, 'Title', 72), theme: input.theme, objective: required(input.objective, 'Objective', 180),
-    turns: input.turns.map(turn => {
-      const advance = required(turn?.advance, 'Advance', 70), mistake = required(turn?.mistake, 'Mistake', 70);
-      if (advance.toLowerCase() === mistake.toLowerCase()) throw new StudioError('Give the two moves different labels.');
-      return { scene: required(turn.scene, 'Scene', 280), advance, mistake, setback: required(turn.setback, 'Setback', 220),
-        ...sound(turn.sound) };
-    }), ending: required(input.ending, 'Ending', 240), ...sound(input.endingSound, 'endingSound') };
+    turns: input.turns.map(validateStoryTurn), ending: required(input.ending, 'Ending', 240), ...sound(input.endingSound, 'endingSound') };
   return game;
 }
 
