@@ -7,6 +7,11 @@ import { required, StudioError } from './studio-fields.mjs';
 const roles = specialistTeams.flatMap(team => team.specialists.map(role => role.id));
 const limit = sourceReviewLimits.bytes;
 
+// Number small files first and break ties by relative path. Browser suggestions
+// and hand-entered paths must produce the same model request on every host.
+const numberedFiles = files => files.toSorted((a, b) => a.bytes - b.bytes ||
+  (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+
 export function validateShortlist(files) {
   if (!Array.isArray(files) || files.length < 2 || files.length > sourceReviewLimits.files ||
       files.some(file => typeof file?.path !== 'string' || !file.path || !Number.isSafeInteger(file.bytes) ||
@@ -30,8 +35,9 @@ export const coordinationGuidance = 'You are the Main Studio Agent. Read the sho
 
 export async function coordinationRequest(workspace, plan) {
   validateShortlist(plan.files);
-  const selected = await readSelected(workspace, plan.files.map(file => file.path), true, true);
-  if (!isDeepStrictEqual(selected.map(item => item.file), plan.files)) {
+  const files = numberedFiles(plan.files);
+  const selected = await readSelected(workspace, files.map(file => file.path), true, true);
+  if (!isDeepStrictEqual(selected.map(item => item.file), files)) {
     throw new Error('The shortlist changed. Reopen source review and check the files before assigning work.');
   }
   const format = { type: 'object', additionalProperties: false, required: ['reason', 'work'], properties: {
@@ -54,8 +60,9 @@ export function coordinationReport(plan, answer) {
   const reason = required(record?.reason, 'Assignment rationale', 400);
   if (!Array.isArray(record.work) || record.work.length > 4) throw new Error('Choose a smaller team for this change.');
   if (record.work.length === 0) throw new Error('The Main Studio Agent stopped before assigning work. ' + reason);
+  const files = numberedFiles(plan.files);
   const team = record.work.map(item => {
-    const file = Number.isInteger(item?.file) && plan.files[item.file - 1];
+    const file = Number.isInteger(item?.file) && files[item.file - 1];
     if (!file) throw new Error('The Main Studio Agent chose a file outside the approved shortlist.');
     return { path: file.path, roleId: item.roleId, instruction: required(item.instruction, 'File brief', 350) };
   });

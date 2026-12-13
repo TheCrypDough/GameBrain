@@ -34,6 +34,8 @@ test('the lead can delegate only distinct roster roles on the pinned shortlist',
   const { dir, files, selected } = await fixture(t, 3);
   const plan = { question: 'Change the relay.', files: selected.map(item => item.file) };
   const { packet, format } = await coordinationRequest(dir, plan);
+  const reversed = { ...plan, files: plan.files.toReversed() };
+  assert.deepEqual((await coordinationRequest(dir, reversed)).packet, packet);
   assert.deepEqual(packet.shortlist.map(item => item.file), [1, 2, 3]);
   assert.equal(packet.shortlist[1].source, selected[1].source);
   assert.equal(packet.roster.includes('qa-playtest-lead'), false);
@@ -47,6 +49,8 @@ test('the lead can delegate only distinct roster roles on the pinned shortlist',
     assert.throws(() => report([first, { ...second, ...invalid }]));
   }
   const receipt = report([first, second]).data.sourceDelegation;
+  const other = coordinationReport(reversed, JSON.stringify({ work: [first, second], reason: 'Same edits.' }));
+  assert.deepEqual(other.data.sourceDelegation.team, receipt.team);
   const review = { ...plan, leadTaskId: 'local-lead' };
   assert.deepEqual(assignedReview(review, receipt).files, [plan.files[1], plan.files[0]]);
   assert.throws(() => assignedReview(review, null), /no matching/u);
