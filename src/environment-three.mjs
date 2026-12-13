@@ -77,7 +77,8 @@ export async function retimeFlight({ build, revisionId, pace, ...options }, save
   });
 }
 
-export async function stageThreeEnvironment({ selection, libraryFiles, webBuilds, scratchRoot, portable = false, alternate, course, frozenWeather }, save) {
+export async function stageThreeEnvironment({ selection, libraryFiles, webBuilds, scratchRoot, portable = false, alternate, course, atSea, frozenWeather }, save) {
+  if (atSea && course) throw new StudioError('Choose one starting activity. You can board the boat after leaving the flight trial.');
   let trial;
   if (course) {
     let gates;
@@ -89,7 +90,8 @@ export async function stageThreeEnvironment({ selection, libraryFiles, webBuilds
     const modules = ['storm-clouds.mjs', 'water-surface.mjs'];
     const version = await stageThreeFiles(output, [...['index.html', 'player.css', 'scene.mjs', 'landscape.mjs', 'flight-map.mjs', 'flight-course.mjs',
       'flight-game.mjs', 'weather.mjs', 'live-cloth.mjs', 'garment-fitting.mjs', 'traffic.mjs', 'shot-camera.mjs',
-      'camera-move.mjs', 'camera-gltf.mjs', 'shot-path.mjs']
+      'camera-move.mjs', 'camera-gltf.mjs', 'shot-path.mjs', 'launch-art.mjs', 'launch-physics.mjs', 'launch-wake.mjs',
+      'launch-sound.mjs', 'pilot.mjs']
       .map(name => [new URL(name, template), name]), [new URL('./environment-sampler.mjs', import.meta.url), 'environment-sampler.mjs']], modules);
     await Promise.all(['storm-clouds', 'water-surface'].map(async name => {
       const field = await readFile(new URL(`./environment/godot/${name}.gdshaderinc`, import.meta.url), 'utf8');
@@ -97,6 +99,7 @@ export async function stageThreeEnvironment({ selection, libraryFiles, webBuilds
     }));
     const provenance = environmentProvenance(selection, 'three', version, files);
     provenance.cameraSequence = 1;
+    if (atSea) provenance.atSea = true;
     const rules = trial && await stagedFlightRules(output);
     if (trial) {
       const content = JSON.stringify(trial) + '\n';

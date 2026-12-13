@@ -27,6 +27,14 @@
       <div class="take-controls" id="cues" role="group" aria-label="Weather cues"></div>
     </div>
   </header>
+  <aside id="helm" aria-label="Boat instruments" hidden>
+    <div id="helm-panel">
+      <div><small id="helm-label">Sea rescue</small><strong id="aboard"></strong></div>
+      <div id="beacon"><span aria-hidden="true">↑</span><strong id="bearing"></strong></div>
+      <div><small>Speed</small><strong id="knots"></strong></div>
+    </div>
+    <output id="helm-hint" role="status"></output>
+  </aside>
   <aside id="trial" hidden aria-label="Flight time trial">
     <div id="trial-strip">
       <div><small>Beacons</small><strong id="trial-count"></strong></div>
@@ -62,9 +70,13 @@
       <button data-direction="right" aria-label="Move right">→</button>
     </div>
     <div class="timeline">
+      <button id="helm-tools" hidden aria-expanded="false">Boat tools</button>
       <div class="actions">
         <button id="trial-enter" hidden>Flight time trial</button>
         <button id="view-mode">Fly over</button>
+        <button id="helm-toggle" aria-pressed="false">Sea rescue</button>
+        <button id="stern-view" hidden>Bow view</button>
+        <button id="boat-audio" aria-pressed="false" hidden>Boat sound off</button>
         <button id="ride" aria-pressed="false" hidden>Ride along</button>
         <button id="next-car" hidden>Next car</button>
         <label id="angle" hidden>Camera <select aria-label="Ride camera">

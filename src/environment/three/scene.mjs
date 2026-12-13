@@ -4,6 +4,7 @@ import { loadCoastalWaves, loadRegionalWater, parseEnvironment, sampleEnvironmen
 import { landscape } from './landscape.mjs';
 import { flightMap } from './flight-map.mjs';
 import { createFlightGame } from './flight-game.mjs';
+import { pilot } from './pilot.mjs';
 import { weather } from './weather.mjs';
 import { wearableCloth } from './live-cloth.mjs';
 import { garmentFittingObject } from './garment-fitting.mjs';
@@ -114,7 +115,7 @@ function wireControls(reset, switchMode, inspect, unlock) {
     if (event.code === 'KeyR' && !event.repeat) reset();
     if (event.code === 'KeyF' && !event.repeat) switchMode();
     if (event.code === 'KeyC' && !event.repeat) inspect();
-    if (event.code === 'KeyM' && !event.repeat && !element('map-open').hidden) element('map-open').click();
+    if (event.code === 'KeyM' && !event.repeat && !document.body.hasAttribute('data-pilot') && !element('map-open').hidden) element('map-open').click();
     unlock();
   });
   window.addEventListener('keyup', event => keyboard.delete(event.code));
@@ -191,6 +192,13 @@ async function start() {
   const velocity = new THREE.Vector2();
   const next = new THREE.Vector2();
   const limit = (regional ? land.bounds : land.water).clone().expandByScalar(-0.7);
+  const skipper = pilot({ scene, camera, land, conditions, profile, buoy: boat, flightCourse: Boolean(course),
+    afloat: geography && ((x, z) => {
+      if (x < limit.min.x || x > limit.max.x || z < limit.min.y || z > limit.max.y || !land.loadedAt(x, z)) return false;
+      const ground = land.height(x, z);
+      return Number.isFinite(ground) && ground < profile.waterLevel - .3 &&
+        (!regional || sampleRegionalDepth(regional, x, -z) > .3);
+    }) });
   if (regional) land.trackBuoy(boat.position);
   const cameraOffset = regional ? new THREE.Vector3(6, 7, 11) : new THREE.Vector3(16, 16, 25);
   const target = new THREE.Vector3();
@@ -250,6 +258,11 @@ async function start() {
   }
 
   function reset() {
+    if (skipper.active && !skipper.reset()) skipper.toggle(false);
+    resetWorld();
+  }
+
+  function resetWorld() {
     time = 0;
     then = undefined;
     slider.value = '0';
@@ -265,6 +278,7 @@ async function start() {
   }
 
   function switchMode() {
+    if (skipper.active) return;
     flying = !flying;
     inspecting = false;
     updateClothView();
@@ -280,7 +294,7 @@ async function start() {
   }
 
   function inspectCloth() {
-    if (!cloth) return;
+    if (skipper.active || !cloth) return;
     inspecting = !inspecting;
     flying = false;
     element('view-mode').textContent = 'Fly over';
@@ -315,6 +329,20 @@ async function start() {
     if (/^(?:Arrow|Key[WASDFR])/u.test(event.code) || (navigate && event.code === 'KeyM') || (cloth && event.code === 'KeyC')) startExperience();
   });
   element('reset').addEventListener('click', reset);
+  let channelWarning = '';
+  function board() {
+    if (!skipper.toggle(!skipper.active)) {
+      channelWarning = 'Too shallow or narrow for this boat. Place the launch in deeper water.';
+      status.textContent = channelWarning;
+      return;
+    }
+    channelWarning = '';
+    flying = inspecting = false;
+    element('view-mode').textContent = 'Fly over';
+    updateClothView();
+    resetWorld();
+  }
+  element('helm-toggle').addEventListener('click', board);
   element('view-mode').addEventListener('click', switchMode);
   clothView.addEventListener('click', inspectCloth);
   play.addEventListener('click', () => {
@@ -338,6 +366,7 @@ async function start() {
   const game = course && createFlightGame({
     course, scene, land, camera, profile, conditions, motion, boat, relief, startExperience
   });
+  if (manifest.atSea && !game) board();
 
   function step(now) {
     const interval = then === undefined ? 0 : Math.max(0, (now - then) / 1000);
@@ -353,11 +382,15 @@ async function start() {
       requestAnimationFrame(step);
       return;
     }
-    if (running) time += delta;
+    if (running && !(skipper.active && skipper.waiting)) time += delta;
     const state = sampleEnvironment(profile, time);
-    conditions.update(state, camera, running, flying ? flight : boat.position, boat.position, velocity);
+    const focus = skipper.active ? skipper.position : flying ? flight : boat.position;
+    conditions.update(state, camera, running, focus, boat.position, velocity);
     const input = motion();
-    if (flying && input.lengthSq()) {
+    let availability;
+    if (skipper.active) {
+      availability = skipper.step(input, delta, state);
+    } else if (flying && input.lengthSq()) {
       const x = THREE.MathUtils.clamp(flight.x + input.x * 145 * delta, land.bounds.min.x, land.bounds.max.x);
       const z = THREE.MathUtils.clamp(flight.z + input.y * 145 * delta, land.bounds.min.y, land.bounds.max.y);
       if (land.resident(x, z)) {
@@ -386,7 +419,7 @@ async function start() {
       boat.rotation.x = THREE.MathUtils.clamp((conditions.waveAt(x, -z - 0.55) - conditions.waveAt(x, -z + 0.55)) * 0.62, -0.42, 0.42);
       boat.rotation.z = THREE.MathUtils.clamp((conditions.waveAt(x + 0.44, -z) - conditions.waveAt(x - 0.44, -z)) * 0.74, -0.42, 0.42);
     }
-    if (cloth && delta > 0) {
+    if (cloth && !skipper.active && delta > 0) {
       const wind = sampleWind(profile, state, windOrigin.east + boat.position.x, windOrigin.north - boat.position.z);
       toLocal.copy(boat.quaternion).invert();
       clothWind.set(wind.east, 0, -wind.north);
@@ -413,17 +446,19 @@ async function start() {
       }
       if (cloth.sim.advance(delta, clothWind.applyQuaternion(toLocal), clothGravity.applyQuaternion(toLocal), state.rain)) cloth.paint();
     }
-    cameraView();
-    const availability = land.stream(flying ? flight : boat.position);
+    if (!skipper.active) {
+      cameraView();
+      availability = land.stream(focus);
+    }
     conditions.draw(camera);
     if (now - lastHud > 100) {
-      const location = flying ? flight : boat.position;
+      const location = focus;
       element('conditions').textContent = `${time.toFixed(1)} s · Rain ${state.rain.toFixed(0)} mm/h · Wind ${Math.hypot(state.windEast, state.windNorth).toFixed(1)} m/s`;
       element('sea').textContent = `Visibility ${Math.round(state.visibility)} m · Waves ${state.waveHeight.toFixed(2)} m`;
       element('position').textContent = `East ${location.x.toFixed(1)} m · North ${(-location.z).toFixed(1)} m`;
       if (cloth) clothState.textContent = `${clothName} wetness ${Math.round(cloth.sim.wetness * 100)}%`;
       status.textContent = availability.unavailable ? `Unavailable terrain tiles: ${availability.unavailable}`
-        : availability.pending ? 'Loading terrain…' : '';
+        : availability.pending ? 'Loading terrain…' : channelWarning;
       slider.value = Math.min(time, Number(slider.max));
       lastHud = now;
     }

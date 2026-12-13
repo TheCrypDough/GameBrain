@@ -6,6 +6,8 @@ The studio, evidence and release workflow should be usable with projects from an
 
 ## Project records
 
+In **Content Studio → Weather and water**, save a timeline without terrain and choose **Start with a sea rescue**. [Pilot the launch](docs/first-release.md#pilot-the-launch) through the changing weather to pick up three drifting crews. Choose **Offline** for a single playable HTML file. A timeline with mapped terrain offers coastal exploration instead.
+
 In **Illustrated choices → Studio team**, [build three scenes in parallel](docs/first-release.md#build-three-scenes-in-parallel). Assign the opening, turning point and finale to local specialists, each with a model and a direction of your own. A fresh Playability Specialist [checks the clues](docs/first-release.md#check-the-clues) in both button orders. A Narrative Continuity Specialist [checks the writing](docs/first-release.md#check-the-writing). Try a rewrite in the player before saving it as a new revision.
 
 Take a saved illustrated game from **Canvas → Godot project** into an editable native player. [Export a story](docs/first-release.md#export-an-illustrated-game) with its exact choices, animated setting, sound cues, route tests and Windows and Linux desktop presets. Other engines can use the same story JSON and WAV files.

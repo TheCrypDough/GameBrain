@@ -3590,6 +3590,9 @@ export function environmentPage(project, configured, drafts, draft, tiles, terra
       ${browserReady ? `<form method="post" action="${path}/${e(draft.id)}/browser">
         <label>Browser revision label<input name="label" maxlength="80" value="${e(draft.title.slice(0, 62))} · Three.js" required></label>
         ${courseEditor(path, draft)}
+        <label><input type="checkbox" name="atSea" value="yes"> ${draft.geography ? 'Start at the helm' : 'Start with a sea rescue'}</label>
+        <p class="muted">${draft.geography ? 'Pilot the launch in navigable water around the mapped starting point. Allow at least 5 m of open water and 30 cm of depth.'
+    : 'Recover three drifting crews in open water. The boat and rafts respond to this timeline.'} Choose one starting activity. The boat is also available while exploring.</p>
         <label>Alternate weather<select name="alternateVersion">
           <option value="">Only this take</option>
           ${drafts.filter(item => item.id !== draft.id && item.profile.keyframes.at(-1).at === draft.profile.keyframes.at(-1).at)

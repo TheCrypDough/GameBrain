@@ -240,6 +240,24 @@ with r.open(sys.argv[1],'w',width=300,height=200,count=1,dtype='float32',crs='EP
     });
     await page.keyboard.up('ArrowRight');
     assert.match(await position.textContent(), /East 1[23]\./u);
+    await game.getByRole('button', { name: 'Pilot boat' }).tap();
+    await game.getByText('Heading', { exact: true }).waitFor();
+    await game.locator('canvas[tabindex]').focus();
+    await page.keyboard.down('ArrowRight');
+    await game.locator('#aboard').filter({ hasText: /^08\d°/u }).waitFor({ timeout: 18_000 });
+    await page.keyboard.up('ArrowRight');
+    await page.keyboard.down('ArrowUp');
+    await game.getByText(/Shallow water/u).waitFor({ timeout: 22_000 });
+    await page.keyboard.up('ArrowUp');
+    const stopped = await position.textContent();
+    t.diagnostic('Boat stopped at the sloping shore · ' + stopped);
+    assert.match(stopped, /East (?:[89]|1[012])\./u);
+    await page.keyboard.down('ArrowDown');
+    await position.filter({ hasText: /East [1-6]\./u }).waitFor({ state: 'attached', timeout: 15_000 });
+    await page.keyboard.up('ArrowDown');
+    await game.getByRole('button', { name: 'Boat tools' }).tap();
+    await game.getByRole('button', { name: 'Leave boat' }).tap();
+    await game.getByRole('button', { name: 'Fly over' }).waitFor();
     assert.deepEqual(errors, []);
     await page.close();
   }

@@ -94,7 +94,7 @@ export function shotCamera(source, land, profile) {
   format.addEventListener('change', resize);
   function show(review, error) {
     priming = false;
-    byId('move-label').hidden = review || inTrial();
+    byId('move-label').hidden = review || inTrial() || document.body.hasAttribute('data-pilot');
     setup.hidden = canvas.hidden = start.hidden = review;
     byId('new-shot').hidden = preview.hidden = !review;
     byId('review-shot').hidden = review || !take;

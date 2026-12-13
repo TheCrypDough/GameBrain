@@ -694,7 +694,7 @@ GameBrain can verify source export and staged build routing without a native Unr
 
 Open a saved environment in **Content Studio → Weather and water**. Enter a browser revision label and choose **Build Three.js revision**. GameBrain checks the pinned profile and kit, then opens a private playable revision. The snapshot records the exact environment, terrain, district, and foliage files it used. Its JavaScript, models and credits travel with the export.
 
-Choose **Add a flight time trial** to make a game in either browser format. Start with the suggested circuit or clear it and tap the map. You can also enter 2–16 ordered checkpoints in metres east and north of launch. Negative values go west or south. Studio checks their separation and calculates the time limit from distance, turns and difficulty. The route is frozen in the revision. Leaving the box unchecked keeps the original explorer.
+Choose **Add a flight time trial** to make a game in either browser format. Start with the suggested circuit or clear it and tap the map. You can also enter 2–16 ordered checkpoints in metres east and north of launch. Negative values go west or south. Studio checks their separation and calculates the time limit from distance, turns and difficulty. The route is frozen in the revision. Leave both starting activities unchecked for the original explorer.
 
 Choose **Start flight**. Steer with the arrows, WASD or the on-screen pad. The clock starts with your first steering input. Follow the arrow to each gold beacon in order. Wind pushes the aircraft sideways and altitude follows terrain and roofs automatically. **Pause** or P lets you resume, restart or explore. R restarts immediately. To replay the same route with another take, choose **Explore world**, switch weather, then choose **Flight time trial**. Each take keeps its own best time until the page closes. A finish sends the hosted player a completion event once per page. Offline play sends no reports. [Course rules](../test/flight-course.test.mjs) and [browser checks](../test/portable-world.test.mjs) cover these workflows.
 
@@ -729,6 +729,19 @@ Choose **Map** or press **M** to pause the scene and scout the landscape. The re
 New kits include the same **flight-map.png** for Godot and Three.js. Its colours show relative elevation across the region. Light roof shapes show buildings, including the open space in courtyards. Studio samples the pinned heightmaps directly so small hills can remain visible between vertices of the distant model. Existing browser exports retain their original player. Rebuild an older kit and create a new revision to pick up the shared map. [Flight map replay](../test/terrain.test.mjs)
 
 Use the existing private player to review, record findings, or download the browser ZIP. The normal acceptance gate applies before publication in Discover. The published player can record the first interaction against its campaign link. [Browser workflow tests](../test/environment.test.mjs) · [City and terrain workflow tests](../test/geographic-environment.test.mjs) · [Three.js renderer documentation](https://threejs.org/docs/pages/WebGLRenderer)
+
+### Pilot the launch
+
+Open a saved timeline in **Content Studio → Weather and water**. Choose one starting activity and select **Build Three.js revision**. Use **Standard** for separate files or **Offline** for an HTML file you can open directly in a WebGL 2 browser. Existing saved revisions retain their original player.
+
+* **Start with a sea rescue** appears without mapped terrain. Follow the gold arrow to each of three drifting rafts. Within 6 metres, hold a speed of 3 m/s or less relative to the water for 0.45 seconds. Use the down arrow to brake and release it before you reverse. The time starts on first movement. A completed rescue on a flight project leaves the flight result unchanged. The distant headlands are scenery.
+* **Start at the helm** appears with mapped terrain. Use open water at the launch point. The player tries north and east headings and keeps the buoy available if neither fits. Aim for at least 5 metres of clearance and over 30 cm of depth. Depth checks use loaded terrain and the regional water field when available. Reverse and turn to clear a bank. Enable **Extend water across connected terrain** before saving for travel beyond the launch patch.
+
+Use the arrows, WASD or the touch pad. **Reset** or **R** returns to launch. **Boat tools** includes a view from in front of the bow, motor and spray audio, weather playback, a manual camera where recording is supported and **Leave boat**. From the explorer choose **Pilot boat** or **Sea rescue** to board again. Weather controls change the conditions while the boat continues to move. For a planned camera path, leave the boat first.
+
+The launch samples the authored wave surface at six positions and integrates buoyancy, damping, pitch, roll, propulsion, drag, current and wind at 90 steps per simulated second. A 97 × 97 grid follows the boat and carries the wake with the current. The wake displaces the rendered surface and fades after passage. It does not feed back into hull buoyancy or reflect from the shoreline. This is a game simulation. The boat and rescue are specific to the Three.js player.
+
+The [physics checks](../test/launch-physics.test.mjs) cover trim, turning, drift, rough seas, wake decay and pickup rules. The [browser rehearsal](../test/portable-world.test.mjs) steers by the on-screen instruments to finish an offline rescue and restart. The [coastal rehearsal](../test/coastal-waves.test.mjs) takes a mapped launch to a shoal and backs it out.
 
 ### Volumetric storms
 

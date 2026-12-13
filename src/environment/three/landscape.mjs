@@ -103,6 +103,7 @@ export async function landscape(scene, geography, grid, foliage, waterLevel) {
   let unavailable = 0;
   let buoy;
   const buoyPoint = new THREE.Vector2();
+  let beach;
 
   function describe(path, grid, ground) {
     const limits = localBounds(grid);
@@ -162,6 +163,7 @@ export async function landscape(scene, geography, grid, foliage, waterLevel) {
     const sand = new THREE.Mesh(new THREE.BoxGeometry(55.8, 0.85, 5), new THREE.MeshStandardMaterial({ color: 0x99896c }));
     sand.position.set(0, waterLevel - 0.06, -15.8);
     scene.add(sand);
+    beach = sand;
     sand.updateMatrixWorld(true);
     colliders.add(sand);
   }
@@ -177,6 +179,7 @@ export async function landscape(scene, geography, grid, foliage, waterLevel) {
     : ground.every(tile => tile.overview) ? ground.map(tile => tile.overview.geometry) : [];
 
   return {
+    beach,
     origin, bounds, water, relief, highPoint: rayHeight - 20 - waterLevel,
     reserveShot(samples) {
       // Hold the corridor and the subject across the take so moving through a
