@@ -63,6 +63,7 @@ import { downloadSteamKit, prepareSteamDepot, steamKitInput } from './steam-kit.
 import { createSteamInstallCheck, steamInstallSelection } from './steam-install.mjs';
 import { canConsultSpecialists, departments, findSpecialist, specialistConsultant } from './specialist-roster.mjs';
 import { createSourceReviewRunner, sourceSpecialist } from './source-review.mjs';
+import { readSelected } from './source-files.mjs';
 import { createStudioSessions } from './studio-sessions.mjs';
 import { recoveryRecord } from './studio-recovery.mjs';
 import { openStudio, StudioError } from './studio-store.mjs';
@@ -247,7 +248,7 @@ const privateAssetsRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/(.*)$/u;
 const npcDialogueRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/\.gamebrain\/characters(?:\/([a-z][a-z0-9-]{0,31}))?$/u;
 const publicNpcAssetsRoute = /^\/live-play\/([A-Za-z0-9_-]{22})\/(.*)$/u;
 const characterEndpoint = /^\.gamebrain\/characters(?:\/([a-z][a-z0-9-]{0,31}))?$/u;
-const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-web|godot-scene|godot-desktop-check|godot-android-check|editor-check|portable-engine|unity-desktop|unreal-desktop|network-build|network-matrix|browser-assets|model-trial|(${uuid})(?:/(authorize|pause|resume|tasks|debrief|release-candidate)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|undo-source|apply-browser-repair|browser-build|browser-candidate|desktop-finding|desktop-repair|android-repair|editor-repair|editor-build|qa-playtest|library))?)?))?$`);
+const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-web|godot-scene|godot-desktop-check|godot-android-check|editor-check|portable-engine|unity-desktop|unreal-desktop|network-build|network-matrix|browser-assets|model-trial|(${uuid})(?:/(authorize|pause|resume|tasks|debrief|release-candidate)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|undo-source|apply-browser-repair|browser-build|source-preview|browser-candidate|desktop-finding|desktop-repair|android-repair|editor-repair|editor-build|qa-playtest|library))?)?))?$`);
 const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(brief|mission|assets)|/assets/(${uuid})/(save|approve|retire)|/releases/(${uuid})/export)?$`);
 const prelaunchKitRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/prelaunch/export$`);
 const pressMediaRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/media(?:/(${uuid})/(approve|retire))?$`);
@@ -2211,16 +2212,24 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method === 'GET') {
             const findingId = url.searchParams.get('finding');
             const finding = findingId && store.workbench.finding(projectId, findingId);
-            return page(response, sourceReviewPage(project, scoped, runner.sourceReviewConfigured, finding));
+            const plan = url.searchParams.has('fromMission') && store.missions.canvasOption(projectId, Object.fromEntries(url.searchParams));
+            if (plan && (finding || (scoped && plan.workspace !== scope.workspace))) {
+              throw new StudioError('Open the Canvas option in the original project workspace.', 409);
+            }
+            return page(response, sourceReviewPage(project, scoped, runner.sourceReviewConfigured, finding, plan, scope?.id));
           }
           if (!runner.sourceReviewConfigured) throw new StudioError('Local source review is unavailable on this host.', 409);
           if (!scoped) throw new StudioError('Allow Plan for the Project Source Review Specialist in the project scope first.', 409);
           const input = await formData(request);
           if (input.findingId) store.workbench.finding(projectId, input.findingId);
+          const origin = input.fromMission && store.missions.canvasOption(projectId, input);
+          if (origin && (scope.id !== input.scopeId || origin.workspace !== scope.workspace || input.findingId)) {
+            throw new StudioError('Reopen the Canvas option under the current scope and original workspace.', 409);
+          }
           const workspace = await resolveWorkspace(scope.workspace);
           if (workspace !== scope.workspace) throw new StudioError('The project workspace has been redirected. Update its scope.', 409);
-          const review = await runner.draftSourceReview(workspace, input);
-          const mission = store.missions.draftSourceReview(projectId, scope.id, review, input.findingId);
+          const review = await runner.draftSourceReview(workspace, origin ? { ...input, proposeChange: 'yes' } : input);
+          const mission = store.missions.draftSourceReview(projectId, scope.id, review, input.findingId, origin && input);
           return redirect(response, `/studio/projects/${projectId}/missions/${mission}`);
         }
         const feedbackUpdate = path.match(feedbackUpdateRoute);
@@ -3839,6 +3848,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               canContinueRepair: Boolean(details.prototypeRepair && runner.browserQaConfigured && runner.modelTrialOptions?.length &&
                 canRepairPrototype(missions.scope(projectId), modelTrialSpecialist.id)),
               canSaveDocuments: Boolean(libraryFiles),
+              previewTools: { vite: runner.browserBuildConfigured, godot: runner.canBuildGodotWeb,
+                portable: runner.portableEngineConfigured, qa: runner.browserQaConfigured },
               canRetestProposal: runner.browserBuildConfigured && runner.browserQaConfigured,
               canRetestMappedGodot: runner.browserQaConfigured && Boolean(details.mappedGodotCandidate) &&
                 runner.networkBuildOptions?.(missions.scope(projectId)?.workspace, [details.mappedGodotCandidate])
@@ -4217,6 +4228,25 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (operation === 'tasks' && taskAction === 'browser-build') {
               runner.validateTask?.({ agentId: browserBuildSpecialist.id, action: 'build' });
               const draftId = missions.draftBrowserBuild(projectId, missionId, taskId);
+              return redirect(response, `${index}/${draftId}`);
+            }
+            if (operation === 'tasks' && taskAction === 'source-preview') {
+              const { scopeId, requestId, builder, preset, profile, plan } = await formData(request);
+              const playtest = plan?.trim() ? browserQaPlan({ plan, profile }) : undefined;
+              if (playtest && !runner.browserQaConfigured) throw new StudioError('Enable browser playtesting on this host.', 409);
+              const settings = { scopeId, requestId, builder, preset: builder === godotSpecialist.id ? preset : undefined, playtest };
+              const { current, existing, change } = missions.sourcePreviewContext(projectId, missionId, taskId, settings);
+              if (existing) return redirect(response, `${index}/${existing}`);
+              const workspace = await resolveWorkspace(current.workspace);
+              if (workspace !== current.workspace || !runner.freezeRoundtablePipeline) {
+                throw new StudioError('Verify the workspace and enable the selected browser build worker.', 409);
+              }
+              const [selected] = await readSelected(workspace, [change.file.path], true);
+              if (!isDeepStrictEqual(selected.file, change.file)) throw new StudioError('The proposed file changed. Review its current source before previewing.', 409);
+              const recipe = await runner.freezeRoundtablePipeline({ agentId: builder, actions: ['build'] }, workspace,
+                { target: 'browser', godotPreset: settings.preset });
+              const draftId = missions.draftSourcePreview(projectId, missionId, taskId, settings, recipe,
+                (task, metadata) => runner.validateTask(task, metadata));
               return redirect(response, `${index}/${draftId}`);
             }
             if (operation === 'tasks' && taskAction === 'browser-candidate') {

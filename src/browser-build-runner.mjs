@@ -158,7 +158,8 @@ export function createBrowserBuildRunner({ jobs, scratchRoot, studioState, webBu
         return { ...build, provenance };
       });
       return { status: 'completed', data: { browserBuild }, answer: `Vite ${version} produced a saved browser build with ${browserBuild.files.length} checked files.\n` +
-        `Source SHA-256 ${provenance.sourceSha256}. ${stagedChange ? 'The browser retest will use this candidate.' : 'Select this build when adding a private revision.'}` };
+        `Source SHA-256 ${provenance.sourceSha256}. ${job.input.sourcePreview ? 'Built the staged change for private play.'
+          : stagedChange ? 'The browser retest will use this candidate.' : 'Select this build when adding a private revision.'}` };
     } finally {
       await rm(scratch, { recursive: true, force: true });
     }

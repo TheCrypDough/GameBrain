@@ -48,7 +48,8 @@ export function createGodotRunner({ jobs, outputRoot, executable = process.env.G
         candidate, browserSource: job.input.browserSource });
       const { version, preset, smoke } = browserBuild.provenance;
       return { status: 'completed', data: { browserBuild }, answer: `Godot ${version} passed ${smoke} and exported ${preset}.\n` +
-        `Checked ${browserBuild.files.length} browser files. ${candidate ? 'The browser retest will use this candidate.' : 'Select this build when adding a private revision.'}` };
+        `Checked ${browserBuild.files.length} browser files. ${job.input.sourcePreview ? 'Built the staged change for private play.'
+          : candidate ? 'The browser retest will use this candidate.' : 'Select this build when adding a private revision.'}` };
     }
     const { value: settings } = await readGodotSettings(job.workspace);
     const entry = required(settings.smokeScript, 'Godot smoke script', 500);

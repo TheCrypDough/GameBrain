@@ -38,7 +38,8 @@ export function createBrowserBuildStore(db) {
     candidate(projectId, revisionId) {
       const result = db.prepare(`SELECT ${buildFields}, json_extract(j.result, '$.browserBuild') AS snapshot
         ${completedBuild} AND j.provider IN ('vite', 'godot', 'portable-engine', 'network-build') AND (
-          (j.provider IN ('vite', 'network-build') AND m.id = ? AND t.position = 1 AND json_extract(t.input, '$.browserCandidate') IS NOT NULL)
+          (j.provider IN ('vite', 'network-build') AND m.id = ? AND t.position = 1 AND json_extract(t.input, '$.browserCandidate') IS NOT NULL
+            AND json_type(t.input, '$.sourcePreview') IS NULL)
           OR json_extract(t.input, '$.repairBuild.revisionId') = ?
           OR json_extract(t.input, '$.roundtableRevision') = ?
           OR json_extract(t.input, '$.appliedRevision') = ?

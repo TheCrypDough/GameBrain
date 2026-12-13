@@ -1490,6 +1490,31 @@ The model sometimes described a new animation in its build proposal. The approve
 
 Run `node --test test/canvas-questions.test.mjs test/canvas-reply-plan.test.mjs`. Set `GAMEBRAIN_TEST_CHROMIUM` to a Chrome executable for the phone layout, or `GAMEBRAIN_TEST_CANVAS_TEAM_MODEL` to an installed Ollama text model for the real team rehearsal.
 
+#### Preview a source change
+
+Use this when a Canvas suggestion needs different game behavior. For example, try two taps to light a lantern while the released version still lights it after one.
+
+1. Set up [local source review](#embedded-source-review) with native Codex and `GAMEBRAIN_CODEX_REVIEW_MODEL` set to an installed Ollama text model. In **Missions**, allow **Plan** for the Project Source Review Specialist and **Build** for a local web builder in the same workspace.
+2. Expand an option from a single reply or team plan. Choose **Propose a code change**. Enter one project-relative UTF-8 file up to 12 KiB. Describe the exact change and how to check it. Choose **Draft source review** and authorize the draft. The specialist receives the chosen option, planning focus and recorded project decisions as context for your request.
+3. Read the before and after text. Choose **Preview without applying** on the completed proposal. This also works with a standalone change proposal from Workbench. Select **Vite**, **Godot Web** or **Portable browser export**. Check the Godot preset when applicable. Portable projects must declare the edited file and every required build input in `gamebrain-pipeline.json`. Only run trusted projects. Build tools execute locally with the host account’s permissions.
+4. For automatic checks, configure [Browser QA](#browser-qa-missions) with `GAMEBRAIN_BROWSER_EXECUTABLE` and allow **Test**. Expand **Check the preview automatically** and choose a profile. For the Lantern Relay test game, use the phone profile with these steps.
+
+   ```text
+   tap #pulse
+   expect text #status | Signal waiting.
+   tap #pulse
+   expect text #status | Lantern lit.
+   ```
+
+5. Choose **Draft playable preview**, review the build inputs and authorize the mission. Studio checks the original file and build snapshot, stages the replacement and verifies the builder’s receipt before saving a private revision. Use **Play staged change** to try it in Canvas. A failed check creates a Workbench finding. You can build a new preview from the same proposal and retain both results.
+6. To keep the edit, allow **Improve** for the source specialist. Follow **Open the source proposal** and select **Draft apply mission**. Review and authorize it separately, even with Scoped YOLO. **Undo this edit** creates a separate restore draft. Both operations check the current file before writing. The released game stays on its existing revision until you accept and publish a new one.
+
+On December 13, 2026, the [Canvas rehearsal](../test/canvas-reply-plan.test.mjs) used Windows Chrome at 390 CSS pixels, local Ollama `qwen2.5:7b` and native Codex through the OpenBot transport. The owner’s instruction specified the new threshold. The model proposed the exact replacement. The portable export stayed dark after one tap and lit after two. Applying and undoing the edit restored the original file. Discover kept serving the original release on the isolated test site. A separate scripted run repeated the preview with a deliberately incorrect expectation and recorded a finding.
+
+The [builder tests](../test/roundtable-web.test.mjs) used scripted proposals and real exports. Chrome checked the revised success message in the Three.js game built by Vite 8.4.1 and the four-pulse tuning log in Godot Web 4.7.2. Both rejected stale source. The Godot check verifies the loaded setting. Physical phones and native Omarchy still need a rehearsal.
+
+For the live Canvas run, set `GAMEBRAIN_TEST_CANVAS_TEAM_MODEL` and `GAMEBRAIN_TEST_CODEX_SOURCE_MODEL` to the installed model, `GAMEBRAIN_TEST_CODEX_EXECUTABLE` to the native Codex executable and `GAMEBRAIN_TEST_CHROMIUM` to Chrome or Chromium. Run `node --test --test-name-pattern="Installed Ollama specialists" test/canvas-reply-plan.test.mjs`. For the builder checks, keep the browser configured, set `GAMEBRAIN_TEST_VITE=1` and `GAMEBRAIN_TEST_GODOT_WEB` to the Godot executable with its Web template installed, then run `node --test --test-name-pattern="preview one source proposal" test/roundtable-web.test.mjs`.
+
 #### Single reply rehearsal
 
 The workflow test uses a QA reply to propose a browser build, runs a real Node-backed portable pipeline after approval, and plays the accepted Lantern Relay export from local Discover. Phone-width Chrome exercises plan creation and verifies the lantern’s response to a pulse. The planning responses use a model fixture. [Canvas reply plan test](../test/canvas-reply-plan.test.mjs)
