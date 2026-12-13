@@ -453,6 +453,7 @@ form:has([name=teamPlan][value=yes]:not(:checked)) .canvas-plan-focus { display:
 .source-list small { white-space: nowrap; color: var(--muted); font: 12px var(--mono); }
 .source-preview select { max-width: 100%; }
 .source-preview:has([name=builder] option:not([value=gamebrain-godot]):checked) .preview-preset { display: none; }
+.source-preview:has([name=builder] option:not([value=gamebrain-portable-engine]):checked) .portable-hint { display: none; }
 .canvas-roles { margin-bottom: 18px; }
 .canvas-roles details { border-bottom: 1px solid var(--rule); }
 .canvas-roles summary { padding-block: 10px; cursor: pointer; }

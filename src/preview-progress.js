@@ -3,6 +3,21 @@ const label = panel.querySelector('[role=status]');
 const stages = [...panel.querySelectorAll('[data-state]')];
 const play = panel.querySelector('[data-play]');
 const finding = panel.querySelector('[data-finding]');
+const cards = [...document.querySelectorAll('.mission-steps > li')];
+
+// Fetch the full reports once, after polling ends. Keep any already completed card
+// and its forms intact, including an in-progress request for another preview.
+async function finishReports() {
+  const response = await fetch(location.pathname, { cache: 'no-store', redirect: 'error' });
+  if (!response.ok) throw new Error();
+  const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+  for (const card of cards) {
+    const report = page.getElementById(card.id);
+    if (report && card.hasAttribute('data-awaiting-report') && !card.contains(document.activeElement)) card.replaceWith(report);
+  }
+  const authority = page.querySelector('[data-preview-authority]');
+  if (authority) document.querySelector('[data-preview-authority]')?.replaceWith(authority);
+}
 
 function updateLink(link, prefix, id) {
   if (!id) return;
@@ -11,6 +26,7 @@ function updateLink(link, prefix, id) {
 }
 
 let delay = 1500;
+let retries = 0;
 async function refresh() {
   if (!document.hidden) {
     try {
@@ -22,13 +38,23 @@ async function refresh() {
         const { state } = result.steps[index];
         stage.textContent = state;
         stage.dataset.state = state;
+        const header = cards[index]?.querySelector(':scope > header > .type');
+        if (header) header.textContent = state[0].toUpperCase() + state.slice(1);
       }
       if (label.textContent !== result.message) label.textContent = result.message;
       updateLink(play, play.dataset.play, result.revisionId);
       updateLink(finding, finding.dataset.finding, result.findingId);
-      if (!result.live) return;
+      if (!result.live) {
+        await finishReports().catch(() => { label.textContent += ' · Refresh task reports for details.'; });
+        return;
+      }
+      retries = 0;
       delay = Math.min(5000, delay + 250);
     } catch {
+      if (++retries > 3) {
+        label.textContent = 'Could not reach Studio. Refresh task reports to reconnect.';
+        return;
+      }
       label.textContent = 'Could not reach Studio. Retrying…';
       delay = 8000;
     }

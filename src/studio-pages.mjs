@@ -5537,7 +5537,7 @@ function previewFields(scope, tools) {
   if (!builders.length || !scope.actions.includes('build')) return '';
   return `<label>Preview builder<select name="builder">${builders.map(([id, name]) => `<option value="${id}">${name}</option>`).join('')}</select></label>
     ${builders.some(([id]) => id === godotSpecialist.id) ? '<label class="preview-preset">Godot Web preset<input name="preset" value="Web" maxlength="100"></label>' : ''}
-    <p>Portable exports must declare the edited file and all files needed to build.</p>
+    <p class="portable-hint">Portable exports must declare the edited file and all files needed to build.</p>
     ${tools.qa && canRunBrowserQa(scope) ? `<details><summary>Check the preview automatically (optional)</summary>${browserQaStepFields({ optional: true })}</details>` : ''}`;
 }
 
@@ -5589,8 +5589,8 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
     (mappedGodot ? canRetestMappedGodot && scope.actions.includes('build') && scope.agents.includes(mappedGodot)
       : canRetestProposal && allowBrowserBuild);
   const project = projectPath(mission.project_id);
-  return `<li class="panel revision" id="task-${e(task.id)}"><header><h3>${e(task.specialist)}</h3>
-      <span class="type">${e(runLabels[task.run_state] ?? 'Waiting to start')}</span></header>
+  return `<li class="panel revision" id="task-${e(task.id)}"${mission.previewStatus?.live && task.run_state !== 'completed' ? ' data-awaiting-report' : ''}><header><h3>${e(task.specialist)}</h3>
+      <span class="type">${e(mission.previewStatus && task.browser_qa_outcome === 'failed' ? 'Check failed' : runLabels[task.run_state] ?? 'Waiting to start')}</span></header>
     <p class="muted">${e(actionLabels[task.action])} · ${e(task.agent_id)}</p>
     <p class="prose">${e(task.instructions)}</p>
     ${mission.proposal ? pipelineNote(task.agent_id, task.action) : ''}
@@ -6199,7 +6199,7 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
         <a href="${projectPath(project.id)}/marketing#release-copy">Open release copy</a></details>` : ''}
       ${mission.comparisonQa ? `<p><a href="${projectPath(project.id)}/comparisons/${e(mission.comparisonQa.comparisonId)}#comparison-playtests">Source comparison</a></p>` : ''}
       ${mission.comparisonStartup ? `<p><a href="${projectPath(project.id)}/comparisons/${e(mission.comparisonStartup.comparisonId)}#comparison-startup">Source comparison</a></p>` : ''}
-      ${mission.state !== 'draft' ? `<p><a class="quiet" href="${path}">Refresh progress</a></p>` : ''}
+      ${mission.state !== 'draft' && !mission.previewStatus?.live ? `<p><a class="quiet" href="${path}">Refresh progress</a></p>` : ''}
     </div>
     <div class="detail-grid studio-grid"><section><h2>Specialist sequence</h2>
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope,
@@ -6221,7 +6221,7 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
           <button class="quiet">Add task</button>
         </form></section>` : ''}
     </section>
-    <section class="panel"><h2>Mission authority</h2>
+    <section class="panel"${mission.previewStatus ? ' data-preview-authority' : ''}><h2>Mission authority</h2>
       ${mission.voiceCredits && mission.approved_by ? '<p>ElevenLabs generation authorized for this take.</p>' : ''}
       ${mission.musicCredits && mission.approved_by ? '<p>One Google Lyria request was authorized for this mission.</p>' : ''}
       ${mission.tripoCredits && mission.approved_by ? '<p>One Tripo generation was authorized for this mission.</p>' : ''}

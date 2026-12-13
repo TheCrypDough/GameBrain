@@ -423,6 +423,10 @@ test('a phone follows a private edit through build and a failed playtest without
     const finding = panel.getByRole('link', { name: 'Review failed check' });
     await finding.waitFor();
     assert.equal(await status.textContent(), 'Preview ready · Playtest failed');
+    await page.locator('.mission-steps').getByText('Check failed', { exact: true }).waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Pause dispatch' }).count(), 0);
+    assert.equal(await page.getByText('Waiting to start', { exact: true }).count(), 0);
+    assert.equal(await page.getByRole('link', { name: /^Refresh/u }).count(), 1);
     const final = await (await send(progress)).json();
     assert.deepEqual(final.steps.map(item => item.state), ['completed', 'completed', 'failed']);
     assert.equal(final.live, false);
