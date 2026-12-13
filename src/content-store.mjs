@@ -92,6 +92,10 @@ const completedRender = `
   LEFT JOIN revision_preview p ON p.id = json_extract(j.result, '$.preview.id')
   ${finishedInProject} AND j.provider IN ('ffmpeg', 'blender') AND json_extract(j.result, '$.preview') IS NOT NULL
 `;
+// A Director or Editor preview belongs to the reserved timeline once the
+// creator actually opens it. Reuse those bytes for transcription and review.
+const renderedCut = `COALESCE(json_extract(j.input, '$.cutId'),
+  (SELECT c.id FROM content_cut c WHERE c.project_id = m.project_id AND c.id = json_extract(j.input, '$.editRender.editId')))`;
 const completedVoice = `
   SELECT j.id, j.created_at, j.result, m.id AS mission_id ${completedTask}
   ${finishedInProject} AND j.provider = 'voice' AND json_extract(j.result, '$.audio') IS NOT NULL
@@ -572,13 +576,13 @@ export function createContentStore(db, write, project, storyboards, library) {
         ...(voice && { narration: voice }), ...(cues.length && { audioCues: cues }), ...(track && { captions: track }) };
     },
     renders(projectId, cutId) {
-      if (cutId) return db.prepare(`${completedRender} AND json_extract(j.input, '$.cutId') = ?
+      if (cutId) return db.prepare(`${completedRender} AND ${renderedCut} = ?
         ORDER BY j.created_at DESC, j.rowid DESC`).all(projectId, cutId).map(renderRecord);
       return db.prepare(`${completedRender} ORDER BY j.created_at DESC, j.rowid DESC`).all(projectId).map(renderRecord);
     },
     cutRender(projectId, cutId, renderId) {
       const row = db.prepare(`${completedRender} AND j.provider = 'ffmpeg' AND j.id = ?
-        AND json_extract(j.input, '$.cutId') = ?`).get(projectId, renderId, cutId);
+        AND ${renderedCut} = ?`).get(projectId, renderId, cutId);
       if (!row) throw new StudioError('Choose a finished render from this cut.', 404);
       return renderRecord(row);
     },
@@ -587,7 +591,7 @@ export function createContentStore(db, write, project, storyboards, library) {
       const source = db.prepare(`SELECT j.id, json_extract(j.result, '$.captions') AS track ${completedTask}
         JOIN library_render s ON s.render_id = j.id JOIN library_version v ON v.id = s.version_id
         JOIN project_library_version p ON p.version_id = v.id AND p.project_id = m.project_id
-        ${finishedInProject} AND j.provider = 'ffmpeg' AND json_extract(j.input, '$.cutId') IS NOT NULL
+        ${finishedInProject} AND j.provider = 'ffmpeg' AND ${renderedCut} IS NOT NULL
           AND v.id = ? AND v.sha256 = json_extract(j.result, '$.preview.sha256')`).get(projectId, versionId);
       if (!source?.track) return null;
       const track = JSON.parse(source.track);

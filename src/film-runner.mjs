@@ -10,6 +10,7 @@ import { comparisonFont, renderComparisonVideo } from './comparison-video.mjs';
 import { stagePlayableTeaser } from './playable-film-teaser.mjs';
 import { measureFrames, sampleFilter, shotList } from './director-cuts.mjs';
 import { measureSound, saveEditFrames } from './edit-inspection.mjs';
+import { localSpeechModel, transcribeRender } from './speech-captions.mjs';
 
 const execute = promisify(execFile);
 const formats = { landscape: [1280, 720], portrait: [720, 1280] };
@@ -20,7 +21,7 @@ const maxOutputBytes = 512 * 1024 * 1024;
 export const ffmpegSpecialist = { id: 'gamebrain-local-ffmpeg', name: 'Local FFmpeg worker', actions: ['render'] };
 export const canRenderCut = scope => Boolean(scope?.agents.includes(ffmpegSpecialist.id) && scope.actions.includes('render'));
 
-export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia, workbenchFiles, webBuilds, getWebRevision,
+export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia, workbenchFiles, webBuilds, getWebRevision, speech = localSpeechModel(),
   executable = process.env.GAMEBRAIN_FFMPEG ?? 'ffmpeg', probe = process.env.GAMEBRAIN_FFPROBE ?? 'ffprobe' }) {
   const run = (binary, args, deadline, options) => execute(binary, args, {
     timeout: deadline, maxBuffer: 64 * 1024, windowsHide: true, ...options
@@ -84,6 +85,7 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
   }
 
   async function render(job) {
+    if (job.input.transcription) return transcribeRender(job.input.transcription, { scratchRoot, reviewMedia, speech, ffmpeg });
     if (job.input.comparisonVideo) {
       return renderComparisonVideo(job.input.comparisonVideo, { ffmpeg, probe, scratchRoot, libraryFiles, reviewMedia });
     }
@@ -211,6 +213,7 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
     ...createLocalWorker({ jobs, perform: render }),
     canRenderPlayableTeaser: Boolean(webBuilds && getWebRevision),
     canSampleFrames: Boolean(workbenchFiles),
+    speechModel: speech && reviewMedia ? () => speech.inspect() : undefined,
     ready,
     async comparisonReady() {
       const [available, { stdout }] = await Promise.all([ready(), run(executable, ['-filters'], 5000), comparisonFont()]);

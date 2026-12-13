@@ -266,10 +266,13 @@ async function direct(t, inspect) {
   for (const [i, option] of choices.entries()) {
     const open = comparison + '/' + option.variant;
     const data = { renderId: option.renderId, sha256: option.preview.sha256 };
+    assert.deepEqual(store.content.renders(project, option.editId), []);
     assert.equal((await send(open, { ...data, renderId: choices[1 - i].renderId })).status, 409);
     assert.equal((await send(open, data, false)).status, 401);
     const created = await post(open, data);
     assert.equal(created, base + '/content/cuts/' + option.editId);
+    assert.equal(store.content.renders(project, option.editId)[0].id, option.renderId);
+    assert.deepEqual(store.content.cutRender(project, option.editId, option.renderId).preview, option.preview);
     const timeline = () => store.content.details(project, option.editId).clips;
     const times = timeline().map(c => [c.start_ms, c.end_ms]);
     assert.deepEqual(times[0], [250, 500]);

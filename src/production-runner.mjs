@@ -122,6 +122,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     }
     if (agentId === ffmpegSpecialist.id && action === 'render' &&
       !(input?.comparisonVideo?.sources?.length === 2 || ((input?.cutId || input?.editScan) && input.clips?.length) || input?.editRender ||
+        (ffmpeg.speechModel && input?.transcription?.preview?.sha256 && input.transcription.model?.digest) ||
         (ffmpeg.canRenderPlayableTeaser && input?.playableTeaser?.source?.file))) {
       throw new StudioError('Draft the FFmpeg task from a saved cut, comparison or playable film.');
     }
@@ -250,6 +251,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     testedBuildEngines: portableEngine?.canBuildTestedEditor
       ? [...(portableEngine.canBuildUnity ? ['unity'] : []), ...(portableEngine.canBuildUnreal ? ['unreal'] : [])] : [],
     filmRenderConfigured: Boolean(ffmpeg),
+    speechModel: ffmpeg?.speechModel,
     playableTeaserConfigured: Boolean(ffmpeg?.canRenderPlayableTeaser),
     filmScreeningConfigured: Boolean(filmAssembly && browserQa),
     comparisonVideoConfigured: Boolean(ffmpeg?.comparisonReady),

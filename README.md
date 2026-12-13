@@ -6,6 +6,8 @@ The studio, evidence and release workflow should be usable with projects from an
 
 ## Project records
 
+In Content Studio, [transcribe a finished cut](docs/first-release.md#transcribe-a-finished-cut) with local Whisper. Replay a line, fix its timing, download the edited WebVTT or save a private captioned version with the exact same picture and sound.
+
 In a new Three.js world or flight game, choose **[Film shot](docs/first-release.md#film-a-shot)** to record the 3D view. Follow a car from behind, face it from the road ahead, or switch to an overhead shot. Preview the take, save it to Library and open it as a cut. The offline HTML can also record and download takes.
 
 Choose **Studio → [Start from an idea](docs/first-release.md#start-from-an-idea)** to save a private game brief or make a first browser game. One installed local model can work solo or handle separate gameplay design, playability and development assignments. Try **Moon Ferry** for an illustrated game with three decisions. For experimental custom code, you can [let the developer repair a failed phone test](docs/first-release.md#repair-a-generated-game). Studio keeps the original, each private revision and the Chromium results side by side in the mission.

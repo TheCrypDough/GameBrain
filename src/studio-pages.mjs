@@ -4077,11 +4077,59 @@ export function editComparisonPage(projectId, { missionId, source, goal, choices
       <script src="/edit-playback.js" defer></script>`, 'studio');
 }
 
+export function transcriptPage(projectId, { input, missionId, track, render }) {
+  const base = projectPath(projectId);
+  const path = `${base}/content/transcripts/${e(missionId)}`;
+  const seconds = ms => (ms / 1000).toFixed(3);
+  const time = (index, key, title, ms) => `<label>${title}<input type="number" inputmode="decimal" min="0" step="0.001"
+    name="${key}-${index}" max="${seconds(input.durationMs)}" value="${seconds(ms)}" required></label>`;
+  return layout('Review dialogue', `
+    <div class="hero edit-hero"><a class="back" href="${cutPath(projectId, input.cutId)}">← ${e(input.title)}</a>
+      <h1>Review dialogue</h1><p>${track.cues.length} captions · ${seconds(input.durationMs)} seconds ·
+      <a href="${base}/missions/${e(missionId)}">Transcription mission</a></p></div>
+    <form class="transcript" method="post" action="${path}/save">
+      <input type="hidden" name="sourceHash" value="${e(input.preview.sha256)}">
+      <input type="hidden" name="originalTrack" value="${e(track.sha256)}">
+      <section class="transcript-player">
+        <video controls playsinline preload="metadata" class="review-video" aria-label="${e(input.title)}"
+          src="${base}/content/renders/${e(input.renderId)}/preview"></video>
+        <p class="muted">Listen for names, pauses and missed words. Times are in seconds. Clear a line to omit it.</p>
+        <p role="status"></p>
+      </section>
+      <div><ol class="transcript-lines">${track.cues.map((cue, i) => `
+        <li><div><button class="quiet" type="button" data-replay hidden>Play ${i + 1}</button>
+          ${time(i + 1, 'start', 'In', cue.start)}${time(i + 1, 'end', 'Out', cue.end)}</div>
+          <textarea name="line-${i + 1}" aria-label="Caption ${i + 1}" rows="2" maxlength="${captionTextLimit}">${e(cue.text)}</textarea>
+          <button class="quiet" type="button" data-insert hidden>Add line after ${i + 1}</button></li>`).join('')}
+      </ol>
+      <section class="panel"><h2>Keep this version</h2>
+        <label>Track label<input name="label" maxlength="80" value="${e(track.label)}" required></label>
+        <label>Language tag<input name="language" maxlength="35" value="${e(track.language)}" required></label>
+        <button class="quiet" formaction="${path}/download">Download edited WebVTT</button>
+        <label>Revision name<input name="revision" maxlength="80" value="${e(input.title.slice(0, 55))} · ${e(missionId.slice(0, 6))} · captions" required></label>
+        <p class="muted">Save this MP4 and your captions together. ${render.revision_id ? 'Studio keeps a separate copy for this revision. ' : ''}
+          Your cut, earlier versions and public releases stay unchanged.</p>
+        <button class="action">Save private revision</button>
+      </section></div>
+    </form><script src="/transcript.js" defer></script>`, 'studio');
+}
+
 export function cutPage(project, { cut, storyboard, clips, sources, audioSources, narration, audioCues, captions }, renders,
-  { voices = [], references = [], briefs = [], scopeId, canPinTrailer, edits = [], sourceHash, automatic, canInspectShots } = {}) {
+  { voices = [], references = [], briefs = [], scopeId, canPinTrailer, edits = [], sourceHash, automatic, canInspectShots,
+    transcripts = [], canTranscribe } = {}) {
   const path = cutPath(project.id, cut.id);
   const base = projectPath(project.id);
   const [latest, ...earlier] = renders;
+  const speechForm = render => `${canTranscribe ? `<form method="post" action="${path}/transcribe">
+    <input type="hidden" name="requestId" value="${randomUUID()}">
+    <input type="hidden" name="scopeId" value="${e(scopeId)}">
+    <input type="hidden" name="renderId" value="${e(render.id)}">
+    <input type="hidden" name="sha256" value="${e(render.preview.sha256)}">
+    <button class="quiet">${automatic ? 'Transcribe dialogue · YOLO' : 'Draft transcription mission'}</button>
+    <p class="muted">Use local Whisper to time the words in this mix. Review the captions before saving a private revision.</p>
+  </form>` : ''}
+    ${transcripts.filter(t => t.renderId === render.id).map(t => `<p><a href="${base}/${t.status === 'completed' ?
+      'content/transcripts/' : 'missions/'}${e(t.id)}">${t.status === 'completed' ? 'Review dialogue' : 'Transcription mission'} · ${e(formatPostTime.format(new Date(t.created_at)))}</a></p>`).join('')}`;
   const trailerForm = render => canPinTrailer ? `<form method="post" action="${path}/trailer">
     <input type="hidden" name="renderId" value="${e(render.id)}">
     <input type="hidden" name="sha256" value="${e(render.preview.sha256)}">
@@ -4195,10 +4243,15 @@ export function cutPage(project, { cut, storyboard, clips, sources, audioSources
       <div class="row"><a class="quiet" href="${base}/missions/${e(latest.mission_id)}">Render mission</a>
       ${storyboard ? `<a class="quiet" href="${base}/content/playable-film?render=${e(latest.id)}">Use in playable film</a>` : ''}
       <a class="quiet" href="${base}#${latest.revision_id ? `revision-${e(latest.revision_id)}` : 'revisions'}">${latest.revision_id ? 'Open revision' : 'Add to revision queue'}</a></div>
-      ${trailerForm(latest)}
+      ${speechForm(latest)}${trailerForm(latest)}
+      ${!canTranscribe ? `<details><summary>Set up local dialogue captions</summary>
+        <p>On the Studio host, set <code>GAMEBRAIN_WHISPER_PYTHON</code> to a Python executable with faster-whisper installed
+          and <code>GAMEBRAIN_WHISPER_MODEL</code> to a local Whisper model folder in CTranslate2 format.
+          Use absolute paths, enable the local FFmpeg worker and restart Studio. Allow Render for that worker in the project scope.</p>
+        <p>You can still enter timed text under Captions.</p></details>` : ''}
       ${earlier.length ? `<details><summary>Earlier renders</summary><ul class="index">${earlier.map(render =>
         `<li><a href="${base}/content/renders/${e(render.id)}/preview">${e(formatPostTime.format(render.created_at))}</a>
-          ${trailerForm(render)}</li>`).join('')}</ul></details>` : ''}
+          ${speechForm(render)}${trailerForm(render)}</li>`).join('')}</ul></details>` : ''}
     </section>` : ''}`, 'studio');
 }
 
@@ -5522,7 +5575,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, can
       ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
     ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">
       <button class="quiet">Close after checking OpenBot</button></form>` : ''}
-    ${mission.state === 'draft' && !mission.weatherPass && !mission.editScan && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
+    ${mission.state === 'draft' && !mission.weatherPass && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
   </li>`;
 }
 
@@ -5661,6 +5714,13 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
     <div class="hero"><a class="back" href="${index}">← Missions</a><h1>${e(mission.title)}</h1>
       <p class="prose">${e(mission.goal)}</p><p>Status · ${e(mission.complete ? 'Completed'
         : heldByRoundtable && mission.state === 'ready' ? 'Held by roundtable' : mission.state)}</p>
+      ${mission.transcription ? `<p>Dialogue Specialist · <a href="${cutPath(project.id, mission.transcription.cutId)}">${e(mission.transcription.title)}</a> ·
+        <a href="${projectPath(project.id)}/content/renders/${e(mission.transcription.renderId)}/preview">Listen to the original</a></p>
+        <p>Local faster-whisper ${e(mission.transcription.model.version)} · ${mission.transcription.durationMs / 1000} s</p>
+        <details><summary>Approved recording and model</summary>
+          <p>MP4 <code class="preview-hash">${e(mission.transcription.preview.sha256)}</code></p>
+          <p>Speech model <code class="preview-hash">${e(mission.transcription.model.digest)}</code></p></details>
+        ${mission.complete ? `<a class="action" href="${projectPath(project.id)}/content/transcripts/${e(mission.id)}">Review dialogue</a>` : ''}` : ''}
       ${mission.editScan ? `<p>Original · <a href="${cutPath(project.id, mission.editScan.cutId)}">${e(mission.editScan.title)}</a></p>
         <details><summary>Footage selected for this mission</summary>${editTimeline(mission.editScan.clips)}</details>
         ${mission.editScan.vision ? `<p>Storyboard Artist · up to 32 private frames · ${e(mission.editScan.vision.model)}
@@ -5779,7 +5839,7 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope,
         { canSaveDocuments, documents, canRetestProposal, canRetestMappedGodot, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines, testedBuildEngines })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
-      ${mission.state === 'draft' && !mission.weatherPass && !mission.editScan && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
+      ${mission.state === 'draft' && !mission.weatherPass && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
           ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent =>
             [agent, agent === specialistConsultant.id ? 'Local named specialist' : agent])))}</select></label>`
