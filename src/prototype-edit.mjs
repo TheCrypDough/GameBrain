@@ -34,7 +34,10 @@ export function editReference(story, edit) {
   return { revisionId, focus: label, ...(story && { title: story.title, objective: story.objective, current: storyPart(story, target) }) };
 }
 
-export function prototypeEditInput(ref, source, fields, checks) {
+export function prototypeEditInput(ref, source, fields, checks, firstMove) {
+  if (firstMove) {
+    source = { ...source, note: `First move · ${firstMove.move}\nGame response · ${firstMove.response}\nManual check · ${firstMove.check}\nRequested change · ${source.note}` };
+  }
   const { revisionId, build, story } = source;
   const { id, files, bytes } = build;
   const courier = courierOf(build);

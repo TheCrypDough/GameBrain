@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { choice, StudioError } from './studio-fields.mjs';
+import { savedGame } from './production-handoff.mjs';
+import { comparisonLimits } from './revision-comparison.mjs';
 
 // The brief remains readable by every existing specialist. Only this relation can
 // make a link back to a specific player, clip or time in the private project.
@@ -159,14 +161,31 @@ export function createCanvasReader(db, revision) {
     }
   }
 
+  function comparison(projectId, candidate, { revisionId: baseline, noteId }) {
+    if (!baseline || !noteId || baseline === candidate) return;
+    const original = note(projectId, noteId);
+    if (original?.revision_id !== baseline) return;
+    const prior = db.prepare(`SELECT id FROM revision_comparison
+      WHERE project_id = ? AND baseline_id = ? AND candidate_id = ? ORDER BY rowid DESC LIMIT 1`)
+      .get(projectId, baseline, candidate);
+    const text = original.body.slice(original.body.indexOf('\n') + 1);
+    return { baseline, candidate, noteId, criterion: text.slice(0, comparisonLimits.criterion), prior: prior?.id };
+  }
+
   // A later draft of the same board may have a different shot order.
   function productionDirection(projectId, selected) {
     if (!selected.mission_id) return;
-    const step = db.prepare(`SELECT t.input -> '$.prototype.firstMove' AS firstMove
-      FROM mission_task t JOIN mission m ON m.id = t.mission_id
-      WHERE m.project_id = ? AND m.id = ? AND t.position = 1 AND t.input ->> '$.prototype.revisionId' = ?`)
-      .get(projectId, selected.mission_id, selected.id);
-    if (step?.firstMove) return { firstMove: JSON.parse(step.firstMove) };
+    const game = savedGame(db, projectId, selected.id);
+    if (game) return { firstMove: game.firstMove, comparison: comparison(projectId, selected.id, game) };
+    const edit = db.prepare(`SELECT a.input -> '$.editScan.review' AS review
+      FROM mission_task a JOIN mission_task t ON t.mission_id = a.mission_id
+      JOIN mission_run r ON r.task_id = t.id AND r.state = 'completed'
+      JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.status = 'completed'
+      JOIN revision_preview p ON p.id = j.result ->> '$.preview.id' AND p.sha256 = j.result ->> '$.preview.sha256'
+      JOIN revision v ON v.id = p.revision_id AND v.mission_id = a.mission_id
+      WHERE a.position = 1 AND v.project_id = ? AND v.id = ? AND j.provider = 'ffmpeg'
+        AND j.input ->> '$.editRender.variant' IN ('A', 'B')`).get(projectId, selected.id);
+    if (edit?.review) return { comparison: comparison(projectId, selected.id, JSON.parse(edit.review)) };
     const board = db.prepare(`SELECT b.id, v.version, v.content
       FROM mission_task t JOIN mission_run r ON r.task_id = t.id AND r.state = 'completed'
       JOIN local_job j ON r.delivery_id = j.id AND r.task_id = j.task_id

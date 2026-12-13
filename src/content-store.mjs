@@ -3,7 +3,7 @@ import { maxBlenderFrames } from './blender-runner.mjs';
 import { filmQualities } from './blender-film.mjs';
 import { parseCaptions, verifyCaptions } from './captions.mjs';
 import { creativeGuides } from './creative-guide.mjs';
-import { cueStudy, filmFinding, filmPreview } from './film-feedback.mjs';
+import { checkFilmTime, cueStudy, filmFinding, filmPreview } from './film-feedback.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 
 export const cutFormats = { landscape: 'Landscape 16:9', portrait: 'Portrait 9:16' };
@@ -180,7 +180,7 @@ function retargetMotion(projectId, input, library) {
     ...(travelScale ? { travel: { sourceRoot, targetRoot, scale: travelScale } } : {}) };
 }
 
-export function createContentStore(db, write, project, storyboards, library) {
+export function createContentStore(db, write, project, storyboards, library, canvas) {
   const blenderVersions = `
     SELECT v.id AS version_id, v.filename, v.size, v.sha256, v.asset_id, v.label, a.title, v.credit, v.rights, v.source
     FROM project_library_version p JOIN library_version v ON v.id = p.version_id
@@ -495,6 +495,51 @@ export function createContentStore(db, write, project, storyboards, library) {
     },
     comparisonPreview(projectId, id) {
       return filmPreview(db, projectId, id);
+    },
+    // The chat refresh needs only the eligible picture span, once per
+    // screening. Resolve the full note and storyboard when opened.
+    recutDuration(projectId, revisionId) {
+      try {
+        const preview = filmPreview(db, projectId, revisionId);
+        const recipe = releasedTimeline(projectId, preview);
+        if (!recipe) return 0;
+        checkFilmTime(preview, '0');
+        return Math.min(Math.ceil(preview.render.duration * 1000),
+          recipe.clips.reduce((ms, clip) => ms + clip.end_ms - clip.start_ms, 0));
+      } catch (error) { if (error instanceof StudioError) return 0; throw error; }
+    },
+    // A private viewing note points at the inputs of a completed screening.
+    // A subsequent change to the editable timeline must not move the mark.
+    screeningEdit(projectId, noteId, musicId) {
+      const note = canvas.note(projectId, noteId);
+      if (note?.source !== 'preview' || note.position_ms === null) throw new StudioError('Select a timed preview note.', 404);
+      const preview = filmPreview(db, projectId, note.revision_id);
+      const recipe = releasedTimeline(projectId, preview);
+      if (!recipe) throw new StudioError('This preview has no saved clip timeline to re-edit.', 409);
+      const ms = checkFilmTime(preview, String(note.position_ms));
+      const { cutId, clips, title, format, audioCues = [], narration, captions, storyboard } = recipe;
+      const review = { noteId, revisionId: note.revision_id, renderId: preview.render.id, sha256: preview.sha256,
+        label: preview.label, positionMs: ms, text: note.body.slice(note.body.indexOf('\n') + 1) };
+      let start = 0;
+      for (const [index, clip] of clips.entries()) {
+        const end = start + clip.end_ms - clip.start_ms;
+        if (ms < end) {
+          review.moment = { clip: index + 1, sourceMs: clip.start_ms + ms - start };
+          if (storyboard) {
+            const board = storyboards.get(projectId, storyboard.id, storyboard.version);
+            const shot = board.shots[index];
+            if (shot?.video?.id === clip.version_id && shot.video.start === clip.start_ms && shot.video.end === clip.end_ms) {
+              review.board = { ...storyboard, intent: board.intent, title: shot.title, picture: shot.picture, notes: shot.notes };
+            }
+          }
+          break;
+        }
+        start = end;
+      }
+      if (!review.moment) throw new StudioError('Mark a time inside the cut’s picture track.', 409);
+      const music = audioCues.find(cue => cue.id === musicId && cue.kind === 'music');
+      if (musicId && !music) throw new StudioError('Select music from the screened version.', 409);
+      return { cut: { id: cutId, title, format }, clips, music, audioCues, narration, captions, review };
     },
     copyForFeedback(projectId, findingId, missionId) {
       return write(() => {

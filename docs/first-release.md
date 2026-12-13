@@ -65,6 +65,16 @@ Choose one proposal and run its planning draft. The selected specialist works fr
 
 Pin your own clips in the Library, select footage and trims for each shot and make a rough cut. The notes describe the intended sound. Add or edit the actual audio on the timeline. Render with FFmpeg and save a private screening revision. **Compare the cut with the plan** on Canvas shows the originating storyboard version even if you edit the board later. Check what survived the edit. Acceptance and publishing remain separate decisions.
 
+#### Improve a game or a film from Canvas
+
+**Game** · Play a saved build from the team plan. Post what you noticed and choose **Revise this game**. For example, “I tapped Turn and saw the counter change, but I couldn’t tell which way the ferry went.” Review the move, response and manual check. If the original phone test finished, keep its extra checks to repeat the same steps or edit them to try something new. The mission links the original report and tells you whether the steps match. Play the new revision yourself. A passing counter check still leaves the question of whether you can see the turn.
+
+**Film** · Pause a saved FFmpeg timeline preview, mark the time and post a note such as “I saw the doors open before I heard the bell.” Choose **Revise this moment**. Your note stays with the screened clips, original trims and matching storyboard cue even as the timeline changes. An imported movie or a preview without a supported timeline can still take notes. To revise an earlier Director or Editor option again, open its editable cut, render that timeline and save a new screening.
+
+Check the audio choices. Separate sound effects stay with the original. You can select music and, when available, use narration or caption timing. The Film Director proposes cut A. The Editor sees A, proposes B and explains a preference. If a free-paced B repeats A or fails validation, the Editor can retry once with available trim choices. Listen for the bell in both previews. Choose **Save A for private review** or **Save B for private review** to open that exact video on Canvas. You can also open either option as a separate editable cut.
+
+**Compare with original** starts with your note. Turn it into a question you can answer by trying both versions. Record your preference, choose whether to accept that revision, then prepare its campaign and preview the listing. Saving a release draft keeps it private. Publishing is a separate action.
+
 #### Find your first audience
 
 Your first brief can start a marketing conversation before you have a build, footage or release date. Choose **Find your first audience** on Canvas or **Audience** in the planning guide.

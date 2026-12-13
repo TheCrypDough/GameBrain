@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
-import { checkEdit, editRegions, lockDuration, measureFrames, shotList } from '../src/director-cuts.mjs';
+import { checkEdit, editingMoment, editRegions, lockDuration, measureFrames, shotList } from '../src/director-cuts.mjs';
 import { createFilmRunner, ffmpegSpecialist } from '../src/film-runner.mjs';
 import { inspectMedia } from '../src/inspect-media.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
@@ -49,6 +49,20 @@ test('selects bounded measurements, rejects invented shots, repeated trims and m
     { shots: director.shots }, { preferred: 'C' }]) {
     assert.throws(() => checkEdit({ shots, director }, { ...editor, ...wrong }), /distinct|repeated/u);
   }
+});
+
+test('a mark stays on the right placement when protected footage shifts or leaves the measured list', () => {
+  const clips = Array.from({ length: 3 }, () => ({ start_ms: 200, end_ms: 1200 }));
+  const moment = (clip, sourceMs, openingMs = 1000) => editingMoment(clips, {
+    review: { moment: { clip, sourceMs } }, openingMs, endingMs: 500
+  });
+  assert.equal(moment(1, 200).locked, 'opening');
+  assert.equal(moment(1, 200).clip, undefined);
+  assert.equal(moment(2, 200).clip, 1);
+  assert.equal(moment(2, 200).originalClip, 2);
+  assert.equal(moment(2, 200, 500).clip, 2);
+  assert.equal(moment(3, 699).clip, 2);
+  assert.equal(moment(3, 700).locked, 'ending');
 });
 
 test('splitting a shot on a second copy of the footage does not produce a different edit', () => {

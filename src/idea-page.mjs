@@ -207,7 +207,14 @@ export function videoIdeaPage(voice) {
     </section>`, 'studio');
 }
 
+function moveFields(move) {
+  return `<label>First move<textarea name="move" rows="2" maxlength="140" required>${e(move.move)}</textarea></label>
+    <label>Game response<textarea name="response" rows="3" maxlength="180" required>${e(move.response)}</textarea></label>
+    <label>Manual check<textarea name="manualCheck" rows="3" maxlength="180" required>${e(move.check)}</textarea></label>`;
+}
+
 export function ideaPage({ project, brief, source, plan, scope, models, permitted, team, phone, canRecord, canReviewClues, starter, missionDispatch, voice }) {
+  const review = source?.review;
   const scenery = (key, label, choices, preset) => `<label>${label}<select name="${key}">
     <option value="">Team chooses</option>${Object.entries(choices).map(([id, name]) =>
       `<option value="${id}"${starter === 'sky' && id === preset ? ' selected' : ''}>${name}</option>`).join('')}</select></label>`;
@@ -231,14 +238,18 @@ export function ideaPage({ project, brief, source, plan, scope, models, permitte
             ${source.clip ? `<p class="muted">Gameplay clip${source.position === null ? '' : ' · ' + (source.position / 1000).toFixed(3) + ' s'}. The team uses your note and the game. It does not watch the clip.</p>` : ''}
             <p><a class="open" href="${base}/canvas?note=${e(brief.id)}">Reopen ${e(source.label)}</a></p>
             ${revisionFields(source)}
+            ${review ? `<h2>First move in this version</h2>
+              <input type="hidden" name="moveDigest" value="${e(review.digest)}">
+              <p>Keep what worked. If the goal changed, adjust the response and describe what you can see on screen.</p>
+              ${moveFields(review.firstMove)}
+              ${review.baseline ? `<p>Original phone check · ${e(review.baseline.outcome)} · ${review.baseline.total} steps.</p>
+                <p class="muted">${phone ? 'Keep the phone check on and leave the steps unchanged to repeat it. If the intended behavior changed, review Extra gameplay checks before continuing.' : 'Phone testing is unavailable. This edit will not repeat the check.'}</p>` : ''}` : ''}
             <details class="edit-hash"><summary>Source file · SHA-256</summary><code class="preview-hash">${e(source.build.files[0].sha256)}</code></details>` :
           brief ? `<h2>Private Canvas brief</h2><p class="prose">${e(brief.body)}</p>
             ${plan ? `<h2>${e(plan.title)}</h2>
               <p>From <a href="${base}/missions/${e(plan.id)}">${e(plan.specialist)}</a>. Edit this build’s direction without changing the original brief or plan.</p>
               <input type="hidden" name="planDigest" value="${e(plan.digest)}">
-              <label>First move<textarea name="move" rows="2" maxlength="140" required>${e(plan.handoff.move)}</textarea></label>
-              <label>Game response<textarea name="response" rows="3" maxlength="180" required>${e(plan.handoff.response)}</textarea></label>
-              <label>Manual check<textarea name="manualCheck" rows="3" maxlength="180" required>${e(plan.handoff.check)}</textarea></label>
+              ${moveFields(plan.handoff)}
               <p class="muted">Choose a style that supports this move. The developer receives your direction. Try the check yourself after the build.</p>` : ''}
             <p><a href="${base}/canvas#lc-chat">Write another brief on Canvas</a></p>` : `
             <div class="row"><span class="muted">Try a starter</span>
@@ -307,13 +318,13 @@ export function ideaPage({ project, brief, source, plan, scope, models, permitte
                   <option value="3">Try up to three repairs</option></select></label>
                 <p class="muted">Each repair uses the same model to patch a private copy and replay the same checks. If a change breaks earlier steps, Studio retries from the version that got further. Repairs can start for 15 minutes after the mission is queued.</p>
                 ${route ? '<p class="idea-three">This starter includes a winning route, scene and score checks. Edit the steps below if you change the rules.</p>' : ''}
-                <details><summary>Extra gameplay checks</summary>
+                <details${review?.baseline?.checks ? ' open' : ''}><summary>Extra gameplay checks</summary>
                   <p class="idea-code">After reset, try a sequence from your brief. Use up to 9 more steps, one per line.</p>
                   <div class="idea-three"><p>After reset, use up to 8 more steps, one per line. Tap <code>#left</code>, <code>#action</code> or <code>#right</code>. Check <code>#score</code>, <code>#scene</code>, <code>#status</code> or <code>#result</code> (Won or Lost).</p>
                     <label>3D gameplay steps<textarea name="threeChecks" rows="${route ? 8 : 4}" maxlength="2000"
-                      placeholder="tap #left&#10;tap #action&#10;expect text #result | Won">${route && e(route + '\nexpect text #score | 2\nexpect text #result | Won')}</textarea></label></div>
+                      placeholder="tap #left&#10;tap #action&#10;expect text #result | Won">${review?.baseline && isThreeGame(source.build) ? e(review.baseline.checks) : route && e(route + '\nexpect text #score | 2\nexpect text #result | Won')}</textarea></label></div>
                   <label class="idea-code">Additional steps<textarea name="checks" rows="4" maxlength="2000"
-                    placeholder="tap #action&#10;tap #action&#10;expect text #moves | 2"></textarea></label>
+                    placeholder="tap #action&#10;tap #action&#10;expect text #moves | 2">${review?.baseline && !isThreeGame(source.build) ? e(review.baseline.checks) : ''}</textarea></label>
                 </details>
               </div>` :
               '<p class="muted">Phone checks need a configured Chromium browser and Test permission. Play manually on Canvas.</p>'}

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { creativeGuides } from './creative-guide.mjs';
 import { voiceDraft } from './voice-draft.mjs';
 import { noteLimit } from './live-canvas.mjs';
+import { comparisonLimits } from './revision-comparison.mjs';
 import { advicePassages, adviceQuestion } from './advice-check.mjs';
 import { briefLimit } from './studio-store.mjs';
 import { maxMissionTasks } from './mission-store.mjs';
@@ -45,6 +46,7 @@ function postRow(base, post, { leads, roundtable, scopeId, mode, prototypes, fil
       ${handoff && !post.lead_proposal ? `<a ${open} href="${canvasReplyPlanLink(base, post.id)}">Plan from reply</a>` : ''}
       ${brief && prototypes && !post.note_revision ? `<a ${open} href="${base}/prototype/${id}">Build prototype</a>` : ''}
       ${filmProject ? filmBriefLinks(base, post, open) : ''}
+      ${post.canRecut ? `<a ${open} href="${base}/content?note=${id}">Revise this moment</a>` : ''}
       ${brief && prototypes && post.canRevise ?
         `<a ${open} href="${base}/prototype/${id}">Revise this game</a>` : ''}
       ${brief ? `<a ${open} href="${base}/missions?brief=${id}#new-mission">Draft mission</a>` : ''}
@@ -186,15 +188,37 @@ function checkPanel(base, trial) {
   </section>`;
 }
 
+function compareOriginal(base, pair) {
+  if (!pair) return '';
+  const path = base + '/comparisons';
+  return `<p><a href="${base}/canvas?note=${e(pair.noteId)}">Revisit your original note</a></p>
+    ${pair.prior ? `<a class="quiet" href="${path}/${e(pair.prior)}">Reopen comparison</a>` :
+      `<form method="post" action="${path}">
+        <input type="hidden" name="id" value="${randomUUID()}">
+        <input type="hidden" name="baseline" value="${e(pair.baseline)}">
+        <input type="hidden" name="candidate" value="${e(pair.candidate)}">
+        <label>What should feel different?
+          <textarea required name="criterion" rows="3" maxlength="${comparisonLimits.criterion}">${e(pair.criterion)}</textarea>
+        </label>
+        <button class="action">Compare with original</button>
+      </form>`}`;
+}
+
 function productionPanel(base, { direction, view }) {
   const move = direction?.firstMove;
   if (move && view.id === 'web') return `<section class="lc-check"><h2>Try the first move</h2>
     <p>${e(move.move)} → ${e(move.response)}</p><p>Check · ${e(move.check)}</p>
-    <a ${open} href="${base}/missions/${e(move.id)}">${e(move.specialist)} · Original plan ↗</a></section>`;
+    <p>Want to change something? <a href="#lc-text">Post a note</a>, then choose Revise this game.</p>
+    <a ${open} href="${base}/missions/${e(move.id)}">${e(move.specialist)} · Original plan ↗</a>
+    ${compareOriginal(base, direction.comparison)}</section>`;
+  if (direction?.comparison && view.id === 'preview') return `<section class="lc-check"><h2>Review the new cut</h2>
+    <p>Watch the same beat in both versions. Listen for the cue and notice when the picture changes.</p>
+    ${compareOriginal(base, direction.comparison)}</section>`;
   const board = direction?.storyboard;
   if (!board || view.id !== 'preview') return '';
   return `<section class="lc-check"><h2>Compare the cut with the plan</h2>
-    <p>${e(board.intent)}</p><details><summary>What to watch and listen for</summary>
+    <p>${e(board.intent)}</p><p>Pause at the moment you want to change. <a href="#lc-text">Mark time and post a note</a>, then choose Revise this moment.</p>
+    <details><summary>What to watch and listen for</summary>
     <ol>${board.shots.map(s => `<li><strong>${e(s.title)}</strong><p>${e(s.picture)}</p>
       ${s.notes ? `<p>${e(s.notes)}</p>` : ''}</li>`).join('')}</ol></details>
     <a ${open} href="${base}/content/storyboards/${e(board.id)}/${board.version}">Storyboard · Version ${board.version} ↗</a> ·

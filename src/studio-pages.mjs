@@ -3207,6 +3207,7 @@ function projectCanvas(path, conversation, missions, revision, { workingHistory,
             ${post.automatic_tool_search_mission ? `<a href="${path}/missions/${e(post.automatic_tool_search_mission)}">Open automatic tool search plan</a>` : ''}
             ${gameProject && !post.note_revision ? `<a href="${path}/prototype/${e(post.id)}">Build prototype</a>` : ''}
             ${filmProject ? filmBriefLinks(path, post) : ''}
+            ${post.canRecut ? `<a href="${path}/content?note=${e(post.id)}">Revise this moment</a>` : ''}
             ${gameProject && post.canRevise ? `<a href="${path}/prototype/${e(post.id)}">Revise this game</a>` : ''}
             ${modelTrialConfigured ? `<a href="${path}/missions/model-trial?brief=${e(post.id)}">Compare local models</a>` : ''}
             ${toolSuggestionScopeId ? `<form method="post" action="${path}/tools/suggest">
@@ -4991,6 +4992,63 @@ export function musicPage(project, ready, cues, scope) {
     </section></div>`, 'studio');
 }
 
+function directingForm({ base, path, clips, music, captions, narration, canTranscribe, canInspectShots, automatic, scopeId, sourceHash, review }) {
+  return !clips.length ? '' : sourceHash ? `<p>The Film Director and Editor each assemble a private preview using clip names, light, frame changes and sound levels. Both cuts keep the clip audio.</p>
+        <form method="post" action="${path}/direct">
+          <input type="hidden" name="scopeId" value="${e(scopeId)}"><input type="hidden" name="requestId" value="${randomUUID()}">
+          <input type="hidden" name="sourceHash" value="${e(sourceHash)}">
+          ${review ? `<input type="hidden" name="noteId" value="${e(review.noteId)}">` : ''}
+          ${captions || (narration && canTranscribe) ? `<label>Time both edits to<select name="timing">
+            <option value="">Free pacing · leave voice and captions here</option>
+            ${captions ? `<option value="captions">Saved captions · ${e(captions.label)}${narration ? ' + voice' : ''}</option>` : ''}
+            ${narration && canTranscribe ? `<option value="speech">Voice take · ${e(narration.title)} · time with local Whisper</option>` : ''}
+          </select></label>
+          <p class="muted">Timed cuts pair shots with lines and keep the same captions${narration ? ' and voice take' : ''} in both versions. The longer of the take and the last caption sets the length, including protected sections. Short shots may need cutaways.</p>` :
+          '<p class="muted">Save captions or select a narration take with local Whisper configured to match shots to spoken lines.</p>'}
+          ${canInspectShots ? `<label class="inspect-frames"><input type="checkbox" name="inspect" value="frames">
+            Have the Storyboard Artist inspect the shots</label>
+            <p class="muted">Save one private still per shot and describe it with the local vision model. Up to 32 frames. Review the pictures and notes with both cuts.</p>`
+            : '<p class="muted">Configure a local Ollama vision model to include frame descriptions.</p>'}
+          ${music.length ? `<label>Music across both edits<select name="musicId">
+            <option value="">Source audio only</option>${music.map(c => `<option value="${e(c.id)}">${e(c.title)} · ${c.start_ms / 1000}–${c.end_ms / 1000} s · ${c.level}%</option>`).join('')}
+          </select></label><p class="muted">Your chosen excerpt starts at zero and fades out when the music or edit ends, whichever comes first.</p>` : ''}
+          <details><summary>Protect the opening or ending</summary>
+            <p>Keep these parts of your first and last clips intact in both edits. Leave at least 0.2 seconds for the team.</p>
+            <label>Opening in seconds<input type="number" name="opening" min="0" step="0.001" value="0"></label>
+            <label>Ending in seconds<input type="number" name="ending" min="0" step="0.001" value="0"></label>
+          </details>
+          <label>Editing direction<textarea required maxlength="1800" name="direction" rows="3"
+            placeholder="Build from stillness to a burst of motion. Try a shorter, faster opening for the second cut.">${review ? e(review.text) : ''}</textarea></label>
+          <button class="action">${automatic ? 'Start both cuts · YOLO' : 'Draft editing mission'}</button>
+        </form>` : `<p>Configure a local model and FFmpeg, then <a href="${base}/missions?agents=1#scope">allow Plan for Local specialist conversations and Render for the local FFmpeg worker</a>.</p>`;
+}
+
+function markedScreening(base, review) {
+  if (!review) return '';
+  const { board, positionMs, moment } = review;
+  return `<p><a href="${base}/canvas?note=${e(review.noteId)}">Reopen ${e(review.label)} · ${(positionMs / 1000).toFixed(3)} s</a>
+      · Clip ${moment.clip} at ${(moment.sourceMs / 1000).toFixed(3)} s in the original file</p>
+    <blockquote class="prose">${e(review.text)}</blockquote>
+    ${board ? `<details><summary>Storyboard · ${e(board.title)}</summary>
+      <p>${e(board.intent)}</p><p>${e(board.picture)}</p><p>${e(board.notes)}</p>
+      <a href="${base}/content/storyboards/${e(board.id)}/${board.version}">Version ${board.version}</a></details>` : ''}`;
+}
+
+export function screeningEditPage(project, source, settings) {
+  const { cut, clips, audioCues, captions, narration, review } = source;
+  const base = projectPath(project.id);
+  return layout('Revise this moment', `
+    <div class="hero"><a class="back" href="${base}/canvas?note=${e(review.noteId)}">← Canvas</a>
+      <h1>Revise this moment</h1>${markedScreening(base, review)}</div>
+    <section class="panel feedback"><h2>Direct two cuts</h2>
+      <p>Compare how the moment feels with different pacing. Both specialists receive your original note, its timing and any matching storyboard cue. Use the direction below to tell them what to try.</p>
+      <p class="muted">If a free-paced second cut repeats the first or fails validation, the Editor gets one more chance to choose a different trim.</p>
+      <details><summary>Footage from the screening</summary>${editTimeline(clips)}</details>
+      <p class="muted">The team starts from the saved clips and trims. It cannot hear the soundtrack. Separate effects stay with the original. Choose any music, voice or caption timing to carry over below.</p>
+      ${directingForm({ ...settings, base, path: cutPath(project.id, cut.id), clips, captions, narration, review,
+        music: audioCues.filter(c => c.kind === 'music') })}</section>`, 'studio');
+}
+
 function editTimeline(clips) {
   return `<ol>${clips.map(clip => `<li>${e(clip.title)} · ${e(clip.label)} · ${clip.start_ms / 1000}–${clip.end_ms / 1000} s</li>`).join('')}</ol>`;
 }
@@ -5037,10 +5095,12 @@ export function editComparisonPage(projectId, { missionId, source, goal, choices
   return layout('Compare cuts', `
     <div class="hero edit-hero"><a class="back" href="${base}/missions/${e(missionId)}">← Editing mission</a>
       <h1>Compare cuts</h1>
+      ${markedScreening(base, source.review)}
       <p><strong>Editor’s pick · ${e(choices[1].plan.preferred)}</strong> · ${e(choices[1].plan.reason)}</p>
       <details><summary>Editing direction</summary><p class="prose">${e(goal)}</p></details></div>
     ${source.sync?.model ? '<p>Check the words and timing from Whisper. You can correct the captions in either editable cut.</p>' : ''}
-    <div class="detail-grid edit-options">${choices.map(({ title, plan, variant, renderId, preview, duration, clips, audioCues, narration, captions }, i) => `
+    ${source.review ? '<p>Save either preview as a private revision to compare with the original on Canvas. If you later publish it, viewers can watch this MP4.</p>' : ''}
+    <div class="detail-grid edit-options">${choices.map(({ title, plan, variant, renderId, preview, duration, clips, audioCues, narration, captions, revisionId }, i) => `
       <section class="panel"><p class="muted">${i ? 'Editor' : 'Film Director'} · ${duration.toFixed(2)} s</p>
         <h2>${e(title)}</h2>
         <video class="review-video" aria-label="Preview ${variant}" controls playsinline preload="metadata" src="${base}/content/renders/${e(renderId)}/preview">
@@ -5055,12 +5115,14 @@ export function editComparisonPage(projectId, { missionId, source, goal, choices
         <form class="row" method="post" action="${base}/content/edits/${e(missionId)}/${variant}">
           <input type="hidden" name="renderId" value="${e(renderId)}">
           <input type="hidden" name="sha256" value="${e(preview.sha256)}">
-          <button class="action">Open ${variant} as editable cut</button>
+          ${source.review ? (revisionId ? `<a class="action" href="${base}/canvas?revision=${e(revisionId)}">Review ${variant} on Canvas</a>` :
+            `<button class="action" name="intent" value="screen">Save ${variant} for private review</button>`) : ''}
+          <button class="${source.review ? 'quiet' : 'action'}">Open ${variant} as editable cut</button>
           <a class="quiet" download="GameBrain-${variant}.mp4" href="${base}/content/renders/${e(renderId)}/preview">Download MP4</a>
         </form><details><summary>Source timings · ${clips.length} clips</summary>${editTimeline(clips)}</details>
       </section>`).join('')}</div>
       <p class="feedback">Each option opens as a separate timeline with source audio. Opening it again keeps your changes.
-      <a href="${cutPath(projectId, source.cutId)}">Original · ${e(source.title)}</a></p>
+      <a href="${cutPath(projectId, source.cutId)}">${source.review ? 'Current timeline' : 'Original'} · ${e(source.title)}</a></p>
       ${shotSheet(`${base}/content/edits/${e(missionId)}`, sheet, choices)}
       <script src="/edit-playback.js" defer></script>`, 'studio');
 }
@@ -5150,33 +5212,7 @@ export function cutPage(project, { cut, feedback, storyboard, clips, sources, au
         : '<p>Pin an MP4 or WebM version to this project from the <a href="/studio/library">Library</a>.</p>'}
     </section></div>
     ${clips.length || edits.length ? `<section class="panel feedback"><h2>Direct two cuts</h2>
-      ${!clips.length ? '' : sourceHash ? `<p>The Film Director and Editor each assemble a private preview using clip names, light, frame changes and sound levels. Both cuts keep the clip audio.</p>
-        <form method="post" action="${path}/direct">
-          <input type="hidden" name="scopeId" value="${e(scopeId)}"><input type="hidden" name="requestId" value="${randomUUID()}">
-          <input type="hidden" name="sourceHash" value="${e(sourceHash)}">
-          ${captions || (narration && canTranscribe) ? `<label>Time both edits to<select name="timing">
-            <option value="">Free pacing · leave voice and captions here</option>
-            ${captions ? `<option value="captions">Saved captions · ${e(captions.label)}${narration ? ' + voice' : ''}</option>` : ''}
-            ${narration && canTranscribe ? `<option value="speech">Voice take · ${e(narration.title)} · time with local Whisper</option>` : ''}
-          </select></label>
-          <p class="muted">Timed cuts pair shots with lines and keep the same captions${narration ? ' and voice take' : ''} in both versions. The longer of the take and the last caption sets the length, including protected sections. Short shots may need cutaways.</p>` :
-          '<p class="muted">Save captions or select a narration take with local Whisper configured to match shots to spoken lines.</p>'}
-          ${canInspectShots ? `<label class="inspect-frames"><input type="checkbox" name="inspect" value="frames">
-            Have the Storyboard Artist inspect the shots</label>
-            <p class="muted">Save one private still per shot and describe it with the local vision model. Up to 32 frames. Review the pictures and notes with both cuts.</p>`
-            : '<p class="muted">Configure a local Ollama vision model to include frame descriptions.</p>'}
-          ${music.length ? `<label>Music across both edits<select name="musicId">
-            <option value="">Source audio only</option>${music.map(c => `<option value="${e(c.id)}">${e(c.title)} · ${c.start_ms / 1000}–${c.end_ms / 1000} s · ${c.level}%</option>`).join('')}
-          </select></label><p class="muted">Your chosen excerpt starts at zero and fades out when the music or edit ends, whichever comes first.</p>` : ''}
-          <details><summary>Protect the opening or ending</summary>
-            <p>Keep these parts of your first and last clips intact in both edits. Leave at least 0.2 seconds for the team.</p>
-            <label>Opening in seconds<input type="number" name="opening" min="0" step="0.001" value="0"></label>
-            <label>Ending in seconds<input type="number" name="ending" min="0" step="0.001" value="0"></label>
-          </details>
-          <label>Editing direction<textarea required maxlength="1800" name="direction" rows="3"
-            placeholder="Build from stillness to a burst of motion. Try a shorter, faster opening for the second cut."></textarea></label>
-          <button class="action">${automatic ? 'Start both cuts · YOLO' : 'Draft editing mission'}</button>
-        </form>` : `<p>Configure a local model and FFmpeg, then <a href="${base}/missions?agents=1#scope">allow Plan for Local specialist conversations and Render for the local FFmpeg worker</a>.</p>`}
+      ${directingForm({ base, path, clips, music, captions, narration, canTranscribe, canInspectShots, automatic, scopeId, sourceHash })}
       ${edits.length ? `<h3>Recent editing missions</h3><ul>${edits.map(edit =>
         `<li><a href="${base}/missions/${e(edit.id)}">${e(edit.goal.slice(0, 110))}</a></li>`).join('')}</ul>` : ''}
     </section>` : ''}
@@ -6887,6 +6923,7 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
   const source = mission.canvasReplyPlan?.source;
   const productionKind = mission.proposal && mission.canvasReplyPlan?.productionKind;
   const firstMove = mission.prototype?.firstMove;
+  const previousTest = mission.prototype?.previousTest;
   const trialId = mission.teamReplay?.checkId ?? mission.canvasQuestion?.source?.checkMissionId ?? source?.checkMissionId ??
     (mission.proposal && source?.repeatFindingId && mission.id);
   const reviewedRevision = mission.council?.revision_id ?? mission.proposal?.revision_id;
@@ -6913,6 +6950,8 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
       ${firstMove ? `<section><h2>First move</h2>
         <a href="${index}/${e(firstMove.id)}">${e(firstMove.title)} · ${e(firstMove.specialist)}</a>
         <p>${e(firstMove.move)} → ${e(firstMove.response)}</p><p>Try this yourself · ${e(firstMove.check)}</p>
+        ${previousTest ? `<p><a href="${browserReportLink(projectPath(project.id), previousTest.revisionId, previousTest.id)}">Original phone check · ${e(previousTest.outcome)}</a>
+          · ${previousTest.repeat ? 'Same ' + previousTest.total + ' steps selected for this edit.' : 'This edit does not repeat the same test.'}</p>` : ''}
         <p class="muted">Automated results only cover the steps listed in the test.</p></section>` : ''}
       ${trialId ? `<p><a class="action" href="${projectPath(project.id)}/canvas?check=${e(trialId)}">${trialId === mission.id
         ? 'Try this check on Canvas' : 'Return to the check on Canvas'}</a></p>
@@ -6938,7 +6977,8 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
           <p>MP4 <code class="preview-hash">${e(mission.transcription.preview.sha256)}</code></p>
           <p>Speech model <code class="preview-hash">${e(mission.transcription.model.digest)}</code></p></details>
         ${mission.complete ? `<a class="action" href="${projectPath(project.id)}/content/transcripts/${e(mission.id)}">Review dialogue</a>` : ''}` : ''}
-      ${mission.editScan ? `<p>Original · <a href="${cutPath(project.id, mission.editScan.cutId)}">${e(mission.editScan.title)}</a></p>
+      ${mission.editScan ? `${mission.editScan.review ? markedScreening(projectPath(project.id), mission.editScan.review) :
+        `<p>Original · <a href="${cutPath(project.id, mission.editScan.cutId)}">${e(mission.editScan.title)}</a></p>`}
         <details><summary>Footage selected for this mission</summary>${editTimeline(mission.editScan.clips)}</details>
         ${mission.editScan.sync ? `<h3>Timing for both cuts</h3>
           ${mission.editScan.sync.narration ? `<p>Voice · ${e(mission.editScan.sync.narration.title)} · ${e(mission.editScan.sync.narration.label)} · <code>${e(mission.editScan.sync.narration.sha256.slice(0, 12))}</code></p>` : ''}

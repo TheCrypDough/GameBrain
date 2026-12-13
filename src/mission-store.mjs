@@ -22,7 +22,7 @@ import { canRenderCut, ffmpegSpecialist } from './film-runner.mjs';
 import { checkTranscript } from './speech-captions.mjs';
 import { dialogueWindows, timingDuration, timingRequest } from './narration-edit.mjs';
 import { promoCopy, promoFormats, promoPlan } from './promo.mjs';
-import { checkEdit, editRegions, editTeam, fitMusic, lockDuration, pictureHash } from './director-cuts.mjs';
+import { checkEdit, editingMoment, editRegions, editTeam, fitMusic, lockDuration, pictureHash } from './director-cuts.mjs';
 import { describedShots, storyboardArtist } from './edit-inspection.mjs';
 import { canScreenFilm, filmAssemblySpecialist, filmScreeningIdentity } from './playable-film.mjs';
 import { canRunGodotPackagedCheck as packageCheckScope, godotSpecialist } from './godot-runner.mjs';
@@ -41,7 +41,7 @@ import { selectAdvice } from './advice-check.mjs';
 import { canConsultSpecialists, departmentNominees, findSpecialist, specialistConsultant, specialistNamed } from './specialist-roster.mjs';
 import { creativeGuides, guidedCrewLimit } from './creative-guide.mjs';
 import { createTeamChecks } from './team-check.mjs';
-import { productionHandoff } from './production-handoff.mjs';
+import { productionHandoff, prototypePhonePlan, reviewMove, savedGame } from './production-handoff.mjs';
 import { weatherContext, weatherProposal, weatherTeam } from './weather-pass.mjs';
 import { cameraCrew, crewContext, crewSequence } from './camera-crew.mjs';
 import { checkFilmPath, checkFilmPick, filmTeam, lockedFilmRoutes } from './film-paths.mjs';
@@ -1330,7 +1330,20 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         move: required(fromPlan.move, 'First move', 140), response: required(fromPlan.response, 'Game response', 180),
         check: required(fromPlan.check, 'Manual check', 180) };
     }
-    const base = edit ? prototypeEditInput(ref, edit.source, edit.fields, checks) : prototypeInput(ref, brief.body, style, checks, settings, firstMove);
+    let previousTest;
+    if (edit && !run) {
+      const prior = reviewMove(db, browserReports, projectId, edit.source.revisionId, edit.source.build, style);
+      if (prior?.digest !== edit.fields.moveDigest) throw new StudioError('Reopen the edit to review the original first move and phone check.', 409);
+      if (prior) {
+        firstMove = { ...prior.firstMove, move: required(edit.fields.move, 'First move', 140),
+          response: required(edit.fields.response, 'Game response', 180), check: required(edit.fields.manualCheck, 'Manual check', 180) };
+        if (prior.baseline) {
+          const { checks: original, ...report } = prior.baseline;
+          previousTest = { ...report, repeat: Boolean(phone && isDeepStrictEqual(prototypePhonePlan(style, original), prototypePhonePlan(style, checks))) };
+        }
+      }
+    }
+    const base = edit ? prototypeEditInput(ref, edit.source, edit.fields, checks, firstMove) : prototypeInput(ref, brief.body, style, checks, settings, firstMove);
     const trial = sceneModels ? planScenes(base, sceneModels) : base;
     const customTest = phone && ['custom', 'three'].includes(style);
     if (defaultReader && (style !== 'story' || !team)) throw new StudioError('Choose the studio team for an illustrated clue review.');
@@ -1341,6 +1354,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const signature = createHash('sha256').update(JSON.stringify([briefId, scopeId, mode, ref, team, phone, style,
       ...(defaultReader ? ['review-clues'] : []),
       ...(firstMove ? ['first-move', firstMove] : []),
+      ...(previousTest ? ['previous-test', previousTest] : []),
       ...(trial.sceneTeam ? [trial.sceneTeam, defaultReader] : []),
       ...(reviewWriting ? ['review-writing'] : []),
       ...(limits ? [limits] : []), ...(checks ? [checks] : []), ...(record ? [opening ? 'opening' : true] : []),
@@ -1374,6 +1388,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         (limits ? ` On failure, allow up to ${limits.attempts} private repairs and retests within this mission.` : '') });
     const recipe = { requestId, signature, scopeId: current.id, team, style, revisionId: randomUUID(),
       ...(firstMove && { firstMove }),
+      ...(previousTest && { previousTest }),
       ...(run && { playerRunId: run.id }),
       ...(edit && { sourceId: trial.edit.revisionId }), revisionLabel: (edit ? 'Game edit · ' : 'Prototype · ') + id.slice(0, 8) };
     let position = 0;
@@ -1436,10 +1451,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       addStoryTests(add, { projectId, revisionId: recipe.revisionId, revisionLabel: recipe.revisionLabel,
         profile: 'phone', source: 'prototype' }, record, opening);
     } else if (phone) {
-      const plan = browserQaPlan({ profile: 'phone',
-        plan: (style === 'three' ? 'expect touch #left\nexpect touch #right\nexpect touch #action\nexpect touch #reset\n' :
-          'expect touch #action\nexpect touch #reset\nexpect text #moves | 0\n') +
-          'tap #action\nexpect text #moves | 1\ntap #reset\nexpect text #moves | 0' + (checks ? '\n' + checks : '') });
+      const plan = prototypePhonePlan(style, checks);
       add({ specialist: browserQaSpecialist.name, agentId: browserQaSpecialist.id, action: 'test',
         instructions: 'Check one move and reset on the saved build. Record a Workbench finding on a failed check.' },
       { browserQa: { ...plan, projectId, revisionId: recipe.revisionId, revisionLabel: recipe.revisionLabel, source: 'prototype',
@@ -1934,7 +1946,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const modelTrial = prototypeRepairInput({ ...repair, build, report, replay });
     const revisionId = randomUUID();
     const revisionLabel = `Repair ${repair.attempt} · ${missionId.slice(0, 8)}`;
-    const prototype = { scopeId: repair.scopeId, revisionId, revisionLabel };
+    const game = savedGame(db, projectId, report.revisionId);
+    const prototype = { scopeId: repair.scopeId, revisionId, revisionLabel,
+      ...(game && { firstMove: game.firstMove }), ...(game?.revisionId && { sourceId: game.revisionId }) };
     const common = { workspace, repair, prototype };
     insertTask(missionId, position, { specialist: 'Browser game developer', agentId: modelTrialSpecialist.id, action: 'build',
       instructions: `Attempt ${repair.attempt}. Diagnose the recorded failure, replace one matching snippet in a private copy and save a new revision.` },
@@ -2070,7 +2084,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     }
     if (second) checkEdit({ shots, lines, openingMs: editScan.openingMs, endingMs: editScan.endingMs }, director);
     const ids = [...new Set(clips.map(c => c.sha256))];
+    const review = editingMoment(source.clips, editScan);
     return { title: editScan.title, sources: clips.map((c, i) => ({ clip: i + 1, source: ids.indexOf(c.sha256) + 1, title: c.title })),
+      ...(review && { review }),
       shots: lines ? shots.map(shot => ({ ...shot, label: clips[shot.clip - 1].title })) : shots,
       openingMs: editScan.openingMs, endingMs: editScan.endingMs, ...(lines && { lines }), ...(second && { director }) };
   }
@@ -2317,6 +2333,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     productionHandoff(projectId, id, kind, briefId) {
       return productionHandoff(db, canvasOption, projectId, id, kind, briefId);
     },
+    reviewMove(projectId, revisionId, build, style) {
+      return reviewMove(db, browserReports, projectId, revisionId, build, style);
+    },
     draftTeamReplay(projectId, checkId, { requestId, scopeId }) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the check to replay it.');
       return write(() => {
@@ -2420,7 +2439,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const track = checkTranscript(input, repairResult(missionId, task.id, 'ffmpeg')?.transcript);
       return { missionId, input, render, track };
     },
-    draftDirectorCuts(projectId, cutId, { scopeId, requestId, direction, sourceHash, musicId, opening, ending, timing }, validateTask, vision, speech) {
+    draftDirectorCuts(projectId, cutId, { scopeId, requestId, direction, sourceHash, musicId, opening, ending, timing, noteId }, validateTask, vision, speech) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the source cut.');
       const goal = required(direction, 'Editing direction', 1800);
       const openingMs = lockDuration(opening), endingMs = lockDuration(ending);
@@ -2435,6 +2454,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (prior) {
           const saved = JSON.parse(prior.scan);
           if (saved.cutId !== cutId || saved.scopeId !== scopeId || saved.sourceHash !== sourceHash ||
+              saved.review?.noteId !== noteId ||
               saved.vision?.digest !== vision?.digest || saved.vision?.model !== vision?.model ||
               (saved.sync?.mode ?? '') !== (timing ?? '') || saved.sync?.model?.digest !== speech?.digest ||
               (saved.music?.id ?? '') !== (musicId ?? '') || saved.openingMs !== openingMs || saved.endingMs !== endingMs || prior.goal !== goal) {
@@ -2442,8 +2462,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           }
           return prior.id;
         }
-        const source = content.recipe(projectId, cutId, { pictureOnly: true, musicId });
-        if (pictureHash(source) !== sourceHash) throw new StudioError('The timeline changed. Review it before directing edits.', 409);
+        const source = noteId !== undefined ? content.screeningEdit(projectId, noteId, musicId)
+          : content.recipe(projectId, cutId, { pictureOnly: true, musicId });
+        if (source.cut.id !== cutId || pictureHash(source) !== sourceHash) throw new StudioError('The timeline changed. Review it before directing edits.', 409);
         const { cut, clips, music } = source;
         const sync = timingRequest(timing, source, speech);
         if (sync) {
@@ -2471,7 +2492,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           insertTask(id, ++position, task, input);
         }
         add('Measure light, changes between frames and source audio levels.' + (vision ? ' Save one private still per shot.' : ''),
-          { editScan: { cutId, title: cut.title, requestId, scopeId, sourceHash, music, openingMs, endingMs, vision, sync, sound: true },
+          { editScan: { cutId, title: cut.title, requestId, scopeId, sourceHash, music, openingMs, endingMs, vision, sync, sound: true,
+            ...(source.review && { review: source.review }) },
             clips, format: cut.format });
         if (sync) add(sync.model ? 'Transcribe the exact pinned narration locally and measure its full duration.'
           : 'Keep the saved caption timings and measure the selected voice take if present.', { editTiming: sync });
@@ -2531,7 +2553,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         const render = job && JSON.parse(job.result);
         if (!render?.preview) throw new StudioError('Both private previews must finish before comparison.', 409);
         const { title, format, clips, audioCues, editRender: { variant, editId, plan } } = JSON.parse(job.input);
+        const saved = source.editScan.review && db.prepare('SELECT revision_id FROM revision_preview WHERE id = ? AND sha256 = ?')
+          .get(render.preview.id, render.preview.sha256);
         return { variant, editId, renderId: job.id, preview: render.preview, duration: render.durationSeconds,
+          ...(saved && { revisionId: saved.revision_id }),
           title, format, clips, audioCues, plan, ...(source.timing && { narration: render.narration, captions: render.captions }) };
       });
       const sheet = source.inspection ? shotSheet(source) : [];

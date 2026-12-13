@@ -365,6 +365,7 @@ root.addEventListener('submit', async event => {
           '/missions/' + data.id, ready ? 'Open mission ↗' : 'Review mission ↗');
       } else if (fields.get('standalone') === 'yes') notice(output, 'New brief saved.', '/prototype/' + data.id, 'Build prototype ↗');
       else if (data.revise) notice(output, 'Note saved.', '/prototype/' + data.id, 'Revise this game ↗');
+      else if (data.recut) notice(output, 'Note saved.', '/content?note=' + data.id, 'Revise this moment ↗');
       else notice(output, 'Posted to the project conversation.');
     } else if (version) {
       output.dataset.saved = data.key;

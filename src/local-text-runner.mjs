@@ -11,7 +11,7 @@ import { adviceFormat, adviceGuidance, adviceHandoff } from './advice-check.mjs'
 import { weatherFormat, weatherGuidance, weatherHandoff } from './weather-pass.mjs';
 import { crewFormat, crewGuidance, crewHandoff } from './camera-crew.mjs';
 import { filmPacket, filmPathFormat, filmPathGuidance, filmPathHandoff, filmStage, filmTeam } from './film-paths.mjs';
-import { editFormat, editGuidance, editHandoff } from './director-cuts.mjs';
+import { alternatePacing, editFormat, editGuidance, editHandoff } from './director-cuts.mjs';
 import { promoCopyFormat, promoGuidance, promoHandoff } from './promo.mjs';
 import { reviewClues } from './clue-review.mjs';
 import { reviewStory, storyReviewer } from './story-review.mjs';
@@ -383,7 +383,22 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     if (tuning) return tuningProposal(tuning, answer);
     if (weather) return weatherHandoff(weather, answer);
     if (camera) return crewHandoff(camera, answer);
-    if (directing) return editHandoff(directing, answer);
+    if (directing) {
+      try { return editHandoff(directing, answer); }
+      catch (error) {
+        const alternate = alternatePacing(directing);
+        if (!alternate) throw error;
+        const [instructions, context] = request.messages;
+        const check = async () => {
+          if (input.digest !== await installedDigest()) throw new Error('The configured model changed during the edit.');
+        };
+        await check();
+        const retry = await complete({ ...request, format: alternate.format, messages: [
+          { ...instructions, content: instructions.content + '\n' + alternate.guidance }, context] });
+        await check();
+        return alternate.read(completeAnswer(retry));
+      }
+    }
     if (promoBrief) return promoHandoff(answer);
     if (qa) return browserQaProposal(qa, answer);
     if (judging) return judgment(council.packet, answer);
