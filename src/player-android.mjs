@@ -21,14 +21,21 @@ const icons = {
     <path d="M50 14Q56 16 56 34L83 51V57L56 49 54 66 64 74V78L50 75 36 78V74L46 66 44 49 17 57V51L44 34Q44 16 50 14Z"/>`]
 };
 
-function launcherIcon(kind) {
+function launcherIcons(kind) {
   const [top, bottom, artwork] = icons[kind];
-  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 100 100">
-  <defs><linearGradient id="sky" x2="0%" y2="100%"><stop stop-color="${top}"/><stop offset="1" stop-color="${bottom}"/></linearGradient></defs>
-  <rect width="100" height="100" fill="url(#sky)"/>
-  <g fill="#fffbee">${artwork}
-  </g>
-</svg>\n`);
+  const svg = (content, box = '0 0 100 100') => Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="${box}">\n${content}\n</svg>\n`);
+  const sky = `<defs><linearGradient id="sky" x2="0%" y2="100%"><stop stop-color="${top}"/><stop offset="1" stop-color="${bottom}"/></linearGradient></defs>
+  <rect width="100" height="100" fill="url(#sky)"/>`;
+  const symbol = `<g fill="#fffbee">${artwork}</g>`;
+  // The launcher masks and animates the central 72 dp of a 108 dp layer.
+  const padded = '-25 -25 150 150';
+  return {
+    'player-icon.svg': svg(sky + symbol),
+    'player-sky.svg': svg(sky),
+    'player-symbol.svg': svg(symbol, padded),
+    'player-themed.svg': svg(symbol.replaceAll(/#[a-f0-9]{6}/gu, '#ffffff'), padded)
+  };
 }
 
 export function addPlayerAndroidPreset(files, manifest, kind) {
@@ -40,10 +47,12 @@ export function addPlayerAndroidPreset(files, manifest, kind) {
   // Godot requires this at import time even for a story drawn entirely in code.
   const project = files['project.godot'].toString('utf8');
   if (!project.includes('[rendering]') || !project.includes('[application]')) throw new Error('Missing Godot settings for Android.');
-  files['player-icon.svg'] = launcherIcon(kind);
+  Object.assign(files, launcherIcons(kind));
+  // Keep headless asset imports serial after intermittent worker-thread
+  // failures in Godot 4.7.2. This leaves gameplay threading unchanged.
   files['project.godot'] = Buffer.from(project
     .replace('[application]', '[application]\nconfig/icon="res://player-icon.svg"')
-    .replace('[rendering]', '[rendering]\ntextures/vram_compression/import_etc2_astc=true'));
+    .replace('[rendering]', '[editor]\nimport/use_multiple_threads=false\n\n[rendering]\ntextures/vram_compression/import_etc2_astc=true'));
   files['export_presets.cfg'] = Buffer.from(desktop.trimEnd() + `
 
 [preset.2]
@@ -67,5 +76,8 @@ architectures/x86=false
 architectures/x86_64=true
 package/unique_name="${playerApplicationId(manifest)}"
 package/signed=true
+launcher_icons/adaptive_foreground_432x432="res://player-symbol.svg"
+launcher_icons/adaptive_background_432x432="res://player-sky.svg"
+launcher_icons/adaptive_monochrome_432x432="res://player-themed.svg"
 `);
 }

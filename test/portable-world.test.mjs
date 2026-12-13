@@ -1225,6 +1225,10 @@ test('a private story, boat or flight builds for the reviewed Android emulator' 
     assert.ok(kit.get('project.godot').includes('textures/vram_compression/import_etc2_astc=true'));
     assert.ok(kit.get('project.godot').includes('config/icon="res://player-icon.svg"'));
     assert.ok(kit.has('player-icon.svg'));
+    for (const layer of ['player-symbol.svg', 'player-sky.svg', 'player-themed.svg']) {
+      assert.ok(kit.has(layer) && kit.get('export_presets.cfg').includes('="res://' + layer + '"'));
+    }
+    assert.ok(kit.get('project.godot').includes('import/use_multiple_threads=false'));
     ids.add(app);
     const url = await post(target(play), request);
     assert.equal(await post(target(play), request), url);
