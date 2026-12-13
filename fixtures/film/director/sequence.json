@@ -1,0 +1,37 @@
+{
+  "schema": "director.sequence/1",
+  "project": "pr_b7a",
+  "sequence": "sq_f2g",
+  "revision": "r04",
+  "fps": {
+    "numerator": 24,
+    "denominator": 1
+  },
+  "format": "16:9",
+  "placements": [
+    {
+      "placement": "plc_k8q",
+      "shot": "sh_w4f",
+      "frames": 48,
+      "title": "The lift",
+      "picture": "Wide. A lift halts between floors.",
+      "sound": "Motor cuts out."
+    },
+    {
+      "placement": "plc_j4r",
+      "shot": "sh_p7d",
+      "frames": 72,
+      "title": "The bell",
+      "picture": "Insert. A thumb pauses over a brass bell.",
+      "sound": "Hold the silence."
+    },
+    {
+      "placement": "plc_m2v",
+      "shot": "sh_w4f",
+      "frames": 36,
+      "title": "The lift",
+      "picture": "Return to the wide as the doors part.",
+      "sound": "A single bell."
+    }
+  ]
+}
