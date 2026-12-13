@@ -1,4 +1,4 @@
-import { filmChoiceLimit, filmSceneLimit } from './playable-film.mjs';
+import { filmChoiceLimit, filmSceneLimit, validateFilmTiming } from './playable-film.mjs';
 
 const timeout = 7000;
 const playerScene = /^s(?:[1-9]|1[0-6])$/u;
@@ -18,6 +18,7 @@ function routes(film) {
       typeof choice?.label !== 'string' || !choice.label || !scenes.has(choice.next)))) {
     throw new Error('The player did not expose a valid saved scene and choice list.');
   }
+  validateFilmTiming(scenes);
   const paths = new Map([[film.opening, []]]);
   for (const [id, path] of paths) {
     for (const choice of scenes.get(id).choices) {
@@ -29,12 +30,19 @@ function routes(film) {
 }
 
 function sceneChoices(film, scene) {
+  if (scene.timing) return [...scene.choices, { next: scene.timing.next, withoutInput: true }];
   return scene.choices.length ? scene.choices : [{ label: 'Start over', next: film.opening }];
 }
 
-function choiceCheck(scenes, from, { label, next }) {
+function choiceCheck(scenes, from, { label, next, withoutInput }) {
   const scene = scenes.get(from);
   const target = scenes.get(next);
+  if (withoutInput) {
+    const { mode, seconds } = scene.timing;
+    const trigger = mode === 'after' ? `after a ${seconds}-second hold` : `at the cut (last ${seconds} seconds)`;
+    return { description: `Play ${target.label} without input in ${scene.label} ${trigger}.`,
+      key: JSON.stringify(['no-input', from, next, mode, seconds]) };
+  }
   return { description: `Play ${target.label} after choosing ${label} in ${scene.label}.`, key: JSON.stringify([from, label, next]) };
 }
 
@@ -50,19 +58,25 @@ function preservesCheck(film, scenes, opening, baseline) {
 }
 
 async function screenScene(frame, scene) {
-  await (await frame.waitForFunction(({ label, clip, captions }) => {
+  await (await frame.waitForFunction(({ id, label, clip, captions }) => {
     const video = document.querySelector('#screen video');
     const track = video?.querySelector('track');
-    return document.getElementById('scene-title')?.textContent === label &&
+    const playing = document.getElementById('screen')?.dataset.scene;
+    return (!playing || playing === id) && document.getElementById('scene-title')?.textContent === label &&
       video?.getAttribute('src') === clip && !video.error && video.videoWidth > 0 && video.currentTime > 0 &&
       (captions ? track?.getAttribute('src') === captions.path && track.srclang === captions.language &&
         track.label === captions.label && track.readyState === 2 && track.track.cues?.length > 0 : !track);
   }, scene, { timeout })).dispose();
   const decision = frame.locator('#decision');
   const expectedTitle = scene.choices.length ? 'Choose what happens next' : 'The end';
-  await frame.locator('#screen video').evaluate(video => {
-    if (!video.ended && video.duration - video.currentTime > 0.2) video.currentTime = video.duration - 0.15;
-  });
+  // Stop inside the selection window so even a short clip can be tested
+  // reliably. The actual media end still performs the transition.
+  await frame.locator('#screen video').evaluate((video, moving) => {
+    if (moving) {
+      video.pause();
+      video.currentTime = Math.max(0, video.duration - 0.75);
+    } else if (!video.ended && video.duration - video.currentTime > 0.2) video.currentTime = video.duration - 0.15;
+  }, scene.timing?.mode === 'during');
   await decision.getByRole('heading', { name: expectedTitle, exact: true }).waitFor({ timeout });
   const labels = await decision.getByRole('button').allTextContents();
   const expectedLabels = scene.choices.length ? scene.choices.map(choice => choice.label) : ['Start over'];
@@ -79,7 +93,7 @@ export async function checkPlayableFilm({ frame, page, errors, browserVersion },
   try {
     const film = JSON.parse(await frame.locator('#film').textContent({ timeout }));
     const { paths, scenes } = routes(film);
-    total = scenes.size + [...scenes.values()].reduce((count, scene) => count + Math.max(scene.choices.length, 1), 0);
+    total = scenes.size + [...scenes.values()].reduce((count, scene) => count + sceneChoices(film, scene).length, 0);
     const opening = { description: `Play ${scenes.get(film.opening).label} from the opening.`, key: film.opening };
     if (baseline && !preservesCheck(film, scenes, opening, baseline)) {
       checking = { description: `Restore the original check before retesting. ${baseline.failure}` };
@@ -95,7 +109,19 @@ export async function checkPlayableFilm({ frame, page, errors, browserVersion },
       }
     }
     const decision = frame.locator('#decision');
-    const select = label => activate(decision.getByRole('button', { name: label, exact: true }));
+    async function follow(from, step) {
+      checking = choiceCheck(scenes, from, step);
+      const { timing } = scenes.get(from);
+      const held = timing?.mode === 'after';
+      if (!step.withoutInput) await activate(decision.getByRole('button', { name: step.label, exact: true }));
+      if (timing) {
+        if (!held) await frame.locator('#screen video').evaluate(video => video.play());
+        const extra = step.withoutInput && held ? timing.seconds * 1000 : 0;
+        await (await frame.waitForFunction(id => document.getElementById('screen').dataset.scene === id,
+          step.next, { timeout: timeout + extra })).dispose();
+      }
+      await play(step.next);
+    }
     let started = false;
     for (const [id, path] of paths) {
       const scene = scenes.get(id);
@@ -106,16 +132,11 @@ export async function checkPlayableFilm({ frame, page, errors, browserVersion },
         await activate(frame.getByRole('button', { name: 'Start film', exact: true }));
         started = true;
         await play(film.opening);
-        for (const step of path) {
-          checking = choiceCheck(scenes, step.from, step);
-          await select(step.label);
-          await play(step.next);
-        }
+        for (const step of path) await follow(step.from, step);
         const target = scenes.get(choice.next);
-        checking = choiceCheck(scenes, id, choice);
-        await select(choice.label);
-        await play(choice.next);
-        coverage.push({ scene: scene.label, choice: choice.label, target: target.label });
+        await follow(id, choice);
+        coverage.push({ scene: scene.label, target: target.label, ...(choice.withoutInput
+          ? { withoutInput: true, seconds: scene.timing.seconds, mode: scene.timing.mode } : { choice: choice.label }) });
       }
     }
   } catch {

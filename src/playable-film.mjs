@@ -16,6 +16,7 @@ export const playableFilmSchema = `
 
 export const filmSceneLimit = 16;
 export const filmChoiceLimit = 3;
+export const filmWaitLimit = 30;
 export const filmAssemblySpecialist = { id: 'gamebrain-film-assembly', name: 'Playable Film Assembly Specialist', actions: ['build'] };
 const sceneId = /^s(?:[1-9]|1[0-6])$/u;
 export const playedMedia = await readFile(new URL('./played-media.js', import.meta.url));
@@ -53,9 +54,47 @@ function readGraph(fields) {
       const label = optional(fields[prefix + '-choice-' + index], 'Choice label', 100);
       const next = target(fields[prefix + '-target-' + index]);
       return { label, next };
-    }).filter(choice => choice.label || choice.next);
-    return { id, label: optional(fields[prefix + '-label'], 'Scene title', 100), renderId: fields[prefix + '-render'] || '', choices };
+    });
+    const fallback = fields[prefix + '-wait'];
+    let timing;
+    if (fallback) {
+      const choice = choices.find((_, i) => String(i + 1) === fallback);
+      const seconds = fields[prefix + '-seconds'];
+      if (!choice?.next) throw new StudioError('Choose a destination for the timed choice.');
+      if (!/^[1-9]\d?$/u.test(seconds)) throw new StudioError('Use whole seconds for the timed choice.');
+      timing = { next: choice.next, mode: fields[prefix + '-timing'], seconds: Number(seconds) };
+    }
+    const scene = { id, label: optional(fields[prefix + '-label'], 'Scene title', 100), renderId: fields[prefix + '-render'] || '',
+      choices: choices.filter(choice => choice.label || choice.next), ...(timing && { timing }) };
+    validateTiming(scene);
+    return scene;
   }) };
+}
+
+// Timers only select existing choices. A viewer can always turn them off
+// without losing a destination, including when using an older draft.
+function validateTiming({ choices, timing }) {
+  if (timing === undefined) return;
+  if (!timing || !['after', 'during'].includes(timing.mode) ||
+      !Number.isInteger(timing.seconds) || timing.seconds < 2 || timing.seconds > filmWaitLimit) {
+    throw new StudioError(`Choose when to show choices and allow 2 to ${filmWaitLimit} whole seconds.`);
+  }
+  if (!timing.next || choices.filter(c => c.next === timing.next).length !== 1) {
+    throw new StudioError('A timed choice needs one matching destination in this scene.');
+  }
+}
+
+export function validateFilmTiming(scenes) {
+  for (const scene of scenes.values()) {
+    validateTiming(scene);
+    const visited = new Set();
+    for (let step = scene; step.timing; step = scenes.get(step.timing.next)) {
+      if (visited.has(step.id) || !scenes.has(step.timing.next)) {
+        throw new StudioError('Timed choices must reach an ending or wait for the viewer. Break the automatic loop.');
+      }
+      visited.add(step.id);
+    }
+  }
 }
 
 function reachable(start, neighbors) {
@@ -75,6 +114,7 @@ export function validateFilm(graph) {
   required(graph.title, 'Film title', 100);
   if (!graph.opening) throw new StudioError('Choose the opening scene.');
   const scenes = new Map(graph.scenes.map(scene => [scene.id, scene]));
+  validateFilmTiming(scenes);
   const incoming = new Map(graph.scenes.map(scene => [scene.id, []]));
   for (const scene of graph.scenes) {
     if (!scene.label || !scene.renderId) throw new StudioError('Give every scene a title and a finished render.');
@@ -138,11 +178,11 @@ export function createPlayableFilmStore(db, write, getProject, content) {
         throw new StudioError('Save a title, an opening and at least three named scenes with finished renders. Choices can be empty.', 409);
       }
       const renders = resolveRenders(projectId, graph);
-      const scenes = graph.scenes.map(({ id, label, renderId, choices }) => {
+      const scenes = graph.scenes.map(({ id, label, renderId, choices, timing }) => {
         const { title, preview, captions } = renders.get(renderId);
         if (captions) verifyCaptions(captions);
         const text = captions?.cues.map(cue => cue.text).join(' ');
-        return { id, label, choices, render: title, sha256: preview.sha256,
+        return { id, label, choices, ...(timing && { timing }), render: title, sha256: preview.sha256,
           ...(text && { excerpt: [...text].slice(0, 180).join(''), captionSha256: captions.sha256 }) };
       });
       const { sourceSha256 } = filmScreeningIdentity({ graph, renders: scenes, version });
@@ -195,14 +235,17 @@ function captionSource(captions, path) {
 }
 
 function filmPlayback({ title, opening, scenes }, sceneMedia) {
-  return { title, opening, scenes: scenes.map(({ id, label, renderId, choices }) => ({ id, label, choices, ...sceneMedia(renderId) })) };
+  return { title, opening, scenes: scenes.map(({ id, label, renderId, choices, timing }) =>
+    ({ id, label, choices, ...(timing && { timing }), ...sceneMedia(renderId) })) };
 }
 
 export function filmPlayerBody(film, script) {
-  return `<button type="button" id="start-film" class="action" disabled>Start film</button>
+  return `${film.scenes.some(scene => scene.timing) ? `<p><label class="check"><input type="checkbox" id="untimed"> Give me unlimited time to choose</label></p>` : ''}
+<button type="button" id="start-film" class="action" disabled>Start film</button>
 <section id="screen" hidden><h2 id="scene-title" tabindex="-1"></h2><video class="review-video" controls playsinline preload="metadata"></video>
 <p id="playback-status" role="status"></p></section>
-<section id="decision" hidden aria-labelledby="decision-title"><h2 id="decision-title" tabindex="-1"></h2><div class="actions row"></div></section>
+<section id="decision" hidden aria-labelledby="decision-title"><h2 id="decision-title" tabindex="-1"></h2>
+<p id="choice-timer" hidden></p><div class="actions row"></div></section>
 <noscript>Enable JavaScript to make choices in this film.</noscript>
 <script type="application/json" id="film">${JSON.stringify(film).replaceAll('<', '\\u003c')}</script>
 <script src="${script}" defer></script>`;
@@ -221,6 +264,7 @@ section{margin:1rem 0}p{margin:.4rem 0}
 .actions{display:flex;flex-wrap:wrap;gap:.6rem}button{min-height:44px;max-width:100%;overflow-wrap:anywhere;text-align:left;
 padding:.55rem .9rem;border:1px solid #bce0c8;border-radius:.4rem;background:#193c2e;color:#fff;font:inherit;cursor:pointer}
 :focus-visible{outline:3px solid #ebd88d;outline-offset:4px}
+button[aria-pressed="true"]{background:#bce0c8;color:#111816}#choice-timer{overflow-wrap:anywhere}
 </style></head>
 <body><main><h1>${escape(film.title)}</h1>${filmPlayerBody(film, 'player.js')}</main></body></html>`;
 }

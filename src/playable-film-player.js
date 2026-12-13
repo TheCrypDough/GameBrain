@@ -8,6 +8,10 @@ const status = document.getElementById('playback-status');
 const decision = document.getElementById('decision');
 const decisionTitle = document.getElementById('decision-title');
 const actions = decision.querySelector('.actions');
+const untimed = document.getElementById('untimed');
+const timer = document.getElementById('choice-timer');
+let countdown;
+let selected;
 let current;
 let watchedPath = true;
 let reportedStart = false;
@@ -25,10 +29,10 @@ function playScene(id) {
   current = scene;
   start.hidden = true;
   screen.hidden = false;
-  decision.hidden = true;
-  actions.replaceChildren();
+  clearDecision();
   status.textContent = '';
   title.textContent = scene.label;
+  screen.dataset.scene = id;
   video.replaceChildren();
   video.src = scene.clip;
   if (scene.captions) {
@@ -46,38 +50,114 @@ function playScene(id) {
   });
 }
 
-function addChoice(label, id) {
+function clearDecision() {
+  clearInterval(countdown);
+  selected = undefined;
+  decision.hidden = true;
+  timer.hidden = true;
+  actions.replaceChildren();
+}
+
+function addChoice(label, id, moving = false) {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'action';
   button.textContent = label;
-  button.addEventListener('click', () => playScene(id));
+  if (moving) {
+    button.setAttribute('aria-pressed', 'false');
+    button.addEventListener('click', () => {
+      selected = id;
+      for (const option of actions.children) option.setAttribute('aria-pressed', String(option === button));
+      updateMoving();
+    });
+  } else button.addEventListener('click', () => playScene(id));
   actions.append(button);
 }
 
+function showTimer(seconds) {
+  const next = current.choices.find(choice => choice.next === (selected ?? current.timing.next));
+  timer.hidden = false;
+  timer.textContent = (selected ? 'Your choice' : 'Without input') + ' · ' + next.label + ' · ' +
+    Math.max(1, Math.ceil(seconds)) + 's left';
+}
+
+function showChoices(moving) {
+  decisionTitle.textContent = 'Choose what happens next';
+  for (const { label, next } of current.choices) addChoice(label, next, moving);
+  decision.hidden = false;
+  decisionTitle.focus();
+}
+
+function updateMoving() {
+  if (current?.timing?.mode !== 'during' || video.error || video.ended || !Number.isFinite(video.duration)) return;
+  const left = video.duration - video.currentTime;
+  if (untimed.checked || left > current.timing.seconds) {
+    if (!decision.hidden) clearDecision();
+    return;
+  }
+  if (decision.hidden) showChoices(true);
+  showTimer(left);
+}
+
+function holdFrame() {
+  clearInterval(countdown);
+  timer.hidden = true;
+  if (current?.timing?.mode !== 'after' || untimed.checked || !video.ended || document.hidden || video.error) return;
+  const { seconds, next } = current.timing;
+  const deadline = performance.now() + seconds * 1000;
+  showTimer(seconds);
+  countdown = setInterval(() => {
+    if (!video.ended || document.hidden || untimed.checked || video.error) return clearInterval(countdown);
+    const remaining = deadline - performance.now();
+    if (remaining <= 0) playScene(next);
+    else showTimer(remaining / 1000);
+  }, 100);
+}
+
+untimed?.addEventListener('change', () => {
+  if (video.ended) holdFrame();
+  else updateMoving();
+});
+document.addEventListener('visibilitychange', () => {
+  if (!current?.timing || untimed.checked) return;
+  if (document.hidden && !video.paused) video.pause();
+  if (video.ended) holdFrame();
+});
+video.addEventListener('timeupdate', updateMoving);
+video.addEventListener('seeking', () => {
+  if (current?.timing && !video.ended) clearDecision();
+});
 start.addEventListener('click', () => playScene(film.opening));
 video.addEventListener('playing', () => {
   status.textContent = '';
-  decision.hidden = true;
-  actions.replaceChildren();
+  if (timer.hidden || current?.timing?.mode !== 'during') clearDecision();
+  updateMoving();
   if (!reportedStart) {
     reportedStart = true;
     reportExperience('start');
   }
 });
-video.addEventListener('error', () => { status.textContent = 'This scene could not be played. Reload the page to try again.'; });
+video.addEventListener('error', () => {
+  clearDecision();
+  status.textContent = 'This scene could not be played. Reload the page to try again.';
+});
 video.addEventListener('ended', () => {
-  if (!current || video.error) return;
+  if (!current || video.error || !video.ended) return;
   status.textContent = '';
-  actions.replaceChildren();
-  decisionTitle.textContent = current.choices.length ? 'Choose what happens next' : 'The end';
-  for (const { label, next } of current.choices) addChoice(label, next);
-  if (!current.choices.length) {
-    addChoice('Start over', film.opening);
-    if (watchedPath && mediaMostlyPlayed(video) && !reportedCompletion) {
-      reportedCompletion = true;
-      reportExperience('complete');
-    }
+  if (current.timing?.mode === 'during' && !untimed.checked && !document.hidden) {
+    return playScene(selected ?? current.timing.next);
+  }
+  clearDecision();
+  if (current.choices.length) {
+    showChoices(false);
+    holdFrame();
+    return;
+  }
+  decisionTitle.textContent = 'The end';
+  addChoice('Start over', film.opening);
+  if (watchedPath && mediaMostlyPlayed(video) && !reportedCompletion) {
+    reportedCompletion = true;
+    reportExperience('complete');
   }
   decision.hidden = false;
   decisionTitle.focus();

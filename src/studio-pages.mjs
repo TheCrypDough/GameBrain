@@ -42,7 +42,7 @@ import { portablePlans, portableSpecialist } from './portable-engine.mjs';
 import { unityBuildSpecialist } from './unity-desktop.mjs';
 import { unrealBuildSpecialist } from './unreal-desktop.mjs';
 import { unrealEnvironmentPreview, unrealEnvironmentStable } from './environment-unreal.mjs';
-import { canScreenFilm, filmChoiceLimit, filmPlayerBody, filmSceneLimit, filmScreeningIdentity } from './playable-film.mjs';
+import { canScreenFilm, filmChoiceLimit, filmPlayerBody, filmSceneLimit, filmScreeningIdentity, filmWaitLimit } from './playable-film.mjs';
 import { canRenderCut } from './film-runner.mjs';
 import { teaserFormats } from './playable-film-teaser.mjs';
 import { moderationActions, reportCategories, reportLimit } from './moderation-store.mjs';
@@ -2374,7 +2374,9 @@ export function browserQaPage(project, { candidates, selected, finding, filmRete
         ${report.film?.originalCheck ? `<p>Original film check</p><p class="prose">${e(report.film.originalCheck)}</p>` : ''}
         ${report.film?.failure ? `<p>First unfinished check: ${e(report.film.failure)}</p>` : ''}
         ${report.film?.coverage.length ? `<details><summary>Checked scenes and choices</summary><ul>
-          ${report.film.coverage.map(check => `<li>${e(check.scene)}${check.choice ? ` · ${e(check.choice)} → ${e(check.target)}` : ''}</li>`).join('')}
+          ${report.film.coverage.map(check => `<li>${e(check.scene)}${check.withoutInput
+            ? ` · No input · ${check.mode === 'after' ? 'Hold for' : 'Last'} ${e(check.seconds)} seconds → ${e(check.target)}`
+            : check.choice ? ` · ${e(check.choice)} → ${e(check.target)}` : ''}</li>`).join('')}
           </ul></details>` : ''}
         ${report.pixels?.length ? `<details><summary>Measured canvas pixels</summary><ul>
           ${report.pixels.map(pixel => `<li>Step ${e(pixel.step)} · <code>${e(pixel.color)}</code></li>`).join('')}
@@ -2388,7 +2390,7 @@ export function browserQaPage(project, { candidates, selected, finding, filmRete
       ${configured && scoped && selected.playable_film && !finding ? `<form class="review" method="post" action="${path}">
         <input type="hidden" name="revisionId" value="${e(selected.id)}">
         <label>Film screening profile<select name="profile">${options(browserQaProfiles, 'phone')}</select></label>
-        <p>Verify that each scene plays, its saved captions load and each choice opens the intended scene.</p>
+        <p>Verify that each scene plays, its saved captions load and each choice opens the intended scene. Test timed choices again without input.</p>
         <button class="action" name="intent" value="film">Review playable film checks</button></form>` : ''}
       ${canPlan && !filmRetest ? `<form method="post" action="${path}">
         <input type="hidden" name="revisionId" value="${e(selected.id)}">
@@ -3173,6 +3175,11 @@ export function storyboardPage(project, { selected, versions, cut, stills, foota
       </section></div>`, 'studio');
 }
 
+function timingNote({ timing }, next) {
+  if (!timing || timing.next !== next) return '';
+  return ` <small>· No input · ${timing.mode === 'after' ? 'Hold for' : 'Last'} ${e(timing.seconds)} seconds</small>`;
+}
+
 function filmTeamPanel(projectId, draft, team) {
   const base = projectPath(projectId);
   const { recent, scope, configured } = team;
@@ -3189,7 +3196,8 @@ function filmTeamPanel(projectId, draft, team) {
         <input type="hidden" name="version" value="${e(draft.version)}">
         <input type="hidden" name="requestId" value="${randomUUID()}">
         <input type="hidden" name="scopeId" value="${e(scope.id)}">
-        ${draft.scenes.some(s => s.choices.length) ? `<label class="check"><input type="checkbox" name="lock" value="yes">
+        ${draft.scenes.some(s => s.timing) ? '<input type="hidden" name="lock" value="yes"><p>Timed choices keep their saved destinations and timing. The team can rewrite the labels.</p>'
+          : draft.scenes.some(s => s.choices.length) ? `<label class="check"><input type="checkbox" name="lock" value="yes">
           Keep my saved destinations and write new choice labels only</label>`
           : '<p>To lock the story structure, fill in the destinations below and save. The team can write the labels.</p>'}
         <label>What should the viewer decide?<textarea name="direction" rows="3" required maxlength="${specialistMessageLimit}"
@@ -3215,7 +3223,7 @@ export function filmPathsPage(projectId, { missionId, goal, version, locked, A, 
       <ol class="film-routes">${graph.scenes.map(scene => `<li>
         <strong>${e(labels.get(scene.id))}</strong> ${scene.id === graph.opening ? '<small>Opening</small>' : ''}
         ${!scene.choices.length ? '<small>Ending</small>' : scene.choices.map(c =>
-          `<p>${e(c.label)} <span>→ ${e(labels.get(c.next))}</span></p>`).join('')}</li>`).join('')}</ol>
+          `<p>${e(c.label)} <span>→ ${e(labels.get(c.next))}</span>${timingNote(scene, c.next)}</p>`).join('')}</li>`).join('')}</ol>
     </article>`;
   };
   return layout('Compare film choices', `
@@ -3257,10 +3265,20 @@ export function playableFilmPage(project, draft, renders, available, finding, in
         ${Array.from({ length: filmChoiceLimit }, (_, index) => {
           const item = scene.choices[index];
           return `<div class="detail-grid">
-            <label>Choice ${index + 1}<input name="${prefix}-choice-${index}" value="${e(item?.label)}" maxlength="100"></label>
+            <label>Choice ${index + 1}<input name="${prefix}-choice-${index}" value="${e(item?.label)}" maxlength="100" data-choice-label></label>
             <label>Goes to<select name="${prefix}-target-${index}" data-scene-target>
               <option value="">Choose a scene</option>${options(sceneNames, item?.next)}</select></label></div>`;
         }).join('')}
+        <label>If the viewer does nothing<select name="${prefix}-wait" data-wait>
+          <option value="">Wait for a decision</option>
+          ${Array.from({ length: filmChoiceLimit }, (_, i) => `<option value="${i + 1}"${scene.timing && scene.choices[i]?.next === scene.timing.next ? ' selected' : ''}>Choice ${i + 1}</option>`).join('')}
+        </select></label>
+        <div data-timing${scene.timing ? '' : ' hidden'}>
+          <label>When to show choices<select name="${prefix}-timing">
+            ${options({ after: 'Hold the last frame', during: 'Keep the scene moving' }, scene.timing?.mode ?? 'after')}</select></label>
+          <label>Decision time in seconds<input name="${prefix}-seconds" type="number" min="2" max="${filmWaitLimit}" step="1" value="${e(scene.timing?.seconds ?? 5)}"></label>
+          <p class="muted" data-timing-help></p>
+        </div>
       </details><button type="button" class="quiet" data-remove-scene disabled>Remove scene</button></fieldset>`;
   };
   return layout('Playable film', `
@@ -5747,7 +5765,7 @@ function filmScreeningEvidence(source, revisionId, project) {
       const render = sourceRenders.get(scene.renderId);
       return `<li><strong>${e(scene.label)}</strong> · <a href="${project}/content/renders/${e(render.id)}/preview">${e(render.title)}</a>
         ${render.captions ? ` · ${e(render.captions.label)} captions` : ''}
-        ${scene.choices.length ? `<ul>${scene.choices.map(choice => `<li>${e(choice.label)} → ${e(scenes.get(choice.next))}</li>`).join('')}</ul>`
+        ${scene.choices.length ? `<ul>${scene.choices.map(choice => `<li>${e(choice.label)} → ${e(scenes.get(choice.next))}${timingNote(scene, choice.next)}</li>`).join('')}</ul>`
           : '<p>Ending</p>'}</li>`;
     }).join('')}</ul>
     <p>Screening source SHA-256 <code class="preview-hash">${e(filmScreeningIdentity(source).sourceSha256)}</code></p>
@@ -6379,7 +6397,7 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
         <details><summary>Scene notes sent to the team</summary><ul class="artifact-list">${mission.filmPaths.scenes.map(scene =>
           `<li><strong>${e(scene.label)}</strong>${scene.id === mission.filmPaths.opening ? ' · Opening' : ''} · ${e(scene.render)}
           <p>${scene.excerpt ? e(scene.excerpt) : 'No captions'}</p>
-          ${scene.choices.map(c => `<p>${e(c.label)} → ${e(mission.filmPaths.scenes.find(s => s.id === c.next)?.label)}</p>`).join('')}
+          ${scene.choices.map(c => `<p>${e(c.label)} → ${e(mission.filmPaths.scenes.find(s => s.id === c.next)?.label)}${timingNote(scene, c.next)}</p>`).join('')}
           <code class="preview-hash">${e(scene.sha256)}</code></li>`).join('')}</ul></details>
         ${mission.complete ? `<a class="action" href="${projectPath(project.id)}/content/playable-film/paths?mission=${e(mission.id)}">Compare film choices</a>`
           : '<p>The team proposes choices from text. Your saved film stays unchanged.</p>'}` : ''}
