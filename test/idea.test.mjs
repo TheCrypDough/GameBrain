@@ -1690,9 +1690,13 @@ test('Prototype repair returns to the furthest tested revision after a regressio
 
 test('Prototype repair history on a phone can continue one failed copy only through a fresh mission',
   { skip: !executable }, async t => {
-    const { origin, cookie, project, store, send, post, run, worker, mission, approve, path, workbench, best, runs, finding } =
+    const { origin, cookie, project, store, send, post, run, worker, mission, approve, path, workbench, best, runs, finding, fields } =
       await crystalRepair(t, '2');
     assert.equal(mission().prototypeRepair.status, 'Attempt limit reached');
+    const base = '/studio/projects/' + project;
+    const working = store.canvasVersions.state(project);
+    assert.equal(working.current.id, runs[2].revisionId);
+    await post(base + '/canvas/working', { operation: 'keep', revisionId: best.revisionId, expected: working.key });
     const { chromium } = await import('playwright-core');
     const browser = await chromium.launch({ executablePath: executable });
     t.after(() => browser.close());
@@ -1702,6 +1706,10 @@ test('Prototype repair history on a phone can continue one failed copy only thro
     await p.context().addCookies([{ name, value, url: origin }]);
     await p.goto(origin + path + '#repairs');
     assert.equal(await p.locator('.repair-history li').count(), 3);
+    await p.setViewportSize({ width: 1366, height: 768 });
+    assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), 1366);
+    await p.getByRole('link', { name: 'Plan another repair from here' }).waitFor();
+    await p.setViewportSize({ width: 390, height: 844 });
     assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), 390);
     const frame = p.locator('.repair-history li').nth(1);
     await frame.locator('summary').tap();
@@ -1733,7 +1741,20 @@ test('Prototype repair history on a phone can continue one failed copy only thro
     assert.deepEqual(passed.steps, runs[0].report.steps);
     assert.equal((await send(draft, { ...payload, requestId: randomUUID(), repairFrom: passed.id })).status, 409);
     assert.equal(mission().prototypeRepair.status, 'Attempt limit reached');
+    assert.equal(store.canvasVersions.state(project).current.id, best.revisionId);
     assert.equal(store.projects()[0].release_id, null);
+
+    // Identical checks in the same project cannot transfer a repair to an unrelated finding.
+    const id = randomUUID();
+    await post(base + '/canvas', { id, brief: crystal.goal });
+    const second = await post(base + '/prototype/' + id, { ...fields, style: 'three', phone: 'yes', threeChecks: crystalChecks,
+      requestId: randomUUID(), scopeId: store.missions.scope(project).id });
+    await approve(second);
+    await run(2);
+    const other = mission(second).tasks[1].browser_finding_id;
+    assert.ok(other && other !== finding);
+    assert.equal((await send(base + '/workbench/' + other + '/prototype-repair',
+      { ...payload, requestId: randomUUID(), repairFrom: best.id })).status, 409);
   });
 
 async function manualRepair(t, repairModel) {

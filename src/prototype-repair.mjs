@@ -78,9 +78,10 @@ function controlHint(report, steps) {
   if (failure?.operation !== 'expect text') return '';
   const last = steps.slice(0, report.passed).findLast(step => !step.operation.startsWith('expect '));
   if (!['tap', 'click'].includes(last?.operation) || !['#left', '#right', '#action'].includes(last.selector)) return '';
-  const field = { '#score': 'g.score(total)', '#status': 'g.say(text)', '#result': 'g.win or g.lose',
-    '#scene': 'the g.island or g.flight state' }[failure.selector];
-  if (!field) return '';
+  const fields = { '#score': 'g.score(total)', '#status': 'g.say(text)', '#result': 'g.win or g.lose',
+    '#scene': 'the g.island or g.flight state' };
+  if (!Object.hasOwn(fields, failure.selector)) return '';
+  const field = fields[failure.selector];
   const score = failure.selector === '#score' ?
     '\nA button can change the state without showing the new score. If the handler already updates the right variable, keep that arithmetic and append a call to g.score with the updated variable. Example for a different game: before "fuel+=5;" after "fuel+=5; g.score(fuel);". Never set the score to a constant just to satisfy a test.' : '';
   return `\nThe last button before the mismatch was ${last.selector}. Inspect g.${last.selector.slice(1)} first. Check how it updates ${field}. Preserve previously successful actions.${score}`;
