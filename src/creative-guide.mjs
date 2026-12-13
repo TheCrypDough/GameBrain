@@ -26,6 +26,17 @@ export const creativeGuides = {
     question: 'Using my brief, teach me how to stage one moment. From your specialty, suggest a specific shot, edit or sound cue. Explain its effect in plain language and tell me what to look or listen for when I compare it with another version.',
     focus: 'Compare two cuts titled “Picture first” and “Sound first”. Give each one short planning task. Say what to pass to the other craft and what to watch or listen for when I compare them.'
   },
+  audience: {
+    lead: 'marketing-audience-lead',
+    name: 'Audience', title: 'Who would want to see more?',
+    lesson: 'Try two ways to describe the same moment. Ask what someone expects to do or see next. Their answer tells you whether your pitch fits the idea.',
+    team: [
+      ['audience-researcher', 'Suggest who might care and what would change your mind.'],
+      ['positioning-strategist', 'Turn a specific moment into a promise you can test.']
+    ],
+    question: 'Who might want to see or play my idea? Quote one moment exactly. Explain what question it raises for that audience. Keep only the people, actions, sights and sounds in my brief. Help me test a pitch alone. Treat interest as a guess.',
+    focus: 'Compare two audiences by what they enjoy. For each pitch, quote one moment from this brief and ask a question about it. Leave invented details out. Recommend one angle and explain the tradeoff.'
+  },
   interactive: {
     lead: 'cinematics-editorial-lead',
     name: 'Playable film', title: 'When does the viewer take control?',

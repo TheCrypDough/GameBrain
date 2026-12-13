@@ -41,13 +41,23 @@ Choose **Storyboard this brief** for a new sequence. The full brief stays visibl
 
 ### Plan with the team
 
-Before the first revision, **Canvas → Plan with the team** opens the latest brief. Try **Game**, **Film or video** or **Playable film** to see a short lesson, a suggested question and each specialist’s part in the work. Switching resets the form and keeps your project format and saved brief. Opening a guide sends nothing.
+Before the first revision, **Canvas → Plan with the team** opens the latest brief. Try **Game**, **Film or video**, **Playable film** or **Audience** to see a short lesson, a suggested question and each specialist’s part in the work. Switching resets the form and keeps your project format and saved brief. Opening a guide sends nothing.
 
 For example, imagine an elevator stopping between floors. The Film Director can choose where to put the viewer, the Editor can decide when to cut and the Sound Effects Designer can place a bell against the silence. Switch to **Playable film** to ask when the viewer should take control and how to test both outcomes.
 
 With a local text model configured, allow **Plan** for **Local specialist conversations** in Missions. Edit the question and choose who should answer. To compare replies, allow **Plan** for the **Main Studio Agent**, keep at least two specialists selected and edit the planning focus. In Mission mode, review and approve the draft to start work. **Scoped YOLO** starts the selected work when you send the question. The team replies in the private conversation. Choosing one of the lead’s two proposals creates a separate draft.
 
 You can also follow the lesson yourself and open the storyboard or prototype directly. The suggested questions are written prompts. Actual replies require a running model.
+
+#### Find your first audience
+
+Your first brief can start a marketing conversation before you have a build, footage or release date. Choose **Find your first audience** on Canvas or **Audience** in the planning guide.
+
+1. The Marketing & Audience Lead is selected to assign the work. The Audience Researcher suggests who might care. The Positioning Strategist turns that idea into a pitch. Turn delegation off to hear independent suggestions. Keep both specialists, the suggested focus and the Main Studio Agent comparison with the default action choice to get two campaign ideas.
+2. Compare the pitches. Each opens with words checked against your saved brief, followed by the team’s suggested question. Read one pitch on its own and write what you expect to do, see or discover. Look for that moment in the brief. If a ferry game promises a race and the brief describes docking, change the pitch or reconsider the design. Audience interest is still a guess.
+3. Choose a plan and select **Review campaign brief**. The first time, you can edit the proposed audience, pitch and private test. If you already have a campaign brief, the suggestion appears beside it and your own text stays in the fields. **Save brief** updates your private campaign. A newer save on another device takes precedence over a stale form.
+
+The private test needs no mailing list, ad budget or external posting. The project brief and campaign brief stay separate. [Game and film rehearsals](../test/creative-guide.test.mjs)
 
 #### Let a lead assign the work
 

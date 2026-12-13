@@ -232,6 +232,10 @@ The creator's public description of a revision's genre, supported platforms, con
 
 An approved image version and its text description chosen to represent one published revision in Discover and its launch materials.
 
+### First audience
+
+A guess about who might enjoy a project and which moment might make them curious. The creator checks a pitch against the original idea before saving it to the private campaign brief. This exercise checks what the pitch promises. Evidence of actual audience interest comes later.
+
 ### Prelaunch press kit
 
 A Studio download of approved copy, pinned press assets and approved cover art for one unreleased revision. It can point readers to a live project announcement while the revision stays private.

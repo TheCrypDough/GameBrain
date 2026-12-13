@@ -1010,8 +1010,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     for (const [taskIndex, task] of selected.tasks.entries()) {
       const input = { ...inputs[taskIndex], ...(designVersion && { gameDesignVersion: designVersion }),
         ...(decisions?.length && { projectDecisions: decisions }), ...(debrief && { productionDebrief: debrief }),
-        ...(canvasReplyPlan && { canvasReplyPlan: selected.filmOpening
-          ? { ...canvasReplyPlan, filmOpening: selected.filmOpening } : canvasReplyPlan }) };
+        ...(canvasReplyPlan && { canvasReplyPlan: { ...canvasReplyPlan,
+          ...(selected.filmOpening && { filmOpening: selected.filmOpening }),
+          ...(selected.campaign && { campaign: selected.campaign }) } }) };
       if (task.agentId === ffmpegSpecialist.id && task.action === 'render' && input.cutId) {
         insertTask(id, position++, task, { ...input, roundtableFilmRevision: randomUUID() });
         continue;
@@ -2235,6 +2236,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         ...(singlePlan && { maxTasks: 1 }),
         ...(metadata.canvasTeamReview?.experiment && { experiment: metadata.canvasTeamReview.experiment }),
         ...(metadata.canvasTeamReview?.playable && { playable: true }),
+        ...(metadata.canvasTeamReview?.audiencePlan && { audiencePlan: true }),
         ...(metadata.canvasTeamReview?.cueDelay && { cueDelay: metadata.canvasTeamReview.cueDelay }),
         canvasReference: source.canvasReference, ...(compareAction && { compareAction }),
         ...(gameDesignVersion && { gameDesign: gameDesignVersion }) } };
@@ -2690,7 +2692,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     directQuestion(projectId, requestId) {
       return Boolean(questionRequest(projectId, requestId)?.direct);
     },
-    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds, teamPlan, focus, assignments, compareAction = '', view, checkAdvice, delegate, playableGuide, outcomeReview, cueDelay, filmFindingId, study, cueBrief, repeat, repeatAction, observation }, validateTask) {
+    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds, teamPlan, focus, assignments, compareAction = '', view, checkAdvice, delegate, playableGuide, audienceGuide, outcomeReview, cueDelay, filmFindingId, study, cueBrief, repeat, repeatAction, observation }, validateTask) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the Canvas question before sending.');
       const goal = required(question, 'Canvas question', specialistMessageLimit);
       const roles = [...new Set(roleIds)].map(findSpecialist);
@@ -2724,6 +2726,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const planningFocus = teamPlan && focus?.trim() ? required(focus, 'Planning focus', debriefQuestionLimit) : '';
       const playable = kind === 'brief' && (delegate === 'interactive' || (!delegate && playableGuide)) &&
         !compareAction && planningFocus === creativeGuides.interactive.focus;
+      const audiencePlan = kind === 'brief' && (delegate === 'audience' || (!delegate && audienceGuide)) &&
+        !compareAction && planningFocus === creativeGuides.audience.focus &&
+        creativeGuides.audience.team.every(([id]) => roleIds.includes(id));
       return write(() => {
         const current = scope(projectId);
         if (current?.id !== scopeId || !canConsultSpecialists(current)) {
@@ -2739,6 +2744,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         const signature = createHash('sha256').update(JSON.stringify([kind, postId, scopeId, goal, roles.map(role => role.id),
           ...(delegate ? ['delegate', delegate] : []),
           ...(playable ? ['playable-opening'] : []),
+          ...(audiencePlan ? ['first-audience'] : []),
           ...(outcomeReview ? ['outcome-review'] : []),
           ...(moment ? ['film-finding', moment.id, study] : []),
           ...(repeat ? ['repeat', repeat.findingId, repeat.checkId, repeatAction] : []),
@@ -2800,12 +2806,13 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           taskIds.push(insertTask(id, index + 1, task, input));
         }
         if (teamPlan) {
-          const singlePlan = Boolean(review) || playable || outcomeReview || (delegate && !compareAction && planningFocus === creativeGuides[delegate].focus);
+          const singlePlan = Boolean(review) || playable || audiencePlan || outcomeReview || (delegate && !compareAction && planningFocus === creativeGuides[delegate].focus);
           addCanvasPlanner(projectId, current, id, roles.length + 1, source, assignments,
             { canvasQuestion: { scopeId }, canvasTeamReview: { focus: planningFocus || goal,
               ...(repeat && { repeatCheckId: repeat.checkId,
                 experiment: { roles: repeat.roles, action: repeatAction, changes: repeat.changes } }),
-              ...(singlePlan && { singlePlan }), ...(playable && { playable }), ...(cueDelay && { cueDelay }) } },
+              ...(singlePlan && { singlePlan }), ...(playable && { playable }), ...(audiencePlan && { audiencePlan }),
+              ...(cueDelay && { cueDelay }) } },
             validateTask, compareAction);
         }
         if (!moment && !review && current.mode === 'yolo') startReady(id, current);

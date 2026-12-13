@@ -3094,7 +3094,8 @@ export function canvasQuestionPage(project, source, scope, guideId, configured =
       ${source.previousQuestion ? `<p class="muted prose">${e(source.previousQuestion)}</p>` : ''}
       <p class="prose">${e(source.body)}</p>
       ${guide ? `${team}<h2>${guide.title}</h2><p>${guide.lesson}</p>
-        <p>${guideId === 'interactive' ? `<a href="${back}/content/playable-film">Open playable films</a>` :
+        <p>${guideId === 'audience' ? `<a href="${back}/marketing#campaign-brief">View campaign brief</a>` :
+          guideId === 'interactive' ? `<a href="${back}/content/playable-film">Open playable films</a>` :
           guideId === 'film' ? `<a href="${back}/content/storyboards?brief=${e(source.postId)}">Storyboard this idea</a>` :
             project.media === 'game' ? `<a href="${back}/prototype/${e(source.postId)}">Build a prototype</a>` :
               '<a href="/studio/idea">Start a game project</a>'}</p>` : ''}
@@ -3108,14 +3109,14 @@ export function canvasQuestionPage(project, source, scope, guideId, configured =
         <input type="hidden" name="requestId" value="${randomUUID()}">
         ${area('question', 'Your question', specialistMessageLimit, guide?.question ?? (source.playtest ?
           'Which choice or stopping point deserves attention? Recommend one change and a way to test it without making the game easier.' : ''))}
-        ${guideId === 'interactive' ? '<input type="hidden" name="guide" value="interactive">' : ''}
+        ${['interactive', 'audience'].includes(guideId) ? `<input type="hidden" name="guide" value="${guideId}">` : ''}
         ${guide ? '<details><summary>Invite other specialists</summary>' : ''}
         <fieldset class="scope-actions"><legend>Project leadership</legend>${recipients(studioLeadership)}</fieldset>
         <div class="canvas-roles">${specialistTeams.map(team => `<details${!guide && [team.lead, ...team.specialists].some(selected) ? ' open' : ''}>
           <summary>${e(team.name)}</summary><div class="scope-actions">${recipients([team.lead, ...team.specialists])}</div></details>`).join('')}</div>
         ${guide ? `</details>
           <fieldset class="scope-actions"><legend>How the team works</legend>
-            <label><input type="checkbox" name="delegate" value="${guideId}">Let the ${e(findSpecialist(guide.lead).name)} assign the work</label>
+            <label><input type="checkbox" name="delegate" value="${guideId}"${guideId === 'audience' ? ' checked' : ''}>Let the ${e(findSpecialist(guide.lead).name)} assign the work</label>
             <small>This adds the lead automatically. Choose up to ${guidedCrewLimit} other specialists. Each gets an assignment in the order shown. After the first, each also sees up to ${specialistMessageLimit.toLocaleString('en-US')} characters of the previous reply. Leave unchecked for independent replies.</small>
           </fieldset>` : ''}
         ${canPlanCanvasReply(scope) ? `<fieldset class="scope-actions"><legend>After the team replies</legend>
@@ -3123,7 +3124,8 @@ export function canvasQuestionPage(project, source, scope, guideId, configured =
           <small>Choose 2 to ${maxMissionTasks - 1} people${guide ? ' for independent replies or 2 to ' + guidedCrewLimit + ' with a lead' : ''}. Once everyone replies, the agent weighs their advice and proposes two missions. You choose which to draft.</small>
         </fieldset><label class="canvas-plan-focus">Planning focus for the Main Studio Agent (optional)
           <textarea name="focus" rows="3" maxlength="${debriefQuestionLimit}" placeholder="Compare a quick playtest with a deeper change to the scene.">${e(guide?.focus)}</textarea>
-        </label>${guideId === 'interactive' ? '<p class="muted">Keep the suggested focus and let the agent choose both options to get an editable opening with two paths. You choose the footage.</p>' : ''}${teamComparison(scope)}` : `<p><a href="${back}/missions?agents=1#scope">Allow Plan for the Main Studio Agent</a> to compare replies and propose two missions.</p>`}
+        </label>${guideId === 'audience' ? '<p class="muted">Keep both suggested specialists and the planning focus to get two editable campaign ideas. Let the agent choose both options. Nothing is posted.</p>' :
+          guideId === 'interactive' ? '<p class="muted">Keep the suggested focus and let the agent choose both options to get an editable opening with two paths. You choose the footage.</p>' : ''}${teamComparison(scope)}` : `<p><a href="${back}/missions?agents=1#scope">Allow Plan for the Main Studio Agent</a> to compare replies and propose two missions.</p>`}
         <p>${scope.mode === 'yolo' ? 'Scoped YOLO starts the selected replies. Replies appear in the shared project conversation.'
           : 'Review and approve the question before the selected specialists reply in the shared project conversation.'}</p>
         <button class="action">${scope.mode === 'yolo' ? 'Send Canvas question' : 'Draft Canvas question'}</button>
@@ -5337,7 +5339,7 @@ export function steamKitPage(project, revisions, { canCheckInstall, candidates, 
 }
 
 export function marketingPage({ project, brief, revisions, assets, media, availableMedia, prelaunchRevisions, releases }, source,
-  { scope, launchRevision, campaignLinks = [], announcementCampaigns = [] } = {}) {
+  { scope, launchRevision, campaignLinks = [], announcementCampaigns = [], audiencePlan } = {}) {
   const link = projectPath(project.id);
   const path = `${link}/marketing`;
   const selected = launchRevision && revisions.find(item => item.id === launchRevision);
@@ -5356,7 +5358,13 @@ export function marketingPage({ project, brief, revisions, assets, media, availa
       <p>Copy, press assets and kits below belong to this revision. The campaign brief is shared across the project.</p></div>` : ''}
     <div class="detail-grid studio-grid">
       <section class="panel" id="campaign-brief"><h2>Campaign brief</h2>
-        ${campaignForm(path, brief, selected ? `<input type="hidden" name="revisionId" value="${e(selected.id)}">` : '')}
+        ${audiencePlan ? `<p>From <a href="${link}/missions/${e(audiencePlan.id)}">your audience plan</a>.
+          Saving keeps this brief private. No one is contacted.</p>
+          ${brief ? `<h3>Team suggestion</h3><p>${e(audiencePlan.brief.audience)}</p>
+            <p>${e(audiencePlan.brief.positioning)}</p><p>${e(audiencePlan.brief.goal)}</p>
+            <h3>Your saved brief</h3><p>Copy any ideas you want to keep into the fields below.</p>` :
+            '<p>Review the suggested audience, pitch and test before saving. Audience interest is still a guess.</p>'}` : ''}
+        ${campaignForm(path, brief ?? audiencePlan?.brief, selected ? `<input type="hidden" name="revisionId" value="${e(selected.id)}">` : '')}
         ${brief && !selected ? `<form class="review" method="post" action="${path}/mission"><button class="quiet">Draft a marketing mission</button></form>` : ''}
       </section>
       <section class="panel" id="draft-copy"><h2>Draft release copy</h2>
@@ -6050,6 +6058,7 @@ export function proposalCard(proposal, missionsPath, sourceMission, taskId, link
       <p>Plan with ${e(option.tasks[0].specialist)}</p>` :
       `${suggestion}<p class="prose">${e(option.goal)}</p><p class="muted prose">${e(option.tradeoff)}</p>
       ${option.filmOpening ? openingPaths(option.filmOpening) : ''}
+      ${option.briefCue ? '<p class="muted">The opening quote comes from your brief. Check the team’s question for unsupported details.</p>' : ''}
       <ol>${option.tasks.map(task => `<li><strong>${e(task.specialist)} · ${e(actionLabels[task.action])}</strong>
         <p class="prose">${e(task.instructions)}</p>${pipelineNote(task.agentId, task.action)}</li>`).join('')}</ol>`;
     const body = `${work}
@@ -6977,6 +6986,9 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
       ${mission.canvasQuestion?.delegate ? `<p class="prose"><strong>Handoff order</strong><br>${mission.canvasQuestion.recipients.map(e).join(' → ')}</p>` : ''}
       ${mission.canvasQuestion?.teamPlan ? `<p>Once everyone replies, the Main Studio Agent compares the advice. Choosing a proposal creates a separate draft.</p>
         ${mission.canvasQuestion.planningFocus ? `<p class="prose"><strong>Planning focus</strong><br>${e(mission.canvasQuestion.planningFocus)}</p>` : ''}` : ''}
+      ${mission.proposal && mission.canvasReplyPlan?.campaign ? `<section class="panel"><h2>Test your audience idea</h2>
+        <p>Review the pitch and private test with your campaign brief. Opening the plan leaves saved work intact.</p>
+        <a class="action" href="${projectPath(project.id)}/marketing?fromPlan=${e(mission.id)}#campaign-brief">Review campaign brief</a></section>` : ''}
       ${mission.proposal && mission.canvasReplyPlan?.filmOpening ? `<section class="panel"><h2>Stage this playable film</h2>
         ${openingPaths(mission.canvasReplyPlan.filmOpening)}
         <p>Review the proposed scenes and choose your footage. Opening the editor leaves this mission and any saved film unchanged.</p>

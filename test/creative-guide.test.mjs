@@ -9,7 +9,7 @@ import { browserQaPlan, browserQaSpecialist } from '../src/browser-qa-plan.mjs';
 import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
 import { createWorkbenchFiles } from '../src/workbench-files.mjs';
 import { creativeGuides, delegationReport } from '../src/creative-guide.mjs';
-import { playableComparison, repeatComparison, studioLead } from '../src/lead-review.mjs';
+import { audienceComparison, playableComparison, repeatComparison, studioLead } from '../src/lead-review.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createOllamaBackend } from '../src/ollama-runner.mjs';
@@ -24,10 +24,37 @@ import { openStudio } from '../src/studio-store.mjs';
 test('a saved film idea goes from guided specialist replies through a lead comparison to a chosen draft',
   { timeout: 600_000 }, t => exercise(t, false));
 test('independent replies can also stage the interactive guide', { timeout: 600_000 }, t => exercise(t, false, 'interactive'));
+test('a game brief can explore a first audience before a build exists', { timeout: 600_000 }, t => exercise(t, false, 'audience', true));
 for (const guideId of Object.keys(creativeGuides)) {
   test(`the ${guideId} department lead delegates to the selected crew before the Main Studio Agent compares replies`,
     { timeout: 960_000 }, t => exercise(t, true, guideId));
 }
+
+function campaignOptions() {
+  return { recommendation: 2, rationale: 'See if the silence invites a question.', options: [
+    { audience: 'Fans of <quiet suspense>', hook: 'What sound would you hope to hear next?', cue: 'The motor dies.', check: 'question', tradeoff: 'The stakes may be unclear.' },
+    { audience: 'Short film clubs', hook: 'What will you see when the doors open?', cue: 'A bell rings', check: 'image', tradeoff: 'The clue may give away the ending.' }
+  ] };
+}
+
+test('first audience suggestions need two distinct pitches and permit planning only', () => {
+  const roles = ['audience-researcher', 'positioning-strategist'];
+  const assignments = roles.map((roleId, i) => ({ roleId, actions: ['plan', 'build'], number: i + 1 }));
+  const { proposal } = audienceComparison(assignments, 'The motor dies. A bell rings.');
+  const sample = campaignOptions();
+  sample.options[0].tasks = [{ action: 'build', assignment: 2 }];
+  sample.options[0].goal = 'Share a survey with 100 people.';
+  sample.options[0].hook += ' ?';
+  const plan = proposal(JSON.stringify(sample)).data.leadProposal;
+  assert.deepEqual(plan.options.map(o => o.tasks.map(t => [t.roleId, t.action])), roles.map(id => [[id, 'plan']]));
+  assert.deepEqual(Object.keys(plan.options[0].campaign), ['audience', 'positioning', 'goal']);
+  assert.doesNotMatch(JSON.stringify(plan), /survey|\? \?/u);
+  for (const update of [{ audience: 'Short film clubs!' }, { cue: 'A bell rings', hook: sample.options[1].hook },
+    { cue: 'A horn blows' }, { check: 'constructor' }, { hook: 'Write an ad.' }, { check: 'action' }]) {
+    assert.throws(() => proposal(JSON.stringify({ ...sample, options: [{ ...sample.options[0], ...update }, sample.options[1]] })));
+  }
+  assert.throws(() => audienceComparison(assignments.slice(1)));
+});
 
 function openingPlan(assignment) {
   const task = { tradeoff: 'More time can weaken the tension.', assignment, watchFor: 'Watch for a second tap.' };
@@ -89,6 +116,12 @@ test('only the default delegated comparison limits each option to a single plann
   const plan = review();
   assert.equal(plan.maxTasks, 1);
   assert.deepEqual(plan.assignments, [{ number: 2, name: 'Reviewer', actions: ['plan'] }]);
+  const audience = { delegate: 'audience', roleIds: creativeGuides.audience.team.map(([id]) => id),
+    focus: creativeGuides.audience.focus, question: creativeGuides.audience.question };
+  assert.equal(review(audience).audiencePlan, true);
+  for (const change of [{ roleIds: ['editor', 'audience-researcher'] }, { focus: 'Custom plan.' }, { compareAction: 'test' }]) {
+    assert.equal(review({ ...audience, ...change }).audiencePlan, undefined);
+  }
   for (const change of [{ delegate: undefined }, { focus: 'Try two steps.' }, { compareAction: 'test' }]) {
     const custom = review(change);
     assert.equal(custom.maxTasks, undefined);
@@ -496,9 +529,8 @@ test('a repeat report gets a private team comparison tied to the checked revisio
   assert.equal(store.feedbackFollowups.viewerThread(account, followup.id).updates.length, 0);
 });
 
-async function exercise(t, delegate, guideId = 'film') {
+async function exercise(t, delegate, guideId = 'film', game = guideId === 'game') {
   const guide = creativeGuides[guideId];
-  const game = guideId === 'game';
   const model = delegate ? process.env.GAMEBRAIN_TEST_GUIDE_OPENBOT : process.env.GAMEBRAIN_TEST_GUIDE_OLLAMA;
   const packets = [];
   const fixture = {
@@ -507,7 +539,18 @@ async function exercise(t, delegate, guideId = 'film') {
       const packet = JSON.parse(messages[1].content);
       let content = ['Hold a wide shot of the doors.', 'Cut to the bell as the motor stops.', 'Leave one beat of silence.'][packets.length - 1 - Number(delegate)];
       if (packet.crew) content = JSON.stringify(Object.fromEntries(packet.crew.map(({ id }) => [id, 'Plan one cue for ' + id])));
-      if (packet.assignments && guideId === 'interactive') {
+      if (packet.assignments && guideId === 'audience') {
+        const ideas = campaignOptions();
+        if (game) {
+          ideas.options[0].hook = 'Which pier will you steer towards?';
+          ideas.options[1].audience = 'Simulation players';
+          ideas.options[1].hook = 'Can you stop at the pier without overshooting?';
+          ideas.options[0].cue = 'two lighted piers';
+          ideas.options[1].cue = 'Stop at the landing';
+          ideas.options[1].check = 'action';
+        }
+        content = JSON.stringify(ideas);
+      } else if (packet.assignments && guideId === 'interactive') {
         content = JSON.stringify(openingPlan(packet.assignments.find(a => a.roleId === 'gameplay-designer').number));
       } else if (packet.assignments) {
         content = JSON.stringify({ recommendation: 1, rationale: 'Hear the pause before the bell.',
@@ -524,6 +567,8 @@ async function exercise(t, delegate, guideId = 'film') {
   const { store, runner, worker, send, post, origin, screen, browser, scratchRoot, backend } =
     await crewStudio(t, { model, delegate, fixture, packets });
   const brief = {
+    audience: game ? 'Steer a ferry between two lighted piers. Stop at the landing.' :
+      'An elevator stalls. The motor dies. A bell rings before the doors open.',
     game: 'Steer a ferry between two lighted piers. Show the turn and stop the ferry at the landing.',
     film: 'An elevator stalls. The motor dies. A bell rings before the doors open.',
     interactive: 'An elevator stalls. The viewer can ring a bell to reveal the sunrise or wait for a moonlit platform.'
@@ -537,6 +582,7 @@ async function exercise(t, delegate, guideId = 'film') {
   const path = base + '/conversation/question/brief/' + requestId;
   const initial = await (await send(canvas)).text();
   assert.match(initial, /Plan with the team/u);
+  assert.ok(initial.includes(path + '?guide=audience'));
   assert.doesNotMatch(initial, /Start with a brief/u);
   assert.match(await (await send(path + '?guide=film')).text(), /Allow Plan for Local specialist conversations/u);
   assert.equal((await send(path + '?guide=constructor')).status, 400);
@@ -560,8 +606,9 @@ async function exercise(t, delegate, guideId = 'film') {
   if (screen) {
     await screen.goto(origin + canvas);
     const [team] = await Promise.all([screen.context().waitForEvent('page', { timeout: 8000 }),
-      screen.getByRole('link', { name: 'Plan with the team' }).tap()]);
+      screen.getByRole('link', { name: guideId === 'audience' ? 'Find your first audience' : 'Plan with the team' }).tap()]);
     team.setDefaultTimeout(7000);
+    if (guideId === 'audience') assert.equal(await team.getByLabel(/assign the work/u).isChecked(), true);
     await team.getByRole('link', { name: 'Playable film', exact: true }).tap();
     assert.equal(await team.getByLabel('Your question').inputValue(), creativeGuides.interactive.question);
     if (guideId !== 'interactive') await team.getByRole('link', { name: guide.name, exact: true }).tap();
@@ -573,7 +620,7 @@ async function exercise(t, delegate, guideId = 'film') {
     assert.deepEqual(await team.evaluate(() => [...new FormData(document.querySelector('#guided-question')).keys()]
       .filter(name => name.startsWith('role-'))), guide.team.slice(1).map(([id]) => 'role-' + id));
     await firstMember.check();
-    if (delegate) await team.getByLabel(/assign the work/u).check();
+    await team.getByLabel(/assign the work/u).setChecked(delegate);
     // The Canvas can move on while another tab keeps the original brief open.
     await screen.bringToFront();
     const later = 'A second idea <outside the lift>.';
@@ -641,6 +688,43 @@ async function exercise(t, delegate, guideId = 'film') {
   if (model) for (const task of tasks) t.diagnostic(task.specialist + ' · ' + task.answer.slice(0, 210));
   const next = await post(location + '/tasks/' + tasks.at(-1).id + '/proposal', { option: '0' });
   assert.equal(store.missions.details(project, next.split('/').at(-1)).state, 'draft');
+  if (guideId === 'audience') {
+    const proposed = JSON.parse(tasks.at(-1).lead_proposal).options;
+    for (const option of proposed) {
+      assert.ok(brief.includes(option.briefCue));
+      assert.ok(option.campaign.positioning.startsWith('“' + option.briefCue + '” '));
+      assert.match(option.campaign.goal, /Find it in the brief or revise the pitch\./u);
+    }
+    const open = path => base + '/marketing?fromPlan=' + path.split('/').at(-1);
+    const current = () => store.marketing.details(project).brief;
+    const other = await post(location + '/tasks/' + tasks.at(-1).id + '/proposal', { option: '1' });
+    assert.equal((await send(open(location))).status, 404);
+    assert.equal((await send(open(next) + '&revision=' + randomUUID())).status, 400);
+    const alien = store.createProject({ title: 'Other', description: 'Other.', creator: 'Studio', media: 'film' });
+    assert.equal((await send(open(next).replace(project, alien))).status, 404);
+    const staged = await (await send(open(next))).text();
+    if (!model) assert.ok(staged.includes('Fans of &lt;quiet suspense&gt;') && !staged.includes('Fans of <quiet suspense>'));
+    assert.equal(current(), undefined);
+    const expected = proposed[0].campaign;
+    const mine = { ...expected, audience: 'My first audience' };
+    if (screen) {
+      await screen.goto(origin + next);
+      await screen.getByRole('link', { name: 'Review campaign brief' }).tap();
+      const form = screen.locator('#campaign-brief');
+      for (const [field, value] of Object.entries(expected)) assert.equal(await form.locator('[name=' + field + ']').inputValue(), value);
+      assert.ok(await form.locator('[name=goal]').evaluate(field => field.scrollHeight <= field.clientHeight));
+      assert.equal(await screen.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+      await form.locator('[name=audience]').fill(mine.audience);
+      await Promise.all([screen.waitForNavigation(), form.getByRole('button', { name: 'Save brief' }).tap()]);
+      await screen.goto(origin + open(other));
+      assert.equal(await form.locator('[name=audience]').inputValue(), mine.audience);
+      assert.ok((await form.innerText()).includes(proposed[1].campaign.audience));
+    } else await post(base + '/marketing/brief', { ...mine, version: '0' });
+    assert.equal((await send(base + '/marketing/brief', { ...proposed[1].campaign, version: '0' })).status, 409);
+    assert.deepEqual({ ...current() }, { ...mine, version: 1 });
+    assert.equal(store.marketing.details(project).revisions.length, 0);
+    if (model) t.diagnostic(JSON.stringify(proposed.map(o => o.campaign)));
+  }
   if (guideId === 'interactive') {
     const first = next.split('/').at(-1);
     const otherPlan = await post(location + '/tasks/' + tasks.at(-1).id + '/proposal', { option: '1' });
