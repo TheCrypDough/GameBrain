@@ -30,7 +30,8 @@ export const coordinationGuidance = 'You are the Main Studio Agent. Read the sho
   'menu-and-hud-specialist for player feedback, dialogue-specialist for dialogue, and subject experts for simulation or rendering. ' +
   'Reserve planning and documentation roles for design documents. ' +
   'Use file numbers from the shortlist. Each specialist sees only their file, the shared objective and your brief. ' +
-  'Give each one precise replacement instruction for the value in their own file. Preserve required wording and numbers exactly. ' +
+  'Give each specialist one sentence describing the old value and its replacement. Keep the existing variable names and types. ' +
+  'Leave implementation to the specialist. Do not include code blocks. Preserve required wording and numbers exactly. ' +
   'If two distinct edits are not justified, return no assignments and explain why. Never claim a build or test ran.';
 
 export async function coordinationRequest(workspace, plan) {
