@@ -758,6 +758,17 @@ The keyboard pilots use range, bearing and water-relative speed to decide when t
 
 The judges and Improvement Council receive the same revision fingerprint and simulated results. Simulation alone leaves all five ratings unavailable. With planning enabled the council can compare a route change or pickup radius against a steering experiment and assign a human test plan. The owner controls which change to save. Run the [editor and replay tests](../test/portable-world.test.mjs) and [council checks](../test/review-council.test.mjs). Set `GAMEBRAIN_TEST_RESCUE_MODEL` to an installed Ollama model for the live council test.
 
+#### Build a desktop game
+
+Open the private player for a boat game, a flight course or an illustrated choice story. You can start from a phone. The Studio host determines the target system.
+
+1. Use a Windows or Linux host with `GAMEBRAIN_LOCAL_GODOT=1`, Godot 4 and its matching desktop export templates. Set `GAMEBRAIN_GODOT` if the editor is outside your search path. In **Missions**, allow **Build** and **Test**, the **Local Godot worker** and the **Local desktop startup tester**. Keep any source timeline and environment kit pinned.
+2. Expand **Build a desktop game**. In mission mode, draft the build, review its source link, Godot version and expected startup line, then approve. In scoped YOLO, **Start** queues those same two tasks immediately.
+3. Studio regenerates the game in temporary storage and checks its files against the draft. The worker runs the smoke test, exports the game and starts it. The tester launches a verified copy of that package. If a source or the editor changed, reopen the original player and draft again. The selected engine workspace stays untouched.
+4. After both checks pass, download from the mission or return to the original player. Extract the ZIP, keep the files in `build/` together and run `game.exe` on Windows or `game` on Linux. The root `build-evidence.json` records the package contents. Play through the game before accepting and publishing the new download. A startup check does not assess the whole game. The original browser revision and any existing public listing remain unchanged.
+
+To repeat the [desktop rehearsal](../test/portable-world.test.mjs), set `GAMEBRAIN_TEST_PLAYER_DESKTOP` to the Godot 4 executable on a host with matching templates. Run `node --test --test-name-pattern="a private story, boat" test/portable-world.test.mjs`. Without the variable the test exercises staging, permissions and failure handling only.
+
 #### Continue in Godot
 
 In the private player for a **Standard** or **Offline** revision that starts in the boat, choose **Download Godot boat project**. Keep the timeline and kit pinned. Studio verifies the stored browser files, the launch choice, the pinned source and the weather takes. The ZIP carries a file inventory and browser fingerprint in `launch-build.json`. Publishing a browser game leaves this project private.

@@ -1790,7 +1790,34 @@ export function rescueReportPage(data) {
     <body><main class="shell">${content}</main><script>${data.offline.script}</script></body></html>`;
 }
 
-export function playPage({ title, label, src, back, backLabel, build, crew, capture, download, offlineHtml, flightProjects, launchProject, storyProjects, flightReport, rescueReport: rescuePath, playableFilm, characters, gameplay, releaseDetails, liveDialogue, experience, publicWorld }) {
+function playerDesktopPanel({ path, previous, platform, scope }, projectId, build) {
+  const base = projectPath(projectId);
+  const system = name => name === 'windows' ? 'Windows' : 'Linux';
+  const checked = previous?.revisionId && previous.outcome === 'passed';
+  const progress = previous && (previous.state === 'draft' ? 'Review draft'
+    : previous.building === 'failed' || previous.testing === 'failed' ? 'Needs attention'
+    : previous.state === 'paused' ? 'Paused' : previous.building === 'completed' ? 'Check startup' : 'Check build');
+  return `<details class="panel"${previous ? ' open' : ''}><summary>Build a desktop game${platform ? ' · ' + system(platform) : ''}</summary>
+    ${previous ? `<div class="row">
+      <a href="${base}/missions/${e(previous.id)}">Latest ${system(previous.platform)} mission${previous.revisionId ? '' : ' · ' + progress}</a>
+      ${previous.revisionId ? `<a href="${base}#revision-${e(previous.revisionId)}">Review startup · ${e(previous.outcome)}</a>` : ''}
+      ${checked ? `<a class="action" href="${base}/revisions/${e(previous.revisionId)}/package">Download ${system(previous.platform)} game</a>` : ''}
+    </div>` : ''}
+    <p>Godot builds a temporary copy of this version. A second worker launches the package and checks the startup log.
+      The new revision stays private until you publish it.</p>
+    ${!platform ? '<p>Enable <code>GAMEBRAIN_LOCAL_GODOT=1</code> on a Windows or Linux Studio host with matching Godot 4 export templates.</p>'
+      : !scope ? `<a href="${base}/missions?agents=1#scope">Allow Build and Test for the Local Godot worker and Local desktop startup tester</a>`
+      : `<form method="post" action="${e(path)}?direct=desktop">
+        <input type="hidden" name="manifest" value="${webBuildFingerprint(build)}">
+        <input type="hidden" name="platform" value="${e(platform)}">
+        <input type="hidden" name="scopeId" value="${e(scope.id)}">
+        <input type="hidden" name="requestId" value="${randomUUID()}">
+        <button>${scope.mode === 'yolo' ? 'Start' : 'Draft'} ${system(platform)} build and test</button>
+      </form>`}
+  </details>`;
+}
+
+export function playPage({ title, label, src, back, backLabel, build, crew, capture, download, desktopGame, offlineHtml, flightProjects, launchProject, storyProjects, flightReport, rescueReport: rescuePath, playableFilm, characters, gameplay, releaseDetails, liveDialogue, experience, publicWorld }) {
   const environment = publicWorld || (build?.provenance?.engine === 'three' && build.provenance.source === 'environment');
   const player = `<iframe class="web-player" title="Play ${e(title)}" src="${e(src)}" sandbox="allow-scripts allow-pointer-lock"
       allow="fullscreen *; gamepad *" allowfullscreen referrerpolicy="no-referrer"${experience ?
@@ -1825,6 +1852,7 @@ export function playPage({ title, label, src, back, backLabel, build, crew, capt
           <a class="quiet" href="${e(download)}?format=unreal-preview">Download Unreal 5.9 Preview flight project</a>
         </div></section>` : ''}
       ${download ? `<a class="quiet" href="${e(download)}">Download ${playableFilm ? 'playable film' : 'browser'} ZIP</a>` : ''}</div>
+    ${capture && desktopGame ? playerDesktopPanel(desktopGame, capture.projectId, build) : ''}
     ${capture && crew ? cameraCrewPanel(crew, capture.projectId, build, gameplay) : ''}
     ${capture && environment ?
       `<details class="panel"><summary>Camera export · Blender and glTF</summary>
@@ -5435,6 +5463,8 @@ function packagedCheckCard(task, assignment, mission, path, scope, { godotDeskto
     ['plan', 'build', 'test'].every(action => scope.actions.includes(action));
   const project = projectPath(mission.project_id);
   return `<div class="review"><h4>Packaged ${android ? 'Android' : 'desktop'} check</h4>
+    ${assignment.playerGame ? `<p>Source game · <a href="${project}/revisions/${e(assignment.playerGame.revisionId)}/play">${e(assignment.playerGame.revisionLabel)}</a></p>
+      <p>Browser SHA-256 <code class="preview-hash">${e(assignment.playerGame.manifest)}</code></p>` : ''}
     <p>${e(plan.preset)} · smoke test <code>${e(plan.script)}</code></p>
     ${repairBuild ? `<p>Baseline Godot version <code>${e(repairBuild.expectedVersion)}</code></p>` : ''}
     ${plan.expectedVersion ? `<p>Godot version <code>${e(plan.expectedVersion)}</code></p>` : ''}
@@ -5533,6 +5563,7 @@ function desktopStartupCard(task, plan, project, missionPath) {
       ${result.worker ? ` · ${e(result.worker)}` : ''}
       ${result.exitCode === null ? '' : ` · Exit code ${e(result.exitCode)}`}</p>
       ${result.log ? `<details><summary>Startup log excerpt</summary><pre class="prose">${e(result.log)}</pre></details>` : ''}
+      ${task.player_desktop_revision && result.outcome === 'passed' ? `<a class="action" href="${project}/revisions/${e(task.player_desktop_revision)}/package">Download private game</a>` : ''}
       ${task.desktop_finding_id ? `<a href="${project}/workbench/${e(task.desktop_finding_id)}">Open Workbench finding</a>`
         : task.run_state === 'completed' && result.outcome === 'failed' ? `<form method="post" action="${missionPath}/tasks/${e(task.id)}/desktop-finding">
           <button class="quiet">Save as Workbench finding</button></form>` : ''}` : ''}

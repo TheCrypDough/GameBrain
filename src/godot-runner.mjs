@@ -9,6 +9,7 @@ import { runGodotSmoke } from './godot-smoke.mjs';
 import { buildGodotWeb, freezeGodotWeb } from './godot-web.mjs';
 import { applyGodotTuning, readGodotSettings } from './godot-tuning.mjs';
 import { createLocalWorker } from './local-worker.mjs';
+import { withPlayerProject } from './player-desktop.mjs';
 import { releaseManifestText } from './release-artifacts.mjs';
 import { verifyRevisionBuild } from './revision-build-evidence.mjs';
 import { required } from './studio-fields.mjs';
@@ -18,18 +19,28 @@ export const canRunGodotPackagedCheck = scope => Boolean(scope?.agents.includes(
   scope.actions.includes('build') && scope.actions.includes('test'));
 
 export function createGodotRunner({ jobs, outputRoot, executable = process.env.GAMEBRAIN_GODOT ?? 'godot',
-  android = androidWorkerTools(), web, desktopChecks, clock = Date.now }) {
+  android = androidWorkerTools(), web, desktopChecks, playerGames, clock = Date.now }) {
   const platform = process.platform === 'win32' ? 'windows' : process.platform;
   if (!['linux', 'windows'].includes(platform)) throw new Error('The local Godot worker runs on Linux or Windows.');
 
+  const stagePlayer = desktopChecks && playerGames && ((source, use) =>
+    withPlayerProject({ ...playerGames, scratchRoot: desktopChecks.scratchRoot }, source, use));
+
   async function perform(job) {
     const packageCheck = job.input.godotPackage ?? job.input.godotDesktop;
+    const { playerGame } = job.input;
+    if (playerGame && (!stagePlayer || job.action !== 'build' ||
+        packageCheck?.platform !== platform || !packageCheck.sourceSha256 || !packageCheck.expectedVersion ||
+        job.input.packageCandidate || job.input.desktopCandidate || !job.input.roundtableDesktopRevision)) {
+      throw new Error('Draft a new desktop build from the private player on this host.');
+    }
     if (job.action === 'build' && packageCheck) {
       if (!desktopChecks) throw new Error('Enable staged Godot packaged checks on this host.');
       await mkdir(outputRoot, { recursive: true, mode: 0o700 });
       const outputDirectory = join(outputRoot, job.id);
-      const { result, manifest } = await runGodotPackageCheck({ ...desktopChecks, workspace: job.workspace, platform,
+      const run = workspace => runGodotPackageCheck({ ...desktopChecks, workspace, platform,
         plan: packageCheck, candidate: job.input.packageCandidate ?? job.input.desktopCandidate, executable, outputDirectory, android });
+      const { result, manifest } = await (playerGame ? stagePlayer(playerGame, run) : run(job.workspace));
       const reason = result.errors ? 'The packaged game logged a startup error.' : !result.ready ? 'The expected startup marker was absent.'
         : !result.observed ? 'The expected packaged log line was absent.' : 'The original smoke test and packaged log check passed.';
       const manifestHash = manifest && createHash('sha256').update(releaseManifestText(manifest)).digest('hex');
@@ -95,6 +106,8 @@ export function createGodotRunner({ jobs, outputRoot, executable = process.env.G
   return { ...createLocalWorker({ jobs, perform, clock }), canBuildAndroid: Boolean(android), canCheckAndroid: Boolean(android && desktopChecks), canBuildWeb: Boolean(web),
     ...(web && { freezeWeb: (workspace, preset) => freezeGodotWeb({ ...web, workspace, preset, executable }) }),
     ...(desktopChecks && { freezeDesktop: (workspace, preset) => freezeGodotPackage({ ...desktopChecks, workspace, platform, preset, executable }) }),
+    ...(stagePlayer && { freezePlayerGame: source => stagePlayer(source, workspace =>
+      freezeGodotPackage({ ...desktopChecks, workspace, platform, executable })) }),
     ...(desktopChecks && android && { freezeAndroid: (workspace, { preset, expectedLog }) =>
       freezeGodotPackage({ ...desktopChecks, workspace, platform: 'android', preset, expectedLog, executable, android }) }),
     desktopPlatform: desktopChecks ? platform : null };

@@ -1780,6 +1780,21 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           });
           return redirect(response, `${base}/${revision}/flight`);
         }
+        if (method === 'POST' && studioPlay && !studioPlay[3] && url.searchParams.get('direct') === 'desktop' && webBuilds) {
+          const [, projectId, revisionId] = studioPlay;
+          back = path;
+          const fields = await formData(request);
+          const scope = store.missions.scope(projectId);
+          if (!runner.freezePlayerGame || !runner.godotDesktopPlatform || runner.desktopStartupPlatform !== runner.godotDesktopPlatform ||
+              fields.platform !== runner.godotDesktopPlatform || !canRunGodotPackagedCheck(scope) || !canRunDesktopStartup(scope) ||
+              fields.scopeId !== scope.id) {
+            throw new StudioError('Reopen the player with local Godot Build and desktop Test enabled.', 409);
+          }
+          const plan = await runner.freezePlayerGame({ projectId, revisionId, manifest: fields.manifest });
+          if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again to build this game.', 401);
+          const id = store.missions.draftPlayerDesktop(projectId, revisionId, fields, plan);
+          return redirect(response, `/studio/projects/${projectId}/missions/${id}`);
+        }
         if (method === 'POST' && studioPlay && !studioPlay[3] && url.searchParams.get('direct') === 'sequence' && webBuilds) {
           const [, projectId, revisionId] = studioPlay;
           back = path;
@@ -1873,8 +1888,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again to preview the sequence.', 401);
           }
           const screening = prepareScreening(revisionId, build, origin, session);
+          const scope = store.missions.scope(projectId);
+          const desktopGame = (flightProjects || launchProject || isStoryBuild(build)) && {
+            path, previous: store.missions.playerDesktop(projectId, revisionId),
+            platform: runner.freezePlayerGame && runner.desktopStartupPlatform === runner.godotDesktopPlatform && runner.godotDesktopPlatform,
+            scope: canRunGodotPackagedCheck(scope) && canRunDesktopStartup(scope) && scope
+          };
           return player(response, { title: build.playableFilm?.title ?? store.project(projectId).title, label, ...screening,
-            back, backLabel: 'Revision review', build, download: path + '/export', flightProjects, launchProject, storyProjects: isStoryBuild(build), crew,
+            back, backLabel: 'Revision review', build, download: path + '/export', flightProjects, launchProject, storyProjects: isStoryBuild(build), crew, desktopGame,
             flightReport: hasFlightCourse(build) && `/studio/projects/${projectId}/revisions/${revisionId}/flight`, playableFilm: Boolean(build.playableFilm),
             rescueReport: hasRescue(build) && `/studio/projects/${projectId}/revisions/${revisionId}/rescue`,
             capture: { projectId, revisionId }, gameplay: gameplay && `/studio/projects/${projectId}/revisions/${revisionId}/gameplay` });
@@ -4957,6 +4978,7 @@ async function start() {
   const godot = process.env.GAMEBRAIN_LOCAL_GODOT === '1'
     ? createGodotRunner({ jobs: store.godotJobs, outputRoot: join(directory, 'godot-builds'),
       desktopChecks: { studioState: directory, scratchRoot: join(directory, 'godot-desktop-work') },
+      playerGames: { store, webBuilds, libraryFiles },
       web: { webBuilds, studioState: directory, scratchRoot: join(directory, 'godot-web-work') } }) : undefined;
   const prototypeBackends = trialConfig ? trialBackends : modelBackend && new Map([['studio', modelBackend]]);
   const modelTrial = prototypeBackends && createModelTrial({ jobs: store.modelTrialJobs, webBuilds, backends: prototypeBackends });
