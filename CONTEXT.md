@@ -170,7 +170,7 @@ A specific playable or testable version of a project.
 
 ### District plan
 
-A preview of fictional building footprints on a pinned landscape. The seed, layout, position, grade limit and water level determine which sites receive buildings. The creator can revise the plan before building an editable district. An imported city uses the supplied footprint file instead.
+A preview of fictional buildings and optional streets on a pinned landscape. The seed, layout, position, grade limit and water level determine which sites receive buildings. A street segment joins two adjacent junctions. Its full width and both ends must clear the same grade and water checks. The creator can revise the plan before building an editable district. Imported cities use the supplied footprints and do not generate streets.
 
 ### Offline HTML
 

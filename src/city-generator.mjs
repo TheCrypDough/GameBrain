@@ -1,9 +1,11 @@
 import { createHash } from 'node:crypto';
 import { foliageGround } from './environment-foliage.mjs';
+import { streetPlan } from './city-streets.mjs';
 import { choice, StudioError } from './studio-fields.mjs';
 
 export const districtStyles = { village: 'Hillside village', blocks: 'Courtyard blocks', skyline: 'Downtown skyline' };
-export const cityDefaults = { style: 'skyline', seed: 42, columns: 6, rows: 6, east: 50, north: 50, grade: 20, water: 0 };
+export const streetModes = { paved: 'Paved streets and crossings', none: 'Leave corridors open' };
+export const cityDefaults = { style: 'skyline', seed: 42, columns: 6, rows: 6, east: 50, north: 50, grade: 20, water: 0, streets: 'paved' };
 
 export function cityRecipe(fields) {
   function integer(key, label, min, max) {
@@ -13,7 +15,9 @@ export function cityRecipe(fields) {
     }
     return +text;
   }
-  return { version: 1, style: choice(fields.style, districtStyles, 'district style'), seed: integer('seed', 'Seed', 0, 0xffffffff),
+  const paved = choice(fields.streets ?? 'none', streetModes, 'street setting') === 'paved';
+  return { ...(paved ? { version: 2, streets: 'paved' } : { version: 1 }),
+    style: choice(fields.style, districtStyles, 'district style'), seed: integer('seed', 'Seed', 0, 0xffffffff),
     columns: integer('columns', 'Block columns', 1, 20), rows: integer('rows', 'Block rows', 1, 20),
     east: integer('east', 'East position', 0, 100), north: integer('north', 'North position', 0, 100),
     grade: integer('grade', 'Maximum grade', 1, 100), water: integer('water', 'Water level', -15000, 12000) };
@@ -122,11 +126,14 @@ export function districtPlan(anchor, landscape, recipe) {
   }
   const area = { west, south, width, depth, pitch };
   const bytes = Buffer.from(JSON.stringify({ type: 'FeatureCollection', features }));
-  return { bytes, area, summary, lots };
+  const streets = recipe.streets === 'paved' ? streetPlan(area, recipe, box => plotRisk(landscape.surfaces, box, recipe)) : null;
+  return { bytes, area, summary, lots, streets };
 }
 
-export function cityPreviewKey(input, bytes) {
-  return createHash('sha256').update(JSON.stringify(input)).update(bytes).digest('hex');
+export function cityPreviewKey(input, bytes, streets) {
+  const key = createHash('sha256').update(JSON.stringify(input)).update(bytes);
+  if (streets) key.update(JSON.stringify(streets));
+  return key.digest('hex');
 }
 
 export function reliefGrid({ samples }, { width, depth, west, south }, water) {

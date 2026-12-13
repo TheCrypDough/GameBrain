@@ -319,7 +319,9 @@ def assemble(unreal):
                 actor = actors.spawn_actor_from_class(unreal.StaticMeshActor, offset, unreal.Rotator(yaw=yaw))
                 actor.set_actor_scale3d(unreal.Vector(*scale))
                 actor.static_mesh_component.set_static_mesh(mesh)
-                if regional is not None:
+                if tile.get("visualOnly"):
+                    actor.static_mesh_component.set_collision_profile_name("NoCollision")
+                elif regional is not None:
                     actor.static_mesh_component.set_collision_profile_name("BlockAll")
                 actor.set_actor_label(mesh.get_name())
                 actor.set_folder_path("Pinned geography/" + path.stem)

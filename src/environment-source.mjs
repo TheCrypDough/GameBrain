@@ -30,6 +30,7 @@ function sourceFiles(geography, profile) {
   for (const tile of geography.landscape?.neighbors ?? []) files.set(tile.model, 40 * mib);
   if (geography.landscape?.overview) files.set(overviewFilename, 4 * mib);
   for (const chunk of geography.city?.chunks ?? []) files.set(chunk.model, 64 * mib);
+  for (const street of geography.city?.streets?.models ?? []) files.set(street.model, 64 * mib);
   if (geography.coastalWaves) files.set('coastal-waves.bin', mib);
   if (geography.regionalWater) files.set('regional-water.bin', 16 * mib);
   if (geography.foliage) files.set('foliage.json', 3 * mib);
@@ -72,6 +73,9 @@ async function importEnvironment(archivePath, target, selection) {
   if (selection.timeline.geography) {
     const geography = JSON.parse(await readFile(join(target, 'geography.json'), 'utf8'));
     if (!isDeepStrictEqual(geography, selection.timeline.geography)) throw new Error('Geography differs');
+    for (const street of geography.city?.streets?.models ?? []) {
+      if (received.get(street.model) !== street.sha256) throw new Error('Street surface differs');
+    }
     if (geography.regionalWater && received.get('regional-water.bin') !== geography.regionalWater.sha256) {
       throw new Error('Regional water field differs');
     }

@@ -11,6 +11,10 @@ import bpy
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from city_streets import build_streets
+
 
 class OutsideTerrain(ValueError):
     pass
@@ -273,6 +277,9 @@ def build(terrain_path, plan_path, settings_path, scene_path, model_path, output
                 receipt["chunks"].append({"model": name, "terrain": assets[index]["sceneVersion"], "buildings": len(objects)})
     else:
         export_meshes(model_path, [tile, *chunks[0]])
+    streets = options["source"].get("generation", {}).get("streets")
+    if streets and streets["links"]:
+        receipt["streets"] = build_streets(scene, tiles, assets, streets, model_path.parent, export_meshes)
     scene["City geographic reference"] = json.dumps(receipt)
     for obj in bpy.context.selected_objects:
         obj.select_set(False)

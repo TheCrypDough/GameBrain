@@ -19,7 +19,7 @@ function variation(x, y, seed) {
   return ((bits ^ (bits >>> 16)) >>> 0) / 2 ** 32;
 }
 
-function plantTile(tile, water, seed, buildings) {
+function plantTile(tile, water, seed, buildings, onStreet) {
   const { westMeters: west, southMeters: south, eastMeters: east, northMeters: north } = tile.receipt.grid;
   const { height, ground } = tile.samples;
   const spacing = Math.max(12, Math.ceil((east - west) / 40));
@@ -43,7 +43,7 @@ function plantTile(tile, water, seed, buildings) {
       const yaw = variation(column, row, seed ^ 0x291631) * Math.PI * 2;
       // Leave room for the full crown to sway beside a building.
       const crownClearance = metres * (type === 0 ? 0.47 : type === 1 ? 0.67 : 0.83);
-      if (!insideBuilding(nearby, x, y, crownClearance)) {
+      if (!insideBuilding(nearby, x, y, crownClearance) && !onStreet?.(x, y, crownClearance)) {
         plants.push([type, x, y, up - uncertainty - 0.04, metres, yaw].map(value => Number(value.toFixed(5))));
       }
     }
@@ -51,8 +51,8 @@ function plantTile(tile, water, seed, buildings) {
   return plants;
 }
 
-export function buildFoliage(tiles, water, seed, buildings) {
-  const groups = tiles.map(({ tile, model }) => ({ model, plants: plantTile(tile, water, seed, buildings) }));
+export function buildFoliage(tiles, water, seed, buildings, onStreet) {
+  const groups = tiles.map(({ tile, model }) => ({ model, plants: plantTile(tile, water, seed, buildings, onStreet) }));
   const count = groups.reduce((sum, group) => sum + group.plants.length, 0);
   const bytes = Buffer.from(JSON.stringify({ schema: 1, species, columns: ['speciesIndex', 'east', 'north', 'rootUp',
     'height', 'yawRadians'], groups }) + '\n');

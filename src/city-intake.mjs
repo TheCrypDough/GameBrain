@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual, promisify } from 'node:util';
 import { blenderSceneWriter } from './blender-scene.mjs';
 import { cityPreviewKey, cityRecipe, districtPlan, reliefGrid } from './city-generator.mjs';
+import { streetModels } from './city-streets.mjs';
 import { terrainCreditsFile, terrainNotices } from './terrain-attribution.mjs';
 import { cityModelLimit } from './environment-district.mjs';
 import { loadGeographicTerrain } from './environment-geography.mjs';
@@ -22,7 +23,7 @@ const runFile = promisify(execFile);
 const footprintLimit = 24 * 1024 * 1024;
 const keys = new Set(['footprints', 'title', 'terrainVersion', 'sourceRelease', 'sourceUrl', 'credit', 'rights', 'floorHeight', 'fallbackHeight']);
 const generatedKeys = new Set(['title', 'terrainVersion', 'floorHeight', 'operation', 'previewKey', 'style', 'seed',
-  'columns', 'rows', 'east', 'north', 'grade', 'water']);
+  'columns', 'rows', 'east', 'north', 'grade', 'water', 'streets']);
 const invalid = () => new StudioError('Choose one GeoJSON building footprint file and a pinned terrain tile.');
 const tileVersion = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
 
@@ -54,7 +55,7 @@ export function citySettings(fields) {
     floorHeight: height(fields.floorHeight, 'Typical floor height', 2, 8) };
   if (fields.operation === 'preview' || fields.operation === 'generate') {
     const generator = cityRecipe(fields);
-    return { ...base, generator, filename: 'generated-footprints.geojson', sourceUrl: '', sourceRelease: 'GameBrain district generator v1',
+    return { ...base, generator, filename: 'generated-footprints.geojson', sourceUrl: '', sourceRelease: `GameBrain district generator v${generator.version}`,
       credit: `GameBrain · Fictional district · Seed ${generator.seed}`, rights: 'Generated building layout. Terrain and camera rights apply separately.',
       fallbackHeight: 9 };
   }
@@ -89,14 +90,14 @@ export function createCityIntake({ scratchRoot, python, blender, libraryFiles, l
       if (input.generator) {
         const plan = districtPlan(terrain.receipt.anchor, landscape, input.generator);
         bytes = plan.bytes;
-        const key = cityPreviewKey(input, bytes);
+        const key = cityPreviewKey(input, bytes, plan.streets);
         if (fields.operation === 'preview') {
-          return { preview: { input, key, lots: plan.lots, area: plan.area, summary: plan.summary,
+          return { preview: { input, key, lots: plan.lots, area: plan.area, summary: plan.summary, streets: plan.streets,
             relief: reliefGrid(landscape, plan.area, input.generator.water) } };
         }
         if (fields.previewKey !== key) throw new StudioError('The city plan changed. Preview this district again before building.', 409);
         if (!plan.lots.length) throw new StudioError('No building sites remain. Change the location, water level or maximum grade.', 422);
-        generation = { generator: input.generator, area: plan.area, summary: plan.summary };
+        generation = { generator: input.generator, area: plan.area, summary: plan.summary, ...(plan.streets && { streets: plan.streets }) };
       }
     }
     const source = join(scratch, 'footprints.geojson');
@@ -160,6 +161,20 @@ export function createCityIntake({ scratchRoot, python, blender, libraryFiles, l
       }
       if (modelMeshes !== placed + (companions.length ? 0 : 1) || modelTriangles !== triangles) {
         throw new Error('The district meshes changed during export.');
+      }
+      for (const street of streetModels(receipt, companions.length + 1)) {
+        const file = join(scratch, street.model);
+        const { handle, info } = await regularFile(file);
+        try {
+          modelBytes += info.size;
+          if (modelBytes > cityModelLimit) throw new StudioError('City models with streets exceed 64 MiB. Build a smaller district.', 422);
+          const glb = await inspectGlb(handle, info.size);
+          if (glb.meshes !== 1 || glb.images !== 1 || glb.triangles !== street.triangles ||
+              createHash('sha256').update(await readFile(file)).digest('hex') !== street.sha256) {
+            throw new Error('The street surface changed during export.');
+          }
+          models[street.model] = file;
+        } finally { await handle.close(); }
       }
     } catch (error) {
       if (error instanceof StudioError) throw error;
