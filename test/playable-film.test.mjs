@@ -648,6 +648,9 @@ async function filmStudio(t, { planning = false, timing = false, outcomes = fals
     const tooEarly = await send(screening + '/publish', {});
     assert.equal(tooEarly.status, 409);
     assert.match(await tooEarly.text(), /passing film screening/u);
+    const preview = await (await send(screening + '/listing-preview')).text();
+    assert.match(preview, /passing film screening/u);
+    assert.ok(!preview.includes(screening + '/publish'));
     assert.equal(store.catalog().length, 0);
 
     await step();
@@ -657,6 +660,7 @@ async function filmStudio(t, { planning = false, timing = false, outcomes = fals
     assert.equal(report.outcome, 'passed', report.film.failure);
     assert.equal(report.revisionId, recipe.revisionId);
     assert.deepEqual([report.passed, report.total], [7, 7]);
+    assert.ok((await (await send(screening + '/listing-preview')).text()).includes(screening + '/publish'));
     assert.ok(report.film.coverage.some(check => check.choice === 'Follow the echo' && check.target === story[2].label));
     await post(screening + '/publish', {});
     const [released] = store.catalog({ filter: 'film' });
@@ -736,6 +740,12 @@ async function filmStudio(t, { planning = false, timing = false, outcomes = fals
     const linkedGate = await send(wrongRevision + '/publish', {});
     assert.equal(linkedGate.status, 409);
     assert.match(await linkedGate.text(), /original film retest/u);
+    const waiting = await (await send(wrongRevision + '/listing-preview')).text();
+    assert.match(waiting, /original film retest/u);
+    assert.ok(!waiting.includes(wrongRevision + '/publish'));
+    const qaLink = waiting.match(/href="([^"]+)">Review film checks/u)[1].replaceAll('&amp;', '&');
+    assert.ok(qaLink.includes('finding=' + failed.finding_id));
+    assert.equal((await send(qaLink)).status, 200);
 
     store.missions.saveScope(project, scope);
     await page.goto(origin + findingPath);
@@ -879,7 +889,7 @@ async function filmStudio(t, { planning = false, timing = false, outcomes = fals
     assert.equal(store.marketing.launchSnapshot(project, correctedId, '1').revision.openingTeasers, undefined);
     assert.ok((await post(teaserPath + '/' + render.id + '/press', {})).endsWith('#media-' + mediaId));
     await page.locator('#media-' + mediaId).getByRole('button', { name: 'Approve press asset' }).click();
-    await page.waitForURL('**/marketing#media-*');
+    await page.waitForURL('**/marketing?revision=*#media-*');
     assert.equal(store.marketing.launchSnapshot(project, revision.id, '1').revision.openingTeasers, undefined);
 
     const launch = await post(marketing + '/mission', { intent: 'launch-team', scopeId, requestId: randomUUID(),
@@ -1085,6 +1095,10 @@ async function testOutcomeNote(t, { store, project, other, root, webStore, autho
   const result = await post(comparison, { verdict: 'candidate', observations: 'The cue lands at the cut.' });
   assert.equal(result, comparison);
   assert.equal(store.comparisons.forFilmNote(project, note.requestId)[0].verdict, 'candidate');
+  const preferred = await (await send(comparison)).text();
+  assert.ok(preferred.includes('Continue with Earlier signal') && preferred.includes('Film screening'));
+  assert.ok(preferred.includes(base + '/revisions/' + candidate + '/listing-preview'));
+  assert.ok(preferred.includes(base + '/marketing?revision=' + candidate + '#draft-copy'));
   assert.equal(store.comparisons.filmPair(project, pair.requestId).candidate.mode, 'after');
   assert.deepEqual(store.canvasNote(project, note.requestId), before);
   assert.equal(playableFilms.draft(project).version, 2);

@@ -168,6 +168,10 @@ A private record that Google Play published a revision’s version on a named te
 
 A private evaluation of a baseline and candidate revision against one shared criterion. A recorded verdict is creator evidence for each revision's Review Council. Revision acceptance is a separate decision.
 
+### Preferred revision
+
+The exact version a creator favored in one comparison. It can be used for testing, a launch mission or a private listing while work continues elsewhere on Canvas. An equivalent or inconclusive result leaves the preference open.
+
 ### Browser prototype
 
 A private browser revision built from one game brief. One local model can handle the whole job. In team mode the Gameplay Designer and Playability Specialist first supply separate handoffs. The builder either writes a choice game for Studio’s illustrated player or supplies a complete HTML game. A saved build and a passed phone check are separate outcomes.

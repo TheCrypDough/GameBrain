@@ -415,7 +415,10 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   function filmScreeningStatus(projectId, revisionId, build) {
     const screening = build?.playableFilm?.screening;
     if (!screening) return null;
+    const findingId = screening.baselineReport && db.prepare('SELECT finding_id FROM workbench_browser_finding WHERE report_id = ?')
+      .get(screening.baselineReport)?.finding_id;
     return { version: screening.draftVersion, retest: Boolean(screening.baselineReport),
+      ...(findingId && { findingId }),
       passed: browserQa.passedFilm(projectId, revisionId, webBuildFingerprint(build), screening.baselineReport) };
   }
 
@@ -491,8 +494,10 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     const reviewKey = createHash('sha256').update(JSON.stringify([
       projectId, revisionId, entry, webId, videoId, evidence, targets, decision, held, expectedReleaseId, expectedRestoreId, cover?.reviewKey
     ])).digest('hex');
-    const canPublish = !held && decision === 'accepted' && (!cover || cover.ready) && Boolean(entry.url || webId || videoId || entry.hasHostedPackage);
-    return { entry, target: releaseTarget(delivery), targets, canPublish, held, decision, isCurrent, published, cover,
+    const screening = webId && filmScreeningStatus(projectId, revisionId, webBuild(revisionId));
+    const canPublish = !held && decision === 'accepted' && (!screening || screening.passed) &&
+      !isPrivateIOSPackage(evidence) && (!cover || cover.ready) && Boolean(entry.url || webId || videoId || entry.hasHostedPackage);
+    return { entry, target: releaseTarget(delivery), targets, canPublish, held, decision, isCurrent, published, cover, screening,
       expectedReleaseId, expectedRestoreId, reviewKey };
   }
 

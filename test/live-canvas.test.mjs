@@ -8,12 +8,15 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
+import { browserQaSpecialist } from '../src/browser-qa-plan.mjs';
+import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
 import { leadReviewTeam } from '../src/lead-review.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { adviceQuestion } from '../src/advice-check.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
-import { createOllamaRunner } from '../src/ollama-runner.mjs';
+import { createOllamaBackend, createOllamaRunner } from '../src/ollama-runner.mjs';
+import { createOpenBotTextBackend } from '../src/openbot-text-backend.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { createReviewMedia } from '../src/review-media.mjs';
 import { specialistConsultant, specialistTeams, studioLeadership } from '../src/specialist-roster.mjs';
@@ -38,14 +41,18 @@ async function fixture(t, createRunner, screeningClock) {
   const webBuilds = createWebBuilds({ ...originFiles, storageDirectory: join(root, 'builds') });
   const reviewMedia = createReviewMedia({ ...originFiles, storageDirectory: join(root, 'previews') });
   const libraryFiles = createLibraryFiles({ ...originFiles, storageDirectory: join(root, 'library') });
-  const runner = createRunner?.(store) ?? { listAgents: async () => leadReviewTeam, validateTask() {} };
+  const workbenchFiles = createWorkbenchFiles(join(root, 'workbench'));
+  const runner = createRunner?.(store, root, webBuilds, workbenchFiles) ?? { listAgents: async () => leadReviewTeam, validateTask() {} };
   const key = 'private-live-canvas-fixture';
   const server = createStudioServer({ store, runner, webBuilds, reviewMedia, libraryFiles, accessKey: key, screeningClock,
-    workbenchFiles: createWorkbenchFiles(join(root, 'workbench')) }).listen(0, '127.0.0.1');
+    workbenchFiles }).listen(0, '127.0.0.1');
   let browser;
   t.after(async () => {
     await browser?.close();
-    await new Promise(resolve => server.close(resolve));
+    await new Promise(resolve => {
+      server.close(resolve);
+      server.closeAllConnections();
+    });
     store.close();
     await rm(root, { recursive: true, force: true });
   });
@@ -76,6 +83,196 @@ async function fixture(t, createRunner, screeningClock) {
   };
   return { store, project, other, origin, root, base, path, request, build, page, reviewMedia, libraryFiles, runner };
 }
+
+test('a preferred game revision keeps its playtest, launch team, press materials and private listing together',
+  { timeout: 300_000 }, async t => {
+  const packets = [];
+  const model = process.env.GAMEBRAIN_TEST_LAUNCH_OPENBOT;
+  let now = Date.now();
+  const clock = () => now;
+  const { store, project, other, origin, root, base, request, build, page, runner } = await fixture(t, (studio, directory, webBuilds, workbenchFiles) => {
+    const browserQa = chrome && createBrowserQaRunner({ executable: chrome, webBuilds, workbenchFiles,
+      jobs: studio.browserQaJobs, getRevision: studio.revisionWebBuild });
+    const live = model && createOpenBotTextBackend({ scratchRoot: join(directory, 'writers'), backend: createOllamaBackend({ model }) });
+    const localText = createLocalTextRunner({ jobs: studio.ollamaJobs, clock, backend: {
+      provider: 'ollama', model: 'test-writers', async installedDigest() { return 'e'.repeat(64); }, ...live,
+      async complete(request) {
+        const packet = JSON.parse(request.messages[1].content);
+        packets.push(packet);
+        if (live) return live.complete(request);
+        if (packet.channel && packets.length === 2) {
+          return { complete: true, message: { role: 'assistant', content: '{"title":"Wrong","question":"Unreviewed claims","questionFirst":true}' } };
+        }
+        const content = packet.channel ? JSON.stringify({ title: packet.channel, question: 'How would you mark the beat?', questionFirst: true })
+          : JSON.stringify(Object.fromEntries(packet.crew.map(member => [member.id, 'Explore the pulse as ' + member.role])));
+        return { complete: true, message: { role: 'assistant', content } };
+      }
+    } });
+    return createProductionRunner({ localText, browserQa, openBot: { async listAgents() { return []; } } });
+  });
+  t.after(() => runner.stop());
+  const worker = createMissionWorker({ missions: store.missions, runner, clock });
+  async function post(url, fields) {
+    const response = await request(url, fields);
+    assert.equal(response.status, 303, await response.text());
+    return response.headers.get('location');
+  }
+  const original = await build();
+  await writeFile(join(root, 'game', 'index.html'), game.replace('value++', 'value+=2'));
+  const changed = await build();
+  const foreign = store.addRevision(other, { ...version, url: 'https://example.test' });
+  const comparisonId = randomUUID();
+  const pair = { id: comparisonId, baseline: original, candidate: changed, criterion: 'Private question about timing.' };
+  const comparison = await post(base + '/comparisons', pair);
+  const back = comparison + '#next-revision';
+  const marketing = base + '/marketing';
+  const selected = marketing + '?revision=' + original;
+  const revision = base + '/revisions/' + original;
+  const scopeId = store.missions.saveScope(project, { workspace: root, mode: 'mission',
+    agentIds: [specialistConsultant.id, browserQaSpecialist.id], actions: ['plan', 'test'] });
+  const fields = { comparisonId, intent: 'launch-team', revisionId: original, version: '1', scopeId, requestId: randomUUID(),
+    publicDetail: 'Each tap of Signal adds one pulse to the counter.' };
+  const launch = marketing + '/mission';
+  const review = { comparisonId, reviewer: 'Test player', evidence: 'Private finding about one pulse.', decision: 'accepted' };
+  for (const verdict of ['inconclusive', 'equivalent']) {
+    const id = randomUUID();
+    const tied = await post(base + '/comparisons', { ...pair, id });
+    await post(tied, { verdict, observations: 'No preference.' });
+    assert.ok(!(await (await request(tied)).text()).includes('id="next-revision"'));
+    assert.equal((await request(launch, { ...fields, comparisonId: id })).status, 409);
+  }
+  await post(comparison, { verdict: 'baseline', observations: 'Private note about the timing.' });
+  const newer = await build();
+  assert.equal(store.canvasVersions.state(project).current.id, newer);
+  const initial = await (await request(comparison)).text();
+  assert.ok(initial.includes('Continue with First light') && initial.includes('browser-qa?revision=' + original));
+  assert.equal((await request(marketing + '?revision=' + foreign)).status, 404);
+  assert.equal((await request(base + '/revisions/' + changed + '/review', review)).status, 409);
+  assert.equal((await request(launch, { ...fields, revisionId: changed })).status, 409);
+  assert.equal((await request(launch, { ...fields, revisionId: newer })).status, 409);
+  assert.equal((await request(launch, { ...fields, scopeId: randomUUID() })).status, 409);
+  const brief = { version: '0', audience: 'Arcade fans', positioning: 'A quiet signal game', goal: 'Invite interest in a preview' };
+  assert.equal((await request(marketing + '/brief', { ...brief, comparisonId, revisionId: changed })).status, 409);
+  const tab = chrome && await page(375);
+  const panel = tab && tab.locator('#next-revision');
+  async function submit(button) {
+    await Promise.all([tab.waitForNavigation(), button.tap()]);
+    assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+  }
+  if (tab) {
+    await tab.goto(origin + comparison);
+    await submit(panel.getByRole('link', { name: 'Browser QA' }));
+    assert.equal(new URL(tab.url()).searchParams.get('revision'), original);
+    await tab.getByLabel('Browser profile').selectOption('phone');
+    await tab.getByLabel('Playtest steps').fill('tap button\nexpect text output | 1');
+    await submit(tab.getByRole('button', { name: 'Review playtest mission' }));
+    const qa = new URL(tab.url()).pathname;
+    const check = () => store.missions.details(project, qa.split('/').at(-1));
+    await post(qa + '/authorize', { mode: 'mission', reviewed: check().reviewKey });
+    for (let i = 0; i < 2; i++) {
+      assert.ok(await worker.tick());
+      await runner.stop();
+      now += 4000;
+    }
+    assert.ok(check().complete, check().tasks[0].answer);
+    const report = store.browserQaJobs.get(project, check().tasks[0].delivery_id);
+    assert.equal(report.revisionId, original);
+    assert.equal(report.outcome, 'passed');
+    await tab.goto(origin + back);
+    assert.match(await panel.innerText(), /Latest phone check · passed · 2\/2/u);
+    await panel.getByText('Record review', { exact: true }).first().tap();
+    await panel.getByLabel('Reviewer name').fill(review.reviewer);
+    await panel.getByLabel('Review evidence').fill(review.evidence);
+    await panel.getByLabel('Decision').selectOption('accepted');
+    await submit(panel.getByRole('button', { name: 'Record review' }));
+    await panel.getByText('Write the campaign brief').tap();
+    for (const key of ['audience', 'positioning', 'goal']) await panel.locator('[name=' + key + ']').fill(brief[key]);
+    await submit(panel.getByRole('button', { name: 'Save brief' }));
+    assert.equal(tab.url(), origin + back);
+    await panel.getByText('Brief the launch team', { exact: true }).tap();
+    await panel.getByLabel(/detail the writers/u).fill(fields.publicDetail);
+    fields.requestId = await panel.locator('[name=requestId]').inputValue();
+    await submit(panel.getByRole('button', { name: 'Draft launch team mission' }));
+  } else {
+    assert.equal(await post(revision + '/review', review), back);
+    assert.equal(await post(marketing + '/brief', { ...brief, comparisonId, revisionId: original }), back);
+  }
+  assert.equal((await request(revision + '/review', review)).status, 409);
+  const mission = await post(launch, fields);
+  if (tab) assert.equal(tab.url(), origin + mission);
+  const id = mission.split('/').at(-1);
+  const details = () => store.missions.details(project, id);
+  assert.equal(details().state, 'draft');
+  assert.equal(details().launchComparison, comparisonId);
+  assert.equal((await request(launch, { ...fields, publicDetail: 'A changed detail.' })).status, 409);
+  assert.equal((await request(launch, { ...fields, publicDetail: 'a'.repeat(361) })).status, 400);
+  assert.equal((await request(launch, { ...fields, comparisonId: randomUUID() })).status, 404);
+  assert.equal(await post(marketing + '/brief', { ...brief, revisionId: original, version: '1', goal: 'Private later campaign.' }),
+    selected + '#launch-team');
+  assert.equal((await request(launch, { ...fields, requestId: randomUUID() })).status, 409);
+  assert.equal(await post(launch, fields), mission);
+  await post(mission + '/authorize', { mode: 'mission', reviewed: details().reviewKey });
+  for (let i = 0; i < 10; i++) {
+    assert.ok(await worker.tick(), JSON.stringify(details().tasks.map(task => task.answer)));
+    await runner.stop();
+    now += 4000;
+  }
+  assert.ok(details().complete);
+  assert.ok(packets.length >= 5 && packets.length <= 10);
+  assert.ok(packets.every(p => p.releaseEvidence.publicDetail === fields.publicDetail &&
+    !p.releaseEvidence.publiclyAvailable && p.campaignBrief.goal === brief.goal));
+  assert.equal(details().launch.revision.review, 'accepted');
+  assert.equal(details().launch.revision.id, original);
+  assert.doesNotMatch(JSON.stringify(packets), /Private (question|finding|later|note)|Next light|First light/u);
+  const lead = details().tasks[0];
+  const writers = packets.filter(p => p.channel);
+  if (!model) assert.equal(writers.length, 5, 'The malformed first draft should be retried once.');
+  assert.equal(new Set(writers.map(p => p.delegatedTask.assignment)).size, 4);
+  assert.ok(writers.every(p => !p.priorHandoff && !p.delegatedTask.previous && p.delegatedTask.lead === lead.specialist &&
+    lead.answer.includes(p.delegatedTask.assignment)));
+  if (model) for (const task of details().tasks) {
+    assert.equal(task.model_provider, 'OpenBot transport / Ollama');
+    t.diagnostic(task.specialist + ' · ' + task.answer.slice(0, 280));
+  }
+  const assets = store.marketing.details(project).assets;
+  assert.equal(assets.length, 4);
+  assert.ok(assets.every(asset => asset.copy.split('\n\n').includes(fields.publicDetail)));
+  assert.ok(assets.every(asset => asset.revision_id === original && !asset.approved_at && asset.mission_id === id));
+  assert.ok((await (await request(mission)).text()).includes(back));
+  await post(marketing + '/assets', { revisionId: newer, title: 'Unrelated launch', copy: 'Later game', channel: 'social' });
+  assert.equal(await post(marketing + '/assets/' + assets[0].id + '/approve', { version: '1' }), selected + '#asset-' + assets[0].id);
+  const workspace = await (await request(comparison)).text();
+  assert.ok(workspace.includes('3 drafts · 1 approved') && workspace.includes(mission));
+  await writeFile(join(root, 'facts.txt'), 'Press Signal once.');
+  const imported = await post('/studio/library/assets', { title: 'Signal', label: 'Notes', file: 'facts.txt',
+    credit: 'Test studio', rights: 'Press use' });
+  const [asset, versionId] = imported.split('#version-');
+  await post(asset + '/versions/' + versionId + '/pin', { projectId: project });
+  const press = await post(marketing + '/media', { revisionId: original, versionId });
+  assert.ok(press.startsWith(selected + '#media-'));
+  assert.equal(await post(marketing + '/media/' + press.split('#media-')[1] + '/approve', {}), press);
+  const campaign = await (await request(selected)).text();
+  assert.doesNotMatch(campaign, /Unrelated launch|Next light/u);
+  assert.ok(campaign.includes('Your detail for the writers') && campaign.includes(fields.publicDetail));
+  assert.ok(campaign.includes('Signal') && campaign.includes(assets[0].title));
+  if (tab) {
+    await tab.goto(origin + selected);
+    for (const section of ['#draft-copy', '#launch-team', '#press-assets']) {
+      assert.equal(await tab.locator(section + ' select[name=revisionId]').inputValue(), original);
+    }
+    await tab.goto(origin + back);
+    await submit(panel.getByRole('link', { name: 'Preview private listing' }));
+    assert.equal(tab.url(), origin + revision + '/listing-preview');
+    await submit(tab.getByRole('button', { name: 'Save release draft' }));
+    await tab.goto(origin + comparison);
+    assert.equal(await panel.getByText('Open saved release draft').getAttribute('href'), revision + '/listing-preview?savedDraft=yes');
+    assert.ok((await (await request(selected)).text()).includes(revision + '/listing-preview?savedDraft=yes'));
+  }
+  const listing = await (await request(revision + '/listing-preview')).text();
+  assert.doesNotMatch(listing, /Private (question|finding|later|note)|Next light/u);
+  assert.equal(store.canvasVersions.state(project).current.id, newer);
+  assert.deepEqual(store.catalog(), []);
+});
 
 const liveModel = process.env.GAMEBRAIN_TEST_CANVAS_MODEL;
 test('installed local specialists answer on Canvas and a third role follows up on a shared reply',

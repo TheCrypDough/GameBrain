@@ -20,6 +20,7 @@ import { createBrowserQaRunner } from './browser-qa-runner.mjs';
 import { verifyCaptions, webVtt } from './captions.mjs';
 import { reviewedSpeechTrack } from './speech-captions.mjs';
 import { comparisonVideoPlan } from './comparison-video.mjs';
+import { preferredRevision } from './revision-comparison.mjs';
 import { productionActions } from './dispatch-task.mjs';
 import { createEditorTestRunner, editorRepairFile, editorSpecialists, editorTestReference, verifyEditorReport } from './editor-tests.mjs';
 import { canRunDesktopStartup, createDesktopStartupRunner, desktopRecipeStartupAssignment, desktopStartupMarker, desktopStartupSpecialist,
@@ -2170,7 +2171,19 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; frame-src 'self'; media-src 'self'` +
             (filmReviewPair ? "; script-src 'self'" : ''));
           const scope = store.missions.scope(projectId);
+          const preferred = preferredRevision(saved);
+          const selected = preferred && variants.find(item => item.id === preferred);
+          const next = selected && {
+            variant: selected, scope, configured: runner.localTextConfigured,
+            listing: store.listingPreview(projectId, preferred, []),
+            draft: store.listingDraft(projectId, preferred),
+            report: selected.build && store.browserQaJobs.list(projectId, preferred)
+              .find(report => report.manifestSha256 === webBuildFingerprint(selected.build) &&
+                (!selected.build.playableFilm || report.film)),
+            launch: store.marketing.launchProgress(projectId, preferred, saved.id)
+          };
           return page(response, comparisonPage(project, saved, variants, {
+            next,
             filmReviewPair,
             working: store.canvasVersions.state(projectId),
             configured: runner.comparisonVideoConfigured, scoped: Boolean(scope?.agents.includes(ffmpegSpecialist.id) && scope.actions.includes('render')),
@@ -3817,11 +3830,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               await libraryFiles.verify(store.marketing.mediaForApproval(projectId, id));
               store.marketing.approveMedia(projectId, id);
             } else {
-              const draft = store.marketing.draftMedia(projectId, await formData(request));
-              return redirect(response, `${back}#media-${draft}`);
+              const fields = await formData(request);
+              const draft = store.marketing.draftMedia(projectId, fields);
+              return redirect(response, `${back}?revision=${store.marketing.assetRevision(projectId, draft, true)}#media-${draft}`);
             }
           }
-          return redirect(response, `${back}#media-${id}`);
+          return redirect(response, `${back}?revision=${store.marketing.assetRevision(projectId, id, true)}#media-${id}`);
         }
         const steamTarget = path.match(steamKitRoute);
         if (steamTarget && (method === 'GET' || method === 'POST')) {
@@ -3880,7 +3894,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method === 'GET' && !resource && !assetId) {
             const sourceTask = url.searchParams.get('source');
             const announcement = store.announcements.campaignReport(projectId);
-            return page(response, marketingPage(marketing.details(projectId), sourceTask ? marketing.source(projectId, sourceTask) : null,
+            return page(response, marketingPage(marketing.details(projectId, url.searchParams.get('revision')), sourceTask ? marketing.source(projectId, sourceTask) : null,
               { scope: store.missions.scope(projectId), launchRevision: url.searchParams.get('revision'),
                 campaignLinks: store.audience.campaignLinks(projectId),
                 announcementCampaigns: announcement.active ? announcement.links : [] }));
@@ -3904,10 +3918,21 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return redirect(response, `${projectPath}/missions/${missionId}`);
           }
           if (method === 'POST' && (resource || assetId)) {
-            if (resource === 'brief') marketing.saveBrief(projectId, await formData(request));
+            if (resource === 'brief') {
+              const fields = await formData(request);
+              if (fields.comparisonId !== undefined) {
+                store.comparisons.checkPreference(projectId, fields.comparisonId, fields.revisionId);
+                back = `${projectPath}/comparisons/${fields.comparisonId}#next-revision`;
+              } else if (fields.revisionId !== undefined) {
+                store.revision(projectId, fields.revisionId);
+                back += '?revision=' + fields.revisionId + '#launch-team';
+              }
+              marketing.saveBrief(projectId, fields);
+            }
             if (resource === 'assets') {
-              const id = marketing.addCopy(projectId, await formData(request));
-              return redirect(response, `${back}#asset-${id}`);
+              const fields = await formData(request);
+              const id = marketing.addCopy(projectId, fields);
+              return redirect(response, `${back}?revision=${marketing.assetRevision(projectId, id)}#asset-${id}`);
             }
             if (operation === 'save') marketing.saveCopy(projectId, assetId, await formData(request));
             if (operation === 'approve') {
@@ -3915,7 +3940,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               marketing.approveCopy(projectId, assetId, version);
             }
             if (operation === 'retire') marketing.retireCopy(projectId, assetId);
-            return redirect(response, assetId ? `${back}#asset-${assetId}` : back);
+            return redirect(response, assetId ? `${back}?revision=${marketing.assetRevision(projectId, assetId)}#asset-${assetId}` : back);
           }
         }
         const councilTarget = path.match(councilRoute);
@@ -4974,7 +4999,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               const mission = store.missions.draftDesktopStartup(projectId, scope.id, plan);
               return redirect(response, `/studio/projects/${projectId}/missions/${mission}`);
             }
-            else if (operation === 'review') store.review(projectId, revisionId, await formData(request));
+            else if (operation === 'review') {
+              const fields = await formData(request);
+              if (fields.comparisonId !== undefined) {
+                store.comparisons.checkPreference(projectId, fields.comparisonId, revisionId);
+                back += `/comparisons/${fields.comparisonId}#next-revision`;
+              }
+              store.review(projectId, revisionId, fields);
+            }
             else if (operation === 'destination') store.setReleaseDestination(projectId, revisionId, await formData(request));
             else if (operation === 'release-details') {
               back += `#revision-${revisionId}`;

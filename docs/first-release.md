@@ -1916,6 +1916,19 @@ The rehearsal used a saved browser build in Mission approval mode and a native F
 
 The comparison keeps the exact baseline and candidate revision IDs, the shared criterion, and the creator's verdict and observations. Browser builds use independent private players. Film previews play their saved video and caption tracks. For external or native builds, the page links to the revision's destination and evidence. A linked mission can show recorded model provenance. The two most recent completed comparisons involving the selected revision accompany a new Council mission as creator observations.
 
+#### Continue with a preferred revision
+
+Record **Prefer baseline** or **Prefer candidate** to keep working from that version in the comparison. A tie or an inconclusive result leaves the choice open. Canvas can keep following newer edits. Saving a preference changes neither the working version nor release acceptance.
+
+1. **Check this version** opens the exact build, film or revision evidence. For a browser game, test one action and its result. For a standalone film, watch the cut and check its captions. For a playable film, also try letting a decision time out. The private listing withholds publication while a required screening or original retest is outstanding.
+2. **Record review** saves the creator’s separate decision once. If the work needs changes, review a new revision. A successful technical check still leaves the creative judgement to you.
+3. **Prepare the launch** uses the project’s campaign brief. Save the audience, positioning and goal here if the project has no brief. Choose **Brief the launch team** and optionally write one sentence the writers can share. For example, “Ring the bell three times to guide the boat home, with or without a timing challenge.”
+4. With that sentence, the Marketing & Audience Lead assigns four distinct tasks. Each writer receives their own assignment and pairs a question with your exact sentence. With the field empty the team can draft freeform copy. Mission approval and Scoped YOLO follow the existing project scope. Neither approves copy or publishes a release.
+5. Open the mission to see each handoff. Under **Release copy**, check what the questions imply. In the example, the timing challenge is optional and ringing the bell is essential. Edit or reject suggestions that blur the distinction. Approve drafts individually. The marketing page keeps copy, press assets and kits on the selected revision until you choose **All revisions**.
+6. Open **Preview private listing** and save a draft. The comparison and revision-specific marketing page reopen that draft, including its extra destinations. Recheck the destination and the reviewed version before publishing.
+
+The campaign brief is shared across revisions. The comparison keeps the review notes private and freezes the campaign version for each mission. Changing the brief affects future missions. [Browser game handoff](../test/live-canvas.test.mjs) · [Standalone film](../test/content.test.mjs) · [Playable film and retest](../test/playable-film.test.mjs)
+
 ### Shared browser playtests
 
 One reviewed mission can run the same steps and browser profile on both saved revisions in a comparison. Each job verifies the exact build and runs in a fresh browser context. Accessible control names allow the same steps to target two builds with different HTML IDs. The comparison keeps both reports and leaves the verdict to the creator. A failed report can become a Workbench finding.

@@ -497,7 +497,18 @@ export function publicRelease(entry, origin, submitted, campaign,
     <script src="/release-activity.js" defer></script>`, 'discovery', graph);
 }
 
-export function listingPreviewPage(projectId, revisionId, { entry, target, targets, canPublish, held, decision, isCurrent,
+function pendingScreening(screening) {
+  if (!screening || screening.passed) return '';
+  return screening.retest ? 'Pass the original film retest on this revision before publishing.'
+    : 'Complete a passing film screening on this revision before publishing.';
+}
+
+function checksPath(project, revisionId, screening) {
+  return project + '/workbench/browser-qa?revision=' + e(revisionId) +
+    (screening?.findingId ? '&amp;finding=' + e(screening.findingId) : '');
+}
+
+export function listingPreviewPage(projectId, revisionId, { entry, target, targets, canPublish, held, decision, isCurrent, screening,
   expectedReleaseId, expectedRestoreId, reviewKey, published, cover }, coverChoices, { draft, fromDraft, clueReport, writingReport }) {
   const project = projectPath(projectId);
   const revision = `${project}/revisions/${e(revisionId)}`;
@@ -506,9 +517,11 @@ export function listingPreviewPage(projectId, revisionId, { entry, target, targe
     : entry.hasHostedVideo ? revision + '/preview'
       : entry.hasHostedPackage ? downloadPath(revision, target) : entry.url;
   const status = held ? 'This revision is on moderation hold.'
+    : decision === 'changes' ? 'Changes were requested. Review a new revision before publishing.'
     : decision !== 'accepted' ? 'Record acceptance of this revision before publishing.'
-      : !primary ? 'Add a release destination before publishing.'
-        : cover && !cover.ready ? 'Choose a cover with a current art approval, or remove this cover before publishing.' : '';
+      : pendingScreening(screening) || (
+        !primary ? 'Add a release destination before publishing.'
+        : cover && !cover.ready ? 'Choose a cover with a current art approval, or remove this cover before publishing.' : '');
   const downloads = targets.filter(option => option.kind === 'download');
   const storefronts = targets.filter(option => option.kind === 'store');
   const targetFields = `<input type="hidden" name="packageSelection" value="yes">
@@ -534,6 +547,7 @@ export function listingPreviewPage(projectId, revisionId, { entry, target, targe
     </section>
     <section class="panel"><h2>Publish to Discover</h2>
       ${status ? `<p>${e(status)}</p>` : ''}
+      ${pendingScreening(screening) ? `<a href="${checksPath(project, revisionId, screening)}">Review film checks</a>` : ''}
       ${fromDraft ? `<p class="notice">${draftMatches ? 'Release draft saved.' : 'The listing has changed. Review this preview and save the updated draft.'}</p>` : ''}
       ${canPublish && (!fromDraft || draftMatches) ? `<form method="post" action="${revision}/publish">
         <input type="hidden" name="expectedReleaseId" value="${e(expectedReleaseId)}">
@@ -1473,6 +1487,88 @@ export function filmOutcomePage(project, { original, selected, src, note, candid
     </div>`, 'studio');
 }
 
+function reviewForm(target, source = '') {
+  return `<details><summary>Record review</summary><form method="post" action="${target}/review">
+    ${source}${input('reviewer', 'Reviewer name', 100)}${area('evidence', 'Review evidence', 3000)}
+    <label>Decision<select name="decision"><option value="changes">Request changes</option><option value="accepted">Accept revision</option></select></label>
+    <button class="quiet">Record review</button></form></details>`;
+}
+
+function campaignForm(path, brief, source = '') {
+  return `<form method="post" action="${path}/brief">
+    ${source}<input type="hidden" name="version" value="${e(brief?.version ?? 0)}">
+    ${area('audience', 'Audience', 360, brief?.audience)}${area('positioning', 'Positioning', 600, brief?.positioning)}
+    ${area('goal', 'Campaign goal', 360, brief?.goal)}<button class="quiet">Save brief</button>
+  </form>`;
+}
+
+function launchForm(path, brief, scope, selection, detail = '') {
+  return `<form method="post" action="${path}/mission">
+    <input type="hidden" name="version" value="${e(brief.version)}">
+    <input type="hidden" name="scopeId" value="${e(scope.id)}">
+    <input type="hidden" name="requestId" value="${randomUUID()}">
+    ${selection}
+    <p>The Marketing &amp; Audience Lead briefs the writers for social, store, press and newsletter copy. Each draft is saved for your approval.</p>
+    ${detail}
+    <button class="action" name="intent" value="launch-team">${scope.mode === 'yolo' ? 'Run launch team' : 'Draft launch team mission'}</button></form>`;
+}
+
+function nextRevision(base, saved, { variant, listing, report, launch, draft, scope, configured }) {
+  const id = e(variant.id);
+  const target = base + '/revisions/' + id;
+  const campaign = base + '/marketing';
+  const marketing = campaign + '?revision=' + id;
+  const comparison = `<input type="hidden" name="comparisonId" value="${e(saved.id)}">`;
+  const selection = comparison + `<input type="hidden" name="revisionId" value="${id}">`;
+  const { brief, mission } = launch;
+  const { screening, decision, held } = listing;
+  const film = variant.build?.playableFilm;
+  const example = film ? 'For example, waiting changes what happens next. Leave the ending a surprise.'
+    : variant.media && !variant.build ? 'Describe a moment the audience can see or hear. Avoid spoilers.'
+      : 'Describe an action a player can take in this build and what makes it satisfying.';
+  const advice = film ? 'Replay each choice. If a timer appears, let it run out once and check where you land.'
+    : variant.build ? 'Try one complete turn, then restart. Check the result at the size your audience will use.'
+      : variant.media ? 'Watch the full cut with sound, then mute it and check the captions.'
+        : 'Open the reviewed version on its target platform. Record what you tested and what happened.';
+  const summary = decision === 'accepted' ? 'Accepted' : decision === 'changes' ? 'Changes requested' : 'Awaiting review';
+  const team = !brief ? campaignForm(campaign, brief, selection)
+    : !configured ? '<p>Configure a local text model to run the launch team.</p>'
+    : !canConsultSpecialists(scope) ? `<a href="${base}/missions?agents=1#scope">Allow Plan for Local specialist conversations</a>`
+    : launchForm(campaign, brief, scope, selection,
+      `<label>One detail the writers can share (optional)<textarea name="publicDetail" rows="2" maxlength="360"></textarea></label>
+       <p class="muted">${example} Each writer pairs your sentence with a question. Your review stays private.</p>`);
+  return `<section class="panel preferred" id="next-revision" aria-labelledby="preferred-label">
+    <span class="eyebrow">Preferred ${e(saved.verdict)} · ${id.slice(0, 8)} · ${summary}</span>
+    <h2 id="preferred-label">Continue with ${e(variant.label)}</h2>
+    <p class="prose">${e(saved.observations)}</p>
+    <div class="detail-grid comparison-grid">
+      <div><h3>Check this version</h3>
+        <p>${advice}</p>
+        <div class="row">${variant.src ? `<a class="quiet" href="${target}/play">Play this version</a>` : ''}
+          ${variant.videoAvailable ? `<a class="quiet" href="${target}/preview">Watch this cut</a>` : ''}
+          ${variant.build ? `<a class="quiet" href="${checksPath(base, id, screening)}">${film ? 'Film screening' : 'Browser QA'}</a>` : ''}
+          <a href="${base}#revision-${id}">Revision evidence</a></div>
+        ${report ? `<p>Latest ${e(report.profile)} check · ${e(report.outcome)} · ${e(report.passed)}/${e(report.total)}</p>` : ''}
+        ${screening ? `<p>${pendingScreening(screening) || (screening.retest ? 'Original retest passed.' : 'Required screening passed.')}</p>` : ''}
+        ${decision ? (decision === 'changes' ? '<p>Submit a revised version for another review.</p>' : '')
+          : `<p>Your preference leaves acceptance open. A recorded review is final for this revision.</p>${reviewForm(target, comparison)}`}
+      </div>
+      <div><h3>Prepare the launch</h3>
+        ${mission ? `<p><a href="${base}/missions/${e(mission.id)}">Latest team mission · brief v${e(mission.version)}</a></p>` : ''}
+        <a href="${marketing}#${launch.drafts || launch.approved ? 'release-copy' : 'draft-copy'}">Release copy · ${launch.drafts} ${launch.drafts === 1 ? 'draft' : 'drafts'} · ${launch.approved} approved</a>
+        <details><summary>${brief ? (mission ? 'Brief the team again' : 'Brief the launch team') : 'Write the campaign brief'}</summary>
+          ${brief ? `<p>Campaign brief v${e(brief.version)} · ${e(brief.audience)}</p>
+            <p class="prose">${e(brief.positioning)}</p><p class="prose">${e(brief.goal)}</p><a href="${marketing}#campaign-brief">Edit campaign brief</a>`
+            : '<p>Set the audience, promise and goal for this project. Then give the writers a detail from this specific version.</p>'}
+          ${team}</details>
+        ${held ? '<p>This revision is on moderation hold.</p>' : ''}
+        ${isPrivateIOSPackage(variant.nativeBuild) ? '<p>Use a separate App Store Connect revision for distribution.</p>'
+          : `<a class="quiet" href="${target}/listing-preview${draft ? '?savedDraft=yes' : ''}">${draft ? 'Open saved release draft' : 'Preview private listing'}</a>`}
+      </div>
+    </div>
+  </section>`;
+}
+
 export function comparisonPage(project, saved, [baseline, candidate], exportOptions) {
   const base = projectPath(project.id);
   const path = `${base}/comparisons/${e(saved.id)}`;
@@ -1480,6 +1576,7 @@ export function comparisonPage(project, saved, [baseline, candidate], exportOpti
     <div class="hero"><a class="back" href="${base}/comparisons">← Compare revisions</a><h1>Revision comparison</h1>
       <p>${e(project.title)}</p></div>
     <section class="panel"><h2>Shared criterion</h2><p class="prose">${e(saved.criterion)}</p></section>
+    ${exportOptions.next ? nextRevision(base, saved, exportOptions.next) : ''}
     ${exportOptions.filmReviewPair ? outcomeComparison(base, exportOptions.filmReviewPair, baseline, candidate) +
       '<details><summary>Full revisions and test results</summary>' : ''}
     <div class="detail-grid comparison-grid">${comparisonVariant(base, baseline, 'Baseline', exportOptions.working)}${comparisonVariant(base, candidate, 'Candidate', exportOptions.working)}</div>
@@ -1488,7 +1585,9 @@ export function comparisonPage(project, saved, [baseline, candidate], exportOpti
     ${exportOptions.startup ? comparisonStartupChecks(base, path, [baseline, candidate], exportOptions.startup) : ''}
     ${exportOptions.filmReviewPair ? '</details>' : ''}
     <section class="panel comparison-verdict"><h2>Comparison verdict</h2>
-      ${saved.verdict ? `<p><strong>${e(comparisonVerdicts[saved.verdict])}</strong></p><p class="prose">${e(saved.observations)}</p>
+      ${saved.verdict ? `<p><strong>${e(comparisonVerdicts[saved.verdict])}</strong></p>
+        ${exportOptions.next ? '<a href="#next-revision">Continue with preferred revision</a>'
+          : `<p class="prose">${e(saved.observations)}</p><p>No version was preferred. Check both revisions before choosing one for release.</p>`}
         <div class="row"><a class="quiet" href="${base}/revisions/${e(baseline.id)}/council">Baseline council</a>
         <a class="quiet" href="${base}/revisions/${e(candidate.id)}/council">Candidate council</a></div>`
         : `<form method="post" action="${path}">
@@ -1670,10 +1769,7 @@ function revisionCard(revision, path, canRecordGameplay, desktopStartupPlatform,
     ${releaseDetailsEditor(revision, target)}
     ${revision.decision ? `<div class="review"><p class="muted">${e(revision.reviewer)} · ${e(revision.reviewed_at.slice(0, 10))}</p>
       <p class="prose">${e(revision.evidence)}</p></div>` : `
-      <details><summary>Record review</summary><form method="post" action="${target}/review">
-        ${input('reviewer', 'Reviewer name', 100)}${area('evidence', 'Review evidence', 3000)}
-        <label>Decision<select name="decision"><option value="changes">Request changes</option><option value="accepted">Accept revision</option></select></label>
-        <button class="quiet">Record review</button></form></details>`}
+      ${reviewForm(target)}`}
     ${!revision.url && !revision.hasWebBuild && !revision.hasHostedVideo && !revision.buildEvidence?.hostedPackage && !isPrivateIOSPackage(revision.buildEvidence) ?
       `<details><summary>Add release destination</summary><form method="post" action="${target}/destination">
       <label>Destination type<select name="destination">${options(destinations, revision.destination)}</select></label>
@@ -4924,6 +5020,9 @@ function marketingAsset(asset, path, link) {
     <header><h3>${e(asset.title)}</h3><span class="type">${status}</span></header>
     <p class="muted">${e(asset.revision)} · ${e(marketingChannels[asset.channel])}</p>
     ${asset.mission_id ? `<p><a href="${link}/missions/${e(asset.mission_id)}#task-${e(asset.source_task_id)}">Source · ${e(asset.specialist)}</a></p>` : ''}
+    ${asset.public_detail && !asset.approved_at ? `<div class="review">
+      <strong>Your detail for the writers</strong><p class="prose">${e(asset.public_detail)}</p>
+      <p class="muted">Check the draft below for extra promises, spoilers or a release date you haven’t confirmed.</p></div>` : ''}
     <p class="prose">${e(asset.copy)}</p>
     ${asset.approved_at ? (asset.retired_at ? '' : `<div class="row"><a class="quiet" href="${path}/launch?copy=${e(asset.id)}#plan-copy">Plan a launch placement</a>
       <form method="post" action="${target}/retire"><button class="quiet">Remove from share kit</button></form></div>`) :
@@ -5008,6 +5107,7 @@ export function marketingPage({ project, brief, revisions, assets, media, availa
   { scope, launchRevision, campaignLinks = [], announcementCampaigns = [] } = {}) {
   const link = projectPath(project.id);
   const path = `${link}/marketing`;
+  const selected = launchRevision && revisions.find(item => item.id === launchRevision);
   const revisionOptions = Object.fromEntries(revisions.map(revision => [revision.id, revision.label]));
   return layout(`${project.title} Marketing`, `
     <div class="hero"><a class="back" href="${link}">← ${e(project.title)}</a><h1>Marketing</h1>
@@ -5015,18 +5115,20 @@ export function marketingPage({ project, brief, revisions, assets, media, availa
       <a class="quiet" href="${path}/launch">Launch plan</a>
       <a class="quiet" href="${path}/audience">Audience activity</a>
       <a class="quiet" href="${path}/steam">SteamPipe kit</a></div>
+    ${selected ? `<div class="panel"><div class="row"><h2>${e(selected.label)} · ${e(selected.id.slice(0, 8))}</h2>
+      <a href="${link}#revision-${e(selected.id)}">Revision evidence</a>
+      ${isPrivateIOSPackage(selected.buildEvidence) ? '' :
+        `<a href="${link}/revisions/${e(selected.id)}/listing-preview${selected.hasDraft ? '?savedDraft=yes' : ''}">${selected.hasDraft ? 'Open saved release draft' : 'Preview private listing'}</a>`}
+      <a href="${path}">All revisions</a></div>
+      <p>Copy, press assets and kits below belong to this revision. The campaign brief is shared across the project.</p></div>` : ''}
     <div class="detail-grid studio-grid">
-      <section class="panel"><h2>Campaign brief</h2>
-        <form method="post" action="${path}/brief">
-          <input type="hidden" name="version" value="${e(brief?.version ?? 0)}">
-          ${area('audience', 'Audience', 360, brief?.audience)}${area('positioning', 'Positioning', 600, brief?.positioning)}
-          ${area('goal', 'Campaign goal', 360, brief?.goal)}<button class="quiet">Save brief</button>
-        </form>
-        ${brief ? `<form class="review" method="post" action="${path}/mission"><button class="quiet">Draft a marketing mission</button></form>` : ''}
+      <section class="panel" id="campaign-brief"><h2>Campaign brief</h2>
+        ${campaignForm(path, brief, selected ? `<input type="hidden" name="revisionId" value="${e(selected.id)}">` : '')}
+        ${brief && !selected ? `<form class="review" method="post" action="${path}/mission"><button class="quiet">Draft a marketing mission</button></form>` : ''}
       </section>
       <section class="panel" id="draft-copy"><h2>Draft release copy</h2>
         ${revisions.length ? `<form method="post" action="${path}/assets">
-          <label>Revision<select name="revisionId">${options(Object.fromEntries(revisions.map(revision => [revision.id, revision.label])))}</select></label>
+          <label>Revision<select name="revisionId">${options(revisionOptions, launchRevision)}</select></label>
           ${source ? `<input type="hidden" name="sourceTaskId" value="${e(source.id)}">
             <p>Review the draft from <a href="${link}/missions/${e(source.mission_id)}#task-${e(source.id)}">${e(source.specialist)}</a> before saving.</p>` : ''}
           ${copyFields({ copy: source?.answer.slice(0, marketingCopyLimit) })}<button class="action">Save copy for review</button></form>` :
@@ -5034,13 +5136,8 @@ export function marketingPage({ project, brief, revisions, assets, media, availa
       </section>
     </div>
     <section class="panel feedback" id="launch-team"><h2>Launch team</h2>
-      ${brief && revisions.length ? canConsultSpecialists(scope) ? `<form method="post" action="${path}/mission">
-        <input type="hidden" name="version" value="${e(brief.version)}">
-        <input type="hidden" name="scopeId" value="${e(scope.id)}">
-        <input type="hidden" name="requestId" value="${randomUUID()}">
-        <label>Launch revision<select name="revisionId">${options(revisionOptions, launchRevision)}</select></label>
-        <p>The Marketing &amp; Audience Lead briefs the writers for social, store, press and newsletter copy. Each draft is saved for your approval.</p>
-        <button class="action" name="intent" value="launch-team">${scope.mode === 'yolo' ? 'Run launch team' : 'Draft launch team mission'}</button></form>`
+      ${brief && revisions.length ? canConsultSpecialists(scope) ? launchForm(path, brief, scope,
+        `<label>Launch revision<select name="revisionId">${options(revisionOptions, launchRevision)}</select></label>`)
         : `<p><a href="${link}/missions?agents=1#scope">Allow Plan for Local specialist conversations</a> to convene the launch team.</p>`
         : '<p>Save a campaign brief and a revision to convene the launch team.</p>'}
     </section>
@@ -5072,7 +5169,7 @@ export function marketingPage({ project, brief, revisions, assets, media, availa
     </section>
     <section class="panel feedback" id="press-assets"><h2>Press assets</h2>
       ${revisions.length && availableMedia.length ? `<form method="post" action="${path}/media">
-        <label>Press asset revision<select name="revisionId">${options(Object.fromEntries(revisions.map(revision => [revision.id, revision.label])))}</select></label>
+        <label>Press asset revision<select name="revisionId">${options(revisionOptions, launchRevision)}</select></label>
         <label>Pinned media or document<select name="versionId">${options(Object.fromEntries(availableMedia.map(version =>
           [version.id, `${version.title} · ${version.label}`])))}</select></label>
         <button class="quiet">Draft press asset</button></form>`
@@ -6032,7 +6129,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
   return `<li class="panel revision" id="task-${e(task.id)}"${awaitingReport ? ' data-awaiting-report' : ''}><header><h3>${e(task.specialist)}</h3>
       <span class="type">${e(mission.previewStatus && task.browser_qa_outcome === 'failed' ? 'Check failed' : runLabels[task.run_state] ?? 'Waiting to start')}</span></header>
     <p class="muted">${e(actionLabels[task.action])} · ${e(task.agent_id)}</p>
-    ${delegated ? `<p class="prose"><a href="#task-${e(edit.canvasQuestion.leadTask)}">${e(delegated.lead)}</a> · ${e(delegated.assignment)}</p>
+    ${delegated ? `<p class="prose"><a href="#task-${e(edit.launchLead ?? edit.canvasQuestion.leadTask)}">${e(delegated.lead)}</a> · ${e(delegated.assignment)}</p>
       ${delegated.previous ? `<details><summary>From ${e(delegated.previous.author)}${delegated.previous.excerpt ? ' · Excerpt' : ''}</summary>
         <p class="prose">${e(delegated.previous.text)}</p><a href="#task-${e(edit.canvasQuestion.previousTask)}">Open original handoff</a></details>` : ''}`
       : `<p class="prose">${e(task.instructions)}</p>`}
@@ -6359,7 +6456,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
       <a href="${project}/content/deformation">${task.run_state === 'completed' ? 'Review generated simulation' : 'Open Cloth and deformation'}</a></div>` : ''}
     ${task.answer && task.action === 'prepare-marketing' && task.run_state === 'completed' ?
       `<a href="${projectPath(mission.project_id)}/marketing?source=${e(task.id)}#draft-copy">Use report as marketing draft</a>` : ''}
-    ${task.launch_copy_id ? `<a href="${project}/marketing#asset-${e(task.launch_copy_id)}">Review ${e(marketingChannels[edit.specialistWork.launch.channel])}</a>` : ''}
+    ${task.launch_copy_id ? `<a href="${project}/marketing?revision=${e(edit.specialistWork.launch.revision.id)}#asset-${e(task.launch_copy_id)}">Review ${e(marketingChannels[edit.specialistWork.launch.channel])}</a>` : ''}
     ${edit?.specialistWork?.reference ? `<div class="review"><h4>Reviewed Library reference</h4>
       <a href="${assetPath(edit.specialistWork.reference.assetId)}#version-${e(edit.specialistWork.reference.id)}">${e(edit.specialistWork.reference.title)} · ${e(edit.specialistWork.reference.label)}</a>
       <p>SHA-256 <code class="preview-hash">${e(edit.specialistWork.reference.sha256)}</code></p></div>` : ''}
@@ -6686,7 +6783,9 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
         <details><summary>Previously shared copy</summary><h3>${e(mission.launch.followUp.sentCopy.title)}</h3>
           <p class="prose">${e(mission.launch.followUp.sentCopy.copy)}</p></details>
       </section>` : ''}
-      ${mission.launch ? `<details><summary>${mission.launch.campaign ? 'Campaign brief and release revision' : 'Release revision'}</summary>
+      ${mission.launchComparison ? `<p><a href="${projectPath(project.id)}/comparisons/${e(mission.launchComparison)}#next-revision">Return to preferred revision</a></p>` : ''}
+      ${mission.launch ? `<details${mission.launchComparison ? ' open' : ''}><summary>${mission.launch.campaign ? 'Campaign brief and release revision' : 'Release revision'}</summary>
+        ${mission.launch.revision.publicDetail ? `<p class="prose">Detail for the writers · ${e(mission.launch.revision.publicDetail)}</p>` : ''}
         <p><a href="${projectPath(project.id)}#revision-${e(mission.launch.revision.id)}">${e(mission.launch.revision.label)}</a>
           · ${e(mission.launch.revision.review)}${mission.launch.campaign ? ` · Campaign brief v${e(mission.launch.campaign.version)}` : ''}</p>
         ${mission.launch.campaign ? `<dl><dt>Audience</dt><dd>${e(mission.launch.campaign.audience)}</dd>
@@ -6694,7 +6793,7 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
         ${mission.launch.revision.openingTeasers?.length ? `<p>Approved opening-scene teasers</p>
           <ul>${mission.launch.revision.openingTeasers.map(teaser =>
             `<li>${e(teaserFormats[teaser.format])} · ${e(teaser.durationSeconds.toFixed(2))} seconds</li>`).join('')}</ul>` : ''}
-        <a href="${projectPath(project.id)}/marketing#release-copy">Open release copy</a></details>` : ''}
+        <a href="${projectPath(project.id)}/marketing?revision=${e(mission.launch.revision.id)}#release-copy">Open release copy</a></details>` : ''}
       ${mission.comparisonQa ? `<p><a href="${projectPath(project.id)}/comparisons/${e(mission.comparisonQa.comparisonId)}#comparison-playtests">Source comparison</a></p>` : ''}
       ${mission.comparisonStartup ? `<p><a href="${projectPath(project.id)}/comparisons/${e(mission.comparisonStartup.comparisonId)}#comparison-startup">Source comparison</a></p>` : ''}
       ${mission.state !== 'draft' && !mission.previewStatus?.live ? `<p><a class="quiet" href="${path}">Refresh progress</a></p>` : ''}

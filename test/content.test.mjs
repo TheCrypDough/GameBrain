@@ -394,6 +394,12 @@ test('renders the approved timeline and publishes a verified captioned cut after
   const comparisonHtml = await comparison.text();
   assert.equal((comparisonHtml.match(/<video /gu) ?? []).length, 2);
   assert.ok(comparisonHtml.includes(`${privatePreview}/captions`));
+  await post(comparePath, { verdict: 'candidate', observations: 'The blue room makes the transition easier to read.' });
+  const chosen = await (await send(comparePath)).text();
+  assert.ok(chosen.includes(`href="${privatePreview}">Watch this cut`));
+  assert.ok(chosen.includes(`/marketing?revision=${saved.id}#draft-copy`));
+  assert.ok(chosen.includes(`/revisions/${saved.id}/listing-preview`));
+  assert.doesNotMatch(chosen, />Film screening<|>Browser QA</u);
   assert.equal((await send(comparePath, { authenticated: false })).headers.get('location'), '/studio/sign-in');
   const comparisonReady = await runner.comparisonVideoReady().catch(() => false);
   await t.test('exports labeled comparison footage and retains its bytes in a press kit', {
