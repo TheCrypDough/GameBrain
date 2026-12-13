@@ -6293,6 +6293,9 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
         </form></section>` : ''}
     </section>
     <section class="panel"${mission.previewStatus ? ' data-preview-authority' : ''}><h2>Mission authority</h2>
+      ${mission.previewStatus?.applied && mission.tasks[0].run_state === 'completed' &&
+        mission.tasks.slice(1).some(task => task.browser_qa_outcome === 'failed' || ['cancelled', 'failed', 'interrupted'].includes(task.run_state))
+        ? `<p>The edit remains in your project. Inspect the report or <a href="#task-${e(mission.tasks[0].id)}">return to the edit to draft an undo</a>.</p>` : ''}
       ${mission.voiceCredits && mission.approved_by ? '<p>ElevenLabs generation authorized for this take.</p>' : ''}
       ${mission.musicCredits && mission.approved_by ? '<p>One Google Lyria request was authorized for this mission.</p>' : ''}
       ${mission.tripoCredits && mission.approved_by ? '<p>One Tripo generation was authorized for this mission.</p>' : ''}

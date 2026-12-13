@@ -1581,7 +1581,9 @@ If the build or playtest fails after the edit, your files keep the change. Check
 
 Use **Play rebuilt project** to check the new version. Its report links to the review council, listing preview and launch copy for that revision. Accept the revision separately before publishing. Undoing a project edit leaves published files unchanged.
 
-On December 13, 2026, [the browser rehearsals](../test/roundtable-web.test.mjs) tested a local Codex and Ollama team on a portable web game. Separate Windows tests used scripted edits with Vite and Godot Web. Chrome at 390 CSS pixels followed authorization through the replay without reloading the progress page. Tests also changed an unrelated input, the pipeline file and worker receipts to check that Studio stopped. These are local browser checks. Physical phones and native Omarchy still need verification.
+On December 13, 2026, [the browser rehearsals](../test/roundtable-web.test.mjs) used native Codex and local Ollama on Windows and Ubuntu under WSL. After a portable web game passed the replay, the test accepted and published the rebuilt revision on a temporary local Studio. It undid the working edits, checked the released files still matched the accepted build, then withdrew the fixture release.
+
+Separate Windows tests used scripted edits with Vite and Godot Web. Chrome at 390 CSS pixels followed authorization through the replay without reloading the progress page. Changes to an unrelated input, the pipeline file and worker receipts stopped the affected missions. A test exporter produced a different message from unchanged source. The replay caught the error, opened a finding and left the rebuilt game available for inspection. An authorized undo restored both files. Physical phones, native Omarchy and public hosting still need verification.
 
 #### Apply and retest a browser repair
 

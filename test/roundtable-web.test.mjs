@@ -538,6 +538,57 @@ for (const limit of ['the exact deadline', 'time after dispatch', 'attempts', 'm
   });
 }
 
+test('a failed replay leaves a private rebuilt game, finding and undo path for the applied team',
+  { skip: !chrome, timeout: 100_000 }, async t => {
+  const { workspace, state, base, fields, store, project, tick, post, send } = await studio(t, portableSpecialist);
+  await prepareRelay(workspace, ['rules.js', 'hud.js']);
+  // Simulate an exporter producing a different game on the second run with identical source files.
+  const exporter = join(workspace, 'export.mjs');
+  const flag = join(state, 'simulate-export-regression');
+  await writeFile(exporter, (await readFile(exporter, 'utf8')) +
+    "import { existsSync, writeFileSync } from 'node:fs'; if (existsSync(" + JSON.stringify(flag) +
+    ")) writeFileSync(join(process.argv[2], 'hud.js'), 'window.message = \"Export failed.\";');");
+  const files = () => Promise.all(['rules.js', 'hud.js'].map(name => readFile(join(workspace, name), 'utf8')));
+  const before = await files();
+  const input = correctionFields(fields().expectedScopeId);
+  const path = await post(base + '/workbench/source-review', { ...input, plan: input.plan.replace('Relay online.', 'Channel secured.') });
+  const details = path => store.missions.details(project, path.split('/').at(-1));
+  const run = async count => { for (let i = 0; i < count * 2; i++) await tick(); };
+  await run(3);
+  const passed = details(path).tasks.at(-1);
+  assert.equal(passed.browser_qa_outcome, 'passed', passed.answer);
+  const apply = await post(path + '/tasks/' + passed.id + '/apply-preview', {});
+  await post(apply + '/authorize', { mode: 'yolo', reviewed: details(apply).reviewKey });
+  await run(1);
+  const saved = await files();
+  assert.notDeepEqual(saved, before);
+  await writeFile(flag, 'Simulate a broken export for this test only.');
+  await run(2);
+  const { tasks, previewStatus } = details(apply);
+  const replay = tasks.at(-1);
+  assert.equal(replay.browser_qa_outcome, 'failed', replay.answer ?? replay.last_error);
+  assert.equal(replay.run_state, 'completed');
+  assert.ok(previewStatus.findingId);
+  assert.match(previewStatus.message, /Review the failed check/u);
+  assert.equal(store.browserQaJobs.get(project, replay.delivery_id).observedText, 'Export failed.');
+  const original = store.revisionWebBuild(project, details(path).previewStatus.revisionId).build;
+  const rebuilt = store.revisionWebBuild(project, previewStatus.revisionId).build;
+  assert.equal(original.provenance.sourceSha256, rebuilt.provenance.sourceSha256);
+  assert.notEqual(webBuildFingerprint(original), webBuildFingerprint(rebuilt));
+  assert.equal((await send(base + '/workbench/' + previewStatus.findingId)).status, 200);
+  const html = await (await send(apply)).text();
+  assert.match(html, /Play rebuilt project/u);
+  assert.match(html, /Undo this edit/u);
+  assert.match(html, /The edit remains in your project/u);
+  assert.doesNotMatch(html, /Prepare launch copy|Preview listing/u);
+  assert.deepEqual(await files(), saved);
+  const undo = await post(apply + '/tasks/' + tasks[0].id + '/undo-source', { reason: 'Restore prior behavior after a failed export.' });
+  await post(undo + '/authorize', { mode: 'yolo', reviewed: details(undo).reviewKey });
+  await run(1);
+  assert.deepEqual(await files(), before);
+  assert.deepEqual(store.catalog(), []);
+});
+
 test('apply a passing preview only under fresh scope and stop on source, pipeline or receipt drift',
   { skip: !chrome, timeout: 160_000 }, async t => {
   const { workspace, base, fields, store, project, tick, post, send, worker, scope } = await studio(t, portableSpecialist);
