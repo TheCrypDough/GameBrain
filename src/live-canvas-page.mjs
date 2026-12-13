@@ -186,6 +186,21 @@ function checkPanel(base, trial) {
   </section>`;
 }
 
+function productionPanel(base, { direction, view }) {
+  const move = direction?.firstMove;
+  if (move && view.id === 'web') return `<section class="lc-check"><h2>Try the first move</h2>
+    <p>${e(move.move)} → ${e(move.response)}</p><p>Check · ${e(move.check)}</p>
+    <a ${open} href="${base}/missions/${e(move.id)}">${e(move.specialist)} · Original plan ↗</a></section>`;
+  const board = direction?.storyboard;
+  if (!board || view.id !== 'preview') return '';
+  return `<section class="lc-check"><h2>Compare the cut with the plan</h2>
+    <p>${e(board.intent)}</p><details><summary>What to watch and listen for</summary>
+    <ol>${board.shots.map(s => `<li><strong>${e(s.title)}</strong><p>${e(s.picture)}</p>
+      ${s.notes ? `<p>${e(s.notes)}</p>` : ''}</li>`).join('')}</ol></details>
+    <a ${open} href="${base}/content/storyboards/${e(board.id)}/${board.version}">Storyboard · Version ${board.version} ↗</a> ·
+    <a ${open} href="${base}/missions/${e(board.sourcePlanId)}">Original plan ↗</a></section>`;
+}
+
 function preview(base, { selected, screening, view, track, note, feed, trial }) {
   if (!selected) return `<div class="lc-wait"><div data-empty>${feed.firstSteps}</div>
     <a class="action" data-first hidden href="${base}/canvas">Open first revision</a></div>`;
@@ -231,7 +246,7 @@ export function liveCanvasPage(project, settings) {
               ? 'Replay video' : 'Replay around ' + stamp(trial.reference.view.ms)}</button>` : ''}
           </div>
           <div class="lc-screen">${preview(base, settings)}</div>
-          ${trial ? checkPanel(base, trial) : ''}
+          ${trial ? checkPanel(base, trial) : productionPanel(base, settings)}
           ${selected && !trial ? `<div data-working>${workingPanel(project.id, settings.working, selected.id)}</div>
             <p role="status" data-working-status></p>` : ''}
           ${selected ? `<div class="lc-options">

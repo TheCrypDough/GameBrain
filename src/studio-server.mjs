@@ -362,6 +362,7 @@ async function askCanvas(runner, store, projectId, fields, source) {
   const id = store.missions.draftCanvasQuestion(projectId, { ...source, roleIds, scopeId, teamPlan, focus, assignments, compareAction, delegate,
     playableGuide: fields.guide === 'interactive',
     audienceGuide: fields.guide === 'audience',
+    productionGuide: fields.guide,
     checkAdvice: fields.checkAdvice === 'yes' && { designChoice: fields.designChoice, testChoice: fields.testChoice } },
     (task, input) => runner.validateTask(task, input));
   return { id, mode: scope.mode };
@@ -1369,6 +1370,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (project && project.media !== 'game') throw new StudioError('Choose a game project.');
           const brief = project && store.projectBrief(project.id, prototype[2]);
           const note = brief && store.canvasNote(project.id, brief.id);
+          const planId = url.searchParams.get('fromPlan');
+          if (planId !== null && (!brief || note || url.searchParams.has('starter'))) {
+            throw new StudioError('Open the plan with its original game brief.');
+          }
+          const plan = planId === null ? null : store.missions.productionHandoff(project.id, planId, 'game', brief.id);
           let source;
           if (note) {
             const { label, build } = store.revisionWebBuild(project.id, note.revision_id);
@@ -1385,13 +1391,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const permitted = scope ? scope.actions.includes('build') && scope.agents.includes(modelTrialSpecialist.id) : Boolean(prototypeWorkspace);
           const phone = runner.browserQaConfigured && (!scope || canRunBrowserQa(scope));
           const teamAvailable = async () => models.length && (!scope || canConsultSpecialists(scope)) && await runner.localTextReady?.();
-          if (method === 'GET') return page(response, ideaPage({ project, brief, source, scope, models, permitted, team: await teamAvailable(), phone,
+          if (method === 'GET') return page(response, ideaPage({ project, brief, source, plan, scope, models, permitted, team: await teamAvailable(), phone,
             canReviewClues: runner.canReviewClues,
             voice: !project && enableDictation(response),
             canRecord: runner.playtestFootageConfigured && reviewMedia, starter: url.searchParams.get('starter'), missionDispatch }));
           if (method !== 'POST') throw new StudioError('Method not allowed.', 405);
           back = path;
           const fields = await formData(request);
+          if (Boolean(plan) !== (fields.planDigest !== undefined)) throw new StudioError('Reopen the selected game plan.', 409);
           if (!project && fields.action === 'save') {
             return redirect(response, `/studio/projects/${store.startIdea(fields).projectId}/canvas`);
           }
@@ -1428,6 +1435,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             throw new StudioError('Enable Chromium and FFmpeg before recording a playtest.', 409);
           }
           const settings = { mode, style, requestId: fields.requestId, scopeId: fields.scopeId, team: crew === 'team',
+            ...(plan && { fromPlan: { id: plan.id, digest: fields.planDigest,
+              move: fields.move, response: fields.response, check: fields.manualCheck } }),
             ...(parallel && { sceneModels, reviewWriting: fields.reviewWriting === 'yes' }),
             defaultReader: reviewClues ? await runner.defaultReader() : undefined,
             ...(!source && style === 'courier' && { scenery: { world: fields.courierWorld, sky: fields.courierSky } }),
@@ -1587,6 +1596,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const voice = enableDictation(response, true);
           response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; frame-src 'self'; media-src 'self'${voice ? ' blob:' : ''}; script-src 'self'; img-src blob:; connect-src 'self'`);
           return page(response, liveCanvasPage(project, { feed, selected, revisions: store.comparisonRevisions(projectId),
+            direction: !trial && ['web', 'preview'].includes(view?.id) && store.productionDirection(projectId, selected),
             clueReport: illustrated ? store.missions.clueReport(projectId, selected.id) : undefined,
             writingReport: illustrated ? store.missions.clueReport(projectId, selected.id, null, 'writing') : undefined,
             variants, view, screening, track, flight, rescue, illustrated, note, latest, working, voice, trial }));
@@ -3573,12 +3583,20 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const base = `/studio/projects/${projectId}`;
           const list = `${base}/content/storyboards`;
           back = boardId ? `${list}/${boardId}` : list;
+          const planId = url.searchParams.get('fromPlan');
+          if (planId !== null && (boardId || url.searchParams.has('brief'))) {
+            throw new StudioError('Open one plan to start a new storyboard.');
+          }
           if (!boardId) {
+            const fields = method === 'POST' && await formData(request);
+            const plan = planId === null ? null : store.missions.productionHandoff(projectId, planId, 'film');
             if (method === 'GET') {
-              const brief = url.searchParams.has('brief') && store.projectBrief(projectId, url.searchParams.get('brief'));
-              return page(response, storyboardListPage(project, store.storyboards.list(projectId), brief));
+              const briefId = plan?.briefId ?? url.searchParams.get('brief');
+              const brief = briefId !== null && store.projectBrief(projectId, briefId);
+              return page(response, storyboardListPage(project, store.storyboards.list(projectId), brief, plan));
             }
-            const id = store.storyboards.create(projectId, await formData(request));
+            if (!fields) throw new StudioError('Method not allowed.', 405);
+            const id = store.storyboards.create(projectId, fields, plan);
             return redirect(response, `${list}/${id}`);
           }
           const selected = version === undefined ? undefined : Number(version);

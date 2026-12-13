@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import { randomUUID } from 'node:crypto';
 import { clipTimes, cutFormats } from './content-store.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 
@@ -32,6 +33,11 @@ const videos = "('video/mp4', 'video/webm')";
 function sequence(fields) {
   return { title: required(fields.title, 'Sequence title', 100), format: choice(fields.format, cutFormats, 'frame format'),
     intent: required(fields.intent, 'Sequence intent', 1400) };
+}
+
+function shotText(fields) {
+  return { title: required(fields.title, 'Shot name', 80), picture: required(fields.picture, 'Framing and action', 380),
+    notes: fields.notes?.trim() ? required(fields.notes, 'Sound or transition notes', 240) : '' };
 }
 
 function boardRecord({ content, storyboard_id: id, ...row }) {
@@ -113,19 +119,29 @@ export function createStoryboardStore(db, write, project, projectBrief) {
       return { selected, versions, cut, sourceBrief, stills: db.prepare(`${media} AND v.preview IN ${images} ORDER BY a.title, v.created_at DESC`).all(projectId),
         footage: db.prepare(`${media} AND v.preview IN ${videos} ORDER BY a.title, v.created_at DESC`).all(projectId) };
     },
-    create(projectId, fields) {
+    create(projectId, fields, plan) {
       if (!uuid.test(fields.requestId ?? '')) throw new StudioError('Refresh the storyboard list before creating a sequence.');
       const content = { ...sequence(fields), shots: [] };
       return write(() => {
         project(projectId);
         const { requestId: id } = fields;
         if (fields.sourceBriefId !== undefined) content.sourceBriefId = projectBrief(projectId, fields.sourceBriefId).id;
+        if (plan) {
+          if (plan.handoff.kind !== 'film' || plan.briefId !== content.sourceBriefId || plan.digest !== fields.planDigest) {
+            throw new StudioError('Reopen the chosen film plan before creating the sequence.', 409);
+          }
+          content.sourcePlanId = plan.id;
+          content.shots = plan.handoff.shots.map((_, i) => ({ id: randomUUID(),
+            ...shotText({ title: fields['title' + i], picture: fields['picture' + i], notes: fields['notes' + i] }) }));
+        } else if (fields.planDigest !== undefined) throw new StudioError('Reopen the chosen film plan.', 409);
         const existing = db.prepare('SELECT project_id FROM storyboard WHERE id = ?').get(id);
         if (existing) {
           if (existing.project_id !== projectId) throw new StudioError('Refresh the storyboard list.', 409);
           const first = get(projectId, id, 1);
+          const withoutIds = shots => shots.map(({ id, ...shot }) => shot);
           if (first.title !== content.title || first.intent !== content.intent || first.format !== content.format ||
-              first.sourceBriefId !== content.sourceBriefId) {
+              first.sourceBriefId !== content.sourceBriefId || first.sourcePlanId !== content.sourcePlanId ||
+              !isDeepStrictEqual(withoutIds(first.shots), withoutIds(content.shots))) {
             throw new StudioError('This sequence was already created. Open it to make changes.', 409);
           }
         } else {
@@ -160,9 +176,7 @@ export function createStoryboardStore(db, write, project, projectBrief) {
             const still = mediaVersion(projectId, fields.stillId, images, 'still image');
             const video = mediaVersion(projectId, fields.videoId, videos, 'footage');
             const [start, end] = video ? clipTimes(fields) : [];
-            const notes = fields.notes?.trim() ? required(fields.notes, 'Sound or transition notes', 240) : '';
-            const shot = { id: shotId, title: required(fields.title, 'Shot name', 80),
-              picture: required(fields.picture, 'Framing and action', 380), notes, still, video: video && { ...video, start, end } };
+            const shot = { id: shotId, ...shotText(fields), still, video: video && { ...video, start, end } };
             if (operation === 'add') shots.push(shot);
             else if (JSON.stringify(shots[index]) === JSON.stringify(shot)) return version;
             else shots[index] = shot;

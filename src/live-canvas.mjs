@@ -159,5 +159,30 @@ export function createCanvasReader(db, revision) {
     }
   }
 
-  return { note, outcomes, question, sources, bind, attach };
+  // A later draft of the same board may have a different shot order.
+  function productionDirection(projectId, selected) {
+    if (!selected.mission_id) return;
+    const step = db.prepare(`SELECT t.input -> '$.prototype.firstMove' AS firstMove
+      FROM mission_task t JOIN mission m ON m.id = t.mission_id
+      WHERE m.project_id = ? AND m.id = ? AND t.position = 1 AND t.input ->> '$.prototype.revisionId' = ?`)
+      .get(projectId, selected.mission_id, selected.id);
+    if (step?.firstMove) return { firstMove: JSON.parse(step.firstMove) };
+    const board = db.prepare(`SELECT b.id, v.version, v.content
+      FROM mission_task t JOIN mission_run r ON r.task_id = t.id AND r.state = 'completed'
+      JOIN local_job j ON r.delivery_id = j.id AND r.task_id = j.task_id
+      JOIN revision_preview p ON j.result ->> '$.preview.id' = p.id
+      JOIN storyboard_cut c ON c.cut_id = j.input ->> '$.cutId'
+        AND c.storyboard_id = j.input ->> '$.storyboard.id' AND c.version = j.input ->> '$.storyboard.version'
+      JOIN storyboard b ON b.id = c.storyboard_id
+      JOIN storyboard_version v ON v.storyboard_id = b.id AND v.version = c.version
+      WHERE b.project_id = ? AND t.mission_id = ? AND p.revision_id = ?
+        AND j.provider = 'ffmpeg' AND j.status = 'completed'`).get(projectId, selected.mission_id, selected.id);
+    if (board) {
+      const { sourcePlanId, shots, intent } = JSON.parse(board.content);
+      if (sourcePlanId) return { storyboard: { id: board.id, version: board.version, sourcePlanId, intent,
+        shots: shots.map(({ title, picture, notes }) => ({ title, picture, notes })) } };
+    }
+  }
+
+  return { note, outcomes, question, sources, bind, attach, productionDirection };
 }
