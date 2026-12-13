@@ -480,7 +480,22 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
     assert.match(await (await send(previewPath)).text(), /replacement applies to the staged build copy/u);
     await approve(previewPath);
   }
-  await finishTask();
+  async function buildAndCheck() {
+    await finishTask();
+    if (chrome) await finishTask();
+  }
+  if (combined && chrome) {
+    await withPhone(async page => {
+      await page.goto(origin + previewPath);
+      const summary = page.getByText('Review pipeline commands and inputs', { exact: true });
+      await summary.tap();
+      await summary.focus();
+      await buildAndCheck();
+      await page.getByText('Preview ready · Playtest passed', { exact: true }).waitFor();
+      await page.locator('[data-awaiting-report]').first().waitFor({ state: 'detached' });
+      assert.equal(await summary.evaluate(item => item.parentElement.open && item === document.activeElement), true);
+    });
+  } else await buildAndCheck();
   const built = details(previewPath).tasks[combined ? 1 : 0];
   assert.equal(built.run_state, 'completed', built.last_error ?? built.answer);
   const { sourcePreview } = JSON.parse(built.input);
@@ -490,7 +505,6 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
   assert.equal(await readFile(join(workspace, 'scene.html'), 'utf8'), source);
   assert.equal((await store.browserBuildJobs.list(project)).length, 1);
   if (chrome) {
-    await finishTask();
     const check = details(previewPath).tasks.at(-1);
     assert.equal(check.run_state, 'completed', check.answer ?? check.last_error);
     assert.equal(check.browser_qa_outcome, 'passed', check.answer);

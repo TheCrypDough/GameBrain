@@ -419,11 +419,15 @@ test('a phone follows a private edit through build and a failed playtest without
     assert.equal(await status.textContent(), 'Testing the preview');
     const [revision] = store.projectDetails(project).revisions;
     assert.equal(await play.getAttribute('href'), base + '/canvas?revision=' + revision.id);
+    const sourceLink = page.getByRole('link', { name: 'Open the source proposal' });
+    await sourceLink.focus();
     await tick(); await tick();
     const finding = panel.getByRole('link', { name: 'Review failed check' });
     await finding.waitFor();
     assert.equal(await status.textContent(), 'Preview ready · Playtest failed');
     await page.locator('.mission-steps').getByText('Check failed', { exact: true }).waitFor();
+    assert.equal(await page.locator('[data-awaiting-report]').count(), 0);
+    assert.equal(await sourceLink.evaluate(link => document.activeElement === link), true);
     assert.equal(await page.getByRole('button', { name: 'Pause dispatch' }).count(), 0);
     assert.equal(await page.getByText('Waiting to start', { exact: true }).count(), 0);
     assert.equal(await page.getByRole('link', { name: /^Refresh/u }).count(), 1);

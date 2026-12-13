@@ -13,7 +13,20 @@ async function finishReports() {
   const page = new DOMParser().parseFromString(await response.text(), 'text/html');
   for (const card of cards) {
     const report = page.getElementById(card.id);
-    if (report && card.hasAttribute('data-awaiting-report') && !card.contains(document.activeElement)) card.replaceWith(report);
+    if (!report || !card.hasAttribute('data-awaiting-report')) continue;
+    const focused = document.activeElement;
+    let restore;
+    for (const summary of card.querySelectorAll('details > summary')) {
+      const next = [...report.querySelectorAll('details > summary')].find(item => item.textContent === summary.textContent);
+      if (!next) continue;
+      next.parentElement.open = summary.parentElement.open;
+      if (summary === focused) restore = next;
+    }
+    if (card.contains(focused) && focused.matches('a[href]')) {
+      restore = [...report.querySelectorAll('a[href]')].find(link => link.getAttribute('href') === focused.getAttribute('href'));
+    }
+    card.replaceWith(report);
+    restore?.focus({ preventScroll: true });
   }
   const authority = page.querySelector('[data-preview-authority]');
   if (authority) document.querySelector('[data-preview-authority]')?.replaceWith(authority);
