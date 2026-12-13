@@ -67,6 +67,8 @@ On December 13, 2026, the embedded OpenBot transport ran three private discussio
 
 In all three discussions the Main Studio Agent compared the reports. Selecting one proposal created a draft. These runs tested planning and handoffs. They did not build the game, render the film or playtest either ending.
 
+The same prompt can produce different advice. In one rehearsal a specialist replaced waiting with a long press. In another, both routes led to sunrise. The revised guide asks each specialist for both paths and presents the original brief after the previous suggestions. In the next run all three specialists retained the two endings, but each proposed task emphasized one path. Use **Check both plans against your brief** in the mission before choosing. For this example, try ringing the bell and doing nothing in each timing version. That gives you four checks.
+
 To repeat the [guided discussion check](../test/creative-guide.test.mjs), set `GAMEBRAIN_TEST_GUIDE_OPENBOT` to an installed local Ollama model with structured output support. Use `GAMEBRAIN_TEST_CODEX_EXECUTABLE` for the native executable if Codex is outside PATH. Run `node --test test/creative-guide.test.mjs`.
 
 ### Start from an idea
