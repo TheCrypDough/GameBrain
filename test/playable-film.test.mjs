@@ -13,6 +13,7 @@ import { createFilmRunner, ffmpegSpecialist } from '../src/film-runner.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
+import { createOllamaBackend } from '../src/ollama-runner.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { createFilmAssemblyRunner, filmAssemblySpecialist } from '../src/playable-film.mjs';
 import { createReviewMedia } from '../src/review-media.mjs';
@@ -33,7 +34,10 @@ const story = [
   { id: 's3', label: 'The echo carries', color: '0x4c3270', pitch: '490', caption: 'The echo reaches the ridge.' }
 ];
 
-test('renders, reviews, exports and publishes one captioned film with two playable paths', { timeout: 150_000 }, async t => {
+test('renders, reviews, exports and publishes one captioned film with two playable paths', { timeout: 150_000 }, t => filmStudio(t));
+test('film team proposes two playable versions with no changes until save', { timeout: 360_000 }, t => filmStudio(t, true));
+
+async function filmStudio(t, planning = false) {
   const tools = await Promise.all([runFile(ffmpeg, ['-encoders']), runFile(ffprobe, ['-version'])])
     .catch(error => { if (error.code !== 'ENOENT') throw error; return null; });
   if (!tools || !/\blibx264\b/u.test(tools[0].stdout)) {
@@ -70,10 +74,27 @@ test('renders, reviews, exports and publishes one captioned film with two playab
       return webBuilds.assemble(selected, save);
     } } });
   const launchPackets = [];
-  const localText = createLocalTextRunner({ jobs: store.ollamaJobs, backend: {
+  const model = planning && process.env.GAMEBRAIN_TEST_FILM_OLLAMA;
+  const filmPackets = [];
+  const localText = createLocalTextRunner({ jobs: store.ollamaJobs, backend: model ? createOllamaBackend({ model }) : {
     provider: 'ollama', model: 'fixture-teaser-launch', async installedDigest() { return 'f'.repeat(64); },
     async complete(request) {
       const packet = JSON.parse(request.messages[1].content);
+      if (packet.filmPaths) {
+        filmPackets.push(packet);
+        if (packet.filmPaths.B) {
+          return { complete: true, message: { role: 'assistant', content: JSON.stringify({
+            recommend: 'B', reason: '“Can you hear me?” makes the ridge a personal decision.' }) } };
+        }
+        assert.ok(request.structured && request.format.properties.links.properties.s1);
+        const director = packet.filmPaths.version === 'B';
+        const content = JSON.stringify({
+          name: director ? 'Risk the silence' : 'The warning', note: 'Whose reply matters most?',
+          links: { s1: director ? [{ label: 'Can you hear me?', next: 's3' }, { label: 'I’ll keep the lamp lit', next: 's2' }] :
+            [{ label: 'Break radio silence', next: 's2' }, { label: 'Answer the echo', next: 's3' }], s2: [], s3: [] }
+        });
+        return { complete: true, message: { role: 'assistant', content } };
+      }
       launchPackets.push(packet);
       const content = packet.channel ? JSON.stringify({ title: 'Watch the opening teaser',
         copy: 'Two lights, one chance. Watch the opening teaser, then play The Last Relay.' })
@@ -147,6 +168,9 @@ test('renders, reviews, exports and publishes one captioned film with two playab
     assert.equal(task.run_state, 'completed', task.answer);
     renders.push(store.content.renders(project, cut.split('/').at(-1))[0]);
   }
+
+  if (planning) return testFilmTeam(t, { store, project, other, root, author, renders, origin, cookie, send, post, model, filmPackets,
+    chrome, async step() { assert.equal(await worker.tick(), true); await runner.stop(); clock += 4000; } });
 
   const form = { version: '0', title, opening: 's1', revision: 'First branching cut', notes: 'Check both story choices.', intent: 'review',
     'scene-s1-choice-0': 'Restore the beacon', 'scene-s1-target-0': 's2',
@@ -805,4 +829,126 @@ test('renders, reviews, exports and publishes one captioned film with two playab
     assert.equal(manifest.media[0].sha256, render.preview.sha256);
     assert.deepEqual(archive.get(manifest.media[0].path), teaserBytes);
   });
-});
+}
+
+async function testFilmTeam(t, { store, project, other, root, author, renders, origin, cookie, send, post, model, filmPackets, chrome, step }) {
+  const save = { version: '0', title, opening: 's1', intent: 'save' };
+  for (const [index, scene] of story.entries()) {
+    save['scene-' + scene.id + '-label'] = scene.label;
+    save['scene-' + scene.id + '-render'] = renders[index].id;
+  }
+  await post(author, save);
+  const saved = store.playableFilms.draft(project);
+  assert.equal((await send(author + '/rehearse?version=1')).status, 400);
+  const scope = { workspace: root, agentIds: [specialistConsultant.id], actions: ['plan'], mode: 'mission' };
+  const route = author + '/paths';
+  const fields = { version: '1', requestId: randomUUID(), scopeId: store.missions.scope(project).id,
+    direction: 'Make the choice hinge on whether to risk a radio call or trust the echo. Write concise, distinct actions.' };
+  assert.equal((await send(route, fields)).status, 409);
+  fields.scopeId = store.missions.saveScope(project, scope);
+  assert.equal((await send(route, fields, { auth: false })).status, 401);
+  assert.equal((await send(route, { ...fields, version: '0' })).status, 409);
+  assert.equal((await send(route.replace(project, other), fields)).status, 409);
+  const mission = await post(route, fields);
+  assert.equal(await post(route, fields), mission);
+  assert.equal((await send(route, { ...fields, direction: 'Changed' })).status, 409);
+  const id = mission.split('/').at(-1);
+  const details = () => store.missions.details(project, id);
+  const compare = route + '?mission=' + id;
+  assert.equal(details().state, 'draft');
+  assert.deepEqual(details().tasks.map(s => s.specialist), ['Screenwriter', 'Film Director', 'Creative Director']);
+  assert.match(await (await send(mission)).text(), /Two lights\. One chance\./u);
+  assert.equal((await send(compare)).status, 409);
+  assert.equal((await send(mission + '/tasks/' + details().tasks[0].id + '/remove', {})).status, 409);
+  await post(mission + '/authorize', { mode: 'mission', reviewed: details().reviewKey });
+  for (const i of [0, 1, 2]) {
+    await step();
+    await step();
+    const task = details().tasks[i];
+    assert.equal(task.run_state, 'completed', task.answer || task.last_error);
+    if (model) t.diagnostic(model + ' · ' + task.specialist + ' · ' + task.answer);
+  }
+  assert.equal(details().complete, true);
+  if (!model) {
+    assert.equal(filmPackets.length, 3);
+    assert.equal(filmPackets[0].filmPaths.scenes[0].excerpt, story[0].caption);
+    assert.doesNotMatch(JSON.stringify(filmPackets[1]), /The warning|Break radio silence/u);
+    assert.equal(filmPackets[2].filmPaths.A.name, 'The warning');
+    assert.equal(filmPackets[2].filmPaths.A.links.s1[0].next, 's2');
+    assert.equal(filmPackets[2].filmPaths.B.name, 'Risk the silence');
+    assert.ok(!JSON.stringify(filmPackets).includes(renders[0].id));
+  }
+  const comparison = store.missions.filmPaths(project, id);
+  assert.match(await (await send(mission)).text(), /Compare film choices/u);
+  assert.equal((await send(compare)).status, 200);
+  assert.equal((await send(compare, undefined, { auth: false })).headers.get('location'), '/studio/sign-in');
+  assert.equal((await send(compare.replace(project, other))).status, 404);
+  assert.equal((await send(author + '?mission=' + id + '&option=bad')).status, 400);
+  for (const key of ['A', 'B']) {
+    const query = '?mission=' + id + '&option=' + key;
+    const player = await send(author + '/rehearse' + query);
+    assert.equal(player.status, 200);
+    const html = await player.text();
+    for (const render of renders) assert.ok(html.includes(render.id + '/preview') && html.includes(render.id + '/captions'));
+    assert.equal((await send(author + query)).status, 200);
+    assert.equal((await send(author + '/rehearse' + query.replace(id, randomUUID()))).status, 404);
+  }
+  assert.deepEqual(store.playableFilms.draft(project), saved);
+  if (chrome) {
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch({ executablePath: chrome, chromiumSandbox: true });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
+    page.setDefaultTimeout(8000);
+    const [name, value] = cookie.split('=');
+    await page.context().addCookies([{ name, value, url: origin }]);
+    await page.goto(origin + author);
+    await page.getByLabel('Film title').fill('Unsaved');
+    assert.ok(await page.getByRole('button', { name: 'Draft film team mission' }).isDisabled());
+    await page.getByRole('link', { name: fields.direction }).click();
+    await page.getByRole('link', { name: 'Compare film choices' }).click();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    for (const key of ['A', 'B']) {
+      const [preview] = await Promise.all([page.waitForEvent('popup'), page.getByRole('link', { name: 'Rehearse ' + key }).click()]);
+      await preview.getByRole('button', { name: 'Start film' }).click();
+      for (const [i, choice] of comparison[key].links.s1.entries()) {
+        if (i) await preview.getByRole('button', { name: 'Start over' }).click();
+        await preview.getByRole('button', { name: choice.label }).click();
+        await preview.getByRole('heading', { name: 'The end' }).waitFor();
+        assert.equal(await preview.locator('track').evaluate(track => track.track.cues?.[0]?.text), story.find(s => s.id === choice.next).caption);
+      }
+      await preview.close();
+    }
+    await page.getByRole('link', { name: 'Edit B', exact: true }).click();
+    assert.equal(await page.getByRole('link', { name: /Rehearse saved/ }).count(), 0);
+    assert.equal(await page.locator('[name="scene-s1-choice-0"]').inputValue(), comparison.B.links.s1[0].label);
+    assert.deepEqual(store.playableFilms.draft(project), saved);
+    await Promise.all([page.waitForNavigation(), page.getByRole('button', { name: 'Save draft' }).click()]);
+  } else {
+    const selected = { ...save, version: '1' };
+    for (const [index, { label, next }] of comparison.B.links.s1.entries()) {
+      selected['scene-s1-choice-' + index] = label;
+      selected['scene-s1-target-' + index] = next;
+    }
+    await post(author, selected);
+  }
+  const latest = store.playableFilms.draft(project);
+  assert.equal(latest.version, 2);
+  assert.deepEqual(latest.scenes[0].choices, comparison.B.links.s1);
+  assert.equal((await send(compare)).status, 409);
+  assert.equal((await send(author + '/rehearse?mission=' + id + '&option=B')).status, 409);
+  assert.equal((await send(author + '/rehearse?version=2')).status, 200);
+  const another = await post(route, { ...fields, requestId: randomUUID(), version: '2' });
+  const reviewed = store.missions.details(project, another.split('/').at(-1)).reviewKey;
+  const scopeId = store.missions.saveScope(project, { ...scope, mode: 'yolo' });
+  assert.equal((await send(another + '/authorize', { mode: 'mission', reviewed })).status, 409);
+  const yolo = await post(route, { ...fields, requestId: randomUUID(), version: '2', scopeId });
+  const missionId = yolo.split('/').at(-1);
+  assert.equal(store.missions.details(project, missionId).state, 'ready');
+  await post(author, { ...save, version: '2', title: 'New edit' });
+  await step();
+  assert.equal(store.missions.details(project, missionId).tasks[0].run_state, 'failed');
+  assert.match(store.missions.details(project, missionId).tasks[0].last_error, /same saved scenes/u);
+  assert.equal((await send(author + '/paths?mission=' + missionId)).status, 409);
+  assert.equal(store.catalog().length, 0);
+}

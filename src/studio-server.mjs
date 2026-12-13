@@ -120,7 +120,7 @@ import { canRunAndroidStartup, createAndroidStartupRunner } from './android-star
 import { createAppleDistribution } from './apple-distribution.mjs';
 import { createGooglePlayDistribution } from './google-play-distribution.mjs';
 import { announcementEditPage, announcementPage, artDirectionPage, artGenerationPage, artReviewPage, candidateReviewPage, cityPage, comparisonIndex, comparisonPage, creatorEditPage, earthCamerasPage, flowMediaPage, gameDesignPage, geniePlaythroughPage,
-  feedbackInboxPage, feedbackThreadPage, filmRehearsalPage, gameplayPage, higgsfieldShotsPage, launchPlanPage, listingPreviewPage, modelTrialPage, musicPage,
+  feedbackInboxPage, feedbackThreadPage, filmPathsPage, filmRehearsalPage, gameplayPage, higgsfieldShotsPage, launchPlanPage, listingPreviewPage, modelTrialPage, musicPage,
   canvasQuestionPage, canvasReplyPlanPage, environmentPage, kimodoGenerationPage, motionbricksTransitionPage, nedoPage, releaseHistoryPage, somaMotionPage, storyboardListPage, storyboardPage, storyboardRenderPage, terrainPage, toolSearchPage, tripoModelsPage } from './studio-pages.mjs';
 import { createWebBuilds, downloadWebBuild, webBuildFingerprint } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
@@ -237,7 +237,7 @@ const flightExports = new Map([
 ]);
 const playableTeaserRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/teaser(?:/([a-f0-9]{64})/press)?$`);
 const gameplayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/gameplay(/cut)?$`);
-const playableFilmRoute = new RegExp(`^/studio/projects/(${uuid})/content/playable-film(?:/(rehearse|screen))?$`);
+const playableFilmRoute = new RegExp(`^/studio/projects/(${uuid})/content/playable-film(?:/(rehearse|screen|paths))?$`);
 const findingCaptureRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/findings$`);
 const workbenchRoute = new RegExp(`^/studio/projects/(${uuid})/workbench(?:/(${uuid})(?:/(image|mission|retest|browser-retest|browser-repair|prototype-repair|browser-rebuild|desktop-retest|desktop-rebuild|desktop-candidate-rebuild|android-retest))?)?$`);
 const editorRegressionRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/editor-checks(?:/(?:(batch-retest)|([a-f0-9]{64})(?:/(retest))?))?$`);
@@ -2824,15 +2824,39 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const [, projectId, operation] = playableFilm;
           const projectBase = `/studio/projects/${projectId}`;
           back = `${projectBase}/content/playable-film`;
+          const query = url.searchParams;
+          let plan;
+          if (operation === 'paths' || query.has('mission') || query.has('option')) {
+            if (!reviewMedia || !webBuilds) throw new StudioError('Playable film storage is unavailable on this host.', 409);
+            if (query.has('finding') || query.has('render') || query.has('version') || operation === 'screen') {
+              throw new StudioError('Open a film proposal separately from other edits.');
+            }
+            if (operation === 'paths' && method === 'POST' && !query.has('mission') && !query.has('option')) {
+              if (!runner.localTextConfigured || typeof runner.validateTask !== 'function') {
+                throw new StudioError('Configure a local text model for the film team.', 409);
+              }
+              const id = store.missions.draftFilmPaths(projectId, await formData(request), (task, input) => runner.validateTask(task, input));
+              return redirect(response, projectBase + '/missions/' + id);
+            }
+            if (method !== 'GET') throw new StudioError('Open the film proposal before editing.', 405);
+            const missionId = query.get('mission');
+            const key = query.get('option');
+            if (!missionId || (operation === 'paths' ? key !== null : !['A', 'B'].includes(key))) {
+              throw new StudioError('Choose a film team mission and a valid option.');
+            }
+            const comparison = store.missions.filmPaths(projectId, missionId);
+            if (operation === 'paths') return page(response, filmPathsPage(projectId, comparison));
+            plan = { missionId, key, ...comparison[key] };
+          }
           if (operation === 'rehearse') {
             if (method !== 'GET') {
               response.setHeader('Allow', 'GET');
               throw new StudioError('Method not allowed.', 405);
             }
             if (!reviewMedia) throw new StudioError('Playable film media is unavailable on this host.', 409);
-            const film = store.playableFilms.rehearse(projectId, url.searchParams.get('version'));
+            const film = store.playableFilms.rehearse(projectId, plan?.graph.version ?? query.get('version'), plan?.links);
             response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; script-src 'self'; media-src 'self'`);
-            return page(response, filmRehearsalPage(projectId, film));
+            return page(response, filmRehearsalPage(projectId, film, plan));
           }
           const findingId = url.searchParams.get('finding');
           let finding;
@@ -2859,9 +2883,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'");
             const renderId = url.searchParams.get('render');
             const incoming = renderId ? store.content.render(projectId, renderId) : undefined;
-            return page(response, playableFilmPage(store.project(projectId), store.playableFilms.draft(projectId),
+            const draft = plan?.graph ?? store.playableFilms.draft(projectId);
+            const team = !plan && draft && !incoming && !finding && { scope: store.missions.scope(projectId),
+              configured: runner.localTextConfigured, recent: store.missions.recentFilmPaths(projectId, draft.version) };
+            return page(response, playableFilmPage(store.project(projectId), draft,
               store.content.renders(projectId), Boolean(reviewMedia && webBuilds), finding, incoming,
-              runner.filmScreeningConfigured ? store.missions.scope(projectId) ?? null : undefined));
+              runner.filmScreeningConfigured ? store.missions.scope(projectId) ?? null : undefined, team, plan));
           }
           const fields = await formData(request);
           const forReview = fields.intent === 'review';

@@ -71,7 +71,7 @@ function reachable(start, neighbors) {
   return found;
 }
 
-function validateFilm(graph) {
+export function validateFilm(graph) {
   required(graph.title, 'Film title', 100);
   if (!graph.opening) throw new StudioError('Choose the opening scene.');
   const scenes = new Map(graph.scenes.map(scene => [scene.id, scene]));
@@ -130,13 +130,33 @@ export function createPlayableFilmStore(db, write, getProject, content) {
       const saved = current(projectId);
       return saved ? { version: saved.version, ...JSON.parse(saved.graph) } : null;
     },
-    rehearse(projectId, version) {
-      const { graph, renders } = savedFilm(projectId, version);
-      return filmPlayback(graph, renderId => {
-        const { captions } = renders.get(renderId);
-        const path = `/studio/projects/${projectId}/content/renders/${renderId}`;
-        return { clip: path + '/preview', ...(captions && { captions: captionSource(captions, path + '/captions') }) };
+    pathSource(projectId, version) {
+      const saved = sameVersion(projectId, version);
+      if (!saved) throw new StudioError('Save the film scenes before asking the film team.', 409);
+      const graph = JSON.parse(saved.graph);
+      if (!graph.title || !graph.opening || graph.scenes.length < 3 || graph.scenes.some(scene => !scene.label || !scene.renderId)) {
+        throw new StudioError('Save a title, an opening and at least three named scenes with finished renders. Choices can be empty.', 409);
+      }
+      const renders = resolveRenders(projectId, graph);
+      const scenes = graph.scenes.map(({ id, label, renderId, choices }) => {
+        const { title, preview, captions } = renders.get(renderId);
+        if (captions) verifyCaptions(captions);
+        const text = captions?.cues.map(cue => cue.text).join(' ');
+        return { id, label, choices, render: title, sha256: preview.sha256,
+          ...(text && { excerpt: [...text].slice(0, 180).join(''), captionSha256: captions.sha256 }) };
       });
+      const { sourceSha256 } = filmScreeningIdentity({ graph, renders: scenes, version });
+      return { graph, sourceSha256, scenes };
+    },
+    rehearse(projectId, version, links) {
+      if (links) {
+        const { graph } = this.pathSource(projectId, version);
+        const rehearsal = { ...graph, scenes: graph.scenes.map(s => ({ ...s, choices: links[s.id] })) };
+        validateFilm(rehearsal);
+        return privatePlayback(projectId, rehearsal, resolveRenders(projectId, rehearsal));
+      }
+      const { graph, renders } = savedFilm(projectId, version);
+      return privatePlayback(projectId, graph, renders);
     },
     freezeScreening(projectId, version) {
       const saved = savedFilm(projectId, version);
@@ -159,6 +179,14 @@ export function createPlayableFilmStore(db, write, getProject, content) {
     },
     confirm: sameVersion
   };
+}
+
+function privatePlayback(projectId, graph, renders) {
+  return filmPlayback(graph, renderId => {
+    const { captions } = renders.get(renderId);
+    const path = `/studio/projects/${projectId}/content/renders/${renderId}`;
+    return { clip: path + '/preview', ...(captions && { captions: captionSource(captions, path + '/captions') }) };
+  });
 }
 
 function captionSource(captions, path) {

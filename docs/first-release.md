@@ -1062,6 +1062,12 @@ Windows Chrome exercised the local path through the Workbench at 390 CSS pixels 
 
 On December 5, 2026, approved FFmpeg missions rendered the three captioned scenes of *The Last Relay* on Windows and Ubuntu under WSL. Chrome at phone width saved the branching draft and played a private revision. After acceptance and publication, a fresh visitor chose both paths and saw the corresponding endings and captions. The extracted ZIP matched the stored file hashes, and the public share record and Marketing kit pointed to the exact playable release. A damaged source render failed a fresh build while the published version kept its checked bytes. Withdrawing the release revoked public access to its clips. Native Omarchy, production hosting and physical-phone acceptance remain open. [Playable film verification](../test/playable-film.test.mjs)
 
+#### Compare two sets of viewer choices
+
+In **Content Studio → Playable film**, save at least three scenes with finished cuts. Choose an opening, describe the decision the viewer faces and draft a film team mission. To keep existing paths, set each destination before saving, leave the buttons blank if needed and lock the destinations. A locked film needs two reachable endings. Enable **Plan** for local specialist conversations to run the mission.
+
+The Screenwriter proposes actions. The Film Director independently proposes dialogue. The Creative Director compares both and recommends one. They work from scene titles and caption excerpts, so rehearse the result against the footage. Compare A and B, then open either for editing. Only **Save draft** changes the film. If the saved scenes change, request a fresh comparison. The process is optional for interactive work. A standalone film can go directly from a finished cut to review.
+
 #### Private draft rehearsals
 
 On December 6, 2026, phone-width Windows Chrome opened a rehearsal of the saved draft of *The Last Relay* in a separate tab and kept an unsaved title edit open. Both paths played their assigned renders and captions through their endings. The rehearsal used the same player as the exported film and left the revision list and browser build storage untouched. HTTP tests on Windows and Ubuntu WSL covered incomplete and stale drafts, signed-out access, cross-project media isolation and a changed source clip. [Draft rehearsal verification](../test/playable-film.test.mjs)
