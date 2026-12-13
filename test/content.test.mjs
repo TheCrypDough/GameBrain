@@ -570,6 +570,7 @@ test('renders the approved timeline and publishes a verified captioned cut after
   await post(`/studio/moderation/revisions/${saved.id}`, { heldBy: hold.id, note: 'Caption attribution verified.' });
   assert.equal(await (await send(`${watch}/captions`, { authenticated: false })).text(), expectedVtt);
   assert.equal((await send(`${watch}/media`, { authenticated: false, method: 'HEAD' })).headers.get('content-length'), String(bytes.length));
+  const earlierCampaign = store.audience.createCampaign(project, { releaseId, label: 'Earlier screening' });
   await t.test('a viewer marks the cut, the film team advises, and a revised mix plays against the original', async t => {
     const privateNote = 'Private viewer observation <b>ring</b>.';
     const viewerCookie = community.headers.get('set-cookie').split(';')[0];
@@ -746,9 +747,53 @@ test('renders the approved timeline and publishes a verified captioned cut after
     await post(paired, { verdict: 'candidate', observations: 'The later chime lands after the color change.' });
     assert.match(await (await send(paired)).text(), /Continue with Review cut/u);
     assert.equal(store.projectDetails(project).listing.release_id, releaseId);
+    const review = base + '/revisions/' + result.revision_id;
+    const updates = base + '/feedback/' + report.id + '/updates';
+    const thread = '/community/feedback/' + report.id;
+    const reply = 'Thanks for catching the early bell. Try this mix with the chime after the cut.';
+    const update = { id: randomUUID(), note: reply, releaseId: result.revision_id };
+    assert.equal((await send(review + '/publish', { fields: {} })).status, 409);
+    assert.equal(await post(review + '/review', { comparisonId: pairId, decision: 'accepted',
+      reviewer: 'Editor', evidence: 'Screened the later cue with the original picture and captions.' }), paired + '#next-revision');
+    assert.equal((await send(updates, { fields: update })).status, 409);
+    assert.equal(store.projectDetails(project).listing.release_id, releaseId);
+    const listing = await (await send(review + '/listing-preview')).text();
+    const key = /name="listingReviewKey" value="([a-f0-9]{64})"/u.exec(listing)[1];
+    const expectedReleaseId = /name="expectedReleaseId" value="([^"]+)"/u.exec(listing)[1];
+    assert.equal(expectedReleaseId, releaseId);
+    await post(review + '/publish', { listingReviewKey: key, packageSelection: 'yes', expectedReleaseId });
+    const replacement = store.projectDetails(project).listing.release_id;
+    assert.notEqual(replacement, releaseId);
+    const newer = '/releases/' + replacement;
+    assert.deepEqual(Buffer.from(await (await viewer(newer + '/watch/media')).arrayBuffer()), await readFile(corrected));
+    assert.deepEqual(Buffer.from(await (await viewer(watch + '/media')).arrayBuffer()), bytes);
+    assert.equal(await (await viewer(newer + '/watch/captions')).text(), expectedVtt);
+    if (page) {
+      await page.goto(origin + finding);
+      await page.getByRole('link', { name: 'Reply privately to the viewer' }).tap();
+      await page.getByLabel('Private update', { exact: true }).fill(reply);
+      await page.getByLabel('Link a later published revision').selectOption(replacement);
+      await page.getByRole('button', { name: 'Post private update' }).tap();
+      await page.getByText(reply, { exact: true }).waitFor();
+      await page.context().clearCookies();
+      const [name, value] = viewerCookie.split('=');
+      await page.context().addCookies([{ name, value, url: origin }]);
+      await page.goto(origin + thread);
+      await page.getByText('Reported moment · 0.750 s').waitFor();
+      await page.getByRole('link', { name: /Open Review cut/u }).tap();
+      await page.waitForURL(origin + newer);
+    } else await post(updates, { ...update, releaseId: replacement });
+    const returned = await (await viewer(thread)).text();
+    for (const expected of [reply, 'Reported moment · 0.750 s', 'href="' + release + '"', 'href="' + newer + '"']) {
+      assert.ok(returned.includes(expected), expected);
+    }
+    for (const path of [newer, newer + '/export']) {
+      assert.doesNotMatch(await (await viewer(path)).text(), /Private viewer observation|Thanks for catching|Does the chime feel/u);
+    }
+    await post(base + '/withdraw', { releaseId: replacement });
+    const withdrawn = await (await viewer(thread)).text();
+    assert.ok(withdrawn.includes(reply) && !withdrawn.includes(newer) && !withdrawn.includes(release));
   });
-  const earlierCampaign = store.audience.createCampaign(project, { releaseId, label: 'Earlier screening' });
-  await post(`${base}/withdraw`, { releaseId });
   for (const path of [watch, `${watch}/media`, `${watch}/captions`]) {
     assert.equal((await send(path, { authenticated: false })).status, 404);
   }
