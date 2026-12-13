@@ -16,6 +16,10 @@ One game, film or other creative work in production, with its own design decisio
 
 The project's living record of the intended player experience. It describes the core loop, controls, game systems, progression, and criteria for judging whether they work. Studio preserves each saved version and records which version informed a roundtable or planning mission.
 
+### Production handoff
+
+A selected specialist’s answer to a chosen Canvas plan. For a game it gives one first move, the response the player should notice and a manual check. For a film it gives two consecutive shots with picture and sound or transition notes. The creator can edit the proposed work for a build or storyboard while preserving the original brief, team discussion and chosen plan.
+
 ### Storyboard
 
 A film, scene, or other sequence described as ordered shots with framing, action, optional stills and selected footage. Each edit saves a version. A rough cut starts with one storyboard version’s footage and trims, then has its own editable timeline.

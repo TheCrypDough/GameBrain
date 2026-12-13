@@ -49,6 +49,22 @@ With a local text model configured, allow **Plan** for **Local specialist conver
 
 You can also follow the lesson yourself and open the storyboard or prototype directly. The suggested questions are written prompts. Actual replies require a running model.
 
+#### Take a chosen plan into production
+
+Save an idea and open **Canvas → Plan with the team**. For **Game** on a game project or **Film or video** on a saved brief, keep the suggested specialists and planning focus. Ask the Main Studio Agent to compare replies and leave both options up to the agent. You can change the question or let the department lead assign the work. A custom focus or a specific production action uses the normal mission comparison.
+
+Choose one proposal and run its planning draft. The selected specialist works from that conversation and brief, even if you have posted a newer idea. Review the result in the completed mission. This step uses Plan permission. Opening either form leaves the project unchanged.
+
+**Game** · Choose **Prepare this game build**. Edit the first move, the response you expect and a check you can try yourself. For a ferry, try “Tap Turn” and “The ferry swings toward the lit pier.” If the counter changes but the boat stays still, you’ve learned exactly what to ask the developer to change.
+
+- **One-button game** gives the developer one tap per turn. Studio supplies the controls, move counter and restart. The local model writes the scene, rules and status. Studio checks the format and script syntax and allows one more generation with the same model if needed. Other game styles have their own controls and limits.
+- **Solo** sends your direction to the developer. **Studio team** also asks the Gameplay Designer and Playability Specialist for advice first. Check the project’s Build permission and use **Review mission** to approve the work. In **Scoped YOLO** the build button queues it immediately.
+- With Test permission and a configured browser, the phone check tries the controls and restart. Extra gameplay checks can test a response after reset. For example, to require the exact words “At the pier”, enter `tap #action` and `expect text #status | At the pier` on separate lines. The manual check stays beside the private game on Canvas. Try it before accepting the revision.
+
+**Film or video** · Choose **Stage these two shots**. Read the first picture, then the next. What should the audience hear before the picture changes? Edit framing, action and sound notes, then choose **Create storyboard**. Both shots start together in version 1 with links to the brief and plan. You can ask the Storyboard Artist and Editor to review the sequence before you have any footage.
+
+Pin your own clips in the Library, select footage and trims for each shot and make a rough cut. The notes describe the intended sound. Add or edit the actual audio on the timeline. Render with FFmpeg and save a private screening revision. **Compare the cut with the plan** on Canvas shows the originating storyboard version even if you edit the board later. Check what survived the edit. Acceptance and publishing remain separate decisions.
+
 #### Find your first audience
 
 Your first brief can start a marketing conversation before you have a build, footage or release date. Choose **Find your first audience** on Canvas or **Audience** in the planning guide.

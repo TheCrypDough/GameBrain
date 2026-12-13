@@ -1065,6 +1065,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     filmOutcomeNotes: canvas.outcomes,
     canvasQuestionView: canvas.question,
     canvasSources: canvas.sources,
+    productionDirection: canvas.productionDirection,
     canvasVersions,
     latestRevision: canvasVersions.latest,
     postBrief(projectId, { id, brief }, view, filmOutcome) {

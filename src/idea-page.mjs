@@ -207,14 +207,14 @@ export function videoIdeaPage(voice) {
     </section>`, 'studio');
 }
 
-export function ideaPage({ project, brief, source, scope, models, permitted, team, phone, canRecord, canReviewClues, starter, missionDispatch, voice }) {
+export function ideaPage({ project, brief, source, plan, scope, models, permitted, team, phone, canRecord, canReviewClues, starter, missionDispatch, voice }) {
   const scenery = (key, label, choices, preset) => `<label>${label}<select name="${key}">
     <option value="">Team chooses</option>${Object.entries(choices).map(([id, name]) =>
       `<option value="${id}"${starter === 'sky' && id === preset ? ' selected' : ''}>${name}</option>`).join('')}</select></label>`;
   const [title, prompt] = Object.hasOwn(starters, starter) ? starters[starter] : ['Untitled game', ''];
   const route = !project && Object.hasOwn(threeStarters, starter) ? threeStarters[starter].route : '';
   const base = project ? projectPath(project.id) : '/studio';
-  const path = project ? base + '/prototype/' + brief.id : '/studio/idea';
+  const path = project ? base + '/prototype/' + brief.id + (plan ? '?fromPlan=' + e(plan.id) : '') : '/studio/idea';
   const build = models.length > 0 && permitted;
   return layout('Game prototype', `
     <section class="idea">
@@ -233,6 +233,13 @@ export function ideaPage({ project, brief, source, scope, models, permitted, tea
             ${revisionFields(source)}
             <details class="edit-hash"><summary>Source file · SHA-256</summary><code class="preview-hash">${e(source.build.files[0].sha256)}</code></details>` :
           brief ? `<h2>Private Canvas brief</h2><p class="prose">${e(brief.body)}</p>
+            ${plan ? `<h2>${e(plan.title)}</h2>
+              <p>From <a href="${base}/missions/${e(plan.id)}">${e(plan.specialist)}</a>. Edit this build’s direction without changing the original brief or plan.</p>
+              <input type="hidden" name="planDigest" value="${e(plan.digest)}">
+              <label>First move<textarea name="move" rows="2" maxlength="140" required>${e(plan.handoff.move)}</textarea></label>
+              <label>Game response<textarea name="response" rows="3" maxlength="180" required>${e(plan.handoff.response)}</textarea></label>
+              <label>Manual check<textarea name="manualCheck" rows="3" maxlength="180" required>${e(plan.handoff.check)}</textarea></label>
+              <p class="muted">Choose a style that supports this move. The developer receives your direction. Try the check yourself after the build.</p>` : ''}
             <p><a href="${base}/canvas#lc-chat">Write another brief on Canvas</a></p>` : `
             <div class="row"><span class="muted">Try a starter</span>
               ${Object.entries(starters).map(([key, [name]]) => `<a class="quiet" href="?starter=${key}"${starter === key ? ' aria-current="page"' : ''}>${name}</a>`).join('')}
@@ -260,13 +267,13 @@ export function ideaPage({ project, brief, source, scope, models, permitted, tea
             ${source ? '' : `<label>Game style<select name="style"><option value="story">Illustrated choices</option>
               <option value="courier"${starter === 'sky' ? ' selected' : ''}>3D sky courier · Three.js</option>
               <option value="three"${['rain', 'wind'].includes(starter) ? ' selected' : ''}>Custom 3D · Three.js</option>
-              <option value="custom">Custom code · experimental</option></select></label>
+              <option value="custom"${plan ? ' selected' : ''}>${plan ? 'One-button game · custom code' : 'Custom code · experimental'}</option></select></label>
             <p class="idea-story muted">Play through 3–6 illustrated decisions. Describe sounds you want the developer to match to the clues. You can audition and change them in Edit decisions.</p>
             <div class="idea-courier">
               <p class="muted">Fly through six rings with touch or keyboard. Requires WebGL 2. These choices override the brief for this build.</p>
               <div class="idea-credit">${scenery('courierWorld', 'Landscape', courierWorlds, 'city')}${scenery('courierSky', 'Sky', courierSkies, 'polar')}</div>
             </div>
-            <p class="idea-code muted">Let the model write the game and controls from scratch.</p>`}
+            <p class="idea-code muted">${plan ? 'Each tap advances one turn. Studio supplies the button, move counter and restart. The model writes the scene and rules. If the result is incomplete or fails validation, the same model gets one more try. Test the game to check how it plays.' : 'Let the model write the game and controls from scratch.'}</p>`}
             <p class="idea-three muted">The developer codes your scene and rules. Studio supplies three buttons, keyboard controls, score and restart. Requires WebGL 2. Review experimental code before opening it outside Studio.</p>
             <label>Build model<select name="model">${models.map(({ id, label }) => `<option value="${e(id)}">${e(label)}</option>`).join('')}</select></label>
             <label>Creative team<select name="crew">

@@ -3073,6 +3073,7 @@ export function canvasQuestionPage(project, source, scope, guideId, configured =
   const back = projectPath(project.id);
   const path = canvasQuestionLink(back, source.kind, source.postId);
   const guide = guideId && creativeGuides[guideId];
+  const gamePlan = guideId === 'game' && project.media === 'game' && source.canvasReference?.source !== 'Canvas note';
   const selected = role => guide ? guide.team.some(([id]) => id === role.id)
     : role.id === source.roleId || (source.playtest && role.id === 'gameplay-designer');
   const recipients = roles => roles.filter(role => !guide || !selected(role)).map(role => `<label><input type="checkbox" name="role-${e(role.id)}" value="yes"${selected(role) ? ' checked' : ''}>
@@ -3109,7 +3110,7 @@ export function canvasQuestionPage(project, source, scope, guideId, configured =
         <input type="hidden" name="requestId" value="${randomUUID()}">
         ${area('question', 'Your question', specialistMessageLimit, guide?.question ?? (source.playtest ?
           'Which choice or stopping point deserves attention? Recommend one change and a way to test it without making the game easier.' : ''))}
-        ${['interactive', 'audience'].includes(guideId) ? `<input type="hidden" name="guide" value="${guideId}">` : ''}
+        ${guide ? `<input type="hidden" name="guide" value="${e(guideId)}">` : ''}
         ${guide ? '<details><summary>Invite other specialists</summary>' : ''}
         <fieldset class="scope-actions"><legend>Project leadership</legend>${recipients(studioLeadership)}</fieldset>
         <div class="canvas-roles">${specialistTeams.map(team => `<details${!guide && [team.lead, ...team.specialists].some(selected) ? ' open' : ''}>
@@ -3125,7 +3126,8 @@ export function canvasQuestionPage(project, source, scope, guideId, configured =
         </fieldset><label class="canvas-plan-focus">Planning focus for the Main Studio Agent (optional)
           <textarea name="focus" rows="3" maxlength="${debriefQuestionLimit}" placeholder="Compare a quick playtest with a deeper change to the scene.">${e(guide?.focus)}</textarea>
         </label>${guideId === 'audience' ? '<p class="muted">Keep both suggested specialists and the planning focus to get two editable campaign ideas. Let the agent choose both options. Nothing is posted.</p>' :
-          guideId === 'interactive' ? '<p class="muted">Keep the suggested focus and let the agent choose both options to get an editable opening with two paths. You choose the footage.</p>' : ''}${teamComparison(scope)}` : `<p><a href="${back}/missions?agents=1#scope">Allow Plan for the Main Studio Agent</a> to compare replies and propose two missions.</p>`}
+          guideId === 'interactive' ? '<p class="muted">Keep the suggested focus and let the agent choose both options to get an editable opening with two paths. You choose the footage.</p>' :
+          guideId === 'film' || gamePlan ? `<p class="muted">Keep the suggested specialists and focus. Let the agent propose both options, then choose and run one plan to get ${guideId === 'film' ? 'two editable shots. You choose the footage.' : 'a first move to try. You can edit it before building.'}</p>` : ''}${teamComparison(scope)}` : `<p><a href="${back}/missions?agents=1#scope">Allow Plan for the Main Studio Agent</a> to compare replies and propose two missions.</p>`}
         <p>${scope.mode === 'yolo' ? 'Scoped YOLO starts the selected replies. Replies appear in the shared project conversation.'
           : 'Review and approve the question before the selected specialists reply in the shared project conversation.'}</p>
         <button class="action">${scope.mode === 'yolo' ? 'Send Canvas question' : 'Draft Canvas question'}</button>
@@ -3544,7 +3546,7 @@ function storyboardSequenceFields(board = {}) {
     ${area('intent', 'What should this sequence communicate?', 1400, board.intent)}`;
 }
 
-export function storyboardListPage(project, boards, brief) {
+export function storyboardListPage(project, boards, brief, plan) {
   const base = projectPath(project.id);
   const path = storyboardPath(project.id);
   return layout('Storyboards', `<div class="hero"><a class="back" href="${base}/content">← Content Studio</a>
@@ -3555,11 +3557,20 @@ export function storyboardListPage(project, boards, brief) {
         : '<p class="muted">No sequences yet.</p>'}
       ${brief ? `<h3>Private Canvas brief</h3><p class="prose">${e(brief.body)}</p>
         <p class="muted">The artist and editor will receive this brief when you request a review. You can give each sequence its own direction.</p>` : ''}</section>
-    <section class="panel"><h2>New sequence</h2><form method="post" action="${path}">
+    <section class="panel" id="new-sequence"><h2>New sequence</h2>
+      ${plan ? `<p>From <a href="${base}/missions/${e(plan.id)}">${e(plan.specialist)} · ${e(plan.title)}</a></p>
+        <p>Adjust both shots before saving. Add footage later. Existing sequences stay intact.</p>` : ''}
+      <form method="post" action="${path}${plan ? '?fromPlan=' + e(plan.id) : ''}">
       ${brief ? `<input type="hidden" name="sourceBriefId" value="${e(brief.id)}">` : ''}
-      <input type="hidden" name="requestId" value="${randomUUID()}">${storyboardSequenceFields(brief ? {
+      <input type="hidden" name="requestId" value="${randomUUID()}">${storyboardSequenceFields(plan ? { title: plan.title, intent: plan.goal } : brief ? {
         title: project.title.length <= 100 ? project.title : '', intent: brief.body.length <= 1400 ? brief.body : ''
       } : undefined)}
+      ${plan ? `<input type="hidden" name="planDigest" value="${e(plan.digest)}">
+        ${plan.handoff.shots.map((shot, i) => `<fieldset><legend>Shot ${i + 1}</legend>
+          <label>Shot name<input name="title${i}" maxlength="80" value="${e(shot.title)}" required></label>
+          ${area('picture' + i, 'Framing and action', 380, shot.picture)}
+          <label>Sound or transition notes<textarea name="notes${i}" maxlength="240" rows="3">${e(shot.notes)}</textarea></label>
+        </fieldset>`).join('')}` : ''}
       <button class="action">Create storyboard</button></form></section></div>`, 'studio');
 }
 
@@ -3589,6 +3600,7 @@ export function storyboardPage(project, { selected, versions, cut, stills, foota
   return layout(selected.title, `<div class="hero"><a class="back" href="${base}">← Storyboards</a><h1>${e(selected.title)}</h1>
       <p>${e(cutFormats[selected.format])} · Version ${selected.version}</p><p class="prose">${e(selected.intent)}</p>
       ${sourceBrief ? `<details><summary>Original Canvas brief</summary><p class="prose">${e(sourceBrief.body)}</p></details>` : ''}
+      ${selected.sourcePlanId ? `<a href="${projectPath(project.id)}/missions/${e(selected.sourcePlanId)}">Original two-shot plan</a>` : ''}
       ${editing ? '' : `<p><a href="${path}">Edit latest version</a></p>`}</div>
     <div class="detail-grid studio-grid"><section><h2>Shots</h2>
       ${selected.shots.length ? `<ol class="mission-steps">${selected.shots.map((shot, index) => {
@@ -6873,6 +6885,8 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
   const index = `${projectPath(project.id)}/missions`;
   const path = `${index}/${e(mission.id)}`;
   const source = mission.canvasReplyPlan?.source;
+  const productionKind = mission.proposal && mission.canvasReplyPlan?.productionKind;
+  const firstMove = mission.prototype?.firstMove;
   const trialId = mission.teamReplay?.checkId ?? mission.canvasQuestion?.source?.checkMissionId ?? source?.checkMissionId ??
     (mission.proposal && source?.repeatFindingId && mission.id);
   const reviewedRevision = mission.council?.revision_id ?? mission.proposal?.revision_id;
@@ -6890,6 +6904,16 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
   return layout(mission.title, `
     <div class="hero"><a class="back" href="${index}">← Missions</a><h1>${e(mission.title)}</h1>
       <p class="prose">${e(mission.goal)}</p>
+      ${productionKind ? mission.complete ? `<p><a class="action" href="${projectPath(project.id)}${productionKind === 'game'
+        ? '/prototype/' + e(mission.brief_id) + '?fromPlan=' + e(mission.id)
+        : '/content/storyboards?fromPlan=' + e(mission.id) + '#new-sequence'}">${productionKind === 'game'
+        ? 'Prepare this game build' : 'Stage these two shots'}</a></p>` :
+        `<p class="muted">Finish this planning task to review ${productionKind === 'game'
+          ? 'the first move and its response before building.' : 'two editable shots before creating a storyboard.'}</p>` : ''}
+      ${firstMove ? `<section><h2>First move</h2>
+        <a href="${index}/${e(firstMove.id)}">${e(firstMove.title)} · ${e(firstMove.specialist)}</a>
+        <p>${e(firstMove.move)} → ${e(firstMove.response)}</p><p>Try this yourself · ${e(firstMove.check)}</p>
+        <p class="muted">Automated results only cover the steps listed in the test.</p></section>` : ''}
       ${trialId ? `<p><a class="action" href="${projectPath(project.id)}/canvas?check=${e(trialId)}">${trialId === mission.id
         ? 'Try this check on Canvas' : 'Return to the check on Canvas'}</a></p>
         <p class="muted">Use the original version. You can try the check yourself before starting any team work.</p>` : ''}
