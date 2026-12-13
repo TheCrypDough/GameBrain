@@ -16,7 +16,7 @@ import { createLibraryFiles } from '../src/library-files.mjs';
 import { createGameplayIntake } from '../src/gameplay-footage.mjs';
 import { createPlaytestFootage } from '../src/playtest-footage.mjs';
 import { createReviewMedia } from '../src/review-media.mjs';
-import { prototypeRepairInput, readPrototypePatch, repairablePrototype } from '../src/prototype-repair.mjs';
+import { preferredPrototypeTest, prototypeRepairInput, readPrototypePatch, repairablePrototype } from '../src/prototype-repair.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createWebBuilds, webBuildFingerprint } from '../src/web-build.mjs';
@@ -1440,6 +1440,21 @@ test('Only the passing repair supplies real gameplay footage, a private editable
     assert.equal((await send(take + '/pin', { sha256 })).status, 409);
   });
 
+test('Prototype repair ranks only the same test and keeps a clean tie over a new browser fault', () => {
+  const report = { steps: ['first', 'second'], profile: 'phone', total: 2, passed: 1, errors: [], outcome: 'failed' };
+  for (const diff of [{ steps: ['second','first'] }, { total: 1 }, { profile: 'desktop' }, { passed: 3 }, { passed: -1 }]) {
+    assert.throws(() => preferredPrototypeTest(report, { ...report, ...diff }), /steps changed/u);
+  }
+  const tied = { ...report, errors: ['crash'] };
+  assert.equal(preferredPrototypeTest(report, tied), report);
+  assert.equal(preferredPrototypeTest(tied, report), report);
+  const latest = { ...report };
+  assert.equal(preferredPrototypeTest(report, latest), latest);
+  const crash = { ...report, passed: 2, errors: ['crash after the last input'] };
+  const success = { ...crash, errors: [], outcome: 'passed' };
+  assert.equal(preferredPrototypeTest(crash, success), success);
+});
+
 test('A prototype patch must be unique, complete and different from earlier versions', async () => {
   const digest = value => createHash('sha256').update(value).digest('hex');
   const file = { path: 'index.html', bytes: Buffer.byteLength(badReset), sha256: digest(badReset) };
@@ -1448,10 +1463,12 @@ test('A prototype patch must be unique, complete and different from earlier vers
   assert.equal(repairablePrototype({ ...build, modelTrial: { ...build.modelTrial, storyVersion: 1 } }), false);
   const input = prototypeRepairInput({ build, report: { outcome: 'failed', errors: [], passed: 0 },
     replay: { steps: [{ operation: 'expect text', selector: '#moves', value: '0' }] },
-    attempt: 2, tried: [{ sourceSha256: digest(game) }] });
+    attempt: 3, tried: [{ sourceSha256: digest(game) },
+      { sourceSha256: digest(badReset), resultHash: digest(badReset.replace('count.textContent = 2','count.textContent = 3')) }] });
   const patch = await readPrototypePatch({ archiveChunks: () => [Buffer.from(badReset)] }, input);
   const apply = change => patch.apply({ complete: true, message: { role: 'assistant', content: JSON.stringify(change) } });
   assert.throws(() => apply(resetPatch(2, 0)), /new version/u);
+  assert.throws(() => apply(resetPatch(2, 3)), /new version/u);
   assert.throws(() => apply({ ...resetPatch(2, 0), before: 'document' }), /exactly once/u);
   assert.throws(() => apply({ ...resetPatch(2, 0), before: '</html>' }), /complete browser game/u);
   assert.throws(() => patch.apply({ complete: false }), /complete replacement/u);
@@ -1602,6 +1619,123 @@ test('Approved custom game keeps the first failure, reviews each patch and repla
     assert.match(await page('/studio/projects/' + project + '/canvas'), /Retest passed/u);
   });
 
+// Reproduce a local model fixing Red, then breaking it while trying to fix Blue.
+const crystal = { ...customThree, title: 'Cinder Key', left: 'Red', action: 'Seal', right: 'Blue',
+  goal: 'Red adds one, blue adds two. Seal exactly three.',
+  setup: 'let charge=0; g.box(0,2,0,1,1,1,0xff9933);', onLeft: 'charge+=1;', onRight: 'charge+=2;',
+  onAction: "if(charge===3) g.win('Open'); else g.lose('Locked');", update: '', tap: '' };
+const crystalChecks = 'tap #left\nexpect text #score | 1\ntap #right\nexpect text #score | 3\ntap #action\nexpect text #result | Won';
+const fixes = [1,2].map(n => ({ before: 'charge+='+n+';', after: 'charge+='+n+'; g.score(charge);',
+  summary: 'Show charge after adding '+n+'.', check: 'Tap and read the charge.' }));
+const regression = { ...fixes[1], before: 'g.score(charge)', after: 'g.score(0)' };
+
+async function crystalRepair(t, attempts) {
+  const env = await studio(t, { story: crystal, patches: [fixes[0], regression, fixes[1]] });
+  const { fields, store, post, run } = env;
+  const path = await post('/studio/idea', { ...fields, title: crystal.title, brief: crystal.goal, style: 'three',
+    phone: 'yes', threeChecks: crystalChecks, repairAttempts: attempts });
+  const project = path.split('/')[3];
+  const mission = (url = path) => store.missions.details(project, url.split('/').at(-1));
+  const approve = url => post(url + '/authorize', { mode: 'mission', reviewed: mission(url).reviewKey });
+  await approve(path);
+  await run(6);
+  const details = mission();
+  const { best, runs } = details.prototypeRepair.progress;
+  assert.deepEqual(runs.slice(0,3).map(run => run.report.passed), [9,11,9]);
+  assert.equal(best.id, runs[1].report.id);
+  assert.ok(runs[2].regressed);
+  assert.equal(store.latestRevision(project).id, runs[2].revisionId);
+  const finding = details.workbenchFinding.finding_id;
+  const workbench = '/studio/projects/' + project + '/workbench/' + finding;
+  return { ...env, path, project, mission, approve, best, runs, finding, workbench };
+}
+
+test('Prototype repair returns to the furthest tested revision after a regression and replays the original checks',
+  { skip: !executable }, async t => {
+    const { store, requests, run, worker, page, project, path, post, mission, best, runs, finding } = await crystalRepair(t, '3');
+    const approved = JSON.parse(mission().tasks[6].input);
+    assert.equal(approved.modelTrial.patch.reportId, best.id);
+    assert.equal(approved.modelTrial.patch.revisionId, best.revisionId);
+    const hash = id => store.revisionWebBuild(project, id).build.files[0].sha256;
+    assert.deepEqual(new Set(approved.modelTrial.patch.tried), new Set(runs.slice(0,3).map(r => hash(r.report.revisionId))));
+    assert.equal(runs[3].source, best.id);
+    assert.match(await page(path), /Retest unverified/u);
+    await post(path + '/pause', {});
+    assert.equal(await worker.tick(), false);
+    await post(path + '/resume', {});
+    await run(2);
+    const done = mission();
+    assert.equal(done.prototypeRepair.status, 'Passed');
+    const { progress } = done.prototypeRepair;
+    assert.deepEqual(progress.runs.map(r => r.report.passed), [9,11,9,14]);
+    assert.equal(progress.best.outcome, 'passed');
+    assert.deepEqual(progress.best.steps, runs[0].report.steps);
+    const copy = store.revisionWebBuild(project, progress.best.revisionId).build;
+    assert.equal(copy.modelTrial.repair.reportId, best.id);
+    assert.equal(copy.modelTrial.repair.sourceSha256, hash(best.revisionId));
+    assert.equal(copy.modelTrial.repair.attempt, 3);
+    assert.equal(store.workbench.details(project, finding).retests.length, 3);
+    const prompt = requests.at(-1).messages[1].content;
+    assert.match(prompt, /last change broke earlier progress/u);
+    assert.match(prompt, /Inspect g.right first/u);
+    assert.match(prompt.split('Recorded failure')[0], /charge\+=1; g.score\(charge\)/u);
+    assert.doesNotMatch(prompt.split('Recorded failure')[0], /g.score\(0\)/u);
+    const history = await page(path);
+    assert.match(history, /From Repair 1/u);
+    assert.match(history, /Lost progress/u);
+    assert.match(history, /14\/14 · passed/u);
+    assert.doesNotMatch(history, /Plan another repair from here/u);
+    assert.equal(await worker.tick(), false);
+  });
+
+test('Prototype repair history on a phone can continue one failed copy only through a fresh mission',
+  { skip: !executable }, async t => {
+    const { origin, cookie, project, store, send, post, run, worker, mission, approve, path, workbench, best, runs, finding } =
+      await crystalRepair(t, '2');
+    assert.equal(mission().prototypeRepair.status, 'Attempt limit reached');
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch({ executablePath: executable });
+    t.after(() => browser.close());
+    const p = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    p.setDefaultTimeout(6000);
+    const [name, value] = cookie.split('=');
+    await p.context().addCookies([{ name, value, url: origin }]);
+    await p.goto(origin + path + '#repairs');
+    assert.equal(await p.locator('.repair-history li').count(), 3);
+    assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), 390);
+    const frame = p.locator('.repair-history li').nth(1);
+    await frame.locator('summary').tap();
+    await frame.locator('img').scrollIntoViewIfNeeded();
+    await frame.locator('img').evaluate(el => el.decode());
+    await p.getByRole('link', { name: 'Plan another repair from here' }).tap();
+    const form = p.locator('#prototype-repair form');
+    assert.equal(await form.locator('[name=repairFrom]').inputValue(), best.id);
+    assert.match(await form.innerText(), /11 of 14 steps passed/u);
+    assert.equal(await worker.tick(), false);
+    const payload = Object.fromEntries(await form.evaluate(el => [...new FormData(el)]));
+    const draft = workbench + '/prototype-repair';
+    assert.equal((await send(draft, { ...payload, scopeId: randomUUID() })).status, 409);
+    assert.equal((await send(draft, { ...payload, repairFrom: randomUUID() })).status, 404);
+    await form.getByRole('button', { name: 'Draft prototype repair' }).tap();
+    await p.waitForURL('**/missions/*');
+    const next = new URL(p.url()).pathname;
+    assert.equal(await post(draft, payload), next);
+    assert.equal((await send(draft, { ...payload, repairFrom: runs[2].report.id })).status, 409);
+    assert.equal(mission(next).state, 'draft');
+    assert.equal(await worker.tick(), false);
+    await approve(next);
+    await run(2);
+    const finished = mission(next);
+    assert.equal(finished.prototypeRepair.status, 'Passed');
+    const passed = finished.prototypeRepair.progress.best;
+    assert.equal(store.revisionWebBuild(project, passed.revisionId).build.modelTrial.repair.reportId, best.id);
+    assert.equal(finished.workbenchFinding.finding_id, finding);
+    assert.deepEqual(passed.steps, runs[0].report.steps);
+    assert.equal((await send(draft, { ...payload, requestId: randomUUID(), repairFrom: passed.id })).status, 409);
+    assert.equal(mission().prototypeRepair.status, 'Attempt limit reached');
+    assert.equal(store.projects()[0].release_id, null);
+  });
+
 async function manualRepair(t, repairModel) {
   const { store, post, send, page, fields, worker, run } = await studio(t, { html: badReset, patches: [resetPatch(2, 0)], repairModel });
   const path = await post('/studio/idea', { ...fields, phone: 'yes' });
@@ -1640,6 +1774,37 @@ test('Workbench can repair an existing prototype in a separate approved mission'
 const installedRepairModel = process.env.GAMEBRAIN_TEST_REPAIR_MODEL;
 test('Installed Ollama fixes a real Chrome failure in a controlled broken game', { skip: !executable || !installedRepairModel },
   t => manualRepair(t, installedRepairModel));
+
+test('Installed Ollama repairs both missing Three.js score updates against the original test',
+  { skip: !executable || !installedRepairModel }, async t => {
+    const { fields, store, post, run, worker } = await studio(t, { story: crystal, repairModel: installedRepairModel });
+    const path = await post('/studio/idea', { ...fields, title: crystal.title, brief: crystal.goal, style: 'three',
+      phone: 'yes', threeChecks: crystalChecks });
+    const project = path.split('/')[3];
+    const mission = url => store.missions.details(project, url.split('/').at(-1));
+    const approve = url => post(url + '/authorize', { mode: 'mission', reviewed: mission(url).reviewKey });
+    await approve(path);
+    await run(2);
+    const finding = mission(path).tasks[1].browser_finding_id;
+    const draft = await post('/studio/projects/' + project + '/workbench/' + finding + '/prototype-repair', {
+      scopeId: store.missions.scope(project).id, requestId: randomUUID(), model: 'developer', attempts: '3', minutes: '15',
+      objective: 'Red should add one and Blue should add two to the visible charge. Both updates must display the new total. Keep the working Seal rule unchanged.'
+    });
+    assert.equal(await worker.tick(), false);
+    await approve(draft);
+    for (let i = 0; i < 6; i++) {
+      await run(1);
+      const { tasks } = mission(draft);
+      if (i === tasks.length - 1 || tasks[i].run_state !== 'completed') break;
+    }
+    const { prototypeRepair: { status, progress }, tasks } = mission(draft);
+    t.diagnostic(installedRepairModel + ' · checks passed ' + progress.runs.map(r => r.report?.passed).join(' → '));
+    assert.equal(status, 'Passed', JSON.stringify(tasks.map(t => t.answer)));
+    assert.equal(progress.runs[0].report.passed, 9);
+    assert.equal(progress.best.passed, 14);
+    assert.deepEqual(progress.best.steps, progress.runs[0].report.steps);
+    assert.equal(store.revisionWebBuild(project, progress.best.revisionId).build.modelTrial.model, installedRepairModel);
+  });
 
 test('Scoped YOLO stops on the attempt limit and records a failed retest without starting a new finding',
   { skip: !executable }, async t => {

@@ -145,7 +145,7 @@ export function ideaPage({ project, brief, source, scope, models, permitted, tea
                 <label>If the check fails<select name="repairAttempts"><option value="">Record a finding only</option>
                   <option value="1">Try one repair</option><option value="2">Try up to two repairs</option>
                   <option value="3">Try up to three repairs</option></select></label>
-                <p class="muted">Each repair uses the same model to patch a private copy and replay the same checks. Repairs can start for 15 minutes after the mission is queued.</p>
+                <p class="muted">Each repair uses the same model to patch a private copy and replay the same checks. If a change breaks earlier steps, Studio retries from the version that got further. Repairs can start for 15 minutes after the mission is queued.</p>
                 ${route ? '<p class="idea-three">This starter includes a winning route, scene and score checks. Edit the steps below if you change the rules.</p>' : ''}
                 <details><summary>Extra gameplay checks</summary>
                   <p class="idea-code">After reset, try a sequence from your brief. Use up to 9 more steps, one per line.</p>

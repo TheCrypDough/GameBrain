@@ -132,6 +132,24 @@ form:has([name=record]:not(:checked)) .story-clip { display: none; }
 .idea-repair details { margin-top: 12px; }
 .idea-repair details p { margin: 10px 0; }
 .idea-repair textarea { font: .9rem/1.6 var(--mono); }
+.repair-overview { display:flex; align-items:center; gap:12px; flex-wrap:wrap; justify-content:space-between; }
+.repair-overview p, .repair-overview p + a { margin:0; }
+.repair-overview strong { color:var(--ink); }
+.repair-history ol { list-style:none; margin:16px 0; padding:0; border-block:1px solid var(--rule); }
+.repair-history li { display:grid; grid-template-columns:minmax(155px, .8fr) minmax(0,2fr) minmax(150px,1fr); gap:10px 30px; padding:18px 0; }
+.repair-history li + li { border-top:1px solid var(--rule); }
+.repair-history li > div { display:flex; align-items:flex-start; flex-direction:column; gap:5px; min-width:0; overflow-wrap:anywhere; }
+.repair-history progress { width:100%; max-width:180px; height:10px; accent-color:var(--accent); }
+.repair-history span, .repair-history code { font-size:.93rem; color:var(--muted); }
+.repair-evidence strong { color:var(--danger); }
+.repair-history details { width:100%; }
+.repair-history img { display:block; margin:10px 0; max-height:340px; max-width:100%; }
+.repair-history .repair-links { gap:12px; }
+@media(max-width:760px) {
+  .repair-history li { grid-template-columns:minmax(0,1fr); gap:10px; }
+  .repair-history li .repair-links { flex-direction:row; flex-wrap:wrap; align-items:center; }
+  .repair-history .repair-links a { display:inline-flex; align-items:center; min-height:44px; }
+}
 .idea-actions { display: grid; gap: 12px; margin-top: 20px; }
 .idea-actions details { padding-top: 12px; border-top: 1px solid var(--rule); }
 .idea-actions details p { margin-block: 10px; }

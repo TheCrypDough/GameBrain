@@ -45,7 +45,7 @@ import { genieSpecialist, validateGeniePreview } from './genie-runner.mjs';
 import { higgsfieldSpecialist } from './higgsfield-runner.mjs';
 import { gameDesignMarkdown } from './game-design-store.mjs';
 import { modelTrialInput, modelTrialProviders, modelTrialSpecialist, prototypeInput, prototypeWithHandoffs, sliceTrialInput } from './model-trial.mjs';
-import { canRepairPrototype, prototypeRepairInput, prototypeRepairLimits } from './prototype-repair.mjs';
+import { canRepairPrototype, preferredPrototypeTest, prototypeRepairInput, prototypeRepairLimits, samePrototypeTest } from './prototype-repair.mjs';
 import { editReference, prototypeEditInput } from './prototype-edit.mjs';
 import { launchTeam } from './marketing-store.mjs';
 import { announcementLimits } from './project-announcement-store.mjs';
@@ -1345,12 +1345,55 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     db.prepare('INSERT INTO revision_web_build VALUES (?, ?)').run(revisionId, JSON.stringify(build));
   }
 
+  function prototypeRepairSource(projectId, findingId, repairFrom) {
+    const baseline = workbench.baseline(projectId, findingId);
+    if (!baseline) throw new StudioError('Choose a saved browser failure for this project.', 409);
+    if (!repairFrom || repairFrom === baseline.id) return baseline;
+    const report = browserReports.get(projectId, repairFrom);
+    const saved = db.prepare(`SELECT v.label FROM mission_task t
+      JOIN mission_run r ON r.task_id = t.id AND r.state = 'completed'
+      JOIN revision v ON v.mission_id = t.mission_id AND v.id = json_extract(t.input,'$.prototype.revisionId')
+      WHERE r.delivery_id = ? AND v.project_id = ? AND v.id = ?
+        AND json_extract(t.input,'$.repair.kind') = 'prototype'
+        AND json_extract(t.input,'$.repair.findingId') = ?
+        AND json_extract(t.input,'$.browserQa.baselineReport') = ?`)
+      .get(repairFrom, projectId, report.revisionId, findingId, baseline.id);
+    if (!saved || report.finding_id !== findingId || report.outcome !== 'failed' || !samePrototypeTest(report, baseline)) {
+      throw new StudioError('Choose a failed prototype repair from this finding.', 409);
+    }
+    return { ...report, label: saved.label };
+  }
+
+  function prototypeProgress(projectId, steps) {
+    const runs = [];
+    let best;
+    for (const task of steps) {
+      if (task.action !== 'build' || !task.input) continue;
+      const { repair, prototype, modelTrial } = JSON.parse(task.input);
+      if (repair?.kind !== 'prototype' || !modelTrial?.patch) continue;
+      const source = modelTrial.patch.reportId;
+      if (!best) {
+        best = browserReports.get(projectId, source);
+        runs.push({ attempt: 0, report: best });
+      }
+      const replay = steps.find(step => step.position === task.position + 1);
+      const report = replay?.run_state === 'completed' && replay.browser_qa_outcome
+        ? browserReports.get(projectId, replay.delivery_id) : null;
+      const previous = best;
+      if (report) best = preferredPrototypeTest(best, report);
+      runs.push({ attempt: repair.attempt, source, report, revisionId: prototype.revisionId, label: prototype.revisionLabel,
+        taskId: task.id, saved: task.run_state === 'completed' && Boolean(task.prototype_change),
+        regressed: Boolean(report && best === previous) });
+    }
+    return { best, runs };
+  }
+
   function addPrototypeAttempt(projectId, missionId, position, workspace, repair, report) {
     const replay = browserRegression(projectId, repair.findingId);
     const row = db.prepare(`SELECT b.build FROM revision_web_build b JOIN revision v ON v.id = b.revision_id
       WHERE v.project_id = ? AND v.id = ?`).get(projectId, report.revisionId);
     const build = row && JSON.parse(row.build);
-    if (!build || webBuildFingerprint(build) !== report.manifestSha256 || replay.profile !== report.profile) {
+    if (!build || webBuildFingerprint(build) !== report.manifestSha256 || !samePrototypeTest(report, replay)) {
       throw new StudioError('The failed playtest no longer matches the saved prototype.', 409);
     }
     const modelTrial = prototypeRepairInput({ ...repair, build, report, replay });
@@ -1373,9 +1416,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const reportId = claim.run.delivery_id;
     const { project_id: projectId, mission_id: missionId, position } = claim;
     let repair = input.repair;
+    let source;
     if (!repair) {
       const findingId = workbench.recordBrowserFinding(projectId, reportId);
       if (!input.prototypeOnFailure) return;
+      source = browserReports.get(projectId, reportId);
       db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(missionId, findingId);
       repair = { ...input.prototypeOnFailure, kind: 'prototype', scopeId: input.prototype.scopeId, findingId,
         objective: 'Fix the failed gameplay check while preserving the original game and all working controls.', tried: [], attempt: 1 };
@@ -1385,11 +1430,15 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const previous = db.prepare('SELECT id FROM mission_task WHERE mission_id = ? AND position = ?').get(missionId, position - 1);
       const change = repairResult(missionId, previous.id, 'model-trial')?.prototypeChange;
       if (!change) return;
+      const progress = prototypeProgress(projectId, tasks(missionId));
+      source = progress.best;
       repair = { ...repair, attempt: repair.attempt + 1, tried: [...repair.tried, { sourceSha256: change.file.sha256,
-        summary: change.summary, replacement: change.after.slice(0, 500), ...repairFeedback(report) }] };
+        resultHash: change.resultHash, regressed: progress.runs.at(-1).regressed,
+        summary: change.summary, replacement: change.after.slice(0, 500), ...repairFeedback(report),
+        ...(report.observedText !== undefined && { observedText: report.observedText }) }] };
     }
     // Append to the approved mission. Its pause, scope and deadline still govern every send.
-    addPrototypeAttempt(projectId, missionId, position + 1, input.workspace, repair, { ...report, id: reportId });
+    addPrototypeAttempt(projectId, missionId, position + 1, input.workspace, repair, source);
   }
 
   function saveFilmScreening(claim, recipe) {
@@ -2494,7 +2543,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return id;
       });
     },
-    draftPrototypeRepair(projectId, { findingId, scopeId, ref, objective, attempts, minutes, requestId }) {
+    prototypeRepairSource,
+    draftPrototypeRepair(projectId, { findingId, scopeId, ref, objective, attempts, minutes, requestId, repairFrom }) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Refresh the finding before drafting a prototype repair.');
       const limits = prototypeRepairLimits(attempts, minutes);
       const goal = required(objective, 'Repair objective', 800);
@@ -2503,8 +2553,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (scopeId !== current?.id || !canRepairPrototype(current, modelTrialSpecialist.id)) {
           throw new StudioError('Allow the local prototype developer to Build and Browser Playtest to Test in the current scope.', 409);
         }
-        const report = workbench.baseline(projectId, findingId);
-        if (!report) throw new StudioError('Choose a saved browser failure for this project.', 409);
+        const report = prototypeRepairSource(projectId, findingId, repairFrom);
         const signature = createHash('sha256').update(JSON.stringify([findingId, report.id, scopeId, ref, goal, limits])).digest('hex');
         const existing = repeatedRepair(projectId, requestId, signature, 'Review the finding again before changing an existing repair.');
         if (existing) return existing;
@@ -3569,7 +3618,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         playableTeaser: Boolean(firstInput?.playableTeaser),
         comparisonQa: firstInput?.comparisonQa,
         comparisonStartup: firstInput?.comparisonStartup,
-        prototypeRepair: prototypeRepair && { ...prototypeRepair, status: repairStatus(steps, prototypeRepair) },
+        prototypeRepair: prototypeRepair && { ...prototypeRepair, status: repairStatus(steps, prototypeRepair),
+          progress: prototypeProgress(projectId, steps) },
         browserRepair: repair && !prototypeRepair && !isTwoStepRepair(repair) && { ...repair, status: repairStatus(steps, repair) },
         editorRepair: repair?.kind === 'editor' && { ...repair, status: repairStatus(steps, repair) },
         desktopRepair: repair?.kind === 'desktop' && { ...repair, status: repairStatus(steps, repair) },

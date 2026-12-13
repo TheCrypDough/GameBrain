@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { browserQaStep, canRunBrowserQa } from './browser-qa-plan.mjs';
 import { repairAttempts, repairFeedback, repairMinutes } from './browser-repair.mjs';
 import { sourceChangeFormat, sourceChangeProposal } from './source-changes.mjs';
@@ -55,6 +56,36 @@ export function canRepairPrototype(scope, developerId) {
   return canRunBrowserQa(scope) && scope.actions.includes('build') && scope.agents.includes(developerId);
 }
 
+// Compare only completed replays of the same ordered test. A late browser error
+// can fail a run even when the counter reached the last step.
+export function samePrototypeTest(report, replay) {
+  return Boolean(replay.steps?.length && report.profile === replay.profile &&
+    report.total === replay.steps.length && isDeepStrictEqual(report.steps, replay.steps) &&
+    Number.isSafeInteger(report.passed) && report.passed >= 0 && report.passed <= report.total);
+}
+
+export function preferredPrototypeTest(current, next) {
+  if (!samePrototypeTest(next, current)) throw new StudioError('The prototype test steps changed.', 409);
+  if (current.outcome === 'passed') return current;
+  if (next.outcome === 'passed') return next;
+  if (current.passed !== next.passed) return current.passed > next.passed ? current : next;
+  // Keep partial improvements on a tie unless they introduced a runtime fault.
+  return !current.errors?.length && next.errors?.length ? current : next;
+}
+
+function controlHint(report, steps) {
+  const failure = report.firstFailed;
+  if (failure?.operation !== 'expect text') return '';
+  const last = steps.slice(0, report.passed).findLast(step => !step.operation.startsWith('expect '));
+  if (!['tap', 'click'].includes(last?.operation) || !['#left', '#right', '#action'].includes(last.selector)) return '';
+  const field = { '#score': 'g.score(total)', '#status': 'g.say(text)', '#result': 'g.win or g.lose',
+    '#scene': 'the g.island or g.flight state' }[failure.selector];
+  if (!field) return '';
+  const score = failure.selector === '#score' ?
+    '\nA button can change the state without showing the new score. If the handler already updates the right variable, keep that arithmetic and append a call to g.score with the updated variable. Example for a different game: before "fuel+=5;" after "fuel+=5; g.score(fuel);". Never set the score to a constant just to satisfy a test.' : '';
+  return `\nThe last button before the mismatch was ${last.selector}. Inspect g.${last.selector.slice(1)} first. Check how it updates ${field}. Preserve previously successful actions.${score}`;
+}
+
 export function prototypeRepairInput({ ref, build, report, replay, objective, tried, attempt }) {
   if (!repairablePrototype(build) || !replay.steps?.length || report.outcome !== 'failed') {
     throw new StudioError('Choose a failed browser test on a generated custom-code prototype.', 409);
@@ -68,7 +99,9 @@ export function prototypeRepairInput({ ref, build, report, replay, objective, tr
       objective, profile: replay.profile, steps: replay.steps.map(browserQaStep), failure: repairFeedback(report),
       ...(report.observedText !== undefined && { observedText: report.observedText }),
       ...(report.layoutProblem && { layoutProblem: report.layoutProblem }), priorAttempts: tried
-    }) + (stack ? '\nThe controls overflow. Choose stack to arrange content vertically and fit both buttons on screen.' :
+    }) + (tried.at(-1)?.regressed ? '\nThe last change broke earlier progress. It was discarded for this attempt. Fix the recorded failure in the supplied version. Do not repeat a rejected patch.' : '') +
+      (three ? controlHint(report, replay.steps) : '') +
+      (stack ? '\nThe controls overflow. Choose stack to arrange content vertically and fit both buttons on screen.' :
       touch ? '\nChoose only the phone layout and button dimensions.' :
       '\nCopy only the smallest unique faulty expression into before. Leave the surrounding working code untouched.') }];
   // Save a reference to verified managed bytes. Never put the previous build's full history inside a new task.
@@ -77,7 +110,8 @@ export function prototypeRepairInput({ ref, build, report, replay, objective, tr
     touch ? touchFormat : sourceChangeFormat;
   return { ...ref, messages, format, prototype: true, promptSha256: hash(JSON.stringify(messages)),
     ...(three && { threeVersion }),
-    patch: { document, reportId: report.id, revisionId: report.revisionId, attempt, touch, stack, tried: tried.map(item => item.sourceSha256) } };
+    patch: { document, reportId: report.id, revisionId: report.revisionId, attempt, touch, stack,
+      tried: [...new Set(tried.flatMap(item => [item.sourceSha256, item.resultHash]).filter(Boolean))] } };
 }
 
 export async function readPrototypeHtml(webBuilds, document) {

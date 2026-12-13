@@ -1850,7 +1850,7 @@ function browserReportLink(base, revisionId, reportId) {
 }
 
 export function findingPage(project, { item, missions, retests, candidates, baseline, desktopBaseline, androidBaseline }, scope, groups,
-  { browserRevisions, chosenRevision, browserQaConfigured, browserRepair, browserRebuild, prototypeModels,
+  { browserRevisions, chosenRevision, browserQaConfigured, browserRepair, browserRebuild, prototypeModels, repairSource,
     desktopRevisions, desktopRebuild, desktopCandidateRebuild, androidRevisions, androidRetestAvailable }) {
   const base = projectPath(project.id);
   const path = `${base}/workbench/${e(item.id)}`;
@@ -1874,11 +1874,16 @@ export function findingPage(project, { item, missions, retests, candidates, base
           <span class="type">${e(mission.browser_qa_outcome ? `QA ${mission.browser_qa_outcome}` : mission.complete ? 'Completed' : mission.state)}</span></li>`).join('')}</ul>`
           : '<p class="muted">No missions linked yet.</p>'}</div>
     </section><section class="panel"><h2>Draft a follow-up</h2>
-      ${prototypeModels?.length ? `<details open><summary>Repair generated game</summary>
+      ${prototypeModels?.length ? `<details open id="prototype-repair"><summary>Repair generated game</summary>
         <form class="review" method="post" action="${path}/prototype-repair">
           <input type="hidden" name="requestId" value="${randomUUID()}">
           <input type="hidden" name="scopeId" value="${e(scope.id)}">
-          <p>The developer reads this saved game and its failed test. Each attempt changes one snippet in a private copy and replays the same steps.</p>
+          ${repairSource ? `<input type="hidden" name="repairFrom" value="${e(repairSource.id)}">
+            <p>Starting from <a href="${base}/canvas?revision=${e(repairSource.revisionId)}">${e(repairSource.label ?? item.revision_label)}</a>.
+            <a href="${browserReportLink(base, repairSource.revisionId, repairSource.id)}">${repairSource.passed} of ${repairSource.total} steps passed</a>.</p>
+            ${repairSource.firstFailed ? `<p>First unfinished step <code>${e(browserQaStep(repairSource.firstFailed))}</code></p>` : ''}
+            ${repairSource.id !== baseline.id ? `<a href="${path}#prototype-repair">Start from the original instead</a>` : ''}` : ''}
+          <p>Each attempt changes one snippet in a private copy and replays the original steps. If a change breaks earlier steps, the developer goes back to the version that got further.</p>
           <label>Repair model<select name="model">${options(Object.fromEntries(prototypeModels.map(model => [model.id, model.label])))}</select></label>
           ${area('objective', 'What should change?', 800, 'Fix the recorded failure while preserving gameplay and controls.')}
           <label>Attempt limit<select name="attempts">${options(repairAttempts, '2')}</select></label>
@@ -5404,7 +5409,54 @@ export function candidateReviewPage(project, candidate) {
     </section>` : ''}`, 'studio');
 }
 
-export function missionPage(project, mission, scope, groups, { canSaveDocuments = false, documents = [], references = [], canRetestProposal = false, canRetestMappedGodot = false, canRetestGodotRepair = false,
+function prototypeHistory(project, repair, canContinue) {
+  const base = projectPath(project.id);
+  const { runs, best } = repair.progress;
+  const name = run => run.attempt ? 'Repair ' + run.attempt : 'Starting version';
+  const bestRun = runs.find(run => run.report?.id === best.id);
+  const link = report => `${base}/workbench/${e(repair.findingId)}?repairFrom=${e(report.id)}#prototype-repair`;
+  const stopped = repair.status && best.outcome !== 'passed';
+  return `<section class="review repair-history" id="repairs">
+    <h2>Repair history</h2>
+    <div class="repair-overview">
+      <p><strong>${name(bestRun)}</strong> ${best.outcome === 'passed' ? 'passed all ' + best.total + ' steps.' :
+        'reached ' + best.passed + ' of ' + best.total + ' steps, the furthest in this mission.'}</p>
+      ${stopped && canContinue ? `<a class="quiet" href="${link(best)}">Plan another repair from here</a>` : ''}
+    </div>
+    <ol>${runs.map(run => {
+      const { report } = run;
+      const parent = run.source && runs.find(row => row.report?.id === run.source);
+      const play = report?.outcome === 'passed';
+      const failed = report?.firstFailed;
+      const revision = run.revisionId ?? report.revisionId;
+      return `<li>
+        <div class="repair-summary">
+          <h3>${name(run)}</h3>
+          ${parent ? `<span>${parent.attempt ? 'From ' + name(parent) : 'From the starting version'}</span>` : ''}
+          ${report ? `<progress value="${report.passed}" max="${report.total}" aria-label="${name(run)} steps passed"></progress>
+            <a href="${browserReportLink(base, revision, report.id)}">${report.passed}/${report.total} · ${e(report.outcome)}</a>` :
+            '<span>Retest unverified</span>'}
+        </div>
+        <div class="repair-evidence">
+          ${run.regressed ? '<strong>Lost progress</strong>' : ''}
+          ${failed ? `<code>${e(browserQaStep(failed))}</code>` : ''}
+          ${report?.observedText !== undefined ? `<span>Observed <code>${e(JSON.stringify(report.observedText))}</code></span>` : ''}
+          ${report?.errors?.length ? `<span>${e(report.errors[0])}</span>` : ''}
+          ${report?.layoutProblem ? `<span>${e(report.layoutProblem)}</span>` : ''}
+          ${report?.image ? `<details><summary>Final frame</summary>
+            <img alt="${name(run)} final frame" loading="lazy" src="${base}/workbench/browser-qa/${e(report.id)}/screenshot"></details>` : ''}
+        </div>
+        <div class="repair-links">
+          ${report || run.saved ? `<a ${play ? 'class="action" ' : ''}href="${base}/canvas?revision=${e(revision)}">${play ? 'Play repaired version' : 'Play ' + name(run).toLowerCase()}</a>` : ''}
+          ${run.saved ? `<a href="#task-${e(run.taskId)}">Inspect patch</a>` : ''}
+          ${stopped && canContinue && report && run !== bestRun ? `<a href="${link(report)}">Plan repair from this version</a>` : ''}
+        </div>
+      </li>`;
+    }).join('')}</ol>
+    <p>Play each version before accepting it. The replay covers only the recorded checks.</p></section>`;
+}
+
+export function missionPage(project, mission, scope, groups, { canContinueRepair = false, canSaveDocuments = false, documents = [], references = [], canRetestProposal = false, canRetestMappedGodot = false, canRetestGodotRepair = false,
   godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines = [], testedBuildEngines = [] } = {}) {
   const index = `${projectPath(project.id)}/missions`;
   const path = `${index}/${e(mission.id)}`;
@@ -5485,16 +5537,7 @@ export function missionPage(project, mission, scope, groups, { canSaveDocuments 
       ${mission.storyboard ? `<p><a href="${storyboardPath(project.id, mission.storyboard.id, mission.storyboard.version)}${mission.storyboard.shotId ? `#shot-${e(mission.storyboard.shotId)}` : ''}">Source storyboard · Version ${mission.storyboard.version}</a></p>` : ''}
       ${mission.sliceTrial ? `<p><a href="${index}/${e(mission.sliceTrial.missionId)}">Source slice plan</a></p>
         <details><summary>Shared build prompt</summary><p class="prose">${e(mission.sliceTrial.prompt)}</p></details>` : ''}
-      ${mission.prototypeRepair ? `<div class="review"><h2>Repair history</h2>
-        <ol>${mission.tasks.filter(task => task.prototype_change && task.run_state === 'completed').map(task => {
-          const { prototype } = JSON.parse(task.input);
-          const replay = mission.tasks.find(check => check.position === task.position + 1);
-          const passed = replay.browser_qa_outcome === 'passed' && replay.run_state === 'completed';
-          return `<li><a ${passed ? 'class="action" ' : ''}href="${projectPath(project.id)}/canvas?revision=${e(prototype.revisionId)}">${passed ? 'Play repaired version' : 'Play ' + e(prototype.revisionLabel)}</a>
-            · ${replay.browser_qa_outcome ? `<a href="${browserReportLink(projectPath(project.id), prototype.revisionId, replay.delivery_id)}">Retest ${e(replay.browser_qa_outcome)}</a>` : 'Retest unverified'}
-            · <a href="#task-${e(task.id)}">Inspect patch</a></li>`;
-        }).join('')}</ol>
-        <p>Play each version before accepting it. The replay covers only the recorded checks.</p></div>` : ''}
+      ${mission.prototypeRepair ? prototypeHistory(project, mission.prototypeRepair, canContinueRepair) : ''}
       ${mission.prototype ? `<div class="row">
         <a ${mission.prototypeRepair ? '' : 'class="action" '}href="${projectPath(project.id)}/canvas${mission.prototype.saved ? '?revision=' + e(mission.prototype.revisionId) : ''}">${mission.prototypeRepair ? 'Play original' : mission.prototype.saved ? 'Play on Canvas' : 'Open live Canvas'}</a>
         ${mission.prototype.sourceId ? `<a href="${projectPath(project.id)}/canvas?revision=${e(mission.prototype.sourceId)}">Play original game</a>` : ''}

@@ -238,7 +238,7 @@ A completed editor check that recorded a failed suite. Workbench links its origi
 
 ### Browser repair loop
 
-A scoped Workbench mission that uses a failed browser playtest to guide a series of private candidate builds. Each attempt replays the original test, and its result guides the next attempt or ends the loop.
+A scoped Workbench mission that uses a failed browser playtest to guide a series of private candidate builds. Each attempt replays the original test, and its result guides the next attempt or ends the loop. In a generated game, the repair history records which revision each attempt changed. The developer can resume from the version that passed the most steps without making it the project's working version.
 
 ### Packaged desktop check
 
