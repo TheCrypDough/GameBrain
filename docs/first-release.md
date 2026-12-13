@@ -1100,6 +1100,19 @@ Windows Chrome exercised the local path through the Workbench at 390 CSS pixels 
 
 On December 5, 2026, approved FFmpeg missions rendered the three captioned scenes of *The Last Relay* on Windows and Ubuntu under WSL. Chrome at phone width saved the branching draft and played a private revision. After acceptance and publication, a fresh visitor chose both paths and saw the corresponding endings and captions. The extracted ZIP matched the stored file hashes, and the public share record and Marketing kit pointed to the exact playable release. A damaged source render failed a fresh build while the published version kept its checked bytes. Withdrawing the release revoked public access to its clips. Native Omarchy, production hosting and physical-phone acceptance remain open. [Playable film verification](../test/playable-film.test.mjs)
 
+#### Make waiting a choice
+
+A button labeled “Wait” still requires a click. To give silence a consequence, open **Content Studio → Playable film**, add the choices and set each destination. Under **If the viewer does nothing**, select the choice that should happen automatically. Set the decision time to 2–30 whole seconds. Leave **Wait for a decision** selected for ordinary branching.
+
+| Timing | When the buttons appear | What happens when the viewer chooses |
+| --- | --- | --- |
+| Hold the last frame | When playback ends | The next scene starts immediately. With no input, the timer runs out on the still frame. |
+| Keep the scene moving | In the last seconds of the shot, or from the start of a shorter clip | The viewer can change their selection until the cut. The next scene starts when playback ends. |
+
+**Give me unlimited time to choose** turns timers off for the viewer. Every path still has a button. Moving choices follow playback, including pause. A hidden tab interrupts the hold and returning starts a fresh countdown. A film cannot screen with an automatic loop. The Screenwriter and Film Director can propose new labels for timed films while the saved destinations and timing stay locked.
+
+For example, let ringing the bell reveal sunrise and waiting reveal a moonlit platform. Rehearse the same footage twice, changing only the timing mode. For each version, ring once and start over. Leave the controls untouched on the second run. Check that each route reaches the intended ending and that the change happens at the right moment.
+
 #### Compare two sets of viewer choices
 
 In **Content Studio → Playable film**, save at least three scenes with finished cuts. Choose an opening, describe the decision the viewer faces and draft a film team mission. To keep existing paths, set each destination before saving, leave the buttons blank if needed and lock the destinations. A locked film needs two reachable endings. Enable **Plan** for local specialist conversations to run the mission.
@@ -1111,6 +1124,8 @@ The Screenwriter proposes actions. The Film Director independently proposes dial
 On December 6, 2026, phone-width Windows Chrome opened a rehearsal of the saved draft of *The Last Relay* in a separate tab and kept an unsaved title edit open. Both paths played their assigned renders and captions through their endings. The rehearsal used the same player as the exported film and left the revision list and browser build storage untouched. HTTP tests on Windows and Ubuntu WSL covered incomplete and stale drafts, signed-out access, cross-project media isolation and a changed source clip. [Draft rehearsal verification](../test/playable-film.test.mjs)
 
 #### Playable film browser checks
+
+For every timed scene, Browser QA checks each button and performs a separate pass with no choice input. It observes the end of the clip and the actual switch to the next scene. For a moving choice it seeks around the choice window and verifies that selecting a path while paused cannot start the next scene early. Timed checks retain the source, destination, mode and duration so a changed timer cannot stand in for a failed check. [Timed screening and retest cases](../test/playable-film.test.mjs)
 
 Browser QA can draft a mission against the saved browser build for a playable film revision. It checks that every scene starts playing and loads its assigned captions, then seeks near the end to exercise each choice and the restart control on each ending. The report names the scenes and choices covered, records the first unfinished check and keeps a private final frame. A failed report can become a Workbench finding and link to a later playable film retest. Full screenings and release acceptance remain creator actions.
 

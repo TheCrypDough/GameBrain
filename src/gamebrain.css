@@ -77,6 +77,9 @@ nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent
 .edit-options h2 { margin-top: 6px; }
 .edit-options .film-option { margin: 0; }
 .film-routes { list-style: none; padding: 0; margin: 0; }
+#choice-timer { overflow-wrap: anywhere; }
+#decision button[aria-pressed="true"] { box-shadow: inset 0 0 0 3px var(--ink); }
+[data-timing] label { margin-top: .7rem; }
 .film-routes li { border-top: 1px solid var(--rule); padding-block: 15px; }
 .film-routes li:last-child { padding-bottom: 0; }
 .film-routes small { color: var(--accent); margin-left: .5em; }

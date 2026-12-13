@@ -2487,6 +2487,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           throw new StudioError('Allow Plan for Local specialist conversations and reopen the film.', 409);
         }
         const { graph, scenes, sourceSha256 } = playableFilms.pathSource(projectId, version);
+        if (!locked && scenes.some(scene => scene.timing)) {
+          throw new StudioError('Keep the saved destinations while the film has timed choices.');
+        }
         if (locked) lockedFilmRoutes(graph);
         const prior = db.prepare(`SELECT m.id, m.goal, json_extract(t.input, '$.filmPaths') AS source
           FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
@@ -5321,7 +5324,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           const writer = pass.writerTask && checkedPath(claim.mission_id, pass.writerTask, graph);
           const director = pass.directorTask && checkedPath(claim.mission_id, pass.directorTask, graph, writer);
           input.specialistWork.filmPaths = { title: graph.title, opening: graph.opening, routes: graph.routes,
-            scenes: scenes.map(({ id, label, render, excerpt, choices }) => ({ id, label, render, excerpt,
+            scenes: scenes.map(({ id, label, render, excerpt, choices, timing }) => ({ id, label, render, excerpt, ...(timing && { timing }),
               ...(choices.length && { priorChoices: choices }) })),
             ...(writer && { writer }), ...(director && { director }) };
         } catch {

@@ -55,6 +55,7 @@ You have no video, sound or tools. Work only from the supplied scene notes. Neve
 Keep the specified opening. Use the creator's language throughout. Give your version a short name.
 Write one sentence under 18 words per note or recommendation. Describe a specific risk to the viewer.
 ${routes ? `The creator has locked the routes. In actions, write one new button label for each supplied route key.
+When a scene has timing, the route to timing.next also happens without input. Its label must describe letting that happen.
 Read the destination title AND its excerpt. The action must lead to that destination, not its alternative.
 For a route from a station to a departing train, an example is "${writer ? "I'm coming with you!" : 'Jump aboard'}".`
     : `In links, return each scene ID exactly once. Put each decision in that scene's array, not in the note.

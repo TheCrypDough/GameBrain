@@ -35,9 +35,11 @@ const story = [
 ];
 
 test('renders, reviews, exports and publishes one captioned film with two playable paths', { timeout: 150_000 }, t => filmStudio(t));
-test('film team proposes two playable versions with no changes until save', { timeout: 360_000 }, t => filmStudio(t, true));
+test('film team proposes two playable versions with no changes until save', { timeout: 360_000 }, t => filmStudio(t, { planning: true }));
+test('timed choices preserve both outcomes through the film team, rehearsal and browser screening',
+  { timeout: 180_000 }, t => filmStudio(t, { timing: true }));
 
-async function filmStudio(t, planning = false) {
+async function filmStudio(t, { planning = false, timing = false } = {}) {
   const tools = await Promise.all([runFile(ffmpeg, ['-encoders']), runFile(ffprobe, ['-version'])])
     .catch(error => { if (error.code !== 'ENOENT') throw error; return null; });
   if (!tools || !/\blibx264\b/u.test(tools[0].stdout)) {
@@ -66,8 +68,18 @@ async function filmStudio(t, planning = false) {
   const browserQa = chrome && createBrowserQaRunner({ executable: chrome, webBuilds, workbenchFiles,
     jobs: browserJobs, getRevision: store.revisionWebBuild });
   let misrouteScreening = false;
+  let earlyTransition;
   const filmAssembly = createFilmAssemblyRunner({ jobs: store.filmAssemblyJobs, reviewMedia,
     webBuilds: { ...webBuilds, assemble(files, save) {
+      if (earlyTransition) {
+        const player = files.find(file => file.path === 'player.js');
+        const original = player.content.toString();
+        const broken = earlyTransition === 'after'
+          ? original.replace('performance.now() + seconds * 1000', 'performance.now() + 900')
+          : original.replace('selected = id;', 'return playScene(id);');
+        assert.notEqual(broken, original);
+        player.content = Buffer.from(broken);
+      }
       const selected = misrouteScreening ? files.map(file => file.path !== 'player.js' ? file : {
         ...file, content: Buffer.from(file.content.toString().replace('() => playScene(id)', "() => playScene(id === 's3' ? 's2' : id)"))
       }) : files;
@@ -177,8 +189,12 @@ async function filmStudio(t, planning = false) {
     renders.push(store.content.renders(project, cut.split('/').at(-1))[0]);
   }
 
-  if (planning) return testFilmTeam(t, { store, project, other, root, author, renders, origin, cookie, send, post, model, filmPackets,
-    chrome, async step() { assert.equal(await worker.tick(), true); await runner.stop(); clock += 4000; } });
+  if (planning || timing) {
+    const exercise = planning ? testFilmTeam : testTimedFilm;
+    return exercise(t, { store, project, other, root, author, renders, origin, cookie, send, post, model, filmPackets,
+      advanceEarly: mode => { earlyTransition = mode; },
+      chrome, async step() { assert.equal(await worker.tick(), true); await runner.stop(); clock += 4000; } });
+  }
 
   const form = { version: '0', title, opening: 's1', revision: 'First branching cut', notes: 'Check both story choices.', intent: 'review',
     'scene-s1-choice-0': 'Restore the beacon', 'scene-s1-target-0': 's2',
@@ -837,6 +853,119 @@ async function filmStudio(t, planning = false) {
     assert.equal(manifest.media[0].sha256, render.preview.sha256);
     assert.deepEqual(archive.get(manifest.media[0].path), teaserBytes);
   });
+}
+
+async function testTimedFilm(t, { store, project, root, author, renders, origin, cookie, send, post, filmPackets, chrome, step, advanceEarly }) {
+  const form = { version: '0', title, opening: 's1', intent: 'save', 'scene-s1-choice-0': 'Restore the beacon',
+    'scene-s1-target-0': 's2', 'scene-s1-choice-1': 'Wait for the echo', 'scene-s1-target-1': 's3',
+    'scene-s1-wait': '2', 'scene-s1-seconds': '2', 'scene-s1-timing': 'after' };
+  for (const [i, { id, label }] of story.entries()) {
+    form['scene-' + id + '-label'] = label;
+    form['scene-' + id + '-render'] = renders[i].id;
+  }
+  for (const change of [{ wait: '3' }, { wait: '0' }, { timing: 'unknown' }, { seconds: '1' }, { seconds: '2.5' }, { seconds: '31' }]) {
+    const [[key, value]] = Object.entries(change);
+    assert.equal((await send(author, { ...form, ['scene-s1-' + key]: value })).status, 400);
+  }
+  const cycle = await send(author, { ...form, intent: 'review', revision: 'Loop', 'scene-s3-choice-0': 'Loop',
+    'scene-s3-target-0': 's1', 'scene-s3-wait': '1', 'scene-s3-timing': 'during', 'scene-s3-seconds': '3' });
+  assert.equal(cycle.status, 400);
+  assert.match(await cycle.text(), /automatic loop/u);
+  await post(author, form);
+  const { missions, playableFilms } = store;
+  const scopeId = missions.saveScope(project, { workspace: root, mode: 'mission', agentIds: [specialistConsultant.id,
+    ...(chrome ? [filmAssemblySpecialist.id, browserQaSpecialist.id] : [])], actions: chrome ? ['plan', 'build', 'test'] : ['plan'] });
+  const fields = { version: '1', scopeId, requestId: randomUUID(), direction: 'Keep the echo when the viewer waits.' };
+  const expected = { next: 's3', seconds: 2, mode: 'after' };
+  assert.deepEqual(playableFilms.rehearse(project, '1').scenes[0].timing, expected);
+  assert.equal((await send(author + '/paths', fields)).status, 400);
+  async function approved(path) {
+    const details = () => missions.details(project, path.split('/').at(-1));
+    await post(path + '/authorize', { mode: 'mission', reviewed: details().reviewKey });
+    for (const task of details().tasks) { await step(); await step(); }
+    assert.ok(details().complete, JSON.stringify(details().tasks.map(task => task.last_error)));
+    return details();
+  }
+  const plan = await approved(await post(author + '/paths', { ...fields, lock: 'yes' }));
+  const comparison = missions.filmPaths(project, plan.id);
+  assert.ok(filmPackets.length >= 3 && filmPackets.every(p => p.filmPaths.scenes[0].timing.next === 's3'));
+  for (const option of [comparison.A, comparison.B]) {
+    const rehearsal = playableFilms.rehearse(project, '1', option.links);
+    assert.deepEqual(rehearsal.scenes[0].timing, expected);
+  }
+  if (!chrome) return t.diagnostic('Set GAMEBRAIN_TEST_CHROMIUM to rehearse and screen both timed versions.');
+  const { chromium } = await import('playwright-core');
+  const browser = await chromium.launch({ executablePath: chrome });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
+  page.setDefaultTimeout(7000);
+  const [name, value] = cookie.split('=');
+  await page.context().addCookies([{ name, value, url: origin }]);
+  let failedHold;
+  for (const [i, mode] of ['after', 'during'].entries()) {
+    await page.goto(origin + author);
+    const opening = page.locator('[data-film-scene="s1"]');
+    assert.equal(await opening.getByLabel('If the viewer does nothing').inputValue(), '2');
+    assert.equal(await opening.getByLabel('Decision time in seconds').inputValue(), '2');
+    await opening.getByLabel('When to show choices').selectOption(mode);
+    if (mode === 'during') {
+      await opening.getByLabel('Choice 3', { exact: true }).fill('Listen again');
+      await opening.getByLabel('Goes to').nth(2).selectOption('s1');
+    }
+    await Promise.all([page.waitForNavigation(), page.getByRole('button', { name: 'Save draft' }).click()]);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    assert.equal(playableFilms.draft(project).version, i + 1);
+    await page.goto(origin + author + '/rehearse?version=' + (i + 1));
+    const video = page.locator('video');
+    const timer = page.locator('#choice-timer');
+    const moreTime = page.getByLabel('Give me unlimited time to choose');
+    await page.getByRole('button', { name: 'Start film' }).tap();
+    await timer.waitFor();
+    assert.match(await timer.textContent(), /Wait for the echo/u);
+    if (mode === 'after') {
+      await moreTime.check();
+      await page.waitForTimeout(2250);
+      assert.equal(await page.locator('#scene-title').textContent(), story[0].label);
+      assert.ok(await timer.isHidden());
+      await moreTime.uncheck();
+    } else {
+      await video.evaluate(v => v.pause());
+      await page.getByRole('button', { name: 'Restore the beacon' }).tap();
+      assert.match(await timer.textContent(), /Your choice · Restore/u);
+      await video.evaluate(v => v.play());
+    }
+    await page.getByRole('heading', { name: story[i ? 1 : 2].label }).waitFor();
+    await page.getByRole('heading', { name: 'The end' }).waitFor();
+    async function screen(revisionLabel, finding) {
+      const path = await post(author + '/screen' + (finding ? '?finding=' + finding : ''),
+        { scopeId, version: String(i + 1), requestId: randomUUID(), ...(finding ? {} : { profile: 'phone' }), revisionLabel });
+      const mission = await approved(path);
+      return store.browserQaJobs.get(project, mission.tasks[1].delivery_id);
+    }
+    const report = await screen('Test ' + mode);
+    assert.equal(report.outcome, 'passed', report.film.failure);
+    assert.deepEqual([report.passed, report.total], [8 + i, 8 + i]);
+    if (mode === 'during') assert.ok(report.film.coverage.some(check =>
+      check.choice === 'Listen again' && check.target === story[0].label));
+    assert.deepEqual(report.film.coverage.filter(check => check.withoutInput),
+      [{ scene: story[0].label, target: story[2].label, withoutInput: true, seconds: 2, mode }]);
+    assert.ok(report.film.coverage.some(check => check.choice === 'Restore the beacon' && check.target === story[1].label));
+    advanceEarly(mode);
+    const early = await screen('Early cut ' + mode);
+    advanceEarly(null);
+    assert.equal(early.outcome, 'failed');
+    assert.ok(early.finding_id);
+    if (mode === 'after') {
+      failedHold = early;
+      assert.deepEqual(JSON.parse(early.film.checkKey), ['no-input', 's1', 's3', 'after', 2]);
+      assert.match(early.film.failure, /without input/u);
+    } else {
+      assert.match(early.film.failure, /choosing Restore the beacon/u);
+      const changed = await screen('Cannot replace the missing hold', failedHold.finding_id);
+      assert.equal(changed.outcome, 'failed');
+      assert.equal(changed.film.failure, 'Restore the original check before retesting. ' + failedHold.film.failure);
+    }
+  }
 }
 
 async function testFilmTeam(t, { store, project, other, root, author, renders, origin, cookie, send, post, model, filmPackets, chrome, step }) {
