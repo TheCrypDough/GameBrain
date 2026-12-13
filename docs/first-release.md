@@ -1494,6 +1494,14 @@ Run `node --test test/canvas-questions.test.mjs test/canvas-reply-plan.test.mjs`
 
 Use this when a Canvas suggestion needs different game behavior. For example, try two taps to light a lantern while the released version still lights it after one.
 
+**Propose and build in one mission** is available from Canvas and **Workbench → Review project source**. You can also start from a finding. Select one file, describe the change, expand this option and select the web builder. Include optional Browser QA steps like the ones below. **Draft edit and preview** saves the entire sequence for authorization. With Scoped YOLO, **Start edit and preview** starts the sequence directly. Repeating the same submission opens the same mission.
+
+Only choose this combined route with trusted build tools and projects. Tools may run generated code with the Studio host’s permissions before you see the edit. The change goes into a staged copy. A missing replacement or a changed build input stops the build. **Pause dispatch** holds the next task. Use **Resume dispatch** to continue under the same scope.
+
+The progress panel tracks each specialist. **Play staged change** opens the private revision as soon as the build finishes. If a playtest fails, **Review failed check** opens its finding. The game remains playable. The working file, revision acceptance and publication each have their own controls.
+
+**To inspect the replacement before authorizing a build**, use the separate review route.
+
 1. Set up [local source review](#embedded-source-review) with native Codex and `GAMEBRAIN_CODEX_REVIEW_MODEL` set to an installed Ollama text model. In **Missions**, allow **Plan** for the Project Source Review Specialist and **Build** for a local web builder in the same workspace.
 2. Expand an option from a single reply or team plan. Choose **Propose a code change**. Use **Browse project files** or type a relative path to select one UTF-8 file up to 12 KiB. Describe the exact change and how to check it. Choose **Draft source review** and authorize the draft. The specialist receives the chosen option, planning focus and recorded project decisions as context for your request.
 3. Read the before and after text. Choose **Preview without applying** on the completed proposal. This also works with a standalone change proposal from Workbench. Select **Vite**, **Godot Web** or **Portable browser export**. Check the Godot preset when applicable. Portable projects must declare the edited file and every required build input in `gamebrain-pipeline.json`. Only run trusted projects. Build tools execute locally with the host account’s permissions.
@@ -1512,6 +1520,10 @@ Use this when a Canvas suggestion needs different game behavior. For example, tr
 On December 13, 2026, the [Canvas rehearsal](../test/canvas-reply-plan.test.mjs) used Windows Chrome at 390 CSS pixels, local Ollama `qwen2.5:7b` and native Codex through the OpenBot transport. The owner’s instruction specified the new threshold. The model proposed the exact replacement. The portable export stayed dark after one tap and lit after two. Applying and undoing the edit restored the original file. Discover kept serving the original release on the isolated test site. A separate scripted run repeated the preview with a deliberately incorrect expectation and recorded a finding.
 
 The [builder tests](../test/roundtable-web.test.mjs) used scripted proposals and real exports. Chrome checked the revised success message in the Three.js game built by Vite 8.4.1 and the four-pulse tuning log in Godot Web 4.7.2. Both rejected stale source. The Godot check verifies the loaded setting. Physical phones and native Omarchy still need a rehearsal.
+
+The combined mission ran on both builders under mission approval. The Canvas rehearsal used Scoped YOLO with a portable export. Windows and Ubuntu under WSL produced the same edited file and restored the original. An earlier local planning run suggested adding a beacon name to the required message. Studio now places the creator’s focus after team suggestions and asks the planner to preserve exact wording. Check the actual preview against your requirements even when the plan sounds right.
+
+With `GAMEBRAIN_TEST_CHROMIUM` set, run `node --test --test-name-pattern="a phone follows|combined preview" test/roundtable-web.test.mjs` to check live progress, the failed-check link, scope changes and missing or stale input. This rehearsal uses a local test builder by default.
 
 For the live Canvas run, set `GAMEBRAIN_TEST_CANVAS_TEAM_MODEL` and `GAMEBRAIN_TEST_CODEX_SOURCE_MODEL` to the installed model, `GAMEBRAIN_TEST_CODEX_EXECUTABLE` to the native Codex executable and `GAMEBRAIN_TEST_CHROMIUM` to Chrome or Chromium. Run `node --test --test-name-pattern="Installed Ollama specialists" test/canvas-reply-plan.test.mjs`. For the builder checks, keep the browser configured, set `GAMEBRAIN_TEST_VITE=1` and `GAMEBRAIN_TEST_GODOT_WEB` to the Godot executable with its Web template installed, then run `node --test --test-name-pattern="preview one source proposal" test/roundtable-web.test.mjs`.
 
