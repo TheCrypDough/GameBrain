@@ -73,6 +73,7 @@ function firstSteps(base, brief, permissions) {
     <div class="lc-start-links">
       <a class="action" ${open} href="${path}?guide=${type}">Plan with the team</a>${direct}
       <a ${open} href="${path}?guide=interactive">Explore a playable film</a>
+      <a ${open} href="${path}?guide=audience">Find your first audience</a>
       <a ${open} href="${base}#revisions">Add a revision</a>
     </div>`;
 }

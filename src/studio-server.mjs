@@ -361,6 +361,7 @@ async function askCanvas(runner, store, projectId, fields, source) {
   const assignments = teamPlan && await canvasPlanAssignments(runner, scope, scopeId, roleIds);
   const id = store.missions.draftCanvasQuestion(projectId, { ...source, roleIds, scopeId, teamPlan, focus, assignments, compareAction, delegate,
     playableGuide: fields.guide === 'interactive',
+    audienceGuide: fields.guide === 'audience',
     checkAdvice: fields.checkAdvice === 'yes' && { designChoice: fields.designChoice, testChoice: fields.testChoice } },
     (task, input) => runner.validateTask(task, input));
   return { id, mode: scope.mode };
@@ -4027,9 +4028,18 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           if (method === 'GET' && !resource && !assetId) {
             const sourceTask = url.searchParams.get('source');
+            let audiencePlan;
+            if (url.searchParams.has('fromPlan')) {
+              if (sourceTask || url.searchParams.has('revision')) throw new StudioError('Open one campaign idea at a time.');
+              const chosen = store.missions.details(projectId, url.searchParams.get('fromPlan'));
+              if (!chosen.proposal || !chosen.canvasReplyPlan?.campaign) {
+                throw new StudioError('Choose a first audience plan from this project.', 404);
+              }
+              audiencePlan = { id: chosen.id, brief: chosen.canvasReplyPlan.campaign };
+            }
             const announcement = store.announcements.campaignReport(projectId);
             return page(response, marketingPage(marketing.details(projectId, url.searchParams.get('revision')), sourceTask ? marketing.source(projectId, sourceTask) : null,
-              { scope: store.missions.scope(projectId), launchRevision: url.searchParams.get('revision'),
+              { scope: store.missions.scope(projectId), launchRevision: url.searchParams.get('revision'), audiencePlan,
                 campaignLinks: store.audience.campaignLinks(projectId),
                 announcementCampaigns: announcement.active ? announcement.links : [] }));
           }

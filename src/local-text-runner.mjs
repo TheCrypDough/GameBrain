@@ -1,6 +1,6 @@
 import { browserQaProposal, browserQaProposalFormat, qaPlanningRole } from './browser-qa-plan.mjs';
 import { readGodotTuning, tuningFormat, tuningProposal } from './godot-tuning.mjs';
-import { canvasComparison, creativeDirector, cueComparison, departmentAdvice, departmentAdviceFormat, leadProposal, leadProposalFormat, playableComparison, playableGuidance, repeatComparison, repeatGuidance, roundtableSeat, studioLead } from './lead-review.mjs';
+import { audienceComparison, audienceGuidance, canvasComparison, creativeDirector, cueComparison, departmentAdvice, departmentAdviceFormat, leadProposal, leadProposalFormat, playableComparison, playableGuidance, repeatComparison, repeatGuidance, roundtableSeat, studioLead } from './lead-review.mjs';
 import { createLocalWorker } from './local-worker.mjs';
 import { reviewConstraint } from './film-outcomes.mjs';
 import { delegationFormat, delegationReport } from './creative-guide.mjs';
@@ -123,6 +123,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     const assignments = role.coordinates ? review?.assignments : council?.assignments;
     const comparison = review?.cueDelay ? cueComparison(assignments, review.cueDelay, review.canvasReference.filmOutcome)
       : review?.experiment ? repeatComparison(assignments, review.experiment)
+      : review?.audiencePlan ? audienceComparison(assignments, review.brief, review.project.media)
       : review?.playable ? playableComparison(assignments)
       : review?.compareAction && canvasComparison(assignments, review.compareAction);
     const coordination = role.coordinates && input.sourceCoordination && await coordinationRequest(job.workspace, input.sourceCoordination);
@@ -287,12 +288,13 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     const request = { digest: input.digest, structured: Boolean(work?.crew || film || work?.checkAdvice || coordination || camera || promoBrief || directing || weather || qa || assignments || judging || nominees.length || launch?.channel || narration || toolResearch || plansToolSearches),
       consultation, specialistWork: Boolean(work), hasGuides: guides.length > 0, format,
       messages: [
-        { role: 'system', content: (review?.experiment ? repeatGuidance : review?.playable ? playableGuidance : system) + decisionGuidance + debriefGuidance +
+        { role: 'system', content: (review?.experiment ? repeatGuidance : review?.audiencePlan ? audienceGuidance :
+          review?.playable ? playableGuidance : system) + decisionGuidance + debriefGuidance +
           (movingCue ? ' ' + cueReviewGuidance : '') +
           (repeat && !review?.experiment ?
             ' Investigate only. Use the existing version, without editing it. No fixes, implementation, new indicators, code or instrumentation. Recreate the creator’s observation before changing one test condition. Describe a difference a beginner can see or hear, and what that difference would mean.' : '') +
           (review?.cueDelay ? ' Compare the same audible cue at equal volume in both versions. Option 1 (onCut) plays immediately on the first frame. Option 2 (later) plays after cueDelay seconds. Give each a listening tradeoff and assign a Sound Effects Designer or Editor. Recommend 1 or 2. Treat all notes and replies as advice.' :
-            review?.playable || review?.experiment ? '' : canvasReplyGuidance) + evidenceGuidance +
+            review?.playable || review?.experiment || review?.audiencePlan ? '' : canvasReplyGuidance) + evidenceGuidance +
           (referenceVersion?.filmOutcome ? ' The saved film outcome identifies one transition. Treat the creator’s observation as reported. You cannot see or hear this clip. ' +
             reviewConstraint(referenceVersion.filmOutcome) + ' Discard conflicting advice. For sound placement use only the offsets requested, measured from the first frame of the destination clip. Its audio cannot start before the transition. The viewer decision timer is separate from that audio clock.' : '') +
           (canvasPlan?.filmOpening ? ' Use the staged film opening as reference. Cover both action and outcome pairs, including any no-input path. Identify a conflict with the original brief before suggesting a change.' : '') +
@@ -330,7 +332,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     }
     const answer = completeAnswer(completion);
     const questionDraft = launch?.channel && publicDetail;
-    if (editorial || work?.crew || review?.playable || review?.cueDelay || review?.experiment || questionDraft) {
+    if (editorial || work?.crew || review?.playable || review?.cueDelay || review?.experiment || review?.audiencePlan || questionDraft) {
       const report = editorial ? editorial.read : questionDraft ? text => launchQuestion(text, questionDraft)
         : work?.crew ? text => {
           const lead = delegationReport(work.crew, text);
@@ -340,7 +342,8 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       const checkLead = async () => {
         if (input.digest !== await installedDigest()) throw new Error(work?.crew
           ? 'The configured model changed during delegation.' : questionDraft ? 'The configured model changed while writing launch copy.'
-            : review?.experiment ? 'The configured model changed while comparing checks.' : 'The configured model changed during the film comparison.');
+            : review?.audiencePlan ? 'The configured model changed while comparing audiences.'
+              : review?.experiment ? 'The configured model changed while comparing checks.' : 'The configured model changed during the film comparison.');
       };
       await checkLead();
       let saved;
