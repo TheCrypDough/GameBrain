@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
-import { flightInputs, hasFlightCourse } from './flight-source.mjs';
+import { flightInputs, hasFlightCourse, hasRescue, seaInputs } from './flight-source.mjs';
+import { coordinates, rehearseRescue } from './rescue-rehearsal.mjs';
 import { rehearseFlight } from './flight-rehearsal.mjs';
-import { checkFlightRuntime, FlightRuntimeMismatch } from './flight-runtime.mjs';
+import { checkFlightRuntime, checkRescueRuntime, FlightRuntimeMismatch, RescueRuntimeMismatch } from './flight-runtime.mjs';
 import { leadProposal } from './lead-review.mjs';
 import { verifyCaptions } from './captions.mjs';
 import { required, StudioError } from './studio-fields.mjs';
@@ -66,7 +67,7 @@ export async function councilPacket(source, observations, { reviewMedia, webBuil
   const { version, media, build, nativeBuild, editorTest } = source;
   const notes = automatic ? null : required(observations, 'Playtest or screening observations', councilNotesLimit);
   const artifacts = [];
-  let flightSimulation, flightSimulationUnavailable;
+  let flightSimulation, flightSimulationUnavailable, rescueSimulation, rescueSimulationUnavailable;
   let browser = [];
   let desktopStartup = [];
   let androidStartup = [];
@@ -85,6 +86,16 @@ export async function councilPacket(source, observations, { reviewMedia, webBuil
     await webBuilds.verify(build);
     const sha256 = webBuildFingerprint(build);
     artifacts.push({ kind: 'Saved web build manifest', sha256, bytes: build.bytes, verifiedNow: true });
+    if (hasRescue(build)) {
+      try {
+        await checkRescueRuntime(build, webBuilds);
+        const { summary } = await rehearseRescue(await seaInputs(build, webBuilds));
+        rescueSimulation = { manifestSha256: sha256, ...summary };
+      } catch (error) {
+        if (!(error instanceof RescueRuntimeMismatch)) throw error;
+        rescueSimulationUnavailable = error.message;
+      }
+    }
     if (hasFlightCourse(build)) {
       try {
         await checkFlightRuntime(build, webBuilds);
@@ -139,6 +150,8 @@ export async function councilPacket(source, observations, { reviewMedia, webBuil
     // A rule simulation can guide the next playtest but never unlocks a stability rating.
     ...(flightSimulation && { flightSimulation }),
     ...(flightSimulationUnavailable && { flightSimulationUnavailable }),
+    ...(rescueSimulation && { rescueSimulation }),
+    ...(rescueSimulationUnavailable && { rescueSimulationUnavailable }),
     findings: source.findings,
     ...(source.comparisons?.length && { creatorComparisons: source.comparisons }),
     qa: {
@@ -171,42 +184,54 @@ const object = properties => ({ type: 'object', additionalProperties: false, pro
 
 // For a simulation alone, give the council two controlled experiments. Studio supplies the
 // independent variables. The model picks the priority, planning owners, measures and tradeoffs.
-export function flightReview(council) {
+export function simulationReview(council) {
   const flight = council?.packet?.flightSimulation;
-  if (!flight || council.packet.observations || Object.keys(council.packet.qa).length ||
+  const rescue = council?.packet?.rescueSimulation;
+  const evidence = flight ?? rescue;
+  if (!evidence || council.packet.observations || Object.keys(council.packet.qa).length ||
       council.packet.findings?.length || council.packet.creatorComparisons?.length || council.audienceNotes?.length) return;
   if (council.seat !== 'improvement') {
-    const angle = council.seat === 'experience' ? 'Ask about decisions at a particular beacon, including single-key steering.'
+    const angle = council.seat === 'experience' ? (rescue ? 'Ask when a player understood how to brake and hold alongside a drifting raft.'
+      : 'Ask about decisions at a particular beacon, including single-key steering.')
       : 'Ask for repeatable checks with a stopwatch and recorded inputs for each weather take.';
-    return { nextTest: `Only simulated timing was measured. ${flight.focus} Ask a short human playtest question for each unrated observation. ${angle} Never report absence of issues.` };
+    return { nextTest: `Only simulated runs were measured. ${evidence.focus} Ask a short human playtest question for each unrated observation. ${angle} Never report absence of issues.` };
   }
   const planners = council.assignments.filter(assignment => assignment.actions.includes('plan'));
   if (!planners.length) return;
-  const other = flight.options.find(option => option.pace === flight.suggestedPace && option.pace !== flight.pace)
-    ?? flight.options.filter(option => option.pace !== flight.pace)
+  const other = flight?.options.find(option => option.pace === flight.suggestedPace && option.pace !== flight.pace)
+    ?? flight?.options.filter(option => option.pace !== flight.pace)
       .sort((a, b) => Math.abs(a.seconds - flight.seconds) - Math.abs(b.seconds - flight.seconds))[0];
-  const timing = `Compare ${flight.seconds} s with ${other.seconds} s using single-key steering`;
-  const steering = `Compare single-key and eight-direction steering at ${flight.seconds} s`;
-  const measures = ['finish rate', 'time to each beacon', 'missed beacons', 'remaining time at finish'];
+  const move = rescue?.move;
+  const variable = move ? 'approach' : rescue ? 'radius' : 'timing';
+  const first = move ? `Compare crew ${move.crew} at ${coordinates(move.from)} and ${coordinates(move.to)}`
+    : rescue ? `Compare ${rescue.rules.pickupRadius} m and ${rescue.radius} m pickup circles using single-key steering`
+    : `Compare ${flight.seconds} s with ${other.seconds} s using single-key steering`;
+  const steering = rescue ? `Compare single-key and combined steering at a ${rescue.rules.pickupRadius} m pickup radius`
+    : `Compare single-key and eight-direction steering at ${flight.seconds} s`;
+  const measures = rescue ? ['finish rate', 'time to each pickup', 'missed passes', 'fast entries']
+    : ['finish rate', 'time to each beacon', 'missed beacons', 'remaining time at finish'];
   const experiment = object({
     assignment: { type: 'integer', enum: planners.map(item => item.number) },
     measure: { type: 'string', enum: measures },
     tradeoff: { type: 'string', minLength: 1, maxLength: 200 }
   });
   return {
-    nextTest: `${flight.focus} Plan two human playtests. 1. ${timing}. 2. ${steering}. Recommend one and explain why in a short sentence. Select one planner, a measure and a tradeoff for each test. No performance or human evidence is available.`,
+    variable,
+    nextTest: `${evidence.focus} Plan two human playtests. 1. ${first}. 2. ${steering}. Recommend one and explain why in a short sentence. Select one planner, a measure and a tradeoff for each test. No performance or human evidence is available.`,
     format: object({ recommendation: { type: 'integer', enum: [1, 2] }, rationale: { type: 'string', minLength: 1, maxLength: 200 },
-      timing: experiment, steering: experiment }),
+      [variable]: experiment, steering: experiment }),
     proposal(answer) {
       let result;
       try { result = JSON.parse(answer); } catch { /* Check the response shape below. */ }
-      const options = [timing, steering].map((title, i) => {
-        const plan = i === 0 ? result?.timing : result?.steering;
-        if (!measures.includes(plan?.measure)) throw new Error('Choose a supported flight test measure.');
-        const weather = flight.results.some(run => run.take === 'Alternate') ? 'each weather take separately' : 'the main weather take';
+      const options = [first, steering].map((title, i) => {
+        const plan = i === 0 ? result?.[variable] : result?.steering;
+        if (!measures.includes(plan?.measure)) throw new Error('Choose a supported playtest measure.');
+        const weather = evidence.results.some(run => run.take === 'Alternate') ? 'each weather take separately' : 'the main weather take';
+        const fixed = rescue ? ` Keep the speed threshold at ${rescue.rules.pickupSpeed} m/s and the hold at ${rescue.rules.alongsideSeconds} s.` : '';
+        const route = move && !i ? `Keep the other crews, steering and ${rescue.rules.pickupRadius} m radius fixed.` : 'Keep the route fixed.';
         return { title, goal: `${title}. Measure ${plan.measure} with human players on the same course.`,
           tradeoff: plan.tradeoff, tasks: [{ action: 'plan', assignment: plan.assignment,
-            instructions: `Plan a human playtest for ${weather}. ${title}. Keep the route fixed. Record ${plan.measure} for both conditions and define an acceptance threshold before testing.` }] };
+            instructions: `Plan a human playtest for ${weather}. ${title}. ${route}${fixed} Record ${plan.measure} for both conditions and define an acceptance threshold before testing.` }] };
       });
       return leadProposal(planners, JSON.stringify({ recommendation: result.recommendation, rationale: result.rationale, options }), 'Improvement Council');
     }

@@ -263,6 +263,13 @@ test('new revisions automatically reach the council under the saved execution mo
     async complete({ messages, format }) {
       const payload = JSON.parse(messages[1].content);
       packets.push({ payload, format });
+      if (payload.assignments && payload.evidence.rescueSimulation) {
+        const assignment = payload.assignments.find(item => item.agentId === producer).number;
+        const plan = { recommendation: 1, rationale: 'Compare the pickup distance first.',
+          steering: { assignment, measure: 'missed passes', tradeoff: 'Requires two runs.' },
+          radius: { assignment, measure: 'time to each pickup', tradeoff: 'Requires two pickup settings.' } };
+        return { complete: true, message: { role: 'assistant', content: JSON.stringify(plan) } };
+      }
       if (payload.assignments && payload.evidence.flightSimulation) {
         const assignment = payload.assignments.find(item => item.agentId === producer).number;
         const plan = { recommendation: 1, rationale: 'Start with the timing comparison.',
@@ -432,6 +439,39 @@ test('new revisions automatically reach the council under the saved execution mo
     const html = await (await send(base + '/missions/' + council.id)).text();
     assert.match(html, /Simulated flight runs/u);
     assert.ok(html.includes(`href="${base}/revisions/${revisionId}/flight"`));
+    assert.equal(store.catalog().length, 0);
+  });
+
+  await t.test('a rescue simulation supplies both judges and the council with planning evidence only', async () => {
+    const path = base + '/content/environment';
+    const saved = await post(path, { title: 'Outer channel', timeline: JSON.stringify(environmentDefaults) });
+    const version = new URL(saved, origin).searchParams.get('timeline');
+    const play = await post(path + '/' + version + '/browser', { label: 'Breakwater rescue', atSea: 'yes' });
+    const revisionId = play.split('/').at(-2);
+    packets.length = 0;
+    for (let step = 0; step < 6; step++) {
+      assert.equal(await worker.tick(), true);
+      await runner.stop();
+      at += 4000;
+    }
+    const [council] = missions.revisionCouncils(game, revisionId);
+    const session = missions.details(game, council.id);
+    assert.ok(session.complete, JSON.stringify(session.tasks.map(task => task.answer)));
+    assert.equal(packets.length, 3);
+    const { rescueSimulation, artifacts } = packets[0].payload.evidence;
+    assert.equal(rescueSimulation.manifestSha256, artifacts[0].sha256);
+    assert.equal(rescueSimulation.results.length, 2);
+    for (const request of packets) assert.deepEqual(request.payload.evidence.rescueSimulation, rescueSimulation);
+    for (const judge of packets.slice(0, 2)) {
+      for (const rating of Object.values(judge.format.properties)) assert.deepEqual(rating.properties.assessment.enum, ['unrated']);
+    }
+    const proposed = JSON.parse(session.tasks[2].lead_proposal);
+    assert.match(proposed.options[0].title, /Compare 6 m and 5 m/u);
+    assert.match(proposed.options[1].title, /single-key and combined steering/u);
+    for (const option of proposed.options) assert.equal(option.tasks[0].action, 'plan');
+    const html = await (await send(base + '/missions/' + council.id)).text();
+    assert.match(html, /Simulated rescue runs/u);
+    assert.ok(html.includes(`href="${base}/revisions/${revisionId}/rescue"`));
     assert.equal(store.catalog().length, 0);
   });
 });

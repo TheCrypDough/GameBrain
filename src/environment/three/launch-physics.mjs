@@ -76,9 +76,14 @@ export function advanceLaunch(hull, seconds, throttle, wheel, state, surface, af
 
 // The crew drift with the current even while the skipper is turning around.
 // Match their velocity for a short interval before transferring anyone.
-export function rescueRun(x, z) {
+export function defaultRescue() {
+  return { rafts: [{ x: 0, z: -44 }, { x: 45, z: -82 }, { x: -23, z: -115 }],
+    pickupRadius: 6, pickupSpeed: 3, alongsideSeconds: .45 };
+}
+
+export function rescueRun(x, z, rules = defaultRescue()) {
   return {
-    rafts: [[0, -44], [45, -82], [-23, -115]].map(([dx, dz]) => ({ x: x + dx, z: z + dz })),
+    ...rules, rafts: rules.rafts.map(raft => ({ x: x + raft.x, z: z + raft.z })),
     aboard: 0, alongside: 0, finished: 0
   };
 }
@@ -93,9 +98,9 @@ export function guideRescue(run, hull, state, delta) {
   const dx = target.x - hull.x, dz = target.z - hull.z;
   const bearing = Math.atan2(dx, -dz) - hull.heading;
   const distance = Math.hypot(dx, dz);
-  const near = distance <= 6;
-  run.alongside = near && hull.speed <= 3 ? run.alongside + delta : 0;
-  if (run.alongside >= .45) {
+  const near = distance <= run.pickupRadius;
+  run.alongside = near && hull.speed <= run.pickupSpeed ? run.alongside + delta : 0;
+  if (run.alongside >= run.alongsideSeconds) {
     run.aboard++;
     run.alongside = 0;
     if (run.aboard === run.rafts.length) run.finished = hull.elapsed;

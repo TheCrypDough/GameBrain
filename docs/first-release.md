@@ -741,6 +741,19 @@ Use the arrows, WASD or the touch pad. **Reset** or **R** returns to launch. **B
 
 The launch samples the authored wave surface at six positions and integrates buoyancy, damping, pitch, roll, propulsion, drag, current and wind at 90 steps per simulated second. A 97 × 97 grid follows the boat and carries the wake with the current. The wake displaces the rendered surface and fades after passage. It does not feed back into hull buoyancy or reflect from the shoreline. This is a game simulation.
 
+#### Test and edit rescue
+
+On **Canvas** or in the private player for a revision that starts with a sea rescue, choose **Test and edit rescue**. GameBrain verifies the browser files and the version of the steering and pickup rules. The original fixed three-crew player and the current editable player can both be tested.
+
+1. Replay the chart, drag its clock or jump to a pickup time. North is up. Solid mint shows combined steering and throttle. Dashed amber shows one key at a time. Switch weather to check both saved takes. **Download replay** saves an interactive HTML report that runs offline without Studio or editing controls.
+2. Choose one to six crews. Enter east and north offsets in metres or select **Place on chart**, choose a crew and tap the chart. Keep positions within 180 m of the origin on each axis and leave at least 20 m between starting positions, including the launch. A negative offset moves west or south.
+3. Set the pickup radius, maximum water-relative speed and hold time. **Test changes** compares the draft with the saved revision. The quick radius comparison changes only that setting. For a distant miss Studio can try up to two alternative approaches of roughly the same length. It offers a move if an unsuccessful run finishes and every run reaches at least as many crews as before. Check the route with a player before adopting the change.
+4. Enter a new name and **Save new revision**. Keep the original timeline and kit pinned for this step. Studio keeps the browser format and frozen weather, including the alternate take, and links the two reports. The new game gets its own review. The saved settings travel to the offline game and the Godot project.
+
+The keyboard pilots use range, bearing and water-relative speed to decide when to turn, brake or accelerate. They sample the game at 30 frames per second with 90 physics steps per second and steering intervals of 100 or 400 milliseconds. The simulator stops a run after 90 seconds without a pickup. The playable game has no deadline. A fast entry exceeds the speed threshold. A missed pass leaves the circle without a transfer.
+
+The judges and Improvement Council receive the same revision fingerprint and simulated results. Simulation alone leaves all five ratings unavailable. With planning enabled the council can compare a route change or pickup radius against a steering experiment and assign a human test plan. The owner controls which change to save. Run the [editor and replay tests](../test/portable-world.test.mjs) and [council checks](../test/review-council.test.mjs). Set `GAMEBRAIN_TEST_RESCUE_MODEL` to an installed Ollama model for the live council test.
+
 #### Continue in Godot
 
 In the private player for a **Standard** or **Offline** revision that starts in the boat, choose **Download Godot boat project**. Keep the timeline and kit pinned. Studio verifies the stored browser files, the launch choice, the pinned source and the weather takes. The ZIP carries a file inventory and browser fingerprint in `launch-build.json`. Publishing a browser game leaves this project private.

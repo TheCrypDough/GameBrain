@@ -287,7 +287,7 @@ func guide() -> void:
 		helm.hint = "Shallows or map edge. Reverse and turn."
 	elif hull.alongside > 0:
 		helm.hint = "Taking crew aboard…"
-	elif distance < 15 and hull.speed > mission.pickupSpeed:
+	elif distance < mission.pickupRadius + 9 and hull.speed > mission.pickupSpeed:
 		helm.hint = "Brake now · Hold ↓"
 	else:
 		helm.hint = ""

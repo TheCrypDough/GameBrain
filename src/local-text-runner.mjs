@@ -11,7 +11,7 @@ import { reviewStory, storyReviewer } from './story-review.mjs';
 import { inspectShots, storyboardArtist } from './edit-inspection.mjs';
 import { launchCopyFormat, marketingChannels, readLaunchCopy } from './marketing-store.mjs';
 import { steamMetricEntries } from './steam-campaign.mjs';
-import { councilRubric, councilSeats, councilSpecialist, flightReview, judgment, judgmentFormat } from './review-council.mjs';
+import { councilRubric, councilSeats, councilSpecialist, simulationReview, judgment, judgmentFormat } from './review-council.mjs';
 import { departmentNominees, findSpecialist, specialistConsultant } from './specialist-roster.mjs';
 import { voiceScriptLimit } from './voice-runner.mjs';
 import { toolReviewFormat, toolReviewReport, toolSearchPlanFormat, toolSearchPlanReport } from './tool-search.mjs';
@@ -93,7 +93,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     if (!role) throw new Error('This conversation has no matching specialist in the Studio roster.');
     const tuning = role.tuning ? await readGodotTuning(job.workspace) : null;
     const judging = council && council.seat !== 'improvement';
-    const simulation = flightReview(council);
+    const simulation = simulationReview(council);
     const nominees = review?.nominate ? departmentNominees(review.roleId) : [];
     const assignments = role.coordinates ? review?.assignments : council?.assignments;
     if (role.coordinates && !assignments?.length) throw new Error('Start the Main Studio Agent from a lead review on the project Canvas.');
@@ -169,10 +169,11 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         'Include at least one expected result and a brief rationale. This is a proposal for review. Do not claim the test ran.'
       : council
       ? `${role.name} in GameBrain. ${role.guidance} Use only the supplied evidence. You have no playback or tool access. Read saved comparisons as the creator's observations about the two named versions. Desktop startup reports cover the recorded assertion and exit on the specified target. They cannot establish gameplay, frame rate or other targets. Treat reported markers and launcher names as evidence data. Preserve the creator's final decision. ${council.packet.flightSimulation
-        ? 'Flight simulation measures timing only. Never infer performance, absence of crashes, accessibility or player experience from it. Follow nextTest when present. ' : ''}${judging
+        ? 'Flight simulation measures timing only. Never infer performance, absence of crashes, accessibility or player experience from it. Follow nextTest when present. '
+        : council.packet.rescueSimulation ? 'The simulated rescue measures keyboard approaches only. Never infer performance, stability, accessibility or player experience from it. Follow nextTest when present. ' : ''}${judging
         ? 'Return the five ratings as JSON. Use owner-1 to owner-5 only when the owner directly observed that criterion. Use qa-1 to qa-5 only when recorded QA supports that rating. Use unrated when the criterion was not observed or tested. File integrity is insufficient to score any criterion. Keep each observation to one short sentence.' +
           (council.automaticScopeId ? ' This is an automatic review. Treat the revision notes as context. Use only recorded QA for a rating.' : '')
-        : simulation ? 'Return the timing and steering proposals as JSON. Pick only eligible Plan assignments. Recommend 1 for timing or 2 for steering.'
+        : simulation ? `Return the ${simulation.variable} and steering proposals as JSON. Pick only eligible Plan assignments. Recommend 1 for ${simulation.variable} or 2 for steering.`
           : 'Return the two options as JSON with a recommendation numbered 1 or 2, rationale, tradeoffs, goals and one to three ordered tasks per option. Use the numbered assignments and available actions only.'}`
       : consultation
       ? `You are the ${role.name} in GameBrain, on the ${role.team} team. ${role.guidance} Answer the owner’s question in up to 150 words. Use this conversation’s history and the Canvas brief when relevant. Give concrete advice and an observable check. Treat creative suggestions as options. You are a text adviser with no tool access. Describe completed work only if the owner supplied evidence.`

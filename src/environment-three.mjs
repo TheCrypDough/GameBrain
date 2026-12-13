@@ -6,7 +6,8 @@ import { environmentProvenance, withPinnedEnvironment } from './environment-sour
 import { parseEnvironment } from './environment-sampler.mjs';
 import { flightBounds, flightCourse } from './environment/three/flight-course.mjs';
 import { flightInputs } from './flight-source.mjs';
-import { checkFlightRuntime, stagedFlightRules } from './flight-runtime.mjs';
+import { checkFlightRuntime, stagedFlightRules, stagedRescueRules } from './flight-runtime.mjs';
+import { checkedRescue } from './rescue-rules.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 import { portableWorld } from './portable-world.mjs';
 import { StudioError } from './studio-fields.mjs';
@@ -77,7 +78,28 @@ export async function retimeFlight({ build, revisionId, pace, ...options }, save
   });
 }
 
-export async function stageThreeEnvironment({ selection, libraryFiles, webBuilds, scratchRoot, portable = false, alternate, course, atSea, frozenWeather }, save) {
+// The report route has already verified the original player and weather.
+// Rebuild only from the pinned assets, with the frozen alternate take.
+export async function rebuildRescue({ build, revisionId, inputs, summary, rescue, ...options }, save) {
+  const { selection } = options;
+  const source = build.provenance;
+  if (selection.timeline.id !== source.environmentVersion || selection.kit.id !== source.kitVersion ||
+      selection.kit.sha256 !== source.kitSha256 || selection.profile.sha256 !== source.profileSha256 ||
+      selection.timeline.geography) {
+    throw new StudioError('Restore the original timeline and environment kit before rebuilding this rescue.', 409);
+  }
+  const parent = { revisionId, fingerprint: webBuildFingerprint(build), summary };
+  return stageThreeEnvironment({ ...options, portable: Boolean(source.offlineHtml), atSea: true, rescue,
+    frozenWeather: inputs.payload['alternate-weather.json'] }, candidate => {
+    if (!isDeepStrictEqual(source.files, candidate.provenance.files)) {
+      throw new StudioError('The rebuilt world differs from the saved rescue.', 409);
+    }
+    if (source.alternateWeather) candidate.provenance.alternateWeather = source.alternateWeather;
+    return save({ ...candidate, rescueParent: parent });
+  });
+}
+
+export async function stageThreeEnvironment({ selection, libraryFiles, webBuilds, scratchRoot, portable = false, alternate, course, atSea, rescue, frozenWeather }, save) {
   if (atSea && course) throw new StudioError('Choose one starting activity. You can board the boat after leaving the flight trial.');
   let trial;
   if (course) {
@@ -100,6 +122,8 @@ export async function stageThreeEnvironment({ selection, libraryFiles, webBuilds
     const provenance = environmentProvenance(selection, 'three', version, files);
     provenance.cameraSequence = 1;
     if (atSea) provenance.atSea = true;
+    if (atSea && !selection.timeline.geography) provenance.rescue = checkedRescue(rescue);
+    const rescueRules = provenance.rescue && await stagedRescueRules(output);
     const rules = trial && await stagedFlightRules(output);
     if (trial) {
       const content = JSON.stringify(trial) + '\n';
@@ -117,6 +141,7 @@ export async function stageThreeEnvironment({ selection, libraryFiles, webBuilds
     const directory = portable ? await portableWorld({ directory: output, scratch, modules,
       files: ['environment-build.json', ...Object.keys(files)] }) : output;
     return await webBuilds.snapshot(directory, build => save({ ...build, provenance,
+      ...(rescueRules && { rescueRuntime: { rules: rescueRules, manifest: webBuildFingerprint(build) } }),
       ...(rules && { flightRuntime: { rules, manifest: webBuildFingerprint(build) } }) }));
   });
 }

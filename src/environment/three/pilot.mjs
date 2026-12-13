@@ -7,7 +7,7 @@ const el = id => document.getElementById(id);
 const degrees = radians => Math.round(radians * 180 / Math.PI);
 const compass = angle => String((degrees(angle) % 360 + 360) % 360).padStart(3, '0') + '°';
 
-export function pilot({ scene, camera, land, afloat, conditions, profile, buoy, flightCourse }) {
+export function pilot({ scene, camera, land, afloat, conditions, profile, buoy, flightCourse, rescue }) {
   const button = el('helm-toggle'), hint = el('helm-hint'), view = el('stern-view');
   const beacon = el('beacon').querySelector('span');
   const label = afloat ? 'Pilot boat' : 'Sea rescue';
@@ -51,7 +51,7 @@ export function pilot({ scene, camera, land, afloat, conditions, profile, buoy, 
     }
     bearing = hull.heading;
     cameraHeight = level;
-    run = afloat ? null : rescueRun(hull.x, hull.z);
+    run = afloat ? null : rescueRun(hull.x, hull.z, rescue);
     message = '';
     reverse = false;
     view.textContent = 'Bow view';
@@ -118,7 +118,7 @@ export function pilot({ scene, camera, land, afloat, conditions, profile, buoy, 
     }
     if (hull.elapsed < nextHud && !message && !run?.finished) return;
     nextHud = hull.elapsed + .08;
-    el('aboard').textContent = run ? run.aboard + ' / 3' : compass(hull.heading);
+    el('aboard').textContent = run ? run.aboard + ' / ' + run.rafts.length : compass(hull.heading);
     el('knots').textContent = hull.speed.toFixed(1) + ' m/s';
     beacon.hidden = Boolean(run?.finished);
     beacon.style.transform = 'rotate(' + (direction?.bearing ?? -hull.heading) + 'rad)';
@@ -127,11 +127,11 @@ export function pilot({ scene, camera, land, afloat, conditions, profile, buoy, 
       : 'North');
     el('bearing').textContent = run?.finished ? run.finished.toFixed(1) + ' s'
       : direction ? Math.round(direction.distance) + ' m' : 'N';
-    const text = !underway ? (run ? 'Follow the arrow to each raft. Slow to 3 m/s within 6 m.' : 'Use the arrows to steer. Down brakes and reverses.')
+    const text = !underway ? (run ? `Follow the arrow to each raft. Slow to ${run.pickupSpeed} m/s within ${run.pickupRadius} m.` : 'Use the arrows to steer. Down brakes and reverses.')
       : hull.grounded ? 'Shallow water or map edge. Reverse and turn.'
-      : run?.finished ? 'All three crews safe · Reset to play again'
-      : message || (direction?.near ? hull.speed > 3 ? 'Brake now · Hold ↓' : 'Taking crew aboard…'
-        : direction && direction.distance < 15 && hull.speed > 3 ? 'Slow down · Hold ↓' : '');
+      : run?.finished ? (run.rafts.length === 3 ? 'All three crews safe' : 'Rescue complete') + ' · Reset to play again'
+      : message || (direction?.near ? hull.speed > run.pickupSpeed ? 'Brake now · Hold ↓' : 'Taking crew aboard…'
+        : direction && direction.distance < run.pickupRadius + 9 && hull.speed > run.pickupSpeed ? 'Slow down · Hold ↓' : '');
     if (hint.textContent !== text) hint.textContent = text;
   }
 
@@ -152,7 +152,7 @@ export function pilot({ scene, camera, land, afloat, conditions, profile, buoy, 
     const previous = run?.aboard;
     const direction = run && guideRescue(run, hull, state, dt);
     if (run && previous !== run.aboard) {
-      sound.rescue(run.aboard);
+      sound.rescue(Boolean(run.finished));
       message = 'Crew aboard · Follow the next signal';
       if (run.finished && !flightCourse) window.parent.postMessage({ type: 'gamebrain:experience', phase: 'complete' }, '*');
     } else if (direction && direction.distance < 30) message = '';

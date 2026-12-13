@@ -95,12 +95,14 @@ import { pinNedoAnimation } from './nedo-runtime-pin.mjs';
 import { stageGodotFitting, stageLiveFitting, stageUnityFitting, stageUnrealFitting } from './nedo-live-build.mjs';
 import { createNedoRunner, nedoSpecialist } from './nedo-runner.mjs';
 import { buildEnvironmentKit, environmentInput } from './environment-kit.mjs';
-import { retimeFlight, stageThreeEnvironment } from './environment-three.mjs';
-import { editShotPage, flightReportPage, improvePlaytestPage } from './studio-pages.mjs';
+import { rebuildRescue, retimeFlight, stageThreeEnvironment } from './environment-three.mjs';
+import { editShotPage, flightReportPage, improvePlaytestPage, rescueReportPage } from './studio-pages.mjs';
+import { moveCrew, rehearseRescue } from './rescue-rehearsal.mjs';
+import { rescueForm } from './rescue-rules.mjs';
 import { flightPaces, rehearseFlight } from './flight-rehearsal.mjs';
-import { checkFlightRuntime } from './flight-runtime.mjs';
+import { checkFlightRuntime, checkRescueRuntime } from './flight-runtime.mjs';
 import { withPinnedEnvironment } from './environment-source.mjs';
-import { cameraExport, cameraScene, flightInputs, hasFlightCourse, hasSeaLaunch } from './flight-source.mjs';
+import { cameraExport, cameraScene, flightInputs, hasFlightCourse, hasRescue, hasSeaLaunch, seaInputs } from './flight-source.mjs';
 import { stageGodotFlight, stageGodotLaunch } from './godot-flight.mjs';
 import { downloadStoryProject, storyProject } from './story-project.mjs';
 import { stageUnityEnvironment } from './environment-unity.mjs';
@@ -132,7 +134,8 @@ import { isThreeGame, threeGame } from './three-game.mjs';
 import { threeStarters } from './three-starters.mjs';
 
 const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), 'utf8') + '\n' +
-  await readFile(new URL('./flight-report.css', import.meta.url), 'utf8');
+  await readFile(new URL('./flight-report.css', import.meta.url), 'utf8') + '\n' +
+  await readFile(new URL('./rescue-report.css', import.meta.url), 'utf8');
 const canvasStyle = await readFile(new URL('./live-canvas.css', import.meta.url), 'utf8');
 const canvasScript = await readFile(new URL('./live-canvas-browser.js', import.meta.url), 'utf8');
 const findingScript = await readFile(new URL('./workbench-browser.js', import.meta.url), 'utf8');
@@ -143,6 +146,7 @@ const transcriptScript = await readFile(new URL('./transcript-browser.js', impor
 const environmentScripts = new Map(await Promise.all([
   ['/environment/flight-editor.js', './flight-editor.js'],
   ['/environment/flight-replay.js', './flight-replay.js'],
+  ['/environment/rescue-chart.js', './rescue-chart.js'],
   ['/environment/flight-course.mjs', './environment/three/flight-course.mjs'],
   ['/environment/preview.js', './environment-browser.js'],
   ['/environment/sampler.mjs', './environment-sampler.mjs']
@@ -221,6 +225,7 @@ const blenderLibraryRoute = new RegExp(`^/studio/projects/(${uuid})/content/rend
 const storyboardRenderRoute = new RegExp(`^/studio/projects/(${uuid})/content/renders/([a-f0-9]{64})/storyboard$`);
 const studioPlayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/play(?:/(export))?$`);
 const flightReportRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/flight$`);
+const rescueReportRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/rescue$`);
 const flightExports = new Map([
   ['godot', { stage: stageGodotFlight }],
   ['unity', { stage: stageUnityEnvironment }],
@@ -1394,7 +1399,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const revisionId = note?.revision_id ?? url.searchParams.get('revision') ?? working?.current.id;
           const choice = note?.clip_id ?? note?.source ?? url.searchParams.get('view');
           const variants = [];
-          let selected, view, screening, track, flight, illustrated;
+          let selected, view, screening, track, flight, rescue, illustrated;
           if (revisionId !== undefined) {
             const { selected: revision, web, preview, clips } = store.canvasSources(projectId, revisionId, choice);
             selected = revision;
@@ -1410,6 +1415,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               const { build } = store.revisionWebBuild(projectId, revisionId);
               screening = prepareScreening(revisionId, build, origin, session, projectId);
               flight = hasFlightCourse(build);
+              rescue = hasRescue(build);
               illustrated = isStoryBuild(build);
             }
             if (view.id === 'preview') track = store.revisionPreview(projectId, revisionId).captions;
@@ -1419,7 +1425,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           return page(response, liveCanvasPage(project, { feed, selected, revisions: store.comparisonRevisions(projectId),
             clueReport: illustrated ? store.missions.clueReport(projectId, selected.id) : undefined,
             writingReport: illustrated ? store.missions.clueReport(projectId, selected.id, null, 'writing') : undefined,
-            variants, view, screening, track, flight, illustrated, note, latest, working, voice }));
+            variants, view, screening, track, flight, rescue, illustrated, note, latest, working, voice }));
         }
         if (method === 'GET' && revisionPackage) {
           const [, projectId, revisionId] = revisionPackage;
@@ -1633,6 +1639,62 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return redirect(response, `${back}#decision-${id}`);
           }
         }
+        const rescueReport = path.match(rescueReportRoute);
+        if (rescueReport && webBuilds) {
+          const [, projectId, revisionId] = rescueReport;
+          const base = `/studio/projects/${projectId}/revisions`;
+          const { build, label } = store.revisionWebBuild(projectId, revisionId);
+          if (!hasRescue(build)) throw new StudioError('Choose an open-water rescue revision.', 404);
+          back = `${base}/${revisionId}/play`;
+          const configured = Boolean(libraryFiles && environmentScratchRoot);
+          const fingerprint = webBuildFingerprint(build);
+          const fields = method === 'POST' ? await formData(request) : null;
+          if (fields && (fields.fingerprint !== fingerprint || !['preview', 'compare', 'approach', 'save'].includes(fields.operation))) {
+            throw new StudioError('Reopen the rescue chart for this revision.', 409);
+          }
+          const checkSession = () => {
+            if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again to open the chart.', 401);
+          };
+          await webBuilds.verify(build);
+          await checkRescueRuntime(build, webBuilds);
+          const inputs = await seaInputs(build, webBuilds);
+          const approach = fields?.operation === 'approach';
+          const compare = fields?.operation === 'compare' || approach;
+          const save = fields?.operation === 'save';
+          const edits = fields && !compare ? rescueForm(fields) : inputs.rules;
+          const changed = compare || !isDeepStrictEqual(inputs.rules, edits);
+          const report = await rehearseRescue(inputs, { trace: !changed && !save });
+          if (approach && !report.summary.move) throw new StudioError('No tested move improved this route.', 409);
+          const rescue = approach ? moveCrew(inputs.rules, report.summary.move)
+            : compare ? { ...inputs.rules, pickupRadius: report.summary.radius } : edits;
+          checkSession();
+          if (save) {
+            if (!configured) throw new StudioError('Connect the Library to save a new rescue.', 409);
+            if (!changed) throw new StudioError('Change a raft position or pickup setting first.');
+            const nextLabel = required(fields.label, 'Revision label', 80);
+            const version = build.provenance.environmentVersion;
+            const selection = store.library.pinnedEnvironment(projectId, version);
+            const revision = await rebuildRescue({ build, revisionId, inputs, summary: report.summary, rescue,
+              webBuilds, selection, libraryFiles, scratchRoot: environmentScratchRoot }, candidate => {
+              checkSession();
+              const current = store.library.pinnedEnvironment(projectId, version);
+              if (current.profile.sha256 !== selection.profile.sha256 || current.kit.sha256 !== selection.kit.sha256) {
+                throw new StudioError('The pinned environment changed during the rebuild.', 409);
+              }
+              return store.addRevision(projectId, { label: nextLabel, destination: 'browser',
+                notes: `Sea rescue revised from ${revisionId} · ${rescue.rafts.length} crews · ${rescue.pickupRadius} m radius · ${rescue.pickupSpeed} m/s · ${rescue.alongsideSeconds} s alongside.` }, null, null, candidate);
+            });
+            return redirect(response, `${base}/${revision}/rescue`);
+          }
+          const current = changed ? await rehearseRescue({ ...inputs, rules: rescue }, { trace: true, suggest: false }) : report;
+          checkSession();
+          const offline = method === 'GET' && url.searchParams.get('format') === 'html';
+          if (offline) response.setHeader('Content-Disposition', `attachment; filename="gamebrain-rescue-${revisionId}.html"`);
+          else response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'");
+          return page(response, rescueReportPage({ ...current, path, fingerprint, label, configured,
+            preview: changed, draftLabel: fields?.label, previous: changed ? report.summary : build.rescueParent?.summary,
+            parent: !changed && build.rescueParent, offline: offline && { stylesheet, script: environmentScripts.get('/environment/rescue-chart.js') } }));
+        }
         const flightReport = path.match(flightReportRoute);
         if (flightReport && webBuilds) {
           const [, projectId, revisionId] = flightReport;
@@ -1769,6 +1831,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           return player(response, { title: build.playableFilm?.title ?? store.project(projectId).title, label, ...screening,
             back, backLabel: 'Revision review', build, download: path + '/export', flightProjects, launchProject, storyProjects: isStoryBuild(build), crew,
             flightReport: hasFlightCourse(build) && `/studio/projects/${projectId}/revisions/${revisionId}/flight`, playableFilm: Boolean(build.playableFilm),
+            rescueReport: hasRescue(build) && `/studio/projects/${projectId}/revisions/${revisionId}/rescue`,
             capture: { projectId, revisionId }, gameplay: gameplay && `/studio/projects/${projectId}/revisions/${revisionId}/gameplay` });
         }
         const teaser = path.match(playableTeaserRoute);
