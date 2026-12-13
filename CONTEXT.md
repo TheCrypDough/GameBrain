@@ -102,6 +102,10 @@ A proposal chosen from a Canvas discussion. It pairs two viewer actions with the
 
 An existing playable film choice that also takes effect when the viewer gives no input. The creator can hold the final frame for a decision or show the choices before the scene ends. The viewer can disable the timer and still reach every destination.
 
+### Film outcome note
+
+A private Canvas observation on one transition in a saved playable film revision. It identifies the starting scene, the action or lack of input, the destination and the exact footage. A comparison links the note to a creator-selected path in a second revision. The verdict records a preference. Release acceptance remains a separate decision.
+
 ### Film screening mission
 
 One mission that assembles a saved playable film draft into a private revision and checks the scenes, captions, choices and endings of that revision before release. From a Workbench finding, it replays the original failed check and records the result in that finding’s retest history.

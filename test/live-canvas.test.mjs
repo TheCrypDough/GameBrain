@@ -169,7 +169,7 @@ test('upgrades an existing conversation and keeps historical notes with their or
   const revisionId = first.addRevision(project, { ...version, url: 'https://example.test/' });
   first.close();
   const prior = new DatabaseSync(file);
-  prior.exec('DROP TABLE library_camera_sequence; DROP TABLE canvas_version_change; DROP TABLE gameplay_finding; DROP TABLE canvas_note; PRAGMA user_version = 75;');
+  prior.exec('DROP TABLE film_outcome_comparison; DROP TABLE film_outcome_note; DROP TABLE library_camera_sequence; DROP TABLE canvas_version_change; DROP TABLE gameplay_finding; DROP TABLE canvas_note; PRAGMA user_version = 75;');
   prior.close();
   const second = openStudio(file);
   const id = randomUUID();
@@ -195,7 +195,7 @@ test('Schema 76 gains a private working version without changing a review, listi
   const second = store.addRevision(project, { ...version, label: 'Console build', destination: 'download', url: 'https://example.test/second' });
   store.close();
   const prior = new DatabaseSync(file);
-  prior.exec('DROP TABLE library_camera_sequence; DROP TABLE canvas_version_change; PRAGMA user_version = 76;');
+  prior.exec('DROP TABLE film_outcome_comparison; DROP TABLE film_outcome_note; DROP TABLE library_camera_sequence; DROP TABLE canvas_version_change; PRAGMA user_version = 76;');
   prior.close();
   store = openStudio(file);
   const initial = store.canvasVersions.state(project);
@@ -215,6 +215,31 @@ test('Schema 76 gains a private working version without changing a review, listi
     assert.equal(restored.projectDetails(project).revisions.find(item => item.id === second).decision, null);
     assert.equal(restored.projectDetails(project).workingHistory.length, 1);
   } finally { restored.close(); }
+});
+
+test('schema 79 preserves an ordinary note and comparison from a schema 78 Studio', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'gamebrain-outcome-migration-'));
+  const file = join(root, 'studio.sqlite');
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const first = openStudio(file);
+  const project = first.createProject(who);
+  const baseline = first.addRevision(project, { ...version, url: 'https://example.test/one' });
+  const candidate = first.addRevision(project, { ...version, label: 'Second', url: 'https://example.test/two' });
+  const id = randomUUID();
+  const note = first.postBrief(project, { id: randomUUID(), brief: 'Check the music.' }, { revisionId: baseline, source: 'revision' });
+  first.comparisons.create(project, { id, baseline, candidate, criterion: 'Listen for a pause.' });
+  first.close();
+  const old = new DatabaseSync(file);
+  old.exec('DROP TABLE film_outcome_comparison; DROP TABLE film_outcome_note; PRAGMA user_version = 78;');
+  old.close();
+  const migrated = openStudio(file);
+  try {
+    assert.equal(migrated.canvasNote(project, note).revision_id, baseline);
+    assert.equal(migrated.canvasNote(project, note).filmOutcome, undefined);
+    assert.deepEqual(migrated.filmOutcomeNotes(project, baseline), []);
+    assert.equal(migrated.comparisons.get(project, id).candidate_id, candidate);
+    assert.equal(migrated.comparisons.filmPair(project, id), undefined);
+  } finally { migrated.close(); }
 });
 
 test('Working versions reject stale and cross-project choices and leave explicit targets intact', async t => {

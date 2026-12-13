@@ -45,6 +45,7 @@ import { createMissionStore, missionSchema } from './mission-store.mjs';
 import { activeHold, createModerationStore, moderationSchema } from './moderation-store.mjs';
 import { createSpotlightStore, spotlightSchema } from './spotlight-store.mjs';
 import { createPlayableFilmStore, playableFilmSchema } from './playable-film.mjs';
+import { filmOutcomeSchema } from './film-outcomes.mjs';
 import { createPortableResultStore } from './portable-engine.mjs';
 import { createNpcStore, npcPreviewSchema } from './npc-preview.mjs';
 import { createSteamInstallStore, steamInstallSchema } from './steam-install-store.mjs';
@@ -269,7 +270,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 78) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 79) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -351,6 +352,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 75) db.exec(canvasNoteSchema);
       if (version <= 76) db.exec(canvasVersionSchema);
       if (version <= 77) db.exec(cameraSequenceSchema);
+      if (version <= 78) db.exec(filmOutcomeSchema);
     });
   } catch (error) {
     db.close();
@@ -1025,16 +1027,23 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       `).all();
     },
     canvasNote: canvas.note,
+    filmOutcomeNotes: canvas.outcomes,
     canvasQuestionView: canvas.question,
     canvasSources: canvas.sources,
     canvasVersions,
     latestRevision: canvasVersions.latest,
-    postBrief(projectId, { id, brief }, view) {
+    postBrief(projectId, { id, brief }, view, filmOutcome) {
       const text = required(brief, 'Project brief', view ? noteLimit : briefLimit);
       if (typeof id !== 'string' || !briefId.test(id)) throw new StudioError('Refresh the Canvas before posting.');
       return write(() => {
         project(projectId);
         const binding = view && canvas.bind(projectId, view);
+        if (filmOutcome) {
+          const build = binding?.source === 'web' && webBuild(binding.revisionId);
+          if (!build?.playableFilm || webBuildFingerprint(build) !== filmOutcome.manifest) {
+            throw new StudioError('Choose a path on the reviewed film.', 409);
+          }
+        }
         if (missions.directQuestion(projectId, id)) throw new StudioError('Already asked the team. Start a new post.', 409);
         const body = (binding?.prefix ?? '') + text;
         const result = db.prepare(`
@@ -1043,8 +1052,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         if (!result.changes && projectBrief(projectId, id).body !== body) {
           throw new StudioError('That post was already saved. Start a new post to send different text.', 409);
         }
-        canvas.attach(projectId, id, binding, result.changes);
-        if (result.changes) missions.prepareToolSearchForNewBrief(projectId, id);
+        canvas.attach(projectId, id, binding, result.changes, filmOutcome);
+        if (result.changes && !filmOutcome) missions.prepareToolSearchForNewBrief(projectId, id);
         return id;
       });
     },
@@ -1055,7 +1064,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       }
       const posts = db.prepare(`
         SELECT posts.*, n.revision_id AS note_revision, n.position_ms AS note_ms, n.source AS note_source,
-          v.label AS note_label, game.build AS note_build FROM (
+          v.label AS note_label, game.build AS note_build, f.brief_id AS film_note FROM (
         SELECT id, body, created_at, 'brief' AS kind, 'You' AS author, NULL AS mission_id, NULL AS mission_title,
           NULL AS lead_proposal, NULL AS role_id, NULL AS message_id, NULL AS proposal_missions, NULL AS handoff_hold,
           (SELECT mission_id FROM brief_tool_search_plan WHERE brief_id = project_brief.id) AS automatic_tool_search_mission,
@@ -1092,6 +1101,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
           AND (c.id IS NULL OR c.shared_at IS NOT NULL)
         ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?
         ) posts LEFT JOIN canvas_note n ON posts.kind = 'brief' AND n.brief_id = posts.id
+        LEFT JOIN film_outcome_note f ON f.brief_id = n.brief_id
         LEFT JOIN revision v ON v.id = n.revision_id
         LEFT JOIN revision_web_build game ON game.revision_id = v.id AND n.source IN ('web', 'clip')
         ORDER BY posts.created_at DESC, posts.id DESC

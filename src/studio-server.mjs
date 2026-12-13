@@ -46,6 +46,8 @@ import { createOpenBotTextBackend } from './openbot-text-backend.mjs';
 import { downloadPressKit } from './press-kit.mjs';
 import { assemblePlayableFilm, createFilmAssemblyRunner, playableFilmPlayer, playedMedia } from './playable-film.mjs';
 import { draftPlayableTeaser, playableTeaserSource } from './playable-film-teaser.mjs';
+import { filmNote, filmOutcomes, outcomeLabel, outcomePaths, outcomeQuestion, outcomeTeams, outcomeTiming, recordedOutcome, selectedOutcome } from './film-outcomes.mjs';
+import { filmOutcomePage } from './studio-pages.mjs';
 import { createPrivateStreamer } from './private-media.mjs';
 import { createPortableEngineRunner, portablePlans, portableSpecialist, readPortableTools, verifyPortableResult } from './portable-engine.mjs';
 import { unityBuildSpecialist } from './unity-desktop.mjs';
@@ -146,6 +148,7 @@ const previewProgressScript = await readFile(new URL('./preview-progress.js', im
 const gameplayScript = await readFile(new URL('./gameplay-browser.js', import.meta.url), 'utf8');
 const cameraCrewScript = await readFile(new URL('./camera-crew-browser.js', import.meta.url), 'utf8');
 const filmProgressScript = await readFile(new URL('./film-progress.js', import.meta.url), 'utf8');
+const outcomeReplayScript = await readFile(new URL('./film-outcome-browser.js', import.meta.url), 'utf8');
 const transcriptScript = await readFile(new URL('./transcript-browser.js', import.meta.url), 'utf8');
 const environmentScripts = new Map(await Promise.all([
   ['/environment/flight-editor.js', './flight-editor.js'],
@@ -237,6 +240,7 @@ const flightExports = new Map([
   ['unreal-preview', { stage: stageUnrealEnvironment, version: unrealEnvironmentPreview }]
 ]);
 const playableTeaserRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/teaser(?:/([a-f0-9]{64})/press)?$`);
+const filmOutcomeRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/outcomes$`);
 const gameplayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/gameplay(/cut)?$`);
 const playableFilmRoute = new RegExp(`^/studio/projects/(${uuid})/content/playable-film(?:/(rehearse|screen|paths))?$`);
 const findingCaptureRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/findings$`);
@@ -918,6 +922,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       if (method === 'GET' && path === '/preview-progress.js') {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
         return response.end(previewProgressScript);
+      }
+      if (method === 'GET' && path === '/film-outcome.js') {
+        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+        return response.end(outcomeReplayScript);
       }
       if (method === 'GET' && path === '/film-progress.js') {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
@@ -1947,7 +1955,68 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             back, backLabel: 'Revision review', build, download: path + '/export', flightProjects, launchProject, storyProjects: isStoryBuild(build), crew, desktopGame,
             flightReport: hasFlightCourse(build) && `/studio/projects/${projectId}/revisions/${revisionId}/flight`, playableFilm: Boolean(build.playableFilm),
             rescueReport: hasRescue(build) && `/studio/projects/${projectId}/revisions/${revisionId}/rescue`,
-            capture: { projectId, revisionId }, gameplay: gameplay && `/studio/projects/${projectId}/revisions/${revisionId}/gameplay` });
+            capture: { projectId, revisionId, outcome: build.playableFilm && url.searchParams.has('outcome') &&
+              filmNote(store, projectId, url.searchParams.get('outcome')) },
+            gameplay: gameplay && `/studio/projects/${projectId}/revisions/${revisionId}/gameplay` });
+        }
+        const filmReview = path.match(filmOutcomeRoute);
+        if (filmReview) {
+          if (!['GET', 'POST'].includes(method)) throw new StudioError('Open a film or save a review.', 405);
+          const [, projectId, revisionId] = filmReview;
+          const base = '/studio/projects/' + projectId;
+          back = base + '/revisions/' + revisionId + '/play';
+          const query = url.searchParams;
+          const note = query.has('note') && filmNote(store, projectId, query.get('note'), revisionId);
+          const original = await outcomePaths(store, webBuilds, projectId, revisionId);
+          const saved = note && recordedOutcome(original.paths, note.filmOutcome);
+          if (note && query.has('route')) throw new StudioError('Open one saved note or choose a path.');
+          const selected = saved || (query.has('route') ? original.paths.get(query.get('route')) : original.paths.values().next().value);
+          if (!selected) throw new StudioError('Choose a path in this film.', 404);
+          const current = note ? path + '?note=' + note.brief_id : path;
+          back = current;
+          const candidateId = query.get('candidate');
+          if (query.has('candidate') && (!note || !candidateId || candidateId === revisionId)) {
+            throw new StudioError('Choose a different playable revision for the saved note.');
+          }
+          const candidate = candidateId && await outcomePaths(store, webBuilds, projectId, candidateId);
+          if (method === 'POST') {
+            const fields = await formData(request);
+            if (!note && fields.intent === 'note') {
+              const { reference } = selectedOutcome(original.paths, fields.route, fields.manifest);
+              const observation = required(fields.observation, 'What you noticed', 900);
+              const brief = outcomeLabel(reference) + '\n' + outcomeTiming(reference) + '\n' + observation;
+              const id = store.postBrief(projectId, { id: fields.requestId, brief }, { revisionId, source: 'web' }, reference);
+              return redirect(response, path + '?note=' + id);
+            }
+            if (note && fields.intent === 'ask' && Object.hasOwn(outcomeTeams, fields.team)) {
+              const team = outcomeTeams[fields.team];
+              const { question, cueDelay } = outcomeQuestion(fields.team, note.filmOutcome, fields.delay);
+              const { id } = await askCanvas(runner, store, projectId, {
+                scopeId: fields.scopeId, delegate: 'interactive', teamPlan: fields.teamPlan,
+                focus: 'Compare two ways to address the creator’s note. Give each option one planning task. ' + question,
+                ...Object.fromEntries(team.roles.map(role => ['role-' + role, 'yes']))
+              }, { kind: 'brief', postId: note.brief_id, requestId: fields.requestId, question, outcomeReview: true, cueDelay });
+              return redirect(response, base + '/missions/' + id);
+            }
+            if (candidate && fields.intent === 'compare') {
+              const target = selectedOutcome(candidate.paths, fields.route, fields.manifest);
+              const id = store.comparisons.create(projectId, { id: fields.requestId, baseline: revisionId,
+                candidate: candidateId, criterion: fields.criterion }, { noteId: note.brief_id, candidate: target.reference });
+              return redirect(response, base + '/comparisons/' + id);
+            }
+            throw new StudioError('Choose a valid action for this film note.');
+          }
+          const scope = store.missions.scope(projectId);
+          const { src } = prepareScreening(revisionId, original.build, origin, session);
+          response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; media-src 'self'");
+          return page(response, filmOutcomePage(store.project(projectId), {
+            original, selected, src, note, candidate, scope, configured: runner.localTextConfigured && typeof runner.validateTask === 'function',
+            sourceCut: store.content.outcomeCut(projectId, selected.to, original.build.playableFilm.sourceRenders),
+            recent: store.filmOutcomeNotes(projectId, revisionId),
+            pairs: note && store.comparisons.forFilmNote(projectId, note.brief_id),
+            discussions: note && store.missions.filmDiscussions(projectId, note.brief_id),
+            alternatives: note && store.browserQaRevisions(projectId, null, true).filter(item => item.id !== revisionId)
+          }));
         }
         const teaser = path.match(playableTeaserRoute);
         if (teaser) {
@@ -2087,9 +2156,22 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return { ...variant, videoAvailable: Boolean(reviewMedia && variant.media),
               ...(webBuilds && variant.build && prepareScreening(revisionId, variant.build, origin, session)) };
           });
-          response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; frame-src 'self'; media-src 'self'`);
+          const pair = store.comparisons.filmPair(projectId, id);
+          let filmReviewPair;
+          if (pair) {
+            if (!webBuilds) throw new StudioError('Playable film storage is unavailable on this host.', 409);
+            const note = filmNote(store, projectId, pair.noteId, saved.baseline_id);
+            const [before, after] = await Promise.all(variants.map(async (variant, index) => {
+              const paths = await filmOutcomes(variant.build, webBuilds);
+              return recordedOutcome(paths, index ? pair.candidate : note.filmOutcome);
+            }));
+            filmReviewPair = { note, before, after };
+          }
+          response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; frame-src 'self'; media-src 'self'` +
+            (filmReviewPair ? "; script-src 'self'" : ''));
           const scope = store.missions.scope(projectId);
           return page(response, comparisonPage(project, saved, variants, {
+            filmReviewPair,
             working: store.canvasVersions.state(projectId),
             configured: runner.comparisonVideoConfigured, scoped: Boolean(scope?.agents.includes(ffmpegSpecialist.id) && scope.actions.includes('render')),
             sources: libraryFiles ? store.library.videoSources(projectId) : [], renders: store.content.comparisonRenders(projectId, id),
@@ -2836,6 +2918,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           back = `${projectBase}/content/playable-film`;
           const query = url.searchParams;
           let plan;
+          const outcome = query.has('outcome') && filmNote(store, projectId, query.get('outcome'));
+          if (outcome) {
+            if (operation || [...query.keys()].some(key => key !== 'outcome')) {
+              throw new StudioError('Open the outcome note separately from other film edits.');
+            }
+            back += '?outcome=' + outcome.brief_id;
+          }
           const fromPlan = query.get('fromPlan');
           if (query.has('fromPlan') && (!fromPlan || operation || query.has('mission') || query.has('option') ||
               query.has('render') || query.has('version') || query.has('finding'))) {
@@ -2904,7 +2993,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               configured: runner.localTextConfigured, recent: store.missions.recentFilmPaths(projectId, draft.version) };
             return page(response, playableFilmPage(store.project(projectId), draft,
               store.content.renders(projectId), Boolean(reviewMedia && webBuilds), finding, incoming,
-              runner.filmScreeningConfigured ? store.missions.scope(projectId) ?? null : undefined, team, plan, direction));
+              runner.filmScreeningConfigured ? store.missions.scope(projectId) ?? null : undefined, team, plan, direction, outcome));
           }
           const fields = await formData(request);
           const forReview = fields.intent === 'review';
@@ -2919,7 +3008,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               notes: reviewNotes || 'Playable film with ' + build.playableFilm.scenes + ' scenes.' },
             null, null, build, null, { filmDraftVersion: draft.version }));
           return redirect(response, finding ? `${projectBase}/workbench/${finding.id}?revision=${revisionId}#retests`
-            : `${projectBase}/revisions/${revisionId}/play`);
+            : `${projectBase}/revisions/${revisionId}/play` + (outcome ? '?outcome=' + outcome.brief_id : ''));
         }
         const flowTarget = path.match(googleFlowRoute);
         if (flowTarget) {

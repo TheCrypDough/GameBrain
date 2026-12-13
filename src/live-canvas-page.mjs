@@ -33,6 +33,7 @@ function postRow(base, post, { leads, roundtable, scopeId, mode, prototypes, fil
     ${post.lead_proposal && !post.handoff_hold
       ? proposalCard(JSON.parse(post.lead_proposal), base + '/missions', post.mission_id, post.id, post.proposal_missions, true, post.canvas_option) : ''}
     <div class="lc-tools">
+      ${post.film_note ? `<a ${open} href="${base}/revisions/${e(post.note_revision)}/outcomes?note=${id}">Review outcome</a>` : ''}
       ${role ? `<button type="button" data-reply="${id}" data-role="${e(role.id)}">Reply</button>` : ''}
       ${role && post.reply_goal && !post.lead_proposal && role.id !== 'independent-evidence-reviewer' ?
         `<button type="button" aria-haspopup="dialog" data-check-advice="${canvasQuestionLink(base, 'handoff', post.id)}"

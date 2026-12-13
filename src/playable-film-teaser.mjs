@@ -7,20 +7,25 @@ import { webBuildFingerprint } from './web-build.mjs';
 
 export const teaserFormats = { portrait: 'Portrait · 720 × 1280', landscape: 'Landscape · 1280 × 720' };
 
-export async function playableTeaserSource(build, webBuilds) {
+export async function readPlayableFilm(build, webBuilds) {
   if (!build?.playableFilm) throw new StudioError('Choose a saved playable film revision.', 409);
   const entry = build.files.find(file => file.path === 'index.html' && file.bytes <= 64 * 1024);
   if (!entry) throw new StudioError('The saved film has no readable scene graph.', 409);
   const chunks = [];
   for await (const chunk of webBuilds.archiveChunks(build, entry)) chunks.push(chunk);
   const data = /<script type="application\/json" id="film">([^<]+)<\/script>/u.exec(Buffer.concat(chunks).toString('utf8'))?.[1];
-  let opening;
   try {
     const film = JSON.parse(data);
-    opening = film.scenes.find(scene => scene.id === film.opening);
+    if (Array.isArray(film?.scenes) && film.scenes.some(scene => scene?.id === film.opening)) return film;
   } catch {
-    throw new StudioError('The saved film has no readable scene graph.', 409);
+    // Invalid saved players must not be interpreted as a different revision.
   }
+  throw new StudioError('The saved film has no readable scene graph.', 409);
+}
+
+export async function playableTeaserSource(build, webBuilds) {
+  const film = await readPlayableFilm(build, webBuilds);
+  const opening = film.scenes.find(scene => scene.id === film.opening);
   const file = /^media\/[a-f0-9-]{36}\.mp4$/u.test(opening?.clip ?? '') &&
     build.files.find(file => file.path === opening.clip && file.bytes > 0);
   if (!file || typeof opening.label !== 'string' || !opening.label.trim()) {

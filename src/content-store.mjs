@@ -662,6 +662,16 @@ export function createContentStore(db, write, project, storyboards, library) {
       return db.prepare(`${completedRender} AND json_extract(j.result, '$.playableTeaser.revisionId') = ?
         ORDER BY j.created_at DESC, j.rowid DESC`).all(projectId, revisionId).map(renderRecord);
     },
+    outcomeCut(projectId, { clip, sha256 }, sourceRenders) {
+      // A title or a matching image alone cannot establish which timeline
+      // the creator used. Require both the exact preview and its render job.
+      const row = db.prepare(`SELECT ${renderedCut} AS id, j.id AS renderId ${completedTask}
+        ${finishedInProject} AND j.provider = 'ffmpeg'
+        AND 'media/' || json_extract(j.result, '$.preview.id') || '.mp4' = ?
+        AND json_extract(j.result, '$.preview.sha256') = ?`).get(projectId, clip, sha256);
+      if (!row?.id || !sourceRenders?.includes(row.renderId)) return;
+      return db.prepare('SELECT id, title FROM content_cut WHERE project_id = ? AND id = ?').get(projectId, row.id);
+    },
     render(projectId, jobId) {
       const row = db.prepare(`${completedRender} AND j.id = ?`).get(projectId, jobId);
       if (!row) throw new StudioError('Finished render not found in this project.', 404);

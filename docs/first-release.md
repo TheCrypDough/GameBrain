@@ -1127,6 +1127,19 @@ A button labeled “Wait” still requires a click. To give silence a consequenc
 
 For example, let ringing the bell reveal sunrise and waiting reveal a moonlit platform. Rehearse the same footage twice, changing only the timing mode. For each version, ring once and start over. Leave the controls untouched on the second run. Check that each route reaches the intended ending and that the change happens at the right moment.
 
+#### Review an outcome with the team
+
+In a private playable film, open **Review outcomes**. Pick the path you took. Choosing a button and letting its timer run out can reach the same footage. Select **No input** to review the automatic transition. Watch the clips, then replay the full film to judge the cut. **Save outcome note** keeps your observation on that revision in Canvas. Saving alone starts no work.
+
+1. Choose **Picture and edit**, **Choice and timing** or **Sound and dialogue**. The Cinematics & Editorial Lead assigns two specialists. They read your observation and the saved path. Only you can judge what you see and hear. In mission mode review the plan before authorizing it. Scoped YOLO starts the requested discussion within the project scope.
+2. For sound, try a chime as a moonlit platform appears. Set the later cue to `0.200` seconds. Ask the Main Studio Agent for two proposals. Both play the same chime. On the cut, the sound can tie the image to the choice. A short delay gives the image time to register. Listen for which version makes the consequence clearer.
+3. Follow **Edit sound** when the source cut is available. Check its current contents, adjust the cue and render again. Use **Open current draft with note** and select the new render for that scene. Create a private revision and choose **Compare with original outcome**. Select the corresponding path explicitly, even when scene names match.
+4. Use **Replay baseline** and **Replay candidate**. Check the full films with the same input. Record what improved and which version you prefer. The original remains available. Review, screening and publication still have their own steps.
+
+On December 13, 2026, a Windows Chrome test at 375 CSS pixels exercised both replay controls. A separate Ubuntu WSL rehearsal of *The Lift* used four roles on one local Qwen 2.5 7B model through OpenBot. After restoring the private test Studio in another directory, decoding both rendered files confirmed the change in chime timing. These tests used original demo material.
+
+Stop Studio and back up its database and managed assets before upgrading. Schema 79 adds two tables for outcome notes and comparison links. To return to the previous version, restore the pre-upgrade backup together with its assets in a separate directory. Keep any later edits for reconciliation.
+
 #### Compare two sets of viewer choices
 
 In **Content Studio → Playable film**, save at least three scenes with finished cuts. Choose an opening, describe the decision the viewer faces and draft a film team mission. To keep existing paths, set each destination before saving, leave the buttons blank if needed and lock the destinations. A locked film needs two reachable endings. Enable **Plan** for local specialist conversations to run the mission.

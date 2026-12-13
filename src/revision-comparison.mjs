@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { choice, required, StudioError } from './studio-fields.mjs';
 
 export const comparisonSchema = `
@@ -36,8 +37,19 @@ export function createComparisonStore(db, write, project, revision) {
     return item;
   }
 
+  function filmPair(projectId, id) {
+    const pair = db.prepare(`SELECT f.brief_id, f.candidate FROM film_outcome_comparison f
+      JOIN revision_comparison c ON c.id = f.comparison_id WHERE c.project_id = ? AND c.id = ?`).get(projectId, id);
+    if (pair) return { noteId: pair.brief_id, candidate: JSON.parse(pair.candidate) };
+  }
+
   return {
     get,
+    filmPair,
+    forFilmNote(projectId, noteId) {
+      return db.prepare(comparisonRows + ` JOIN film_outcome_comparison f ON f.comparison_id = c.id
+        WHERE c.project_id = ? AND f.brief_id = ? ORDER BY c.rowid DESC LIMIT 10`).all(projectId, noteId);
+    },
     list(projectId, page = 1) {
       project(projectId);
       const offset = (page - 1) * pageSize;
@@ -46,7 +58,7 @@ export function createComparisonStore(db, write, project, revision) {
         ORDER BY c.created_at DESC, c.rowid DESC LIMIT ? OFFSET ?`).all(projectId, pageSize + 1, offset);
       return { page, rows: rows.slice(0, pageSize), hasOlder: rows.length > pageSize };
     },
-    create(projectId, { id, baseline, candidate, criterion }) {
+    create(projectId, { id, baseline, candidate, criterion }, outcomePair) {
       if (typeof id !== 'string' || !comparisonId.test(id)) throw new StudioError('Refresh the comparison form before starting.');
       if (baseline === candidate) throw new StudioError('Choose two different revisions.');
       const question = required(criterion, 'Comparison criterion', comparisonLimits.criterion);
@@ -55,9 +67,16 @@ export function createComparisonStore(db, write, project, revision) {
         const second = revision(projectId, candidate ?? '');
         const result = db.prepare(`INSERT INTO revision_comparison (id, project_id, baseline_id, candidate_id, criterion, created_at)
           VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`).run(id, projectId, first.id, second.id, question, new Date().toISOString());
-        if (!result.changes) {
+        if (result.changes && outcomePair) {
+          const { noteId, candidate: target } = outcomePair;
+          const note = db.prepare(`SELECT 1 FROM canvas_note n JOIN film_outcome_note f ON n.brief_id = f.brief_id
+            WHERE n.brief_id = ? AND n.revision_id = ?`).get(noteId, first.id);
+          if (!note) throw new StudioError('Compare the original film note with a different revision.', 409);
+          db.prepare('INSERT INTO film_outcome_comparison VALUES (?, ?, ?)').run(id, noteId, JSON.stringify(target));
+        } else if (!result.changes) {
           const saved = get(projectId, id);
-          if (saved.baseline_id !== first.id || saved.candidate_id !== second.id || saved.criterion !== question) {
+          if (saved.baseline_id !== first.id || saved.candidate_id !== second.id || saved.criterion !== question ||
+              !isDeepStrictEqual(filmPair(projectId, id), outcomePair)) {
             throw new StudioError('This comparison already exists. Start a new one for a different criterion or pair.', 409);
           }
         }

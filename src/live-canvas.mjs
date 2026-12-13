@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { choice, StudioError } from './studio-fields.mjs';
 
 // The brief remains readable by every existing specialist. Only this relation can
@@ -83,9 +84,21 @@ export function createCanvasVersions(db, write, revision) {
 
 export function createCanvasReader(db, revision) {
   function note(projectId, briefId) {
-    return db.prepare(`SELECT n.*, b.body FROM canvas_note n
+    const row = db.prepare(`SELECT n.*, b.body, f.outcome FROM canvas_note n
       JOIN project_brief b ON b.id = n.brief_id JOIN revision v ON v.id = n.revision_id
+      LEFT JOIN film_outcome_note f ON f.brief_id = n.brief_id
       WHERE b.project_id = ? AND v.project_id = ? AND b.id = ?`).get(projectId, projectId, briefId);
+    if (!row) return;
+    const { outcome, ...post } = row;
+    return outcome ? { ...post, filmOutcome: JSON.parse(outcome) } : post;
+  }
+
+  function outcomes(projectId, revisionId) {
+    revision(projectId, revisionId);
+    return db.prepare(`SELECT b.id, b.body, f.outcome FROM canvas_note n
+      JOIN film_outcome_note f ON f.brief_id = n.brief_id JOIN project_brief b ON b.id = n.brief_id
+      WHERE b.project_id = ? AND n.revision_id = ? ORDER BY b.rowid DESC LIMIT 30`)
+      .all(projectId, revisionId).map(row => ({ ...row, outcome: JSON.parse(row.outcome) }));
   }
 
   // A team question is a mission, never a new project brief. Reopen its
@@ -131,18 +144,20 @@ export function createCanvasReader(db, revision) {
       prefix: `${label} (${revisionId}) · ${view}${time}\n` };
   }
 
-  function attach(projectId, id, binding, created) {
+  function attach(projectId, id, binding, created, filmOutcome) {
     if (created && binding) {
       db.prepare('INSERT INTO canvas_note VALUES (?, ?, ?, ?, ?)')
         .run(id, binding.revisionId, binding.source, binding.clipId, binding.ms);
+      if (filmOutcome) db.prepare('INSERT INTO film_outcome_note VALUES (?, ?)').run(id, JSON.stringify(filmOutcome));
     } else if (!created) {
       const old = note(projectId, id);
       if (old?.revision_id !== binding?.revisionId || old?.source !== binding?.source ||
-          old?.clip_id !== binding?.clipId || old?.position_ms !== binding?.ms) {
+          old?.clip_id !== binding?.clipId || old?.position_ms !== binding?.ms ||
+          !isDeepStrictEqual(old?.filmOutcome, filmOutcome)) {
         throw new StudioError('That post belongs to another view. Reopen the Canvas.', 409);
       }
     }
   }
 
-  return { note, question, sources, bind, attach };
+  return { note, outcomes, question, sources, bind, attach };
 }
