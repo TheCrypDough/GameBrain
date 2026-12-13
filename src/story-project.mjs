@@ -23,7 +23,7 @@ export async function storyProject(webBuilds, build, native, { desktopOnly = fal
     files[name] = Buffer.from(source.replaceAll('\r\n', '\n'));
   }
   const cues = new Set([...turns.map(turn => turn.sound), game.endingSound].filter(Boolean));
-  if (!desktopOnly) addPlayerAndroidPreset(files, webBuildFingerprint(build));
+  if (!desktopOnly) addPlayerAndroidPreset(files, webBuildFingerprint(build), 'story');
   for (const cue of cues) files['sounds/' + cue + '.wav'] = storyWave(cue);
   files['gamebrain-godot.json'] = json({ smokeScript: 'smoke.gd', startupMarker: 'GameBrain story ready.' });
   files['story-build.json'] = json({ schema: 1, engine: 'Godot 4', browserFingerprint: webBuildFingerprint(build),

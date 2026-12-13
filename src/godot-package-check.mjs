@@ -165,7 +165,7 @@ export async function runGodotPackageCheck(options) {
         } };
       manifest = plan.platform === 'android' ? await buildGodotAndroid({ ...check, tools: android, expectedLog: plan.expectedLog,
         expectedDevice: candidate?.expectedDevice, plannedEmulator: plan.plannedEmulator,
-        expectedApplicationId: plan.playerApplicationId }) : await buildGodotDesktopRelease(platform, check);
+        expectedApplicationId: plan.playerApplicationId, playerFiles: files }) : await buildGodotDesktopRelease(platform, check);
     } catch (error) {
       if (!(error instanceof PackagedCheckFailed)) throw error;
       return { result };

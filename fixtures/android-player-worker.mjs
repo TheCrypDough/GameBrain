@@ -4,8 +4,10 @@
 // separately import, smoke-test, export and boot the Android resource pack.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, createWriteStream, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
+import { pipeline } from 'node:stream/promises';
+import { ZipFile } from 'yazl';
 
 const [, tool, ...args] = process.argv;
 const dir = dirname(tool);
@@ -13,6 +15,29 @@ const mode = readFileSync(join(dir, 'mode'), 'utf8');
 const meta = join(dir, 'application.json');
 const read = () => JSON.parse(readFileSync(meta, 'utf8'));
 const engine = process.env.GAMEBRAIN_TEST_PLAYER_PACK;
+async function fixtureApk(project, output) {
+  const archive = new ZipFile();
+  const add = (name, bytes) => archive.addBuffer(Buffer.from(bytes), 'assets/' + name);
+  add('project.binary', 'fixture only');
+  for (const name of readdirSync(project, { recursive: true })) {
+    if (name.startsWith('.') || name === 'smoke.gd') continue;
+    if (/\.(?:glb|png|wav|svg)$/u.test(name)) {
+      const type = name.endsWith('.glb') ? 'scn' : name.endsWith('.wav') ? 'sample' : 'ctex';
+      const target = '.godot/imported/' + basename(name) + '-fixture.' + type;
+      add(name + '.import', '[remap]\npath="res://' + target + '"\n');
+      if (mode !== 'missing-sound' || name !== 'sounds/bell.wav') add(target, 'cooked');
+    } else if (/\.(?:gd|tscn|json|bin|gdshader|gdshaderinc)$/u.test(name) || name === 'terrain-credits.txt') {
+      if (mode === 'missing-data' && name === 'story.json') continue;
+      const bytes = readFileSync(join(project, name));
+      if (mode === 'changed-data' && name === 'story.json') bytes[0] ^= 1;
+      add(name, bytes);
+      if (mode === 'duplicate-data' && name === 'story.json') add(name, bytes);
+    }
+  }
+  if (mode === 'extra-data') add('alternate-weather.json', '[]');
+  archive.end();
+  await pipeline(archive.outputStream, createWriteStream(output, { flags: 'wx' }));
+}
 const godot = (flags, cwd = dir) => {
   const text = execFileSync(engine, flags, { encoding: 'utf8', cwd, timeout: 90_000, maxBuffer: 4194304 });
   assert.doesNotMatch(text, /^(?:SCRIPT ERROR|ERROR):/mu);
@@ -42,7 +67,7 @@ switch (basename(tool)) {
     }
     const data = JSON.stringify({ id, startupMarker, type: 'fixture only' });
     writeFileSync(meta, data);
-    writeFileSync(args.at(-1), data);
+    await fixtureApk(project, args.at(-1));
     break;
   }
   case 'aapt2.mjs':

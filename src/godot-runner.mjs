@@ -47,7 +47,9 @@ export function createGodotRunner({ jobs, outputRoot, executable = process.env.G
         plan: packageCheck, candidate: job.input.packageCandidate ?? job.input.desktopCandidate, executable, outputDirectory, android });
       const { result, manifest } = await (playerGame ? stagePlayer(playerGame, run, mobile) : run(job.workspace));
       const reason = result.errors ? 'The packaged game logged a startup error.' : !result.ready ? 'The expected startup marker was absent.'
-        : !result.observed ? 'The expected packaged log line was absent.' : 'The original smoke test and packaged log check passed.';
+        : !result.observed ? 'The expected packaged log line was absent.'
+        : mobile && playerGame ? 'The signed APK matched the reviewed game data and resource references. Emulator startup passed.'
+          : 'The original smoke test and packaged log check passed.';
       const manifestHash = manifest && createHash('sha256').update(releaseManifestText(manifest)).digest('hex');
       const roundtable = Boolean(job.input.roundtableDesktopRevision);
       const androidRoundtable = Boolean(job.input.roundtableAndroidRevision);

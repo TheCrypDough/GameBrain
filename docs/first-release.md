@@ -782,12 +782,20 @@ In the private player for an illustrated story, flight course or boat game, open
 
 1. On the host, enable `GAMEBRAIN_LOCAL_GODOT=1`, install the matching Android export templates and [configure the SDK tools and emulator](../ops/omarchy/studio.env.example). Use an arm64-v8a or x86_64 test emulator. In **Missions**, allow **Build** and **Test** for the **Local Godot worker**.
 2. Choose **Draft Android build and test**. Review the game link, debug application ID, Godot version, source, emulator and startup marker before approving. In scoped YOLO, **Start Android build and test** queues the same check immediately. Keep any source timeline and kit pinned.
-3. Godot regenerates the approved project in temporary storage, smoke-tests it and exports a debug APK. Studio checks its application ID, signature and native support before installing. It preserves an existing installation. After the test it removes its own installation. A changed source or emulator requires a new draft.
+3. Godot regenerates the approved project in temporary storage, smoke-tests it and exports a debug APK. Studio checks the application ID, signature and both native architectures. It compares packaged game data, shaders and terrain credits with the approved files. For resources Godot converts, including audio and 3D models, Studio checks that the links point to packaged resources. If a check fails, Studio stops before installation. It preserves an existing installation and removes its own after the test.
 4. Once startup passes, choose **Download private test APK** on the mission or original player. Check the game on a phone before preparing a release. Each browser fingerprint gets a separate application ID, so different builds can coexist. The browser release stays unchanged. Publishing to Google Play requires a separately signed [release bundle](#signed-android-upload-bundles).
 
-The Godot ZIP also includes an **Android** preset for manual export. If an older story draft reports a source change after the audio test update, draft it again from the same private player.
+The Godot ZIP includes an **Android** preset, mobile texture settings and an icon for the story, boat or flight. If an older Android draft reports a source change, draft it again from the same private player. Download the updated ZIP for manual export.
 
-On Linux, run `node --test --test-name-pattern="reviewed Android emulator" test/portable-world.test.mjs` for the simulated SDK and APK workflow. Set `GAMEBRAIN_TEST_PLAYER_PACK` to a Godot 4 executable to also export and play the Android resource packs with that engine. For a real APK and installation test, set `GAMEBRAIN_TEST_PLAYER_ANDROID` to the configured Godot executable on the dedicated emulator host. The real test installs and removes its own test builds. Set `GAMEBRAIN_TEST_CHROMIUM` and run the **phone-width private player** test to check the draft form.
+On Linux, run `node --test --test-name-pattern="reviewed Android emulator" test/portable-world.test.mjs`. By default, simulated tools test the workflow and damaged packages. For deeper checks, set **one** of the following variables to the Godot 4 executable.
+
+| Variable | What the test exercises |
+| --- | --- |
+| `GAMEBRAIN_TEST_PLAYER_PACK` | Export Android resource packs and play the games with desktop Godot. SDK tools and APKs are simulated. |
+| `GAMEBRAIN_TEST_PLAYER_APK` | Export and sign real debug APKs. Configure the Android template, debug signing and SDK in Godot and set `GAMEBRAIN_ANDROID_AAPT2` and `GAMEBRAIN_ANDROID_APKSIGNER`. The test verifies the private downloads again. It simulates ADB in temporary test data, so device startup remains untested. |
+| `GAMEBRAIN_TEST_PLAYER_ANDROID` | Run the full test on the configured dedicated emulator, including install, startup and removal. |
+
+Studio still requires the dedicated emulator for a private test APK. To check the draft form, set `GAMEBRAIN_TEST_CHROMIUM` and run the **phone-width private player** test.
 
 #### Continue a rescue in Unity or Unreal
 
