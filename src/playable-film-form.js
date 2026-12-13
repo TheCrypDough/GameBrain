@@ -32,6 +32,8 @@ function syncScenes() {
     const text = scene.querySelector('[data-scene-title]').value.trim() || 'Untitled scene ' + (index + 1);
     scene.querySelector('[data-scene-legend]').textContent = text;
     scene.querySelector('[data-remove-scene]').disabled = scenes.length === 1;
+    const place = scene.querySelector('[data-place-render]');
+    if (place) place.hidden = Boolean(scene.querySelector('[name$="-render"]').value);
     syncTiming(scene);
     return [scene.dataset.filmScene, text];
   });
@@ -57,6 +59,15 @@ add.addEventListener('click', () => {
   scene.querySelector('[data-scene-title]').focus();
 });
 rows.addEventListener('click', event => {
+  const place = event.target.closest('[data-place-render]');
+  if (place) {
+    const select = place.closest('[data-film-scene]').querySelector('[name$="-render"]');
+    if (!select.value) select.value = place.dataset.placeRender;
+    markUnsaved();
+    syncScenes();
+    select.focus();
+    return;
+  }
   const remove = event.target.closest('[data-remove-scene]');
   if (!remove) return;
   remove.closest('[data-film-scene]').remove();
@@ -65,7 +76,7 @@ rows.addEventListener('click', event => {
   add.focus();
 });
 rows.addEventListener('input', event => {
-  if (event.target.matches('[data-scene-title]')) syncScenes();
+  if (event.target.matches('[data-scene-title], [name$="-render"]')) syncScenes();
   else if (event.target.matches('[data-wait], [data-timing] select, [data-choice-label]')) syncTiming(event.target.closest('[data-film-scene]'));
 });
 syncScenes();

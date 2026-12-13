@@ -6,22 +6,53 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { creativeGuides, delegationReport } from '../src/creative-guide.mjs';
-import { studioLead } from '../src/lead-review.mjs';
+import { playableComparison, studioLead } from '../src/lead-review.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createOllamaBackend } from '../src/ollama-runner.mjs';
 import { createOpenBotTextBackend } from '../src/openbot-text-backend.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
+import { createReviewMedia } from '../src/review-media.mjs';
+import { createWebBuilds } from '../src/web-build.mjs';
 import { findSpecialist, specialistConsultant } from '../src/specialist-roster.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 
 test('a saved film idea goes from guided specialist replies through a lead comparison to a chosen draft',
   { timeout: 600_000 }, t => exercise(t, false));
+test('independent replies can also stage the interactive guide', { timeout: 600_000 }, t => exercise(t, false, 'interactive'));
 for (const guideId of Object.keys(creativeGuides)) {
   test(`the ${guideId} department lead delegates to the selected crew before the Main Studio Agent compares replies`,
     { timeout: 960_000 }, t => exercise(t, true, guideId));
 }
+
+function openingPlan(assignment) {
+  const task = { tradeoff: 'More time can weaken the tension.', assignment, watchFor: 'Watch for a second tap.' };
+  return { opening: 'Between floors', paths: [
+    { action: 'Ring <once>', input: 'press', outcome: 'Sunrise' }, { action: 'Wait', input: 'wait', outcome: 'Moonlit platform' }
+  ], hold: task, moving: task, recommendation: 1, rationale: 'Give time to decide.' };
+}
+
+test('playable proposals can name a fork but cannot select footage or add work', () => {
+  const comparison = playableComparison([{ name: 'Editor', number: 2, actions: ['plan'] }]);
+  const plan = openingPlan(2);
+  const { options } = comparison.proposal(JSON.stringify(plan)).data.leadProposal;
+  assert.match(options[0].goal, /Hold the final frame/u);
+  assert.match(options[1].goal, /while the shot plays/u);
+  for (const option of options) {
+    assert.match(option.tasks[0].instructions, /Ring <once> → Sunrise\nWait \(no input\) → Moonlit platform/u);
+  }
+  for (const input of [{ paths: plan.paths.map(p => ({ ...p, input: 'wait' })) },
+    { paths: plan.paths.map(p => ({ ...p, input: 'invalid' })) }, { paths: [plan.paths[0]] }, { paths: [plan.paths[0], plan.paths[0]] },
+    { opening: 'Sunrise!' }, { moving: { ...plan.moving, assignment: 3 } }]) {
+    assert.throws(() => comparison.proposal(JSON.stringify({ ...plan, ...input })), /two distinct/u);
+  }
+  const answer = comparison.proposal(JSON.stringify({ ...plan, renderId: 'not-allowed',
+    paths: plan.paths.map(p => ({ ...p, input: 'press' })) }));
+  assert.equal(answer.data.leadProposal.options[0].filmOpening.waitChoice, 0);
+  assert.ok(!JSON.stringify(answer).includes('not-allowed'));
+  assert.deepEqual(answer.data.leadProposal.options.map(o => o.filmOpening.mode), ['after', 'during']);
+});
 
 test('the department lead can only address the selected roles with distinct plain assignments', () => {
   const crew = ['editor', 'film-director'];
@@ -152,7 +183,9 @@ async function exercise(t, delegate, guideId = 'film') {
       const packet = JSON.parse(messages[1].content);
       let content = ['Hold a wide shot of the doors.', 'Cut to the bell as the motor stops.', 'Leave one beat of silence.'][packets.length - 1 - Number(delegate)];
       if (packet.crew) content = JSON.stringify(Object.fromEntries(packet.crew.map(({ id }) => [id, 'Plan one cue for ' + id])));
-      if (packet.assignments) {
+      if (packet.assignments && guideId === 'interactive') {
+        content = JSON.stringify(openingPlan(packet.assignments.find(a => a.roleId === 'gameplay-designer').number));
+      } else if (packet.assignments) {
         content = JSON.stringify({ recommendation: 1, rationale: 'Hear the pause before the bell.',
           options: guide.team.slice(-2).map(([id], i) => ({
             title: i ? 'Start with sound' : 'Start with the cut', goal: 'Choose the timing of the bell.',
@@ -167,9 +200,9 @@ async function exercise(t, delegate, guideId = 'film') {
   const local = model ? createOllamaBackend({ model }) : fixture;
   const observed = { ...local, complete(request) {
     const packet = JSON.parse(request.messages[1].content);
-    if (packet.crew && packets.at(-1)?.crew) {
+    if ((packet.crew && packets.at(-1)?.crew) || (packet.assignments && packets.at(-1)?.assignments)) {
       assert.deepEqual(packets.pop(), packet);
-      t.diagnostic('Retried the same crew before delegating.');
+      t.diagnostic('Retried the same request for a valid handoff.');
     }
     packets.push(packet);
     return local.complete(request);
@@ -181,7 +214,11 @@ async function exercise(t, delegate, guideId = 'film') {
     localText: createLocalTextRunner({ jobs: store.ollamaJobs, backend }) });
   const worker = createMissionWorker({ missions: store.missions, runner, interval: 0 });
   const key = 'guided-specialists-fixture';
-  const server = createStudioServer({ store, runner, accessKey: key }).listen(0, '127.0.0.1');
+  const mediaRoot = await mkdtemp(join(tmpdir(), 'gamebrain-guide-film-'));
+  const server = createStudioServer({ store, runner, accessKey: key,
+    webBuilds: createWebBuilds({ storageDirectory: join(mediaRoot, 'web') }),
+    reviewMedia: createReviewMedia({ storageDirectory: join(mediaRoot, 'media') })
+  }).listen(0, '127.0.0.1');
   let browser;
   t.after(async () => {
     await browser?.close();
@@ -189,6 +226,7 @@ async function exercise(t, delegate, guideId = 'film') {
     await runner.stop();
     await new Promise(resolve => server.close(resolve));
     store.close();
+    await rm(mediaRoot, { recursive: true, force: true, maxRetries: 4 });
     if (scratchRoot) await rm(scratchRoot, { recursive: true, force: true, maxRetries: 4 });
   });
   await once(server, 'listening');
@@ -272,7 +310,7 @@ async function exercise(t, delegate, guideId = 'film') {
     location = new URL(team.url()).pathname;
   } else {
     location = await post(path, { scopeId, requestId: randomUUID(), question: guide.question, focus: guide.focus, teamPlan: 'yes',
-      ...(delegate && { delegate: guideId }),
+      guide: guideId, ...(delegate && { delegate: guideId }),
       ...Object.fromEntries(guide.team.map(([role]) => ['role-' + role, 'yes'])) });
   }
   const mission = () => store.missions.details(project, location.split('/').at(-1));
@@ -326,6 +364,65 @@ async function exercise(t, delegate, guideId = 'film') {
   if (model) for (const task of tasks) t.diagnostic(task.specialist + ' · ' + task.answer.slice(0, 210));
   const next = await post(location + '/tasks/' + tasks.at(-1).id + '/proposal', { option: '0' });
   assert.equal(store.missions.details(project, next.split('/').at(-1)).state, 'draft');
+  if (guideId === 'interactive') {
+    const first = next.split('/').at(-1);
+    const otherPlan = await post(location + '/tasks/' + tasks.at(-1).id + '/proposal', { option: '1' });
+    const second = otherPlan.split('/').at(-1);
+    const editor = base + '/content/playable-film';
+    const open = editor + '?fromPlan=' + first;
+    const missionPage = await (await send(next)).text();
+    assert.ok(missionPage.includes(open));
+    assert.equal((await send(editor + '?fromPlan=' + mission().id)).status, 404);
+    assert.equal((await send(open + '&render=' + randomUUID())).status, 400);
+    const alien = store.createProject({ title: 'Other', description: 'Other.', creator: 'Studio', media: 'film' });
+    assert.equal((await send(open.replace(project, alien))).status, 404);
+    const a = store.missions.playableProposal(project, first);
+    const b = store.missions.playableProposal(project, second);
+    assert.equal(a.brief, brief);
+    assert.deepEqual([a.option, a.mode, b.option, b.mode], [0, 'after', 1, 'during']);
+    assert.deepEqual(a.choices, b.choices);
+    const staged = await (await send(open)).text();
+    assert.ok(staged.includes('name="scene-s3-label"'));
+    assert.ok(!staged.includes('Create private revision'));
+    assert.equal(store.playableFilms.draft(project), null);
+    if (model) {
+      t.diagnostic(JSON.stringify({ opening: a.opening, choices: a.choices, waitChoice: a.waitChoice }));
+      assert.match(a.choices[a.waitChoice - 1]?.outcome ?? '', /moon|night/iu);
+      assert.match(a.choices[2 - a.waitChoice].outcome, /sunrise|dawn/iu);
+    } else {
+      assert.ok(staged.includes('Ring &lt;once&gt;'));
+      assert.ok(!staged.includes('Ring <once>'));
+      const save = { title: 'Night shift', version: '0', opening: 's1', intent: 'save',
+        'scene-s1-label': 'My opening', 'scene-s2-label': 'Dawn', 'scene-s3-label': 'Moon', 'scene-s1-choice-0': 'Ring',
+        'scene-s1-target-0': 's2', 'scene-s1-choice-1': 'Wait', 'scene-s1-target-1': 's3',
+        'scene-s1-wait': '2', 'scene-s1-timing': 'after', 'scene-s1-seconds': '4' };
+      if (browser) {
+        const page = browser.contexts()[0].pages()[0];
+        await page.goto(origin + next);
+        await page.getByRole('link', { name: 'Open in playable film editor' }).click();
+        assert.equal(await page.locator('[name="scene-s1-choice-0"]').inputValue(), 'Ring <once>');
+        assert.equal(await page.locator('[name="scene-s1-wait"]').inputValue(), '2');
+        assert.equal(await page.locator('[name="scene-s1-timing"]').inputValue(), 'after');
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+        await page.locator('[name="scene-s1-label"]').fill('My opening');
+        await Promise.all([page.waitForNavigation(), page.getByRole('button', { name: 'Save draft' }).click()]);
+      } else await post(open, save);
+      const draft = () => store.playableFilms.draft(project);
+      assert.deepEqual(draft().direction, a);
+      const saved = draft();
+      const alternate = await (await send(editor + '?fromPlan=' + second)).text();
+      assert.ok(alternate.includes('value="My opening"'));
+      assert.deepEqual(draft(), saved);
+      assert.equal((await send(open, save)).status, 409);
+      await post(editor, { ...save, version: '1', title: 'My cut', direction: 'forged' });
+      assert.deepEqual(draft().direction, a);
+      await post(editor, { ...save, version: '2', detachPlan: 'yes' });
+      assert.equal(draft().direction, undefined);
+      const detached = await (await send(editor)).text();
+      assert.ok(detached.includes('value="My opening"'));
+      assert.ok(!detached.includes('Chosen plan ·'));
+    }
+  }
   assert.equal(store.catalog().length, 0);
   if (!model) {
     const latest = store.latestStandaloneBrief(project);

@@ -351,6 +351,7 @@ async function askCanvas(runner, store, projectId, fields, source) {
   const teamPlan = fields.teamPlan === 'yes';
   const assignments = teamPlan && await canvasPlanAssignments(runner, scope, scopeId, roleIds);
   const id = store.missions.draftCanvasQuestion(projectId, { ...source, roleIds, scopeId, teamPlan, focus, assignments, compareAction, delegate,
+    playableGuide: fields.guide === 'interactive',
     checkAdvice: fields.checkAdvice === 'yes' && { designChoice: fields.designChoice, testChoice: fields.testChoice } },
     (task, input) => runner.validateTask(task, input));
   return { id, mode: scope.mode };
@@ -2835,6 +2836,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           back = `${projectBase}/content/playable-film`;
           const query = url.searchParams;
           let plan;
+          const fromPlan = query.get('fromPlan');
+          if (query.has('fromPlan') && (!fromPlan || operation || query.has('mission') || query.has('option') ||
+              query.has('render') || query.has('version') || query.has('finding'))) {
+            throw new StudioError('Open the chosen Canvas plan separately from other film edits.');
+          }
+          const direction = fromPlan ? store.missions.playableProposal(projectId, fromPlan) : undefined;
           if (operation === 'paths' || query.has('mission') || query.has('option')) {
             if (!reviewMedia || !webBuilds) throw new StudioError('Playable film storage is unavailable on this host.', 409);
             if (query.has('finding') || query.has('render') || query.has('version') || operation === 'screen') {
@@ -2893,11 +2900,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const renderId = url.searchParams.get('render');
             const incoming = renderId ? store.content.render(projectId, renderId) : undefined;
             const draft = plan?.graph ?? store.playableFilms.draft(projectId);
-            const team = !plan && draft && !incoming && !finding && { scope: store.missions.scope(projectId),
+            const team = !plan && !direction && draft && !incoming && !finding && { scope: store.missions.scope(projectId),
               configured: runner.localTextConfigured, recent: store.missions.recentFilmPaths(projectId, draft.version) };
             return page(response, playableFilmPage(store.project(projectId), draft,
               store.content.renders(projectId), Boolean(reviewMedia && webBuilds), finding, incoming,
-              runner.filmScreeningConfigured ? store.missions.scope(projectId) ?? null : undefined, team, plan));
+              runner.filmScreeningConfigured ? store.missions.scope(projectId) ?? null : undefined, team, plan, direction));
           }
           const fields = await formData(request);
           const forReview = fields.intent === 'review';
@@ -2905,7 +2912,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (forReview && (!reviewMedia || !webBuilds)) throw new StudioError('Playable film storage is unavailable on this host.', 409);
           const revisionLabel = forReview ? required(fields.revision, 'Revision label', 80) : null;
           const reviewNotes = fields.notes?.trim() ? required(fields.notes, 'Review notes', 2400) : '';
-          const draft = store.playableFilms.save(projectId, fields, forReview);
+          const draft = store.playableFilms.save(projectId, fields, forReview, direction);
           if (!forReview) return redirect(response, back);
           const revisionId = await assemblePlayableFilm(draft, { webBuilds, reviewMedia }, build =>
             store.addRevision(projectId, { label: revisionLabel, destination: 'browser',

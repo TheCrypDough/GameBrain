@@ -9,7 +9,9 @@ import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { browserQaSpecialist } from '../src/browser-qa-plan.mjs';
 import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
+import { creativeGuides } from '../src/creative-guide.mjs';
 import { createFilmRunner, ffmpegSpecialist } from '../src/film-runner.mjs';
+import { studioLead } from '../src/lead-review.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
@@ -88,10 +90,26 @@ async function filmStudio(t, { planning = false, timing = false } = {}) {
   const launchPackets = [];
   const model = planning && process.env.GAMEBRAIN_TEST_FILM_OLLAMA;
   const filmPackets = [];
+  const guidePackets = [];
   const localText = createLocalTextRunner({ jobs: store.ollamaJobs, backend: model ? createOllamaBackend({ model }) : {
     provider: 'ollama', model: 'fixture-teaser-launch', async installedDigest() { return 'f'.repeat(64); },
     async complete(request) {
       const packet = JSON.parse(request.messages[1].content);
+      if (timing && !packet.filmPaths) {
+        guidePackets.push(packet);
+        let content = 'Try the beacon and then leave the controls alone.';
+        if (packet.crew) content = JSON.stringify(Object.fromEntries(packet.crew.map(({ id }) => [id, 'Check the relay as ' + id])));
+        if (packet.assignments) {
+          const task = { tradeoff: 'A pause breaks the rhythm.',
+            assignment: packet.assignments.find(a => a.roleId === 'gameplay-designer').number,
+            watchFor: 'Check for hesitation near the cut.' };
+          content = JSON.stringify({ opening: story[0].label, paths: [
+            { action: 'Restore the beacon', input: 'press', outcome: story[1].label },
+            { action: 'Wait for the echo', input: 'wait', outcome: story[2].label }
+          ], hold: task, moving: task, recommendation: 1, rationale: 'Give the viewer time to choose.' });
+        }
+        return { complete: true, message: { role: 'assistant', content } };
+      }
       if (packet.filmPaths) {
         filmPackets.push(packet);
         if (packet.filmPaths.B) {
@@ -191,7 +209,7 @@ async function filmStudio(t, { planning = false, timing = false } = {}) {
 
   if (planning || timing) {
     const exercise = planning ? testFilmTeam : testTimedFilm;
-    return exercise(t, { store, project, other, root, author, renders, origin, cookie, send, post, model, filmPackets,
+    return exercise(t, { store, project, other, root, webStore, author, renders, origin, cookie, send, post, model, filmPackets, guidePackets,
       advanceEarly: mode => { earlyTransition = mode; },
       chrome, async step() { assert.equal(await worker.tick(), true); await runner.stop(); clock += 4000; } });
   }
@@ -855,7 +873,7 @@ async function filmStudio(t, { planning = false, timing = false } = {}) {
   });
 }
 
-async function testTimedFilm(t, { store, project, root, author, renders, origin, cookie, send, post, filmPackets, chrome, step, advanceEarly }) {
+async function testTimedFilm(t, { store, project, root, webStore, author, renders, origin, cookie, send, post, filmPackets, guidePackets, chrome, step, advanceEarly }) {
   const form = { version: '0', title, opening: 's1', intent: 'save', 'scene-s1-choice-0': 'Restore the beacon',
     'scene-s1-target-0': 's2', 'scene-s1-choice-1': 'Wait for the echo', 'scene-s1-target-1': 's3',
     'scene-s1-wait': '2', 'scene-s1-seconds': '2', 'scene-s1-timing': 'after' };
@@ -871,13 +889,64 @@ async function testTimedFilm(t, { store, project, root, author, renders, origin,
     'scene-s3-target-0': 's1', 'scene-s3-wait': '1', 'scene-s3-timing': 'during', 'scene-s3-seconds': '3' });
   assert.equal(cycle.status, 400);
   assert.match(await cycle.text(), /automatic loop/u);
-  await post(author, form);
   const { missions, playableFilms } = store;
-  const scopeId = missions.saveScope(project, { workspace: root, mode: 'mission', agentIds: [specialistConsultant.id,
+  const scopeId = missions.saveScope(project, { workspace: root, mode: 'mission', agentIds: [specialistConsultant.id, studioLead.id,
     ...(chrome ? [filmAssemblySpecialist.id, browserQaSpecialist.id] : [])], actions: chrome ? ['plan', 'build', 'test'] : ['plan'] });
-  const fields = { version: '1', scopeId, requestId: randomUUID(), direction: 'Keep the echo when the viewer waits.' };
+  const base = '/studio/projects/' + project;
+  const postId = randomUUID();
+  const brief = 'Private note for the relay crew. Restore the beacon or wait for the echo.';
+  store.postBrief(project, { id: postId, brief });
+  const guide = creativeGuides.interactive;
+  const team = await approved(await post(base + '/conversation/question/brief/' + postId, {
+    requestId: randomUUID(), scopeId, delegate: 'interactive', teamPlan: 'yes', question: guide.question, focus: guide.focus,
+    ...Object.fromEntries(guide.team.map(([id]) => ['role-' + id, 'yes']))
+  }));
+  const chosen = await post(base + '/missions/' + team.id + '/tasks/' + team.tasks.at(-1).id + '/proposal', { option: '0' });
+  const selected = chosen.split('/').at(-1);
+  const editor = author + '?fromPlan=' + selected;
+  const followUp = await approved(chosen);
+  assert.deepEqual(guidePackets.at(-1).canvasReply.filmOpening, followUp.canvasReplyPlan.filmOpening);
+  assert.equal(guidePackets.at(-1).canvasReply.filmOpening.waitChoice, 2);
+  let page;
+  if (chrome) {
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch({ executablePath: chrome });
+    t.after(() => browser.close());
+    page = await browser.newPage({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
+    page.setDefaultTimeout(7000);
+    const [name, value] = cookie.split('=');
+    await page.context().addCookies([{ name, value, url: origin }]);
+    await page.goto(origin + chosen);
+    await page.getByRole('link', { name: 'Open in playable film editor' }).tap();
+    await page.waitForURL(origin + editor);
+    for (const [i, scene] of story.entries()) {
+      const row = page.locator('[data-film-scene="' + scene.id + '"]');
+      assert.equal(await row.getByLabel('Scene title').inputValue(), scene.label);
+      const clip = row.getByLabel('Finished render');
+      assert.equal(await clip.inputValue(), '');
+      if (i !== 1) await clip.selectOption(renders[i].id);
+    }
+    const seconds = page.getByLabel('Decision time in seconds').first();
+    assert.equal(await seconds.inputValue(), '5');
+    await seconds.fill('2');
+    await Promise.all([page.waitForNavigation(), page.getByRole('button', { name: 'Save draft' }).tap()]);
+    assert.equal(await page.locator('#screen-saved-film').count(), 0);
+    assert.equal(await page.getByRole('link', { name: /Rehearse saved/u }).count(), 0);
+    await page.goto(origin + author + '?render=' + renders[1].id);
+    assert.equal(await page.locator('[data-film-scene]').count(), 3);
+    const destination = page.locator('[data-film-scene="s2"]');
+    await destination.getByRole('button', { name: /Use .* here/u }).tap();
+    assert.equal(await destination.getByLabel('Finished render').inputValue(), renders[1].id);
+    assert.equal(playableFilms.draft(project).scenes[1].renderId, '');
+    await Promise.all([page.waitForNavigation(), page.getByRole('button', { name: 'Save draft' }).tap()]);
+    assert.equal(await page.locator('#screen-saved-film').count(), 1);
+  } else await post(editor, form);
+  assert.equal(playableFilms.draft(project).direction.missionId, selected);
+  const version = chrome ? 2 : 1;
+  assert.equal(playableFilms.rehearse(project, String(version)).direction, undefined);
+  const fields = { version: String(version), scopeId, requestId: randomUUID(), direction: 'Keep the echo when the viewer waits.' };
   const expected = { next: 's3', seconds: 2, mode: 'after' };
-  assert.deepEqual(playableFilms.rehearse(project, '1').scenes[0].timing, expected);
+  assert.deepEqual(playableFilms.rehearse(project, fields.version).scenes[0].timing, expected);
   assert.equal((await send(author + '/paths', fields)).status, 400);
   async function approved(path) {
     const details = () => missions.details(project, path.split('/').at(-1));
@@ -890,17 +959,11 @@ async function testTimedFilm(t, { store, project, root, author, renders, origin,
   const comparison = missions.filmPaths(project, plan.id);
   assert.ok(filmPackets.length >= 3 && filmPackets.every(p => p.filmPaths.scenes[0].timing.next === 's3'));
   for (const option of [comparison.A, comparison.B]) {
-    const rehearsal = playableFilms.rehearse(project, '1', option.links);
+    assert.equal(option.graph.direction.missionId, selected);
+    const rehearsal = playableFilms.rehearse(project, fields.version, option.links);
     assert.deepEqual(rehearsal.scenes[0].timing, expected);
   }
   if (!chrome) return t.diagnostic('Set GAMEBRAIN_TEST_CHROMIUM to rehearse and screen both timed versions.');
-  const { chromium } = await import('playwright-core');
-  const browser = await chromium.launch({ executablePath: chrome });
-  t.after(() => browser.close());
-  const page = await browser.newPage({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
-  page.setDefaultTimeout(7000);
-  const [name, value] = cookie.split('=');
-  await page.context().addCookies([{ name, value, url: origin }]);
   let failedHold;
   for (const [i, mode] of ['after', 'during'].entries()) {
     await page.goto(origin + author);
@@ -914,8 +977,8 @@ async function testTimedFilm(t, { store, project, root, author, renders, origin,
     }
     await Promise.all([page.waitForNavigation(), page.getByRole('button', { name: 'Save draft' }).click()]);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
-    assert.equal(playableFilms.draft(project).version, i + 1);
-    await page.goto(origin + author + '/rehearse?version=' + (i + 1));
+    assert.equal(playableFilms.draft(project).version, i + version);
+    await page.goto(origin + author + '/rehearse?version=' + (i + version));
     const video = page.locator('video');
     const timer = page.locator('#choice-timer');
     const moreTime = page.getByLabel('Give me unlimited time to choose');
@@ -938,11 +1001,20 @@ async function testTimedFilm(t, { store, project, root, author, renders, origin,
     await page.getByRole('heading', { name: 'The end' }).waitFor();
     async function screen(revisionLabel, finding) {
       const path = await post(author + '/screen' + (finding ? '?finding=' + finding : ''),
-        { scopeId, version: String(i + 1), requestId: randomUUID(), ...(finding ? {} : { profile: 'phone' }), revisionLabel });
+        { scopeId, version: String(i + version), requestId: randomUUID(), ...(finding ? {} : { profile: 'phone' }), revisionLabel });
       const mission = await approved(path);
+      const evidence = await (await send(path)).text();
+      assert.ok(evidence.includes(brief));
+      assert.ok(evidence.includes(i ? 'differ from the plan' : 'match the plan'));
       return store.browserQaJobs.get(project, mission.tasks[1].delivery_id);
     }
     const report = await screen('Test ' + mode);
+    const { build } = store.revisionWebBuild(project, report.revisionId);
+    const html = await readFile(join(webStore, build.id, 'index.html'), 'utf8');
+    assert.ok(html.includes('Restore the beacon'));
+    for (const privateValue of [brief, 'Private note', selected, team.id, postId, 'filmOpening']) {
+      assert.ok(!html.includes(privateValue), 'The player must exclude private planning evidence.');
+    }
     assert.equal(report.outcome, 'passed', report.film.failure);
     assert.deepEqual([report.passed, report.total], [8 + i, 8 + i]);
     if (mode === 'during') assert.ok(report.film.coverage.some(check =>

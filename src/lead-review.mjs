@@ -138,6 +138,56 @@ export function canvasComparison(assignments, action) {
   };
 }
 
+// Both timing proposals use one shared fork. The model supplies language,
+// never scene IDs, media references, workflow actions or approval state.
+export function playableComparison(assignments) {
+  const version = object({ tradeoff: text(300),
+    assignment: { type: 'integer', enum: assignments.filter(a => a.actions.includes('plan')).map(a => a.number) },
+    watchFor: text(96) });
+  const format = object({
+    opening: text(60), paths: list(object({ action: text(36),
+      input: { type: 'string', enum: ['press', 'wait'] }, outcome: text(44) }), 2, 2),
+    hold: version, moving: version, recommendation: { type: 'integer', enum: [1, 2] }, rationale: text(320)
+  });
+  const line = (value, limit) => required(value, 'Scene or choice', limit).replace(/\s+/gu, ' ');
+  const key = value => value.normalize('NFKC').toLowerCase().replace(/[\p{P}\s]/gu, '');
+  return { format, proposal(answer) {
+    try {
+      const result = JSON.parse(answer);
+      const { paths } = result;
+      if (!Array.isArray(paths) || paths.length !== 2 || !paths.every(p => ['press', 'wait'].includes(p.input)) ||
+          paths.every(p => p.input === 'wait')) throw new Error();
+      const waitChoice = paths.findIndex(p => p.input === 'wait') + 1;
+      const opening = line(result.opening, 60);
+      const choices = paths.map(p => ({ action: line(p.action, 36), outcome: line(p.outcome, 44) }));
+      for (const labels of [choices.map(p => p.action), [opening, ...choices.map(p => p.outcome)]]) {
+        const keys = labels.map(key);
+        if (keys.includes('') || new Set(keys).size !== keys.length) throw new Error();
+      }
+      // Derive the mission from the same paths the editor will stage. Separate
+      // free-form goals can reverse the timing or quietly omit one outcome.
+      const checks = choices.map(({ action, outcome }, i) =>
+        action + (waitChoice === i + 1 ? ' (no input)' : '') + ' → ' + outcome).join('\n');
+      const goals = ['Hold the final frame while viewers decide.',
+        waitChoice ? 'Show choices while the shot plays. Change scenes at the cut.' :
+          'Choose what happens without input before showing choices during playback.'];
+      const options = [result.hold, result.moving].map((item, index) => ({
+        title: index ? 'Keep the scene moving' : 'Pause for input', goal: opening + ' · ' + goals[index], tradeoff: item.tradeoff,
+        tasks: [{ assignment: item.assignment, action: 'plan',
+          instructions: 'Plan both checks.\n' + checks + '\n' + line(item.watchFor, 96) }]
+      }));
+      const report = validateProposal(assignments, { recommendation: result.recommendation, rationale: result.rationale,
+        options }, 'Main Studio Agent', 1, false);
+      for (const [index, option] of report.data.leadProposal.options.entries()) {
+        option.filmOpening = { opening, choices, waitChoice, mode: index ? 'during' : 'after' };
+      }
+      return report;
+    } catch {
+      throw new Error('Give two distinct short actions (36 characters), three different short scene names (44 characters), at most one wait path and one eligible Plan assignment with a short observation per version.');
+    }
+  } };
+}
+
 export function leadProposal(assignments, answer, role = 'Main Studio Agent', maxTasks = 3, distinctAssignments = false) {
   let result;
   try { result = JSON.parse(answer); } catch { result = null; }

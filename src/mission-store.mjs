@@ -1001,7 +1001,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     for (const [taskIndex, task] of selected.tasks.entries()) {
       const input = { ...inputs[taskIndex], ...(designVersion && { gameDesignVersion: designVersion }),
         ...(decisions?.length && { projectDecisions: decisions }), ...(debrief && { productionDebrief: debrief }),
-        ...(canvasReplyPlan && { canvasReplyPlan }) };
+        ...(canvasReplyPlan && { canvasReplyPlan: selected.filmOpening
+          ? { ...canvasReplyPlan, filmOpening: selected.filmOpening } : canvasReplyPlan }) };
       if (task.agentId === ffmpegSpecialist.id && task.action === 'render' && input.cutId) {
         insertTask(id, position++, task, { ...input, roundtableFilmRevision: randomUUID() });
         continue;
@@ -2221,6 +2222,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       ...(decisions.length && { projectDecisions: decisions }), ...metadata,
       leadReview: { project: { title, media, description }, brief: brief?.body ?? '', assignments, priorReports: 0,
         ...(singlePlan && { maxTasks: 1 }),
+        ...(metadata.canvasTeamReview?.playable && { playable: true }),
         canvasReference: source.canvasReference, ...(compareAction && { compareAction }),
         ...(gameDesignVersion && { gameDesign: gameDesignVersion }) } };
     const task = { specialist: studioLead.name, agentId: studioLead.id, action: 'plan',
@@ -2518,6 +2520,20 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return id;
       });
     },
+    playableProposal(projectId, missionId) {
+      mission(projectId, missionId);
+      const source = db.prepare(`SELECT t.mission_id AS fromMission, t.id AS fromTask, p.option_index AS selected
+        FROM mission_proposal_draft p JOIN mission_task t ON t.id = p.source_task_id
+        WHERE p.mission_id = ? AND json_extract(t.input, '$.leadReview.playable') = 1`).get(missionId);
+      if (!source) throw new StudioError('Choose a playable film proposal from this project.', 404);
+      const plan = canvasOption(projectId, { ...source, option: String(source.selected) });
+      if (!plan.selected?.filmOpening || plan.canvasReplyPlan.team?.missionId !== source.fromMission) {
+        throw new StudioError('The original playable film discussion is unavailable.', 409);
+      }
+      return { missionId, fromMission: source.fromMission, fromTask: source.fromTask, option: plan.option,
+        title: plan.selected.title, goal: plan.selected.goal, ...plan.selected.filmOpening,
+        brief: plan.canvasReplyPlan.source.body, excerpt: Boolean(plan.canvasReplyPlan.source.excerpt) };
+    },
     recentFilmPaths(projectId, version) {
       return db.prepare(`SELECT m.id, m.goal FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
         WHERE m.project_id = ? AND json_extract(t.input, '$.filmPaths.version') = ? ORDER BY m.rowid DESC LIMIT 5`).all(projectId, version);
@@ -2533,6 +2549,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const pick = repairResult(missionId, steps[2].id, 'ollama')?.filmPick;
       if (!pick) throw new StudioError('Wait for the Creative Director to compare both versions.', 409);
       const option = plan => ({ ...plan, graph: { title: graph.title, opening: graph.opening, version: pass.version,
+        ...(graph.direction && { direction: graph.direction }),
         scenes: graph.scenes.map(scene => ({ ...scene, choices: plan.links[scene.id] })) } });
       return { missionId, goal, version: pass.version, locked: pass.locked, A: option(writer), B: option(director),
         ...checkFilmPick(pick, writer, director) };
@@ -2634,7 +2651,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     directQuestion(projectId, requestId) {
       return Boolean(questionRequest(projectId, requestId)?.direct);
     },
-    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds, teamPlan, focus, assignments, compareAction = '', view, checkAdvice, delegate }, validateTask) {
+    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds, teamPlan, focus, assignments, compareAction = '', view, checkAdvice, delegate, playableGuide }, validateTask) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the Canvas question before sending.');
       const goal = required(question, 'Canvas question', specialistMessageLimit);
       const roles = [...new Set(roleIds)].map(findSpecialist);
@@ -2658,6 +2675,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         roles.unshift(lead);
       }
       const planningFocus = teamPlan && focus?.trim() ? required(focus, 'Planning focus', debriefQuestionLimit) : '';
+      const playable = kind === 'brief' && (delegate === 'interactive' || (!delegate && playableGuide)) &&
+        !compareAction && planningFocus === creativeGuides.interactive.focus;
       return write(() => {
         const current = scope(projectId);
         if (current?.id !== scopeId || !canConsultSpecialists(current)) {
@@ -2670,6 +2689,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         const binding = direct && view && canvas.bind(projectId, view);
         const signature = createHash('sha256').update(JSON.stringify([kind, postId, scopeId, goal, roles.map(role => role.id),
           ...(delegate ? ['delegate', delegate] : []),
+          ...(playable ? ['playable-opening'] : []),
           ...(direct ? [binding] : []),
           ...(checkAdvice ? ['check-advice', checkAdvice.designChoice, checkAdvice.testChoice] : []),
           ...(teamPlan ? ['team', planningFocus, compareAction] : [])])).digest('hex');
@@ -2707,9 +2727,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           taskIds.push(insertTask(id, index + 1, task, input));
         }
         if (teamPlan) {
-          const singlePlan = delegate && !compareAction && planningFocus === creativeGuides[delegate].focus;
+          const singlePlan = playable || (delegate && !compareAction && planningFocus === creativeGuides[delegate].focus);
           addCanvasPlanner(projectId, current, id, roles.length + 1, source, assignments,
-            { canvasQuestion: { scopeId }, canvasTeamReview: { focus: planningFocus || goal, ...(singlePlan && { singlePlan }) } },
+            { canvasQuestion: { scopeId }, canvasTeamReview: { focus: planningFocus || goal,
+              ...(singlePlan && { singlePlan }), ...(playable && { playable }) } },
             validateTask, compareAction);
         }
         if (current.mode === 'yolo') startReady(id, current);
