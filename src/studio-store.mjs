@@ -635,7 +635,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const audience = createAudienceStore(db, write, project, release, steamCampaigns);
   const launchPlan = createLaunchPlanStore(db, write, project, release,
     (projectId, revisionId) => marketing.kitVersions(projectId, revisionId, releaseCovers.get(revisionId)), audience);
-  const content = createContentStore(db, write, project, storyboards, library);
+  const content = createContentStore(db, write, project, storyboards, library, canvas);
   const announcements = createProjectAnnouncementStore(db, write, project, library, content);
   const playableFilms = createPlayableFilmStore(db, write, project, content);
   const missions = createMissionStore(db, write, project, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
@@ -1142,8 +1142,15 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         LEFT JOIN revision_web_build game ON game.revision_id = v.id AND n.source IN ('web', 'clip')
         ORDER BY posts.created_at DESC, posts.id DESC
       `).all(projectId, projectId, projectId, conversationPageSize + 1, offset);
-      const recent = posts.slice(0, conversationPageSize).reverse().map(({ note_build, ...post }) =>
-        note_build && editablePrototype(JSON.parse(note_build)) ? { ...post, canRevise: true } : post);
+      const durations = new Map();
+      const recent = posts.slice(0, conversationPageSize).reverse().map(({ note_build, ...post }) => {
+        if (post.note_source === 'preview' && post.note_ms !== null) {
+          const id = post.note_revision;
+          if (!durations.has(id)) durations.set(id, content.recutDuration(projectId, id));
+          if (post.note_ms < durations.get(id)) return { ...post, canRecut: true };
+        }
+        return note_build && editablePrototype(JSON.parse(note_build)) ? { ...post, canRevise: true } : post;
+      });
       return { page, recent, hasOlder: posts.length > conversationPageSize };
     },
     projectDetails(id) {

@@ -48,7 +48,7 @@ import { downloadPressKit } from './press-kit.mjs';
 import { assemblePlayableFilm, createFilmAssemblyRunner, playableFilmPlayer, playedMedia } from './playable-film.mjs';
 import { draftPlayableTeaser, playableTeaserSource } from './playable-film-teaser.mjs';
 import { filmNote, filmOutcomes, outcomeLabel, outcomePaths, outcomeQuestion, outcomeTeams, outcomeTiming, recordedOutcome, selectedOutcome } from './film-outcomes.mjs';
-import { filmOutcomePage } from './studio-pages.mjs';
+import { filmOutcomePage, screeningEditPage } from './studio-pages.mjs';
 import { createPrivateStreamer } from './private-media.mjs';
 import { createPortableEngineRunner, portablePlans, portableSpecialist, readPortableTools, verifyPortableResult } from './portable-engine.mjs';
 import { unityBuildSpecialist } from './unity-desktop.mjs';
@@ -1384,6 +1384,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const story = isStoryBuild(build) && await readStory(webBuilds, build);
             if (!story) await webBuilds.verify(build);
             source = { revisionId: note.revision_id, label, build, story, clip: note.source === 'clip', position: note.position_ms,
+              review: store.missions.reviewMove(project.id, note.revision_id, build,
+                isThreeGame(build) ? 'three' : courierOf(build) ? 'courier' : story ? 'story' : 'custom'),
               note: note.body.slice(note.body.indexOf('\n') + 1) };
           }
           const scope = project && store.missions.scope(project.id);
@@ -1440,7 +1442,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             ...(parallel && { sceneModels, reviewWriting: fields.reviewWriting === 'yes' }),
             defaultReader: reviewClues ? await runner.defaultReader() : undefined,
             ...(!source && style === 'courier' && { scenery: { world: fields.courierWorld, sky: fields.courierSky } }),
-            ...(source && { edit: { source, fields: { sourceId: fields.sourceId, sourceSha256: fields.sourceSha256, style, target: fields.target } } }),
+            ...(source && { edit: { source, fields: { sourceId: fields.sourceId, sourceSha256: fields.sourceSha256, style, target: fields.target,
+              moveDigest: fields.moveDigest, move: fields.move, response: fields.response, manualCheck: fields.manualCheck } } }),
             record, opening: record && style === 'story' && openingClip(fields),
             ...(customTest && fields.repairAttempts && { onFailure: { attempts: fields.repairAttempts, minutes: '15' } }),
             ...(customTest && checks?.trim() && { checks: checks.trim().replaceAll('\r\n', '\n') }),
@@ -1511,7 +1514,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (request.headers.accept === 'application/json') {
               const revise = !standalone && fields.revisionId && project.media === 'game' && ['web', 'clip'].includes(fields.source) &&
                 editablePrototype(store.revisionWebBuild(projectId, fields.revisionId, { optional: true })?.build);
-              return canvasReply(response, { id, nextId: randomUUID(), ...(revise && { revise: true }) }, 201);
+              const recut = !standalone && fields.revisionId && fields.source === 'preview' && fields.positionMs &&
+                Number(fields.positionMs) < store.content.recutDuration(projectId, fields.revisionId);
+              return canvasReply(response, { id, nextId: randomUUID(), ...(revise && { revise: true }), ...(recut && { recut: true }) }, 201);
             }
             return redirect(response, `${back}#brief-${id}`);
           }
@@ -3680,12 +3685,22 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             for (const image of selected.images) await workbenchFiles.verify(image);
           } else {
             const review = store.missions.editChoices(projectId, missionId);
-            const { renderId, sha256 } = await formData(request);
+            const { renderId, sha256, intent } = await formData(request);
             selected = review.choices.find(item => item.variant === variant);
             if (!selected || selected.renderId !== renderId || selected.preview.sha256 !== sha256) {
               throw new StudioError('Review this exact preview before opening the edit.', 409);
             }
             await reviewMedia.verify(selected.preview);
+            if (intent !== undefined) {
+              if (intent !== 'screen' || !review.source.review) throw new StudioError('Reopen the marked screening.', 409);
+              if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before saving a revision.', 401);
+              const render = store.content.render(projectId, renderId);
+              const revisionId = render.revision_id ?? store.addRevision(projectId, {
+                missionId, destination: 'watch', label: `Cut ${variant} · ${missionId.slice(0, 8)}`,
+                notes: 'Revised screening.'
+              }, null, render.preview, null, null, { hostVideo: true, captionTrack: render.captions });
+              return redirect(response, `/studio/projects/${projectId}/canvas?revision=${revisionId}`);
+            }
           }
           for (const versionId of new Set(selected.clips.map(clip => clip.version_id))) {
             const version = store.library.videoSource(projectId, versionId);
@@ -3731,6 +3746,17 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const projectPath = `/studio/projects/${projectId}`;
           back = `${projectPath}/content`;
           const content = store.content;
+          if (method === 'GET' && !resource && url.searchParams.has('note')) {
+            const source = content.screeningEdit(projectId, url.searchParams.get('note'));
+            const scope = store.missions.scope(projectId);
+            return page(response, screeningEditPage(store.project(projectId), source, {
+              scopeId: scope?.id, automatic: scope?.mode === 'yolo',
+              canTranscribe: Boolean(runner.speechModel && reviewMedia && canRenderCut(scope)),
+              canInspectShots: Boolean(workbenchFiles && runner.canInspectShots),
+              sourceHash: libraryFiles && reviewMedia && runner.filmRenderConfigured && canRenderCut(scope) &&
+                canConsultSpecialists(scope) && typeof runner.validateTask === 'function' && pictureHash(source)
+            }));
+          }
           if (method === 'GET' && !resource) return page(response, contentPage(store.project(projectId), content.list(projectId),
             Boolean(libraryFiles?.retainRecording)));
           if (method === 'POST' && resource && !cutId) {

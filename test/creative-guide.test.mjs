@@ -223,7 +223,8 @@ async function crewStudio(t, { model, delegate, fixture, packets }) {
   const local = model ? createOllamaBackend({ model }) : fixture;
   const observed = { ...local, complete(request) {
     const packet = JSON.parse(request.messages[1].content);
-    if ((packet.crew && packets.at(-1)?.crew) || (packet.assignments && packets.at(-1)?.assignments)) {
+    if ((packet.crew && packets.at(-1)?.crew) || (packet.assignments && packets.at(-1)?.assignments) ||
+        (packet.directing?.director && packets.at(-1)?.directing?.director)) {
       assert.deepEqual(packets.pop(), packet);
       t.diagnostic('Retried the same request for a valid handoff.');
     }
@@ -566,7 +567,8 @@ const firstMove = { move: 'Tap Turn.', response: 'The ferry faces the pier.', ch
 const gameAdvice = { gesture: 'Tap', target: 'Turn.', response: firstMove.response, check: firstMove.check };
 function gameCompletion(extra = {}) {
   return { complete: true, message: { role: 'assistant', content: JSON.stringify({
-    title: 'Night Ferry', action: 'Turn', goal: 'Land at the pier', css: '#scene{background:navy}',
+    title: 'Night Ferry', action: 'Turn', goal: 'Land at the pier',
+    css: '#scene{position:fixed;inset:0;background:navy;height:140vh}button{display:none}',
     play: "return turn ? 'At the pier' : 'Offshore';", ...extra
   }) } };
 }
@@ -610,7 +612,59 @@ test('a production handoff has creative fields only and requires distinct work',
     { kind: 'film', shots: Object.values(twoShots) });
 });
 
-async function screenPlan({ store, post, project, base, path, board, mediaRoot, scope, run, screen, canvas, origin }) {
+async function compareRevision({ store, post, send, project, base, canvas, origin, screen, baseline, candidate, noteId, criterion }) {
+  const [latest] = store.projectDetails(project).revisions;
+  assert.equal(latest.id, candidate);
+  assert.deepEqual(store.productionDirection(project, latest)?.comparison, { baseline, candidate, noteId, criterion, prior: undefined });
+  const path = base + '/comparisons';
+  const fields = { id: randomUUID(), baseline, candidate, criterion };
+  const current = canvas + '?revision=' + candidate;
+  if (screen) {
+    await screen.goto(origin + current);
+    const form = screen.locator('.lc-check form');
+    assert.equal(await form.locator('[name=criterion]').inputValue(), criterion);
+    fields.id = await form.locator('[name=id]').inputValue();
+    assert.equal(await screen.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    await form.getByRole('button', { name: 'Compare with original' }).tap();
+    await screen.waitForURL(origin + path + '/' + fields.id);
+  }
+  const pair = await post(path, fields);
+  assert.equal(pair, path + '/' + fields.id);
+  assert.equal(store.comparisons.get(project, fields.id).verdict, null);
+  const reopened = await (await send(current)).text();
+  assert.ok(reopened.includes('href="' + pair + '">Reopen comparison'));
+  assert.ok(!reopened.includes('Compare with original'));
+  const observations = 'Private preference from repeated viewing.';
+  await post(pair, { verdict: 'candidate', observations });
+  const marketing = base + '/marketing';
+  const revision = base + '/revisions/' + candidate;
+  const target = { comparisonId: fields.id, revisionId: candidate };
+  const back = pair + '#next-revision';
+  assert.ok((await (await send(pair)).text()).includes(marketing + '?revision=' + candidate));
+  assert.equal(await post(revision + '/review', { comparisonId: fields.id, reviewer: 'Fixture reviewer',
+    decision: 'accepted', evidence: 'Private review of the revised timing.' }), back);
+  assert.equal(await post(marketing + '/brief', { ...target, version: '0', goal: 'Invite a preview',
+    audience: 'Short story fans', positioning: 'An adventure in one minute' }), back);
+  await post(marketing + '/assets', { revisionId: candidate, title: 'Preview invitation', channel: 'social',
+    copy: 'See how one small change affects the story.' });
+  const [draft] = store.marketing.details(project).assets;
+  assert.equal(draft.revision_id, candidate);
+  assert.equal(draft.approved_at, null);
+  const listing = revision + '/listing-preview';
+  const html = await (await send(listing)).text();
+  assert.ok(html.includes('Save release draft'));
+  for (const privateText of [criterion, observations, draft.copy, 'Private review of the revised timing.']) {
+    assert.ok(!html.includes(privateText));
+  }
+  if (screen) {
+    await screen.goto(origin + listing);
+    await Promise.all([screen.waitForNavigation(), screen.getByRole('button', { name: 'Save release draft' }).tap()]);
+    assert.ok((await (await send(pair)).text()).includes(listing + '?savedDraft=yes'));
+  }
+  assert.equal(store.catalog().length, 0);
+}
+
+async function screenPlan({ store, post, send, packets, project, base, path, board, mediaRoot, scope, run, screen, canvas, origin }) {
   // Pin two original test clips to this project, then cut version 3. A
   // later storyboard edit must never change the notes for this screening.
   store.missions.saveScope(project, { ...scope, agentIds: [...scope.agentIds, ffmpegSpecialist.id], actions: ['plan', 'render'] });
@@ -642,6 +696,8 @@ async function screenPlan({ store, post, project, base, path, board, mediaRoot, 
   assert.equal(direction.sourcePlanId, board.sourcePlanId);
   assert.equal(direction.shots[1].notes, board.shots[1].notes);
   assert.equal(store.catalog().length, 0);
+  const text = 'The pause feels long. Bring the second picture and the bell in sooner.';
+  let noteId = randomUUID();
   if (screen) {
     await screen.goto(origin + canvas);
     const panel = screen.locator('.lc-check');
@@ -653,7 +709,114 @@ async function screenPlan({ store, post, project, base, path, board, mediaRoot, 
     await video.evaluate(player => { player.muted = true; return player.play(); });
     await screen.waitForFunction(() => document.querySelector('video').currentTime > 1);
     assert.equal(await screen.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    await video.evaluate(player => { player.pause(); player.currentTime = 1.25; });
+    await screen.locator('[data-mark]').tap();
+    await screen.locator('#lc-text').fill(text);
+    await screen.locator('[data-send]').tap();
+    const action = screen.locator('[data-result] a');
+    await action.waitFor();
+    assert.match(await action.innerText(), /Revise this moment/u);
+    noteId = new URL(await action.getAttribute('href'), origin).searchParams.get('note');
+  } else {
+    await post(canvas, { revisionId: revision.id, source: 'preview', id: noteId, positionMs: '1250', brief: text });
   }
+  const reviewPath = base + '/content?note=' + noteId;
+  const fields = { revisionId: revision.id, source: 'preview', brief: 'Another note.' };
+  const zero = randomUUID(), late = randomUUID(), untimed = randomUUID();
+  await post(canvas, { ...fields, id: zero, positionMs: '0' });
+  await post(canvas, { ...fields, id: late, positionMs: '2200' });
+  await post(canvas, { ...fields, id: untimed });
+  const chat = store.conversation(project).recent;
+  for (const id of [zero, noteId, late, untimed]) {
+    assert.equal(Boolean(chat.find(post => post.id === id).canRecut), id === zero || id === noteId);
+  }
+  assert.equal(store.content.screeningEdit(project, zero).review.moment.sourceMs, 0);
+  assert.equal((await send(reviewPath.replace(noteId, late))).status, 400);
+  assert.equal((await send(reviewPath.replace(noteId, untimed))).status, 404);
+  const other = store.createProject({ media: 'film', creator: 'Me', title: 'Other film', description: 'No access.' });
+  assert.equal((await send(reviewPath.replace(project, other))).status, 404);
+  const [clip] = store.content.details(project, rough.split('/').at(-1)).clips;
+  await post(rough + '/clips/' + clip.id + '/trim', { start: '0.2', end: '0.7' });
+  const html = await (await send(reviewPath)).text();
+  assert.ok(html.includes(board.shots[1].notes) && html.includes('1.250 s') && !html.includes('Replace the bell.'), html.slice(-500));
+  const options = { requestId: randomUUID(), noteId, direction: 'Compare the whole opening against a trimmed opening. Use both clips.',
+    scopeId: store.missions.scope(project).id, sourceHash: html.match(/name="sourceHash" value="([a-f0-9]+)"/u)[1] };
+  const direct = rough + '/direct';
+  assert.equal((await send(direct, { ...options, noteId: zero })).status, 409);
+  assert.equal((await send(direct, { ...options, sourceHash: 'stale' })).status, 409);
+  if (screen) {
+    await screen.goto(origin + reviewPath);
+    assert.equal(await screen.locator('[name=direction]').inputValue(), text);
+    await screen.locator('[name=direction]').fill(options.direction);
+    options.requestId = await screen.locator('[name=requestId]').inputValue();
+    assert.equal(await screen.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    await screen.getByRole('button', { name: 'Draft editing mission' }).tap();
+    await screen.waitForURL('**/missions/*');
+  }
+  const url = await post(direct, options);
+  const missionId = url.split('/').at(-1);
+  const task = () => store.missions.details(project, missionId);
+  assert.equal(task().state, 'draft');
+  assert.equal(task().editScan.clips[0].start_ms, 0);
+  assert.equal(task().editScan.review.noteId, noteId);
+  assert.equal((await send(direct, { ...options, noteId: zero })).status, 409);
+  assert.equal((await send(direct, { ...options, direction: 'Changed.' })).status, 409);
+  await post(url + '/authorize', { mode: 'mission', reviewed: task().reviewKey });
+  await run(5);
+  assert.ok(task().complete, JSON.stringify(task().tasks.map(t => [t.run_state, t.last_error, t.answer?.slice(-150)])));
+  const [a, b] = packets.slice(-2);
+  for (const { directing } of [a, b]) {
+    assert.equal(directing.review.positionMs, 1250);
+    assert.equal(directing.review.sourceMs, 250);
+    assert.equal(directing.review.clip, 2);
+    assert.equal(directing.review.text, text);
+    assert.equal(directing.review.storyboard.notes, board.shots[1].notes);
+    assert.ok(!JSON.stringify(directing).includes(noteId));
+  }
+  assert.ok(b.directing.director);
+  const { choices } = store.missions.editChoices(project, missionId);
+  const compare = base + '/content/edits/' + missionId;
+  assert.ok((await (await send(compare)).text()).includes('/canvas?note=' + noteId));
+  const pick = choices.find(option => option.variant === choices[1].plan.preferred);
+  if (!process.env.GAMEBRAIN_TEST_GUIDE_OPENBOT) {
+    const firstDuration = option => option.clips[0].end_ms - option.clips[0].start_ms;
+    assert.equal(firstDuration(choices[0]) - firstDuration(pick), 400);
+    assert.deepEqual(pick.clips[1], choices[0].clips[1]);
+  }
+  const open = { renderId: pick.renderId, sha256: pick.preview.sha256 };
+  const copy = await post(compare + '/' + pick.variant, open);
+  assert.notEqual(copy, rough);
+  assert.equal(await post(compare + '/' + pick.variant, open), copy);
+  const selection = compare + '/' + pick.variant;
+  const save = { ...open, intent: 'screen' };
+  assert.equal((await send(selection, { ...save, renderId: choices.find(c => c !== pick).renderId })).status, 409);
+  if (screen) {
+    await screen.goto(origin + compare);
+    await screen.getByRole('button', { name: 'Save ' + pick.variant + ' for private review' }).tap();
+    await screen.waitForURL('**/canvas?revision=*');
+  }
+  const saved = await post(selection, save);
+  const latest = store.latestRevision(project);
+  assert.equal(saved, canvas + '?revision=' + latest.id);
+  assert.equal(await post(selection, save), saved);
+  assert.ok((await (await send(compare)).text()).includes('href="' + saved + '">Review ' + pick.variant + ' on Canvas'));
+  assert.notEqual(latest.id, revision.id);
+  assert.equal(store.content.recutDuration(project, latest.id), 0);
+  assert.equal(store.comparisonVariant(project, latest.id).media.sha256, pick.preview.sha256);
+  assert.equal(store.comparisonVariant(project, revision.id).media.sha256, finished.preview.sha256);
+  assert.equal(store.catalog().length, 0);
+  if (screen) {
+    await screen.goto(origin + compare);
+    assert.equal(await screen.locator('video.review-video').count(), 2);
+    for (const video of await screen.locator('video.review-video').all()) {
+      await video.evaluate(v => { v.muted = true; return v.play(); });
+      await video.evaluate(v => v.pause());
+    }
+    await screen.getByRole('link', { name: /Reopen First screening/u }).tap();
+    await screen.waitForFunction(() => Math.abs(document.querySelector('video').currentTime - 1.25) < .04);
+  }
+  await compareRevision({ store, post, send, project, base, canvas, origin, screen,
+    baseline: revision.id, candidate: latest.id, noteId, criterion: text });
 }
 
 async function exercise(t, delegate, guideId = 'film', game = guideId === 'game') {
@@ -663,13 +826,23 @@ async function exercise(t, delegate, guideId = 'film', game = guideId === 'game'
   const fixture = {
     provider: 'ollama', model: 'guided-team-fixture', async installedDigest() { return 'a'.repeat(64); },
     async complete({ messages, format, prototype }) {
+      if (prototype && format?.properties?.before) return { complete: true, message: { role: 'assistant',
+        content: JSON.stringify({ summary: 'Clarify the button.', before: '>Turn</button>', after: '>Turn to pier</button>',
+          check: 'Check the new button label and try one turn.' }) } };
       if (prototype) return gameCompletion();
       const packet = JSON.parse(messages[1].content);
       const advice = game ? ['Turn the ferry towards the light.', 'Watch for a missed landing.'] :
         ['Hold a wide shot of the doors.', 'Cut to the bell as the motor stops.', 'Leave one beat of silence.'];
       let content = advice[packets.length - 1 - Number(delegate)];
       if (packet.crew) content = JSON.stringify(Object.fromEntries(packet.crew.map(({ id }) => [id, 'Plan one cue for ' + id])));
-      if (format?.properties?.gesture) content = JSON.stringify(gameAdvice);
+      if (format?.properties?.trim) {
+        content = JSON.stringify({ title: 'Short opening', reason: 'Compare the wait before the bell.', preferred: 'B', trim: 1 });
+      } else if (packet.directing) {
+        const second = Boolean(packet.directing.director);
+        content = JSON.stringify({ title: 'Full opening', reason: 'Compare the wait before the bell.',
+          shots: [{ number: 1, part: 'whole' }, { number: 2, part: 'whole' }], ...(second && { preferred: 'A' }) });
+      }
+      else if (format?.properties?.gesture) content = JSON.stringify(gameAdvice);
       else if (format?.properties?.opening?.type === 'object') content = JSON.stringify(twoShots);
       else if (packet.firstMove) content = 'Use the move and show the landing.';
       else if (packet.storyboard) content = 'Cut just after the bell.';
@@ -706,7 +879,7 @@ async function exercise(t, delegate, guideId = 'film', game = guideId === 'game'
       return { complete: true, message: { role: 'assistant', content } };
     }
   };
-  const { store, runner, worker, send, post, origin, screen, browser, scratchRoot, backend, builds, mediaRoot, firstPrompt } =
+  const { store, runner, worker, send, post, origin, screen, browser, scratchRoot, backend, builds, mediaRoot, firstPrompt, webBuilds } =
     await crewStudio(t, { model, delegate, fixture, packets });
   const brief = {
     audience: game ? 'Steer a ferry between two lighted piers. Stop at the landing.' :
@@ -926,10 +1099,71 @@ async function exercise(t, delegate, guideId = 'film', game = guideId === 'game'
         if (model) t.diagnostic(await frame.locator('#status').innerText());
         assert.equal(await frame.locator('#moves').innerText(), '1');
         assert.equal(await frame.locator('#status').innerText(), 'At the pier');
-        assert.equal(store.browserQaJobs.get(project, draft().tasks.at(-1).delivery_id).outcome, 'passed');
+        const reported = store.browserQaJobs.get(project, draft().tasks.at(-1).delivery_id);
+        assert.equal(reported.outcome, 'passed', JSON.stringify({ passed: reported.passed,
+          failure: reported.firstFailed, errors: reported.errors, layout: reported.layoutProblem, status: reported.observedText }));
         await frame.locator('#reset').tap();
         assert.equal(await frame.locator('#moves').innerText(), '0');
       }
+      const revisionId = draft().prototype.revisionId;
+      const noteId = randomUUID();
+      const change = 'Change only the visible label inside the #action button to Turn to pier. Keep all behavior.';
+      await post(canvas, { id: noteId, revisionId, source: 'web', brief: change });
+      const editPath = base + '/prototype/' + noteId;
+      const source = store.revisionWebBuild(project, revisionId).build;
+      const review = store.missions.reviewMove(project, revisionId, source, 'custom');
+      const updated = { requestId: randomUUID(), action: 'mission', crew: 'team', target: 'code',
+        style: 'custom', model: 'studio', scopeId: gameScope, sourceId: revisionId, sourceSha256: source.files[0].sha256,
+        moveDigest: review.digest, move: 'Tap Turn to pier.', response, manualCheck: 'See which pier the ferry faces.',
+        ...(screen && { phone: 'yes', checks: fields.checks }) };
+      assert.equal((await send(editPath, { ...updated, moveDigest: 'stale' })).status, 409);
+      assert.equal((await send(editPath, { ...updated, sourceId: randomUUID() })).status, 409);
+      if (screen) {
+        await screen.goto(origin + editPath);
+        assert.equal(await screen.locator('[name=move]').inputValue(), saved.handoff.move);
+        assert.equal(await screen.locator('[name=checks]').inputValue(), fields.checks);
+        assert.equal(await screen.locator('[name=response]').inputValue(), response);
+        await screen.locator('[name=move]').fill(updated.move);
+        await screen.locator('[name=manualCheck]').fill(updated.manualCheck);
+        await screen.locator('[name=crew]').selectOption('team');
+        updated.requestId = await screen.locator('[name=requestId]').inputValue();
+        await screen.getByRole('button', { name: 'Review mission' }).tap();
+        await screen.waitForURL('**/missions/*');
+        await screen.getByRole('link', { name: 'Original phone check · passed' }).waitFor();
+      }
+      const edit = await post(editPath, updated);
+      assert.equal((await send(editPath, { ...updated, manualCheck: 'Changed' })).status, 409);
+      const revision = () => store.missions.details(project, edit.split('/').at(-1));
+      assert.equal(revision().state, 'draft');
+      assert.equal(revision().prototype.firstMove.id, chosen);
+      if (screen) assert.equal(revision().prototype.previousTest.repeat, true);
+      await post(edit + '/authorize', { mode: 'mission', reviewed: revision().reviewKey });
+      await run(revision().tasks.length);
+      assert.ok(revision().complete, JSON.stringify(revision().tasks.map(t => [t.run_state, t.last_error, t.answer?.slice(-160)])));
+      assert.ok(packets.slice(-2).every(packet => packet.firstMove.check === updated.manualCheck));
+      assert.ok(builds.at(-1).includes(change) && builds.at(-1).includes(updated.manualCheck));
+      await webBuilds.verify(source);
+      const edited = revision().prototype.revisionId;
+      assert.notEqual(edited, revisionId);
+      assert.equal(store.latestRevision(project).id, edited);
+      assert.equal(store.catalog().length, 0);
+      if (screen) {
+        const first = store.browserQaJobs.get(project, draft().tasks.at(-1).delivery_id);
+        const second = store.browserQaJobs.get(project, revision().tasks.at(-1).delivery_id);
+        assert.equal(revision().prototype.previousTest.id, first.id);
+        assert.equal(second.outcome, 'passed');
+        assert.deepEqual(second.steps, first.steps);
+        assert.equal(second.revisionId, edited);
+        await screen.goto(origin + canvas);
+        assert.ok((await screen.locator('.lc-check').innerText()).includes(updated.manualCheck));
+        assert.equal(await screen.frameLocator('iframe').locator('#action').innerText(), 'Turn to pier');
+        await screen.goto(origin + canvas + '?note=' + noteId);
+        assert.ok((await screen.locator('.lc-check').innerText()).includes(saved.handoff.check));
+        const changed = await post(editPath, { ...updated, requestId: randomUUID(), checks: 'tap #action' });
+        assert.equal(store.missions.details(project, changed.split('/').at(-1)).prototype.previousTest.repeat, false);
+      }
+      await compareRevision({ store, post, send, project, base, canvas, origin, screen,
+        baseline: revisionId, candidate: edited, noteId, criterion: change });
     } else {
       Object.assign(fields, { sourceBriefId: requestId, format: 'landscape', intent: saved.goal, title: saved.title });
       for (const [i, shot] of saved.handoff.shots.entries()) {
@@ -964,7 +1198,7 @@ async function exercise(t, delegate, guideId = 'film', game = guideId === 'game'
       await run(2);
       assert.ok(artist().complete);
       assert.ok(packets.slice(-2).every(packet => packet.canvasBrief === brief && packet.storyboard.shots[1].notes === fields.notes1));
-      if (renderEnabled && delegate) await screenPlan({ store, post, project, base, path, board, mediaRoot, scope, run, screen, canvas, origin });
+      if (renderEnabled && delegate) await screenPlan({ store, post, send, packets, project, base, path, board, mediaRoot, scope, run, screen, canvas, origin });
     }
   }
   if (guideId === 'audience') {

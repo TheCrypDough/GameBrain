@@ -1,5 +1,8 @@
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
+import { browserQaPlan, browserQaStep } from './browser-qa-plan.mjs';
 import { required, StudioError } from './studio-fields.mjs';
+import { webBuildFingerprint } from './web-build.mjs';
 
 const text = maxLength => ({ type: 'string', minLength: 1, maxLength });
 const object = properties => ({ type: 'object', required: Object.keys(properties), properties, additionalProperties: false });
@@ -16,7 +19,7 @@ export function productionRequest(kind) {
   const guidance = 'Follow the selected mission goal and the original Canvas brief. Use the team discussion as advice. ' +
     'Keep the creator’s actions and cues. Return only JSON. Never claim work has already been produced or tested. ' +
     (game ? 'Give a player one button to tap on a phone. Choose a gesture and name its target, such as the Turn button. ' +
-      'Describe what the player immediately sees in response and give one manual check with its expected outcome. Never ask a player to change a design setting. No code or scripts. One short sentence each.' :
+      'Describe what the player immediately sees in response. Give one manual check anyone can try alone by looking at the screen after a single tap. Name the visible change. Do not invent distances, tuning numbers or measurements. No code or scripts. One short sentence each.' :
       'Plan two consecutive shots. Give each a short title, a specific picture with framing and action, and notes on sound or the transition. Make the chosen timing clear. Use different pictures. No file names, IDs or invented footage. One short sentence per field.');
   function read(answer) {
     try {
@@ -73,4 +76,46 @@ export function productionHandoff(db, canvasOption, projectId, id, kind, briefId
   const snapshot = { id, briefId: plan.briefId, title: plan.selected.title, goal: plan.selected.goal,
     specialist: row.specialist, handoff };
   return { ...snapshot, digest: createHash('sha256').update(JSON.stringify(snapshot)).digest('hex') };
+}
+
+export function prototypePhonePlan(style, checks) {
+  const controls = style === 'three' ? 'expect touch #left\nexpect touch #right\nexpect touch #action\nexpect touch #reset\n'
+    : 'expect touch #action\nexpect touch #reset\nexpect text #moves | 0\n';
+  return browserQaPlan({ profile: 'phone', plan: controls +
+    'tap #action\nexpect text #moves | 1\ntap #reset\nexpect text #moves | 0' + (checks ? '\n' + checks : '') });
+}
+
+// A repair can add more tasks to one mission. Start at the exact build task,
+// then use only the test dispatched for that revision in the same mission.
+export function savedGame(db, projectId, revisionId) {
+  const task = db.prepare(`SELECT t.input -> '$.prototype.firstMove' AS firstMove,
+      t.input ->> '$.prototype.sourceId' AS revisionId, m.brief_id AS noteId
+    FROM revision v JOIN mission m ON m.id = v.mission_id AND m.project_id = v.project_id
+    JOIN mission_task t ON t.mission_id = m.id AND t.action = 'build'
+    WHERE v.project_id = ? AND v.id = ? AND t.input ->> '$.prototype.revisionId' = v.id`).get(projectId, revisionId);
+  if (task?.firstMove) return { ...task, firstMove: JSON.parse(task.firstMove) };
+}
+
+export function reviewMove(db, reports, projectId, revisionId, build, style) {
+  const firstMove = savedGame(db, projectId, revisionId)?.firstMove;
+  if (!firstMove) return;
+  const review = { firstMove };
+  if (['custom', 'three'].includes(style)) {
+    const test = db.prepare(`SELECT r.delivery_id FROM revision v JOIN mission_task t ON t.mission_id = v.mission_id
+      JOIN mission_run r ON r.task_id = t.id AND r.state = 'completed'
+      WHERE v.project_id = ? AND v.id = ? AND t.input ->> '$.browserQa.revisionId' = v.id
+        AND t.input ->> '$.browserQa.source' IN ('prototype','prototype-repair')`).get(projectId, revisionId);
+    if (test) {
+      const report = reports.get(projectId, test.delivery_id);
+      const prefix = prototypePhonePlan(style).steps;
+      if (report.revisionId !== revisionId || webBuildFingerprint(build) !== report.manifestSha256 ||
+          report.profile !== 'phone' || report.total !== report.steps.length ||
+          !isDeepStrictEqual(report.steps.slice(0, prefix.length), prefix)) {
+        throw new StudioError('The saved phone check differs from this game. Review its original report.', 409);
+      }
+      review.baseline = { id: report.id, revisionId, outcome: report.outcome, total: report.total,
+        checks: report.steps.slice(prefix.length).map(browserQaStep).join('\n') };
+    }
+  }
+  return { ...review, digest: createHash('sha256').update(JSON.stringify([revisionId, review])).digest('hex') };
 }

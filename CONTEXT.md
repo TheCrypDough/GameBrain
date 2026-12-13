@@ -20,6 +20,8 @@ The project's living record of the intended player experience. It describes the 
 
 A selected specialist’s answer to a chosen Canvas plan. For a game it gives one first move, the response the player should notice and a manual check. For a film it gives two consecutive shots with picture and sound or transition notes. The creator can edit the proposed work for a build or storyboard while preserving the original brief, team discussion and chosen plan.
 
+When a creator revises the work from a Canvas note, the note identifies the original revision. Game edits carry the first move and can repeat the original phone test. Film edits use the saved screening’s clips, trims and position, even if the live timeline has changed. A comparison records a preference between two saved revisions. Acceptance, a campaign draft and publication are separate decisions.
+
 ### Storyboard
 
 A film, scene, or other sequence described as ordered shots with framing, action, optional stills and selected footage. Each edit saves a version. A rough cut starts with one storyboard version’s footage and trims, then has its own editable timeline.
