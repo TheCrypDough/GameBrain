@@ -134,6 +134,131 @@ function notice(node, text, path, label) {
   }
 }
 
+// Only the committed selection goes with a message. Escape and Cancel
+// discard dialog edits, and a successful send returns to a plain post.
+function teamComposer(picker) {
+  const address = find('[data-address]');
+  const targets = find('.lc-targets');
+  const send = find('[data-send]');
+  const standalone = compose.elements.standalone;
+  const text = compose.elements.brief;
+  const originalLength = text.maxLength;
+  const search = picker.querySelector('input[type="search"]');
+  const roster = picker.querySelector('.lc-roster');
+  const members = [...roster.querySelectorAll('[data-member]')];
+  const compare = picker.querySelector('[data-compare]');
+  const apply = picker.querySelector('[data-apply]');
+  const checked = () => members.filter(input => input.checked);
+  const name = input => input.parentElement.textContent.trim();
+  let selected = [], reply, plan = false;
+  let scope = { scopeId: picker.dataset.scope, mode: picker.dataset.mode, compare: !compare.parentElement.hidden };
+  let offered;
+
+  function commit(roles, teamPlan = false, parent) {
+    selected = roles;
+    plan = teamPlan;
+    reply = parent;
+    const active = roles.length > 0;
+    targets.hidden = !active;
+    if (standalone) standalone.hidden = active;
+    address.textContent = active ? 'Change team' : 'Ask the team';
+    const list = find('[data-recipients]');
+    list.open = false;
+    list.hidden = roles.length <= 2;
+    const names = roles.map(name).join(', ');
+    list.querySelector('p').textContent = names;
+    const leads = members.filter(input => input.dataset.group);
+    const leadership = leads.filter(input => input.dataset.group === 'studio');
+    const matches = group => group.length === roles.length && group.every(input => roles.includes(input));
+    const who = matches(leads) ? 'All leads' : matches(leadership) ? 'Studio leaders' :
+      roles.length > 2 ? roles.length + ' team members' : names;
+    const prefix = reply ? 'Reply to ' + reply.author : '';
+    const to = reply && roles.length === 1 && roles[0].dataset.member === reply.role ? '' : 'To ' + who;
+    find('[data-selected]').textContent = [prefix, to, plan && 'Compare replies'].filter(Boolean).join(' · ');
+    send.textContent = !active ? 'Post to chat' : scope.mode === 'yolo'
+      ? 'Ask ' + roles.length + ' · Scoped YOLO' : 'Draft question · ' + roles.length;
+    text.maxLength = active ? Math.min(originalLength, Number(picker.dataset.length)) : originalLength;
+  }
+  function count() {
+    const n = checked().length;
+    if (n < 2) compare.checked = false;
+    compare.disabled = n < 2;
+    const limit = Number(picker.dataset.limit) - Number(compare.checked);
+    apply.disabled = n > limit;
+    find('[data-count]').textContent = n > limit ? 'Choose up to ' + limit : n + ' selected';
+    apply.textContent = n ? 'Use team' : 'Post only';
+  }
+  function filter() {
+    const term = search.value.trim().toLowerCase();
+    for (const group of roster.querySelectorAll('section')) {
+      const all = group.querySelector('h3').textContent.toLowerCase().includes(term);
+      for (const label of group.querySelectorAll('label')) label.hidden = !all && !label.textContent.toLowerCase().includes(term);
+      group.hidden = !group.querySelector('label:not([hidden])');
+    }
+    find('[data-no-match]').hidden = Boolean(roster.querySelector('section:not([hidden])'));
+    roster.scrollTop = 0;
+  }
+  root.classList.add('lc-chat-enabled');
+  address.hidden = false;
+  address.addEventListener('click', () => {
+    // A remote permission change never upgrades a draft on its own. Only
+    // accept the mode shown when the creator explicitly confirms the picker.
+    offered = previous ? previous.chat : scope;
+    if (!offered) return notice(result, 'Team chat is unavailable. Check Plan for Local specialist conversations.',
+      '/missions?agents=1#scope', 'Review permissions ↗');
+    find('[data-team-mode]').textContent = (scope.scopeId !== offered.scopeId ? 'Permissions changed. ' : '') + 'Plan only · ' +
+      (offered.mode === 'yolo' ? 'Scoped YOLO starts replies when you send.' : 'Approve the mission before replies start.');
+    for (const input of members) input.checked = selected.includes(input);
+    compare.parentElement.hidden = !offered.compare;
+    compare.checked = offered.compare && plan;
+    search.value = '';
+    filter();
+    count();
+    picker.showModal();
+  });
+  search.addEventListener('input', filter);
+  picker.addEventListener('change', count);
+  picker.addEventListener('click', event => {
+    const preset = event.target.dataset.preset;
+    if (!preset) return;
+    for (const input of members) input.checked = input.dataset.group === preset || (preset === 'all' && Boolean(input.dataset.group));
+    search.value = '';
+    filter();
+    count();
+  });
+  find('[data-cancel]').addEventListener('click', () => picker.close());
+  apply.addEventListener('click', () => {
+    const roles = checked();
+    if (scope.scopeId !== offered.scopeId) notice(result, '');
+    scope = offered;
+    commit(roles, compare.checked, roles.length ? reply : undefined);
+    picker.close();
+    text.focus();
+  });
+  find('[data-clear-team]').addEventListener('click', () => { commit([]); text.focus(); });
+  posts.addEventListener('click', event => {
+    const button = event.target.closest('[data-reply]');
+    if (!button || compose.getAttribute('aria-busy') === 'true') return;
+    const role = members.find(input => input.dataset.member === button.dataset.role);
+    if (!role) return;
+    commit([role], false, { id: button.dataset.reply, role: role.dataset.member, author: button.closest('li').querySelector('strong').textContent });
+    text.focus();
+  });
+  return {
+    clear() { commit([]); },
+    include(fields) {
+      if (!selected.length) return;
+      fields.set('askTeam', 'yes');
+      fields.set('scopeId', scope.scopeId);
+      for (const input of selected) fields.set('role-' + input.dataset.member, 'yes');
+      if (reply) fields.set('replyTo', reply.id);
+      if (plan) fields.set('teamPlan', 'yes');
+    }
+  };
+}
+const picker = find('.lc-picker');
+const team = picker && teamComposer(picker);
+
 root.addEventListener('submit', async event => {
   const form = event.target;
   const finding = form === capture;
@@ -149,6 +274,7 @@ root.addEventListener('submit', async event => {
     return;
   }
   const fields = new FormData(form, event.submitter);
+  if (brief) team?.include(fields);
   const controls = Array.from(form.elements).filter(el => !el.disabled);
   form.setAttribute('aria-busy', 'true');
   controls.forEach(el => { el.disabled = true; });
@@ -161,6 +287,13 @@ root.addEventListener('submit', async event => {
     const data = await response.json();
     if (!response.ok) {
       notice(output, data.error || 'Could not save this change.');
+      if (brief && fields.has('askTeam') && response.status === 409) {
+        if (running) await running;
+        await refresh();
+        if (previous?.chat?.scopeId !== fields.get('scopeId')) notice(output, previous?.chat
+          ? 'Permissions changed. Choose Change team to review the new mode.' : 'Check Plan for Local specialist conversations.',
+        '/missions?agents=1#scope', 'Review permissions ↗');
+      }
       if (version) refresh();
       return;
     }
@@ -170,7 +303,12 @@ root.addEventListener('submit', async event => {
     }
     if (brief) {
       if (mark) clearMark();
-      if (fields.get('standalone') === 'yes') notice(output, 'New brief saved.', '/prototype/' + data.id, 'Build prototype ↗');
+      team?.clear();
+      if (fields.has('askTeam')) {
+        const ready = data.mode === 'yolo';
+        notice(output, ready ? 'Team queued under Scoped YOLO.' : 'Question drafted. Approve it to start replies.',
+          '/missions/' + data.id, ready ? 'Open mission ↗' : 'Review mission ↗');
+      } else if (fields.get('standalone') === 'yes') notice(output, 'New brief saved.', '/prototype/' + data.id, 'Build prototype ↗');
       else if (data.revise) notice(output, 'Note saved.', '/prototype/' + data.id, 'Revise this game ↗');
       else notice(output, 'Posted to the project conversation.');
     } else if (version) {

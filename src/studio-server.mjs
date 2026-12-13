@@ -340,6 +340,20 @@ function scopedAssignments(runner, agents, scope, productionPipeline = false, ta
   });
 }
 
+async function askCanvas(runner, store, projectId, fields, source) {
+  if (typeof runner.validateTask !== 'function' || runner.localTextConfigured === false) {
+    throw new StudioError('Start Studio with a configured local text model.', 409);
+  }
+  const scope = store.missions.scope(projectId);
+  const roleIds = Object.keys(fields).filter(name => name.startsWith('role-') && fields[name] === 'yes').map(name => name.slice(5));
+  const { scopeId, focus, compareAction } = fields;
+  const teamPlan = fields.teamPlan === 'yes';
+  const assignments = teamPlan && await canvasPlanAssignments(runner, scope, scopeId, roleIds);
+  const id = store.missions.draftCanvasQuestion(projectId, { ...source, roleIds, scopeId, teamPlan, focus, assignments, compareAction },
+    (task, input) => runner.validateTask(task, input));
+  return { id, mode: scope.mode };
+}
+
 async function canvasPlanAssignments(runner, scope, scopeId, roleIds) {
   if (!canPlanCanvasReply(scope) || scope.id !== scopeId) throw new StudioError('Reopen Canvas and allow Plan for the Main Studio Agent.', 409);
   const agents = await runner.listAgents?.().catch(() => []) ?? [];
@@ -1396,6 +1410,16 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           if (method === 'POST' && !operation) {
             const fields = await formData(request);
+            if (fields.askTeam || fields.replyTo || fields.teamPlan || Object.keys(fields).some(key => key.startsWith('role-'))) {
+              if (fields.askTeam !== 'yes' || fields.standalone ||
+                  (!fields.revisionId && (fields.source || fields.clipId || fields.positionMs))) {
+                throw new StudioError('Choose a team question or a new brief.');
+              }
+              const question = await askCanvas(runner, store, projectId, fields, { kind: 'direct', postId: fields.replyTo,
+                question: fields.brief, requestId: fields.id, view: fields.revisionId ? fields : undefined });
+              if (request.headers.accept === 'application/json') return canvasReply(response, { ...question, nextId: randomUUID() }, 201);
+              return redirect(response, `${back}/missions/${question.id}`);
+            }
             const standalone = project.media === 'game' && fields.standalone === 'yes';
             const id = store.postBrief(projectId, fields, !standalone && fields.revisionId ? fields : undefined);
             if (request.headers.accept === 'application/json') {
@@ -1407,9 +1431,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           if (method !== 'GET') throw new StudioError('Method not allowed.', 405);
           const scope = store.missions.scope(projectId);
+          const chatScope = canConsultSpecialists(scope) && runner.localTextConfigured !== false &&
+            typeof runner.validateTask === 'function' ? scope : null;
           const feed = liveCanvasFeed(projectId, store.conversation(projectId), store.missions.list(projectId, 4), {
             leads: canConveneLeads(scope), roundtable: canConveneLeads(scope, true), scopeId: scope?.id, mode: scope?.mode,
-            prototypes: project.media === 'game'
+            prototypes: project.media === 'game', chat: chatScope && { scopeId: scope.id, mode: scope.mode, compare: canPlanCanvasReply(scope) }
           });
           const working = store.canvasVersions.state(projectId);
           const latest = working?.latest;
@@ -1432,9 +1458,15 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return canvasReply(response, value);
           }
           const noteId = url.searchParams.get('note');
+          const questionId = url.searchParams.get('question');
           const findingId = url.searchParams.get('finding');
           let note = noteId && store.canvasNote(projectId, noteId);
           if (noteId !== null && !note) throw new StudioError('This Canvas note is unavailable in this project.', 404);
+          if (questionId !== null) {
+            if (note) throw new StudioError('Choose one Canvas post.');
+            note = store.canvasQuestionView(projectId, questionId);
+            if (!note) throw new StudioError('This question has no saved view in this project.', 404);
+          }
           if (findingId !== null) {
             const item = store.workbench.finding(projectId, findingId);
             if (note || (!item.clip_id && item.frame_ms === null)) throw new StudioError('Choose one finding with saved footage.', 404);
@@ -4493,14 +4525,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return page(response, canvasQuestionPage(project, source, canConsultSpecialists(scope) ? scope : null));
           }
           if (method === 'POST') {
-            if (typeof runner.validateTask !== 'function') throw new StudioError('Start Studio with a configured local text model.', 409);
             const fields = await formData(request);
-            const roleIds = Object.keys(fields).filter(name => name.startsWith('role-') && fields[name] === 'yes').map(name => name.slice(5));
-            const { scopeId, requestId, question, focus, compareAction } = fields;
-            const teamPlan = fields.teamPlan === 'yes';
-            const assignments = teamPlan && await canvasPlanAssignments(runner, scope, scopeId, roleIds);
-            const id = store.missions.draftCanvasQuestion(projectId, { kind, postId, roleIds, scopeId, requestId, question, teamPlan, focus, assignments, compareAction },
-              (task, input) => runner.validateTask(task, input));
+            const { id } = await askCanvas(runner, store, projectId, fields, { kind, postId, requestId: fields.requestId, question: fields.question });
             return redirect(response, `/studio/projects/${projectId}/missions/${id}`);
           }
         }

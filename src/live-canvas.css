@@ -72,12 +72,44 @@
 .lc [data-compose] { padding: 14px; border-top: 1px solid var(--rule); }
 .lc [data-compose] label { margin-bottom: 7px; }
 .lc [data-compose] textarea { display: block; line-height: 1.4; font-size: 1rem; }
+.lc:not(.lc-chat-enabled) [data-reply] { display: none; }
+.lc-recipient, .lc-targets { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+.lc [data-compose] .lc-recipient label { margin: 0; }
+.lc-recipient a, .lc-recipient button, .lc-targets button, .lc-presets button {
+  color: var(--mint); background: transparent; border: 0; min-height: 36px; padding: 0; flex-shrink: 0; font-weight: 600;
+}
+.lc-targets { font-size: .82rem; color: var(--muted); }
+.lc-targets summary { color: var(--mint); padding: 5px 0; }
+.lc-targets p { max-height: 6em; overflow-y: auto; }
+.lc-picker {
+  width: min(540px, calc(100% - 24px)); height: min(730px, calc(100dvh - 24px)); max-height: none;
+  padding: 16px; color: var(--ink); background: var(--panel); border: 1px solid #67695d; font-size: .9rem;
+}
+.lc-picker[open] { display: flex; flex-direction: column; gap: 10px; }
+.lc-picker::backdrop { background: rgb(0 0 0 / .67); }
+.lc-picker .row { justify-content: space-between; }
+.lc-picker .lc-presets { justify-content: start; gap: 6px 18px; }
+.lc-picker .lc-presets button:last-child { margin-left: auto; }
+.lc-picker input[type="search"] { font-size: 1rem; }
+.lc-roster {
+  flex: 1 1 auto; min-height: 110px; overflow-y: auto; overscroll-behavior: contain;
+  border-block: 1px solid var(--rule); background: var(--canvas); padding: 0 10px 6px;
+}
+.lc-roster h3, .lc-roster p { font-size: .82rem; color: var(--muted); padding: 12px 2px 4px; }
+.lc-roster section + section { border-top: 1px solid var(--rule); }
+.lc-picker label { display: flex; align-items: center; gap: 10px; margin: 0; min-height: 44px; cursor: pointer; }
+.lc-picker input[type="checkbox"] { width: 18px; min-height: 18px; flex-shrink: 0; margin: 0 3px; accent-color: var(--mint); }
+.lc-picker label:has(:checked) { color: var(--mint); }
+.lc-picker label:has(:disabled) { color: var(--muted); }
+.lc-picker button:disabled { cursor: default; }
+.lc-picker button:not(:disabled):hover, .lc-recipient button:hover, .lc-targets button:hover { text-decoration: underline; }
 .lc-send { margin-top: 10px; }
 .lc-send .action { margin-left: auto; }
 .lc [data-result]:not(:empty) { padding: 0 14px 14px; }
 .lc [data-result] a, .lc [data-player-status] a { color: var(--accent); }
 .lc-queue li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 15px; padding: 10px 0; }
 @media (max-width: 930px) {
+  .lc-recipient button, .lc-targets button, .lc-presets button { min-height: 44px; }
   .lc .lc-jump { display: inline-block; padding-block: 8px; color: var(--mint); text-decoration: none; }
   .shell { width: calc(100% - 28px); }
   .lc-layout { grid-template-columns: minmax(0, 1fr); gap: 14px; }

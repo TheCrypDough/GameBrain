@@ -10,10 +10,13 @@ import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { leadReviewTeam } from '../src/lead-review.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
+import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createOllamaRunner } from '../src/ollama-runner.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { createReviewMedia } from '../src/review-media.mjs';
+import { specialistConsultant, specialistTeams, studioLeadership } from '../src/specialist-roster.mjs';
+import { StudioError } from '../src/studio-fields.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createWebBuilds } from '../src/web-build.mjs';
@@ -74,6 +77,46 @@ async function fixture(t, createRunner, screeningClock) {
 }
 
 const liveModel = process.env.GAMEBRAIN_TEST_CANVAS_MODEL;
+test('installed local specialists answer on Canvas and a third role follows up on a shared reply',
+  { skip: !liveModel, timeout: 450000 }, async t => {
+  let now = Date.now();
+  const clock = () => now;
+  const { store, project, root, request, path, build, runner } = await fixture(t, studio =>
+    createProductionRunner({ localText: createOllamaRunner({ jobs: studio.ollamaJobs, model: liveModel, clock }),
+      openBot: { async listAgents() { return []; } } }));
+  const worker = createMissionWorker({ missions: store.missions, runner, clock });
+  const revisionId = await build();
+  const scopeId = store.missions.saveScope(project, { workspace: root, mode: 'yolo', agentIds: [specialistConsultant.id], actions: ['plan'] });
+  async function ask(fields) {
+    const response = await request(path, { id: randomUUID(), revisionId, source: 'web', askTeam: 'yes', scopeId, ...fields });
+    assert.equal(response.status, 201);
+    const { id } = await response.json();
+    for (let i = 0; i < 8; i++) {
+      if (!await worker.tick()) break;
+      await runner.stop();
+      now += 4000;
+    }
+    const mission = store.missions.details(project, id);
+    for (const task of mission.tasks) t.diagnostic(task.specialist + ' · ' + (task.answer || task.last_error || task.run_state).slice(0, 420));
+    assert.ok(mission.complete);
+    return mission.tasks;
+  }
+  try {
+    const replies = await ask({ 'role-creative-director': 'yes', 'role-qa-playtest-lead': 'yes',
+      brief: 'How could a harbor light teach players the safe route in fog without sound? Give one idea and one way to check it in under 50 words.' });
+    assert.equal(replies.length, 2);
+    const [follow] = await ask({ replyTo: replies[0].id, 'role-main-studio-agent': 'yes',
+      brief: 'Turn the director’s answer into one observable playtest goal. Answer in under 40 words.' });
+    const feed = await (await request(path + '/feed')).json();
+    for (const task of [...replies, follow]) {
+      assert.ok(task.answer?.trim());
+      assert.ok(feed.posts.includes('data-reply="' + task.id + '"'));
+    }
+    assert.equal(JSON.parse(follow.input).specialistWork.canvasSource.body, replies[0].answer.slice(0, 1600));
+    assert.deepEqual(store.catalog(), []);
+  } finally { await worker.stop(); await runner.stop(); }
+});
+
 test('installed leads read a versioned Canvas note and return two options to the same thread',
   { skip: !liveModel, timeout: 450000 }, async t => {
   let now = Date.now();
@@ -406,6 +449,146 @@ test('chat, findings, specialist drafts and new revisions leave an active game a
   assert.equal(await desktop.evaluate(() => document.documentElement.scrollWidth), 1350);
 });
 
+test('team posts keep one identity, validate every recipient and never silently change permission mode', async t => {
+  let reject = true;
+  const { project, other, store, path, request, root, build } = await fixture(t, () => ({
+    validateTask(task) {
+      if (reject && task.specialist === 'Creative Director') throw new StudioError('This model is offline.', 409);
+    }
+  }));
+  const fields = { id: randomUUID(), brief: 'What belongs in the first scene?', askTeam: 'yes',
+    'role-main-studio-agent': 'yes', 'role-creative-director': 'yes' };
+  const scope = { workspace: root, mode: 'mission', agentIds: [specialistConsultant.id], actions: ['plan'] };
+  assert.match(await (await request(path)).text(), /Set up team chat/u);
+  assert.equal((await request(path, fields)).status, 409);
+  fields.scopeId = store.missions.saveScope(project, scope);
+  assert.equal((await request(path, { ...fields, standalone: 'yes' })).status, 400);
+  assert.equal((await request(path, { ...fields, 'role-unknown': 'yes' })).status, 400);
+  assert.equal((await request(path, { ...fields, 'role-main-studio-agent': 'no', 'role-creative-director': 'no' })).status, 400);
+  assert.equal((await request(path, { ...fields, positionMs: '0' })).status, 400);
+  const refused = await request(path, fields);
+  assert.equal(refused.status, 409);
+  assert.equal((await refused.json()).error, 'This model is offline.');
+  assert.equal(store.missions.list(project).length, 0);
+  assert.equal(store.conversation(project).recent.length, 0);
+  reject = false;
+  const first = await (await request(path, fields)).json();
+  assert.equal(first.mode, 'mission');
+  assert.ok(!store.missions.details(project, first.id).canvasReference);
+  const revisionId = await build();
+  assert.equal((await (await request(path, fields)).json()).id, first.id);
+  assert.equal((await request(path, { ...fields, revisionId, source: 'web' })).status, 409);
+  assert.equal((await request(path + '?question=' + first.id)).status, 404);
+  const brief = { id: first.nextId, brief: fields.brief };
+  assert.equal((await request(path, brief)).status, 201);
+  assert.equal((await request(path, { ...fields, ...brief })).status, 409);
+  const scopeId = store.missions.saveScope(project, { ...scope, mode: 'yolo' });
+  const next = { ...fields, id: randomUUID(), revisionId, source: 'web' };
+  assert.equal((await request(path, next)).status, 409);
+  assert.equal((await request(path, { ...next, scopeId, positionMs: '1' })).status, 400);
+  assert.equal(store.missions.list(project).length, 1);
+  const second = await (await request(path, { ...next, scopeId })).json();
+  assert.equal(second.mode, 'yolo');
+  assert.equal((await request(path.replace(project, other) + '?question=' + second.id)).status, 404);
+  assert.match(await (await request(path + '?question=' + second.id)).text(), /Play First light/u);
+  assert.ok(store.missions.details(project, second.id).tasks.every(task => task.action === 'plan'));
+});
+
+test('mobile group chat selects every lead or individual roles and continues a live answer without restarting play',
+  { skip: !chrome }, async t => {
+  const { store, project, origin, path, page, root, runner, build } = await fixture(t, studio =>
+    createProductionRunner({ openBot: { async listAgents() { return []; } },
+      localText: createLocalTextRunner({ jobs: studio.ollamaJobs, backend: {
+        provider: 'ollama', model: 'canvas-fiction:fixture', async installedDigest() { return 'a'.repeat(64); },
+        async complete() { return { complete: true, message: { role: 'assistant', content: 'Shelter the sails behind the tower.' } }; }
+      } }) }));
+  const worker = createMissionWorker({ missions: store.missions, runner, interval: 0 });
+  const scope = { workspace: root, mode: 'mission', agentIds: [specialistConsultant.id, ...leadReviewTeam.map(role => role.id)], actions: ['plan'] };
+  const revisionId = await build();
+  store.missions.saveScope(project, scope);
+  const phone = await page(390);
+  const desktop = await page(1250);
+  const errors = [];
+  phone.on('pageerror', error => errors.push(error.message));
+  try {
+    await phone.goto(origin + path);
+    const text = phone.locator('#lc-text');
+    const team = phone.locator('[data-address]');
+    const selected = phone.locator('[data-selected]');
+    const picker = phone.getByRole('dialog');
+    const send = phone.locator('[data-send]');
+    const draft = 'How do we keep the flags readable in a gale?';
+    await text.fill(draft);
+    await team.tap();
+    await picker.getByText('All leads').tap();
+    assert.equal(await picker.locator('[data-member]:checked').count(), studioLeadership.length + specialistTeams.length);
+    assert.equal(await picker.evaluate(el => el.scrollWidth <= el.clientWidth), true);
+    await picker.getByText('Studio leaders').tap();
+    assert.equal(await picker.locator('[data-member]:checked').count(), studioLeadership.length);
+    await picker.getByLabel(/compare replies/u).check();
+    await picker.getByText('Use team').tap();
+    assert.match(await selected.textContent(), /Studio leaders · Compare replies/u);
+    assert.match(await phone.locator('[data-recipients] p').textContent(), /Main studio agent, Project Lead, Producer .*Creative Director/u);
+    await team.tap();
+    await picker.getByText('Clear', { exact: true }).tap();
+    await picker.getByText('Cancel').tap();
+    assert.match(await selected.textContent(), /Studio leaders · Compare replies/u);
+    await send.tap();
+    await phone.getByText('Review mission ↗').waitFor();
+    const [item] = store.missions.list(project);
+    const first = store.missions.details(project, item.id);
+    assert.equal(first.state, 'draft');
+    assert.equal(first.canvasQuestion.teamPlan, true);
+    assert.equal(first.tasks.length, 5);
+    assert.equal(first.canvasReference.revisionId, revisionId);
+    assert.equal(await send.textContent(), 'Post to chat');
+    assert.equal(await worker.tick(), false);
+    await text.fill(draft + ' Again.');
+    await team.tap();
+    await picker.getByRole('searchbox').fill('wind');
+    await picker.getByLabel('Wind Systems Specialist').check();
+    await picker.getByText('Use team').tap();
+    store.missions.saveScope(project, { ...scope, mode: 'yolo' });
+    await send.tap();
+    await phone.locator('[data-result]').getByText(/Permissions changed/u).waitFor();
+    assert.equal(await text.inputValue(), draft + ' Again.');
+    assert.match(await selected.textContent(), /Wind Systems Specialist/u);
+    assert.equal(store.missions.list(project).length, 1);
+    await team.tap();
+    await picker.getByText(/Permissions changed.*Scoped YOLO/u).waitFor();
+    await picker.getByText('Cancel').tap();
+    assert.match(await send.textContent(), /Draft question/u);
+    await team.tap();
+    await picker.getByText('Use team').tap();
+    assert.match(await send.textContent(), /Scoped YOLO/u);
+    assert.equal(await text.inputValue(), draft + ' Again.');
+    assert.equal(store.missions.list(project).length, 1);
+    await desktop.goto(origin + path);
+    const player = desktop.frameLocator('iframe');
+    await player.getByText('Signal').click();
+    await desktop.locator('#lc-text').fill('Which flags need shelter?');
+    await desktop.locator('[data-address]').click();
+    await desktop.getByRole('searchbox').fill('wind');
+    await desktop.getByLabel('Wind Systems Specialist').check();
+    await desktop.getByText('Use team').click();
+    await desktop.getByText('Ask 1 · Scoped YOLO').click();
+    await desktop.getByText('Team queued', { exact: false }).waitFor();
+    for (let i = 0; i < 4 && await worker.tick(); i++) await runner.stop();
+    await desktop.getByText('Reply', { exact: true }).click();
+    await desktop.locator('#lc-text').fill('Where should I put the tower?');
+    await desktop.getByText('Ask 1 · Scoped YOLO').click();
+    await desktop.getByText(/In reply to Wind Systems Specialist/u).waitFor();
+    const [follow, prior] = store.missions.list(project);
+    const source = store.missions.details(project, follow.id).canvasQuestion.source;
+    assert.equal(source.missionId, prior.id);
+    assert.equal(source.previousQuestion, 'Which flags need shelter?');
+    assert.equal(source.body, 'Shelter the sails behind the tower.');
+    assert.equal(await player.locator('output').textContent(), '1');
+    assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 390);
+    assert.deepEqual(errors, []);
+  } finally { await worker.stop(); await runner.stop(); }
+});
+
 test('time notes reopen the exact preview frame or captured gameplay clip, including at zero',
   { skip: !chrome || !ffmpeg }, async t => {
   const { project, store, request, path, page, origin, root, reviewMedia, libraryFiles } = await fixture(t);
@@ -421,6 +604,7 @@ test('time notes reopen the exact preview frame or captured gameplay clip, inclu
   assert.throws(() => store.workbench.add(project, take, badFinding, null), /Choose a saved source/u);
   assert.throws(() => store.workbench.add(project, native, { ...badFinding, frameMs: '3001' }, {}), /Choose a time/u);
   assert.equal((await request(path, { ...wrong, revisionId: native, positionMs: '3001' })).status, 400);
+  store.missions.saveScope(project, { workspace: root, mode: 'mission', agentIds: [specialistConsultant.id], actions: ['plan'] });
   const phone = await page(390);
   for (const [id, ms] of [[take, 1250], [native, 0]]) {
     await phone.goto(origin + path + '?revision=' + id);
@@ -440,6 +624,25 @@ test('time notes reopen the exact preview frame or captured gameplay clip, inclu
       return video && video.readyState > 0 && !video.seeking && Math.abs(time - video.currentTime) < .01;
     }, ms / 1000);
     assert.equal(await phone.locator('.lc').getAttribute('data-revision'), id);
+    await phone.getByText('Mark time').tap();
+    await phone.locator('#lc-text').fill('Where should the tide turn?');
+    await phone.locator('[data-address]').tap();
+    await phone.getByRole('searchbox').fill('water simulation');
+    await phone.getByLabel('Water Simulation Specialist').check();
+    await phone.getByText('Use team').tap();
+    await phone.locator('[data-send]').tap();
+    await phone.getByText('Review mission ↗').waitFor();
+    const [mission] = store.missions.list(project);
+    const ref = store.missions.details(project, mission.id).canvasReference;
+    assert.equal(ref.revisionId, id);
+    assert.deepEqual(ref.view, { source: id === native ? 'clip' : 'preview', clipId: id === native ? versionId : null, ms });
+    await phone.locator('a.lc-reference[href$="' + mission.id + '"]').tap();
+    await phone.waitForFunction(time => {
+      const video = document.querySelector('video');
+      return video?.readyState && !video.seeking && Math.abs(time - video.currentTime) < .01;
+    }, ms / 1000);
+    assert.equal(await phone.locator('.lc').getAttribute('data-revision'), id);
+    if (id === native) assert.ok((await phone.locator('video').getAttribute('src')).includes(versionId));
     {
       await phone.locator('.lc-finding summary').tap();
       await phone.getByText('Capture current video frame').tap();

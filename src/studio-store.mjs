@@ -628,7 +628,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const content = createContentStore(db, write, project, storyboards, library);
   const announcements = createProjectAnnouncementStore(db, write, project, library, content);
   const missions = createMissionStore(db, write, project, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
-    marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserQa, canvasVersions, content);
+    marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserQa, canvasVersions, content, canvas);
   const feedbackFollowups = createFeedbackFollowupStore(db, write);
   const playableFilms = createPlayableFilmStore(db, write, project, content);
   const npcCards = createNpcStore(db, write, project);
@@ -1019,6 +1019,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       `).all();
     },
     canvasNote: canvas.note,
+    canvasQuestionView: canvas.question,
     canvasSources: canvas.sources,
     canvasVersions,
     latestRevision: canvasVersions.latest,
@@ -1028,6 +1029,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       return write(() => {
         project(projectId);
         const binding = view && canvas.bind(projectId, view);
+        if (missions.directQuestion(projectId, id)) throw new StudioError('Already asked the team. Start a new post.', 409);
         const body = (binding?.prefix ?? '') + text;
         const result = db.prepare(`
           INSERT INTO project_brief VALUES (?, ?, ?, ?) ON CONFLICT(id) DO NOTHING
@@ -1051,11 +1053,13 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         SELECT id, body, created_at, 'brief' AS kind, 'You' AS author, NULL AS mission_id, NULL AS mission_title,
           NULL AS lead_proposal, NULL AS role_id, NULL AS message_id, NULL AS proposal_missions, NULL AS handoff_hold,
           (SELECT mission_id FROM brief_tool_search_plan WHERE brief_id = project_brief.id) AS automatic_tool_search_mission,
-          NULL AS canvas_recipients, NULL AS canvas_question_mission, NULL AS canvas_reference, NULL AS canvas_option
+          NULL AS canvas_recipients, NULL AS canvas_question_mission, NULL AS canvas_reference, NULL AS canvas_option,
+          NULL AS question_source, NULL AS reply_role, NULL AS reply_goal
         FROM project_brief WHERE project_id = ?
         UNION ALL
         SELECT m.id, m.goal, m.created_at, 'question', 'You', m.id, m.title,
-          NULL, NULL, NULL, NULL, NULL, NULL, json_extract(t.input, '$.canvasQuestion.recipients'), m.id, NULL, NULL
+          NULL, NULL, NULL, NULL, NULL, NULL, json_extract(t.input, '$.canvasQuestion.recipients'), m.id, NULL, NULL,
+          CASE WHEN json_extract(t.input, '$.canvasQuestion.direct') = 1 THEN json_extract(t.input, '$.specialistWork.canvasSource') END, NULL, NULL
         FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
         WHERE m.project_id = ? AND json_type(t.input, '$.canvasQuestion.recipients') = 'array'
         UNION ALL
@@ -1066,7 +1070,9 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
           CASE WHEN json_type(t.input, '$.canvasQuestion') = 'object' THEN m.id END,
           coalesce(json_extract(t.input, '$.specialistWork.canvasSource.canvasReference'), json_extract(t.input, '$.leadReview.canvasReference'),
             json_extract(t.input, '$.canvasReplyPlan.source.canvasReference')),
-          json_type(j.input, '$.canvasReplyPlan') = 'object' AND json_type(t.input, '$.leadReview') = 'object'
+          json_type(j.input, '$.canvasReplyPlan') = 'object' AND json_type(t.input, '$.leadReview') = 'object',
+          NULL, coalesce(c.role_id, json_extract(t.input, '$.specialistWork.roleId'), json_extract(t.input, '$.leadReview.roleId')),
+          CASE WHEN json_type(t.input, '$.canvasQuestion') = 'object' THEN m.goal END
         FROM mission m JOIN mission_task t ON t.mission_id = m.id JOIN mission_run r ON r.task_id = t.id
         LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.provider = 'ollama'
         LEFT JOIN specialist_message c ON c.mission_id = m.id

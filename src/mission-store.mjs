@@ -174,7 +174,7 @@ const allowsFrozenDesktopStartup = (scope, inputs) => scope.actions.includes('te
   inputs?.every(input => scope.agents.includes(input?.desktopStartupAssignment?.agentId ?? desktopStartupSpecialist.id));
 
 export function createMissionStore(db, write, requireProject, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
-  marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserReports, canvasVersions, content) {
+  marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserReports, canvasVersions, content, canvas) {
   function scope(projectId) {
     const row = db.prepare(`SELECT s.*, r.scope_id IS NOT NULL AS automaticCouncil, tools.scope_id IS NOT NULL AS automaticToolSearch
       FROM execution_scope s LEFT JOIN automatic_council_scope r ON r.scope_id = s.id
@@ -2086,11 +2086,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return ids.map(id => repairResult(missionId, id, 'ollama')?.cameraPart);
   }
 
-  function planningReference(projectId, briefId) {
+  function planningReference(projectId, briefId, view) {
     // Resolve once when drafting. A note on a particular build outranks the project's default.
-    const note = db.prepare('SELECT revision_id FROM canvas_note WHERE brief_id = ?').get(briefId);
-    const working = !note && canvasVersions.state(projectId);
-    const revisionId = note?.revision_id ?? (working?.pinned && working.current.id);
+    const note = briefId && db.prepare('SELECT revision_id FROM canvas_note WHERE brief_id = ?').get(briefId);
+    const working = !view && !note && canvasVersions.state(projectId);
+    const revisionId = view?.revisionId ?? note?.revision_id ?? (working?.pinned && working.current.id);
     if (!revisionId) return;
     const item = db.prepare(`SELECT v.label, r.decision, b.build FROM revision v
       LEFT JOIN review r ON r.revision_id = v.id LEFT JOIN revision_web_build b ON b.revision_id = v.id
@@ -2104,7 +2104,32 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       (item.decision ? 'Recorded review · ' + item.decision + '. ' : 'No review supplied. ') +
       (tests.length ? 'Browser results · ' + tests.map(test => (test.storyRun ?? test.profile) + ' ' + test.outcome).join(', ') + '.' :
         'No browser checks supplied.');
-    return { revisionId, label: item.label, source: note ? 'Canvas note' : 'Working version', review: item.decision, tests, evidence };
+    return { revisionId, label: item.label, source: view ? 'Live Canvas' : note ? 'Canvas note' : 'Working version',
+      ...(view && { view: { source: view.source, clipId: view.clipId, ms: view.ms } }), review: item.decision, tests, evidence };
+  }
+
+  function directSource(projectId, replyId, view) {
+    const source = replyId ? canvasQuestionSource(projectId, 'handoff', replyId)
+      : { kind: 'direct', author: 'Project', body: requireProject(projectId).description };
+    if (!view) return source;
+    // The selected preview can differ from the subject of the earlier reply.
+    // Keep the current evidence separate from what that specialist saw.
+    const reference = planningReference(projectId, null, view);
+    if (replyId && source.canvasReference) {
+      const { revisionId, label, view: previousView } = source.canvasReference;
+      source.previousView = { revisionId, label, view: previousView };
+    }
+    source.canvasReference = reference;
+    if (!replyId) source.body = view.prefix + db.prepare('SELECT notes FROM revision WHERE project_id = ? AND id = ?')
+      .get(projectId, view.revisionId).notes;
+    return source;
+  }
+
+  function questionRequest(projectId, requestId) {
+    return db.prepare(`SELECT m.id, json_extract(t.input, '$.canvasQuestion.signature') AS signature,
+        json_extract(t.input, '$.canvasQuestion.direct') AS direct
+      FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+      WHERE m.project_id = ? AND json_extract(t.input, '$.canvasQuestion.requestId') = ?`).get(projectId, requestId);
   }
 
   function canvasQuestionSource(projectId, kind, postId) {
@@ -2512,7 +2537,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     canvasQuestionSource,
     canvasTeamSource,
     canvasOption,
-    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds, teamPlan, focus, assignments, compareAction = '' }, validateTask) {
+    directQuestion(projectId, requestId) {
+      return Boolean(questionRequest(projectId, requestId)?.direct);
+    },
+    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds, teamPlan, focus, assignments, compareAction = '', view }, validateTask) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the Canvas question before sending.');
       const goal = required(question, 'Canvas question', specialistMessageLimit);
       const roles = [...new Set(roleIds)].map(findSpecialist);
@@ -2528,23 +2556,27 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (current?.id !== scopeId || !canConsultSpecialists(current)) {
           throw new StudioError('Reopen the Canvas question and allow Plan for Local specialist conversations.', 409);
         }
+        const direct = kind === 'direct';
+        if (direct && db.prepare('SELECT 1 FROM project_brief WHERE project_id = ? AND id = ?').get(projectId, requestId)) {
+          throw new StudioError('Already posted. Start a new question.', 409);
+        }
+        const binding = direct && view && canvas.bind(projectId, view);
         const signature = createHash('sha256').update(JSON.stringify([kind, postId, scopeId, goal, roles.map(role => role.id),
+          ...(direct ? [binding] : []),
           ...(teamPlan ? ['team', planningFocus, compareAction] : [])])).digest('hex');
-        const existing = db.prepare(`SELECT m.id, json_extract(t.input, '$.canvasQuestion.signature') AS signature
-          FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
-          WHERE m.project_id = ? AND json_extract(t.input, '$.canvasQuestion.requestId') = ?`).get(projectId, requestId);
+        const existing = questionRequest(projectId, requestId);
         if (existing) {
           if (existing.signature !== signature) throw new StudioError('Open a new Canvas question to change the post, question or recipients.', 409);
           return existing.id;
         }
-        const source = canvasQuestionSource(projectId, kind, postId);
+        const source = direct ? directSource(projectId, postId, binding) : canvasQuestionSource(projectId, kind, postId);
         const id = create(projectId, { briefId: source.briefId, title: teamPlan ? 'Canvas team plan' : 'Canvas specialist question', goal });
         for (const [index, role] of roles.entries()) {
           const input = specialistWork(projectId, source.briefId, role, current);
           input.specialistWork.canvasSource = { ...source, body: source.body.slice(0, specialistMessageLimit),
             excerpt: source.body.length > specialistMessageLimit };
           input.canvasQuestion = { scopeId, ...(!index && { requestId, signature, recipients: roles.map(role => role.name),
-            ...(teamPlan && { teamPlan: true, planningFocus }) }) };
+            ...(direct && { direct: true }), ...(teamPlan && { teamPlan: true, planningFocus }) }) };
           const task = { specialist: role.name, agentId: specialistConsultant.id, action: 'plan',
             instructions: 'Answer the creator’s Canvas question directly from your role. Explain a practical next step and how the creator can judge it.' };
           validateTask(task, input);

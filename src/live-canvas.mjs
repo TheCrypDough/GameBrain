@@ -88,6 +88,18 @@ export function createCanvasReader(db, revision) {
       WHERE b.project_id = ? AND v.project_id = ? AND b.id = ?`).get(projectId, projectId, briefId);
   }
 
+  // A team question is a mission, never a new project brief. Reopen its
+  // original view from the first recipient's immutable task snapshot.
+  function question(projectId, missionId) {
+    const row = db.prepare(`SELECT m.goal, json_extract(t.input, '$.specialistWork.canvasSource.canvasReference') AS ref
+      FROM mission m JOIN mission_task t ON m.id = t.mission_id AND t.position = 1
+      WHERE m.project_id = ? AND m.id = ? AND json_extract(t.input, '$.canvasQuestion.direct') = 1`).get(projectId, missionId);
+    const ref = row?.ref && JSON.parse(row.ref);
+    if (!ref?.view) return;
+    const { source, clipId, ms } = ref.view;
+    return { revision_id: ref.revisionId, source, clip_id: clipId, position_ms: ms, body: '\n' + row.goal };
+  }
+
   function sources(projectId, revisionId, clipId) {
     const selected = revision(projectId, revisionId);
     const { web, preview } = db.prepare(`SELECT EXISTS(SELECT 1 FROM revision_web_build WHERE revision_id = ?) web,
@@ -132,5 +144,5 @@ export function createCanvasReader(db, revision) {
     }
   }
 
-  return { note, sources, bind, attach };
+  return { note, question, sources, bind, attach };
 }

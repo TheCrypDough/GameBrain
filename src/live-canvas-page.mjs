@@ -2,28 +2,36 @@ import { randomUUID } from 'node:crypto';
 import { voiceDraft } from './voice-draft.mjs';
 import { noteLimit } from './live-canvas.mjs';
 import { briefLimit } from './studio-store.mjs';
+import { maxMissionTasks } from './mission-store.mjs';
+import { leadReviewTeam } from './lead-review.mjs';
+import { specialistMessageLimit } from './specialist-conversations.mjs';
+import { findSpecialist, specialistNamed, specialistTeams, studioLeadership } from './specialist-roster.mjs';
 import { e, projectPath, layout, captionTrack, findingCaptureForm, formatPostTime, missionProgress, workingChoice, planningEvidence,
-  canvasQuestionLink, canvasReplyPlanLink, proposalCard } from './studio-pages.mjs';
+  canvasQuestionLink, canvasReplyPlanLink, questionContext, proposalCard } from './studio-pages.mjs';
 
 const open = 'target="_blank" rel="noopener"';
 const stamp = ms => (ms / 1000).toFixed(3) + ' s';
 const noteText = body => body.slice(body.indexOf('\n') + 1);
 
-function postRow(base, post, { leads, roundtable, scopeId, mode, prototypes }) {
+function postRow(base, post, { leads, roundtable, scopeId, mode, prototypes, chat }) {
   const id = e(post.id);
   const brief = post.kind === 'brief';
   const handoff = post.kind === 'handoff';
+  const role = chat && handoff && (findSpecialist(post.reply_role) ?? specialistNamed(post.author)
+    ?? findSpecialist(leadReviewTeam.find(item => item.name === post.author)?.guideRoleId));
   const mission = post.mission_id && `${base}/missions/${e(post.mission_id)}`;
   return `<li data-post="${e(post.kind)}-${id}" class="${handoff ? 'from-team' : 'from-owner'}">
     <div class="lc-by"><strong>${e(post.author)}</strong>
       <time datetime="${e(post.created_at)}">${e(formatPostTime.format(new Date(post.created_at)))}</time></div>
     ${post.note_revision ? `<a class="lc-reference" href="${base}/canvas?note=${id}">${e(post.note_label)}${post.note_ms === null ? '' : ' · ' + stamp(post.note_ms)}</a>` : ''}
     ${post.canvas_recipients ? `<p>To ${e(JSON.parse(post.canvas_recipients).join(', '))}</p>` : ''}
+    ${questionContext(base, post)}
     ${planningEvidence(base, post)}
     <p class="prose">${e(post.note_revision ? noteText(post.body) : post.body)}</p>
     ${post.lead_proposal && !post.handoff_hold
       ? proposalCard(JSON.parse(post.lead_proposal), base + '/missions', post.mission_id, post.id, post.proposal_missions, true, post.canvas_option) : ''}
     <div class="lc-tools">
+      ${role ? `<button type="button" data-reply="${id}" data-role="${e(role.id)}">Reply</button>` : ''}
       ${mission ? `<a ${open} href="${mission}${handoff ? '#task-' + id : ''}">${post.lead_proposal ? 'Compare proposals' : e(post.mission_title)}</a>` : ''}
       ${post.automatic_tool_search_mission ? `<a ${open} href="${base}/missions/${e(post.automatic_tool_search_mission)}">Tool search</a>` : ''}
       ${brief || handoff ? `<a ${open} href="${canvasQuestionLink(base, post.kind, post.id)}">Ask specialists</a>` : ''}
@@ -44,6 +52,7 @@ function postRow(base, post, { leads, roundtable, scopeId, mode, prototypes }) {
 export function liveCanvasFeed(projectId, { recent }, missions, permissions) {
   const base = projectPath(projectId);
   return {
+    chat: permissions.chat,
     posts: recent.map(post => postRow(base, post, permissions)).join('') ||
       '<li class="lc-empty">Share your first brief. Describe what the player or viewer should experience.</li>',
     queue: missions.map(item => `<li><a ${open} href="${base}/missions/${e(item.id)}">${e(item.title)}</a>
@@ -67,6 +76,29 @@ export function workingPanel(projectId, working, selectedId) {
     ${previous && previous.id !== selectedId ? workingChoice(base, working, 'restore', previous.id, 'Restore ' + previous.label) : ''}
     ${pinned ? workingChoice(base, working, 'follow', latest.id, 'Follow latest') : ''}
   </div>`;
+}
+
+function teamPicker(chat) {
+  const member = (role, group = '') => `<label><input type="checkbox" data-member="${e(role.id)}" data-group="${group}">${e(role.name)}</label>`;
+  return `<dialog class="lc-picker" aria-labelledby="lc-team-title" data-scope="${e(chat.scopeId)}" data-mode="${e(chat.mode)}"
+      data-limit="${maxMissionTasks}" data-length="${specialistMessageLimit}">
+    <div class="row"><h2 id="lc-team-title">Ask the team</h2><button type="button" class="quiet" data-cancel>Cancel</button></div>
+    <p class="muted" data-team-mode></p>
+    <input type="search" aria-label="Find a role or department" placeholder="Find a role or department" autofocus>
+    <div class="row lc-presets">
+      <button type="button" data-preset="studio">Studio leaders</button>
+      <button type="button" data-preset="all">All leads</button>
+      <button type="button" data-preset="none">Clear</button>
+    </div>
+    <div class="lc-roster">
+      <section><h3>Project leadership</h3>${studioLeadership.map(role => member(role, 'studio')).join('')}</section>
+      ${specialistTeams.map(team => `<section><h3>${e(team.name)}</h3>${member(team.lead, 'lead')}
+        ${team.specialists.map(role => member(role)).join('')}</section>`).join('')}
+      <p hidden data-no-match>No matching roles</p>
+    </div>
+    <label class="lc-compare"${chat.compare ? '' : ' hidden'}><input type="checkbox" data-compare>Have the Main Studio Agent compare replies and propose two missions</label>
+    <div class="row"><span role="status" data-count></span><button type="button" class="action" data-apply>Done</button></div>
+  </dialog>`;
 }
 
 function preview(base, { selected, screening, view, track, note }) {
@@ -147,12 +179,19 @@ export function liveCanvasPage(project, settings) {
             <input type="hidden" name="id" value="${randomUUID()}">
             ${selected ? `<input type="hidden" name="revisionId" value="${id}"><input type="hidden" name="source" value="${e(source)}">
               ${view.assetId ? `<input type="hidden" name="clipId" value="${e(view.id)}">` : ''}` : ''}
-            <label for="lc-text">${selected ? 'Note on ' + e(selected.label) : 'Brief or direction'}</label>
+            <div class="lc-recipient">
+              <label for="lc-text">${selected ? 'Note on ' + e(selected.label) : 'Brief or direction'}</label>
+              ${feed.chat ? '<button type="button" data-address aria-haspopup="dialog" hidden>Ask the team</button>'
+                : `<a ${open} href="${base}/missions?agents=1#scope">Set up team chat ↗</a>`}
+            </div>
+            <div class="lc-targets" hidden><div><span data-selected></span>
+              <details data-recipients><summary>Recipients</summary><p></p></details></div>
+              <button type="button" data-clear-team>Clear</button></div>
             <textarea id="lc-text" rows="2" name="brief" maxlength="${selected ? noteLimit : briefLimit}" required placeholder="What should the team try next?"></textarea>
             <div class="lc-send">
               ${settings.voice ? voiceDraft('brief') : ''}
               ${timed ? '<button type="button" data-mark>Mark time</button><input type="hidden" name="positionMs">' : ''}
-              <button class="action">Post to chat</button>
+              <button class="action" data-send>Post to chat</button>
               ${selected && !timed && project.media === 'game' ? '<button class="quiet" name="standalone" value="yes">Post as new brief</button>' : ''}</div>
           </form>
           <p data-result role="status"></p>
@@ -160,5 +199,6 @@ export function liveCanvasPage(project, settings) {
         <section class="lc-queue"><header><h2>Recent missions</h2><span data-state>Connecting…</span>
           <a ${open} href="${base}/missions">All missions</a></header><ul data-queue>${feed.queue}</ul></section>
       </div>
+      ${feed.chat ? teamPicker(feed.chat) : ''}
     </section><script type="module" src="/live-canvas.js"></script>`, 'studio', undefined, true);
 }
