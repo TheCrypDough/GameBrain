@@ -1799,6 +1799,35 @@ export function rescueReportPage(data) {
     <body><main class="shell">${content}</main><script>${data.offline.script}</script></body></html>`;
 }
 
+function playerBuildForm(path, target, platform, scope, build, label) {
+  return `<form method="post" action="${e(path)}?direct=${target}">
+    <input type="hidden" name="manifest" value="${webBuildFingerprint(build)}">
+    <input type="hidden" name="platform" value="${e(platform)}">
+    <input type="hidden" name="scopeId" value="${e(scope.id)}">
+    <input type="hidden" name="requestId" value="${randomUUID()}">
+    <button>${scope.mode === 'yolo' ? 'Start' : 'Draft'} ${e(label)} build and test</button>
+  </form>`;
+}
+
+function playerAndroidPanel({ path, android: { previous, configured, scope } }, projectId, build) {
+  const base = projectPath(projectId);
+  const checked = previous?.revisionId && previous.outcome === 'passed';
+  const progress = previous && (previous.state === 'draft' ? 'Review draft' : previous.state === 'paused' ? 'Paused'
+    : checked ? 'Startup passed' : ['completed', 'failed'].includes(previous.building) ? 'Needs attention' : 'Check build');
+  return `<details class="panel"${previous ? ' open' : ''}><summary>Build an Android test APK</summary>
+    ${previous ? `<div class="row">
+      <a href="${base}/missions/${e(previous.id)}">Latest Android mission · ${progress}</a>
+      ${checked ? `<a href="${base}#revision-${e(previous.revisionId)}">Review startup</a>
+        <a class="action" href="${base}/revisions/${e(previous.revisionId)}/android-apk">Download private test APK</a>` : ''}
+    </div>` : ''}
+    <p>Godot builds this version in temporary storage. Studio checks the debug APK, starts it on the dedicated emulator
+      and removes the test installation. The download stays private.</p>
+    ${!configured ? '<p>Use a Linux Studio host with local Godot, Android export templates, SDK tools and a running test emulator. The editable Godot project includes an Android preset.</p>'
+      : !scope ? `<a href="${base}/missions?agents=1#scope">Allow Build and Test for the Local Godot worker</a>`
+      : playerBuildForm(path, 'android', 'android', scope, build, 'Android')}
+  </details>`;
+}
+
 function playerDesktopPanel({ path, previous, platform, scope }, projectId, build) {
   const base = projectPath(projectId);
   const system = name => name === 'windows' ? 'Windows' : 'Linux';
@@ -1816,13 +1845,7 @@ function playerDesktopPanel({ path, previous, platform, scope }, projectId, buil
       The new revision stays private until you publish it.</p>
     ${!platform ? '<p>Enable <code>GAMEBRAIN_LOCAL_GODOT=1</code> on a Windows or Linux Studio host with matching Godot 4 export templates.</p>'
       : !scope ? `<a href="${base}/missions?agents=1#scope">Allow Build and Test for the Local Godot worker and Local desktop startup tester</a>`
-      : `<form method="post" action="${e(path)}?direct=desktop">
-        <input type="hidden" name="manifest" value="${webBuildFingerprint(build)}">
-        <input type="hidden" name="platform" value="${e(platform)}">
-        <input type="hidden" name="scopeId" value="${e(scope.id)}">
-        <input type="hidden" name="requestId" value="${randomUUID()}">
-        <button>${scope.mode === 'yolo' ? 'Start' : 'Draft'} ${system(platform)} build and test</button>
-      </form>`}
+      : playerBuildForm(path, 'desktop', platform, scope, build, system(platform))}
   </details>`;
 }
 
@@ -1866,6 +1889,7 @@ export function playPage({ title, label, src, back, backLabel, build, crew, capt
         </div></section>` : ''}
       ${download ? `<a class="quiet" href="${e(download)}">Download ${playableFilm ? 'playable film' : 'browser'} ZIP</a>` : ''}</div>
     ${capture && desktopGame ? playerDesktopPanel(desktopGame, capture.projectId, build) : ''}
+    ${capture && desktopGame?.android ? playerAndroidPanel(desktopGame, capture.projectId, build) : ''}
     ${capture && crew ? cameraCrewPanel(crew, capture.projectId, build, gameplay) : ''}
     ${capture && environment ?
       `<details class="panel"><summary>Camera export · Blender and glTF</summary>
@@ -5477,7 +5501,7 @@ function packagedCheckCard(task, assignment, mission, path, scope, { godotDeskto
   const canRepair = android ? canRepairAndroid : plan.platform === godotDesktopRepairPlatform;
   const title = android ? 'Android' : 'Desktop';
   const result = task.desktop_check && JSON.parse(task.desktop_check);
-  const canDraft = result?.outcome === 'failed' && canRepair && !assignment.roundtableDesktopRevision &&
+  const canDraft = result?.outcome === 'failed' && canRepair && !assignment.roundtableDesktopRevision && !assignment.playerGame &&
     scope?.workspace === workspace && [sourceSpecialist.id, godotSpecialist.id].every(id => scope.agents.includes(id)) &&
     ['plan', 'build', 'test'].every(action => scope.actions.includes(action));
   const project = projectPath(mission.project_id);
@@ -5489,6 +5513,7 @@ function packagedCheckCard(task, assignment, mission, path, scope, { godotDeskto
     ${plan.expectedVersion ? `<p>Godot version <code>${e(plan.expectedVersion)}</code></p>` : ''}
     ${plan.sourceSha256 ? `<p>Source SHA-256 <code class="preview-hash">${e(plan.sourceSha256)}</code></p>` : ''}
     ${plan.plannedEmulator ? `<p>Emulator ${e(plan.plannedEmulator.serial)} · API ${e(plan.plannedEmulator.api)} · ${e(plan.plannedEmulator.abi)}</p>` : ''}
+    ${plan.playerApplicationId ? `<p>Private debug APK · <code class="preview-hash">${e(plan.playerApplicationId)}</code></p>` : ''}
     <p>Preset SHA-256 <code class="preview-hash">${e(plan.presetHash)}</code></p>
     <p>Settings SHA-256 <code class="preview-hash">${e(plan.settingsHash)}</code></p>
     <p>Startup marker <code>${e(plan.startupMarker)}</code></p>
@@ -5500,6 +5525,8 @@ function packagedCheckCard(task, assignment, mission, path, scope, { godotDeskto
       ${result.stagedChange ? `<p>Candidate source SHA-256 <code class="preview-hash">${e(result.candidateSha256)}</code></p>` : ''}
       <details><summary>View packaged log</summary><p class="prose">${e(result.log)}</p></details>` : ''}
     ${task.android_roundtable_revision ? `<a class="quiet" href="${project}#revision-${e(task.android_roundtable_revision)}">Open checked Android revision</a>` : ''}
+    ${assignment.playerGame && task.android_roundtable_revision && result?.outcome === 'passed'
+      ? `<a class="action" href="${project}/revisions/${e(task.android_roundtable_revision)}/android-apk">Download private test APK</a>` : ''}
     ${result?.outcome === 'passed' && mission.complete && !assignment.roundtableDesktopRevision && !assignment.roundtableAndroidRevision
       ? `<a class="quiet" href="${project}?nativeBuild=${e(task.delivery_id)}#revisions">Use ${android ? 'Android' : 'desktop'} build in a revision</a>` : ''}
     ${canDraft ? `<details><summary>${title} repair loop</summary><form class="review" method="post" action="${path}/tasks/${e(task.id)}/${android ? 'android' : 'desktop'}-repair">

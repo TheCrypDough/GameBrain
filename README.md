@@ -12,7 +12,9 @@ In **Content Studio → Weather and water**, [pilot the launch](docs/first-relea
 
 In **Illustrated choices → Studio team**, [build three scenes in parallel](docs/first-release.md#build-three-scenes-in-parallel). Assign the opening, turning point and finale to local specialists, each with a model and a direction of your own. A fresh Playability Specialist [checks the clues](docs/first-release.md#check-the-clues) in both button orders. A Narrative Continuity Specialist [checks the writing](docs/first-release.md#check-the-writing). Try a rewrite in the player before saving it as a new revision.
 
-Take a saved illustrated game from **Canvas → Godot project** into an editable native player. [Export a story](docs/first-release.md#export-an-illustrated-game) with its exact choices, animated setting, sound cues, route tests and Windows and Linux desktop presets. Other engines can use the same story JSON and WAV files.
+Take a saved illustrated game from **Canvas → Godot project** into an editable native player. [Export a story](docs/first-release.md#export-an-illustrated-game) with its exact choices, animated setting, sound cues, route tests and Windows, Linux and Android presets. Other engines can use the same story JSON and WAV files.
+
+Open a private story, boat game or flight course to [build an Android test APK](docs/first-release.md#build-an-android-test-apk). A configured Linux Studio host builds the saved revision with Godot and checks it on a dedicated emulator. You can draft the mission and download the checked APK from your phone.
 
 In an illustrated game, [add sound clues](docs/first-release.md#sound-clues-in-illustrated-games) to individual decisions or the ending. Preview each cue in **Edit decisions**. The exported game plays them offline.
 

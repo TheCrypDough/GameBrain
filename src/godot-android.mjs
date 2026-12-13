@@ -97,11 +97,13 @@ async function checkAndroidBoot(adb, apk, application, device, marker, expectedL
 }
 
 export async function buildGodotAndroid({ directory, entry, outputDirectory, readyMarker, preset = 'Android',
-  executable = process.env.GAMEBRAIN_GODOT ?? 'godot', tools = androidWorkerTools(), expectedLog, inspectBoot, expectedDevice, plannedEmulator }) {
+  executable = process.env.GAMEBRAIN_GODOT ?? 'godot', tools = androidWorkerTools(), expectedLog, inspectBoot, expectedDevice, plannedEmulator,
+  expectedApplicationId }) {
   if (!tools) throw new Error('Configure Android SDK tools and a dedicated emulator on the Linux Godot worker.');
   const adb = emulatorCommands(tools);
   const device = await inspectAndroidEmulator(adb);
-  const roundtableDeviceError = 'The Android emulator, API or ABI changed after the production roundtable was started.';
+  const roundtableDeviceError = expectedApplicationId ? 'The Android emulator, API or ABI changed after the player build was drafted.'
+    : 'The Android emulator, API or ABI changed after the production roundtable was started.';
   requirePlannedEmulator(plannedEmulator, tools.serial, device, roundtableDeviceError);
   requirePlannedEmulator(expectedDevice, tools.serial, device, 'This Android repair needs the original emulator, Android API and ABI.');
   const { project, output } = await prepareGodotExport({ directory, entry, outputDirectory, readyMarker, preset });
@@ -116,6 +118,12 @@ export async function buildGodotAndroid({ directory, entry, outputDirectory, rea
     throw new Error(exportError);
   }
   const application = await inspectAndroidApk(apk, tools);
+  if (expectedApplicationId && expectedApplicationId !== application.id) {
+    throw new Error('The Android application ID differs from the reviewed player. The APK was not installed.');
+  }
+  if (expectedApplicationId && !['arm64-v8a', 'x86_64'].every(abi => application.abis.includes(abi))) {
+    throw new Error('The player APK must include both arm64-v8a and x86_64.');
+  }
   if (expectedDevice && (expectedDevice.applicationId !== application.id ||
     expectedDevice.certificateSha256 !== application.certificateSha256)) {
     throw new Error('The Android repair package or debug signing certificate changed.');

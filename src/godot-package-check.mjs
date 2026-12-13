@@ -54,7 +54,8 @@ export async function draftGodotPackageCheck(workspace, platform, { preset, expe
   return { ...await godotPackagePlan(workspace, platform, preset), expectedLog: godotPackageLogLine(expectedLog, 'Expected packaged log line') };
 }
 
-export async function freezeGodotPackage({ workspace, platform, preset, expectedLog, executable, scratchRoot, studioState, android, architecture, macOSTemplate }) {
+export async function freezeGodotPackage({ workspace, platform, preset, expectedLog, executable, scratchRoot, studioState, android, architecture, macOSTemplate,
+  playerApplicationId }) {
   const plan = await godotPackagePlan(workspace, platform, preset);
   const mobile = platform === 'android';
   const project = await regularFile(join(workspace, 'project.godot')).catch(() => null);
@@ -78,11 +79,15 @@ export async function freezeGodotPackage({ workspace, platform, preset, expected
         await checkGodotExportPreset(executable, scratch, workspace, plan.preset, presetPlatforms[platform], architecture);
       }
       if (mobile) plannedEmulator = await readAndroidEmulator(android);
+      if (mobile && playerApplicationId && !['arm64-v8a', 'x86_64'].includes(plannedEmulator.abi)) {
+        throw new Error('Choose an arm64-v8a or x86_64 emulator for this player.');
+      }
     } catch (error) {
       throw new StudioError(`Godot ${mobile ? 'Android' : 'desktop'} export is unavailable. ${error.message.slice(0, 450)}`, 409);
     }
     const { sha256: sourceSha256, count: sourceFiles } = await describeWorkspace(workspace, await realpath(studioState), omit);
-    return { ...plan, expectedLog: mobile ? godotPackageLogLine(expectedLog, 'Expected packaged log line') : plan.startupMarker,
+    return { ...plan, expectedLog: mobile && !playerApplicationId ? godotPackageLogLine(expectedLog, 'Expected packaged log line') : plan.startupMarker,
+      ...(mobile && playerApplicationId && { playerApplicationId }),
       expectedVersion, sourceSha256, sourceFiles, ...(plannedEmulator && { plannedEmulator }), ...(macOS && { macOS }) };
   } finally {
     await rm(scratch, { recursive: true, force: true });
@@ -159,7 +164,8 @@ export async function runGodotPackageCheck(options) {
           if (outcome === 'failed') throw new PackagedCheckFailed();
         } };
       manifest = plan.platform === 'android' ? await buildGodotAndroid({ ...check, tools: android, expectedLog: plan.expectedLog,
-        expectedDevice: candidate?.expectedDevice, plannedEmulator: plan.plannedEmulator }) : await buildGodotDesktopRelease(platform, check);
+        expectedDevice: candidate?.expectedDevice, plannedEmulator: plan.plannedEmulator,
+        expectedApplicationId: plan.playerApplicationId }) : await buildGodotDesktopRelease(platform, check);
     } catch (error) {
       if (!(error instanceof PackagedCheckFailed)) throw error;
       return { result };

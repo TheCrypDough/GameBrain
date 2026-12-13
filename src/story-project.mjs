@@ -4,13 +4,14 @@ import { pipeline } from 'node:stream/promises';
 import { ZipFile } from 'yazl';
 import { readStory } from './story-game.mjs';
 import { storyWave } from './story-wave.mjs';
+import { addPlayerAndroidPreset } from './player-android.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 
 const json = value => Buffer.from(JSON.stringify(value, null, 2) + '\n');
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const runtime = ['project.godot', 'story.tscn', 'story.gd', 'illustration.gd', 'smoke.gd', 'export_presets.cfg', 'README.md'];
 
-export async function storyProject(webBuilds, build, native) {
+export async function storyProject(webBuilds, build, native, { desktopOnly = false } = {}) {
   const game = await readStory(webBuilds, build);
   // Use the browser's UTF-16 ordering once, before crossing into a Unicode code point runtime.
   const turns = game.turns.map((turn, i) => ({ ...turn, advanceButton: (turn.scene.length + i) % 2 ? 'B' : 'A' }));
@@ -22,6 +23,7 @@ export async function storyProject(webBuilds, build, native) {
     files[name] = Buffer.from(source.replaceAll('\r\n', '\n'));
   }
   const cues = new Set([...turns.map(turn => turn.sound), game.endingSound].filter(Boolean));
+  if (!desktopOnly) addPlayerAndroidPreset(files, webBuildFingerprint(build));
   for (const cue of cues) files['sounds/' + cue + '.wav'] = storyWave(cue);
   files['gamebrain-godot.json'] = json({ smokeScript: 'smoke.gd', startupMarker: 'GameBrain story ready.' });
   files['story-build.json'] = json({ schema: 1, engine: 'Godot 4', browserFingerprint: webBuildFingerprint(build),

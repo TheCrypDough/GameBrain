@@ -70,9 +70,14 @@ func _run() -> void:
 	if stage.sound_on:
 		stage.enable.pressed.emit()
 		expect(not stage.get_node("Audio").playing, "mute")
-	# Let the audio mixer retire the rapidly switched cues before shutting down.
+	# The mixer runs in real time. A fixed-rate or slow frame can advance
+	# the simulation timer before the WAV playbacks are actually released.
 	stage.get_node("Audio").stream = null
-	await create_timer(0.15).timeout
+	if not stage.sounds.is_empty():
+		var drain_until := Time.get_ticks_msec() + 250
+		while Time.get_ticks_msec() < drain_until:
+			OS.delay_msec(5)
+			await process_frame
 	if not failed:
 		print("Story checks passed: %d checks, %d decisions, %s." % [checks, count, stage.game.theme])
 	quit(1 if failed else 0)
