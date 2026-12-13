@@ -53,8 +53,9 @@ async function verifyReplyPlan(t, live, team = false) {
   const store = openStudio(join(state, 'studio.sqlite'));
   const webBuilds = createWebBuilds({ storageDirectory: join(state, 'web-builds') });
   const { missions } = store;
-  const source = '<!doctype html><title>Lantern Relay</title><button id="pulse">Send pulse</button><p id="status">Signal waiting.</p>' +
-    '<script>let pulses = 0; document.querySelector("#pulse").onclick = () => { if (++pulses >= 1) document.querySelector("#status").textContent = "Lantern lit."; };</script>';
+  const source = '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lantern Relay</title>' +
+    '<button id="pulse" style="touch-action:manipulation">Send pulse</button><output id="count">0</output><p id="status">Signal waiting.</p>' +
+    '<script>let pulses = 0; document.querySelector("#pulse").onclick = () => { if (++pulses >= 1) document.querySelector("#status").textContent = "Lantern lit."; document.querySelector("#count").textContent = pulses; };</script>';
   await writeFile(join(workspace, 'scene.html'), source);
   await writeFile(join(workspace, 'export.mjs'), `import { copyFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -68,7 +69,7 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
     } } }));
   const advice = 'Reveal the lantern cue immediately after the player sends a pulse.';
   const focus = live
-    ? 'Use the exact words of the visible response recommended in the QA reply. Give one option with a single Build task for the registered portable browser export. Give a distinct second option to prepare a playtest with the QA & Playtest Lead. Keep the cue readable with audio muted.'
+    ? 'Keep the existing “Lantern lit.” text exactly. In the first option, assign one Build task to the portable browser worker. Quote “Lantern lit.” in that task as the expected result of sending a pulse. Export the current game unchanged. In the second option, ask the QA & Playtest Lead to plan a playtest with sound off.'
     : 'Keep the cue readable with audio muted.';
   const planned = [];
   const backend = {
@@ -451,11 +452,29 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
       const game = page.frameLocator('iframe');
       const tap = () => game.getByRole('button', { name: 'Send pulse' }).tap();
       await tap();
+      await game.locator('#count').filter({ hasText: /^1$/u }).waitFor();
       assert.equal(await game.locator('#status').textContent(), 'Signal waiting.');
       await tap();
+      await game.locator('#count').filter({ hasText: /^2$/u }).waitFor();
       await game.getByText('Lantern lit.', { exact: true }).waitFor();
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
     });
+  }
+  if (!live) {
+    const retry = { ...preview, requestId: randomUUID(), ...(chrome && { plan: 'tap #pulse\nexpect text #status | Lantern lit.' }) };
+    const secondPreview = (await post(previewRoute, retry)).get('location');
+    await approve(secondPreview);
+    await finishTask();
+    const [rebuilt] = details(secondPreview).tasks;
+    assert.equal(rebuilt.run_state, 'completed', rebuilt.last_error ?? rebuilt.answer);
+    assert.notEqual(JSON.parse(rebuilt.input).sourcePreview.revisionLabel, sourcePreview.revisionLabel);
+    if (chrome) {
+      await finishTask();
+      const check = details(secondPreview).tasks[1];
+      assert.equal(check.browser_qa_outcome, 'failed', check.answer ?? check.last_error);
+      assert.ok(check.browser_finding_id);
+    }
+    assert.equal(await readFile(join(workspace, 'scene.html'), 'utf8'), source);
   }
   const apply = (await post(reviewTask + '/source-change', {})).get('location');
   assert.equal(await readFile(join(workspace, 'scene.html'), 'utf8'), source);
@@ -465,5 +484,11 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
   assert.equal((await send(previewRoute, { ...preview, requestId: randomUUID() })).status, 409);
   assert.equal((await send('/play-assets/' + release + '/index.html', undefined, false)).status, 200);
   assert.equal(await (await send('/play-assets/' + release + '/index.html', undefined, false)).text(), source);
-  if (nativeSource) t.diagnostic('Local Codex via OpenBot proposed ' + proposed.before + ' → ' + proposed.after + '. Staged and applied ' + proposed.resultHash);
+  const [applied] = details(apply).tasks;
+  const undo = (await post(apply + '/tasks/' + applied.id + '/undo-source', { reason: 'Return to the released timing.' })).get('location');
+  await approve(undo);
+  await finishTask();
+  assert.equal(await readFile(join(workspace, 'scene.html'), 'utf8'), source);
+  assert.equal(store.revisionWebBuild(project, sourcePreview.revisionId).build.provenance.stagedChange.file.sha256, proposed.resultHash);
+  if (nativeSource) t.diagnostic('Local Codex via OpenBot proposed ' + proposed.before + ' → ' + proposed.after + '. Staged, applied and restored ' + proposed.resultHash);
 }

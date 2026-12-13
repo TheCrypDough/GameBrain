@@ -1423,6 +1423,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       return;
     }
     const { revisionId, revisionLabel } = input.sourcePreview;
+    if (db.prepare('SELECT 1 FROM revision WHERE project_id = ? AND label = ?').get(claim.project_id, revisionLabel)) {
+      db.prepare("UPDATE mission_run SET state = 'failed', last_error = ? WHERE task_id = ?")
+        .run('This preview name is already in use. Draft a new preview from the source proposal.', claim.id);
+      return;
+    }
     db.prepare(`INSERT INTO revision (id, project_id, label, destination, url, notes, created_at, mission_id)
       VALUES (?, ?, ?, 'browser', '', ?, ?, ?)`).run(revisionId, claim.project_id, revisionLabel,
       'Built from a staged source change. Review the private preview before applying the edit to the workspace.', now(), claim.mission_id);
@@ -3600,7 +3605,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             !input.portable.inputPaths.some(path => change.file.path === path || change.file.path.startsWith(path + '/')))) {
           throw new StudioError('Choose a gameplay file from the portable pipeline’s declared inputs.', 409);
         }
-        const revisionLabel = 'Preview · ' + (source.canvasEdit?.selected.title ?? change.file.path).slice(0, 96);
+        const revisionLabel = 'Preview · ' + (source.canvasEdit?.selected.title ?? change.file.path).slice(0, 72) + ' · ' + revisionId.slice(0, 8);
         const id = create(projectId, { briefId: parent.brief_id, title: revisionLabel, goal: change.summary });
         const build = { specialist: worker.name, agentId, action: 'build',
           instructions: 'Apply the reviewed replacement to a staged copy. Build and save a private playable revision.' };
