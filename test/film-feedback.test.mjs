@@ -46,6 +46,22 @@ test('a proposed cue uses cut-relative positions from trimmed clips and a specif
   assert.match(ordinary.read('{"edit":"Play at 1.8 s","keep":"Same volume"}').answer, /Hold steady/u);
 });
 
+test('the sound role chooses an unspoiled listening check only for a timed cue change', () => {
+  const sound = editorialAdvice('sound-effects-designer', 'Which version warns us?', true);
+  for (const listen of sound.format.properties.listen.enum) {
+    for (const replay of sound.format.properties.replay.enum) {
+      const { answer } = sound.read(JSON.stringify({ listen, replay }));
+      assert.match(answer, /^Listen for — .*\?\nReplay check — .*same volume/u);
+    }
+  }
+  for (const answer of [null, { listen: 'constructor', replay: 'fresh' },
+    { listen: 'rhythm', replay: 'Both sounds follow the cut.' }]) {
+    assert.throws(() => sound.read(JSON.stringify(answer)), /listed/u);
+  }
+  const general = editorialAdvice('sound-effects-designer', 'What could help this quiet scene?');
+  assert.match(general.read('{"listen":"Try softer footsteps.","replay":"Wait for a gap."}').answer, /softer footsteps/u);
+});
+
 test('schema 80 preserves an existing untimed audience note, finding and listing from schema 79', async t => {
   const root = await mkdtemp(join(tmpdir(), 'gamebrain-film-migration-'));
   t.after(() => rm(root, { recursive: true, force: true }));

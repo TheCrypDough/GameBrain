@@ -75,7 +75,7 @@ test('renders the approved timeline and publishes a verified captioned cut after
           [member.id, feedbackPackets.length === 1 ? 'Review 0.950 s post-cut as ' + member.role : 'Review chime placement as ' + member.role])) : request.format.required.includes('viewer')
           ? { viewer: feedbackPackets.length === 3 ? 'Invent a third time at 0.825 s.' : 'The later chime answers the cut.', risk: 'The early chime could feel like a warning.' }
           : request.format.required.includes('edit') ? { edit: 'Move the chime later.', keep: 'Keep the same picture.' }
-            : { listen: 'Listen for the bell after blue.', replay: 'Alternate the cuts at equal volume.' });
+            : { listen: 'anticipation', replay: 'reverse' });
         return { complete: true, message: { role: 'assistant', content } };
       }
       if (packet.storyboard) {
@@ -687,6 +687,7 @@ test('renders the approved timeline and publishes a verified captioned cut after
     assert.match(advice.tasks[1].answer, /^Audience — .*\nRisk — /u);
     assert.match(advice.tasks[2].answer, /^Edit — .*\nHold steady — /u);
     assert.match(advice.tasks[3].answer, /^Listen for — .*\nReplay check — /u);
+    assert.match(advice.tasks[3].answer, /same volume/u);
     assert.ok(advice.tasks.every(task => !/\p{Nd}/u.test(task.answer)));
     assert.ok(feedbackPackets.every(p => p.canvasReference.revisionId === saved.id && p.canvasReference.view.ms === 750));
     for (const packet of feedbackPackets) {

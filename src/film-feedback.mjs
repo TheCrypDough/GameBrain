@@ -106,6 +106,43 @@ export function editorialQuestion(direction, study) {
     '\nUse only my account of the cut. You cannot watch or hear it. The viewer’s bookmark is for navigation only. Preserve my timings. Change only what I ask you to compare.';
 }
 
+// The sound specialist chooses what to listen for and how to compare it.
+// The listener gets a question, never a predicted order or a suggested winner.
+const listeningQuestions = {
+  anticipation: 'Does the sound make you expect a change or react to something you just saw?',
+  rhythm: 'Which version makes the action feel faster, even though the pictures run at the same speed?',
+  emphasis: 'What grabs your attention first in each version? What do you notice next?',
+  continuity: 'Does the sound pull the images together or make a break between them?',
+  mood: 'Where do you feel tension build or let go in each version?',
+  clarity: 'Which version makes it easier to tell what caused the sound?'
+};
+const replayMethods = {
+  reverse: 'Play both versions at the same volume. Swap their order and listen again. Does your answer change?',
+  recall: 'Watch and listen at the same volume. Pause between versions and name the moment you remember most from each.',
+  fresh: 'Play both versions at the same volume for someone who has not seen the edit. Ask the question without explaining the change.'
+};
+
+function listeningTest() {
+  return {
+    format: { type: 'object', additionalProperties: false, required: ['listen', 'replay'], properties: {
+      listen: { type: 'string', enum: Object.keys(listeningQuestions) },
+      replay: { type: 'string', enum: Object.keys(replayMethods) }
+    } },
+    guidance: 'Use the creator’s goal and earlier handoffs to select a listening question and a replay method. ' +
+      'You have no media or tool access. Return only the two keys in JSON. Questions by key ' +
+      JSON.stringify(listeningQuestions) + '. Methods by key ' + JSON.stringify(replayMethods),
+    read(answer) {
+      const choice = JSON.parse(answer);
+      if (typeof choice?.listen !== 'string' || !Object.hasOwn(listeningQuestions, choice.listen) ||
+          typeof choice.replay !== 'string' || !Object.hasOwn(replayMethods, choice.replay)) {
+        throw new Error('Choose one listed listen key and one listed replay key.');
+      }
+      return { status: 'completed', answer: 'Listen for — ' + listeningQuestions[choice.listen] +
+        '\nReplay check — ' + replayMethods[choice.replay] };
+    }
+  };
+}
+
 const perspectives = {
   'film-director': {
     viewer: ['Audience', 'What should the audience expect in the first version and feel in the alternative?'],
@@ -143,6 +180,7 @@ function numbers(text) {
 }
 
 export function editorialAdvice(roleId, direction, movingCue = false) {
+  if (movingCue && roleId === 'sound-effects-designer') return listeningTest();
   const fields = perspectives[roleId];
   const keys = Object.keys(fields);
   const supplied = new Set(numbers(direction));
