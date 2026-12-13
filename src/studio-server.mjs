@@ -2552,12 +2552,16 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const fields = await formData(request);
             const { note } = store.content.momentReview(projectId, id);
             if (fields.intent === 'ask') {
-              const study = store.content.studyCue(projectId, id, fields);
+              const proposal = store.content.studyCue(projectId, id, fields);
+              // Keep the exact proposal and retry signature stable. Teach placement
+              // in words so the model cannot confuse a timecode with a delay.
+              const { placement, ...measurements } = proposal ?? {};
               const { id: missionId } = await askCanvas(runner, store, projectId, {
                 scopeId: fields.scopeId, delegate: 'film',
                 ...Object.fromEntries(creativeGuides.film.team.map(([role]) => ['role-' + role, 'yes']))
               }, { kind: 'direct', requestId: fields.requestId, filmFindingId: note.id,
-                question: editorialQuestion(fields.direction, study), study });
+                question: editorialQuestion(fields.direction, proposal), study: proposal && measurements,
+                cueBrief: placement && editorialQuestion(fields.direction, { timing: placement }) });
               return redirect(response, base + '/missions/' + missionId);
             }
             if (fields.intent === 'edit') {

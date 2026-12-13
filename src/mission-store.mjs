@@ -2660,7 +2660,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     directQuestion(projectId, requestId) {
       return Boolean(questionRequest(projectId, requestId)?.direct);
     },
-    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds, teamPlan, focus, assignments, compareAction = '', view, checkAdvice, delegate, playableGuide, outcomeReview, cueDelay, filmFindingId, study }, validateTask) {
+    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds, teamPlan, focus, assignments, compareAction = '', view, checkAdvice, delegate, playableGuide, outcomeReview, cueDelay, filmFindingId, study, cueBrief }, validateTask) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the Canvas question before sending.');
       const goal = required(question, 'Canvas question', specialistMessageLimit);
       const roles = [...new Set(roleIds)].map(findSpecialist);
@@ -2712,7 +2712,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           if (existing.signature !== signature) throw new StudioError('Open a new Canvas question to change the post, question or recipients.', 409);
           return existing.id;
         }
-        const source = moment ? { kind: 'direct', author: 'Creator', body: goal,
+        const source = moment ? { kind: 'direct', author: 'Creator', body: cueBrief ?? goal,
           canvasReference: planningReference(projectId, null, binding) }
           : direct ? directSource(projectId, postId, binding) : canvasQuestionSource(projectId, kind, postId);
         if (checkAdvice && (!source.previousQuestion || source.roleId === 'independent-evidence-reviewer')) {
@@ -2723,7 +2723,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         const taskIds = [];
         for (const [index, role] of roles.entries()) {
           const input = specialistWork(projectId, source.briefId, role, current);
-          if (moment && index) input.specialistWork.editorialReview = { movingCue: Boolean(study) };
+          if (moment) input.specialistWork.editorialReview = { movingCue: Boolean(study) };
           input.specialistWork.canvasSource = { ...source, body: source.body.slice(0, specialistMessageLimit),
             excerpt: source.body.length > specialistMessageLimit };
           if (checkAdvice) input.specialistWork.checkAdvice = selectAdvice(input.specialistWork.canvasSource.body, checkAdvice);
