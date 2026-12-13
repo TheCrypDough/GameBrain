@@ -1782,7 +1782,7 @@ function cameraCrewPanel({ path, scope, configured, proposal, blender }, project
   </section>`;
 }
 
-export function playPage({ title, label, src, back, backLabel, build, crew, capture, download, offlineHtml, flightProjects, storyProjects, flightReport, playableFilm, characters, gameplay, releaseDetails, liveDialogue, experience, publicWorld }) {
+export function playPage({ title, label, src, back, backLabel, build, crew, capture, download, offlineHtml, flightProjects, launchProject, storyProjects, flightReport, playableFilm, characters, gameplay, releaseDetails, liveDialogue, experience, publicWorld }) {
   const environment = publicWorld || (build?.provenance?.engine === 'three' && build.provenance.source === 'environment');
   const player = `<iframe class="web-player" title="Play ${e(title)}" src="${e(src)}" sandbox="allow-scripts allow-pointer-lock"
       allow="fullscreen *; gamepad *" allowfullscreen referrerpolicy="no-referrer"${experience ?
@@ -1802,6 +1802,10 @@ export function playPage({ title, label, src, back, backLabel, build, crew, capt
         <div class="row"><a class="quiet" href="${e(download)}?format=godot-story">Download Godot story project</a>
           <a class="quiet" href="${e(download)}?format=story-json">Download story JSON</a></div>
       </section>` : ''}
+      ${download && launchProject ? `<section aria-label="Editable boat project">
+        <h2>Continue in Godot</h2>
+        <p>Take the boat, water physics and saved weather into a private, editable Godot 4 project.</p>
+        <a class="quiet" href="${e(download)}?format=godot">Download Godot boat project</a></section>` : ''}
       ${download && flightProjects ? `<section aria-label="Editable flight projects">
         <h2>Continue in another engine</h2>
         <p>These private projects include the verified route, environment and weather takes.</p>

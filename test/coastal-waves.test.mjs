@@ -5,6 +5,7 @@ import { once } from 'node:events';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 import yauzl from 'yauzl';
@@ -261,7 +262,32 @@ with r.open(sys.argv[1],'w',width=300,height=200,count=1,dtype='float32',crs='EP
     assert.deepEqual(errors, []);
     await page.close();
   }
+  const launch = await post(path + '/' + build.id + '/browser', new URLSearchParams({ label: 'Launch at the seam', atSea: 'yes' }));
+  const native = await send(launch.pathname + '/export?format=godot');
+  assert.equal(native.status, 200);
+  const boat = await readKit(Buffer.from(await native.arrayBuffer()));
+  assert.equal(boat.has('raft.glb'), false);
+  assert.deepEqual(JSON.parse(boat.get('launch.json')).rafts, []);
+  assert.deepEqual(boat.get('terrain-credits.txt'), kit.get('terrain-credits.txt'));
+  assert.equal(JSON.parse(boat.get('launch-build.json')).credit, store.library.pinnedEnvironment(project, build.id).kit.credit);
+  for (const name of ['geography.json', 'regional-water.bin', coastalWaveFile, 'terrain.glb']) {
+    assert.ok(boat.has(name), name);
+    assert.deepEqual(boat.get(name), kit.get(name));
+  }
   if (!godot) return;
+  const basin = join(root, 'basin');
+  await mkdir(basin);
+  for (const [name, data] of boat) {
+    assert.match(name, /^[\w.-]+$/u);
+    await writeFile(join(basin, name), data);
+  }
+  const checkLaunch = fileURLToPath(new URL('./fixtures/godot-launch.gd', import.meta.url));
+  const pilot = await run(godot, ['--headless', '--path', basin, '--script', checkLaunch], { timeout: 30000, windowsHide: true });
+  assert.doesNotMatch(pilot.stdout + pilot.stderr, /^(?:SCRIPT ERROR|ERROR):/mu);
+  const crossing = JSON.parse(/^LAUNCH_RESULT (.+)$/mu.exec(pilot.stdout)[1]);
+  assert.equal(crossing.rafts, 0);
+  assert.ok(crossing.stopped && crossing.bank > 8 && crossing.bank < 13 && crossing.west < -40, JSON.stringify(crossing));
+  t.diagnostic(`Native launch stopped at ${crossing.bank.toFixed(2)} m east and reversed across the seam to ${crossing.west.toFixed(2)} m east`);
   const engine = join(root, 'engine');
   await mkdir(engine);
   for (const [name, data] of kit) await writeFile(join(engine, name), data);
