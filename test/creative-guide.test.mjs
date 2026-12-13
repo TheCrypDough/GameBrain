@@ -18,8 +18,10 @@ import { openStudio } from '../src/studio-store.mjs';
 
 test('a saved film idea goes from guided specialist replies through a lead comparison to a chosen draft',
   { timeout: 600_000 }, t => exercise(t, false));
-test('a department lead delegates to the approved crew before the Main Studio Agent compares their linked replies',
-  { timeout: 960_000 }, t => exercise(t, true));
+for (const guideId of Object.keys(creativeGuides)) {
+  test(`the ${guideId} department lead delegates to the selected crew before the Main Studio Agent compares replies`,
+    { timeout: 960_000 }, t => exercise(t, true, guideId));
+}
 
 test('the department lead can only address the selected roles with distinct plain assignments', () => {
   const crew = ['editor', 'film-director'];
@@ -48,7 +50,7 @@ test('Scoped YOLO preserves order across a pause, rejects altered retries and ne
       if (packet.crew && fail === 'lead') return { complete: true, message: { role: 'assistant', content: '{"other":"Unselected"}' } };
       if (packet.delegatedTask && fail === 'member') return { complete: false };
       const content = packet.crew ? JSON.stringify(Object.fromEntries(packet.crew.map(({ id }) => [id, 'Decide ' + id]))) :
-        packet.delegatedTask.previous ? 'Check the jump response.' : 'Choose a landing cue. '.repeat(100).trim();
+        packet.delegatedTask.previous ? 'Check the jump response.' : 'a'.repeat(3599) + ' b';
       return { complete: true, message: { role: 'assistant', content } };
     } };
   const runner = createProductionRunner({ openBot: { async listAgents() { return []; } },
@@ -59,6 +61,8 @@ test('Scoped YOLO preserves order across a pause, rejects altered retries and ne
     roleIds: ['gameplay-designer', 'playability-specialist'], delegate: 'game' };
   const draft = (changes = {}) => missions.draftCanvasQuestion(project, { ...request, ...changes },
     (task, input) => runner.validateTask(task, input));
+  const fullTeam = [...request.roleIds, 'dreamer', 'film-director', 'editor', 'sound-effects-designer'];
+  assert.throws(() => draft({ roleIds: [...fullTeam, 'inspiration-researcher'] }), /up to 6/u);
   for (const change of [{ kind: 'direct' }, { delegate: 'constructor' }, { roleIds: ['game-systems-lead'] }]) {
     assert.throws(() => draft(change), /guide|already included/u);
   }
@@ -75,6 +79,8 @@ test('Scoped YOLO preserves order across a pause, rejects altered retries and ne
   assert.equal(packets.length, 1);
   missions.setPaused(project, id, false);
   await advance(4);
+  // The local text limit falls on whitespace. The job and delivered reply must agree exactly.
+  assert.equal(missions.details(project, id).tasks[1].answer, 'a'.repeat(3599));
   assert.equal(missions.details(project, id).complete, true);
   assert.equal(packets[2].delegatedTask.previous.text.length, 1600);
   assert.equal(packets[2].delegatedTask.previous.excerpt, true);
@@ -93,6 +99,11 @@ test('Scoped YOLO preserves order across a pause, rejects altered retries and ne
   }
   packets.length = 0;
   fail = '';
+  const expanded = draft({ requestId: randomUUID(), roleIds: fullTeam });
+  await advance(2 * (1 + fullTeam.length));
+  assert.equal(missions.details(project, expanded).complete, true);
+  assert.deepEqual(packets.slice(1).map(p => p.delegatedTask.assignment), fullTeam.map(id => 'Decide ' + id));
+  packets.length = 0;
   draft({ requestId: randomUUID() });
   await advance(2);
   missions.saveScope(project, { ...scope, mode: 'mission' });
@@ -100,7 +111,9 @@ test('Scoped YOLO preserves order across a pause, rejects altered retries and ne
   assert.equal(packets.length, 1);
 });
 
-async function exercise(t, delegate) {
+async function exercise(t, delegate, guideId = 'film') {
+  const guide = creativeGuides[guideId];
+  const game = guideId === 'game';
   const store = openStudio(':memory:');
   const model = delegate ? process.env.GAMEBRAIN_TEST_GUIDE_OPENBOT : process.env.GAMEBRAIN_TEST_GUIDE_OLLAMA;
   const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
@@ -113,7 +126,7 @@ async function exercise(t, delegate) {
       if (packet.crew) content = JSON.stringify(Object.fromEntries(packet.crew.map(({ id }) => [id, 'Plan one cue for ' + id])));
       if (packet.assignments) {
         content = JSON.stringify({ recommendation: 1, rationale: 'Hear the pause before the bell.',
-          options: ['editor', 'sound-effects-designer'].map((id, i) => ({
+          options: guide.team.slice(-2).map(([id], i) => ({
             title: i ? 'Start with sound' : 'Start with the cut', goal: 'Choose the timing of the bell.',
             tradeoff: i ? 'Keep the audio cue flexible.' : 'Make the hesitation visible.',
             tasks: [{ assignment: packet.assignments.find(a => a.roleId === id).number,
@@ -134,7 +147,6 @@ async function exercise(t, delegate) {
     return local.complete(request);
   } };
   const scratchRoot = model && delegate && await mkdtemp(join(tmpdir(), 'gamebrain-openbot-crew-'));
-  if (scratchRoot) t.after(() => rm(scratchRoot, { recursive: true, force: true, maxRetries: 4 }));
   const backend = scratchRoot ? createOpenBotTextBackend({ backend: observed, scratchRoot,
     executable: process.env.GAMEBRAIN_TEST_CODEX_EXECUTABLE }) : observed;
   const runner = createProductionRunner({ openBot: { async listAgents() { return []; } },
@@ -149,6 +161,7 @@ async function exercise(t, delegate) {
     await runner.stop();
     await new Promise(resolve => server.close(resolve));
     store.close();
+    if (scratchRoot) await rm(scratchRoot, { recursive: true, force: true, maxRetries: 4 });
   });
   await once(server, 'listening');
   const origin = 'http://127.0.0.1:' + server.address().port;
@@ -161,9 +174,15 @@ async function exercise(t, delegate) {
     return res.headers.get('location');
   };
   cookie = (await send('/studio/sign-in', { key })).headers.get('set-cookie').split(';')[0];
-  const brief = 'An elevator stalls. The motor dies. A bell rings before the doors open.';
+  const brief = {
+    game: 'Steer a ferry between two lighted piers. Show the turn and stop the ferry at the landing.',
+    film: 'An elevator stalls. The motor dies. A bell rings before the doors open.',
+    interactive: 'An elevator stalls. The viewer can ring a bell to reveal the sunrise or wait for a moonlit platform.'
+  }[guideId];
   const requestId = randomUUID();
-  const canvas = await post('/studio/idea/video', { title: 'The Lift', creator: 'Studio', description: 'An unexpected delay.', brief, requestId });
+  const canvas = await post(game ? '/studio/idea' : '/studio/idea/video', {
+    ...(game ? { action: 'save', title: 'Night Ferry', description: 'Land at the pier.' } :
+      { title: 'The Lift', description: 'An unexpected delay.' }), creator: 'Studio', brief, requestId });
   const project = canvas.split('/')[3];
   const base = '/studio/projects/' + project;
   const path = base + '/conversation/question/brief/' + requestId;
@@ -188,7 +207,6 @@ async function exercise(t, delegate) {
   }
   assert.doesNotMatch(await (await send(path)).text(), /value="yes" checked/u);
   assert.equal(store.missions.list(project).length, 0);
-  const guide = creativeGuides.film;
   let location;
   if (chrome) {
     const { chromium } = await import('playwright-core');
@@ -203,15 +221,15 @@ async function exercise(t, delegate) {
     team.setDefaultTimeout(7000);
     await team.getByRole('link', { name: 'Playable film', exact: true }).tap();
     assert.equal(await team.getByLabel('Your question').inputValue(), creativeGuides.interactive.question);
-    await team.getByRole('link', { name: 'Film or video', exact: true }).tap();
+    if (guideId !== 'interactive') await team.getByRole('link', { name: guide.name, exact: true }).tap();
     assert.equal(await team.getByLabel('Your question').inputValue(), guide.question);
     assert.equal(await team.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
-    assert.equal(await team.locator('input[name^="role-"]:checked').count(), 3);
-    const director = team.locator('input[name="role-film-director"]');
-    await director.uncheck();
+    assert.equal(await team.locator('input[name^="role-"]:checked').count(), guide.team.length);
+    const firstMember = team.locator('input[name="role-' + guide.team[0][0] + '"]');
+    await firstMember.uncheck();
     assert.deepEqual(await team.evaluate(() => [...new FormData(document.querySelector('#guided-question')).keys()]
-      .filter(name => name.startsWith('role-'))), ['role-editor', 'role-sound-effects-designer']);
-    await director.check();
+      .filter(name => name.startsWith('role-'))), guide.team.slice(1).map(([id]) => 'role-' + id));
+    await firstMember.check();
     if (delegate) await team.getByLabel(/assign the work/u).check();
     // The Canvas can move on while another tab keeps the original brief open.
     await screen.bringToFront();
@@ -219,14 +237,14 @@ async function exercise(t, delegate) {
     await screen.locator('#lc-text').fill(later);
     await screen.locator('[data-send]').tap();
     await screen.locator('[data-empty]').getByText(later, { exact: true }).waitFor();
-    assert.notEqual(await screen.getByRole('link', { name: 'Plan with the team' }).getAttribute('href'), path + '?guide=film');
+    assert.ok(!(await screen.getByRole('link', { name: 'Plan with the team' }).getAttribute('href')).includes(requestId));
     await team.bringToFront();
     await team.getByRole('button', { name: 'Draft Canvas question' }).tap();
     await team.waitForURL('**/missions/*');
     location = new URL(team.url()).pathname;
   } else {
     location = await post(path, { scopeId, requestId: randomUUID(), question: guide.question, focus: guide.focus, teamPlan: 'yes',
-      ...(delegate && { delegate: 'film' }),
+      ...(delegate && { delegate: guideId }),
       ...Object.fromEntries(guide.team.map(([role]) => ['role-' + role, 'yes'])) });
   }
   const mission = () => store.missions.details(project, location.split('/').at(-1));
@@ -252,7 +270,7 @@ async function exercise(t, delegate) {
   if (delegate) {
     const detail = await (await send(location)).text();
     assert.match(detail, /Handoff order/u);
-    assert.match(detail, /From Film Director/u);
+    assert.ok(detail.includes('From ' + tasks[1].specialist));
     const activity = await (await send(canvas + '/feed')).json();
     assert.ok(activity.posts.includes(location + '#task-' + tasks[0].id));
     assert.ok(activity.posts.includes('Assigned by '));
@@ -279,7 +297,7 @@ async function exercise(t, delegate) {
     }
     assert.ok(store.conversation(project).recent.every(post => post.kind !== 'brief'));
     const feed = await (await send(canvas + '/feed')).json();
-    assert.ok(feed.firstSteps.includes('/brief/' + latest.id + '?guide=film'));
+    assert.ok(feed.firstSteps.includes('/brief/' + latest.id + '?guide=' + (game ? 'game' : 'film')));
     assert.ok((await (await send(canvas)).text()).includes(feed.firstSteps));
   }
 }

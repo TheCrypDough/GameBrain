@@ -55,7 +55,15 @@ In **How the team works**, select **Let the … Lead assign the work**. The Game
 
 The lead writes a short planning assignment for each person you chose. Check the handoff order before approval. The first specialist gets their own assignment. Each later specialist also receives up to 1,600 characters of the preceding reply from this discussion. Follow **Assigned by** and **Follows** on Canvas to see the original reports. The mission shows exactly which passage the next person received. A missing or failed handoff stops dependent work. Pausing holds the next assignment. Work already sent can finish.
 
-On December 13, 2026, the embedded OpenBot transport ran five separate local turns for *The Lift* using Ollama `qwen2.5:7b` under Ubuntu WSL. The Film Director proposed an overhead shot, the Editor carried it into the cut and the Sound Effects Designer responded to the Editor. The Main Studio Agent compared the two treatments. Selecting one created a draft. The reports are planning advice. The prototype movie was produced separately.
+On December 13, 2026, the embedded OpenBot transport ran three private discussions with Ollama `qwen2.5:7b` under Ubuntu WSL. Each used a fictional brief. The same local model took separate turns in each role. Here is what the teams proposed.
+
+| Brief | What passed between specialists | Turns including the lead and the Main Studio Agent |
+| --- | --- | --- |
+| Game · *Night Ferry* | The Gameplay Designer proposed smooth steering. The Playability Specialist asked whether a player lining up with the piers could tell the ferry was turning. | 4 |
+| Film · *The Lift* | The Film Director proposed an overhead shot. The Editor placed the cut against the bell. The Sound Effects Designer suggested a short metallic chime. | 5 |
+| Playable film · *The Lift* | The Film Director staged the choice. The Gameplay Designer linked ringing the bell to sunrise and waiting to a moonlit platform. The Playability Specialist proposed trying both paths. | 5 |
+
+In all three discussions the Main Studio Agent compared the reports. Selecting one proposal created a draft. These runs tested planning and handoffs. They did not build the game, render the film or playtest either ending.
 
 To repeat the [guided discussion check](../test/creative-guide.test.mjs), set `GAMEBRAIN_TEST_GUIDE_OPENBOT` to an installed local Ollama model with structured output support. Use `GAMEBRAIN_TEST_CODEX_EXECUTABLE` for the native executable if Codex is outside PATH. Run `node --test test/creative-guide.test.mjs`.
 

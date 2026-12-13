@@ -348,7 +348,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       const copy = readLaunchCopy(answer);
       return { status: 'completed', answer: `Saved ${marketingChannels[launch.channel]} for creator review.\n\n${copy.title}\n${copy.copy}`, data: { launchCopy: copy } };
     }
-    return { status: 'completed', answer: answer.trim().slice(0, 3600) };
+    return { status: 'completed', answer: answer.trimStart().slice(0, 3600).trimEnd() };
   }
 
   const worker = createLocalWorker({ jobs, perform, clock });

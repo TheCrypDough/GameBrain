@@ -2676,7 +2676,7 @@ export function canvasQuestionPage(project, source, scope, guideId, configured =
         ${guide ? `</details>
           <fieldset class="scope-actions"><legend>How the team works</legend>
             <label><input type="checkbox" name="delegate" value="${guideId}">Let the ${e(findSpecialist(guide.lead).name)} assign the work</label>
-            <small>Adds one Plan task for the lead. Choose up to ${guidedCrewLimit} specialists. Each gets their own assignment and the previous specialist’s reply in the order shown. Leave unchecked for independent replies.</small>
+            <small>This adds the lead automatically. Choose up to ${guidedCrewLimit} other specialists. Each gets an assignment in the order shown. After the first, each also sees up to ${specialistMessageLimit.toLocaleString('en-US')} characters of the previous reply. Leave unchecked for independent replies.</small>
           </fieldset>` : ''}
         ${canPlanCanvasReply(scope) ? `<fieldset class="scope-actions"><legend>After the team replies</legend>
           <label><input type="checkbox" name="teamPlan" value="yes"${guide ? ' checked' : ''}>Ask the Main Studio Agent to compare replies</label>
