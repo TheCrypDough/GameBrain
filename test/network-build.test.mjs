@@ -170,7 +170,7 @@ test('a reviewed network build survives receipt loss and a worker restart, then 
     await new Promise(resolve => server.close(resolve));
     await worker?.close();
     store.close();
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 4, retryDelay: 75 });
   });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -472,7 +472,7 @@ test('a mapped portable worker tests the reviewed source before delivering its p
     await new Promise(resolve => server.close(resolve));
     await worker?.close();
     store.close();
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 4, retryDelay: 75 });
   });
   await once(server, 'listening');
   const studio = 'http://127.0.0.1:' + server.address().port;
@@ -699,7 +699,7 @@ test('a worker browser export resumes transfer and runs its saved playtest in St
     await new Promise(resolve => server.close(resolve));
     await worker?.close();
     store.close();
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 4, retryDelay: 75 });
   });
   await once(server, 'listening');
   const studio = 'http://127.0.0.1:' + server.address().port;
