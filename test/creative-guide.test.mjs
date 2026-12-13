@@ -447,7 +447,12 @@ test('a repeat report gets a private team comparison tied to the checked revisio
     assert.equal(await link.getAttribute('href'), run);
     const repeatId = await runQa(run.split('/').at(-1));
     assert.notEqual(repeatId, fields.checkId);
+    const heartbeat = screen.waitForResponse(response => response.url() === origin + base + '/canvas/feed' &&
+      response.request().headers()['x-canvas-screening']);
     await screen.reload();
+    const feed = await heartbeat;
+    assert.equal(feed.request().headers()['x-canvas-revision'], revision);
+    assert.equal(feed.headers()['x-canvas-expired'], undefined);
     assert.equal(await panel.getByLabel('Include the script result above').isChecked(), false);
     const game = screen.frameLocator('iframe[title="Play Second"]');
     for (let i = 0; i < 2; i++) await game.getByRole('button', { name: 'Reset' }).tap();

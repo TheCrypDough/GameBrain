@@ -68,7 +68,7 @@ async function refresh(own = false) {
     const src = player?.getAttribute('src');
     const response = await fetch(base + '/canvas/feed', {
       headers: { Accept: 'application/json', ...(tag && { 'If-None-Match': tag }),
-        ...(working && { 'X-Canvas-Revision': root.dataset.revision }),
+        ...(root.dataset.revision && { 'X-Canvas-Revision': root.dataset.revision }),
         ...(src && { 'X-Canvas-Screening': src.split('/')[2] }) },
       redirect: 'error', signal: AbortSignal.timeout(12000)
     });
