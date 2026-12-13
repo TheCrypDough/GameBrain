@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { readSelected, suggestSourceFiles } from '../src/source-files.mjs';
 import { assignedReview, coordinationReport, coordinationRequest, validateShortlist } from '../src/source-coordinator.mjs';
 import { applyReviewedSource } from '../src/source-review.mjs';
-import { matchesSourcePlan, proposeTogether, validateAssignments } from '../src/source-team.mjs';
+import { checkCorrection, matchesSourcePlan, previewHashes, proposeTogether, validateAssignments } from '../src/source-team.mjs';
 
 const ids = ['gameplay-designer', 'menu-and-hud-specialist', 'controls-designer', 'game-writer'];
 const assignment = (roleId, i) => ({ roleId, path: 'relay-' + i + '.js', instruction: 'Update file ' + i });
@@ -76,6 +76,42 @@ test('gameplay file suggestions are bounded metadata and skip generated folders 
   for (let i = 0; i < 10; i++) await writeFile(join(dir, 'control-' + i + '.js'), 'x'.repeat(2200));
   const more = await suggestSourceFiles(dir);
   assert.ok(more.files.length <= 6 && more.total <= 12288);
+});
+
+test('preview diagnosis isolates the edit, preserves other proposals and rejects repeated or out-of-scope repairs', async t => {
+  const { propose, selected, team } = await fixture(t, 3);
+  const prior = await propose();
+  const correction = { prior, tried: [previewHashes(prior)], feedback: { firstFailed: 'expect text #relay | Online', observedText: 'Offline' } };
+  const context = { question: 'Update three values.' };
+  const calls = [];
+  const turn = async payload => {
+    calls.push(payload);
+    if (payload.teamDiagnosis) return JSON.stringify({ file: 2, guidance: 'Restore the second cue.' });
+    if (payload.teamReview) return 'Test the combined interaction.';
+    return answer(1, 'const value = 8;');
+  };
+  const { data } = await proposeTogether(team, selected, context, turn, correction);
+  const result = data.sourceChange;
+  assert.equal(calls.length, 3);
+  assert.equal(calls[0].teamDiagnosis.edits.length, 3);
+  assert.equal(calls[0].teamDiagnosis.failedCheck.observedText, 'Offline');
+  assert.equal(calls[1].assignment.specialist.id, team[1].roleId);
+  assert.equal(calls[1].files[0].source, selected[1].source);
+  assert.equal(calls[1].correction.previous.after, prior.changes[1].after);
+  assert.doesNotMatch(JSON.stringify(calls[1]), /private-0|relay-2/u);
+  assert.equal(calls[2].teamReview.edits.length, 3);
+  assert.deepEqual(result.changes[0], prior.changes[0]);
+  assert.deepEqual(result.changes[2], prior.changes[2]);
+  assert.equal(result.diagnosis.index, 1);
+  const altered = structuredClone(result);
+  altered.changes[2].after = 'unexpected';
+  assert.throws(() => checkCorrection(altered, correction), /outside/u);
+  await assert.rejects(proposeTogether(team, selected, context, turn,
+    { ...correction, tried: [previewHashes(result), ...correction.tried] }), /repeats a failed preview/u);
+  for (const file of [0, -1, 4, '1']) {
+    await assert.rejects(proposeTogether(team, selected, context, async () => JSON.stringify({ file, guidance: 'Hold.' }), correction),
+      /stopped the repair|outside this team/u);
+  }
 });
 
 test('four independent builders run two at once, followed by a fresh read-only joint review', async t => {
