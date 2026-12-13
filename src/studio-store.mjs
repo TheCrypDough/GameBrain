@@ -1053,7 +1053,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
           (SELECT json_group_object(d.option_index, d.mission_id) FROM mission_proposal_draft d WHERE d.source_task_id = t.id),
           CASE WHEN json_extract(t.input, '$.roundtableRequestId') IS NOT NULL THEN r.last_error END, NULL, NULL,
           CASE WHEN json_type(t.input, '$.canvasQuestion') = 'object' THEN m.id END,
-          coalesce(json_extract(t.input, '$.specialistWork.canvasSource.canvasReference'), json_extract(t.input, '$.leadReview.canvasReference'))
+          coalesce(json_extract(t.input, '$.specialistWork.canvasSource.canvasReference'), json_extract(t.input, '$.leadReview.canvasReference'),
+            json_extract(t.input, '$.canvasReplyPlan.source.canvasReference'))
         FROM mission m JOIN mission_task t ON t.mission_id = m.id JOIN mission_run r ON r.task_id = t.id
         LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.provider = 'ollama'
         LEFT JOIN specialist_message c ON c.mission_id = m.id

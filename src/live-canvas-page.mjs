@@ -3,7 +3,7 @@ import { voiceDraft } from './voice-draft.mjs';
 import { noteLimit } from './live-canvas.mjs';
 import { briefLimit } from './studio-store.mjs';
 import { e, projectPath, layout, captionTrack, findingCaptureForm, formatPostTime, missionProgress, workingChoice, planningEvidence,
-  canvasQuestionLink, canvasReplyPlanLink } from './studio-pages.mjs';
+  canvasQuestionLink, canvasReplyPlanLink, proposalCard } from './studio-pages.mjs';
 
 const open = 'target="_blank" rel="noopener"';
 const stamp = ms => (ms / 1000).toFixed(3) + ' s';
@@ -21,6 +21,8 @@ function postRow(base, post, { leads, roundtable, scopeId, mode, prototypes }) {
     ${post.canvas_recipients ? `<p>To ${e(JSON.parse(post.canvas_recipients).join(', '))}</p>` : ''}
     ${planningEvidence(base, post)}
     <p class="prose">${e(post.note_revision ? noteText(post.body) : post.body)}</p>
+    ${post.lead_proposal && !post.handoff_hold
+      ? proposalCard(JSON.parse(post.lead_proposal), base + '/missions', post.mission_id, post.id, post.proposal_missions, true) : ''}
     <div class="lc-tools">
       ${mission ? `<a ${open} href="${mission}${handoff ? '#task-' + id : ''}">${post.lead_proposal ? 'Compare proposals' : e(post.mission_title)}</a>` : ''}
       ${post.automatic_tool_search_mission ? `<a ${open} href="${base}/missions/${e(post.automatic_tool_search_mission)}">Tool search</a>` : ''}

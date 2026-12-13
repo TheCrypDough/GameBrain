@@ -37,6 +37,11 @@ function updatePosts(html, own) {
   const current = new Map(Array.from(posts.children, li => [li.dataset.post, li]));
   const rows = Array.from(template.content.children, li => {
     const old = current.get(li.dataset.post);
+    // Keep the comparison open as new replies or a linked draft arrive.
+    for (const item of old?.querySelectorAll('details[data-option][open]') ?? []) {
+      const next = li.querySelector(`details[data-option="${item.dataset.option}"]`);
+      if (next) next.open = true;
+    }
     return old?.outerHTML === li.outerHTML ? old : li;
   });
   for (const item of current.values()) if (!rows.includes(item)) item.remove();
@@ -134,7 +139,8 @@ root.addEventListener('submit', async event => {
   const finding = form === capture;
   const brief = form === compose;
   const version = form.matches('[data-working-choice]');
-  if (!finding && !brief && !version && !form.matches('[data-leads]')) return;
+  const proposal = form.matches('[data-proposal]');
+  if (!finding && !brief && !version && !proposal && !form.matches('[data-leads]')) return;
   event.preventDefault();
   if (form.getAttribute('aria-busy') === 'true') return;
   const output = version ? find('[data-working-status]') : finding ? feedback : result;
@@ -173,6 +179,9 @@ root.addEventListener('submit', async event => {
       if (running) await running;
     } else if (finding) {
       notice(output, 'Finding saved.', '/workbench/' + data.id, 'Open finding ↗');
+    } else if (proposal) {
+      notice(output, data.existing ? 'This option already has a mission.' : 'Mission drafted for review.', '/missions/' + data.id, 'Open mission ↗');
+      if (running) await running;
     } else {
       const ready = data.mode === 'yolo';
       notice(output, ready ? 'Queued under Scoped YOLO.' : 'Mission drafted.', '/missions/' + data.id,

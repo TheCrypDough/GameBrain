@@ -229,6 +229,15 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       throw new StudioError('This option uses assignments outside the current scope or was proposed for a different workspace.', 409);
     }
     const sourceInput = JSON.parse(step.input);
+    // For a question with a final planner, the replies only exist at dispatch.
+    // Carry the exact snapshot the planner saw into the owner's chosen draft.
+    let canvasReplyPlan = sourceInput?.canvasReplyPlan;
+    if (sourceInput?.canvasTeamReview) {
+      const job = db.prepare(`SELECT json_extract(input, '$.canvasReplyPlan') AS plan FROM local_job
+        WHERE id = ? AND task_id = ? AND provider = 'ollama' AND status = 'completed'`).get(step.delivery_id, step.id);
+      canvasReplyPlan = job?.plan && JSON.parse(job.plan);
+      if (canvasReplyPlan?.team?.missionId !== missionId) throw new StudioError('The original team replies are unavailable.', 409);
+    }
     const recipes = sourceInput?.roundtableRecipes;
     const playtest = sourceInput?.roundtablePlaytest;
     const startupMarker = sourceInput?.roundtableStartup;
@@ -244,7 +253,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     }
     return { selected, index, current, briefId: source.brief_id, frozenInputs, playtest, startupMarker, roundtableRepair: sourceInput?.roundtableRepair,
       reviewedDesign: sourceInput?.leadReview?.gameDesign ?? null, reviewedDecisions: sourceInput?.projectDecisions ?? [],
-      debrief: sourceInput?.productionDebrief, canvasReplyPlan: sourceInput?.canvasReplyPlan };
+      debrief: sourceInput?.productionDebrief, canvasReplyPlan };
   }
 
   function tasks(missionId) {
@@ -1701,8 +1710,52 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     }
     const roleId = row.role_id ?? input?.specialistWork?.roleId ?? input?.leadReview?.roleId ?? specialistNamed(row.specialist)?.id;
     return { kind, postId, briefId: row.brief_id, missionId: row.id, author: row.specialist, body: row.answer,
-      canvasReference: input?.specialistWork?.canvasSource?.canvasReference ?? input?.leadReview?.canvasReference,
+      canvasReference: input?.specialistWork?.canvasSource?.canvasReference ?? input?.leadReview?.canvasReference
+        ?? input?.canvasReplyPlan?.source.canvasReference,
       ...(roleId && { roleId }), ...(input?.specialistWork?.canvasSource && { previousQuestion: row.goal }) };
+  }
+
+  function canvasTeamSource(projectId, missionId, postId) {
+    // Only the specialist tasks of this shared question count. A later plan,
+    // another question on the same brief and private consultations stay out.
+    const rows = db.prepare(`SELECT m.goal, t.id, t.specialist, t.input, r.state, r.answer
+      FROM mission m JOIN mission_task t ON m.id = t.mission_id LEFT JOIN mission_run r ON r.task_id = t.id
+      WHERE m.project_id = ? AND m.id = ? AND t.agent_id = ? AND json_type(t.input, '$.canvasQuestion') = 'object'
+      ORDER BY t.position`).all(projectId, missionId, specialistConsultant.id);
+    if (rows.length < 2 || (postId && !rows.some(row => row.id === postId)) ||
+        rows.some(row => row.state !== 'completed' || !row.answer?.trim())) return null;
+    const { canvasQuestion, specialistWork } = JSON.parse(rows[0].input);
+    if (canvasQuestion.recipients?.length !== rows.length || !specialistWork?.canvasSource) return null;
+    const limit = Math.min(specialistMessageLimit, Math.floor(6400 / rows.length));
+    const replies = rows.map(row => ({ postId: row.id, author: row.specialist, roleId: JSON.parse(row.input).specialistWork.roleId,
+      body: row.answer.slice(0, limit), excerpt: row.answer.length > limit }));
+    return { source: specialistWork.canvasSource, team: { missionId, question: rows[0].goal, replies } };
+  }
+
+  function addCanvasPlanner(projectId, current, id, position, source, assignments, metadata, validateTask, compareAction) {
+    if (!canPlanCanvasReply(current) || !assignments?.length) {
+      throw new StudioError('Allow Plan for the Main Studio Agent and at least one available assignment.', 409);
+    }
+    if (compareAction && (compareAction === 'plan' || !current.actions.includes(compareAction) ||
+        ![compareAction, 'plan'].every(action => assignments.some(item => item.actions.includes(action))))) {
+      throw new StudioError('Choose an available project action and allow a planner, or let the Main Studio Agent choose both options.', 409);
+    }
+    const brief = source.briefId && projectBrief(projectId, source.briefId);
+    const { title, media, description } = requireProject(projectId);
+    const gameDesignVersion = gameDesign.latest(projectId);
+    const decisions = projectDecisions.context(projectId);
+    const input = { workspace: current.workspace, ...consultations.taskSettings(projectId, studioLead.guideRoleId),
+      ...(decisions.length && { projectDecisions: decisions }), ...metadata,
+      leadReview: { project: { title, media, description }, brief: brief?.body ?? '', assignments, priorReports: 0,
+        canvasReference: source.canvasReference, ...(compareAction && { compareAction }),
+        ...(gameDesignVersion && { gameDesign: gameDesignVersion }) } };
+    const task = { specialist: studioLead.name, agentId: studioLead.id, action: 'plan',
+      instructions: metadata.canvasTeamReview || metadata.canvasReplyPlan?.team
+        ? 'Weigh the team replies against the creator’s question and focus. Explain where the advice agrees or conflicts. Recommend one of two distinct scoped missions. Give each an observable test and a tradeoff.'
+        : 'Use the creator’s focus and the selected specialist reply to propose two scoped missions. Give each option an observable outcome and say what evidence the creator should review.' };
+    if (compareAction) task.instructions += ` Option 1 (actNow) uses one ${compareAction} assignment on existing material. Option 2 (planFirst) uses one plan assignment. Recommend 1 or 2.`;
+    validateTask(task, input);
+    insertTask(id, position, task, input);
   }
 
   function artMission(projectId, roleId) {
@@ -2041,19 +2094,25 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       }
     },
     canvasQuestionSource,
-    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds }, validateTask) {
+    canvasTeamSource,
+    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds, teamPlan, focus, assignments, compareAction = '' }, validateTask) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the Canvas question before sending.');
       const goal = required(question, 'Canvas question', specialistMessageLimit);
       const roles = [...new Set(roleIds)].map(findSpecialist);
       if (!roles.length || roles.length > maxMissionTasks || roles.some(role => !role)) {
         throw new StudioError(`Choose between 1 and ${maxMissionTasks} specialists from the Studio roster.`);
       }
+      if (teamPlan && (roles.length < 2 || roles.length >= maxMissionTasks)) {
+        throw new StudioError(`Choose 2 to ${maxMissionTasks - 1} specialists to compare team replies.`);
+      }
+      const planningFocus = teamPlan && focus?.trim() ? required(focus, 'Planning focus', debriefQuestionLimit) : '';
       return write(() => {
         const current = scope(projectId);
         if (current?.id !== scopeId || !canConsultSpecialists(current)) {
           throw new StudioError('Reopen the Canvas question and allow Plan for Local specialist conversations.', 409);
         }
-        const signature = createHash('sha256').update(JSON.stringify([kind, postId, scopeId, goal, roles.map(role => role.id)])).digest('hex');
+        const signature = createHash('sha256').update(JSON.stringify([kind, postId, scopeId, goal, roles.map(role => role.id),
+          ...(teamPlan ? ['team', planningFocus, compareAction] : [])])).digest('hex');
         const existing = db.prepare(`SELECT m.id, json_extract(t.input, '$.canvasQuestion.signature') AS signature
           FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
           WHERE m.project_id = ? AND json_extract(t.input, '$.canvasQuestion.requestId') = ?`).get(projectId, requestId);
@@ -2062,31 +2121,35 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           return existing.id;
         }
         const source = canvasQuestionSource(projectId, kind, postId);
-        const id = create(projectId, { briefId: source.briefId, title: 'Canvas specialist question', goal });
+        const id = create(projectId, { briefId: source.briefId, title: teamPlan ? 'Canvas team plan' : 'Canvas specialist question', goal });
         for (const [index, role] of roles.entries()) {
           const input = specialistWork(projectId, source.briefId, role, current);
           input.specialistWork.canvasSource = { ...source, body: source.body.slice(0, specialistMessageLimit),
             excerpt: source.body.length > specialistMessageLimit };
-          input.canvasQuestion = { scopeId, ...(!index && { requestId, signature, recipients: roles.map(role => role.name) }) };
+          input.canvasQuestion = { scopeId, ...(!index && { requestId, signature, recipients: roles.map(role => role.name),
+            ...(teamPlan && { teamPlan: true, planningFocus }) }) };
           const task = { specialist: role.name, agentId: specialistConsultant.id, action: 'plan',
             instructions: 'Answer the creator’s Canvas question directly from your role. Explain a practical next step and how the creator can judge it.' };
           validateTask(task, input);
           insertTask(id, index + 1, task, input);
         }
+        if (teamPlan) addCanvasPlanner(projectId, current, id, roles.length + 1, source, assignments,
+          { canvasQuestion: { scopeId }, canvasTeamReview: { focus: planningFocus || goal } }, validateTask, compareAction);
         if (current.mode === 'yolo') startReady(id, current);
         return id;
       });
     },
-    draftCanvasReplyPlan(projectId, { postId, scopeId, requestId, focus, assignments }, validateTask) {
+    draftCanvasReplyPlan(projectId, { postId, scopeId, requestId, focus, assignments, teamPlan, compareAction = '' }, validateTask) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the Canvas reply before asking for a plan.');
       const goal = focus?.trim() ? required(focus, 'Planning focus', debriefQuestionLimit) :
+        teamPlan ? 'Compare the team’s advice and propose two ways to answer the original question. Recommend one and explain how to test it.' :
         'Turn this reply into a practical next milestone. Compare two ways to carry it out and explain how to check the result.';
       return write(() => {
         const current = scope(projectId);
         if (current?.id !== scopeId || !canPlanCanvasReply(current)) {
           throw new StudioError('Reopen the Canvas reply and allow Plan for the Main Studio Agent.', 409);
         }
-        const signature = createHash('sha256').update(JSON.stringify([postId, scopeId, goal])).digest('hex');
+        const signature = createHash('sha256').update(JSON.stringify([postId, scopeId, goal, ...(teamPlan ? ['team', compareAction] : [])])).digest('hex');
         const existing = db.prepare(`SELECT m.id, json_extract(t.input, '$.canvasReplyRequest.signature') AS signature
           FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
           WHERE m.project_id = ? AND json_extract(t.input, '$.canvasReplyRequest.id') = ?`).get(projectId, requestId);
@@ -2094,25 +2157,16 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           if (existing.signature !== signature) throw new StudioError('Open a new planning request to change the reply or focus.', 409);
           return existing.id;
         }
-        if (!assignments.length) throw new StudioError('Allow at least one available assignment for the proposed mission.', 409);
         const source = canvasQuestionSource(projectId, 'handoff', postId);
-        const brief = source.briefId && projectBrief(projectId, source.briefId);
-        const { title, media, description } = requireProject(projectId);
-        const gameDesignVersion = gameDesign.latest(projectId);
-        const decisions = projectDecisions.context(projectId);
-        const input = { workspace: current.workspace, ...consultations.taskSettings(projectId, studioLead.guideRoleId),
-          ...(decisions.length && { projectDecisions: decisions }),
+        const group = teamPlan && canvasTeamSource(projectId, source.missionId, postId);
+        if (teamPlan && !group) throw new StudioError('Choose a Canvas question with at least two specialists and all replies complete.', 409);
+        const plan = group || { source: { ...source, body: source.body.slice(0, specialistMessageLimit),
+          excerpt: source.body.length > specialistMessageLimit } };
+        const id = create(projectId, { briefId: source.briefId, title: teamPlan ? 'Plan from team replies' : 'Plan from Canvas reply', goal });
+        addCanvasPlanner(projectId, current, id, 1, plan.source, assignments, {
           canvasReplyRequest: { id: requestId, signature, scopeId },
-          canvasReplyPlan: { focus: goal, source: { ...source, body: source.body.slice(0, specialistMessageLimit),
-            excerpt: source.body.length > specialistMessageLimit } },
-          leadReview: { project: { title, media, description }, brief: brief?.body ?? '', assignments, priorReports: 0,
-            canvasReference: source.canvasReference,
-            ...(gameDesignVersion && { gameDesign: gameDesignVersion }) } };
-        const task = { specialist: studioLead.name, agentId: studioLead.id, action: 'plan',
-          instructions: 'Use the creator’s focus and the selected specialist reply to propose two scoped missions. Give each option an observable outcome and say what evidence the creator should review.' };
-        validateTask(task, input);
-        const id = create(projectId, { briefId: source.briefId, title: 'Plan from Canvas reply', goal });
-        insertTask(id, 1, task, input);
+          canvasReplyPlan: { focus: goal, ...plan }
+        }, validateTask, teamPlan && compareAction);
         if (current.mode === 'yolo') startReady(id, current);
         return id;
       });
@@ -4055,7 +4109,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         prototype: firstInput?.prototype && !repair && { ...firstInput.prototype, saved: Boolean(db.prepare(
           'SELECT 1 FROM revision WHERE project_id = ? AND mission_id = ? AND id = ?').get(projectId, missionId, firstInput.prototype.revisionId)) },
         canvasQuestion: firstInput?.canvasQuestion && { ...firstInput.canvasQuestion, source: firstInput.specialistWork.canvasSource },
-        canvasReference: firstInput?.specialistWork?.canvasSource?.canvasReference ?? firstInput?.leadReview?.canvasReference,
+        canvasReference: firstInput?.specialistWork?.canvasSource?.canvasReference ?? firstInput?.leadReview?.canvasReference
+          ?? firstInput?.canvasReplyPlan?.source.canvasReference,
         canvasReplyPlan: firstInput?.canvasReplyPlan ?? (proposal?.canvas_reply_plan ? JSON.parse(proposal.canvas_reply_plan) : null),
         artDecision: artDirection.fromMission(projectId, missionId),
         artInspection: firstInput?.artInspection,
@@ -4603,6 +4658,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         const expected = inventory?.manifestSha256 === input.qaPlanning.manifestSha256;
         input.qaPlanning.controls = expected ? inventory.controls : [];
         if (expected && input.qaPlanning.visual) input.qaPlanning.frame = inventory.frame;
+      }
+      if (input?.canvasTeamReview) {
+        const group = canvasTeamSource(claim.project_id, claim.mission_id);
+        if (!group) return { blockedReason: 'The Main Studio Agent needs every specialist reply. Plan from a completed reply or ask the team again.' };
+        input.canvasReplyPlan = { focus: input.canvasTeamReview.focus, ...group };
       }
       const collate = input?.leadReview || input?.council?.seat === 'improvement';
       const launch = input?.specialistWork?.launch;

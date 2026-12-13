@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { studioLead } from '../src/lead-review.mjs';
+import { canvasComparison, studioLead } from '../src/lead-review.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createOllamaBackend } from '../src/ollama-runner.mjs';
@@ -17,6 +17,14 @@ import { openStudio } from '../src/studio-store.mjs';
 import { createWebBuilds } from '../src/web-build.mjs';
 
 test('Canvas advice becomes a separately approved mission and playable release', t => verifyReplyPlan(t));
+test('A shared Canvas team plan compares independent replies and carries both into the approved browser build',
+  t => verifyReplyPlan(t, null, true));
+test('A forced comparison cannot assign build work to a planner even if a backend ignores the schema', () => {
+  const comparison = canvasComparison([{ number: 1, actions: ['plan'] }, { number: 2, actions: ['build'] }], 'build');
+  const option = { title: 'Plan it', goal: 'Map the cue', tradeoff: 'Fast', instructions: 'Check the timing.', assignment: 1 };
+  assert.throws(() => comparison.proposal(JSON.stringify({ recommendation: 2, rationale: 'Time', actNow: { ...option, title: 'Build' },
+    planFirst: option })), /eligible assignments/u);
+});
 
 const liveModel = process.env.GAMEBRAIN_TEST_CANVAS_REPLY_MODEL;
 test('Live Ollama Canvas advice becomes a separately approved mission and playable release',
@@ -24,7 +32,13 @@ test('Live Ollama Canvas advice becomes a separately approved mission and playab
     model: liveModel, address: process.env.GAMEBRAIN_OLLAMA_ORIGIN
   })));
 
-async function verifyReplyPlan(t, live) {
+const teamModel = process.env.GAMEBRAIN_TEST_CANVAS_TEAM_MODEL;
+test('Installed Ollama specialists and Main Studio Agent plan a playable release from a shared question',
+  { skip: !teamModel, timeout: 420_000 }, t => verifyReplyPlan(t, createOllamaBackend({
+    model: teamModel, address: process.env.GAMEBRAIN_OLLAMA_ORIGIN
+  }), true));
+
+async function verifyReplyPlan(t, live, team = false) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-canvas-reply-plan-')));
   const workspace = join(root, 'project');
   const state = join(root, 'studio');
@@ -59,22 +73,25 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
       if (packet.assignments) {
         planned.push(packet);
         assert.ok(format);
-        assert.match(messages[0].content, /Canvas reply as advisory evidence/u);
+        assert.match(messages[0].content, team ? /team replies as advisory evidence/u : /Canvas reply as advisory evidence/u);
       }
       if (live) return live.complete(request);
-      let content = advice;
+      let content = messages[0].content.includes('Gameplay Designer') ? 'Keep the color change visible until the next pulse.' : advice;
       if (packet.assignments) {
         const portable = packet.assignments.find(item => item.agentId === portableSpecialist.id);
         const qa = packet.assignments.find(item => item.roleId === 'qa-playtest-lead');
+        const actNow = { title: 'Build the lantern cue', goal: 'Export a playable browser build with a visible lantern response.',
+          tradeoff: 'Testing the player now gives fast feedback.', assignment: portable.number,
+          instructions: 'Build the approved browser export with the lantern cue.' };
+        const planFirst = { title: 'Review the cue first', goal: 'Describe a reproducible playtest from the reply.',
+          tradeoff: 'Plan the proof before using build capacity.', assignment: qa.number, instructions: 'Write one check with audio muted.' };
+        if (team) {
+          assert.deepEqual(format.properties.actNow.properties.assignment.enum, [portable.number]);
+          assert.ok(!format.properties.planFirst.properties.assignment.enum.includes(portable.number));
+        }
         content = JSON.stringify({ recommendation: 1, rationale: 'Use a silent visual cue in the existing playable export.',
-          options: [
-            { title: 'Build the lantern cue', goal: 'Export a playable browser build with a visible lantern response.',
-              tradeoff: 'Testing the player now gives fast feedback.', tasks: [{ assignment: portable.number, action: 'build',
-                instructions: 'Build the approved browser export with the lantern cue.' }] },
-            { title: 'Review the cue first', goal: 'Describe a reproducible playtest from the reply.',
-              tradeoff: 'Plan the proof before using build capacity.', tasks: [{ assignment: qa.number, action: 'plan',
-                instructions: 'Write one check for the signal with audio muted.' }] }
-          ] });
+          ...(team ? { actNow, planFirst } : { options: [actNow, planFirst].map(({ assignment, instructions, ...item }, index) =>
+            ({ ...item, tasks: [{ assignment, action: index ? 'plan' : 'build', instructions }] })) }) });
       }
       return { complete: true, message: { role: 'assistant', content } };
     }
@@ -117,16 +134,60 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
   const scopeId = missions.saveScope(project, scope);
   const brief = 'The player learns the beacon route by sending a pulse.';
   const briefId = store.postBrief(project, { id: randomUUID(), brief });
-  const precedingQuestion = live
+  const precedingQuestion = team ? 'The existing game displays "Lantern lit." after Send pulse. How can a player recognize that cue with no sound? Include the exact message in one short recommendation from your role.' : live
     ? 'Recommend the exact visible acknowledgement "Lantern lit." after Send pulse, then describe one way to test it with audio muted. Keep the answer to two short sentences.'
     : 'What makes the visual signal clear to a first-time player?';
-  const requested = await post(base + '/conversation/question/brief/' + briefId,
-    { scopeId, requestId: randomUUID(), question: precedingQuestion, 'role-qa-playtest-lead': 'yes' });
-  const replyMissionId = requested.get('location').split('/').at(-1);
+  async function withPhone(check, signedIn = true) {
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch({ executablePath: process.env.GAMEBRAIN_TEST_CHROMIUM, chromiumSandbox: true });
+    try {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      const [name, value] = cookie.split('=');
+      if (signedIn) await page.context().addCookies([{ name, value, url: origin }]);
+      await check(page);
+    } finally { await browser.close(); }
+  }
+  const questionPath = base + '/conversation/question/brief/' + briefId;
+  const questionFields = { scopeId, requestId: randomUUID(), question: precedingQuestion,
+    ...(team && { 'role-gameplay-designer': 'yes', teamPlan: 'yes', focus, compareAction: 'build' }), 'role-qa-playtest-lead': 'yes' };
+  let questionLocation;
+  if (team && process.env.GAMEBRAIN_TEST_CHROMIUM) {
+    await withPhone(async page => {
+      await page.goto(origin + questionPath);
+      questionFields.requestId = await page.locator('input[name=requestId]').inputValue();
+      await page.getByLabel('Your question').fill(precedingQuestion);
+      for (const [department, specialist] of [['Game Systems', 'Gameplay Designer'], ['QA & Playtest', 'QA & Playtest Lead']]) {
+        await page.getByText(department, { exact: true }).click();
+        await page.getByLabel(specialist, { exact: true }).check();
+      }
+      await page.getByLabel('Ask the Main Studio Agent to compare replies').check();
+      await page.getByLabel('Planning focus for the Main Studio Agent').fill(focus);
+      await page.getByLabel('Mission comparison').selectOption('build');
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+      await page.getByRole('button', { name: 'Send Canvas question' }).click();
+      await page.getByRole('heading', { name: 'Canvas team plan', level: 1 }).waitFor();
+      questionLocation = new URL(page.url()).pathname;
+    });
+  } else questionLocation = (await post(questionPath, questionFields)).get('location');
+  const replyMissionId = questionLocation.split('/').at(-1);
+  assert.equal((await post(questionPath, questionFields)).get('location'), questionLocation);
+  if (team) {
+    assert.equal((await send(questionPath, { ...questionFields, teamPlan: 'no' })).status, 409);
+    assert.equal((await send(questionPath, { ...questionFields, focus: 'Different goal' })).status, 409);
+    assert.equal((await send(questionPath, { ...questionFields, compareAction: '' })).status, 409);
+    assert.equal((await send(questionPath, { ...questionFields, requestId: randomUUID(), compareAction: 'render' })).status, 409);
+    assert.equal((await send(questionPath, { ...questionFields, requestId: randomUUID(), 'role-gameplay-designer': 'no' })).status, 400);
+    await finishTask();
+    assert.equal(planned.length, 0);
+    const [first] = missions.details(project, replyMissionId).tasks;
+    assert.equal((await send(base + '/conversation/plan/' + first.id, { teamPlan: 'yes', scopeId, requestId: randomUUID() })).status, 409);
+  }
   await finishTask();
-  const [reply] = missions.details(project, replyMissionId).tasks;
+  const replies = missions.details(project, replyMissionId).tasks.filter(task => task.agent_id === specialistConsultant.id);
+  const reply = replies.find(task => task.specialist === 'QA & Playtest Lead');
   assert.equal(reply.run_state, 'completed', reply.last_error ?? reply.answer);
-  if (live) assert.match(reply.answer, /lantern lit\./iu);
+  if (live && !team) assert.match(reply.answer, /lantern lit\./iu);
+  else if (live) assert.equal(replies.length, 2);
   else assert.equal(reply.answer, advice);
   const planRoute = base + '/conversation/plan/' + reply.id;
   assert.equal((await send(planRoute.replace(project, other))).status, 404);
@@ -135,13 +196,12 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
 
   const fields = { scopeId, requestId: randomUUID(), focus };
   let planPath;
-  if (process.env.GAMEBRAIN_TEST_CHROMIUM) {
-    const { chromium } = await import('playwright-core');
-    const browser = await chromium.launch({ executablePath: process.env.GAMEBRAIN_TEST_CHROMIUM, chromiumSandbox: true });
-    try {
-      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-      const [name, value] = cookie.split('=');
-      await page.context().addCookies([{ name, value, url: origin }]);
+  if (team) {
+    planPath = questionLocation;
+    assert.equal(replies.length, 2);
+    assert.match(await (await send(planRoute)).text(), /Compare all 2 replies/u);
+  } else if (process.env.GAMEBRAIN_TEST_CHROMIUM) {
+    await withPhone(async page => {
       await page.goto(origin + base);
       await page.getByRole('link', { name: 'Plan from this reply' }).click();
       await page.getByText(reply.answer, { exact: true }).waitFor();
@@ -151,46 +211,87 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
       await page.getByRole('button', { name: 'Request mission options' }).click();
       await page.getByRole('heading', { name: 'Plan from Canvas reply', level: 1 }).waitFor();
       planPath = new URL(page.url()).pathname;
-    } finally { await browser.close(); }
+    });
   } else planPath = (await post(planRoute, fields)).get('location');
   const planId = planPath.split('/').at(-1);
-  assert.equal((await post(planRoute, fields)).get('location'), planPath);
-  assert.equal((await send(planRoute, { ...fields, focus: 'Changed focus' })).status, 409);
+  if (!team) {
+    assert.equal((await post(planRoute, fields)).get('location'), planPath);
+    assert.equal((await send(planRoute, { ...fields, focus: 'Changed focus' })).status, 409);
+  }
   assert.equal(missions.details(project, planId).state, 'ready');
   assert.deepEqual(store.browserBuildJobs.list(project), []);
   await finishTask();
-  assert.deepEqual(planned[0]?.canvasReply, { author: 'QA & Playtest Lead', text: reply.answer, focus, precedingQuestion });
+  if (team) {
+    assert.deepEqual(planned[0]?.canvasReply, { author: 'You', text: brief, focus,
+      question: precedingQuestion, sourceExcerpt: false, replies: replies.map(task => ({ author: task.specialist, text: task.answer, excerpt: false })) });
+    assert.deepEqual(planned[0].reports, []);
+  } else assert.deepEqual(planned[0]?.canvasReply, { author: 'QA & Playtest Lead', text: reply.answer, focus, precedingQuestion });
   assert.equal(planned[0].brief, brief);
-  const [planningTask] = missions.details(project, planId).tasks;
+  const planningTask = missions.details(project, planId).tasks.at(-1);
   assert.equal(planningTask.run_state, 'completed', planningTask.last_error ?? planningTask.answer);
   const proposal = JSON.parse(planningTask.lead_proposal);
   const buildIndex = proposal.options.findIndex(candidate => candidate.tasks.length === 1
     && candidate.tasks[0].agentId === portableSpecialist.id && candidate.tasks[0].action === 'build');
   assert.ok(buildIndex >= 0, JSON.stringify(proposal.options));
+  if (team) assert.deepEqual(proposal.options.map(option => option.tasks.map(task => task.action)), [['build'], ['plan']]);
   if (live) {
-    for (const task of [reply, planningTask]) {
+    for (const task of [...replies, planningTask]) {
       assert.equal(task.local_model, live.model);
       assert.match(task.model_digest, /^[a-f0-9]{64}$/u);
     }
     assert.equal(reply.model_digest, planningTask.model_digest);
     assert.match(JSON.stringify(proposal.options[buildIndex]), /lantern lit\./iu);
-    t.diagnostic(`Ollama ${live.model} at ${reply.model_digest} produced both the QA reply and selected Build option.`);
+    t.diagnostic(`Ollama ${live.model} at ${reply.model_digest} produced ${replies.length} specialist handoff(s) and the options ${proposal.options.map(o => o.title).join(' / ')}. ${proposal.rationale}`);
   }
   const option = planPath + '/tasks/' + planningTask.id + '/proposal';
   const selection = { option: String(buildIndex) };
   assert.match(await (await send(base)).text(), /Compare mission options/u);
+  assert.match(await (await send(base + '/canvas')).text(), /This worker builds the existing source/u);
   missions.saveScope(project, { ...scope, actions: ['plan'] });
   assert.equal((await send(option, selection)).status, 409);
   missions.saveScope(project, scope);
-  const workPath = (await post(option, selection)).get('location');
+  let workPath;
+  if (team && process.env.GAMEBRAIN_TEST_CHROMIUM) {
+    await withPhone(async page => {
+      await page.goto(origin + base + '/canvas');
+      await page.locator('[data-state]', { hasText: /^Live$/u }).waitFor();
+      const row = page.locator(`[data-post="handoff-${planningTask.id}"]`);
+      const buildOption = row.locator('[data-option="0"]');
+      await page.locator('#lc-text').fill('Keep this unsent thought.');
+      await row.locator('[data-option="1"] summary').tap();
+      await buildOption.locator('summary').tap();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+      await buildOption.getByRole('button', { name: 'Draft this mission' }).tap();
+      await page.getByText('Mission drafted for review.', { exact: false }).waitFor();
+      const linked = buildOption.getByRole('link', { name: 'Open mission' });
+      await linked.waitFor();
+      workPath = await linked.getAttribute('href');
+      assert.equal(new URL(page.url()).pathname, base + '/canvas');
+      assert.equal(await page.locator('#lc-text').inputValue(), 'Keep this unsent thought.');
+      assert.equal(await row.locator('details[open]').count(), 2);
+      await page.goto(origin + planRoute);
+      assert.equal(await page.getByLabel('Mission comparison').isVisible(), false);
+      await page.getByLabel('Compare all 2 replies').check();
+      await page.getByLabel('Mission comparison').selectOption('build');
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+    });
+  } else workPath = (await post(option, selection)).get('location');
   const workId = workPath.split('/').at(-1);
   assert.equal((await post(option, selection)).get('location'), workPath);
+  const repeat = await fetch(origin + option, { method: 'POST', headers: { Origin: origin, Cookie: cookie, Accept: 'application/json' },
+    body: new URLSearchParams(selection), redirect: 'error' });
+  assert.deepEqual(await repeat.json(), { id: workId, existing: true });
   const work = missions.details(project, workId);
   assert.equal(work.state, 'draft');
   assert.equal(work.proposal.mission_id, planId);
-  assert.equal(work.canvasReplyPlan.source.postId, reply.id);
+  if (team) {
+    assert.equal(work.canvasReplyPlan.source.postId, briefId);
+    assert.deepEqual(work.canvasReplyPlan.team.replies.map(r => r.postId), replies.map(r => r.id));
+  } else assert.equal(work.canvasReplyPlan.source.postId, reply.id);
   assert.deepEqual(JSON.parse(work.tasks[0].input).portable.commands.build, build);
-  assert.match(await (await send(workPath)).text(), /Source Canvas reply/u);
+  const workPage = await (await send(workPath)).text();
+  assert.match(workPage, team ? /Team replies · 2/u : /Source Canvas reply/u);
+  assert.match(workPage, /This worker builds the existing source/u);
   assert.equal(await worker.tick(), false);
   await post(workPath + '/authorize', { mode: 'yolo', reviewed: work.reviewKey });
   await finishTask();
@@ -213,14 +314,11 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
   const release = store.catalog()[0].id;
   assert.equal(await (await send('/play-assets/' + release + '/index.html', undefined, false)).text(), source);
   if (process.env.GAMEBRAIN_TEST_CHROMIUM) {
-    const { chromium } = await import('playwright-core');
-    const browser = await chromium.launch({ executablePath: process.env.GAMEBRAIN_TEST_CHROMIUM, chromiumSandbox: true });
-    try {
-      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    await withPhone(async page => {
       await page.goto(origin + '/releases/' + release + '/play');
       const game = page.frameLocator('iframe');
       await game.getByRole('button', { name: 'Send pulse' }).tap();
       await game.getByText('Lantern lit.', { exact: true }).waitFor();
-    } finally { await browser.close(); }
+    }, false);
   }
 }
