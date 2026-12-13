@@ -235,6 +235,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
       return editor.draft(workspace, options);
     },
     browserBuildConfigured: Boolean(browserBuild),
+    localTextConfigured: Boolean(localText),
     browserQaConfigured: Boolean(browserQa),
     playerConfigured: Boolean(browserQa?.canPlay && modelTrial),
     visionPlayer: localText?.canPlanCanvas && browserQa?.visionPlayer,

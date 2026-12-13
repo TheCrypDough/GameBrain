@@ -102,6 +102,12 @@ body[data-ride] #ride { background: var(--gold); color: #102324; }
 #move-counter { font-variant-numeric: tabular-nums; min-width: 44px; }
 #move-marks button[aria-pressed="true"] { background: #ffdb91; color: #102526; font-weight: 650; }
 #shot-path p { margin: 6px 0 8px; }
+#sequence-shots { display: grid; gap: 5px; margin: 8px 0; }
+#sequence-shots button { text-align: left; min-height: 42px; }
+#sequence-shots [aria-current=true] { background: var(--gold); color: #092023; }
+#sequence-at { font-variant-numeric: tabular-nums; color: #ffdb91; }
+#sequence-error { color: #ffdb91; }
+#shot-path[data-sequence] #move-map { cursor: default; }
 .move-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin-bottom: 10px; }
 .move-fields :is(select, input), #move-recipe {
   display: block; width: 100%; min-width: 0; color: white; background: #091d1e; border: 1px solid #658680;
@@ -133,6 +139,8 @@ body[data-directed] :is(header, .controls) { visibility: hidden; }
 #end-shot::before { content: ''; display: inline-block; background: #ff866c; width: 10px; height: 10px; margin-right: 6px; }
 body[data-trial] #end-shot { top: auto; bottom: 15%; left: 50%; right: auto; transform: translateX(-50%); }
 body[data-filming] [data-film] { display: none; }
+body[data-filming] [data-sequence-open] { display: none; }
+button[data-sequence-open] { background: var(--gold); color: #102526; font-weight: 650; }
 body[data-filming] header { max-width: calc(100% - 165px); }
 @media(max-height: 450px) {
   .shot-monitor { height: 26dvh; }

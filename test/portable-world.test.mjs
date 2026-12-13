@@ -23,7 +23,9 @@ import { createLibraryFiles } from '../src/library-files.mjs';
 import { createAutomaticRevisionReview, createStudioServer } from '../src/studio-server.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
-import { createOllamaRunner } from '../src/ollama-runner.mjs';
+import { createOllamaBackend, createOllamaRunner } from '../src/ollama-runner.mjs';
+import { createLocalTextRunner } from '../src/local-text-runner.mjs';
+import { specialistConsultant } from '../src/specialist-roster.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createWebBuilds, webBuildFingerprint } from '../src/web-build.mjs';
 import { councilPacket, councilSpecialist } from '../src/review-council.mjs';
@@ -50,19 +52,22 @@ async function projectFiles(response) {
   return files;
 }
 
-async function worldStudio(t, { record = false } = {}) {
+async function worldStudio(t, { record = false, textBackend } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'gamebrain-portable-'));
   const storageDirectory = join(root, 'builds');
   const scratch = join(root, 'scratch');
   const store = openStudio(join(root, 'studio.sqlite'));
   const key = 'portable-world-private-test-key';
   const libraryFiles = createLibraryFiles({ storageDirectory: join(root, 'library') });
-  const server = createStudioServer({ store, accessKey: key, webBuilds: createWebBuilds({ storageDirectory }),
+  const runner = textBackend ? createProductionRunner({ openBot: { async listAgents() { return []; } },
+    localText: createLocalTextRunner({ jobs: store.ollamaJobs, backend: textBackend }) }) : undefined;
+  const server = createStudioServer({ store, runner, accessKey: key, webBuilds: createWebBuilds({ storageDirectory }),
     gameplay: record && createGameplayIntake({ libraryFiles, scratchRoot: join(root, 'footage') }),
     libraryFiles, environmentScratchRoot: scratch });
   let browser;
   t.after(async () => {
     await browser?.close();
+    await runner?.stop();
     if (server.listening) await new Promise(resolve => {
       server.close(resolve);
       server.closeAllConnections();
@@ -93,7 +98,217 @@ async function worldStudio(t, { record = false } = {}) {
     browser = await chromium.launch({ executablePath: chrome });
     return browser;
   }
-  return { path, project, id, other, root, storageDirectory, scratch, store, send, post, read, origin, cookie, launch };
+  return { path, project, id, other, root, storageDirectory, scratch, store, send, post, read, origin, cookie, launch, runner };
+}
+
+async function crewFixture(t, model) {
+  const opening = { move: 'travel', subject: 'launch', weather: 'main', cue: 0, intent: 'Skim <the bay>.' };
+  const turn = { ...opening, move: 'orbit', cue: 15, intent: 'Circle the buoy.' };
+  const ending = { ...turn, move: 'track', subject: 'center', weather: 'alternate', cue: 30, intent: 'Leave the storm behind.' };
+  const lens = { side: 'south', framing: 'medium', direction: 'clockwise' };
+  const parts = [{ opening, turn, ending, note: 'Reveal the harbor.' },
+    { opening: lens, turn: { ...lens, side: 'east' }, ending: lens, note: 'Keep the horizon clear.' },
+    { opening: 'even', turn: 'ease', ending: 'even', rhythm: '5-5-5', note: 'Three steady cuts.' }];
+  const direction = 'Open with travel over launch in main weather at 0 s. Orbit the center in main weather at 15 s. End with track on launch in alternate weather at 30 s. Rhythm 5-5-5.';
+  const seen = [];
+  let broken = false;
+  const textBackend = model ? createOllamaBackend({ model }) : {
+    provider: 'ollama', model: 'crew:fixture', async installedDigest() { return 'c'.repeat(64); },
+    async complete({ messages, structured, format }) {
+      const { cameraCrew, missionGoal, priorHandoff } = JSON.parse(messages[1].content);
+      const { stage, scene, director, camera } = cameraCrew;
+      assert.equal(missionGoal, direction);
+      assert.equal(priorHandoff, undefined);
+      assert.equal(structured, true);
+      assert.equal(format.additionalProperties, false);
+      assert.deepEqual(director, stage ? parts[0] : undefined);
+      assert.deepEqual(camera, stage === 2 ? parts[1] : undefined);
+      assert.equal(scene.weather.main.peakRainAt, 15);
+      assert.equal(scene.weather.alternate.rain, 0);
+      seen.push(stage);
+      const part = broken && stage === 1 ? { ...parts[stage], unexpected: true } : parts[stage];
+      return { complete: true, message: { role: 'assistant', content: JSON.stringify(part) } };
+    }
+  };
+  const world = await worldStudio(t, { record: true, textBackend });
+  const { path, store, runner, send, post, origin, root, id, other } = world;
+  const { missions } = store;
+  const worker = createMissionWorker({ missions, runner, interval: 0 });
+  const drain = async () => {
+    for (let i = 0; i < 10; i++) {
+      if (!await worker.tick()) return;
+      await runner.stop();
+    }
+    assert.fail('Camera crew did not settle');
+  };
+  const save = async (title, profile) => new URL(await post(path, { title, timeline: JSON.stringify(profile) }), origin).searchParams.get('timeline');
+  const main = await save('Coast', environmentDefaults);
+  const clear = structuredClone(environmentDefaults);
+  for (const key of clear.keyframes) key.rain = 0;
+  const alternateVersion = await save('Clear', clear);
+  const build = path + '/' + main + '/browser';
+  const play = await post(build, { label: 'Dawn', portable: 'yes', alternateVersion });
+  const staged = await post(build, { label: 'Sunset', portable: 'no', alternateVersion });
+  const revisionId = play.split('/').at(-2);
+  const manifest = webBuildFingerprint(store.revisionWebBuild(id, revisionId).build);
+  const target = play + '?direct=sequence';
+  const form = { manifest, requestId: randomUUID(), direction, frame: 'wide' };
+  assert.equal((await send(target, form, false)).status, 401);
+  assert.equal((await send(target, form)).status, 409);
+  const scope = { workspace: root, mode: 'mission', agentIds: [specialistConsultant.id], actions: ['plan'] };
+  missions.saveScope(id, scope);
+  form.scopeId = missions.scope(id).id;
+  assert.match(await (await send(play)).text(), /Draft camera mission/u);
+  assert.equal((await send(target.replace(id, other), form)).status, 404);
+  assert.equal((await send(target, { ...form, manifest: 'stale' })).status, 409);
+  const mission = await post(target, form);
+  assert.equal(await post(target, form), mission);
+  assert.equal((await send(target, { ...form, frame: 'tall' })).status, 409);
+  const missionId = mission.split('/').at(-1);
+  const draft = missions.details(id, missionId);
+  assert.equal(draft.state, 'draft');
+  assert.deepEqual(draft.tasks.map(task => task.specialist), ['Film Director', 'Blender Camera and Shots Specialist', 'Editor']);
+  assert.equal((await send(mission + '/tasks/' + draft.tasks[0].id + '/remove', {})).status, 409);
+  assert.equal(await worker.tick(), false);
+  const review = play + '?sequence=' + missionId;
+  assert.equal((await send(review)).status, 409);
+  assert.doesNotMatch(await (await send(mission)).text(), /Add specialist task|Review camera sequence/u);
+  await post(mission + '/authorize', { mode: 'mission', reviewed: draft.reviewKey });
+  await drain();
+  const done = missions.details(id, missionId);
+  for (const task of done.tasks) assert.equal(task.run_state, 'completed', task.last_error);
+  assert.match(await (await send(mission)).text(), /Review camera sequence/u);
+  assert.equal((await send(staged + '?sequence=' + missionId)).status, 404);
+  const signedOut = await send(review, null, false);
+  assert.equal(signedOut.status, 303);
+  assert.equal(signedOut.headers.get('location'), '/studio/sign-in');
+  const { sequence } = missions.cameraSequence(id, revisionId, missionId);
+  const html = await (await send(review)).text();
+  assert.match(html, /Open in viewfinder/u);
+  const cameraCopy = play + '/export?format=camera-player&sequence=' + missionId;
+  assert.equal((await send(cameraCopy, null, false)).status, 401);
+  assert.equal((await send(cameraCopy.replace(id, other))).status, 404);
+  const original = await (await send(play + '/export?format=html')).text();
+  const portable = await (await send(cameraCopy)).text();
+  assert.equal(digest(portable), digest(original.replace('name="gamebrain-sequence" content=""',
+    'name="gamebrain-sequence" content="' + Buffer.from(JSON.stringify(sequence)).toString('base64') + '"')));
+  assert.ok(!portable.includes(direction));
+  const file = join(root, 'camera-player.html');
+  await writeFile(file, portable);
+  if (model) {
+    t.diagnostic(JSON.stringify(sequence));
+    assert.deepEqual(sequence.shots.map(s => s.plan.move), ['travel', 'orbit', 'track']);
+    assert.equal(sequence.shots[2].alternate, true);
+  } else {
+    assert.match(html, /Skim &lt;the bay&gt;/u);
+    assert.deepEqual(seen, [0,1,2]);
+    assert.equal(sequence.duration, 15);
+    missions.saveScope(id, { ...scope, mode: 'yolo' });
+    broken = true;
+    const second = await post(target, { ...form, scopeId: missions.scope(id).id, requestId: randomUUID() });
+    await drain();
+    assert.deepEqual(seen, [0,1,2,0,1]);
+    assert.equal((await send(play + '?sequence=' + second.split('/').at(-1))).status, 409);
+  }
+  return { ...world, mission, review, sequence, portableFile: file };
+}
+
+test('three approved crew handoffs produce a revision-bound sequence and reject a broken YOLO handoff', async t => {
+  await crewFixture(t);
+});
+const crewModel = process.env.GAMEBRAIN_TEST_CAMERA_MODEL;
+test('installed local film crew turns the brief into three directed camera moves', { skip: !crewModel, timeout: 360000 }, async t => {
+  const world = await crewFixture(t, crewModel);
+  if (chrome && process.env.GAMEBRAIN_TEST_FFMPEG) await screenSequence(t, world);
+});
+
+test('a creator edits the camera crew sequence and records all three views to the private Library', {
+  skip: !chrome || !process.env.GAMEBRAIN_TEST_FFMPEG, timeout: 100000
+}, async t => {
+  await screenSequence(t, await crewFixture(t));
+});
+
+async function screenSequence(t, { store, root, id, cookie, origin, launch, mission, review, sequence, portableFile }) {
+  const browser = await launch();
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const [name, value] = cookie.split('=');
+  await page.context().addCookies([{ name, value, url: origin }]);
+  page.setDefaultTimeout(12000);
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto(origin + mission);
+  await page.getByText('Review camera sequence', { exact: true }).click();
+  await page.waitForURL(origin + review);
+  const view = page.frameLocator('iframe');
+  const [saved] = await Promise.all([page.waitForEvent('download'), page.locator('[data-save-sequence]').click()]);
+  assert.deepEqual(JSON.parse(await readFile(await saved.path())), sequence);
+  await page.locator('[data-open-sequence]').tap();
+  const ready = () => view.locator('#shot-note').filter({ hasText: 'Recording starts at shot 1' }).waitFor();
+  await ready();
+  assert.equal(await view.locator('#shot-move').inputValue(), 'sequence');
+  assert.ok(await view.locator('#camera-roll').evaluate(d => d.scrollWidth <= d.clientWidth + 1));
+  await view.locator('#sequence-shots button').nth(1).press('Enter');
+  await view.locator('#move-height').fill('12');
+  await view.locator('#shot-note').filter({ hasText: 'Recording starts at A' }).waitFor();
+  await view.locator('#keep-shot').click();
+  await ready();
+  const changed = JSON.parse(await view.locator('#move-recipe').inputValue());
+  assert.equal(changed.shots[1].plan.from.height, 12);
+  assert.notDeepEqual(sequence, changed);
+  await page.getByText('Camera export · Blender and glTF').press('Enter');
+  await page.locator('[data-read-plan]').click();
+  const [revised] = await Promise.all([page.waitForEvent('download'), page.getByText('Download edited sequence').click()]);
+  assert.deepEqual(JSON.parse(await readFile(await revised.path())), changed);
+  await view.locator('#play-move').click();
+  await view.locator('#move-counter').filter({ hasText: /0\.[2-9] s/u }).waitFor();
+  const samples = [];
+  for (const [index, fraction] of [.16,.5,.83].entries()) {
+    await view.locator('#move-time').fill(String(fraction));
+    await view.locator('#sequence-at').filter({ hasText: 'Shot ' + (index + 1) }).waitFor();
+    assert.equal(await view.locator('#other-take').getAttribute('aria-pressed'), String(sequence.shots[index].alternate));
+    const reference = await view.locator('#composition').evaluate(async canvas => {
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const out = document.createElement('canvas');
+      out.width = out.height = 16;
+      const ctx = out.getContext('2d');
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(canvas,0,0,16,16);
+      return Array.from(ctx.getImageData(0,0,16,16).data).filter((v,i) => i % 4 !== 3);
+    });
+    samples.push({ reference, time: fraction * sequence.duration });
+  }
+  await view.locator('#start-shot').click();
+  await view.locator('body[data-directed]').waitFor({ state: 'attached' });
+  await view.locator('#shot-preview').waitFor({ timeout: 34000 });
+  const revision = review.split('/').at(-2);
+  assert.deepEqual(store.library.gameplayFootage(id, revision), []);
+  await page.locator('[data-camera-take]').press('Enter');
+  await page.locator('.footage-preview').waitFor();
+  await page.locator('[data-save]').click();
+  await page.waitForURL(/\/studio\/library\/assets\//u);
+  const [clip] = store.library.gameplayFootage(id, revision);
+  const file = join(root, 'library', clip.version_id);
+  const media = await inspectMedia(file);
+  assert.ok(Math.abs(media.durationSeconds - sequence.duration) < 1, String(media.durationSeconds));
+  for (const { reference, time } of samples) {
+    const { stdout } = await promisify(execFile)(process.env.GAMEBRAIN_FFMPEG ?? 'ffmpeg',
+      ['-v','error','-ss',String(time),'-i',file,'-vf','scale=16:16,format=rgb24','-frames:v','1','-f','rawvideo','-'],
+      { encoding: 'buffer', windowsHide: true });
+    assert.equal(stdout.length, reference.length);
+    const deviation = reference.reduce((sum, x, i) => sum + Math.abs(x - stdout[i]), 0) / stdout.length;
+    t.diagnostic(`Shot at ${time} s · average preview to recording difference ${deviation.toFixed(2)}/255`);
+    assert.ok(deviation < 24);
+  }
+  await page.context().setOffline(true);
+  await page.goto(pathToFileURL(portableFile).href);
+  await page.getByText('View sequence', { exact: true }).filter({ visible: true }).click();
+  await page.locator('#shot-note').filter({ hasText: 'Recording starts at shot 1' }).waitFor();
+  assert.deepEqual(JSON.parse(await page.locator('#move-recipe').inputValue()), sequence);
+  await page.locator('#shot-path summary').click();
+  await page.locator('#open-plan').setInputFiles(await revised.path());
+  await page.locator('#plan-result').filter({ hasText: 'Plan loaded' }).waitFor();
+  assert.deepEqual(JSON.parse(await page.locator('#move-recipe').inputValue()), changed);
+  assert.deepEqual(errors, []);
 }
 
 test('the viewfinder crops both orientations around the middle of the actual drawing buffer', () => {

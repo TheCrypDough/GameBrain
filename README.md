@@ -254,6 +254,8 @@ To bring the streets to life, open **Weather and water** with a paved district a
 
 To film a skyline twice in different weather, choose **Explore world → Film shot → Orbit** in a new Three.js build. Mark the camera and subject, scrub the move, switch weather and record. Save the animated camera for Blender or reopen it in the player. [Direct a camera move](docs/first-release.md#direct-a-camera-move)
 
+To let the film crew set up a sequence, open **Direct a three-shot sequence** in the private player. The Film Director, Blender Camera and Shots Specialist and Editor turn a brief into three editable moves. Watch the cuts, change a shot and record the whole sequence into the private Library. [Direct the camera crew](docs/first-release.md#direct-the-camera-crew)
+
 In **Content Studio → Weather and water**, edit keyframes and scrub a timeline for wind, precipitation, visibility, waves and current. Save it to Library and download the portable JSON or the playable Godot project. Unzip the project and run it in Godot. Use WASD or the arrow keys to steer the buoy and **R** to restart. [Environment workflow and field units](docs/first-release.md#weather-and-water-timelines)
 
 Enable **Depth-aware coastal waves** with pinned terrain to export surf whose wavelength, height, and breaking foam respond to the seabed. The buoy and renderer read the same depth and wave field. [Coastal wave workflow](docs/first-release.md#depth-aware-coastal-waves)

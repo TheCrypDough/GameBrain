@@ -70,3 +70,26 @@ export function checkedMove(value, { min, max }, end) {
   }
   return plan;
 }
+
+// Only checked numeric plans and weather switches cross into the sandbox.
+export function checkedSequence(value, bounds, end, hasAlternate) {
+  const invalid = () => { throw new Error('Use three shots in one frame format, up to 25 seconds total, with available weather.'); };
+  if (value?.version !== 1 || !Array.isArray(value.shots) || value.shots.length !== 3) invalid();
+  const shots = value.shots.map(shot => {
+    if (typeof shot?.alternate !== 'boolean' || (shot.alternate && !hasAlternate)) invalid();
+    return { alternate: shot.alternate, plan: checkedMove(shot.plan, bounds, end) };
+  });
+  const duration = shots.reduce((sum, shot) => sum + shot.plan.duration, 0);
+  if (duration > 25 || shots.some(shot => shot.plan.frame !== shots[0].plan.frame)) invalid();
+  return { version: 1, shots, duration };
+}
+
+export function sequencePosition(sequence, fraction) {
+  let remaining = Math.min(1, Math.max(0, fraction)) * sequence.duration;
+  for (const [index, shot] of sequence.shots.entries()) {
+    if (remaining < shot.plan.duration || index === sequence.shots.length - 1) {
+      return { ...shot, index, progress: remaining / shot.plan.duration };
+    }
+    remaining -= shot.plan.duration;
+  }
+}

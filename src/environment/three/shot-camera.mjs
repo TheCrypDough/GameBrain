@@ -41,16 +41,41 @@ export function shotCamera(source, land, profile) {
     if (connected && take) parent.postMessage({ type: 'gamebrain:camera-ready' }, '*');
   };
 
-  if (standalone) setVisible();
+  function openSequence(value) {
+    if (session || priming || document.querySelector('dialog[open]') ||
+        (inTrial() && (document.body.dataset.trial !== 'menu' || !byId('trial-retry').hidden))) return false;
+    let sequence;
+    try { sequence = path.validateSequence(value); } catch { return false; }
+    if (inTrial()) byId('trial-exit').click();
+    if (!paused()) { resume = true; byId('play').click(); }
+    show(false);
+    path.openSequence(sequence);
+    return true;
+  }
+  if (standalone) {
+    setVisible();
+    const encoded = document.querySelector('meta[name="gamebrain-sequence"]')?.content;
+    if (encoded && encoded.length < 16384) {
+      let sequence;
+      try { sequence = JSON.parse(atob(encoded)); } catch { /* Leave the regular player available. */ }
+      if (sequence) for (const button of document.querySelectorAll('[data-sequence-open]')) {
+        button.hidden = false;
+        button.onclick = () => openSequence(sequence);
+      }
+    }
+  }
   else {
     // The private player opts in. Discover never asks for takes.
     window.addEventListener('message', event => {
       if (event.source !== parent) return;
       if (event.data?.type === 'gamebrain:camera-connect') {
         connected = true;
-        parent.postMessage({ type: 'gamebrain:camera-supported' }, '*');
+        parent.postMessage({ type: 'gamebrain:camera-supported', sequence: true }, '*');
         setVisible();
         announce();
+      } else if (connected && event.data?.type === 'gamebrain:open-sequence') {
+        const opened = openSequence(event.data.sequence);
+        parent.postMessage({ type: 'gamebrain:sequence-opened', opened }, '*');
       } else if (connected && event.data?.type === 'gamebrain:camera-plan-request' &&
           typeof event.data.token === 'string' && event.data.token.length <= 64) {
         parent.postMessage({ type: 'gamebrain:camera-plan', plan: path.recipe, token: event.data.token }, '*');
@@ -125,7 +150,7 @@ export function shotCamera(source, land, profile) {
     } else begin();
   });
   function begin() {
-    const duration = Number(byId('shot-limit').value);
+    const duration = path.enabled ? path.duration : Number(byId('shot-limit').value);
     const chunks = [];
     let bytes = 0, failed = false, stream;
     try {

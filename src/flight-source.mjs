@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { parseEnvironment } from './environment-sampler.mjs';
 import { withPinnedEnvironment } from './environment-source.mjs';
 import { flightBounds, flightCourse } from './environment/three/flight-course.mjs';
-import { checkedMove } from './environment/three/camera-move.mjs';
+import { checkedMove, checkedSequence } from './environment/three/camera-move.mjs';
 import { cameraGltf } from './environment/three/camera-gltf.mjs';
 import { StudioError } from './studio-fields.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
@@ -76,15 +76,15 @@ async function worldFiles(build, webBuilds, names) {
   return payload;
 }
 
-export async function cameraExport(build, webBuilds, fields) {
+async function cameraWorld(build, webBuilds, manifest, includeWeather = false) {
   const source = build.provenance;
-  if (source?.engine !== 'three' || source.source !== 'environment' || fields.manifest !== webBuildFingerprint(build)) {
+  if (source?.engine !== 'three' || source.source !== 'environment' || manifest !== webBuildFingerprint(build)) {
     throw new StudioError('Reopen the private environment to export its camera.', 409);
   }
-  if (!fields.plan || fields.plan.length > 2048) throw new StudioError('Choose a camera plan.');
   await webBuilds.verify(build);
   const names = ['environment.json'];
   if (source.files['geography.json']) names.push('geography.json');
+  if (includeWeather && source.files[alternate]) names.push(alternate);
   const files = await worldFiles(build, webBuilds, names);
   const profile = parseEnvironment(files['environment.json'].toString('utf8'));
   const geo = files['geography.json'] && JSON.parse(files['geography.json']);
@@ -92,8 +92,40 @@ export async function cameraExport(build, webBuilds, fields) {
   const area = geo ? flightBounds(geo) : { west: -32, south: -21, east: 32, north: 21 };
   if (!area || ![origin.east, origin.north, origin.up].every(Number.isFinite)) throw mismatch();
   const bounds = { min: { x: area.west, y: -area.north }, max: { x: area.east, y: -area.south } };
+  return { profile, geo, origin, bounds, other: files[alternate] && JSON.parse(files[alternate]) };
+}
+
+export async function cameraScene(build, webBuilds, manifest) {
+  if (build.provenance?.cameraSequence !== 1) throw new StudioError('Build a new Three.js environment for the camera crew.', 409);
+  const { bounds, profile, geo, origin, other } = await cameraWorld(build, webBuilds, manifest, true);
+  const { min, max } = bounds;
+  const roof = Math.max(0, (geo?.elevation.max ?? 0) - profile.waterLevel,
+    (geo?.city?.highestRoof ?? 0) - origin.up - profile.waterLevel);
+  const subjects = { launch: { east: 0, north: 0, height: 1 },
+    center: { east: (min.x + max.x) / 2, north: -(min.y + max.y) / 2, height: Math.max(1, roof * .22) } };
+  const point = geo?.traffic?.routes?.[0]?.points;
+  if (point) subjects.street = { east: point[1], north: -point[3], height: Math.max(0, point[2] - profile.waterLevel) };
+  const cues = keys => {
+    const peak = keys.reduce((a,b) => a.rain > b.rain ? a : b);
+    const clear = keys.reduce((a,b) => a.visibility >= b.visibility ? a : b);
+    return { peakRainAt: peak.at, rain: peak.rain, clearestAt: clear.at, visibility: clear.visibility };
+  };
+  return { bounds, roof, subjects, end: profile.keyframes.at(-1).at,
+    weather: { main: cues(profile.keyframes), ...(other && { alternate: cues(other) }) } };
+}
+
+export async function cameraExport(build, webBuilds, fields) {
+  if (!fields.plan || fields.plan.length > 8192) throw new StudioError('Choose a camera plan.');
+  const { profile, origin, bounds } = await cameraWorld(build, webBuilds, fields.manifest);
   let plan;
-  try { plan = checkedMove(JSON.parse(fields.plan), bounds, profile.keyframes.at(-1).at); }
+  try {
+    const value = JSON.parse(fields.plan);
+    const end = profile.keyframes.at(-1).at;
+    if (value?.shots && build.provenance.cameraSequence === 1) {
+      return checkedSequence(value, bounds, end, Boolean(build.provenance.files[alternate]));
+    }
+    plan = checkedMove(value, bounds, end);
+  }
   catch { throw new StudioError('Use a valid plan inside this landscape with a cue on its timeline.'); }
   return cameraGltf(plan, origin, profile.waterLevel);
 }

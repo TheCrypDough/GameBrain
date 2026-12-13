@@ -98,7 +98,7 @@ import { editShotPage, flightReportPage, improvePlaytestPage } from './studio-pa
 import { flightPaces, rehearseFlight } from './flight-rehearsal.mjs';
 import { checkFlightRuntime } from './flight-runtime.mjs';
 import { withPinnedEnvironment } from './environment-source.mjs';
-import { cameraExport, flightInputs, hasFlightCourse } from './flight-source.mjs';
+import { cameraExport, cameraScene, flightInputs, hasFlightCourse } from './flight-source.mjs';
 import { stageGodotFlight } from './godot-flight.mjs';
 import { stageUnityEnvironment } from './environment-unity.mjs';
 import { stageUnrealEnvironment, unrealEnvironmentStable, unrealEnvironmentPreview } from './environment-unreal.mjs';
@@ -134,6 +134,7 @@ const canvasStyle = await readFile(new URL('./live-canvas.css', import.meta.url)
 const canvasScript = await readFile(new URL('./live-canvas-browser.js', import.meta.url), 'utf8');
 const findingScript = await readFile(new URL('./workbench-browser.js', import.meta.url), 'utf8');
 const gameplayScript = await readFile(new URL('./gameplay-browser.js', import.meta.url), 'utf8');
+const cameraCrewScript = await readFile(new URL('./camera-crew-browser.js', import.meta.url), 'utf8');
 const transcriptScript = await readFile(new URL('./transcript-browser.js', import.meta.url), 'utf8');
 const environmentScripts = new Map(await Promise.all([
   ['/environment/flight-editor.js', './flight-editor.js'],
@@ -835,6 +836,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       if (method === 'GET' && path === '/workbench.js') {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
         return response.end(findingScript);
+      }
+      if (method === 'GET' && path === '/camera-crew.js') {
+        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+        return response.end(cameraCrewScript);
       }
       if (method === 'GET' && path === '/gameplay.js') {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
@@ -1634,15 +1639,27 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           });
           return redirect(response, `${base}/${revision}/flight`);
         }
+        if (method === 'POST' && studioPlay && !studioPlay[3] && url.searchParams.get('direct') === 'sequence' && webBuilds) {
+          const [, projectId, revisionId] = studioPlay;
+          back = path;
+          if (typeof runner.validateTask !== 'function') throw new StudioError('Configure local text specialists for the camera crew.', 409);
+          const { build } = store.revisionWebBuild(projectId, revisionId);
+          const fields = await formData(request);
+          const scene = await cameraScene(build, webBuilds, fields.manifest);
+          if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again to direct the crew.', 401);
+          const id = store.missions.draftCameraCrew(projectId, revisionId, fields, scene, (task, input) => runner.validateTask(task, input));
+          return redirect(response, `/studio/projects/${projectId}/missions/${id}`);
+        }
         if (method === 'POST' && studioPlay?.[3] === 'export' && url.searchParams.get('format') === 'camera' && webBuilds) {
           const [, projectId, revisionId] = studioPlay;
           back = `/studio/projects/${projectId}/revisions/${revisionId}/play`;
           const { build } = store.revisionWebBuild(projectId, revisionId);
-          const gltf = await cameraExport(build, webBuilds, await formData(request));
+          const plan = await cameraExport(build, webBuilds, await formData(request));
           if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before exporting.', 401);
-          response.setHeader('Content-Type', 'model/gltf+json');
-          response.setHeader('Content-Disposition', `attachment; filename="gamebrain-camera-${revisionId}.gltf"`);
-          return response.end(JSON.stringify(gltf));
+          const filename = plan.shots ? `gamebrain-sequence-${revisionId}.json` : `gamebrain-camera-${revisionId}.gltf`;
+          response.setHeader('Content-Type', plan.shots ? 'application/json' : 'model/gltf+json');
+          response.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+          return response.end(JSON.stringify(plan));
         }
         if (method === 'GET' && studioPlay && webBuilds) {
           const [, projectId, revisionId, operation] = studioPlay;
@@ -1650,6 +1667,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const { label, build } = store.revisionWebBuild(projectId, revisionId);
           const flightProjects = hasFlightCourse(build) && Boolean(libraryFiles && environmentScratchRoot);
           const format = url.searchParams.get('format');
+          if (operation === 'export' && format === 'camera-player') {
+            const { sequence } = store.missions.cameraSequence(projectId, revisionId, url.searchParams.get('sequence'));
+            return await downloadWebBuild(response, build, webBuilds, 'html', sequence);
+          }
           if (operation === 'export' && flightExports.has(format)) {
             if (!hasFlightCourse(build)) throw new StudioError('Choose a Three.js flight course revision.', 404);
             if (!flightProjects) throw new StudioError('Configure the Library to export a flight course.', 409);
@@ -1670,9 +1691,19 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             });
           }
           if (operation === 'export') return await downloadWebBuild(response, build, webBuilds, url.searchParams.get('format'));
+          const sequenceId = url.searchParams.get('sequence');
+          const crew = build.provenance?.cameraSequence === 1 && {
+            path, scope: store.missions.scope(projectId), configured: Boolean(runner.localTextConfigured),
+            proposal: sequenceId && store.missions.cameraSequence(projectId, revisionId, sequenceId)
+          };
+          if (sequenceId) {
+            if (!crew) throw new StudioError('Camera sequence not found for this revision.', 404);
+            await webBuilds.verify(build);
+            if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again to preview the sequence.', 401);
+          }
           const screening = prepareScreening(revisionId, build, origin, session);
           return player(response, { title: build.playableFilm?.title ?? store.project(projectId).title, label, ...screening,
-            back, backLabel: 'Revision review', build, download: path + '/export', flightProjects,
+            back, backLabel: 'Revision review', build, download: path + '/export', flightProjects, crew,
             flightReport: hasFlightCourse(build) && `/studio/projects/${projectId}/revisions/${revisionId}/flight`, playableFilm: Boolean(build.playableFilm),
             capture: { projectId, revisionId }, gameplay: gameplay && `/studio/projects/${projectId}/revisions/${revisionId}/gameplay` });
         }

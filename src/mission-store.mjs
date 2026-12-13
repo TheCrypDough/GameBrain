@@ -37,6 +37,7 @@ import { canConveneCouncil, councilSeats, councilSpecialist } from './review-cou
 import { createSpecialistConversations, specialistMessageLimit } from './specialist-conversations.mjs';
 import { canConsultSpecialists, departmentNominees, findSpecialist, specialistConsultant, specialistNamed } from './specialist-roster.mjs';
 import { weatherContext, weatherProposal, weatherTeam } from './weather-pass.mjs';
+import { cameraCrew, crewContext, crewSequence } from './camera-crew.mjs';
 import { artQuestionLimit, artReviewSpecialists } from './art-direction-store.mjs';
 import { sourceSpecialist } from './source-review.mjs';
 import { validateSourceChange } from './source-changes.mjs';
@@ -637,6 +638,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.editScan') IS NOT NULL").get(missionId)) {
       throw new StudioError('Start a new pair of cuts to change the source or direction.', 409);
+    }
+    if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.cameraCrew') IS NOT NULL").get(missionId)) {
+      throw new StudioError('Start a new camera sequence to change the crew or brief.', 409);
     }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.weatherPass') IS NOT NULL").get(missionId)) {
       throw new StudioError('Start a new weather pass to change its direction or source.', 409);
@@ -1612,6 +1616,16 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return ids.map(id => repairResult(missionId, id, 'ollama')?.weatherPart);
   }
 
+  function cameraSource(projectId, pass) {
+    const source = browserQaSnapshot(projectId, pass.revisionId);
+    if (source.manifestSha256 !== pass.manifest) throw new StudioError('Reopen the original camera revision.', 409);
+    return source;
+  }
+
+  function cameraParts(missionId, ids) {
+    return ids.map(id => repairResult(missionId, id, 'ollama')?.cameraPart);
+  }
+
   function planningReference(projectId, briefId) {
     // Resolve once when drafting. A note on a particular build outranks the project's default.
     const note = db.prepare('SELECT revision_id FROM canvas_note WHERE brief_id = ?').get(briefId);
@@ -1899,6 +1913,51 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       });
       const sheet = source.inspection ? shotSheet(source) : [];
       return { missionId, goal, source: source.editScan, choices, sheet };
+    },
+    draftCameraCrew(projectId, revisionId, { scopeId, requestId, direction, manifest, frame }, scene, validateTask) {
+      if (!batchIdPattern.test(requestId ?? '') || !['wide','tall','square'].includes(frame)) {
+        throw new StudioError('Reopen the private player and choose a camera frame.');
+      }
+      const goal = required(direction, 'Camera direction', specialistMessageLimit);
+      return write(() => {
+        const current = scope(projectId);
+        if (!canConsultSpecialists(current) || current.id !== scopeId) throw new StudioError('Allow Plan for Local specialist conversations and reopen the player.', 409);
+        const { revisionLabel } = cameraSource(projectId, { revisionId, manifest });
+        const prior = db.prepare(`SELECT m.id, m.goal, json_extract(t.input, '$.cameraCrew') AS crew
+          FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+          WHERE m.project_id = ? AND json_extract(t.input, '$.cameraCrew.requestId') = ?`).get(projectId, requestId);
+        if (prior) {
+          const saved = JSON.parse(prior.crew);
+          if (saved.revisionId !== revisionId || saved.scopeId !== scopeId || saved.manifest !== manifest || saved.frame !== frame || prior.goal !== goal) {
+            throw new StudioError('Reopen the player to change the camera brief.', 409);
+          }
+          return prior.id;
+        }
+        const id = create(projectId, { title: 'Camera crew · ' + revisionLabel.slice(0, 95), goal });
+        const previous = [];
+        for (const [stage, { role, instructions }] of cameraCrew.entries()) {
+          const input = specialistWork(projectId, null, role, current, undefined, null);
+          input.cameraCrew = { scopeId, revisionId, revisionLabel, frame, manifest, scene, previous: [...previous], ...(!stage && { requestId }) };
+          const task = { specialist: role.name, agentId: specialistConsultant.id, action: 'plan', instructions };
+          validateTask(task, input);
+          previous.push(insertTask(id, stage + 1, task, input));
+        }
+        if (current.mode === 'yolo') startReady(id, current);
+        return id;
+      });
+    },
+    cameraSequence(projectId, revisionId, missionId) {
+      const { goal } = mission(projectId, missionId);
+      const steps = tasks(missionId);
+      const pass = JSON.parse(steps[0]?.input ?? 'null')?.cameraCrew;
+      if (!pass || pass.revisionId !== revisionId) throw new StudioError('Camera sequence not found for this revision.', 404);
+      cameraSource(projectId, pass);
+      const parts = cameraParts(missionId, steps.map(step => step.id));
+      try {
+        return { goal, missionId, ...crewSequence(pass, parts) };
+      } catch {
+        throw new StudioError('Preview requires three valid camera crew handoffs for this landscape.', 409);
+      }
     },
     draftWeatherPass(projectId, { versionId, scopeId, requestId, direction }, validateTask) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the saved environment to direct a weather pass.');
@@ -3936,7 +3995,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       } : null;
       return { ...row, tasks: steps, complete: steps.length > 0 && steps.every(task => task.run_state === 'completed'),
         canDebrief: canDebrief(steps), productionDebrief: firstInput?.productionDebrief,
-        weatherPass: firstInput?.weatherPass, editScan: firstInput?.editScan && { ...firstInput.editScan, clips: firstInput.clips },
+        weatherPass: firstInput?.weatherPass, cameraCrew: firstInput?.cameraCrew,
+        editScan: firstInput?.editScan && { ...firstInput.editScan, clips: firstInput.clips },
         transcription: firstInput?.transcription,
         promo: firstInput?.promo,
         clueReview: firstInput?.clueReview,
@@ -4086,6 +4146,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             if (input.editScan.scopeId !== current.id) throw new StudioError('The scope changed. Reopen the cut.', 409);
             verifyFootage(projectId, input.clips, input.editScan.music);
             content.verifyEditVoice(projectId, input.editScan.sync?.narration);
+          }
+          if (input?.cameraCrew) {
+            if (input.cameraCrew.scopeId !== current.id) throw new StudioError('The scope changed. Start a new camera sequence.', 409);
+            cameraSource(projectId, input.cameraCrew);
           }
           if (input?.weatherPass) {
             if (input.weatherPass.scopeId !== current.id) throw new StudioError('The scope changed. Start a new weather pass.', 409);
@@ -4363,6 +4427,15 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           return { blockedReason: 'This edit needs the pinned original footage and valid shot choices from the team.' };
         }
       }
+      if (input?.cameraCrew) {
+        const pass = input.cameraCrew;
+        try {
+          cameraSource(claim.project_id, pass);
+          input.specialistWork.cameraCrew = crewContext(pass, cameraParts(claim.mission_id, pass.previous));
+        } catch {
+          return { blockedReason: 'A camera sequence requires the original revision and every preceding crew handoff.' };
+        }
+      }
       if (input?.weatherPass) {
         const pass = input.weatherPass;
         try {
@@ -4474,7 +4547,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const collate = input?.leadReview || input?.council?.seat === 'improvement';
       const launch = input?.specialistWork?.launch;
       const useLaunchLead = Boolean(launch?.channel && !launch.followUp);
-      const priorLimit = input?.canvasQuestion || input?.weatherPass || input?.editPlan || input?.editInspection ? 0 : input?.leadReview ? input.leadReview.priorReports ?? leadReviewTeam.length - 1
+      const priorLimit = input?.canvasQuestion || input?.cameraCrew || input?.weatherPass || input?.editPlan || input?.editInspection ? 0 : input?.leadReview ? input.leadReview.priorReports ?? leadReviewTeam.length - 1
         : collate ? Object.keys(councilSeats).length - 1 : input?.council ? 0 : 1;
       const prior = db.prepare(`
         SELECT t.specialist, r.answer, json_extract(t.input, '$.leadReview.roleId') AS department,

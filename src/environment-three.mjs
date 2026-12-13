@@ -96,6 +96,7 @@ export async function stageThreeEnvironment({ selection, libraryFiles, webBuilds
       await writeFile(join(output, name + '.mjs'), `export default ${JSON.stringify(field)};\n`);
     }));
     const provenance = environmentProvenance(selection, 'three', version, files);
+    provenance.cameraSequence = 1;
     const rules = trial && await stagedFlightRules(output);
     if (trial) {
       const content = JSON.stringify(trial) + '\n';
