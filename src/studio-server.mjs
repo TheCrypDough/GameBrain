@@ -126,7 +126,7 @@ import { createWebBuilds, downloadWebBuild, webBuildFingerprint } from './web-bu
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 import { maxInspectionImageBytes } from './raster-image.mjs';
 import { liveCanvasPage, liveCanvasFeed, workingPanel } from './live-canvas-page.mjs';
-import { ideaPage, storyEditorPage } from './idea-page.mjs';
+import { ideaPage, storyEditorPage, videoIdeaPage } from './idea-page.mjs';
 import { canRepairPrototype, repairablePrototype } from './prototype-repair.mjs';
 import { editablePrototype } from './prototype-edit.mjs';
 import { editStory, isStoryBuild, readStory, storyVersion, storyRehearsal } from './story-game.mjs';
@@ -1310,6 +1310,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           });
           return redirect(response, `/studio/projects/${projectId}/canvas?revision=${id}`);
         }
+        if (path === '/studio/idea/video') {
+          if (method === 'GET') return page(response, videoIdeaPage(enableDictation(response)));
+          if (method !== 'POST') throw new StudioError('Method not allowed.', 405);
+          back = path;
+          const project = store.startIdea({ ...await formData(request), media: 'film' });
+          return redirect(response, `/studio/projects/${project.projectId}/canvas`);
+        }
         const prototype = path.match(prototypeRoute);
         if (path === '/studio/idea' || prototype) {
           const project = prototype && store.project(prototype[1]);
@@ -1436,7 +1443,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             typeof runner.validateTask === 'function' ? scope : null;
           const feed = liveCanvasFeed(projectId, store.conversation(projectId), store.missions.list(projectId, 4), {
             leads: canConveneLeads(scope), roundtable: canConveneLeads(scope, true), scopeId: scope?.id, mode: scope?.mode,
-            prototypes: project.media === 'game', chat: chatScope && { scopeId: scope.id, mode: scope.mode, compare: canPlanCanvasReply(scope) }
+            prototypes: project.media === 'game', filmProject: project.media === 'film',
+            chat: chatScope && { scopeId: scope.id, mode: scope.mode, compare: canPlanCanvasReply(scope) }
           });
           const working = store.canvasVersions.state(projectId);
           const latest = working?.latest;
@@ -3321,7 +3329,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const list = `${base}/content/storyboards`;
           back = boardId ? `${list}/${boardId}` : list;
           if (!boardId) {
-            if (method === 'GET') return page(response, storyboardListPage(project, store.storyboards.list(projectId)));
+            if (method === 'GET') {
+              const brief = url.searchParams.has('brief') && store.projectBrief(projectId, url.searchParams.get('brief'));
+              return page(response, storyboardListPage(project, store.storyboards.list(projectId), brief));
+            }
             const id = store.storyboards.create(projectId, await formData(request));
             return redirect(response, `${list}/${id}`);
           }

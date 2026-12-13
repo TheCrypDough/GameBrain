@@ -468,7 +468,7 @@ test('Sky courier checks the exact source and limits the Canvas edit to the chos
 
 test('Save a private idea without a model or any permissions', async t => {
   const { store, post, send, page, form, fields } = await studio(t, { offline: true });
-  assert.match(await page('/studio'), /Start from an idea/u);
+  assert.match(await page('/studio'), /Start a game/u);
   assert.match(form, /GAMEBRAIN_OMARCHY_MODEL/u);
   assert.doesNotMatch(form, /Review mission/u);
   assert.equal((await send('/studio/idea', fields)).status, 409);
@@ -485,6 +485,65 @@ test('Save a private idea without a model or any permissions', async t => {
   assert.match(await page(canvas), /&lt;script&gt;private/u);
   assert.match(await page(canvas), /Build prototype/u);
   assert.doesNotMatch(await page('/'), /Night crew|Moon ferry|private&lt;/u);
+});
+
+test('a standalone video brief leads to a private storyboard or cut without a game or model', async t => {
+  const { store, post, page, send, origin, cookie } = await studio(t, { offline: true });
+  const video = '/studio/idea/video';
+  assert.match(await page('/studio'), /href="\/studio\/idea\/video">Start a film or video/u);
+  const form = await page(video);
+  assert.doesNotMatch(form, /Browser prototype|Build prototype/u);
+  const fields = { requestId: form.match(/name="requestId" value="([^"]+)"/u)[1],
+    title: 'Last Light', creator: 'Studio', description: 'A portrait.', brief: 'Open on <the projector>.' };
+  const canvas = await post(video, fields);
+  assert.equal(await post(video, fields), canvas);
+  assert.equal((await send('/studio/idea', { ...fields, action: 'save' })).status, 409);
+  assert.equal((await send(video, { ...fields, brief: 'Changed' })).status, 409);
+  const [project] = store.projects();
+  assert.equal(project.media, 'film');
+  assert.equal(project.release_id, null);
+  assert.equal(store.missions.scope(project.id), undefined);
+  assert.equal(store.missions.list(project.id).length, 0);
+  const html = await page(canvas);
+  assert.doesNotMatch(html, /Build prototype|Game Design Document/u);
+  assert.match(html, /Storyboard this brief/u);
+  assert.match(html, /Start a cut/u);
+  const base = '/studio/projects/' + project.id + '/content';
+  const boards = base + '/storyboards';
+  const prefill = await page(boards + '?brief=' + fields.requestId);
+  assert.match(prefill, /name="intent"[^>]*>Open on &lt;the projector&gt;\.<\/textarea>/u);
+  assert.equal((await send(boards + '?brief=' + randomUUID())).status, 404);
+  assert.match(await page(base), /id="new-cut"/u);
+  assert.doesNotMatch(await page('/'), /Last Light|projector/u);
+  if (!executable) return;
+  const { chromium } = await import('playwright-core');
+  const browser = await chromium.launch({ executablePath: executable, chromiumSandbox: true });
+  t.after(() => browser.close());
+  const screen = await browser.newPage({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
+  screen.setDefaultTimeout(6500);
+  const [name, value] = cookie.split('=');
+  await screen.context().addCookies([{ name, value, url: origin }]);
+  await screen.goto(origin + '/studio');
+  await screen.getByRole('link', { name: 'Start a film or video' }).tap();
+  await screen.getByLabel('Working title').fill('Light in the hall');
+  await screen.getByLabel('Private Canvas brief').fill('Begin in silence.');
+  assert.equal(await screen.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+  await screen.getByRole('button', { name: 'Save video brief' }).tap();
+  const open = async label => {
+    const [tab] = await Promise.all([screen.context().waitForEvent('page', { timeout: 8000 }),
+      screen.getByRole('link', { name: label }).tap()]);
+    tab.setDefaultTimeout(6500);
+    return tab;
+  };
+  const board = await open('Storyboard this brief');
+  assert.equal(await board.locator('[name="intent"]').inputValue(), 'Begin in silence.');
+  await board.getByRole('button', { name: 'Create storyboard' }).tap();
+  await board.getByRole('heading', { name: 'Light in the hall' }).first().waitFor();
+  await board.close();
+  const cut = await open('Start a cut');
+  await cut.getByLabel('Cut title').fill('Opening');
+  await cut.getByRole('button', { name: 'Create cut' }).tap();
+  await cut.waitForURL('**/content/cuts/*');
 });
 
 async function play(t, model) {
@@ -1643,7 +1702,7 @@ test('Phone-width Studio builds an illustrated game, detects defeat, restarts an
     const [name, value] = cookie.split('=');
     await page.context().addCookies([{ name, value, url: origin }]);
     await page.goto(origin + '/studio');
-    await page.getByText('Start from an idea').tap();
+    await page.getByRole('link', { name: 'Start a game', exact: true }).tap();
     await page.getByRole('link', { name: 'Moon Ferry' }).tap();
     await page.waitForURL('**/studio/idea?starter=tide');
     assert.equal(await page.evaluate(() => document.body.scrollWidth), 390);

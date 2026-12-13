@@ -2,6 +2,16 @@
 
 Recorded from the founder interview on 2026-12-05. The founder is the first user. GameBrain should take him from an idea he cannot yet build to running a studio that can finish his own ambitious games, films, playable movies and other creative projects.
 
+## Equal production paths
+
+On December 13, 2026 the founder reaffirmed that GameBrain is both a game studio and a video studio. A film, series, Short or other standalone video is a finished work in its own right. Interactive films combine the two paths by choice.
+
+The next integration checks use existing tools and projects. These are proposed acceptance checks, not claims of completed production.
+
+- **Game** — Start with a private idea, brief the team, play a build, reproduce an issue, review a fix, export the tested revision and prepare its listing and launch materials.
+- **Film or video** — Start with a private treatment or existing footage, direct a sequence, edit picture and sound, review and revise the cut, check captions, export a watchable master and prepare its listing and launch materials. This must work without a game project, engine or branching choices.
+- **Both** — Bring marketing into the first brief. Follow a single project from the opening conversation through audience feedback and a new revision. Use the same team, Canvas, Library and review history across devices. Keep access, spending and external publishing under the owner's controls.
+
 ## How the owner works with the studio
 
 - The main agent orchestrates a project. The owner has a shared group chat with that agent, the Project Lead, Producer, Creative Director and department heads. The group sees proposals, decisions, work in progress and issues that need the owner's attention. The owner can also open a specialist's own conversation.

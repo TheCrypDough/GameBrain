@@ -178,6 +178,35 @@ function revisionFields(source) {
       <p>The developer reads ${isThreeGame(build) ? 'the 3D scene and game rules' : 'this game’s HTML'} and replaces one matching passage. Review the code change before sharing.</p>`}`;
 }
 
+export function videoIdeaPage(voice) {
+  return layout('Film or video', `
+    <section class="idea">
+      <a class="back" href="/studio">← Studio</a>
+      <h1>Start a film or video</h1>
+      <p class="muted">Describe the opening shot, the story you want to tell or the footage you already have.</p>
+      <form class="idea-form" method="post" action="/studio/idea/video">
+        <input type="hidden" name="requestId" value="${randomUUID()}">
+        <section class="idea-brief">
+          <label>Private Canvas brief<textarea name="brief" rows="7" maxlength="1800" required
+            placeholder="A 90-second portrait of the last projectionist in town. Open on the projector starting up. Save the empty auditorium for the final shot."></textarea></label>
+          ${voice ? voiceDraft('brief') : ''}
+          <div class="idea-credit">
+            <label>Working title<input name="title" maxlength="120" required></label>
+            <label>Creator credit<input name="creator" value="Studio" maxlength="100" required></label>
+          </div>
+          <label>Public description<textarea name="description" rows="2" maxlength="1600" required>A film in production.</textarea></label>
+          <p class="muted">Your brief stays private. The title, credit and description can appear on a future listing.</p>
+        </section>
+        <section class="panel">
+          <h2>On your Canvas</h2>
+          <p>Ask the team for direction, plan a storyboard or start a cut with footage from your Library.</p>
+          <button class="action">Save video brief</button>
+          <p class="muted">This creates a private project. You decide when to run a mission.</p>
+        </section>
+      </form>
+    </section>`, 'studio');
+}
+
 export function ideaPage({ project, brief, source, scope, models, permitted, team, phone, canRecord, canReviewClues, starter, missionDispatch, voice }) {
   const scenery = (key, label, choices, preset) => `<label>${label}<select name="${key}">
     <option value="">Team chooses</option>${Object.entries(choices).map(([id, name]) =>

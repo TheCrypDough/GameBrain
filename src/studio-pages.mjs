@@ -697,7 +697,9 @@ export function studioHome(overview, groups, missionDispatch = true) {
   return layout('Studio', `
     <div class="hero"><h1>Studio</h1><p>Track revisions, review builds and cuts, and publish accepted work.</p>
       ${missionDispatch ? '' : '<p class="notice">Mission dispatch is held. You can still review projects, releases and saved assets.</p>'}
-      <div class="row"><a class="action" href="/studio/idea">Start from an idea</a>
+      <div class="row"><a class="action" href="/studio/idea">Start a game</a>
+      <a class="action" href="/studio/idea/video">Start a film or video</a></div>
+      <div class="row">
       <a class="quiet" href="/studio/library">Library</a><a class="quiet" href="/studio/moderation">Moderation</a>
       <a class="quiet" href="/studio/spotlight">Spotlight</a>
       <a class="quiet" href="/studio/sessions">Signed-in devices</a>
@@ -2682,7 +2684,13 @@ function workingHistoryPanel(path, history) {
     </details>`;
 }
 
-function projectCanvas(path, conversation, missions, revision, { workingHistory, pinned, leadReviewConfigured, roundtableConfigured, modelTrialConfigured, toolSuggestionScopeId, productionScopeId, gameProject, voice,
+export function filmBriefLinks(path, post, attrs = '') {
+  if (post.kind !== 'brief' || post.note_revision) return '';
+  return `<a ${attrs} href="${path}/content/storyboards?brief=${e(post.id)}">Storyboard this brief</a>
+    <a ${attrs} href="${path}/content#new-cut">Start a cut</a>`;
+}
+
+function projectCanvas(path, conversation, missions, revision, { workingHistory, pinned, leadReviewConfigured, roundtableConfigured, modelTrialConfigured, toolSuggestionScopeId, productionScopeId, gameProject, filmProject, voice,
   canConveneGodotWeb, canConveneBrowserPlaytest, canConveneBrowserRepair, canConveneDesktopStartup, canConveneGodotDesktop, canConveneAndroid,
   roundtableCuts, releaseRoundtable, hasFilmScreeningDraft }) {
   const { recent, page, hasOlder } = conversation;
@@ -2719,6 +2727,7 @@ function projectCanvas(path, conversation, missions, revision, { workingHistory,
           ${post.kind !== 'brief' ? '' : `<div class="row"><a href="${path}/missions?brief=${e(post.id)}#new-mission">Draft a mission from this brief</a>
             ${post.automatic_tool_search_mission ? `<a href="${path}/missions/${e(post.automatic_tool_search_mission)}">Open automatic tool search plan</a>` : ''}
             ${gameProject && !post.note_revision ? `<a href="${path}/prototype/${e(post.id)}">Build prototype</a>` : ''}
+            ${filmProject ? filmBriefLinks(path, post) : ''}
             ${gameProject && post.canRevise ? `<a href="${path}/prototype/${e(post.id)}">Revise this game</a>` : ''}
             ${modelTrialConfigured ? `<a href="${path}/missions/model-trial?brief=${e(post.id)}">Compare local models</a>` : ''}
             ${toolSuggestionScopeId ? `<form method="post" action="${path}/tools/suggest">
@@ -2898,7 +2907,7 @@ export function projectPage({ project, creatorProfileId, revisions, workingHisto
       <button class="quiet">Withdraw listing</button></form>` : ''}</div>
     </div>
     ${projectCanvas(path, conversation, missions, workingRevision, { workingHistory, pinned, leadReviewConfigured, roundtableConfigured, modelTrialConfigured, toolSuggestionScopeId, productionScopeId,
-      gameProject: project.media === 'game', voice,
+      gameProject: project.media === 'game', filmProject: project.media === 'film', voice,
       canConveneGodotWeb, canConveneBrowserPlaytest, canConveneBrowserRepair, canConveneDesktopStartup, canConveneGodotDesktop, canConveneAndroid,
       roundtableCuts, releaseRoundtable, hasFilmScreeningDraft })}
     <section class="panel project-assets" id="project-assets"><h2>Project assets</h2>
@@ -3042,7 +3051,7 @@ export function contentPage(project, cuts, canRecord) {
     <div class="detail-grid"><section class="panel"><h2>Project cuts</h2>
       ${cuts.length ? `<ul class="index">${cuts.map(cut => `<li><a href="${cutPath(project.id, cut.id)}">${e(cut.title)}</a>
         <p class="muted">${e(cutFormats[cut.format])}</p></li>`).join('')}</ul>` : '<p class="muted">No cuts yet.</p>'}</section>
-      <section class="panel"><h2>Create a cut</h2><form method="post" action="${path}/content/cuts">
+      <section class="panel" id="new-cut"><h2>Create a cut</h2><form method="post" action="${path}/content/cuts">
         ${input('title', 'Cut title', 100)}<label>Frame format<select name="format">${options(cutFormats)}</select></label>
         <button class="action">Create cut</button></form></section></div>`, 'studio');
 }
@@ -3053,7 +3062,7 @@ function storyboardSequenceFields(board = {}) {
     ${area('intent', 'What should this sequence communicate?', 1400, board.intent)}`;
 }
 
-export function storyboardListPage(project, boards) {
+export function storyboardListPage(project, boards, brief) {
   const base = projectPath(project.id);
   const path = storyboardPath(project.id);
   return layout('Storyboards', `<div class="hero"><a class="back" href="${base}/content">← Content Studio</a>
@@ -3061,9 +3070,13 @@ export function storyboardListPage(project, boards) {
     <div class="detail-grid studio-grid"><section class="panel"><h2>Sequences</h2>
       ${boards.length ? `<ul class="index">${boards.map(board => `<li><a href="${path}/${e(board.id)}">${e(board.title)}</a>
         <p class="muted">${board.shots.length} ${board.shots.length === 1 ? 'shot' : 'shots'} · Version ${board.version}</p></li>`).join('')}</ul>`
-        : '<p class="muted">No sequences yet.</p>'}</section>
+        : '<p class="muted">No sequences yet.</p>'}
+      ${brief ? `<h3>Private Canvas brief</h3><p class="prose">${e(brief.body)}</p>
+        <p class="muted">Use the brief to plan this sequence. You can give each sequence its own direction.</p>` : ''}</section>
     <section class="panel"><h2>New sequence</h2><form method="post" action="${path}">
-      <input type="hidden" name="requestId" value="${randomUUID()}">${storyboardSequenceFields()}
+      <input type="hidden" name="requestId" value="${randomUUID()}">${storyboardSequenceFields(brief ? {
+        title: project.title.slice(0, 100), intent: brief.body.length <= 1400 ? brief.body : ''
+      } : undefined)}
       <button class="action">Create storyboard</button></form></section></div>`, 'studio');
 }
 
