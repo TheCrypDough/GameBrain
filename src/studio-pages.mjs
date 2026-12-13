@@ -5394,10 +5394,13 @@ function councilEvidence(packet, base) {
 
 function sourceReplacement(change, restore = false) {
   if (change.changes) return `<div class="review"><h4>${restore ? 'Undo team edit' : 'Team proposal'} · ${change.changes.length} files</h4>
+    ${change.diagnosis ? `<h5>QA lead selected ${e(change.team[change.diagnosis.index].path)}</h5>
+      <details><summary>Read the lead’s suggestion</summary><p class="prose">${e(change.diagnosis.guidance)}</p></details>` : ''}
     <h5>QA &amp; Playtest Lead · Advisory review</h5><p class="prose">${e(change.review)}</p>
     <p class="muted">Times show local requests from the start of the team task. The model may queue them.</p>
-    ${change.changes.map((edit, i) => `<h5>${e(findSpecialist(change.team[i].roleId).name)} · ${e(edit.startedMs)}–${e(edit.finishedMs)} ms</h5>
-      ${edit.attempts === 2 ? '<p>The first suggestion would have emptied the file. This is the corrected proposal.</p>' : ''}
+    ${change.changes.map((edit, i) => `<h5>${e(findSpecialist(change.team[i].roleId).name)} · ${change.diagnosis && change.diagnosis.index !== i
+      ? 'Kept from previous preview' : e(edit.startedMs) + '–' + e(edit.finishedMs) + ' ms'}</h5>
+      ${edit.attempts === 2 && (!change.diagnosis || change.diagnosis.index === i) ? '<p>The first suggestion would have emptied the file. This is the corrected proposal.</p>' : ''}
       <p class="prose">${e(edit.summary)}</p>${sourceReplacement(edit, restore)}`).join('')}</div>`;
   const [currentHash, targetHash] = restore ? [change.resultHash, change.file.sha256] : [change.file.sha256, change.resultHash];
   const [current, target] = restore ? [change.after, change.before] : [change.before, change.after];
@@ -5567,7 +5570,13 @@ function previewFields(scope, tools) {
   return `<label>Preview builder<select name="builder">${builders.map(([id, name]) => `<option value="${id}">${name}</option>`).join('')}</select></label>
     ${builders.some(([id]) => id === godotSpecialist.id) ? '<label class="preview-preset">Godot Web preset<input name="preset" value="Web" maxlength="100"></label>' : ''}
     <p class="portable-hint">Portable exports must declare the edited file and all files needed to build.</p>
-    ${tools.qa && canRunBrowserQa(scope) ? `<details><summary>Check the preview automatically (optional)</summary>${browserQaStepFields({ optional: true })}</details>` : ''}`;
+    ${tools.qa && canRunBrowserQa(scope) ? `<details><summary>Check the preview automatically (optional)</summary>${browserQaStepFields({ optional: true })}
+      ${tools.canRepair && scope.actions.includes('plan') && scope.agents.includes(sourceSpecialist.id) ? `
+        <label>After a failed playtest<select name="previewRetries"><option value="">Stop and show the result</option>
+          <option value="1">Allow 1 repair</option><option value="2">Allow 2 repairs</option><option value="3">Allow 3 repairs</option></select></label>
+        <label>Time to start repairs after authorization<select name="previewMinutes">${options(repairMinutes, '15')}</select></label>
+        <p class="muted">Repairs can run generated code in the same trusted build. Each attempt changes one assignment in a private copy and repeats your steps. Applying edits to the project needs separate approval.</p>` : ''}
+    </details>` : ''}`;
 }
 
 function combinedPreview(scope, tools) {
@@ -5618,10 +5627,17 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
     (mappedGodot ? canRetestMappedGodot && scope.actions.includes('build') && scope.agents.includes(mappedGodot)
       : canRetestProposal && allowBrowserBuild);
   const project = projectPath(mission.project_id);
-  return `<li class="panel revision" id="task-${e(task.id)}"${mission.previewStatus?.live && task.run_state !== 'completed' ? ' data-awaiting-report' : ''}><header><h3>${e(task.specialist)}</h3>
+  const awaitingReport = mission.previewStatus?.live && (task.run_state !== 'completed' || (edit?.previewCycle && sourceChange && !passingRepair));
+  const feedback = edit?.sourceReview?.correction?.feedback;
+  return `<li class="panel revision" id="task-${e(task.id)}"${awaitingReport ? ' data-awaiting-report' : ''}><header><h3>${e(task.specialist)}</h3>
       <span class="type">${e(mission.previewStatus && task.browser_qa_outcome === 'failed' ? 'Check failed' : runLabels[task.run_state] ?? 'Waiting to start')}</span></header>
     <p class="muted">${e(actionLabels[task.action])} · ${e(task.agent_id)}</p>
     <p class="prose">${e(task.instructions)}</p>
+    ${edit?.previewCycle && task.action === 'build' ? `<p><strong>${edit.previewCycle.index ? 'Repair ' + e(edit.previewCycle.index) : 'Initial preview'}</strong>
+      · Up to ${e(edit.previewCycle.retries)} repairs may start within ${e(edit.previewCycle.minutes)} minutes of authorization. Each repeats the original playtest.</p>` : ''}
+    ${feedback ? `<p>Previous check · ${e(feedback.passed)} of ${e(feedback.total)} steps passed.</p>
+      <p class="prose">${e(feedback.firstFailed ?? feedback.error ?? 'Check the previous report.')}</p>
+      ${feedback.observedText !== undefined ? `<p class="prose"><strong>Game showed</strong> ${e(feedback.observedText || '(empty)')}</p>` : ''}` : ''}
     ${mission.proposal ? pipelineNote(task.agent_id, task.action) : ''}
     ${suggestedSearches.length ? `<ul class="index">${suggestedSearches.map(({ keywords }, index) => `<li>
       <a href="${project}/tools?from=${e(mission.id)}&amp;option=${index + 1}">Review keywords for ${e(keywords)}</a></li>`).join('')}</ul>` : ''}
@@ -5744,12 +5760,13 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
         : edit.sourceReview.proposeChange ? 'Codex will read this file and propose an exact replacement for separate approval.'
         : 'Codex will read these exact file versions through the local model and return a report.'}</p></div>` : ''}
     ${sourceChange && task.run_state === 'completed' ? `${sourceReplacement(sourceChange)}
-      ${!edit?.repair ? sourcePreviewForm(path, task, scope, previewTools) : ''}
+      ${!edit?.repair && (!edit?.previewCycle || passingRepair) ? sourcePreviewForm(path, task, scope, previewTools) : ''}
       ${canVerifyRepair ? `<form method="post" action="${path}/tasks/${e(task.id)}/apply-browser-repair">
         <button class="action">Draft apply and retest</button></form>` : ''}
-      ${allowCandidate && !sourceChange.changes ? `<form method="post" action="${path}/tasks/${e(task.id)}/browser-candidate">
+      ${allowCandidate && !sourceChange.changes && !edit?.previewCycle ? `<form method="post" action="${path}/tasks/${e(task.id)}/browser-candidate">
         <button class="quiet">${mappedGodot ? 'Build and retest on Godot worker' : 'Build and retest proposal'}</button></form>` : ''}
-      ${edit?.repair && !passingRepair ? '' : allowSourceChange ? `<form method="post" action="${path}/tasks/${e(task.id)}/source-change"><button class="quiet">Draft apply mission</button></form>`
+      ${edit?.previewCycle && !passingRepair ? '<p>Only a proposal that passes this playtest can be applied.</p>'
+        : edit?.repair && !passingRepair ? '' : allowSourceChange ? `<form method="post" action="${path}/tasks/${e(task.id)}/source-change"><button class="quiet">Draft apply mission</button></form>`
         : `<p><a href="${projectPath(mission.project_id)}/missions#scope">Allow Improve for the Project Source Review Specialist</a>.</p>`}` : ''}
     ${edit?.sourceChange ? `${sourceReplacement(edit.sourceChange, Boolean(edit.sourceRestore))}
       ${edit.browserApply ? `<p>Confirm the working source against the passing repair, then rebuild and replay the original checks.</p>
@@ -5818,6 +5835,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
         ${edit.browserQa.source === 'applied-repair' ? `<a class="quiet" href="${project}#revision-${e(edit.browserQa.revisionId)}">Open rebuilt revision</a>` : ''}
         ${task.browser_finding_id ? `<a class="quiet" href="${project}/workbench/${e(task.browser_finding_id)}">Open finding</a>` : ''}
         ${task.roundtable_repair_id ? `<a class="quiet" href="${project}/missions/${e(task.roundtable_repair_id)}">Open browser repair mission</a>` : ''}
+        ${edit.previewCycle ? `<a class="quiet" href="${project}/canvas?revision=${e(edit.browserQa.revisionId)}">Play this attempt</a>` : ''}
         ${edit.repair || ['roundtable', 'portable-retest', 'portable-pipeline'].includes(edit.browserQa.source) ? `<a class="quiet" href="${project}#revision-${e(edit.browserQa.revisionId)}">Open candidate revision</a>` : ''}` : ''}</div>` : ''}
     ${edit?.promo && task.run_state === 'completed' && edit.format ? `<a href="${cutPath(mission.project_id, edit.promo.cutId)}/trailers/${e(edit.promo.renderId)}#promo-${e(task.delivery_id)}">Review ${e(promoFormats[edit.format])}</a>` : ''}
     ${edit?.playableTeaser ? `<div class="review"><h4>Opening-scene excerpt</h4>

@@ -6,7 +6,7 @@ import { createLocalWorker } from './local-worker.mjs';
 import { createOllamaBackend } from './ollama-runner.mjs';
 import { reviewWithCodex } from './openbot-source/local-codex-turn.mjs';
 import { applySourceChange, restoreSourceChange, sourceChangeProposal } from './source-changes.mjs';
-import { draftAssignments, proposeTogether, validateAssignments, validateSourceProposal } from './source-team.mjs';
+import { checkCorrection, correctionContext, draftAssignments, matchesSourcePlan, proposeTogether, validateAssignments, validateSourceProposal } from './source-team.mjs';
 import { validateShortlist } from './source-coordinator.mjs';
 import { StudioError, required } from './studio-fields.mjs';
 import { readSelected, sourceReviewLimits } from './source-files.mjs';
@@ -52,6 +52,9 @@ export function createSourceReviewRunner({ jobs, scratchRoot, studioState, model
     }
     if (input.team) validateAssignments(input.team, input.files);
     else if (input.leadTaskId) validateShortlist(input.files);
+    if (input.correction && (!input.proposeChange || !matchesSourcePlan(input.correction.prior, input))) {
+      throw new StudioError('Check the original proposal before retrying this preview.', 409);
+    }
   }
 
   async function perform(job) {
@@ -77,12 +80,21 @@ export function createSourceReviewRunner({ jobs, scratchRoot, studioState, model
       if (await backend.installedDigest() !== sourceReview.digest) throw new Error('The local model changed during the review.');
       return answer;
     };
-    if (sourceReview.team) return proposeTogether(sourceReview.team, selected, context, turn);
+    const { correction } = sourceReview;
+    if (sourceReview.team) return proposeTogether(sourceReview.team, selected, context, turn, correction);
     const answer = await turn({ ...context,
+      ...(correction && { correction: correctionContext(correction, correction.prior) }),
       ...(sourceReview.proposeChange && { proposeChange: true }),
       files: selected.map(({ file, source }) => ({ path: file.path, source })) });
     if (sourceReview.proposeChange) {
       const result = sourceChangeProposal(selected[0], answer);
+      if (correction) {
+        const change = result.data?.sourceChange;
+        if (!change || !selected[0].source.replace(change.before, () => change.after).trim()) {
+          throw new Error('The specialist did not return a usable correction.');
+        }
+        checkCorrection(change, correction);
+      }
       if (sourceReview.repair && (!result.data?.sourceChange ||
         sourceReview.repair.tried.some(change => change.resultHash === result.data.sourceChange.resultHash))) {
         return { status: 'failed', answer: result.data?.sourceChange

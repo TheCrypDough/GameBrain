@@ -174,6 +174,8 @@ To try a gameplay change, expand a Canvas proposal and choose **Propose a code c
 
 Inspect the edits first or choose **Propose and build in one mission** for a trusted project. Studio builds a private copy with Vite, Godot Web or a portable browser export. Play the result and check Browser QA before deciding whether to apply the changes. [Preview a source change](docs/first-release.md#preview-a-source-change)
 
+To let the team fix a failed playtest, enter your steps under **Check the preview automatically** and choose **After a failed playtest**. Allow up to three repairs or leave the default stop in place. The QA lead picks one assignment to revisit. You can play each attempt and compare the results in Workbench. [Automatic preview repairs](docs/first-release.md#automatic-preview-repairs)
+
 Use **Canvas → Project decisions** to record an accepted direction or rejected option and its reason. To change it, open **Revise** on its current version. Studio preserves the earlier version in the project history. New lead reviews, named local specialist tasks and individual specialist questions use up to eight recent current decisions. See the exact version under **Decisions used for this mission**. A roundtable’s follow-up uses the same decisions the leads reviewed. [Project decision evidence](docs/first-release.md#project-decisions)
 
 Open **Debrief this work** on a completed or stopped mission to review its recorded outcomes, report excerpts and linked revisions. Give the leads a focus for the next round. The project’s execution scope controls when the debrief starts. Its proposed follow-up starts as a separate draft and carries the reviewed results with it. [Production debrief evidence](docs/first-release.md#production-debrief)

@@ -1938,11 +1938,32 @@ To repeat the automatic check, set `GAMEBRAIN_TEST_CODEX_SOURCE_MODEL` to the in
 
 The Project Source Review Specialist runs one **Plan** task with up to two isolated, read-only Codex requests at a time. Each specialist receives the shared goal and project context, its own file and its own brief. A suggestion that would empty a file gets one correction attempt. A second empty result, a failed proposal or a missing edit stops the handoff. The QA & Playtest Lead gets a fresh session with the question, file briefs and exact proposed replacements. The editing and review turns use the same local model, which may queue them. The mission shows request times and the lead’s advisory review. Use [Browser QA](#browser-qa-missions) to test behavior.
 
-Inspect the proposal first or [preview the changes together](#preview-a-source-change). Each file must qualify for the selected builder. The existing automated repair loops still target one file. The team preview checks every original and replacement against the staged build receipt. **Draft apply mission** and **Undo this edit** each require their own authorization under **Improve**.
+Inspect the proposal first or [preview the changes together](#preview-a-source-change). Each file must qualify for the selected builder. The team preview checks every original and replacement against the staged build receipt. **Draft apply mission** and **Undo this edit** each require their own authorization under **Improve**.
 
 Studio checks every selected version and prepares all replacements, including JavaScript and JSON syntax checks, before changing working files. If a later write fails, Studio tries to restore earlier files whose contents still match its writes. Inspect any reported conflicts before retrying. A crash or power failure can leave a partial edit. Keep a project backup.
 
 On December 13, 2026, [the team rehearsal](../test/roundtable-web.test.mjs) used native Windows Codex with local Ollama `qwen2.5:7b`. At 390 CSS pixels, Chrome assigned the two specialists and tested the waiting and success messages after one and two taps. Separate runs used scripted edits and real Vite and Godot Web builds. Chrome checked a button label and a success message in Three.js and the combined tuning log in Godot. Each rehearsal checked that a preview preserved both source files, then applied and undid the edit. [Failure tests](../test/source-team.test.mjs) cover missing proposals, stale files, syntax errors, interrupted writes and concurrent saves.
+
+#### Automatic preview repairs
+
+For a trusted project, open **Check the preview automatically** in either preview route. Choose a browser profile and enter observable checks. Under **After a failed playtest**, the default is **Stop and show the result**. To let the team keep working, allow one to three repairs and choose 5, 15 or 30 minutes. The clock starts at mission authorization. Each repair must start within that window. A started attempt can finish its build and test afterward. Generated code can run with the Studio host’s permissions before you see the revised proposal.
+
+For example, ask for two taps to bring a relay online. Test the waiting state too, so a change that succeeds on the first tap will fail the check.
+
+```text
+tap #pulse
+expect text #status | Waiting
+tap #pulse
+expect text #status | Relay online.
+```
+
+If the timing works but the label is wrong, the QA & Playtest Lead can send the message file back to its specialist. Studio keeps the timing edit intact and requests a fresh joint review. A single-file proposal goes directly back to Source Review. Each attempt uses the original files, the same builder settings, profile and steps, and a new private revision. The lead can stop if one assignment cannot address the problem. A repeated result, changed input, mismatched build receipt or failed build also stops the sequence.
+
+**Pause dispatch** holds the next task. **Play this attempt** opens a specific revision. **Review failed check** opens the original finding with its retests. Only a proposal created in this sequence that passes the saved check can advance to a separate apply mission. An independently reviewed proposal created before a preview keeps its own approval path. Check the evidence before applying. A passing playtest covers only the behavior you specified.
+
+On December 13, 2026, the [portable game test](../test/roundtable-web.test.mjs) used native Codex and local Ollama `qwen2.5:7b` on Windows and Ubuntu under WSL. Early runs repeated the failed proposal. With both the observed and expected text in the handoff, the HUD specialist corrected the message and the four original steps passed on both systems. The lead selected the right file but gave conflicting wording advice. Studio shows the observed text with the failed check and keeps the suggestion in its own disclosure.
+
+Separate phone-width Chrome tests used scripted changes with real Vite and Godot Web exports. They exercised Scoped YOLO and mission approval respectively. To repeat the live team check, use the model and browser settings above and run `node --test --test-name-pattern="repair a team preview" test/roundtable-web.test.mjs`.
 
 ### Approved source changes
 

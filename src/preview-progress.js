@@ -11,6 +11,10 @@ async function finishReports() {
   const response = await fetch(location.pathname, { cache: 'no-store', redirect: 'error' });
   if (!response.ok) throw new Error();
   const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+  const list = document.querySelector('.mission-steps');
+  for (const report of page.querySelectorAll('.mission-steps > li')) {
+    if (!document.getElementById(report.id)) list.append(report);
+  }
   for (const card of cards) {
     const report = page.getElementById(card.id);
     if (!report || !card.hasAttribute('data-awaiting-report')) continue;
@@ -46,7 +50,16 @@ async function refresh() {
       const response = await fetch(panel.dataset.monitor, { cache: 'no-store', redirect: 'error' });
       if (!response.ok) throw new Error();
       const result = await response.json();
-      if (result.steps.length !== stages.length) throw new Error();
+      if (result.steps.length < stages.length) throw new Error();
+      for (const step of result.steps.slice(stages.length)) {
+        const row = document.createElement('li');
+        const name = document.createElement('span');
+        const state = document.createElement('b');
+        name.textContent = step.specialist;
+        row.append(name, state);
+        panel.querySelector('ol').append(row);
+        stages.push(state);
+      }
       for (const [index, stage] of stages.entries()) {
         const { state } = result.steps[index];
         stage.textContent = state;

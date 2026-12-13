@@ -41,7 +41,7 @@ import { cameraCrew, crewContext, crewSequence } from './camera-crew.mjs';
 import { artQuestionLimit, artReviewSpecialists } from './art-direction-store.mjs';
 import { sourceSpecialist } from './source-review.mjs';
 import { matchesResult } from './source-changes.mjs';
-import { matchesSourcePlan, validateAssignments, validateSourceProposal } from './source-team.mjs';
+import { checkCorrection, matchesSourcePlan, previewHashes, validateAssignments, validateSourceProposal } from './source-team.mjs';
 import { assignedReview, validateShortlist } from './source-coordinator.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 import { voiceScriptLimit, voiceSpecialist } from './voice-runner.mjs';
@@ -150,9 +150,10 @@ const findTask = job => `
   FROM mission_task t JOIN mission m ON m.id = t.mission_id
   LEFT JOIN execution_scope s ON s.id = m.scope_id
 `;
-const repairExpired = `((t.action = 'plan' AND json_extract(t.input, '$.repair.attempt') > 1)
+const repairExpired = `((t.action = 'plan' AND (json_extract(t.input, '$.repair.attempt') > 1 OR json_extract(t.input, '$.previewCycle.index') > 0))
   OR (t.action = 'build' AND json_extract(t.input, '$.repair.kind') = 'prototype'))
-  AND unixepoch(m.ready_at, 'subsec') * 1000 + json_extract(t.input, '$.repair.minutes') * 60000 <= ?`;
+  AND unixepoch(m.ready_at, 'subsec') * 1000 + COALESCE(json_extract(t.input, '$.repair.minutes'),
+    json_extract(t.input, '$.previewCycle.minutes')) * 60000 <= ?`;
 // An automatic repair uses the originating playtest task as its request ID.
 const roundtableParent = `COALESCE(
   (SELECT lead.mission_id FROM mission_proposal_draft proposal JOIN mission_task lead ON lead.id = proposal.source_task_id
@@ -477,6 +478,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     mission(projectId, missionId);
     const step = tasks(missionId).find(task => task.id === taskId && task.run_state === 'completed' && task.source_change);
     if (!step) throw new StudioError('Choose a completed source change proposal from this project.', 404);
+    if (JSON.parse(step.input)?.previewCycle) throw new StudioError('Use the saved playtest in this preview mission.', 409);
     const current = scope(projectId);
     const link = db.prepare('SELECT finding_id FROM workbench_mission WHERE mission_id = ?').get(missionId);
     const replay = browserRegression(projectId, link?.finding_id);
@@ -1415,13 +1417,17 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return prototypeWithHandoffs(input.modelTrial, reports);
   }
 
-  function previewWorker(current, workspace, { scopeId, builder, playtest, requestId, start }) {
+  function previewWorker(current, workspace, { scopeId, builder, playtest, requestId, start, cycle }) {
     const worker = [browserBuildSpecialist, godotSpecialist, portableSpecialist].find(item => item.id === builder);
     if (!worker || !current || current.id !== scopeId || current.workspace !== workspace ||
         !current.actions.includes('build') || !current.agents.includes(worker.id) || (playtest && !canRunBrowserQa(current))) {
       throw new StudioError('Allow the selected build and test workers in the original project workspace.', 409);
     }
     if (start && current.mode !== 'yolo') throw new StudioError('Review and authorize this preview in mission approval mode.', 409);
+    if (cycle && (!playtest?.steps?.length || cycle.index !== 0 || !Object.hasOwn(repairAttempts, cycle.retries) ||
+        !Object.hasOwn(repairMinutes, cycle.minutes) || !current.actions.includes('plan') || !current.agents.includes(sourceSpecialist.id))) {
+      throw new StudioError('Allow Plan for Source Review and set a browser check and bounded repair limits.', 409);
+    }
     if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the source proposal before drafting a preview.');
     return worker;
   }
@@ -1443,10 +1449,14 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const step = tasks(missionId).find(task => task.id === taskId && task.agent_id === sourceSpecialist.id &&
       task.run_state === 'completed' && task.source_change && !JSON.parse(task.input)?.repair);
     if (!step) throw new StudioError('Choose a completed standalone source proposal from this project.', 404);
+    if (JSON.parse(step.input)?.previewCycle && !passingPreview(projectId, missionId, step, tasks(missionId))) {
+      throw new StudioError('Only a passing preview can be used for a new preview mission.', 409);
+    }
     const current = scope(projectId);
     previewWorker(current, step.proposal_workspace, settings);
-    const { scopeId, builder, requestId, preset, playtest } = settings;
-    const signature = createHash('sha256').update(JSON.stringify([missionId, taskId, scopeId, builder, preset, playtest])).digest('hex');
+    const { scopeId, builder, requestId, preset, playtest, cycle } = settings;
+    const signature = createHash('sha256').update(JSON.stringify([missionId, taskId, scopeId, builder, preset, playtest,
+      ...(cycle ? [cycle] : [])])).digest('hex');
     const change = JSON.parse(step.source_change);
     const source = JSON.parse(step.input);
     source.sourceReview = resolveSourceTeam(missionId, source.sourceReview);
@@ -1460,7 +1470,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
   function addSourcePreview(projectId, { missionId, taskId, current, signature, source, change, briefId },
     { settings, recipe, validateTask }) {
     const worker = previewWorker(current, source.workspace, settings);
-    const { requestId, scopeId, playtest } = settings;
+    const { requestId, scopeId, playtest, cycle } = settings;
     const { agentId, input } = recipe;
     const baselineSource = input.viteBuild?.sourceSha256 ?? input.godotWeb?.sourceSha256 ?? input.portable?.inputs.sha256;
     if (agentId !== worker.id || input.workspace !== current.workspace || !baselineSource ||
@@ -1488,14 +1498,14 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const data = { ...input, browserCandidate: { missionId, taskId, baselineSource,
       ...(change ? { change } : leadTaskId ? { reviewedTeam: { files, leadTaskId } }
         : team ? { reviewedTeam: { files, team } } : { reviewedFile: files[0] }) },
-      sourcePreview: { requestId, signature, scopeId, revisionId, revisionLabel },
+      sourcePreview: { requestId, signature, scopeId, revisionId, revisionLabel }, ...(cycle && { previewCycle: cycle }),
       ...(change && source.canvasReplyPlan && { canvasReplyPlan: source.canvasReplyPlan }) };
     validateTask(build, data);
     insertTask(id, position, build, data);
     if (playtest) {
       const test = { specialist: browserQaSpecialist.name, agentId: browserQaSpecialist.id, action: 'test',
         instructions: 'Check the staged game against the creator’s steps and record the result on that preview.' };
-      const testInput = { workspace: current.workspace, browserQa: { ...playtest, projectId, missionId: id, revisionId,
+      const testInput = { workspace: current.workspace, ...(cycle && { previewCycle: cycle }), browserQa: { ...playtest, projectId, missionId: id, revisionId,
         source: 'source-preview', revisionLabel } };
       validateTask(test, testInput);
       insertTask(id, position + 1, test, testInput);
@@ -1509,18 +1519,27 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const change = repairResult(missionId, candidate.taskId, 'codex-source')?.sourceChange;
     try {
       const plan = resolveSourceTeam(missionId, candidate.reviewedTeam ?? { files: [candidate.reviewedFile] });
-      if (matchesSourcePlan(change, plan)) return change;
+      if (matchesSourcePlan(change, plan)) {
+        if (candidate.correction) {
+          const source = db.prepare('SELECT input FROM mission_task WHERE mission_id = ? AND id = ?').get(missionId, candidate.taskId);
+          const correction = source?.input && JSON.parse(source.input).sourceReview?.correction;
+          if (!correction) return;
+          try { checkCorrection(change, correction); } catch { return; }
+        }
+        return change;
+      }
     } catch (error) {
       if (!(error instanceof StudioError)) throw error;
     }
   }
 
   function previewStatus(row, steps, active) {
-    const build = steps.find(step => step.action === 'build' && step.input && JSON.parse(step.input)?.sourcePreview);
+    const builds = steps.filter(step => step.action === 'build' && step.input && JSON.parse(step.input)?.sourcePreview);
+    const build = builds.at(-1);
     if (!build) return null;
-    const { revisionId } = JSON.parse(build.input).sourcePreview;
-    const qa = steps.find(step => step.action === 'test');
-    const ready = build.run_state === 'completed' && Boolean(build.browser_build);
+    const ready = builds.findLast(step => step.run_state === 'completed' && step.browser_build);
+    const qa = steps.findLast(step => step.action === 'test');
+    const cycle = JSON.parse(build.input).previewCycle;
     const next = steps.find(step => step.run_state !== 'completed');
     const outcome = qa?.run_state === 'completed' && qa.browser_qa_outcome;
     const running = ['sending', 'queued', 'starting', 'running'];
@@ -1530,31 +1549,38 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const review = live && next.agent_id === sourceSpecialist.id && next.input && JSON.parse(next.input).sourceReview;
     const team = review?.team ?? (review?.leadTaskId && repairResult(row.id, review.leadTaskId, 'ollama')?.sourceDelegation?.team);
     const specialists = Array.isArray(team) && team.map(member => findSpecialist(member.roleId)?.name).filter(Boolean);
-    const message = !next ? (outcome === 'passed' ? 'Preview ready · Playtest passed'
+    const status = !next ? (outcome === 'passed' ? 'Preview ready · Playtest passed'
+      : outcome === 'failed' && cycle ? 'Playtest failed · ' + (cycle.index >= cycle.retries ? 'Repair limit reached' : 'Repair time expired')
       : outcome === 'failed' ? 'Preview ready · Playtest failed' : qa ? 'Preview ready · Check the playtest report' : 'Preview ready')
       : row.state === 'draft' ? 'Awaiting authorization'
       : stopped ? next.specialist + ' stopped · Check the task report'
       : held ? (row.state === 'paused' ? 'Mission paused' : 'Project scope changed')
       : next.agent_id === studioLead.id ? 'Assigning specialists'
+      : review?.correction ? (review.team ? 'Diagnosing and correcting one assignment' : 'Correcting the failed edit')
       : specialists?.length ? 'Proposing edits · ' + specialists.join(' + ') : next.action === 'plan' ? 'Proposing the edit'
       : next.action === 'build' ? 'Building a private copy' : 'Testing the preview';
-    return { live, message, revisionId: ready ? revisionId : null, findingId: qa?.browser_finding_id ?? null,
+    const message = cycle?.index ? 'Repair ' + cycle.index + ' of ' + cycle.retries + ' · ' + status : status;
+    return { live, message, revisionId: ready ? JSON.parse(ready.input).sourcePreview.revisionId : null,
+      findingId: steps.find(step => step.browser_finding_id)?.browser_finding_id ?? null,
       steps: steps.map(step => ({ specialist: step.specialist, state: step.run_state === 'completed'
         ? (step.action === 'test' ? step.browser_qa_outcome ?? 'reported' : 'completed')
         : step.run_state || (live && step.id === next.id ? 'next' : 'waiting') })) };
   }
 
+  function matchesPreviewReceipt(candidate, change, proof) {
+    const edits = change?.changes ?? [change];
+    const receipts = change?.changes ? proof?.files : [proof];
+    return Boolean(change && proof && proof.missionId === candidate.missionId && proof.taskId === candidate.taskId &&
+      Array.isArray(receipts) && receipts.length === edits.length &&
+      edits.every((edit, i) => isDeepStrictEqual(receipts[i]?.original, edit.file) && matchesResult(receipts[i].file, edit)));
+  }
+
   function saveSourcePreview(claim, input) {
     const provider = input.portable ? 'portable-engine' : input.godotWeb ? 'godot' : 'vite';
     const build = repairResult(claim.mission_id, claim.id, provider)?.browserBuild;
-    const { missionId, taskId } = input.browserCandidate;
     const change = previewChange(claim.mission_id, input.browserCandidate);
     const proof = build?.provenance?.stagedChange;
-    const edits = change?.changes ?? [change];
-    const receipts = change?.changes ? proof?.files : [proof];
-    if (!change || !proof || proof.missionId !== missionId || proof.taskId !== taskId ||
-        !Array.isArray(receipts) || receipts.length !== edits.length ||
-        edits.some((edit, i) => !isDeepStrictEqual(receipts[i]?.original, edit.file) || !matchesResult(receipts[i].file, edit))) {
+    if (!matchesPreviewReceipt(input.browserCandidate, change, proof)) {
       db.prepare("UPDATE mission_run SET state = 'failed', last_error = ? WHERE task_id = ?")
         .run('The build receipt did not match the reviewed source replacement. No preview was saved.', claim.id);
       return;
@@ -1569,6 +1595,90 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       VALUES (?, ?, ?, 'browser', '', ?, ?, ?)`).run(revisionId, claim.project_id, revisionLabel,
       'Built from a staged source change. Review the private preview before applying the edit to the workspace.', now(), claim.mission_id);
     db.prepare('INSERT INTO revision_web_build VALUES (?, ?)').run(revisionId, JSON.stringify(build));
+  }
+
+  function previewEvidence(projectId, missionId, buildTask, testTask) {
+    if (buildTask?.run_state !== 'completed' || testTask?.run_state !== 'completed' ||
+        testTask.agent_id !== browserQaSpecialist.id || !testTask.delivery_id || !testTask.browser_qa_outcome) return;
+    const build = JSON.parse(buildTask.input);
+    const { browserQa } = JSON.parse(testTask.input);
+    if (!build?.sourcePreview || browserQa?.source !== 'source-preview' || browserQa.missionId !== missionId ||
+        browserQa.revisionId !== build.sourcePreview.revisionId) return;
+    const saved = db.prepare('SELECT b.build FROM revision_web_build b JOIN revision r ON r.id = b.revision_id WHERE r.id = ? AND r.project_id = ? AND r.mission_id = ?')
+      .get(browserQa.revisionId, projectId, missionId);
+    if (!saved) return;
+    const artifact = JSON.parse(saved.build);
+    const proof = artifact.provenance?.stagedChange;
+    const change = previewChange(missionId, build.browserCandidate);
+    if (artifact.id !== buildTask.browser_build || !matchesPreviewReceipt(build.browserCandidate, change, proof)) return;
+    if (!repairResult(missionId, testTask.id, 'browser-qa')?.browserQa) return;
+    const report = browserReports.get(projectId, testTask.delivery_id);
+    if (report.mission_id !== missionId || report.revisionId !== browserQa.revisionId || !report.image ||
+        report.profile !== browserQa.profile || !isDeepStrictEqual(report.steps, browserQa.steps) ||
+        report.manifestSha256 !== webBuildFingerprint(artifact) || report.total !== browserQa.steps.length ||
+        !Number.isInteger(report.passed) || report.passed < 0 || report.passed > report.total ||
+        !isDeepStrictEqual(report.firstFailed, browserQa.steps[report.passed]) ||
+        !Array.isArray(report.errors) || !['passed', 'failed'].includes(report.outcome) ||
+        (report.outcome === 'passed') !== (report.passed === report.total && !report.errors.length)) return;
+    return { build, change, report };
+  }
+
+  function passingPreview(projectId, missionId, source, steps) {
+    const build = steps.find(step => step.position === source.position + 1);
+    const test = steps.find(step => step.position === source.position + 2);
+    if (!build?.input || JSON.parse(build.input).browserCandidate?.taskId !== source.id) return false;
+    return previewEvidence(projectId, missionId, build, test)?.report.outcome === 'passed';
+  }
+
+  function advancePreview(claim, input, at) {
+    const { project_id: projectId, mission_id: missionId, position } = claim;
+    const steps = tasks(missionId);
+    const buildTask = steps.find(step => step.position === position - 1);
+    const evidence = previewEvidence(projectId, missionId, buildTask, steps.find(step => step.id === claim.id));
+    if (!evidence) {
+      db.prepare("UPDATE mission_run SET state = 'failed', last_error = ? WHERE task_id = ?")
+        .run('The playtest report did not match the staged preview and approved steps. No repair was queued.', claim.id);
+      return;
+    }
+    const { build, change, report } = evidence;
+    if (report.outcome === 'passed') return;
+    const { browserQa, previewCycle } = input;
+    const findingId = workbench.recordBrowserFinding(projectId, report.id);
+    const saved = mission(projectId, missionId);
+    if (previewCycle.index >= previewCycle.retries || repairTimeEnded(saved.ready_at, previewCycle.minutes, at)) return;
+
+    // Extend this mission only. The same pause, workspace lock and scope checks
+    // apply to the new tasks, even if the user paused while QA was running.
+    const parent = build.browserCandidate;
+    const source = db.prepare(`SELECT t.input FROM mission_task t JOIN mission m ON m.id = t.mission_id
+      WHERE m.project_id = ? AND t.mission_id = ? AND t.id = ? AND t.agent_id = ?`)
+      .get(projectId, parent.missionId, parent.taskId, sourceSpecialist.id);
+    if (!source) return;
+    const prior = JSON.parse(source.input);
+    const { leadTaskId, correction, ...review } = resolveSourceTeam(parent.missionId, prior.sourceReview);
+    if (prior.workspace !== input.workspace || !matchesSourcePlan(change, review)) return;
+    const next = { ...previewCycle, index: previewCycle.index + 1 };
+    const feedback = { ...repairFeedback(report),
+      ...(report.firstFailed?.operation === 'expect text' && { expectedText: report.firstFailed.value }),
+      ...(typeof report.observedText === 'string' && { observedText: report.observedText.slice(0, 160) }),
+      ...(report.layoutProblem && { layoutProblem: report.layoutProblem.slice(0, 240) }) };
+    const sourceReview = { ...review, correction: { prior: change, feedback,
+      tried: [...(correction?.tried ?? []), previewHashes(change)] } };
+    const taskId = insertTask(missionId, position + 1, { agentId: sourceSpecialist.id, specialist: sourceSpecialist.name, action: 'plan',
+      instructions: review.team ? 'Have the QA lead select one specialist to correct the failed check. Preserve the other replacements and review the combined result.'
+        : 'Revise the failed replacement against the original file. Keep the playtest unchanged.' },
+    { ...prior, sourceReview, buildProposal: true, previewCycle: next });
+    const revisionId = randomUUID();
+    const revisionLabel = 'Preview repair ' + next.index + ' · ' + revisionId.slice(0, 8);
+    const browserCandidate = { missionId, taskId, baselineSource: parent.baselineSource, correction: true,
+      ...(review.team ? { reviewedTeam: { files: review.files, team: review.team } } : { reviewedFile: review.files[0] }) };
+    insertTask(missionId, position + 2, { agentId: buildTask.agent_id, specialist: buildTask.specialist, action: 'build',
+      instructions: 'Repeat the approved build in a private copy with the corrected proposal.' },
+    { ...build, previewCycle: next, browserCandidate, sourcePreview: { ...build.sourcePreview, revisionId, revisionLabel } });
+    insertTask(missionId, position + 3, { agentId: browserQaSpecialist.id, specialist: browserQaSpecialist.name, action: 'test',
+      instructions: 'Repeat the original browser checks on this private preview. Keep the report with the first finding.' },
+    { ...input, previewCycle: next, browserQa: { ...browserQa, revisionId, revisionLabel, findingId,
+      baselineReport: browserQa.baselineReport ?? report.id } });
   }
 
   function savePrototype(claim, input) {
@@ -3234,7 +3344,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           : plan ? 'Source edit · ' + plan.selected.title : item ? `Source review · ${item.title}` : 'Review project source';
         const id = create(projectId, { briefId: plan?.briefId, title, goal: review.question });
         const source = { workspace: current.workspace, sourceReview: { ...review, ...(finding && { finding }) },
-          ...(preview && { buildProposal: true }),
+          ...(preview && { buildProposal: true }), ...(preview?.settings.cycle && { previewCycle: preview.settings.cycle }),
           ...(plan && { canvasEdit: { fromMission: plan.fromMission, fromTask: plan.fromTask, option: plan.option, selected: plan.selected,
             scopeId, signature, requestId: origin.requestId }, canvasReplyPlan: plan.canvasReplyPlan, projectDecisions: plan.projectDecisions }) };
         if (review.coordinate) {
@@ -3300,7 +3410,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         const steps = tasks(missionId);
         const step = steps.find(task => task.id === taskId && task.run_state === 'completed' && task.source_change);
         if (!step) throw new StudioError('Choose a completed source change proposal from this project.', 404);
-        const repair = JSON.parse(step.input)?.repair;
+        const stepInput = JSON.parse(step.input);
+        if (stepInput?.previewCycle && !passingPreview(projectId, missionId, step, steps)) {
+          throw new StudioError('Choose the proposal from a passing staged preview before applying a repair.', 409);
+        }
+        const repair = stepInput?.repair;
         const check = repair && steps.find(task => task.position === step.position + (isTwoStepRepair(repair) ? 1 : 2));
         if (repair && (check?.run_state !== 'completed' || (check.browser_qa_outcome ?? check.desktop_outcome ?? check.editor_outcome) !== 'passed')) {
           throw new StudioError('Choose the replacement from a passing repair attempt.', 409);
@@ -5037,7 +5151,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         }
         else {
           const input = claim.agent_id === browserQaSpecialist.id && JSON.parse(claim.input);
-          if (input?.prototype && input.browserQa) finishPrototypeTest(claim, input, at);
+          if (input?.previewCycle && input.browserQa?.source === 'source-preview') advancePreview(claim, input, at);
+          else if (input?.prototype && input.browserQa) finishPrototypeTest(claim, input, at);
           else if (['roundtable', 'portable-pipeline', 'film-screening', 'story-check', 'source-preview'].includes(input?.browserQa?.source)) finishCandidatePlaytest(claim, input.roundtableRepair);
           else advanceRepair(claim, at);
         }

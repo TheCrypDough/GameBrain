@@ -591,14 +591,19 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
   const expectedKey = digest(accessKey);
   function previewTools() {
     return { vite: runner.browserBuildConfigured, godot: runner.canBuildGodotWeb, coordinator: runner.localTextConfigured,
-      portable: runner.portableEngineConfigured, qa: runner.browserQaConfigured };
+      portable: runner.portableEngineConfigured, qa: runner.browserQaConfigured, canRepair: runner.sourceReviewConfigured };
   }
 
-  function previewSettings({ scopeId, requestId, builder, preset, profile, plan }) {
+  function previewSettings({ scopeId, requestId, builder, preset, profile, plan, previewRetries, previewMinutes }) {
     if (!runner.freezeRoundtablePipeline) throw new StudioError('Enable a local browser build worker.', 409);
     const playtest = plan?.trim() ? browserQaPlan({ plan, profile }) : undefined;
     if (playtest && !runner.browserQaConfigured) throw new StudioError('Enable browser playtesting on this host.', 409);
-    return { scopeId, requestId, builder, preset: builder === godotSpecialist.id ? preset : undefined, playtest };
+    if (previewRetries && !playtest) throw new StudioError('Enter browser playtest steps before allowing automatic preview repairs.');
+    if (previewRetries && !runner.sourceReviewConfigured) throw new StudioError('Enable Source Review for automatic preview repairs.', 409);
+    const cycle = previewRetries && { index: 0, retries: Number(choice(previewRetries, repairAttempts, 'preview repair limit')),
+      minutes: Number(choice(previewMinutes, repairMinutes, 'preview repair time')) };
+    return { scopeId, requestId, builder, preset: builder === godotSpecialist.id ? preset : undefined, playtest,
+      ...(cycle && { cycle }) };
   }
 
   function previewRecipe(workspace, settings) {

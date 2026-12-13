@@ -24,19 +24,66 @@ export function draftAssignments(paths, input) {
   return team;
 }
 
+export const previewHashes = change => (change.changes ?? [change]).map(item => item.resultHash);
+
+export function checkCorrection(change, correction) {
+  if (!correction) return;
+  const hashes = previewHashes(change);
+  if (correction.tried.some(previous => isDeepStrictEqual(previous, hashes))) {
+    const reason = change.diagnosis ? ' QA selected ' + correction.prior.team[change.diagnosis.index].path + '. ' + change.diagnosis.guidance : '';
+    throw new Error('This proposal repeats a failed preview. The original check still needs a different change.' + reason);
+  }
+  if (!correction.prior.changes) return;
+  const target = change.diagnosis?.index;
+  if (!Number.isInteger(target) || !change.changes?.[target] ||
+      correction.prior.changes.some((edit, i) => i !== target && !isDeepStrictEqual(change.changes[i], edit))) {
+    throw new Error('The correction changed work outside the selected assignment.');
+  }
+}
+
+export function correctionContext(correction, previous, guidance) {
+  const { before, after } = previous;
+  const { observedText, expectedText } = correction.feedback;
+  const literal = observedText?.trim() && expectedText && after.includes(observedText) && !before.includes(observedText);
+  return { previous: { before, after }, failedCheck: correction.feedback, ...(guidance && { guidance }),
+    ...(literal && { textMismatch: { replace: observedText, with: expectedText } }) };
+}
+
+async function diagnose(team, correction, question, turn) {
+  const edits = correction.prior.changes.map(({ before, after }, i) =>
+    ({ number: i + 1, path: team[i].path, instruction: team[i].instruction, before, after }));
+  const { observedText } = correction.feedback;
+  const matches = observedText?.trim() && edits.filter(edit => edit.after.includes(observedText) && !edit.before.includes(observedText));
+  const response = await turn({ question, teamDiagnosis: { edits, failedCheck: correction.feedback,
+    ...(matches?.length === 1 && { fileIntroducingObservedText: matches[0].number }) } });
+  let choice;
+  try { choice = JSON.parse(response); } catch { throw new Error('The QA lead returned no readable diagnosis.'); }
+  const guidance = required(choice?.guidance, 'QA guidance', 400);
+  if (choice.file === 0) throw new Error('The QA lead stopped the repair. ' + guidance);
+  const index = choice.file - 1;
+  if (!Number.isSafeInteger(choice.file) || !team[index]) throw new Error('The QA lead chose a file outside this team.');
+  return { index, guidance };
+}
+
 // One scheduled job owns the workspace. Only read-only turns can overlap.
-export async function proposeTogether(team, selected, context, turn) {
+export async function proposeTogether(team, selected, context, turn, correction) {
   validateAssignments(team, selected.map(item => item.file));
+  if (correction && !matchesSourcePlan(correction.prior, { team, files: selected.map(item => item.file) })) {
+    throw new Error('The failed preview no longer matches the approved team assignments.');
+  }
   const changes = [];
   const start = performance.now();
+  const diagnosis = correction && await diagnose(team, correction, context.question, turn);
   const elapsed = () => Math.round(performance.now() - start);
   async function propose(member, index) {
+    if (diagnosis && diagnosis.index !== index) return correction.prior.changes[index];
     const { file, source } = selected[index];
     const specialist = findSpecialist(member.roleId);
     const startedMs = elapsed();
     try {
       const request = { ...context, proposeChange: true,
         assignment: { specialist, instruction: member.instruction, path: member.path },
+        ...(diagnosis && { correction: correctionContext(correction, correction.prior.changes[index], diagnosis.guidance) }),
         files: [{ path: file.path, source }] };
       for (let attempt = 1; attempt <= 2; attempt++) {
         const answer = await turn(attempt === 1 ? request : { ...request, retryEmptyFile: true });
@@ -62,10 +109,11 @@ export async function proposeTogether(team, selected, context, turn) {
     if (failure) throw failure.reason;
     changes.push(...batch.map(result => result.value));
   }
-  const review = await turn({ question: context.question, teamReview: { reviewer,
+  checkCorrection({ diagnosis, changes }, correction);
+  const review = await turn({ question: context.question, teamReview: { reviewer, ...(diagnosis && { failedCheck: correction.feedback }),
     edits: changes.map(({ before, after, line }, i) => ({ ...team[i], before, after, line })) } });
   const summary = 'Team proposal · ' + team.length + ' files';
-  const sourceChange = { team, changes, summary, review: required(review, 'QA lead review', 12000) };
+  const sourceChange = { team, changes, summary, ...(diagnosis && { diagnosis }), review: required(review, 'QA lead review', 12000) };
   return { status: 'completed', answer: summary + ' reviewed by ' + reviewer.name + '. Check the edits and playtest together.',
     data: { sourceChange } };
 }
