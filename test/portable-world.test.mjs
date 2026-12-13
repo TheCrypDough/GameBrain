@@ -122,8 +122,18 @@ test('a private game camera records only the 3D picture and the creator opens a 
   await page.context().addCookies([{ name, value, url: origin }]);
   await page.goto(origin + play);
   const view = page.frameLocator('iframe');
+  async function center(target) {
+    await target.evaluate(async element => {
+      element.scrollIntoView({ block: 'center', behavior: 'instant' });
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
+  }
   await view.locator('#time').fill('3.2');
-  await view.getByRole('button', { name: 'Film shot' }).tap();
+  await center(page.locator('iframe'));
+  const film = view.getByRole('button', { name: 'Film shot' });
+  const frame = await film.boundingBox();
+  assert.ok(frame.y >= 0 && frame.y + frame.height <= page.viewportSize().height);
+  await film.tap();
   await view.locator('#shot-frame').selectOption('tall');
   await view.locator('#shot-limit').selectOption('5');
   await view.locator('#start-shot').tap();
@@ -143,8 +153,7 @@ test('a private game camera records only the 3D picture and the creator opens a 
   assert.equal(await save.isEnabled(), false);
   assert.equal(await hostPreview.isVisible(), false);
   const request = page.getByRole('button', { name: 'Preview camera take' });
-  await request.scrollIntoViewIfNeeded();
-  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  await center(request);
   await request.tap();
   await hostPreview.waitFor();
   assert.deepEqual(store.library.gameplayFootage(id, revision), []);

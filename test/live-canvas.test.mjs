@@ -242,7 +242,11 @@ test('Keep and restore across two screens preserve play and chat, including a co
   await phone.goto(origin + path + '?revision=' + first);
   const player = desktop.frameLocator('iframe');
   await desktop.locator('[data-state]', { hasText: /^Live$/u }).waitFor();
+  // The first feed paints the version controls above the embedded game.
+  // Let the frame settle before aiming the single click at the game.
+  await desktop.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await player.getByText('Signal').click();
+  await player.locator('output', { hasText: /^1$/u }).waitFor();
   assert.equal(await player.locator('output').textContent(), '1', 'Establish a played move before changing the working version.');
   await desktop.locator('#lc-text').fill('Still composing');
   await phone.locator('[data-state]', { hasText: /^Live$/u }).waitFor();
