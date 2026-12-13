@@ -1,4 +1,4 @@
-import { productionActions } from './dispatch-task.mjs';
+import { actionLabels, productionActions } from './dispatch-task.mjs';
 import { required } from './studio-fields.mjs';
 import { departmentNominees, findSpecialist, specialistConsultant, specialistTeams, studioLeadership } from './specialist-roster.mjs';
 
@@ -107,11 +107,18 @@ export function leadProposalFormat(assignments, maxTasks = 3) {
   });
 }
 
+export function canvasAssignmentTitle(tasks) {
+  if (tasks.length > 1) return tasks.map(task => actionLabels[task.action]).join(' → ');
+  const [{ action, specialist }] = tasks;
+  const title = actionLabels[action] + ' · ' + specialist;
+  return title.length <= 100 ? title : title.slice(0, 99).replace(/[\ud800-\udbff]$/u, '').trimEnd() + '…';
+}
+
 // Keep each alternative tied to one permitted operation even on backends
 // that treat JSON schemas as hints. Reuse the normal proposal validator.
 export function canvasComparison(assignments, action) {
   const route = operation => object({
-    title: text(100), goal: text(380), tradeoff: text(300),
+    goal: text(380), tradeoff: text(300),
     assignment: { type: 'integer', enum: assignments.filter(item => item.actions.includes(operation)).map(item => item.number) },
     instructions: text(320)
   });
@@ -122,32 +129,37 @@ export function canvasComparison(assignments, action) {
       let result;
       try { result = JSON.parse(answer); } catch { throw new Error('The Main Studio Agent returned an unreadable comparison. Try a new review.'); }
       const options = [result?.actNow, result?.planFirst].map((item, index) => ({
-        title: item?.title, goal: item?.goal, tradeoff: item?.tradeoff,
+        goal: item?.goal, tradeoff: item?.tradeoff,
         tasks: [{ assignment: item?.assignment, action: index ? 'plan' : action, instructions: item?.instructions }]
       }));
-      return leadProposal(assignments, JSON.stringify({ recommendation: result?.recommendation, rationale: result?.rationale, options }));
+      return validateProposal(assignments, { recommendation: result?.recommendation, rationale: result?.rationale, options },
+        'Main Studio Agent', 1, false, canvasAssignmentTitle);
     }
   };
 }
 
 export function leadProposal(assignments, answer, role = 'Main Studio Agent', maxTasks = 3, distinctAssignments = false) {
+  let result;
+  try { result = JSON.parse(answer); } catch { result = null; }
+  return validateProposal(assignments, result, role, maxTasks, distinctAssignments);
+}
+
+function validateProposal(assignments, result, role, maxTasks, distinctAssignments, titleForTasks) {
   try {
-    const result = JSON.parse(answer);
-    if (![1, 2].includes(result.recommendation) || !Array.isArray(result.options) || result.options.length !== 2) throw new Error();
+    if (![1, 2].includes(result?.recommendation) || !Array.isArray(result.options) || result.options.length !== 2) throw new Error();
     const options = result.options.map(option => {
       if (!Array.isArray(option.tasks) || !option.tasks.length || option.tasks.length > maxTasks) throw new Error();
       if (distinctAssignments && new Set(option.tasks.map(task => task.assignment)).size !== option.tasks.length) throw new Error();
-      return {
-        title: required(option.title, 'Proposed title', 100), goal: required(option.goal, 'Proposed goal', 380),
-        tradeoff: required(option.tradeoff, 'Tradeoff', 300),
-        tasks: option.tasks.map(task => {
-          const assignment = assignments.find(item => item.number === task.assignment && item.actions.includes(task.action));
-          if (!assignment) throw new Error();
-          return { specialist: assignment.name, agentId: assignment.agentId, action: task.action,
-            instructions: required(task.instructions, 'Proposed task instructions', 320),
-            ...(assignment.roleId && { roleId: assignment.roleId }) };
-        })
-      };
+      const tasks = option.tasks.map(task => {
+        const assignment = assignments.find(item => item.number === task.assignment && item.actions.includes(task.action));
+        if (!assignment) throw new Error();
+        return { specialist: assignment.name, agentId: assignment.agentId, action: task.action,
+          instructions: required(task.instructions, 'Proposed task instructions', 320),
+          ...(assignment.roleId && { roleId: assignment.roleId }) };
+      });
+      const title = titleForTasks ? titleForTasks(tasks) : option.title;
+      return { title: required(title, 'Proposed title', 100), goal: required(option.goal, 'Proposed goal', 380),
+        tradeoff: required(option.tradeoff, 'Tradeoff', 300), tasks };
     });
     if (options[0].title.toLowerCase() === options[1].title.toLowerCase()) throw new Error();
     const rationale = required(result.rationale, 'Recommendation', 320);

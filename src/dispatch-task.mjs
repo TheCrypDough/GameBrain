@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 
 export const productionActions = Object.freeze(['plan', 'build', 'test', 'improve', 'capture', 'render', 'prepare-marketing']);
+export const actionLabels = Object.freeze(Object.fromEntries(productionActions.map(action =>
+  [action, action === 'prepare-marketing' ? 'Prepare marketing assets' : action[0].toUpperCase() + action.slice(1)])));
 
 export function canvasAdvice({ source, focus, team }) {
   return { author: source.author, text: source.body, precedingQuestion: source.previousQuestion, focus,
