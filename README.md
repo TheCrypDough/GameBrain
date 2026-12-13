@@ -6,6 +6,8 @@ The studio, evidence and release workflow should be usable with projects from an
 
 ## Project records
 
+To turn a saved boat game, flight course or illustrated choice story into a Windows or Linux download, open **Build a desktop game** in the [private player](docs/first-release.md#build-a-desktop-game). The Godot worker builds it on the Studio host. A separate tester launches the package before you review the new private revision.
+
 In **Content Studio → Weather and water**, save a timeline without terrain and choose **Start with a sea rescue**. [Pilot the launch](docs/first-release.md#pilot-the-launch) through the changing weather to pick up three drifting crews. Choose **Offline** for a single playable HTML file. From Canvas or the private player open [Test and edit rescue](docs/first-release.md#test-and-edit-rescue) to place up to six rafts, replay the approaches, compare a change and save a separate revision. A timeline with mapped terrain offers coastal exploration instead. Choose **Download Godot boat project** in the private player to edit either game or build for Windows and Linux.
 
 In **Illustrated choices → Studio team**, [build three scenes in parallel](docs/first-release.md#build-three-scenes-in-parallel). Assign the opening, turning point and finale to local specialists, each with a model and a direction of your own. A fresh Playability Specialist [checks the clues](docs/first-release.md#check-the-clues) in both button orders. A Narrative Continuity Specialist [checks the writing](docs/first-release.md#check-the-writing). Try a rewrite in the player before saving it as a new revision.

@@ -11,6 +11,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import yauzl from 'yauzl';
 import { runGodotSmoke } from '../src/godot-smoke.mjs';
+import { createGodotRunner, godotSpecialist } from '../src/godot-runner.mjs';
+import { createDesktopStartupRunner, desktopStartupSpecialist } from '../src/desktop-startup.mjs';
+import { withPlayerProject } from '../src/player-desktop.mjs';
+import { storyGame } from '../src/story-game.mjs';
 import { fly, newFlight } from '../src/environment/three/flight-course.mjs';
 import { advanceLaunch, guideRescue, launchHull, rescueRun } from '../src/environment/three/launch-physics.mjs';
 import { environmentDefaults } from '../src/environment-kit.mjs';
@@ -59,18 +63,23 @@ async function projectFiles(response, activity = 'flight') {
   return files;
 }
 
-async function worldStudio(t, { record = false, textBackend, executable, title = 'Tide race' } = {}) {
+async function worldStudio(t, { record = false, textBackend, executable, desktop, title = 'Tide race' } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'gamebrain-portable-'));
   const storageDirectory = join(root, 'builds');
   const scratch = join(root, 'scratch');
-  const store = openStudio(join(root, 'studio.sqlite'));
+  const store = openStudio(join(root, 'studio.sqlite'), { stateDirectory: root });
   const key = 'portable-world-private-test-key';
   const libraryFiles = createLibraryFiles({ storageDirectory: join(root, 'library') });
   const reviewMedia = executable && createReviewMedia({ storageDirectory: join(root, 'review') });
   const blender = executable && createBlenderRunner({ jobs: store.blenderJobs, scratchRoot: scratch, libraryFiles, reviewMedia, executable });
-  const runner = textBackend ? createProductionRunner({ openBot: { async listAgents() { return []; } }, blender,
-    localText: createLocalTextRunner({ jobs: store.ollamaJobs, backend: textBackend }) }) : undefined;
-  const server = createStudioServer({ store, runner, accessKey: key, webBuilds: createWebBuilds({ storageDirectory }),
+  const webBuilds = createWebBuilds({ storageDirectory });
+  const playerGames = { store, webBuilds, libraryFiles };
+  const godot = desktop && createGodotRunner({ jobs: store.godotJobs, outputRoot: join(root, 'godot-builds'), executable: desktop,
+    desktopChecks: { studioState: root, scratchRoot: scratch }, playerGames });
+  const runner = textBackend || desktop ? createProductionRunner({ openBot: { async listAgents() { return []; } }, blender, godot,
+    desktopStartup: desktop && createDesktopStartupRunner({ jobs: store.desktopStartupJobs, studioState: root }),
+    localText: textBackend && createLocalTextRunner({ jobs: store.ollamaJobs, backend: textBackend }) }) : undefined;
+  const server = createStudioServer({ store, runner, accessKey: key, webBuilds,
     gameplay: record && createGameplayIntake({ libraryFiles, scratchRoot: join(root, 'footage') }),
     blenderSequence: executable && createBlenderSequenceIntake({ executable, scratchRoot: scratch, libraryFiles }),
     reviewMedia, libraryFiles, environmentScratchRoot: scratch });
@@ -108,7 +117,7 @@ async function worldStudio(t, { record = false, textBackend, executable, title =
     browser = await chromium.launch({ executablePath: chrome });
     return browser;
   }
-  return { path, project, id, other, root, storageDirectory, scratch, store, send, post, read, origin, cookie, launch, runner };
+  return { path, project, id, other, root, storageDirectory, scratch, store, send, post, read, origin, cookie, launch, runner, playerGames };
 }
 
 async function crewFixture(t, model, executable) {
@@ -1075,6 +1084,137 @@ function launchMotion(profile) {
   return [hull.x, hull.z, hull.y, hull.pitch, hull.roll, hull.heading, hull.speed, rescue.rafts[0].x, rescue.rafts[0].z];
 }
 
+const desktopGodot = process.env.GAMEBRAIN_TEST_PLAYER_DESKTOP;
+test('a private story, boat or flight ' + (desktopGodot ? 'builds and passes independent desktop startup' : 'stages only approved desktop sources'),
+  { skip: !['linux', 'win32'].includes(process.platform), timeout: 300_000 }, async t => {
+  const { path, project, id, other, root, storageDirectory, scratch, store, send, post, read, origin, runner, playerGames } =
+    await worldStudio(t, { desktop: desktopGodot ?? process.execPath });
+  const workspace = join(root, 'unrelated-workspace');
+  await mkdir(workspace);
+  await writeFile(join(workspace, 'project.godot'), 'never use this project');
+  const platform = runner.godotDesktopPlatform;
+  const system = platform === 'windows' ? 'Windows' : 'Linux';
+  const scope = { workspace, agentIds: [godotSpecialist.id, desktopStartupSpecialist.id], actions: ['build', 'test'], mode: 'mission' };
+  const profile = new URL(await post(path, { title: 'Twin cliffs', timeline: JSON.stringify(environmentDefaults) }), origin);
+  const builder = path + '/' + profile.searchParams.get('timeline') + '/browser';
+  const plain = await post(builder, { label: 'Environment only' });
+  const boat = await post(builder, { label: 'The launch', atSea: 'yes', portable: 'yes' });
+  const flight = await post(builder, { label: 'Windward', flightGame: 'yes', courseTitle: 'Windward', coursePace: 'expert',
+    courseGates: JSON.stringify([[3, 0], [3, 8], [12, 8], [12, 0]]) });
+  const game = storyGame({ title: 'Night watch', theme: 'harbor', objective: 'Lead the ferry home.', ending: 'Safe in port.', endingSound: 'bell',
+    turns: ['A wave rolls in.', 'The fog closes.', 'Port lights glimmer.'].map((scene, i) =>
+      ({ scene, sound: 'wave', advance: 'Hold course ' + i, mistake: 'Turn ' + i, setback: 'Lost the signal.' })) });
+  const storyId = await playerGames.webBuilds.assemble([{ path: 'index.html', content: Buffer.from(game) }], build =>
+    store.addRevision(id, { label: 'Night watch', destination: 'browser', notes: 'Story' }, null, null, { ...build, modelTrial: { storyVersion: 1 } }));
+  const story = project + '/revisions/' + storyId + '/play';
+  const preview = async play => (await send(play)).text();
+  const revision = play => play.split('/').at(-2);
+  const buildFor = play => store.revisionWebBuild(id, revision(play)).build;
+  const target = play => play + '?direct=desktop';
+  const fields = play => ({ scopeId: store.missions.scope(id)?.id, requestId: randomUUID(), platform, manifest: webBuildFingerprint(buildFor(play)) });
+  const details = url => store.missions.details(id, url.split('/').at(-1));
+  const worker = createMissionWorker({ missions: store.missions, runner, interval: 0 });
+  async function runTask() {
+    assert.equal(await worker.tick(), true);
+    await runner.stop();
+    assert.equal(await worker.tick(), true);
+  }
+  assert.doesNotMatch(await preview(plain), /Build a desktop game/u);
+  assert.match(await preview(boat), /Allow Build and Test/u);
+  assert.equal((await send(target(boat), fields(boat), false)).status, 401);
+  store.missions.saveScope(id, { ...scope, agentIds: [godotSpecialist.id] });
+  assert.equal((await send(target(boat), fields(boat))).status, 409);
+  store.missions.saveScope(id, scope);
+  const draft = fields(boat);
+  assert.equal((await send(target(boat), { ...draft, manifest: '0'.repeat(64) })).status, 409);
+  assert.equal((await send(target(boat), { ...draft, platform: 'android' })).status, 409);
+  store.missions.saveScope(other, scope);
+  assert.equal((await send(target(boat.replace(id, other)), { ...draft, scopeId: store.missions.scope(other).id })).status, 404);
+  assert.equal((await send(target(plain), fields(plain))).status, 409);
+  if (!desktopGodot) {
+    // Exercise the approval boundary and actual source regeneration without an installed editor.
+    runner.freezePlayerGame = source => withPlayerProject({ ...playerGames, scratchRoot: scratch }, source, async directory => {
+      const settings = JSON.parse(await readFile(join(directory, 'gamebrain-godot.json')));
+      const receipt = JSON.parse(await readFile(join(directory, source.revisionId === storyId ? 'story-build.json'
+        : source.revisionId === revision(boat) ? 'launch-build.json' : 'flight-build.json')));
+      assert.equal(receipt.browserFingerprint, source.manifest);
+      return { platform, expectedVersion: '4.7.fixture', preset: 'Desktop', sourceSha256: '1'.repeat(64), script: settings.smokeScript,
+        startupMarker: settings.startupMarker, expectedLog: settings.startupMarker, settingsHash: '2'.repeat(64), presetHash: '3'.repeat(64) };
+    });
+  }
+  for (const play of [boat, flight, story]) {
+    const auto = play === story;
+    if (auto) store.missions.saveScope(id, { ...scope, mode: 'yolo' });
+    const page = await preview(play);
+    assert.ok(page.includes((auto ? 'Start ' : 'Draft ') + system + ' build and test'));
+    const form = page.match(/<form method="post" action="[^"]+\?direct=desktop">([\s\S]*?)<\/form>/u)[1];
+    const request = Object.fromEntries([...form.matchAll(/name="(\w+)" value="([^"]+)"/gu)].map(([, key, value]) => [key, value]));
+    assert.deepEqual(request, { ...fields(play), requestId: request.requestId });
+    const url = await post(target(play), request);
+    assert.equal(await post(target(play), request), url);
+    if (play === boat) assert.equal((await send(target(flight), { ...fields(flight), requestId: request.requestId })).status, 409);
+    const mission = details(url);
+    assert.equal(mission.tasks.length, 2);
+    assert.ok((await preview(url)).includes(play));
+    assert.ok((await preview(play)).includes(url));
+    assert.equal(await worker.tick(), auto);
+    if (!auto && desktopGodot) {
+      await post(url + '/authorize', { mode: 'mission', reviewed: mission.reviewKey });
+      await runTask();
+    }
+    if (!desktopGodot && !auto) continue;
+    if (auto) {
+      await runner.stop();
+      assert.equal(await worker.tick(), true);
+    }
+    const first = details(url).tasks[0];
+    if (!desktopGodot) {
+      assert.equal(first.run_state, 'failed');
+      assert.match(first.answer, /settings changed after review/u);
+      assert.equal(store.missions.playerDesktop(id, revision(play)).revisionId, null);
+      continue;
+    }
+    assert.equal(first.run_state, 'completed', first.answer);
+    assert.equal(JSON.parse(first.desktop_check).outcome, 'passed');
+    assert.equal(store.missions.playerDesktop(id, revision(play)).revisionId, null);
+    await runTask();
+    const second = details(url).tasks[1];
+    assert.equal(second.run_state, 'completed', second.answer);
+    const report = JSON.parse(second.desktop_startup);
+    assert.equal(report.outcome, 'passed', report.log);
+    const latest = store.missions.playerDesktop(id, revision(play));
+    assert.equal(latest.revisionId, report.revisionId);
+    const evidence = store.revisionBuildEvidence(id, latest.revisionId);
+    assert.equal(evidence.hostedPackage, true);
+    assert.equal(evidence.jobId, first.delivery_id);
+    const download = project + '/revisions/' + latest.revisionId + '/package';
+    assert.ok((await preview(play)).includes(download));
+    assert.ok((await preview(url)).includes(download));
+    assert.equal((await read(download)).status, 401);
+    const packageResponse = await send(download);
+    assert.equal(packageResponse.status, 200);
+    const archive = await yauzl.fromBufferPromise(Buffer.from(await packageResponse.arrayBuffer()));
+    const names = [];
+    try { for await (const entry of archive.eachEntry()) names.push(entry.fileName); } finally { archive.close(); }
+    assert.ok(names.includes('build/' + evidence.executable), names.join(', '));
+    assert.ok(names.includes('build/game.pck') && names.includes('build-evidence.json'));
+    assert.equal(webBuildFingerprint(buildFor(play)), request.manifest);
+    t.diagnostic(system + ' · ' + report.marker + ' · ' + report.packageSha256);
+  }
+  assert.deepEqual(store.catalog(), []);
+  assert.deepEqual(await readdir(workspace), ['project.godot']);
+  assert.equal(await readFile(join(workspace, 'project.godot'), 'utf8'), 'never use this project');
+  assert.deepEqual(await readdir(scratch), []);
+  const original = buildFor(boat);
+  const planned = await post(target(boat), fields(boat));
+  await writeFile(join(storageDirectory, original.id, 'index.html'), 'changed');
+  await runTask();
+  assert.equal(details(planned).tasks[0].run_state, 'failed');
+  assert.equal(store.missions.playerDesktop(id, revision(boat)).revisionId, null);
+  assert.equal((await send(target(boat), fields(boat))).status, 409);
+  assert.deepEqual(await readdir(scratch), []);
+});
+
 test('private Godot launch preserves either browser format and the packed rescue plays to completion', { timeout: 100_000 }, async t => {
   const { path, root, id, other, store, send, read, post, origin, scratch, storageDirectory } = await worldStudio(t);
   const save = async (title, profile) => new URL(await post(path, { title, timeline: JSON.stringify(profile) }), origin).searchParams.get('timeline');
@@ -1139,7 +1279,7 @@ test('private Godot launch preserves either browser format and the packed rescue
     await post(revision + '/web-download', { visibility: 'public' });
     await post(revision + '/publish', {});
     const listing = '/releases/' + store.catalog()[0].id;
-    assert.doesNotMatch(await (await read(listing + '/play')).text(), /Download Godot boat project/u);
+    assert.doesNotMatch(await (await read(listing + '/play')).text(), /Download Godot boat project|Build a desktop game|direct=desktop/u);
     assert.equal((await read(listing + '/download?format=godot')).status, 404);
     await writeFile(join(storageDirectory, build.id, portable === 'yes' ? 'index.html' : 'environment-build.json'), 'changed');
     assert.equal((await send(url)).status, 409);

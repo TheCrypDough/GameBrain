@@ -118,6 +118,9 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     if (agentId === godotSpecialist.id && action === 'build' && input?.androidBuild && !godot.canBuildAndroid) {
       throw new StudioError('Configure the Android SDK and dedicated emulator on the local Godot worker.', 409);
     }
+    if (input?.playerGame && (agentId !== godotSpecialist.id || action !== 'build' || !godot?.freezePlayerGame)) {
+      throw new StudioError('Configure local Godot player builds on this host.', 409);
+    }
     if (agentId === godotSpecialist.id && action === 'build' && input?.godotWeb && !godot.canBuildWeb) {
       throw new StudioError('Configure browser export storage on the local Godot worker.', 409);
     }
@@ -197,6 +200,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     canCheckAndroid: Boolean(godot?.canCheckAndroid),
     canBuildGodotWeb: Boolean(godot?.canBuildWeb),
     godotDesktopPlatform: godot?.desktopPlatform,
+    freezePlayerGame: godot?.freezePlayerGame,
     godotConfigured: Boolean(godot),
     kimodoConfigured: Boolean(kimodo),
     motionbricksReady: () => motionbricks?.ready() ?? false,

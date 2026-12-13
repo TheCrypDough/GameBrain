@@ -309,6 +309,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         CASE WHEN j.provider = 'network-build' AND r.state = 'completed'
           THEN json_extract(j.result, '$.portableEngine.editorTest') END AS network_editor_test,
         json_extract(j.result, '$.desktopStartup') AS desktop_startup,
+        (SELECT v.id FROM revision v WHERE v.mission_id = t.mission_id AND v.id = json_extract(t.input, '$.desktopStartup.revisionId')
+          AND json_extract(t.input, '$.playerGameOrigin') IS NOT NULL) AS player_desktop_revision,
         json_extract(j.result, '$.androidStartup') AS android_startup,
         (SELECT finding_id FROM workbench_mission WHERE mission_id = t.mission_id AND j.provider = 'android-startup') AS android_startup_finding,
         COALESCE(d.finding_id, (SELECT found.finding_id FROM workbench_desktop_finding found
@@ -1172,7 +1174,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     if (!plan || report?.revisionId !== plan.revisionId || report.buildId !== plan.run.id || report.marker !== plan.marker ||
         report.packageSha256 !== plan.packageSha256 || !['passed', 'failed'].includes(report.outcome) ||
         !isDeepStrictEqual(report.runtime, runtimeStartupIdentity(plan.target)) ||
-        ((input.editorBatchStartup || input.portableCheckScopeId) &&
+        ((input.editorBatchStartup || input.portableCheckScopeId || input.playerGameOrigin) &&
           (report.launcher !== plan.target.path || report.profile !== plan.target.profile)) ||
         (input.editorBatchStartup && !isDeepStrictEqual(report.editorReportSha256s, plan.editorReports.map(entry => entry.report.sha256)))) {
       db.prepare('UPDATE mission_run SET last_error = ? WHERE task_id = ?')
@@ -1180,10 +1182,13 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       return;
     }
     const evidence = { ...plan.run.evidence, jobId: plan.run.id, hostedPackage: true };
-    const label = input.portableCheckScopeId ? evidence.engine + ' desktop build' : input.editorBatchStartup ? 'Editor regression desktop build'
+    const origin = input.playerGameOrigin;
+    const label = origin ? `Godot ${evidence.platform} · ${origin.revisionLabel.slice(0, 55)}`
+      : input.portableCheckScopeId ? evidence.engine + ' desktop build' : input.editorBatchStartup ? 'Editor regression desktop build'
       : input.networkMatrix ? ['Release candidate', evidence.platform, evidence.godotDesktop && plan.target.architecture].filter(Boolean).join(' · ')
       : input.desktopStartupBaselineReport ? 'Mapped desktop retest' : 'Roundtable desktop build';
-    const notes = input.portableCheckScopeId ? 'Built with the reviewed portable pipeline and checked against the reviewed startup log line.'
+    const notes = origin ? `Built from browser revision ${origin.revisionId}. Desktop startup ${report.outcome}.`
+      : input.portableCheckScopeId ? 'Built with the reviewed portable pipeline and checked against the reviewed startup log line.'
       : input.editorBatchStartup ? 'Built from the passing editor retests and checked against the reviewed startup log line.'
       : input.desktopStartupBaselineReport ? 'Rebuilt on the original worker and checked against the saved startup assertion.'
       : input.networkBuild ? 'Native desktop build checked on the original mapped worker.' : 'Native desktop build from the production roundtable.';
@@ -3356,6 +3361,50 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return id;
       });
     },
+    playerDesktop(projectId, revisionId) {
+      return db.prepare(`SELECT m.id, m.state, v.id AS revisionId, b.state AS building, r.state AS testing,
+          json_extract(t.input, '$.godotPackage.platform') AS platform, json_extract(j.result, '$.desktopStartup.outcome') AS outcome
+        FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+        JOIN mission_task test ON test.mission_id = m.id AND test.position = 2
+        LEFT JOIN mission_run b ON b.task_id = t.id
+        LEFT JOIN mission_run r ON r.task_id = test.id
+        LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = test.id
+        LEFT JOIN revision v ON v.project_id = m.project_id AND v.mission_id = m.id AND v.id = json_extract(t.input, '$.roundtableDesktopRevision')
+        WHERE m.project_id = ? AND json_extract(t.input, '$.playerGame.revisionId') = ?
+        ORDER BY m.rowid DESC LIMIT 1`).get(projectId, revisionId);
+    },
+    draftPlayerDesktop(projectId, revisionId, { scopeId, requestId, manifest, platform }, plan) {
+      if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the private player to build this game.');
+      return write(() => {
+        const current = scope(projectId);
+        const startup = desktopRecipeStartupAssignment(current, { godotPackage: plan }, desktopStartupPlatform);
+        if (!packageCheckScope(current) || current.id !== scopeId || !startup || platform !== plan.platform) {
+          throw new StudioError('Reopen the player with Godot Build and desktop Test enabled for this host.', 409);
+        }
+        const { revisionLabel, manifestSha256 } = browserQaSnapshot(projectId, revisionId);
+        if (manifestSha256 !== manifest) throw new StudioError('Reopen the private player to review the game source.', 409);
+        const playerGame = { projectId, revisionId, revisionLabel, manifest, requestId, scopeId };
+        const prior = db.prepare(`SELECT m.id, t.input FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+          WHERE m.project_id = ? AND json_extract(t.input, '$.playerGame.requestId') = ?`).get(projectId, requestId);
+        if (prior) {
+          const saved = JSON.parse(prior.input);
+          if (!isDeepStrictEqual(saved.playerGame, playerGame) || saved.godotPackage.platform !== platform) {
+            throw new StudioError('Reopen the player to build a different version.', 409);
+          }
+          return prior.id;
+        }
+        const id = create(projectId, { title: `Build for ${platform === 'windows' ? 'Windows' : 'Linux'} · ${revisionLabel.slice(0, 90)}`,
+          goal: 'Package this browser revision with Godot, then launch a verified copy and save the result for private review.' });
+        const nativeId = randomUUID();
+        const buildTaskId = insertTask(id, 1, { specialist: 'Godot desktop build', agentId: godotSpecialist.id, action: 'build',
+          instructions: 'Recreate the approved source in temporary storage, run the smoke test and check the exported game.' },
+        { workspace: current.workspace, playerGame, godotPackage: plan, packageScopeId: scopeId, roundtableDesktopRevision: nativeId });
+        addDesktopStartup(id, 2, current, { revisionId: nativeId, marker: plan.startupMarker, expectedTarget: startup.target },
+          { roundtableDesktop: { buildTaskId }, playerGameOrigin: { revisionId, revisionLabel } });
+        if (current.mode === 'yolo') startReady(id, current);
+        return id;
+      });
+    },
     draftGodotPackageCheck(projectId, scopeId, plan) {
       return write(() => {
         const current = scope(projectId);
@@ -5128,6 +5177,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       if (input?.roundtableDesktop) {
         const plan = precedingDesktopPlan(claim.project_id, claim.mission_id, input);
         if (plan) input.desktopStartup = plan;
+        else if (input.playerGameOrigin) {
+          return { blockedReason: 'Desktop startup requires the verified Godot package from this browser revision.' };
+        }
         else if (input.editorBatchStartup) {
           return { blockedReason: 'Desktop startup requires a verified package from the passing editor retests.' };
         }
