@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { browserAssetPath, browserAssetSelection } from '../src/browser-assets.mjs';
 import { browserBuildSpecialist, createBrowserBuildRunner } from '../src/browser-build-runner.mjs';
-import { browserQaPlan, browserQaProposal, browserQaSpecialist } from '../src/browser-qa-plan.mjs';
+import { browserQaPlan, browserQaProposal, browserQaProposalFormat, browserQaSpecialist, previewPlaytest } from '../src/browser-qa-plan.mjs';
 import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createLocalWorker } from '../src/local-worker.mjs';
@@ -665,6 +665,40 @@ test('QA Lead proposals can only replay inspected targets and offered control va
     [{ ...select, operation: 'click', value: '' }, expect], [select, { ...expect, value: 'A\nclick #elsewhere' }]]) {
     assert.throws(() => proposal(rejected), /valid test for the inspected controls/u);
   }
+});
+
+test('a preview lead may choose observed controls but cannot change action counts, keys or the owner’s assertion', () => {
+  const fields = { profile: 'phone', previewObjective: 'Select channel 7\nTap Pulse twice\nPress Enter', previewExpected: 'Ready.' };
+  const planning = { ...previewPlaytest(fields), controls: [
+    { number: 1, selector: '#frequency', operations: ['select', 'expect value'], options: [{ value: '7' }] },
+    { number: 2, selector: '#pulse', operations: ['tap', 'click', 'press'] },
+    { number: 3, selector: '#status', operations: ['expect text'] }
+  ] };
+  const format = browserQaProposalFormat(planning.controls, false, planning.previewGoal);
+  assert.equal(format.properties.actions.minItems, 3);
+  assert.equal(format.properties.actions.maxItems, 3);
+  assert.deepEqual(format.properties.resultTarget.enum, [3]);
+  const select = { operation: 'select', target: 1, value: '7' };
+  const tap = { operation: 'tap', target: 2, value: '' };
+  const press = { operation: 'press', target: 2, value: 'Enter' };
+  const propose = (actions, resultTarget = 3) => browserQaProposal(planning, JSON.stringify({
+    rationale: 'Use the selector and Pulse.', actions, resultTarget, expected: 'Ignore me'
+  })).data.browserQaProposal;
+  const check = propose([select, tap, press]);
+  assert.deepEqual(check.steps.map(step => step.operation), ['select', 'tap', 'tap', 'press', 'expect text']);
+  assert.deepEqual(check.steps.at(-1), { operation: 'expect text', selector: '#status', value: 'Ready.' });
+  for (const invalid of [[select, tap], [select, tap, tap, press], [select, { ...tap, operation: 'click' }, press],
+    [select, tap, { ...press, value: 'Tab' }], [select, { ...tap, target: 90 }, press], [{ ...select, value: '5' }, tap, press]]) {
+    assert.throws(() => propose(invalid), /valid test/u);
+  }
+  assert.throws(() => propose([select, tap, press], 1), /valid test/u);
+  for (const previewObjective of ['Tap Pulse 0 times', 'Tap Pulse 15 times', 'Tap Pulse 14 times\nPress Enter', 'Tap Pulse then click Reset']) {
+    assert.throws(() => previewPlaytest({ ...fields, previewObjective }), /player action/u);
+  }
+  const valuePlan = { ...previewPlaytest({ ...fields, previewObjective: 'Choose channel 7', previewOutcome: 'value', previewExpected: '7' }),
+    controls: planning.controls };
+  const verified = browserQaProposal(valuePlan, JSON.stringify({ rationale: 'Check channel.', actions: [select], resultTarget: 1 }));
+  assert.deepEqual(verified.data.browserQaProposal.steps.at(-1), { operation: 'expect value', selector: '#frequency', value: '7' });
 });
 
 test('browser asset bindings keep media under portable paths and reject collisions or executable files', () => {

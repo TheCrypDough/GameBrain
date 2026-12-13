@@ -55,9 +55,19 @@ async function studio(t, specialist, teamModel, coordinate = false) {
     async installedDigest() { return live ? live.installedDigest() : 'c'.repeat(64); },
     async complete(request) {
       const packet = JSON.parse(request.messages[1].content);
-      if (packet.assignments || packet.shortlist) models.push(packet);
+      if (packet.assignments || packet.shortlist || packet.expectedResult) models.push(packet);
       if (live) return live.complete(request);
       let content = 'Keep the relay playable and review the browser build.';
+      if (packet.expectedResult) {
+        const target = id => packet.controls.find(item => item.id === id).number;
+        const canvas = packet.expectedResult.operation === 'expect log';
+        const actions = packet.requests.map(({ operation, key }) => {
+          if (canvas) return { target: target('canvas'), operation, value: key ?? '' };
+          if (operation === 'select') return { target: target('frequency'), operation, value: '7' };
+          return { target: target('pulse'), operation, value: '' };
+        });
+        content = JSON.stringify({ actions, resultTarget: canvas ? 0 : target('status'), rationale: 'Send pulses and check the signal.' });
+      }
       if (packet.shortlist) {
         const number = name => packet.shortlist.find(item => item.path === name).file;
         content = JSON.stringify({ reason: 'Coordinate the rule with the HUD.', work: [
@@ -332,7 +342,12 @@ async function submitTeamOnPhone({ origin, cookie }, route, fields) {
     await page.getByLabel('Preview builder').selectOption(fields.builder);
     await page.getByText('Check the preview automatically (optional)').click();
     await page.getByLabel('Browser profile').selectOption('phone');
-    await page.getByLabel('Playtest steps').fill(fields.plan);
+    if (fields.previewObjective) {
+      await page.getByLabel('What should the player do?').fill(fields.previewObjective);
+      await page.getByLabel('Exact expected result').fill(fields.previewExpected);
+      await page.getByLabel('After a failed playtest').selectOption(fields.previewRetries);
+      assert.equal(await page.getByLabel('Playtest steps').inputValue(), '');
+    } else await page.getByLabel('Playtest steps').fill(fields.plan);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     await page.getByRole('button', { name: /Start edit and preview/u }).tap();
     await page.waitForURL('**/missions/*');
@@ -350,6 +365,111 @@ const correctionFields = (scopeId, model) => ({ scopeId, requestId: randomUUID()
   question: 'Require two pulses before the relay succeeds. Update the success message to match my playtest exactly. Preserve all other behavior.',
   profile: 'phone', plan: 'tap #pulse\nexpect text #status | Waiting\ntap #pulse\nexpect text #status | Relay online.',
   previewRetries: '2', previewMinutes: '15' });
+
+test('a plain language preview assigns the team and the QA Lead checks the result without manual steps',
+  { skip: !chrome, timeout: 500_000 }, async t => {
+  const model = process.env.GAMEBRAIN_TEST_CODEX_SOURCE_MODEL;
+  const app = await studio(t, portableSpecialist, model, true);
+  const { project, workspace, base, store, send, post, fields, tick, worker, models } = app;
+  await prepareRelay(workspace, ['rules.js', 'hud.js']);
+  const route = base + '/workbench/source-review';
+  const input = { ...correctionFields(fields().expectedScopeId), plan: '', sourceLead: 'yes',
+    question: 'Players must tap twice to restore the relay. Keep Waiting after one tap. After two taps show exactly Channel secured. Keep the existing page and controls unchanged.',
+    previewObjective: 'Tap the Pulse button twice. Read the status after the second tap.', previewExpected: 'Channel secured.' };
+  for (const invalid of [{ previewExpected: '' }, { previewObjective: '' }, { previewExpected: 'x\ny' },
+    { previewOutcome: 'script' }, { plan: 'expect visible #pulse' }]) {
+    assert.equal((await send(route, { ...input, ...invalid })).status, 400);
+  }
+  const path = await submitTeamOnPhone(app, route, input);
+  const details = (mission = path) => store.missions.details(project, mission.split('/').at(-1));
+  const step = async (index, mission) => {
+    await tick(); await tick();
+    const task = details(mission).tasks[index];
+    assert.equal(task.run_state, 'completed', task.last_error ?? task.answer);
+    return task;
+  };
+  assert.deepEqual(details().tasks.map(item => item.action), ['plan', 'plan', 'build', 'test', 'plan']);
+  for (const i of [0, 1, 2]) await step(i);
+  assert.equal(details().previewStatus.message, 'Inspecting the game controls');
+  const inspect = await step(3);
+  assert.ok(JSON.parse(inspect.browser_qa_controls).some(item => item.selector === '#pulse'));
+  assert.equal(details().previewStatus.message, 'QA Lead is planning the player actions');
+  const lead = await step(4);
+  const proposal = JSON.parse(lead.browser_qa_proposal);
+  t.diagnostic((model || 'Fixture') + ' · QA Lead ' + JSON.stringify(proposal.steps));
+  const expected = [{ operation: 'tap', selector: '#pulse' }, { operation: 'tap', selector: '#pulse' },
+    { operation: 'expect text', selector: '#status', value: input.previewExpected }];
+  assert.deepEqual(proposal.steps, expected);
+  assert.equal(models.at(-1).objective, input.previewObjective);
+  assert.doesNotMatch(JSON.stringify(models.at(-1)), /hud\.js|rules\.js|window\.threshold|sha256|workspace/u);
+  assert.equal(details().tasks.length, 6);
+  assert.equal((await send(path + '/tasks/' + lead.id + '/qa-playtest', {})).status, 409);
+  await post(path + '/pause', {});
+  assert.equal(await worker.tick(), false);
+  await post(path + '/resume', {});
+  const checked = await step(5);
+  assert.equal(checked.browser_qa_outcome, 'passed', checked.answer);
+  assert.match(details().previewStatus.message, /Playtest passed/u);
+  const html = await (await send(path)).text();
+  assert.match(html, /Draft apply and retest/u);
+  assert.match(html, /Draft apply mission/u);
+  assert.doesNotMatch(html, /Draft this playtest/u);
+  const apply = await post(path + '/tasks/' + checked.id + '/apply-preview', {});
+  assert.equal(details(apply).state, 'draft');
+  await post(apply + '/authorize', { mode: 'yolo', reviewed: details(apply).reviewKey });
+  for (const i of [0, 1, 2]) await step(i, apply);
+  const replay = details(apply).tasks.at(-1);
+  assert.equal(replay.browser_qa_outcome, 'passed', replay.answer);
+  assert.deepEqual(store.browserQaJobs.get(project, replay.delivery_id).steps, expected);
+  assert.equal(models.filter(packet => packet.expectedResult).length, 1);
+  assert.deepEqual(store.catalog(), []);
+});
+
+test('a planned preview retains the first scenario for repairs and stops on a substituted test', { skip: !chrome, timeout: 120_000 }, async t => {
+  const { project, workspace, base, store, send, post, fields, tick, worker, models, scope } = await studio(t, portableSpecialist);
+  await prepareRelay(workspace, ['rules.js', 'hud.js']);
+  const route = base + '/workbench/source-review';
+  const input = { ...correctionFields(fields().expectedScopeId), plan: '', previewObjective: 'Tap Pulse twice', previewExpected: 'Relay online.' };
+  const limited = store.missions.saveScope(project, { ...scope, agentIds: scope.agentIds.filter(id => id !== 'gamebrain-ollama-specialist') });
+  assert.equal((await send(route, { ...input, scopeId: limited })).status, 409);
+  input.scopeId = store.missions.saveScope(project, scope);
+  const details = path => store.missions.details(project, path.split('/').at(-1));
+  const run = async count => { for (let i = 0; i < count * 2; i++) await tick(); };
+  const corrupt = await post(route, input);
+  const finish = store.ollamaJobs.finish;
+  const tamper = t.mock.method(store.ollamaJobs, 'finish', function (id, token, result, at) {
+    result.data.browserQaProposal.steps.at(-1).value = 'Channel secured.';
+    return finish.call(this, id, token, result, at);
+  });
+  await run(4);
+  tamper.mock.restore();
+  const rejected = details(corrupt);
+  assert.equal(rejected.tasks.length, 4);
+  assert.match(rejected.tasks.at(-1).last_error, /QA plan did not match/u);
+  assert.equal(await worker.tick(), false);
+  input.requestId = randomUUID();
+  const path = await post(route, input);
+  assert.equal(await post(route, input), path);
+  assert.equal((await send(route, { ...input, previewExpected: 'Different' })).status, 409);
+  await run(5);
+  const failed = details(path).tasks[4];
+  assert.equal(failed.browser_qa_outcome, 'failed', failed.answer);
+  assert.equal(details(path).tasks.length, 8);
+  await run(3);
+  const result = details(path);
+  assert.equal(result.tasks[7].browser_qa_outcome, 'passed', result.tasks[7].answer);
+  assert.equal(result.tasks.filter(step => step.browser_qa_proposal).length, 1);
+  assert.equal(models.filter(packet => packet.expectedResult).length, 2);
+  const original = JSON.parse(failed.input).browserQa;
+  const retry = JSON.parse(result.tasks[7].input).browserQa;
+  assert.deepEqual(retry.steps, original.steps);
+  assert.equal(retry.profile, original.profile);
+  assert.equal(retry.steps.at(-1).value, input.previewExpected);
+  assert.equal((await send(path + '/tasks/' + result.tasks[0].id + '/source-change', {})).status, 409);
+  const apply = await post(path + '/tasks/' + result.tasks[7].id + '/apply-preview', {});
+  assert.deepEqual(JSON.parse(details(apply).tasks[2].input).browserQa.steps, original.steps);
+  assert.deepEqual(store.catalog(), []);
+});
 
 test('repair a team preview by changing only the failing assignment under one approval', { skip: !chrome, timeout: 480_000 }, async t => {
   const model = process.env.GAMEBRAIN_TEST_CODEX_SOURCE_MODEL;
@@ -898,6 +1018,44 @@ for (const [label, builder] of [['portable web', portableSpecialist], ['Vite', b
 }
 
 for (const godot of [false, true]) {
+  test('QA Lead maps a preview scenario to ' + (godot ? 'Godot Web' : 'Vite'),
+    { skip: !chrome || (godot && !godotExecutable), timeout: 180_000 }, async t => {
+    const builder = godot ? godotSpecialist : browserBuildSpecialist;
+    const { workspace, base, store, project, scope, tick, post, worker } = await studio(t, builder);
+    if (godot) await cp(new URL('../fixtures/godot/weather-signal/', import.meta.url), workspace, { recursive: true });
+    else await prepareVite(workspace);
+    const paths = godot ? 'tuning.json' : nativeVite ? 'station.mjs' : 'index.html';
+    const scopeId = store.missions.saveScope(project, { ...scope, mode: 'mission' });
+    const details = path => store.missions.details(project, path.split('/').at(-1));
+    const approve = async path => post(path + '/authorize', { mode: 'mission', reviewed: details(path).reviewKey });
+    const proposal = await post(base + '/workbench/source-review', { question: 'Adjust the relay.', paths, proposeChange: 'yes' });
+    await approve(proposal);
+    await tick(); await tick();
+    const origin = details(proposal).tasks[0];
+    const input = { scopeId, builder: builder.id, requestId: randomUUID(), profile: 'phone',
+      ...(godot ? { preset: 'Web', previewOutcome: 'log', previewExpected: 'Signal restored.', previewReady: 'Weather Signal station panel ready.',
+        previewObjective: ['Press Tab', 'Press Enter', 'Press ArrowDown twice', 'Press Enter', 'Press Tab', 'Press Enter four times'].join('\n') }
+        : { previewExpected: 'Channel secured.', previewObjective: nativeVite ? 'Choose channel 7\nTap Pulse three times' : 'Tap Pulse' }) };
+    const path = await post(proposal + '/tasks/' + origin.id + '/source-preview', input);
+    assert.equal(details(path).state, 'draft');
+    assert.equal(await worker.tick(), false);
+    await approve(path);
+    for (const index of [0, 1, 2, 3]) {
+      await tick(); await tick();
+      const task = details(path).tasks[index];
+      assert.equal(task.run_state, 'completed', task.last_error ?? task.answer);
+    }
+    const replay = details(path).tasks[3];
+    const report = store.browserQaJobs.get(project, replay.delivery_id);
+    t.diagnostic(JSON.stringify(report.steps));
+    assert.equal(report.outcome, 'passed', replay.answer);
+    assert.equal(report.steps.at(-1).value, input.previewExpected);
+    const apply = await post(path + '/tasks/' + replay.id + '/apply-preview', {});
+    assert.equal(details(apply).state, 'draft');
+    assert.deepEqual(JSON.parse(details(apply).tasks[2].input).browserQa.steps, report.steps);
+    assert.deepEqual(store.catalog(), []);
+  });
+
   test(`retry a staged preview in ${godot ? 'Godot Web' : 'Vite'} and follow the repair on a phone`,
     { skip: !chrome || (godot && !godotExecutable), timeout: 180_000 }, async t => {
     const builder = godot ? godotSpecialist : browserBuildSpecialist;

@@ -174,6 +174,8 @@ To try a gameplay change, expand a Canvas proposal and choose **Propose a code c
 
 Inspect the edits first or choose **Propose and build in one mission** for a trusted project. Studio builds a private copy with Vite, Godot Web or a portable browser export. Play the result and check Browser QA before deciding whether to apply the changes. [Preview a source change](docs/first-release.md#preview-a-source-change)
 
+To have the QA Lead run the preview, open **Check the preview automatically**. Describe one action per line and give the exact result you expect. For example, choose Phone, enter “Tap Pulse twice” and expect “Channel secured.” Studio inspects the game and turns the lead’s choices into a repeatable check. [Plan a preview in plain language](docs/first-release.md#plan-a-preview-in-plain-language)
+
 To let the team fix a failed playtest, enter your steps under **Check the preview automatically** and choose **After a failed playtest**. Allow up to three repairs or leave the default stop in place. The QA lead picks one assignment to revisit. You can play each attempt and compare the results in Workbench. [Automatic preview repairs](docs/first-release.md#automatic-preview-repairs)
 
 When the preview passes, choose **Draft apply and retest** on its playtest. Review the files and authorize the mission. Studio saves the edit, rebuilds the project and checks the new private revision. From there you can play it, ask the review council, preview the listing or prepare launch copy. [Apply a passing preview](docs/first-release.md#apply-a-passing-preview)
