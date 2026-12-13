@@ -363,6 +363,7 @@ with r.open(sys.argv[1],'w',width=300,height=200,count=1,dtype='float32',crs='EP
   assert.equal(packed.status, 200);
   const rescueKit = await readKit(Buffer.from(await packed.arrayBuffer()));
   assert.ok(rescueKit.has('raft.glb'));
+  assert.match(rescueKit.get('helm.gd').toString(), /"GROUND SPEED" if hull\.rules\.get\("moored", false\) else "WATER SPEED"/u);
   assert.deepEqual(JSON.parse(rescueKit.get('launch.json')), { ...saved.provenance.rescue, moored: true });
   const pinned = store.library.pinnedEnvironment(project, build.id);
   store.library.unpin(project, build.id);

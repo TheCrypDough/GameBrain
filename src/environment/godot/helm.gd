@@ -92,7 +92,7 @@ func _draw() -> void:
 	var count := "%d / %d" % [hull.aboard, hull.rafts.size()] if rescue else "%03d°" % posmod(roundi(rad_to_deg(hull.heading)), 360)
 	caption(count, left + Vector2(66, 46), 25)
 	plate(Rect2(right, Vector2(126, 68)), INK)
-	caption("WATER SPEED", right + Vector2(63, 18), 13, MINT)
+	caption("GROUND SPEED" if hull.rules.get("moored", false) else "WATER SPEED", right + Vector2(63, 18), 13, MINT)
 	caption("%.1f m/s" % hull.transfer_speed(), right + Vector2(63, 46), 21)
 	var dial := Vector2(middle, 53)
 	draw_circle(dial, 37, INK, true, -1, true)
