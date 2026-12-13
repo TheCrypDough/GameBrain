@@ -145,7 +145,17 @@ export function checkEdit(context, choice) {
     return { clip, start_ms: start_ms + (item.part === 'ending' ? trim : 0),
       end_ms: end_ms - (item.part === 'opening' ? trim : 0) };
   });
-  const timeline = items => JSON.stringify(items.map(s => [context.sources?.[s.clip - 1].source ?? s.clip, s.start_ms, s.end_ms]));
+  // The same source can be placed on the timeline twice with different clip boundaries.
+  function timeline(items) {
+    const spans = [];
+    for (const { clip, start_ms, end_ms } of items) {
+      const source = context.sources?.[clip - 1].source ?? clip;
+      const last = spans.at(-1);
+      if (last?.source === source && last.end_ms === start_ms) last.end_ms = end_ms;
+      else spans.push({ source, start_ms, end_ms });
+    }
+    return JSON.stringify(spans);
+  }
   if (director && timeline(sequence) === timeline(checkEdit({ shots }, director))) {
     throw new Error('The Editor repeated the Director’s cut. Ask for a different opening or rhythm.');
   }

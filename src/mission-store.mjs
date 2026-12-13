@@ -1664,12 +1664,15 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const { goal } = mission(projectId, missionId);
       const source = editSource(missionId);
       const choices = source.steps.slice(3).map(step => {
-        const { editRender: { variant, editId } } = JSON.parse(step.input);
-        const render = repairResult(missionId, step.id, 'ffmpeg');
+        // Read the precise recipe supplied to the successful worker, even after the editing rules change.
+        const job = db.prepare(`SELECT j.id, j.input, j.result FROM local_job j
+          JOIN mission_run r ON r.task_id = j.task_id AND r.delivery_id = j.id AND r.state = 'completed'
+          WHERE j.task_id = ? AND j.status = 'completed' AND j.provider = 'ffmpeg'`).get(step.id);
+        const render = job && JSON.parse(job.result);
         if (!render?.preview) throw new StudioError('Both private previews must finish before comparison.', 409);
-        const job = db.prepare('SELECT delivery_id FROM mission_run WHERE task_id = ?').get(step.id);
-        return { variant, editId, renderId: job.delivery_id, preview: render.preview, duration: render.durationSeconds,
-          ...assembleEdit(source, variant) };
+        const { title, format, clips, audioCues, editRender: { variant, editId, plan } } = JSON.parse(job.input);
+        return { variant, editId, renderId: job.id, preview: render.preview, duration: render.durationSeconds,
+          title, format, clips, audioCues, plan };
       });
       return { missionId, goal, source: source.editScan, choices };
     },
@@ -4039,7 +4042,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           if (input.editScan) input.clips = source.editable;
           if (input.editPlan) input.specialistWork.directing = editContext(source, input.editPlan === 'B');
           if (input.editRender) {
-            const { title, format, clips, audioCues } = assembleEdit(source, input.editRender.variant);
+            const { title, format, clips, audioCues, plan } = assembleEdit(source, input.editRender.variant);
+            input.editRender.plan = plan;
             Object.assign(input, { title, format, clips, audioCues });
           }
         } catch {

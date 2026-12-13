@@ -33,6 +33,7 @@ test('keeps protected footage outside the choices, even for whole locked clips',
 });
 
 test('selects bounded measurements, rejects invented shots, repeated trims and model-supplied files', () => {
+  assert.equal(measureFrames(Buffer.alloc(48 * 27), { start_ms: 0, end_ms: 100 })[0].end_ms, 100);
   const group = measureFrames(Buffer.alloc(48 * 27 * 80), { start_ms: 250, end_ms: 10250 });
   assert.equal(group.length, 3);
   const shots = shotList(Array(20).fill(group));
@@ -45,6 +46,14 @@ test('selects bounded measurements, rejects invented shots, repeated trims and m
     { shots: director.shots }, { preferred: 'C' }]) {
     assert.throws(() => checkEdit({ shots, director }, { ...editor, ...wrong }), /distinct|repeated/u);
   }
+});
+
+test('splitting a shot on a second copy of the footage does not produce a different edit', () => {
+  const shots = [{ number: 1, clip: 1, start_ms: 0, end_ms: 2000 }, { number: 2, clip: 2, start_ms: 0, end_ms: 1000 },
+    { number: 3, clip: 3, start_ms: 1000, end_ms: 2000 }];
+  const context = { shots, sources: shots.map(() => ({ source: 1 })), director: { ...director, shots: [shot(1)] } };
+  assert.throws(() => checkEdit(context, { ...editor, shots: [shot(2), shot(3)] }), /repeated/u);
+  assert.equal(checkEdit(context, { ...editor, shots: [shot(3), shot(2)] }).length, 2);
 });
 
 const ffmpeg = (args, options) => promisify(execFile)(process.env.GAMEBRAIN_FFMPEG ?? 'ffmpeg',
@@ -172,6 +181,14 @@ test('directs two private cuts from measured footage and opens either as a separ
   assert.equal(store.content.renders(project, cutId).length, 0);
   assert.equal(store.content.renders(project).length, 2);
   assert.deepEqual(await readdir(scratchRoot), []);
+  const first = { renderId: choices[0].renderId, sha256: choices[0].preview.sha256 };
+  assert.equal((await send(comparison + '/A', { ...first, sha256: '0'.repeat(64) })).status, 409);
+  store.library.unpin(project, musicVersion);
+  assert.equal((await send(comparison + '/A', first)).status, 409);
+  await post(`${music}/versions/${musicVersion}/pin`, { projectId: project });
+  store.library.unpin(project, versionId);
+  assert.equal((await send(comparison + '/A', first)).status, 409);
+  await post(`${asset}/versions/${versionId}/pin`, { projectId: project });
   for (const [i, option] of choices.entries()) {
     const open = comparison + '/' + option.variant;
     const data = { renderId: option.renderId, sha256: option.preview.sha256 };
@@ -211,6 +228,11 @@ test('directs two private cuts from measured footage and opens either as a separ
       await phone.waitForFunction(() => [...document.querySelectorAll('video')].every(video => video.readyState >= 1));
       assert.equal(await phone.locator('video').count(), 2);
       assert.equal(await phone.evaluate(() => document.body.scrollWidth), 390);
+      await phone.locator('.shot-strip').first().getByRole('button', { name: 'Ending', exact: true }).tap();
+      await phone.waitForFunction(() => document.querySelector('video').currentTime > 1);
+      const download = phone.waitForEvent('download');
+      await phone.getByText('Download MP4').last().tap();
+      assert.equal((await download).suggestedFilename(), 'GameBrain-B.mp4');
       await phone.getByText('Open B as editable cut').tap();
       await phone.waitForURL(origin + base + '/content/cuts/' + choices[1].editId);
       assert.equal(await phone.locator('form[action$="/direct"]').count(), 1);
@@ -221,4 +243,14 @@ test('directs two private cuts from measured footage and opens either as a separ
   const again = await post(direct, { ...form, musicId: '', requestId: randomUUID(), scopeId: store.missions.scope(project).id,
     sourceHash: changed.match(/name="sourceHash" value="([a-f0-9]+)"/u)[1] });
   assert.equal(store.missions.details(project, again.split('/').at(-1)).state, 'ready');
+  if (!live) {
+    for (let i = 0; i < 8 && await worker.tick(); i++) {
+      await runner.stop();
+      at += 4000;
+    }
+    const failed = store.missions.details(project, again.split('/').at(-1));
+    assert.equal(failed.tasks[1].run_state, 'failed');
+    assert.match(failed.tasks[1].answer, /distinct shot numbers/u);
+    assert.equal(store.content.renders(project).length, 2);
+  }
 });

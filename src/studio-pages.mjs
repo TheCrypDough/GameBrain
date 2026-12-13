@@ -4013,29 +4013,41 @@ function editTimeline(clips) {
   return `<ol>${clips.map(clip => `<li>${e(clip.title)} · ${e(clip.label)} · ${clip.start_ms / 1000}–${clip.end_ms / 1000} s</li>`).join('')}</ol>`;
 }
 
+function shotStrip({ plan, clips }, source) {
+  const names = [...(source.openingMs ? ['Opening'] : []),
+    ...plan.shots.map(({ number, part }) => `Shot ${number} · ${part}`), ...(source.endingMs ? ['Ending'] : [])];
+  let at = 0;
+  return clips.map((clip, i) => {
+    const start = at;
+    at += clip.end_ms - clip.start_ms;
+    return `<span data-time="${start / 1000}">${e(names[i])}</span>`;
+  }).join('');
+}
+
 export function editComparisonPage(projectId, { missionId, source, goal, choices }) {
   const base = projectPath(projectId);
   return layout('Compare cuts', `
-    <div class="hero"><a class="back" href="${base}/missions/${e(missionId)}">← Editing mission</a>
-      <h1>Compare cuts</h1><p class="prose">${e(goal)}</p>
-      <p>Editor’s pick · <strong>${e(choices[1].plan.preferred)}</strong> · ${e(choices[1].plan.reason)}</p>
-      <p>Each option opens as a separate timeline with source audio. Opening it again keeps your changes.
-      <a href="${cutPath(projectId, source.cutId)}">Original · ${e(source.title)}</a></p></div>
+    <div class="hero edit-hero"><a class="back" href="${base}/missions/${e(missionId)}">← Editing mission</a>
+      <h1>Compare cuts</h1>
+      <p><strong>Editor’s pick · ${e(choices[1].plan.preferred)}</strong> · ${e(choices[1].plan.reason)}</p>
+      <details><summary>Editing direction</summary><p class="prose">${e(goal)}</p></details></div>
     <div class="detail-grid edit-options">${choices.map(({ title, plan, variant, renderId, preview, duration, clips, audioCues }, i) => `
       <section class="panel"><p class="muted">${i ? 'Editor' : 'Film Director'} · ${duration.toFixed(2)} s</p>
         <h2>${e(title)}</h2>
         <video class="review-video" aria-label="Preview ${variant}" controls playsinline preload="metadata" src="${base}/content/renders/${e(renderId)}/preview"></video>
-        <p class="shot-strip">${source.openingMs ? `<span>Opening · ${source.openingMs / 1000} s</span>` : ''}
-          ${plan.shots.map(({ number, part }) => `<span>${number} · ${e(part)}</span>`).join('')}
-          ${source.endingMs ? `<span>Ending · ${source.endingMs / 1000} s</span>` : ''}</p>
+        <p class="shot-strip">${shotStrip({ plan, clips }, source)}</p>
         ${audioCues.map(cue => `<p class="muted">Music · ${e(cue.title)} · ${(cue.end_ms - cue.start_ms) / 1000} s</p>`).join('')}
         ${i ? '' : `<p>${e(plan.reason)}</p>`}
-        <form method="post" action="${base}/content/edits/${e(missionId)}/${variant}">
+        <form class="row" method="post" action="${base}/content/edits/${e(missionId)}/${variant}">
           <input type="hidden" name="renderId" value="${e(renderId)}">
           <input type="hidden" name="sha256" value="${e(preview.sha256)}">
           <button class="action">Open ${variant} as editable cut</button>
+          <a class="quiet" download="GameBrain-${variant}.mp4" href="${base}/content/renders/${e(renderId)}/preview">Download MP4</a>
         </form><details><summary>Source timings · ${clips.length} clips</summary>${editTimeline(clips)}</details>
-      </section>`).join('')}</div>`, 'studio');
+      </section>`).join('')}</div>
+      <p class="feedback">Each option opens as a separate timeline with source audio. Opening it again keeps your changes.
+      <a href="${cutPath(projectId, source.cutId)}">Original · ${e(source.title)}</a></p>
+      <script src="/edit-playback.js" defer></script>`, 'studio');
 }
 
 export function cutPage(project, { cut, storyboard, clips, sources, audioSources, narration, audioCues, captions }, renders,

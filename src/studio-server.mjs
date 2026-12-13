@@ -140,6 +140,7 @@ const releaseActivityScript = Buffer.concat([audienceBrowser, await readFile(new
 const releaseExperienceScript = Buffer.concat([audienceBrowser, playedMedia, await readFile(new URL('./release-experience.js', import.meta.url))]);
 const browserAssetScript = await readFile(new URL('./browser-asset-form.js', import.meta.url), 'utf8');
 const playableFilmForm = await readFile(new URL('./playable-film-form.js', import.meta.url), 'utf8');
+const editPlayback = await readFile(new URL('./edit-playback.js', import.meta.url), 'utf8');
 const uuid = '[a-f0-9-]{36}';
 const studioId = new RegExp(`^${uuid}$`);
 const liveCanvasRoute = new RegExp(`^/studio/projects/(${uuid})/canvas(?:/(feed|restart|working))?$`);
@@ -817,6 +818,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       if (method === 'GET' && path === '/browser-asset-form.js') {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
         return response.end(browserAssetScript);
+      }
+      if (method === 'GET' && path === '/edit-playback.js') {
+        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+        return response.end(editPlayback);
       }
       if (method === 'GET' && path === '/playable-film-form.js') {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
@@ -2896,15 +2901,16 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           back = `/studio/projects/${projectId}/missions/${missionId}`;
           const review = store.missions.editChoices(projectId, missionId);
           if (method === 'GET' && !variant) {
-            response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; media-src 'self'`);
+            response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; media-src 'self'; script-src 'self'`);
             return page(response, editComparisonPage(projectId, review));
           }
-          if (method !== 'POST' || !variant || !libraryFiles) throw new StudioError('Open a finished edit from its comparison.', 405);
+          if (method !== 'POST' || !variant || !libraryFiles || !reviewMedia) throw new StudioError('Open a finished edit from its comparison.', 405);
           const { renderId, sha256 } = await formData(request);
           const selected = review.choices.find(item => item.variant === variant);
           if (!selected || selected.renderId !== renderId || selected.preview.sha256 !== sha256) {
             throw new StudioError('Review this exact preview before opening the edit.', 409);
           }
+          await reviewMedia.verify(selected.preview);
           for (const versionId of new Set(selected.clips.map(clip => clip.version_id))) {
             const version = store.library.videoSource(projectId, versionId);
             await libraryFiles.verify({ ...version, id: versionId });

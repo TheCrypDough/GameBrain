@@ -10,7 +10,7 @@ export function createLocalWorker({ jobs, perform, clock = Date.now }) {
     }, 20_000);
     heartbeat.unref();
     active = Promise.resolve().then(() => perform(claim))
-      .catch(error => ({ status: 'failed', answer: String(error.stderr?.trim() || error.message).slice(0, 4000) }))
+      .catch(error => ({ status: 'failed', answer: (String(error.stderr ?? '').trim() || String(error.message)).slice(0, 4000) }))
       .then(result => jobs.finish(claim.id, claim.token, result, clock()))
       .catch(error => console.error('GameBrain local worker result:', error.message))
       .finally(() => { clearInterval(heartbeat); active = undefined; });
