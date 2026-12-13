@@ -5,6 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { parseEnvironment } from './environment-sampler.mjs';
 import { withPinnedEnvironment } from './environment-source.mjs';
 import { checkedRescue } from './rescue-rules.mjs';
+import { checkMoorings, coastalWaters, obstructionFile } from './coastal-rescue.mjs';
 import { flightBounds, flightCourse } from './environment/three/flight-course.mjs';
 import { checkedMove, checkedSequence } from './environment/three/camera-move.mjs';
 import { cameraGltf } from './environment/three/camera-gltf.mjs';
@@ -13,7 +14,8 @@ import { webBuildFingerprint } from './web-build.mjs';
 
 const route = 'flight-course.json';
 const alternate = 'alternate-weather.json';
-const maxBytes = name => name === 'flight-map.png' ? 2 * 1024 * 1024 : name === 'geography.json' ? 1024 * 1024 : 32 * 1024;
+const maxBytes = name => name === 'regional-water.bin' ? 16 * 1024 * 1024 : name === 'coastal-waves.bin' ? 129 * 129 * 32
+  : name === 'flight-map.png' ? 2 * 1024 * 1024 : name === 'geography.json' ? 1024 * 1024 : 32 * 1024;
 const sha = data => createHash('sha256').update(data).digest('hex');
 const mismatch = () => new StudioError('The saved game or its environment differs from the browser revision.', 409);
 
@@ -26,9 +28,9 @@ export function hasSeaLaunch({ provenance }) {
     Boolean(provenance.files?.['environment.json']) && !provenance.files[route];
 }
 
-export const hasRescue = build => hasSeaLaunch(build) && !build.provenance.files['geography.json'];
+export const hasRescue = build => hasSeaLaunch(build) && (!build.provenance.files['geography.json'] || Boolean(build.provenance.rescue));
 
-// Read only the requested small JSON members. The HTML can contain hundreds of MiB of models.
+// Read only the requested bounded members. The HTML can contain hundreds of MiB of models.
 async function embeddedMembers(chunks, names) {
   const fields = names.map(name => ({ name, tag: `<script type="application/octet-stream" id="file:${name}">`, carry: '' }));
   const result = {};
@@ -197,17 +199,26 @@ export async function flightInputs(build, webBuilds, { timeline, map = false } =
 export async function seaInputs(build, webBuilds, timeline) {
   const names = ['environment-build.json', ...(build.provenance.files[alternate] ? [alternate] : [])];
   if (!timeline) names.push('environment.json');
+  const mapped = hasRescue(build) && build.provenance.files['geography.json'];
+  if (mapped && !timeline) {
+    names.push('geography.json', 'regional-water.bin');
+    if (build.provenance.files['coastal-waves.bin']) names.push('coastal-waves.bin');
+    if (build.provenance.files[obstructionFile]) names.push(obstructionFile);
+  }
   try {
     const payload = await worldFiles(build, webBuilds, names);
     delete payload['environment-build.json'];
     const profile = timeline?.profile ?? parseEnvironment(payload['environment.json'].toString('utf8'));
     const rules = hasRescue(build) ? checkedRescue(build.provenance.rescue) : null;
+    const waters = mapped && !timeline && coastalWaters(JSON.parse(payload['geography.json']),
+      payload['regional-water.bin'], payload['coastal-waves.bin'], payload[obstructionFile]);
+    if (waters) checkMoorings(waters, rules);
     let second;
     if (payload[alternate]) {
       second = parseEnvironment(JSON.stringify({ ...profile, keyframes: JSON.parse(payload[alternate]) }));
       if (second.keyframes.at(-1).at !== profile.keyframes.at(-1).at) throw mismatch();
     }
-    return { payload, rules, profile, second };
+    return { payload, rules, profile, second, ...(waters && { waters }) };
   } catch { throw new StudioError('The saved launch or its weather differs from the browser revision.', 409); }
 }
 

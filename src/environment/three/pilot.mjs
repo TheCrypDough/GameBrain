@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { advanceLaunch, fitsChannel, guideRescue, launchHull, rescueRun } from './launch-physics.mjs';
+import { advanceLaunch, fitsChannel, guideRescue, launchHull, rescueRun, transferSpeed } from './launch-physics.mjs';
 import { offshoreSky, rescueLaunch, sprayCloud, survivalRaft } from './launch-art.mjs';
 import { launchSound } from './launch-sound.mjs';
 
@@ -10,22 +10,22 @@ const compass = angle => String((degrees(angle) % 360 + 360) % 360).padStart(3, 
 export function pilot({ scene, camera, land, afloat, conditions, profile, buoy, flightCourse, rescue }) {
   const button = el('helm-toggle'), hint = el('helm-hint'), view = el('stern-view');
   const beacon = el('beacon').querySelector('span');
-  const label = afloat ? 'Pilot boat' : 'Sea rescue';
+  const label = afloat ? rescue ? 'Coastal rescue' : 'Pilot boat' : 'Sea rescue';
   const level = profile.waterLevel;
   const sound = launchSound(el('boat-audio'));
   const water = (x, z) => conditions.waveAt(x, -z);
   let hull, run, group, boat, spray, raft, flare, cameraHeight, sky;
   let underway = false, reverse = false, bearing = 0, nextHud = 0, message = '';
   button.textContent = label;
-  el('helm-label').textContent = afloat ? 'Heading' : label;
+  el('helm-label').textContent = afloat ? rescue ? 'Crews safe' : 'Heading' : label;
 
   function create() {
     group = new THREE.Group();
     boat = rescueLaunch();
     spray = sprayCloud();
     group.add(boat, spray.mist);
-    if (!afloat) {
-      if (!profile.storm) {
+    if (!afloat || rescue) {
+      if (!afloat && !profile.storm) {
         sky = offshoreSky();
         group.add(sky);
       }
@@ -40,7 +40,8 @@ export function pilot({ scene, camera, land, afloat, conditions, profile, buoy, 
   function reset() {
     if (!group) create();
     hull = launchHull(0, 0, level);
-    if (afloat && !fitsChannel(0, 0, 0, afloat)) {
+    if (afloat && rescue) hull.heading = Math.atan2(rescue.rafts[0].x, -rescue.rafts[0].z);
+    if (afloat && !fitsChannel(0, 0, hull.heading, afloat)) {
       // A buoy fits narrower channels. Try the heading along the channel.
       hull.heading = Math.PI / 2;
       if (!fitsChannel(0, 0, hull.heading, afloat)) {
@@ -51,7 +52,7 @@ export function pilot({ scene, camera, land, afloat, conditions, profile, buoy, 
     }
     bearing = hull.heading;
     cameraHeight = level;
-    run = afloat ? null : rescueRun(hull.x, hull.z, rescue);
+    run = afloat && !rescue ? null : rescueRun(hull.x, hull.z, rescue, Boolean(afloat));
     message = '';
     reverse = false;
     view.textContent = 'Bow view';
@@ -119,7 +120,8 @@ export function pilot({ scene, camera, land, afloat, conditions, profile, buoy, 
     if (hull.elapsed < nextHud && !message && !run?.finished) return;
     nextHud = hull.elapsed + .08;
     el('aboard').textContent = run ? run.aboard + ' / ' + run.rafts.length : compass(hull.heading);
-    el('knots').textContent = hull.speed.toFixed(1) + ' m/s';
+    const speed = transferSpeed(run, hull);
+    el('knots').textContent = speed.toFixed(1) + ' m/s';
     beacon.hidden = Boolean(run?.finished);
     beacon.style.transform = 'rotate(' + (direction?.bearing ?? -hull.heading) + 'rad)';
     el('beacon').setAttribute('aria-label', run?.finished ? 'Finish time' : direction
@@ -130,8 +132,8 @@ export function pilot({ scene, camera, land, afloat, conditions, profile, buoy, 
     const text = !underway ? (run ? `Follow the arrow to each raft. Slow to ${run.pickupSpeed} m/s within ${run.pickupRadius} m.` : 'Use the arrows to steer. Down brakes and reverses.')
       : hull.grounded ? 'Shallow water or map edge. Reverse and turn.'
       : run?.finished ? (run.rafts.length === 3 ? 'All three crews safe' : 'Rescue complete') + ' · Reset to play again'
-      : message || (direction?.near ? hull.speed > run.pickupSpeed ? 'Brake now · Hold ↓' : 'Taking crew aboard…'
-        : direction && direction.distance < run.pickupRadius + 9 && hull.speed > run.pickupSpeed ? 'Slow down · Hold ↓' : '');
+      : message || (direction?.near ? speed > run.pickupSpeed ? 'Brake now · Hold ↓' : 'Taking crew aboard…'
+        : direction && direction.distance < run.pickupRadius + 9 && speed > run.pickupSpeed ? 'Slow down · Hold ↓' : '');
     if (hint.textContent !== text) hint.textContent = text;
   }
 

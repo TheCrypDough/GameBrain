@@ -61,11 +61,15 @@ export const checkFlightRuntime = (build, webBuilds) => checkRuntime(build, webB
 // exactly the defaults for editable rescues. Never match on version alone.
 const fixedRescue = 'a386323750c821504a8500a6f696b18a15cf7a437e3824ebea32ecc19cf8d155';
 const editableRescue = 'a323ece917d1df47e9802cca8cbe5c73bab97a604e1273c49f3fe04a47dd8c7d';
+// Only mapped rescues use stationary crews. The drifting transfer uses
+// the same current, speed and pickup rules in these three exact players.
+const mooredRescue = '913dee67ea7080640535a592572cdda74b4b4e7b2b519613337374667dac7fcb';
 export function checkRescueRuntime(build, webBuilds) {
-  const legacy = !Object.hasOwn(build.provenance, 'rescue') && rescueRuleSha256 === editableRescue;
+  const drifting = !build.provenance.files?.['geography.json'] && rescueRuleSha256 === mooredRescue;
+  const legacy = drifting && !Object.hasOwn(build.provenance, 'rescue');
   return checkRuntime(build, webBuilds, {
     receipt: build.rescueRuntime, names: rescueModules, failure: wrongRescue,
-    matches: rules => rules === rescueRuleSha256 || (legacy && rules === fixedRescue),
+    matches: rules => rules === rescueRuleSha256 || (drifting && rules === editableRescue) || (legacy && rules === fixedRescue),
     scriptHash: legacy && 'b45620b6be296f0f6c1fab27b3446cabf388f2e17707482c4e5f26c677eceef1'
   });
 }

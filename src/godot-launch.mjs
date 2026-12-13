@@ -23,17 +23,18 @@ function vessel(name, { geometry }) {
   }, binary);
 }
 
-export async function godotLaunchRuntime(fitted, mapped, rescue = defaultRescue()) {
+export async function godotLaunchRuntime(fitted, mapped, rescue) {
   const runtime = await godotEnvironmentRuntime(fitted);
   for (const name of ['launch.gd', 'launch.tscn', 'helm.gd', 'launch-physics.gd', 'launch-wake.gd', 'offshore.gdshader', 'launch-smoke.gd']) {
     runtime[name === 'launch-smoke.gd' ? 'smoke.gd' : name] = await readFile(new URL('./environment/godot/' + name, import.meta.url));
   }
   runtime['launch.glb'] = vessel('Launch', rescueLaunch());
-  if (!mapped) runtime['raft.glb'] = vessel('Raft', survivalRaft());
-  runtime['launch.json'] = Buffer.from(JSON.stringify(mapped ? { ...defaultRescue(), rafts: [] } : rescue, null, 2) + '\n');
+  if (!mapped || rescue) runtime['raft.glb'] = vessel('Raft', survivalRaft());
+  const mission = mapped ? rescue ? { ...rescue, moored: true } : { ...defaultRescue(), rafts: [] } : rescue ?? defaultRescue();
+  runtime['launch.json'] = Buffer.from(JSON.stringify(mission, null, 2) + '\n');
   runtime['gamebrain-godot.json'] = Buffer.from(JSON.stringify({ smokeScript: 'smoke.gd', startupMarker: 'GameBrain launch ready.' }) + '\n');
   runtime['project.godot'] = Buffer.from(runtime['project.godot'].toString()
-    .replace('GameBrain Environment', mapped ? 'Coastal Launch' : 'Breakwater Rescue').replace('res://environment.tscn', 'res://launch.tscn')
+    .replace('GameBrain Environment', mapped ? rescue ? 'Coastal Rescue' : 'Coastal Launch' : 'Breakwater Rescue').replace('res://environment.tscn', 'res://launch.tscn')
     .replace('[rendering]', '[rendering]\nanti_aliasing/quality/msaa_3d=1'));
   runtime['export_presets.cfg'] = Buffer.from(runtime['export_presets.cfg'].toString()
     .replaceAll('include_filter="', 'include_filter="launch.json,alternate-weather.json,'));

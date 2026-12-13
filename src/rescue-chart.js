@@ -1,6 +1,6 @@
 const section = document.querySelector('[data-rescue]');
 const report = section.closest('.rescue-report');
-const { rules, tracks } = JSON.parse(section.dataset.rescue);
+const { rules, tracks, chart } = JSON.parse(section.dataset.rescue);
 const canvas = section.querySelector('canvas'), ctx = canvas.getContext('2d');
 const time = section.querySelector('[type=range]'), clock = section.querySelector('output');
 const play = section.querySelector('.flight-time button'), weather = section.querySelector('[aria-label="Replay weather"]');
@@ -9,6 +9,30 @@ const edit = report.querySelector('.rescue-edit'), placement = section.querySele
 const selected = placement.querySelector('select');
 const palette = ['#89e6c5', '#ffd085'];
 let start = 0, playing = false, previous = 0, placing = false, dirty = false, toPoint, frame;
+
+function soundings({ cells, side }) {
+  const values = atob(cells);
+  const raster = document.createElement('canvas');
+  raster.width = raster.height = side;
+  const brush = raster.getContext('2d');
+  const pixels = brush.createImageData(side, side);
+  const colors = [[73, 61, 47], [63, 123, 115], [41, 94, 89], [12, 52, 78]];
+  const half = (side - 1) / 2;
+  let west = 0, east = 0, north = 0, south = 0;
+  for (let i = 0; i < values.length; i++) {
+    const cell = values.charCodeAt(i);
+    pixels.data.set(colors[cell], i * 4);
+    pixels.data[i * 4 + 3] = 255;
+    if (cell !== 3) continue;
+    const x = i % side - half, y = half - Math.floor(i / side);
+    west = Math.min(x, west); east = Math.max(x, east);
+    north = Math.max(y, north); south = Math.min(y, south);
+  }
+  brush.putImageData(pixels, 0, 0);
+  return { raster, west, east, north, south, half,
+    clear: (x, y) => values.charCodeAt((half - y) * side + x + half) === 3 };
+}
+const shore = chart && soundings(chart);
 
 function sample(track, seconds) {
   const i = track.findIndex(p => p[0] > seconds);
@@ -68,7 +92,8 @@ function draw() {
     west = Math.min(west, x); east = Math.max(east, x);
     south = Math.min(south, y); north = Math.max(north, y);
   }
-  if (placing) { include(-180, -180); include(180, 180); }
+  if (placing && shore) { include(shore.west, shore.south); include(shore.east, shore.north); }
+  else if (placing) { include(-180, -180); include(180, 180); }
   else for (const route of routes) for (const p of route) {
     include(p[1], p[2]);
     for (let i = p[3]; i < crews.length; i++) include(crews[i][0] + p[4], crews[i][1] + p[5]);
@@ -82,6 +107,11 @@ function draw() {
   const sea = ctx.createRadialGradient(w * .5, h * .5, 0, w * .5, h * .5, Math.max(w, h) * .6);
   sea.addColorStop(0, '#16404b'); sea.addColorStop(1, '#0e252c');
   ctx.fillStyle = sea; ctx.fillRect(0, 0, w, h);
+  if (shore) {
+    const [left, top] = map(-shore.half - .5, shore.half + .5);
+    ctx.fillStyle = '#493d2f'; ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(shore.raster, left, top, chart.side * unit, chart.side * unit);
+  }
   const grid = '#98cfd31c';
   for (let x = ox % spacing; x < w; x += spacing) path([[x, 6], [x, h - 6]], grid, 1);
   for (let y = oy % spacing; y < h; y += spacing) path([[0, y], [w, y]], grid, 1);
@@ -121,7 +151,7 @@ function draw() {
     dot(map(p[1], p[2]), i ? 4 : 7, palette[i], '#0d2529', 1.5);
   });
   clock.textContent = t.toFixed(2) + ' s';
-  live.textContent = placing ? 'Tap a point inside the square to move the selected raft.' :
+  live.textContent = placing ? shore ? 'Tap blue water to move the selected raft.' : 'Tap a point inside the square to move the selected raft.' :
     current.map((p, i) => (i ? 'Single ' : 'Combined ') + p[3] + '/' + crews.length).join('   ·   ');
 }
 
@@ -166,7 +196,7 @@ for (const button of section.querySelectorAll('[data-at]')) button.addEventListe
 function mode(on) {
   pause();
   placing = on;
-  title.textContent = on ? 'Place rafts' : dirty ? 'Last test' : 'Open water';
+  title.textContent = on ? 'Place rafts' : dirty ? 'Last test' : shore ? 'Coastal rescue' : 'Open water';
   canvas.toggleAttribute('data-place', on);
   placement.hidden = !on;
   if (weather) weather.disabled = on;
@@ -194,7 +224,9 @@ if (edit) {
       east.setCustomValidity('');
       if (row.hidden || !east.value || !north.value) continue;
       const x = +east.value, y = +north.value;
-      if (seen.some(([px, py]) => Math.hypot(x - px, y - py) < 20)) {
+      if (shore && Number.isInteger(x) && Number.isInteger(y) && Math.max(Math.abs(x), Math.abs(y)) <= shore.half && !shore.clear(x, y)) {
+        east.setCustomValidity('Choose blue water connected to the launch.');
+      } else if (seen.some(([px, py]) => Math.hypot(x - px, y - py) < 20)) {
         east.setCustomValidity('Keep each raft 20 metres from the start and other crews.');
       }
       seen.push([x, y]);
@@ -223,6 +255,10 @@ if (edit) {
     const box = canvas.getBoundingClientRect();
     const [x, y] = toPoint(event.clientX - box.left, event.clientY - box.top);
     if (Math.abs(x) > 180 || Math.abs(y) > 180) return;
+    if (shore && !shore.clear(x, y)) {
+      live.textContent = 'Too shallow or disconnected. Tap blue water.';
+      return;
+    }
     edit.elements['east' + selected.value].value = x;
     edit.elements['north' + selected.value].value = y;
     changed();

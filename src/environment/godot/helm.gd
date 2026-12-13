@@ -93,7 +93,7 @@ func _draw() -> void:
 	caption(count, left + Vector2(66, 46), 25)
 	plate(Rect2(right, Vector2(126, 68)), INK)
 	caption("WATER SPEED", right + Vector2(63, 18), 13, MINT)
-	caption("%.1f m/s" % hull.speed, right + Vector2(63, 46), 21)
+	caption("%.1f m/s" % hull.transfer_speed(), right + Vector2(63, 46), 21)
 	var dial := Vector2(middle, 53)
 	draw_circle(dial, 37, INK, true, -1, true)
 	draw_arc(dial, 35, 0, TAU, 72, GOLD if not hull.finished else MINT, 1.5, true)

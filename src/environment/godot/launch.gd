@@ -35,10 +35,10 @@ func _ready() -> void:
 	# Use the same raw or editor-imported glTF path as the terrain tiles.
 	var loader := GeographicTerrain.new()
 	boat = loader.read_tile("res://launch.glb")
-	if not terrain:
+	if not mission.rafts.is_empty():
 		raft = loader.read_tile("res://raft.glb")
 	loader.free()
-	if not boat or (not terrain and not raft):
+	if not boat or (not mission.rafts.is_empty() and not raft):
 		push_error("The boat models are missing or unreadable.")
 		set_physics_process(false)
 		return
@@ -156,6 +156,8 @@ func setup_effects() -> void:
 func reset_launch() -> void:
 	restart()
 	hull = Hull.new(water_level, mission)
+	if mission.get("moored", false):
+		hull.heading = atan2(hull.rafts[0].x, -hull.rafts[0].y)
 	wake = Wake.new(sampler)
 	water_material.set_shader_parameter("wake_field", wake.texture)
 	helm.hull = hull
@@ -163,7 +165,7 @@ func reset_launch() -> void:
 	underway = false
 	checking_channel = true
 	blocked = false
-	bearing = 0
+	bearing = hull.heading
 	camera_height = water_level
 	for spray in sprays:
 		spray.restart()
@@ -211,7 +213,7 @@ func _physics_process(delta: float) -> void:
 func tick(input: Vector2, delta: float) -> void:
 	if checking_channel:
 		checking_channel = false
-		if terrain and not hull.fits(Vector2.ZERO, 0, afloat):
+		if terrain and not hull.fits(Vector2.ZERO, hull.heading, afloat):
 			hull.heading = PI / 2
 			blocked = not hull.fits(Vector2.ZERO, hull.heading, afloat)
 			bearing = hull.heading
@@ -287,7 +289,7 @@ func guide() -> void:
 		helm.hint = "Shallows or map edge. Reverse and turn."
 	elif hull.alongside > 0:
 		helm.hint = "Taking crew aboard…"
-	elif distance < mission.pickupRadius + 9 and hull.speed > mission.pickupSpeed:
+	elif distance < mission.pickupRadius + 9 and hull.transfer_speed() > mission.pickupSpeed:
 		helm.hint = "Brake now · Hold ↓"
 	else:
 		helm.hint = ""

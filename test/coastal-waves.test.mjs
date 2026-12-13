@@ -11,6 +11,10 @@ import { promisify } from 'node:util';
 import yauzl from 'yauzl';
 import { buildCoastalWaveField, coastalWaveFile } from '../src/coastal-wave-field.mjs';
 import { buildRegionalWater } from '../src/regional-water.mjs';
+import { checkMoorings, coastalCourse, coastalWaters } from '../src/coastal-rescue.mjs';
+import { guideRescue, launchHull, rescueRun } from '../src/environment/three/launch-physics.mjs';
+import { rehearseRescue } from '../src/rescue-rehearsal.mjs';
+import { seaInputs } from '../src/flight-source.mjs';
 import { loadRegionalWater, sampleRegionalDepth } from '../src/environment-sampler.mjs';
 import { environmentDefaults } from '../src/environment-kit.mjs';
 import { environmentWaves, loadCoastalWaves, sampleCoastalWaves, sampleEnvironment, sampleWater } from '../src/environment-sampler.mjs';
@@ -18,7 +22,7 @@ import { createLibraryFiles } from '../src/library-files.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createTerrainIntake } from '../src/terrain-intake.mjs';
-import { createWebBuilds } from '../src/web-build.mjs';
+import { createWebBuilds, webBuildFingerprint } from '../src/web-build.mjs';
 
 const run = promisify(execFile);
 const python = process.env.GAMEBRAIN_TEST_TERRAIN_PYTHON;
@@ -30,6 +34,38 @@ const profile = { ...environmentDefaults, seed: 0, keyframes: environmentDefault
   ...frame, waveHeight: index === 0 ? 1.4 : frame.waveHeight
 })) };
 const placement = { east: 0, north: 0, up: 0, span: 64 };
+
+test('coastal rescues turn around shoals, reject stranded crews and use speed over ground at the mooring', async () => {
+  const bounds = { westMeters: -90, eastMeters: 90, southMeters: -45, northMeters: 100, metersPerSample: 1 };
+  function basin(height) {
+    const field = buildRegionalWater(bounds, placement, 0, height);
+    return coastalWaters({ regionalWater: field.record }, field.bytes);
+  }
+  const waters = basin((x, n) => x >= 36 && x <= 44 ? -.23 : n > 29 && x > -12 ? 3 : -4);
+  const rules = coastalCourse(waters);
+  assert.deepEqual(coastalCourse(waters), rules);
+  assert.equal(rules.rafts.length, 3);
+  assert.equal(checkMoorings(waters, rules), rules);
+  for (const raft of [{ x: 1, z: -37 }, { x: 47, z: 0 }, { x: -89, z: 0 }]) {
+    assert.throws(() => checkMoorings(waters, { rafts: [raft] }), /crew 1/u);
+  }
+  assert.throws(() => coastalCourse(basin((x, n) => x * x + n * n < 225 ? -2 : 3)), /20 m rescue/u);
+  assert.throws(() => basin(x => Math.abs(x) < 2 ? -2 : 3), /deeper water/u);
+  const current = { currentEast: 4, currentNorth: 1 };
+  const boat = launchHull(0, 0, 0);
+  const run = rescueRun(0, 0, { ...rules, rafts: [{ x: 1, z: 0 }] }, true);
+  boat.vx = 4;
+  guideRescue(run, boat, current, .6);
+  assert.equal(run.aboard, 0);
+  boat.vx = 0; boat.speed = 4;
+  guideRescue(run, boat, current, .6);
+  assert.equal(run.aboard, 1);
+  assert.deepEqual(run.rafts, [{ x: 1, z: 0 }]);
+  const { runs, summary } = await rehearseRescue({ profile, waters, rules, second: environmentDefaults }, { trace: true });
+  assert.equal(summary.moored, true);
+  assert.equal(runs.length, 4);
+  for (const { track } of runs) assert.ok(track.every(p => p[4] === 0 && p[5] === 0 && waters.afloat(p[1], -p[2])));
+});
 
 test('regional water follows the launch basin, blocks dry ridges and never wraps rows or cuts corners', () => {
   const bounds = { westMeters: -64, eastMeters: 96, southMeters: -36, northMeters: 44, metersPerSample: 2 };
@@ -126,7 +162,7 @@ async function readKit(bytes) {
 }
 
 test('Studio exports depth-aware surf and Godot matches the portable sampler from the packed scene', {
-  skip: (!python || !blender) && 'Set native Blender and Rasterio Python.', timeout: 140_000
+  skip: (!python || !blender) && 'Set native Blender and Rasterio Python.', timeout: 200_000
 }, async t => {
   const root = await mkdtemp(join(tmpdir(), 'gamebrain-nearshore-test-'));
   const scratchRoot = join(root, 'scratch');
@@ -264,9 +300,10 @@ with r.open(sys.argv[1],'w',width=300,height=200,count=1,dtype='float32',crs='EP
     await game.getByRole('button', { name: 'Leave boat' }).tap();
     await game.getByRole('button', { name: 'Fly over' }).waitFor();
     assert.deepEqual(errors, []);
-    await page.close();
+    await page.goto('about:blank');
   }
   const launch = await post(path + '/' + build.id + '/browser', new URLSearchParams({ label: 'Launch at the seam', atSea: 'yes' }));
+  assert.equal((await send(launch.pathname.replace(/play$/u, 'rescue'))).status, 404);
   const native = await send(launch.pathname + '/export?format=godot');
   assert.equal(native.status, 200);
   const boat = await readKit(Buffer.from(await native.arrayBuffer()));
@@ -278,6 +315,62 @@ with r.open(sys.argv[1],'w',width=300,height=200,count=1,dtype='float32',crs='EP
     assert.ok(boat.has(name), name);
     assert.deepEqual(boat.get(name), kit.get(name));
   }
+  const rescue = await post(path + '/' + build.id + '/browser', new URLSearchParams({
+    label: 'Crews along the bank', atSea: 'rescue', portable: 'yes' }));
+  const chart = rescue.pathname.replace(/play$/u, 'rescue');
+  const original = store.revisionWebBuild(project, rescue.pathname.split('/').at(-2)).build;
+  const inputs = await seaInputs(original, webBuilds);
+  assert.equal(inputs.rules.rafts.length, 3);
+  assert.deepEqual(inputs.waters.region.data.byteLength, region.data.byteLength);
+  assert.ok(inputs.waters.coast);
+  const fingerprint = webBuildFingerprint(original);
+  const edit = { crews: '1', east0: '24', north0: '0', radius: '6', speed: '3', hold: '.45',
+    operation: 'save', label: 'Across the tile seam', fingerprint };
+  const dry = await send(chart, new URLSearchParams(edit));
+  assert.equal(dry.status, 400);
+  assert.match(await dry.text(), /deep water connected/u);
+  edit.east0 = '-45';
+  const updated = await post(chart, new URLSearchParams(edit));
+  const saved = store.revisionWebBuild(project, updated.pathname.split('/').at(-2)).build;
+  assert.equal(saved.rescueParent.fingerprint, fingerprint);
+  assert.deepEqual(saved.provenance.rescue.rafts, [{ x: -45, z: 0 }]);
+  assert.deepEqual(saved.provenance.files, original.provenance.files);
+  const rerun = await rehearseRescue(await seaInputs(saved, webBuilds));
+  assert.equal(rerun.summary.finishes, 2);
+  const savedPlayer = updated.pathname.replace(/rescue$/u, 'play');
+  if (page) {
+    await page.goto(updated.href);
+    await page.locator('input[name=east0]').fill('24');
+    assert.match(await page.locator('input[name=east0]').evaluate(input => input.validationMessage), /blue water/u);
+    await page.locator('input[name=east0]').fill('-45');
+    assert.equal(await page.locator('input[name=east0]').evaluate(input => input.validationMessage), '');
+    await page.getByRole('button', { name: 'Place on chart' }).tap();
+    const map = page.locator('[data-rescue] canvas');
+    await map.scrollIntoViewIfNeeded();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+    await map.tap({ position: { x: 5, y: 145 } });
+    await page.getByText(/Too shallow or disconnected/u).waitFor();
+    await page.goto(origin + savedPlayer);
+    const game = page.frameLocator('iframe');
+    await game.locator('#aboard').filter({ hasText: '0 / 1' }).waitFor();
+    await game.locator('canvas[tabindex]').focus();
+    await page.keyboard.down('ArrowUp');
+    await game.locator('#knots').filter({ hasText: /[3-9]\./u }).waitFor();
+    await page.keyboard.up('ArrowUp');
+    await page.close();
+  }
+  const packed = await send(savedPlayer + '/export?format=godot');
+  assert.equal(packed.status, 200);
+  const rescueKit = await readKit(Buffer.from(await packed.arrayBuffer()));
+  assert.ok(rescueKit.has('raft.glb'));
+  assert.deepEqual(JSON.parse(rescueKit.get('launch.json')), { ...saved.provenance.rescue, moored: true });
+  const pinned = store.library.pinnedEnvironment(project, build.id);
+  store.library.unpin(project, build.id);
+  const replay = await send(chart + '?format=html');
+  assert.equal(replay.status, 200);
+  assert.match(await replay.text(), /Coastal rescue/u);
+  assert.equal((await send(savedPlayer + '/export?format=godot')).status, 409);
+  store.library.pin(project, pinned.timeline.asset_id, build.id);
   if (!godot) return;
   const basin = join(root, 'basin');
   await mkdir(basin);
@@ -286,6 +379,18 @@ with r.open(sys.argv[1],'w',width=300,height=200,count=1,dtype='float32',crs='EP
     await writeFile(join(basin, name), data);
   }
   const checkLaunch = fileURLToPath(new URL('./fixtures/godot-launch.gd', import.meta.url));
+  const mission = join(root, 'mission');
+  await mkdir(mission);
+  for (const [name, data] of rescueKit) {
+    assert.match(name, /^[\w.-]+$/u);
+    await writeFile(join(mission, name), data);
+  }
+  const played = await run(godot, ['--headless', '--path', mission, '--script', checkLaunch], { timeout: 30000, windowsHide: true });
+  assert.doesNotMatch(played.stdout + played.stderr, /^(?:SCRIPT ERROR|ERROR):/mu);
+  const pickup = JSON.parse(/^LAUNCH_RESULT (.+)$/mu.exec(played.stdout)[1]);
+  assert.deepEqual(pickup.crews, [0, 1]);
+  assert.ok(pickup.moored && pickup.restore && pickup.finish > 0);
+  t.diagnostic('Godot rescued the moored crew across the tile seam in ' + pickup.finish.toFixed(2) + ' s');
   const pilot = await run(godot, ['--headless', '--path', basin, '--script', checkLaunch], { timeout: 30000, windowsHide: true });
   assert.doesNotMatch(pilot.stdout + pilot.stderr, /^(?:SCRIPT ERROR|ERROR):/mu);
   const crossing = JSON.parse(/^LAUNCH_RESULT (.+)$/mu.exec(pilot.stdout)[1]);

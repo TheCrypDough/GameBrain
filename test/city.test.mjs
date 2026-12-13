@@ -835,6 +835,14 @@ print("RIDE",json.dumps(list(cars["Taxi 001"].location)))`;
     for (const { plants } of JSON.parse(stage.get('foliage.json')).groups) {
       for (const [kind, x, y, , size] of plants) assert.equal(onStreet(x, y, size * [.47, .67, .83][kind]), false);
     }
+    const ferry = await post(environmentPath + '/' + env.id + '/browser', new URLSearchParams({
+      label: 'Glasswater coastal rescue', atSea: 'rescue', portable: 'yes' }));
+    const ferryBuild = store.revisionWebBuild(project, ferry.split('/').at(-2)).build;
+    assert.ok(ferryBuild.provenance.files['rescue-buildings.bin']);
+    const chart = await send(ferry.replace(/play$/u, 'rescue'));
+    assert.equal(chart.status, 200);
+    assert.match(await chart.text(), /Coastal rescue/u);
+    t.diagnostic('Glasswater waterfront route · ' + JSON.stringify(ferryBuild.provenance.rescue.rafts));
     const screening = await post(environmentPath + '/' + env.id + '/browser', new URLSearchParams({
       label: 'Glasswater flight', flightGame: 'yes', portable: 'yes', courseTitle: 'Glasswater Run', coursePace: 'easy',
       courseGates: JSON.stringify([[-175,215],[-310,530],[-73,637],[171,595],[254,260],[0,0]]) }));

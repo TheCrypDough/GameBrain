@@ -81,17 +81,21 @@ export function defaultRescue() {
     pickupRadius: 6, pickupSpeed: 3, alongsideSeconds: .45 };
 }
 
-export function rescueRun(x, z, rules = defaultRescue()) {
+export function rescueRun(x, z, rules = defaultRescue(), moored = false) {
   return {
     ...rules, rafts: rules.rafts.map(raft => ({ x: x + raft.x, z: z + raft.z })),
-    aboard: 0, alongside: 0, finished: 0
+    aboard: 0, alongside: 0, finished: 0, moored
   };
 }
+
+// A moored crew is stationary over the seabed. For drifting crews the
+// water-relative speed is the closing speed.
+export const transferSpeed = (run, hull) => run?.moored ? Math.hypot(hull.vx, hull.vz) : hull.speed;
 
 export function guideRescue(run, hull, state, delta) {
   const target = run.rafts[run.aboard];
   if (!target) return null;
-  for (const raft of run.rafts) {
+  if (!run.moored) for (const raft of run.rafts) {
     raft.x += state.currentEast * delta;
     raft.z -= state.currentNorth * delta;
   }
@@ -99,7 +103,7 @@ export function guideRescue(run, hull, state, delta) {
   const bearing = Math.atan2(dx, -dz) - hull.heading;
   const distance = Math.hypot(dx, dz);
   const near = distance <= run.pickupRadius;
-  run.alongside = near && hull.speed <= run.pickupSpeed ? run.alongside + delta : 0;
+  run.alongside = near && transferSpeed(run, hull) <= run.pickupSpeed ? run.alongside + delta : 0;
   if (run.alongside >= run.alongsideSeconds) {
     run.aboard++;
     run.alongside = 0;

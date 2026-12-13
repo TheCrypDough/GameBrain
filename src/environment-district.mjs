@@ -154,10 +154,13 @@ export async function districtGeometry(terrainGlb, districtGlb, placed) {
   return { terrainMesh, buildings };
 }
 
-export async function buildingChunkGeometry(glb, expected) {
+export async function buildingChunkGeometry(glb, expected, terrainMesh) {
   const dataset = await meshSignatures(glb);
-  if (dataset.meshes.length !== expected) throw new Error('The city chunk mesh count does not match its receipt.');
-  const buildings = dataset.meshes.map(mesh => buildingFootprint(dataset, mesh));
+  const meshes = terrainMesh ? dataset.meshes.filter(mesh => !isDeepStrictEqual(mesh.signature, terrainMesh)) : dataset.meshes;
+  if (meshes.length !== expected || dataset.meshes.length !== expected + (terrainMesh ? 1 : 0)) {
+    throw new Error('The city chunk mesh count does not match its receipt.');
+  }
+  const buildings = meshes.map(mesh => buildingFootprint(dataset, mesh));
   return { buildings, bounds: { westMeters: Math.min(...buildings.map(box => box.west)), eastMeters: Math.max(...buildings.map(box => box.east)),
     southMeters: Math.min(...buildings.map(box => box.south)), northMeters: Math.max(...buildings.map(box => box.north)) } };
 }
