@@ -102,11 +102,13 @@ async function screenScene(frame, scene) {
 // Navigation, network and Playwright overhead must not count as a hold.
 function observeTransitions() {
   const screen = document.getElementById('screen');
-  const log = {};
+  const log = { count: 0 };
   let end;
   screen.querySelector('video').addEventListener('ended', () => { end = performance.now(); }, true);
   new MutationObserver(([change]) => {
+    log.count++;
     log.from = change.oldValue;
+    log.to = screen.dataset.scene;
     log.delay = end === undefined ? null : performance.now() - end;
     end = undefined;
   }).observe(screen, { attributeFilter: ['data-scene'], attributeOldValue: true });
@@ -145,6 +147,7 @@ export async function checkPlayableFilm({ frame, page, errors, browserVersion },
       checking = choiceCheck(scenes, from, step);
       const { timing } = scenes.get(from);
       const held = timing?.mode === 'after';
+      const before = timing && await transitions.evaluate(log => log.count);
       if (!step.withoutInput) await activate(decision.getByRole('button', { name: step.label, exact: true }));
       if (timing) {
         if (!held) await frame.locator('#screen video').evaluate((video, source) => {
@@ -154,10 +157,13 @@ export async function checkPlayableFilm({ frame, page, errors, browserVersion },
           return video.play();
         }, from);
         const extra = step.withoutInput && held ? timing.seconds * 1000 : 0;
-        await (await frame.waitForFunction(id => document.getElementById('screen').dataset.scene === id,
-          step.next, { timeout: timeout + extra })).dispose();
+        // A deliberate replay can start the same scene again. Its ID alone
+        // cannot distinguish a new playback from the previous visit.
+        await (await frame.waitForFunction(({ log, before }) => log.count > before,
+          { log: transitions, before }, { timeout: timeout + extra })).dispose();
         const observed = await transitions.jsonValue();
-        if (observed.from !== from || observed.delay === null || observed.delay < extra - 20 ||
+        if (observed.count !== before + 1 || observed.from !== from || observed.to !== step.next ||
+            observed.delay === null || observed.delay < extra - 20 ||
             observed.delay > extra + (step.withoutInput || !held ? 1000 : timeout)) {
           throw new Error('The destination played at the wrong time.');
         }

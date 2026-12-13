@@ -908,6 +908,10 @@ async function testTimedFilm(t, { store, project, root, author, renders, origin,
     assert.equal(await opening.getByLabel('If the viewer does nothing').inputValue(), '2');
     assert.equal(await opening.getByLabel('Decision time in seconds').inputValue(), '2');
     await opening.getByLabel('When to show choices').selectOption(mode);
+    if (mode === 'during') {
+      await opening.getByLabel('Choice 3', { exact: true }).fill('Listen again');
+      await opening.getByLabel('Goes to').nth(2).selectOption('s1');
+    }
     await Promise.all([page.waitForNavigation(), page.getByRole('button', { name: 'Save draft' }).click()]);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     assert.equal(playableFilms.draft(project).version, i + 1);
@@ -940,7 +944,9 @@ async function testTimedFilm(t, { store, project, root, author, renders, origin,
     }
     const report = await screen('Test ' + mode);
     assert.equal(report.outcome, 'passed', report.film.failure);
-    assert.deepEqual([report.passed, report.total], [8, 8]);
+    assert.deepEqual([report.passed, report.total], [8 + i, 8 + i]);
+    if (mode === 'during') assert.ok(report.film.coverage.some(check =>
+      check.choice === 'Listen again' && check.target === story[0].label));
     assert.deepEqual(report.film.coverage.filter(check => check.withoutInput),
       [{ scene: story[0].label, target: story[2].label, withoutInput: true, seconds: 2, mode }]);
     assert.ok(report.film.coverage.some(check => check.choice === 'Restore the beacon' && check.target === story[1].label));
