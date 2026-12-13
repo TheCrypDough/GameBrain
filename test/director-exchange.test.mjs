@@ -124,7 +124,8 @@ test('the private Studio preserves local edits and reports a cue conflict before
   const read = () => boards.get(projectId, board);
   const initial = readSnapshot(bytes);
   const board = randomUUID();
-  function stage(data) {
+  let pending;
+  function stage(data, interruptAt) {
     const incoming = readSnapshot(data);
     const { project, sequence, revision, placements } = incoming.seq;
     const key = [project, sequence, revision].join('/');
@@ -133,6 +134,8 @@ test('the private Studio preserves local edits and reports a cue conflict before
       return 'unchanged';
     }
     if (receipt.size) {
+      assert.equal(project, initial.seq.project);
+      assert.equal(sequence, initial.seq.sequence);
       const local = read();
       const conflicts = placements.filter(p => {
         const original = initial.seq.placements.find(item => item.placement === p.placement);
@@ -141,19 +144,37 @@ test('the private Studio preserves local edits and reports a cue conflict before
       });
       return conflicts.map(p => p.placement);
     }
-    boards.create(projectId, { requestId: board, title: 'Shaft', intent: 'Wait for the bell.',
-      format: incoming.seq.format === '16:9' ? 'landscape' : 'portrait' });
+    // Simulate a stopped worker between two commits. Keep the source identity,
+    // reserved IDs and exact partial board for the duration of this rehearsal.
+    if (pending) {
+      assert.equal(pending.sha256, incoming.sha256, 'Another revision is still being staged');
+      assert.deepEqual(read(), pending.board, 'Review the local edit before resuming');
+    } else {
+      boards.create(projectId, { requestId: board, title: 'Shaft', intent: 'Wait for the bell.',
+        format: incoming.seq.format === '16:9' ? 'landscape' : 'portrait' });
+      pending = { sha256: incoming.sha256, board: read() };
+      for (const p of placements) placementIds.set(p.placement, randomUUID());
+    }
     for (const p of placements) {
-      const id = randomUUID();
-      placementIds.set(p.placement, id);
-      boards.update(projectId, board, 'add', id, { expected: String(read().version), title: p.title, picture: p.picture,
+      const id = placementIds.get(p.placement);
+      if (pending.board.shots.some(s => s.id === id)) continue;
+      if (interruptAt === p.placement) throw new Error('Interrupted');
+      boards.update(projectId, board, 'add', id, { expected: String(pending.board.version), title: p.title, picture: p.picture,
         notes: p.sound, ...(p.shot === 'sh_w4f' && { videoId: asset.versionId, start: '0', end: String(p.frames / 24) }) });
+      pending.board = read();
     }
     receipt.set(key, incoming);
+    pending = undefined;
     return 'staged';
   }
+  assert.throws(() => stage(bytes, 'plc_j4r'), /Interrupted/u);
+  const partial = read();
+  assert.equal(partial.shots.length, 1);
+  assert.throws(() => stage(encode(initial.seq)), /still being staged/u);
   assert.equal(stage(bytes), 'staged');
   const first = read();
+  assert.equal(first.shots[0].id, partial.shots[0].id);
+  assert.equal(first.version, 4);
   assert.deepEqual(first.shots.map(s => s.video?.end ?? null), [2000, null, 1500]);
   assert.notEqual(first.shots[0].id, first.shots[2].id);
   // Translate a note on the third local row back through its placement,
