@@ -168,6 +168,10 @@ A silent video of a passing browser check on a specific revision. The report kee
 
 A specific playable or testable version of a project.
 
+### District plan
+
+A preview of fictional building footprints on a pinned landscape. The seed, layout, position, grade limit and water level determine which sites receive buildings. The creator can revise the plan before building an editable district. An imported city uses the supplied footprint file instead.
+
 ### Offline HTML
 
 A single-file browser build that includes the player, its assets and credits. The same reviewed file runs in the hosted player and can be downloaded for offline play. A creator can include an alternate weather timeline in a Three.js environment build to compare two takes in one world.

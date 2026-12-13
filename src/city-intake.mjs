@@ -5,6 +5,7 @@ import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual, promisify } from 'node:util';
 import { blenderSceneWriter } from './blender-scene.mjs';
+import { cityPreviewKey, cityRecipe, districtPlan, reliefGrid } from './city-generator.mjs';
 import { terrainCreditsFile, terrainNotices } from './terrain-attribution.mjs';
 import { cityModelLimit } from './environment-district.mjs';
 import { loadGeographicTerrain } from './environment-geography.mjs';
@@ -20,6 +21,8 @@ const sceneScript = fileURLToPath(new URL('./blender/import-city.py', import.met
 const runFile = promisify(execFile);
 const footprintLimit = 24 * 1024 * 1024;
 const keys = new Set(['footprints', 'title', 'terrainVersion', 'sourceRelease', 'sourceUrl', 'credit', 'rights', 'floorHeight', 'fallbackHeight']);
+const generatedKeys = new Set(['title', 'terrainVersion', 'floorHeight', 'operation', 'previewKey', 'style', 'seed',
+  'columns', 'rows', 'east', 'north', 'grade', 'water']);
 const invalid = () => new StudioError('Choose one GeoJSON building footprint file and a pinned terrain tile.');
 const tileVersion = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
 
@@ -47,9 +50,16 @@ export function citySettings(fields) {
       companionVersions.some(id => !tileVersion.test(id) || fields[companionFieldPrefix + id] !== 'yes')) {
     throw new StudioError(`Choose up to ${maxLandscapeTiles} distinct pinned terrain tiles.`);
   }
-  return { title: required(fields.title, 'District title', 100), terrainVersion, companionVersions, sourceRelease, sourceUrl: url?.href ?? '',
+  const base = { title: required(fields.title, 'District title', 100), terrainVersion, companionVersions,
+    floorHeight: height(fields.floorHeight, 'Typical floor height', 2, 8) };
+  if (fields.operation === 'preview' || fields.operation === 'generate') {
+    const generator = cityRecipe(fields);
+    return { ...base, generator, filename: 'generated-footprints.geojson', sourceUrl: '', sourceRelease: 'GameBrain district generator v1',
+      credit: `GameBrain · Fictional district · Seed ${generator.seed}`, rights: 'Generated building layout. Terrain and camera rights apply separately.',
+      fallbackHeight: 9 };
+  }
+  return { ...base, sourceRelease, sourceUrl: url?.href ?? '',
     credit: required(fields.credit, 'Footprint credit', 200), rights: required(fields.rights, 'Footprint usage rights', 400),
-    floorHeight: height(fields.floorHeight, 'Typical floor height', 2, 8),
     fallbackHeight: height(fields.fallbackHeight, 'Unspecified building height', 2, 100) };
 }
 
@@ -66,15 +76,28 @@ export function createCityIntake({ scratchRoot, python, blender, libraryFiles, l
   let busy = false;
   let readiness;
 
-  async function convert(input, bytes, projectId, scratch) {
+  async function convert(input, bytes, projectId, scratch, fields) {
     const [terrain, ...companions] = [input.terrainVersion, ...input.companionVersions].map(id => loadTerrain(projectId, id));
-    if (companions.length) {
+    let generation;
+    if (companions.length || input.generator) {
       const tiles = [];
       for (const tile of [terrain, ...companions]) {
         tiles.push(await loadGeographicTerrain({ terrain: tile, kit: loadTerrainKit(tile.kit_asset, tile.kit_version) },
           libraryFiles, scratch, tiles.length + 1));
       }
-      await composeLandscape(tiles);
+      const landscape = await composeLandscape(tiles);
+      if (input.generator) {
+        const plan = districtPlan(tiles, landscape, input.generator);
+        bytes = plan.bytes;
+        const key = cityPreviewKey(input, bytes);
+        if (fields.operation === 'preview') {
+          return { preview: { input, key, lots: plan.lots, area: plan.area, summary: plan.summary,
+            relief: reliefGrid(landscape, plan.area, input.generator.water) } };
+        }
+        if (fields.previewKey !== key) throw new StudioError('The city plan changed. Preview this district again before building.', 409);
+        if (!plan.lots.length) throw new StudioError('No building sites remain. Change the location, water level or maximum grade.', 422);
+        generation = { generator: input.generator, area: plan.area, summary: plan.summary };
+      }
     }
     const source = join(scratch, 'footprints.geojson');
     const terrainPath = join(scratch, 'terrain.blend');
@@ -88,7 +111,7 @@ export function createCityIntake({ scratchRoot, python, blender, libraryFiles, l
     const config = { schema: companions.length ? 2 : 1, title: input.title, anchor: terrain.receipt.anchor, axisOrderGlb: ['east', 'up', 'south'],
       floorHeight: input.floorHeight, fallbackHeight: input.fallbackHeight,
       source: { filename: input.filename, sha256, url: input.sourceUrl, release: input.sourceRelease,
-        credit: input.credit, rights: input.rights },
+        credit: input.credit, rights: input.rights, ...(generation && { generation }) },
       terrain: terrainReference(terrain), ...(companions.length && { companions: companions.map(terrainReference) }) };
     await Promise.all([writeFile(source, bytes, { mode: 0o600 }), writeFile(settings, JSON.stringify(config), { mode: 0o600 }),
       libraryFiles.stageBlender({ ...terrain, version_id: terrain.id }, terrainPath)]);
@@ -107,6 +130,8 @@ export function createCityIntake({ scratchRoot, python, blender, libraryFiles, l
       receipt = JSON.parse(await readFile(manifest, 'utf8'));
       const { placed, triangles } = receipt.summary;
       if (receipt.source.sha256 !== sha256 || receipt.terrain.sceneSha256 !== terrain.sha256 ||
+          (generation && (!isDeepStrictEqual(receipt.source.generation, generation) ||
+            placed !== generation.summary.buildings || receipt.summary.floors !== placed || receipt.summary.skipped !== 0)) ||
           !isDeepStrictEqual(receipt.companions, config.companions) ||
           !Number.isSafeInteger(placed) || placed < 1 || !Number.isSafeInteger(triangles) || triangles < 1 ||
           receipt.buildings.length !== placed) throw new Error('The district receipt does not match its sources.');
@@ -163,20 +188,28 @@ export function createCityIntake({ scratchRoot, python, blender, libraryFiles, l
       try {
         const form = await readMultipartForm(request, { fileLimit: footprintLimit, wrongForm: invalid().message,
           tooLarge: 'Building footprint GeoJSON can be up to 24 MiB.', unreadable: invalid().message });
+        const generated = ['preview', 'generate'].includes(form.get('operation'));
+        const allowed = generated ? generatedKeys : keys;
         for (const [key, value] of form) {
-          if ((!keys.has(key) && !key.startsWith(companionFieldPrefix)) || form.getAll(key).length !== 1 ||
+          if ((!allowed.has(key) && !key.startsWith(companionFieldPrefix)) || form.getAll(key).length !== 1 ||
               (key !== 'footprints' && typeof value !== 'string')) throw invalid();
         }
-        const file = form.get('footprints');
-        if (!(file instanceof File) || !/\.(geojson|json)$/iu.test(file.name) || file.name.startsWith('.') ||
-            file.name.length > 180 || /[\\/:<>"|?*\u0000-\u001f\u007f]/u.test(file.name) || !file.size) throw invalid();
-        if (file.size > footprintLimit) throw new StudioError('Building footprint GeoJSON can be up to 24 MiB.', 413);
-        const input = { ...citySettings(Object.fromEntries(form)), filename: file.name };
-        const bytes = Buffer.from(await file.arrayBuffer());
+        const fields = Object.fromEntries(form);
+        const input = citySettings(fields);
+        let bytes;
+        if (!generated) {
+          const file = form.get('footprints');
+          if (!(file instanceof File) || !/\.(geojson|json)$/iu.test(file.name) || file.name.startsWith('.') ||
+              file.name.length > 180 || /[\\/:<>"|?*\u0000-\u001f\u007f]/u.test(file.name) || !file.size) throw invalid();
+          if (file.size > footprintLimit) throw new StudioError('Building footprint GeoJSON can be up to 24 MiB.', 413);
+          input.filename = file.name;
+          bytes = Buffer.from(await file.arrayBuffer());
+        }
         await mkdir(scratchRoot, { recursive: true, mode: 0o700 });
         scratch = await mkdtemp(join(scratchRoot, 'city-'));
-        const { scene, kit, receipt } = await convert(input, bytes, projectId, scratch);
-        return await retain(input, scene, kit, receipt);
+        const result = await convert(input, bytes, projectId, scratch, fields);
+        if (result.preview) return result;
+        return await retain(input, result.scene, result.kit, result.receipt);
       } finally {
         try { if (scratch) await rm(scratch, { recursive: true, force: true, maxRetries: 4, retryDelay: 75 }); }
         finally { busy = false; if (!request.complete) request.resume(); }

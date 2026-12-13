@@ -469,6 +469,22 @@ For a region, select **Build city across this region** from the terrain result a
 
 Phone-width Chrome built and pinned the district. Native Windows Shapely 2.2.0 and Blender 4.4.3 placed all 79 buildings from the checked Seattle extract using the actual USGS elevation. The single-tile export used 69 source-reported heights, three floor-derived estimates and seven fallbacks. The regional export placed the same 79 buildings in three streamed groups over four tiles. A separate authored courtyard fixture verified collision on both sides of a seam, an open courtyard, and removal of building collision after leaving the area in the native Godot 4.7.2 source project and exported pack. [City workflow tests](../test/city.test.mjs) · [Seattle inputs](production-connections.md#environments-and-simulation)
 
+#### Generate a fictional district
+
+Open **Content Studio → City districts → Generate a district**. Select a pinned tile, or follow **Build city across this region** from a terrain result before switching to the generator. Use **Preview district** to inspect the plan without saving assets. The preview uses the same host configuration as city import. Building requires Blender and Shapely.
+
+| Layout | Block pitch | Building pattern |
+| --- | ---: | --- |
+| Hillside village | 64 m | Detached houses of one to three floors |
+| Courtyard blocks | 84 m | Apartments around open courtyards, mixed with smaller buildings |
+| Downtown skyline | 100 m | Dense blocks and taller towers near the center |
+
+Choose 1–20 rows and columns within the terrain bounds. Increase the seed to try another arrangement. The positions are percentages of the room left after fitting the full plan. Set both to 50 to center it. Inspect the north-up map and count the excluded sites. Studio checks every heightmap cell touched by a plot, including its courtyard. A low corner can exclude the plot even when most of it is dry. The grade limit is a percentage. The water level uses local Up in meters and ignores later wave crests.
+
+**Build this plan and pin** verifies the settings and footprints again before running Blender. Each building has editable geometry, a floor count and a packed facade texture. The district kit contains WGS84 GeoJSON, the generated model or models, and the recipe in `city.json`. **Reuse district recipe** restores its terrain versions and controls. **Use district in a weather scene** starts with the saved water level. Gaps reserve street space. Roads, interiors, doors and traffic still require separate work.
+
+The [city integration tests](../test/city.test.mjs) reopen the Blender buildings, load their streamed groups in Godot and check the matching browser revision. A second run builds **Glasswater Run**, a six-beacon flight over a seeded coast with woodland, waves, rain and a fictional skyline. Set `GAMEBRAIN_TEST_BLENDER` and `GAMEBRAIN_TEST_CITY_PYTHON` (Rasterio and Shapely). Set `GAMEBRAIN_TEST_CHROMIUM` and `GAMEBRAIN_TEST_GODOT_MODEL` to exercise those players. To keep the offline game, point `GAMEBRAIN_TEST_DISTRICT_HTML` at a new file before running `node --test test/city.test.mjs`.
+
 ### Weather and water timelines
 
 Open **Content Studio → Weather and water** and edit the starter timeline or open a saved one. Play or scrub the preview to see waves, rain, visibility and foliage respond to the same weather. Save the timeline to pin a JSON profile and a playable Godot project to Library. The project includes the portable JavaScript sampler, a native Godot sampler, and a Studio smoke-test profile. Unzip it and open `project.godot`. Use WASD or the arrow keys to steer the buoy and **R** to restart.
