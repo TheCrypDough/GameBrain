@@ -24,7 +24,7 @@ Studio groups work that needs creator attention and recorded active deliveries a
 
 ### Speak a draft
 
-Use **Speak a draft** in **Start from an idea**, Live Canvas, the project conversation or a specialist conversation that accepts questions. Voice input works with game, film and other project conversations. The prototype builder starts games.
+Use **Speak a draft** in **Start a game**, Live Canvas, the project conversation or a specialist conversation that accepts questions. Voice input works with game, film and other project conversations. The prototype builder starts games.
 
 1. Set `GAMEBRAIN_WHISPER_PYTHON` to the absolute path of a Python interpreter with faster-whisper and `GAMEBRAIN_WHISPER_MODEL` to your local CTranslate2 model directory. Restart Studio. No FFmpeg worker or external speech service is needed for drafts. Use localhost or private HTTPS, including on a phone. The browser will ask for microphone access when you choose **Record**.
 2. Record up to 90 seconds. **Stop** lets you play back the take on this device. **Discard** clears it. Only **Transcribe** sends a 16 kHz mono WAV to your signed-in Studio host. The host passes samples in memory to the offline speech model, one draft at a time. Studio saves no audio file, Library asset or transcript history for this action.
@@ -33,9 +33,15 @@ Use **Speak a draft** in **Start from an idea**, Live Canvas, the project conver
 
 Run `node --test test/voice-draft.test.mjs`. Set `GAMEBRAIN_TEST_CHROMIUM` for the synthetic microphone. To test an authorized local recording, set `GAMEBRAIN_TEST_WHISPER_AUDIO`, `GAMEBRAIN_TEST_WHISPER_PYTHON`, `GAMEBRAIN_TEST_WHISPER_MODEL` and optionally `GAMEBRAIN_TEST_WHISPER_PHRASE`. This test uses FFmpeg to prepare the recording.
 
+### Start a film or video
+
+Choose **Studio → Start a film or video**. Write or dictate a private treatment, add a working title and credit, and check the separate public description. **Save video brief** opens a private film project on Canvas without scheduling work. No model or game engine is required to write and save the brief.
+
+Choose **Storyboard this brief** for a new sequence. The full brief stays visible alongside the form. When it fits, it also fills the sequence direction. For longer treatments, write the direction for this sequence in your own words. Each storyboard version keeps the original brief for the artist and editor, even after new Canvas messages arrive. Choose **Start a cut** to edit existing Library footage instead. Continue with [storyboards and rough cuts](#storyboards-and-rough-cuts) or [Content Studio cuts](#content-studio-cuts).
+
 ### Start from an idea
 
-Choose **Studio → Start from an idea**. Try **Moon Ferry**, **Under glass** or **Last frequency**, or describe a move, a response and a way to win. Edit the title, creator credit and public description separately. Only the private Canvas receives the brief. A game can reflect details you told the model, so play it before sharing.
+Choose **Studio → Start a game**. Try **Moon Ferry**, **Under glass** or **Last frequency**, or describe a move, a response and a way to win. Edit the title, creator credit and public description separately. Only the private Canvas receives the brief. A game can reflect details you told the model, so play it before sharing.
 
 **Save idea only** stores the project and brief without creating an execution scope or requesting generation. Later, choose **Build prototype** beside the brief. In a game’s live player, **Post as new brief** starts a fresh direction. **Post to chat** ties a note to the game you’re playing so you can [revise that version](#revise-a-game-from-chat).
 
@@ -122,7 +128,7 @@ Run `node --test test/idea.test.mjs` with `GAMEBRAIN_TEST_CHROMIUM` set to Chrom
 
 #### Build a custom Three.js game
 
-Choose **Start from an idea → Rainwright** or **Windkeeper**. **Play example** opens a Studio-authored version in another tab, even without a local model. Playing the example creates no project. Keeping the name Rainwright or Windkeeper in a custom 3D brief includes that example as a starting point for the developer. The model’s version can differ from the example.
+Choose **Start a game → Rainwright** or **Windkeeper**. **Play example** opens a Studio-authored version in another tab, even without a local model. Playing the example creates no project. Keeping the name Rainwright or Windkeeper in a custom 3D brief includes that example as a starting point for the developer. The model’s version can differ from the example.
 
 With a local model, leave phone testing on. Open **Extra gameplay checks** to see the intended winning path. Change those steps if you change the rules. Choose **Review mission** to inspect the team’s assignments, or use your project’s scoped YOLO mode. Each game needs a browser with WebGL 2.
 
@@ -143,7 +149,7 @@ On Canvas, post a note about the version you tried and choose **Revise this game
 
 #### Fly a 3D courier route
 
-Choose **Start from an idea → Ember Post**. Keep the polar city or try your own brief. For example, carry the last seed of a floating forest across islands at sunrise. Ask for six gates using at least two of the left, center and right lanes. The available settings are islands, city and glacier, each at sunrise, sunset or polar night. The game needs WebGL 2. The developer generates the route, setting and story as data. Studio packages them with a local renderer, touch controls, sound cues and the Three.js license in one offline HTML file.
+Choose **Start a game → Ember Post**. Keep the polar city or try your own brief. For example, carry the last seed of a floating forest across islands at sunrise. Ask for six gates using at least two of the left, center and right lanes. The available settings are islands, city and glacier, each at sunrise, sunset or polar night. The game needs WebGL 2. The developer generates the route, setting and story as data. Studio packages them with a local renderer, touch controls, sound cues and the Three.js license in one offline HTML file.
 
 Use **Landscape** and **Sky** to fix the setting for this build or let the team choose. Ember Post starts with City and Polar night selected. The selectors take precedence over the written brief and model output. Saving the idea alone keeps just the brief and project details.
 
@@ -1062,6 +1068,12 @@ Windows Chrome exercised the local path through the Workbench at 390 CSS pixels 
 
 On December 5, 2026, approved FFmpeg missions rendered the three captioned scenes of *The Last Relay* on Windows and Ubuntu under WSL. Chrome at phone width saved the branching draft and played a private revision. After acceptance and publication, a fresh visitor chose both paths and saw the corresponding endings and captions. The extracted ZIP matched the stored file hashes, and the public share record and Marketing kit pointed to the exact playable release. A damaged source render failed a fresh build while the published version kept its checked bytes. Withdrawing the release revoked public access to its clips. Native Omarchy, production hosting and physical-phone acceptance remain open. [Playable film verification](../test/playable-film.test.mjs)
 
+#### Compare two sets of viewer choices
+
+In **Content Studio → Playable film**, save at least three scenes with finished cuts. Choose an opening, describe the decision the viewer faces and draft a film team mission. To keep existing paths, set each destination before saving, leave the buttons blank if needed and lock the destinations. A locked film needs two reachable endings. Enable **Plan** for local specialist conversations to run the mission.
+
+The Screenwriter proposes actions. The Film Director independently proposes dialogue. The Creative Director compares both and recommends one. They work from scene titles and caption excerpts, so rehearse the result against the footage. Compare A and B, then open either for editing. Only **Save draft** changes the film. If the saved scenes change, request a fresh comparison. The process is optional for interactive work. A standalone film can go directly from a finished cut to review.
+
 #### Private draft rehearsals
 
 On December 6, 2026, phone-width Windows Chrome opened a rehearsal of the saved draft of *The Last Relay* in a separate tab and kept an unsaved title edit open. Both paths played their assigned renders and captions through their endings. The rehearsal used the same player as the exported film and left the revision list and browser build storage untouched. HTTP tests on Windows and Ubuntu WSL covered incomplete and stale drafts, signed-out access, cross-project media isolation and a changed source clip. [Draft rehearsal verification](../test/playable-film.test.mjs)
@@ -1852,7 +1864,7 @@ On December 5, 2026, a local Windows Chrome test used real tab capture and chang
 
 #### Record a playtest
 
-Configure `GAMEBRAIN_BROWSER_EXECUTABLE` and `GAMEBRAIN_LOCAL_FFMPEG=1` with FFmpeg and ffprobe on the host. In **Start from an idea**, leave the phone test on and choose **Save a clip of the passing playtest**. The Browser Playtest Specialist captures only the isolated game view. The microphone, desktop and other tabs stay outside the recording. This option is off by default.
+Configure `GAMEBRAIN_BROWSER_EXECUTABLE` and `GAMEBRAIN_LOCAL_FFMPEG=1` with FFmpeg and ffprobe on the host. In **Start a game**, leave the phone test on and choose **Save a clip of the passing playtest**. The Browser Playtest Specialist captures only the isolated game view. The microphone, desktop and other tabs stay outside the recording. This option is off by default.
 
 For an existing game, open a passing step-based browser report in Workbench. Choose a pause before each input, then **Draft recording mission** or **Queue recording** under Scoped YOLO. The replay uses the same project, revision, build fingerprint, browser profile and steps. The original result stays in the report history. Each replay gets a new report because different timing can change gameplay. For an illustrated opening or a new test of both routes, use **Test both endings** instead. Opening clips pause for 3.5 seconds per clue. Whole games use the same pace through five decisions and 1.8 seconds for six.
 

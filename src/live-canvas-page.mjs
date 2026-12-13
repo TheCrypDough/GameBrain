@@ -8,13 +8,13 @@ import { leadReviewTeam } from './lead-review.mjs';
 import { specialistMessageLimit } from './specialist-conversations.mjs';
 import { findSpecialist, specialistNamed, specialistTeams, studioLeadership } from './specialist-roster.mjs';
 import { e, projectPath, layout, captionTrack, findingCaptureForm, formatPostTime, missionProgress, workingChoice, planningEvidence,
-  canvasQuestionLink, canvasReplyPlanLink, questionContext, proposalCard } from './studio-pages.mjs';
+  canvasQuestionLink, canvasReplyPlanLink, questionContext, proposalCard, filmBriefLinks } from './studio-pages.mjs';
 
 const open = 'target="_blank" rel="noopener"';
 const stamp = ms => (ms / 1000).toFixed(3) + ' s';
 const noteText = body => body.slice(body.indexOf('\n') + 1);
 
-function postRow(base, post, { leads, roundtable, scopeId, mode, prototypes, chat }) {
+function postRow(base, post, { leads, roundtable, scopeId, mode, prototypes, filmProject, chat }) {
   const id = e(post.id);
   const brief = post.kind === 'brief';
   const handoff = post.kind === 'handoff';
@@ -42,6 +42,7 @@ function postRow(base, post, { leads, roundtable, scopeId, mode, prototypes, cha
       ${brief || handoff ? `<a ${open} href="${canvasQuestionLink(base, post.kind, post.id)}">Ask specialists</a>` : ''}
       ${handoff && !post.lead_proposal ? `<a ${open} href="${canvasReplyPlanLink(base, post.id)}">Plan from reply</a>` : ''}
       ${brief && prototypes && !post.note_revision ? `<a ${open} href="${base}/prototype/${id}">Build prototype</a>` : ''}
+      ${filmProject ? filmBriefLinks(base, post, open) : ''}
       ${brief && prototypes && post.canRevise ?
         `<a ${open} href="${base}/prototype/${id}">Revise this game</a>` : ''}
       ${brief ? `<a ${open} href="${base}/missions?brief=${id}#new-mission">Draft mission</a>` : ''}

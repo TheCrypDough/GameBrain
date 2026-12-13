@@ -40,6 +40,7 @@ import { selectAdvice } from './advice-check.mjs';
 import { canConsultSpecialists, departmentNominees, findSpecialist, specialistConsultant, specialistNamed } from './specialist-roster.mjs';
 import { weatherContext, weatherProposal, weatherTeam } from './weather-pass.mjs';
 import { cameraCrew, crewContext, crewSequence } from './camera-crew.mjs';
+import { checkFilmPath, checkFilmPick, filmTeam, lockedFilmRoutes } from './film-paths.mjs';
 import { artQuestionLimit, artReviewSpecialists } from './art-direction-store.mjs';
 import { sourceSpecialist } from './source-review.mjs';
 import { matchesResult } from './source-changes.mjs';
@@ -176,7 +177,7 @@ const allowsFrozenDesktopStartup = (scope, inputs) => scope.actions.includes('te
   inputs?.every(input => scope.agents.includes(input?.desktopStartupAssignment?.agentId ?? desktopStartupSpecialist.id));
 
 export function createMissionStore(db, write, requireProject, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
-  marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserReports, canvasVersions, content, canvas) {
+  marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserReports, canvasVersions, content, canvas, playableFilms) {
   function scope(projectId) {
     const row = db.prepare(`SELECT s.*, r.scope_id IS NOT NULL AS automaticCouncil, tools.scope_id IS NOT NULL AS automaticToolSearch
       FROM execution_scope s LEFT JOIN automatic_council_scope r ON r.scope_id = s.id
@@ -680,6 +681,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.editScan') IS NOT NULL").get(missionId)) {
       throw new StudioError('Start a new pair of cuts to change the source or direction.', 409);
+    }
+    if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.filmPaths') IS NOT NULL").get(missionId)) {
+      throw new StudioError('Ask the film team again to change the scenes or direction.', 409);
     }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.cameraCrew') IS NOT NULL").get(missionId)) {
       throw new StudioError('Start a new camera sequence to change the crew or brief.', 409);
@@ -2084,6 +2088,19 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return ids.map(id => repairResult(missionId, id, 'ollama')?.weatherPart);
   }
 
+  function filmPathSource(projectId, pass) {
+    const source = playableFilms.pathSource(projectId, pass.version);
+    if (source.sourceSha256 !== pass.sourceSha256) throw new StudioError('The film source changed. Reopen the saved scenes.', 409);
+    if (pass.locked) source.graph.routes = lockedFilmRoutes(source.graph);
+    return source;
+  }
+
+  function checkedPath(missionId, taskId, graph, writer) {
+    const plan = repairResult(missionId, taskId, 'ollama')?.filmPath;
+    try { return checkFilmPath(graph, plan, writer); }
+    catch { throw new StudioError('A complete, valid film team handoff is required.', 409); }
+  }
+
   function cameraSource(projectId, pass) {
     const source = browserQaSnapshot(projectId, pass.revisionId);
     if (source.manifestSha256 !== pass.manifest) throw new StudioError('Reopen the original camera revision.', 409);
@@ -2451,6 +2468,64 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const sheet = source.inspection ? shotSheet(source) : [];
       return { missionId, goal, source: source.editScan, choices, sheet };
     },
+    draftFilmPaths(projectId, { scopeId, requestId, direction, version, lock }, validateTask) {
+      if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the playable film draft.');
+      if (lock !== undefined && lock !== 'yes') throw new StudioError('Choose whether to lock the saved destinations.');
+      const locked = lock === 'yes';
+      const goal = required(direction, 'Film direction', specialistMessageLimit);
+      return write(() => {
+        const current = scope(projectId);
+        if (!canConsultSpecialists(current) || current.id !== scopeId) {
+          throw new StudioError('Allow Plan for Local specialist conversations and reopen the film.', 409);
+        }
+        const { graph, scenes, sourceSha256 } = playableFilms.pathSource(projectId, version);
+        if (locked) lockedFilmRoutes(graph);
+        const prior = db.prepare(`SELECT m.id, m.goal, json_extract(t.input, '$.filmPaths') AS source
+          FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+          WHERE m.project_id = ? AND json_extract(t.input, '$.filmPaths.requestId') = ?`).get(projectId, requestId);
+        if (prior) {
+          const source = JSON.parse(prior.source);
+          if (source.scopeId !== scopeId || source.version !== Number(version) || source.locked !== locked ||
+            source.sourceSha256 !== sourceSha256 || prior.goal !== goal) {
+            throw new StudioError('Reopen the film to change the planning request.', 409);
+          }
+          return prior.id;
+        }
+        const id = create(projectId, { title: 'Film choices · ' + graph.title, goal });
+        let writerTask, directorTask;
+        for (const [stage, { role, instructions }] of filmTeam.entries()) {
+          const input = specialistWork(projectId, null, role, current, undefined, null);
+          input.filmPaths = { scopeId, version: Number(version), sourceSha256, locked,
+            ...(stage ? { writerTask, directorTask } : { requestId, title: graph.title, opening: graph.opening, scenes }) };
+          const task = { specialist: role.name, agentId: specialistConsultant.id, action: 'plan', instructions };
+          validateTask(task, input);
+          const taskId = insertTask(id, stage + 1, task, input);
+          if (!stage) writerTask = taskId;
+          if (stage === 1) directorTask = taskId;
+        }
+        if (current.mode === 'yolo') startReady(id, current);
+        return id;
+      });
+    },
+    recentFilmPaths(projectId, version) {
+      return db.prepare(`SELECT m.id, m.goal FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+        WHERE m.project_id = ? AND json_extract(t.input, '$.filmPaths.version') = ? ORDER BY m.rowid DESC LIMIT 5`).all(projectId, version);
+    },
+    filmPaths(projectId, missionId) {
+      const { goal } = mission(projectId, missionId);
+      const steps = tasks(missionId);
+      const pass = JSON.parse(steps[0]?.input ?? 'null')?.filmPaths;
+      if (!pass || steps.length !== filmTeam.length) throw new StudioError('Film planning mission not found.', 404);
+      const { graph } = filmPathSource(projectId, pass);
+      const writer = checkedPath(missionId, steps[0].id, graph);
+      const director = checkedPath(missionId, steps[1].id, graph, writer);
+      const pick = repairResult(missionId, steps[2].id, 'ollama')?.filmPick;
+      if (!pick) throw new StudioError('Wait for the Creative Director to compare both versions.', 409);
+      const option = plan => ({ ...plan, graph: { title: graph.title, opening: graph.opening, version: pass.version,
+        scenes: graph.scenes.map(scene => ({ ...scene, choices: plan.links[scene.id] })) } });
+      return { missionId, goal, version: pass.version, locked: pass.locked, A: option(writer), B: option(director),
+        ...checkFilmPick(pick, writer, director) };
+    },
     draftCameraCrew(projectId, revisionId, { scopeId, requestId, direction, manifest, frame }, scene, validateTask) {
       if (!batchIdPattern.test(requestId ?? '') || !['wide','tall','square'].includes(frame)) {
         throw new StudioError('Reopen the private player and choose a camera frame.');
@@ -2710,7 +2785,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (!board.shots.length) throw new StudioError('Add a shot before drafting a storyboard review.', 409);
         const current = scope(projectId);
         if (!canConsultSpecialists(current)) throw new StudioError('Allow Plan for Local specialist conversations in the project scope.', 409);
-        const briefId = db.prepare('SELECT id FROM project_brief WHERE project_id = ? ORDER BY rowid DESC LIMIT 1').get(projectId)?.id ?? null;
+        const briefId = board.sourceBriefId ??
+          db.prepare('SELECT id FROM project_brief WHERE project_id = ? ORDER BY rowid DESC LIMIT 1').get(projectId)?.id ?? null;
         const existing = db.prepare(`SELECT m.id FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
           WHERE m.project_id = ? AND m.state = 'draft' AND m.brief_id IS ? AND json_extract(t.input, '$.storyboardReview.id') = ?
             AND json_extract(t.input, '$.storyboardReview.version') = ? AND json_extract(t.input, '$.storyboardReview.scopeId') = ?`)
@@ -4740,7 +4816,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       return { ...row, tasks: steps, complete: steps.length > 0 && steps.every(task => task.run_state === 'completed'),
         previewStatus: previewStatus(row, steps, active),
         canDebrief: canDebrief(steps), productionDebrief: firstInput?.productionDebrief,
-        weatherPass: firstInput?.weatherPass, cameraCrew: firstInput?.cameraCrew,
+        weatherPass: firstInput?.weatherPass, cameraCrew: firstInput?.cameraCrew, filmPaths: firstInput?.filmPaths,
         editScan: firstInput?.editScan && { ...firstInput.editScan, clips: firstInput.clips },
         transcription: firstInput?.transcription,
         promo: firstInput?.promo,
@@ -4895,6 +4971,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             if (input.editScan.scopeId !== current.id) throw new StudioError('The scope changed. Reopen the cut.', 409);
             verifyFootage(projectId, input.clips, input.editScan.music);
             content.verifyEditVoice(projectId, input.editScan.sync?.narration);
+          }
+          if (input?.filmPaths) {
+            if (input.filmPaths.scopeId !== current.id) throw new StudioError('The scope changed. Ask the film team again.', 409);
+            filmPathSource(projectId, input.filmPaths);
           }
           if (input?.cameraCrew) {
             if (input.cameraCrew.scopeId !== current.id) throw new StudioError('The scope changed. Start a new camera sequence.', 409);
@@ -5201,6 +5281,20 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           return { blockedReason: 'This edit needs the pinned original footage and valid shot choices from the team.' };
         }
       }
+      if (input?.filmPaths) {
+        const pass = input.filmPaths;
+        try {
+          const { graph, scenes } = filmPathSource(claim.project_id, pass);
+          const writer = pass.writerTask && checkedPath(claim.mission_id, pass.writerTask, graph);
+          const director = pass.directorTask && checkedPath(claim.mission_id, pass.directorTask, graph, writer);
+          input.specialistWork.filmPaths = { title: graph.title, opening: graph.opening, routes: graph.routes,
+            scenes: scenes.map(({ id, label, render, excerpt, choices }) => ({ id, label, render, excerpt,
+              ...(choices.length && { priorChoices: choices }) })),
+            ...(writer && { writer }), ...(director && { director }) };
+        } catch {
+          return { blockedReason: 'Film planning needs the same saved scenes and any preceding handoff. Check the draft and ask the team again.' };
+        }
+      }
       if (input?.cameraCrew) {
         const pass = input.cameraCrew;
         try {
@@ -5358,7 +5452,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const collate = input?.leadReview || input?.council?.seat === 'improvement';
       const launch = input?.specialistWork?.launch;
       const useLaunchLead = Boolean(launch?.channel && !launch.followUp);
-      const priorLimit = input?.canvasQuestion || input?.cameraCrew || input?.weatherPass || input?.editPlan || input?.editInspection ? 0 : input?.leadReview ? input.leadReview.priorReports ?? leadReviewTeam.length - 1
+      const priorLimit = input?.canvasQuestion || input?.filmPaths || input?.cameraCrew || input?.weatherPass || input?.editPlan || input?.editInspection ? 0 : input?.leadReview ? input.leadReview.priorReports ?? leadReviewTeam.length - 1
         : collate ? Object.keys(councilSeats).length - 1 : input?.council ? 0 : 1;
       const prior = db.prepare(`
         SELECT t.specialist, r.answer, json_extract(t.input, '$.leadReview.roleId') AS department,

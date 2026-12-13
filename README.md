@@ -4,6 +4,12 @@ GameBrain is a multi-agent studio in development for building, testing, improvin
 
 The studio, evidence and release workflow should be usable with projects from any engine, platform or medium. Live editing, build, capture, rendering and test operations depend on verified integrations for the engine, editor and version in use. Supported web builds can play in a browser. Native projects can direct players to their official destination. Films and other content can supply a reviewable cut or asset package, with distribution and marketing destinations appropriate to the format.
 
+## Start a project
+
+- **Start a game** saves a [private brief](docs/first-release.md#start-from-an-idea) or sends a prototype to the team for a first playtest.
+- **Start a film or video** saves a [private treatment](docs/first-release.md#start-a-film-or-video) on Canvas. Storyboard the brief or start editing existing footage. A finished cut can go straight to review.
+- For a [playable film](docs/first-release.md#playable-films), connect finished scenes and rehearse the viewer’s choices.
+
 ## Project records
 
 To turn a saved boat game, flight course or illustrated choice story into a Windows or Linux download, open **Build a desktop game** in the [private player](docs/first-release.md#build-a-desktop-game). The Godot worker builds it on the Studio host. A separate tester launches the package before you review the new private revision.
@@ -18,7 +24,7 @@ Open a private story, boat game or flight course to [build an Android test APK](
 
 In an illustrated game, [add sound clues](docs/first-release.md#sound-clues-in-illustrated-games) to individual decisions or the ending. Preview each cue in **Edit decisions**. The exported game plays them offline.
 
-Choose **Studio → Start from an idea → [Speak a draft](docs/first-release.md#speak-a-draft)** to dictate a game idea with local Whisper. Check the words and insert them when ready. You can also dictate Canvas notes, project directions and specialist questions.
+Choose **Studio → Start a game → [Speak a draft](docs/first-release.md#speak-a-draft)** to dictate a game idea with local Whisper. Check the words and insert them when ready. You can also dictate Canvas notes, project directions and specialist questions.
 
 In **Content Studio**, open a finished cut and [create trailers and Shorts](docs/first-release.md#create-trailers-and-shorts). Choose the moment once, ask the Trailer and Shorts Producer for title cards or write your own, then review vertical and widescreen versions together. You can also make a square video. Exports stay private until you publish.
 
@@ -30,7 +36,7 @@ In Content Studio, [transcribe a finished cut](docs/first-release.md#transcribe-
 
 In a new Three.js world or flight game, choose **[Film shot](docs/first-release.md#film-a-shot)** to record the 3D view. Follow a car from behind, face it from the road ahead, or switch to an overhead shot. Preview the take, save it to Library and open it as a cut. The offline HTML can also record and download takes.
 
-Choose **Studio → [Start from an idea](docs/first-release.md#start-from-an-idea)** to save a private game brief or make a first browser game. One installed local model can work solo or handle separate gameplay design, playability and development assignments. Try **Moon Ferry** for an illustrated game with three decisions. For experimental custom code, you can [let the developer repair a failed phone test](docs/first-release.md#repair-a-generated-game). Studio keeps the original, each private revision and the Chromium results side by side in the mission.
+Choose **Studio → [Start a game](docs/first-release.md#start-from-an-idea)** to save a private game brief or make a first browser game. One installed local model can work solo or handle separate gameplay design, playability and development assignments. Try **Moon Ferry** for an illustrated game with three decisions. For experimental custom code, you can [let the developer repair a failed phone test](docs/first-release.md#repair-a-generated-game). Studio keeps the original, each private revision and the Chromium results side by side in the mission.
 
 For a 3D game, try [Ember Post](docs/first-release.md#fly-a-3d-courier-route). Send a miniature sun through a polar city. The team designs a route, builds a self-contained Three.js game and can check a perfect delivery or record it for a trailer.
 

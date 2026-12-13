@@ -615,7 +615,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const gameDesign = createGameDesignStore(db, write, project);
   const projectDecisions = createProjectDecisions(db, write, project);
   const toolSearch = createToolSearchStore(db, write, project);
-  const storyboards = createStoryboardStore(db, write, project);
+  const storyboards = createStoryboardStore(db, write, project, projectBrief);
   const library = createLibraryStore(db, write, project, revision, artDirection);
   const portableResults = createPortableResultStore(db, stateDirectory);
   const editorTests = createEditorTestStore(db, stateDirectory);
@@ -627,10 +627,10 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     (projectId, revisionId) => marketing.kitVersions(projectId, revisionId, releaseCovers.get(revisionId)), audience);
   const content = createContentStore(db, write, project, storyboards, library);
   const announcements = createProjectAnnouncementStore(db, write, project, library, content);
-  const missions = createMissionStore(db, write, project, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
-    marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserQa, canvasVersions, content, canvas);
-  const feedbackFollowups = createFeedbackFollowupStore(db, write);
   const playableFilms = createPlayableFilmStore(db, write, project, content);
+  const missions = createMissionStore(db, write, project, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
+    marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserQa, canvasVersions, content, canvas, playableFilms);
+  const feedbackFollowups = createFeedbackFollowupStore(db, write);
   const npcCards = createNpcStore(db, write, project);
 
   function candidateReview(projectId, missionId) {
@@ -993,19 +993,20 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     createProject(input) {
       return write(() => insertProject(input));
     },
-    startIdea({ requestId, title, creator, description, brief }, build, validateTask) {
+    startIdea({ requestId, title, creator, description, brief, media = 'game' }, build, validateTask) {
       if (!briefId.test(requestId ?? '')) throw new StudioError('Reopen the idea form.');
-      const body = required(brief, 'Game idea', briefLimit);
+      if (media !== 'game' && (media !== 'film' || build)) throw new StudioError('Choose a valid project format for this idea.');
+      const body = required(brief, media === 'film' ? 'Video brief' : 'Game idea', briefLimit);
       return write(() => {
         const saved = db.prepare('SELECT project_id, body FROM project_brief WHERE id = ?').get(requestId);
         if (saved) {
           const current = project(saved.project_id);
-          if (saved.body !== body || current.title !== title?.trim() || current.creator !== creator?.trim() ||
+          if (current.media !== media || saved.body !== body || current.title !== title?.trim() || current.creator !== creator?.trim() ||
               current.description !== description?.trim() || Boolean(build) !== Boolean(missions.prototypeRequest(current.id, requestId))) {
             throw new StudioError('This idea was already saved. Start another idea to change it.', 409);
           }
         }
-        const projectId = saved?.project_id ?? insertProject({ title, creator, description, media: 'game' });
+        const projectId = saved?.project_id ?? insertProject({ title, creator, description, media });
         if (!saved) db.prepare('INSERT INTO project_brief VALUES (?, ?, ?, ?)').run(requestId, projectId, body, now());
         const missionId = build && missions.preparePrototype(projectId, requestId, { ...build, requestId }, validateTask);
         return { projectId, missionId };

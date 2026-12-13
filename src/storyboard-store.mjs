@@ -38,7 +38,7 @@ function boardRecord({ content, storyboard_id: id, ...row }) {
   return { id, ...row, ...JSON.parse(content) };
 }
 
-export function createStoryboardStore(db, write, project) {
+export function createStoryboardStore(db, write, project, projectBrief) {
   const media = `SELECT v.id, v.asset_id, v.label, v.sha256, a.title
     FROM project_library_version p JOIN library_version v ON v.id = p.version_id
     JOIN library_asset a ON a.id = v.asset_id WHERE p.project_id = ?`;
@@ -96,7 +96,8 @@ export function createStoryboardStore(db, write, project) {
         throw new StudioError('Use a finished shot at least 0.1 seconds long.', 409);
       }
       currentShot.video = { ...video, start: 0, end };
-      return save(board.id, board.version + 1, { title: board.title, format: board.format, intent: board.intent, shots: board.shots });
+      const { id, version, saved_at, ...content } = board;
+      return save(id, version + 1, content);
     },
     list(projectId) {
       project(projectId);
@@ -108,7 +109,8 @@ export function createStoryboardStore(db, write, project) {
       const selected = get(projectId, id, version);
       const versions = db.prepare('SELECT version, saved_at FROM storyboard_version WHERE storyboard_id = ? ORDER BY version DESC').all(id);
       const cut = db.prepare('SELECT cut_id FROM storyboard_cut WHERE storyboard_id = ? AND version = ?').get(id, selected.version);
-      return { selected, versions, cut, stills: db.prepare(`${media} AND v.preview IN ${images} ORDER BY a.title, v.created_at DESC`).all(projectId),
+      const sourceBrief = selected.sourceBriefId && projectBrief(projectId, selected.sourceBriefId);
+      return { selected, versions, cut, sourceBrief, stills: db.prepare(`${media} AND v.preview IN ${images} ORDER BY a.title, v.created_at DESC`).all(projectId),
         footage: db.prepare(`${media} AND v.preview IN ${videos} ORDER BY a.title, v.created_at DESC`).all(projectId) };
     },
     create(projectId, fields) {
@@ -117,11 +119,13 @@ export function createStoryboardStore(db, write, project) {
       return write(() => {
         project(projectId);
         const { requestId: id } = fields;
+        if (fields.sourceBriefId !== undefined) content.sourceBriefId = projectBrief(projectId, fields.sourceBriefId).id;
         const existing = db.prepare('SELECT project_id FROM storyboard WHERE id = ?').get(id);
         if (existing) {
           if (existing.project_id !== projectId) throw new StudioError('Refresh the storyboard list.', 409);
-          const { title, format, intent } = get(projectId, id, 1);
-          if (JSON.stringify({ title, format, intent, shots: [] }) !== JSON.stringify(content)) {
+          const first = get(projectId, id, 1);
+          if (first.title !== content.title || first.intent !== content.intent || first.format !== content.format ||
+              first.sourceBriefId !== content.sourceBriefId) {
             throw new StudioError('This sequence was already created. Open it to make changes.', 409);
           }
         } else {
@@ -133,9 +137,9 @@ export function createStoryboardStore(db, write, project) {
     },
     update(projectId, id, operation, shotId, fields) {
       return write(() => {
-        const { version, title, format, intent, shots } = get(projectId, id);
+        const { id: boardId, version, saved_at, ...content } = get(projectId, id);
         if (fields.expected !== String(version)) throw new StudioError('The storyboard changed. Open its latest version before editing.', 409);
-        const content = { title, format, intent, shots };
+        const { title, format, intent, shots } = content;
         if (operation === 'sequence') {
           const changes = sequence(fields);
           if (title === changes.title && format === changes.format && intent === changes.intent) return version;
