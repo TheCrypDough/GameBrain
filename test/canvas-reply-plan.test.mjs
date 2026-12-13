@@ -361,6 +361,8 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
   const scopeWithReview = { ...scope, agentIds: [...scope.agentIds, sourceSpecialist.id, browserQaSpecialist.id],
     actions: ['plan', 'improve', 'build', 'test'] };
   const editScopeId = missions.saveScope(project, scopeWithReview);
+  assert.equal((await send(reviewRoute + '/files', { scopeId: editScopeId }, false)).status, 401);
+  assert.equal((await send(reviewRoute + '/files', { scopeId })).status, 409);
   const editFields = { ...from, scopeId: editScopeId, requestId: randomUUID(), paths: 'scene.html',
     question: 'The owner wants two pulses before the lantern lights. Change only the comparison threshold from 1 to 2 in ++pulses >= 1. Keep both exact messages, selectors and everything else. Verify the first tap still reads Signal waiting. and the second reads Lantern lit.' };
   assert.equal((await send(reviewRoute, editFields, false)).status, 401);
@@ -376,8 +378,14 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
     const tab = await opened;
     await tab.getByRole('heading', { name: 'Propose a code change' }).waitFor();
     assert.equal(tab.url(), origin + sourceLink);
-    await tab.getByLabel('Project file').fill(editFields.paths);
     await tab.getByLabel('What should change').fill(editFields.question);
+    await tab.getByText('Browse project files', { exact: true }).tap();
+    const choose = tab.getByRole('button', { name: /^scene\.html/u });
+    await choose.waitFor();
+    assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth), 390);
+    await choose.tap();
+    assert.equal(await tab.getByLabel('Project file').inputValue(), editFields.paths);
+    assert.equal(await tab.getByLabel('What should change').inputValue(), editFields.question);
     editFields.requestId = await tab.locator('input[name=requestId]').inputValue();
     assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth), 390);
     await tab.getByRole('button', { name: 'Draft source review' }).click();

@@ -14,6 +14,7 @@ import { openCodexStdio } from '../src/openbot-source/codex-stdio.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { createSourceReviewRunner, sourceSpecialist } from '../src/source-review.mjs';
 import { applySourceChange, restoreSourceChange, sourceChangeProposal } from '../src/source-changes.mjs';
+import { listSourceFolder, sourceReviewLimits } from '../src/source-files.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createWebBuilds } from '../src/web-build.mjs';
@@ -22,6 +23,21 @@ const fakeModel = 'editor-fixture:7b';
 const source = 'func next_channel(current: int) -> int:\n\treturn (current + 1) % 4\n';
 const browserSource = 'export const nextChannel = current => (current + 1) % 4;\n';
 const secret = 'UNSELECTED_SOURCE_FIXTURE';
+
+test('file picker bounds metadata and omits hidden, generated, empty and oversized files', async t => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-source-picker-')));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const exact = sourceReviewLimits.bytes;
+  for (const folder of ['.git', 'node_modules', 'Dist', 'levels']) await mkdir(join(root, folder));
+  for (const [name, bytes] of [['.private.json', 8], ['empty.md', 0], ['large.gd', exact + 1], ['asset.png', 1],
+    ['logic.gd', exact], ['level & lighting.js', 3]]) await writeFile(join(root, name), 'x'.repeat(bytes));
+  assert.deepEqual(await listSourceFolder(root), { folder: '', truncated: false, entries: [
+    { name: 'levels', folder: true }, { name: 'level & lighting.js', bytes: 3 }, { name: 'logic.gd', bytes: exact }] });
+  for (let i = 0; i < 257; i++) await writeFile(join(root, 'levels', i + '.json'), '{}');
+  const limited = await listSourceFolder(root, 'levels');
+  assert.equal(limited.truncated, true);
+  assert.equal(limited.entries.length, 256);
+});
 const sourceHash = createHash('sha256').update(source).digest('hex');
 const nativeModel = process.env.GAMEBRAIN_TEST_CODEX_SOURCE_MODEL;
 const appServer = `
@@ -203,7 +219,65 @@ async function exercise(t, live) {
   const path = `${base}/workbench/source-review`;
   const input = { findingId: finding, paths: 'scenes/controls.gd', question: 'What happens after channel three?' };
   assert.equal((await send(path, input)).status, 409);
+  const picker = path + '/files';
+  assert.equal((await send(picker, {})).status, 409);
   for (const owner of [project, other]) store.missions.saveScope(owner, { workspace, mode: 'mission', agentIds: [sourceSpecialist.id], actions: ['plan'] });
+  const scopeId = store.missions.scope(project).id;
+  const browse = folder => send(picker, { scopeId, folder });
+  assert.equal((await send(picker)).status, 405);
+  assert.equal((await send(picker, {})).status, 409);
+  assert.equal((await send(picker.replace(project, other), { scopeId })).status, 409);
+  assert.equal((await send(path, { ...input, scopeId: randomUUID() })).status, 409);
+  for (const folder of ['../outside', '.git', 'node_modules', 'scenes/..', '/scenes', 'C:\\temp', 'scenes//nested']) {
+    assert.equal((await browse(folder)).status, 400);
+  }
+  assert.equal((await browse('external')).status, 409);
+  assert.equal((await browse('scenes/controls.gd')).status, 409);
+  assert.deepEqual(await (await browse('')).json(), { folder: '', truncated: false, entries: [
+    { name: 'scenes', folder: true }, { name: 'unselected.md', bytes: Buffer.byteLength(secret) }] });
+  assert.deepEqual(await (await browse('scenes')).json(), { folder: 'scenes', truncated: false, entries: [
+    { name: 'controls.gd', bytes: Buffer.byteLength(source) }, { name: 'controls.mjs', bytes: Buffer.byteLength(browserSource) }] });
+  assert.equal(launches, 0);
+  assert.deepEqual(forwarded, []);
+  if (process.env.GAMEBRAIN_TEST_CHROMIUM && !live) {
+    const levels = join(workspace, 'levels');
+    await mkdir(levels);
+    for (let i = 0; i < 10; i++) await writeFile(join(levels, 'Scene ' + i + '.gd'), source);
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch({ executablePath: process.env.GAMEBRAIN_TEST_CHROMIUM, chromiumSandbox: true });
+    try {
+      const tab = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      const [name, value] = cookie.split('=');
+      await tab.context().addCookies([{ name, value, url: origin }]);
+      await tab.goto(origin + path + '?finding=' + finding);
+      const toggle = tab.getByText('Browse project files', { exact: true });
+      await toggle.tap();
+      const choose = name => tab.getByRole('button', { name }).tap();
+      await choose(/^levels Folder/u);
+      const filter = tab.getByRole('searchbox', { name: 'Filter this folder' });
+      await filter.fill('scene 7');
+      await filter.press('Enter');
+      assert.equal(await tab.getByRole('button', { name: /^Scene /u }).count(), 1);
+      assert.equal(await tab.getByRole('button', { name: /^Scene 7\.gd/u }).isVisible(), true);
+      await choose(/^Up one folder/u);
+      await choose(/^scenes Folder/u);
+      await choose(/^Up one folder/u);
+      await choose(/^scenes Folder/u);
+      await choose(/^controls\.gd /u);
+      await toggle.tap();
+      await choose(/^controls\.mjs /u);
+      assert.equal(await tab.getByLabel('Relative paths').inputValue(), 'scenes/controls.gd\nscenes/controls.mjs');
+      await tab.getByLabel('Propose one edit').check();
+      await toggle.tap();
+      await choose(/^controls\.gd /u);
+      await tab.getByText('A proposed edit uses one file. Clear the other paths first.').waitFor();
+      assert.equal(await tab.getByLabel('Relative paths').inputValue(), 'scenes/controls.gd\nscenes/controls.mjs');
+      assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth), 390);
+    } finally {
+      await browser.close();
+      await rm(levels, { recursive: true });
+    }
+  }
   const page = await (await send(`${path}?finding=${finding}`)).text();
   assert.match(page, /The channel wraps[\s\S]*Playtest 1/u);
   assert.match(await (await send(`${base}/missions?agents=1`)).text(), /gamebrain-codex-source-review/u);
