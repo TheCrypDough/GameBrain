@@ -262,7 +262,8 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         A timing shift measures a picture placement in milliseconds, not a sound. Negative means earlier. Never guess at a missing match.
         ${work.comparison.kind === 'film' && work.comparison.match !== 'unique' ?
           'There is no unique matching time in the new cut. Compare the full cuts. Do not assume any marked picture or sound is present.' : ''}
-        Return JSON. tryThis is a short action the creator can perform. why explains what to notice or learn.
+        Return JSON. Write a single complete sentence with final punctuation in each field. Aim for twelve words each.
+        tryThis gives one short action to repeat in each version. why asks what the creator notices or learns.
         The two versions are ready. Switch between them one at a time. Never ask the creator to edit either version.
         Use the words a player or viewer would know. Avoid code, selectors and technical names for buttons.
         Ask an open question that could favor either version. Avoid predicting what the creator will see or hear.

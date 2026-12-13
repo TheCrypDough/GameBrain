@@ -87,6 +87,8 @@ test('a review follows one placement through a new edit and never guesses at a m
 test('specialists can discuss the second shot without inventing a timestamp for it', () => {
   const advice = tryThis => coachingAnswer(JSON.stringify({ tryThis, why: 'Check the rhythm.' }));
   assert.equal(advice('Watch the second shot.').answer, 'Watch the second shot. Check the rhythm.');
+  assert.throws(() => coachingAnswer(JSON.stringify({ tryThis: 'Tap each button once.',
+    why: "Notice how the player interacts with the '" })), /qualitative check/);
   for (const sentence of ['At 1000 ms.', 'Try 0:04.', 'Wait two seconds.', 'Jump ahead one second.', '**Watch**',
     'Tap the #action button.', 'Watch both side by side.']) {
     assert.throws(() => advice(sentence), /qualitative check/);

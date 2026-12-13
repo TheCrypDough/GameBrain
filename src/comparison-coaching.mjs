@@ -127,7 +127,10 @@ export function coachingAnswer(raw) {
   try { reply = JSON.parse(raw); } catch { fail(); }
   if (!reply || Object.keys(reply).length !== 2) fail();
   const lines = [reply.tryThis, reply.why].map(line => {
+    // A constrained model can close its JSON exactly at the length limit,
+    // leaving a sentence unfinished even when the object is valid.
     if (typeof line !== 'string' || !line.trim() || line.length > sentence.maxLength ||
+        !/[.!?。！？]["'”’)]*$/u.test(line.trim()) ||
         /[\p{N}*`]|#\w|\bside[\s-]+by[\s-]+side\b|\b(?:milliseconds?|seconds|minutes?|timecode|fps|ms)\b|\b(?:a|one|half a) second\b|^(?:check|why|try this)\s*:/iu.test(line.trim())) fail();
     return line.trim().replace(/\s+/gu, ' ');
   });
