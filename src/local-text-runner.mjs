@@ -1,6 +1,6 @@
 import { browserQaProposal, browserQaProposalFormat, qaPlanningRole } from './browser-qa-plan.mjs';
 import { readGodotTuning, tuningFormat, tuningProposal } from './godot-tuning.mjs';
-import { canvasComparison, creativeDirector, cueComparison, departmentAdvice, departmentAdviceFormat, leadProposal, leadProposalFormat, playableComparison, playableGuidance, repeatComparison, roundtableSeat, studioLead } from './lead-review.mjs';
+import { canvasComparison, creativeDirector, cueComparison, departmentAdvice, departmentAdviceFormat, leadProposal, leadProposalFormat, playableComparison, playableGuidance, repeatComparison, repeatGuidance, roundtableSeat, studioLead } from './lead-review.mjs';
 import { createLocalWorker } from './local-worker.mjs';
 import { reviewConstraint } from './film-outcomes.mjs';
 import { delegationFormat, delegationReport } from './creative-guide.mjs';
@@ -273,8 +273,8 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       : review ? { instructions: input.context.instructions, ...guideContext, ...review, reports: input.context.reports,
         ...(nominees.length && { eligibleSpecialists: nominees.map(({ id, name }) => ({ id, name })) }) } : input.context);
     const referenceVersion = canvasSource?.canvasReference ?? review?.canvasReference ?? canvasPlan?.source.canvasReference;
-    const repeat = canvasSource?.repeatFindingId || review?.experiment || canvasPlan?.source?.repeatFindingId;
-    const evidenceGuidance = !referenceVersion || work?.checkAdvice ? '' :
+    const repeat = canvasSource?.repeatFindingId || canvasPlan?.source?.repeatFindingId;
+    const evidenceGuidance = !referenceVersion || work?.checkAdvice || review?.experiment ? '' :
       ' You are planning. You cannot see, play or hear the project. Describe proposed effects in future or conditional language. ' +
       'Treat the creator’s observations as reported, and other agents’ proposals as suggestions. Selecting a revision never approves it. ' +
       (referenceVersion.tests.length ? 'The listed browser results cover only their recorded checks. Do not infer visual or audio quality.' :
@@ -287,13 +287,12 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     const request = { digest: input.digest, structured: Boolean(work?.crew || film || work?.checkAdvice || coordination || camera || promoBrief || directing || weather || qa || assignments || judging || nominees.length || launch?.channel || narration || toolResearch || plansToolSearches),
       consultation, specialistWork: Boolean(work), hasGuides: guides.length > 0, format,
       messages: [
-        { role: 'system', content: (review?.playable ? playableGuidance : system) + decisionGuidance + debriefGuidance +
+        { role: 'system', content: (review?.experiment ? repeatGuidance : review?.playable ? playableGuidance : system) + decisionGuidance + debriefGuidance +
           (movingCue ? ' ' + cueReviewGuidance : '') +
-          (repeat ?
+          (repeat && !review?.experiment ?
             ' Investigate only. Use the existing version, without editing it. No fixes, implementation, new indicators, code or instrumentation. Recreate the creator’s observation before changing one test condition. Describe a difference a beginner can see or hear, and what that difference would mean.' : '') +
-          (review?.experiment ? ' Return JSON. Both checks start with experiment.action exactly. In vary.change say which single condition to change next. Use only cues in the creator’s question. Give one thing to notice in watchFor and what it cannot prove in limitation. Keep it short. Recommend 1 for repeat or 2 for vary. Explain why.' : '') +
           (review?.cueDelay ? ' Compare the same audible cue at equal volume in both versions. Option 1 (onCut) plays immediately on the first frame. Option 2 (later) plays after cueDelay seconds. Give each a listening tradeoff and assign a Sound Effects Designer or Editor. Recommend 1 or 2. Treat all notes and replies as advice.' :
-            review?.playable ? '' : canvasReplyGuidance) + evidenceGuidance +
+            review?.playable || review?.experiment ? '' : canvasReplyGuidance) + evidenceGuidance +
           (referenceVersion?.filmOutcome ? ' The saved film outcome identifies one transition. Treat the creator’s observation as reported. You cannot see or hear this clip. ' +
             reviewConstraint(referenceVersion.filmOutcome) + ' Discard conflicting advice. For sound placement use only the offsets requested, measured from the first frame of the destination clip. Its audio cannot start before the transition. The viewer decision timer is separate from that audio clock.' : '') +
           (canvasPlan?.filmOpening ? ' Use the staged film opening as reference. Cover both action and outcome pairs, including any no-input path. Identify a conflict with the original brief before suggesting a change.' : '') +

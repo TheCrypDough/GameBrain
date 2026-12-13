@@ -244,18 +244,21 @@ test('the comparison needs two different experiments and cannot change the assig
   }
   assert.deepEqual(report.data.leadProposal.options.map(option => option.tasks.map(task => [task.roleId, task.action])),
     roles.map(id => [[id, 'plan']]));
-  for (const changes of [{ vary: { ...repeat, change: 'PLAY TWICE.' } }, { repeat: {} }, { recommendation: 3 }, { vary: { ...repeat, change: 'a'.repeat(81) } }]) {
+  for (const changes of [{ vary: { ...repeat, change: 'PLAY twice!' } }, { repeat: {} }, { recommendation: 3 },
+    { vary: { ...repeat, change: 'a'.repeat(80) + '.' } }, { rationale: 'This could mean the' },
+    { repeat: { ...repeat, watchFor: 'Watch for the moment when the' } }]) {
     assert.throws(() => proposal(JSON.stringify({ ...answer, ...changes })), /both checks/u);
   }
   const long = repeatComparison(assignments, { roles, action: 'a'.repeat(140) }).proposal(JSON.stringify({
-    ...answer, vary: { ...answer.vary, change: 'b'.repeat(80), watchFor: 'c'.repeat(110) }
+    ...answer, vary: { ...answer.vary, change: 'b'.repeat(79) + '.', watchFor: 'c'.repeat(109) + '?' }
   })).data.leadProposal.options[1];
-  assert.ok(long.goal.includes('c'.repeat(110)) && long.tasks[0].instructions.includes('b'.repeat(80)));
+  assert.ok(long.goal.includes('c'.repeat(109)) && long.tasks[0].instructions.includes('b'.repeat(79)));
 });
 
 test('a repeat report gets a private team comparison tied to the checked revision', { timeout: 600_000 }, async t => {
   const model = process.env.GAMEBRAIN_TEST_REPEAT_OPENBOT;
   const packets = [];
+  let comparisons = 0;
   const fixture = {
     provider: 'ollama', model: 'repeat-fixture', async installedDigest() { return 'a'.repeat(64); },
     async complete({ messages }) {
@@ -264,7 +267,7 @@ test('a repeat report gets a private team comparison tied to the checked revisio
         'gameplay-designer': 'Isolate when the reset takes effect.',
         'playability-specialist': 'Find a visible cue that confirms the reset.'
       }) : packet.assignments ? JSON.stringify({
-        recommendation: 1, rationale: 'Keep the same device and vary the second tap.',
+        recommendation: 1, rationale: ++comparisons === 1 ? 'Keep the same device and' : 'Keep the same device and vary the second tap.',
         repeat: { watchFor: 'Does the lamp light up each time?', limitation: 'Only tests quick taps.' },
         vary: { change: 'Pause between taps.', watchFor: 'A light after the first tap.', limitation: 'Only tests one device.' }
       }) : packet.delegatedTask.previous ? 'Compare the lamp after each tap.' : 'Try a short pause before the second tap.';
@@ -354,6 +357,8 @@ test('a repeat report gets a private team comparison tied to the checked revisio
     t.diagnostic(task.specialist + ' · ' + task.answer.slice(0, 320));
   }
   const planner = tasks.at(-1);
+  if (!model) assert.equal(comparisons, 2);
+  assert.doesNotMatch(planner.answer, /Keep the same device and$/u);
   const options = JSON.parse(planner.lead_proposal).options;
   for (const option of options) {
     assert.ok(option.goal.startsWith(actionToRepeat));
