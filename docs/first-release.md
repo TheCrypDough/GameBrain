@@ -739,7 +739,16 @@ Open a saved timeline in **Content Studio → Weather and water**. Choose one st
 
 Use the arrows, WASD or the touch pad. **Reset** or **R** returns to launch. **Boat tools** includes a view from in front of the bow, motor and spray audio, weather playback, a manual camera where recording is supported and **Leave boat**. From the explorer choose **Pilot boat** or **Sea rescue** to board again. Weather controls change the conditions while the boat continues to move. For a planned camera path, leave the boat first.
 
-The launch samples the authored wave surface at six positions and integrates buoyancy, damping, pitch, roll, propulsion, drag, current and wind at 90 steps per simulated second. A 97 × 97 grid follows the boat and carries the wake with the current. The wake displaces the rendered surface and fades after passage. It does not feed back into hull buoyancy or reflect from the shoreline. This is a game simulation. The boat and rescue are specific to the Three.js player.
+The launch samples the authored wave surface at six positions and integrates buoyancy, damping, pitch, roll, propulsion, drag, current and wind at 90 steps per simulated second. A 97 × 97 grid follows the boat and carries the wake with the current. The wake displaces the rendered surface and fades after passage. It does not feed back into hull buoyancy or reflect from the shoreline. This is a game simulation.
+
+#### Continue in Godot
+
+In the private player for a **Standard** or **Offline** revision that starts in the boat, choose **Download Godot boat project**. Keep the timeline and kit pinned. Studio verifies the stored browser files, the launch choice, the pinned source and the weather takes. The ZIP carries a file inventory and browser fingerprint in `launch-build.json`. Publishing a browser game leaves this project private.
+
+1. Unzip and import `project.godot` in Godot 4. Run `launch.tscn` with **F5**. The project includes Windows Desktop and Linux Desktop export presets. Use export templates matching the editor.
+2. Steer with WASD, arrow keys or the on-screen controls. Use **V** for the bow camera, **M** for sound, **P** to hold the weather while piloting and **R** to restart. **T** restarts on the other weather take when available.
+3. Edit raft positions and transfer thresholds in `launch.json`. Positions are in metres east and south from the start. The editable models are `launch.glb` and, in open water, `raft.glb`. Mapped launches have no rescue targets. The hull checks both starting headings and reports insufficient clearance. Choose deeper water in Studio if the hull cannot launch.
+4. Run `npm run test:godot -- <extracted-directory> smoke.gd` from the GameBrain checkout to test startup, steering, weather hold and reset. Open the included `environment.tscn` separately for the buoy and environment tools. Recording and publishing remain available in Studio.
 
 The [physics checks](../test/launch-physics.test.mjs) cover trim, turning, drift, rough seas, wake decay and pickup rules. The [browser rehearsal](../test/portable-world.test.mjs) steers by the on-screen instruments to finish an offline rescue and restart. The [coastal rehearsal](../test/coastal-waves.test.mjs) takes a mapped launch to a shoal and backs it out.
 

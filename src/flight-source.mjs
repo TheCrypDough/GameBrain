@@ -14,10 +14,15 @@ const route = 'flight-course.json';
 const alternate = 'alternate-weather.json';
 const maxBytes = name => name === 'flight-map.png' ? 2 * 1024 * 1024 : name === 'geography.json' ? 1024 * 1024 : 32 * 1024;
 const sha = data => createHash('sha256').update(data).digest('hex');
-const mismatch = () => new StudioError('The saved flight course or its environment differs from the browser revision.', 409);
+const mismatch = () => new StudioError('The saved game or its environment differs from the browser revision.', 409);
 
 export function hasFlightCourse({ provenance }) {
   return provenance?.engine === 'three' && provenance.source === 'environment' && Boolean(provenance.files?.[route]);
+}
+
+export function hasSeaLaunch({ provenance }) {
+  return provenance?.engine === 'three' && provenance.source === 'environment' && provenance.atSea === true &&
+    Boolean(provenance.files?.['environment.json']) && !provenance.files[route];
 }
 
 // Read only the requested small JSON members. The HTML can contain hundreds of MiB of models.
@@ -71,7 +76,13 @@ async function worldFiles(build, webBuilds, names) {
     }
   }
   for (const name of names) {
-    if (!payload[name] || payload[name].length > maxBytes(name) || sha(payload[name]) !== provenance.files[name]) throw mismatch();
+    if (!payload[name] || payload[name].length > maxBytes(name)) throw mismatch();
+    if (name === 'environment-build.json') {
+      // The embedded record cannot hash itself. The alternate's private Library
+      // identity is added only after the public record has been written.
+      const { alternateWeather, ...record } = provenance;
+      if (!isDeepStrictEqual(JSON.parse(payload[name]), record)) throw mismatch();
+    } else if (sha(payload[name]) !== provenance.files[name]) throw mismatch();
   }
   return payload;
 }
@@ -180,24 +191,43 @@ export async function flightInputs(build, webBuilds, { timeline, map = false } =
   } catch { throw mismatch(); }
 }
 
-export async function withFlightSource({ build, webBuilds, selection, libraryFiles, scratchRoot }, use) {
+async function seaInputs(build, webBuilds, { profile }) {
+  const names = ['environment-build.json', ...(build.provenance.files[alternate] ? [alternate] : [])];
+  try {
+    const payload = await worldFiles(build, webBuilds, names);
+    delete payload['environment-build.json'];
+    if (payload[alternate]) {
+      const second = parseEnvironment(JSON.stringify({ ...profile, keyframes: JSON.parse(payload[alternate]) }));
+      if (second.keyframes.at(-1).at !== profile.keyframes.at(-1).at) throw mismatch();
+    }
+    return { payload };
+  } catch { throw new StudioError('The saved launch or its weather differs from the browser revision.', 409); }
+}
+
+export const withFlightSource = (options, use) => withGameSource(options, use, false);
+export const withSeaSource = (options, use) => withGameSource(options, use, true);
+
+async function withGameSource({ build, webBuilds, selection, libraryFiles, scratchRoot }, use, sea) {
   if (!build) throw mismatch();
   const { provenance } = build;
-  if (!hasFlightCourse(build) || selection.timeline.id !== provenance.environmentVersion ||
+  if (!(sea ? hasSeaLaunch(build) : hasFlightCourse(build)) || selection.timeline.id !== provenance.environmentVersion ||
       selection.kit.id !== provenance.kitVersion || selection.profile.sha256 !== provenance.profileSha256 ||
       selection.kit.sha256 !== provenance.kitSha256) throw mismatch();
   await webBuilds.verify(build);
-  const { payload, course } = await flightInputs(build, webBuilds, { timeline: selection.timeline });
+  const { payload, course } = sea ? await seaInputs(build, webBuilds, selection.timeline)
+    : await flightInputs(build, webBuilds, { timeline: selection.timeline });
   return withPinnedEnvironment({ selection, libraryFiles, scratchRoot }, async ({ scratch, directory, files }) => {
     for (const [name, hash] of Object.entries(files)) if (provenance.files[name] !== hash) throw mismatch();
     for (const [name, bytes] of Object.entries(payload)) {
       await writeFile(join(directory, name), bytes, { flag: 'wx', mode: 0o600 });
       files[name] = sha(bytes);
     }
+    const source = { scratch, directory, files, browserFingerprint: webBuildFingerprint(build) };
+    if (sea) return await use(source);
     const { title, pace, seconds, radius, speed, bounds, gates } = course;
     // Unity's JsonUtility needs named fields for the coordinate pairs.
     const flight = { title, pace, seconds, radius, speed, ...bounds, gates: gates.map(([east, north]) => ({ east, north })),
       alternate: payload[alternate] ? JSON.parse(payload[alternate]) : [] };
-    return await use({ scratch, directory, files, flight, browserFingerprint: webBuildFingerprint(build) });
+    return await use({ ...source, flight });
   });
 }

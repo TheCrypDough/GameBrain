@@ -100,8 +100,8 @@ import { editShotPage, flightReportPage, improvePlaytestPage } from './studio-pa
 import { flightPaces, rehearseFlight } from './flight-rehearsal.mjs';
 import { checkFlightRuntime } from './flight-runtime.mjs';
 import { withPinnedEnvironment } from './environment-source.mjs';
-import { cameraExport, cameraScene, flightInputs, hasFlightCourse } from './flight-source.mjs';
-import { stageGodotFlight } from './godot-flight.mjs';
+import { cameraExport, cameraScene, flightInputs, hasFlightCourse, hasSeaLaunch } from './flight-source.mjs';
+import { stageGodotFlight, stageGodotLaunch } from './godot-flight.mjs';
 import { downloadStoryProject, storyProject } from './story-project.mjs';
 import { stageUnityEnvironment } from './environment-unity.mjs';
 import { stageUnrealEnvironment, unrealEnvironmentStable, unrealEnvironmentPreview } from './environment-unreal.mjs';
@@ -1722,6 +1722,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           back = `/studio/projects/${projectId}#revision-${revisionId}`;
           const { label, build } = store.revisionWebBuild(projectId, revisionId);
           const flightProjects = hasFlightCourse(build) && Boolean(libraryFiles && environmentScratchRoot);
+          const launchProject = hasSeaLaunch(build) && Boolean(libraryFiles && environmentScratchRoot);
           const format = url.searchParams.get('format');
           if (operation === 'export' && ['story-json', 'godot-story'].includes(format)) {
             const project = await storyProject(webBuilds, build, format === 'godot-story');
@@ -1733,21 +1734,22 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return await downloadWebBuild(response, build, webBuilds, 'html', sequence);
           }
           if (operation === 'export' && flightExports.has(format)) {
-            if (!hasFlightCourse(build)) throw new StudioError('Choose a Three.js flight course revision.', 404);
-            if (!flightProjects) throw new StudioError('Configure the Library to export a flight course.', 409);
-            const { stage, version } = flightExports.get(format);
+            const launch = format === 'godot' && hasSeaLaunch(build);
+            if (!launch && !hasFlightCourse(build)) throw new StudioError('Choose a Three.js flight course revision.', 404);
+            if (!flightProjects && !launchProject) throw new StudioError('Configure the Library to export this project.', 409);
+            const { stage, version } = launch ? { stage: stageGodotLaunch } : flightExports.get(format);
             const timeline = build.provenance.environmentVersion;
             const selection = store.library.pinnedEnvironment(projectId, timeline);
             return await stage({ build, webBuilds, selection, libraryFiles, version, scratchRoot: environmentScratchRoot }, async file => {
               if (sessions.find(origin, request.headers.cookie)?.id !== session.id) {
-                throw new StudioError('Sign in again before downloading the flight course.', 401);
+                throw new StudioError('Sign in again before downloading the project.', 401);
               }
               const current = store.library.pinnedEnvironment(projectId, timeline);
               if (current.profile.sha256 !== selection.profile.sha256 || current.kit.sha256 !== selection.kit.sha256) {
-                throw new StudioError('The pinned environment changed while assembling the course.', 409);
+                throw new StudioError('The pinned environment changed while assembling the project.', 409);
               }
               response.setHeader('Content-Type', 'application/zip');
-              response.setHeader('Content-Disposition', `attachment; filename="gamebrain-flight-${format}-${revisionId}.zip"`);
+              response.setHeader('Content-Disposition', `attachment; filename="gamebrain-${launch ? 'launch' : 'flight'}-${format}-${revisionId}.zip"`);
               await pipeline(createReadStream(file), response);
             });
           }
@@ -1765,7 +1767,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           const screening = prepareScreening(revisionId, build, origin, session);
           return player(response, { title: build.playableFilm?.title ?? store.project(projectId).title, label, ...screening,
-            back, backLabel: 'Revision review', build, download: path + '/export', flightProjects, storyProjects: isStoryBuild(build), crew,
+            back, backLabel: 'Revision review', build, download: path + '/export', flightProjects, launchProject, storyProjects: isStoryBuild(build), crew,
             flightReport: hasFlightCourse(build) && `/studio/projects/${projectId}/revisions/${revisionId}/flight`, playableFilm: Boolean(build.playableFilm),
             capture: { projectId, revisionId }, gameplay: gameplay && `/studio/projects/${projectId}/revisions/${revisionId}/gameplay` });
         }

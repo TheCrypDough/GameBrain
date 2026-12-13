@@ -12,6 +12,7 @@ import { promisify } from 'node:util';
 import yauzl from 'yauzl';
 import { runGodotSmoke } from '../src/godot-smoke.mjs';
 import { fly, newFlight } from '../src/environment/three/flight-course.mjs';
+import { advanceLaunch, guideRescue, launchHull, rescueRun } from '../src/environment/three/launch-physics.mjs';
 import { environmentDefaults } from '../src/environment-kit.mjs';
 import { frameCrop } from '../src/environment/three/shot-camera.mjs';
 import { createGameplayIntake } from '../src/gameplay-footage.mjs';
@@ -39,9 +40,10 @@ const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
 const engines = { unity: unityEnvironmentVersion, unreal: unrealEnvironmentStable, 'unreal-preview': unrealEnvironmentPreview };
 const formats = ['godot', ...Object.keys(engines)];
 
-async function projectFiles(response) {
+async function projectFiles(response, activity = 'flight') {
   assert.equal(response.status, 200);
-  assert.match(response.headers.get('content-disposition'), /attachment; filename="gamebrain-flight-.+\.zip"/u);
+  assert.ok(response.headers.get('content-disposition').startsWith('attachment; filename="gamebrain-' + activity + '-'));
+  assert.match(response.headers.get('content-disposition'), /\.zip"$/u);
   const archive = await yauzl.fromBufferPromise(Buffer.from(await response.arrayBuffer()));
   const files = new Map();
   try {
@@ -1045,9 +1047,9 @@ function flightTime(course, profile) {
   return run.elapsed;
 }
 
-async function flyPackedAlternate(executable, root, directory) {
+async function playPacked(executable, root, directory, game) {
   const pack = join(root, 'trial.pck');
-  const probe = fileURLToPath(new URL('./fixtures/godot-flight.gd', import.meta.url));
+  const probe = fileURLToPath(new URL('./fixtures/godot-' + game + '.gd', import.meta.url));
   const run = async args => {
     const { stdout, stderr } = await promisify(execFile)(executable, ['--headless', ...args], { cwd: root, timeout: 30_000, windowsHide: true });
     assert.doesNotMatch(stdout + stderr, /^(?:SCRIPT ERROR|ERROR):/mu);
@@ -1056,8 +1058,91 @@ async function flyPackedAlternate(executable, root, directory) {
   await run(['--path', directory, '--import']);
   await run(['--path', directory, '--export-pack', process.platform === 'win32' ? 'Windows Desktop' : 'Linux Desktop', pack]);
   const output = await run(['--main-pack', pack, '--script', probe]);
-  return JSON.parse(output.match(/FLIGHT_ALTERNATE (.+)/u)[1]);
+  return JSON.parse(output.match(/(?:FLIGHT_ALTERNATE|LAUNCH_RESULT) (.+)/u)[1]);
 }
+
+function launchMotion(profile) {
+  const hull = launchHull(0, 0, profile.waterLevel), rescue = rescueRun(0, 0);
+  const waves = environmentWaves(profile.seed);
+  for (let i = 0; i < 120; i++) {
+    const state = sampleEnvironment(profile, i / 60);
+    advanceLaunch(hull, 1 / 60, i < 90 ? 1 : 0, i < 90 ? 0 : 1, state,
+      (x, z) => sampleWater(profile, waves, state, x, -z));
+    guideRescue(rescue, hull, state, 1 / 60);
+  }
+  return [hull.x, hull.z, hull.y, hull.pitch, hull.roll, hull.heading, hull.speed, rescue.rafts[0].x, rescue.rafts[0].z];
+}
+
+test('private Godot launch preserves either browser format and the packed rescue plays to completion', { timeout: 100_000 }, async t => {
+  const { path, root, id, other, store, send, read, post, origin, scratch, storageDirectory } = await worldStudio(t);
+  const save = async (title, profile) => new URL(await post(path, { title, timeline: JSON.stringify(profile) }), origin).searchParams.get('timeline');
+  const profile = { ...environmentDefaults, keyframes: environmentDefaults.keyframes.map((frame, i) =>
+    ({ ...frame, visibility: [1250, 170, 720, 1100][i], waveHeight: [.75, 1.6, .95, .5][i], rain: [0, 14, 7, 0][i] })) };
+  const version = await save('Breakwater Rescue', profile);
+  const wet = structuredClone(environmentDefaults);
+  wet.keyframes[0].rain = 29;
+  const alt = await save('Private storm notes', wet);
+  const builder = path + '/' + version + '/browser';
+  const plain = await post(builder, { label: 'Free exploration' });
+  assert.equal((await send(plain + '/export?format=godot')).status, 404);
+  for (const portable of ['no', 'yes']) {
+    const play = await post(builder, { label: 'Rescue ' + portable, portable, atSea: 'yes', ...(portable === 'yes' && { alternateVersion: alt }) });
+    const url = play + '/export?format=godot';
+    const { build } = store.revisionWebBuild(id, play.split('/').at(-2));
+    assert.match(await (await send(play)).text(), /Download Godot boat project/u);
+    assert.equal((await read(url)).status, 401);
+    assert.equal((await send(url.replace(id, other))).status, 404);
+    assert.equal((await send(play + '/export?format=unity')).status, 404);
+    const pinned = store.library.pinnedEnvironment(id, version);
+    store.library.unpin(id, version);
+    assert.equal((await send(url)).status, 409);
+    store.library.pin(id, pinned.timeline.asset_id, version);
+    const files = await projectFiles(await send(url), 'launch');
+    const receipt = JSON.parse(files.get('launch-build.json'));
+    assert.equal(receipt.browserFingerprint, webBuildFingerprint(build));
+    assert.equal(receipt.files['environment.json'], build.provenance.files['environment.json']);
+    assert.equal(files.size, Object.keys(receipt.files).length + 1);
+    for (const [name, hash] of Object.entries(receipt.files)) assert.equal(digest(files.get(name)), hash, name);
+    assert.match(files.get('project.godot').toString(), /res:\/\/launch\.tscn/u);
+    for (const model of ['launch.glb', 'raft.glb']) assert.equal(files.get(model).toString('ascii', 0, 4), 'glTF');
+    assert.deepEqual(JSON.parse(files.get('launch.json')).rafts, rescueRun(0, 0).rafts);
+    assert.ok([...files.values()].every(bytes => !bytes.includes('Private storm notes')));
+    assert.equal(files.has('alternate-weather.json'), portable === 'yes');
+    if (portable === 'yes') assert.deepEqual(JSON.parse(files.get('alternate-weather.json')), wet.keyframes);
+    await t.waitFor(async () => assert.deepEqual(await readdir(scratch), []), { timeout: 3000 });
+    const executable = process.env.GAMEBRAIN_TEST_ENVIRONMENT_GODOT;
+    if (executable) {
+      const directory = join(root, 'launch-' + portable);
+      await mkdir(directory);
+      for (const [name, bytes] of files) {
+        assert.match(name, /^[\w.-]+$/u);
+        await writeFile(join(directory, name), bytes);
+      }
+      const smoke = await runGodotSmoke({ directory, entry: 'smoke.gd', executable });
+      assert.match(smoke.output, /GameBrain launch smoke passed/u);
+      if (portable === 'yes') {
+        const packed = await playPacked(executable, root, directory, 'launch');
+        assert.deepEqual(packed.crews, [0, 1, 2, 3]);
+        assert.ok(packed.finish > 0 && packed.finish < 35 && !packed.visible && packed.restore);
+        assert.ok(packed.motor && packed.bow && packed.foam && packed.cleared);
+        assert.equal(packed.alternate, 29);
+        const expected = launchMotion(profile);
+        for (const [i, value] of expected.entries()) assert.ok(Math.abs(value - packed.motion[i]) < 0.0003,
+          `Boat sample ${i} differs between Three.js (${value}) and Godot (${packed.motion[i]}).`);
+        t.diagnostic(`Packed rescue · all three crews in ${packed.finish.toFixed(2)} s · nine motion comparisons`);
+      }
+    }
+    const revision = play.slice(0, -5);
+    await post(revision + '/review', { decision: 'accepted', reviewer: 'Creator', evidence: 'Tested all pickups.' });
+    await post(revision + '/web-download', { visibility: 'public' });
+    await post(revision + '/publish', {});
+    const listing = '/releases/' + store.catalog()[0].id;
+    assert.doesNotMatch(await (await read(listing + '/play')).text(), /Download Godot boat project/u);
+    assert.equal((await read(listing + '/download?format=godot')).status, 404);
+    await writeFile(join(storageDirectory, build.id, portable === 'yes' ? 'index.html' : 'environment-build.json'), 'changed');
+    assert.equal((await send(url)).status, 409);
+  }
+});
 
 test('all private native exports preserve the route, timeline and alternate take of either browser format', { timeout: 120_000 }, async t => {
   const { path, root, id, other, store, send, read, post, origin, scratch, storageDirectory } = await worldStudio(t);
@@ -1134,7 +1219,7 @@ test('all private native exports preserve the route, timeline and alternate take
       assert.equal(native.result, 'finished');
       assert.ok(Math.abs(native.elapsed - flightTime(course, profile)) < 1 / 90);
       if (portable === 'yes') {
-        const packed = await flyPackedAlternate(process.env.GAMEBRAIN_TEST_ENVIRONMENT_GODOT, root, directory);
+        const packed = await playPacked(process.env.GAMEBRAIN_TEST_ENVIRONMENT_GODOT, root, directory, 'flight');
         assert.equal(packed.beacons, route.length);
         assert.equal(packed.result, 'finished');
         assert.ok(Math.abs(packed.elapsed - flightTime(course, environmentDefaults)) < 1 / 90);
