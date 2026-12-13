@@ -1820,8 +1820,8 @@ function playerAndroidPanel({ path, android: { previous, configured, scope } }, 
       ${checked ? `<a href="${base}#revision-${e(previous.revisionId)}">Review startup</a>
         <a class="action" href="${base}/revisions/${e(previous.revisionId)}/android-apk">Download private test APK</a>` : ''}
     </div>` : ''}
-    <p>Godot builds this version in temporary storage. Studio checks the debug APK, starts it on the dedicated emulator
-      and removes the test installation. The download stays private.</p>
+    <p>Godot builds this version in temporary storage. Studio checks the signature, game data and resource links,
+      starts the APK on the dedicated emulator and removes the test installation. The download stays private.</p>
     ${!configured ? '<p>Use a Linux Studio host with local Godot, Android export templates, SDK tools and a running test emulator. The editable Godot project includes an Android preset.</p>'
       : !scope ? `<a href="${base}/missions?agents=1#scope">Allow Build and Test for the Local Godot worker</a>`
       : playerBuildForm(path, 'android', 'android', scope, build, 'Android')}

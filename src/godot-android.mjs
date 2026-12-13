@@ -8,6 +8,7 @@ import { androidApkIdentity } from './android-apk.mjs';
 import { androidAbis, androidEmulatorSerial, androidLauncher, inspectAndroidEmulator } from './android-emulator.mjs';
 import { prepareGodotExport } from './godot-release.mjs';
 import { runGodotSmoke } from './godot-smoke.mjs';
+import { verifyPlayerApk } from './player-apk.mjs';
 import { exportedFiles, releaseManifestName, releaseManifestText } from './release-artifacts.mjs';
 
 const run = promisify(execFile);
@@ -98,7 +99,7 @@ async function checkAndroidBoot(adb, apk, application, device, marker, expectedL
 
 export async function buildGodotAndroid({ directory, entry, outputDirectory, readyMarker, preset = 'Android',
   executable = process.env.GAMEBRAIN_GODOT ?? 'godot', tools = androidWorkerTools(), expectedLog, inspectBoot, expectedDevice, plannedEmulator,
-  expectedApplicationId }) {
+  expectedApplicationId, playerFiles }) {
   if (!tools) throw new Error('Configure Android SDK tools and a dedicated emulator on the Linux Godot worker.');
   const adb = emulatorCommands(tools);
   const device = await inspectAndroidEmulator(adb);
@@ -124,6 +125,7 @@ export async function buildGodotAndroid({ directory, entry, outputDirectory, rea
   if (expectedApplicationId && !['arm64-v8a', 'x86_64'].every(abi => application.abis.includes(abi))) {
     throw new Error('The player APK must include both arm64-v8a and x86_64.');
   }
+  if (expectedApplicationId) await verifyPlayerApk(apk, playerFiles);
   if (expectedDevice && (expectedDevice.applicationId !== application.id ||
     expectedDevice.certificateSha256 !== application.certificateSha256)) {
     throw new Error('The Android repair package or debug signing certificate changed.');

@@ -1,16 +1,60 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
+import { createWriteStream } from 'node:fs';
 import { appendFile, cp, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pipeline } from 'node:stream/promises';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
+import { ZipFile } from 'yazl';
 import { createGodotRunner } from '../src/godot-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
+import { verifyPlayerApk } from '../src/player-apk.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
+
+test('the Android player binds water, terrain credits and Godot resource links to the staged game', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'gamebrain-apk-assets-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const source = {
+    'launch.json': '{}', 'regional-water.bin': Buffer.from([17, 9]), 'terrain-credits.txt': 'Cartographer',
+    'terrain.glb': 'source mesh', 'launch.tscn': 'source scene', 'launch.gd': 'source script', 'shore.gdshader': 'shader'
+  };
+  const files = Object.entries(source).map(([path, content]) => ({
+    path, bytes: Buffer.byteLength(content), sha256: createHash('sha256').update(content).digest('hex')
+  }));
+  const mesh = '.godot/imported/terrain.glb-abc.scn';
+  const scene = '.godot/exported/42/export-abc-launch.scn';
+  const link = target => '[remap]\n\npath="res://' + target + '"\n';
+  const assets = {
+    'project.binary': 'project', 'launch.json': '{}', 'terrain-credits.txt': 'Cartographer',
+    'regional-water.bin': source['regional-water.bin'], 'shore.gdshader': 'shader',
+    'terrain.glb.import': link(mesh), [mesh]: 'compiled model',
+    'launch.tscn.remap': link(scene), [scene]: 'compiled scene',
+    'launch.gd.remap': link('launch.gdc'), 'launch.gdc': 'compiled script'
+  };
+  async function check(changes = {}) {
+    const apk = join(root, 'game.apk');
+    const zip = new ZipFile();
+    for (const [name, bytes] of Object.entries({ ...assets, ...changes })) {
+      if (bytes !== null) zip.addBuffer(Buffer.from(bytes), 'assets/' + name);
+    }
+    zip.end();
+    await pipeline(zip.outputStream, createWriteStream(apk));
+    await verifyPlayerApk(apk, files);
+  }
+  await check();
+  await assert.rejects(check({ 'regional-water.bin': Buffer.from([9, 17]) }), /regional-water\.bin/u);
+  await assert.rejects(check({ 'terrain-credits.txt': null }), /terrain-credits\.txt/u);
+  await assert.rejects(check({ [mesh]: null }), /terrain\.glb/u);
+  await assert.rejects(check({ 'terrain.glb.import': link(scene) }), /terrain\.glb/u);
+  await assert.rejects(check({ [scene]: '' }), /launch\.tscn/u);
+  await assert.rejects(check({ 'launch.gd.remap': link('launch.gdc').repeat(2) }), /launch\.gd/u);
+  await assert.rejects(check({ 'shore.gdshader': 'broken' }), /shore\.gdshader/u);
+});
 
 test('approved Godot mission exports, boots and delivers an independently verified Android APK', {
   skip: !process.env.GAMEBRAIN_TEST_ANDROID && 'Set GAMEBRAIN_TEST_ANDROID with the Linux Godot Android worker and test emulator configured.',

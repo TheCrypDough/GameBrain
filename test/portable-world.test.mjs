@@ -1139,23 +1139,27 @@ test('phone-width private player opens a scoped Android draft from the game bein
 });
 
 const androidGodot = process.env.GAMEBRAIN_TEST_PLAYER_ANDROID;
+const apkGodot = !androidGodot && process.env.GAMEBRAIN_TEST_PLAYER_APK;
 test('a private story, boat or flight builds for the reviewed Android emulator' +
-  (androidGodot ? '' : ' with simulated SDK and APK'), { skip: process.platform !== 'linux', timeout: 420_000 }, async t => {
+  (androidGodot ? '' : apkGodot ? ' with signed APKs and simulated ADB' : ' with simulated SDK and APK'),
+{ skip: process.platform !== 'linux', timeout: 420_000 }, async t => {
   const tools = await mkdtemp(join(tmpdir(), 'gamebrain-player-sdk-'));
   t.after(() => rm(tools, { recursive: true, force: true }));
   const tool = name => join(tools, name + '.mjs');
   const mode = value => writeFile(join(tools, 'mode'), value);
-  const realPack = !androidGodot && process.env.GAMEBRAIN_TEST_PLAYER_PACK;
+  const realPack = !androidGodot && !apkGodot && process.env.GAMEBRAIN_TEST_PLAYER_PACK;
   const android = androidGodot ? androidWorkerTools() :
-    { adb: tool('adb'), aapt2: tool('aapt2'), apksigner: tool('apksigner'), serial: 'emulator-5584' };
+    { adb: tool('adb'), serial: 'emulator-5584', aapt2: apkGodot ? process.env.GAMEBRAIN_ANDROID_AAPT2 : tool('aapt2'),
+      apksigner: apkGodot ? process.env.GAMEBRAIN_ANDROID_APKSIGNER : tool('apksigner') };
   if (!androidGodot) {
-    const program = (await readFile(new URL('../fixtures/android-player-worker.mjs', import.meta.url), 'utf8')).replaceAll('\r\n', '\n');
-    for (const name of ['godot', 'adb', 'aapt2', 'apksigner']) await writeFile(tool(name), program, { mode: 0o700 });
+    const fixture = new URL('../fixtures/android-player-worker.mjs', import.meta.url);
+    const program = '#!/usr/bin/env node\nimport ' + JSON.stringify(fixture.href) + ';\n';
+    for (const name of apkGodot ? ['adb'] : ['godot', 'adb', 'aapt2', 'apksigner']) await writeFile(tool(name), program, { mode: 0o700 });
     await mode('normal');
   }
-  assert.ok(android, 'Set the dedicated Android emulator and SDK tool paths.');
+  assert.ok(android?.aapt2 && android?.apksigner, 'Set the required Android SDK tool paths and emulator for device tests.');
   const { path, root, store, id, other, project, origin, scratch, storageDirectory, post, send, read, playerGames, runner, cookie, launch } =
-    await worldStudio(t, { desktop: androidGodot || tool('godot'), android });
+    await worldStudio(t, { desktop: androidGodot || apkGodot || tool('godot'), android });
   const workspace = join(root, 'unrelated');
   await mkdir(workspace);
   await writeFile(join(workspace, 'project.godot'), 'unrelated workspace');
@@ -1218,6 +1222,13 @@ test('a private story, boat or flight builds for the reviewed Android emulator' 
     const kit = await projectFiles(await send(play + '/export?format=' + (play === story ? 'godot-story' : 'godot')),
       play === story ? 'story' : play === boat ? 'launch' : 'flight');
     assert.ok(kit.get('export_presets.cfg').includes('package/unique_name="' + app + '"'));
+    assert.ok(kit.get('project.godot').includes('textures/vram_compression/import_etc2_astc=true'));
+    assert.ok(kit.get('project.godot').includes('config/icon="res://player-icon.svg"'));
+    assert.ok(kit.has('player-icon.svg'));
+    for (const layer of ['player-symbol.svg', 'player-sky.svg', 'player-themed.svg']) {
+      assert.ok(kit.has(layer) && kit.get('export_presets.cfg').includes('="res://' + layer + '"'));
+    }
+    assert.ok(kit.get('project.godot').includes('import/use_multiple_threads=false'));
     ids.add(app);
     const url = await post(target(play), request);
     assert.equal(await post(target(play), request), url);
@@ -1228,6 +1239,7 @@ test('a private story, boat or flight builds for the reviewed Android emulator' 
     assert.equal(plan.plannedEmulator.serial, android.serial);
     assert.equal(plan.presetHash, digest(kit.get('export_presets.cfg')));
     assert.equal(plan.expectedLog, plan.startupMarker);
+    if (apkGodot) await writeFile(join(tools, 'application.json'), JSON.stringify({ id: app, startupMarker: plan.startupMarker }));
     assert.ok((await preview(url)).includes(play));
     assert.ok((await preview(play)).includes(url));
     if (!auto) {
@@ -1236,12 +1248,15 @@ test('a private story, boat or flight builds for the reviewed Android emulator' 
     }
     const task = await run(url);
     assert.equal(task.run_state, 'completed', task.answer);
+    assert.match(task.answer, /matched the reviewed game data and resource references/u);
     const latest = store.missions.playerAndroid(id, revision(play));
     assert.equal(latest.outcome, 'passed');
     assert.ok(latest.revisionId, task.last_error || task.answer);
     assert.equal(store.missions.playerDesktop(id, revision(play)), undefined);
     const evidence = store.revisionBuildEvidence(id, latest.revisionId);
     assert.equal(evidence.application.id, app);
+    assert.deepEqual(evidence.application.abis.toSorted(), ['arm64-v8a', 'x86_64']);
+    assert.match(evidence.application.certificateSha256, /^[a-f0-9]{64}$/u);
     assert.equal(evidence.jobId, task.delivery_id);
     const base = project + '/revisions/' + latest.revisionId;
     const download = base + '/android-apk';
@@ -1251,7 +1266,16 @@ test('a private story, boat or flight builds for the reviewed Android emulator' 
     assert.equal((await send(download.replace(id, other))).status, 404);
     const apk = await send(download);
     assert.equal(apk.status, 200);
-    assert.equal(digest(Buffer.from(await apk.arrayBuffer())), evidence.artifacts.find(file => file.path === 'game.apk').sha256);
+    const bytes = Buffer.from(await apk.arrayBuffer());
+    assert.equal(digest(bytes), evidence.artifacts.find(file => file.path === 'game.apk').sha256);
+    if (apkGodot || androidGodot) {
+      const saved = join(tools, 'download.apk');
+      await writeFile(saved, bytes);
+      const { stdout } = await promisify(execFile)(android.apksigner, ['verify', '--print-certs', saved]);
+      assert.ok(stdout.includes('certificate SHA-256 digest: ' + evidence.application.certificateSha256));
+      t.diagnostic(app + ' · ' + bytes.length + ' bytes · signature verified after private download');
+      await rm(saved);
+    }
     await post(base + '/review', { reviewer: 'QA', decision: 'accepted', evidence: 'Tested startup.' });
     assert.equal((await send(base + '/publish', {})).status, 409);
     assert.equal(webBuildFingerprint(buildFor(play)), request.manifest);
@@ -1278,7 +1302,8 @@ test('a private story, boat or flight builds for the reviewed Android emulator' 
         t.diagnostic('Android resource pack · four beacons in ' + result.elapsed.toFixed(2) + ' s');
       }
     }
-    t.diagnostic((androidGodot ? 'Android emulator' : realPack ? 'Native Godot pack, simulated SDK' : 'Fixture') + ' · ' + plan.startupMarker);
+    t.diagnostic((androidGodot ? 'Android emulator' : apkGodot ? 'Signed debug APK, simulated ADB' :
+      realPack ? 'Native Godot pack, simulated SDK' : 'Fixture') + ' · ' + plan.startupMarker);
   }
   assert.equal(ids.size, 3);
   if (realPack) assert.equal((await readFile(join(tools, 'packs'), 'utf8')).trimEnd().split('\n').length, 3);
@@ -1292,13 +1317,15 @@ test('a private story, boat or flight builds for the reviewed Android emulator' 
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     await page.close();
   }
-  if (!androidGodot) {
+  if (!androidGodot && !apkGodot) {
     const installs = async () => (await readFile(join(tools, 'installations'), 'utf8')).trimEnd().split('\n');
     assert.equal((await installs()).length, 6);
     await mode('unsupported-abi');
     assert.equal((await send(target(story), fields(story))).status, 409);
     for (const [fault, message] of [['changed-api', /emulator, API or ABI changed/u],
       ['wrong-app', /application ID differs/u], ['missing-arm', /include both arm64-v8a/u],
+      ['missing-data', /story\.json/u], ['changed-data', /story\.json/u], ['extra-data', /alternate-weather\.json/u],
+      ['duplicate-data', /story\.json/u], ['missing-sound', /sounds\/bell\.wav/u],
       ['occupied', /existing installation/u], ['crash', /startup error/u]]) {
       await mode('normal');
       const draft = await post(target(story), fields(story));
