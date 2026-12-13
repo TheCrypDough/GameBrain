@@ -123,6 +123,7 @@ export function liveCanvasPage(project, settings) {
             ${flight ? `<a ${open} href="${target}/flight">Test flight balance</a>` : ''}
             ${settings.illustrated ? `<a ${open} href="${target}/story">Edit decisions</a>
               <a ${open} href="${target}/story#clues">${settings.clueReport ? 'Clue review · ' + settings.clueReport.count + ' flagged' : 'Check clues'}</a>
+              <a ${open} href="${target}/story#writing">${settings.writingReport ? 'Writing review · ' + settings.writingReport.count + ' flagged' : 'Check writing'}</a>
               <a ${open} href="${base}/workbench/browser-qa?revision=${id}#story-checks">Test both endings</a>` : ''}
             ${screening && project.media === 'game' ? `<a ${open} href="${base}/workbench/browser-qa?revision=${id}#agent-player">Let an agent play</a>` : ''}
             ${screening ? `<a ${open} href="${target}/play">Player &amp; exports</a>` : ''}
