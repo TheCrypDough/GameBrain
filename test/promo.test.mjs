@@ -170,6 +170,17 @@ test('a Producer writes once for both exports, Marketing pins one privately and 
   assert.doesNotMatch(marketing, /<track [^>]* default>/u);
   assert.equal(store.content.trailerTrack(project, preview.split('=').at(-1)).burned, true);
   assert.ok(!store.announcements.details(project).published);
+  const edit = preview.split('?')[0], trailerId = preview.split('=').at(-1);
+  await post(edit + '/save', { version: '0', pitch: 'Test screening', trailerId });
+  const publicPath = '/projects/' + project;
+  const visitor = path => send(path, null, { Cookie: '' });
+  assert.equal((await visitor(publicPath)).status, 404);
+  await post(edit + '/publish', { version: '1' });
+  const announcement = await (await visitor(publicPath)).text();
+  assert.match(announcement, /<track kind="captions"/u);
+  assert.doesNotMatch(announcement, /<track [^>]* default>/u);
+  const track = await visitor(publicPath + '/trailer/' + trailerId + '/captions');
+  assert.match(await track.text(), /00:00:01.600 --> 00:00:03.100/u);
   store.missions.saveScope(project, { ...scope, mode: 'yolo', agentIds: [ffmpegSpecialist.id], actions: ['render'] });
   const square = { ...fields, sha256: render.preview.sha256, scopeId: store.missions.scope(project).id, requestId: randomUUID(),
     format: 'square', framing: 'fill', focus: '25' };
@@ -180,6 +191,7 @@ test('a Producer writes once for both exports, Marketing pins one privately and 
   assert.equal(promos()[0].width, 1080);
   assert.equal(promos()[0].height, 1080);
   assert.equal(promos()[0].promo.cards.hook, fields.hook);
+  assert.equal(store.announcements.details(project).published.trailerId, trailerId);
   assert.equal(store.content.renders(project, id).length, 1);
   assert.deepEqual(await readdir(join(root, 'scratch')), []);
   if (process.env.GAMEBRAIN_TEST_CHROMIUM) await checkEditor(origin, path, cookie);
