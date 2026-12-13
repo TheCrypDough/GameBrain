@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { foliageGround } from './environment-foliage.mjs';
 import { choice, StudioError } from './studio-fields.mjs';
 
 export const districtStyles = { village: 'Hillside village', blocks: 'Courtyard blocks', skyline: 'Downtown skyline' };
@@ -30,10 +31,10 @@ function geographicPoint(anchor, east, north, height) {
   return [Number((((longitude + 540) % 360) - 180).toFixed(10)), Number(latitude.toFixed(10))];
 }
 
-// Inspect every heightmap cell under a lot, including seams and the interior of a courtyard.
-function plotRisk(tiles, box, recipe) {
+// A quantized heightmap can hide a steep edge. Inspect every mesh cell touched by the plot.
+function plotRisk(surfaces, box, recipe) {
   let steep = false;
-  for (const { receipt: { grid, heightmap }, samples } of tiles) {
+  for (const { grid, heights } of surfaces) {
     const { westMeters: w, eastMeters: e, southMeters: s, northMeters: n, metersPerSample: step } = grid;
     if (box.x >= e || box.y >= n || box.right <= w || box.top <= s) continue;
     const left = Math.max(0, Math.floor((box.x - w) / step));
@@ -42,10 +43,11 @@ function plotRisk(tiles, box, recipe) {
     const last = Math.min(grid.rows - 1, Math.ceil((n - box.y) / step));
     for (let row = first; row <= last; row++) {
       for (let col = left; col <= right; col++) {
-        const z = heightmap.minimumMeters + (samples.code(row, col) - .5) * heightmap.metersPerCode;
-        if (z <= recipe.water) return 'water';
+        const index = row * grid.columns + col;
+        if (heights[index] <= recipe.water) return 'water';
         if (!steep && row < last && col < right) {
-          const cell = samples.ground(w + (col + .5) * step, n - (row + .5) * step);
+          const below = index + grid.columns;
+          const cell = foliageGround(heights[index], heights[index+1], heights[below], heights[below+1], step, 0);
           steep = cell.grade * 100 > recipe.grade;
         }
       }
@@ -59,7 +61,7 @@ function boxRing({ x, y, right, top }, inset = 0) {
   return [[w,s], [e,s], [e,n], [w,n], [w,s]];
 }
 
-export function districtPlan(tiles, landscape, recipe) {
+export function districtPlan(anchor, landscape, recipe) {
   const { westMeters, southMeters, eastMeters, northMeters } = landscape.bounds;
   const { style, columns, rows, east, north } = recipe;
   const pitch = { village: 64, blocks: 84, skyline: 100 }[style];
@@ -70,13 +72,12 @@ export function districtPlan(tiles, landscape, recipe) {
   }
   const west = westMeters + (spanX - width) * east / 100;
   const south = southMeters + (spanY - depth) * north / 100;
-  const anchor = tiles[0].receipt.anchor;
   let state = recipe.seed;
   const random = () => ((state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296);
   const features = [], lots = [];
   const summary = { water: 0, steep: 0, parks: 0, buildings: 0, tallestFloors: 0 };
   const place = (id, box, floors, courtyard) => {
-    const reason = plotRisk(tiles, box, recipe);
+    const reason = plotRisk(landscape.surfaces, box, recipe);
     if (reason) { summary[reason]++; return; }
     const rings = [boxRing(box)];
     if (courtyard) rings.push(boxRing(box, 12).reverse());

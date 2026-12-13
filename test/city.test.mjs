@@ -79,12 +79,10 @@ test('seeded blocks, courtyards and skyline heights respect terrain cells, water
   }
   const anchor = { latitude: 47.62, longitude: -122.345, radius: earthRadius };
   const bounds = { westMeters: -1000, southMeters: -1000, eastMeters: 1000, northMeters: 1000 };
-  const landscape = { bounds, samples: { height: () => 14 } };
-  const tile = left => ({ receipt: { anchor,
-    grid: { ...bounds, westMeters: left, eastMeters: left + 1000, columns: 101, rows: 201, metersPerSample: 10 },
-    heightmap: { minimumMeters: 0, metersPerCode: .1 } }, samples: { code: () => 140, ground: () => ({ grade: .05 }) } });
-  const tiles = [tile(-1000),tile(0)];
-  const plan = patch => districtPlan(tiles, landscape, { ...recipe, ...patch });
+  const tile = left => ({ grid: { ...bounds, westMeters: left, eastMeters: left + 1000, columns: 101, rows: 201, metersPerSample: 10 },
+    heights: new Float32Array(101 * 201).fill(14) });
+  const landscape = { bounds, samples: { height: () => 14 }, surfaces: [tile(-1000),tile(0)] };
+  const plan = patch => districtPlan(anchor, landscape, { ...recipe, ...patch });
   for (const style of Object.keys(districtStyles)) {
     const a = plan({ style });
     assert.deepEqual(a.bytes, plan({ style }).bytes);
@@ -105,14 +103,20 @@ test('seeded blocks, courtyards and skyline heights respect terrain cells, water
   assert.equal(plan({ east: 100, north: 100 }).area.south, 400);
   const single = { columns: 1, rows: 1 };
   assert.equal(plan(single).lots.length, 1);
-  tiles[1].samples.code = (row,col) => row === 100 && col === 1 ? 0 : 140;
+  landscape.surfaces[1].heights[101 * 100 + 1] = 0;
   assert.equal(plan(single).summary.water, 1);
-  tiles[1].samples.code = () => 140;
-  tiles[0].samples.ground = (x,y) => ({ grade: x === -5 && y === 5 ? .3 : .02 });
+  landscape.surfaces[1].heights.fill(14);
+  landscape.surfaces[0].heights[101 * 100 + 99] = 16;
   assert.equal(plan(single).summary.steep, 1);
   assert.equal(plan({ ...single, grade: 31 }).lots.length, 1);
   assert.equal(plan({ ...single, water: 14 }).lots.length, 0);
-  assert.throws(() => districtPlan(tiles, { bounds: { ...bounds, eastMeters: -990 } }, recipe), /fewer blocks/u);
+  assert.throws(() => districtPlan(anchor, { bounds: { ...bounds, eastMeters: -990 } }, recipe), /fewer blocks/u);
+  // Both heights round to 14 m with 0.1 m encoding. The real 3.136% slope must still exclude a 1% site.
+  const grid = { westMeters: -50, eastMeters: 50, southMeters: -50, northMeters: 50, rows: 33, columns: 33, metersPerSample: 3.125 };
+  const heights = Float32Array.from({ length: 33 * 33 }, (_, i) => i % 33 < 16 ? 13.951 : 14.049);
+  const slope = districtPlan(anchor, { ...landscape, bounds: grid, surfaces: [{ grid, heights }] }, { ...recipe, ...single, grade: 1 });
+  assert.equal(slope.summary.steep, 1);
+  assert.equal(slope.lots.length, 0);
 });
 
 test('an oversized feature is rejected before geographic projection or triangulation', {
@@ -625,12 +629,35 @@ func verify():
       t.diagnostic(`Seattle placed ${real.receipt.summary.placed} Overture buildings across ${real.receipt.chunks.length} terrain chunks.`);
     }
   });
+  function multipart(fields) {
+    const data = new FormData();
+    for (const [key, value] of Object.entries(fields)) data.append(key, value);
+    return data;
+  }
+  await t.test('a high, distant landmark returns to the planned Blender coordinates within one centimeter', async () => {
+    const tile = new URL(await post(content + '/terrain', multipart({ mode: 'procedural', title: 'High country',
+      latitude: 61, longitude: -121, west: 49900, south: 49900, span: 100, samples: 33, landform: 'hills',
+      seed: 9, scale: 40000, elevationBase: 4000, relief: 1, rights: 'Studio test' })), origin);
+    const layout = { ...cityDefaults, columns: 1, rows: 1, floorHeight: 3, title: 'Lookout',
+      terrainVersion: tile.searchParams.get('tile') };
+    const preview = await send(path, multipart({ ...layout, operation: 'preview' }));
+    const html = await preview.text();
+    assert.equal(preview.status, 200, html.slice(-540));
+    const previewKey = html.match(/name="previewKey" value="([0-9a-f]{64})"/u)[1];
+    const saved = new URL(await post(path, multipart({ ...layout, operation: 'generate', previewKey })), origin);
+    const tower = store.library.pinnedCity(project, saved.hash.slice(6));
+    const grid = tower.receipt.terrain.grid;
+    const flat = { bounds: grid, surfaces: [{ grid, heights: new Float32Array(33 * 33).fill(4000) }], samples: { height: () => 4000 } };
+    const plan = districtPlan(tower.receipt.anchor, flat, { ...cityDefaults, rows: 1, columns: 1 });
+    const blend = join(root, 'lookout.blend');
+    await writeFile(blend, Buffer.from(await (await download(tower.asset_id, tower.id)).arrayBuffer()));
+    const inspect = 'import bpy,json\nmesh=bpy.data.collections["Editable Buildings"].objects[0].data\n' +
+      'print("CORNERS "+json.dumps([list(v.co.xy) for v in mesh.vertices]))';
+    const { stdout } = await run(blender, ['--background', blend, '--python-expr', inspect], { timeout: 30_000 });
+    const corners = JSON.parse(/^CORNERS (.+)$/mu.exec(stdout)[1]);
+    for (const [x,y] of plan.lots[0].rings[0]) assert.ok(corners.some(([a,b]) => Math.hypot(a-x,b-y) < .01));
+  });
   await t.test('a seeded coast and fictional buildings become a single offline flight game', async () => {
-    function multipart(fields) {
-      const data = new FormData();
-      for (const [key, value] of Object.entries(fields)) data.append(key, value);
-      return data;
-    }
     const coast = new URL(await post(content + '/terrain', multipart({ mode: 'procedural', title: 'Glasswater coast',
       west: -500, south: -500, span: 1000, samples: 129, landform: 'coast', seed: 31416, scale: 320,
       elevationBase: 0, relief: 35, rights: 'Generated for the Glasswater flight demo' })), origin);

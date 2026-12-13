@@ -85,9 +85,9 @@ export function createCityIntake({ scratchRoot, python, blender, libraryFiles, l
         tiles.push(await loadGeographicTerrain({ terrain: tile, kit: loadTerrainKit(tile.kit_asset, tile.kit_version) },
           libraryFiles, scratch, tiles.length + 1));
       }
-      const landscape = await composeLandscape(tiles);
+      const landscape = await composeLandscape(tiles, { elevations: Boolean(input.generator) });
       if (input.generator) {
-        const plan = districtPlan(tiles, landscape, input.generator);
+        const plan = districtPlan(terrain.receipt.anchor, landscape, input.generator);
         bytes = plan.bytes;
         const key = cityPreviewKey(input, bytes);
         if (fields.operation === 'preview') {
