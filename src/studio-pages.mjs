@@ -2671,6 +2671,7 @@ export function canvasQuestionPage(project, source, scope, guideId, configured =
         <input type="hidden" name="requestId" value="${randomUUID()}">
         ${area('question', 'Your question', specialistMessageLimit, guide?.question ?? (source.playtest ?
           'Which choice or stopping point deserves attention? Recommend one change and a way to test it without making the game easier.' : ''))}
+        ${guideId === 'interactive' ? '<input type="hidden" name="guide" value="interactive">' : ''}
         ${guide ? '<details><summary>Invite other specialists</summary>' : ''}
         <fieldset class="scope-actions"><legend>Project leadership</legend>${recipients(studioLeadership)}</fieldset>
         <div class="canvas-roles">${specialistTeams.map(team => `<details${!guide && [team.lead, ...team.specialists].some(selected) ? ' open' : ''}>
@@ -2685,7 +2686,7 @@ export function canvasQuestionPage(project, source, scope, guideId, configured =
           <small>Choose 2 to ${maxMissionTasks - 1} people${guide ? ' for independent replies or 2 to ' + guidedCrewLimit + ' with a lead' : ''}. Once everyone replies, the agent weighs their advice and proposes two missions. You choose which to draft.</small>
         </fieldset><label class="canvas-plan-focus">Planning focus for the Main Studio Agent (optional)
           <textarea name="focus" rows="3" maxlength="${debriefQuestionLimit}" placeholder="Compare a quick playtest with a deeper change to the scene.">${e(guide?.focus)}</textarea>
-        </label>${teamComparison(scope)}` : `<p><a href="${back}/missions?agents=1#scope">Allow Plan for the Main Studio Agent</a> to compare replies and propose two missions.</p>`}
+        </label>${guideId === 'interactive' ? '<p class="muted">Keep the suggested focus and let the agent choose both options to get an editable opening with two paths. You choose the footage.</p>' : ''}${teamComparison(scope)}` : `<p><a href="${back}/missions?agents=1#scope">Allow Plan for the Main Studio Agent</a> to compare replies and propose two missions.</p>`}
         <p>${scope.mode === 'yolo' ? 'Scoped YOLO starts the selected replies. Replies appear in the shared project conversation.'
           : 'Review and approve the question before the selected specialists reply in the shared project conversation.'}</p>
         <button class="action">${scope.mode === 'yolo' ? 'Send Canvas question' : 'Draft Canvas question'}</button>
@@ -3235,12 +3236,51 @@ export function filmPathsPage(projectId, { missionId, goal, version, locked, A, 
     <div class="detail-grid edit-options">${option('A', 'Screenwriter', A)}${option('B', 'Film Director', B)}</div>`, 'studio');
 }
 
-export function playableFilmPage(project, draft, renders, available, finding, incomingRender, screeningScope, team, plan) {
+function openingPaths(direction) {
+  return `<ol class="film-routes">${direction.choices.map(({ action, outcome }, i) =>
+    `<li><strong>${e(action)}</strong> → ${e(outcome)}${direction.waitChoice === i + 1 ? ' <small>· Also without input</small>' : ''}</li>`).join('')}</ol>
+    ${!direction.waitChoice && direction.mode === 'during'
+      ? '<p>Both paths need a decision. To show choices while the scene plays, pick a path for viewers who do nothing. Otherwise the film will pause.</p>' : ''}`;
+}
+
+function filmDirection(project, direction, graph) {
+  const missions = project + '/missions';
+  const opening = graph?.scenes.find(scene => scene.id === graph.opening);
+  const labels = new Map(graph?.scenes.map(scene => [scene.id, scene.label]));
+  const timing = opening?.timing;
+  const matches = opening && opening.label === direction.opening && opening.choices.length === 2 &&
+    direction.choices.every(({ action, outcome }, i) => opening.choices.some(c =>
+      c.label === action && labels.get(c.next) === outcome && (timing?.next === c.next) === (direction.waitChoice === i + 1))) &&
+    (!timing || timing.mode === direction.mode);
+  return `<section class="panel film-direction">
+    <div><span class="eyebrow">Chosen plan · ${e(direction.title)}</span><h2>${e(direction.opening)}</h2>
+    ${direction.brief.length > 240 ? `<details><summary>Original brief${direction.excerpt ? ' (excerpt)' : ''}</summary><p class="prose">${e(direction.brief)}</p></details>`
+      : `<p class="prose">${e(direction.brief)}${direction.excerpt ? ' … (excerpt)' : ''}</p>`}
+    <div class="row"><a href="${missions}/${e(direction.missionId)}">Chosen mission</a>
+      <a href="${missions}/${e(direction.fromMission)}#task-${e(direction.fromTask)}">Team discussion</a></div></div>
+    <div>${openingPaths(direction)}
+    ${graph ? `<p>${matches ? 'The saved opening, choices and destination names match the plan.' :
+      'The saved opening, paths or timing differ from the plan. Check your edits before screening.'}</p>` : ''}
+    <p class="muted">${direction.waitChoice
+      ? (direction.mode === 'during' ? 'Offer the choices while the shot plays. ' : 'Hold the last frame while viewers decide. ') +
+        'Try one run without touching the controls. ' : 'Try both paths. '}Watch the clips to confirm each outcome.</p></div></section>`;
+}
+
+export function playableFilmPage(project, draft, renders, available, finding, incomingRender, screeningScope, team, plan, fromPlan) {
   const path = projectPath(project.id) + '/content';
-  const action = path + '/playable-film' + (finding ? '?finding=' + e(finding.id) : '');
+  const action = path + '/playable-film' + (fromPlan ? '?fromPlan=' + e(fromPlan.missionId) : finding ? '?finding=' + e(finding.id) : '');
+  const direction = fromPlan ?? draft?.direction;
   const seed = id => ({ id, label: '', renderId: '', choices: [] });
   const scenes = draft ? [...draft.scenes] : ['s1', 's2', 's3'].map(seed);
-  let incomingMessage;
+  if (fromPlan && !draft) {
+    scenes[0].label = fromPlan.opening;
+    scenes[0].choices = fromPlan.choices.map(({ action, outcome }, i) => {
+      scenes[i + 1].label = outcome;
+      return { label: action, next: scenes[i + 1].id };
+    });
+    if (fromPlan.waitChoice) scenes[0].timing = { next: scenes[fromPlan.waitChoice].id, mode: fromPlan.mode, seconds: 5 };
+  }
+  let incomingMessage, placeRender;
   if (incomingRender) {
     const existing = scenes.find(scene => scene.renderId === incomingRender.id);
     const nextId = Array.from({ length: filmSceneLimit }, (_, index) => `s${index + 1}`).find(id => !scenes.some(scene => scene.id === id));
@@ -3248,6 +3288,9 @@ export function playableFilmPage(project, draft, renders, available, finding, in
     else if (!draft) {
       scenes[0] = { ...scenes[0], label: incomingRender.title, renderId: incomingRender.id };
       incomingMessage = 'Review the prefilled opening scene and save the draft when ready.';
+    } else if (direction && scenes.some(scene => !scene.renderId)) {
+      placeRender = incomingRender;
+      incomingMessage = `Choose a scene for “${incomingRender.title}” below, then save the draft.`;
     } else if (nextId) {
       scenes.push({ ...seed(nextId), label: incomingRender.title, renderId: incomingRender.id });
       incomingMessage = 'Review the added scene and save the draft when ready.';
@@ -3255,11 +3298,13 @@ export function playableFilmPage(project, draft, renders, available, finding, in
   }
   const sceneNames = Object.fromEntries(scenes.map(({ id, label }, index) => [id, label || 'Untitled scene ' + (index + 1)]));
   const renderNames = Object.fromEntries(renders.map(render => [render.id, render.title + ' · ' + formatPostTime.format(new Date(render.created_at))]));
+  const needsFootage = scenes.some(scene => !scene.renderId);
   const row = scene => {
     const prefix = 'scene-' + scene.id;
     return `<fieldset class="panel" data-film-scene="${e(scene.id)}"><legend data-scene-legend>${e(sceneNames[scene.id] || 'New scene')}</legend>
       <label>Scene title<input name="${prefix}-label" value="${e(scene.label)}" maxlength="100" data-scene-title></label>
       <label>Finished render<select name="${prefix}-render"><option value="">Choose a render</option>${options(renderNames, scene.renderId)}</select></label>
+      ${placeRender && !scene.renderId ? `<button type="button" class="quiet" data-place-render="${e(placeRender.id)}" hidden>Use “${e(placeRender.title)}” here</button>` : ''}
       <details${scene.choices.length ? ' open' : ''}><summary>Choices after this scene</summary>
         <p class="muted">Leave the choices empty for an ending.</p>
         ${Array.from({ length: filmChoiceLimit }, (_, index) => {
@@ -3282,36 +3327,42 @@ export function playableFilmPage(project, draft, renders, available, finding, in
       </details><button type="button" class="quiet" data-remove-scene disabled>Remove scene</button></fieldset>`;
   };
   return layout('Playable film', `
-    <div class="hero"><a class="back" href="${finding ? `${projectPath(project.id)}/workbench/${e(finding.id)}` : path}">← ${finding ? 'Workbench finding' : 'Content Studio'}</a><h1>Playable film</h1>
+    <div class="hero${direction ? ' guide-hero' : ''}"><a class="back" href="${finding ? `${projectPath(project.id)}/workbench/${e(finding.id)}` : path}">← ${finding ? 'Workbench finding' : 'Content Studio'}</a><h1>Playable film</h1>
+      ${direction && available ? '<a class="quiet" href="#film-scenes">Edit scenes ↓</a>' : ''}
       ${finding ? `<p>Expected on the next revision</p><p class="prose">${e(finding.failure)}</p>`
-        : '<p>Choose finished renders and decide what the viewer can do when each scene ends.</p>'}
+        : direction ? '' : '<p>Choose finished renders and decide what the viewer can do when each scene ends.</p>'}
       ${available && incomingMessage ? `<p>${e(incomingMessage)}</p>` : ''}
       ${plan ? `<p>Editing proposal ${plan.key} · ${e(plan.name)}. Save to replace the choices in draft ${draft.version}.
         <a href="${path}/playable-film/paths?mission=${e(plan.missionId)}">Compare both versions</a></p>`
+      : fromPlan ? `<p>${draft ? `Showing your saved scenes. Saving will attach this plan to draft ${draft.version} for comparison. Your existing names, footage and timing are yours to edit.`
+        : 'Review the suggested opening and two paths below. You can save before choosing footage.'}</p>`
       : !draft && renders.length && available ? '<p>Want the film team to write the choices? Save at least three named scenes with renders and pick an opening first.</p>' : ''}</div>
+    ${direction ? filmDirection(projectPath(project.id), direction, draft) : ''}
     ${available && team ? filmTeamPanel(project.id, draft, team) : ''}
     ${!available ? '<p>Playable film storage is unavailable on this host.</p>' :
-      !renders.length ? `<p><a href="${path}">Render a cut</a> before creating the playable film.</p>` :
+      !renders.length && !direction && !draft ? `<p><a href="${path}">Render a cut</a> before creating the playable film.</p>` :
       `<form method="post" action="${action}" data-film-editor data-scene-limit="${filmSceneLimit}">
         <input type="hidden" name="version" value="${draft?.version ?? 0}">
+        ${!renders.length ? `<p>Save your paths, then <a href="${path}">render your scenes</a> before screening.</p>` : ''}
+        ${direction && !fromPlan ? '<label class="check"><input type="checkbox" name="detachPlan" value="yes">Remove the plan link on save. Keep my film.</label>' : ''}
         <section class="panel detail-grid">
           <label>Film title<input name="title" value="${e(draft?.title ?? project.title)}" maxlength="100"></label>
           <label>Opening scene<select name="opening" data-scene-target><option value="">Choose the opening</option>
             ${options(sceneNames, draft?.opening ?? scenes[0].id)}</select></label>
         </section>
-        <div class="detail-grid" data-film-scenes>${scenes.map(row).join('')}</div>
+        <div class="detail-grid" id="film-scenes" data-film-scenes>${scenes.map(row).join('')}</div>
         <template data-scene-template>${row(seed('new'))}</template>
         <button type="button" class="quiet" data-add-scene disabled>Add scene</button>
         <section class="panel">
-          <label>Revision label<input name="revision" maxlength="80" placeholder="First playable cut"></label>
-          <label>Review notes<textarea name="notes" maxlength="2400" rows="3"></textarea></label>
+          ${renders.length ? `<label>Revision label<input name="revision" maxlength="80" placeholder="First playable cut"></label>
+          <label>Review notes<textarea name="notes" maxlength="2400" rows="3"></textarea></label>` : ''}
           <div class="row"><button name="intent" value="save" class="quiet">Save draft</button>
-            ${draft && !plan ? `<a href="${path}/playable-film/rehearse?version=${draft.version}" target="_blank" rel="noopener"
+            ${draft && !plan && !fromPlan && !needsFootage ? `<a href="${path}/playable-film/rehearse?version=${draft.version}" target="_blank" rel="noopener"
               aria-label="Rehearse saved draft in a new tab">Rehearse saved draft</a>` : ''}
-            <button name="intent" value="review" class="action">Create private revision</button></div>
+            ${renders.length ? '<button name="intent" value="review" class="action">Create private revision</button>' : ''}</div>
         </section>
       </form><script defer src="/playable-film-form.js"></script>`}
-    ${available && draft && !incomingRender && !plan && screeningScope !== undefined ? `
+    ${available && draft && !needsFootage && !incomingRender && !plan && !fromPlan && screeningScope !== undefined ? `
       <section class="panel" id="screen-saved-film"><h2>${finding ? 'Retest saved film' : 'Screen saved film'}</h2>
         ${canScreenFilm(screeningScope) ? `<p>${finding
           ? `Assemble draft ${e(draft.version)} and replay the original check using ${e(browserQaProfiles[finding.profile])}.`
@@ -5541,6 +5592,7 @@ export function proposalCard(proposal, missionsPath, sourceMission, taskId, link
     const heading = (sameAction ? 'Option ' + (index + 1) + ' · ' : '') + headings[index];
     const suggestion = headings[index] === option.title ? '' : `<p class="muted prose">Agent suggestion · ${e(option.title)}</p>`;
     const body = `${suggestion}<p class="prose">${e(option.goal)}</p><p class="muted prose">${e(option.tradeoff)}</p>
+      ${option.filmOpening ? openingPaths(option.filmOpening) : ''}
       <ol>${option.tasks.map(task => `<li><strong>${e(task.specialist)} · ${e(actionLabels[task.action])}</strong>
         <p class="prose">${e(task.instructions)}</p>${pipelineNote(task.agentId, task.action)}</li>`).join('')}</ol>
       ${missionIds[index] ? `<p><a class="quiet"${inline ? ' target="_blank" rel="noopener"' : ''} href="${missionsPath}/${e(missionIds[index])}">Open mission</a></p>`
@@ -5761,6 +5813,7 @@ function filmScreeningEvidence(source, revisionId, project) {
   const sourceRenders = new Map(renders.map(render => [render.id, render]));
   return `<details class="review"><summary>Saved playable film · Draft ${e(version)}</summary>
     <p>${e(revisionLabel)} · Opening scene ${e(scenes.get(graph.opening))}</p>
+    ${graph.direction ? filmDirection(project, graph.direction, graph) : ''}
     <ul class="index">${graph.scenes.map(scene => {
       const render = sourceRenders.get(scene.renderId);
       return `<li><strong>${e(scene.label)}</strong> · <a href="${project}/content/renders/${e(render.id)}/preview">${e(render.title)}</a>
@@ -6449,6 +6502,10 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
       ${mission.canvasQuestion?.delegate ? `<p class="prose"><strong>Handoff order</strong><br>${mission.canvasQuestion.recipients.map(e).join(' → ')}</p>` : ''}
       ${mission.canvasQuestion?.teamPlan ? `<p>Once everyone replies, the Main Studio Agent compares the advice. Choosing a proposal creates a separate draft.</p>
         ${mission.canvasQuestion.planningFocus ? `<p class="prose"><strong>Planning focus</strong><br>${e(mission.canvasQuestion.planningFocus)}</p>` : ''}` : ''}
+      ${mission.proposal && mission.canvasReplyPlan?.filmOpening ? `<section class="panel"><h2>Stage this playable film</h2>
+        ${openingPaths(mission.canvasReplyPlan.filmOpening)}
+        <p>Review the proposed scenes and choose your footage. Opening the editor leaves this mission and any saved film unchanged.</p>
+        <a class="action" href="${projectPath(project.id)}/content/playable-film?fromPlan=${e(mission.id)}">Open in playable film editor</a></section>` : ''}
       ${mission.canvasReplyPlan?.team ? teamAdvice(projectPath(project.id), mission.canvasReplyPlan) +
         (mission.proposal ? `<p class="prose">Planning focus · ${e(mission.canvasReplyPlan.focus)}</p>` : '')
         : mission.canvasReplyPlan ? `<details open><summary>Source Canvas reply · ${e(mission.canvasReplyPlan.source.author)}</summary>

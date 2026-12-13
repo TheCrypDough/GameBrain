@@ -55,7 +55,7 @@ In **How the team works**, select **Let the … Lead assign the work**. The Game
 
 The lead writes a short planning assignment for each person you chose. Check the handoff order before approval. The first specialist gets their own assignment. Each later specialist also receives up to 1,600 characters of the preceding reply from this discussion. Follow **Assigned by** and **Follows** on Canvas to see the original reports. The mission shows exactly which passage the next person received. A missing or failed handoff stops dependent work. Pausing holds the next assignment. Work already sent can finish.
 
-With delegation on, the default planning focus gives each proposal one **Plan** task. Edit the focus or choose an explicit action comparison to let the Main Studio Agent use other assignments within the project’s scope.
+With delegation on, the default planning focus gives each proposal one **Plan** task. The [playable film guide](#take-a-team-proposal-into-the-film-editor) also does this with independent replies. Edit the focus or choose an explicit action comparison to let the Main Studio Agent use other assignments within the project’s scope.
 
 On December 13, 2026, the embedded OpenBot transport ran three private discussions with Ollama `qwen2.5:7b` under Ubuntu WSL. Each used a fictional brief. The same local model took separate turns in each role. Here is what the teams proposed.
 
@@ -1099,6 +1099,20 @@ Windows Chrome exercised the local path through the Workbench at 390 CSS pixels 
 ### Playable films
 
 On December 5, 2026, approved FFmpeg missions rendered the three captioned scenes of *The Last Relay* on Windows and Ubuntu under WSL. Chrome at phone width saved the branching draft and played a private revision. After acceptance and publication, a fresh visitor chose both paths and saw the corresponding endings and captions. The extracted ZIP matched the stored file hashes, and the public share record and Marketing kit pointed to the exact playable release. A damaged source render failed a fresh build while the published version kept its checked bytes. Withdrawing the release revoked public access to its clips. Native Omarchy, production hosting and physical-phone acceptance remain open. [Playable film verification](../test/playable-film.test.mjs)
+
+#### Take a team proposal into the film editor
+
+1. In Canvas, save a brief with two outcomes. For example, “The elevator stalls. Ring the bell to see sunrise or wait for the doors to reveal a moonlit platform.”
+2. Choose **Plan with the team → Playable film**. Keep the default comparison and planning focus. You can edit the question, choose specialists and [let the lead assign the work](#let-a-lead-assign-the-work) or collect independent replies.
+3. Compare **Pause for input** with **Keep the scene moving**. Look for the same two outcomes in both proposals. Check which one, if any, happens without input. Choose a proposal, then follow **Open in playable film editor** in the chosen mission. You can inspect the proposal without starting that mission.
+4. For a new film, the opening and two destinations are already filled in. A suggested automatic path starts with an editable five-second timer. If both actions require a button, playback pauses for a decision until you choose a timed path. For an existing film, you keep your saved scenes and see the proposed paths alongside them. Opening a proposal never saves it.
+5. Edit and **Save draft**. You can save before adding footage. When you bring a finished render back, choose the scene it belongs to. Select a clip for every scene, save again and rehearse. Try both paths. If waiting should reveal moonlight, run once without touching the controls.
+
+Studio keeps the brief or excerpt, the chosen proposal and a link to the team with the private draft. Saving another proposal changes this reference. You can remove the link on save and keep the film. A screening retains the comparison for its exact draft. The player and ZIP include the scene titles and choice labels you saved. Review those words before sharing. Private plan metadata stays in Studio.
+
+Studio compares the opening title, the actions and their destinations. It also checks which path follows silence and whether the picture holds or keeps moving. It cannot tell from a title whether a clip shows the right outcome. Watch the cut before accepting a revision.
+
+On December 13, 2026, one local Qwen 2.5 7B model took five turns through the embedded OpenBot transport under Ubuntu WSL. For *The Lift*, the Main Studio Agent recommended pausing. The rehearsal selected the other option, kept the team's labels and paired the three scenes with original demo footage rendered by FFmpeg. With three seconds to choose during playback, ringing the bell led to sunrise and no input to the moonlit platform. Both paths played offline in Chrome at 375 and 1280 CSS pixels. This was a private test with synthetic material. [Guided team tests](../test/creative-guide.test.mjs) and [timed screening tests](../test/playable-film.test.mjs) exercise the same handoff.
 
 #### Make waiting a choice
 

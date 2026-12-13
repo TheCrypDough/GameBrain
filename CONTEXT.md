@@ -94,6 +94,10 @@ A timed excerpt of a specific recording placed on a cut as music or a sound effe
 
 A film with an opening scene, choices that lead to other scenes, and endings. A scene uses a finished render and can include captions. A playable film revision is the exact version screened, tested and published.
 
+### Playable film plan
+
+A proposal chosen from a Canvas discussion. It pairs two viewer actions with their intended outcomes and identifies whether one happens without input. Both proposals use the same paths so the creator can compare timing. The plan can accompany a private draft and its screening as a reference. The creator chooses the footage and verifies what it shows.
+
 ### Timed choice
 
 An existing playable film choice that also takes effect when the viewer gives no input. The creator can hold the final frame for a decision or show the choices before the scene ends. The viewer can disable the timer and still reach every destination.

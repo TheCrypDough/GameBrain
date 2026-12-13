@@ -203,11 +203,16 @@ export function createPlayableFilmStore(db, write, getProject, content) {
       const renders = [...saved.renders.values()].map(({ id, title, preview, captions }) => ({ id, title, preview, ...(captions && { captions }) }));
       return { graph: saved.graph, version: saved.version, renders };
     },
-    save(projectId, fields, forReview) {
+    save(projectId, fields, forReview, direction) {
       const graph = readGraph(fields);
       if (forReview) validateFilm(graph);
       return write(() => {
         const previous = sameVersion(projectId, fields.version);
+        // Only the server can supply a chosen proposal. A later direct edit
+        // keeps the original comparison, including after new team labels.
+        const prior = previous && JSON.parse(previous.graph).direction;
+        if (direction) graph.direction = direction;
+        else if (prior && fields.detachPlan !== 'yes') graph.direction = prior;
         const renders = resolveRenders(projectId, graph);
         const data = JSON.stringify(graph);
         if (previous?.graph === data) return { graph, renders, version: previous.version };

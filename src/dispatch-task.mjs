@@ -4,8 +4,9 @@ export const productionActions = Object.freeze(['plan', 'build', 'test', 'improv
 export const actionLabels = Object.freeze(Object.fromEntries(productionActions.map(action =>
   [action, action === 'prepare-marketing' ? 'Prepare marketing assets' : action[0].toUpperCase() + action.slice(1)])));
 
-export function canvasAdvice({ source, focus, team }) {
+export function canvasAdvice({ source, focus, team, filmOpening }) {
   return { author: source.author, precedingQuestion: source.previousQuestion,
+    ...(filmOpening && { filmOpening }),
     ...(team && { question: team.question, sourceExcerpt: source.excerpt, replies: team.replies.map(({ author, body, excerpt }) =>
       ({ author, text: body, excerpt })) }), text: source.body, focus };
 }
