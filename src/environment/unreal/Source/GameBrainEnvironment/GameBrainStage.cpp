@@ -152,6 +152,14 @@ AGameBrainStage::AGameBrainStage()
     Crowns->SetupAttachment(GetRootComponent());
     Crowns->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Crowns->SetMobility(EComponentMobility::Movable);
+    for (const TCHAR* Label : { TEXT("Taxi"), TEXT("Van"), TEXT("Coupe") })
+    {
+        auto* Batch = CreateDefaultSubobject<UInstancedStaticMeshComponent>(FName(Label));
+        Batch->SetupAttachment(GetRootComponent());
+        Batch->SetMobility(EComponentMobility::Movable);
+        Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        TrafficBatches.Add(Batch);
+    }
 
     Sun = CreateDefaultSubobject<UDirectionalLightComponent>(TEXT("Storm sun"));
     Sun->SetupAttachment(GetRootComponent());
@@ -203,6 +211,42 @@ bool AGameBrainStage::HasFittedOperator() const
     return IsValid(FittedOperator) && FittedOperator->HasPreparedMount() && Buoy->GetStaticMesh();
 }
 
+void AGameBrainStage::SetTrafficAssets(UStaticMesh* Taxi, UStaticMesh* Van, UStaticMesh* Coupe,
+    double ImportedYaw, FVector ImportedScale)
+{
+    TrafficBatches[0]->SetStaticMesh(Taxi);
+    TrafficBatches[1]->SetStaticMesh(Van);
+    TrafficBatches[2]->SetStaticMesh(Coupe);
+    TrafficYaw = ImportedYaw;
+    TrafficScale = ImportedScale;
+}
+
+void AGameBrainStage::UpdateTraffic(double Elapsed)
+{
+    if (Routes.empty()) return;
+    double Time = GameBrainTraffic::clock(Profile, Elapsed);
+    // Imported +Z faces south in the calibrated world. Rotate to north before following the road.
+    FQuat Facing = FRotator(0, TrafficYaw + 180, 0).Quaternion();
+    int32 Index = 0;
+    for (const auto& Route : Routes)
+    {
+        auto Position = [&Route](double T)
+        {
+            auto P = Route.sample(T);
+            return WorldPoint(P[0], -P[2], P[1]);
+        };
+        for (int32 I = 0; I < CarsPerRoute; ++I, ++Index)
+        {
+            double T = Time + (Route.phase + double(I) / CarsPerRoute) * Route.period();
+            FQuat Rotation = (Position(T + .1) - Position(T - .1)).Rotation().Quaternion() * Facing;
+            FTransform Pose(Rotation, Position(T), TrafficScale);
+            auto* Batch = TrafficBatches[Index % 3].Get();
+            if (Batch->GetInstanceCount() <= Index / 3) Batch->AddInstance(Pose);
+            else Batch->UpdateInstanceTransform(Index / 3, Pose, false, true, true);
+        }
+    }
+}
+
 bool AGameBrainStage::LoadTimeline()
 {
     const auto Data = ReadObject(TEXT("environment.json"));
@@ -227,6 +271,27 @@ bool AGameBrainStage::LoadTimeline()
         return true;
     };
     if (!ReadFrames(*Keys, Profile.frames)) return false;
+    const TSharedPtr<FJsonObject>* Traffic;
+    if (Layout->TryGetObjectField(TEXT("traffic"), Traffic))
+    {
+        const TArray<TSharedPtr<FJsonValue>>* Loops;
+        CarsPerRoute = int32(Number(**Traffic, TEXT("perRoute")));
+        if ((CarsPerRoute != 2 && CarsPerRoute != 6) || TrafficBatches.Num() != 3 ||
+            !(*Traffic)->TryGetArrayField(TEXT("routes"), Loops) || Loops->Num() < 1 || Loops->Num() > 24) return false;
+        for (const auto& Batch : TrafficBatches) if (!Batch || !Batch->GetStaticMesh()) return false;
+        for (const auto& Entry : *Loops)
+        {
+            const TArray<TSharedPtr<FJsonValue>>* Samples;
+            if (Entry->Type != EJson::Object || !Entry->AsObject()->TryGetArrayField(TEXT("points"), Samples)
+                || Samples->Num() < 8 || Samples->Num() > 1280 || Samples->Num() % 4 != 0) return false;
+            auto& Route = Routes.emplace_back();
+            Route.phase = Number(*Entry->AsObject(), TEXT("phase"));
+            for (const auto& Sample : *Samples) Route.points.push_back(Sample->AsNumber());
+            if (Route.points[0] != 0) return false;
+            for (size_t I = 4; I < Route.points.size(); I += 4)
+                if (!(Route.points[I] > Route.points[I - 4])) return false;
+        }
+    }
     const TSharedPtr<FJsonObject>* Flight;
     if (Layout->TryGetObjectField(TEXT("flight"), Flight))
     {
@@ -652,6 +717,7 @@ void AGameBrainStage::Tick(float DeltaSeconds)
     const FVector Eye = Explorer->GetActorLocation();
     UpdateStorm(Weather, Eye);
     UpdateRain(Weather, Eye);
+    UpdateTraffic(Weather.seconds);
     if (Seconds >= NextSurface)
     {
         UpdateWater(Weather);

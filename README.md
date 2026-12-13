@@ -232,6 +232,8 @@ From a completed terrain region, choose **Build city across this region** to use
 
 For an original neighborhood, choose **Generate a district** on a tile or region. Try a village, courtyard blocks or a downtown skyline. **Preview district** shows which streets and building sites clear the water and grade limits. **Build this plan and pin** creates editable Blender buildings and pavement. In a weather scene, fly over the same streets in Godot or Three.js. [District settings and street layout](docs/first-release.md#generate-a-fictional-district)
 
+To bring the streets to life, open **Weather and water** with a paved district and choose **Light traffic** or **Rush hour**. In the browser, choose **Ride along** to follow a car. The scene kit includes an importer that turns the same routes into editable Blender animation. [City traffic and camera controls](docs/first-release.md#street-traffic)
+
 In **Content Studio → Weather and water**, edit keyframes and scrub a timeline for wind, precipitation, visibility, waves and current. Save it to Library and download the portable JSON or the playable Godot project. Unzip the project and run it in Godot. Use WASD or the arrow keys to steer the buoy and **R** to restart. [Environment workflow and field units](docs/first-release.md#weather-and-water-timelines)
 
 Enable **Depth-aware coastal waves** with pinned terrain to export surf whose wavelength, height, and breaking foam respond to the seabed. The buoy and renderer read the same depth and wave field. [Coastal wave workflow](docs/first-release.md#depth-aware-coastal-waves)

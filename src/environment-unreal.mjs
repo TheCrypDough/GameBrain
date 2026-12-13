@@ -98,7 +98,7 @@ const templates = {
     'Config/DefaultEngine.ini', 'Config/DefaultGame.ini', 'README.md',
     'Source/GameBrainEnvironment.Target.cs', 'Source/GameBrainEnvironmentEditor.Target.cs',
     ...['GameBrainEnvironment.Build.cs', 'GameBrainStage.cpp', 'GameBrainStage.h', 'EnvironmentModel.h', 'EnvironmentAutomation.cpp',
-      'FlightRules.h', 'FlightStage.cpp']
+      'FlightRules.h', 'FlightStage.cpp', 'Traffic.h']
       .map(name => moduleSource + name)
   ].map(path => [path, path]))
 };

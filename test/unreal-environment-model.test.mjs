@@ -42,6 +42,7 @@ test('the portable Unreal C++ runtime matches the Studio weather field', { skip:
   const { west, east, south, north } = course.bounds;
   await writeFile(join(root, 'controls.txt'), inputs.map(row => row.join(' ')).join('\n'));
   await writeFile(source, `#include "FlightRules.h"
+#include "Traffic.h"
 #include <iostream>
 #include <iomanip>
 #include <fstream>
@@ -55,6 +56,9 @@ int main()
     profile.stormDepth = ${stormDefaults.depth};
     profile.thunder = true;
     profile.frames = { ${frames} };
+    GameBrainTraffic::Route road{{0,1,2,3, 2,3,4,5, 6,1,2,3}};
+    if (road.sample(7) != std::array<double, 3>{2,3,4} || road.sample(-2) != road.sample(1)
+        || std::abs(GameBrainTraffic::clock(profile, 15) - 15 * (1 - .19 * 42 / 46)) > 1e-8) return 19;
     Coast coast{ 2, 42, { ${packed.map(v => `static_cast<float>(${v})`).join(', ')} } };
     if (!coast.valid()) return 1;
     Region region{ 101, 41, -120, -40, 80, 40, {} };

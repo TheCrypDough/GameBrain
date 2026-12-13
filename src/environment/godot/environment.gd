@@ -601,6 +601,8 @@ func update_environment(delta: float) -> void:
 		water_material.set_shader_parameter("hull_motion", Vector4(float_body.position.x, -float_body.position.z, travel.x, travel.y))
 	if terrain and terrain.foliage:
 		terrain.foliage.update_wind(conditions, sampler.wind_origin_east, sampler.wind_origin_north, int(sampler.profile.seed))
+	if terrain and terrain.traffic:
+		terrain.traffic.move_cars(sampler.profile.keyframes, clock)
 	animate_reeds(conditions, delta)
 	animate_rain(wind, wet)
 	if cloth or fitted_operator:

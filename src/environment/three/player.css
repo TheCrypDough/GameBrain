@@ -1,4 +1,5 @@
 :root {
+  --gold: #ffcf70;
   color-scheme: dark;
   font: 14px/1.35 system-ui, sans-serif;
   color: #f3f8f6;
@@ -49,6 +50,10 @@ output[hidden] { display: none; }
   background: #132828eb;
 }
 .actions { display: flex; flex-wrap: wrap; gap: 4px; }
+#ride-info { color: var(--gold); font-weight: 650; font-variant-numeric: tabular-nums; }
+body[data-ride] :is(.steer, #position, #sea, #cloth-state, #view-mode, #cloth-view, #map-open) { display: none; }
+body[data-ride] .timeline { max-width: min(450px, 100%); margin-left: auto; }
+body[data-ride] #ride { background: var(--gold); color: #102324; }
 @media (max-width: 480px) {
   header { font-size: 13px; inset-inline: 8px; padding: 9px 10px; }
   .controls { inset-inline: 8px; }
@@ -151,7 +156,6 @@ body[data-trial] header, body[data-trial] .timeline, body[data-trial="menu"] .co
 body[data-trial="menu"] #trial-strip, body[data-trial="menu"] #trial-direction,
 body[data-trial="menu"] #trial-message { display: none; }
 #trial {
-  --gold: #ffcf70;
   --mint: #84f4dd;
   --glass: rgb(5 22 32 / 91%);
   position: fixed; inset: 0;

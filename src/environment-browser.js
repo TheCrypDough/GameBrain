@@ -36,6 +36,7 @@ const coastalWaves = document.querySelector('[name=coastalWaves]');
 const regionalWater = document.querySelector('[name=regionalWater]');
 const woodland = document.querySelector('[name=woodland]');
 const city = document.querySelector('[name=cityVersion]');
+const traffic = document.querySelector('[name=traffic]');
 const extent = document.querySelector('[data-terrain-extent]');
 const citySelection = document.querySelector('[data-city-selection]');
 const companions = [...document.querySelectorAll('[data-landscape-tile]')];
@@ -277,6 +278,10 @@ function showTerrainExtent() {
   if (coastalWaves) coastalWaves.disabled = !terrain.value;
   if (regionalWater) regionalWater.disabled = !terrain.value;
   if (woodland) woodland.disabled = !terrain.value;
+  if (traffic) {
+    traffic.disabled = !city?.selectedOptions[0]?.hasAttribute('data-paved');
+    if (traffic.disabled) traffic.value = 'off';
+  }
   const cityTiles = city?.selectedOptions[0]?.dataset.cityTiles;
   const required = cityTiles && new Set(cityTiles.split(' '));
   for (const tile of companions) {

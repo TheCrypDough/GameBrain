@@ -172,6 +172,10 @@ A specific playable or testable version of a project.
 
 A preview of fictional buildings and optional streets on a pinned landscape. The seed, layout, position, grade limit and water level determine which sites receive buildings. A street segment joins two adjacent junctions. Its full width and both ends must clear the same grade and water checks. The creator can revise the plan before building an editable district. Imported cities use the supplied footprints and do not generate streets.
 
+### Street traffic
+
+Optional background vehicles for a weather scene. A loop follows four paved streets around a block. Only one loop can use a given junction. The saved route fixes the motion in dry conditions, and the selected weather timeline slows it in rain. The browser’s ride-along camera follows one of those vehicles.
+
 ### Offline HTML
 
 A single-file browser build that includes the player, its assets and credits. The same reviewed file runs in the hosted player and can be downloaded for offline play. A creator can include an alternate weather timeline in a Three.js environment build to compare two takes in one world.

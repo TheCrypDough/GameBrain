@@ -15,6 +15,7 @@
     <output id="conditions" aria-label="Weather conditions"></output>
     <output id="sea" aria-label="Visibility and waves"></output>
     <output id="position" aria-label="Player position"></output>
+    <output id="ride-info" aria-label="Traffic camera" hidden></output>
     <output id="cloth-state" aria-label="Cape conditions" hidden></output>
     <p role="status" id="status">Loading landscape…</p>
     <div id="takes" hidden>
@@ -61,6 +62,8 @@
       <div class="actions">
         <button id="trial-enter" hidden>Flight time trial</button>
         <button id="view-mode">Fly over</button>
+        <button id="ride" aria-pressed="false" hidden>Ride along</button>
+        <button id="next-car" hidden>Next car</button>
         <button id="map-open" aria-haspopup="dialog" aria-keyshortcuts="M" hidden>Map</button>
         <button id="cloth-view" aria-pressed="false" hidden>Inspect cape</button>
         <button id="play" aria-pressed="true">Pause weather</button>

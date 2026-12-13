@@ -26,6 +26,54 @@ namespace GameBrain.EnvironmentKit
     }
 
     [Serializable]
+    public sealed class TrafficPlan
+    {
+        public int count, perRoute;
+        public float scale;
+        public CityLoop[] routes;
+
+        public static double Clock(Keyframe[] keys, double seconds)
+        {
+            double Speed(Keyframe frame) => 1 - .38 * Math.Min(1, frame.rain / 46);
+            double clock = 0;
+            for (int i = 1; i < keys.Length; i++)
+            {
+                var a = keys[i-1];
+                var b = keys[i];
+                double dt = Math.Min(seconds, b.at) - a.at;
+                clock += dt * (Speed(a) + .5 * dt / (b.at - a.at) * (Speed(b) - Speed(a)));
+                if (seconds <= b.at) return clock;
+            }
+            var last = keys[keys.Length - 1];
+            return clock + (seconds - last.at) * Speed(last);
+        }
+    }
+
+    [Serializable]
+    public sealed class CityLoop
+    {
+        public double phase;
+        public double[] points;
+
+        public (double East, double Up, double South) Sample(double seconds)
+        {
+            int low = 0, high = points.Length / 4 - 1;
+            double period = points[high * 4];
+            double t = seconds - Math.Floor(seconds / period) * period;
+            while (high - low > 1)
+            {
+                int mid = (low + high) / 2;
+                if (points[mid * 4] <= t) low = mid;
+                else high = mid;
+            }
+            int j = low * 4;
+            double ratio = (t - points[j]) / (points[j+4] - points[j]);
+            double At(int i) => points[j+i] + ratio * (points[j+i+4] - points[j+i]);
+            return (At(1), At(2), At(3));
+        }
+    }
+
+    [Serializable]
     public sealed class SceneData
     {
         public string title, credit, rights;
@@ -36,6 +84,7 @@ namespace GameBrain.EnvironmentKit
         public double coastalSpan;
         public bool mapped, storm, fittedOperator;
         public TileData[] tiles;
+        public TrafficPlan traffic;
         public PlantData[] plants;
         public OverviewData overview;
     }

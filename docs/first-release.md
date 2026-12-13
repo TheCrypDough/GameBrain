@@ -485,9 +485,27 @@ Choose 1–20 rows and columns within the terrain bounds. Change the seed to try
 
 **Build this plan and pin** verifies the settings, footprints and street layout again before running Blender. Each building has editable geometry, a floor count and a packed facade texture. In Blender, select **Editable Streets** to edit the pavement for each terrain tile. The packed street texture includes sidewalks, lane markings and crossings. The district kit contains WGS84 building GeoJSON, the models and the recipe in `city.json`. Under `source.generation.streets`, nodes use local east and north meters. Each link stores two zero-based node indices. The `streets.models` list pairs each GLB with its one-based terrain tile number, starting with the primary tile.
 
-**Reuse district recipe** restores the terrain versions and controls. **Use district in a weather scene** starts with the saved water level. Raising it can flood the saved streets. Woodland leaves space for swaying crowns alongside the pavement. The flight map shows the network, and Godot and Three.js load the surface with each terrain tile. The surface follows the terrain triangles 5.5 cm above the ground to avoid flicker. Ground collision still uses the terrain. Traffic, vehicle routing, bridges, building interiors and doors need separate work.
+**Reuse district recipe** restores the terrain versions and controls. **Use district in a weather scene** starts with the saved water level. Raising it can flood the saved streets. Woodland leaves space for swaying crowns alongside the pavement. The flight map shows the network, and Godot and Three.js load the surface with each terrain tile. The surface follows the terrain triangles 5.5 cm above the ground to avoid flicker. Ground collision still uses the terrain. Bridges, building interiors and doors need separate work.
 
 The [city integration tests](../test/city.test.mjs) reopen the Blender buildings, load their streamed groups in Godot and check the matching browser revision. A second run builds **Glasswater Run**, a six-beacon flight over a seeded coast with woodland, waves, rain and a fictional skyline. Set `GAMEBRAIN_TEST_BLENDER` and `GAMEBRAIN_TEST_CITY_PYTHON` (Rasterio and Shapely). Set `GAMEBRAIN_TEST_CHROMIUM` and `GAMEBRAIN_TEST_GODOT_MODEL` to exercise those players. To keep the offline game, point `GAMEBRAIN_TEST_DISTRICT_HTML` at a new file before running `node --test test/city.test.mjs`.
+
+### Street traffic
+
+1. Open **Use district in a weather scene** on a generated district with paved streets. Choose **Light traffic** for two vehicles per loop or **Rush hour** for six. Existing scenes open with **No traffic** unless the creator saved another setting.
+2. Choose **Save environment and build kit**. The recent scene shows the vehicle and loop counts. If there are no dry loops, change the water level, try another district or turn traffic off.
+3. Open the browser revision. In a flight game, choose **Explore world** first. **Ride along** follows a vehicle from behind and **Next car** changes the subject. Drag **Weather time** to rehearse a shot, then choose **Play weather** to resume. **Exit ride** returns to the explorer.
+
+Studio chooses up to 24 complete, clockwise block loops with no shared junctions. It samples the actual pavement triangles and excludes loops with submerged samples at the scene’s still-water level. Cars brake for corners and accelerate to at most 36 km/h. A steady 46 mm/h rain slows them by 38%. Studio integrates the speed changes across the weather keys so a replay or seek places the cars consistently. Waves do not change their routes. These are background vehicles with fixed paths. Player driving, pathfinding between districts and physical collisions remain open.
+
+The kit includes `traffic.glb` and the routes in `geography.json`. Each group of four numbers in a route gives seconds, then east, up and south in meters from launch. Godot and Three.js hide vehicles when their road tile unloads. Unity and Unreal source projects include the same data and playback code. Native editor qualification is pending.
+
+For an editable shot, extract the weather or flight ZIP alongside a copy of the matching pinned Blender city. Run this from the extracted project folder, adjusting file paths as needed.
+
+```sh
+blender --background --disable-autoexec city.blend --python-exit-code 1 --python import-traffic.py -- geography.json traffic.blend 0 15
+```
+
+The last two numbers choose a start time and duration in seconds. Omit both to take the first 120 seconds or the whole timeline if shorter. The importer checks the scene and file hashes and requires a new destination. In **Editable Traffic**, each vehicle has its own position and rotation keys at ten samples per second. The three body meshes are shared. Frame one corresponds to the chosen start. The bake uses the primary weather take and includes the vehicles’ motion. Rain effects and lighting remain separate.
 
 ### Weather and water timelines
 

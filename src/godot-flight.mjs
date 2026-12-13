@@ -24,6 +24,7 @@ export async function stageGodotFlight(options, use) {
   const { selection } = options;
   return withFlightSource(options, async ({ scratch, directory, files, browserFingerprint }) => {
     const runtime = await godotFlightRuntime(Boolean(selection.timeline.profile.garment));
+    if (selection.timeline.geography?.traffic) runtime['import-traffic.py'] = await readFile(new URL('./blender/import-traffic.py', import.meta.url));
     const project = { ...runtime };
     const hashes = Object.fromEntries(Object.entries(project).map(([name, bytes]) => [name, createHash('sha256').update(bytes).digest('hex')]));
     for (const name of Object.keys(files)) project[name] = join(directory, name);

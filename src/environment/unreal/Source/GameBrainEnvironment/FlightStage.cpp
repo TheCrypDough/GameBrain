@@ -275,6 +275,7 @@ bool AGameBrainStage::UpdateFlight(AGameBrainExplorer& Explorer, APlayerControll
     const auto Weather = GameBrainWeather::sample(Profile, Seconds);
     UpdateStorm(Weather, Eye);
     UpdateRain(Weather, Eye);
+    UpdateTraffic(Weather.seconds);
     if (Seconds >= NextSurface)
     {
         UpdateWater(Weather);

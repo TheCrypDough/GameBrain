@@ -50,6 +50,7 @@ export async function environmentLayout(selection, directory) {
   }
   return {
     title, credit: selection.kit.credit ?? '', rights: selection.kit.rights ?? '',
+    ...(geography?.traffic && { traffic: geography.traffic }),
     east: origin.east, north: origin.north, up: origin.up, mapped: Boolean(geography),
     waterWidth: origin.span, waterLength: geography ? origin.span : 34,
     west: bounds ? bounds.westMeters - origin.east : -32, south: bounds ? bounds.southMeters - origin.north : -21,

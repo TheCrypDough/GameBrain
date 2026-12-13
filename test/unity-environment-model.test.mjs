@@ -42,6 +42,10 @@ using GameBrain.EnvironmentKit;
 var input = JsonDocument.Parse(File.ReadAllText(args[0])).RootElement;
 var profile = JsonSerializer.Deserialize<EnvironmentProfile>(input.GetProperty("profile").GetRawText(),
     new JsonSerializerOptions { IncludeFields = true });
+var road = new CityLoop { points = new double[] { 0,1,2,3, 2,3,4,5, 6,1,2,3 } };
+if (road.Sample(7) != (2d,3d,4d) || road.Sample(-2) != road.Sample(1)
+    || Math.Abs(TrafficPlan.Clock(profile.keyframes, 15) - 15 * (1 - .19 * 42 / 46)) > 1e-8)
+    throw new Exception("Unexpected route phase or traffic clock.");
 var coast = new CoastalField(File.ReadAllBytes(args[1]), 3, 64);
 var layout = JsonSerializer.Deserialize<SceneData>(input.GetProperty("layout").GetRawText(),
     new JsonSerializerOptions { IncludeFields = true });

@@ -74,6 +74,7 @@ import { nedoSpecialist } from './nedo-runner.mjs';
 import { liveFittingInputs } from './nedo-live-data.mjs';
 import { terrainGridSizes, terrainLandforms, terrainRegionSizes } from './terrain-intake.mjs';
 import { cityDefaults, districtStyles, streetModes } from './city-generator.mjs';
+import { trafficModes } from './city-traffic.mjs';
 import { copernicusOptions } from './copernicus-elevation.mjs';
 import { environmentDefaults } from './environment-kit.mjs';
 import { flightBounds, starterGates } from './environment/three/flight-course.mjs';
@@ -3382,7 +3383,8 @@ export function environmentPage(project, configured, drafts, draft, tiles, terra
     districts.unshift(district ?? { id: selectedCity, title: draft.geography.city.title, terrain_version: source,
       receipt: draft.geography.city.chunks && { companions: draft.geography.landscape.neighbors } });
   }
-  const cityTiles = city => (typeof city.receipt === 'string' ? JSON.parse(city.receipt) : city.receipt)?.companions ?? [];
+  const cityRecord = city => typeof city.receipt === 'string' ? JSON.parse(city.receipt) : city.receipt;
+  const cityTiles = city => cityRecord(city)?.companions ?? [];
   const choices = [...tiles];
   if (source && !choices.some(tile => tile.id === source)) {
     choices.unshift(terrain ? { ...terrain, receipt: JSON.stringify(terrain.receipt) }
@@ -3520,8 +3522,11 @@ export function environmentPage(project, configured, drafts, draft, tiles, terra
             ${districts.length ? `<label for="weather-city">City district</label><select id="weather-city" name="cityVersion">
               <option value="">Terrain only</option>
               ${districts.map(city => `<option value="${e(city.id)}" data-terrain-version="${e(city.terrain_version)}"
-                data-city-tiles="${e(cityTiles(city).map(tile => tile.sceneVersion).join(' '))}"${city.id === selectedCity ? ' selected' : ''}>${e(city.title)}</option>`).join('')}
-            </select>` : ''}
+                data-city-tiles="${e(cityTiles(city).map(tile => tile.sceneVersion).join(' '))}"${cityRecord(city)?.streets ? ' data-paved' : ''}${city.id === selectedCity ? ' selected' : ''}>${e(city.title)}</option>`).join('')}
+            </select>
+            <label for="city-traffic">Street traffic</label>
+            <select id="city-traffic" name="traffic" aria-describedby="traffic-note">${options(trafficModes, placement?.traffic ?? 'off')}</select>
+            <p id="traffic-note" class="muted">Choose a paved district. Cars circle dry blocks, brake for turns and slow down in rain. Light traffic adds two cars per loop. Rush hour adds six.</p>` : ''}
             <label for="weather-terrain">Source terrain tile</label><select id="weather-terrain" name="terrainVersion">
               <option value="">Breakwater demonstration</option>
               ${terrainChoices.map(tile => `<option value="${e(tile.id)}"${tile.id === source ? ' selected' : ''}${tile.hint ?
@@ -3563,7 +3568,8 @@ export function environmentPage(project, configured, drafts, draft, tiles, terra
         <div><h3>${e(entry.title)}</h3><p class="muted">${e(entry.profile.keyframes.length)} keyframes · ${e(entry.profile.keyframes.at(-1).at)} s
           ${entry.geography ? ` · ${e(entry.geography.city?.title ?? entry.geography.terrain.title)}` : ''}
           ${entry.geography?.landscape ? ` · ${entry.geography.landscape.neighbors.length + 1} terrain tiles` : ''}
-          ${entry.geography?.foliage ? ` · ${e(entry.geography.foliage.count)} trees and shrubs` : ''}</p></div>
+          ${entry.geography?.foliage ? ` · ${e(entry.geography.foliage.count)} trees and shrubs` : ''}
+          ${entry.geography?.traffic ? ` · ${e(entry.geography.traffic.count)} cars on ${e(entry.geography.traffic.routes.length)} loops` : ''}</p></div>
         <div class="row"><a class="quiet" href="${path}?timeline=${e(entry.id)}">Load timeline</a>
           <a class="quiet" href="${assetPath(entry.asset_id)}/versions/${e(entry.id)}/download">Download JSON</a>
           <a href="${assetPath(entry.kit_asset)}/versions/${e(entry.kit_version)}/download">Download Godot project</a></div>
