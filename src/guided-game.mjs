@@ -10,7 +10,8 @@ export const guidedDirection = 'Build an original single-button game for a phone
   'css: style #scene and its children only, using gradients, shapes and transitions. Stay under 1000 characters. ' +
   'play: a complete JavaScript function play(turn, scene) { ... }. Use the numeric turn to draw the current game state in the scene div ' +
   'and RETURN a short status string on every turn. Use scene.innerHTML for a changing illustration. ' +
-  'The scene argument is an empty div inside a shadow root. Rebuild its children on every turn. ' +
+  'The scene is a fresh empty div on turn 0 and restart. Later turns keep its children. ' +
+  'Update those children or replace scene.innerHTML. Do not append a duplicate scene each turn. ' +
   'Never look up the scene or its children through document. Only use the scene argument. ' +
   'At turn 0 draw the starting scene. At turn 1 draw the requested response and return the matching status. ' +
   'If the owner asks to show exact words after the first tap, return those words verbatim for turn 1. ' +
@@ -38,13 +39,11 @@ export function guidedGame(completion) {
 ${definition}
 const get=id=>document.getElementById(id);
 const art=get("stage").attachShadow({mode:"open"});
-art.append(get("artwork").content.cloneNode(true));
-const picture=art.getElementById("scene");
 let turn=0;
 function render(){
+  if(turn===0) art.replaceChildren(get("artwork").content.cloneNode(true));
   get("moves").textContent=turn;
-  picture.replaceChildren();
-  get("status").textContent=play(turn,picture);
+  get("status").textContent=play(turn,art.getElementById("scene"));
 }
 get("action").onclick=()=>{turn++;render()};
 get("reset").onclick=()=>{turn=0;render()};

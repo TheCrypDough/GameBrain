@@ -971,7 +971,10 @@ async function exercise(t, delegate, guideId = 'film', game = guideId === 'game'
       if (prototype && format?.properties?.before) return { complete: true, message: { role: 'assistant',
         content: JSON.stringify({ summary: 'Clarify the button.', before: '>Turn</button>', after: '>Turn to pier</button>',
           check: 'Check the new button label and try one turn.' }) } };
-      if (prototype) return gameCompletion({ play: "return turn ? 'Ferry turning...' : 'Offshore';" });
+      if (prototype) return gameCompletion({ play: `
+        if (!turn) scene.insertAdjacentHTML('beforeend', '<div class="ferry">Ferry</div>');
+        else scene.querySelector('.ferry').style.transform = 'rotate(90deg)';
+        return turn ? 'Ferry turning...' : 'Offshore';` });
       const packet = JSON.parse(messages[1].content);
       const advice = game ? ['Turn the ferry towards the light.', 'Watch for a missed landing.'] :
         ['Hold a wide shot of the doors.', 'Cut to the bell as the motor stops.', 'Leave one beat of silence.'];
@@ -1264,11 +1267,16 @@ async function exercise(t, delegate, guideId = 'film', game = guideId === 'game'
         if (model) t.diagnostic(await frame.locator('#status').innerText());
         assert.equal(await frame.locator('#moves').innerText(), '1');
         assert.equal(await frame.locator('#status').innerText(), 'At the pier');
+        if (!model) assert.equal(await frame.locator('.ferry').evaluate(el => el.style.transform), 'rotate(90deg)');
         const reported = store.browserQaJobs.get(project, draft().tasks.at(-1).delivery_id);
         assert.equal(reported.outcome, 'passed', JSON.stringify({ passed: reported.passed,
           failure: reported.firstFailed, errors: reported.errors, layout: reported.layoutProblem, status: reported.observedText }));
         await frame.locator('#reset').tap();
         assert.equal(await frame.locator('#moves').innerText(), '0');
+        if (!model) {
+          assert.equal(await frame.locator('.ferry').count(), 1);
+          assert.equal(await frame.locator('.ferry').evaluate(el => el.style.transform), '');
+        }
       }
       const noteId = randomUUID();
       const change = 'Change only the visible label inside the #action button to exactly "Turn to pier" with no punctuation. Keep all behavior.';
