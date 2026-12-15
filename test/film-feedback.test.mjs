@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { checkFilmTime, cueStudy, editorialAdvice } from '../src/film-feedback.mjs';
+import { checkCueReview, checkFilmTime, cueStudy, editorialAdvice } from '../src/film-feedback.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 
 test('the end of a video is exclusive, including a fractional final millisecond', () => {
@@ -44,6 +44,23 @@ test('a proposed cue uses cut-relative positions from trimmed clips and a specif
   const ordinary = editorialAdvice('editor', onCut.timing);
   assert.throws(() => ordinary.read('{"edit":"Play at 1.825 s","keep":"Same volume"}'), /timing/u);
   assert.match(ordinary.read('{"edit":"Play at 1.8 s","keep":"Same volume"}').answer, /Hold steady/u);
+});
+
+test('a later cue can still precede the cut and the team cannot rewrite that placement', () => {
+  const recipe = { clips: [{ start_ms: 0, end_ms: 900 }, { start_ms: 0, end_ms: 800 }],
+    audioCues: [{ id: 'bell', at_ms: 700, start_ms: 100, end_ms: 450 }] };
+  const { placement } = cueStudy(recipe, 750, 'bell', '0.850');
+  assert.match(placement, /starts before.*starts before.*later/u);
+  assert.throws(() => checkCueReview(['The bell comes after the cut.'], true), /creative goals/u);
+  const director = editorialAdvice('film-director', 'Where do viewers look?', true, placement);
+  assert.throws(() => director.read('{"viewer":"The sound lands after the cut.","risk":"pace"}'), /listed/u);
+  const editor = editorialAdvice('editor', 'Where do viewers look?', true, placement);
+  assert.throws(() => editor.read('{"edit":"Move after the cut.","keep":"mix"}'), /listed/u);
+  for (const edit of editor.format.properties.edit.enum) {
+    const { answer } = editor.read(JSON.stringify({ edit, keep: 'context' }));
+    assert.ok(answer.includes(placement));
+    assert.doesNotMatch(answer, /after the cut/u);
+  }
 });
 
 test('the sound role chooses an unspoiled listening check only for a timed cue change', () => {

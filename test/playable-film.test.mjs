@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { discussFilmObservation, filmCheckReply, filmObservationReply, runFilmCheck } from '../fixtures/film/repeat-review.mjs';
+import { discussFilmObservation, filmCheckReply, filmObservationReply, replayTiming, reviewTiming, runFilmCheck, timingReply } from '../fixtures/film/repeat-review.mjs';
 import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -121,12 +121,17 @@ async function filmStudio(t, { planning = false, timing = false, outcomes = fals
     backend: createOllamaBackend({ model: checkModel }) });
   const live = outcomeModel && createOpenBotTextBackend({ scratchRoot: join(root, 'outcome-team'),
     backend: createOllamaBackend({ model: outcomeModel }) });
+  const feedbackModel = outcomes && !live && process.env.GAMEBRAIN_TEST_FILM_FEEDBACK_OPENBOT;
+  const editorial = feedbackModel && createOpenBotTextBackend({ scratchRoot: join(root, 'sound-team'),
+    backend: createOllamaBackend({ model: feedbackModel }) });
   const localText = createLocalTextRunner({ jobs: store.ollamaJobs, backend: model ? createOllamaBackend({ model }) : {
     provider: 'ollama', model: 'fixture-teaser-launch', async installedDigest() { return 'f'.repeat(64); },
     ...(live && { ...live }),
+    ...editorial,
     ...discussion,
     async complete(request) {
       const packet = JSON.parse(request.messages[1].content);
+      if (packet.missionGoal?.startsWith('Review one timing change')) return timingReply(packet, request, editorial);
       if (packet.releaseObservation || packet.releaseBriefing) return filmObservationReply(packet);
       if (packet.canvasReference?.source?.endsWith('· Revision comparison')) return revisionReply(packet, request, discussion);
       if (['Repeat report', 'Creator observation'].includes(packet.canvasReference?.source)) return filmCheckReply(packet);
@@ -1262,15 +1267,15 @@ async function testOutcomeNote(t, { store, project, other, root, webStore, autho
   if (!live) {
     const yolo = missions.saveScope(project, { ...scope, mode: 'yolo' });
     const askTiming = { intent: 'ask', team: 'timing', requestId: randomUUID(), scopeId: yolo };
-    const reviewTiming = await post(link, askTiming);
-    const timing = () => missions.details(project, reviewTiming.split('/').at(-1));
+    const timingPath = await post(link, askTiming);
+    const timing = () => missions.details(project, timingPath.split('/').at(-1));
     assert.equal(timing().state, 'ready');
     assert.deepEqual(timing().tasks.map(task => task.specialist),
       ['Cinematics & Editorial Lead', 'Gameplay Designer', 'Playability Specialist']);
     for (const task of timing().tasks) { await step(); await step(); }
     assert.ok(timing().complete);
     assert.equal(guidePackets.at(-1).canvasReference.revisionId, original);
-    assert.equal(await post(link, askTiming), reviewTiming);
+    assert.equal(await post(link, askTiming), timingPath);
     const check = await post(base + '/conversation/release-check', { scopeId: yolo, revisionId: original,
       key: store.releaseGuide(project, original).key });
     for (let i = 0; i < 4; i++) await step();
@@ -1338,7 +1343,13 @@ async function testOutcomeNote(t, { store, project, other, root, webStore, autho
         suggestion: source.change });
       if (trigger === 'wait') {
         const current = playableFilms.draft(project);
-        await post(copy + '/audio-cues/' + scene.audioCues[0].id + '/save', { ...sound.cue, at: '0.1' });
+        const applied = await reviewTiming({ store, project, copy, cue: scene.audioCues[0], start: '0.100',
+          page, origin, post, send, scopeId: yolo, step });
+        const buttonCopy = base + '/content/cuts/' + experiments.at(-2).copyId;
+        if (process.env.GAMEBRAIN_TEST_FILM_FEEDBACK_OPENBOT) {
+          for (const task of missions.details(project, applied.missionId).tasks) t.diagnostic(task.specialist + ' · ' + task.answer.slice(0, 230));
+        }
+        assert.equal((await send(buttonCopy + '/cue-review', applied)).status, 409);
         const path = await post(copy + '/render', {});
         const draft = missions.details(project, path.split('/').at(-1));
         await post(path + '/authorize', { mode: 'yolo', reviewed: draft.reviewKey });
@@ -1387,6 +1398,7 @@ async function testOutcomeNote(t, { store, project, other, root, webStore, autho
           await page.locator('[data-cue-start="100"]').tap({ timeout: 3000 });
           assert.ok(await page.locator('[data-outcome-clip] video').first().evaluate(v => v.paused));
           assert.ok(await page.locator('[data-outcome-clip]').last().isVisible());
+          await replayTiming(page, applied.missionId, '[data-outcome-clip] video');
           assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         }
         await post(next, { intent: 'compare', requestId: compareId, experimentNoteId: direction,
@@ -1414,6 +1426,9 @@ async function testOutcomeNote(t, { store, project, other, root, webStore, autho
       assert.equal(restored.direction, 'Keep the action. Check the echo.');
       assert.equal(recovered.releaseExperiment(project, direction).latest?.id, compareId);
       if (updated) {
+        const review = recovered.content.details(project, copyId).cueReview;
+        assert.ok(review.complete && review.matches);
+        assert.ok(recovered.content.matchesTimeline(renderId, review.snapshot));
         assert.equal(recovered.outcomeRevision(project, renderId), updated);
         await files.verify(recovered.revisionWebBuild(project, updated).build);
         const pair = recovered.comparisons.get(project, compareId);

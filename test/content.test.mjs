@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { discussFilmObservation, filmCheckReply, filmObservationReply, runFilmCheck } from '../fixtures/film/repeat-review.mjs';
+import { discussFilmObservation, filmCheckReply, filmObservationReply, replayTiming, reviewTiming, runFilmCheck, timingReply } from '../fixtures/film/repeat-review.mjs';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -72,6 +72,7 @@ test('renders the approved timeline and publishes a verified captioned cut after
     ...discussion,
     async complete(request) {
       const packet = JSON.parse(request.messages[1].content);
+      if (packet.missionGoal?.startsWith('Review one timing change')) return timingReply(packet, request, editorial);
       if (packet.releaseObservation || packet.releaseBriefing) return filmObservationReply(packet);
       if (packet.canvasReference?.source?.endsWith('· Revision comparison')) return revisionReply(packet, request, discussion);
       if (packet.canvasReference?.source === 'First report') {
@@ -758,8 +759,12 @@ test('renders the approved timeline and publishes a verified captioned cut after
         [['music', 450, 65], ['effect', 700, 45]]);
       assert.equal(before.clips[0].version_id, red.versionId);
       assert.equal((await send(copyPath.replace(project, other), { fields: { intent: 'copy' } })).status, 409);
-      await post(timeline + '/audio-cues/' + before.audioCues[1].id + '/save',
-        { versionId: effect.versionId, kind: 'effect', at: '0.85', start: '0.1', end: '0.45', level: '45', fadeIn: '0', fadeOut: '0' });
+      const applied = await reviewTiming({ store, project, copy: timeline, cue: before.audioCues[1], start: '0.850',
+        page, origin, post, send: (url, fields) => send(url, { fields }), scopeId: observationScope,
+        async step() { assert.ok(await worker.tick()); await runner.stop(); at += 4000; } });
+      assert.equal(store.canvasNote(project, noteId).position_ms, 750);
+      if (editorial) for (const task of store.missions.details(project, applied.missionId).tasks) t.diagnostic(task.specialist + ' · ' + task.answer.slice(0, 230));
+      assert.equal((await send(copy + '/cue-review', { fields: applied })).status, 409);
       assert.equal(await post(copyPath, { intent: 'copy' }), timeline);
       assert.equal(store.content.details(project, timelineId).audioCues[1].at_ms, 850);
       assert.equal(store.content.details(project, cutId).audioCues.length, 1);
@@ -800,6 +805,16 @@ test('renders the approved timeline and publishes a verified captioned cut after
       await page.locator('[data-film-moment="750"] [data-jump]').click();
       assert.equal(await videos.first().evaluate(v => v.currentTime), .75);
       assert.ok(await videos.last().evaluate(v => v.paused));
+      await replayTiming(page, applied.missionId, '#comparison-versions video');
+      const laterScope = store.missions.saveScope(project, { workspace: root, mode: 'mission',
+        agentIds: [specialistConsultant.id, ffmpegSpecialist.id, studioLead.id], actions: ['plan', 'render'] });
+      const later = await post(timeline + '/cue-review', { intent: 'ask', requestId: randomUUID(), scopeId: laterScope,
+        snapshot: store.content.details(project, timelineId).cueReview.snapshot, cue: before.audioCues[1].id,
+        start: '0.780', direction: 'What would the next change do?' });
+      assert.equal(store.missions.details(project, later.split('/').at(-1)).state, 'draft');
+      assert.equal((await send(timeline + '/cue-review', { fields: applied })).status, 409);
+      await page.reload();
+      assert.ok((await page.locator('[data-listening-review] a').getAttribute('href')).endsWith(applied.missionId));
     }
     const corrected = join(storageDirectory, result.preview.id);
     assert.ok((await levels('0.78', '0.1', corrected))[880] < 0.005);

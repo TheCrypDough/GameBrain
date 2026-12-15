@@ -4,6 +4,123 @@ import { browserQaSpecialist } from '../../src/browser-qa-plan.mjs';
 import { studioLead } from '../../src/lead-review.mjs';
 import { specialistConsultant } from '../../src/specialist-roster.mjs';
 
+export function timingReply(packet, request, editorial) {
+  assert.match(packet.missionGoal, /Does the bell call attention to the action/u);
+  assert.match(packet.missionGoal, /same sound plays (earlier|later)/u);
+  assert.doesNotMatch(JSON.stringify(packet), /Private viewer|Try a pause|private note|\.wav|\.mp4|0\.\d{3}|snapshot|cueEdit/iu);
+  const fields = request.format.required;
+  if (!packet.crew && !fields.includes('viewer')) {
+    assert.equal(packet.delegatedTask.previous.author, fields.includes('edit') ? 'Film Director' : 'Editor');
+    if (!editorial) assert.match(packet.delegatedTask.previous.text, fields.includes('edit') ? /surprise/u : /same sound plays/u);
+  }
+  if (editorial) return editorial.complete(request);
+  const content = packet.crew ? Object.fromEntries(packet.crew.map(({ id, role }) => [id, 'Consider the bell as ' + role]))
+    : fields.includes('viewer') ? { viewer: 'surprise', risk: 'reveal' }
+      : fields.includes('edit') ? { edit: 'focus', keep: 'mix' }
+        : { listen: 'anticipation', replay: 'reverse' };
+  return { complete: true, message: { role: 'assistant', content: JSON.stringify(content) } };
+}
+
+export async function replayTiming(page, missionId, selector) {
+  const decision = page.locator('#comparison-verdict');
+  const test = decision.locator('[data-listening-review]');
+  assert.match(await test.innerText({ timeout: 3000 }), /Sound Effects Designer.*→.*same volume/su);
+  assert.ok((await test.locator('a').getAttribute('href')).endsWith('/' + missionId));
+  const draft = decision.locator('[name=observations]');
+  await draft.fill('Keep this private draft.');
+  const videos = page.locator(selector);
+  for (const [i, title] of ['Replay original timing', 'Replay revised timing'].entries()) {
+    await videos.nth(i).evaluate(video => {
+      video.pause();
+      video.addEventListener('play', () => { video.dataset.contextStart = String(video.currentTime); }, { once: true });
+    });
+    await test.getByRole('button', { name: title }).click({ timeout: 3000 });
+    await page.waitForFunction(({ selector, i }) => !!document.querySelectorAll(selector)[i].dataset.contextStart,
+      { selector, i }, { timeout: 3000 });
+    assert.ok(await videos.nth(i).isVisible());
+    assert.ok(await videos.nth(i).evaluate(video => Number(video.dataset.contextStart) < .05));
+    assert.ok(await videos.nth(1 - i).evaluate(video => video.paused));
+    assert.equal(await draft.inputValue(), 'Keep this private draft.');
+  }
+}
+
+export async function reviewTiming({ store, project, copy, cue, start, page, origin, post, send, step, scopeId }) {
+  const id = copy.split('/').at(-1);
+  const read = () => store.content.details(project, id);
+  const before = read();
+  const action = copy + '/cue-review';
+  const fields = { intent: 'ask', snapshot: before.cueReview.snapshot, requestId: randomUUID(), scopeId, cue: cue.id,
+    start, direction: 'Does the bell call attention to the action?' };
+  assert.equal((await send(action, { ...fields, start: '99' })).status, 400);
+  assert.equal((await send(action, { ...fields, snapshot: 'changed' })).status, 409);
+  assert.equal((await send(action, { ...fields, scopeId: randomUUID() })).status, 409);
+  if (page) {
+    await page.goto(origin + copy);
+    await page.getByRole('link', { name: 'Review sound timing' }).click({ timeout: 3000 });
+    const form = page.locator('#cue-review details').filter({ has: page.locator('input[name=cue][value="' + cue.id + '"]') });
+    await form.locator('summary').click({ timeout: 3000 });
+    fields.requestId = await form.locator('[name=requestId]').inputValue();
+    assert.equal(await form.locator('[name=snapshot]').inputValue(), fields.snapshot);
+    await form.locator('[name=start]').fill(start);
+    await form.locator('[name=direction]').fill(fields.direction);
+    await Promise.all([page.waitForNavigation(), form.getByRole('button', { name: /Ask the film team/u }).click({ timeout: 3000 })]);
+  }
+  const path = await post(action, fields);
+  if (page) assert.equal(page.url(), origin + path);
+  assert.equal(await post(action, fields), path);
+  assert.equal((await send(action, { ...fields, direction: 'Different question' })).status, 409);
+  const missionId = path.split('/').at(-1);
+  const mission = () => store.missions.details(project, missionId);
+  const apply = { intent: 'apply', missionId };
+  assert.equal(mission().state, 'ready');
+  assert.equal(mission().canvasQuestion.cueEdit.noteId, before.experiment.noteId);
+  assert.deepEqual(mission().tasks.map(task => task.specialist),
+    ['Cinematics & Editorial Lead', 'Film Director', 'Editor', 'Sound Effects Designer']);
+  for (let i = 0; i < 8; i++) {
+    assert.equal((await send(action, apply)).status, 409);
+    await step();
+  }
+  assert.ok(mission().complete, JSON.stringify(mission().tasks.map(t => [t.answer, t.last_error])));
+  assert.ok(mission().tasks[2].answer.includes(mission().canvasQuestion.cueEdit.placement));
+  assert.deepEqual(read().audioCues, before.audioCues);
+  assert.equal((await send(action, { ...apply, missionId: randomUUID() })).status, 409);
+  const track = before.audioCues[0];
+  store.library.unpin(project, track.version_id);
+  assert.equal((await send(action, apply)).status, 409);
+  store.library.pin(project, track.asset_id, track.version_id);
+  const changeLevel = level => post(copy + '/audio-cues/' + track.id + '/save', { level, versionId: track.version_id,
+    kind: track.kind, at: track.at_ms / 1000, start: track.start_ms / 1000, end: track.end_ms / 1000,
+    fadeIn: track.fade_in_ms / 1000, fadeOut: track.fade_out_ms / 1000 });
+  await changeLevel(track.level - 1);
+  assert.equal((await send(action, apply)).status, 409);
+  assert.equal(read().audioCues[0].level, track.level - 1);
+  await changeLevel(track.level);
+  if (page) {
+    await page.reload();
+    await page.getByRole('link', { name: 'Review the timing on your copy' }).click({ timeout: 3000 });
+    const panel = page.locator('#cue-review');
+    const button = panel.getByRole('button', { name: 'Use reviewed timing on this copy' });
+    await button.waitFor({ timeout: 3000 });
+    const listen = panel.locator('[data-listening-test]');
+    const [question, method] = mission().tasks.at(-1).answer.split('\nReplay check — ');
+    assert.equal(await listen.innerText(), question.replace(/^Listen for — /u, ''));
+    assert.ok((await panel.innerText()).includes(method));
+    assert.ok((await listen.boundingBox()).y < (await button.boundingBox()).y);
+    assert.ok(await panel.evaluate(node => node.scrollWidth <= node.clientWidth));
+    await Promise.all([page.waitForNavigation(), button.click()]);
+    assert.match(await panel.innerText(), /matches the reviewed timing/u);
+  }
+  assert.equal(await post(action, apply), copy + '#cue-review');
+  assert.equal(await post(action, apply), copy + '#cue-review');
+  const result = read();
+  assert.equal(result.cueReview.matches, true);
+  const expected = structuredClone(before.audioCues);
+  expected.find(item => item.id === cue.id).at_ms = Number(start) * 1000;
+  assert.deepEqual(structuredClone(result.audioCues), expected);
+  for (const key of ['clips', 'narration', 'captions', 'experiment']) assert.deepEqual(result[key], before[key]);
+  return apply;
+}
+
 // Script only the local model. Use the real saved film, account result,
 // mission runner and proposal route in both film rehearsals.
 export function filmObservationReply(packet) {
