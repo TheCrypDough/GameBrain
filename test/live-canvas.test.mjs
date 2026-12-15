@@ -1435,15 +1435,16 @@ test('a release observation saves the open version and asks the original team wi
   const archive = await mkdtemp(join(tmpdir(), 'gamebrain-experiment-'));
   t.after(() => rm(archive, { recursive: true, force: true }));
   await backupStudio(root, join(archive, 'snapshot'));
-  for (const version of [86, 85, 84, 83, 82]) {
+  for (const version of [87, 86, 85, 84, 83, 82]) {
     const dir = join(archive, 'schema-' + version);
     await restoreStudioBackup(join(archive, 'snapshot'), dir);
     const db = join(dir, 'studio.sqlite');
-    if (version < 86) {
+    if (version < 87) {
       const prior = new DatabaseSync(db);
       try {
         assert.ok(prior.prepare("SELECT 1 FROM local_job WHERE result ->> '$.experiment.question' = ?").get(testPlan.question));
-        prior.exec('DROP TABLE comparison_option_note; DROP INDEX experiment_directions_by_mission; PRAGMA user_version = 85;');
+        prior.exec('DROP TABLE studio_idea; PRAGMA user_version = 86;');
+        if (version < 86) prior.exec('DROP TABLE comparison_option_note; DROP INDEX experiment_directions_by_mission; PRAGMA user_version = 85;');
         if (version < 85) prior.exec('DROP TABLE experiment_contribution; PRAGMA user_version = 84;');
         if (version < 84) prior.exec('DROP TABLE screening_assembly; DROP TABLE screening_copy; DROP TABLE experiment_direction; PRAGMA user_version = 83;');
         if (version === 82) prior.exec(`DROP TABLE release_experiment_comparison;
@@ -1461,8 +1462,8 @@ test('a release observation saves the open version and asks the original team wi
     } finally { restored.close(); }
     const check = new DatabaseSync(db);
     try {
-      assert.equal(check.prepare('PRAGMA user_version').get().user_version, 86);
-      for (const table of ['comparison_option_note', 'experiment_contribution', 'experiment_direction', 'screening_copy', 'screening_assembly']) {
+      assert.equal(check.prepare('PRAGMA user_version').get().user_version, 87);
+      for (const table of ['studio_idea', 'comparison_option_note', 'experiment_contribution', 'experiment_direction', 'screening_copy', 'screening_assembly']) {
         assert.equal(check.prepare('SELECT count(*) AS n FROM ' + table).get().n, 0);
       }
       assert.deepEqual(check.prepare('PRAGMA foreign_key_check').all(), []);

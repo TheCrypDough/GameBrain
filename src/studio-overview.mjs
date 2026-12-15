@@ -6,7 +6,9 @@ const previewSize = 6;
 const matching = `
   SELECT p.id, p.title, p.media, p.created_at FROM project p
   WHERE ($format = '' OR p.media = $format) AND ($query = '' OR
-    instr(lower(p.title), lower($query)) > 0 OR instr(lower(p.description), lower($query)) > 0 OR instr(lower(p.creator), lower($query)) > 0)
+    instr(lower(p.title), lower($query)) > 0 OR instr(lower(p.description), lower($query)) > 0 OR instr(lower(p.creator), lower($query)) > 0
+    OR EXISTS (SELECT 1 FROM studio_idea i JOIN project_brief b ON b.id = i.brief_id
+      WHERE i.project_id = p.id AND i.direction IS NULL AND instr(lower(b.body), lower($query)) > 0))
 `;
 
 export function readStudioOverview(db, { query = '', format = '', view = 'overview', page = 1 } = {}, { mediaTypes, activeHold }) {
@@ -20,8 +22,10 @@ export function readStudioOverview(db, { query = '', format = '', view = 'overvi
     throw new StudioError('Choose a valid Studio page.');
   }
   const projectRows = view === 'overview' ? db.prepare(`WITH matching AS (${matching})
-    SELECT p.*, l.release_id, ${activeHold('r.revision_id')} IS NOT NULL AS held
+    SELECT p.*, l.release_id, ${activeHold('r.revision_id')} IS NOT NULL AS held, b.body AS open_idea
     FROM matching p LEFT JOIN listing l ON l.project_id = p.id LEFT JOIN release r ON r.id = l.release_id
+    LEFT JOIN studio_idea i ON i.project_id = p.id AND i.direction IS NULL
+    LEFT JOIN project_brief b ON b.id = i.brief_id AND b.project_id = p.id
     ORDER BY p.created_at DESC, p.id LIMIT ? OFFSET ?
   `).all({ $query: query, $format: format }, pageSize + 1, offset) : [];
   const work = db.prepare(`

@@ -68,6 +68,13 @@ function postRow(base, post, { leads, roundtable, scopeId, mode, prototypes, fil
 }
 
 function firstSteps(base, brief, permissions) {
+  if (permissions.idea && (!permissions.idea.direction || permissions.idea.brief_id === brief?.id)) {
+    const { direction, body } = permissions.idea;
+    return `<p class="lc-guide-label">Your idea</p><p class="lc-excerpt">${e(body)}</p>
+      <h2>${direction ? creativeGuides[direction === 'content' ? 'audience' : direction].title : 'Watch, play or both?'}</h2>
+      <a class="action" ${open} href="${base}/idea">${direction ? 'Idea and team' : 'Explore with the leads'}</a>
+      <a ${open} href="${base}#revisions">Add a revision</a>`;
+  }
   if (!brief || !(permissions.prototypes || permissions.filmProject)) return `<h2>Start with a brief</h2>
     <p>Describe what the player or viewer should experience in the project conversation.</p>
     <a class="quiet" ${open} href="${base}#revisions">Add a revision</a>`;

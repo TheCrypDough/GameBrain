@@ -6,11 +6,12 @@ The studio, evidence and release workflow should be usable with projects from an
 
 ## Start a project
 
+- **[Explore this idea](docs/first-release.md#start-with-one-sentence)** saves a private sentence. Ask the leads what changes if someone watches, plays or does both. Choose a format in the same project whenever you’re ready.
 - **Start a game** saves a [private brief](docs/first-release.md#start-from-an-idea) or sends a prototype to the team for a first playtest.
 - **Start a film or video** saves a [private treatment](docs/first-release.md#start-a-film-or-video) on Canvas. Storyboard the brief or start editing existing footage. A finished cut can go straight to review.
 - For a [playable film](docs/first-release.md#playable-films), connect finished scenes and rehearse the viewer’s choices.
 
-Unsure where to begin? Open **Canvas → [Plan with the team](docs/first-release.md#plan-with-the-team)** after saving a brief. Explore the same idea as a game, a film or a playable scene. Pick the specialists, ask for advice and compare two possible next jobs.
+To pick the specialists yourself, open **Canvas → [Plan with the team](docs/first-release.md#plan-with-the-team)** on a saved game or video brief. For a project that began with one sentence, open **Idea and team → Choose a different team**.
 
 ## Project records
 

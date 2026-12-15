@@ -120,7 +120,8 @@ test('phone speech remains editable until inserted and the creator still chooses
   });
   const { chromium } = await import('playwright-core');
   const browser = await chromium.launch({ executablePath: process.env.GAMEBRAIN_TEST_CHROMIUM, chromiumSandbox: true,
-    args: ['--use-fake-device-for-media-stream'] });
+    // Linux headless shell also needs a simulated permission prompt for its synthetic microphone.
+    args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
   try {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     const errors = [], posts = [];
@@ -179,6 +180,19 @@ test('phone speech remains editable until inserted and the creator still chooses
     await page.getByText('Posted to the project conversation.').waitFor();
     assert.equal(store.conversation(project).recent.length, 2);
     assert.equal(store.missions.list(project).length, 0);
+    await page.goto(origin + '/studio');
+    const count = store.projects().length;
+    await record();
+    await button('Transcribe').click();
+    await transcript.waitFor();
+    await button('Use text').click();
+    assert.equal(await page.locator('#idea-brief').inputValue(), 'Build a lighthouse.');
+    assert.equal(store.projects().length, count);
+    await button('Explore this idea').click();
+    await page.waitForURL('**/projects/*/idea');
+    const idea = page.url().split('/').at(-2);
+    assert.equal(store.studioIdea(idea).body, 'Build a lighthouse.');
+    assert.equal(store.missions.scope(idea), undefined);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

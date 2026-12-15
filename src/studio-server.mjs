@@ -133,6 +133,7 @@ import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 import { maxInspectionImageBytes } from './raster-image.mjs';
 import { liveCanvasPage, liveCanvasFeed, workingPanel } from './live-canvas-page.mjs';
 import { ideaPage, storyEditorPage, videoIdeaPage } from './idea-page.mjs';
+import { ideaDiscussion, ideaRoom, meetingReport } from './idea-room.mjs';
 import { cinematicSource, assembleCinematics, assembleReturnPair, returnPlan, returnProposal } from './game-cinematics.mjs';
 import { cinematicPage, returnSetupPage } from './cinematic-page.mjs';
 import { creativeGuides, transitionTeam } from './creative-guide.mjs';
@@ -162,6 +163,7 @@ const outcomeReplayScript = await readFile(new URL('./film-outcome-browser.js', 
 const filmMomentScript = await readFile(new URL('./film-moment.js', import.meta.url), 'utf8');
 const comparisonGuideScript = await readFile(new URL('./comparison-guide.js', import.meta.url), 'utf8');
 const comparisonPracticeScript = await readFile(new URL('./comparison-practice.js', import.meta.url), 'utf8');
+const ideaProgressScript = await readFile(new URL('./idea-progress.js', import.meta.url), 'utf8');
 const cinematicEditorScript = await readFile(new URL('./cinematic-editor.js', import.meta.url), 'utf8');
 const cueComparisonScript = await readFile(new URL('./cue-comparison.js', import.meta.url), 'utf8');
 const transcriptScript = await readFile(new URL('./transcript-browser.js', import.meta.url), 'utf8');
@@ -193,6 +195,7 @@ const uuid = '[a-f0-9-]{36}';
 const studioId = new RegExp(`^${uuid}$`);
 const liveCanvasRoute = new RegExp(`^/studio/projects/(${uuid})/canvas(?:/(feed|restart|working))?$`);
 const prototypeRoute = new RegExp(`^/studio/projects/(${uuid})/prototype/(${uuid})$`);
+const ideaRoomRoute = new RegExp(`^/studio/projects/(${uuid})/idea$`);
 const storyEditorRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/story$`);
 const cinematicRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/cinematics(/returns)?$`);
 const releaseRoute = new RegExp(`^/releases/(${uuid})(?:/(feedback|activity|experience|vote|rating|report|export|play|download|cover|watch(?:/media|/captions)?))?$`);
@@ -363,16 +366,23 @@ function scopedAssignments(runner, agents, scope, productionPipeline = false, ta
   });
 }
 
-async function askCanvas(runner, store, projectId, fields, source) {
+async function askCanvas(runner, store, projectId, fields, source, meeting) {
   if (typeof runner.validateTask !== 'function' || runner.localTextConfigured === false) {
     throw new StudioError('Start Studio with a configured local text model.', 409);
   }
-  const scope = store.missions.scope(projectId);
+  const scope = meeting?.initial ?? store.missions.scope(projectId);
   const roleIds = Object.keys(fields).filter(name => name.startsWith('role-') && fields[name] === 'yes').map(name => name.slice(5));
   const { scopeId, focus, compareAction, delegate } = fields;
   const teamPlan = fields.teamPlan === 'yes';
   const assignments = teamPlan && await canvasPlanAssignments(runner, scope, scopeId, roleIds);
+  if (meeting) {
+    meeting.checkSession();
+    if (!assignments.some(item => item.agentId === specialistConsultant.id && item.roleId)) {
+      throw new StudioError('Start Local specialist conversations to ask the team.', 409);
+    }
+  }
   const id = store.missions.draftCanvasQuestion(projectId, { ...source, roleIds, scopeId, teamPlan, focus, assignments, compareAction, delegate,
+    ideaMeeting: meeting && { initial: meeting.initial },
     playableGuide: fields.guide === 'interactive',
     audienceGuide: fields.guide === 'audience',
     productionGuide: fields.guide,
@@ -1004,6 +1014,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
         return response.end(cinematicEditorScript);
       }
+      if (method === 'GET' && path === '/idea-progress.js') {
+        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+        return response.end(ideaProgressScript);
+      }
       if (method === 'GET' && path === '/comparison-practice.js') {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
         return response.end(comparisonPracticeScript);
@@ -1501,6 +1515,69 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           });
           return redirect(response, `/studio/projects/${projectId}/canvas?revision=${id}`);
         }
+        if (path === '/studio/idea/explore') {
+          if (method !== 'POST') throw new StudioError('Method not allowed.', 405);
+          const fields = await formData(request);
+          if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again to save your idea.', 401);
+          return redirect(response, `/studio/projects/${store.exploreIdea(fields)}/idea`);
+        }
+        const room = path.match(ideaRoomRoute);
+        if (room) {
+          const projectId = room[1];
+          const fields = method === 'POST' && await formData(request);
+          const checkSession = () => {
+            if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again to continue.', 401);
+          };
+          checkSession();
+          const project = store.project(projectId);
+          const idea = store.studioIdea(projectId);
+          if (!idea) throw new StudioError('Idea not found in this project.', 404);
+          back = path;
+          const meeting = id => id && store.missions.details(projectId, id);
+          const scope = store.missions.scope(projectId);
+          const permitted = scope ? canConsultSpecialists(scope) && canPlanCanvasReply(scope) : Boolean(prototypeWorkspace);
+          const configured = Boolean(runner.localTextConfigured && typeof runner.validateTask === 'function');
+          if (method === 'GET') {
+            if (url.searchParams.has('progress')) {
+              const id = url.searchParams.get('progress');
+              if (!id || ![idea.intro_mission, idea.plan_mission].includes(id)) throw new StudioError('Discussion not found.', 404);
+              return canvasReply(response, meetingReport(idea, meeting(id), missionDispatch));
+            }
+            response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'; connect-src 'self'");
+            return page(response, ideaRoom(project, idea, { configured, permitted, scope, dispatch: missionDispatch,
+              intro: meeting(idea.intro_mission), plan: meeting(idea.plan_mission) }));
+          }
+          if (method !== 'POST') throw new StudioError('Method not allowed.', 405);
+          if (fields.intent === 'choose') {
+            store.chooseIdea(projectId, fields);
+            return redirect(response, path);
+          }
+          const { guide, question, focus, roles, requestId } = ideaDiscussion(idea);
+          if (fields.intent !== 'team' || fields.requestId !== requestId) throw new StudioError('Reopen the current idea.', 409);
+          const emphasis = fields.emphasis?.replace(/\r\n?/gu, '\n').trim();
+          const goal = emphasis ? question + '\nMy direction · ' + required(emphasis, 'Your direction', 600) : question;
+          const saved = meeting(guide ? idea.plan_mission : idea.intro_mission);
+          if (saved) {
+            if (saved.goal !== goal) throw new StudioError('Already sent. Continue the conversation in Canvas.', 409);
+            return redirect(response, path);
+          }
+          if (!permitted || !configured || fields.scopeId !== (scope?.id ?? '') || (scope && fields.mode !== undefined)) {
+            throw new StudioError('Check local planning permissions and reopen your idea.', 409);
+          }
+          let initial;
+          if (!scope) {
+            const mode = choice(fields.mode, { mission: 1, yolo: 1 }, 'planning mode');
+            const directory = join(prototypeWorkspace, projectId);
+            await mkdir(directory, { recursive: true, mode: 0o700 });
+            initial = { id: '', workspace: await resolveWorkspace(directory), mode,
+              agents: [specialistConsultant.id, studioLead.id], actions: ['plan'] };
+          }
+          await askCanvas(runner, store, projectId, {
+            scopeId: fields.scopeId, guide, delegate: guide, focus, teamPlan: 'yes',
+            ...Object.fromEntries(roles.map(role => ['role-' + role, 'yes']))
+          }, { kind: 'brief', postId: idea.brief_id, requestId, question: goal }, { initial, checkSession });
+          return redirect(response, path);
+        }
         if (path === '/studio/idea/video') {
           if (method === 'GET') return page(response, videoIdeaPage(enableDictation(response)));
           if (method !== 'POST') throw new StudioError('Method not allowed.', 405);
@@ -1782,6 +1859,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const feed = liveCanvasFeed(projectId, store.conversation(projectId), store.missions.list(projectId, 4), {
             leads: canConveneLeads(scope), roundtable: canConveneLeads(scope, true), scopeId: scope?.id, mode: scope?.mode,
             prototypes: project.media === 'game', filmProject: project.media === 'film',
+            idea: !latest && store.studioIdea(projectId),
             chat: chatScope && { scopeId: scope.id, mode: scope.mode, compare: canPlanCanvasReply(scope) }
           }, latest ? undefined : store.latestStandaloneBrief(projectId));
           if (operation === 'feed') {
@@ -1943,7 +2021,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         }
         if (method === 'GET' && path === '/studio') return page(response, studioHome(store.studioOverview({ query: url.searchParams.get('q') ?? '',
           format: url.searchParams.get('format') ?? '', view: url.searchParams.get('view') ?? 'overview', page: url.searchParams.get('page') ?? 1 }),
-        departments, missionDispatch));
+        departments, missionDispatch, enableDictation(response)));
         const editCreator = path.match(creatorStudioRoute);
         if (editCreator) {
           const [, creatorId] = editCreator;
@@ -4892,6 +4970,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               return canvasReply(response, status);
             }
             const details = missions.details(projectId, missionId);
+            const idea = store.studioIdea(projectId);
+            details.fromIdea = idea && [idea.intro_mission, idea.plan_mission].includes(missionId);
             const filmTasks = details.tasks.filter(task => task.input && JSON.parse(task.input).blenderShot?.film);
             if (url.searchParams.has('filmProgress')) {
               const task = filmTasks.find(t => t.id === url.searchParams.get('filmProgress'));

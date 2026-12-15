@@ -274,7 +274,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 86) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 87) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -364,6 +364,18 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 83) db.exec(experimentEditSchema);
       if (version <= 84) db.exec(experimentContributionSchema);
       if (version <= 85) db.exec(comparisonDirectionSchema);
+      if (version <= 86) db.exec(`
+        CREATE TABLE IF NOT EXISTS studio_idea (
+          project_id TEXT PRIMARY KEY REFERENCES project(id),
+          brief_id TEXT NOT NULL UNIQUE REFERENCES project_brief(id),
+          intro_id TEXT NOT NULL UNIQUE,
+          plan_id TEXT NOT NULL UNIQUE,
+          direction TEXT CHECK (direction IN ('game', 'film', 'interactive', 'content')),
+          intro_mission TEXT REFERENCES mission(id),
+          plan_mission TEXT REFERENCES mission(id)
+        ) STRICT;
+        PRAGMA user_version = 87;
+      `);
     });
   } catch (error) {
     db.close();
@@ -374,6 +386,13 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     const value = db.prepare('SELECT * FROM project WHERE id = ?').get(id);
     if (!value) throw new StudioError('Project not found.', 404);
     return value;
+  }
+
+  function studioIdea(projectId) {
+    return db.prepare(`SELECT i.*, b.body, EXISTS(SELECT 1 FROM revision v WHERE v.project_id = i.project_id) AS has_revision,
+      EXISTS(SELECT 1 FROM project_announcement a WHERE a.project_id = i.project_id AND a.published IS NOT NULL) AS announced
+      FROM studio_idea i JOIN project_brief b ON b.id = i.brief_id AND b.project_id = i.project_id
+      WHERE i.project_id = ?`).get(projectId);
   }
 
   function release(id) {
@@ -1058,6 +1077,51 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     createProject(input) {
       return write(() => insertProject(input));
     },
+    studioIdea,
+    exploreIdea({ requestId, brief }) {
+      if (!briefId.test(requestId ?? '')) throw new StudioError('Reopen the idea form.');
+      // HTML form posts use CRLF. Count and compare the same text as the browser's textarea.
+      const body = required(brief?.replace(/\r\n?/gu, '\n'), 'Your idea', 1600);
+      return write(() => {
+        const saved = db.prepare('SELECT project_id FROM project_brief WHERE id = ?').get(requestId);
+        if (saved) {
+          const idea = studioIdea(saved.project_id);
+          if (idea?.brief_id === requestId && idea.body === body) return saved.project_id;
+          throw new StudioError('That form was already used. Start a new idea in Studio.', 409);
+        }
+        // Only the private brief contains the creator's words. A listing needs its own copy.
+        const id = insertProject({ title: 'Untitled idea · ' + requestId.slice(0, 8), media: 'content',
+          creator: 'Studio', description: 'A project in development.' });
+        db.prepare('INSERT INTO project_brief VALUES (?, ?, ?, ?)').run(requestId, id, body, now());
+        db.prepare('INSERT INTO studio_idea (project_id, brief_id, intro_id, plan_id) VALUES (?, ?, ?, ?)')
+          .run(id, requestId, randomUUID(), randomUUID());
+        return id;
+      });
+    },
+    chooseIdea(projectId, input) {
+      const direction = choice(input.direction, { game: 1, film: 1, interactive: 1, content: 1 }, 'direction');
+      const title = required(input.title, 'Title', 120);
+      const creator = required(input.creator, 'Creator name', 100);
+      const description = required(input.description?.replace(/\r\n?/gu, '\n'), 'Description', 1600);
+      return write(() => {
+        const idea = studioIdea(projectId);
+        if (!idea || idea.brief_id !== input.briefId) throw new StudioError('Reopen the original idea.', 409);
+        if (idea.direction) {
+          const current = project(projectId);
+          if (idea.direction === direction && title === current.title && creator === current.creator &&
+              description === current.description) return;
+          throw new StudioError('This project already has a direction. Reopen the idea to continue.', 409);
+        }
+        if (idea.has_revision) throw new StudioError('This project already has a revision. Continue in Canvas.', 409);
+        if (idea.announced) throw new StudioError('Withdraw the public announcement before changing the project details.', 409);
+        // A preview of an unpublished announcement still shows the old title, format and credit.
+        db.prepare('UPDATE project_announcement SET version = version + 1 WHERE project_id = ?').run(projectId);
+        ensureCreatorProfile(db, creator);
+        db.prepare('UPDATE project SET media = ?, title = ?, creator = ?, description = ? WHERE id = ?')
+          .run(direction === 'interactive' ? 'film' : direction, title, creator, description, projectId);
+        db.prepare('UPDATE studio_idea SET direction = ? WHERE project_id = ?').run(direction, projectId);
+      });
+    },
     startIdea({ requestId, title, creator, description, brief, media = 'game' }, build, validateTask) {
       if (!briefId.test(requestId ?? '')) throw new StudioError('Reopen the idea form.');
       if (media !== 'game' && (media !== 'film' || build)) throw new StudioError('Choose a valid project format for this idea.');
@@ -1245,6 +1309,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         JOIN release child ON child.id = d.target_release_id WHERE l.project_id = ?`).all(id).map(row => row.revision_id);
       return {
         project: saved,
+        idea: studioIdea(id),
         workingHistory: canvasVersions.history(id),
         creatorProfileId: creators.byName(saved.creator).id,
         revisions: db.prepare(`

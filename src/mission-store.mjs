@@ -2958,7 +2958,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     directQuestion(projectId, requestId) {
       return Boolean(questionRequest(projectId, requestId)?.direct);
     },
-    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds, teamPlan, focus, assignments, compareAction = '', view, checkAdvice, delegate, playableGuide, audienceGuide, productionGuide, outcomeReview, cueDelay, filmFindingId, study, cueBrief, cueRequest, repeat, repeatAction, focusDetail, observation, comparison, transition, returnComparisonId }, validateTask) {
+    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds, teamPlan, focus, assignments, compareAction = '', view, checkAdvice, delegate, playableGuide, audienceGuide, productionGuide, outcomeReview, cueDelay, filmFindingId, study, cueBrief, cueRequest, repeat, repeatAction, focusDetail, observation, comparison, transition, returnComparisonId, ideaMeeting }, validateTask) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the Canvas question before sending.');
       const goal = required(question, 'Canvas question', specialistMessageLimit);
       const roles = [...new Set(roleIds)].map(findSpecialist);
@@ -3018,7 +3018,22 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         assignments = assignments?.filter(item => roleIds.includes(item.roleId) && item.actions.includes('plan'));
       }
       return write(() => {
-        const current = scope(projectId);
+        let current = scope(projectId);
+        if (ideaMeeting) {
+          // The format or permissions can change while the server is checking the local agents.
+          const idea = db.prepare('SELECT * FROM studio_idea WHERE project_id = ? AND brief_id = ?').get(projectId, postId);
+          if (!idea || kind !== 'brief' || !teamPlan || requestId !== (idea.direction ? idea.plan_id : idea.intro_id)) {
+            throw new StudioError('The direction changed. Reopen your idea.', 409);
+          }
+          if (ideaMeeting.initial) {
+            if (current || scopeId) throw new StudioError('Project permissions changed. Reopen your idea.', 409);
+            const { workspace, mode } = ideaMeeting.initial;
+            scopeId = insertScope(projectId, required(workspace, 'Planning workspace', 1024),
+              choice(mode, { mission: 1, yolo: 1 }, 'planning mode'), [specialistConsultant.id, studioLead.id].sort(), ['plan']);
+            current = scope(projectId);
+          }
+          assignments = assignments?.filter(item => item.roleId && item.actions.includes('plan'));
+        }
         if (current?.id !== scopeId || !canConsultSpecialists(current)) {
           throw new StudioError('Reopen the Canvas question and allow Plan for Local specialist conversations.', 409);
         }
@@ -3121,7 +3136,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         const title = comparison?.recheckMissionId ? 'Discuss the unchanged version' : comparison ? 'Plan another revision' : observation ? 'Review the creator’s observations' :
           firstReport ? 'Check the audience report' : repeat ? 'What did the check miss?' :
           cueEdit ? 'Compare sound timing' : moment ? 'Review a film moment' : returnComparisonId ? 'Review the return to play' :
-            transition ? 'Plan the return to play' : delegate ? 'Guided team discussion' : checkAdvice ? 'Canvas advice check' :
+            transition ? 'Plan the return to play' : ideaMeeting && !delegate ? 'Explore the idea with the leads' :
+            delegate ? 'Guided team discussion' : checkAdvice ? 'Canvas advice check' :
             teamPlan ? 'Canvas team plan' : 'Canvas specialist question';
         const id = create(projectId, { briefId: source.briefId, title, goal });
         if (moment || review) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, review?.findingId ?? moment.id);
@@ -3156,7 +3172,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           taskIds.push(insertTask(id, index + 1, task, input));
         }
         if (teamPlan) {
-          const singlePlan = Boolean(comparison || review || productionKind || transition) || playable || audiencePlan || outcomeReview || (delegate && !compareAction && planningFocus === creativeGuides[delegate].focus);
+          const singlePlan = Boolean(ideaMeeting || comparison || review || productionKind || transition) || playable || audiencePlan || outcomeReview || (delegate && !compareAction && planningFocus === creativeGuides[delegate].focus);
           addCanvasPlanner(projectId, current, id, roles.length + 1, source, assignments,
             { canvasQuestion: { scopeId }, canvasTeamReview: { focus: planningFocus || goal,
               ...(comparison && { comparisonId: comparison.id }),
@@ -3167,6 +3183,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
               ...(productionKind && { productionKind }),
               ...(cueDelay && { cueDelay }) } },
             validateTask, compareAction);
+        }
+        if (ideaMeeting) {
+          const column = delegate ? 'plan_mission' : 'intro_mission';
+          db.prepare(`UPDATE studio_idea SET ${column} = ? WHERE project_id = ?`).run(id, projectId);
         }
         if (!moment && !review && current.mode === 'yolo') startReady(id, current);
         return id;

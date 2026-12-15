@@ -269,7 +269,7 @@ async function crewStudio(t, { model, delegate, fixture, packets, recovery }) {
   const worker = createMissionWorker({ missions: store.missions, runner, interval: 0 });
   const key = 'guided-specialists-fixture';
   const server = createStudioServer({ store, runner, accessKey: key, webBuilds, workbenchFiles,
-    reviewMedia, libraryFiles
+    reviewMedia, libraryFiles, prototypeWorkspace: join(mediaRoot, 'prototype-work')
   }).listen(0, '127.0.0.1');
   let browser;
   t.after(async () => {
@@ -319,6 +319,238 @@ async function crewStudio(t, { model, delegate, fixture, packets, recovery }) {
   return { store, runner, worker, send, post, origin, screen, browser, scratchRoot, backend, mediaRoot, webBuilds, builds,
     firstPrompt: () => builderPrompt };
 }
+
+test('one idea keeps the opening discussion and playable-film handoffs in one private project', { timeout: 900_000 }, async t => {
+  const packets = [], recovery = {};
+  const model = process.env.GAMEBRAIN_TEST_IDEA_OPENBOT;
+  const fixture = {
+    provider: 'ollama', model: 'idea-room', async installedDigest() { return 'a'.repeat(64); },
+    async complete({ messages }) {
+      const packet = JSON.parse(messages[1].content);
+      let content = 'Leave the doors closed for one beat. Check when someone reaches for the bell.';
+      if (packet.crew) content = JSON.stringify(Object.fromEntries(packet.crew.map(({ id }) => [id, 'Plan a cue for ' + id])));
+      if (packet.assignments) {
+        const gameplay = packet.assignments.find(a => a.roleId === 'gameplay-designer');
+        content = JSON.stringify(gameplay ? openingPlan(gameplay.number) : {
+          recommendation: 1, rationale: 'Waiting can feel like a decision if the light changes.',
+          options: ['Playable film · The silent bell', 'Film · Cut on the chime'].map((title, index) => ({
+            title, goal: index ? 'Cut when the bell rings.' : 'Wait for the light to change.',
+            tradeoff: index ? 'A shorter pause leaves less room for doubt.' : 'Waiting needs a clear signal.',
+            tasks: [{ assignment: packet.assignments[index].number, action: 'plan', instructions: 'Mark the first change in light.' }]
+          }))
+        });
+      }
+      return { complete: true, message: { role: 'assistant', content } };
+    }
+  };
+  const { store, runner, worker, send, post, origin, screen } = await crewStudio(t, { fixture, model, delegate: true, packets, recovery });
+  const brief = 'An elevator stalls. The viewer can ring a bell to reveal the sunrise or wait for a moonlit platform.';
+  const home = await (await send('/studio')).text();
+  assert.match(home, /Explore this idea/u);
+  let requestId = home.match(/action="\/studio\/idea\/explore">\s*<input type="hidden" name="requestId" value="([^"]+)"/u)[1];
+  if (screen) {
+    await screen.goto(origin + '/studio');
+    requestId = await screen.locator('.idea-start [name=requestId]').inputValue();
+    await screen.locator('#idea-brief').fill(brief);
+    await screen.getByRole('button', { name: 'Explore this idea' }).tap();
+    await screen.waitForURL('**/projects/*/idea');
+  }
+  const room = await post('/studio/idea/explore', { requestId, brief });
+  if (screen) assert.equal(screen.url(), origin + room);
+  const project = room.split('/')[3];
+  const base = room.slice(0, -5);
+  const idea = () => store.studioIdea(project);
+  assert.equal(store.projects().length, 1);
+  assert.equal(store.missions.scope(project), undefined);
+  assert.equal(store.missions.list(project).length, 0);
+  assert.equal(idea().body, brief);
+  assert.ok(!JSON.stringify(store.project(project)).includes('moonlit'));
+  assert.ok((await (await send('/studio?q=moonlit')).text()).includes(room));
+  assert.ok((await (await send(base + '/canvas')).text()).includes(room));
+  assert.equal((await send('/studio/idea/explore', { requestId, brief: 'A different idea' })).status, 409);
+  const ask = { intent: 'team', requestId: idea().intro_id, scopeId: '', mode: 'mission', emphasis: 'Keep the wait meaningful.' };
+  assert.equal(await post(room, ask), room);
+  assert.equal(await post(room, ask), room);
+  const scope = store.missions.scope(project);
+  assert.deepEqual(scope.actions, ['plan']);
+  assert.deepEqual(scope.agents, [specialistConsultant.id, studioLead.id].sort());
+  assert.equal(store.missions.list(project).length, 1);
+  assert.equal((await send(room, { ...ask, emphasis: 'A different question' })).status, 409);
+  const intro = idea().intro_mission;
+  const details = id => store.missions.details(project, id);
+  const run = async id => {
+    const mission = details(id);
+    assert.equal(mission.state, 'draft');
+    assert.equal(await worker.tick(), false);
+    const path = base + '/missions/' + id;
+    assert.match(await (await send(path)).text(), /Back to your idea/u);
+    await post(path + '/authorize', { mode: 'mission', reviewed: mission.reviewKey });
+    if (screen && id === intro) {
+      await screen.goto(origin + room);
+      await screen.locator('[data-history] summary').tap();
+      await screen.locator('input[value=interactive]').check();
+      await screen.getByLabel('Project title').fill('Between floors');
+    }
+    for (let i = 0; i < mission.tasks.length * 2; i++) {
+      await worker.tick();
+      await runner.stop();
+    }
+    const { tasks, complete } = details(id);
+    assert.equal(complete, true, JSON.stringify(tasks.map(item => [item.run_state, item.last_error])));
+    if (model) for (const task of tasks) assert.equal(task.model_provider, 'OpenBot transport / Ollama');
+    const limit = Math.min(1600, Math.floor(6400 / (tasks.length - 1)));
+    assert.deepEqual(packets.at(-1).canvasReply.replies, tasks.slice(0, -1).map(task => ({
+      author: task.specialist, text: task.answer.slice(0, limit), excerpt: task.answer.length > limit
+    })));
+    assert.equal(packets.at(-1).canvasReply.text, brief);
+    const fragment = await (await send(room + '?progress=' + id)).json();
+    assert.equal(fragment.live, false);
+    assert.match(fragment.html, /Recommendation/u);
+    return tasks;
+  };
+  const openingTasks = await run(intro);
+  assert.equal(openingTasks.length, 7);
+  assert.ok(packets.slice(0, -1).every(p => p.sourcePost.text === brief && p.missionGoal.includes(ask.emphasis)));
+  const choose = { intent: 'choose', briefId: requestId, direction: 'interactive', title: 'Between floors',
+    creator: 'Studio', description: 'A project in development.' };
+  if (screen) {
+    await screen.locator('[data-meeting] h3').waitFor();
+    assert.equal(await screen.locator('[data-history]').evaluate(el => el.open), true);
+    assert.equal(await screen.getByLabel('Project title').inputValue(), choose.title);
+    assert.equal(await screen.getByLabel('Project title').evaluate(el => el === document.activeElement), true);
+    assert.equal(await screen.locator('input[value=interactive]').isChecked(), true);
+    assert.equal(await screen.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await screen.getByRole('button', { name: 'Set project direction' }).tap();
+    await screen.getByText('Create a choice', { exact: true }).waitFor();
+  }
+  assert.equal(await post(room, choose), room);
+  assert.equal(await post('/studio/idea/explore', { requestId, brief }), room);
+  assert.equal(store.project(project).media, 'film');
+  assert.equal((await send(room, ask)).status, 409);
+  assert.equal((await send(room, { ...choose, direction: 'game' })).status, 409);
+  assert.equal((await send(room + '?progress=' + randomUUID())).status, 404);
+  const note = 'Show a glimmer of light before the doors open.';
+  const suggestion = JSON.parse(openingTasks.at(-1).lead_proposal).options[0].goal;
+  const emphasis = note + '\n' + suggestion;
+  const plan = { intent: 'team', scopeId: scope.id, requestId: idea().plan_id, emphasis };
+  assert.equal((await send(room, { ...plan, mode: 'yolo' })).status, 409);
+  if (screen) {
+    await screen.locator('[data-invite] > summary').tap();
+    const field = screen.locator('textarea[name=emphasis]');
+    await field.fill(note);
+    await screen.locator('.idea-earlier > summary').tap();
+    await screen.locator('.idea-earlier [data-meeting] > details > summary').first().tap();
+    await screen.getByRole('button', { name: 'Add to my note' }).first().tap();
+    assert.equal(await field.inputValue(), emphasis);
+    assert.equal(store.missions.list(project).length, 1);
+    await screen.getByRole('button', { name: 'Draft team discussion' }).tap();
+    await screen.locator('.idea-columns section:first-child > [data-meeting]').waitFor();
+  }
+  assert.equal(await post(room, plan), room);
+  assert.equal(await post(room, { ...plan, emphasis: emphasis.replaceAll('\n', '\r\n') }), room);
+  const second = idea().plan_mission;
+  const tasks = await run(second);
+  assert.equal(tasks.length, 5);
+  assert.equal(packets.at(-1).canvasReply.focus, creativeGuides.interactive.focus);
+  assert.ok(packets.slice(-5, -1).every(p => p.sourcePost.text === brief && p.missionGoal.includes(emphasis) && !p.missionGoal.includes(ask.emphasis)));
+  const after = await (await send(room)).text();
+  assert.match(after, /From the first discussion/u);
+  assert.match(after, /Draft this plan/u);
+  if (!model) assert.match(after, /Ring &lt;once&gt;/u);
+  const draft = await post(base + '/missions/' + second + '/tasks/' + tasks.at(-1).id + '/proposal', { option: 0 });
+  assert.equal(details(draft.split('/').at(-1)).state, 'draft');
+  assert.match(await (await send(room)).text(), /Open plan/u);
+  assert.equal(store.projectDetails(project).revisions.length, 0);
+  assert.ok(!(await (await send('/')).text()).includes('moonlit'));
+  const expected = idea();
+  recovery.verify = saved => {
+    assert.deepEqual(saved.studioIdea(project), expected);
+    assert.equal(saved.missions.details(project, intro).tasks.at(-1).lead_proposal, openingTasks.at(-1).lead_proposal);
+    assert.equal(saved.missions.details(project, second).tasks.at(-1).lead_proposal, tasks.at(-1).lead_proposal);
+  };
+});
+
+test('one idea offers each production route, honors Scoped YOLO and rejects stale permission or format choices', async t => {
+  const fixture = { provider: 'ollama', model: 'idea-room', async installedDigest() { return 'a'.repeat(64); } };
+  const { store, runner, send, post, screen, origin } = await crewStudio(t, { fixture, packets: [] });
+  const start = async () => {
+    const briefId = randomUUID();
+    const room = await post('/studio/idea/explore', { requestId: briefId, brief: 'Listen for the last train. <private>' });
+    const project = room.split('/')[3];
+    const choose = { intent: 'choose', briefId, direction: 'game', title: 'Night train', creator: 'Signals', description: 'A mystery.' };
+    const team = { intent: 'team', requestId: store.studioIdea(project).intro_id, scopeId: '', mode: 'yolo' };
+    return { room, base: room.slice(0, -5), project, choose, team };
+  };
+  for (const [direction, next] of Object.entries({ game: '/prototype/', film: '/content/storyboards?brief=',
+    interactive: '/content/playable-film', content: '/content' })) {
+    const { room, base, project, choose, team } = await start();
+    assert.equal(await post(room, { ...choose, direction }), room);
+    const view = await (await send(room)).text();
+    assert.match(view, /&lt;private&gt;/u);
+    assert.ok((await (await send(base)).text()).includes(room));
+    const target = base + next + (['game', 'film'].includes(direction) ? choose.briefId : '');
+    assert.ok(view.includes('href="' + target + '"'));
+    assert.equal((await send(target)).status, 200);
+    assert.equal(store.missions.scope(project), undefined);
+    const ask = { ...team, requestId: store.studioIdea(project).plan_id };
+    if (direction === 'film' && screen) {
+      await screen.goto(origin + room);
+      await screen.locator('[data-invite] > summary').tap();
+      await screen.locator('[name=mode]').selectOption('yolo');
+      await screen.getByRole('button', { name: 'Allow planning and run now' }).tap();
+      await screen.locator('[data-meeting][data-live]').waitFor();
+    }
+    assert.equal(await post(room, ask), room);
+    const scope = store.missions.scope(project);
+    assert.equal(scope.mode, 'yolo');
+    assert.deepEqual(scope.actions, ['plan']);
+    const saved = store.studioIdea(project);
+    assert.equal(saved.intro_mission, null);
+    const plan = store.missions.details(project, saved.plan_mission);
+    const guide = creativeGuides[direction === 'content' ? 'audience' : direction];
+    assert.equal(plan.state, 'ready');
+    assert.equal(plan.brief_id, choose.briefId);
+    assert.equal(plan.goal, guide.question);
+    assert.deepEqual(plan.tasks.map(task => task.specialist), [findSpecialist(guide.lead).name,
+      ...guide.team.map(([id]) => findSpecialist(id).name), studioLead.name]);
+    assert.ok(plan.tasks.every(task => task.action === 'plan'));
+    assert.equal(store.missions.list(project).length, 1);
+  }
+  const { room, project, team, choose } = await start();
+  assert.equal((await send(room, { ...choose, direction: 'constructor' })).status, 400);
+  assert.equal((await send(room, { ...choose, briefId: randomUUID() })).status, 409);
+  const list = runner.listAgents.bind(runner);
+  runner.listAgents = async () => [];
+  assert.equal((await send(room, team)).status, 409);
+  assert.equal(store.missions.scope(project), undefined);
+  runner.listAgents = async () => {
+    store.chooseIdea(project, choose);
+    return list();
+  };
+  assert.equal((await send(room, team)).status, 409);
+  assert.equal(store.missions.scope(project), undefined);
+  assert.equal(store.missions.list(project).length, 0);
+  runner.listAgents = list;
+  const other = await start();
+  const scopeId = store.missions.saveScope(other.project, { workspace: await realpath('.'), mode: 'mission',
+    agentIds: [specialistConsultant.id], actions: ['plan'] });
+  assert.equal((await send(other.room, other.team)).status, 409);
+  assert.equal(store.missions.scope(other.project).id, scopeId);
+  store.addRevision(other.project, { label: 'Private cut', destination: 'watch', url: 'https://example.com/first', notes: 'Review.' });
+  assert.equal((await send(other.room, other.choose)).status, 409);
+  const announced = await start();
+  store.announcements.save(announced.project, { version: '0', pitch: 'Coming soon.' });
+  store.announcements.publish(announced.project, '1');
+  assert.equal((await send(announced.room, announced.choose)).status, 409);
+  assert.equal(store.project(announced.project).creator, 'Studio');
+  store.announcements.withdraw(announced.project, '2');
+  assert.equal(await post(announced.room, announced.choose), announced.room);
+  assert.throws(() => store.announcements.publish(announced.project, '3'), { status: 409 });
+  const regular = store.createProject({ ...choose, media: 'game' });
+  assert.equal((await send('/studio/projects/' + regular + '/idea', choose)).status, 404);
+  assert.equal((await send('/studio/idea/explore', { requestId: randomUUID(), brief: 'a'.repeat(1601) })).status, 400);
+  assert.equal((await fetch(origin + room, { redirect: 'manual' })).headers.get('location'), '/studio/sign-in');
+});
 
 test('the comparison needs two different experiments and cannot change the assigned crafts or use a production action', () => {
   const roles = ['editor', 'sound-effects-designer'];
