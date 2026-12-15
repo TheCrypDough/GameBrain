@@ -162,6 +162,18 @@ export function returnPlayer(entries, synth) {
     const controls = Array.from(document.querySelectorAll(selector)).slice(0, 160)
       .map(node => node.getBoundingClientRect()).filter(rect => rect.width && rect.height &&
         rect.left < box.right && rect.right > box.left && rect.bottom > 0 && rect.top < innerHeight);
+    // Godot draws the title and story choices inside the canvas. Keep hints
+    // in the illustration when the chosen column intersects the artwork.
+    const canvas = document.querySelector('canvas[data-gb-story-art]');
+    if (canvas) {
+      const rect = canvas.getBoundingClientRect();
+      const [width, top, bottom] = canvas.dataset.gbStoryArt.split(',', 3).map(Number);
+      if (width > 0 && width <= 1 && top >= 0 && top < bottom && bottom <= 1 &&
+          box.left < rect.left + rect.width * width && box.right > rect.left) {
+        controls.push({ top: rect.top, bottom: rect.top + rect.height * top },
+          { top: rect.top + rect.height * bottom, bottom: rect.bottom });
+      }
+    }
     const positions = [box.top, ...controls.flatMap(rect => [rect.bottom + 8, rect.top - box.height - 8])];
     let best = box.top, score = Infinity;
     for (const top of positions) {

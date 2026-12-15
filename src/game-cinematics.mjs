@@ -141,11 +141,21 @@ export async function cinematicSource(webBuilds, build) {
     throw new StudioError('Use an export with a head element before the game scripts.', 409);
   }
   const events = new Map();
+  // Godot's Web template declares the story length. Treat this as a menu
+  // hint only. Its own GDScript sends the events without an HTML rewrite.
+  const headEnd = html.search(/<\/head\s*>/iu);
+  const godotStory = headEnd > head.index && build.files.some(file => file.path === 'index.pck') &&
+    build.files.some(file => file.path === 'index.wasm') &&
+    html.slice(head.index, headEnd).match(/<meta name='gamebrain-story-v1' content='([3-6])'>/u);
   let kind = 'custom';
   if (isStoryBuild(build)) {
     kind = 'story';
     const game = await readStory(webBuilds, build);
     game.turns.slice(0, -1).forEach((turn, i) => events.set('advance-' + (i + 1), `Decision ${i + 1} · ${turn.advance}`));
+    events.set('setback', 'Lose a chance and try again');
+  } else if (godotStory) {
+    kind = 'godot-story';
+    for (let i = 1; i < Number(godotStory[1]); i++) events.set('advance-' + i, `Decision ${i} · Reach decision ${i + 1}`);
     events.set('setback', 'Lose a chance and try again');
   } else if (isThreeGame(build)) {
     kind = 'three';
@@ -154,7 +164,7 @@ export async function cinematicSource(webBuilds, build) {
     kind = 'guided';
   }
   if (kind === 'three' || kind === 'guided') events.set('move', 'After a move');
-  if (kind === 'three' || kind === 'story') {
+  if (kind === 'three' || kind === 'story' || kind === 'godot-story') {
     events.set('won', 'Win the game');
     events.set('lost', 'Lose the game');
   }

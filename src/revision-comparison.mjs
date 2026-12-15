@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { checkFilmTime, filmComparisonTime, filmFinding, filmPreview } from './film-feedback.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
-import { storySounds } from './story-game.mjs';
+import { storyEvent, storySounds } from './story-game.mjs';
 import { releaseExperiment } from './release-experiment.mjs';
 import { moveCheck, moveText, readMove } from './cue-moves.js';
 
@@ -130,7 +130,7 @@ export function createComparisonStore(db, write, project, revision, insertRevisi
           destination: 'browser', notes: `On ${pair.event}, after Skip or full playback. ${notes}` }, null, null, variant);
         const before = add(left, 'Marker', `${visual.label} (${visual.anchor}).`);
         const after = add(right, 'Sound', `${storySounds[audio.sound]} with the caption “${audio.label}”.`);
-        const criterion = `After ${pair.event}, which cue makes the next action easier to find? Check both Skip and full playback.`;
+        const criterion = `After ${storyEvent(left.cinematic.kind, pair.event).label}, which cue makes the next action easier to find? Check both Skip and full playback.`;
         db.prepare(`INSERT INTO revision_comparison (id, project_id, baseline_id, candidate_id, criterion, created_at)
           VALUES (?, ?, ?, ?, ?, ?)`).run(pair.id, projectId, before, after, criterion, new Date().toISOString());
         return pair.id;

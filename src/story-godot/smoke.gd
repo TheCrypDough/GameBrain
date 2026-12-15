@@ -22,6 +22,12 @@ func _run() -> void:
 		return
 	var turns: Array = stage.turns
 	var count := turns.size()
+	var presets := ConfigFile.new()
+	if presets.load("res://export_presets.cfg") == OK:
+		for section in presets.get_sections():
+			if presets.get_value(section, "platform", "") == "Web":
+				var head: String = presets.get_value(section + ".options", "html/head_include", "")
+				expect(head.contains("<meta name='gamebrain-story-v1' content='%d'>" % count), "update the Web preset Head Include decision count")
 	expect(not stage.sound_on and stage.lives == 2, "silent start with two chances")
 	if not stage.sounds.is_empty():
 		stage.enable.pressed.emit()

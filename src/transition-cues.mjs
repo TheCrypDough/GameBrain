@@ -35,7 +35,7 @@ export function transitionAdvice({ roleId, crew, canvasSource }) {
   const words = canvasSource?.returnLabels;
   const properties = crew ? Object.fromEntries(crew.map(id => [id, oneOf(assignments[id])]))
     : roleId === 'editor' ? { landmark: words ? oneOf([words.landmark]) : label, position: oneOf(returnAnchors) }
-    : roleId === 'sound-effects-designer' ? { sound: oneOf(Object.keys(returnSounds)), caption: words ? oneOf([words.caption]) : label }
+    : roleId === 'sound-effects-designer' ? { sound: oneOf(words?.sound ? [words.sound] : Object.keys(returnSounds)), caption: words ? oneOf([words.caption]) : label }
     : roleId === 'playability-specialist' ? { check: oneOf(Object.keys(checks)), first: oneOf(['Skip', 'full playback']) } : null;
   if (!properties) throw new Error('Reopen the transition discussion with the saved team.');
   const format = { type: 'object', additionalProperties: false, properties, required: Object.keys(properties) };

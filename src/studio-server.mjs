@@ -135,6 +135,7 @@ import { liveCanvasPage, liveCanvasFeed, workingPanel } from './live-canvas-page
 import { ideaPage, storyEditorPage, videoIdeaPage } from './idea-page.mjs';
 import { ideaDiscussion, ideaRoom, meetingReport } from './idea-room.mjs';
 import { cinematicSource, cinematicScenes, sceneRehearsal, assembleCinematics, assembleReturnPair, returnPlan, returnProposal } from './game-cinematics.mjs';
+import { cueLine, returnSounds } from './transition-cues.mjs';
 import { cinematicPage, gameScenePage, returnSetupPage } from './cinematic-page.mjs';
 import { creativeGuides, transitionTeam } from './creative-guide.mjs';
 import { observationQuestion } from './team-check.mjs';
@@ -396,13 +397,18 @@ async function askCanvas(runner, store, projectId, fields, source, meeting) {
 }
 
 function askTransitionTeam(runner, store, projectId, fields, revisionId, event, returnComparisonId) {
+  let transitionClue;
+  if (!returnComparisonId && (fields.clueWords?.trim() || fields.clueSound)) {
+    const label = cueLine(fields.clueWords, 'Words to keep');
+    transitionClue = { landmark: label, caption: label, sound: choice(fields.clueSound, returnSounds, 'matching sound') };
+  }
   return askCanvas(runner, store, projectId, {
     scopeId: fields.scopeId, teamPlan: 'yes', delegate: 'interactive',
     focus: returnComparisonId
       ? 'Use the four creator observations. Explain what changed between skipping and finishing. Improve both gameplay cues, respecting the verdict, and give each a retest.'
       : 'Compare two ways to cue the next action in the game itself. Both ideas must work even if the player skips the entire clip. For each, teach one test after watching and one after skipping. Treat both ideas as untested.',
     ...Object.fromEntries(transitionTeam.map(role => ['role-' + role, 'yes']))
-  }, { kind: 'direct', requestId: fields.requestId, transition: event, returnComparisonId,
+  }, { kind: 'direct', requestId: fields.requestId, transition: event, returnComparisonId, transitionClue,
     question: required(fields.question, 'Transition question', 600), view: { revisionId, source: 'web' } });
 }
 

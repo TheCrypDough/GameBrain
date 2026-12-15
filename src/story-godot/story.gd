@@ -11,6 +11,9 @@ var cue := "none"
 var sounds: Dictionary
 var sound_on := false
 var ready_to_play := false
+var cinematics: JavaScriptObject
+var canvas: JavaScriptObject
+var in_scene := false
 @onready var stack: VBoxContainer = $Page/Choices
 @onready var first: Button = $Page/Choices/First
 @onready var second: Button = $Page/Choices/Second
@@ -19,6 +22,11 @@ var ready_to_play := false
 @onready var replay: Button = $Page/Choices/Sound/Replay
 
 func _ready() -> void:
+	set_process(false)
+	if OS.has_feature("web"):
+		cinematics = JavaScriptBridge.get_interface("GameBrainCinematics")
+		canvas = JavaScriptBridge.get_interface("document").getElementById("canvas")
+		$Sky/Title.minimum_size_changed.connect(_cue_space)
 	resized.connect(_layout)
 	stack.minimum_size_changed.connect(_center_page)
 	for button in [first, second, restart, enable, replay]:
@@ -114,6 +122,14 @@ func _layout() -> void:
 	stack.get_node("Scene").add_theme_font_size_override("font_size", 26 if wide else 21)
 	stack.add_theme_constant_override("separation", 15 if wide else 10)
 	_center_page()
+	_cue_space()
+
+func _cue_space() -> void:
+	if canvas and size.x > 0 and size.y > 0:
+		# Give the browser the artwork bounds below the title in canvas fractions.
+		# The label control can retain its original height after text reflows.
+		var top: float = $Sky/Title.position.y + $Sky/Title.get_combined_minimum_size().y
+		canvas.setAttribute("data-gb-story-art", "%f,%f,%f" % [$Sky.size.x / size.x, top / size.y, $Sky.size.y / size.y])
 
 func _center_page() -> void:
 	if size.x >= 790 and size.x > size.y:
@@ -122,22 +138,50 @@ func _center_page() -> void:
 		$Page.size.y = size.y - margin - 36.0
 
 func reset() -> void:
+	if in_scene:
+		return
+	if cinematics and moves > 0:
+		cinematics.reportMove("Restart", "Back at start")
 	index = 0
 	moves = 0
 	lives = 2
 	_show_turn("")
 
 func choose(side: String) -> void:
-	if not ready_to_play or lives == 0 or index >= turns.size() or not side in ["A", "B"]:
+	if in_scene or not ready_to_play or lives == 0 or index >= turns.size() or not side in ["A", "B"]:
 		return
 	var current: Dictionary = turns[index]
+	var advances: bool = current.advanceButton == side
 	moves += 1
-	if current.advanceButton == side:
+	if advances:
 		index += 1
-		_show_turn("")
 	else:
 		lives -= 1
-		_show_turn(current.setback)
+	if cinematics:
+		# Report the previous scene's first accepted move before starting the next.
+		if index == turns.size():
+			_transition(current.advance, "Won", "won")
+		elif lives == 0:
+			_transition(current.mistake, "Lost", "lost")
+		elif advances:
+			_transition(current.advance, "Decision %d" % (index + 1), "advance-%d" % index)
+		else:
+			_transition(current.mistake, "Lost a chance", "setback")
+	_show_turn("" if advances else current.setback)
+
+func _transition(action: String, outcome: String, event: String) -> void:
+	cinematics.reportMove(action, outcome)
+	cinematics.play(event)
+	in_scene = cinematics.active
+	set_process(in_scene)
+
+# Only poll during a bound clip. Completion, skip and playback errors all
+# release the same lock and start the next sound clue exactly once.
+func _process(_delta: float) -> void:
+	if not cinematics.active:
+		set_process(false)
+		in_scene = false
+		_play()
 
 func _show_turn(feedback: String) -> void:
 	var won := index == turns.size()
@@ -160,23 +204,33 @@ func _show_turn(feedback: String) -> void:
 		second.text = "B     " + (item.advance if item.advanceButton == "B" else item.mistake)
 		cue = item.get("sound", "none")
 	$Sky.set_progress(game.theme, float(index) / turns.size(), lives)
+	if canvas:
+		var chances := "1 chance" if lives == 1 else "%d chances" % lives
+		var description := "%s. %s. %s. %s" % [game.title, state, chances, stack.get_node("Scene").text]
+		if feedback:
+			description += ". " + feedback
+		if not ended:
+			description += ". %s. %s" % [first.text, second.text]
+		canvas.setAttribute("aria-label", description + ". R to restart.")
 	$Page.scroll_vertical = 0
 	_play()
 
 func _toggle() -> void:
+	if in_scene:
+		return
 	sound_on = not sound_on
 	enable.text = "Sound on" if sound_on else "Sound off"
 	_play()
 
 func _play() -> void:
 	$Audio.stop()
-	replay.visible = sound_on and sounds.has(cue)
+	replay.visible = not in_scene and sound_on and sounds.has(cue)
 	if replay.visible:
 		$Audio.stream = sounds[cue]
 		$Audio.play()
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if not ready_to_play or not event is InputEventKey or not event.pressed or event.echo or event.alt_pressed or event.ctrl_pressed or event.meta_pressed:
+	if in_scene or not ready_to_play or not event is InputEventKey or not event.pressed or event.echo or event.alt_pressed or event.ctrl_pressed or event.meta_pressed:
 		return
 	match event.keycode:
 		KEY_A: choose("A")

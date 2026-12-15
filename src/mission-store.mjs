@@ -16,7 +16,7 @@ import { availableRecordingPauses, browserQaPlan, browserQaProfiles, browserQaSp
 import { browserRepairBuilder, browserRepairFile, canRepairBrowser, godotRepairFile, isTwoStepRepair, repairAttempts, repairFeedback, repairMinutes,
   repairStatus, repairTimeEnded, repairTimeout, validateGodotRepairPlan } from './browser-repair.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
-import { isStoryBuild } from './story-game.mjs';
+import { isStoryBuild, storyEvent } from './story-game.mjs';
 import { storyRuns } from './story-playtest.mjs';
 import { courierRuns, courierSettings, sceneryDirection } from './sky-courier.mjs';
 import { playerSettings } from './agent-playtest.mjs';
@@ -2489,7 +2489,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         ...(singlePlan && { maxTasks: 1 }),
         ...(metadata.canvasTeamReview?.experiment && { experiment: metadata.canvasTeamReview.experiment }),
         ...(metadata.canvasTeamReview && source.transition && { returnEvent: source.transition }),
-        ...(source.returnComparisonId && { returnLabels: source.returnLabels }),
+        ...(source.returnLabels && { returnLabels: source.returnLabels }),
         ...(metadata.canvasTeamReview?.playable && { playable: true }),
         ...(metadata.canvasTeamReview?.audiencePlan && { audiencePlan: true }),
         ...(metadata.canvasTeamReview?.cueDelay && { cueDelay: metadata.canvasTeamReview.cueDelay }),
@@ -2980,7 +2980,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     directQuestion(projectId, requestId) {
       return Boolean(questionRequest(projectId, requestId)?.direct);
     },
-    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds, teamPlan, focus, assignments, compareAction = '', view, checkAdvice, delegate, playableGuide, audienceGuide, productionGuide, outcomeReview, cueDelay, filmFindingId, study, cueBrief, cueRequest, repeat, repeatAction, focusDetail, observation, comparison, transition, returnComparisonId, ideaMeeting }, validateTask) {
+    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds, teamPlan, focus, assignments, compareAction = '', view, checkAdvice, delegate, playableGuide, audienceGuide, productionGuide, outcomeReview, cueDelay, filmFindingId, study, cueBrief, cueRequest, repeat, repeatAction, focusDetail, observation, comparison, transition, transitionClue, returnComparisonId, ideaMeeting }, validateTask) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the Canvas question before sending.');
       const goal = required(question, 'Canvas question', specialistMessageLimit);
       const roles = [...new Set(roleIds)].map(findSpecialist);
@@ -3082,6 +3082,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           ...(comparison?.recheckMissionId ? ['recheck', comparison.recheckMissionId] : []),
           ...(comparison?.ideaStatus ? ['prior-idea', comparison.ideaStatus] : []),
           ...(transition ? ['transition', transition] : []),
+          ...(transitionClue ? ['keep-clue', transitionClue] : []),
           ...(returnComparisonId ? ['cue-review', returnComparisonId] : []),
           ...(direct ? [binding] : []),
           ...(checkAdvice ? ['check-advice', checkAdvice.designChoice, checkAdvice.testChoice] : []),
@@ -3107,12 +3108,17 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           const film = row && JSON.parse(row.build).cinematic;
           const cue = film?.cues.find(item => item.event === transition);
           if (!cue) throw new StudioError('Reopen the saved cinematic.', 409);
+          const { handoff } = storyEvent(film.kind, transition);
           const timing = cue.scene ? `This cut lasts ${cue.scene.durationSeconds} seconds. ${cue.scene.captions ?
             'It includes timed captions. ' : 'It has no separate captions. '}` : '';
           reviewed = { kind: 'direct', author: 'Game cinematic', transition, canvasReference: planningReference(projectId, null, binding),
             body: `The saved ${film.kind} game plays a video on event “${transition}”. The player can finish it or skip it. ` +
-              timing + 'A player who skips misses every frame and sound in the clip. Put a cue in gameplay when control returns on either path. ' +
+              handoff + timing + 'A player who skips misses every frame and sound in the clip. Put a cue in gameplay when control returns on either path. ' +
               'You have the event binding only. Do not claim to have seen the picture, heard the sound or tested the controls.' };
+          if (transitionClue) {
+            reviewed.returnLabels = transitionClue;
+            reviewed.body += ` Keep “${transitionClue.landmark}” in both versions. Use the ${transitionClue.sound} preset for the sound version.`;
+          }
           if (returnComparisonId) {
             const saved = comparisons.get(projectId, returnComparisonId);
             const pair = comparisons.cuePair(projectId, saved.id);
@@ -3125,7 +3131,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             // Only Studio adds a separate coaching line. Each user field is a single line.
             const moveCheck = saved.observations.split('\n').find(line => line.startsWith('Next check · '));
             if (moveCheck) reviewed.firstMoveCheck = moveCheck;
-            reviewed.body = `Event “${transition}”. The creator compared two versions of the same game and clip.\n` +
+            reviewed.body = `Event “${transition}”. ${handoff}The creator compared two versions of the same game and clip.\n` +
               `Marker · ${pair.visual.label} (${pair.visual.anchor}). Sound · ${pair.soundName}, caption “${pair.audio.label}”.\n` +
               `Creator verdict · ${cueVerdicts[saved.verdict]}.\n${saved.observations}\n` +
               'Use these as reported observations only. Do not claim you saw, heard or played the game. Explain which cue to keep or change and why.';

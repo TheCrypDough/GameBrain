@@ -5,6 +5,22 @@ import { createStoryAudio } from './story-audio.js';
 
 const template = readFileSync(new URL('./story-game.html', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
 const audioControls = readFileSync(new URL('./story-audio-player.js', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+
+// Explain only the route implied by the binding. The crew has no access to
+// the Godot pack, the answers or a recording of the player's screen.
+export function storyEvent(kind, event) {
+  if (kind === 'story' || kind === 'godot-story') {
+    if (/^advance-[1-5]$/u.test(event)) {
+      const n = Number(event.at(-1));
+      return { label: 'decision ' + n, handoff: `The player moves from decision ${n} to decision ${n + 1}. Guide them to the next choice without giving away the answer. ` };
+    }
+    if (event === 'setback') return { label: 'a setback', handoff: 'The player loses one chance and retries the same decision. ' };
+    if (event === 'won') return { label: 'a win', handoff: 'The story is complete. The player can restart. ' };
+    if (event === 'lost') return { label: 'a loss', handoff: 'The player has no chances left and can restart. ' };
+  }
+  return { label: event, handoff: '' };
+}
+
 // Keep the original bytes for existing silent stories so the source check
 // for targeted Canvas edits still passes after Studio upgrades.
 const withSound = template.replace('<footer>', `<div id="audio-controls">
