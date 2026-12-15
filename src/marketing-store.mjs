@@ -265,6 +265,26 @@ export function createMarketingStore(db, write, project, revision, browserQa, re
       if (missionId !== null && !review) throw new StudioError('This mission does not review the selected copy.', 404);
       return { asset, siblings, review };
     },
+    teaserCampaign(projectId, revisionId) {
+      const pitches = db.prepare(`SELECT m.id, first.input ->> '$.launchRequest.teaser.id' AS teaser,
+          first.input ->> '$.specialistWork.launch.revision.publicDetail' AS detail,
+          first.input ->> '$.specialistWork.launch.campaign.version' AS version,
+          a.id AS asset, a.channel, a.copy, a.approved_at FROM mission m
+        JOIN mission_task first ON first.mission_id = m.id AND first.position = 1
+        JOIN mission_task writer ON writer.mission_id = m.id AND writer.position > 1
+        LEFT JOIN marketing_asset a ON a.source_task_id = writer.id AND a.revision_id = ?
+          AND a.project_id = m.project_id AND a.retired_at IS NULL
+        WHERE m.project_id = ? AND first.input ->> '$.specialistWork.launch.revision.id' = ?
+          AND first.input ->> '$.launchRequest.teaser.id' IS NOT NULL
+        ORDER BY m.rowid DESC, writer.position`).all(revisionId, projectId, revisionId);
+      const latest = new Map();
+      for (const { id, teaser, detail, version, ...asset } of pitches) {
+        if (!latest.has(teaser)) latest.set(teaser, { id, version, detail, copy: [] });
+        const pitch = latest.get(teaser);
+        if (pitch.id === id && asset.asset) pitch.copy.push(asset);
+      }
+      return { brief: brief(projectId), latest };
+    },
     launchProgress(projectId, revisionId, { comparisonId, retestId }) {
       const mission = db.prepare(`SELECT m.id, json_extract(t.input, '$.specialistWork.launch.campaign.version') AS version
         FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
@@ -381,6 +401,7 @@ export function createMarketingStore(db, write, project, revision, browserQa, re
         JOIN library_render lr ON lr.version_id = media.version_id JOIN library_version v ON v.id = media.version_id
         JOIN local_job j ON j.id = lr.render_id AND j.provider = 'ffmpeg' AND j.status = 'completed'
         WHERE json_extract(j.result, '$.playableTeaser.revisionId') = ?
+          AND json_extract(j.result, '$.playableTeaser.source.moment') IS NULL
           AND json_extract(j.result, '$.preview.sha256') = v.sha256
         ORDER BY j.rowid DESC LIMIT 6`).all(projectId, revisionId, revisionId) : [];
       return {

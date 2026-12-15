@@ -3,6 +3,7 @@ import { pipeline } from 'node:stream/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { clipTimes } from './content-store.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
+import { promoFraming } from './promo.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 
 export const teaserFormats = { portrait: 'Portrait · 720 × 1280', landscape: 'Landscape · 1280 × 720' };
@@ -37,8 +38,13 @@ export async function playableTeaserSource(build, webBuilds) {
 export function draftPlayableTeaser(projectId, revisionId, fields, source) {
   const [startMs, endMs] = clipTimes(fields);
   if (endMs - startMs > 30_000) throw new StudioError('Choose a teaser up to 30 seconds.');
-  return { title: required(fields.title, 'Teaser title', 100), format: choice(fields.format, teaserFormats, 'teaser format'),
-    playableTeaser: { projectId, revisionId, source, startMs, endMs } };
+  const playableTeaser = { projectId, revisionId, source, startMs, endMs };
+  if (source.moment) {
+    playableTeaser.framing = choice(fields.framing, promoFraming, 'framing');
+    if (!/^(?:[0-9]{1,2}|100)$/u.test(fields.focus ?? '')) throw new StudioError('Choose a crop position from 0 to 100.');
+    playableTeaser.focus = Number(fields.focus);
+  }
+  return { title: required(fields.title, 'Teaser title', 100), format: choice(fields.format, teaserFormats, 'teaser format'), playableTeaser };
 }
 
 export async function stagePlayableTeaser(plan, build, webBuilds, output) {

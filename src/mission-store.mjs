@@ -3809,7 +3809,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return draft;
       });
     },
-    draftLaunchCampaign(projectId, fields, validateTask) {
+    draftLaunchCampaign(projectId, fields, validateTask, teaser) {
       const { revisionId, version, scopeId, requestId, comparisonId, publicDetail } = fields;
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the campaign before convening the launch team.', 409);
       return write(() => {
@@ -3818,9 +3818,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           throw new StudioError('Allow Plan for Local specialist conversations and review the current project scope.', 409);
         }
         const retest = workbench.releaseSource(projectId, revisionId, fields);
+        if (teaser && (comparisonId !== undefined || retest)) throw new StudioError('Choose one launch source.');
         if (comparisonId !== undefined) comparisons.checkPreference(projectId, comparisonId, revisionId);
-        const detail = retest || (comparisonId && publicDetail?.trim()) ? required(publicDetail, 'Detail for the launch team', 360) : '';
+        const detail = teaser || retest || (comparisonId && publicDetail?.trim()) ? required(publicDetail, 'Detail for the launch team', 360) : '';
         const signature = JSON.stringify([revisionId, version, scopeId,
+          ...(teaser ? ['teaser', teaser.id, detail] : []),
           ...(retest ? ['retest', retest.retestFindingId, retest.retestId, detail] : comparisonId ? [comparisonId, detail] : [])]);
         const existing = db.prepare(`
           SELECT m.id, json_extract(t.input, '$.launchRequest.signature') AS signature
@@ -3841,7 +3843,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           const assignment = { specialist: role.name, agentId: specialistConsultant.id, action: 'plan', instructions: member.instructions };
           // Design drafts and decisions can describe a later edit. Only the
           // creator's audience-safe detail crosses over from the review.
-          const input = comparisonId || retest ? specialistWork(projectId, undefined, role, current, undefined, null, [])
+          const input = comparisonId || retest || teaser ? specialistWork(projectId, undefined, role, current, undefined, null, [])
             : specialistWork(projectId, undefined, role, current);
           if (detail) delete input.specialistWork.project.description;
           input.specialistWork.launch = { campaign: snapshot.campaign, revision: snapshot.revision, ...(member.channel && { channel: member.channel }) };
@@ -3852,7 +3854,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             input.launchLead = launchLead;
             assignment.instructions = `Use the lead’s direction for ${member.channel} to pair a question with the creator’s exact sentence.`;
           }
-          if (index === 0) input.launchRequest = { id: requestId, signature, ...(comparisonId && { comparisonId }), ...(retest && { retest }) };
+          if (index === 0) input.launchRequest = { id: requestId, signature, ...(comparisonId && { comparisonId }),
+            ...(retest && { retest }), ...(teaser && { teaser }) };
           validateTask(assignment, input);
           const taskId = insertTask(id, index + 1, assignment, input);
           if (index === 0) launchLead = taskId;
@@ -5756,13 +5759,14 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           JOIN canvas_note n ON n.brief_id = x.brief_id AND n.source = 'preview'
           JOIN content_cut c ON c.id = x.cut_id WHERE c.project_id = ? AND c.id = ?`).get(projectId, recipe.cutId);
         const draft = create(projectId, { title: `Render ${recipe.title}`,
-          goal: teaser ? 'Render an opening-scene excerpt from the exact playable film revision and keep it private for press review.'
+          goal: teaser?.source.moment ? 'Render the chosen excerpt of this saved scene for private review with the launch team.'
+            : teaser ? 'Render an opening-scene excerpt from the exact playable film revision and keep it private for press review.'
             : recipe.comparisonVideo ? 'Render the reviewed baseline and candidate footage into a labeled private comparison video.'
             : recipe.audioCues?.length ? 'Mix the selected clips and pinned audio sources into a verified private MP4.'
             : recipe.narration ? 'Assemble the selected clips and pinned narration into a verified private MP4.'
             : 'Assemble the selected video clips into a verified private MP4 preview.' });
         insertTask(draft, 1, { specialist: ffmpegSpecialist.name, agentId: ffmpegSpecialist.id, action: 'render',
-          instructions: teaser ? 'Verify the saved opening clip and render the reviewed time range with its audio.'
+          instructions: teaser ? 'Verify the saved clip and render the reviewed time range with its audio.'
             : recipe.comparisonVideo ? 'Render the two saved source trims with their revision labels and selected audio.'
             : 'Render the saved clip order, trims and audio. Verify the video and audio tracks before opening it for review.' },
         { ...recipe, workspace: current.workspace, ...(teaser && { teaserRequest: { scopeId, requestId } }),
@@ -6150,6 +6154,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         consultation: consultations.byMission(missionId), council, workbenchFinding, sourceBrowserFinding, mappedGodotCandidate, retestOutcomes,
         launch: firstInput?.specialistWork?.launch,
         launchComparison: firstInput?.launchRequest?.comparisonId,
+        launchTeaser: firstInput?.launchRequest?.teaser,
         launchRetest: firstInput?.launchRequest?.retest,
         releaseCheckIn: firstInput?.releaseCheckIn && { ...firstInput.releaseCheckIn, ...firstInput.specialistWork.releaseBriefing },
         releaseObservation: firstInput?.releaseObservation && { ...firstInput.releaseObservation, ...firstInput.specialistWork.releaseObservation },

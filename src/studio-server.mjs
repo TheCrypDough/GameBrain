@@ -50,7 +50,7 @@ import { createOpenBotTextBackend } from './openbot-text-backend.mjs';
 import { downloadPressKit } from './press-kit.mjs';
 import { assemblePlayableFilm, createFilmAssemblyRunner, playableFilmPlayer, playedMedia } from './playable-film.mjs';
 import { draftPlayableTeaser, playableTeaserSource } from './playable-film-teaser.mjs';
-import { filmNote, filmOutcomes, filmPractice, outcomeBrief, outcomeEdit, outcomeLabel, outcomePaths, outcomeQuestion, outcomeTeams, recordedOutcome, selectedOutcome } from './film-outcomes.mjs';
+import { filmNote, filmOutcomes, filmPractice, outcomeBrief, outcomeEdit, outcomeLabel, outcomePaths, outcomeQuestion, outcomeTeams, recordedOutcome, savedFilmPaths, selectedOutcome } from './film-outcomes.mjs';
 import { comparisonReceipt, filmOutcomePage, replayDecision, savedDirectionPanel, screeningEditPage } from './studio-pages.mjs';
 import { createPrivateStreamer } from './private-media.mjs';
 import { createPortableEngineRunner, portablePlans, portableSpecialist, readPortableTools, verifyPortableResult } from './portable-engine.mjs';
@@ -91,6 +91,8 @@ import { createVoiceRunner, voiceProviders, voiceScriptLimit, voiceSpecialist } 
 import { readVoiceRecording, voiceSeconds } from './voice-recording.mjs';
 import { recordingPage } from './recording-page.mjs';
 import { promoPage } from './promo-page.mjs';
+import { sceneTeaserPage } from './scene-teaser-page.mjs';
+import { buildMoments, filmMoment, momentPath, sceneToken } from './scene-teaser.mjs';
 import { createLyriaRunner } from './lyria-runner.mjs';
 import { createTripoRunner } from './tripo-runner.mjs';
 import { createHiggsfieldRunner } from './higgsfield-runner.mjs';
@@ -199,6 +201,8 @@ const voiceRecorder = await readFile(new URL('./voice-recorder.js', import.meta.
 const promoScript = await readFile(new URL('./promo-preview.js', import.meta.url), 'utf8');
 const voiceInput = await readFile(new URL('./voice-input.js', import.meta.url), 'utf8');
 const studioModules = new Map([
+  ['/promo-frame.js', await readFile(new URL('./promo-frame.js', import.meta.url), 'utf8')],
+  ['/scene-teaser.js', await readFile(new URL('./scene-teaser.js', import.meta.url), 'utf8')],
   ['/first-play.js', await readFile(new URL('./first-play.js', import.meta.url), 'utf8')],
   ['/cue-moves.js', await readFile(new URL('./cue-moves.js', import.meta.url), 'utf8')],
   ['/story-audio.js', await readFile(new URL('./story-audio.js', import.meta.url), 'utf8')],
@@ -279,6 +283,7 @@ const flightExports = new Map([
   ['unreal-preview', { stage: stageUnrealEnvironment, version: unrealEnvironmentPreview }]
 ]);
 const playableTeaserRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/teaser(?:/([a-f0-9]{64})/press)?$`);
+const sceneTeaserRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/teasers/(cut|s[0-9]{1,2}|event-[a-zA-Z0-9_.-]{1,64})(?:/(media)|/([a-f0-9]{64})/(press|brief|mission))?$`);
 const filmOutcomeRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/outcomes$`);
 const gameplayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/gameplay(/cut)?$`);
 const playableFilmRoute = new RegExp(`^/studio/projects/(${uuid})/content/playable-film(?:/(rehearse|screen|paths))?$`);
@@ -908,6 +913,18 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
     });
     return redirect(response, `/studio/projects/${game.projectId}/revisions/${game.id}/cinematics?scene=${pinned.versionId}` +
       (render.captions ? '&track=' + render.captions.sha256 : '') + (fields.review ? '&review=' + fields.review : ''));
+  }
+
+  async function launchTeamMission(projectId, fields, teaser) {
+    const scope = store.missions.scope(projectId);
+    if (!canConsultSpecialists(scope) || scope.id !== fields.scopeId) {
+      throw new StudioError('Allow Plan for Local specialist conversations and review the current project scope.', 409);
+    }
+    const agents = await runner.listAgents?.().catch(() => []);
+    if (typeof runner.validateTask !== 'function' || !Array.isArray(agents) || !agents.some(agent => agent.id === specialistConsultant.id)) {
+      throw new StudioError('The launch team needs an available local text model.', 409);
+    }
+    return store.missions.draftLaunchCampaign(projectId, fields, (task, input) => runner.validateTask(task, input), teaser);
   }
 
   async function pinRender(projectId, renderId, media, provenance, filename, usePinned) {
@@ -2114,7 +2131,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const revisionId = checkIn?.revisionId ?? trial?.reference.revisionId ?? note?.revision_id ?? url.searchParams.get('revision') ?? working?.current.id;
           const choice = trial?.reference.view.clipId ?? trial?.reference.view.source ?? note?.clip_id ?? note?.source ?? url.searchParams.get('view');
           const variants = [];
-          let selected, view, screening, track, flight, rescue, illustrated, cinema, filmPaths, scenes;
+          let selected, view, screening, track, flight, rescue, illustrated, cinema, filmPaths, scenes, teaserMoment;
           if (revisionId !== undefined) {
             const { selected: revision, web, preview, clips } = store.canvasSources(projectId, revisionId, choice);
             selected = revision;
@@ -2130,13 +2147,19 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               const { build } = store.revisionWebBuild(projectId, revisionId);
               screening = prepareScreening(revisionId, build, origin, session, projectId);
               if (build.playableFilm && (chatScope || (reviewMedia && !trial))) {
-                const paths = await filmOutcomes(build, webBuilds);
-                if (reviewMedia && !trial) scenes = playableScenes(store, projectId, build, paths);
+                const { paths, opening } = await savedFilmPaths(build, webBuilds);
+                if (reviewMedia && !trial) {
+                  scenes = playableScenes(store, projectId, build, paths);
+                  teaserMoment = opening;
+                }
                 if (chatScope) filmPaths = [...paths.values()].map(({ reference }) => ({
                   key: reference.key, label: outcomeLabel(reference), manifest: reference.manifest
                 }));
               }
-              if (build.cinematic && !trial && reviewMedia && libraryFiles) scenes = gameScenes(store, projectId, build);
+              if (build.cinematic?.cues.length && !trial && reviewMedia) {
+                teaserMoment = 'event-' + build.cinematic.cues[0].event;
+                if (libraryFiles) scenes = gameScenes(store, projectId, build);
+              }
               flight = hasFlightCourse(build);
               rescue = hasRescue(build);
               illustrated = isStoryBuild(build);
@@ -2146,7 +2169,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             if (view.id === 'preview') {
               track = store.revisionPreview(projectId, revisionId).captions;
-              if (!trial) scenes = filmScene(store, projectId, revisionId);
+              if (!trial) {
+                scenes = filmScene(store, projectId, revisionId);
+                teaserMoment = 'cut';
+              }
             }
           }
           const voice = enableDictation(response, true);
@@ -2158,7 +2184,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             direction: !trial && ['web', 'preview'].includes(view?.id) && store.productionDirection(projectId, selected),
             clueReport: illustrated ? store.missions.clueReport(projectId, selected.id) : undefined,
             writingReport: illustrated ? store.missions.clueReport(projectId, selected.id, null, 'writing') : undefined,
-            variants, view, screening, track, flight, rescue, illustrated, cinema, filmPaths, scenes, note, latest, working, voice, trial }));
+            variants, view, screening, track, flight, rescue, illustrated, cinema, filmPaths, scenes, teaserMoment, note, latest, working, voice, trial }));
         }
         if (method === 'GET' && revisionPackage) {
           const [, projectId, revisionId] = revisionPackage;
@@ -2678,6 +2704,66 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             alternatives: note && store.browserQaRevisions(projectId, null, true).filter(item => item.id !== revisionId)
           }));
         }
+        const momentTarget = path.match(sceneTeaserRoute);
+        if (momentTarget) {
+          const [, projectId, revisionId, key, stream, renderId, operation] = momentTarget;
+          const base = '/studio/projects/' + projectId;
+          const film = key === 'cut';
+          if (!reviewMedia || (!film && !webBuilds)) throw new StudioError('Enable Studio media storage.', 409);
+          const saved = film ? store.revisionPreview(projectId, revisionId) : store.revisionWebBuild(projectId, revisionId);
+          const moments = film ? new Map([['cut', filmMoment(saved.media)]]) : await buildMoments(saved.build, webBuilds);
+          const source = moments.get(key);
+          if (!source) throw new StudioError('Choose a scene saved in this revision.', 404);
+          back = momentPath(base, revisionId, key);
+          if (stream) {
+            if (method !== 'GET') throw new StudioError('Open the scene from the teaser room.', 405);
+            return film ? await reviewMedia.serve(request, response, saved.media)
+              : await webBuilds.serve(request, response, saved.build, source.file.path, origin, back + '/');
+          }
+          const token = sceneToken(revisionId, source);
+          const matches = render => render.playableTeaser?.revisionId === revisionId &&
+            sceneToken(revisionId, render.playableTeaser.source) === token;
+          if (renderId) {
+            if (method !== 'POST') throw new StudioError('Choose an action on the rendered teaser.', 405);
+            const render = store.content.render(projectId, renderId);
+            if (!matches(render)) throw new StudioError('Choose a teaser from this exact scene and revision.', 409);
+            back += '#teaser-' + renderId;
+            if (operation === 'press') {
+              if (!libraryFiles) throw new StudioError('Library storage is unavailable on this host.', 409);
+              const pinned = await pinRender(projectId, renderId, render.preview, {
+                title: render.title, label: render.width + ' × ' + render.height + ' scene teaser', tool: 'GameBrain scene teaser · FFmpeg'
+              }, 'scene-teaser.mp4', asset => ({
+                ...asset, draftId: store.marketing.linkPinnedMedia(projectId, { revisionId, versionId: asset.versionId })
+              }));
+              return redirect(response, `${base}/marketing?revision=${revisionId}#media-${pinned.draftId}`);
+            }
+            const fields = await formData(request);
+            if (fields.revisionId !== revisionId || fields.teaserId !== renderId) throw new StudioError('Reopen this teaser.', 409);
+            if (operation === 'brief') {
+              const { version, audience, positioning, goal } = fields;
+              store.marketing.saveBrief(projectId, { version, audience, positioning, goal });
+              return redirect(response, back);
+            }
+            await reviewMedia.verify(render.preview);
+            const id = await launchTeamMission(projectId, fields, { id: renderId, moment: key });
+            return redirect(response, `${base}/missions/${id}`);
+          }
+          const configured = film ? runner.filmTeaserConfigured : runner.playableTeaserConfigured;
+          if (method === 'GET') {
+            response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; media-src 'self'; script-src 'self'");
+            return page(response, sceneTeaserPage({ base, revisionId, label: saved.label, source, moments, token,
+              scope: store.missions.scope(projectId), configured, canPin: Boolean(libraryFiles), writers: runner.localTextConfigured,
+              campaign: store.marketing.teaserCampaign(projectId, revisionId),
+              renders: store.content.playableTeasers(projectId, revisionId).filter(matches) }));
+          }
+          if (method !== 'POST') throw new StudioError('Choose a teaser excerpt.', 405);
+          if (!configured) throw new StudioError('Enable the local FFmpeg worker to render a teaser.', 409);
+          const fields = await formData(request);
+          if (fields.source !== token) throw new StudioError('Reopen the exact scene before rendering.', 409);
+          const recipe = draftPlayableTeaser(projectId, revisionId, fields, source);
+          const id = store.missions.draftRender(projectId, recipe, fields);
+          return redirect(response, `${base}/missions/${id}`);
+        }
         const teaser = path.match(playableTeaserRoute);
         if (teaser) {
           const [, projectId, revisionId, renderId] = teaser;
@@ -2690,7 +2776,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (method !== 'POST') throw new StudioError('Method not allowed.', 405);
             if (!libraryFiles) throw new StudioError('Library storage is unavailable on this host.', 409);
             const render = store.content.render(projectId, renderId);
-            if (render.playableTeaser?.revisionId !== revisionId) throw new StudioError('Choose a teaser rendered for this revision.', 404);
+            if (render.playableTeaser?.revisionId !== revisionId || render.playableTeaser.source.moment) {
+              throw new StudioError('Choose an opening teaser rendered for this revision.', 404);
+            }
             const approvedSource = await playableTeaserSource(build, webBuilds);
             if (approvedSource.manifestSha256 !== render.playableTeaser.source.manifestSha256) {
               throw new StudioError('The playable film revision differs from this teaser’s source.', 409);
@@ -2707,7 +2795,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method === 'GET') {
             response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; media-src 'self'");
             return page(response, playableTeaserPage(store.project(projectId), revisionId, label, source,
-              store.content.playableTeasers(projectId, revisionId), scope, runner.playableTeaserConfigured, Boolean(libraryFiles)));
+              store.content.playableTeasers(projectId, revisionId).filter(r => !r.playableTeaser.source.moment),
+              scope, runner.playableTeaserConfigured, Boolean(libraryFiles)));
           }
           if (method !== 'POST') throw new StudioError('Method not allowed.', 405);
           if (!runner.playableTeaserConfigured) throw new StudioError('Enable the local FFmpeg worker to render a teaser.', 409);
@@ -5386,15 +5475,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const fields = await formData(request);
             let missionId;
             if (fields.intent === 'launch-team') {
-              const scope = store.missions.scope(projectId);
-              if (!canConsultSpecialists(scope) || scope.id !== fields.scopeId) {
-                throw new StudioError('Allow Plan for Local specialist conversations and review the current project scope.', 409);
-              }
-              const agents = await runner.listAgents?.().catch(() => []);
-              if (typeof runner.validateTask !== 'function' || !Array.isArray(agents) || !agents.some(agent => agent.id === specialistConsultant.id)) {
-                throw new StudioError('The launch team needs an available local text model.', 409);
-              }
-              missionId = store.missions.draftLaunchCampaign(projectId, fields, (task, input) => runner.validateTask(task, input));
+              missionId = await launchTeamMission(projectId, fields);
             } else {
               missionId = store.missions.create(projectId, marketing.missionDraft(projectId));
             }
@@ -6731,7 +6812,8 @@ async function start() {
     scratchRoot: join(directory, 'gameplay-work'), libraryFiles
   }) : undefined;
   const ffmpeg = process.env.GAMEBRAIN_LOCAL_FFMPEG === '1' ? createFilmRunner({
-    jobs: store.ffmpegJobs, scratchRoot: join(directory, 'render-work'), libraryFiles, reviewMedia, workbenchFiles, webBuilds, getWebRevision: store.revisionWebBuild
+    jobs: store.ffmpegJobs, scratchRoot: join(directory, 'render-work'), libraryFiles, reviewMedia, workbenchFiles, webBuilds,
+    getWebRevision: store.revisionWebBuild, getRevisionPreview: store.revisionPreview
   }) : undefined;
   const blender = process.env.GAMEBRAIN_BLENDER ? createBlenderRunner({ jobs: store.blenderJobs,
     executable: process.env.GAMEBRAIN_BLENDER, scratchRoot: join(directory, 'render-work'), libraryFiles, reviewMedia }) : undefined;
