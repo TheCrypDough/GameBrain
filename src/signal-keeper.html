@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Signal Keeper</title>
+  <style>
+    * {box-sizing:border-box}
+    :root {color-scheme:dark; font:16px/1.5 system-ui,sans-serif; color:#f5f2e7; background:#0a1421}
+    body {margin:0}
+    main {max-width:980px;margin:auto;padding:clamp(12px,3vw,30px)}
+    header, .row {display:flex;align-items:center;justify-content:space-between;gap:10px}
+    header {padding-bottom:12px;border-bottom:1px solid #384453}
+    .station, .number {font:600 13px/1.5 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.11em}
+    .station, strong {color:#ffcd78}
+    .number {color:#a2bfda;text-align:right}
+    h1 {margin:10px 0 0;font:normal clamp(36px,6vw,64px)/1.1 Georgia,serif;letter-spacing:-.045em}
+    p {margin:8px 0 14px}
+    #task {font-size:clamp(16px,2vw,21px);font-weight:500}
+    #yard {display:block;width:100%;margin:0 auto;background:#0b1323;border:1px solid #385064;border-radius:8px}
+    #yard text {font:700 39px system-ui,sans-serif;text-anchor:middle;fill:#e1ecfa}
+    #yard .target circle {fill:#ffd281;stroke:#ffda96;filter:url(#glow)}
+    #yard .target text {fill:#14273b}
+    #yard .switch text {font-size:34px;fill:#a8cde9}
+    #yard .active text {fill:#ffe2b1}
+    button {color:#deebf4;background:#15293a;border:1px solid #4d6578;border-radius:7px;min-height:48px;padding:10px 16px;
+      font:600 16px/1.35 system-ui,sans-serif;cursor:pointer;touch-action:manipulation}
+    button:focus-visible {outline:3px solid #7ddfed;outline-offset:3px}
+    button:not(:disabled):hover {border-color:white}
+    button:disabled {opacity:.65;cursor:default}
+    #switches {display:flex;gap:10px;flex:1}
+    #stops {display:flex;gap:10px;list-style:none;padding:0;margin:18px 0}
+    #stops li {flex:1;padding-top:8px;border-top:3px solid #425872;color:#99b4d0;font-size:14px}
+    #stops .next {color:#ffcf80;border-color:currentColor}
+    #stops .arrived {color:#8ce2ca;border-color:currentColor}
+    #stops .arrived::after {content:' ✓'}
+    #yard.dawn #sky stop:first-child {stop-color:#603d5d}
+    #yard.dawn #sky stop:nth-child(2) {stop-color:#e0866a}
+    #yard.dawn #sky stop:last-child {stop-color:#ffcc85}
+    #switches[hidden] {display:none}
+    #switches button {flex:1}
+    #switches .live {border-color:#d1a35c;color:#ffcf76;background:#302923}
+    #action {background:#ffcd78;color:#101e2b;min-width:178px;border:1px solid #ffd990}
+    .row {margin-top:15px}
+    #status {font-size:15px;color:#b6c9dc;margin-top:14px}
+    @media(max-width:640px){
+      .row {flex-direction:column;align-items:stretch}
+      #switches button {padding:11px 2px}
+      #switches {gap:6px}
+      .station,.number {font-size:11px;letter-spacing:.06em}
+      #status {font-size:14px}
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header><span class="station">North Quay &nbsp; / &nbsp; Rail</span><span id="count" class="number">Night shift</span></header>
+  <h1>Signal Keeper</h1>
+  <p id="task" aria-live="polite">Guide the last three trains home before sunrise.</p>
+  <svg id="yard" viewBox="0 0 960 456" role="img" aria-label="Rail yard with switches A, B and C leading to four platforms">
+    <defs>
+      <linearGradient id="sky" x2="0" y2="1">
+        <stop stop-color="#101b3f"/><stop offset=".56" stop-color="#45426b"/><stop offset="1" stop-color="#cf8268"/>
+      </linearGradient>
+      <linearGradient id="water" x2="0" y2="1">
+        <stop stop-color="#1a3955"/><stop offset="1" stop-color="#0a1324"/>
+      </linearGradient>
+      <filter id="glow" x="-100%" y="-100%" width="300%" height="300%">
+        <feGaussianBlur stdDeviation="7" result="haze"/>
+        <feMerge><feMergeNode in="haze"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+      <g id="car">
+        <rect x="-22" y="-14" width="44" height="28" rx="6" fill="#f38350" stroke="#321b25" stroke-width="3"/>
+        <rect x="-19" y="-11" width="38" height="22" rx="4" fill="#ffcf81"/>
+        <rect x="-16" y="-7" width="30" height="14" rx="3" fill="#233547"/>
+        <path d="M-5 -7V7 M6 -7V7" stroke="#ffe6aa" stroke-width="3"/>
+      </g>
+    </defs>
+    <rect width="960" height="300" fill="url(#sky)"/>
+    <g id="stars"></g>
+    <circle cx="301" cy="89" r="45" fill="#ffe1a1" opacity=".2" filter="url(#glow)"/>
+    <circle cx="301" cy="89" r="33" fill="#ffe9b5"/>
+    <g id="town"></g>
+    <rect y="285" width="960" height="171" fill="url(#water)"/>
+    <g id="reflections"></g>
+    <g id="tracks" fill="none" stroke-linecap="round"></g>
+    <g id="points"></g>
+    <g id="cars"></g>
+  </svg>
+  <ol id="stops" aria-label="Departure order"><li>Platform 4</li><li>Platform 2</li><li>Platform 3</li></ol>
+  <div class="row">
+    <div id="switches" role="group" aria-label="Switch directions" hidden>
+      <button id="A"></button><button id="B"></button><button id="C"></button>
+    </div>
+    <button id="action">Start shift</button>
+  </div>
+  <p id="status" role="status">Watch the train arrive or skip straight to the switches. Use touch, or A, B and C on a keyboard.</p>
+</main>
+<script>
+  const el = id => document.getElementById(id);
+  const svg = (parent, type, attributes) => {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', type);
+    for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+    parent.append(node);
+    return node;
+  };
+  let seed = 814;
+  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  for (let i = 0; i < 105; i++) svg(el('stars'), 'circle', {cx:960*random(), cy:random()*158, r:random()*1.8, fill:'#dae8f3'});
+  for (let x = 0; x < 960;) {
+    const width = 28 + Math.floor(random()*42), top = 121 + random()*134;
+    svg(el('town'), 'rect', {x, y:top, width:width+1, height:286-top, fill:random()>.6?'#192841':'#101d34'});
+    for (let j = x+6; j < x+width-5; j+=10) for (let y = top+8; y < 278; y+=14) {
+      if (random()>.58) svg(el('town'),'rect',{x:j,y,width:4,height:6,fill:random()>.6?'#eeb277':'#9e9eb3',opacity:.64});
+    }
+    x+=width;
+  }
+  for (let i=0;i<180;i++) svg(el('reflections'),'rect',{x:random()*960,y:286+random()*167,width:random()*55,height:2,fill:'#98ccea',opacity:random()*.32});
+  const platforms = [64,171,285,392];
+  const rails = platforms.map((y,i) => {
+    const fork = i<2 ? 117 : 339;
+    const d = 'M0 228 H225 C338 228 321 '+fork+' 437 '+fork+' H504 C620 '+fork+' 600 '+y+' 717 '+y+' H870';
+    for (const [stroke,width] of [['#08101d',26],['#57728a',14],['#14273a',8]]) {
+      svg(el('tracks'),'path',{d,stroke,'stroke-width':width});
+    }
+    return d;
+  });
+  const route = svg(el('tracks'),'path',{stroke:'#ffc76a','stroke-width':7,filter:'url(#glow)'});
+  const names = ['A','B','C'];
+  function station(name,x,y,r) {
+    const group = svg(el('points'),'g',{transform:'translate('+x+' '+y+')'});
+    svg(group,'circle',{r,fill:'#132338',stroke:'#94a7bb','stroke-width':3});
+    svg(group,'text',{y:13}).textContent=name;
+    return group;
+  }
+  const points = [station('A',225,228,29),station('B',504,117,29),station('C',504,339,29)];
+  const stops = platforms.map((y,i)=>station(i+1,870,y,38));
+  const cars = [0,1,2].map(()=>svg(el('cars'),'use',{href:'#car'}));
+  function train(at) {
+    cars.forEach((car,i)=>{
+      const n=at-i*48, a=route.getPointAtLength(n-6), b=route.getPointAtLength(n+6), p=route.getPointAtLength(n);
+      car.setAttribute('transform','translate('+p.x+' '+p.y+') rotate('+Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI+')');
+    });
+  }
+
+  const goals = [4,2,3], switches = [false,false,false], action = el('action');
+  let phase='ready', round=0, misses=0;
+  function progress() {
+    [...el('stops').children].forEach((station,i)=>{
+      station.className=i<round?'arrived':i===round?'next':'';
+    });
+    el('yard').classList.toggle('dawn',phase==='done');
+  }
+  function destination() { return switches[0] ? (switches[2]?4:3) : (switches[1]?2:1); }
+  function draw() {
+    progress();
+    route.setAttribute('d',rails[destination()-1]);
+    stops.forEach((stop,i)=>stop.classList.toggle('target',goals[round]===i+1));
+    names.forEach((name,i)=>{
+      const live=i===0 || i===(switches[0]?2:1);
+      points[i].setAttribute('class',live?'switch active':'switch');
+      el(name).classList.toggle('live',live);
+      el(name).textContent=name+'  '+(switches[i]?'↓ Down':'↑ Up');
+      el(name).setAttribute('aria-label','Switch '+name+', '+(switches[i]?'down':'up'));
+      el(name).disabled=phase!=='routing';
+    });
+    train(145);
+    if (phase!=='routing') return;
+    el('count').textContent='Train '+(round+1)+' of 3';
+    el('task').textContent='Next stop · Platform '+goals[round];
+    el('status').textContent='Lit route to platform '+destination()+'. Switch A chooses the upper or lower line. B and C choose the final platform.';
+    action.textContent='Send train';
+  }
+  function change(i) {
+    if (phase!=='routing') return;
+    switches[i]=!switches[i];
+    draw();
+  }
+  names.forEach((name,i)=>el(name).onclick=()=>change(i));
+  document.addEventListener('keydown',event=>{
+    if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
+    const key=names.indexOf(event.key.toUpperCase());
+    if (key!==-1) change(key);
+  });
+  function depart() {
+    const distance = route.getTotalLength()-195;
+    const duration=matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1350;
+    return new Promise(resolve=>{
+      const begin=performance.now();
+      function advance(now) {
+        const t=duration ? Math.max(0,Math.min(1,(now-begin)/duration)) : 1;
+        train(145+distance*t*t*(3-2*t));
+        if (t===1) resolve(); else requestAnimationFrame(advance);
+      }
+      requestAnimationFrame(advance);
+    });
+  }
+  action.onclick=async ()=>{
+    if (phase==='ready'||phase==='done') {
+      phase='arrival';
+      round=misses=0;
+      switches.fill(false);
+      action.disabled=true;
+      // Neither the opening nor its Skip path can consume a game input.
+      try { await window.GameBrainCinematics?.play('shift.start'); }
+      finally {
+        phase='routing';
+        el('switches').hidden=false;
+        action.disabled=false;
+        draw();
+        el('A').focus({preventScroll:true});
+      }
+      return;
+    }
+    if (phase!=='routing') return;
+    phase='moving';
+    action.disabled=true;
+    names.forEach(n=>el(n).disabled=true);
+    await depart();
+    const correct=destination()===goals[round];
+    if (correct) round++; else misses++;
+    action.disabled=false;
+    if (round===goals.length) {
+      phase='done';
+      progress();
+      el('switches').hidden=true;
+      el('count').textContent='Shift complete';
+      el('task').textContent='All three trains are home.';
+      el('status').textContent=misses?'Reroutes this shift · '+misses:'Perfect shift. Every train arrived on its first try.';
+      action.textContent='Play again';
+    } else {
+      phase='routing';
+      draw();
+      if (!correct) el('status').textContent='That route reached platform '+destination()+'. Change the switches and try again.';
+    }
+    action.focus({preventScroll:true});
+  };
+  draw();
+</script>
+</body>
+</html>

@@ -1054,6 +1054,15 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         ORDER BY v.rowid DESC`)
         .all(projectId).map(({ id, label, platform, build_evidence }) => ({ id, label, platform, evidence: JSON.parse(build_evidence) }));
     },
+    cinematicGames(preferredProject) {
+      return db.prepare(`SELECT p.id AS projectId, p.title, v.id, v.label,
+          json_type(b.build, '$.cinematic') = 'object' AS hasScenes
+        FROM revision v JOIN project p ON p.id = v.project_id JOIN revision_web_build b ON b.revision_id = v.id
+        WHERE p.media = 'game' AND json_extract(b.build, '$.playableFilm') IS NULL
+          AND NOT EXISTS (SELECT 1 FROM revision_characters c WHERE c.revision_id IN
+            (v.id, json_extract(b.build, '$.cinematic.revisionId')))
+        ORDER BY p.id = ? DESC, p.title, p.id, v.rowid DESC`).all(preferredProject);
+    },
     browserQaRevisions(projectId, finding, filmOnly = false, illustrated = null) {
       project(projectId);
       return db.prepare(`SELECT v.id, v.label, json_extract(b.build, '$.playableFilm') IS NOT NULL AS playable_film

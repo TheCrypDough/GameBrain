@@ -3104,10 +3104,13 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           const row = db.prepare(`SELECT b.build FROM revision_web_build b JOIN revision v ON v.id = b.revision_id
             WHERE v.project_id = ? AND v.id = ?`).get(projectId, binding.revisionId);
           const film = row && JSON.parse(row.build).cinematic;
-          if (!film?.cues.some(cue => cue.event === transition)) throw new StudioError('Reopen the saved cinematic.', 409);
+          const cue = film?.cues.find(item => item.event === transition);
+          if (!cue) throw new StudioError('Reopen the saved cinematic.', 409);
+          const timing = cue.scene ? `This cut lasts ${cue.scene.durationSeconds} seconds. ${cue.scene.captions ?
+            'It includes timed captions. ' : 'It has no separate captions. '}` : '';
           reviewed = { kind: 'direct', author: 'Game cinematic', transition, canvasReference: planningReference(projectId, null, binding),
             body: `The saved ${film.kind} game plays a video on event “${transition}”. The player can finish it or skip it. ` +
-              'A player who skips misses every frame and sound in the clip. Put a cue in gameplay when control returns on either path. ' +
+              timing + 'A player who skips misses every frame and sound in the clip. Put a cue in gameplay when control returns on either path. ' +
               'You have the event binding only. Do not claim to have seen the picture, heard the sound or tested the controls.' };
           if (returnComparisonId) {
             const saved = comparisons.get(projectId, returnComparisonId);

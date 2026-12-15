@@ -909,6 +909,21 @@ export function createContentStore(db, write, project, storyboards, library, can
       if (!row) throw new StudioError('Choose a finished trailer from this cut.', 404);
       return renderRecord(row);
     },
+    // The owner can pin a cut from another film project to this game.
+    // Resolve only the exact pinned video. Keep the source project and its notes private.
+    gameScene(projectId, versionId) {
+      const row = db.prepare(`SELECT json_extract(j.result, '$.durationSeconds') AS durationSeconds,
+          json_extract(j.result, '$.captions') AS track ${completedTask}
+        JOIN library_render s ON s.render_id = j.id JOIN library_version v ON v.id = s.version_id
+        JOIN project_library_version p ON p.version_id = v.id
+        WHERE p.project_id = ? AND v.id = ? AND j.action = 'render' AND j.status = 'completed'
+          AND j.provider = 'ffmpeg' AND ${renderedCut} IS NOT NULL
+          AND v.sha256 = json_extract(j.result, '$.preview.sha256')`).get(projectId, versionId);
+      if (!row) throw new StudioError('Reopen the finished cut and pin it to this game.', 409);
+      const captions = row.track && JSON.parse(row.track);
+      if (captions) verifyCaptions(captions, Math.round(row.durationSeconds * 1000));
+      return { durationSeconds: row.durationSeconds, captions };
+    },
     // Only the original, pinned render in this project can supply a public caption track.
     trailerTrack(projectId, versionId) {
       const source = db.prepare(`SELECT j.id, json_extract(j.result, '$.captions') AS track ${completedTask}

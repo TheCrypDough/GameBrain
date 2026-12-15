@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { installCinematics, returnPlayer } from './cinematic-player.mjs';
 import { createStoryAudio } from './story-audio.js';
 import { isStoryBuild, readStory } from './story-game.mjs';
@@ -6,15 +7,38 @@ import { cueLine, returnAnchors, returnSounds } from './transition-cues.mjs';
 import { isThreeGame } from './three-game.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
+import { webVtt } from './captions.mjs';
 
 const directory = 'gb-cinematics';
 const loader = `<script src="${directory}/player.js"></script>`;
 export const maxCues = 12;
 
+const keeper = (await readFile(new URL('./signal-keeper.html', import.meta.url), 'utf8')).replaceAll('\r\n', '\n');
+
+// A first-time filmmaker can test both exits before owning a game. Only the
+// bundled game runs on Studio's origin. Never insert a creator's game code.
+export function sceneRehearsal(projectId, render) {
+  const path = '/studio/projects/' + projectId + '/content/renders/' + render.id;
+  const opening = { file: path + '/preview' };
+  if (render.captions) opening.captions = { file: path + '/captions', label: 'Captions', language: render.captions.language };
+  const bindings = JSON.stringify([['shift.start', opening]]).replaceAll('<', '\\u003c');
+  const player = `(${installCinematics.toString()})(${bindings});`.replaceAll('\r\n', '\n');
+  const html = keeper.replace('<script>', () => `<script>${player}</script><script>`);
+  const hashes = pattern => [...html.matchAll(pattern)].map(([, text]) =>
+    "'sha256-" + createHash('sha256').update(text).digest('base64') + "'").join(' ');
+  // Include the player dialog's embedded stylesheet.
+  const style = hashes(/<style>([\s\S]*?)<\/style>/gu);
+  const scripts = hashes(/<script>([\s\S]*?)<\/script>/gu);
+  return { html, policy: `default-src 'none'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'; media-src 'self'; style-src ${style}; script-src ${scripts}` };
+}
+
 function playerScript(cues) {
   // Package only playback settings. Keep proposal text, creator observations
   // and all Studio identifiers out of game code and the downloaded archive.
-  const runtime = cues.map(({ event, file }) => [event, file]);
+  const runtime = cues.map(({ event, file, scene }) => {
+    const track = scene?.captions;
+    return [event, track ? { file, captions: { file: track.file, language: track.language, label: track.label } } : file];
+  });
   const returns = cues.filter(cue => cue.returnCue).map(({ event, returnCue }) => [event, returnCue]);
   const effects = returns.length ? `, (${returnPlayer.toString()})(${JSON.stringify(returns)}, ${createStoryAudio.toString()})` : '';
   const script = `(${installCinematics.toString()})(${JSON.stringify(runtime)}${effects});`;
@@ -133,12 +157,32 @@ function eventName(fields, i, events) {
   return type;
 }
 
-export async function assembleCinematics({ projectId, revisionId, build, source, fields, store, webBuilds, libraryFiles, previous }, save) {
+export function cinematicScenes(store, projectId, previous, incoming, track) {
+  const scenes = new Map();
+  function include(id, expected) {
+    const scene = store.content.gameScene(projectId, id);
+    if ((scene.captions?.sha256 ?? '') !== (expected ?? '')) {
+      throw new StudioError('The caption track does not match. Reopen the finished cut.', 409);
+    }
+    scenes.set(id, scene);
+  }
+  for (const cue of previous?.cues ?? []) {
+    if (cue.scene && !scenes.has(cue.versionId) && store.library.videoSource(projectId, cue.versionId, { optional: true })) {
+      include(cue.versionId, cue.scene.captions?.sha256);
+    }
+  }
+  if (incoming) include(incoming, track);
+  return scenes;
+}
+
+export async function assembleCinematics({ projectId, revisionId, build, source, fields, store, webBuilds, libraryFiles, previous, scenes }, save) {
   const label = required(fields.label, 'Revision label', 80);
   if (fields.fingerprint !== source.fingerprint) throw new StudioError('Review the saved game again.', 409);
   const entries = build.files.map(file => file.path === 'index.html' ? { path: file.path, content: Buffer.from(source.content) }
     : copyAsset(webBuilds, build, file));
   const files = new Map();
+  const included = new Map();
+  const offlineTracks = {};
   const cues = [];
   if (Object.keys(fields).some(key => /^clip\d+$/u.test(key) && Number(key.slice(4)) >= maxCues)) {
     throw new StudioError(`Add up to ${maxCues} events.`);
@@ -154,11 +198,33 @@ export async function assembleCinematics({ projectId, revisionId, build, source,
       const file = `clip-${files.size + 1}.${version.preview === 'video/mp4' ? 'mp4' : 'webm'}`;
       entries.push({ path: directory + '/' + file, source: version, openVerified: libraryFiles.withVerifiedVersion });
       files.set(versionId, file);
+      const scene = scenes?.get(versionId);
+      if (scene) {
+        const snapshot = { durationSeconds: scene.durationSeconds };
+        if (scene.captions) {
+          const { language, label, sha256 } = scene.captions;
+          const name = 'clip-' + files.size + '.vtt';
+          entries.push({ path: directory + '/' + name, content: Buffer.from(webVtt(scene.captions)) });
+          offlineTracks[name] = scene.captions.cues.map(cue => [cue.start, cue.end, cue.text]);
+          snapshot.captions = { file: name, language, label, sha256 };
+        }
+        included.set(versionId, snapshot);
+      }
     }
     const returnCue = fields.clearCues !== 'yes' && previous?.cues.find(item => item.event === event)?.returnCue;
-    cues.push({ event, versionId, sha256: version.sha256, file: files.get(versionId), ...(returnCue && { returnCue }) });
+    const scene = included.get(versionId);
+    cues.push({ event, versionId, sha256: version.sha256, file: files.get(versionId),
+      ...(scene && { scene }), ...(returnCue && { returnCue }) });
   }
   if (!cues.length) throw new StudioError('Pick a pinned video for at least one event.');
+  // Browsers can block adjacent VTT files when opening an export from disk.
+  // Keep timed text in the entry page so a return-cue variant also retains it.
+  if (Object.keys(offlineTracks).length) {
+    const data = JSON.stringify(offlineTracks).replaceAll('<', '\\u003c');
+    const entry = entries.find(file => file.path === 'index.html');
+    entry.content = Buffer.from(source.content.replace(loader, () =>
+      '<script type="application/json" id="gb-cinematic-tracks">' + data + '</script>' + loader));
+  }
   entries.push({ path: directory + '/player.js', content: playerScript(cues) });
   return webBuilds.assemble(entries, assembled => {
     for (const { versionId, sha256 } of cues) {

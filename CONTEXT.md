@@ -112,7 +112,7 @@ A timed excerpt of a specific recording placed on a cut as music or a sound effe
 
 ### Game cinematic
 
-A video that plays at a particular moment in a browser game. An event ties one saved move, decision or outcome to one pinned video version. The new game revision contains its own copy of that video. A creator can replace the scene in another revision while preserving the game and earlier cut.
+A video that plays at a particular moment in a browser game. An event ties one saved move, decision or outcome to one pinned video version. A finished cut can come from a different project. The creator explicitly pins it to the game, then saves the event in a new revision. That revision includes its own video and any timed captions supplied with the cut. A replacement keeps the event’s gameplay hint unless the creator removes it. A sample rehearsal plays the private render directly and creates no pin or revision.
 
 ### Return to play
 
