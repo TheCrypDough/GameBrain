@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { bindRetest, guestInstructions, reportQuestion } from './impression-retests.mjs';
+import { screeningTime, teaserQuestion, teaserSubject } from './teaser-responses.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 import { readMove, moveText } from './cue-moves.js';
 
@@ -78,7 +79,7 @@ export function createFirstPlayStore(db, write, get, cuePair) {
 // to send a single response are distinct and expire with the host session.
 const key = () => randomBytes(24).toString('base64url');
 export const retestSubject = (id, side) => 'retest:' + id + ':' + side;
-export function createFirstPlays({ sessions, clock, comparisons, firstScreenings, screenings, reserveScreening }) {
+export function createFirstPlays({ sessions, clock, comparisons, firstScreenings, teaserResponses, screenings, reserveScreening }) {
   const invites = new Map();
   function end(item) {
     if (item.screen) screenings.delete(item.screen);
@@ -121,6 +122,10 @@ export function createFirstPlays({ sessions, clock, comparisons, firstScreenings
       open(session, projectId, trial ? retestSubject(trial.id, trial.side) : 'film:' + revisionId,
         { revisionId, film, trial, comparisonId: trial?.comparisonId });
     },
+    inviteTeaser(session, projectId, revisionId, render) {
+      open(session, projectId, teaserSubject(render.id), { revisionId, teaserId: render.id,
+        film: { media: render.preview, durationMs: screeningTime(render) } });
+    },
     film(origin, nonce) {
       prune();
       const item = [...invites.values()].find(entry => entry.origin === origin && entry.film && nonce && entry.mediaKey === nonce);
@@ -142,7 +147,8 @@ export function createFirstPlays({ sessions, clock, comparisons, firstScreenings
         if (!film) reserveScreening();
         item.invite = undefined;
         item.reply = key();
-        const plan = item.trial ? guestInstructions(item.trial) : {};
+        const plan = item.teaserId ? { question: teaserQuestion, muted: false,
+          instruction: 'Watch the clip once. Then mark the moment that shaped your expectation.' } : item.trial ? guestInstructions(item.trial) : {};
         if (film) {
           item.mediaKey = key();
           const { durationMs, captions } = item.film;
@@ -155,7 +161,8 @@ export function createFirstPlays({ sessions, clock, comparisons, firstScreenings
         return { src: '/screen-assets/' + item.screen + '/', event, token: item.reply, ...plan };
       }
       if (action === 'active') return { active: true };
-      if (action === 'send' && film) firstScreenings.save(item.projectId, item.revisionId, item.film, input, item.trial);
+      if (action === 'send' && item.teaserId) teaserResponses.save(item.projectId, item.revisionId, item.teaserId, item.film, input);
+      else if (action === 'send' && film) firstScreenings.save(item.projectId, item.revisionId, item.film, input, item.trial);
       else if (action === 'send') comparisons.firstPlays.save(item.projectId, item.comparisonId, item.revisionId, input, item.trial);
       else if (action !== 'leave') throw new StudioError('Choose whether to send a note.');
       end(item);

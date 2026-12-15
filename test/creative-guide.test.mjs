@@ -16,6 +16,7 @@ import { retakeAdvice, soundEvidence, soundExercises, timingOptions } from '../s
 import { filmScene, gameScenes, gameScreeningPath, playableScenes } from '../src/saved-scenes.mjs';
 import { filmOutcomes, savedFilmPaths } from '../src/film-outcomes.mjs';
 import { buildMoments, sceneToken, stageSceneTeaser } from '../src/scene-teaser.mjs';
+import { createTeaserResponses } from '../src/teaser-responses.mjs';
 import { cueTime, stageSound } from '../src/stage-sound.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { browserQaPlan, browserQaSpecialist } from '../src/browser-qa-plan.mjs';
@@ -2309,24 +2310,28 @@ test('teasers keep a late opening, repeated placements and custom game events se
   const events = await buildMoments(game);
   assert.equal(events.size, 2);
   assert.notEqual(sceneToken('game', events.get('event-ridge.lock')), sceneToken('game', events.get('event-ridge.open')));
+  for (const [revisionId, items] of [['film', scenes], ['game', events]]) {
+    const [first, second] = items.values();
+    const source = sceneToken(revisionId, first);
+    const [a, b, wrong, duplicate] = ['a', 'b', 'c', 'd'].map(letter => letter.repeat(64));
+    const responses = createTeaserResponses(null, null, {
+      render(projectId, id) {
+        return { id, playableTeaser: { projectId, revisionId, source: id === wrong ? second : first },
+          durationSeconds: 1.25, preview: { sha256: id === duplicate ? a : id } };
+      }
+    });
+    assert.equal(responses.pair('project', revisionId, source, a, b).b.id, b);
+    for (const other of [wrong, duplicate]) {
+      assert.throws(() => responses.pair('project', revisionId, source, a, other), /different clips/);
+    }
+  }
   game.cinematic.cues[1].sha256 = 'different';
   await assert.rejects(buildMoments(game), /Restore the original/);
 });
 
-test('a scene teaser takes one public sentence through the launch team without sharing the private cut', {
-  skip: !renderEnabled || !process.env.GAMEBRAIN_TEST_CHROMIUM, timeout: 240_000
-}, async t => {
-  const packets = [], recovery = {};
-  const fixture = { provider: 'ollama', model: 'teaser', async installedDigest() { return 'a'.repeat(64); },
-    async complete({ format }) {
-      const lines = ['How many seconds would you wait before calling for help?', 'What would you listen for in the silence?',
-        'Which sound would you use to introduce this moment?', 'What would you like to know about the ticking?'];
-      const content = format.properties.question ? { title: 'Night shift', question: lines[packets.length - 2], questionFirst: packets.length % 2 === 0 }
-        : Object.fromEntries(format.required.map(key => [key, format.properties[key].enum[0]]));
-      return { complete: true, message: { role: 'assistant', content: JSON.stringify(content) } };
-    } };
+async function teaserStudio(t, { fixture, packets, recovery }) {
   const transport = process.env.GAMEBRAIN_TEST_TEASER_TRANSPORT === '1';
-  const { store, runner, worker, send, post, mediaRoot, reviewMedia, origin, screen } =
+  const { store, runner, worker, send, post, mediaRoot, reviewMedia, origin, screen, browser } =
     await crewStudio(t, { fixture, packets, recovery, delegate: true, transport });
   const project = store.createProject({ title: 'Night shift', creator: 'Studio', description: 'Secret ending in the lift.', media: 'film' });
   const base = '/studio/projects/' + project;
@@ -2352,6 +2357,23 @@ test('a scene teaser takes one public sentence through the launch team without s
     assert.equal(res.status(), 200, (await screen.locator('body').innerText()).slice(0, 350));
     assert.ok(await screen.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   };
+  return { store, send, post, screen, project, base, scopeId, run, save, revisionId, scene, visit, origin, browser };
+}
+
+test('a scene teaser takes one public sentence through the launch team without sharing the private cut', {
+  skip: !renderEnabled || !process.env.GAMEBRAIN_TEST_CHROMIUM, timeout: 240_000
+}, async t => {
+  const packets = [], recovery = {};
+  const fixture = { provider: 'ollama', model: 'teaser', async installedDigest() { return 'a'.repeat(64); },
+    async complete({ format }) {
+      const lines = ['How many seconds would you wait before calling for help?', 'What would you listen for in the silence?',
+        'Which sound would you use to introduce this moment?', 'What would you like to know about the ticking?'];
+      const content = format.properties.question ? { title: 'Night shift', question: lines[packets.length - 2], questionFirst: packets.length % 2 === 0 }
+        : Object.fromEntries(format.required.map(key => [key, format.properties[key].enum[0]]));
+      return { complete: true, message: { role: 'assistant', content: JSON.stringify(content) } };
+    } };
+  const { store, send, post, screen, project, base, scopeId, run, save, revisionId, scene, visit } =
+    await teaserStudio(t, { fixture, packets, recovery });
   await visit(base + '/canvas?revision=' + revisionId);
   assert.equal(await screen.getByRole('link', { name: /Make a teaser/ }).getAttribute('href'), scene);
   const fields = selector => screen.locator(selector).evaluate(el => Object.fromEntries(new FormData(el)));
@@ -2447,6 +2469,140 @@ test('a scene teaser takes one public sentence through the launch team without s
     check(restored, true);
     const media = restored.content.render(project, teaserId).preview;
     await createReviewMedia({ storageDirectory: join(state, 'review-media') }).verify(media);
+  };
+});
+
+test('teaser reactions stay private through independent screenings, a two-role review, a new trim and restore', {
+  skip: !renderEnabled || !process.env.GAMEBRAIN_TEST_CHROMIUM, timeout: 240_000
+}, async t => {
+  const packets = [], recovery = {};
+  const fixture = { provider: 'ollama', model: 'teaser', async installedDigest() { return 'a'.repeat(64); },
+    async complete({ format }) {
+      const result = Object.fromEntries(format.required.map(key => [key, format.properties[key].enum[0]]));
+      return { complete: true, message: { role: 'assistant', content: JSON.stringify(result) } };
+    } };
+  const { store, send, post, screen, project, base, run, save, revisionId, scene, visit, origin, browser } =
+    await teaserStudio(t, { fixture, packets, recovery });
+  await visit(scene);
+  const fields = selector => screen.locator(selector).evaluate(el => Object.fromEntries(new FormData(el)));
+  const source = await fields('[data-trim]');
+  const render = async form => (await run(await post(scene, form))).tasks[0].delivery_id;
+  const trim = (start, title) => render({ ...source, requestId: randomUUID(), title, start,
+    end: '4.95', framing: 'fill', format: 'landscape', focus: '48' });
+  const a = await trim('0.5', 'The wait');
+  const b = await trim('3.25', 'Last call');
+  const pair = scene + '/compare/' + a + '/' + b;
+  await visit(scene);
+  await screen.getByRole('button', { name: 'Compare teasers' }).tap();
+  await screen.waitForURL(origin + pair);
+  assert.equal((await send(scene, { intent: 'compare', a, b: a })).status, 409);
+  assert.equal((await send(pair.replace(revisionId, await save('Another revision')))).status, 409);
+  const invite = slot => post(pair, { intent: 'invite', slot });
+  const address = async slot => {
+    await invite(slot);
+    await visit(pair);
+    return screen.locator('#cut-' + slot + ' [data-link]').inputValue();
+  };
+  const reply = (token, action, fields) => send('/first-screening', { token, action, ...fields });
+  const start = link => reply(link.split('#')[1], 'start');
+  const closed = await address('a');
+  await post(pair, await fields('#cut-a form'));
+  assert.equal((await start(closed)).status, 410);
+  const left = store.content.render(project, a);
+  const abandoned = await (await start(await address('a'))).json();
+  assert.equal((await reply(abandoned.token, 'leave')).status, 200);
+  assert.deepEqual(store.teaserResponses.list(left), []);
+  const extra = await (await start(await address('a'))).json();
+  const mark = { positionMs: '1', muted: 'false', captions: 'false', observation: 'Unselected private note' };
+  for (const change of [{ positionMs: extra.durationMs }, { positionMs: '-1' }, { muted: '1' }, { captions: 'true' }]) {
+    assert.equal((await reply(extra.token, 'send', { ...mark, ...change })).status, 400);
+  }
+  assert.equal((await reply(extra.token, 'send', mark)).status, 200);
+  assert.equal((await reply(extra.token, 'send', mark)).status, 410);
+  const links = [await address('a'), await address('b')];
+  assert.notEqual(...links);
+  const notes = ['I expect the bell to ring when the doors open.', 'That light makes me think the lift will stop.'];
+  for (const [i, link] of links.entries()) {
+    const viewer = await browser.newPage({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
+    viewer.setDefaultTimeout(8000);
+    await viewer.goto(link);
+    await viewer.locator('[data-start]').tap();
+    await viewer.locator('[data-mark]:enabled').waitFor();
+    const video = viewer.locator('video');
+    assert.equal(await video.count(), 1);
+    assert.equal(await viewer.locator('[data-question]').isVisible(), false);
+    const media = await video.getAttribute('src');
+    const bytes = Buffer.from(await (await send(media)).arrayBuffer());
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), store.content.render(project, i ? b : a).preview.sha256);
+    await video.evaluate(async (v, muted) => { v.muted = muted; await v.play(); }, Boolean(i));
+    await viewer.waitForFunction(() => document.querySelector('video').currentTime > 0.6);
+    await viewer.locator('[data-mark]').tap();
+    assert.match(await viewer.locator('[data-question]').innerText(), /what gave you that idea/);
+    const html = await viewer.content();
+    for (const secret of [a, b, project, revisionId, 'Secret', 'The wait', 'Last call', mark.observation, notes[0]]) {
+      assert.ok(!html.includes(secret));
+    }
+    await viewer.locator('textarea').fill(notes[i]);
+    await viewer.getByRole('button', { name: 'Share response' }).tap();
+    await viewer.getByText(/Thanks for watching/u).waitFor();
+    assert.deepEqual(await viewer.context().cookies(), []);
+    await viewer.close();
+    assert.equal((await send(media)).status, 410);
+    assert.equal((await start(link)).status, 410);
+  }
+  await visit(pair);
+  await screen.locator('#cut-b [data-reaction]').tap();
+  await screen.waitForFunction(() => document.querySelector('#cut-b video').currentTime > 0);
+  assert.ok(await screen.locator('#cut-b video').evaluate(v => v.muted));
+  await screen.locator('#cut-a [data-reaction]').first().tap();
+  assert.ok(await screen.locator('#cut-b video').evaluate(v => v.paused));
+  assert.equal(await screen.locator('input:checked').count(), 0);
+  for (const name of ['note_a', 'note_b']) await screen.locator('[name=' + name + ']').first().check();
+  await screen.locator('[name=startingCut]').selectOption('b');
+  const ask = { ...await fields('#ask-team'), intent: 'ask' };
+  assert.equal((await send(pair, { ...ask, note_a: ask.note_b })).status, 409);
+  const mission = await post(pair, ask);
+  assert.equal(await post(pair, ask), mission);
+  assert.equal((await send(pair, { ...ask, startingCut: 'a' })).status, 409);
+  await visit(mission);
+  assert.doesNotMatch(await screen.locator('body').innerText(), /Unselected private note|Add specialist task/);
+  const review = await screen.getByRole('link', { name: /Review both teasers/ }).getAttribute('href');
+  const preview = scene + '?review=' + mission.split('/').at(-1);
+  assert.equal((await send(preview)).status, 409);
+  const team = await run(mission);
+  assert.deepEqual(team.tasks.map(task => task.specialist), ['Trailer and Shorts Producer', 'Marketing & Audience Lead']);
+  assert.equal(packets.length, 2);
+  assert.equal(packets[1].priorHandoff, team.tasks[0].answer);
+  for (const packet of packets) {
+    assert.equal(packet.teaserReview.a.observation, notes[0]);
+    assert.equal(packet.teaserReview.b.observation, notes[1]);
+    assert.doesNotMatch(JSON.stringify(packet), /Secret|Unselected private note|first-screening|The wait|Last call/);
+  }
+  assert.equal((await send(review.replace(a + '/' + b, b + '/' + a))).status, 409);
+  await visit(review);
+  assert.match(await screen.locator('body').innerText(), /different sound settings/);
+  assert.equal(await screen.locator('.teaser-note').count(), 2);
+  const button = screen.getByRole('link', { name: 'Preview proposed trim' });
+  assert.ok(await button.evaluate(el => getComputedStyle(el).color !== getComputedStyle(el).backgroundColor));
+  assert.equal(store.content.playableTeasers(project, revisionId).length, 2);
+  await screen.getByRole('link', { name: 'Preview proposed trim' }).tap();
+  await screen.waitForURL(origin + preview);
+  const proposal = await fields('[data-trim]');
+  assert.deepEqual([proposal.start, proposal.end, proposal.format, proposal.framing, proposal.focus],
+    ['2.75', '4.95', 'landscape', 'fill', '48']);
+  const c = await render(proposal);
+  assert.equal(store.content.render(project, c).playableTeaser.startMs, 2750);
+  await visit(scene);
+  await screen.getByText('Recent teaser reviews').tap();
+  assert.equal(await screen.getByRole('link', { name: /The wait \/ Last call/ }).getAttribute('href'), review);
+  assert.deepEqual(store.catalog(), []);
+  recovery.verify = async (restored, builds, state) => {
+    const media = createReviewMedia({ storageDirectory: join(state, 'review-media') });
+    const renders = [a, b, c].map(id => restored.content.render(project, id));
+    for (const clip of renders) await media.verify(clip.preview);
+    assert.deepEqual(renders.map(clip => restored.teaserResponses.list(clip).length), [2, 1, 0]);
+    assert.equal(restored.missions.details(project, team.id).tasks[0].teaser_edit, 'lead');
+    assert.equal(restored.teaserResponses.history(project, revisionId, 'cut', { a: renders[0], b: renders[1] })[0].id, team.id);
   };
 });
 

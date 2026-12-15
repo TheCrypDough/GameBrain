@@ -1435,15 +1435,16 @@ test('a release observation saves the open version and asks the original team wi
   const archive = await mkdtemp(join(tmpdir(), 'gamebrain-experiment-'));
   t.after(() => rm(archive, { recursive: true, force: true }));
   await backupStudio(root, join(archive, 'snapshot'));
-  for (const version of [93, 92, 91, 90, 89, 88, 87, 86, 85, 84, 83, 82]) {
+  for (const version of [94, 93, 92, 91, 90, 89, 88, 87, 86, 85, 84, 83, 82]) {
     const dir = join(archive, 'schema-' + version);
     await restoreStudioBackup(join(archive, 'snapshot'), dir);
     const db = join(dir, 'studio.sqlite');
-    if (version < 93) {
+    if (version < 94) {
       const prior = new DatabaseSync(db);
       try {
         assert.ok(prior.prepare("SELECT 1 FROM local_job WHERE result ->> '$.experiment.question' = ?").get(testPlan.question));
-        prior.exec('DROP TABLE impression_edit; PRAGMA user_version = 92;');
+        prior.exec('DROP TABLE teaser_response; PRAGMA user_version = 93;');
+        if (version < 93) prior.exec('DROP TABLE impression_edit; PRAGMA user_version = 92;');
         if (version < 92) prior.exec('DROP TABLE retest_response; DROP TABLE impression_retest; PRAGMA user_version = 91;');
         if (version < 91) prior.exec('DROP TABLE impression_review; PRAGMA user_version = 90;');
         if (version < 90) prior.exec('DROP TABLE first_screening; PRAGMA user_version = 89;');
@@ -1468,8 +1469,8 @@ test('a release observation saves the open version and asks the original team wi
     } finally { restored.close(); }
     const check = new DatabaseSync(db);
     try {
-      assert.equal(check.prepare('PRAGMA user_version').get().user_version, 93);
-      for (const table of ['impression_edit', 'retest_response', 'impression_retest', 'impression_review', 'first_screening', 'first_play', 'playable_origin', 'studio_idea', 'comparison_option_note', 'experiment_contribution', 'experiment_direction', 'screening_copy', 'screening_assembly']) {
+      assert.equal(check.prepare('PRAGMA user_version').get().user_version, 94);
+      for (const table of ['teaser_response', 'impression_edit', 'retest_response', 'impression_retest', 'impression_review', 'first_screening', 'first_play', 'playable_origin', 'studio_idea', 'comparison_option_note', 'experiment_contribution', 'experiment_direction', 'screening_copy', 'screening_assembly']) {
         assert.equal(check.prepare('SELECT count(*) AS n FROM ' + table).get().n, 0);
       }
       assert.deepEqual(check.prepare('PRAGMA foreign_key_check').all(), []);
