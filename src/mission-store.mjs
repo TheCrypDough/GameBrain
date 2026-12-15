@@ -2931,6 +2931,40 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const b = this.stageSoundSource(projectId, take.recording.id);
       return { A: a, B: b, evidence: soundEvidence(a, b, this.playableProposal(projectId, a.planId)) };
     },
+    // Read the immutable render job. Neither the current draft nor a matching
+    // time, display title or digest can identify a particular crew decision.
+    savedSoundReview(projectId, jobId) {
+      const row = db.prepare(`SELECT m.id, t.input ->> '$.planStage.renderId' AS original,
+          t.input ->> '$.soundReview.takeId' AS pair, j.result ->> '$.preview.id' AS media,
+          j.result ->> '$.preview.sha256' AS sha256
+        FROM local_job j JOIN mission_task t ON t.id = j.task_id JOIN mission m ON m.id = t.mission_id
+        JOIN mission_run r ON r.task_id = t.id AND r.delivery_id = j.id AND r.state = 'completed'
+        WHERE m.project_id = ? AND j.id = ? AND j.provider = 'ffmpeg' AND j.status = 'completed'
+          AND j.action = 'render' AND t.input ->> '$.planStage.intent' = 'sound'`).get(projectId, jobId);
+      if (!row) return;
+      const takeId = row.pair ?? row.id;
+      const { A, B, evidence } = this.soundPair(projectId, row.original, takeId);
+      const decision = row.pair && this.soundDiscussion(projectId, A.renderId, takeId, row.id);
+      const c = decision?.candidate;
+      if ((c || B).renderId !== jobId) return;
+      // B was made before the team's review. Keep the first completed
+      // conversation available even after it falls out of the recent list.
+      const threads = db.prepare(`SELECT m.id, m.goal AS question, r.answer,
+          first_value(m.id) OVER (ORDER BY m.rowid) AS firstId
+        FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+        JOIN mission_task lead ON lead.mission_id = m.id AND lead.position = 3
+        JOIN mission_run r ON r.task_id = lead.id AND r.state = 'completed'
+        WHERE m.project_id = ? AND t.input ->> '$.soundReview.renderId' = ?
+          AND t.input ->> '$.soundReview.takeId' = ?
+          AND t.input ->> '$.soundReview.candidateId' IS ?
+          AND t.input -> '$.soundReview.revision' IS NULL
+        ORDER BY m.rowid DESC LIMIT 5`).all(projectId, A.renderId, takeId, c?.id ?? null);
+      return { media: row.media, sha256: row.sha256, original: A.renderId, takeId, take: c ? 'C' : 'B',
+        discussion: c?.id ?? threads[0]?.firstId, threads, sound: evidence.sound,
+        starts: { ...evidence.startsAtSeconds, ...(c && { C: c.startsAt }) },
+        ...(c && { contributor: c.contributor, advice: c.check, verdict: c.note, parent: decision.revision.parent,
+          proposals: decision.checks.slice(0, 2).map(({ name, answer }) => ({ name, answer })) }) };
+    },
     soundCandidates(projectId, renderId, takeId) {
       this.stageSoundTake(projectId, renderId, takeId);
       const rows = db.prepare(`SELECT m.id FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 4

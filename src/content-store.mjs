@@ -939,6 +939,19 @@ export function createContentStore(db, write, project, storyboards, library, can
         ORDER BY c.reviewed_at DESC, c.rowid DESC`)
         .all(projectId, cutId, render.id, render.preview.sha256, render.captions?.sha256 ?? '');
     },
+    // This reference stays on the host. Opening a borrowed scene must recheck
+    // the game's active pin, even when the packaged video still plays.
+    gameSoundSource(projectId, cue) {
+      return db.prepare(`SELECT v.asset_id AS assetId, v.id AS versionId,
+          CASE WHEN p.version_id IS NOT NULL THEN m.project_id END AS projectId,
+          CASE WHEN p.version_id IS NOT NULL THEN j.id END AS renderId ${completedTask}
+        JOIN library_render s ON s.render_id = j.id JOIN library_version v ON v.id = s.version_id
+        LEFT JOIN project_library_version p ON p.version_id = v.id AND p.project_id = ?
+        WHERE v.id = ? AND v.sha256 = ?
+          AND j.action = 'render' AND j.status = 'completed' AND j.provider = 'ffmpeg'
+          AND t.input ->> '$.planStage.intent' = 'sound'
+          AND v.sha256 = j.result ->> '$.preview.sha256'`).get(projectId, cue.versionId, cue.sha256);
+    },
     // Resolve only the exact pinned video. Keep the source project and its notes private.
     gameScene(projectId, versionId) {
       const row = db.prepare(`SELECT json_extract(j.result, '$.durationSeconds') AS durationSeconds,

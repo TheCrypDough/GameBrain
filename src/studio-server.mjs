@@ -136,6 +136,7 @@ import { createWebBuilds, downloadWebBuild, webBuildFingerprint } from './web-bu
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 import { maxInspectionImageBytes } from './raster-image.mjs';
 import { liveCanvasPage, liveCanvasFeed, workingPanel } from './live-canvas-page.mjs';
+import { filmScene, playableScenes, gameScenes, gameScreeningPath } from './saved-scenes.mjs';
 import { ideaPage, storyEditorPage, videoIdeaPage } from './idea-page.mjs';
 import { ideaDiscussion, ideaRoom, meetingReport } from './idea-room.mjs';
 import { planStagePage } from './plan-stage-page.mjs';
@@ -209,6 +210,7 @@ const studioModules = new Map([
 const uuid = '[a-f0-9-]{36}';
 const studioId = new RegExp(`^${uuid}$`);
 const liveCanvasRoute = new RegExp(`^/studio/projects/(${uuid})/canvas(?:/(feed|restart|working))?$`);
+const gameScreeningRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/scene-discussion$`);
 const prototypeRoute = new RegExp(`^/studio/projects/(${uuid})/prototype/(${uuid})$`);
 const ideaRoomRoute = new RegExp(`^/studio/projects/(${uuid})/idea$`);
 const storyEditorRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/story$`);
@@ -1840,6 +1842,16 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             missionId: store.missions.draftPrototype(project.id, brief.id, settings, validate) } : store.startIdea(fields, settings, validate);
           return redirect(response, `/studio/projects/${projectId}/missions/${missionId}`);
         }
+        const gameScreening = path.match(gameScreeningRoute);
+        if (gameScreening) {
+          if (method !== 'GET') throw new StudioError('Open the saved game event from Canvas.', 405);
+          const [, projectId, revisionId] = gameScreening;
+          const event = url.searchParams.get('event');
+          if (!event || url.searchParams.size !== 1) throw new StudioError('Choose one event in this game.');
+          const target = reviewMedia && libraryFiles && webBuilds && gameScreeningPath(store, projectId, revisionId, event);
+          if (!target) throw new StudioError('Check the original Library pin for this game event.', 409);
+          return redirect(response, target);
+        }
         const canvasTarget = path.match(liveCanvasRoute);
         if (canvasTarget) {
           const [, projectId, operation] = canvasTarget;
@@ -2102,7 +2114,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const revisionId = checkIn?.revisionId ?? trial?.reference.revisionId ?? note?.revision_id ?? url.searchParams.get('revision') ?? working?.current.id;
           const choice = trial?.reference.view.clipId ?? trial?.reference.view.source ?? note?.clip_id ?? note?.source ?? url.searchParams.get('view');
           const variants = [];
-          let selected, view, screening, track, flight, rescue, illustrated, cinema, filmPaths;
+          let selected, view, screening, track, flight, rescue, illustrated, cinema, filmPaths, scenes;
           if (revisionId !== undefined) {
             const { selected: revision, web, preview, clips } = store.canvasSources(projectId, revisionId, choice);
             selected = revision;
@@ -2117,12 +2129,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (view.id === 'web') {
               const { build } = store.revisionWebBuild(projectId, revisionId);
               screening = prepareScreening(revisionId, build, origin, session, projectId);
-              if (build.playableFilm && chatScope) {
+              if (build.playableFilm && (chatScope || (reviewMedia && !trial))) {
                 const paths = await filmOutcomes(build, webBuilds);
-                filmPaths = [...paths.values()].map(({ reference }) => ({
+                if (reviewMedia && !trial) scenes = playableScenes(store, projectId, build, paths);
+                if (chatScope) filmPaths = [...paths.values()].map(({ reference }) => ({
                   key: reference.key, label: outcomeLabel(reference), manifest: reference.manifest
                 }));
               }
+              if (build.cinematic && !trial && reviewMedia && libraryFiles) scenes = gameScenes(store, projectId, build);
               flight = hasFlightCourse(build);
               rescue = hasRescue(build);
               illustrated = isStoryBuild(build);
@@ -2130,7 +2144,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 !build.playableFilm && { events: build.cinematic?.cues.map(cue => cue.event), pairId: build.cinematic?.pair?.id,
                   recut: build.cinematic?.recut };
             }
-            if (view.id === 'preview') track = store.revisionPreview(projectId, revisionId).captions;
+            if (view.id === 'preview') {
+              track = store.revisionPreview(projectId, revisionId).captions;
+              if (!trial) scenes = filmScene(store, projectId, revisionId);
+            }
           }
           const voice = enableDictation(response, true);
           response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; frame-src 'self'; media-src 'self'${voice ? ' blob:' : ''}; script-src 'self'; img-src blob:; connect-src 'self'`);
@@ -2141,7 +2158,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             direction: !trial && ['web', 'preview'].includes(view?.id) && store.productionDirection(projectId, selected),
             clueReport: illustrated ? store.missions.clueReport(projectId, selected.id) : undefined,
             writingReport: illustrated ? store.missions.clueReport(projectId, selected.id, null, 'writing') : undefined,
-            variants, view, screening, track, flight, rescue, illustrated, cinema, filmPaths, note, latest, working, voice, trial }));
+            variants, view, screening, track, flight, rescue, illustrated, cinema, filmPaths, scenes, note, latest, working, voice, trial }));
         }
         if (method === 'GET' && revisionPackage) {
           const [, projectId, revisionId] = revisionPackage;
@@ -4060,7 +4077,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           if (method === 'GET') {
             const scope = missions.scope(projectId);
-            const review = discussion(query.get('discussion'));
+            const review = query.get('take') === 'B' && !query.has('discussion') ? null : discussion(query.get('discussion'));
             response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') +
               "; script-src 'self'; connect-src 'self'; media-src 'self'; frame-src 'self'");
             return page(response, soundRoomPage(store.project(projectId), path, pair.evidence,

@@ -5,6 +5,7 @@ import { noteLimit } from './live-canvas.mjs';
 import { comparisonLimits } from './revision-comparison.mjs';
 import { retestReleasePath } from './workbench-store.mjs';
 import { outcomeLabel, outcomeTiming } from './film-outcomes.mjs';
+import { screeningPath } from './saved-scenes.mjs';
 import { advicePassages, adviceQuestion } from './advice-check.mjs';
 import { briefLimit } from './studio-store.mjs';
 import { maxMissionTasks } from './mission-store.mjs';
@@ -434,6 +435,64 @@ function compareOriginal(base, pair) {
       </form>`}`;
 }
 
+function sceneConversation(project, scenes) {
+  if (!scenes?.some(scene => scene.review?.discussion)) return '';
+  return `<section class="lc-discussion lc-scene-chat" data-scene-chat>
+    ${scenes.length === 1 ? '' : `<label>Recording<select data-choose-scene>
+      ${scenes.map(({ labels }, i) => `<option value="${i}">${labels.map(e).join(' / ')}</option>`).join('')}
+    </select></label>`}
+    ${scenes.map(({ labels, review }, i) => {
+      const { verdict, proposals, contributor, threads, parent, take } = review;
+      const url = id => e(screeningPath(project, review, id));
+      return `<article data-scene-thread="${i}"${i ? ' hidden' : ''}>
+        <small>Take ${take} · ${labels.map(e).join(' / ')}</small>
+        ${verdict ? `<h3>Your direction</h3><p class="prose">${e(verdict)}</p>
+          ${proposals.map(({ name, answer }) => `<h3>${e(name)}</h3><p>${e(answer)}</p>`).join('')}
+          <h3>Cinematics &amp; Editorial Lead</h3>
+          <p>Record the ${e(contributor)}’s version.</p>
+          <a ${open} href="${e(screeningPath(project, { ...review, take: 'B' }, parent))}">Earlier A/B discussion ↗</a>` : ''}
+        ${threads.length ? `<h3>Recent questions</h3>${threads.map(thread => `<details>
+          <summary>${e(thread.question)}</summary><p>${e(thread.answer)}</p>
+          <a ${open} href="${url(thread.id)}">Read all replies ↗</a></details>`).join('')}` : ''}
+        <a class="quiet" ${open} href="${url()}">Continue in the screening room ↗</a>
+      </article>`;
+    }).join('')}
+  </section>`;
+}
+
+function sceneHistory(projectId, target, { scenes, view }) {
+  if (!scenes?.length) return '';
+  const game = Boolean(scenes[0].event);
+  const entries = scenes.map(({ event, label, labels, review, missingPin }, index) => {
+    if (missingPin) return `<p>${e(label)} · This game still plays its saved copy. Pin this clip again to open its discussion.</p>
+      <a ${open} href="/studio/library/assets/${e(missingPin.assetId)}#version-${e(missingPin.versionId)}">Find the original in Library ↗</a>`;
+    if (game) return `<a ${open} href="${target}/scene-discussion?event=${encodeURIComponent(event)}">
+      ${e(label)} · Open original screening ↗</a>`;
+    const { contributor, advice, take, sound, starts } = review;
+    const time = starts[take];
+    const link = screeningPath(projectId, review);
+    const changes = Object.entries(starts).map(([name, at]) =>
+      `<span${name === take ? ' class="lc-take"' : ''}>${name} · ${at.toFixed(2)} s</span>`).join('');
+    return `<article>
+      ${view.id === 'preview' ? '' : `<h3>${labels.map(e).join(' / ')}</h3>`}
+      <div class="lc-times"><b>${e(sound)}</b>${changes}</div>
+      ${contributor ? `<p><strong>${e(contributor)}</strong> · ${e(advice)}</p>` :
+        '<p>Compare with A. Does the same shot feel shorter when the sound starts earlier?</p>'}
+      <div class="lc-scene-actions">
+        ${view.id === 'preview' ? `<button class="quiet" data-render-cue="${Math.max(0, time - .75) * 1000}">Replay cue</button>` : ''}
+        ${review.discussion ? `<button class="quiet" data-read-scene="${index}" hidden>Read handoff</button>` : ''}
+        <a ${open} href="${e(link)}">Compare with the crew ↗</a>
+      </div>
+    </article>`;
+  });
+  return `<section class="lc-scenes" id="lc-scenes" aria-label="Behind this scene">
+    <header><h2>${scenes.length > 1 ? 'Behind these scenes' : 'Behind this scene'}</h2>
+      <a class="lc-jump" href="#lc-preview">Preview ↑</a></header>
+    ${game ? '<p>The film team’s discussion opens privately in the source project.</p>' : ''}
+    ${entries.join('')}
+  </section>`;
+}
+
 function productionPanel(base, { direction, view, cinema, selected }) {
   if (cinema?.events?.length) return `<section class="lc-check">
     <h2>${cinema.recut ? 'Retest the revised scene' : 'Try the return to play'}</h2>
@@ -490,6 +549,7 @@ export function liveCanvasPage(project, settings) {
   const target = `${base}/revisions/${id}`;
   const timed = view?.id === 'preview' || view?.assetId;
   const discussion = Boolean(trial?.comparisonId);
+  const handoff = sceneConversation(project.id, settings.scenes);
   const source = view?.assetId ? 'clip' : view?.id;
   const current = latest?.id === selected?.id;
   return layout(project.title + ' · Live Canvas', `
@@ -508,11 +568,13 @@ export function liveCanvasPage(project, settings) {
               <button class="quiet">Open</button></form>` : '<h2>Project brief</h2>'}
             ${trial ? '' : `<a data-latest href="${base}/canvas?revision=${e(latest?.id)}" ${current ? 'hidden' : ''}>Open latest${latest ? ' · ' + e(latest.label) : ''}</a>`}
             <a class="lc-jump" href="#lc-chat">${discussion ? 'Team review ↓' : 'Chat ↓'}</a>
+            ${settings.scenes?.length ? '<a class="lc-jump" href="#lc-scenes">Scene history ↓</a>' : ''}
             ${screening ? '<button type="button" data-restart>Restart</button><button type="button" data-expand>Full screen</button>' : ''}
             ${trial && timed ? `<button type="button" data-replay-moment>${trial.reference.view.ms === null
               ? 'Replay video' : 'Replay around ' + stamp(trial.reference.view.ms)}</button>` : ''}
           </div>
           <div class="lc-screen">${preview(base, settings)}</div>
+          ${sceneHistory(project.id, target, settings)}
           ${discussion ? '' : trial ? checkPanel(base, trial) : productionPanel(base, settings)}
           ${selected && !trial ? `<div data-working>${workingPanel(project.id, settings.working, selected.id)}</div>
             <p role="status" data-working-status></p>` : ''}
@@ -550,10 +612,10 @@ export function liveCanvasPage(project, settings) {
         </section>
         <section class="lc-thread" aria-labelledby="lc-chat">
           <header><h2 id="lc-chat">Project conversation</h2><a class="lc-jump" href="#lc-preview">Preview ↑</a><a ${open} href="${base}#conversation">History</a></header>
-          ${discussion ? `<div class="lc-channels" role="group" aria-label="Conversation" hidden>
-            <button type="button" data-channel="review" aria-pressed="true">Team review</button>
+          ${discussion || handoff ? `<div class="lc-channels" role="group" aria-label="Conversation" hidden>
+            <button type="button" data-channel="review" aria-pressed="true">${handoff ? 'Scene discussion' : 'Team review'}</button>
             <button type="button" data-channel="chat" aria-pressed="false">Project chat</button>
-          </div>${comparisonPanel(base, trial)}` : ''}
+          </div>${handoff || comparisonPanel(base, trial)}` : ''}
           <div data-release-step>${settings.releaseStep ?? ''}</div>
           <ol data-posts aria-label="Recent messages" tabindex="0">${feed.posts}</ol>
           <button data-unread type="button" hidden>Show new messages ↓</button>
