@@ -1,6 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { filmFinding } from './film-feedback.mjs';
+import { releaseObservation } from './release-guide.mjs';
+import { outcomeBrief, outcomeLabel, outcomeTiming } from './film-outcomes.mjs';
 import { productionActions } from './dispatch-task.mjs';
 import { blenderSpecialist } from './blender-runner.mjs';
 import { blenderModelSpecialist } from './blender-model-runner.mjs';
@@ -741,8 +743,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.leadReview') IS NOT NULL").get(missionId)) {
       throw new StudioError('The lead review uses the Producer, Creative Director and Main Studio Agent in order.', 409);
     }
-    if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND (json_extract(input, '$.launchRequest') IS NOT NULL OR json_extract(input, '$.copyReviewRequest') IS NOT NULL OR json_extract(input, '$.releaseCheckIn') IS NOT NULL)").get(missionId)) {
-      throw new StudioError('Start a new marketing mission to change its evidence or specialist assignments.', 409);
+    if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND (json_extract(input, '$.launchRequest') IS NOT NULL OR json_extract(input, '$.copyReviewRequest') IS NOT NULL OR json_extract(input, '$.releaseCheckIn') IS NOT NULL OR json_extract(input, '$.releaseObservation') IS NOT NULL)").get(missionId)) {
+      throw new StudioError('Start a new mission to change its evidence or specialist assignments.', 409);
     }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.announcementReviewRequest') IS NOT NULL").get(missionId)) {
       throw new StudioError('Start another announcement review to change its evidence or specialist sequence.', 409);
@@ -3224,6 +3226,61 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return id;
       });
     },
+    draftReleaseObservation(projectId, fields, validateTask, outcome) {
+      return write(() => {
+        const current = scope(projectId);
+        if (!canConsultSpecialists(current) || current.id !== fields.scopeId) {
+          throw new StudioError('Review the current project scope before asking the team.', 409);
+        }
+        if (!batchIdPattern.test(fields.id ?? '')) throw new StudioError('Reopen the Canvas to record your observation.');
+        const binding = canvas.bind(projectId, fields);
+        const { link, report } = releaseObservation(db, projectId, fields, binding);
+        if (outcome) {
+          const saved = db.prepare('SELECT build FROM revision_web_build WHERE revision_id = ?').get(binding.revisionId);
+          if (binding.source !== 'web' || !saved || webBuildFingerprint(JSON.parse(saved.build)) !== outcome.manifest) {
+            throw new StudioError('Reopen the saved path on this version.', 409);
+          }
+          report.path = outcomeLabel(outcome);
+          report.timing = outcomeTiming(outcome);
+        }
+        const body = binding.prefix + (outcome ? outcomeBrief(outcome, report.observation) : report.observation);
+        // A retry must match both the saved note and the particular question it answered.
+        if (db.prepare('SELECT 1 FROM project_brief WHERE id = ?').get(fields.id)) {
+          const old = canvas.note(projectId, fields.id);
+          const match = db.prepare(`SELECT m.id, json_extract(t.input, '$.releaseObservation') AS link
+            FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+            WHERE m.project_id = ? AND m.brief_id = ? AND json_type(t.input, '$.releaseObservation') = 'object'`)
+            .get(projectId, fields.id);
+          if (!match || old?.body !== body || !isDeepStrictEqual(JSON.parse(match.link), link)) {
+            throw new StudioError('Start a new observation to change the answer or check-in.', 409);
+          }
+          canvas.attach(projectId, fields.id, binding, false, outcome);
+          return match.id;
+        }
+        if (questionRequest(projectId, fields.id)) throw new StudioError('Start a new observation after asking the team.', 409);
+        if (binding.source === 'preview' && binding.ms !== null) {
+          const duration = content.recutDuration(projectId, binding.revisionId);
+          if (duration && binding.ms >= duration) throw new StudioError('Mark a moment inside the cut.');
+        }
+        db.prepare('INSERT INTO project_brief VALUES (?, ?, ?, ?)').run(fields.id, projectId, body, now());
+        canvas.attach(projectId, fields.id, binding, true, outcome);
+        const id = create(projectId, { briefId: fields.id, title: 'Review observation · ' + link.revision.slice(0, 85),
+          goal: 'Use the creator’s observation to propose a repeatable check and a small experiment. Leave changes and release decisions to the creator.' });
+        for (const [index, name] of [report.lead, 'Main studio agent'].entries()) {
+          const task = { specialist: index ? 'Main Studio Agent' : name, agentId: specialistConsultant.id, action: 'plan',
+            instructions: index ? 'Build on the specialist’s handoff. Suggest what to preserve and one change to compare.'
+              : 'Use the creator’s observation to explain how to repeat the check and what to notice.' };
+          const input = specialistWork(projectId, undefined, specialistNamed(name), current, undefined, null, []);
+          delete input.specialistWork.project.description;
+          input.specialistWork.releaseObservation = report;
+          if (!index) input.releaseObservation = link;
+          validateTask(task, input);
+          insertTask(id, index + 1, task, input);
+        }
+        if (current.mode === 'yolo') startReady(id, current);
+        return id;
+      });
+    },
     draftReleaseCheckIn(projectId, { revisionId, scopeId, key }, validateTask) {
       return write(() => {
         const current = scope(projectId);
@@ -5292,6 +5349,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         launchComparison: firstInput?.launchRequest?.comparisonId,
         launchRetest: firstInput?.launchRequest?.retest,
         releaseCheckIn: firstInput?.releaseCheckIn && { ...firstInput.releaseCheckIn, ...firstInput.specialistWork.releaseBriefing },
+        releaseObservation: firstInput?.releaseObservation && { ...firstInput.releaseObservation, ...firstInput.specialistWork.releaseObservation },
         copyReview: firstInput?.copyReviewRequest && { ...firstInput.copyReviewRequest, ...firstInput.specialistWork.copyReview },
         announcementReview: firstInput?.specialistWork?.announcementReview,
         narratedCut: Boolean(firstInput?.narratedCut),
@@ -5366,6 +5424,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           const input = task.input && JSON.parse(task.input);
           if (input?.launchRequest?.retest) {
             workbench.releaseSource(projectId, input.specialistWork.launch.revision.id, input.launchRequest.retest);
+          }
+          if (input?.releaseObservation && input.releaseObservation.scopeId !== current.id) {
+            throw new StudioError('The scope changed. Return to the check-in to ask the team again.', 409);
           }
           if (input?.releaseCheckIn) {
             const { revisionId, key } = input.releaseCheckIn;

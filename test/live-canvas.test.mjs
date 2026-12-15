@@ -14,7 +14,7 @@ import { leadReviewTeam } from '../src/lead-review.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { adviceQuestion } from '../src/advice-check.mjs';
 import { copyAdvice } from '../src/copy-review.mjs';
-import { releaseAdvice } from '../src/release-guide.mjs';
+import { observationAdvice, releaseAdvice } from '../src/release-guide.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createOllamaBackend, createOllamaRunner } from '../src/ollama-runner.mjs';
@@ -100,6 +100,12 @@ async function launchStudio(t, model) {
         const packet = JSON.parse(request.messages[1].content);
         packets.push(packet);
         if (live) return live.complete(request);
+        if (packet.releaseObservation) {
+          const follow = packet.priorHandoff ?
+            { edit: 'response', question: 'Can you count both pulses now?' } :
+            { hypothesis: 'An input might be missed.', alternative: 'The pulses might overlap.' };
+          return { complete: true, message: { role: 'assistant', content: JSON.stringify(follow) } };
+        }
         if (packet.releaseBriefing) {
           const report = packet.priorHandoff ? { choice: 'second', question: 'Which promise would a new player read into the invitation?' }
             : { choice: packets.length === 1 ? 'unsupported' : 'first' };
@@ -158,6 +164,165 @@ test('release coaching explains the order of both checks and requires the actual
   assert.throws(() => agent.read('{"choice":"second","question":"It passed."}'));
 });
 
+test('observation follow-ups keep the test fixed and restrict suggestions to the work under review', () => {
+  const report = { lead: 'Playability Specialist', kind: 'game', stage: 'review', positionMs: null };
+  const main = 'Main studio agent';
+  assert.throws(() => observationAdvice(report, main), /specialist/u);
+  assert.throws(() => observationAdvice(report, report.lead).read('{"hypothesis":"Missed input","alternative":"Missed input"}'));
+  const advice = observationAdvice(report, main, 'Input or feedback?');
+  assert.throws(() => advice.read('{"edit":"Add a third tap","question":"Which one?"}'));
+  assert.throws(() => advice.read('{"edit":"sync","question":"What happens?"}'));
+  assert.throws(() => advice.read('{"edit":"response","question":"Was it missed? Is it late?"}'));
+  const answer = advice.read('{"edit":"response","question":"Do the counts agree? ?"}').answer;
+  assert.ok(answer.endsWith('Do the counts agree?') && answer.includes('accepted input'));
+  assert.deepEqual(observationAdvice({ ...report, stage: 'hold' }, main, 'Hold').format.properties.edit.enum, ['evidence']);
+});
+
+// Make sure the first tap landed before doing anything that tests player continuity.
+async function signalOnce(frame) {
+  const signal = frame.getByRole('button', { name: 'Signal' });
+  // A return link can land at the wording below the cross-origin player.
+  // Bring the iframe on screen before asking Chrome to interact inside it.
+  await frame.owner().scrollIntoViewIfNeeded();
+  await signal.tap();
+  await frame.locator('output').filter({ hasText: /^1$/u }).waitFor();
+}
+
+test('a release observation saves the open version and asks the original team without retyping the note',
+  { timeout: 240_000 }, async t => {
+  const model = process.env.GAMEBRAIN_TEST_OBSERVATION_OPENBOT;
+  const { store, project, other, root, base, origin, post, build, request, page, packets, worker, complete } = await launchStudio(t, model);
+  const revisionId = await build();
+  const scope = { workspace: root, mode: 'mission', agentIds: [specialistConsultant.id], actions: ['plan'] };
+  const scopeId = store.missions.saveScope(project, scope);
+  const check = await post(base + '/conversation/release-check', { revisionId, scopeId, key: store.releaseGuide(project, revisionId).key });
+  const checkId = check.split('/').at(-1);
+  const earlier = () => store.missions.details(project, checkId);
+  const path = base + '/canvas';
+  const brief = 'When I tap Signal twice quickly, I can only see one pulse.';
+  const fields = { scopeId, checkInTask: earlier().tasks[1].id, brief, id: randomUUID(), revisionId, source: 'web' };
+  assert.equal((await request(path, fields)).status, 404);
+  await post(check + '/authorize', { mode: 'mission', reviewed: earlier().reviewKey });
+  await complete(checkId);
+  const newer = await build();
+  const [specialist, main] = earlier().tasks;
+  const respond = path + '?respond=' + main.id;
+  assert.ok((await (await request(check)).text()).includes(respond + '#lc-chat'));
+  assert.equal((await request(respond.replace(project, other))).status, 404);
+  assert.equal((await request(respond + '&revision=' + newer)).status, 409);
+  assert.equal((await request(path + '?respond=' + specialist.id)).status, 404);
+  assert.equal((await request(path, fields, { Cookie: '' })).status, 401);
+  assert.equal((await request(path, fields, { Origin: 'https://elsewhere.test' })).status, 403);
+  for (const [changes, code] of [[{ revisionId: newer }, 409], [{ checkInTask: specialist.id }, 404],
+    [{ scopeId: randomUUID() }, 409], [{ source: 'clip' }, 409], [{ 'role-editor': 'yes' }, 400],
+    [{ standalone: 'yes' }, 400], [{ brief: '' }, 400], [{ positionMs: '230' }, 400]]) {
+    assert.equal((await request(path, { ...fields, ...changes })).status, code, JSON.stringify(changes));
+  }
+  assert.equal((await request(path.replace(project, other), fields)).status, 409);
+  assert.throws(() => store.missions.draftReleaseObservation(project, fields, task => {
+    if (task.specialist === 'Main Studio Agent') throw new Error('Second role unavailable');
+  }), /Second role unavailable/u);
+  assert.equal(store.canvasNote(project, fields.id), undefined);
+  assert.equal(store.missions.list(project).length, 1);
+  const tab = chrome && await page(375);
+  const teamButton = tab && tab.getByRole('button', { name: 'Report what I noticed' });
+  const player = tab && tab.frameLocator('iframe.web-player');
+  if (tab) {
+    await tab.goto(origin + path + '?revision=' + newer);
+    assert.equal(await teamButton.count(), 0);
+    await tab.goto(origin + path + '?revision=' + revisionId);
+    await signalOnce(player);
+    const editor = tab.locator('#lc-text');
+    await editor.fill(brief);
+    await teamButton.tap();
+    assert.equal(await editor.inputValue(), brief);
+    await tab.locator('[data-clear-team]').tap();
+    assert.equal(await editor.inputValue(), brief);
+    await teamButton.tap();
+    fields.id = await tab.locator('[data-compose] [name=id]').inputValue();
+    await tab.getByRole('button', { name: 'Save and draft follow-up' }).tap();
+    await tab.getByText(/Observation saved/u).waitFor();
+    await tab.getByRole('link', { name: 'Review observation', exact: true }).waitFor();
+    assert.equal(await editor.inputValue(), '');
+    assert.equal(await player.locator('output').innerText(), '1');
+  }
+  const sent = await request(path, fields);
+  assert.equal(sent.status, 201, await sent.clone().text());
+  const { id } = await sent.json();
+  const detail = () => store.missions.details(project, id);
+  assert.equal(detail().state, 'draft');
+  assert.deepEqual(detail().tasks.map(task => task.specialist), ['Playability Specialist', 'Main Studio Agent']);
+  assert.equal(store.missions.list(project).length, 2);
+  assert.equal(store.canvasNote(project, fields.id).revision_id, revisionId);
+  assert.equal(detail().releaseObservation.coaching, main.answer);
+  assert.equal((await request(path, { ...fields, brief: 'Changed text.' })).status, 409);
+  assert.equal((await request(path, { ...fields, source: 'revision' })).status, 409);
+  const mission = base + '/missions/' + id;
+  const panel = await (await request(mission)).text();
+  assert.ok(panel.includes(check + '#task-' + main.id) && panel.includes(path + '?note=' + fields.id));
+  assert.equal(await worker.tick(), false);
+  await post(mission + '/authorize', { mode: 'mission', reviewed: detail().reviewKey });
+  await complete(id);
+  const [lead, coach] = detail().tasks;
+  const follow = packets.filter(packet => packet.releaseObservation);
+  assert.equal(follow.at(-1).priorHandoff, lead.answer);
+  assert.ok(follow.every(p => p.releaseObservation.observation === brief && p.releaseObservation.specialistCheck === specialist.answer));
+  assert.doesNotMatch(JSON.stringify(follow), /First light|Next light|Watch for a signal|Time the first pulse/u);
+  assert.match(coach.answer, /\?$/u);
+  if (model) {
+    for (const task of [lead, coach]) assert.equal(task.model_provider, 'OpenBot transport / Ollama');
+    t.diagnostic(lead.answer + '\n' + coach.answer);
+  }
+  const posts = store.conversation(project).recent.filter(row => row.observation_note === fields.id);
+  assert.deepEqual(posts.map(row => row.kind).sort(), ['brief', 'handoff', 'handoff']);
+  assert.ok(posts.every(row => row.original_check === checkId));
+  if (tab) {
+    const links = tab.getByRole('link', { name: 'Reopen observation', exact: true });
+    await links.last().waitFor({ timeout: 14000 });
+    assert.equal(await links.last().getAttribute('href'), path + '?note=' + fields.id);
+    assert.equal(await player.locator('output').innerText(), '1');
+    assert.ok(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  }
+  assert.equal(store.canvasVersions.state(project).current.id, newer);
+  assert.equal(store.catalog().length, 0);
+  // Older questions remain actionable after they fall out of the recent feed.
+  // The worker clock advances four seconds per tick, independent of wall time.
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 60_000 });
+  try {
+    for (let i = 0; i < 31; i++) store.postBrief(project, { id: randomUUID(), brief: 'Other scene ' + i });
+  } finally { t.mock.timers.reset(); }
+  assert.ok(!store.conversation(project).recent.some(row => row.id === main.id));
+  const archived = await (await request(respond)).text();
+  assert.ok(archived.includes('data-saved-check="' + main.id + '"'));
+  assert.ok((await (await request(base + '?chat=2')).text()).includes(respond + '#lc-chat'));
+  if (tab) {
+    await tab.goto(origin + check);
+    await tab.getByRole('link', { name: 'Answer in Canvas' }).tap();
+    await tab.waitForURL(origin + respond + '#lc-chat');
+    await tab.locator('[data-saved-check] summary').tap();
+    assert.ok((await tab.locator('[data-saved-check]').innerText()).includes(specialist.answer));
+    assert.equal(await tab.locator('[data-compose] [name=revisionId]').inputValue(), revisionId);
+    await tab.locator('#lc-text').fill('A late observation about the same pulse.');
+  }
+  const auto = store.missions.saveScope(project, { ...scope, mode: 'yolo' });
+  assert.equal((await request(path, { ...fields, id: randomUUID() })).status, 409);
+  if (tab) {
+    await tab.getByRole('button', { name: 'Save and draft follow-up' }).tap();
+    await tab.getByText(/Permissions changed/u).waitFor();
+    assert.equal(await tab.locator('#lc-text').inputValue(), 'A late observation about the same pulse.');
+    assert.equal(store.missions.list(project).length, 2);
+    await tab.locator('[data-clear-team]').tap();
+    await tab.getByRole('button', { name: 'Resume check-in', exact: true }).tap();
+    assert.equal(await tab.locator('#lc-text').inputValue(), 'A late observation about the same pulse.');
+    assert.equal(store.missions.list(project).length, 2);
+    await tab.getByRole('button', { name: 'Save and ask · Scoped YOLO' }).tap();
+    await tab.getByText('Observation saved. Team queued.', { exact: false }).waitFor();
+    assert.equal(store.missions.list(project).length, 3);
+  }
+  const next = await request(path, { ...fields, id: randomUUID(), scopeId: auto });
+  assert.equal(store.missions.details(project, (await next.json()).id).state, 'ready');
+});
+
 test('the release check-in stays with the open version and brings specialist advice back to the conversation',
   { timeout: 180_000 }, async t => {
   const model = process.env.GAMEBRAIN_TEST_RELEASE_CHECK_OPENBOT;
@@ -206,7 +371,7 @@ test('the release check-in stays with the open version and brings specialist adv
   const frame = tab && tab.frameLocator('iframe.web-player');
   if (tab) {
     await tab.goto(origin + room);
-    await frame.getByRole('button', { name: 'Signal' }).tap();
+    await signalOnce(frame);
     await composer.fill('Keep this note while the team works');
     await panel.locator('summary').tap();
     assert.equal(await panel.getByRole('link', { name: 'Review social post' }).getAttribute('href'), copyPath);
@@ -317,8 +482,9 @@ test('a copy review pairs a playable version with the reviewer and writer before
   if (tab) {
     await tab.goto(origin + base + '/marketing?revision=' + revisionId);
     await tab.getByRole('link', { name: 'Check copy against this version' }).tap();
+    await tab.waitForURL(origin + route);
     const player = tab.frameLocator('iframe[title="Play release First light"]');
-    await player.getByRole('button', { name: 'Signal' }).tap();
+    await signalOnce(player);
     assert.equal(await player.locator('output').innerText(), '1');
     await tab.getByLabel('One sentence you can confirm').fill(publicDetail);
     ask.requestId = await tab.locator('[name=requestId]').inputValue();
@@ -362,11 +528,12 @@ test('a copy review pairs a playable version with the reviewer and writer before
   if (tab) {
     await tab.goto(origin + path);
     await tab.getByRole('link', { name: 'Return to copy review' }).tap();
+    await tab.waitForURL(origin + route + '?mission=' + missionId + '#wording');
     const copy = tab.getByLabel('Audience copy');
     const use = tab.getByRole('button', { name: 'Try this wording' });
     const approve = tab.getByRole('button', { name: 'Approve saved copy' });
     const player = tab.frameLocator('iframe[title="Play release First light"]');
-    await player.getByRole('button', { name: 'Signal' }).tap();
+    await signalOnce(player);
     await use.scrollIntoViewIfNeeded();
     await use.tap();
     assert.equal(await copy.inputValue(), review.suggestion);

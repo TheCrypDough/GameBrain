@@ -14,6 +14,13 @@ const video = find('video.review-video');
 const mark = find('[data-mark]');
 const base = root.dataset.project;
 
+function showObservationActions(container) {
+  for (const button of container.querySelectorAll('[data-observe]')) {
+    button.hidden = button.dataset.revision !== root.dataset.revision;
+  }
+}
+showObservationActions(posts);
+
 function scrollToEnd() {
   posts.scrollTop = posts.scrollHeight;
   unread.hidden = true;
@@ -34,6 +41,7 @@ function updatePosts(html, own) {
   const before = anchor?.getBoundingClientRect().top;
   const template = document.createElement('template');
   template.innerHTML = html;
+  showObservationActions(template.content);
   const current = new Map(Array.from(posts.children, li => [li.dataset.post, li]));
   const rows = Array.from(template.content.children, li => {
     const old = current.get(li.dataset.post);
@@ -155,6 +163,9 @@ function teamComposer(picker) {
   const standalone = compose.elements.standalone;
   const text = compose.elements.brief;
   const originalLength = text.maxLength;
+  const path = find('[data-observation-path]');
+  const choice = path?.querySelector('select');
+  choice?.addEventListener('change', () => { text.maxLength = choice.value ? 900 : originalLength; });
   const search = picker.querySelector('input[type="search"]');
   const roster = picker.querySelector('.lc-roster');
   const members = [...roster.querySelectorAll('[data-member]')];
@@ -165,18 +176,30 @@ function teamComposer(picker) {
   let selected = [], reply, plan = false;
   let scope = { scopeId: picker.dataset.scope, mode: picker.dataset.mode, compare: !compare.parentElement.hidden };
   let offered;
+  const saved = find('[data-saved-check]');
+  const resume = find('[data-resume-check]');
 
   function commit(roles, teamPlan = false, parent) {
     selected = roles;
     plan = teamPlan;
     reply = parent;
-    const active = roles.length > 0;
+    const observing = Boolean(reply?.checkInTask);
+    const active = observing || roles.length > 0;
+    if (resume) resume.hidden = reply?.checkInTask === saved.dataset.savedCheck;
     targets.hidden = !active;
     if (standalone) standalone.hidden = active;
     address.textContent = active ? 'Change team' : 'Ask the team';
+    address.hidden = observing;
+    if (path) path.hidden = !observing;
     const list = find('[data-recipients]');
     list.open = false;
     list.hidden = roles.length <= 2;
+    if (observing) {
+      find('[data-selected]').textContent = 'Observation for ' + reply.lead + ' and Main Studio Agent';
+      send.textContent = reply.mode === 'yolo' ? 'Save and ask · Scoped YOLO' : 'Save and draft follow-up';
+      text.maxLength = choice?.value ? 900 : originalLength;
+      return;
+    }
     const names = roles.map(name).join(', ');
     list.querySelector('p').textContent = names;
     const leads = members.filter(input => input.dataset.group);
@@ -212,6 +235,15 @@ function teamComposer(picker) {
   }
   root.classList.add('lc-chat-enabled');
   address.hidden = false;
+  if (saved) commit([], false, { checkInTask: saved.dataset.savedCheck, lead: saved.dataset.lead, ...scope });
+  resume?.addEventListener('click', () => {
+    const current = previous ? previous.chat : scope;
+    if (!current) return notice(result, 'Enable local specialist planning to resume this check-in.',
+      '/missions?agents=1#scope', 'Review permissions ↗');
+    commit([], false, { checkInTask: saved.dataset.savedCheck, lead: saved.dataset.lead, ...current });
+    notice(result, current.mode === 'yolo' ? 'Scoped YOLO will start both replies when you send.' : 'You can review the draft before agents start.');
+    text.focus();
+  });
   address.addEventListener('click', () => {
     // A remote permission change never upgrades a draft on its own. Only
     // accept the mode shown when the creator explicitly confirms the picker.
@@ -249,6 +281,16 @@ function teamComposer(picker) {
   });
   find('[data-clear-team]').addEventListener('click', () => { commit([]); text.focus(); });
   posts.addEventListener('click', event => {
+    const observe = event.target.closest('[data-observe]');
+    if (observe && !observe.hidden && compose.getAttribute('aria-busy') !== 'true') {
+      commit([], false, { checkInTask: observe.dataset.observe, lead: observe.dataset.lead,
+        scopeId: observe.dataset.scope, mode: observe.dataset.mode });
+      notice(result, mark && !compose.elements.positionMs.value
+        ? 'Use Mark time to attach the moment you noticed, or describe the whole version.'
+        : 'Describe what you tried and what happened. This saves a private note with the follow-up.');
+      text.focus();
+      return;
+    }
     const button = event.target.closest('[data-reply]');
     if (!button || compose.getAttribute('aria-busy') === 'true') return;
     const role = members.find(input => input.dataset.member === button.dataset.role);
@@ -259,6 +301,15 @@ function teamComposer(picker) {
   return {
     clear() { commit([]); },
     include(fields) {
+      if (reply?.checkInTask) {
+        fields.set('checkInTask', reply.checkInTask);
+        fields.set('scopeId', reply.scopeId);
+        if (choice?.value) {
+          fields.set('route', choice.value);
+          fields.set('manifest', choice.dataset.manifest);
+        }
+        return;
+      }
       if (!selected.length) return;
       fields.set('askTeam', 'yes');
       fields.set('scopeId', scope.scopeId);
@@ -337,7 +388,15 @@ root.addEventListener('submit', async event => {
     const data = await response.json();
     if (!response.ok) {
       notice(output, data.error || 'Could not save this change.');
-      if (brief && fields.has('askTeam') && response.status === 409) {
+      if (brief && fields.has('checkInTask') && response.status === 409) {
+        await refresh();
+        if (previous?.chat?.scopeId !== fields.get('scopeId')) {
+          const action = find('[data-saved-check]') ? 'Choose Clear and then Resume check-in.' :
+            'Choose Report what I noticed again.';
+          notice(output, 'Permissions changed. ' + action + ' Your text is still here.',
+            '/missions?agents=1#scope', 'Review permissions ↗');
+        }
+      } else if (brief && fields.has('askTeam') && response.status === 409) {
         if (running) await running;
         await refresh();
         if (previous?.chat?.scopeId !== fields.get('scopeId')) notice(output, previous?.chat
@@ -376,7 +435,12 @@ root.addEventListener('submit', async event => {
     } else if (brief) {
       if (mark) clearMark();
       team?.clear();
-      if (fields.has('askTeam')) {
+      if (fields.has('checkInTask')) {
+        if (find('[data-saved-check]')) find('[data-saved-check]').hidden = true;
+        const ready = data.mode === 'yolo';
+        notice(output, ready ? 'Observation saved. Team queued.' : 'Observation saved. Approve the follow-up to hear from the team.',
+          '/missions/' + data.id, ready ? 'Open follow-up ↗' : 'Review follow-up ↗');
+      } else if (fields.has('askTeam')) {
         const ready = data.mode === 'yolo';
         notice(output, ready ? 'Team queued under Scoped YOLO.' : 'Question drafted. Approve it to start replies.',
           '/missions/' + data.id, ready ? 'Open mission ↗' : 'Review mission ↗');

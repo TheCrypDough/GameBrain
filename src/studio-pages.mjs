@@ -1303,12 +1303,18 @@ export function releaseStep(base, step, scope, live = false) {
 }
 
 export function releaseHandoff(base, post, open = '') {
+  if (post.observation_note) return `<div class="row release-handoff">
+    ${post.note_revision ? `<a ${open} href="${base}/missions/${e(post.discussion_id)}">Review observation</a>`
+      : `<a ${open} href="${base}/canvas?note=${e(post.observation_note)}">Reopen observation</a>`}
+    <a ${open} href="${base}/missions/${e(post.original_check)}">Original check-in</a>
+  </div>`;
   if (!post.launch_revision) return '';
   const id = e(post.launch_revision);
   const copy = post.review_copy || post.launch_copy;
   const discussion = post.review_copy ? '?mission=' + e(post.mission_id) + '#wording' : '';
   return `<div class="row release-handoff">
     <a ${open} href="${base}/canvas?revision=${id}#lc-chat">${post.release_key ? 'Check current step' : 'Open version'} · ${e(post.launch_label)}</a>
+    ${!open && post.check_lead ? `<a href="${base}/canvas?respond=${e(post.id)}#lc-chat">Answer in Canvas</a>` : ''}
     ${copy ? `<a ${open} href="${base}/marketing/assets/${e(copy)}/review${discussion}">Review wording</a>` : ''}
     </div>`;
 }
@@ -7122,7 +7128,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
       ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
     ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">
       <button class="quiet">Close after checking OpenBot</button></form>` : ''}
-    ${mission.state === 'draft' && !mission.cameraCrew && !mission.filmPaths && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.copyReview && !mission.releaseCheckIn && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.comparisonCoach && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.blenderFilm && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
+    ${mission.state === 'draft' && !mission.cameraCrew && !mission.filmPaths && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.copyReview && !mission.releaseCheckIn && !mission.releaseObservation && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.comparisonCoach && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.blenderFilm && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
   </li>`;
 }
 
@@ -7468,10 +7474,20 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
           <p class="prose">${e(mission.launch.followUp.sentCopy.copy)}</p></details>
       </section>` : ''}
       ${firstCopy ? `<a class="quiet" href="${projectPath(project.id)}/marketing/assets/${e(firstCopy)}/review">Review team drafts</a>` : ''}
+      ${mission.releaseObservation ? `<section class="panel">
+        <h3>Observation · ${e(mission.releaseObservation.revision)}${mission.releaseObservation.positionMs === null ? '' :
+          ' · ' + (mission.releaseObservation.positionMs / 1000).toFixed(3) + ' s'}</h3>
+        <p class="prose">${e(mission.releaseObservation.observation)}</p>
+        ${mission.releaseObservation.path ? `<p>${e(mission.releaseObservation.path)} · ${e(mission.releaseObservation.timing)}</p>` : ''}
+        <div class="row"><a class="quiet" href="${projectPath(project.id)}/canvas?note=${e(mission.releaseObservation.briefId)}">Reopen observation</a>
+          <a href="${projectPath(project.id)}/missions/${e(mission.releaseObservation.missionId)}#task-${e(mission.releaseObservation.taskId)}">Original check-in</a></div>
+        <p>The team can suggest a test and a change from your description. You decide what to try.</p>
+      </section>` : ''}
       ${mission.releaseCheckIn ? `<section class="panel">
         <h3>Release check-in · ${e(mission.releaseCheckIn.revision)}</h3>
         <p>When requested · ${e(mission.releaseCheckIn.why)}</p>
         <p>The specialists read the saved release status. You test the work and make the decision.</p>
+        ${mission.complete && mission.tasks.length === 2 ? `<a class="action" href="${projectPath(project.id)}/canvas?respond=${e(mission.tasks[1].id)}#lc-chat">Answer in Canvas</a>` : ''}
         <a class="quiet" href="${projectPath(project.id)}/canvas?revision=${e(mission.releaseCheckIn.revisionId)}#lc-chat">Return to this version’s conversation</a>
       </section>` : ''}
       ${mission.launchComparison ? `<p><a href="${projectPath(project.id)}/comparisons/${e(mission.launchComparison)}#next-revision">Return to preferred revision</a></p>` : ''}
@@ -7501,7 +7517,7 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope,
         { canSaveDocuments, documents, previewTools, canRetestProposal, canRetestMappedGodot, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines, testedBuildEngines })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
-      ${mission.state === 'draft' && !mission.cameraCrew && !mission.filmPaths && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.copyReview && !mission.releaseCheckIn && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.comparisonCoach && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.blenderFilm && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
+      ${mission.state === 'draft' && !mission.cameraCrew && !mission.filmPaths && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.copyReview && !mission.releaseCheckIn && !mission.releaseObservation && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.comparisonCoach && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.blenderFilm && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
           ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent =>
             [agent, agent === specialistConsultant.id ? 'Local named specialist' : agent])))}</select></label>`
