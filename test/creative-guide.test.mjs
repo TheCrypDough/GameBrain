@@ -1146,6 +1146,11 @@ async function planRevision({ store, post, send, project, base, canvas, origin, 
     await choice.getByRole('button', { name: 'Save direction' }).tap();
     const resume = choice.getByRole('link', { name: /Continue with this edit/u });
     await resume.waitFor({ timeout: 5000 });
+    const saved = screen.locator('[data-saved-note="' + pick.requestId + '"]');
+    await saved.waitFor({ timeout: 6000 });
+    assert.ok((await saved.innerText()).includes(pick.brief));
+    assert.ok((await saved.innerText()).includes('Main Studio Agent · Option 1'));
+    assert.equal(await saved.locator('a').first().getAttribute('href'), await resume.getAttribute('href'));
     assert.equal(screen.url(), origin + room);
     await screen.goto(origin + await resume.getAttribute('href'));
   }
@@ -1154,6 +1159,25 @@ async function planRevision({ store, post, send, project, base, canvas, origin, 
   if (screen) assert.equal(screen.url(), origin + edit);
   assert.equal((await send(edit)).status, 200);
   assert.equal((await send(pair + '/direction', { ...pick, brief: 'Another request' })).status, 409);
+  assert.equal((await send(pair + '/direction', { ...pick, option: '1' })).status, 409);
+  const restored = await (await send(room)).text();
+  assert.ok(restored.includes('data-saved-note="' + pick.requestId + '"') && restored.includes(pick.brief));
+  assert.ok((await (await send(path)).text()).includes('data-saved-note="' + pick.requestId + '"'));
+  assert.equal(store.releaseExperiment(project, pick.requestId), undefined);
+  const alternative = { ...pick, option: '1', requestId: randomUUID(), brief: 'Test a different idea on a copy.' };
+  await post(pair + '/direction', alternative);
+  assert.deepEqual(store.reviewDirections(project, fromMission).map(d => [d.noteId, d.optionIndex]),
+    [[alternative.requestId, 1], [pick.requestId, 0]]);
+  if (film) {
+    for (let i = 0; i < 2; i++) await post(pair + '/direction', { ...alternative, requestId: randomUUID() });
+    const compact = await (await send(room)).text();
+    assert.equal(compact.match(/data-saved-note=/gu)?.length, 3);
+    assert.ok(compact.includes(path + '#saved-directions'));
+    assert.ok(!compact.includes('data-saved-note="' + pick.requestId + '"'));
+    const history = await (await send(path)).text();
+    assert.equal(history.match(/data-saved-note=/gu)?.length, 4);
+    assert.ok(history.includes('data-saved-note="' + pick.requestId + '"'));
+  }
   const note = store.canvasNote(project, pick.requestId);
   assert.equal(note.revision_id, candidate);
   assert.equal(note.position_ms, time);
@@ -1181,7 +1205,7 @@ async function planRevision({ store, post, send, project, base, canvas, origin, 
     assert.equal(store.comparisons.get(project, otherId).verdict, 'inconclusive');
     assert.equal(store.latestRevision(project).id, candidate);
   }
-  return note;
+  return { ...note, fromMission, room };
 }
 
 async function compareRevision({ store, post, send, project, base, canvas, origin, screen, baseline, candidate, noteId, criterion, run, packets, checkId }) {
@@ -1410,6 +1434,9 @@ async function screenPlan({ store, post, send, packets, project, base, path, boa
     const another = await post(direct, { requestId: randomUUID(), scopeId: store.missions.scope(project).id,
       noteId: next.brief_id, direction: reopened.review.text, sourceHash });
     const followUp = store.missions.details(project, another.split('/').at(-1));
+    const resumed = store.reviewDirections(project, next.fromMission).find(row => row.noteId === next.brief_id);
+    assert.equal(resumed.work.id, followUp.id);
+    assert.equal(resumed.work.next.specialist, followUp.tasks[0].specialist);
     assert.deepEqual(followUp.editScan.clips, pick.clips);
     assert.equal(followUp.editScan.review.revisionId, latest.id);
     assert.equal(followUp.editScan.review.positionMs, next.position_ms);
@@ -1428,6 +1455,10 @@ async function exercise(t, delegate, guideId = 'film', game = guideId === 'game'
         return { complete: true, message: { role: 'assistant', content: JSON.stringify({ summary: 'Report the landing on turn one.',
           before: "return turn ? 'Ferry turning...' : 'Offshore';", after: "return turn ? 'At the pier' : 'Offshore';",
           check: 'Tap once, then restart.' }) } };
+      }
+      if (prototype && format?.properties?.before && messages[1].content.includes('Highlight the destination.')) {
+        return { complete: true, message: { role: 'assistant', content: JSON.stringify({ summary: 'Highlight the pier.',
+          before: '>Turn to pier</button>', after: '>Turn to <strong>Pier</strong></button>', check: 'Find the bold pier label.' }) } };
       }
       if (prototype && format?.properties?.before) return { complete: true, message: { role: 'assistant',
         content: JSON.stringify({ summary: 'Clarify the button.', before: '>Turn</button>', after: '>Turn to pier</button>',
@@ -1499,8 +1530,9 @@ async function exercise(t, delegate, guideId = 'film', game = guideId === 'game'
       return { complete: true, message: { role: 'assistant', content } };
     }
   };
+  const recovery = game && delegate && !model && guideId === 'game' ? {} : undefined;
   const { store, runner, worker, send, post, origin, screen, browser, scratchRoot, backend, builds, mediaRoot, firstPrompt, webBuilds } =
-    await crewStudio(t, { model, delegate, fixture, packets });
+    await crewStudio(t, { model, delegate, fixture, packets, recovery });
   const brief = {
     audience: game ? 'Steer a ferry between two lighted piers. Stop at the landing.' :
       'An elevator stalls. The motor dies. A bell rings before the doors open.',
@@ -1834,8 +1866,43 @@ async function exercise(t, delegate, guideId = 'film', game = guideId === 'game'
         const changed = await post(editPath, { ...updated, requestId: randomUUID(), checks: 'tap #action' });
         assert.equal(store.missions.details(project, changed.split('/').at(-1)).prototype.previousTest.repeat, false);
       }
-      await compareRevision({ store, post, send, project, base, canvas, origin, screen,
+      const direction = await compareRevision({ store, post, send, project, base, canvas, origin, screen,
         baseline: revisionId, candidate: edited, noteId, criterion: change, run, packets, checkId });
+      if (!model) {
+        const chosen = () => store.reviewDirections(project, direction.fromMission).find(row => row.noteId === direction.brief_id);
+        const scopeId = store.missions.saveScope(project, { ...scope, actions: ['plan', 'build', ...(screen ? ['test'] : [])],
+          agentIds: [...scope.agentIds, studioLead.id, modelTrialSpecialist.id, ...(screen ? [browserQaSpecialist.id] : [])] });
+        const input = store.revisionWebBuild(project, edited).build;
+        const route = base + '/prototype/' + direction.brief_id;
+        const task = await post(route, { ...updated, scopeId, requestId: randomUUID(), sourceId: edited,
+          sourceSha256: input.files[0].sha256, moveDigest: store.missions.reviewMove(project, edited, input, 'custom').digest });
+        const draft = store.missions.details(project, task.split('/').at(-1));
+        assert.equal(chosen().work.id, draft.id);
+        assert.equal(chosen().result, undefined);
+        await post(task + '/authorize', { mode: 'mission', reviewed: draft.reviewKey });
+        await run(draft.tasks.length);
+        const result = chosen().result;
+        assert.equal(result?.id, draft.prototype.revisionId, JSON.stringify(store.missions.details(project, draft.id).tasks.map(t => t.last_error)));
+        assert.equal(store.reviewDirections(project, direction.fromMission)[0].result, undefined);
+        await webBuilds.verify(input);
+        if (recovery) {
+          const expected = store.reviewDirections(project, direction.fromMission);
+          recovery.verify = async (restored, files) => {
+            assert.deepEqual(restored.reviewDirections(project, direction.fromMission), expected);
+            for (const version of [edited, result.id]) await files.verify(restored.revisionWebBuild(project, version).build);
+            t.diagnostic('Restored both game versions and the selected option with its exact result after relocation.');
+          };
+        }
+        if (screen) {
+          await screen.goto(origin + direction.room);
+          const card = screen.locator('[data-saved-note="' + direction.brief_id + '"]');
+          const href = await card.getByRole('link', { name: /Play new version/u }).getAttribute('href');
+          assert.equal(href, canvas + '?revision=' + result.id);
+          await screen.goto(origin + href);
+          assert.equal(await screen.frameLocator('iframe.web-player').locator('#action strong').innerText(), 'Pier');
+          assert.equal(store.catalog().length, 0);
+        }
+      }
     } else {
       Object.assign(fields, { sourceBriefId: requestId, format: 'landscape', intent: saved.goal, title: saved.title });
       for (const [i, shot] of saved.handoff.shots.entries()) {

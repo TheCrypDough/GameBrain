@@ -14,6 +14,7 @@ const video = find('video.review-video');
 const mark = find('[data-mark]');
 const base = root.dataset.project;
 const replay = find('[data-replay-reply]');
+const savedDirections = find('[data-saved-directions]');
 const comparison = replay?.dataset.comparison;
 if (comparison) {
   const channels = find('.lc-channels');
@@ -59,6 +60,7 @@ function trackReply({ id, directionId, craftId }) {
     find('[data-replay-drafts]').prepend(previous);
   }
   replay.replaceChildren();
+  savedDirections?.replaceChildren();
   replay.dataset.replayReply = id;
   replay.dataset.directionId = directionId;
   replay.dataset.craftId = craftId;
@@ -129,7 +131,7 @@ async function refresh(own = false) {
   if (document.hidden && !own) return;
   running = (async () => {
     const src = player?.getAttribute('src');
-    const follow = replay && !replay.querySelector('[data-replay-edit]') && replay.dataset.replayReply;
+    const follow = replay?.dataset.replayReply;
     const response = await fetch(base + '/canvas/feed', {
       headers: { Accept: 'application/json', ...(tag && { 'If-None-Match': tag }),
         ...(follow && { [comparison ? 'X-Canvas-Comparison' : 'X-Canvas-Recheck']: comparison || replay.dataset.parent, 'X-Canvas-Followup': follow }),
@@ -143,7 +145,18 @@ async function refresh(own = false) {
     if (response.status !== 304) {
       if (!response.ok) throw new Error();
       const feed = await response.json();
-      if (feed.replay && follow === replay?.dataset.replayReply && feed.replay !== previous?.replay) {
+      const currentReply = follow && follow === replay.dataset.replayReply;
+      if (currentReply && savedDirections && feed.directions !== undefined && feed.directions !== previous?.directions) {
+        const focused = savedDirections.contains(document.activeElement) && document.activeElement;
+        const note = focused && focused.closest('[data-saved-note]')?.dataset.savedNote;
+        savedDirections.innerHTML = feed.directions;
+        if (focused) {
+          const item = Array.from(savedDirections.querySelectorAll('[data-saved-note]')).find(row => row.dataset.savedNote === note);
+          const action = Array.from(item?.querySelectorAll('a,button') ?? []).find(el => el.href === focused.href);
+          (action || item || savedDirections.querySelector('h3'))?.focus({ preventScroll: true });
+        }
+      }
+      if (currentReply && feed.replay && !replay.querySelector('[data-replay-edit]') && feed.replay !== previous?.replay) {
         const template = document.createElement('template');
         template.innerHTML = feed.replay;
         const panel = template.content.firstElementChild;
@@ -583,6 +596,7 @@ root.addEventListener('submit', async event => {
       notice(output, ready ? 'Queued under Scoped YOLO.' : 'Mission drafted.', '/missions/' + data.id,
         ready ? 'Open mission ↗' : 'Review mission ↗');
     }
+    if (direction && running) await running;
     refresh(brief || checking || trial);
   } catch {
     notice(output, 'Save unconfirmed. Check your connection and project history before retrying.');

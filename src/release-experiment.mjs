@@ -36,11 +36,89 @@ export const experimentContributionSchema = `
   PRAGMA user_version = 85;
 `;
 
+// Ordinary comparisons can have two editable options. Unlike an experiment
+// neither is necessarily a repeat check. Older unlinked notes stay unlinked.
+export const comparisonDirectionSchema = `
+  CREATE TABLE IF NOT EXISTS comparison_option_note (
+    brief_id TEXT PRIMARY KEY REFERENCES canvas_note(brief_id),
+    mission_id TEXT NOT NULL REFERENCES mission(id),
+    option_index INTEGER NOT NULL CHECK(option_index IN (0, 1))
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS comparison_options_by_mission ON comparison_option_note(mission_id);
+  CREATE INDEX IF NOT EXISTS experiment_directions_by_mission ON experiment_direction(mission_id);
+  PRAGMA user_version = 86;
+`;
+
 function latestComparison(db, projectId, revisionId, noteId) {
   return db.prepare(`SELECT c.id, c.verdict, v.label FROM release_experiment_comparison e
     JOIN revision_comparison c ON c.id = e.comparison_id JOIN revision v ON v.id = c.candidate_id
     WHERE c.project_id = ? AND c.baseline_id = ? AND e.brief_id = ? ORDER BY c.rowid DESC LIMIT 1`)
     .get(projectId, revisionId, noteId);
+}
+
+// Only follow work explicitly started from this direction. Another note on
+// the same version (or even the same frame) can have entirely different edits.
+export function reviewDirections(db, projectId, missionId, limit) {
+  const notes = db.prepare(`WITH choices AS (
+      SELECT brief_id, mission_id, NULL AS option_index FROM experiment_direction WHERE mission_id = ?
+      UNION ALL
+      SELECT brief_id, mission_id, option_index FROM comparison_option_note WHERE mission_id = ?
+    )
+    SELECT b.id AS noteId, b.body, n.revision_id AS revisionId, n.source, n.position_ms AS ms,
+      v.label, d.option_index AS optionIndex, t.specialist AS contributor, f.outcome, x.cut_id AS copyId
+    FROM choices d JOIN mission m ON m.id = d.mission_id
+    JOIN canvas_note n ON n.brief_id = d.brief_id
+    JOIN project_brief b ON b.id = n.brief_id AND b.project_id = m.project_id
+    JOIN revision v ON v.id = n.revision_id AND v.project_id = m.project_id
+    LEFT JOIN film_outcome_note f ON f.brief_id = b.id
+    LEFT JOIN screening_copy x ON x.brief_id = b.id
+    LEFT JOIN experiment_contribution c ON c.brief_id = b.id
+    LEFT JOIN mission_task t ON t.id = c.task_id AND t.mission_id = m.id
+    WHERE m.project_id = ? AND (c.task_id IS NULL OR t.id IS NOT NULL)
+    ORDER BY b.rowid DESC LIMIT ?`).all(missionId, missionId, projectId, limit);
+  if (!notes.length) return [];
+  // A new mission can still need approval while a previous version remains
+  // playable. Keep work in progress separate from the last verified output.
+  const activity = db.prepare(`SELECT m.id, m.state FROM mission m
+    JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+    WHERE m.project_id = ? AND (
+      (t.input ->> '$.directionBuild.noteId' = ? AND t.input ->> '$.directionBuild.baseline' = ?)
+      OR (m.brief_id = ? AND t.input ->> '$.prototype.sourceId' = ?)
+      OR (t.input ->> '$.editScan.review.noteId' = ? AND t.input ->> '$.editScan.review.revisionId' = ?)
+      OR (t.action = 'render' AND t.input ->> '$.cutId' = ?)
+    ) ORDER BY m.rowid DESC LIMIT 1`);
+  const nextTask = db.prepare(`SELECT t.specialist, r.state AS status FROM mission_task t
+    LEFT JOIN mission_run r ON r.task_id = t.id WHERE t.mission_id = ? AND r.state IS NOT 'completed'
+    ORDER BY t.position LIMIT 1`);
+  const build = db.prepare(`SELECT v.id, v.label FROM mission m
+    JOIN mission_task t ON t.mission_id = m.id AND t.action = 'build'
+    JOIN revision v ON v.id = t.input ->> '$.prototype.revisionId' AND v.mission_id = m.id AND v.project_id = m.project_id
+    WHERE m.project_id = ? AND m.brief_id = ? AND t.input ->> '$.prototype.sourceId' = ?
+    ORDER BY v.rowid DESC LIMIT 1`);
+  // A copied scene has a render but no standalone screening revision. Follow
+  // the exact render into its assembled movie, never a different use of its bytes.
+  const render = db.prepare(`SELECT j.id AS renderId, v.id, v.label, a.id AS movieId FROM mission m
+    JOIN mission_task t ON t.mission_id = m.id AND t.action = 'render'
+    JOIN mission_run r ON r.task_id = t.id AND r.state = 'completed'
+    JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.status = 'completed'
+    LEFT JOIN revision_preview p ON p.id = j.result ->> '$.preview.id' AND p.sha256 = j.result ->> '$.preview.sha256'
+    LEFT JOIN revision v ON v.id = p.revision_id AND v.mission_id = m.id AND v.project_id = m.project_id
+    LEFT JOIN screening_assembly s ON s.render_id = j.id
+    LEFT JOIN revision a ON a.id = s.revision_id AND a.project_id = m.project_id
+    WHERE m.project_id = ? AND j.provider = 'ffmpeg' AND j.input ->> '$.cutId' = ?
+      AND j.result ->> '$.preview.id' IS NOT NULL
+      AND (? OR (v.id IS NOT NULL AND t.input ->> '$.screeningNoteId' = ?))
+    ORDER BY j.rowid DESC LIMIT 1`);
+  return notes.map(({ body, outcome, ...note }) => {
+    const { noteId, revisionId, copyId, source } = note;
+    const mission = activity.get(projectId, noteId, revisionId, noteId, revisionId, noteId, revisionId, copyId);
+    return { ...note, direction: body.split('\n').slice(outcome ? 3 : 1).join('\n'),
+      outcome: outcome && JSON.parse(outcome),
+      work: mission && { ...mission, next: nextTask.get(mission.id) },
+      latest: latestComparison(db, projectId, revisionId, noteId),
+      result: copyId ? render.get(projectId, copyId, outcome ? 1 : 0, noteId)
+        : !outcome && ['web', 'clip'].includes(source) ? build.get(projectId, noteId, revisionId) : undefined };
+  });
 }
 
 // The edit and the observation method are separate. Older lead replies

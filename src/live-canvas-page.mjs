@@ -309,6 +309,7 @@ function experimentCheckPanel(base, trial) {
       <button type="button" data-recheck-scope class="quiet" hidden></button>
     </form>` : `<p><a ${open} href="${base}/missions?agents=1#scope">Set up local planning to discuss your result ↗</a></p>`}
     <p><a ${open} data-recheck-latest${recent ? ` href="${base}/missions/${e(recent.id)}"` : ' hidden'}>Latest follow-up ↗</a></p>
+    <div data-saved-directions>${trial.directions ?? ''}</div>
     <div data-replay-reply="${e(recent?.id)}" data-parent="${e(id)}" data-direction-id="${directionId}" data-craft-id="${craftId}" aria-live="polite">${trial.reply ?
       replayDecision(base, trial.reply, true, directionId, craftId) : ''}</div>
     <div data-replay-drafts></div>
@@ -354,6 +355,7 @@ function comparisonPanel(base, trial) {
       <p role="status"></p><button type="button" data-recheck-scope class="quiet" hidden></button>
     </form>${reply ? '</details>' : ''}` : `<p><a ${open} href="${base}/missions?agents=1#scope">Set up local planning to ask the team ↗</a></p>`
       : `<p>The test evidence changed. This discussion keeps its original evidence. <a href="${base}/canvas?comparison=${e(comparisonId)}&amp;revision=${e(reference.revisionId)}">Open current evidence</a></p>`}
+    <div data-saved-directions>${trial.directions ?? ''}</div>
     <div data-replay-reply="${e(reply?.id)}" data-comparison="${e(comparisonId)}" data-direction-id="${directionId}" data-craft-id="${craftId}" aria-live="polite">${reply ?
       replayDecision(base, reply, true, directionId, craftId) : ''}</div>
     <div data-replay-drafts></div>

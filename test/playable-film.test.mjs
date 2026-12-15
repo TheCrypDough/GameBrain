@@ -1336,6 +1336,10 @@ async function testOutcomeNote(t, { store, project, other, root, webStore, autho
         await form.locator('[name=brief]').fill('Keep the action. Check the echo.');
         await form.getByRole('button', { name: 'Save direction' }).tap();
         await form.getByText(/Continue with this edit/u).waitFor({ timeout: 5000 });
+        const entry = team.locator('[data-saved-note="' + direction + '"]');
+        await entry.waitFor({ timeout: 6000 });
+        assert.match(await entry.innerText(), trigger === 'wait' ? /Editor\s+Keep the action/u : /Main Studio Agent\s+Keep the action/u);
+        assert.match(await entry.innerText(), trigger === 'wait' ? /No input · Listen/u : /Choose “Listen”/u);
         assert.equal(page.url(), origin + room);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       }
@@ -1370,11 +1374,20 @@ async function testOutcomeNote(t, { store, project, other, root, webStore, autho
         assert.equal((await send(buttonCopy + '/cue-review', applied)).status, 409);
         const path = await post(copy + '/render', {});
         const draft = missions.details(project, path.split('/').at(-1));
+        const [active] = store.reviewDirections(project, fromMission);
+        assert.equal(active.work.id, draft.id);
+        assert.equal(active.work.state, 'draft');
+        assert.equal(active.work.next.specialist, draft.tasks[0].specialist);
         await post(path + '/authorize', { mode: 'yolo', reviewed: draft.reviewKey });
         await step();
         await step();
         const [replacement] = store.content.renders(project, copyId);
         assert.equal(replacement.audioCues[0].at_ms, 100);
+        const discussion = base + '/canvas?comparison=' + data.requestId + '&revision=' + revisionId + '&discussion=' + fromMission;
+        const scenePreview = base + '/content/renders/' + replacement.id + '/preview';
+        const beforeAssembly = await (await send(discussion)).text();
+        assert.ok(beforeAssembly.includes('href="' + scenePreview + '"') && !beforeAssembly.includes('Compare playable versions'));
+        assert.equal((await send(scenePreview)).status, 200);
         const use = { intent: 'replace', renderId: replacement.id };
         assert.equal((await send(target, { ...use, renderId: early.id })).status, 404);
         assert.equal((await send(target, { ...use, route: 's1-s2' })).status, 409);
@@ -1388,6 +1401,9 @@ async function testOutcomeNote(t, { store, project, other, root, webStore, autho
         const updated = store.outcomeRevision(project, replacement.id);
         assert.equal(next, target + '&candidate=' + updated);
         assert.ok((await (await send(copy)).text()).includes('Compare playable versions'));
+        const result = await (await send(discussion)).text();
+        assert.ok(result.includes('href="' + copy + '"') && result.includes('href="' + target + '&amp;candidate=' + updated + '"'));
+        assert.ok(!result.includes(buttonCopy));
         const built = store.revisionWebBuild(project, updated).build;
         const paths = await filmOutcomes(built, createWebBuilds({ storageDirectory: webStore }));
         for (const key of ['s1-s3', 's1-s3-wait']) {
@@ -1438,6 +1454,11 @@ async function testOutcomeNote(t, { store, project, other, root, webStore, autho
     const files = createWebBuilds({ storageDirectory: join(state, 'web-builds') });
     for (const { id, comparisonId, trigger, verdict, direction, revisionId, fromMission, copyId, renderId, updated, compareId, suggestion } of experiments) {
       assert.equal(recovered.content.screeningCopy(project, direction), copyId);
+      const [entry] = recovered.reviewDirections(project, fromMission);
+      assert.equal(entry.noteId, direction);
+      assert.equal(entry.outcome.trigger, trigger);
+      assert.equal(entry.copyId, copyId);
+      assert.equal(entry.result?.movieId, updated);
       const restored = recovered.releaseExperiment(project, direction);
       assert.equal(restored.change, suggestion);
       assert.equal(restored.contributor, trigger === 'wait' ? 'Editor' : undefined);

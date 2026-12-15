@@ -105,7 +105,7 @@ test('an upgrade preserves an existing untimed audience note, finding and listin
     assert.deepEqual(upgraded.comparisons.forFinding(project, finding), []);
   } finally { upgraded.close(); }
   const check = new DatabaseSync(file, { readOnly: true });
-  assert.equal(check.prepare('PRAGMA user_version').get().user_version, 85);
+    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 86);
   assert.deepEqual(check.prepare('PRAGMA foreign_key_check').all(), []);
   check.close();
 });

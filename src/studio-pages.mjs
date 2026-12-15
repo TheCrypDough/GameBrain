@@ -1279,7 +1279,7 @@ function directionBuildPanel(base, experiment) {
   const enabled = builders.length && tools.qa && canRunBrowserQa(scope) && scope.actions.includes('build');
   const canEdit = enabled && tools.canRepair && scope.actions.includes('plan') && scope.agents.includes(sourceSpecialist.id);
   const replay = steps?.length && { profile, plan: steps.map(step => browserQaStep(step)).join('\n') };
-  return `<details class="panel feedback" id="direction-build"><summary>Build and compare from your workspace</summary>
+  return `<details class="panel feedback" id="direction-build"${experiment.build.open ? ' open' : ''}><summary>Build and compare from your workspace</summary>
     ${runs.length ? `<details><summary>Recent missions (${runs.length})</summary><ul class="index">${runs.map(run =>
       `<li><a href="${base}/missions/${e(run.id)}">Build ${e(run.id.slice(0, 8))} · ${e(run.state)}</a></li>`).join('')}</ul></details>` : ''}
     ${enabled ? `<form method="post" action="${base}/comparisons/${e(experiment.comparisonId)}/build">
@@ -1641,9 +1641,53 @@ function outcomeComparison(base, { note, before, after }, baseline, candidate, c
       Play each film to check the transition in context.</p></section>`;
 }
 
-function copyScreeningAction(base, experiment, copyId) {
+export function savedDirectionPanel(projectId, missionId, notes, { inline, copy, recut, prototype, workspace }) {
+  const base = projectPath(projectId);
+  const link = (url, label) => `<a href="${url}" target="_blank" rel="noopener">${e(label)} ↗</a>`;
+  const row = ({ noteId, revisionId, direction, contributor, optionIndex, result, latest, outcome, copyId, work }) => {
+    const note = e(noteId);
+    const experiment = optionIndex === null;
+    const path = outcome && outcomeUrl(base, revisionId, noteId);
+    const start = contributor ?? 'Main Studio Agent';
+    const actions = [];
+    if (work) {
+      const state = work.state === 'draft' ? 'Review draft' : !work.next ? 'Mission complete'
+        : work.state === 'paused' ? 'Paused' : runLabels[work.next.status] ?? 'Next';
+      actions.push(link(base + '/missions/' + e(work.id), state + (work.next ? ' · ' + work.next.specialist : '')));
+    }
+    if (latest) actions.push(link(base + '/comparisons/' + e(latest.id),
+      (latest.verdict ? 'Review verdict · ' : 'Compare · ') + latest.label));
+    if (result?.movieId) actions.push(link(path + '&amp;candidate=' + e(result.movieId), 'Compare playable versions'));
+    else if (result && outcome) actions.push(link(base + '/content/renders/' + e(result.renderId) + '/preview', 'Watch rendered scene'));
+    else if (result) actions.push(link(base + '/canvas?revision=' + e(result.id), copyId ? 'Watch rendered cut' : 'Play new version'));
+    if (copyId) actions.push(link(base + '/content/cuts/' + e(copyId), 'Reopen your copy'));
+    if (prototype) actions.push(link(base + '/prototype/' + note, 'Revise this game'));
+    if (experiment && workspace) actions.push(link(base + '/comparisons?experiment=' + note + '&amp;build=1#direction-build', 'Build and compare'));
+    if (outcome) actions.push(link(path, 'Review saved path'));
+    else if (recut && !copyId) actions.push(link(base + '/content?note=' + note, 'Direct two cuts'));
+    else if (!prototype && !copyId) actions.push(link(base + '/canvas?note=' + note, 'Open saved note'));
+    if (experiment && !workspace && !outcome && !copyId && !recut) {
+      actions.push(link(base + '/comparisons?experiment=' + note, 'Compare a revision'));
+    }
+    return `<article tabindex="-1" data-saved-note="${note}">
+      <p><strong>Started from ${e(start)}${experiment ? '' : ' · Option ' + (optionIndex + 1)}</strong></p>
+      <p class="prose">${e(direction)}</p>
+      ${outcome ? `<p class="muted">${e(outcomeLabel(outcome))}</p>` : ''}
+      ${experiment && copy && !copyId ? copyScreeningAction(base, { noteId, path: outcome }, null, true) : ''}
+      ${outcome && result && !result.movieId ? '<p>Reopen the copy to try this scene in a new private movie.</p>' : ''}
+      <div class="row">${actions.join(' ')}</div>
+    </article>`;
+  };
+  return `<section class="saved-directions" id="saved-directions" aria-label="Saved directions">
+    <h3 tabindex="-1">Saved directions · ${e(notes[0].label)}</h3>
+    ${(inline ? notes.slice(0, 3) : notes).map(row).join('')}
+    ${inline && notes.length > 3 ? link(base + '/missions/' + e(missionId) + '#saved-directions', 'All saved directions') : ''}
+  </section>`;
+}
+
+function copyScreeningAction(base, experiment, copyId, separate = false) {
   if (copyId) return `<a class="action" href="${base}/content/cuts/${e(copyId)}">Reopen your copy</a>`;
-  return `<form method="post" action="${base}/content?note=${e(experiment.noteId)}">
+  return `<form method="post" action="${base}/content?note=${e(experiment.noteId)}"${separate ? ' target="_blank" rel="noopener"' : ''}>
     <input type="hidden" name="intent" value="copy">
     <button class="action">${experiment.path ? 'Copy the outcome timeline' : 'Copy the screened timeline'}</button>
     <p class="muted">Start with the clips, trims and sound from this screening. The original stays intact.</p>
@@ -7701,6 +7745,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
           `<p><strong>Brief for the source team</strong></p><p class="prose">${e(mission.goal)}</p>`)
         : `<p class="prose">${e(mission.goal)}</p>`}
       ${mission.canvasQuestion?.source.comparisonId && !comparison.recheckMissionId ? `<p><a href="${discussionUrl(projectPath(project.id), comparison.comparisonId, comparison.canvasReference.revisionId, mission.id)}">Continue the discussion on Canvas</a></p>` : ''}
+      ${mission.directions ?? ''}
       ${mission.canvasQuestion?.cueEdit ? `<p>${e(mission.canvasQuestion.cueEdit.timing)}</p>
         <a class="action" href="${projectPath(project.id)}/content/cuts/${e(mission.canvasQuestion.cueEdit.cutId)}#cue-review">${mission.complete ? 'Review the timing on your copy' : 'Back to your copy'}</a>` : ''}
       ${mission.directionBuild ? `${experimentSummary(projectPath(project.id), mission.directionBuild, true)}

@@ -271,6 +271,7 @@ export async function discussFilmObservation({ store, project, revisionId, other
   if (interactive) {
     assert.match(await room.innerText(), /Follow the echo/u);
     const player = page.frameLocator('iframe.web-player');
+    await player.owner().scrollIntoViewIfNeeded();
     await player.getByRole('button', { name: 'Start film', exact: true }).click();
     await player.getByRole('button', { name: 'Follow the echo' }).click();
     await player.getByRole('heading', { name: 'The end' }).waitFor();
@@ -314,6 +315,7 @@ export async function discussFilmObservation({ store, project, revisionId, other
     assert.equal(await checkPanel.locator('[data-render-cue]').count(), 0);
     assert.deepEqual(mission.canvasReference.render, { summary: '1 picture clip · captions' });
     assert.ok((await checkPanel.innerText()).includes('Choose “Follow the echo” again.'));
+    await movie.owner().scrollIntoViewIfNeeded();
     await movie.getByRole('button', { name: 'Start film', exact: true }).click();
     await movie.getByRole('button', { name: 'Follow the echo' }).click();
     await movie.getByRole('heading', { name: 'The end' }).waitFor();
@@ -416,6 +418,10 @@ export async function discussFilmObservation({ store, project, revisionId, other
   if (interactive) assert.deepEqual(kept.filmOutcome, store.comparisons.filmPair(project, id).candidate);
   else assert.equal(kept.position_ms, 750);
   assert.ok(store.releaseExperiment(project, freshNote).repeat.includes(follow.tasks[2].answer));
+  const recentEdit = page.locator('[data-saved-note="' + freshNote + '"]');
+  await recentEdit.waitFor({ timeout: 6000 });
+  assert.ok((await recentEdit.innerText()).includes('Keep my chosen timing. Compare a quieter echo.'));
+  assert.equal(await craft.locator('textarea').inputValue(), contribution.change);
   assert.equal(page.url(), origin + recheck);
   for (const discussion of [mission, follow]) {
     const { options } = JSON.parse(discussion.tasks[3].lead_proposal);
@@ -461,10 +467,29 @@ export async function discussFilmObservation({ store, project, revisionId, other
   assert.equal(store.content.screeningCopy(project, noteId), undefined);
   assert.equal((await send(copyPath, { intent: 'copy', cutId: randomUUID() })).status, 400);
   const button = page.getByRole('button', { name: interactive ? 'Copy the outcome timeline' : 'Copy the screened timeline' });
-  await Promise.all([page.waitForNavigation(), button.click({ timeout: 5000 })]);
+  await button.waitFor();
+  const reviewUrl = base + '/canvas?comparison=' + id + '&revision=' + otherCut + '&discussion=' + mission.id;
+  await page.goto(origin + reviewUrl);
+  const resume = page.locator('[data-saved-note="' + noteId + '"]');
+  assert.ok((await resume.innerText()).includes('Editor'));
+  assert.ok((await resume.innerText()).includes(next.direction));
+  assert.equal(await page.locator('[data-saved-note="' + freshNote + '"]').count(), 0);
+  const makeCopy = resume.getByRole('button', { name: interactive ? 'Copy the outcome timeline' : 'Copy the screened timeline' });
+  assert.ok(await makeCopy.isVisible(), await resume.innerText());
+  await makeCopy.scrollIntoViewIfNeeded();
+  const [editor] = await Promise.all([page.waitForEvent('popup', { timeout: 7000 }), makeCopy.click()]);
+  await editor.waitForURL('**/content/cuts/*');
   const copyId = store.content.screeningCopy(project, noteId);
   assert.ok(copyId, (await page.locator('body').innerText()).slice(0, 400));
   const copy = base + '/content/cuts/' + copyId;
+  assert.equal(editor.url(), origin + copy);
+  await editor.close();
+  await page.bringToFront();
+  const reopen = resume.getByRole('link', { name: /Reopen your copy/u });
+  await reopen.waitFor({ timeout: 8000 });
+  assert.equal(await reopen.getAttribute('href'), copy);
+  assert.equal(page.url(), origin + reviewUrl);
+  await page.goto(origin + copy);
   assert.equal(page.url(), origin + copy);
   assert.equal(await post(copyPath, { intent: 'copy' }), copy);
   assert.equal(store.content.details(project, copyId).experiment.noteId, noteId);

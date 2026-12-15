@@ -51,7 +51,7 @@ import { downloadPressKit } from './press-kit.mjs';
 import { assemblePlayableFilm, createFilmAssemblyRunner, playableFilmPlayer, playedMedia } from './playable-film.mjs';
 import { draftPlayableTeaser, playableTeaserSource } from './playable-film-teaser.mjs';
 import { filmNote, filmOutcomes, outcomeBrief, outcomeEdit, outcomeLabel, outcomePaths, outcomeQuestion, outcomeTeams, recordedOutcome, selectedOutcome } from './film-outcomes.mjs';
-import { filmOutcomePage, replayDecision, screeningEditPage } from './studio-pages.mjs';
+import { filmOutcomePage, replayDecision, savedDirectionPanel, screeningEditPage } from './studio-pages.mjs';
 import { createPrivateStreamer } from './private-media.mjs';
 import { createPortableEngineRunner, portablePlans, portableSpecialist, readPortableTools, verifyPortableResult } from './portable-engine.mjs';
 import { unityBuildSpecialist } from './unity-desktop.mjs';
@@ -640,6 +640,32 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
     throw new Error('The Studio access key must be 20–256 characters.');
   }
   const expectedKey = digest(accessKey);
+  async function savedEdits(project, missionId, inline = true, scene) {
+    const notes = store.reviewDirections(project.id, missionId, inline ? 4 : -1);
+    if (!notes.length) return '';
+    // Each discussion works from one view. Resolve its tools once, even
+    // when the creator saved several different versions of an option.
+    const { revisionId, source, outcome, ms } = notes[0];
+    const build = webBuilds && ['web', 'clip'].includes(source)
+      && store.revisionWebBuild(project.id, revisionId, { optional: true })?.build;
+    const prototype = project.media === 'game' && build && editablePrototype(build);
+    const workspace = project.media === 'game' && source === 'web' && build && !outcome;
+    const recut = source === 'preview' && ms !== null && store.content.recutDuration(project.id, revisionId) > ms;
+    let copy = recut;
+    if (outcome && build?.playableFilm && notes.some(note => !note.copyId)) {
+      // Two different scenes can use byte-identical clips. Follow the
+      // recorded choice or timeout to the actual file in the saved player.
+      try {
+        const to = scene ?? recordedOutcome(await filmOutcomes(build, webBuilds), outcome).to;
+        copy = store.content.outcomeCut(project.id, to, build.playableFilm.sourceRenders)?.canCopy;
+      } catch (error) {
+        if (!(error instanceof StudioError)) throw error;
+        // Keep the mission readable when the original media is unavailable.
+      }
+    }
+    return savedDirectionPanel(project.id, missionId, notes, { inline, copy, recut, prototype, workspace });
+  }
+
   function previewTools() {
     return { vite: runner.browserBuildConfigured, godot: runner.canBuildGodotWeb, coordinator: runner.localTextConfigured,
       portable: runner.portableEngineConfigured, qa: runner.browserQaConfigured, canRepair: runner.sourceReviewConfigured };
@@ -1605,12 +1631,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const { src } = prepareScreening(revisionId, build, origin, session, projectId);
             return canvasReply(response, { src });
           }
-          let recheck;
+          let recheck, scene;
           if (recheckId !== null) {
             recheck = store.missions.experimentRecheck(projectId, recheckId);
             if (recheck.outcome) {
               const { paths } = await outcomePaths(store, webBuilds, projectId, recheck.reference.revisionId);
-              recordedOutcome(paths, recheck.outcome);
+              scene = recordedOutcome(paths, recheck.outcome).to;
             }
             if (method === 'POST') {
               const fields = await formData(request);
@@ -1770,7 +1796,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const replay = comparison ? store.missions.comparisonReply(projectId, comparison, selectedId ?? '', follow ?? '')
               : follow || parent ? store.missions.replayReply(projectId, parent ?? '', selectedId ?? '', follow ?? '') : null;
             const value = { ...feed, latest, versionKey: working?.key, working: workingPanel(projectId, working, selectedId),
-              ...(replay && { replay: replayDecision(back, replay) }),
+              ...(replay && { replay: replayDecision(back, replay), directions: await savedEdits(project, replay.id) }),
               releaseStep: stepFor(selectedId) };
             const tag = '"' + createHash('sha256').update(JSON.stringify(value)).digest('hex') + '"';
             response.setHeader('ETag', tag);
@@ -1804,7 +1830,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const conversation = store.missions.comparisonConversation(projectId, comparisonId, url.searchParams.get('revision'), discussionId);
             if (conversation.outcome) {
               const { paths } = await outcomePaths(store, webBuilds, projectId, conversation.reference.revisionId);
-              recordedOutcome(paths, conversation.outcome);
+              scene = recordedOutcome(paths, conversation.outcome).to;
             }
             trial = { ...conversation, canDiscuss: chatScope && canPlanCanvasReply(scope), mode: scope?.mode, scopeId: scope?.id };
           }
@@ -1865,6 +1891,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           const voice = enableDictation(response, true);
           response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; frame-src 'self'; media-src 'self'${voice ? ' blob:' : ''}; script-src 'self'; img-src blob:; connect-src 'self'`);
+          if (trial?.reply && (trial.recheck || trial.comparisonId)) trial.directions = await savedEdits(project, trial.reply.id, true, scene);
           return page(response, liveCanvasPage(project, { feed, selected, revisions: store.comparisonRevisions(projectId),
             releaseStep: stepFor(selected?.id),
             checkIn,
@@ -2552,7 +2579,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               const saved = store.comparisons.get(projectId, id);
               const { canvasReplyPlan: { source, team }, fromMission, option } = store.missions.canvasOption(projectId, fields);
               const directionMission = source.experimentNoteId && option === 1 ? fromMission : undefined;
-              const direction = { directionMission, contributorTask: fields.contributorTask };
+              const direction = { directionMission, contributorTask: fields.contributorTask,
+                comparisonOption: !source.experimentNoteId ? { fromMission, fromTask: fields.fromTask, option: fields.option } : undefined };
               const follow = request.headers['x-canvas-followup'];
               const comparison = request.headers['x-canvas-comparison'];
               if (comparison ? comparison !== id || fromMission !== follow || source.recheckMissionId ||
@@ -2642,7 +2670,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (experiment) {
               const { source, revisionId, ms } = experiment;
               if (experiment.direction && experiment.kind === 'game' && source === 'web' && project.media === 'game' && webBuilds) {
-                experiment.build = { scope: store.missions.scope(projectId), tools: previewTools(),
+                experiment.build = { scope: store.missions.scope(projectId), tools: previewTools(), open: url.searchParams.get('build') === '1',
                   ...store.missions.directionBuildContext(projectId, noteId) };
                 if (runner.sourceReviewConfigured) {
                   response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'; connect-src 'self'");
@@ -4854,6 +4882,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               response.getHeader('Content-Security-Policy') + "; script-src 'self'; connect-src 'self'");
             if (details.prototypeRepair || details.tasks.some(task => task.player_trace)) response.setHeader('Content-Security-Policy',
               response.getHeader('Content-Security-Policy') + "; img-src 'self'");
+            if (details.canvasQuestion?.source.comparisonId) details.directions = await savedEdits(project, details.id, false);
             return page(response, missionPage(project, details, missions.scope(projectId), departments, {
               experiment: details.releaseObservation && store.releaseExperiment(projectId, details.releaseObservation.briefId),
               canContinueRepair: Boolean(details.prototypeRepair && runner.browserQaConfigured && runner.modelTrialOptions?.length &&

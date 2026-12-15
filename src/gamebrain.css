@@ -405,6 +405,13 @@ nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent
 [data-replay-from] [role=status]:empty { display: none; }
 #cue-review summary { padding-block: 10px; overflow-wrap: anywhere; }
 #cue-review form { display: grid; gap: 10px; }
+.saved-directions { border-left: 2px solid #91e4c9; padding-left: 14px; margin: 18px 0; max-width: 70ch; overflow-wrap: anywhere; }
+.saved-directions h3 { font-size: 1rem; color: #91e4c9; margin: 0; }
+.saved-directions article { padding: 8px 0; }
+.saved-directions article + article { border-top: 1px solid var(--rule); }
+.saved-directions p { margin: 5px 0; font-size: .94rem; line-height: 1.5; }
+.saved-directions .row { gap: 0 18px; }
+.saved-directions a { display: inline-flex; align-items: center; min-height: 44px; font-size: .92rem; }
 .replay-decision { max-width: 72ch; margin: 16px 0; padding-block: 14px; border-block: 1px solid var(--rule); overflow-wrap: anywhere; }
 .replay-decision :is(p, blockquote, dd) { margin: 4px 0 10px; color: var(--ink); font-size: 1rem; line-height: 1.45; }
 .replay-decision blockquote { border-left: 2px solid var(--accent); padding-left: 12px; }

@@ -2329,6 +2329,18 @@ Open **Use or adjust the lead’s edit** or the option named for the specialist.
 
 If you ask again while editing, **Earlier direction** keeps the previous draft on this page. Save it before closing the tab. The project conversation retains submitted reports and saved directions. [Game rehearsal](../test/live-canvas.test.mjs) · [Film and playable movie rehearsal](../fixtures/film/repeat-review.mjs)
 
+##### Resume a saved direction
+
+After **Save direction**, look for **Saved directions** in Team review. The three newest edits for that reply appear on Canvas. **All saved directions** opens the full list in its mission. To revisit an older follow-up, open that follow-up’s mission. Each entry shows your wording and whose suggestion you started from. If the team gave you two editable options, it also records the option number.
+
+You can leave the preview running. Links open separately, and Canvas updates as work finishes. A draft still needs your approval. You can see who has the next task and open the mission while your previous result stays available.
+
+- **Game** — Choose **Revise this game** for an editable Studio prototype or **Build and compare** for a supported browser export from your workspace. **Play new version** opens a finished prototype. A completed paired check links back to its comparison.
+- **Film or video** — On an editable screening, **Copy the screened timeline** takes you straight to the editor. After the first copy, use **Reopen your copy**. **Watch rendered cut** plays the saved render. Further timeline changes need a new render.
+- **Playable movie** — Check the action or wait shown with your edit. Use **Copy the outcome timeline** when available. **Watch rendered scene** previews the clip alone. After you try the render in a private movie, **Compare playable versions** opens that movie against the original path.
+
+The same words can describe two different edits. Studio keeps each direction’s work separate. Saving a direction leaves acceptance and release unchanged.
+
 ##### Make a copy and compare it
 
 **Game.** In **Revise this game**, check your note and the version, then build under the project’s normal permissions. On the new version choose **Compare with original**. If you started from version two, you’ll compare versions two and three. For a browser game in an external engine, [build and compare from your workspace](#build-and-compare-from-your-workspace). You can also add a revision yourself and choose **Revise and compare** from the saved Canvas note.
@@ -2388,7 +2400,7 @@ In **Plan another revision**, the team gets up to five facts about the saved cha
 
 For a local OpenBot rehearsal with the Chromium and FFmpeg test setup, set `GAMEBRAIN_TEST_DISCUSSION_OPENBOT` for the game and `GAMEBRAIN_TEST_FILM_RECHECK_OPENBOT` for both film discussions to an installed Ollama model. Run `node --test test/live-canvas.test.mjs test/content.test.mjs test/playable-film.test.mjs`. The film tests use scripted setup and synthetic footage. The real model handles the discussion after the verdict and the follow-up.
 
-Schema 85 records the specialist task when you start from that specialist’s idea. Schema 84 linked directions to the discussion, notes to timeline copies and outcome renders to rebuilt movies. Earlier notes and verdicts stay independent. Before upgrading a populated host, stop Studio and back up its database and managed assets together. To roll back, restore that backup with the earlier application. [Upgrade, recovery and game tests](../test/live-canvas.test.mjs) · [Timed video](../test/content.test.mjs) · [Choice and timeout recovery](../test/playable-film.test.mjs)
+Schema 86 links new edits from ordinary comparison options to their discussion. Older notes without a recorded option remain in project history. Schema 85 records the specialist task when you start from that specialist’s idea. Schema 84 linked directions to the discussion, notes to timeline copies and outcome renders to rebuilt movies. Before upgrading a populated host, stop Studio and back up its database and managed assets together. To roll back, restore that backup with the earlier application. [Upgrade, recovery and game tests](../test/live-canvas.test.mjs) · [Timed video](../test/content.test.mjs) · [Choice and timeout recovery](../test/playable-film.test.mjs)
 
 #### From a player's report to a checked reply
 
