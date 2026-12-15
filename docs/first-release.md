@@ -75,6 +75,19 @@ Check the audio choices. Separate sound effects stay with the original. You can 
 
 **Compare with original** starts with your note. Turn it into a question you can answer by trying both versions. Record your preference, choose whether to accept that revision, then prepare its campaign and preview the listing. Saving a release draft keeps it private. Publishing is a separate action.
 
+#### Ask the team what to look for
+
+On a revision comparison, give the team one question you can answer by playing or watching. Try “Does the button tell me where the boat will go?” or “Does the bell give me time to anticipate the doors opening?”
+
+- **Browser game** · Switch between the original and revised playtest frames. These show where each test ended, which can be after a restart. Choose **Play here** to try the selected build. Switching versions closes that player and starts the other game fresh. **Show test frame** ends play and brings back the saved image. Open a report to see the actual script. The Gameplay Designer proposes a check, the Playability Specialist responds and the Game Systems Lead brings both reports together.
+- **Film** · Replay the original and the revision. GameBrain follows the marked use of the clip through trims and reordering. If the edit drops or repeats the moment, the new cut plays from the beginning. The Editor picks a viewing exercise. The Sound Effects Designer reads it and picks a listening exercise. The Cinematics & Editorial Lead uses both replies to choose a final playback exercise and question. Each selects from prepared choices using your question and the saved timing. Only a unique match can support advice about the picture arriving earlier or later.
+
+Choose **Draft team discussion** and review the three Plan tasks. In scoped YOLO the button starts the discussion. The team receives text evidence. You judge the actual picture, sound or gameplay. Studio labels prepared advice **Studio exercise**. If a game reply ends mid-sentence, invents a timestamp or fails the reply format, the specialist gets one chance to select a prepared exercise. An invalid film selection also gets one retry.
+
+Return to the comparison from the mission and choose **Record a preference** to see the lead’s advice and the decision together. Expand **How the team reached this advice** to read both handoffs. Switching versions and expanding the handoffs keep your unfinished observations on the page. You still choose the verdict.
+
+The game view follows a guided edit or the latest completed **Shared browser playtest** for the pair. Running a new shared test keeps the earlier advice with its original evidence. The film view follows a revision saved from a timed Canvas edit. Other comparisons keep their existing players and review options.
+
 #### Find your first audience
 
 Your first brief can start a marketing conversation before you have a build, footage or release date. Choose **Find your first audience** on Canvas or **Audience** in the planning guide.

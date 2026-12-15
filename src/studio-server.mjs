@@ -153,6 +153,7 @@ const cameraCrewScript = await readFile(new URL('./camera-crew-browser.js', impo
 const filmProgressScript = await readFile(new URL('./film-progress.js', import.meta.url), 'utf8');
 const outcomeReplayScript = await readFile(new URL('./film-outcome-browser.js', import.meta.url), 'utf8');
 const filmMomentScript = await readFile(new URL('./film-moment.js', import.meta.url), 'utf8');
+const comparisonGuideScript = await readFile(new URL('./comparison-guide.js', import.meta.url), 'utf8');
 const transcriptScript = await readFile(new URL('./transcript-browser.js', import.meta.url), 'utf8');
 const environmentScripts = new Map(await Promise.all([
   ['/environment/flight-editor.js', './flight-editor.js'],
@@ -208,7 +209,7 @@ const androidApkRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uui
 const androidBundleRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/android-bundle$`);
 const revisionPackageRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/package$`);
 const councilRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/council$`);
-const comparisonRoute = new RegExp(`^/studio/projects/(${uuid})/comparisons(?:/(${uuid})(?:/(playtest|desktop-startup|render|renders/([a-f0-9]{64})/library))?)?$`);
+const comparisonRoute = new RegExp(`^/studio/projects/(${uuid})/comparisons(?:/(${uuid})(?:/(guide|playtest|desktop-startup|render|renders/([a-f0-9]{64})/library))?)?$`);
 const editRoute = new RegExp(`^/studio/projects/(${uuid})/content/edits/(${uuid})(?:/(A|B|shots))?$`);
 const transcriptRoute = new RegExp(`^/studio/projects/(${uuid})/content/transcripts/(${uuid})(?:/(download|save))?$`);
 const editFrameRoute = new RegExp(`^/studio/projects/(${uuid})/content/edits/(${uuid})/frames/([1-9][0-9]?)$`);
@@ -929,6 +930,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       if (method === 'GET' && path === '/preview-progress.js') {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
         return response.end(previewProgressScript);
+      }
+      if (method === 'GET' && path === '/comparison-guide.js') {
+        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+        return response.end(comparisonGuideScript);
       }
       if (method === 'GET' && path === '/film-moment.js') {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
@@ -2196,6 +2201,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method === 'POST') {
             const fields = await formData(request);
             if (!id) return redirect(response, `${index}/${store.comparisons.create(projectId, fields)}`);
+            if (operation === 'guide') {
+              if (!runner.localTextConfigured || !runner.validateTask) throw new StudioError('Configure a local text model before asking the team.', 409);
+              const mission = store.missions.draftComparisonGuide(projectId, id, fields, (task, input) => runner.validateTask(task, input));
+              return redirect(response, `/studio/projects/${projectId}/missions/${mission}`);
+            }
             if (operation === 'playtest') {
               if (!runner.browserQaConfigured) throw new StudioError('Browser playtesting is unavailable on this host.', 409);
               const plan = browserQaPlan(fields);
@@ -2252,8 +2262,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }));
             filmReviewPair = { note, before, after };
           }
+          const guide = filmReviewPair || moment ? undefined : store.missions.comparisonGuide(projectId, saved);
           response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; frame-src 'self'; media-src 'self'` +
-            (filmReviewPair || moment ? "; script-src 'self'" : ''));
+            (guide ? "; img-src 'self'" : '') + (filmReviewPair || moment || guide ? "; script-src 'self'" : ''));
           const scope = store.missions.scope(projectId);
           const preferred = preferredRevision(saved);
           const selected = preferred && variants.find(item => item.id === preferred);
@@ -2268,7 +2279,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           };
           return page(response, comparisonPage(project, saved, variants, {
             next,
-            filmReviewPair, moment,
+            filmReviewPair, moment, guide: guide && { ...guide, scope, canShowFrames: Boolean(workbenchFiles), configured: runner.localTextConfigured },
             working: store.canvasVersions.state(projectId),
             configured: runner.comparisonVideoConfigured, scoped: Boolean(scope?.agents.includes(ffmpegSpecialist.id) && scope.actions.includes('render')),
             sources: libraryFiles ? store.library.videoSources(projectId) : [], renders: store.content.comparisonRenders(projectId, id),

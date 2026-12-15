@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { checkEdit, editingMoment, editRegions, lockDuration, measureFrames, shotList } from '../src/director-cuts.mjs';
+import { coachingAnswer, coachingExercises, comparePlacement } from '../src/comparison-coaching.mjs';
 import { createFilmRunner, ffmpegSpecialist } from '../src/film-runner.mjs';
 import { inspectMedia } from '../src/inspect-media.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
@@ -63,6 +64,62 @@ test('a mark stays on the right placement when protected footage shifts or leave
   assert.equal(moment(2, 200, 500).clip, 2);
   assert.equal(moment(3, 699).clip, 2);
   assert.equal(moment(3, 700).locked, 'ending');
+});
+
+test('a review follows one placement through a new edit and never guesses at a missing or repeated mark', () => {
+  const a = { id: 'first', version_id: 'same', sha256: 'video', start_ms: 100, end_ms: 1100 };
+  const b = { ...a, id: 'return' };
+  const compare = (selected, sourceMs = 300, duration = 3) => comparePlacement({ original: [a, b], selected, duration,
+    variant: 'A', review: { moment: { clip: 2, sourceMs }, positionMs: sourceMs + 900 } });
+  assert.equal(compare([a, b]).shiftMs, 0);
+  assert.equal(compare([b, a]).shiftMs, -1000);
+  assert.equal(compare([b, a], 100).candidateMs, 0);
+  const split = [{ ...b, end_ms: 300 }, a, { ...b, start_ms: 300 }];
+  assert.equal(compare(split).candidateMs, 1200);
+  assert.equal(compare(split, 299).candidateMs, 199);
+  assert.equal(compare([a, { ...b, end_ms: 300 }]).match, 'removed');
+  assert.equal(compare([{ ...b, sha256: 'other' }]).match, 'removed');
+  assert.equal(compare([b, b]).match, 'repeated');
+  assert.equal(compare([b, b]).candidateMs, undefined);
+  assert.equal(compare([a, b], 300, 1.2).match, 'unknown');
+});
+
+test('film reviewers can select only playback checks and questions grounded in the saved edit', () => {
+  for (const role of ['editor', 'sound-effects-designer', 'cinematics-editorial-lead']) {
+    for (const match of ['unique', 'removed', 'repeated', 'unknown']) {
+      const review = coachingExercises(role, { kind: 'film', match, shiftMs: -400 });
+      for (const exercise of [1, 2]) for (const question of [1, 2]) {
+        const { answer } = review.read(JSON.stringify({ exercise, question }));
+        assert.match(answer, /^Studio exercise · .+\?$/u);
+        if (match !== 'unique') assert.doesNotMatch(answer, /earlier|later|mark/u);
+      }
+      for (const value of [{ exercise: 1 }, { question: 2 }, { exercise: 1, question: 0 },
+        { exercise: 1, question: 2, text: 'The character looks up.' }, { exercise: '2', question: 1 }]) {
+        assert.throws(() => review.read(JSON.stringify(value)));
+      }
+    }
+  }
+  for (const [shiftMs, word] of [[-400, 'earlier'], [0, 'understand'], [400, 'later']]) {
+    const review = coachingExercises('editor', { kind: 'film', match: 'unique', shiftMs });
+    assert.ok(review.read('{"exercise":1,"question":1}').answer.includes(word));
+  }
+  for (const role of ['gameplay-designer', 'playability-specialist', 'game-systems-lead']) {
+    const game = coachingExercises(role, { kind: 'game' });
+    for (const exercise of [1, 2]) assert.match(game.read(JSON.stringify({ exercise })).answer, /^Studio exercise · /u);
+    assert.throws(() => game.read('{"exercise":1,"question":2}'));
+    assert.throws(() => coachingExercises(role, { kind: 'film' }));
+  }
+});
+
+test('specialists can discuss the second shot without inventing a timestamp for it', () => {
+  const advice = tryThis => coachingAnswer(JSON.stringify({ tryThis, why: 'Check the rhythm.' }));
+  assert.equal(advice('Watch the second shot.').answer, 'Watch the second shot. Check the rhythm.');
+  assert.throws(() => coachingAnswer(JSON.stringify({ tryThis: 'Tap each button once.',
+    why: "Notice how the player interacts with the '" })), /qualitative check/);
+  for (const sentence of ['At 1000 ms.', 'Try 0:04.', 'Wait two seconds.', 'Jump ahead one second.', '**Watch**',
+    'Tap the #action button.', 'Watch both side by side.']) {
+    assert.throws(() => advice(sentence), /qualitative check/);
+  }
 });
 
 test('splitting a shot on a second copy of the footage does not produce a different edit', () => {

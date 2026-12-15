@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { choice, StudioError } from './studio-fields.mjs';
 import { savedGame } from './production-handoff.mjs';
 import { comparisonLimits } from './revision-comparison.mjs';
+import { screeningChoice } from './comparison-coaching.mjs';
 
 // The brief remains readable by every existing specialist. Only this relation can
 // make a link back to a specific player, clip or time in the private project.
@@ -177,15 +178,8 @@ export function createCanvasReader(db, revision) {
     if (!selected.mission_id) return;
     const game = savedGame(db, projectId, selected.id);
     if (game) return { firstMove: game.firstMove, comparison: comparison(projectId, selected.id, game) };
-    const edit = db.prepare(`SELECT a.input -> '$.editScan.review' AS review
-      FROM mission_task a JOIN mission_task t ON t.mission_id = a.mission_id
-      JOIN mission_run r ON r.task_id = t.id AND r.state = 'completed'
-      JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.status = 'completed'
-      JOIN revision_preview p ON p.id = j.result ->> '$.preview.id' AND p.sha256 = j.result ->> '$.preview.sha256'
-      JOIN revision v ON v.id = p.revision_id AND v.mission_id = a.mission_id
-      WHERE a.position = 1 AND v.project_id = ? AND v.id = ? AND j.provider = 'ffmpeg'
-        AND j.input ->> '$.editRender.variant' IN ('A', 'B')`).get(projectId, selected.id);
-    if (edit?.review) return { comparison: comparison(projectId, selected.id, JSON.parse(edit.review)) };
+    const edit = screeningChoice(db, projectId, selected.id);
+    if (edit) return { comparison: comparison(projectId, selected.id, edit.review) };
     const board = db.prepare(`SELECT b.id, v.version, v.content
       FROM mission_task t JOIN mission_run r ON r.task_id = t.id AND r.state = 'completed'
       JOIN local_job j ON r.delivery_id = j.id AND r.task_id = j.task_id
