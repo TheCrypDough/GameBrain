@@ -1,3 +1,5 @@
+import { replayPractice } from './replay-coach.mjs';
+
 // A comparison belongs to a particular conversation only when the creator
 // opens it from that experiment. Two notes can describe the same pair.
 export const releaseExperimentSchema = `
@@ -155,7 +157,9 @@ function directionExperiment(db, projectId, noteId) {
   const member = row.task_id && JSON.parse(row.contributor);
   if (row.task_id && (member?.postId !== row.task_id || !member.replayEdit?.change)) return;
   const check = keep.tasks[0];
+  const method = replayPractice(ref, check.instructions);
   return { noteId, revisionId: row.revision_id, label: row.label, missionId: row.id,
+    ...(method && { lesson: { compare: method.compare, hint: method.hint } }),
     source: row.source, ms: row.position_ms, kind: ref.medium, lead: check.specialist,
     direction: row.body.split('\n').slice(row.path_note ? 3 : 1).join('\n'), comparisonId: row.comparison_id,
     // Only the proposal, never the creator's private wording, is background

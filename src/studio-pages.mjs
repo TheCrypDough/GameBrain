@@ -1969,13 +1969,13 @@ function revisionDiscussion(base, path, saved, guide) {
         <input type="hidden" name="signature" value="${e(guide.signature)}">
         <label>Which version should the team work from?<select name="revisionId" required>
           ${preferred ? '' : '<option value="">Choose a starting point</option>'}
-          <option value="${e(saved.baseline_id)}"${saved.verdict === 'baseline' ? ' selected' : ''}>Original · ${e(saved.baseline_label)}${time(evidence.originalMs)}</option>
-          <option value="${e(saved.candidate_id)}"${saved.verdict === 'candidate' ? ' selected' : ''}>Revision · ${e(saved.candidate_label)}${time(evidence.candidateMs)}</option>
+          <option data-side="baseline" value="${e(saved.baseline_id)}"${saved.verdict === 'baseline' ? ' selected' : ''}>Original · ${e(saved.baseline_label)}${time(evidence.originalMs)}</option>
+          <option data-side="candidate" value="${e(saved.candidate_id)}"${saved.verdict === 'candidate' ? ' selected' : ''}>Revision · ${e(saved.candidate_label)}${time(evidence.candidateMs)}</option>
         </select></label>
         ${area('message', experiment ? 'What should the team know about your test?' : film ? 'What did you notice when you watched or listened? What should change?' :
           'What happened when you played? What should feel different?', specialistMessageLimit)}
         <p class="muted">${experiment
-          ? 'The team gets your message, criterion and saved evidence for this version, including available test steps or render settings. Only the Main Studio Agent gets the earlier idea after the team replies. Your verdict and private notes stay here. Planning only.'
+          ? 'The team gets your message, criterion and saved evidence for this version, including available test steps or render settings. Only the Main Studio Agent gets the earlier idea after the team replies. Your verdict and notes stay private unless you include them in the message. Planning only.'
           : `The project conversation gets your message, the criterion, your starting point and ${film ? 'saved timing' : 'available test counts'}.
           Your verdict and private observations stay here. This step only plans.`}</p>
         <button class="action">${scope.mode === 'yolo' ? 'Start revision discussion · Scoped YOLO' : 'Draft revision discussion'}</button>
@@ -2081,29 +2081,85 @@ function listeningReview(base, changes) {
   </div>`;
 }
 
+function comparisonChoices(guide) {
+  return guide ? { ...comparisonVerdicts, baseline: 'Prefer original', candidate: 'Prefer revision' } : comparisonVerdicts;
+}
+
+// The same receipt is used for a regular page load and an in-place decision.
+// It contains no players or media URLs that would restart either version.
+export function comparisonReceipt(projectId, saved, { guide, experiment, next, discussion }) {
+  const base = projectPath(projectId);
+  const path = base + '/comparisons/' + e(saved.id);
+  return {
+    decision: `<p tabindex="-1" data-recorded><strong>${e(comparisonChoices(guide)[saved.verdict])}</strong></p>
+      ${experiment ? `<p class="muted">Your private observations</p><p class="prose">${e(saved.observations)}</p>` : ''}
+      ${discussion ? revisionDiscussion(base, path, saved, discussion) : ''}
+      ${next ? '<a href="#next-revision">Continue with preferred revision</a>'
+        : `${experiment ? '' : '<p class="prose">' + e(saved.observations) + '</p>'}<p>No version was preferred. Check both revisions before choosing one for release.</p>`}
+      <div class="row"><a class="quiet" href="${base}/revisions/${e(saved.baseline_id)}/council">Baseline council</a>
+      <a class="quiet" href="${base}/revisions/${e(saved.candidate_id)}/council">Candidate council</a></div>`,
+    next: next ? nextRevision(base, saved, next, !experiment) : ''
+  };
+}
+
+function comparisonPractice(base, saved, { experiment, guide, changes, filmReviewPair, moment }, inlineGame) {
+  const lesson = experiment?.lesson;
+  const before = filmReviewPair?.before.reference;
+  const after = filmReviewPair?.after.reference;
+  const different = before && (before.trigger !== after.trigger || before.action !== after.action || before.fromId !== after.fromId);
+  const timing = moment ?? (guide?.evidence.kind === 'film' ? guide.evidence : undefined);
+  const time = ms => (ms / 1000).toFixed(3) + ' s';
+  const cue = different ? 'The routes differ. Try the action shown for each version and check which transition you could anticipate.'
+    : timing && !Number.isInteger(timing.candidateMs) ? 'Only the original has a mark. Find the same beat in the revision before comparing.'
+    : Number.isInteger(timing?.originalMs) && timing.originalMs !== timing.candidateMs
+      ? `Follow the same beat from ${time(timing.originalMs)} in the original to ${time(timing.candidateMs)} in the revision.` : '';
+  const check = lesson?.compare ?? experiment?.repeat ?? guide?.evidence.revisedPlan?.check ?? saved.criterion;
+  const note = (side, label, name, route, ms) => `<div>
+    ${route ? `<p>${e(outcomeLabel(route))}</p>` : ''}
+    <label><span><strong>${label}</strong>${Number.isInteger(ms) ? ' · ' + time(ms) : ''} · ${e(name)}</span>
+      <textarea data-pass-note="${side}" rows="2" maxlength="600" autocomplete="off" placeholder="What did you notice?"></textarea>
+    </label>
+    <div class="row"><button class="quiet" type="button" data-try-side="${side}" hidden>${route ? 'Replay' : 'Try'} ${label.toLowerCase()}${route ? ' clip' : ''}</button>
+      ${route ? `<a href="${base}/revisions/${e(saved[side + '_id'])}/play" target="_blank" rel="noopener">Play ${label.toLowerCase()} from start ↗</a>` : ''}
+    </div>
+  </div>`;
+  return `<div class="pair-practice" data-pair-practice hidden>
+    ${cue ? `<p>${e(cue)}</p>` : ''}
+    ${changes?.listening || different || (cue && !lesson) || (check === saved.criterion && experiment) ? '' :
+      `<p>${experiment ? `<strong>${e(experiment.lead)}</strong> · ` : ''}${e(check)}</p>`}
+    <details><summary>Take notes on both versions</summary>
+      <p class="muted">Notes stay in this tab until you copy them into a verdict or team message.</p>
+      ${inlineGame ? '<p>Switching versions restarts the game.</p>' : ''}
+      <div class="pair-passes">${note('baseline', 'Original', saved.baseline_label, before, timing?.originalMs)}
+        ${note('candidate', 'Revision', saved.candidate_label, after, timing?.candidateMs)}</div>
+      ${lesson && !different ? `<p>${e(lesson.hint)}</p>` : ''}
+      <button type="button" class="quiet" data-add-passes>Add notes to private verdict</button>
+      <p role="status"></p>
+    </details>
+  </div>`;
+}
+
 export function comparisonPage(project, saved, [baseline, candidate], exportOptions) {
   const { moment, guide, cuePair, experiment, changes } = exportOptions;
   const inlineGame = guide?.evidence.kind === 'game' && guide.canShowFrames && guide.frames?.every(f => f.available)
     && Boolean(baseline.src && candidate.src);
   const inlineFilm = guide?.evidence.kind === 'film' && baseline.videoAvailable && candidate.videoAvailable;
-  const verdicts = exportOptions.guide ? { ...comparisonVerdicts, baseline: 'Prefer original', candidate: 'Prefer revision' } : comparisonVerdicts;
+  const verdicts = comparisonChoices(guide);
+  const guided = experiment || guide;
+  const receipt = saved.verdict && comparisonReceipt(project.id, saved, exportOptions);
   const base = projectPath(project.id);
   const path = `${base}/comparisons/${e(saved.id)}`;
   const replay = exportOptions.filmReviewPair ? '#compare-outcomes' : inlineGame || inlineFilm ? '#compare-coach' : '#comparison-versions';
   const decision = `<section class="panel comparison-verdict" id="comparison-verdict"><h2>Comparison verdict</h2>
       ${experiment ? `<p class="prose">${e(saved.criterion)}</p><a href="${replay}">Review both versions</a>` : ''}
       ${listeningReview(base, changes)}
-      ${saved.verdict ? `<p><strong>${e(verdicts[saved.verdict])}</strong></p>
-        ${experiment ? `<p class="muted">Your private observations</p><p class="prose">${e(saved.observations)}</p>` : ''}
-        ${exportOptions.discussion ? revisionDiscussion(base, path, saved, exportOptions.discussion) : ''}
-        ${exportOptions.next ? '<a href="#next-revision">Continue with preferred revision</a>'
-          : `${experiment ? '' : '<p class="prose">' + e(saved.observations) + '</p>'}<p>No version was preferred. Check both revisions before choosing one for release.</p>`}
-        <div class="row"><a class="quiet" href="${base}/revisions/${e(baseline.id)}/council">Baseline council</a>
-        <a class="quiet" href="${base}/revisions/${e(candidate.id)}/council">Candidate council</a></div>`
-        : `<form method="post" action="${path}">
+      ${guided && !receipt ? comparisonPractice(base, saved, exportOptions, inlineGame) : ''}
+      <div data-decision>${receipt ? receipt.decision : `<form method="post" action="${path}">
+          ${guided ? `<input type="hidden" name="evidence" value="${e(guide?.signature ?? 'none')}">` : ''}
           <label>Verdict<select name="verdict" required><option value="">Choose a verdict</option>${options(verdicts)}</select></label>
           ${area('observations', 'What did you observe?', comparisonLimits.observations)}
-          <button class="action">Record verdict</button></form>`}
+          <button class="action">Record verdict</button><p role="status"></p></form>`}</div>
+      ${guided ? '<script defer src="/comparison-practice.js"></script>' : ''}
     </section>`;
   return layout(cuePair ? 'Compare gameplay cues' : 'Revision comparison', `
     ${cuePair ? cueScreen(base, path, saved, cuePair, [baseline, candidate]) : experiment ?
@@ -2123,7 +2179,7 @@ export function comparisonPage(project, saved, [baseline, candidate], exportOpti
       <p>${e(project.title)}</p></div>
     <section class="panel"><h2>Shared criterion</h2><p class="prose">${e(saved.criterion)}</p></section>`}
     ${guide ? comparisonCoach(base, path, guide, [baseline, candidate], saved.verdict, inlineGame, changes) + decision : ''}
-    ${exportOptions.next ? nextRevision(base, saved, exportOptions.next, !experiment) : ''}
+    ${receipt?.next || (guided ? '<div data-next-revision hidden></div>' : '')}
     ${exportOptions.filmReviewPair ? outcomeComparison(base, exportOptions.filmReviewPair, baseline, candidate, changes) +
       '<details><summary>Full revisions and test results</summary>' : ''}
     ${moment ? `<p>${moment.findingId ? `<a href="${base}/workbench/${e(moment.findingId)}#film-review">Return to the reported moment</a> · ` : ''}

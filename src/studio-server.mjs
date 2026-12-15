@@ -51,7 +51,7 @@ import { downloadPressKit } from './press-kit.mjs';
 import { assemblePlayableFilm, createFilmAssemblyRunner, playableFilmPlayer, playedMedia } from './playable-film.mjs';
 import { draftPlayableTeaser, playableTeaserSource } from './playable-film-teaser.mjs';
 import { filmNote, filmOutcomes, outcomeBrief, outcomeEdit, outcomeLabel, outcomePaths, outcomeQuestion, outcomeTeams, recordedOutcome, selectedOutcome } from './film-outcomes.mjs';
-import { filmOutcomePage, replayDecision, savedDirectionPanel, screeningEditPage } from './studio-pages.mjs';
+import { comparisonReceipt, filmOutcomePage, replayDecision, savedDirectionPanel, screeningEditPage } from './studio-pages.mjs';
 import { createPrivateStreamer } from './private-media.mjs';
 import { createPortableEngineRunner, portablePlans, portableSpecialist, readPortableTools, verifyPortableResult } from './portable-engine.mjs';
 import { unityBuildSpecialist } from './unity-desktop.mjs';
@@ -161,6 +161,7 @@ const filmProgressScript = await readFile(new URL('./film-progress.js', import.m
 const outcomeReplayScript = await readFile(new URL('./film-outcome-browser.js', import.meta.url), 'utf8');
 const filmMomentScript = await readFile(new URL('./film-moment.js', import.meta.url), 'utf8');
 const comparisonGuideScript = await readFile(new URL('./comparison-guide.js', import.meta.url), 'utf8');
+const comparisonPracticeScript = await readFile(new URL('./comparison-practice.js', import.meta.url), 'utf8');
 const cinematicEditorScript = await readFile(new URL('./cinematic-editor.js', import.meta.url), 'utf8');
 const cueComparisonScript = await readFile(new URL('./cue-comparison.js', import.meta.url), 'utf8');
 const transcriptScript = await readFile(new URL('./transcript-browser.js', import.meta.url), 'utf8');
@@ -1002,6 +1003,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       if (method === 'GET' && path === '/cinematic-editor.js') {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
         return response.end(cinematicEditorScript);
+      }
+      if (method === 'GET' && path === '/comparison-practice.js') {
+        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+        return response.end(comparisonPracticeScript);
       }
       if (method === 'GET' && path === '/comparison-guide.js') {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
@@ -2658,8 +2663,20 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               const mission = store.missions.draftRender(projectId, { title: comparisonVideo.title, comparisonVideo });
               return redirect(response, `/studio/projects/${projectId}/missions/${mission}`);
             }
-            store.comparisons.review(projectId, id, fields);
-            return redirect(response, path);
+            const inline = request.headers['x-comparison-review'];
+            if (inline !== undefined && (inline !== id || !fields.evidence ||
+              Object.keys(fields).some(key => !['verdict', 'observations', 'evidence'].includes(key)))) {
+              throw new StudioError('Save only the verdict and observations for this comparison.', 400);
+            }
+            store.comparisons.review(projectId, id, fields, fields.evidence === undefined ? undefined : saved => {
+              // Validate inside the write. A new paired test on another device
+              // must not silently become the evidence in this team's discussion.
+              const current = store.comparisons.filmPair(projectId, id) ? undefined : store.missions.comparisonGuide(projectId, saved);
+              if ((current?.signature ?? 'none') !== fields.evidence) {
+                throw new StudioError('The comparison evidence changed. Review the latest results before deciding.', 412);
+              }
+            });
+            if (!inline) return redirect(response, path);
           }
           if (!id) {
             const noteId = url.searchParams.get('experiment');
@@ -2687,11 +2704,6 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               store.comparisons.list(projectId, Number(url.searchParams.get('page') ?? 1), noteId), experiment));
           }
           const saved = store.comparisons.get(projectId, id);
-          const variants = [saved.baseline_id, saved.candidate_id].map(revisionId => {
-            const variant = store.comparisonVariant(projectId, revisionId);
-            return { ...variant, videoAvailable: Boolean(reviewMedia && variant.media),
-              ...(webBuilds && variant.build && prepareScreening(revisionId, variant.build, origin, session)) };
-          });
           const pair = store.comparisons.filmPair(projectId, id);
           const feedback = store.comparisons.feedbackPair(projectId, id);
           const link = store.comparisons.experimentLink(projectId, id);
@@ -2699,6 +2711,21 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (link && !experiment) throw new StudioError('The saved experiment is unavailable.', 409);
           const cuePair = store.comparisons.cuePair(projectId, id);
           const guide = pair || feedback || cuePair ? undefined : store.missions.comparisonGuide(projectId, saved);
+          const scope = store.missions.scope(projectId);
+          const preferred = preferredRevision(saved);
+          const discussion = saved.verdict && (experiment ? store.missions.comparisonDiscussion(projectId, saved) : guide);
+          const result = { discussion: discussion && { ...discussion, scope, configured: runner.localTextConfigured } };
+          const version = revisionId => {
+            const variant = store.comparisonVariant(projectId, revisionId);
+            return { ...variant, videoAvailable: Boolean(reviewMedia && variant.media), playable: Boolean(webBuilds && variant.build) };
+          };
+          if (preferred) result.next = releaseReview(projectId, version(preferred), { comparisonId: id }, scope);
+          // Saving a verdict must not mint replacement player sessions or touch the current playhead.
+          if (method === 'POST') return canvasReply(response, comparisonReceipt(projectId, saved, { ...result, experiment, guide }));
+          const variants = [saved.baseline_id, saved.candidate_id].map(revisionId => {
+            const variant = preferred === revisionId ? result.next.variant : version(revisionId);
+            return variant.playable ? { ...variant, ...prepareScreening(revisionId, variant.build, origin, session) } : variant;
+          });
           const moment = feedback ? { ...feedback, originalMs: store.workbench.finding(projectId, feedback.findingId).frame_ms } :
             !guide && experiment?.source === 'preview' && experiment.ms !== null ?
               { originalMs: experiment.ms, candidateMs: link.candidate_ms ?? undefined } : undefined;
@@ -2717,16 +2744,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             experiment.sourceEdit = store.missions.comparisonSourceEdit(projectId, saved, experiment.noteId);
           }
           response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; frame-src 'self'; media-src 'self'` +
-            (guide ? "; img-src 'self'" : '') + (filmReviewPair || moment || guide || cuePair || changes?.moves?.length ? "; script-src 'self'" : ''));
-          const scope = store.missions.scope(projectId);
-          const preferred = preferredRevision(saved);
-          const selected = preferred && variants.find(item => item.id === preferred);
-          const next = selected && releaseReview(projectId, selected, { comparisonId: saved.id }, scope);
-          const discussion = saved.verdict && (experiment ? store.missions.comparisonDiscussion(projectId, saved) : guide);
+            (guide ? "; img-src 'self'" : '') + (guide || experiment ? "; connect-src 'self'" : '') +
+            (filmReviewPair || moment || guide || experiment || cuePair || changes?.moves?.length ? "; script-src 'self'" : ''));
           return page(response, comparisonPage(project, saved, variants, {
-            next,
+            ...result,
             changes,
-            discussion: discussion && { ...discussion, scope, configured: runner.localTextConfigured },
             cuePair: cuePair && { ...cuePair, reviews: store.missions.returnReviews(projectId, id),
               scope: canConsultSpecialists(scope) && canPlanCanvasReply(scope) &&
               runner.localTextConfigured !== false && typeof runner.validateTask === 'function' && scope },

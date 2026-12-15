@@ -429,6 +429,19 @@ nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent
 .replay-decision .replay-edit [role=status]:empty { display: none; }
 .comparison-version .web-player { height: clamp(300px, 45vh, 440px); }
 .comparison-version .row, .comparison-verdict form { margin-top: 12px; }
+.comparison-verdict [hidden] { display: none; }
+.pair-practice { max-width: 72ch; overflow-wrap: anywhere; }
+.pair-practice > p { border-left: 2px solid #91e4c9; padding-left: 12px; margin: 12px 0; }
+.pair-practice details { border-block: 1px solid var(--rule); padding-block: 10px; margin-block: 12px; }
+.pair-practice summary { font-weight: 650; color: #91e4c9; line-height: 1.5; padding-block: 10px; }
+.pair-passes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 16px; margin: 14px 0; }
+.pair-passes textarea { display: block; width: 100%; min-width: 0; margin-block: 6px; font-size: 1rem; font-weight: 400; }
+.pair-practice button, .comparison-verdict [role=status] a { min-height: 44px; }
+.pair-passes .row { flex-wrap: wrap; }
+.back-to-passes { margin-block: 10px; min-height: 44px; }
+.comparison-verdict [role=status]:empty { margin: 0; }
+.comparison-verdict [role=status] a { display: inline-flex; align-items: center; padding-right: 12px; }
+.comparison-verdict [data-recorded] { color: #91e4c9; }
 .panel.preferred { border-top: 2px solid var(--accent); overflow-wrap: anywhere; scroll-margin-top: 14px; }
 .preferred .eyebrow { font: .85rem var(--mono); color: var(--accent); }
 .preferred h2 { margin-top: 8px; font-size: clamp(1.4rem, 3vw, 2rem); }

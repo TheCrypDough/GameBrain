@@ -288,6 +288,8 @@ A saved direction is the creator’s wording for a change, linked to the exact t
 
 The unchanged check reopens the version and moment from that discussion. The creator tries it and can send a fresh observation back to the same team. Both options use the same specialist’s check. A follow-up preserves the original verdict and records no automatic pass or failure.
 
+Comparison notes belong to the creator’s open tab. There is one for the original and one for the revision. The creator can append them to a private verdict or copy the selected version’s note into a separate team message. A verdict records a preference against the evidence shown. If the paired playtest changes while the creator writes, the guided review keeps the draft open for another look.
+
 An edit direction starts another experiment from the version the creator chose. The creator’s wording belongs to the edit. The next comparison keeps the specialist’s method and starts with the earlier question. For a marked screening, a timeline copy uses the inputs of the recorded render. For a playable movie, an outcome copy replaces one scene in a new private version of the screened movie. Every route into that scene uses the replacement. The current draft stays independent.
 
 Saved changes describe the two builds or the settings used to render the two screenings. A review mark identifies what the creator wanted to revisit. A sound cue identifies when a recording starts on a timeline. They can differ. The team's discussion gets a short description relative to its chosen version. Only the creator can say whether a change helped.

@@ -28,6 +28,9 @@ export async function replayTiming(page, missionId, selector) {
   assert.ok((await test.locator('a').getAttribute('href')).endsWith('/' + missionId));
   const draft = decision.locator('[name=observations]');
   await draft.fill('Keep this private draft.');
+  const practice = decision.locator('[data-pair-practice]');
+  await practice.locator('summary').click();
+  await practice.locator('[data-pass-note=baseline]').fill('Listen for the first bell.');
   const videos = page.locator(selector);
   for (const [i, title] of ['Replay original timing', 'Replay revised timing'].entries()) {
     await videos.nth(i).evaluate(video => {
@@ -41,6 +44,7 @@ export async function replayTiming(page, missionId, selector) {
     assert.ok(await videos.nth(i).evaluate(video => Number(video.dataset.contextStart) < .05));
     assert.ok(await videos.nth(1 - i).evaluate(video => video.paused));
     assert.equal(await draft.inputValue(), 'Keep this private draft.');
+    assert.equal(await practice.locator('[data-pass-note=baseline]').inputValue(), 'Listen for the first bell.');
   }
 }
 
@@ -253,10 +257,37 @@ export async function discussFilmObservation({ store, project, revisionId, other
       assert.equal(await player.locator('video').evaluate(video => video.currentTime), ms / 1000);
     }
   }
+  const passes = page.locator('[data-pair-practice]');
+  await passes.locator('summary').click();
+  const note = passes.locator('[data-pass-note=candidate]');
+  const scratch = 'The first echo is private.';
+  await note.fill(scratch);
+  if (!interactive) {
+    assert.match(await passes.innerText(), /0\.950 s in the original to 0\.750 s in the revision/u);
+  } else {
+    const full = passes.getByRole('link', { name: /Play revision from start/u });
+    assert.equal(await full.getAttribute('href'), base + '/revisions/' + otherCut + '/play');
+    assert.equal(await full.getAttribute('target'), '_blank');
+  }
+  await passes.getByRole('button', { name: interactive ? 'Replay revision clip' : 'Try revision' }).click();
+  const media = page.locator(interactive ? '[data-outcome-clip] video' : '#comparison-versions video').last();
+  await media.waitFor();
+  await media.evaluate(video => {
+    video.pause();
+    video.currentTime = 0.4;
+    video.dataset.continuity = 'same-player';
+  });
+  await page.getByRole('button', { name: 'Back to notes' }).click();
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.passNote), 'candidate');
   await page.locator('[name=verdict]').selectOption('equivalent');
   await page.locator('[name=observations]').fill('Both versions led me to the same beat.');
   await page.getByRole('button', { name: 'Record verdict' }).click();
   await page.getByText('Equivalent on this criterion', { exact: true }).waitFor();
+  assert.equal(await media.getAttribute('data-continuity'), 'same-player');
+  assert.equal(await media.evaluate(video => video.currentTime), 0.4);
+  assert.equal(await note.inputValue(), scratch);
+  assert.equal(await page.locator('[data-add-passes]').count(), 0);
+  assert.equal(store.comparisons.get(project, id).observations, 'Both versions led me to the same beat.');
   assert.equal(store.comparisons.get(project, id).verdict, 'equivalent');
   assert.equal(store.comparisons.get(project, id).criterion, 'Can I follow the echo on the first viewing?');
   const panel = page.locator('#revision-discussion');

@@ -192,12 +192,13 @@ export function createComparisonStore(db, write, project, revision, insertRevisi
       // A paired build saves its comparison and finishes the last playtest in one transaction.
       return db.isTransaction ? save() : write(save);
     },
-    review(projectId, id, input) {
+    review(projectId, id, input, validateEvidence) {
       const verdict = choice(input.verdict, comparisonVerdicts, 'comparison verdict');
       const observations = cuePair(projectId, id) ? cueObservations(input)
         : required(input.observations, 'Comparison observations', comparisonLimits.observations);
       write(() => {
         const saved = get(projectId, id);
+        validateEvidence?.(saved);
         if (saved.verdict) {
           if (saved.verdict === verdict && saved.observations === observations) return;
           throw new StudioError('This verdict is already recorded. Start a new comparison to reassess the pair.', 409);

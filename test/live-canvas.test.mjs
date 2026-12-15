@@ -350,24 +350,78 @@ async function checkDirectionBuild({ store, project, other, root, base, origin, 
   await tab.getByRole('link', { name: 'Compare checked builds' }).click();
   assert.equal(tab.url(), origin + base + '/comparisons/' + comparisonId);
   assert.ok((await tab.locator('body').innerText()).includes(chosenPlan.direction));
-  await tab.close();
-
   const comparison = base + '/comparisons/' + comparisonId;
-  const privateVerdict = 'I counted two. The type needs a little more space.';
+  const decision = tab.locator('#comparison-verdict');
+  const practice = decision.locator('[data-pair-practice]');
+  assert.ok((await practice.innerText()).includes(chosenPlan.lesson.compare));
+  await practice.locator('summary').tap();
+  assert.ok((await practice.innerText()).includes(chosenPlan.lesson.hint));
+  const privateNote = 'I could only see one change at first.';
+  const publicNote = 'Now I can follow the count.';
+  await practice.locator('[data-pass-note=baseline]').fill(privateNote);
+  await practice.getByRole('button', { name: 'Try revision' }).tap();
+  const session = tab.frameLocator('[data-compare-pair] iframe');
+  await session.owner().scrollIntoViewIfNeeded();
+  await session.getByRole('button', { name: 'Signal' }).tap();
+  assert.equal(await session.locator('output').innerText(), '2');
+  await tab.getByRole('button', { name: 'Back to notes' }).tap();
+  assert.equal(await tab.evaluate(() => document.activeElement.dataset.passNote), 'candidate');
+  await practice.locator('[data-pass-note=candidate]').fill(publicNote);
+  const verdict = decision.locator('[name=observations]');
+  const add = practice.locator('[data-add-passes]');
+  await verdict.fill('x'.repeat(1799));
+  await add.tap();
+  assert.equal(await verdict.inputValue(), 'x'.repeat(1799));
+  const privateVerdict = 'I counted two. The type needs a little more space.\n\nOriginal · ' + privateNote + '\nRevision · ' + publicNote;
+  await verdict.fill(privateVerdict.split('\n')[0]);
+  await add.tap();
+  await add.tap();
+  assert.equal(await verdict.inputValue(), privateVerdict);
+  assert.ok(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await decision.locator('[name=verdict]').selectOption('inconclusive');
+  const record = decision.getByRole('button', { name: 'Record verdict' });
+  const attempt = { verdict: 'inconclusive', observations: privateVerdict, evidence: guide.signature };
+  assert.equal((await request(comparison, { ...attempt, evidence: 'stale' }, { 'X-Comparison-Review': comparisonId })).status, 412);
+  assert.equal((await request(comparison, attempt, { 'X-Comparison-Review': randomUUID() })).status, 400);
+  assert.equal((await request(comparison, { ...attempt, message: publicNote }, { 'X-Comparison-Review': comparisonId })).status, 400);
+  await tab.route(origin + comparison, route => route.abort(), { times: 1 });
+  await record.tap();
+  await decision.getByText(/Save unconfirmed/u).waitFor();
+  assert.equal(store.comparisons.get(project, comparisonId).verdict, null);
+  assert.equal(await verdict.inputValue(), privateVerdict);
+  await record.tap();
+  await decision.locator('[data-recorded]').waitFor();
+  assert.equal(await session.locator('output').innerText(), '2');
+  assert.equal(await practice.locator('[data-pass-note=baseline]').inputValue(), privateNote);
   await post(comparison, { verdict: 'inconclusive', observations: privateVerdict });
   const reviewed = store.comparisons.get(project, comparisonId);
   const study = store.missions.comparisonDiscussion(project, reviewed);
-  const follow = await post(comparison + '/plan', { requestId: randomUUID(), scopeId, signature: study.signature,
-    revisionId: pair.candidate_id, message: 'What should I check on this version?' });
+  const chat = decision.locator('#revision-discussion');
+  const message = chat.locator('[name=message]');
+  assert.equal(await message.inputValue(), '');
+  await chat.locator('[name=revisionId]').selectOption(pair.candidate_id);
+  await message.fill('What should I check on this version?');
+  await chat.getByRole('button', { name: 'Copy revision note into message' }).tap();
+  assert.equal(await message.inputValue(), 'What should I check on this version?\n\n' + publicNote);
+  const requestId = await chat.locator('[name=requestId]').inputValue();
+  await chat.getByRole('button', { name: 'Draft revision discussion' }).tap();
+  const follow = await chat.getByRole('link', { name: /Review draft/u }).getAttribute('href');
+  assert.equal(follow, await post(comparison + '/plan', { requestId, scopeId, signature: study.signature,
+    revisionId: pair.candidate_id, message: await message.inputValue() }));
+  assert.equal(await session.locator('output').innerText(), '2');
+  assert.equal(await chat.getByRole('link', { name: /Follow on Canvas/u }).getAttribute('href'),
+    base + '/canvas?comparison=' + comparisonId + '&revision=' + pair.candidate_id + '&discussion=' + follow.split('/').at(-1));
+  await tab.close();
   const start = packets.length;
   const replies = await run(follow.split('/').at(-1));
   assert.deepEqual(replies.map(task => task.specialist),
     ['Game Systems Lead', 'Gameplay Designer', 'Playability Specialist', studioLead.name]);
+  assert.ok(JSON.stringify(packets.slice(start)).includes(publicNote));
   const discussion = packets.slice(start);
   assert.ok(discussion.length >= replies.length);
   for (const packet of discussion) {
     assert.equal(packet.canvasReference.tests[0].outcome, 'passed');
-    for (const excluded of [chosenPlan.direction, privateVerdict, 'tap button', 'expect text output', workspace]) {
+    for (const excluded of [chosenPlan.direction, privateVerdict, privateNote, 'tap button', 'expect text output', workspace]) {
       assert.ok(!JSON.stringify(packet).includes(excluded), excluded);
     }
   }
