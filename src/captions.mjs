@@ -58,3 +58,15 @@ export function verifyCaptions(captions, end) {
   if (captions.sha256 !== digestTrack(captions)) throw new StudioError('The caption track no longer matches the saved version.', 409);
   if (end !== undefined && captions.cues.some(cue => cue.end > end)) throw new StudioError('Caption cues must end within the cut.', 409);
 }
+
+// Move one whole line. Never shorten the reading window to make it fit.
+export function shiftCaption(track, index, delta, durationMs) {
+  verifyCaptions(track, durationMs);
+  const cue = track.cues[index];
+  if (track.burned || !cue || !Number.isSafeInteger(durationMs) || !Number.isSafeInteger(delta)) return;
+  const start = cue.start + delta, end = cue.end + delta;
+  if (start < 0 || end > durationMs || track.cues.some((other, i) =>
+    i < index ? other.end > start : i > index && other.start < end)) return;
+  const cues = track.cues.with(index, { ...cue, start, end });
+  return { ...track, cues, sha256: digestTrack({ cues }) };
+}

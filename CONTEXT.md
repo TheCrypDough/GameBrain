@@ -140,6 +140,10 @@ A creator pairs a private response to version A with one to version B, then save
 
 Starting from a saved pair of first impressions, the creator chooses one question and a playback condition for two fresh invitations. Each link opens one of the same two revisions. The question comes from a short list that both the team and the creator can use. Each person may send one response or leave. The creator can check reported playback against the plan, then save a new pair with a link back to the earlier observation. Participation, understanding and improvement remain separate questions.
 
+### Try one change
+
+The Editor or Gameplay Designer can suggest a change that fits a saved response pair, or advise waiting for another test. The creator chooses whether to make the copy. A film test moves one visible caption on a Studio render without shortening it. A gameplay test moves the marker or sound caption when control returns to the player. Each test compares the copy with the exact version it came from, even when that was version B. Repeating the same change from the same pair opens the existing comparison. The first verdict, original media, guest reports and release stay intact.
+
 ### First move
 
 The first action a game reports accepting when control returns after a cinematic. In a gameplay cue comparison the creator can keep that action, its result, elapsed time and mute setting beside a written observation. The report belongs to one cue and one exit. It is a suggestion until the creator keeps it and records a verdict. A reported destination can be an intermediate step or a wrong turn. Team retests preserve the reviewed marker and caption until the creator edits them.

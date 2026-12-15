@@ -149,6 +149,18 @@ Studio can compare the video player settings at a mark and the exit reported by 
 
 Schema 92 saves the plan and its two response slots in Studio. The single-use links expire on restart. Reopen the original pair to continue an unfinished retest and create links for any empty slots. Keep the matching application, database backup and managed assets together for rollback. The first impressions rehearsal above also covers private retests.
 
+#### Try one change
+
+On a saved pair under **First impressions**, look for **Try one change**. A retest asks new people about the same versions. This option lets you make a new version to try yourself.
+
+1. Read the Editor’s or Gameplay Designer’s suggestion if you asked the local team. They work from the reports and a list of available changes. They can recommend waiting. You can choose a different option or work without a team review.
+2. For a film, choose a line that was visible at the viewer’s mark. Move it a quarter second earlier or later. The Studio render needs a separate caption track, one active line at that mark and enough room in that direction. The words, reading time, picture and sound stay the same. An imported clip without a saved render or a caption printed into the picture won’t offer this change.
+3. For a game, move the marker or sound caption toward the opposite edge. Studio uses the saved cinematic build without live characters. The clip, instructions and sound stay the same. Check the hint after Skip and full playback. Small screens can cause the hint to shift to avoid a control.
+4. Select **Create private comparison**. If you chose B, the original in this comparison is B. Canvas follows the newest revision unless you pinned a working version. In the film player, replay each version from just before the caption appears. Watch once with sound to check timing and once muted to check what the words reveal. In a game, check where you look first and whether you can see the next control.
+5. Under **Comparison verdict**, take notes on both versions. Add the notes to your draft if useful. Record a separate verdict or leave it open. **Back to first impressions** returns to the saved pair and its private comparisons. A repeat request for the same edit opens the same comparison. Creating a copy never publishes it.
+
+Schema 93 links each saved response pair to its own edits. Each edit needs storage for a private video or web build. Restore the matching application, database and managed media together. Use the [first impressions rehearsal](#compare-first-impressions) to check both edit paths, including a relocated film restore.
+
 #### Ask the team what to look for
 
 On a revision comparison, give the team one question you can answer by playing or watching. Try “Does the button tell me where the boat will go?” or “Does the bell give me time to anticipate the doors opening?”

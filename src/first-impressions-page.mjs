@@ -4,6 +4,39 @@ import { comparisonVerdicts, cueVerdicts } from './revision-comparison.mjs';
 import { invitation } from './first-play-page.mjs';
 import { checkRetest, prompts, retestSettings } from './impression-retests.mjs';
 
+const editVerdicts = { ...comparisonVerdicts, baseline: 'Prefer original', candidate: 'Prefer revision' };
+
+function tryChange(base, url, { review, discussion, edits }) {
+  const { options, history } = edits;
+  const specialist = discussion?.complete && discussion.tasks.find(task => task.impression_edit);
+  const recommended = specialist?.impression_edit;
+  const film = review.medium === 'film';
+  const fresh = options?.filter(option => !history.some(item => item.key === option.key)) ?? [];
+  const example = fresh.find(item => item.key === recommended);
+  const help = film ? 'Move one caption by a quarter second. The picture, sound, words and reading time stay the same.'
+    : 'Move one hint up or down when control returns. Keep the same clip, words and sound.';
+  const unavailable = !options ? 'Open this pair on the host with its saved media.' : film ?
+    'To try a timing change, mark a moment with one visible caption on a Studio render. The line needs a quarter second of space on either side to move that way.' :
+    'Choose a saved cue comparison without live characters.';
+  return `<section class="panel impression-edits" id="try-change">
+    <h2>${history.length ? 'Your private comparisons' : 'Try one change'}</h2>
+    ${history.map(item => `<p><a href="${base}/comparisons/${item.id}">${e(item.label)} →</a>
+      · ${item.verdict ? e(editVerdicts[item.verdict]) : 'Ready to compare'}</p>`).join('')}
+    ${fresh.length ? `<p>${help} Compare the copy with its original before choosing a version.</p>
+      ${recommended === 'hold' ? `<p>${e(specialist.specialist)} suggests a retest first. You can still try a change.</p>` : ''}
+      <form method="post" action="${url}">
+        <input type="hidden" name="review" value="${review.id}">
+        <input type="hidden" name="intent" value="change">
+        ${fresh.map(item => `<label>
+          <input type="radio" name="change" value="${e(item.key)}" required${item === example ? ' checked' : ''}>
+          <span>${e(item.label)}${item === example ? `<small>Suggested by ${e(specialist.specialist)}</small>` : ''}</span>
+        </label>`).join('')}
+        <p class="meta">The copy becomes your newest revision. Canvas follows it unless you’ve pinned another version.</p>
+        <button class="action">Create private comparison</button>
+      </form>` : history.length ? '' : `<p>${unavailable}</p>`}
+  </section>`;
+}
+
 function planRetest(url, { review, discussion, repeats }) {
   const { medium } = review;
   const suggested = discussion?.complete && discussion.tasks[1].retest_question;
@@ -194,7 +227,7 @@ export function impressionPage(project, saved, settings) {
           <button class="action" name="intent" value="keep">Save pair and observation</button>
         </form>`}
       </section>
-      ${review.id ? followUp(base, path, saved, settings) + planRetest(url, settings) : ''}
+      ${review.id ? followUp(base, path, saved, settings) + tryChange(base, url, settings) + planRetest(url, settings) : ''}
       ${game ? '' : '<script src="/film-moment.js" defer></script>'}` :
       `<p>Choose one response per version. Try each version with someone new.</p>
       <form action="${url}" method="get">${versions}

@@ -409,6 +409,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         json_extract(j.result, '$.toolSearchPlan') AS tool_search_plan,
         json_extract(j.result, '$.leadProposal') AS lead_proposal, json_extract(j.result, '$.councilJudgment') AS council_judgment,
         json_extract(j.result, '$.retestQuestion') AS retest_question, json_extract(j.result, '$.retestPlayback') AS retest_playback,
+        json_extract(j.result, '$.impressionEdit') AS impression_edit,
         (SELECT json_group_object(d.option_index, d.mission_id) FROM mission_proposal_draft d WHERE d.source_task_id = t.id) AS proposal_missions,
         CASE WHEN json_extract(t.input, '$.specialistWork.launch.channel') IS NOT NULL THEN
           (SELECT id FROM marketing_asset WHERE source_task_id = t.id AND revision_id = json_extract(t.input, '$.specialistWork.launch.revision.id')
@@ -3122,7 +3123,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           if (pair.medium !== delegate || (pair.medium === 'game' && !saved.verdict)) {
             throw new StudioError('Record your playtest verdict before asking the team.', 409);
           }
-            reviewed = impressionSource(saved, pair, comparisons.impressions.retests.origin(pair.id));
+          reviewed = impressionSource(saved, pair, comparisons.impressions.retests.origin(pair.id),
+            comparisons.edits.options(projectId, saved, pair));
         } else if (transition) {
           const row = db.prepare(`SELECT b.build FROM revision_web_build b JOIN revision v ON v.id = b.revision_id
             WHERE v.project_id = ? AND v.id = ?`).get(projectId, binding.revisionId);

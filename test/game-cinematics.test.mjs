@@ -616,7 +616,7 @@ test('first play on the private HTTPS host separates owner, guest and public pla
 
 test('a first play response stays on its exact comparison and only a selected report reaches the team', async t => {
   const localModel = process.env.GAMEBRAIN_TEST_IMPRESSIONS_OPENBOT;
-  const { store, project, game, route, get, send, post, scopeId, open, worker, runner } =
+  const { store, project, game, route, get, send, post, scopeId, open, worker, runner, builds } =
     await studio(t, Boolean(process.env.GAMEBRAIN_TEST_FFMPEG), localModel);
   const cut = await (await game()).save();
   const create = () => post(route(cut) + '/returns', { ...cueFields(get(cut)), name: randomUUID() });
@@ -746,6 +746,37 @@ test('a first play response stays on its exact comparison and only a selected re
   assert.ok(nextReview.body.includes(plan.question) && nextReview.body.includes('Requested playback · Skip the scene'));
   assert.ok(nextReview.body.includes('Both games need to report') && nextReview.body.includes('I looked for a ramp.'));
   assert.ok(!nextReview.body.includes(marker.observation) && !nextReview.body.includes(sound.observation));
+  assert.deepEqual(evidence.impressionEdits.map(item => item.key), ['A_move', 'B_move']);
+  const move = { intent: 'change', review: fields.id, change: 'A_move' };
+  assert.equal((await send(other + '/impressions', move)).status, 409);
+  assert.equal((await send(impressions, { ...move, change: 'A_later' })).status, 409);
+  const buildCount = (await readdir(builds)).length;
+  const concurrent = await Promise.all([send(impressions, move), send(impressions, move)]);
+  const moved = concurrent.find(r => r.status === 303)?.headers.get('location');
+  assert.ok(moved);
+  for (const result of concurrent) {
+    if (result.status === 303) assert.equal(result.headers.get('location'), moved);
+    else assert.equal(result.status, 409);
+    await result.text();
+  }
+  assert.equal(await post(impressions, move), moved);
+  assert.equal((await readdir(builds)).length, buildCount + 1);
+  const movedId = moved.split('/').at(-1);
+  const compared = store.comparisons.get(project, movedId);
+  assert.equal(compared.verdict, null);
+  assert.equal(compared.baseline_id, before.baseline_id);
+  const buildA = get(compared.baseline_id), buildB = get(compared.candidate_id);
+  assert.equal(buildB.cinematic.pair, undefined);
+  assert.equal(buildA.cinematic.pair.id, id);
+  const changedFiles = buildB.files.filter(file => buildA.files.find(old => old.path === file.path)?.sha256 !== file.sha256);
+  assert.deepEqual(changedFiles.map(file => file.path), ['gb-cinematics/player.js']);
+  const hint = build => build.cinematic.cues.find(item => item.event === 'move-1').returnCue;
+  assert.equal(hint(buildA).anchor, 'top-left');
+  assert.deepEqual(hint(buildB), { ...hint(buildA), anchor: 'bottom-left' });
+  assert.equal(store.comparisons.cuePair(project, movedId), undefined);
+  const changedPage = await (await send(moved)).text();
+  assert.ok(changedPage.includes(kept + '#try-change') && !changedPage.includes(fields.reflection));
+  assert.equal(store.comparisons.edits.history(fields.id).length, 1);
   const singleReview = brief(await post(path + '/return-team', { ...selected, requestId: randomUUID(), firstPlayId: current.left }));
   assert.ok(singleReview.body.includes(plan.question) && !singleReview.body.includes('I looked for a ramp.'));
   if (localModel) {
@@ -770,6 +801,7 @@ test('a first play response stays on its exact comparison and only a selected re
       const { tasks } = store.missions.details(project, review.split('/').at(-1));
       assert.ok(tasks[1].answer.includes(await planner.locator('[name=question]').inputValue()));
       assert.equal(await planner.locator('[name=playback]').inputValue(), tasks.at(-1).retest_playback);
+      assert.ok(['A_move', 'B_move', 'hold'].includes(tasks[1].impression_edit));
     }
     await planner.locator('summary').tap();
     await planner.locator('[name=playback]').selectOption('skip');
@@ -828,6 +860,39 @@ test('a first play response stays on its exact comparison and only a selected re
     await page.locator('[name=reflection]').fill('Check whether the chime sounds like a finish signal.');
     await page.getByRole('button', { name: 'Save pair and observation' }).tap();
     await page.locator('.impression-follow').waitFor();
+    await page.goto(new URL(kept, page.url()).href);
+    const changePanel = page.locator('#try-change');
+    assert.equal(await changePanel.locator('a').first().getAttribute('href'), moved);
+    await changePanel.locator('[value=B_move]').check();
+    await changePanel.getByRole('button', { name: 'Create private comparison' }).tap();
+    await page.getByRole('heading', { name: 'Check the hint position' }).waitFor();
+    const soundTest = store.comparisons.get(project, new URL(page.url()).pathname.split('/').at(-1));
+    assert.equal(soundTest.baseline_id, before.candidate_id);
+    assert.deepEqual(hint(get(soundTest.candidate_id)), { ...hint(get(before.candidate_id)), anchor: 'top-center' });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    if (process.env.GAMEBRAIN_TEST_FFMPEG) {
+      const testPlacement = async (text, positions) => {
+        for (const [i, position] of positions.entries()) {
+          const frame = page.frameLocator('iframe.web-player').nth(i);
+          await frame.locator('#action').tap();
+          await ready(frame);
+          await frame.locator('#gb-skip').tap();
+          await frame.getByText(text, { exact: true }).waitFor();
+          assert.equal(await frame.locator('#gb-return-cue').evaluate(node => node.style.alignItems), position);
+        }
+      };
+      await testPlacement('Pier lights ring', ['flex-end', 'flex-start']);
+      await page.goto(new URL(moved, page.url()).href);
+      await testPlacement('Go to <pier>', ['flex-start', 'flex-end']);
+      const player = await page.locator('iframe.web-player').last().elementHandle();
+      const decision = page.locator('#comparison-verdict');
+      await decision.locator('[name=observations]').fill('Keep the marker near the destination.');
+      await decision.locator('[name=verdict]').selectOption('baseline');
+      await decision.getByRole('button', { name: 'Record verdict' }).tap();
+      await decision.locator('[data-recorded]').waitFor();
+      assert.equal(await player.evaluate(node => node.isConnected), true);
+      assert.equal(store.comparisons.get(project, movedId).verdict, 'baseline');
+    }
   }
   assert.deepEqual(store.comparisons.get(project, id), previous);
 });

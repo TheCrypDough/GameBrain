@@ -138,7 +138,7 @@ import { maxInspectionImageBytes } from './raster-image.mjs';
 import { liveCanvasPage, liveCanvasFeed, workingPanel } from './live-canvas-page.mjs';
 import { ideaPage, storyEditorPage, videoIdeaPage } from './idea-page.mjs';
 import { ideaDiscussion, ideaRoom, meetingReport } from './idea-room.mjs';
-import { cinematicSource, cinematicScenes, sceneRehearsal, assembleCinematics, assembleReturnPair, returnPlan, returnProposal, revisedScene } from './game-cinematics.mjs';
+import { cinematicSource, cinematicScenes, sceneRehearsal, assembleCinematics, assembleReturnPair, assembleReturnCue, returnPlan, returnProposal, revisedScene } from './game-cinematics.mjs';
 import { cueLine, returnSounds } from './transition-cues.mjs';
 import { cinematicPage, gameScenePage, returnSetupPage } from './cinematic-page.mjs';
 import { creativeGuides, transitionTeam } from './creative-guide.mjs';
@@ -2707,6 +2707,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (operation === 'impressions') {
             const saved = store.comparisons.get(projectId, id);
             const impressions = store.comparisons.impressions;
+            const edits = store.comparisons.edits;
             const { retests } = impressions;
             const checkHost = () => {
               if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.', 401);
@@ -2716,6 +2717,25 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               const fields = await formData(request, 8192);
               checkHost();
               back = path;
+              if (fields.intent === 'change') {
+                const plan = edits.choose(projectId, id, fields.review, fields.change);
+                const compare = key => redirect(response, '/studio/projects/' + projectId + '/comparisons/' + key);
+                if (plan.existing) return compare(plan.existing);
+                back = path + '?review=' + plan.reviewId;
+                const save = copy => {
+                  checkHost();
+                  return edits.save(plan, copy);
+                };
+                if (plan.preview && reviewMedia) {
+                  return compare(await reviewMedia.attachCaptioned({ revision_id: plan.revisionId, preview: plan.preview }, save));
+                }
+                if (plan.build && webBuilds) {
+                  await webBuilds.verify(plan.build);
+                  checkHost();
+                  return compare(await assembleReturnCue(webBuilds, plan.build, plan.event, plan.returnCue, save));
+                }
+                throw new StudioError('Open this review on the Studio host with the saved media.', 409);
+              }
               if (fields.intent === 'retest') {
                 const trial = retests.start(projectId, id, fields);
                 return redirect(response, path + '?retest=' + trial);
@@ -2773,6 +2793,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const discussion = review?.id && store.missions.impressionDiscussion(projectId, review.id);
             response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; media-src 'self'; script-src 'self'");
             return page(response, impressionPage(project, saved, { review, choices, videos, team,
+              edits: review?.id && { history: edits.history(review.id), options:
+                (review.medium === 'film' ? reviewMedia : webBuilds) && edits.options(projectId, saved, review) },
               trial, prior: trial && impressions.review(projectId, id, trial.review), repeats: review?.id && retests.list(review.id),
               history: impressions.history(projectId, id), discussion: discussion && store.missions.details(projectId, discussion) }));
           }
@@ -3014,7 +3036,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const scope = store.missions.scope(projectId);
           const preferred = preferredRevision(saved);
           const discussion = saved.verdict && (experiment ? store.missions.comparisonDiscussion(projectId, saved) : guide);
-          const result = { discussion: discussion && { ...discussion, scope, configured: runner.localTextConfigured } };
+          const edit = store.comparisons.edits.origin(id);
+          const result = { edit, discussion: discussion && { ...discussion, scope, configured: runner.localTextConfigured } };
           const version = revisionId => {
             const variant = store.comparisonVariant(projectId, revisionId);
             return { ...variant, videoAvailable: Boolean(reviewMedia && variant.media), playable: Boolean(webBuilds && variant.build) };
@@ -3035,7 +3058,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               reviews: store.missions.returnReviews(projectId, prior.id),
               variants: [prior.baseline_id, prior.candidate_id].map(playableVersion) };
           }
-          const moment = feedback ? { ...feedback, originalMs: store.workbench.finding(projectId, feedback.findingId).frame_ms } :
+          const moment = edit?.originalMs != null ? edit :
+            feedback ? { ...feedback, originalMs: store.workbench.finding(projectId, feedback.findingId).frame_ms } :
             !guide && experiment?.source === 'preview' && experiment.ms !== null ?
               { originalMs: experiment.ms, candidateMs: link.candidate_ms ?? undefined } : undefined;
           let filmReviewPair;
@@ -3053,8 +3077,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             experiment.sourceEdit = store.missions.comparisonSourceEdit(projectId, saved, experiment.noteId);
           }
           response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; frame-src 'self'; media-src 'self'` +
-            (guide ? "; img-src 'self'" : '') + (guide || experiment ? "; connect-src 'self'" : '') +
-            (filmReviewPair || moment || guide || experiment || cuePair || changes?.moves?.length ? "; script-src 'self'" : ''));
+            (guide ? "; img-src 'self'" : '') + (guide || experiment || edit ? "; connect-src 'self'" : '') +
+            (filmReviewPair || moment || guide || experiment || cuePair || edit || changes?.moves?.length ? "; script-src 'self'" : ''));
           return page(response, comparisonPage(project, saved, variants, {
             ...result,
             changes,

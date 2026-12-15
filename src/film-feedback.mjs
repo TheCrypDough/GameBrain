@@ -40,8 +40,10 @@ export function filmPreview(db, projectId, revisionId) {
         JOIN mission_run b ON b.task_id = a.id AND b.state = 'completed'
         WHERE v.id = ? AND json_extract(a.input, '$.transcription.renderId') = j.id
           AND json_extract(a.input, '$.transcription.preview.id') = json_extract(j.result, '$.preview.id')
-          AND json_extract(a.input, '$.transcription.preview.sha256') = ?))`)
-    .get(projectId, preview.sha256, preview.id, revisionId, preview.sha256);
+          AND json_extract(a.input, '$.transcription.preview.sha256') = ?)
+      OR EXISTS (SELECT 1 FROM impression_edit e JOIN revision_comparison c ON c.id = e.comparison_id
+        WHERE c.candidate_id = ? AND e.render_id = j.id))`)
+    .get(projectId, preview.sha256, preview.id, revisionId, preview.sha256, revisionId);
   return { ...preview, render };
 }
 
@@ -138,7 +140,7 @@ export function editorialChoices(choices, describe) {
     format: { type: 'object', additionalProperties: false, required: fields, properties: Object.fromEntries(
       fields.map(key => [key, { type: 'string', enum: Object.keys(choices[key]) }])) },
     guidance: 'Use the creator’s goal and earlier handoffs. You have no media or tool access. ' +
-      'Choose the most useful option for each field. Return only the two keys in JSON. ' + JSON.stringify(choices),
+      'Choose the most useful option for each field. Return only the listed keys in JSON. ' + JSON.stringify(choices),
     read(answer) {
       const choice = JSON.parse(answer);
       const lines = fields.map(key => {
