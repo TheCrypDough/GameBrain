@@ -1042,6 +1042,12 @@ async function checkCoaching({ store, post, send, project, pair, origin, screen,
     assert.equal(await post(url, fields), location);
     const fresh = await (await send(pair)).text();
     assert.ok(fresh.includes('Earlier evidence') && !fresh.includes(answers[2]));
+    const stale = screen.locator('#comparison-verdict');
+    await stale.locator('[name=verdict]').selectOption('baseline');
+    await stale.getByRole('button', { name: 'Record verdict' }).tap();
+    await stale.getByText(/The evidence changed/u).waitFor({ timeout: 5000 });
+    assert.equal(await stale.locator('[name=observations]').inputValue(), 'I want to check this once more.');
+    assert.equal(store.comparisons.get(project, saved.id).verdict, null);
   } else {
     const oldDraft = await post(url, { ...fields, requestId: randomUUID() });
     const scopeId = store.missions.saveScope(project, { workspace: await realpath('.'), mode: 'yolo',
@@ -1084,7 +1090,11 @@ async function planRevision({ store, post, send, project, base, canvas, origin, 
     await messageBox.fill(message);
     assert.equal(await screen.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     await panel.getByRole('button', { name: 'Draft revision discussion' }).tap();
-    await screen.waitForURL('**/missions/*');
+    const draft = panel.getByRole('link', { name: /Review draft/u });
+    await draft.waitFor({ timeout: 5000 });
+    assert.equal(screen.url(), origin + pair);
+    assert.equal(await messageBox.inputValue(), message);
+    assert.equal(await draft.getAttribute('target'), '_blank');
   }
   const path = await post(route, { ...plan, delegate: 'audience', 'role-producer': 'yes' });
   assert.equal(await post(route, plan), path);
@@ -1235,6 +1245,25 @@ async function compareRevision({ store, post, send, project, base, canvas, origi
   assert.ok(reopened.includes('href="' + pair + '">Reopen comparison'));
   assert.ok(!reopened.includes('Compare with original'));
   const observations = 'Private preference from repeated viewing.';
+  if (screen) {
+    await screen.goto(origin + pair);
+    const form = screen.locator('#comparison-verdict');
+    await form.locator('[name=verdict]').selectOption('candidate');
+    await form.locator('[name=observations]').fill(observations);
+    await form.getByRole('button', { name: 'Record verdict' }).tap();
+    const next = screen.locator('#next-revision');
+    await next.waitFor({ timeout: 5000 });
+    assert.equal(await next.count(), 1);
+    assert.equal(await next.locator('a[href$="/listing-preview"]').getAttribute('href'), base + '/revisions/' + candidate + '/listing-preview');
+    if (store.missions.scope(project).agents.includes(studioLead.id)) {
+      assert.equal(await form.locator('[name=revisionId]').inputValue(), candidate);
+      assert.equal(await form.locator('[name=message]').inputValue(), '');
+    } else {
+      assert.equal(await form.locator('[name=message]').count(), 0);
+      assert.equal(await form.getByRole('link', { name: /Set up Plan/u }).getAttribute('href'), base + '/missions?agents=1#scope');
+    }
+    assert.equal(store.catalog().length, 0);
+  }
   await post(pair, { verdict: 'candidate', observations });
   const direction = await planRevision({ store, post, send, project, base, canvas, origin, screen, pair, fields, run, packets, observations, previous });
   const marketing = base + '/marketing';

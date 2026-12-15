@@ -2396,6 +2396,16 @@ Open the comparison from the experiment. Read the team's suggestion, then check 
 
 The comparison uses saved render settings. If the same recording plays twice, Studio avoids guessing which use moved. Missing render history or two possible source videos can leave a scene without a summary. The players and your verdict still work.
 
+##### Compare what you noticed
+
+On a guided comparison, go to **Comparison verdict** and open **Take notes on both versions**. The specialist’s check can help you separate two questions. For example, did two taps count, and could you see each response as it happened? A passing browser test may answer only the first.
+
+1. Try the original and the revision. Use **Back to notes** to return to the side you just checked. Switching between games in the shared player restarts the game. For a film, use the saved mark when available. For a playable movie, replay the outcome clips or open each full movie and try the indicated choice or timeout.
+2. Keep one note per version. **Add notes to private verdict** appends both to your draft. You can edit or remove them. Choose **Record verdict** to save your own assessment. The players and notes stay in this tab. If a fresh playtest has changed the evidence, open the new results separately and check them first.
+3. In **Plan another revision**, choose the version the team should work from. The message starts empty. To use one note, choose **Copy original note into message** or **Copy revision note into message** and edit the wording. Check the message before sending. **Review draft** opens a mission that needs approval. With Scoped YOLO, the discussion starts automatically when you submit the message. **Follow on Canvas** opens that version and discussion separately.
+
+Scratch notes disappear when you leave or reload. Only the text you include in the verdict or message travels with it. A preference leaves acceptance and release to you.
+
 In **Plan another revision**, the team gets up to five facts about the saved changes. Selecting the older mix in this example tells the team the sound starts *earlier* in that version. The patch, filenames and the other version’s mark stay out of that summary. Open the mission's **Canvas version at planning time** to see what Studio shared. [Comparison checks](../test/comparison-changes.test.mjs)
 
 For a local OpenBot rehearsal with the Chromium and FFmpeg test setup, set `GAMEBRAIN_TEST_DISCUSSION_OPENBOT` for the game and `GAMEBRAIN_TEST_FILM_RECHECK_OPENBOT` for both film discussions to an installed Ollama model. Run `node --test test/live-canvas.test.mjs test/content.test.mjs test/playable-film.test.mjs`. The film tests use scripted setup and synthetic footage. The real model handles the discussion after the verdict and the follow-up.
