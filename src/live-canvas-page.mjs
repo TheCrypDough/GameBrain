@@ -204,7 +204,13 @@ function compareOriginal(base, pair) {
       </form>`}`;
 }
 
-function productionPanel(base, { direction, view }) {
+function productionPanel(base, { direction, view, cinema, selected }) {
+  if (cinema?.events?.length) return `<section class="lc-check">
+    <h2>Try the return to play</h2>
+    <p>Watch the scene through, then restart and skip it. Can you tell what to do next both times?</p>
+    <p>Video events · ${cinema.events.map(e).join(' · ')}</p>
+    <a ${open} href="${base}/revisions/${e(selected.id)}/cinematics#return-to-play">Ask the transition team ↗</a>
+  </section>`;
   const move = direction?.firstMove;
   if (move && view.id === 'web') return `<section class="lc-check"><h2>Try the first move</h2>
     <p>${e(move.move)} → ${e(move.response)}</p><p>Check · ${e(move.check)}</p>
@@ -280,6 +286,7 @@ export function liveCanvasPage(project, settings) {
                 `<option value="${e(v.id)}"${v === view ? ' selected' : ''}>${e(v.label)}</option>`).join('')}</select><button class="quiet">Switch</button></form>` : ''}
             <a ${open} href="${base}#revision-${id}">Review</a>
             <a ${open} href="${target}/council">Review council</a>
+            ${settings.cinema ? `<a ${open} href="${target}/cinematics">${settings.cinema.events ? 'Edit' : 'Add'} cinematics</a>` : ''}
             ${flight ? `<a ${open} href="${target}/flight">Test flight balance</a>` : ''}
             ${rescue ? `<a ${open} href="${target}/rescue">Test and edit rescue</a>` : ''}
             ${settings.illustrated ? `<a ${open} href="${target}/story">Edit decisions</a>

@@ -621,6 +621,11 @@ textarea { resize: vertical; }
 .environment-json { font-family: var(--mono); font-size: .86rem; }
 .environment-keyframes { border: 1px solid var(--rule); border-radius: 3px; margin: 0 0 12px; padding: 12px; min-inline-size: 0; }
 .environment-keyframes legend { padding-inline: 5px; }
+.game-cinematics, .game-cinematics > div { min-width: 0; overflow-wrap: anywhere; }
+.game-cinematics .panel > p, .game-cinematics form p, .game-cinematics [data-add] { margin-block: 12px 18px; }
+.game-cinematics :is(label, select) { min-width: 0; }
+.game-cinematics .review-video { aspect-ratio: 16 / 9; max-height: 36vh; }
+.game-cinematics [hidden] { display: none; }
 [data-course-editor] canvas { display: block; max-width: 100%; max-height: 48vh; cursor: crosshair; touch-action: manipulation; }
 [data-course-editor] .row { margin-bottom: 12px; }
 [data-course-points] { max-height: 270px; overflow-y: auto; }
