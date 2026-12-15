@@ -19,9 +19,11 @@ export function audition({ shot, title, edges, close }) {
     <div class="sound-clock"><span data-now></span><span data-total></span></div>
     <input type="range" min="0" step="0.01" value="0" aria-label="Scrub comparison">
     <div class="sound-pair">
-      <button data-listen="A"><b>▶ A · Current</b><span></span></button>
-      <button data-listen="B"><b>▶ B · Alternative</b><span></span></button>
+      <button data-listen="A"><b>▶ A <span>Current</span></b><span></span></button>
+      <button data-listen="B"><b>▶ B <span>Alternative</span></b><span></span></button>
+      <button data-listen="C" hidden><b>▶ C <span>Crew</span></b><span></span></button>
     </div>
+    <div data-revision></div>
     <div class="row"><button data-pair class="action">Play A then B</button>
       <button data-pause class="quiet" disabled>Pause</button></div>
     <div class="sound-pair"><label>Start B<select data-cue></select></label>
@@ -29,7 +31,7 @@ export function audition({ shot, title, edges, close }) {
     <p data-check></p><p data-crew></p>
     <div data-extra></div>
     <p role="alert" data-audio-error></p><p role="status" data-state></p>
-    <div class="row sound-actions"><button class="action" data-apply></button><button class="quiet" data-keep>Keep A</button></div>`;
+    <div class="row sound-actions"><button class="action" data-apply></button><button class="action" data-place-c hidden>Use C in this scene</button><button class="quiet" data-keep>Keep A</button></div>`;
   const one = selector => dialog.querySelector(selector);
   const cue = one('[data-cue]'), context = one('[data-context]');
   const canvas = one('canvas').getContext('2d', { alpha: false });
@@ -37,13 +39,22 @@ export function audition({ shot, title, edges, close }) {
   const buttons = [...dialog.querySelectorAll('[data-listen]')];
   const action = one('[data-apply]'), status = one('[data-state]');
   one('h2').textContent = title;
-  for (const [key, label] of Object.entries(cues)) if (key !== shot.cue) cue.add(new Option(label, key));
-  cue.value = shot.cue === 'start' ? 'late' : 'start';
+  for (const [key, label] of Object.entries(cues)) {
+    if (cueTime(shot) !== cueTime({ ...shot, cue: key })) cue.add(new Option(label, key));
+  }
+  cue.value = cueTime(shot) === 0 ? 'late' : 'start';
   edges.forEach((edge, i) => context.add(new Option(edge.label, String(i))));
   context.add(new Option('This shot only', 'solo'));
   context.closest('label').hidden = !edges.length;
   let audio, track, frame, start, edge, lead, end, position = 0, pass = 0, follow = false, generation = 0;
-  const current = i => i ? { ...shot, cue: cue.value } : shot;
+  let candidate;
+  const current = i => i === 2 ? candidate : i ? { ...shot, cue: cue.value } : shot;
+
+  function labels() {
+    for (const [i, button] of buttons.entries()) {
+      if (!button.hidden) button.lastElementChild.textContent = candidate ? timing(current(i)) : description(current(i));
+    }
+  }
 
   function draw() {
     let part = shot, local = position - lead;
@@ -56,7 +67,7 @@ export function audition({ shot, title, edges, close }) {
     }
     const t = Math.floor(Math.max(0, Math.min(part.seconds - 1 / 24, local)) * 24) / 24;
     canvas.drawImage(window.stagePicture(part, t, false), 0, 0);
-    one('[data-pass]').textContent = (pass ? 'B' : 'A') + (part !== shot ? ' · Adjacent shot' : ' · ' + sounds[shot.sound]);
+    one('[data-pass]').textContent = 'ABC'[pass] + (part !== shot ? ' · Adjacent shot' : ' · ' + sounds[shot.sound]);
     one('[data-now]').textContent = position.toFixed(2) + ' s';
     seek.value = position;
     for (const [i, button] of buttons.entries()) button.setAttribute('aria-pressed', String(pass === i));
@@ -130,7 +141,7 @@ export function audition({ shot, title, edges, close }) {
     pause.disabled = true;
     pause.textContent = 'Pause';
     one('[data-total]').textContent = end + ' s' + (edge ? ' · Cut at ' + (lead || shot.seconds) + ' s' : '');
-    buttons.forEach((button, i) => { button.querySelector('span').textContent = description(current(i)); });
+    labels();
     const earlier = cueTime(shot) < cueTime(current(1)) ? 'A' : 'B';
     one('[data-check]').textContent = earlier + ' starts earlier. ' +
       (edge?.before ? 'Does it reveal the ending before the picture does?' :
@@ -164,6 +175,20 @@ export function audition({ shot, title, edges, close }) {
   reset();
   dialog.showModal();
   return { dialog, action, status, cue, extra: one('[data-extra]'), halt, dismiss,
+    setCandidate(recording, apply) {
+      // A completed team job must not interrupt the current A/B rehearsal.
+      if (pass === 2 && candidate?.cue !== recording?.cue) {
+        halt();
+        pass = 0;
+        follow = false;
+        draw();
+      }
+      candidate = recording && { ...shot, cue: recording.cue };
+      const place = one('[data-place-c]');
+      place.hidden = buttons[2].hidden = !candidate;
+      place.onclick = apply;
+      labels();
+    },
     setCrew({ editor, proposal }) {
       if (editor) one('[data-crew]').textContent = 'Editor’s original take · ' + description(proposal) + ' — ' + editor;
     }

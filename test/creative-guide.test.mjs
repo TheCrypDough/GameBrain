@@ -12,7 +12,8 @@ import { createFilmRunner, ffmpegSpecialist } from '../src/film-runner.mjs';
 import { renderStage } from '../src/animatic-render.mjs';
 import { stageRequest, timingExperiment } from '../src/animatic.mjs';
 import { stagePlacements } from '../src/plan-stage.mjs';
-import { soundEvidence, soundExercises } from '../src/sound-review.mjs';
+import { retakeAdvice, soundEvidence, soundExercises, timingOptions } from '../src/sound-review.mjs';
+import { cueTime, stageSound } from '../src/stage-sound.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { browserQaPlan, browserQaSpecialist } from '../src/browser-qa-plan.mjs';
 import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
@@ -226,7 +227,7 @@ const executable = process.env.GAMEBRAIN_FFMPEG ?? 'ffmpeg';
 const probe = process.env.GAMEBRAIN_FFPROBE ?? 'ffprobe';
 const renderEnabled = process.env.GAMEBRAIN_TEST_FFMPEG === '1';
 
-async function crewStudio(t, { model, delegate, fixture, packets, recovery }) {
+async function crewStudio(t, { model, delegate, fixture, packets, recovery, transport = false }) {
   const mediaRoot = await mkdtemp(join(tmpdir(), 'gamebrain-guide-film-'));
   const state = join(mediaRoot, 'studio');
   if (recovery) await mkdir(state);
@@ -243,7 +244,7 @@ async function crewStudio(t, { model, delegate, fixture, packets, recovery }) {
     packets.push(packet);
     return local.complete(request);
   } };
-  const scratchRoot = model && delegate && await mkdtemp(join(tmpdir(), 'gamebrain-openbot-crew-'));
+  const scratchRoot = (model || transport) && delegate && await mkdtemp(join(tmpdir(), 'gamebrain-openbot-crew-'));
   const backend = scratchRoot ? createOpenBotTextBackend({ backend: observed, scratchRoot,
     executable: process.env.GAMEBRAIN_TEST_CODEX_EXECUTABLE }) : observed;
   const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
@@ -3454,6 +3455,113 @@ test('sound exercises keep each role on the selected beat and the lead on one of
   assert.ok(result.answer.endsWith(reports[1].report));
 });
 
+test('a revised sound cue stays on an approved frame and never substitutes a team verdict', () => {
+  const evidence = { seconds: 5, startsAtSeconds: { A: 4.25, B: 0 } };
+  const options = timingOptions(evidence);
+  assert.deepEqual(Object.keys(options), ['between', 'later']);
+  assert.deepEqual(options.between.frames, [21, 51, 81]);
+  assert.deepEqual(timingOptions({ seconds: 2, startsAtSeconds: { A: 0, B: 1 / 24 } }).between, undefined);
+  const film = retakeAdvice('film-director', options.between);
+  const game = retakeAdvice('gameplay-designer', options.between);
+  const choice = { cueFrame: 51, listeningCheck: 1 };
+  for (const extra of [{ cueFrame: 52 }, { cueFrame: '51' }, { listeningCheck: 3 }, { accepted: true }]) {
+    assert.throws(() => film.read(JSON.stringify({ ...choice, ...extra })), /supplied timing/);
+  }
+  const reports = [film, game].map((item, i) => ({ specialist: i ? 'Gameplay Designer' : 'Film Director',
+    report: item.read(JSON.stringify(choice)).answer }));
+  const lead = retakeAdvice('cinematics-editorial-lead', options.between, reports);
+  assert.throws(() => retakeAdvice('cinematics-editorial-lead', options.between, reports.toReversed()), /proposals/);
+  assert.throws(() => lead.read('{"recordProposal":3}'), /supplied timing/);
+  assert.deepEqual(lead.read('{"recordProposal":2}').data.soundTest, { follow: 1 });
+  const shot = { seconds: 5, cue: 'frame-51', sound: 'clock' };
+  assert.equal(cueTime(shot), 51 / 24);
+  const pcm = stageSound(shot);
+  assert.ok(pcm.slice(0, 51 * 2000).every(sample => !sample));
+  assert.ok(pcm.slice(51 * 2000, 52 * 2000).some(sample => sample));
+});
+
+async function directThirdTake({ room, path, store, project, send, packets, worker, runner, report, fit }) {
+  const note = 'The lift should feel stuck for a moment before the ticking begins.';
+  const submit = async button => {
+    const reply = room.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === path);
+    await button.tap();
+    const response = await reply;
+    const payload = await response.json();
+    assert.ok(response.ok(), JSON.stringify(payload));
+    return { payload, fields: Object.fromEntries(new URLSearchParams(response.request().postData())) };
+  };
+  const finish = async id => {
+    const details = () => store.missions.details(project, id);
+    for (let i = 0; i < details().tasks.length * 2; i++) { await worker.tick(); await runner.stop(); }
+    const result = details();
+    assert.ok(result.complete, JSON.stringify(result.tasks.map(task => [task.run_state, task.last_error, task.answer])));
+    return (await send(path + '?feed=1&discussion=' + id)).json();
+  };
+  const panel = room.locator('[data-direction]');
+  await panel.locator('summary').tap();
+  await panel.locator('[name=favorite]').selectOption('B');
+  await panel.locator('[name=verdict]').fill(note);
+  await panel.locator('[name=direction]').selectOption('between');
+  await fit();
+  const { payload: draft, fields } = await submit(panel.getByRole('button', { name: 'Draft take C' }));
+  assert.equal(draft.state, 'draft');
+  assert.equal(draft.revision.parent, report.id);
+  assert.equal(draft.checks.length, 4);
+  assert.equal((await (await send(path, fields)).json()).id, draft.id);
+  assert.equal((await send(path, { ...fields, question: 'A different verdict' })).status, 409);
+  assert.equal((await send(path, { ...fields, parent: draft.id, requestId: randomUUID() })).status, 409);
+  assert.equal((await send(path, { ...fields, direction: 'constructor', requestId: randomUUID() })).status, 400);
+  assert.equal((await send(path + '?take=C&candidate=' + draft.id + '&offline=1')).status, 409);
+  const { payload: running } = await submit(room.getByRole('button', { name: 'Approve team and one render' }));
+  assert.equal(running.state, 'ready');
+  const result = await finish(running.id);
+  const c = result.candidate;
+  const selected = result.checks[result.checks[2].exercise.follow].exercise;
+  assert.equal(c.contributor, result.checks[result.checks[2].exercise.follow].name);
+  assert.equal(c.check, result.checks[result.checks[2].exercise.follow].answer);
+  assert.equal(c.startsAt, selected.frame / 24);
+  assert.notEqual(result.checks[0].exercise.frame, result.checks[1].exercise.frame);
+  assert.equal(c.cue, 'frame-' + selected.frame);
+  assert.ok(draft.revision.frames.includes(selected.frame));
+  assert.ok(result.checks[3].answer);
+  const replies = packets.filter(p => p.comparison?.kind === 'retake');
+  assert.equal(replies.length, 3);
+  assert.equal(replies[0].comparison.previousScreening.reports[2].answer, report.checks[2].answer);
+  assert.equal(replies[0].missionGoal, note);
+  assert.equal(replies[1].priorHandoff, result.checks[0].answer);
+  assert.deepEqual(replies[2].specialistReports.map(x => x.report), result.checks.slice(0, 2).map(step => step.answer));
+  await room.locator('[data-take=C]').waitFor();
+  assert.equal(await room.locator('[data-take][aria-pressed=true]').getAttribute('data-take'), 'B');
+  await room.locator('[data-try]').tap();
+  assert.equal(await room.locator('[data-take][aria-pressed=true]').getAttribute('data-take'), 'C');
+  await room.locator('[data-mode=watch]').tap();
+  assert.ok((await room.locator('[data-film=C]').getAttribute('src')).includes(c.renderId));
+  await fit();
+  await room.locator('[data-mode=play]').tap();
+  const game = room.frameLocator('iframe:visible');
+  await game.locator('#action').tap();
+  assert.ok((await game.locator('#gb-cinematic video').getAttribute('src')).includes(c.renderId));
+  await game.locator('#gb-skip').tap();
+  await game.locator('#C').tap();
+  const ask = room.locator('[data-ask]');
+  await ask.locator('textarea').fill('C gives the audience a breath. How should I check the next move?');
+  await ask.locator('[data-moves] button').last().tap();
+  const { payload: followup } = await submit(ask.getByRole('button', { name: 'Draft three-take review' }));
+  assert.equal(followup.candidate.id, draft.id);
+  await submit(room.locator('[data-approve]'));
+  const checked = await finish(followup.id);
+  assert.deepEqual(checked.candidate, c);
+  const packet = packets.at(-1);
+  assert.equal(packet.comparison.startsAtSeconds.C, c.startsAt);
+  assert.equal(packet.comparison.retake.verdict, note);
+  assert.match(packet.missionGoal, /C skipped/);
+  await room.locator('[data-try]').waitFor();
+  await room.reload();
+  await room.locator('[data-output=C]').waitFor();
+  await fit();
+  return { c, result, checked, fields };
+}
+
 async function trySoundRoom({ compare, screen, send, origin, store, worker, runner, packets, mediaRoot, project, other, webBuilds,
   sound, draft, revised, errors }) {
   const path = sound + '/room/' + draft.id;
@@ -3571,9 +3679,9 @@ async function trySoundRoom({ compare, screen, send, origin, store, worker, runn
   await outputs.locator('summary').tap();
   await outputs.locator('select').selectOption(pin.game);
   await fit();
-  const nextTab = async name => {
+  const nextTab = async (name, controls = outputs) => {
     const next = room.context().waitForEvent('page');
-    await outputs.getByRole('button', { name }).tap();
+    await controls.getByRole('button', { name }).tap();
     const opened = await next;
     await opened.waitForURL(url => url.origin === origin, { timeout: 5000 });
     await opened.waitForLoadState();
@@ -3601,16 +3709,46 @@ async function trySoundRoom({ compare, screen, send, origin, store, worker, runn
   const revisionTab = await nextTab('Save private film revision');
   assert.equal(store.revisionPreview(project, store.latestRevision(project).id).media.sha256, revised.preview.sha256);
   await revisionTab.close();
+  const retake = await directThirdTake({ room, path, store, project, send, packets, worker, runner, report, fit });
+  const third = room.locator('[data-output=C]');
+  await third.locator('summary').tap();
+  await third.locator('select').selectOption(target + '/' + newId);
+  const fieldsC = await third.locator('[name=game]').evaluate(el => Object.fromEntries(new FormData(el.form)));
+  assert.equal(fieldsC.candidateId, retake.c.id);
+  for (const tampered of [{ candidateId: report.id }, { renderId: revised.id }, { sha256: revised.preview.sha256 }]) {
+    assert.equal((await send(path, { ...fieldsC, ...tampered })).status, 409);
+  }
+  assert.equal(store.library.videoSources(target).length, 1);
+  const editorC = await nextTab('Pin and choose event', third);
+  const savedC = store.library.savedRender(retake.c.renderId, { sha256: retake.c.sha256 });
+  assert.equal(await editorC.locator('[name=clip0]').inputValue(), saved.versionId);
+  await editorC.getByRole('button', { name: 'Try new cut here' }).tap();
+  assert.equal(await editorC.locator('[name=clip0]').inputValue(), savedC.versionId);
+  await editorC.locator('[name=label]').fill('Signal after a breath');
+  await editorC.getByRole('button', { name: 'Save and play' }).tap();
+  await editorC.waitForURL(url => url.searchParams.has('revision'));
+  const updated = store.revisionWebBuild(target, store.latestRevision(target).id).build.cinematic;
+  assert.equal(updated.cues[0].versionId, savedC.versionId);
+  assert.equal(updated.cues[0].scene.durationSeconds, revised.durationSeconds);
+  assert.equal(store.revisionWebBuild(target, newId).build.cinematic.cues[0].versionId, saved.versionId);
+  await editorC.close();
   await room.close();
   await screen.bringToFront();
-  return { report, fields, path };
+  return { report, fields, path, retake };
 }
 
 test('one idea stages a playable choice and a standalone movie without supplied footage', { timeout: 600_000 }, async t => {
   const packets = [], recovery = {};
   const model = process.env.GAMEBRAIN_TEST_PLAN_STAGE_OPENBOT;
+  const transport = process.env.GAMEBRAIN_TEST_PLAN_STAGE_TRANSPORT === '1';
+  if (transport && !model) t.diagnostic('Native OpenBot transport with scripted specialist replies.');
   const guide = guideFixture('interactive', false, true, packets);
   const fixture = { ...guide, async complete(request) {
+    if (request.format?.properties?.cueFrame || request.format?.properties?.recordProposal) {
+      const frames = request.format.properties.cueFrame?.enum;
+      const value = frames ? { cueFrame: frames.at(-1), listeningCheck: 2 } : { recordProposal: 2 };
+      return { complete: true, message: { role: 'assistant', content: JSON.stringify(value) } };
+    }
     if (request.format?.properties?.soundCheck) {
       const result = request.format.properties.firstTake ? { soundCheck: 2, firstTake: 'B' } : { soundCheck: 1 };
       return { complete: true, message: { role: 'assistant', content: JSON.stringify(result) } };
@@ -3631,7 +3769,7 @@ test('one idea stages a playable choice and a standalone movie without supplied 
     return { complete: true, message: { role: 'assistant', content: JSON.stringify(result) } };
   } };
   const { store, post, send, worker, runner, origin, screen, mediaRoot, webBuilds } =
-    await crewStudio(t, { model, delegate: true, fixture, packets, recovery });
+    await crewStudio(t, { model, delegate: true, fixture, packets, recovery, transport });
   const briefId = randomUUID();
   const brief = 'The lift stops between floors. Ring the bell to see sunrise. Wait without input for a moonlit platform. Keep both endings.';
   const room = await post('/studio/idea/explore', { requestId: briefId, brief });
@@ -3907,6 +4045,24 @@ test('one idea stages a playable choice and a standalone movie without supplied 
   await compare.locator('video').evaluate(v => v.play());
   const session = await trySoundRoom({ compare, screen, send, origin, store, worker, runner, packets, mediaRoot, project, other,
     sound, draft, revised, errors, webBuilds });
+  const { c, result: direction, checked } = session.retake;
+  const third = store.content.render(project, c.renderId);
+  if (transport || model) {
+    for (const id of [direction.id, checked.id]) {
+      const crew = store.missions.details(project, id).tasks.slice(0, 3);
+      assert.ok(crew.every(task => task.model_provider === 'OpenBot transport / Ollama'));
+    }
+  }
+  assert.deepEqual(await (await send(session.path + '?recordings=1')).json(), [c]);
+  const [thirdVideo, thirdAudio] = await fingerprints(third);
+  assert.equal(thirdVideo, oldVideo);
+  assert.notEqual(thirdAudio, audio);
+  assert.notEqual(thirdAudio, oldAudio);
+  assert.equal((await send(session.path + '?listen=1&candidate=' + draft.id)).status, 409);
+  const triple = await (await send(session.path + '?listen=1&candidate=' + c.id)).text();
+  for (const sensitive of [project, draft.id, brief, c.note, c.id, '/studio/', origin]) assert.ok(!triple.includes(sensitive));
+  const tripleFile = join(mediaRoot, 'three-takes.html');
+  await writeFile(tripleFile, triple);
   const file = join(mediaRoot, 'sound-comparison.html');
   const downloaded = screen.waitForEvent('download');
   await compare.getByRole('link', { name: 'Download offline A/B comparison' }).tap();
@@ -3926,6 +4082,13 @@ test('one idea stages a playable choice and a standalone movie without supplied 
     assert.ok(await offline.locator('video').evaluateAll(clips => clips.every(v => v.ended && !v.error && v.videoWidth === 1280)));
     await offline.getByText('Reveal the change', { exact: true }).click();
     assert.ok(await offline.locator('details p').first().isVisible());
+    assert.ok(await offline.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await offline.goto(pathToFileURL(tripleFile).href);
+    await offline.getByRole('button', { name: 'Play A, B and C' }).click();
+    await offline.waitForFunction(() => document.querySelectorAll('video')[2].ended, null, { timeout: 26000 });
+    assert.ok(await offline.locator('video').evaluateAll(clips => clips.every(v => v.ended && !v.error)));
+    await offline.getByText('Reveal the change', { exact: true }).click();
+    assert.ok((await offline.locator('details').innerText()).includes('C starts at ' + c.startsAt.toFixed(2)));
     assert.ok(await offline.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   } finally { await offline.close(); }
   await compare.getByRole('button', { name: 'Use B in this scene' }).tap();
@@ -3973,6 +4136,38 @@ test('one idea stages a playable choice and a standalone movie without supplied 
   await compare.getByRole('button', { name: 'Keep A' }).tap();
   assert.equal(await render.inputValue(), revised.id);
   assert.deepEqual(store.playableFilms.draft(project), changed);
+  await render.selectOption(scenes.renders[0].id);
+  await echo.selectOption(scenes.renders[0].id);
+  await opening.locator('[data-audition]').tap();
+  const playC = compare.locator('[data-listen=C]');
+  await playC.tap();
+  assert.ok((await compare.locator('[data-pass]').textContent()).startsWith('C '));
+  assert.equal(await compare.locator('[data-versions] > p').textContent(), c.contributor + ' · ' + c.check);
+  assert.equal(await compare.locator('[data-versions] details').evaluate(el => el.open), false);
+  await compare.locator('[data-pause]').tap();
+  const cursorC = await compare.locator('[type=range]').inputValue();
+  await compare.locator('[data-versions] summary').tap();
+  assert.ok((await compare.locator('[data-versions] details').innerText()).includes(c.note));
+  assert.equal(await compare.locator('[type=range]').inputValue(), cursorC);
+  assert.ok(await compare.evaluate(dialog => dialog.scrollWidth <= dialog.clientWidth));
+  await compare.getByRole('button', { name: 'Use C in this scene' }).tap();
+  assert.equal(await render.inputValue(), third.id);
+  assert.equal(await echo.inputValue(), scenes.renders[0].id);
+  await opening.locator('[data-undo-sound]').tap();
+  assert.equal(await render.inputValue(), scenes.renders[0].id);
+  await opening.locator('[data-audition]').tap();
+  await compare.getByRole('button', { name: 'Use C in this scene' }).tap();
+  await echo.selectOption(scenes.renders[1].id);
+  assert.deepEqual(store.playableFilms.draft(project), changed);
+  await screen.locator('[name=revision]').fill('Give the audience a moment');
+  await screen.getByRole('button', { name: 'Create private revision' }).tap();
+  await screen.waitForURL('**/play');
+  const directedGame = store.latestRevision(project).id;
+  const directed = store.playableFilms.draft(project);
+  assert.notEqual(directedGame, newGame);
+  assert.equal(directed.scenes[0].renderId, c.renderId);
+  assert.deepEqual(directed.scenes.slice(1), changed.scenes.slice(1));
+  assert.deepEqual(directed.scenes[0].timing, changed.scenes[0].timing);
   assert.equal(store.catalog().length, 0);
   assert.deepEqual(errors, []);
   const autoFields = { ...session.fields, requestId: randomUUID(), scopeId: automatic };
@@ -3980,8 +4175,35 @@ test('one idea stages a playable choice and a standalone movie without supplied 
   assert.equal(next.state, 'ready');
   assert.equal(next.reviewKey, undefined);
   assert.equal((await (await send(session.path, autoFields)).json()).id, next.id);
+  const automaticRetake = { ...session.retake.fields, requestId: randomUUID(), scopeId: automatic };
+  const started = await (await send(session.path, automaticRetake)).json();
+  assert.equal(started.state, 'ready');
+  assert.equal(started.reviewKey, undefined);
+  assert.equal((await (await send(session.path, automaticRetake)).json()).id, started.id);
+  if (!model && !transport) {
+    // A second direction can lead to the same timing. The creator must be
+    // able to reopen either handoff without silently replacing an earlier one.
+    for (let i = 0; i < 16; i++) { await worker.tick(); await runner.stop(); }
+    const versions = await (await send(session.path + '?recordings=1')).json();
+    assert.deepEqual(versions.map(item => item.id), [started.id, c.id]);
+    await screen.goto(origin + film);
+    await render.selectOption(scenes.renders[0].id);
+    await opening.locator('[data-audition]').tap();
+    const which = compare.getByLabel('Which take C?');
+    await which.waitFor();
+    assert.ok(await playC.isHidden());
+    await which.selectOption(started.id);
+    assert.ok(await playC.isVisible());
+    await which.selectOption(c.id);
+    await compare.getByRole('button', { name: 'Use C in this scene' }).tap();
+    assert.equal(await render.inputValue(), c.renderId);
+    assert.deepEqual(store.playableFilms.draft(project), directed);
+  }
   recovery.verify = async (restored, builds, state) => {
-    assert.deepEqual(restored.playableFilms.draft(project), changed);
+    assert.deepEqual(restored.playableFilms.draft(project), directed);
+    await builds.verify(restored.revisionWebBuild(project, directedGame).build);
+    assert.deepEqual(restored.missions.soundDiscussion(project, scenes.renders[0].id, draft.id, c.id), direction);
+    assert.deepEqual(restored.missions.soundDiscussion(project, scenes.renders[0].id, draft.id, checked.id), checked);
     assert.deepEqual(restored.missions.soundDiscussion(project, scenes.renders[0].id, draft.id, session.report.id), session.report);
     assert.deepEqual(restored.missions.stageSoundSource(project, revised.id).crew, study.team);
     assert.deepEqual(restored.missions.stageSoundTake(project, scenes.renders[0].id, draft.id), take);

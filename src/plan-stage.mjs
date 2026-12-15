@@ -1,5 +1,6 @@
 import { stageOptions, stageSettings } from './animatic.mjs';
 import { choice, StudioError } from './studio-fields.mjs';
+import { cueTime } from './stage-sound.mjs';
 
 // Order is part of the proposal. The two endings are alternatives, never
 // adjacent shots in a film. Labels are display text, not lookup keys.
@@ -27,7 +28,7 @@ export function planStageRequest(planId, fields, original) {
     if (!original || original.planId !== planId) throw new StudioError('Open the recorded scene in the film editor.', 409);
     const { index, shots, teamId, renderId } = original;
     const cue = choice(fields.cue, stageOptions.cue, 'sound timing');
-    if (shots[index].sound === 'silence' || shots[index].cue === cue) {
+    if (shots[index].sound === 'silence' || cueTime(shots[index]) === cueTime({ ...shots[index], cue })) {
       throw new StudioError('Choose a different start for an audible sound.');
     }
     return { ...source, index, renderId, ...(teamId && { teamId }),

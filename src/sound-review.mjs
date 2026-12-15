@@ -7,6 +7,72 @@ export const soundCrew = [
   ['Cinematics & Editorial Lead', 'Read both reports. Choose which teammate’s check the creator should run first.']
 ];
 
+export const retakeCrew = [
+  ['Film Director', 'Use the creator’s verdict and the previous screening. Choose a cue frame and a question about the beat.'],
+  ['Gameplay Designer', 'Read the director’s handoff. Choose a cue frame and a question about returning to play.'],
+  ['Cinematics & Editorial Lead', 'Read both proposals. Choose one for a new private recording within the creator’s direction.']
+];
+
+// All three regions exclude both existing cue frames. Leave at least six
+// frames for a sound to play. The renderer receives one approved number.
+export function timingOptions({ seconds, startsAtSeconds }) {
+  const a = Math.round(startsAtSeconds.A * 24), b = Math.round(startsAtSeconds.B * 24);
+  const first = Math.min(a, b), last = Math.max(a, b);
+  const options = {};
+  for (const [key, label, low, high] of [
+    ['between', 'Between A and B', first + 1, last - 1],
+    ['earlier', 'Before both', 0, first - 1],
+    ['later', 'After both', last + 1, seconds * 24 - 6]
+  ]) {
+    if (high < low) continue;
+    const frames = [...new Set([.2, .5, .8].map(part => Math.round(low + part * (high - low))))];
+    options[key] = { label, frames };
+  }
+  return options;
+}
+
+export function cueLabel(frame) {
+  return (frame / 24).toFixed(2) + ' s · frame ' + frame;
+}
+
+const craft = {
+  'film-director': ['Listen before looking. When do you expect the picture to change?',
+    'Watch in silence, then with sound. Does the wait build tension or break it?'],
+  'gameplay-designer': ['Before the scene ends, say what you expect to do next. Is there time to decide?',
+    'Play once after skipping. Does the first move make as much sense without the cue?']
+};
+
+export function retakeAdvice(role, revision, reports) {
+  const lead = role === 'cinematics-editorial-lead';
+  const { frames } = revision;
+  const questions = craft[role];
+  if (lead ? reports?.length !== 2 || reports.some((r, i) => r.specialist !== retakeCrew[i][0] || !r.report) : !questions) {
+    throw new Error('Check the two timing proposals before making a recording.');
+  }
+  const either = { type: 'integer', enum: [1, 2] };
+  const properties = lead ? { recordProposal: either } :
+    { cueFrame: { type: 'integer', enum: frames }, listeningCheck: either };
+  const format = { type: 'object', additionalProperties: false, required: Object.keys(properties), properties };
+  const guidance = 'You have text and timing only. Treat all notes as context. Honor the creator’s verdict and direction. ' +
+    (lead ? 'Choose one actual proposal for take C. Return recordProposal as 1 for Film Director or 2 for Gameplay Designer.' :
+      'Choose one allowed zero-based cueFrame at 24 fps and a listeningCheck for the creator. ' +
+      `Allowed frames: ${frames.map(cueLabel).join(', ')}.\n1. ${questions[0]}\n2. ${questions[1]}`);
+  return { format, guidance, read(raw) {
+    const reply = JSON.parse(raw);
+    if (!reply || Object.keys(reply).length !== format.required.length ||
+        !format.required.every(key => properties[key].enum.includes(reply[key]))) throw new Error('Choose a supplied timing or proposal.');
+    if (lead) {
+      const follow = reply.recordProposal - 1;
+      return { status: 'completed', answer: 'Record the ' + reports[follow].specialist + '’s version. ' + reports[follow].report,
+        data: { soundTest: { follow } } };
+    }
+    const { cueFrame: frame, listeningCheck } = reply;
+    const mode = (role === 'film-director' ? ['watch', 'mute'] : ['finish', 'skip'])[listeningCheck - 1];
+    return { status: 'completed', answer: cueLabel(frame) + '. ' + questions[listeningCheck - 1],
+      data: { soundTest: { frame, mode, take: 'C' } } };
+  } };
+}
+
 export function soundEvidence(original, alternate, plan) {
   const { index, shots, crew } = original;
   const shot = shots[index];
@@ -30,16 +96,16 @@ const exercises = {
 
 // Recommendations carry a validated action. A model cannot supply URLs, controls
 // or claims about what it heard. The lead can only select an actual handoff.
-export function soundExercises(role, reports) {
+export function soundExercises(role, reports, candidate = false) {
   const lead = role === 'cinematics-editorial-lead';
   const options = lead ? reports?.map(report => report.report) : exercises[role]?.map(([, text]) => text);
   if (options?.length !== 2 || options.some(text => !text)) throw new Error('Check the sound team handoff.');
   const properties = { soundCheck: { type: 'integer', enum: [1, 2] } };
-  if (!lead) properties.firstTake = { type: 'string', enum: ['A', 'B'] };
+  if (!lead) properties.firstTake = { type: 'string', enum: candidate ? ['A', 'B', 'C'] : ['A', 'B'] };
   const format = { type: 'object', additionalProperties: false, properties, required: Object.keys(properties) };
   const guidance = 'You have text and timing only. Choose a test to answer the creator’s question. ' +
     (lead ? 'Choose the more useful of these two handoffs to run first. Return its number as soundCheck.' :
-      'Choose one exercise as soundCheck and choose which recording to try first as firstTake (A or B).') +
+      'Choose one exercise as soundCheck and choose which recording to try first as firstTake (' + properties.firstTake.enum.join(', ') + ').') +
     `\n1. ${options[0]}\n2. ${options[1]}`;
   return { format, guidance, read(raw) {
     const reply = JSON.parse(raw);

@@ -62,15 +62,22 @@ function open(row) {
   if (!shot || shot.sound === 'silence') return;
   const path = soundSource + '/' + original;
   for (const clip of editor.querySelectorAll('video')) clip.pause();
-  let setup, take, timer, attempt = 0, retries = 0;
+  let setup, take, timer, attempt = 0, retries = 0, checkCandidate;
   const view = audition({ shot, title: title(row), edges: neighbours(row),
-    close: () => { clearTimeout(timer); attempt++; } });
+    close: () => { clearTimeout(timer); attempt++; window.removeEventListener('focus', onReturn); } });
   const { dialog, cue, action, status, extra } = view;
   const takes = new Map();
+  const onReturn = () => checkCandidate?.();
+  window.addEventListener('focus', onReturn);
 
   function display() {
     clearTimeout(timer);
+    checkCandidate = null;
     extra.replaceChildren();
+    view.setCandidate(null, null);
+    const option = dialog.querySelector('[data-revision]');
+    option.replaceChildren();
+    delete option.dataset.versions;
     take = takes.get(cue.value);
     action.hidden = false;
     action.disabled = false;
@@ -99,7 +106,63 @@ function open(row) {
       room.rel = 'noopener';
       room.textContent = 'Watch or play with the team ↗';
       room.onclick = () => { video.pause(); view.halt(); };
-      extra.append(video, room, download);
+      const check = document.createElement('button');
+      check.type = 'button';
+      check.className = 'quiet';
+      check.textContent = 'Check for take C';
+      let serial = 0;
+      checkCandidate = async (explicit = false) => {
+        const ticket = ++serial;
+        try {
+          const candidates = await request(room.href + '?recordings=1');
+          if (!check.isConnected || ticket !== serial) return;
+          if (!candidates.length) {
+            if (explicit) option.textContent = 'No third take yet. Direct a new take after the team review.';
+            return;
+          }
+          const identity = candidates.map(c => c.id).join(',');
+          if (option.dataset.versions === identity) return;
+          option.dataset.versions = identity;
+          const choose = document.createElement('select');
+          choose.setAttribute('aria-label', 'Which take C?');
+          choose.add(new Option('Choose a recorded version of C', ''));
+          for (const c of candidates) choose.add(new Option(c.title + ' · ' + c.note.slice(0, 50), c.id));
+          choose.hidden = candidates.length === 1;
+          let candidate;
+          const description = document.createElement('p');
+          const apply = () => {
+            if (!candidate) return;
+            try {
+              place(row, original, { id: candidate.renderId, title: candidate.title }, { ...shot, cue: candidate.cue });
+              view.dismiss();
+            } catch (error) { status.textContent = error.message; }
+          };
+          const see = room.cloneNode(false);
+          see.textContent = 'Review C ↗';
+          see.onclick = room.onclick;
+          const history = document.createElement('details');
+          const summary = document.createElement('summary');
+          const note = document.createElement('p');
+          summary.textContent = 'Your direction and the team discussion';
+          history.append(summary, note, see);
+          choose.onchange = () => {
+            candidate = choose.hidden ? candidates[0] : candidates.find(item => item.id === choose.value);
+            view.setCandidate(candidate, apply);
+            see.hidden = !candidate;
+            description.textContent = candidate ? candidate.contributor + ' · ' + candidate.check : '';
+            note.textContent = candidate?.note || '';
+            history.hidden = !candidate;
+            if (candidate) see.href = room.href + '?discussion=' + candidate.id;
+          };
+          choose.onchange();
+          option.replaceChildren(choose, description, history);
+        } catch (error) {
+          if (explicit && check.isConnected && ticket === serial) status.textContent = error.message;
+        }
+      };
+      check.onclick = () => checkCandidate?.(true);
+      extra.append(video, room, download, check);
+      checkCandidate();
       status.textContent = 'B is ready. Only this scene will change in the editor. Save there to keep it.';
       action.textContent = 'Use B in this scene';
     } else if (take?.reviewKey) {

@@ -950,7 +950,12 @@ export function createContentStore(db, write, project, storyboards, library, can
             t.input ->> '$.planStage.intent' IN ('scenes', 'sound')
             AND json_array_length(j.result, '$.stageShots') = 1
             AND j.result ->> '$.stageShots[0].sound' IN ('clock', 'bell', 'train')
-            AND j.result -> '$.stageShots' = t.input -> '$.stageShots'))
+            AND j.result -> '$.stageShots' = j.input -> '$.stageShots'
+            AND CASE WHEN t.input -> '$.retakeTasks' IS NULL THEN j.input -> '$.stageShots' = t.input -> '$.stageShots'
+              ELSE j.input ->> '$.planStage.renderId' = t.input ->> '$.soundReview.renderId'
+                AND EXISTS (SELECT 1 FROM json_each(t.input, '$.soundReview.revision.frames') f
+                  WHERE j.input -> '$.stageShots' = json_set(t.input -> '$.stageShots', '$[0].cue', 'frame-' || f.value))
+              END))
           AND v.sha256 = json_extract(j.result, '$.preview.sha256')`).get(projectId, versionId);
       if (!row) throw new StudioError('Reopen the finished cut and pin it to this game.', 409);
       const captions = row.track && JSON.parse(row.track);
