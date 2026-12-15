@@ -4,6 +4,8 @@ import { prototypeReport, savedGame } from './production-handoff.mjs';
 import { specialistNamed } from './specialist-roster.mjs';
 import { StudioError } from './studio-fields.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
+import { outcomeLabel, outcomeTiming } from './film-outcomes.mjs';
+import { releaseExperiment } from './release-experiment.mjs';
 
 // Resolve both sides from the render that actually made the candidate. The
 // current timeline, latest edit mission and a matching title are insufficient.
@@ -125,6 +127,58 @@ export function comparisonRoles(kind) {
   return comparisonCrew(kind).slice(0, 2).map(([name]) => specialistNamed(name).id);
 }
 
+// A post-verdict discussion can start without a paired automated test or
+// a guided build. Keep this separate from comparisonStudy: a creator's
+// observations cannot establish an automated pass or a timeline match.
+export function comparisonDiscussion(db, reports, projectId, pair) {
+  if (!pair.verdict) return;
+  const link = db.prepare(`SELECT e.brief_id, e.candidate_ms, f.outcome, p.candidate
+    FROM release_experiment_comparison e JOIN revision_comparison c ON c.id = e.comparison_id
+    LEFT JOIN film_outcome_note f ON f.brief_id = e.brief_id
+    LEFT JOIN film_outcome_comparison p ON p.comparison_id = c.id AND p.brief_id = e.brief_id
+    WHERE c.project_id = ? AND c.id = ?`).get(projectId, pair.id);
+  const study = comparisonStudy(db, reports, projectId, pair);
+  if (!link) return study;
+  const test = releaseExperiment(db, projectId, link.brief_id);
+  if (!test || test.revisionId !== pair.baseline_id) throw new StudioError('Reopen the original experiment.', 409);
+  const kind = test.kind === 'other' ? 'audience' : test.kind === 'game' ? 'game' : 'film';
+  const crew = kind === 'audience' ? ['Audience Researcher', test.lead, 'Marketing & Audience Lead']
+    : comparisonCrew(kind).map(([name]) => name);
+  // The original lead may already be the person delegating the next check.
+  if (!crew.includes(test.lead)) crew[1] = test.lead;
+  const roles = crew.slice(0, 2).map(name => specialistNamed(name).id);
+  const source = db.prepare(`SELECT EXISTS(SELECT 1 FROM revision_web_build WHERE revision_id = v.id) AS web,
+      EXISTS(SELECT 1 FROM revision_preview WHERE revision_id = v.id) AS preview
+    FROM revision v WHERE project_id = ? AND id = ?`).get(projectId, pair.candidate_id);
+  const original = { source: test.source, clipId: null, ms: test.ms };
+  if (test.source === 'clip') original.clipId = db.prepare('SELECT clip_id FROM canvas_note WHERE brief_id = ?').get(link.brief_id).clip_id;
+  const inferred = study?.evidence.kind === 'film' && study.noteId === link.brief_id ? study.evidence.candidateMs : undefined;
+  const ms = link.candidate_ms ?? inferred ?? null;
+  const candidate = { source: source.preview && (ms !== null || test.source === 'preview' || !source.web) ? 'preview'
+    : source.web ? 'web' : 'revision', clipId: null, ms };
+  const sides = [original, candidate];
+  const paths = test.path && [JSON.parse(link.outcome), JSON.parse(link.candidate)];
+  if (paths && (!paths.every(Boolean) || candidate.source !== 'web')) throw new StudioError('Reopen the saved playable paths.', 409);
+  const labels = paths ? paths.map(path => outcomeLabel(path) + ' · ' + outcomeTiming(path)) :
+    sides.map(view => ({ revision: 'Revision notes', clip: 'Gameplay clip', web: 'Player', preview: 'Screening' })[view.source] +
+      (view.ms === null ? '' : ' · ' + (view.ms / 1000).toFixed(3) + ' s'));
+  const repeats = sides.map((view, i) => {
+    const path = paths?.[i];
+    if (path) return path.trigger === 'wait' ? 'Wait without choosing until the scene changes.'
+      : 'Choose “' + path.action + '” again.';
+    if (view.source === 'clip' || view.source === 'preview') return view.ms === null
+      ? 'Replay the same moment under the same conditions.'
+      : 'Replay the moment at ' + (view.ms / 1000).toFixed(3) + ' s under the same conditions.';
+    if (test.kind === 'branching') return 'Play the same sequence of choices from the beginning.';
+    if (test.kind === 'game') return 'Repeat the same inputs at the same pace.';
+    return 'Repeat the same steps on the same device.';
+  });
+  const evidence = { kind, medium: test.kind, labels, repeats, suggestion: test.change };
+  const signature = createHash('sha256').update(JSON.stringify([pair.id, pair.baseline_id, pair.candidate_id,
+    pair.criterion, link.brief_id, roles, sides, paths, evidence, study?.signature])).digest('hex');
+  return { signature, evidence, sides, roles, crew, guided: study, playable: Boolean(paths), experimentNoteId: link.brief_id };
+}
+
 export function comparisonReports(pair, study) {
   return study.frames?.map(({ id }, i) => ({ id, revisionId: i ? pair.candidate_id : pair.baseline_id }));
 }
@@ -137,6 +191,18 @@ export function comparisonPlanSource(pair, study, revisionId) {
   const { evidence, frames, signature } = study;
   const film = evidence.kind === 'film';
   const side = index ? 'Revision' : 'Original';
+  if (study.experimentNoteId) {
+    const summary = 'Original · ' + evidence.labels[0] + '\nRevision · ' + evidence.labels[1];
+    const tests = study.guided?.evidence.tests?.[index];
+    const tested = tests ? [{ id: study.guided.frames[index].id, profile: tests.profile, passed: tests.passed, outcome: tests.outcome }] : [];
+    return { kind: 'direct', author: 'Revision comparison', comparisonId: pair.id, comparisonSignature: signature,
+      experimentNoteId: study.experimentNoteId, reports: study.guided && comparisonReports(pair, study.guided),
+      body: `${pair.criterion}\nEarlier suggestion (unverified) · ${evidence.suggestion}\nWork from the ${side.toLowerCase()} version. Preserve the selected action or timing. Describe one observable test for the creator.`,
+      canvasReference: { revisionId, label: index ? pair.candidate_label : pair.baseline_label,
+        source: side + ' · Revision comparison', tests: tested, evidence: summary, view: study.sides[index],
+        repeat: evidence.repeats[index], medium: evidence.medium,
+        ...(study.playable && { playable: true }) } };
+  }
   const ms = film ? (index ? evidence.candidateMs : evidence.originalMs) ?? null : null;
   const test = evidence.tests?.[index];
   const tests = test ? [{ id: frames[index].id, profile: test.profile, passed: test.passed, outcome: test.outcome }] : [];

@@ -109,6 +109,86 @@ export function leadProposalFormat(assignments, maxTasks = 3) {
   });
 }
 
+// A constrained decoder may end a string mid-word at maxLength. Allow
+// headroom in generation and reject unfinished suggestions before saving.
+function sentence(value, limit) {
+  const line = required(value, 'Check suggestion', limit).replace(/\s+/gu, ' ');
+  if (!/\p{L}/u.test(line) || !/[?!.。？！]["'”’)]?$/u.test(line)) throw new Error();
+  return line;
+}
+
+// A proposed feature can easily become an imaginary part of the baseline
+// in a later reply. Let the second specialist choose an observation method
+// for the saved medium, and carry that exact check through the lead's plan.
+const rechecks = {
+  game: [
+    'Count the responses you notice. Can you match each one to an input?',
+    'When can you first tell what to do next? Point to the clue that helped.',
+    'Try it twice. At what point, if any, did you get a different result?'
+  ],
+  film: [
+    'Listen once, then watch the picture. Which cue tells you the moment has changed?',
+    'Where does your eye go first? Replay the moment and check what drew it there.',
+    'Describe the change in one sentence. Which detail made it clear?'
+  ],
+  branching: [
+    'Predict the outcome before the transition. Which detail confirms or surprises you?',
+    'When did you know which path you were on? Point to the first clue.',
+    'Follow the same path twice. Did you reach the same scene at the same point?'
+  ],
+  other: [
+    'What is the first step you can take without help? Where do you hesitate?',
+    'Describe the first thing you notice. What do you expect to happen next?'
+  ]
+};
+
+export function experimentCheck(medium) {
+  const checks = rechecks[medium];
+  if (!checks) throw new Error('Reopen the original experiment.');
+  return {
+    format: object({ check: { type: 'string', enum: checks } }),
+    read(answer) {
+      const { check } = JSON.parse(answer);
+      if (!checks.includes(check)) throw new Error('Choose one of the available checks for this version.');
+      return { status: 'completed', answer: check };
+    }
+  };
+}
+
+export function experimentRevision(assignments, team, { repeat, medium }) {
+  const crew = team.replies.slice(1).map(({ roleId }) =>
+    assignments.find(item => item.roleId === roleId && item.actions.includes('plan')));
+  if (crew.length !== 2 || !crew[0] || !crew[1] || crew[0] === crew[1]) {
+    throw new Error('Restore both planning specialists to discuss this experiment.');
+  }
+  const check = team.replies[2].body;
+  if (!rechecks[medium]?.includes(check)) throw new Error('Reopen the specialist’s original check.');
+  return {
+    format: object({ revise: object({ change: text(180), watchFor: text(220), tradeoff: text(240) }),
+      recommendation: { type: 'integer', enum: [1, 2] }, rationale: text(240) }),
+    proposal(answer) {
+      try {
+        const { revise, recommendation, rationale } = JSON.parse(answer);
+        const change = sentence(revise.change, 140);
+        const key = value => value.normalize('NFKC').toLowerCase().replace(/[\p{P}\s]/gu, '');
+        if ([key(repeat), key(check)].includes(key(change))) throw new Error();
+        const options = [{
+          title: 'Check the current version', goal: 'Without editing · ' + repeat,
+          tradeoff: 'You can check what happens now. You still need a separate revision to judge the edit.',
+          tasks: [{ assignment: crew[1].number, action: 'plan', instructions: check }]
+        }, {
+          title: 'Try one change', goal: 'In a separate revision · ' + change + '\n' + repeat,
+          tradeoff: sentence(revise.tradeoff, 200),
+          tasks: [{ assignment: crew[0].number, action: 'plan', instructions: 'Watch for · ' + sentence(revise.watchFor, 180) }]
+        }];
+        return validateProposal(crew, { recommendation, rationale: sentence(rationale, 200), options }, studioLead.name, 1);
+      } catch {
+        throw new Error('Propose one change different from the existing check. Use at most eight words per field. End every sentence with punctuation.');
+      }
+    }
+  };
+}
+
 export function canvasAssignmentTitle(tasks) {
   if (tasks.length > 1) return tasks.map(task => actionLabels[task.action]).join(' → ');
   const [{ action, specialist }] = tasks;
@@ -298,13 +378,6 @@ export const repeatGuidance = 'You are the Main Studio Agent. Teach the creator 
 export function repeatComparison(assignments, { roles, action, changes, detail }) {
   const crew = roles.map(id => assignments.find(a => a.roleId === id && a.actions.includes('plan')));
   if (crew.length !== 2 || crew.some(a => !a)) throw new Error('Restore both planning specialists to compare these checks.');
-  // A constrained decoder may end a string mid-word at maxLength. Allow
-  // headroom in generation and reject unfinished suggestions before saving.
-  const sentence = (value, limit) => {
-    const line = required(value, 'Check suggestion', limit).replace(/\s+/gu, ' ');
-    if (!/\p{L}/u.test(line) || !/[?!.。？！]["'”’)]?$/u.test(line)) throw new Error();
-    return line;
-  };
   const trial = { watchFor: text(150), limitation: text(190) };
   const investigation = detail && reportDecision({ detail, changes });
   const variation = changes ? { type: 'string', enum: changes } : text(120);

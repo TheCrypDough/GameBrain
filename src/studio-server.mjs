@@ -2422,15 +2422,17 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             if (operation === 'plan') {
               const saved = store.comparisons.get(projectId, id);
-              const guide = store.missions.comparisonGuide(projectId, saved);
+              const guide = store.missions.comparisonDiscussion(projectId, saved);
               if (!runner.localTextConfigured || !guide || !saved.verdict) {
                 throw new StudioError('Record your comparison verdict and set up local planning first.', 409);
               }
               const delegate = guide.evidence.kind;
               const question = await askCanvas(runner, store, projectId, {
                 scopeId: fields.scopeId, teamPlan: 'yes', delegate,
-                focus: 'Propose two ways to revise the chosen version. Explain the tradeoff and teach the creator one practical test for each. Only the creator can judge what they saw or heard.',
-                ...Object.fromEntries(comparisonRoles(delegate).map(role => ['role-' + role, 'yes']))
+                focus: guide.experimentNoteId
+                  ? 'Compare checking the chosen version unchanged with trying one edit in a separate version. Explain how to test each idea and what the creator could learn.'
+                  : 'Propose two ways to revise the chosen version. Explain the tradeoff and teach the creator one practical test for each. Only the creator can judge what they saw or heard.',
+                ...Object.fromEntries((guide.roles ?? comparisonRoles(delegate)).map(role => ['role-' + role, 'yes']))
               }, { kind: 'direct', requestId: fields.requestId, question: fields.message,
                 comparison: { id, signature: fields.signature, revisionId: fields.revisionId } });
               return redirect(response, `/studio/projects/${projectId}/missions/${question.id}`);
@@ -2443,14 +2445,27 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                   ![saved.baseline_id, saved.candidate_id].includes(revisionId)) {
                 throw new StudioError('Choose a direction from this comparison’s team.', 409);
               }
-              const note = store.postBrief(projectId, { id: fields.requestId, brief: fields.brief },
-                { revisionId, source: view.source, ...(view.ms !== null && { positionMs: String(view.ms) }) });
               const base = `/studio/projects/${projectId}`;
+              // Resolve the chosen side from the approved discussion. A second
+              // path to the same media may require a different viewer action.
+              const pair = store.comparisons.filmPair(projectId, id);
+              if (pair) {
+                const original = filmNote(store, projectId, pair.noteId, saved.baseline_id);
+                const reference = revisionId === saved.baseline_id ? original.filmOutcome : pair.candidate;
+                const target = await outcomePaths(store, webBuilds, projectId, revisionId);
+                const { reference: verified } = recordedOutcome(target.paths, reference);
+                const note = store.postBrief(projectId, { id: fields.requestId, brief: outcomeBrief(verified, fields.brief) },
+                  { revisionId, source: 'web' }, verified);
+                return redirect(response, `${base}/revisions/${revisionId}/outcomes?note=${note}`);
+              }
+              const note = store.postBrief(projectId, { id: fields.requestId, brief: fields.brief },
+                { revisionId, source: view.source, ...(view.clipId && { clipId: view.clipId }),
+                  ...(view.ms !== null && { positionMs: String(view.ms) }) });
               if (view.source === 'preview' && view.ms !== null && store.content.recutDuration(projectId, revisionId) > view.ms) {
                 return redirect(response, `${base}/content?note=${note}`);
               }
-              if (view.source === 'web' && project.media === 'game' && webBuilds &&
-                  editablePrototype(store.revisionWebBuild(projectId, revisionId).build)) {
+              if (['web', 'clip'].includes(view.source) && project.media === 'game' && webBuilds &&
+                  editablePrototype(store.revisionWebBuild(projectId, revisionId, { optional: true })?.build)) {
                 return redirect(response, `${base}/prototype/${note}`);
               }
               return redirect(response, `${base}/canvas?note=${note}`);
@@ -2545,8 +2560,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const preferred = preferredRevision(saved);
           const selected = preferred && variants.find(item => item.id === preferred);
           const next = selected && releaseReview(projectId, selected, { comparisonId: saved.id }, scope);
+          const discussion = saved.verdict && (experiment ? store.missions.comparisonDiscussion(projectId, saved) : guide);
           return page(response, comparisonPage(project, saved, variants, {
             next,
+            discussion: discussion && { ...discussion, scope, configured: runner.localTextConfigured },
             cuePair: cuePair && { ...cuePair, reviews: store.missions.returnReviews(projectId, id),
               scope: canConsultSpecialists(scope) && canPlanCanvasReply(scope) &&
               runner.localTextConfigured !== false && typeof runner.validateTask === 'function' && scope },

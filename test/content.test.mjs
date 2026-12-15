@@ -12,7 +12,8 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import yauzl from 'yauzl';
 import { createFilmRunner, ffmpegSpecialist } from '../src/film-runner.mjs';
-import { roundtableTeam } from '../src/lead-review.mjs';
+import { roundtableTeam, studioLead } from '../src/lead-review.mjs';
+import { revisionReply } from '../fixtures/revision-discussion.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { createLmStudioModel } from '../src/lm-studio-model.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
@@ -68,6 +69,7 @@ test('renders the approved timeline and publishes a verified captioned cut after
     async complete(request) {
       const packet = JSON.parse(request.messages[1].content);
       if (packet.releaseObservation || packet.releaseBriefing) return filmObservationReply(packet);
+      if (packet.canvasReference?.source?.endsWith('· Revision comparison')) return revisionReply(packet, request.format);
       if (packet.canvasReference?.source === 'First report') {
         assert.doesNotMatch(JSON.stringify(packet), /private viewer observation/iu);
         if (editorial) return editorial.complete(request);
@@ -737,8 +739,10 @@ test('renders the approved timeline and publishes a verified captioned cut after
     const firstStep = store.releaseGuide(project, result.revision_id);
     assert.equal(firstStep.lead, 'Cinematics & Editorial Lead');
     assert.equal(firstStep.href, base + '#revision-' + result.revision_id);
+    const observationScope = store.missions.saveScope(project, { workspace: root, mode: 'yolo',
+      agentIds: [specialistConsultant.id, ffmpegSpecialist.id, studioLead.id], actions: ['plan', 'render'] });
     await discussFilmObservation({ store, project, revisionId: result.revision_id, otherCut: saved.id, page, origin, post,
-      send: (url, fields) => send(url, { fields }), interactive: false, scopeId,
+      send: (url, fields) => send(url, { fields }), interactive: false, scopeId: observationScope,
       async step() { assert.ok(await worker.tick()); await runner.stop(); at += 4000; } });
     const corrected = join(storageDirectory, result.preview.id);
     assert.ok((await levels('0.78', '0.1', corrected))[880] < 0.005);

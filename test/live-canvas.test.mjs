@@ -10,7 +10,8 @@ import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { browserQaSpecialist } from '../src/browser-qa-plan.mjs';
 import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
-import { leadReviewTeam } from '../src/lead-review.mjs';
+import { leadReviewTeam, studioLead } from '../src/lead-review.mjs';
+import { revisionReply } from '../fixtures/revision-discussion.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { adviceQuestion } from '../src/advice-check.mjs';
 import { copyAdvice } from '../src/copy-review.mjs';
@@ -92,7 +93,7 @@ async function launchStudio(t, model, developer) {
   const packets = [];
   let now = Date.now();
   const clock = () => now;
-  const { store, project, other, origin, root, base, request, build, page, runner } = await fixture(t, (studio, directory, webBuilds, workbenchFiles) => {
+  const { store, project, other, origin, root, base, request, build, page, runner, libraryFiles } = await fixture(t, (studio, directory, webBuilds, workbenchFiles) => {
     const browserQa = chrome && createBrowserQaRunner({ executable: chrome, webBuilds, workbenchFiles,
       jobs: studio.browserQaJobs, getRevision: studio.revisionWebBuild });
     const live = model && createOpenBotTextBackend({ scratchRoot: join(directory, 'writers'), backend: createOllamaBackend({ model }) });
@@ -102,7 +103,13 @@ async function launchStudio(t, model, developer) {
         const packet = JSON.parse(request.messages[1].content);
         packets.push(packet);
         if (live) return live.complete(request);
+        if (packet.canvasReference?.source?.endsWith('· Revision comparison')) return revisionReply(packet, request.format);
         if (packet.releaseObservation) {
+          if (packet.releaseObservation.kind === 'other') {
+            const review = packet.priorHandoff ? { edit: 'clarity', question: 'Can you find the first step?' }
+              : { hypothesis: 'The first step could be unclear.', alternative: 'The link might be hard to find.' };
+            return { complete: true, message: { role: 'assistant', content: JSON.stringify(review) } };
+          }
           const follow = packet.priorHandoff ?
             { edit: 'response' } :
             { inputCause: 'An input might be missed.', feedbackCause: 'overlap' };
@@ -142,14 +149,14 @@ async function launchStudio(t, model, developer) {
     assert.equal(response.status, 303, await response.text());
     return response.headers.get('location');
   }
-  async function complete(id) {
-    for (let i = 0; i < 2 * store.missions.details(project, id).tasks.length; i++) {
-      assert.ok(await worker.tick(), JSON.stringify(store.missions.details(project, id).tasks.map(task => task.answer)));
+  async function complete(id, owner = project) {
+    for (let i = 0; i < 2 * store.missions.details(owner, id).tasks.length; i++) {
+      assert.ok(await worker.tick(), JSON.stringify(store.missions.details(owner, id).tasks.map(task => task.answer)));
       await runner.stop();
       now += 4000;
     }
   }
-  return { store, project, other, origin, root, base, request, build, page, runner, packets, worker, post, complete,
+  return { store, project, other, origin, root, base, request, build, page, runner, packets, worker, post, complete, libraryFiles,
     advance: () => { now += 4000; } };
 }
 
@@ -200,6 +207,161 @@ async function signalOnce(frame) {
   await signal.tap();
   await frame.locator('output').filter({ hasText: /^1$/u }).waitFor();
 }
+
+test('the original team plans from a creator-selected build after an experiment without reading the private verdict',
+  { timeout: 300_000 }, async t => {
+  const model = process.env.GAMEBRAIN_TEST_DISCUSSION_OPENBOT;
+  const { store, root, project, other, base, origin, page, build, complete, worker, packets, request, post } = await launchStudio(t, model);
+  const scopeId = store.missions.saveScope(project, { workspace: root, mode: 'mission',
+    agentIds: [specialistConsultant.id, studioLead.id], actions: ['plan'] });
+  const revisionId = await build();
+  const details = id => store.missions.details(project, id);
+  async function run(id) {
+    await post(base + '/missions/' + id + '/authorize', { mode: 'mission', reviewed: details(id).reviewKey });
+    await complete(id);
+    assert.ok(details(id).complete, JSON.stringify(details(id).tasks.map(task => [task.run_state, task.last_error])));
+    return details(id).tasks;
+  }
+  const check = await post(base + '/conversation/release-check', { revisionId, scopeId, key: store.releaseGuide(project, revisionId).key });
+  const tasks = await run(check.split('/').at(-1));
+  const noteId = randomUUID();
+  const brief = 'When I tap Signal twice quickly, I can only see one pulse.';
+  const response = await request(base + '/canvas', { id: noteId, checkInTask: tasks[1].id, scopeId, revisionId, source: 'web', brief });
+  assert.equal(response.status, 201, await response.clone().text());
+  await run((await response.json()).id);
+  await writeFile(join(root, 'game', 'index.html'), game.replace('value++', 'value+=2'));
+  const candidate = await build();
+  const id = randomUUID();
+  const criterion = 'Can I count two responses to two taps?';
+  const path = await post(base + '/comparisons', { id, baseline: revisionId, candidate, criterion, experimentNoteId: noteId });
+  const route = path + '/plan';
+  assert.equal((await request(route, {})).status, 409);
+  const observations = 'Private experiment result. One more look tomorrow.';
+  await post(path, { verdict: 'inconclusive', observations });
+  const pair = store.comparisons.get(project, id);
+  const study = store.missions.comparisonDiscussion(project, pair);
+  assert.equal(store.missions.comparisonGuide(project, pair), undefined);
+  const message = 'Keep the two taps. How could I make each response easier to count?';
+  const plan = { requestId: randomUUID(), scopeId, signature: study.signature, revisionId: candidate, message };
+  for (const changes of [{ signature: 'stale' }, { scopeId: randomUUID() }, { revisionId: randomUUID() }]) {
+    assert.equal((await request(route, { ...plan, ...changes })).status, 409);
+  }
+  assert.equal((await request(route.replace(project, other), plan)).status, 404);
+  const tab = chrome && await page(375);
+  if (tab) {
+    await tab.goto(origin + path + '#revision-discussion');
+    const panel = tab.locator('#revision-discussion');
+    assert.ok((await panel.innerText()).includes('Playability Specialist'));
+    assert.equal(await panel.locator('[name=revisionId]').inputValue(), '');
+    assert.equal(await panel.locator('[name=message]').inputValue(), '');
+    plan.requestId = await panel.locator('[name=requestId]').inputValue();
+    await panel.locator('[name=revisionId]').selectOption(candidate);
+    await panel.locator('[name=message]').fill(message);
+    assert.ok(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await panel.getByRole('button', { name: 'Draft revision discussion' }).tap();
+    await tab.waitForURL('**/missions/*');
+  }
+  const before = packets.length;
+  const location = await post(route, plan);
+  if (tab) assert.equal(tab.url(), origin + location);
+  assert.equal(await post(route, plan), location);
+  assert.equal((await request(route, { ...plan, revisionId })).status, 409);
+  const fromMission = location.split('/').at(-1);
+  assert.equal(details(fromMission).state, 'draft');
+  assert.equal(await worker.tick(), false);
+  await build();
+  const replies = await run(fromMission);
+  assert.deepEqual(replies.map(task => task.specialist), ['Game Systems Lead', 'Gameplay Designer', 'Playability Specialist', studioLead.name]);
+  if (model) for (const task of replies) {
+    assert.equal(task.model_provider, 'OpenBot transport / Ollama');
+    t.diagnostic(task.specialist + ' · ' + task.answer);
+  }
+  const sent = packets.slice(before);
+  assert.equal(sent[0].missionGoal, message);
+  assert.ok(sent[0].sourcePost.text.includes(criterion));
+  for (const excluded of [brief, observations, 'inconclusive', who.description, version.notes, candidate, revisionId, noteId]) {
+    assert.ok(!JSON.stringify(sent).includes(excluded), excluded);
+  }
+  assert.deepEqual(sent.at(-1).canvasReply.replies.map(reply => reply.text), replies.slice(0, -1).map(task => task.answer.slice(0, 1600)));
+  const last = replies.at(-1);
+  const { options } = JSON.parse(last.lead_proposal);
+  if (model) t.diagnostic(JSON.stringify(options));
+  assert.deepEqual(options.map(option => option.tasks.map(task => task.action)), [['plan'], ['plan']]);
+  assert.deepEqual(options.map(option => option.tasks[0].specialist), ['Playability Specialist', 'Gameplay Designer']);
+  assert.match(options[0].goal, /^Without editing/u);
+  assert.match(options[1].goal, /^In a separate revision/u);
+  assert.ok(options.every(option => option.goal.includes('Repeat the same inputs at the same pace.')));
+  assert.equal(options[0].tasks[0].instructions, replies[2].answer);
+  assert.ok(options[1].tasks[0].instructions.startsWith('Watch for · '));
+  const draft = await request(location + '/tasks/' + last.id + '/proposal', { option: '0' });
+  assert.equal(draft.status, 201);
+  const { id: next } = await draft.json();
+  assert.equal(details(next).state, 'draft');
+  assert.equal(details(next).canvasReference.revisionId, candidate);
+  const [checkAgain] = await run(next);
+  assert.equal(checkAgain.specialist, 'Playability Specialist');
+  for (const excluded of [brief, observations, who.description, candidate, noteId]) {
+    assert.ok(!JSON.stringify(packets.at(-1)).includes(excluded), excluded);
+  }
+  const pick = { fromMission, fromTask: last.id, option: '0', requestId: randomUUID(), revisionId,
+    brief: 'Show a separate flash for each tap.' };
+  const target = await post(path + '/direction', pick);
+  assert.equal(target, base + '/canvas?note=' + pick.requestId);
+  assert.equal(store.canvasNote(project, pick.requestId).revision_id, candidate);
+  assert.equal((await request(target)).status, 200);
+  assert.ok((await (await request(path)).text()).includes(location));
+  assert.deepEqual(store.comparisons.get(project, id), pair);
+});
+
+for (const source of ['revision', 'clip']) test('the original team plans from a download with a saved ' + source,
+  { skip: source === 'clip' && !ffmpeg }, async t => {
+  const { store, root, project: gameId, complete, request, post, libraryFiles, packets } = await launchStudio(t);
+  const clip = source === 'clip';
+  const project = clip ? gameId : store.createProject({ ...who, media: 'content' });
+  const base = '/studio/projects/' + project;
+  const scopeId = store.missions.saveScope(project, { workspace: root, mode: 'yolo',
+    agentIds: [specialistConsultant.id, studioLead.id], actions: ['plan'] });
+  const add = label => store.addRevision(project, { ...version, label, destination: 'download', url: 'https://example.test/private' });
+  const baseline = add('First version');
+  const candidate = add('Second version');
+  const view = { source };
+  if (clip) {
+    await promisify(execFile)(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i',
+      'testsrc2=size=320x180:rate=24:duration=1', '-an', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', join(root, 'cut.mp4')]);
+    const footage = await libraryFiles.attach('cut.mp4', data => store.library.saveGameplayFootage(project, baseline, data,
+      { inputSha256: data.sha256, durationSeconds: 1 }));
+    Object.assign(view, { clipId: footage.versionId, positionMs: '0' });
+  }
+  const check = await post(base + '/conversation/release-check', { scopeId, revisionId: baseline, key: store.releaseGuide(project, baseline).key });
+  const checkId = check.split('/').at(-1);
+  await complete(checkId, project);
+  const experimentNoteId = randomUUID();
+  const response = await request(base + '/canvas', { id: experimentNoteId, scopeId, revisionId: baseline, ...view,
+    checkInTask: store.missions.details(project, checkId).tasks[1].id, brief: 'The first step is hard to follow.' });
+  assert.equal(response.status, 201, await response.clone().text());
+  await complete((await response.json()).id, project);
+  const id = randomUUID();
+  const path = await post(base + '/comparisons', { id, baseline, candidate, criterion: 'Is the first step clear?', experimentNoteId });
+  await post(path, { verdict: 'candidate', observations: 'I prefer the second.' });
+  const discussion = store.missions.comparisonDiscussion(project, store.comparisons.get(project, id));
+  const before = packets.length;
+  const location = await post(path + '/plan', { requestId: randomUUID(), scopeId, signature: discussion.signature,
+    revisionId: baseline, message: 'Teach me how to check the first action.' });
+  const fromMission = location.split('/').at(-1);
+  await complete(fromMission, project);
+  const { tasks } = store.missions.details(project, fromMission);
+  assert.equal(tasks[2].specialist, clip ? 'Playability Specialist' : 'QA & Playtest Lead');
+  assert.equal(tasks[0].specialist, clip ? 'Game Systems Lead' : 'Marketing & Audience Lead');
+  assert.doesNotMatch(JSON.stringify(packets.slice(before)), /example\.test|clipId|first step is hard|I prefer the second/u);
+  const requestId = randomUUID();
+  assert.equal(await post(path + '/direction', { requestId, fromMission, fromTask: tasks.at(-1).id, option: '0',
+    brief: 'Check the first step again.' }), base + '/canvas?note=' + requestId);
+  const note = store.canvasNote(project, requestId);
+  assert.equal(note.revision_id, baseline);
+  assert.equal(note.clip_id, view.clipId ?? null);
+  assert.equal(note.position_ms, clip ? 0 : null);
+  assert.equal(store.comparisons.get(project, id).verdict, 'candidate');
+});
 
 test('a release observation saves the open version and asks the original team without retyping the note',
   { timeout: 240_000 }, async t => {

@@ -1691,7 +1691,7 @@ export function retestReleasePage(project, item, retest, source, next) {
     ${nextRevision(base, null, { ...next, retest: { ...source, evidence } })}`, 'studio');
 }
 
-function nextRevision(base, saved, { variant, listing, report, launch, draft, scope, configured, retest }) {
+function nextRevision(base, saved, { variant, listing, report, launch, draft, scope, configured, retest }, showObservations = true) {
   const id = e(variant.id);
   const target = base + '/revisions/' + id;
   const campaign = base + '/marketing';
@@ -1722,7 +1722,7 @@ function nextRevision(base, saved, { variant, listing, report, launch, draft, sc
     <span class="eyebrow">${retest ? e(replyEvidence[retest.kind]) : 'Preferred ' + e(saved.verdict)} · ${id.slice(0, 8)} · ${summary}</span>
     <h2 id="preferred-label">Continue with ${e(variant.label)}</h2>
     ${retest ? `<p><a href="${retest.evidence}">Reopen the passing check</a> · This result covers one finding.${decision ? '' : ' Review the full version before accepting it.'}</p>`
-      : `<p class="prose">${e(saved.observations)}</p>`}
+      : showObservations ? `<p class="prose">${e(saved.observations)}</p>` : ''}
     <div class="detail-grid comparison-grid">
       <div><h3>Check this version</h3>
         <p>${advice}</p>
@@ -1820,12 +1820,18 @@ function comparisonCoach(base, path, guide, variants, verdict, inlineGame) {
 function revisionDiscussion(base, path, saved, guide) {
   const { crew, scope, plans, evidence } = guide;
   const film = evidence.kind === 'film';
-  const time = ms => !film ? '' : ms === undefined ? ' · no matching time' : ' · ' + (ms / 1000).toFixed(3) + ' s';
+  const experiment = Boolean(guide.experimentNoteId);
+  const time = ms => !film || experiment ? '' : ms === undefined ? ' · no matching time' : ' · ' + (ms / 1000).toFixed(3) + ' s';
   const preferred = ['baseline', 'candidate'].includes(saved.verdict);
-  return `<details class="compare-consult" id="revision-discussion"${plans.length ? ' open' : ''}><summary>Plan another revision</summary>
+  return `<details class="compare-consult${experiment ? ' experiment-discussion' : ''}" id="revision-discussion"${plans.length || experiment ? ' open' : ''}><summary>Plan another revision</summary>
     ${plans.map(({ id }, i) => `<p><a href="${base}/missions/${e(id)}">${i ? 'Earlier discussion ' + i : 'Open latest discussion'}</a></p>`).join('')}
     <p>${[crew[2], crew[0], crew[1], 'Main Studio Agent'].map(e).join(' → ')}</p>
-    <p>The lead assigns the work. The two specialists build on each other’s replies. Compare two ways forward and decide what to try.</p>
+    ${experiment ? `<p>Get a check you can try now and one edit to try on a copy.</p>
+      <div class="experiment-sides">
+        <p><strong>Original · ${e(saved.baseline_label)}</strong><br>${e(evidence.labels[0])}</p>
+        <p><strong>Revision · ${e(saved.candidate_label)}</strong><br>${e(evidence.labels[1])}</p>
+      </div>` :
+      '<p>The lead assigns the work. The two specialists build on each other’s replies. Compare two ways forward and decide what to try.</p>'}
     ${!guide.configured || !canConsultSpecialists(scope) || !canPlanCanvasReply(scope)
       ? `<a href="${base}/missions?agents=1#scope">Set up Plan for Local specialist conversations and the Main Studio Agent</a>`
       : `<form method="post" action="${path}/plan">
@@ -1836,10 +1842,12 @@ function revisionDiscussion(base, path, saved, guide) {
           <option value="${e(saved.baseline_id)}"${saved.verdict === 'baseline' ? ' selected' : ''}>Original · ${e(saved.baseline_label)}${time(evidence.originalMs)}</option>
           <option value="${e(saved.candidate_id)}"${saved.verdict === 'candidate' ? ' selected' : ''}>Revision · ${e(saved.candidate_label)}${time(evidence.candidateMs)}</option>
         </select></label>
-        ${area('message', film ? 'What did you notice when you watched or listened? What should change?' :
+        ${area('message', experiment ? 'What should the team know about your test?' : film ? 'What did you notice when you watched or listened? What should change?' :
           'What happened when you played? What should feel different?', specialistMessageLimit)}
-        <p class="muted">The project conversation gets your message, the criterion, your starting point and ${film ? 'saved timing' : 'available test counts'}.
-          Your verdict and private observations stay here. This step only plans.</p>
+        <p class="muted">${experiment
+          ? 'The team gets your message, criterion, earlier suggestion, version details and available test counts. Your verdict and private notes stay here. Planning only.'
+          : `The project conversation gets your message, the criterion, your starting point and ${film ? 'saved timing' : 'available test counts'}.
+          Your verdict and private observations stay here. This step only plans.`}</p>
         <button class="action">${scope.mode === 'yolo' ? 'Start revision discussion · Scoped YOLO' : 'Draft revision discussion'}</button>
       </form>`}
   </details>`;
@@ -1899,9 +1907,10 @@ export function comparisonPage(project, saved, [baseline, candidate], exportOpti
   const decision = `<section class="panel comparison-verdict" id="comparison-verdict"><h2>Comparison verdict</h2>
       ${experiment ? `<p class="prose">${e(saved.criterion)}</p><a href="${replay}">Review both versions</a>` : ''}
       ${saved.verdict ? `<p><strong>${e(verdicts[saved.verdict])}</strong></p>
-        ${guide ? revisionDiscussion(base, path, saved, guide) : ''}
+        ${experiment ? `<p class="muted">Your private observations</p><p class="prose">${e(saved.observations)}</p>` : ''}
+        ${exportOptions.discussion ? revisionDiscussion(base, path, saved, exportOptions.discussion) : ''}
         ${exportOptions.next ? '<a href="#next-revision">Continue with preferred revision</a>'
-          : `<p class="prose">${e(saved.observations)}</p><p>No version was preferred. Check both revisions before choosing one for release.</p>`}
+          : `${experiment ? '' : '<p class="prose">' + e(saved.observations) + '</p>'}<p>No version was preferred. Check both revisions before choosing one for release.</p>`}
         <div class="row"><a class="quiet" href="${base}/revisions/${e(baseline.id)}/council">Baseline council</a>
         <a class="quiet" href="${base}/revisions/${e(candidate.id)}/council">Candidate council</a></div>`
         : `<form method="post" action="${path}">
@@ -1921,7 +1930,7 @@ export function comparisonPage(project, saved, [baseline, candidate], exportOpti
       <p>${e(project.title)}</p></div>
     <section class="panel"><h2>Shared criterion</h2><p class="prose">${e(saved.criterion)}</p></section>`}
     ${guide ? comparisonCoach(base, path, guide, [baseline, candidate], saved.verdict, inlineGame) + decision : ''}
-    ${exportOptions.next ? nextRevision(base, saved, exportOptions.next) : ''}
+    ${exportOptions.next ? nextRevision(base, saved, exportOptions.next, !experiment) : ''}
     ${exportOptions.filmReviewPair ? outcomeComparison(base, exportOptions.filmReviewPair, baseline, candidate) +
       '<details><summary>Full revisions and test results</summary>' : ''}
     ${moment ? `<p>${moment.findingId ? `<a href="${base}/workbench/${e(moment.findingId)}#film-review">Return to the reported moment</a> · ` : ''}
@@ -3488,7 +3497,8 @@ function projectCanvas(path, conversation, missions, revision, { workingHistory,
           ${handoff && !post.lead_proposal ? `<a class="quiet" href="${canvasReplyPlanLink(path, post.id)}">Plan from this reply</a>` : ''}
           ${post.lead_proposal ? `<details><summary>Compare mission options</summary>
             ${post.handoff_hold ? `<p class="notice">${e(post.handoff_hold)}</p>` : ''}
-            ${proposalCard(JSON.parse(post.lead_proposal), `${path}/missions`, post.mission_id, post.id, post.proposal_missions, false, post.canvas_option, post.comparison_id)}
+            ${proposalCard(JSON.parse(post.lead_proposal), `${path}/missions`, post.mission_id, post.id, post.proposal_missions, false, post.canvas_option, post.comparison_id,
+              post.canvas_reference && JSON.parse(post.canvas_reference).playable)}
           </details>` : ''}
           ${post.kind !== 'brief' ? '' : `<div class="row"><a href="${path}/missions?brief=${e(post.id)}#new-mission">Draft a mission from this brief</a>
             ${post.automatic_tool_search_mission ? `<a href="${path}/missions/${e(post.automatic_tool_search_mission)}">Open automatic tool search plan</a>` : ''}
@@ -6480,7 +6490,7 @@ function pipelineNote(agent, action) {
     ? '<p class="muted">This worker builds the existing source. Any code changes need a separate task.</p>' : '';
 }
 
-export function proposalCard(proposal, missionsPath, sourceMission, taskId, linkedMissions, inline = false, canEdit = false, comparisonId) {
+export function proposalCard(proposal, missionsPath, sourceMission, taskId, linkedMissions, inline = false, canEdit = false, comparisonId, playablePath) {
   if (proposal.experiment) canEdit = false;
   const path = `${missionsPath}/${e(sourceMission)}/tasks/${e(taskId)}/proposal`;
   const missionIds = linkedMissions ? JSON.parse(linkedMissions) : {};
@@ -6504,7 +6514,7 @@ export function proposalCard(proposal, missionsPath, sourceMission, taskId, link
         <form method="post" action="${missionsPath.slice(0, -'/missions'.length)}/comparisons/${e(comparisonId)}/direction">
           <input type="hidden" name="fromMission" value="${e(sourceMission)}"><input type="hidden" name="fromTask" value="${e(taskId)}">
           <input type="hidden" name="option" value="${index}"><input type="hidden" name="requestId" value="${randomUUID()}">
-          ${area('brief', 'Direction for the next revision', noteLimit, option.goal + '\n' + option.tasks[0].instructions)}
+          ${area('brief', 'Direction for the next revision', playablePath ? 900 : noteLimit, option.goal + '\n' + option.tasks[0].instructions)}
           <p class="muted">Save a note on the version you chose for this discussion. You can review the next edit before building it.</p>
           <button class="action">Post direction on Canvas</button>
         </form></details>`;
@@ -6938,7 +6948,8 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
         <p class="prose">${e(mission.canvasQuestion.source.body)}</p>
         <p class="muted">Did the team change a choice, a cue or an outcome you wanted to keep?</p></details>` : ''}
     ${task.lead_proposal && task.run_state === 'completed'
-      ? proposalCard(JSON.parse(task.lead_proposal), `${project}/missions`, mission.id, task.id, task.proposal_missions, false, edit?.canvasTeamReview || edit?.canvasReplyRequest, edit?.canvasTeamReview?.comparisonId) : ''}
+      ? proposalCard(JSON.parse(task.lead_proposal), `${project}/missions`, mission.id, task.id, task.proposal_missions, false, edit?.canvasTeamReview || edit?.canvasReplyRequest,
+        edit?.canvasTeamReview?.comparisonId, edit?.leadReview?.canvasReference?.playable) : ''}
     ${edit?.qaPlanning?.previewGoal ? `<div class="review"><h4>QA Lead scenario</h4>
       <ol>${edit.qaPlanning.previewGoal.requests.map(({ action, count }) => `<li>${e(action)}${count > 1 ? ' × ' + e(count) : ''}</li>`).join('')}</ol>
       <p>${e(browserQaProfiles[edit.qaPlanning.profile])} · ${e(previewResults[edit.qaPlanning.previewGoal.operation.slice('expect '.length)])}</p>
@@ -7437,6 +7448,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
       ${mission.canvasReference ? `<div class="review" id="canvas-evidence"><h3>Canvas version at planning time</h3>
         <p>${e(mission.canvasReference.source)} · <a href="${projectPath(project.id)}/canvas?revision=${e(mission.canvasReference.revisionId)}">${e(mission.canvasReference.label)}</a>
           ${comparison ? '' : ' · ' + e(mission.canvasReference.review ?? 'Unreviewed')}</p>
+        ${comparison?.experimentNoteId ? `<p class="prose">${e(mission.canvasReference.evidence)}</p>` : ''}
         ${comparison ? `<a href="${projectPath(project.id)}/comparisons/${e(comparison.comparisonId)}">Reopen comparison</a>`
           : mission.canvasReference.tests.length ? '' : '<p class="muted">No browser checks were supplied to the team.</p>'}
         ${comparison ? '' : mission.canvasReference.tests.map(test => `<p><a href="${browserReportLink(projectPath(project.id), mission.canvasReference.revisionId, test.id)}">${e(test.profile)} ${e(test.storyRun ?? 'playtest')} · ${e(test.outcome)}</a> · ${e(test.passed)} checks passed</p>`).join('')}

@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { ffmpegSpecialist } from '../src/film-runner.mjs';
-import { departmentAdvice, leadProposal, leadReviewTeam, roundtableTeam, studioLead } from '../src/lead-review.mjs';
+import { departmentAdvice, experimentCheck, experimentRevision, leadProposal, leadReviewTeam, roundtableTeam, studioLead } from '../src/lead-review.mjs';
 import { createLibraryFiles, libraryReferenceLoader } from '../src/library-files.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createOllamaRunner } from '../src/ollama-runner.mjs';
@@ -16,6 +16,29 @@ import { createProductionRunner } from '../src/production-runner.mjs';
 import { specialistConsultant, specialistTeams } from '../src/specialist-roster.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
+
+test('an experiment needs two distinct complete suggestions from the two planning specialists', () => {
+  const team = { replies: ['lead', 'editor', 'sound'].map(roleId => ({ roleId })) };
+  const assignments = ['sound', 'editor'].map((roleId, number) => ({ roleId, name: roleId, number, actions: ['plan'] }));
+  const reference = { repeat: 'Play it twice.', medium: 'film' };
+  const checks = experimentCheck('film');
+  assert.throws(() => checks.read('{"check":"Listen to the new echo."}'), /available checks/u);
+  assert.throws(() => experimentRevision(assignments.slice(1), team, reference), /both planning specialists/u);
+  assert.throws(() => experimentRevision(assignments, team, reference), /original check/u);
+  const check = checks.format.properties.check.enum[0];
+  team.replies[2].body = checks.read(JSON.stringify({ check })).answer;
+  const { proposal } = experimentRevision(assignments, team, reference);
+  const reply = { recheck: { action: 'Play it twice.', watchFor: 'Does the sound linger?', tradeoff: 'One speaker.' },
+    revise: { change: 'Hold the last shot.', watchFor: 'Is the echo clearer?', tradeoff: 'A slower ending.' },
+    recommendation: 2, rationale: 'Check the pace.', tasks: [{ action: 'render' }] };
+  for (const change of ['PLAY IT TWICE!', 'Test the nex', '', '...']) {
+    assert.throws(() => proposal(JSON.stringify({ ...reply, revise: { ...reply.revise, change } })), /one change/u);
+  }
+  const report = proposal(JSON.stringify(reply));
+  assert.equal(report.data.leadProposal.options[0].tasks[0].instructions, check);
+  assert.deepEqual(report.data.leadProposal.options.map(option => option.tasks.map(task => [task.specialist, task.action])),
+    [[['sound', 'plan']], [['editor', 'plan']]]);
+});
 
 test('studio leads turn a Canvas brief into scoped proposals and a separate draft', async t => {
   const workspace = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-lead-review-')));
