@@ -2528,13 +2528,108 @@ test('first screening brings a private viewer mark to the film crew and the edit
   await screen.waitForURL(origin + kept);
   assert.equal((await post(again, { intent: 'compare', requestId: randomUUID(), response: different.id })),
     impressions + '?left=' + reply.id + '&right=' + different.id);
+  const planner = screen.locator('.retest-plan');
+  await planner.getByText('Review the team’s plan').waitFor();
+  const question = await planner.locator('[name=question]').inputValue();
+  const playback = await planner.locator('[name=playback]').inputValue();
+  const team = store.missions.details(project, retest.split('/').at(-1)).tasks;
+  assert.ok(team[1].answer.includes(question));
+  assert.equal(team.at(-1).retest_playback, playback);
+  await planner.locator('[name=playback]').selectOption('silent');
+  assert.equal(await planner.locator('.retest-choice span').first().innerText(), question);
+  assert.match(await planner.locator('.retest-choice span').last().innerText(), /Muted/u);
+  const planned = { id: await planner.locator('[name=id]').inputValue(), intent: 'retest', review: keptId, question, playback: 'silent' };
+  const trialPath = impressions + '?retest=' + planned.id;
+  await planner.getByRole('button', { name: 'Prepare retest' }).tap();
+  await screen.waitForURL(origin + trialPath);
+  assert.equal(await post(impressions, planned), trialPath);
+  assert.equal((await send(impressions, { ...planned, playback: 'settings' })).status, 409);
+  assert.equal((await send(impressions, { ...planned, question: observation })).status, 400);
+  assert.equal((await send(impressions, { ...planned, playback: 'full' })).status, 400);
+  assert.equal((await send(trialPath.replace(project, another))).status, 404);
+  await screen.getByRole('button', { name: 'Create link for A' }).tap();
+  await screen.getByRole('button', { name: 'Create link for B' }).tap();
+  await screen.locator('[data-slot=right] [data-link]').waitFor();
+  await mobile(screen);
+  const freshLinks = await screen.locator('[data-link]').evaluateAll(links => links.map(link => link.value));
+  assert.equal(new Set(freshLinks).size, 2);
+  const replies = ['I expect her to wait on the platform.', 'I think she will go home.'];
+  for (const [i, address] of freshLinks.entries()) {
+    const visitor = await browser.newPage({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
+    visitor.setDefaultTimeout(8000);
+    await visitor.goto(address);
+    await visitor.locator('[data-start]').tap();
+    await visitor.getByText('Please watch muted.').waitFor();
+    assert.equal(await visitor.locator('[data-question]').isVisible(), false);
+    assert.ok(await visitor.locator('video').evaluate(v => v.muted));
+    await visitor.locator('video').evaluate(v => v.play());
+    await visitor.waitForFunction(at => document.querySelector('video').currentTime >= at, i ? 0.8 : 1.1);
+    await visitor.locator('[data-mark]').tap();
+    assert.equal(await visitor.locator('[data-question]').innerText(), question);
+    const html = await visitor.content();
+    for (const secret of [reflection, reply.id, planned.id, keptId, observation, replies[0], 'Use equal playback settings first.']) {
+      assert.ok(!html.includes(secret));
+    }
+    await visitor.locator('textarea').fill(replies[i]);
+    await mobile(visitor);
+    await visitor.getByRole('button', { name: 'Share response' }).tap();
+    await visitor.getByText(/Thanks for watching/u).waitFor();
+    assert.deepEqual(await visitor.context().cookies(), []);
+    await visitor.close();
+    assert.equal((await answer(address.split('#')[1], 'start')).status, 410);
+    if (i === 0) {
+      const onlyOne = await (await send(trialPath)).text();
+      assert.match(onlyOne, /1 of 2 responses/u);
+      assert.ok(!onlyOne.includes(replies[0]));
+    }
+  }
+  await screen.locator('.retest-result').waitFor({ timeout: 12500 });
+  assert.match(await screen.locator('.retest-result').innerText(), /Reported settings match the plan/u);
+  assert.match(await screen.locator('.retest-result').innerText(), /A caption can still give away a sound cue/u);
+  assert.equal(await screen.locator('.impressions h1').innerText(), question);
+  assert.deepEqual(await screen.locator('blockquote').allInnerTexts(), replies.map(text => '“' + text + '”'));
+  await mobile(screen);
+  const retestNote = 'With sound held steady, both predictions focus on the traveller.';
+  await screen.locator('[name=reflection]').fill(retestNote);
+  const resultId = await screen.locator('input[name=id]').inputValue();
+  assert.equal((await send(impressions, { ...keep, id: resultId, retest: planned.id })).status, 409);
+  await screen.getByRole('button', { name: 'Save pair and observation' }).tap();
+  await screen.waitForURL(origin + impressions + '?review=' + resultId);
+  assert.equal((await send(trialPath)).headers.get('location'), impressions + '?review=' + resultId);
+  assert.ok((await screen.locator('.retest-result').innerText()).includes(reflection));
+  await screen.getByRole('link', { name: /Original pair/u }).tap();
+  await screen.waitForURL(origin + kept);
+  await planner.getByText(/Retest 1 · View result/u).waitFor();
+  const trialReply = store.firstScreenings.list(project, revision)[0];
+  await post(desk, { intent: 'note', response: trialReply.id });
+  assert.ok(store.canvasNote(project, trialReply.id).body.includes(question));
   await screen.goto(origin + desk + '?response=' + reply.id);
   await screen.getByRole('link', { name: /Open saved Canvas note/u }).waitFor();
   assert.deepEqual(errors, []);
+  // Stop Studio with a second run half complete and one link outstanding.
+  const pending = randomUUID();
+  const unfinished = await post(impressions, { ...planned, id: pending });
+  const inviteFor = slot => ({ intent: 'invite', retest: pending, slot });
+  const secret = html => html.match(/\/first-screening#([\w-]{32})/u)[1];
+  await post(unfinished, inviteFor('left'));
+  const waiting = secret(await (await send(unfinished)).text());
+  const { token: responseKey } = await (await answer(waiting, 'start')).json();
+  assert.equal((await answer(responseKey, 'send', { positionMs: '1200', muted: 'true',
+    captions: 'false', observation: 'I expect the train to stop.' })).status, 200);
+  await post(unfinished, inviteFor('right'));
+  const outstanding = secret(await (await send(unfinished)).text());
+  const savedLeft = store.comparisons.impressions.retests.read(project, comparisonId, pending).left;
+  assert.ok(savedLeft);
   const verify = db => {
-    assert.deepEqual(db.firstScreenings.list(project, revision), [reply]);
+    assert.deepEqual(db.firstScreenings.list(project, revision).slice(2), [reply]);
     assert.equal(db.content.screeningCopy(project, reply.id), copyId);
-    assert.deepEqual(db.firstScreenings.list(project, candidate), [different]);
+    assert.deepEqual(db.firstScreenings.list(project, candidate).slice(1), [different]);
+    const trial = db.comparisons.impressions.retests.read(project, comparisonId, planned.id);
+    assert.equal(trial.result, resultId);
+    const result = db.comparisons.impressions.review(project, comparisonId, resultId);
+    assert.ok(result.a.ms >= 1100 && result.b.ms >= 800);
+    assert.deepEqual([result.a.question, result.b.question, result.reflection], [question, question, retestNote]);
+    assert.deepEqual([result.a.observation, result.b.observation], replies);
     const pair = db.comparisons.impressions.review(project, comparisonId, keptId);
     assert.deepEqual([pair.a, pair.b, pair.reflection], [reply, different, reflection]);
     assert.equal(db.missions.impressionDiscussion(project, keptId), retest.split('/').at(-1));
@@ -2546,7 +2641,42 @@ test('first screening brings a private viewer mark to the film crew and the edit
     assert.equal(db.missions.details(project, mission.split('/').at(-1)).complete, true);
   };
   verify(store);
-  recovery.verify = verify;
+  recovery.verify = async (restored, webBuilds, state) => {
+    verify(restored);
+    const accessKey = randomUUID();
+    const reviewMedia = createReviewMedia({ storageDirectory: join(state, 'review-media') });
+    const host = createStudioServer({ store: restored, webBuilds, reviewMedia, accessKey }).listen(0, '127.0.0.1');
+    try {
+      await once(host, 'listening');
+      const at = 'http://127.0.0.1:' + host.address().port;
+      let cookie = '';
+      const call = (path, values) => fetch(at + path, { redirect: 'manual',
+        headers: { Cookie: cookie, Origin: at }, ...(values && { method: 'POST', body: new URLSearchParams(values) }) });
+      const respond = (token, action, fields) => call('/first-screening', { token, action, ...fields });
+      assert.equal((await respond(outstanding, 'start')).status, 410);
+      cookie = (await call('/studio/sign-in', { key: accessKey })).headers.get('set-cookie').split(';')[0];
+      const progress = await (await call(unfinished)).text();
+      assert.match(progress, /1 of 2 responses/u);
+      assert.ok(!progress.includes(outstanding));
+      assert.equal((await call(unfinished, inviteFor('left'))).status, 409);
+      assert.equal((await call(unfinished, inviteFor('right'))).status, 303);
+      const replacement = secret(await (await call(unfinished)).text());
+      assert.notEqual(replacement, outstanding);
+      cookie = '';
+      const guest = await (await respond(replacement, 'start')).json();
+      assert.equal(guest.question, question);
+      const video = await fetch(at + guest.src + '/media');
+      assert.equal(video.status, 200);
+      assert.equal(createHash('sha256').update(Buffer.from(await video.arrayBuffer())).digest('hex'),
+        restored.revisionPreview(project, candidate).media.sha256);
+      assert.equal((await respond(guest.token, 'send', { positionMs: '100', muted: 'true', captions: 'false',
+        observation: 'I think the carriage is empty.' })).status, 200);
+      const finished = restored.comparisons.impressions.retests.read(project, comparisonId, pending);
+      assert.equal(finished.left, savedLeft);
+      assert.ok(finished.right);
+      assert.equal(restored.comparisons.get(project, comparisonId).verdict, 'inconclusive');
+    } finally { await new Promise(resolve => host.close(resolve)); }
+  };
 });
 
 test('a finished film cut crosses into a game with captions, preserves the return cue and reopens after relocation', {

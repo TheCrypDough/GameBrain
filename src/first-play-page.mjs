@@ -4,7 +4,7 @@ import { storyEvent } from './story-game.mjs';
 
 const script = '<script type="module" src="/first-play.js"></script>';
 
-export function invitation(active, film = false) {
+export function invitation(active, film = false, fields = '') {
   const person = film ? 'viewer' : 'player';
   const test = film ? 'Screening' : 'Playtest';
   const local = active && active.origin.startsWith('http:');
@@ -16,7 +16,7 @@ export function invitation(active, film = false) {
           <p>${local ? 'This link works on this computer only. Use a separate guest browser profile.' :
             'Use a separate browser on a device that can reach this private Studio address.'} Keep Studio signed in on your own device.</p>` :
           `<p>The ${person} decides whether to share a response. Give them time to try it on their own.</p>`}
-        <form method="post"><input type="hidden" name="close" value="${active.id}"><button class="quiet">End ${test.toLowerCase()}</button></form>`;
+        <form method="post">${fields}<input type="hidden" name="close" value="${active.id}"><button class="quiet">End ${test.toLowerCase()}</button></form>`;
 }
 
 export function firstPlayDesk(project, saved, pair, kind, active, replies) {
@@ -49,7 +49,7 @@ export function firstPlayDesk(project, saved, pair, kind, active, replies) {
         '<p>No responses yet. A player can leave without sending a note.</p>'}
       ${replies.map(r => `<article class="first-response">
         <p class="cue-change">${r.cue} · ${e(r.exit)}</p>
-        <h3>${e(r.reaction)}</h3><p>“${e(r.observation)}”</p>
+        <h3>${e(r.reaction)}</h3>${r.question ? `<p>${e(r.question)}</p>` : ''}<p>“${e(r.observation)}”</p>
         <p class="meta">${r.move ? 'Game reported · ' + e(r.move) : 'No move shared'}</p>
         <p class="cue-check">${e(r.check)}</p>
         ${saved.verdict ? `<a href="${path}?response=${r.id}#team-review">Review this note with the team →</a>` :
@@ -74,6 +74,7 @@ export function firstPlayPage() {
         <p class="meta">One session. Keep this tab open. You can leave without sending feedback.</p>
       </section>
       <section data-play hidden>
+        <p class="cue-check" data-instruction hidden></p>
         <div data-player></div>
         <div class="row"><button class="action" data-finish>Finish playing</button></div>
       </section>
@@ -84,7 +85,7 @@ export function firstPlayPage() {
           <fieldset><legend>How did the next step feel?</legend>
             ${Object.entries(reactions).map(([value, label]) => `<label><input type="radio" name="reaction" value="${value}" required>${e(label)}</label>`).join('')}
           </fieldset>
-          <label>What helped or got in the way?<textarea name="observation" rows="3" maxlength="320" required placeholder="I looked for…"></textarea></label>
+          <label><span data-question>What helped or got in the way?</span><textarea name="observation" rows="3" maxlength="320" required placeholder="I looked for…"></textarea></label>
           <p class="meta" data-exit></p>
           <label class="first-move" hidden><input type="checkbox" autocomplete="off" data-include><span></span></label>
           <p class="meta">Your response goes to the creator, who can include it in a private AI team review. Leave out personal details.</p>

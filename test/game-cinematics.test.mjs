@@ -692,6 +692,62 @@ test('a first play response stays on its exact comparison and only a selected re
   assert.deepEqual(store.comparisons.get(project, id), previous);
   assert.equal(store.comparisons.impressions.history(project, id).length, 1);
   assert.equal((await send(kept.replace(path, other))).status, 409);
+  const plan = { intent: 'retest', id: randomUUID(), review: fields.id,
+    question: 'What did you expect that action to do?', playback: 'skip' };
+  const trial = await post(impressions, plan);
+  assert.equal(await post(impressions, plan), trial);
+  assert.equal((await send(other + '/impressions', plan)).status, 409);
+  assert.equal((await send(impressions, { ...plan, question: 'What do you think just happened?' })).status, 400);
+  assert.equal((await send(impressions, { ...plan, playback: 'silent' })).status, 400);
+  const invite = { intent: 'invite', retest: plan.id, slot: 'left' };
+  assert.equal((await send(other + '/impressions', invite)).status, 409);
+  const nextKey = async slot => {
+    assert.equal(await post(trial, { ...invite, slot }), trial);
+    const html = await (await send(trial)).text();
+    return html.match(/\/first-play#([\w-]{32})/u)[1];
+  };
+  const guest = async (token, action, rest) => send('/first-play', { token, action, ...rest });
+  const abandoned = await (await guest(await nextKey('left'), 'start')).json();
+  assert.equal((await guest(abandoned.token, 'leave')).status, 200);
+  assert.equal(store.comparisons.impressions.retests.read(project, id, plan.id).left, undefined);
+  const key = await nextKey('left');
+  assert.equal((await send(trial, invite)).status, 409);
+  const start = await (await guest(key, 'start')).json();
+  assert.deepEqual(Object.keys(start).sort(), ['event', 'instruction', 'muted', 'question', 'src', 'token']);
+  assert.equal(start.question, plan.question);
+  assert.match(start.instruction, /skip the scene/u);
+  assert.equal((await guest(start.token, 'send', { reaction: 'guessed', observation: 'I tried the bell.',
+    exit: 'skipped', muted: 'false', slot: 'right', retest: randomUUID(), question: 'Replace' })).status, 200);
+  assert.equal((await send(trial, invite)).status, 409);
+  const count = () => store.comparisons.firstPlays.list(project, id).length;
+  const beforeConflict = count();
+  const wrongTicket = { id: plan.id, side: 'left' };
+  const input = { reaction: 'clear', observation: 'Overwrite', exit: 'ended', muted: 'false' };
+  assert.throws(() => store.comparisons.firstPlays.save(project, id, before.baseline_id, input, wrongTicket), /ended/u);
+  assert.throws(() => store.comparisons.firstPlays.save(project, id, before.candidate_id, input, wrongTicket), /ended/u);
+  assert.equal(count(), beforeConflict);
+  const second = await (await guest(await nextKey('right'), 'start')).json();
+  assert.equal(second.question, start.question);
+  assert.equal((await guest(second.token, 'send', { ...input, observation: 'I looked for a ramp.' })).status, 200);
+  const report = await (await send(trial)).text();
+  assert.match(report, /Playback differed from the plan/u);
+  assert.match(report, /One player skipped and one watched to the end/u);
+  const current = store.comparisons.impressions.retests.read(project, id, plan.id);
+  const resultFields = { ...fields, retest: plan.id, id: randomUUID(), left: current.left, right: current.right,
+    reflection: 'Test skip on both before drawing a conclusion.' };
+  assert.equal((await send(impressions, { ...resultFields, right: sound.id })).status, 409);
+  const result = await post(impressions, resultFields);
+  assert.equal(await post(impressions, resultFields), result);
+  assert.equal((await send(impressions, { ...resultFields, id: randomUUID() })).status, 409);
+  assert.equal((await send(trial)).headers.get('location'), result);
+  assert.equal(store.comparisons.impressions.review(project, id, resultFields.id).a.question, plan.question);
+  assert.equal(store.comparisons.impressions.review(project, id, fields.id).a.id, marker.id);
+  const nextReview = brief(await post(impressions, { ...ask, requestId: randomUUID(), review: resultFields.id }));
+  assert.ok(nextReview.body.includes(plan.question) && nextReview.body.includes('Requested playback · Skip the scene'));
+  assert.ok(nextReview.body.includes('Both games need to report') && nextReview.body.includes('I looked for a ramp.'));
+  assert.ok(!nextReview.body.includes(marker.observation) && !nextReview.body.includes(sound.observation));
+  const singleReview = brief(await post(path + '/return-team', { ...selected, requestId: randomUUID(), firstPlayId: current.left }));
+  assert.ok(singleReview.body.includes(plan.question) && !singleReview.body.includes('I looked for a ramp.'));
   if (localModel) {
     const details = () => store.missions.details(project, review.split('/').at(-1));
     await post(review + '/authorize', { mode: 'mission', reviewed: details().reviewKey });
@@ -708,7 +764,70 @@ test('a first play response stays on its exact comparison and only a selected re
     assert.ok(text.includes(marker.observation) && text.includes(sound.observation));
     assert.ok(text.includes(marker.move) && !text.includes(later.observation));
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-    if (localModel) assert.match(text, /Gameplay Designer.*Playability Specialist/su);
+    const planner = page.locator('.retest-plan');
+    if (localModel) {
+      assert.match(text, /Gameplay Designer.*Playability Specialist/su);
+      const { tasks } = store.missions.details(project, review.split('/').at(-1));
+      assert.ok(tasks[1].answer.includes(await planner.locator('[name=question]').inputValue()));
+      assert.equal(await planner.locator('[name=playback]').inputValue(), tasks.at(-1).retest_playback);
+    }
+    await planner.locator('summary').tap();
+    await planner.locator('[name=playback]').selectOption('skip');
+    const prompt = await planner.locator('[name=question]').inputValue();
+    assert.equal(await planner.locator('.retest-choice span').first().innerText(), prompt);
+    assert.match(await planner.locator('.retest-choice span').last().innerText(), /Skip the scene/u);
+    assert.ok(await planner.locator('.retest-choice').evaluateAll(fields => fields.every(f => f.scrollWidth <= f.clientWidth)));
+    await planner.getByRole('button', { name: 'Prepare retest' }).tap();
+    await page.getByRole('button', { name: 'Create link for A' }).tap();
+    await page.getByRole('button', { name: 'Create link for B' }).tap();
+    await page.locator('[data-slot=right] [data-link]').waitFor();
+    const addresses = await page.locator('[data-link]').evaluateAll(list => list.map(el => el.value));
+    const notes = ['I expected the lamp to guide me to the pier.', 'I thought the chime meant I was already there.'];
+    for (const i of [0, 1]) {
+      const address = addresses[i];
+      const player = await page.context().browser().newPage({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
+      player.setDefaultTimeout(8000);
+      await player.goto(address);
+      await player.locator('[data-start]').tap();
+      await player.getByText(/skip the scene/u).waitFor();
+      assert.equal(await player.locator('[data-question]').isVisible(), false);
+      if (process.env.GAMEBRAIN_TEST_FFMPEG) {
+        const frame = player.frameLocator('iframe');
+        await frame.locator('#action').tap();
+        await ready(frame);
+        await frame.locator('#gb-skip').tap();
+        await frame.getByText(i ? 'Pier lights ring' : 'Go to <pier>', { exact: true }).waitFor();
+        await frame.locator('#action').tap();
+      }
+      await player.locator('[data-finish]').tap();
+      assert.equal(await player.locator('[data-question]').innerText(), prompt);
+      assert.ok(!(await player.content()).includes(fields.reflection));
+      if (process.env.GAMEBRAIN_TEST_FFMPEG) {
+        await player.locator('[data-include]').waitFor();
+        if (i) await player.locator('[data-include]').check();
+      }
+      await player.getByLabel(i ? 'I guessed' : 'I knew what to do').check();
+      await player.locator('textarea').fill(notes[i]);
+      await player.getByRole('button', { name: 'Share response' }).tap();
+      await player.getByText(/Response shared/u).waitFor();
+      await player.close();
+      const [shared] = store.comparisons.firstPlays.list(project, id);
+      assert.equal(shared.question, prompt);
+      if (process.env.GAMEBRAIN_TEST_FFMPEG) {
+        assert.match(shared.exit, /Skip/u);
+        assert.equal(Boolean(shared.move), Boolean(i));
+      }
+    }
+    await page.locator('.retest-result').waitFor({ timeout: 12500 });
+    if (process.env.GAMEBRAIN_TEST_FFMPEG) {
+      assert.match(await page.locator('.retest-result').innerText(), /Reported settings match the plan/u);
+      assert.match(await page.locator('.retest-result').innerText(), /Try full playback separately/u);
+    }
+    assert.deepEqual(await page.locator('blockquote').allInnerTexts(), notes.map(note => '“' + note + '”'));
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await page.locator('[name=reflection]').fill('Check whether the chime sounds like a finish signal.');
+    await page.getByRole('button', { name: 'Save pair and observation' }).tap();
+    await page.locator('.impression-follow').waitFor();
   }
   assert.deepEqual(store.comparisons.get(project, id), previous);
 });

@@ -949,6 +949,17 @@ textarea { resize: vertical; }
 .impressions .impression-follow { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 24px; }
 .impressions blockquote { font-size: 1.1rem; }
 .impressions textarea { font-size: 1rem; }
+.impressions .retest-plan select { width: 100%; min-width: 0; font-size: 1rem; white-space: normal; }
+.impressions .retest-plan form, .impressions .retest-plan label { min-width: 0; }
+.retest-choice { display: block; position: relative; margin-top: 6px; }
+.retest-choice span { display: block; font-size: 1rem; padding: 10px 32px 10px 12px; border: 1px solid #706d63; border-radius: 4px; background: var(--canvas); }
+.retest-choice span::after { content: "⌄"; position: absolute; top: 10px; right: 12px; color: var(--accent); }
+.retest-choice select { position: absolute; inset: 0; opacity: 0; height: 100%; margin: 0; z-index: 1; }
+.retest-choice select:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 3px; }
+.impressions .retest-result, .impressions .retest-plan { overflow-wrap: anywhere; }
+.impressions .retest-result h2 { margin: 0; }
+.impressions [data-slot] h2 + h2 { font-size: 1rem; }
+.first-player [data-instruction]:not([hidden]) { margin-block: 8px; }
 .impressions .impression-summary p { margin-block: 6px; }
 @media (max-width: 760px) {
   .impressions .impression-jump { display: flex; align-items: center; min-height: 44px; }

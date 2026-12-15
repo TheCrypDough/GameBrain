@@ -1,10 +1,25 @@
 import { moveText, readMove } from './cue-moves.js';
 
-const link = document.querySelector('[data-link]');
-const expiry = document.querySelector('[data-expires]');
-if (link) {
-  document.querySelector('[data-copy]').onclick = async () => {
-    const result = document.querySelector('[data-copied]');
+// Keep native touch and keyboard selection while allowing a long question
+// to wrap. With scripts disabled the standard select remains usable.
+for (const select of document.querySelectorAll('.retest-plan select')) {
+  const wrapper = document.createElement('span');
+  wrapper.className = 'retest-choice';
+  const text = document.createElement('span');
+  text.setAttribute('aria-hidden', 'true');
+  const show = () => { text.textContent = select.selectedOptions[0].textContent; };
+  select.before(wrapper);
+  wrapper.append(select, text);
+  show();
+  select.addEventListener('input', show);
+  window.addEventListener('pageshow', show);
+}
+
+for (const expiry of document.querySelectorAll('[data-expires]')) {
+  const panel = expiry.closest('section');
+  const link = panel.querySelector('[data-link]');
+  if (link) panel.querySelector('[data-copy]').onclick = async () => {
+    const result = panel.querySelector('[data-copied]');
     try {
       await navigator.clipboard.writeText(link.value);
       result.textContent = 'Copied. Share privately with one ' + (link.value.includes('/first-screening#') ? 'viewer.' : 'player.');
@@ -14,20 +29,22 @@ if (link) {
       result.textContent = 'Copy the selected link.';
     }
   };
-}
-if (expiry) {
   function refresh() {
     const remaining = Number(expiry.dataset.expires) - Date.now();
     expiry.textContent = remaining > 0 ? Math.ceil(remaining / 60_000) + ' min left' : 'Expired. Refresh to try again.';
-    if (remaining <= 0 && link) document.querySelector('[data-copy]').disabled = true;
+    if (remaining <= 0 && link) panel.querySelector('[data-copy]').disabled = true;
   }
   refresh();
-  // This tab only holds the invitation. The creator's draft stays open in
-  // the original tab. Never poll for a link secret or player observations.
+  // Invitation pages have no draft. Poll only for state, never for a link
+  // secret or observations. Once the retest has both replies polling stops.
   async function checkStatus() {
     refresh();
     try {
-      const result = await fetch(location.pathname + '?status', { redirect: 'error' });
+      const url = new URL(location.pathname, location.origin);
+      const trial = panel.querySelector('[name=retest]');
+      if (trial) url.searchParams.set('retest', trial.value);
+      url.searchParams.set('status', panel.querySelector('[name=slot]')?.value ?? '');
+      const result = await fetch(url, { redirect: 'error' });
       if (result.ok) {
         const state = await result.json();
         if (state.id !== expiry.dataset.id || state.waiting !== Boolean(link)) {
@@ -140,6 +157,14 @@ if (guest) {
     message.textContent = '';
     token = start.token;
     target = start.event;
+    if (start.question) {
+      find('instruction').textContent = start.instruction;
+      find('instruction').hidden = false;
+      form.querySelector('textarea').removeAttribute('placeholder');
+      if (video) video.muted = start.muted;
+      // Let the guest encounter the scene before showing the review question.
+      find('question').textContent = start.question;
+    }
     find('intro').hidden = true;
     find('play').hidden = find('leave').hidden = false;
     timer = setInterval(() => { if (!sending) request('active'); }, 10_000);

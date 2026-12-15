@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { createFirstPlays } from '../src/first-play.mjs';
 import { firstScreeningAdvice } from '../src/first-screening.mjs';
 import { impressionAdvice } from '../src/impression-advice.mjs';
+import { checkRetest } from '../src/impression-retests.mjs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -125,6 +126,21 @@ test('first screening and gameplay questions follow the lead’s chosen focus re
   }
 });
 
+test('first screening retests check the requested condition even if both reports agree with each other', () => {
+  const film = { medium: 'film', a: { muted: true, captions: true }, b: { muted: true, captions: true } };
+  assert.match(checkRetest('settings', film), /sound setting differed/u);
+  assert.equal(checkRetest('silent', film), null);
+  film.b.captions = false;
+  assert.match(checkRetest('silent', film), /caption settings/u);
+  const game = { medium: 'game', a: { exitType: 'ended', muted: true }, b: { exitType: 'ended', muted: true } };
+  assert.match(checkRetest('skip', game), /requested scene exit/u);
+  assert.equal(checkRetest('full', game), null);
+  game.a.muted = false;
+  assert.match(checkRetest('full', game), /sound settings differed/u);
+  game.b.exitType = null;
+  assert.match(checkRetest('full', game), /requested scene exit/u);
+});
+
 test('a muted screening keeps the crew’s proposed change visible and the retest muted', () => {
   const playback = { muted: true, captions: false };
   const roles = ['film-director', 'editor', 'sound-effects-designer'];
@@ -239,7 +255,7 @@ test('an upgrade preserves an existing untimed audience note, finding and listin
     assert.deepEqual(upgraded.comparisons.forFinding(project, finding), []);
   } finally { upgraded.close(); }
   const check = new DatabaseSync(file, { readOnly: true });
-    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 91);
+    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 92);
   assert.deepEqual(check.prepare('PRAGMA foreign_key_check').all(), []);
   check.close();
 });

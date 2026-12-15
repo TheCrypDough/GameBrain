@@ -71,10 +71,10 @@ import { canConsultSpecialists, departments, findSpecialist, specialistConsultan
 import { createSourceReviewRunner, sourceSpecialist } from './source-review.mjs';
 import { listSourceFolder, readSelected, suggestSourceFiles } from './source-files.mjs';
 import { createStudioSessions } from './studio-sessions.mjs';
-import { createFirstPlays } from './first-play.mjs';
+import { createFirstPlays, retestSubject } from './first-play.mjs';
 import { firstPlayDesk, firstPlayPage } from './first-play-page.mjs';
 import { firstScreeningDesk, firstScreeningPage } from './first-screening-page.mjs';
-import { impressionPage } from './first-impressions-page.mjs';
+import { impressionPage, retestDesk } from './first-impressions-page.mjs';
 import { recoveryRecord } from './studio-recovery.mjs';
 import { openStudio, StudioError } from './studio-store.mjs';
 import { choice, required } from './studio-fields.mjs';
@@ -752,6 +752,31 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
   const screenings = new Map();
   const firstPlays = createFirstPlays({ sessions, clock: screeningClock, comparisons: store.comparisons,
     firstScreenings: store.firstScreenings, screenings, reserveScreening });
+
+  async function inviteViewer(session, projectId, revisionId, checkHost, trial) {
+    if (!reviewMedia) throw new StudioError('The private preview is unavailable.', 404);
+    const video = store.revisionPreview(projectId, revisionId);
+    const source = store.content.comparisonPreview(projectId, revisionId);
+    let measurement;
+    if (source.render) await reviewMedia.verify(video.media);
+    else measurement = await reviewMedia.measureVideo(source);
+    checkFilmTime(source, '0', measurement);
+    const durationMs = Math.ceil((source.render?.duration ?? measurement.duration) * 1000);
+    if (durationMs > 86400000) throw new StudioError('Choose a video of up to 24 hours.');
+    checkHost();
+    firstPlays.inviteFilm(session, projectId, revisionId, { ...video, measurement, durationMs }, trial);
+  }
+
+  function invitePlayer(session, projectId, saved, pair, side, trial) {
+    if (!pair || !webBuilds) throw new StudioError('Choose a playable cue comparison.', 409);
+    const revision = side === 'marker' ? saved.baseline_id : saved.candidate_id;
+    const { build } = store.revisionWebBuild(projectId, revision);
+    if (store.npcCards.revision(revision) || store.npcCards.revision(build.cinematic.revisionId)) {
+      throw new StudioError('Choose a game without live character bindings.', 409);
+    }
+    firstPlays.invite(session, projectId, saved, pair, side, build, trial);
+  }
+
   const audienceDialogue = publicNpcs && npcPreview && webBuilds ? createPublicNpcSessions(npcPreview, id => {
     try {
       const entry = store.release(id);
@@ -2682,10 +2707,32 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (operation === 'impressions') {
             const saved = store.comparisons.get(projectId, id);
             const impressions = store.comparisons.impressions;
+            const { retests } = impressions;
+            const checkHost = () => {
+              if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.', 401);
+            };
+            const slot = value => choice(value, { left: true, right: true }, 'retest version');
             if (method === 'POST') {
               const fields = await formData(request, 8192);
-              if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.', 401);
+              checkHost();
               back = path;
+              if (fields.intent === 'retest') {
+                const trial = retests.start(projectId, id, fields);
+                return redirect(response, path + '?retest=' + trial);
+              }
+              if (fields.intent === 'invite') {
+                const trial = retests.read(projectId, id, fields.retest);
+                back = path + '?retest=' + trial.id;
+                const side = slot(fields.slot);
+                const ticket = { id: trial.id, comparisonId: id, side, question: trial.question, playback: trial.playback };
+                if (fields.close) firstPlays.cancel(session, retestSubject(trial.id, side), fields.close);
+                else if (trial.medium === 'game') {
+                  invitePlayer(session, projectId, saved, store.comparisons.cuePair(projectId, id), side === 'left' ? 'marker' : 'sound', ticket);
+                } else {
+                  await inviteViewer(session, projectId, side === 'left' ? saved.baseline_id : saved.candidate_id, checkHost, ticket);
+                }
+                return redirect(response, back);
+              }
               if (fields.intent === 'keep') {
                 const kept = impressions.keep(projectId, id, fields);
                 return redirect(response, path + '?review=' + kept);
@@ -2701,8 +2748,23 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               return redirect(response, '/studio/projects/' + projectId + '/missions/' + mission.id);
             }
             const query = url.searchParams;
-            const review = query.has('review') ? impressions.review(projectId, id, query.get('review'))
-              : query.has('left') || query.has('right') ? impressions.select(projectId, id, query.get('left'), query.get('right')) : null;
+            const source = query.has('review') && impressions.review(projectId, id, query.get('review'));
+            const trialId = source ? retests.origin(source.id)?.id : query.get('retest');
+            const trial = trialId && retests.read(projectId, id, trialId);
+            if (trial && !source) {
+              const current = side => firstPlays.current(session, retestSubject(trial.id, side));
+              if (query.has('status')) {
+                const active = current(slot(query.get('status')));
+                return canvasReply(response, { id: active?.id, waiting: Boolean(active?.invite) });
+              }
+              if (trial.result) return redirect(response, path + '?review=' + trial.result);
+              if (!trial.left || !trial.right) {
+                response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'; connect-src 'self'");
+                return page(response, retestDesk(project, saved, trial, { left: current('left'), right: current('right') }));
+              }
+            }
+            const review = source || (trial ? impressions.select(projectId, id, trial.left, trial.right)
+              : query.has('left') || query.has('right') ? impressions.select(projectId, id, query.get('left'), query.get('right')) : null);
             const choices = !review && impressions.choices(projectId, id);
             const videos = review?.medium === 'film' && reviewMedia && [saved.baseline_id, saved.candidate_id]
               .map(revision => store.revisionPreview(projectId, revision));
@@ -2711,6 +2773,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const discussion = review?.id && store.missions.impressionDiscussion(projectId, review.id);
             response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; media-src 'self'; script-src 'self'");
             return page(response, impressionPage(project, saved, { review, choices, videos, team,
+              trial, prior: trial && impressions.review(projectId, id, trial.review), repeats: review?.id && retests.list(review.id),
               history: impressions.history(projectId, id), discussion: discussion && store.missions.details(projectId, discussion) }));
           }
           if (operation === 'first-play') {
@@ -2723,12 +2786,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               if (fields.close) firstPlays.cancel(session, id, fields.close);
               else {
                 const side = choice(fields.side, { marker: true, sound: true }, 'game version');
-                const revision = side === 'marker' ? saved.baseline_id : saved.candidate_id;
-                const { build } = store.revisionWebBuild(projectId, revision);
-                if (store.npcCards.revision(revision) || store.npcCards.revision(build.cinematic.revisionId)) {
-                  throw new StudioError('Choose a game without live character bindings.', 409);
-                }
-                firstPlays.invite(session, projectId, saved, pair, side, build);
+                invitePlayer(session, projectId, saved, pair, side);
               }
               return redirect(response, path);
             }
@@ -3032,15 +3090,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             checkHost();
             if (fields.close) firstPlays.cancel(session, subject, fields.close);
             else if (fields.intent === 'invite') {
-              const source = store.content.comparisonPreview(projectId, revisionId);
-              let measurement;
-              if (source.render) await reviewMedia.verify(video.media);
-              else measurement = await reviewMedia.measureVideo(source);
-              checkFilmTime(source, '0', measurement);
-              const durationMs = Math.ceil((source.render?.duration ?? measurement.duration) * 1000);
-              if (durationMs > 86400000) throw new StudioError('Choose a video of up to 24 hours.');
-              checkHost();
-              firstPlays.inviteFilm(session, projectId, revisionId, { ...video, measurement, durationMs });
+              await inviteViewer(session, projectId, revisionId, checkHost);
             } else {
               const reply = store.firstScreenings.report(projectId, revisionId, fields.response ?? '');
               back = path + '?response=' + reply.id;
@@ -3053,7 +3103,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               }
               if (fields.intent === 'note') {
                 const id = store.postBrief(projectId, { id: reply.id,
-                  brief: `First screening · ${reply.playback}\nViewer said “${reply.observation}”` },
+                  brief: [`First screening · ${reply.playback}`, reply.question, `Viewer said “${reply.observation}”`].filter(Boolean).join('\n') },
                   { revisionId, source: 'preview', positionMs: String(reply.ms) }, undefined, { viewerNote: true });
                 return redirect(response, base + '/canvas?note=' + id);
               }
