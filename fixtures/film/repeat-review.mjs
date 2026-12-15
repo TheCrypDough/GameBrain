@@ -77,8 +77,8 @@ export async function runFilmCheck({ project, store, root, followup, post, step,
       await film.getByRole('button', { name: 'Start film', exact: true }).click();
       await film.getByRole('button', { name: 'Follow the echo' }).click();
       await film.getByRole('heading', { name: 'The end' }).waitFor();
-      await panel.locator('summary').click();
-      const replay = { scopeId, requestId: await panel.locator('details [name=requestId]').inputValue(), intent: 'replay' };
+      await panel.getByText('Replay the saved browser test', { exact: true }).click();
+      const replay = { scopeId, requestId: await panel.locator('details [data-trial] [name=requestId]').inputValue(), intent: 'replay' };
       await panel.getByRole('button', { name: 'Draft browser replay' }).click();
       const link = panel.locator('details [role=status] a');
       await link.waitFor();
@@ -117,7 +117,7 @@ export async function runFilmCheck({ project, store, root, followup, post, step,
       const target = Math.max(0, ms / 1000 - 1);
       assert.ok(start >= target && start < target + .175, String(start));
     }
-    const form = panel.locator('form').last();
+    const form = panel.locator('form').filter({ has: page.locator('[name=observed]') });
     await form.locator('[name=observed]').fill(fields.observed);
     await form.locator('[name=changed]').fill(fields.changed);
     fields.requestId = await form.locator('[name=requestId]').inputValue();
@@ -139,4 +139,5 @@ export async function runFilmCheck({ project, store, root, followup, post, step,
   assert.equal(mission(review).complete, true);
   assert.deepEqual(store.workbench.details(project, id).retests, before);
   if (!first) assert.equal(before.length, 0);
+  return { trial, observation: returned.id };
 }

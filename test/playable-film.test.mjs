@@ -654,8 +654,45 @@ async function filmStudio(t, { planning = false, timing = false, outcomes = fals
     assert.equal(fresh.revisionId, repairedRevision);
     assert.equal(fresh.outcome, 'passed');
     assert.equal(store.workbench.repeatReview(project, fresh.reported_finding_id).checkId, fresh.id);
-    await runFilmCheck({ store, root, project, followup, post, page, origin, interactive: true,
+    const { trial, observation } = await runFilmCheck({ store, root, project, followup, post, page, origin, interactive: true,
       async step() { assert.ok(await worker.tick()); await runner.stop(); clock += 4000; } });
+    await page.getByText('Plan a change on', { exact: false }).click();
+    await page.getByLabel('What should change and what should stay the same?').fill('Distinguish the beacon choice. Keep the echo path.');
+    await page.getByRole('button', { name: 'Open playable film draft' }).click();
+    await page.waitForURL(url => url.pathname === author && url.searchParams.has('checkNote'));
+    const edit = new URL(page.url());
+    assert.equal((await send(author + edit.search + '&finding=' + findingId)).status, 409);
+    assert.equal((await send(author.replace(project, other) + edit.search)).status, 409);
+    await page.getByText('Distinguish the beacon choice. Keep the echo path.', { exact: true }).waitFor();
+    assert.doesNotMatch(await page.locator('.outcome-review').innerText(), /private note about taking the echo/u);
+    await page.locator('[data-film-scene="s1"]').getByLabel('Choice 1', { exact: true }).fill('Light the beacon');
+    await page.getByLabel('Revision label').fill('Separate signals');
+    await page.getByRole('button', { name: 'Create private revision' }).click();
+    await page.waitForURL(url => url.pathname === base + '/canvas' && url.searchParams.has('candidate'));
+    const candidate = new URL(page.url()).searchParams.get('candidate');
+    assert.equal(page.url(), origin + trial + '&candidate=' + candidate + '&observation=' + observation);
+    const screen = page.frameLocator('iframe[title="Play Separate signals"]');
+    await screen.getByRole('button', { name: 'Start film', exact: true }).click();
+    await screen.getByRole('button', { name: 'Light the beacon' }).waitFor();
+    for (let i = 0; i < 2; i++) {
+      if (i) await screen.getByRole('button', { name: 'Start over' }).click();
+      await screen.getByRole('button', { name: 'Follow the echo' }).click();
+      await screen.getByRole('heading', { name: story[2].label, exact: true }).waitFor();
+      await screen.getByRole('heading', { name: 'The end' }).waitFor();
+    }
+    const repeat = page.getByRole('region', { name: 'Creator retest' });
+    await repeat.locator('[name=notes]').fill('The echo led to the same ending after restarting.');
+    await repeat.getByLabel('Result').selectOption('passed');
+    await repeat.getByRole('button', { name: 'Save creator retest' }).click();
+    await page.getByText('Creator retest · Passed').waitFor();
+    const [manual] = store.workbench.details(project, fresh.reported_finding_id).retests;
+    assert.deepEqual([manual.kind, manual.revision_id], ['manual', candidate]);
+    assert.equal(store.projectDetails(project).listing.release_id, replacement);
+    const changed = store.revisionWebBuild(project, candidate).build;
+    assert.notDeepEqual(changed.files, build.files);
+    assert.deepEqual(store.revisionWebBuild(project, repairedRevision).build.files, build.files);
+    // The next screening independently reproduces the original build byte for byte.
+    await post(author, { ...form, intent: 'save', version: store.playableFilms.draft(project).version });
     assert.equal(store.workbench.baseline(project, followup.split('/').at(-1)), null);
     assert.equal(store.workbench.baseline(project, audienceFinding.split('/').at(-1)).id, fromViewer.id);
     store.withdraw(project, replacement);

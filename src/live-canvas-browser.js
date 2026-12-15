@@ -346,6 +346,15 @@ root.addEventListener('submit', async event => {
     if (trial) {
       form.reset();
       form.elements.requestId.value = data.nextId;
+      if (data.observations) {
+        const notes = find('[data-check-notes]');
+        notes.querySelector('p').textContent = data.observations.slice(data.observations.indexOf('\n') + 1);
+        notes.hidden = false;
+        const link = find('[data-check-discussion]');
+        link.href = base + '/missions/' + data.id;
+        link.hidden = false;
+        for (const source of root.querySelectorAll('[data-check-observation]')) source.value = data.id;
+      }
       notice(output, fields.get('intent') === 'replay' ? 'Replay drafted. Return here from the completed mission for the result.' :
         'Observations saved. Start the team when ready.', '/missions/' + data.id, 'Review draft ↗');
     } else if (checking) {

@@ -1567,26 +1567,70 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return canvasReply(response, { src });
           }
           const checkId = url.searchParams.get('check');
+          const candidate = url.searchParams.get('candidate');
+          const saved = url.searchParams.get('saved');
+          const moment = url.searchParams.get('moment');
+          const observationId = url.searchParams.get('observation');
+          if (!operation && ((candidate !== null || saved !== null) && checkId === null ||
+              (moment !== null || observationId !== null) && candidate === null ||
+              saved !== null && (candidate !== null || method !== 'GET'))) {
+            throw new StudioError('Open one team check or saved retest at a time.');
+          }
+          const retestInput = { candidate, moment, observation: observationId };
+          async function measureRetest(check) {
+            if (check.reference.view.ms === null) return;
+            const preview = store.content.comparisonPreview(projectId, candidate);
+            if (!preview.render) return reviewMedia?.measureVideo(preview);
+          }
+          function changeRoute(check) {
+            const { revisionId, view } = check.reference;
+            if (view.source === 'web' && check.film) return 'content/playable-film?checkNote=';
+            if (view.source === 'web' && webBuilds && project.media === 'game' &&
+                editablePrototype(store.revisionWebBuild(projectId, revisionId).build)) return 'prototype/';
+            if (view.source === 'preview' && view.ms !== null &&
+                store.content.recutDuration(projectId, revisionId) > view.ms) return 'content?note=';
+            return 'canvas?note=';
+          }
           if (checkId !== null && !operation && ['revision', 'view', 'note', 'question', 'finding'].some(key => url.searchParams.has(key))) {
             throw new StudioError('Open a team check on its original revision.');
           }
           if (method === 'POST' && !operation && checkId !== null) {
             const fields = await formData(request);
             const { scopeId, requestId } = fields;
-            let id;
+            if (candidate !== null) {
+              if (fields.intent !== 'retest') throw new StudioError('Return to the reported version before starting a new check.');
+              const check = store.missions.teamChecks.open(projectId, checkId);
+              const measurement = await measureRetest(check);
+              if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before recording a retest.', 401);
+              const retest = store.teamRetests.record(projectId, checkId, {
+                ...retestInput, requestId, result: fields.result, notes: fields.notes
+              }, measurement);
+              return redirect(response, back + '/canvas?check=' + checkId + '&saved=' + retest);
+            }
+            if (fields.intent === 'change') {
+              const check = store.missions.teamChecks.open(projectId, checkId);
+              const { revisionId, view } = check.reference;
+              const route = changeRoute(check);
+              const note = store.postBrief(projectId, { id: requestId, brief: fields.brief },
+                { revisionId, source: view.source, ...(view.ms !== null && { positionMs: String(view.ms) }) },
+                undefined, { id: check.id, observation: fields.observation });
+              return redirect(response, back + '/' + route + note);
+            }
+            let id, observations;
             if (fields.intent === 'replay') {
               if (!runner.browserQaConfigured) throw new StudioError('Browser playtesting is unavailable on this host.', 409);
               id = store.missions.draftTeamReplay(projectId, checkId, fields);
             } else if (fields.intent === 'observe') {
               const observation = store.missions.teamChecks.discussion(projectId, checkId, fields.reportId);
+              observations = observationQuestion(observation, fields);
               const draft = await askCanvas(runner, store, projectId, {
                 scopeId, teamPlan: 'yes',
                 focus: 'Interpret my observations. Compare two ways to investigate the remaining uncertainty. Name one piece of evidence for each and recommend the next step. Keep the original check separate from suggestions.',
                 ...Object.fromEntries(observation.roles.map(role => ['role-' + role, 'yes']))
-              }, { kind: 'direct', requestId, observation, question: observationQuestion(observation, fields) });
+              }, { kind: 'direct', requestId, observation, question: observations });
               id = draft.id;
             } else throw new StudioError('Choose a replay or report your observations.');
-            if (request.headers.accept === 'application/json') return canvasReply(response, { id, nextId: randomUUID() }, 201);
+            if (request.headers.accept === 'application/json') return canvasReply(response, { id, observations, nextId: randomUUID() }, 201);
             return redirect(response, back + '/missions/' + id);
           }
           if (method === 'POST' && !operation) {
@@ -1661,10 +1705,18 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (checkId !== null) {
             const checks = store.missions.teamChecks;
             const check = checks.open(projectId, checkId);
-            const script = runner.browserQaConfigured && canRunBrowserQa(scope) &&
-              store.workbench.reportedBuild(projectId, check.findingId) && checks.script(projectId, check);
-            trial = { ...check, ...checks.recent(projectId, check), script, scopeId: scope?.id,
-              canDiscuss: Boolean(chatScope && canPlanCanvasReply(scope)) };
+            if (saved !== null || candidate !== null) {
+              const retest = saved !== null ? store.teamRetests.saved(projectId, check, saved)
+                : store.teamRetests.target(projectId, check, retestInput, await measureRetest(check));
+              trial = { ...check, retest, original: check.reference, reference: { revisionId: retest.candidate,
+                label: retest.label, view: { source: check.reference.view.source, ms: retest.ms } } };
+            } else {
+              const script = runner.browserQaConfigured && canRunBrowserQa(scope) &&
+                store.workbench.reportedBuild(projectId, check.findingId) && checks.script(projectId, check);
+              const recent = checks.recent(projectId, check);
+              trial = { ...check, ...recent, script, scopeId: scope?.id, changeRoute: changeRoute(check),
+                ...store.teamRetests.options(projectId, check, recent.reply), canDiscuss: Boolean(chatScope && canPlanCanvasReply(scope)) };
+            }
           }
           const revisionId = trial?.reference.revisionId ?? note?.revision_id ?? url.searchParams.get('revision') ?? working?.current.id;
           const choice = trial?.reference.view.source ?? note?.clip_id ?? note?.source ?? url.searchParams.get('view');
@@ -3233,6 +3285,16 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           back = `${projectBase}/content/playable-film`;
           const query = url.searchParams;
           let plan;
+          let checkNote;
+          if (query.has('checkNote')) {
+            const note = store.canvasNote(projectId, query.get('checkNote'));
+            if (operation || query.size !== 1 || !note?.teamCheck || note.source !== 'web' ||
+                !store.missions.teamChecks.open(projectId, note.teamCheck.id).film) {
+              throw new StudioError('Open the change from a playable film check.', 409);
+            }
+            checkNote = note;
+            back += '?checkNote=' + note.brief_id;
+          }
           const outcome = query.has('outcome') && filmNote(store, projectId, query.get('outcome'));
           if (outcome) {
             if (operation || [...query.keys()].some(key => key !== 'outcome')) {
@@ -3308,7 +3370,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               configured: runner.localTextConfigured, recent: store.missions.recentFilmPaths(projectId, draft.version) };
             return page(response, playableFilmPage(store.project(projectId), draft,
               store.content.renders(projectId), Boolean(reviewMedia && webBuilds), finding, incoming,
-              runner.filmScreeningConfigured ? store.missions.scope(projectId) ?? null : undefined, team, plan, direction, outcome));
+              runner.filmScreeningConfigured ? store.missions.scope(projectId) ?? null : undefined, team, plan, direction, outcome, checkNote));
           }
           const fields = await formData(request);
           const forReview = fields.intent === 'review';
@@ -3322,6 +3384,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             store.addRevision(projectId, { label: revisionLabel, destination: 'browser',
               notes: reviewNotes || 'Playable film with ' + build.playableFilm.scenes + ' scenes.' },
             null, null, build, null, { filmDraftVersion: draft.version }));
+          if (checkNote) {
+            const { id, observation } = checkNote.teamCheck;
+            return redirect(response, projectBase + '/canvas?check=' + id + '&candidate=' + revisionId +
+              (observation ? '&observation=' + observation : ''));
+          }
           return redirect(response, finding ? `${projectBase}/workbench/${finding.id}?revision=${revisionId}#retests`
             : `${projectBase}/revisions/${revisionId}/play` + (outcome ? '?outcome=' + outcome.brief_id : ''));
         }

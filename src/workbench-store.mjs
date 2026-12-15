@@ -519,7 +519,9 @@ export function createWorkbenchStore(db, write, project, revision, browserQa, ca
             (json_extract(t.input, '$.browserQa.baselineReport') = ? OR json_extract(t.input, '$.desktopStartupBaselineReport') = ?)
         )) ORDER BY m.rowid DESC`).all(original?.id ?? null, id, projectId, id, original?.id ?? null, desktop?.id ?? null);
       const retests = db.prepare(`WITH retest_history AS (${retestHistory})
-        SELECT t.*, (SELECT label FROM revision WHERE id = t.revision_id) AS label FROM retest_history t
+        SELECT t.*, (SELECT label FROM revision WHERE id = t.revision_id) AS label,
+          CASE WHEN t.kind = 'manual' THEN (SELECT check_id FROM team_check_retest WHERE retest_id = t.id) END AS check_id
+        FROM retest_history t
         WHERE t.finding_id = ? AND t.revision_id IN (SELECT id FROM revision WHERE project_id = ?)
         ORDER BY ${retestOrder}`).all(id, projectId);
       return { item, missions, retests, baseline: original, desktopBaseline: desktop, androidBaseline: androidBaseline(projectId, id),

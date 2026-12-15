@@ -93,6 +93,8 @@ export function createCanvasReader(db, revision) {
       WHERE b.project_id = ? AND v.project_id = ? AND b.id = ?`).get(projectId, projectId, briefId);
     if (!row) return;
     const { outcome, ...post } = row;
+    const link = db.prepare('SELECT check_id, observation_id FROM team_check_note WHERE brief_id = ?').get(briefId);
+    if (link) post.teamCheck = { id: link.check_id, observation: link.observation_id };
     return outcome ? { ...post, filmOutcome: JSON.parse(outcome) } : post;
   }
 
@@ -170,7 +172,9 @@ export function createCanvasReader(db, revision) {
       WHERE project_id = ? AND baseline_id = ? AND candidate_id = ? ORDER BY rowid DESC LIMIT 1`)
       .get(projectId, baseline, candidate);
     const text = original.body.slice(original.body.indexOf('\n') + 1);
-    return { baseline, candidate, noteId, criterion: text.slice(0, comparisonLimits.criterion), prior: prior?.id };
+    const link = original.teamCheck;
+    return { baseline, candidate, noteId, criterion: text.slice(0, comparisonLimits.criterion), prior: prior?.id,
+      ...(link && { checkId: link.id, ms: original.position_ms }), ...(link?.observation && { observation: link.observation }) };
   }
 
   // A later draft of the same board may have a different shot order.

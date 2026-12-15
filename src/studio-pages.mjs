@@ -2727,6 +2727,7 @@ export function findingPage(project, { item, missions, retests, candidates, base
       ${candidates.length && !desktopBaseline ? `<p><a href="${base}/workbench/browser-qa?finding=${e(item.id)}">Run browser QA for this finding</a></p>` : ''}
       ${retests.length ? `<ul class="index">${retests.map(retest => `<li class="device-row"><div>
         <a href="${base}#revision-${e(retest.revision_id)}">${e(retest.label)}</a><p class="prose">${e(retest.notes)}</p>
+        ${retest.check_id ? `<a href="${base}/canvas?check=${e(retest.check_id)}&amp;saved=${e(retest.id)}">Reopen creator retest</a>` : ''}
         ${retest.kind === 'browser' ? `<a href="${browserReportLink(base, retest.revision_id, retest.report_id)}">Open retest report</a>
           ${item.feedback_id && retest.result === 'passed' ? `<div class="reply-actions">
             <a class="quiet" href="${base}/revisions/${e(retest.revision_id)}/play">Play the tested build</a>
@@ -3921,9 +3922,9 @@ function filmDirection(project, direction, graph) {
         'Try one run without touching the controls. ' : 'Try both paths. '}Watch the clips to confirm each outcome.</p></div></section>`;
 }
 
-export function playableFilmPage(project, draft, renders, available, finding, incomingRender, screeningScope, team, plan, fromPlan, outcome) {
+export function playableFilmPage(project, draft, renders, available, finding, incomingRender, screeningScope, team, plan, fromPlan, outcome, checkNote) {
   const path = projectPath(project.id) + '/content';
-  const action = path + '/playable-film' + (outcome ? '?outcome=' + e(outcome.brief_id)
+  const action = path + '/playable-film' + (checkNote ? '?checkNote=' + e(checkNote.brief_id) : outcome ? '?outcome=' + e(outcome.brief_id)
     : fromPlan ? '?fromPlan=' + e(fromPlan.missionId) : finding ? '?finding=' + e(finding.id) : '');
   const direction = fromPlan ?? draft?.direction;
   const seed = id => ({ id, label: '', renderId: '', choices: [] });
@@ -3999,6 +4000,12 @@ export function playableFilmPage(project, draft, renders, available, finding, in
       <blockquote class="prose">${e(observation(outcome))}</blockquote>
       <p>You’re editing the current draft. Its scenes may have changed since this note. Check the destination before replacing footage.
         Create a private revision to compare with the original.</p></section>` : ''}
+    ${checkNote ? `<section class="panel outcome-review">
+      <a href="${projectPath(project.id)}/canvas?check=${e(checkNote.teamCheck.id)}">Return to the original team check</a>
+      <h2>Change to try</h2>
+      <blockquote class="prose">${e(checkNote.body.slice(checkNote.body.indexOf('\n') + 1))}</blockquote>
+      <p>This is the current draft. Its choices may have changed since the report. Check the destination of each choice before saving.
+        Create a private revision to try the same check again.</p></section>` : ''}
     ${direction ? filmDirection(projectPath(project.id), direction, draft) : ''}
     ${available && team ? filmTeamPanel(project.id, draft, team) : ''}
     ${!available ? '<p>Playable film storage is unavailable on this host.</p>' :

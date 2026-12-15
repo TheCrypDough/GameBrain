@@ -2183,6 +2183,21 @@ Windows Chrome at 390 CSS pixels submitted the public form, opened the resulting
 4. Return to the finding. **Latest handoffs** identifies the author of each suggestion. **Compare both checks** shows how to repeat the action and how to vary one condition. The team chooses among supported observations and variations. Both checks keep the detail you named. Decide which fits the experience. For a film, use this step to investigate the moment before ordering a change in **Review with the film team**.
 5. Choose a check. **Your choice** shows the assigned specialist and a link to try it on the reported revision, even if a newer release is live. For an external link, confirm the destination still serves that version. On Canvas, record your observations and draft a follow-up with the same team. The finding links back to that discussion. Only a separately recorded test changes retest history. A team discussion never sends a reply or publishes a release.
 
+#### Try a change and repeat the same check
+
+On the original finding, choose **Try on** beside the team check you picked. For example, if a player misses the ferry landing, try the first turn yourself. If a viewer says the bell spoils a reveal, listen around their mark with your eyes closed.
+
+1. Use **Draft a team follow-up** to save your observations in the project conversation. The team waits for approval. You can also make a change without consulting the team again.
+2. Open **Plan a change**. Say what to change and what to preserve. Only this direction goes into the new note. For example, “Change Turn to Turn to pier. Keep the timing and camera.” Review the change before starting any build or render.
+   - For an editable Studio game, review the original move, request the edit and test the new build. **Repeat the team check** on the new Canvas returns to the same question.
+   - For a timed note on a film with an editable timeline, review an alternate cut. Try moving the sound while keeping the picture fixed. Check the mark on the new cut before replaying it.
+   - For a playable film, the current draft may have changed since the report. Check where each choice leads. **Create private revision** saves the draft and opens the new build on the same check.
+   - For imported builds or footage without editable sources, save the direction on Canvas. Build in your engine or edit in your usual tools, then add the new version to this project. Verify the version yourself when testing an external destination.
+3. From the original check, **Repeat this check on a later version** lets you choose another compatible revision. For video, enter the corresponding time in seconds. A sound at 0.750 seconds in the first cut might start at 0.950 in the second. The original bookmark stays put.
+4. Perform the action again. Record what happened and choose **Passed** or **Still reproducible** only when you know. **Save creator retest** adds a manual result. Open **Retest history** to revisit the same check, version and observations. New discussions leave older retests intact. Automated QA, acceptance, publication and audience replies each have their own controls.
+
+Schema 82 links new directions and retests to the check you chose. Earlier manual results keep their original history. Before upgrading a populated host, stop Studio and back up the database and managed assets together. To roll back, restore that backup with the earlier application version. [Upgrade and prior evidence](../test/workbench.test.mjs) · [Game check](../test/creative-guide.test.mjs) · [Film timing](../test/content.test.mjs) · [Playable choices](../test/playable-film.test.mjs)
+
 #### From a player's report to a checked reply
 
 1. In the finding, choose **Test the reported build**. Start on the exact release the player used. Describe the expected result in your own words for the QA Lead or enter the steps yourself. For a playable film you can check its saved choices. The lead gets your objective and inspected controls. The original feedback stays out of that planning request.

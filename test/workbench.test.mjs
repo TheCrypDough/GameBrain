@@ -4,10 +4,40 @@ import { once } from 'node:events';
 import { mkdtemp, readdir, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createWorkbenchFiles } from '../src/workbench-files.mjs';
+
+test('schema 82 keeps manual evidence on schema 81 projects without inventing team checks', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'gamebrain-workbench-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const file = join(root, 'studio.sqlite');
+  const studio = openStudio(file);
+  let project, id;
+  try {
+    project = studio.createProject({ title: 'Channel', media: 'game', creator: 'QA', description: 'Signal.' });
+    const [original, later] = ['First', 'Second'].map(label => studio.addRevision(project,
+      { label, destination: 'external', url: 'https://example.test/', notes: 'Game.' }));
+    id = randomUUID();
+    studio.workbench.add(project, original, { id, title: 'Signal', observed: 'No flash.', expected: 'Flash.' }, null);
+    studio.workbench.retest(project, id, { revisionId: later, notes: 'One flash.', result: 'passed' });
+  } finally { studio.close(); }
+  const prior = new DatabaseSync(file);
+  try { prior.exec('DROP TABLE team_check_retest; DROP TABLE team_check_note; PRAGMA user_version = 81;'); }
+  finally { prior.close(); }
+  const upgraded = openStudio(file);
+  try {
+    const { retests } = upgraded.workbench.details(project, id);
+    assert.deepEqual(retests.map(row => [row.kind, row.notes, row.check_id]), [['manual', 'One flash.', null]]);
+  } finally { upgraded.close(); }
+  const db = new DatabaseSync(file);
+  try {
+    assert.equal(db.prepare('PRAGMA user_version').get().user_version, 82);
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+  } finally { db.close(); }
+});
 
 test('stores a verified private finding on the observed revision and tracks its mission and later retests', async t => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-workbench-')));

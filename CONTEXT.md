@@ -308,6 +308,10 @@ A new observation on a linked release. If a check passed or the creator preferre
 
 The creator tries one proposed check on the reported revision in private Canvas. The creator can send their own observations back to the same team. A separate replay of saved browser steps can supply evidence about those steps only. The creator decides whether to include that result. A discussion leaves the finding and release decision unchanged.
 
+### Creator retest
+
+The creator repeats a chosen team check on a later version and records what happened. The result belongs to the original Workbench finding. It identifies the chosen check, the later revision, the original observations selected at the time and, for a timed film report, the new playback mark. The creator’s verdict stays separate from a browser run, an editorial preference and release approval.
+
 ### Reported moment
 
 A viewer's private note at a playback time in one released video. The time stays on that version when a creator turns the report into a Workbench finding. The creator can choose a different time for the corresponding action in a later cut. A bookmark identifies where to look. Picture edits and sound placements come from the saved timeline.
