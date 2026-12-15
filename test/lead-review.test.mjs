@@ -68,6 +68,27 @@ test('an experiment needs two distinct complete suggestions from the two plannin
     [[['sound', 'plan']], [['editor', 'plan']]]);
 });
 
+test('the department selects game edits that keep the player’s input rhythm fixed', () => {
+  const ref = { medium: 'game', repeat: 'Repeat the same inputs at the same pace.' };
+  const maker = experimentSpecialist(ref);
+  const assignments = ['maker', 'reviewer'].map((roleId, number) => ({ roleId, name: roleId, number, actions: ['plan'] }));
+  const team = { replies: [{}, { roleId: 'maker' }, { roleId: 'reviewer', body: experimentCheck('game').format.properties.check.enum[0] }] };
+  const lead = experimentRevision(assignments, team, ref);
+  const answer = change => JSON.stringify({ revise: { change, tradeoff: 'The response might be harder to count.' }, recommendation: 2 });
+  for (const change of ['Increase the duration between taps.', 'Tap twice more slowly.', 'Wait longer between two clicks.', 'Change the input rate.']) {
+    assert.throws(() => maker.read(answer(change)));
+    assert.throws(() => lead.proposal(answer(change)));
+    for (const writer of [maker, lead]) {
+      const retry = writer.retry(answer(change));
+      assert.ok(!retry.edits.some(item => item.change === change));
+      assert.ok(retry.read('{"edit":1,"recommendation":2}').answer);
+    }
+  }
+  const feedback = answer('Increase the duration of the response after each tap.');
+  assert.ok(maker.read(feedback).answer);
+  assert.ok(lead.proposal(feedback).answer);
+});
+
 test('the department selects a focus and the first specialist owns a proposal, never a claim of proof', () => {
   const crew = ['editor', 'sound-effects-designer'];
   const plan = experimentDelegation(crew, 'film');

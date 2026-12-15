@@ -2266,11 +2266,25 @@ When the team finishes discussing a review, requested change, screening or retes
 **Plan another revision** brings the original specialist back after you record a verdict. You can use it with an imported build or a manually marked cut, even without paired browser tests.
 
 1. Pick the version you want to work from. If you preferred one, the form starts there. You can change the starting point without changing your verdict.
-2. Write a fresh question for the project conversation. For example, “I tapped twice but saw one flash. How can I tell whether the second tap counted?” The team receives the project title and medium, your question, criterion, earlier suggestion, chosen version and available timing, path or test details. The original observation, verdict and private comparison notes stay out of this request. Include any result you want the team to know.
+2. Write a fresh question for the project conversation. For example, “I tapped twice but saw one flash. How can I tell whether the second tap counted?” The team receives the project title and medium, your question, criterion, chosen version and available timing, path or test details. The original observation, verdict and private comparison notes stay out of this request. Include any result you want the team to know.
 3. Allow **Plan** for **Local specialist conversations** and the **Main Studio Agent**. Review and approve the draft, or use your project's scoped YOLO setting. The department lead assigns two specialists. The second reads the first reply, then the Main Studio Agent weighs both ideas. Look for a check you can try immediately and a change to test in a separate version. These are suggestions. The team hasn't seen or heard your work.
 4. Choose **Try this check on Canvas** to open the unchanged version, even if a newer build has arrived. Repeat the inputs yourself. For a marked clip or cut, use **Replay around** to see the lead-in. For a playable movie, follow the displayed choice or wait. Two paths can lead to the same shot. Reopening the check works with planning off.
 5. To discuss the result, fill in **What happened this time?** For example, “The counter went up twice but I saw one flash.” The same team gets the check and your message. Choose **Draft a team follow-up** to review it first. **Ask the team · Scoped YOLO** starts the team immediately. Sending keeps your place and your other unsent Canvas note. **Latest follow-up** opens the mission. You still decide what the result means.
 6. You can [use the reply on Canvas](#work-with-the-reply-on-canvas) or return to the original discussion through **Both options**. In the mission, find **Try one change**, edit the suggestion and choose **Save direction and continue**. **Draft this mission** requests more planning.
+
+##### Replay the evidence with the team
+
+For a game, **Tap → Tap → Text check** means the browser tried two taps and checked text. Open the linked report to see what it checked. If it stopped at step three, the taps completed and the text check did not. Even a passing text check leaves a question for you. Could you see both flashes? The team gets the operation names, profile, completed count and overall result. Selectors, keys, expected values and log contents stay in Studio.
+
+For a screening, **Render settings** lists the layers scheduled for this version. Use **Play from music** or **Play from sound effect** to start at a cue. Then use **Replay around** to see the lead-in to your own mark. Neither changes your draft. Studio offers up to six distinct starts and skips repeated uses of the same recording in one role. In a playable movie, take the displayed path to the outcome so you can judge the transition in context.
+
+In new discussions, **Did you try the earlier idea here?** controls one report at a time.
+
+- **Unsure** gives the department head and both specialists a fresh look. Only the Main Studio Agent receives the earlier idea, marked unverified, after their replies.
+- **Yes** shares the suggestion with all four as something you tried. They still need your account of what happened.
+- **No** tells all four that you left it out. Studio omits the suggestion from their requests.
+
+Your message always goes to the team, including anything you type about the idea. The next report starts at **Unsure**. Older saved discussions keep their original briefing.
 
 ##### Work with the reply on Canvas
 
@@ -2288,7 +2302,7 @@ The two proposals show who made them and what could go wrong. A specialist or le
 
 Open **Use or adjust the lead’s edit** or the option named for the specialist. You can draft both independently and rewrite every word. On Canvas, choose **Save direction** and then **Continue with this edit**. In the mission, choose **Save direction and continue**. Each direction starts a separate experiment with the same version, mark or action, comparison question and check. You still decide when to build or render.
 
-**Your direction** shows who supplied your starting point. When you change the wording, **Original suggestion** lets you review it. In the next comparison, the team gets the original suggestion you chose, labeled unverified. Your rewrite and private verdict stay out of that planning request. Previously saved directions keep their lead suggestion.
+**Your direction** shows who supplied your starting point. When you change the wording, **Original suggestion** lets you review it. In the next comparison, the Main Studio Agent receives that original suggestion as an unverified idea after the specialists respond. Your rewrite and private verdict stay out of that planning request. Previously saved directions keep their lead suggestion.
 
 If you ask again while editing, **Earlier direction** keeps the previous draft on this page. Save it before closing the tab. The project conversation retains submitted reports and saved directions. [Game rehearsal](../test/live-canvas.test.mjs) · [Film and playable movie rehearsal](../fixtures/film/repeat-review.mjs)
 

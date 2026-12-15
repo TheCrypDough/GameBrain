@@ -166,12 +166,32 @@ export async function discussFilmObservation({ store, project, revisionId, other
   const movie = page.frameLocator('iframe.web-player');
   const video = page.locator('video.review-video');
   if (interactive) {
+    assert.equal(await checkPanel.locator('[data-render-cue]').count(), 0);
+    assert.deepEqual(mission.canvasReference.render, { summary: '1 picture clip · captions' });
     assert.ok((await checkPanel.innerText()).includes('Choose “Follow the echo” again.'));
     await movie.getByRole('button', { name: 'Start film', exact: true }).click();
     await movie.getByRole('button', { name: 'Follow the echo' }).click();
     await movie.getByRole('heading', { name: 'The end' }).waitFor();
   } else {
     await page.waitForFunction(() => Math.round(document.querySelector('video.review-video').currentTime * 1000) === 750);
+    assert.match(await checkPanel.innerText(), /Render settings.*1 sound effect.*1 music cue/u);
+    assert.deepEqual(mission.canvasReference.render.cues, [{ kind: 'music', atMs: 450 }, { kind: 'effect', atMs: 700 }]);
+    await page.getByRole('button', { name: 'Mark time', exact: true }).click();
+    await page.locator('#lc-text').fill('Draft at my review mark');
+    for (const { atMs } of mission.canvasReference.render.cues) {
+      await video.evaluate(el => {
+        el.addEventListener('seeking', () => { el.dataset.requested = Math.round(el.currentTime * 1000); }, { once: true });
+      });
+      await checkPanel.locator('[data-render-cue="' + atMs + '"]').click();
+      await page.waitForFunction(ms => {
+        const player = document.querySelector('video.review-video');
+        return player.dataset.requested === String(ms) && !player.paused && !player.seeking;
+      }, atMs, { timeout: 5000 });
+      await video.evaluate(player => player.pause());
+      assert.equal(await video.getAttribute('data-seek'), '750');
+      assert.equal(await page.locator('[data-compose] [name=positionMs]').inputValue(), '750');
+      assert.equal(await page.locator('#lc-text').inputValue(), 'Draft at my review mark');
+    }
     await page.getByRole('button', { name: 'Replay around 0.750 s' }).click();
     await page.waitForFunction(() => document.querySelector('video.review-video').currentTime > 0);
     await video.evaluate(player => { player.pause(); player.currentTime = 0.490; });
@@ -179,6 +199,8 @@ export async function discussFilmObservation({ store, project, revisionId, other
   await page.locator('#lc-text').fill('A separate draft stays here.');
   const feedback = 'I notice the echo on the second viewing. What should I change?';
   await checkPanel.getByRole('textbox').fill(feedback);
+  const ideaStatus = interactive ? 'absent' : 'tried';
+  await checkPanel.locator('[name=ideaStatus]').selectOption(ideaStatus);
   await checkPanel.getByRole('button', { name: 'Ask the team · Scoped YOLO' }).click();
   const returnLink = checkPanel.getByRole('link', { name: 'Open mission ↗' });
   await returnLink.waitFor();
@@ -186,6 +208,7 @@ export async function discussFilmObservation({ store, project, revisionId, other
   assert.equal(follow.goal, feedback);
   assert.deepEqual(follow.tasks.map(task => task.specialist), mission.tasks.map(task => task.specialist));
   assert.equal(follow.canvasQuestion.source.recheckMissionId, mission.id);
+  assert.equal(follow.canvasQuestion.source.ideaStatus, ideaStatus);
   assert.deepEqual(follow.canvasReference, mission.canvasReference);
   const inline = checkPanel.locator('[data-team-reply="' + follow.id + '"]');
   await inline.locator('summary').first().click({ timeout: 12000 });

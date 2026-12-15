@@ -177,6 +177,7 @@ export function comparisonDiscussion(db, reports, projectId, pair) {
   const evidence = { kind, medium: test.kind, labels, repeats, suggestion: test.change };
   const changes = comparisonChanges(db, projectId, pair, test, paths);
   if (changes) evidence.recordedChanges = sides.map((_, i) => selectedChanges(changes, i));
+  if (changes?.renders) evidence.renders = changes.renders;
   const signature = createHash('sha256').update(JSON.stringify([pair.id, pair.baseline_id, pair.candidate_id,
     pair.criterion, link.brief_id, roles, sides, paths, evidence, study?.signature])).digest('hex');
   return { signature, evidence, sides, roles, crew, guided: study, playable: Boolean(paths), experimentNoteId: link.brief_id };
@@ -184,6 +185,25 @@ export function comparisonDiscussion(db, reports, projectId, pair) {
 
 export function comparisonReports(pair, study) {
   return study.frames?.map(({ id }, i) => ({ id, revisionId: i ? pair.candidate_id : pair.baseline_id }));
+}
+
+const operationNames = new Map(Object.entries({
+  click: 'Click', tap: 'Tap', press: 'Key press', select: 'Select',
+  'expect text': 'Text check', 'expect value': 'Value check', 'expect visible': 'Visibility check',
+  'expect hidden': 'Hidden check', 'expect pixel': 'Pixel check', 'expect touch': 'Touch check', 'expect log': 'Log check'
+}));
+
+export function browserSequence({ profile, total, passed, outcome, completedOperations, firstUnfinished }) {
+  if (!['desktop', 'phone'].includes(profile) || !Number.isInteger(total) || total < 1 || total > 16 ||
+      !Number.isInteger(passed) || passed < 0 || passed > total || !Array.isArray(completedOperations) ||
+      completedOperations.length !== passed || !completedOperations.every(op => operationNames.has(op)) ||
+      !['passed', 'failed'].includes(outcome)) return;
+  const steps = completedOperations.map(op => operationNames.get(op));
+  if (passed < total) {
+    if (outcome !== 'failed' || !operationNames.has(firstUnfinished)) return;
+    steps.push('Stopped at step ' + (passed + 1) + ' · ' + operationNames.get(firstUnfinished));
+  } else if (firstUnfinished !== undefined) return;
+  return steps.join(' → ');
 }
 
 // Build the handoff from the two selected revisions. A later Canvas pin,
@@ -196,15 +216,20 @@ export function comparisonPlanSource(pair, study, revisionId) {
   const side = index ? 'Revision' : 'Original';
   if (study.experimentNoteId) {
     const summary = 'Original · ' + evidence.labels[0] + '\nRevision · ' + evidence.labels[1];
-    const tests = study.guided?.evidence.tests?.[index];
-    const tested = tests ? [{ id: study.guided.frames[index].id, profile: tests.profile, passed: tests.passed, outcome: tests.outcome }] : [];
+    const tests = evidence.medium === 'game' && study.sides[index].source === 'web' && study.guided?.evidence.tests?.[index];
+    const sequence = tests && browserSequence(tests);
+    const tested = sequence ? [{ id: study.guided.frames[index].id, profile: tests.profile,
+      passed: tests.passed, outcome: tests.outcome, sequence }] : [];
+    const render = evidence.renders?.[index];
     return { kind: 'direct', author: 'Revision comparison', comparisonId: pair.id, comparisonSignature: signature,
       experimentNoteId: study.experimentNoteId, reports: study.guided && comparisonReports(pair, study.guided),
-      body: `${pair.criterion}\nEarlier suggestion (unverified) · ${evidence.suggestion}\nWork from the ${side.toLowerCase()} version. Preserve the selected action or timing. Describe one observable test for the creator.`,
+      earlierSuggestion: evidence.suggestion,
+      body: `${pair.criterion}\nWork from the ${side.toLowerCase()} version. Preserve the selected action or timing. Describe one observable test for the creator.`,
       canvasReference: { revisionId, label: index ? pair.candidate_label : pair.baseline_label,
         source: side + ' · Revision comparison', tests: tested, evidence: summary, view: study.sides[index],
         repeat: evidence.repeats[index], medium: evidence.medium, selectedEvidence: evidence.labels[index],
         ...(evidence.recordedChanges && { recordedChanges: evidence.recordedChanges[index] }),
+        ...(render && { render: study.playable ? { summary: render.summary } : render }),
         ...(study.playable && { playable: true }) } };
   }
   const ms = film ? (index ? evidence.candidateMs : evidence.originalMs) ?? null : null;

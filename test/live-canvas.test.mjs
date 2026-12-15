@@ -10,6 +10,7 @@ import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { browserQaSpecialist } from '../src/browser-qa-plan.mjs';
 import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
+import { comparisonPlanSource } from '../src/comparison-coaching.mjs';
 import { leadReviewTeam, studioLead } from '../src/lead-review.mjs';
 import { revisionReply } from '../fixtures/revision-discussion.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
@@ -215,7 +216,8 @@ test('the original team plans from a creator-selected build after an experiment 
   const model = process.env.GAMEBRAIN_TEST_DISCUSSION_OPENBOT;
   const { store, root, project, other, base, origin, page, build, complete, worker, packets, request, post } = await launchStudio(t, model);
   const scopeId = store.missions.saveScope(project, { workspace: root, mode: 'mission',
-    agentIds: [specialistConsultant.id, studioLead.id], actions: ['plan'] });
+    agentIds: [specialistConsultant.id, studioLead.id, ...(chrome ? [browserQaSpecialist.id] : [])],
+    actions: chrome ? ['plan', 'test'] : ['plan'] });
   const revisionId = await build();
   const details = id => store.missions.details(project, id);
   async function run(id, afterReply) {
@@ -236,13 +238,24 @@ test('the original team plans from a creator-selected build after an experiment 
   const id = randomUUID();
   const criterion = 'Can I count two responses to two taps?';
   const path = await post(base + '/comparisons', { id, baseline: revisionId, candidate, criterion, experimentNoteId: noteId });
+  let reports;
+  if (chrome) {
+    const qa = await post(path + '/playtest', { scopeId, requestId: randomUUID(),
+      profile: 'phone', plan: 'tap button\ntap button\nexpect text output | 4' });
+    reports = (await run(qa.split('/').at(-1))).map(task => task.delivery_id);
+  }
   const route = path + '/plan';
   assert.equal((await request(route, {})).status, 409);
   const observations = 'Private experiment result. One more look tomorrow.';
   await post(path, { verdict: 'inconclusive', observations });
   const pair = store.comparisons.get(project, id);
   const study = store.missions.comparisonDiscussion(project, pair);
-  assert.equal(store.missions.comparisonGuide(project, pair), undefined);
+  if (!chrome) assert.equal(store.missions.comparisonGuide(project, pair), undefined);
+  else {
+    const original = comparisonPlanSource(pair, study, revisionId);
+    assert.deepEqual(original.canvasReference.tests, [{ id: reports[0], profile: 'phone', passed: 2,
+      outcome: 'failed', sequence: 'Tap → Tap → Stopped at step 3 · Text check' }]);
+  }
   const message = 'Keep the two taps. How could I make each response easier to count?';
   const plan = { requestId: randomUUID(), scopeId, signature: study.signature, revisionId: candidate, message };
   for (const changes of [{ signature: 'stale' }, { scopeId: randomUUID() }, { revisionId: randomUUID() }]) {
@@ -281,6 +294,14 @@ test('the original team plans from a creator-selected build after an experiment 
   const sent = packets.slice(before);
   assert.equal(sent[0].missionGoal, message);
   assert.ok(sent[0].sourcePost.text.includes(criterion));
+  const sequence = 'Tap → Tap → Text check';
+  for (const packet of sent) {
+    assert.deepEqual(packet.canvasReference.tests, chrome ? [{ profile: 'phone', passed: 3, outcome: 'passed', sequence }] : []);
+    assert.doesNotMatch(JSON.stringify(packet), /tap button|expect text output/u);
+    if (packet.assignments) assert.deepEqual(packet.canvasReference.priorIdea, { status: 'unverified', suggestion: study.evidence.suggestion });
+    else assert.equal(packet.canvasReference.priorIdea, undefined);
+  }
+  for (const key of reports ?? []) assert.ok(!JSON.stringify(sent).includes(key));
   for (const excluded of [brief, observations, 'inconclusive', who.description, version.notes, candidate, revisionId, noteId]) {
     assert.ok(!JSON.stringify(sent).includes(excluded), excluded);
   }
@@ -301,7 +322,7 @@ test('the original team plans from a creator-selected build after an experiment 
   assert.equal(options[0].tasks[0].instructions, replies[2].answer);
   assert.equal(options[1].tasks[0].instructions, 'Use the same check · ' + replies[2].answer);
   const recheck = base + '/canvas?recheck=' + fromMission;
-  const follow = { scopeId, requestId: randomUUID(), intent: 'recheck', message: 'I counted four after two taps. What should I try next?' };
+  const follow = { scopeId, requestId: randomUUID(), intent: 'recheck', ideaStatus: 'absent', message: 'I counted four after two taps. What should I try next?' };
   const count = store.missions.list(project).length;
   assert.equal((await request(recheck.replace(project, other))).status, 404);
   assert.equal((await request(recheck.replace(fromMission, check.split('/').at(-1)))).status, 404);
@@ -312,6 +333,7 @@ test('the original team plans from a creator-selected build after an experiment 
   }
   assert.equal((await request(recheck.replace('canvas?', 'canvas/restart?'), { revisionId })).status, 400);
   for (const [change, status] of [[{ scopeId: randomUUID() }, 409], [{ revisionId }, 400], [{ intent: 'replay' }, 400],
+    [{ ideaStatus: 'verified' }, 400], [{ earlierSuggestion: 'Other change' }, 400],
     [{ message: ' ' }, 400], [{ 'role-director': 'yes' }, 400]]) {
     assert.equal((await request(recheck, { ...follow, ...change })).status, status);
   }
@@ -334,6 +356,11 @@ test('the original team plans from a creator-selected build after an experiment 
     await tab.getByRole('link', { name: 'Try this check on Canvas', exact: true }).tap();
     await tab.waitForURL(origin + recheck);
     assert.ok((await report.innerText()).includes(replies[2].answer));
+    assert.ok((await report.innerText()).includes(sequence));
+    const link = await report.getByRole('link', { name: 'Phone emulation report ↗' }).getAttribute('href');
+    assert.ok(link.includes('revision=' + candidate) && link.includes('report=' + reports[1]) && !link.includes(reports[0]));
+    assert.equal((await request(link)).status, 200);
+    await report.locator('[name=ideaStatus]').selectOption(follow.ideaStatus);
     assert.ok(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     for (let i = 0; i < 2; i++) await player.getByRole('button', { name: 'Signal' }).tap();
     assert.equal(await player.locator('output').innerText(), '4');
@@ -353,12 +380,15 @@ test('the original team plans from a creator-selected build after an experiment 
   assert.equal(details(replyId).state, 'draft');
   assert.equal(details(replyId).canvasReference.revisionId, candidate);
   assert.equal(details(replyId).canvasQuestion.source.recheckMissionId, fromMission);
+  assert.equal(details(replyId).canvasQuestion.source.ideaStatus, follow.ideaStatus);
+  assert.equal((await request(recheck, { ...follow, ideaStatus: 'tried' })).status, 409);
   const watch = { 'X-Canvas-Recheck': fromMission, 'X-Canvas-Revision': candidate, 'X-Canvas-Followup': replyId };
   const poll = (changes = {}, projectBase = base) => request(projectBase + '/canvas/feed', undefined, { ...watch, ...changes });
   const waiting = await poll();
   assert.equal(waiting.status, 200, await waiting.clone().text());
   const preview = (await waiting.json()).replay;
   assert.match(preview, /0\/4 replies · Awaiting approval/u);
+  assert.match(preview, /You left the earlier idea out/u);
   assert.ok(preview.includes(follow.message) && !preview.includes('data-replay-edit'));
   assert.equal((await poll({ 'If-None-Match': waiting.headers.get('etag') })).status, 304);
   for (const update of [{ 'X-Canvas-Revision': revisionId }, { 'X-Canvas-Recheck': replyId },
@@ -409,6 +439,8 @@ test('the original team plans from a creator-selected build after an experiment 
   for (const excluded of [brief, observations, 'inconclusive', 'Keep this unsent note.', message]) assert.ok(!card.includes(excluded));
   assert.equal((await poll({ 'If-None-Match': responseCard.headers.get('etag') })).status, 304);
   const followPackets = packets.slice(checkpoint);
+  for (const packet of followPackets) assert.deepEqual(packet.canvasReference.priorIdea, { status: 'creator-says-absent' });
+  assert.ok(!JSON.stringify(followPackets).includes(study.evidence.suggestion));
   assert.equal(followPackets[0].missionGoal, follow.message);
   assert.ok(followPackets[0].sourcePost.precedingQuestion.includes(replies[2].answer));
   assert.ok(followPackets.at(-1).canvasReply.precedingQuestion.includes(replies[2].answer));
@@ -416,6 +448,15 @@ test('the original team plans from a creator-selected build after an experiment 
     assert.ok(!JSON.stringify(followPackets).includes(excluded), excluded);
   }
   assert.equal((await request(base + '/canvas?recheck=' + replyId)).status, 200);
+  if (!model) {
+    const fresh = await request(base + '/canvas?recheck=' + replyId, { ...follow,
+      requestId: randomUUID(), message: 'What should I check if I am unsure?', ideaStatus: '' });
+    assert.equal(fresh.status, 201);
+    const child = details((await fresh.json()).id);
+    assert.equal(child.canvasQuestion.source.ideaStatus, undefined);
+    assert.equal(child.canvasQuestion.source.earlierSuggestion, study.evidence.suggestion);
+    assert.deepEqual(child.canvasReference, details(replyId).canvasReference);
+  }
   if (tab) {
     const summary = report.locator('[data-team-reply="' + replyId + '"]');
     await summary.locator('summary').first().tap({ timeout: 10000 });
@@ -438,6 +479,7 @@ test('the original team plans from a creator-selected build after an experiment 
     if (!model) {
       const another = 'What if I count <twice> & wait?';
       const form = report.locator('[data-trial]');
+      assert.equal(await form.locator('[name=ideaStatus]').inputValue(), '');
       await form.locator('textarea').fill(another);
       await form.getByRole('button', { name: 'Draft a team follow-up' }).tap();
       const pending = report.locator('[data-replay-reply] [data-team-reply]');
@@ -554,7 +596,8 @@ test('the original team plans from a creator-selected build after an experiment 
     const after = packets.length;
     await run(handoff.split('/').at(-1));
     const context = packets.slice(after);
-    assert.ok(context[0].sourcePost.text.includes('Earlier suggestion (unverified) · ' + contribution.change));
+    assert.ok(!JSON.stringify(context[0]).includes(contribution.change));
+    assert.deepEqual(context.at(-1).canvasReference.priorIdea, { status: 'unverified', suggestion: contribution.change });
     for (const excluded of [pick.brief, 'An unrelated private thought.', 'Try a shorter delay.', contribution.postId]) {
       assert.ok(!JSON.stringify(context).includes(excluded), excluded);
     }

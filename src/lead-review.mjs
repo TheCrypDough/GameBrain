@@ -246,6 +246,14 @@ const replayAlternatives = {
 const editFormat = object({ change: { ...text(180), minLength: 5 }, tradeoff: text(240) });
 const recommendationFormat = { type: 'integer', enum: [1, 2] };
 
+// The game check repeats the same inputs at the same pace. An instruction
+// to change the player's rhythm would change the test on the second run.
+function changesInputPace(change) {
+  return /\b(?:time|duration|gap|interval|delay|pause|spacing|wait|longer|shorter)\s+between\s+(?:(?:the|two|each|successive|consecutive)\s+)*(?:taps?|clicks?|presses|key ?presses|inputs?)\b/iu.test(change) ||
+    /\b(?:tap|click|press)\s+(?:twice\s+)?(?:faster|slower|more (?:slowly|quickly)|less (?:often|frequently))\b/iu.test(change) ||
+    /\b(?:change|increase|decrease|reduce|slow down|speed up|adjust)\s+(?:the\s+)?(?:tap(?:ping)?|click(?:ing)?|input) (?:rate|timing|rhythm|pace|speed|interval)\b/iu.test(change);
+}
+
 function replayDraft({ repeat, medium, view }) {
   const key = value => value.normalize('NFKC').toLowerCase().replace(/[\p{P}\s]/gu, '');
   function advice(value, limit) {
@@ -259,6 +267,7 @@ function replayDraft({ repeat, medium, view }) {
     // heading before the actual edit. It is not a different idea.
     const plain = typeof value === 'string' ? value.replace(/^\s*(?:Propose one edit on a copy|My idea for a copy|My pick from Studio’s suggestions|Proposed edit)\s*[·:]\s*/iu, '') : value;
     const change = advice(plain, 140);
+    if (medium === 'game' && changesInputPace(change)) throw new Error();
     if (key(change) === key(repeat) || replayLessons[medium].some(([check]) => key(check) === key(change))) throw new Error();
     return change;
   }

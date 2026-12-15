@@ -1606,7 +1606,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             if (method === 'POST') {
               const fields = await formData(request);
-              if (fields.intent !== 'recheck' || Object.keys(fields).some(key => !['intent', 'requestId', 'message', 'scopeId'].includes(key))) {
+              if (fields.intent !== 'recheck' || Object.keys(fields).some(key => !['intent', 'requestId', 'message', 'scopeId', 'ideaStatus'].includes(key)) ||
+                  fields.ideaStatus !== undefined && (!recheck.source.earlierSuggestion || !['', 'tried', 'absent'].includes(fields.ideaStatus))) {
                 throw new StudioError('Send only your observation from this check.');
               }
               const { roles, delegate, source, reference } = recheck;
@@ -1616,7 +1617,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 ...Object.fromEntries(roles.map(role => ['role-' + role, 'yes']))
               }, { kind: 'direct', requestId: fields.requestId, question: fields.message,
                 comparison: { id: source.comparisonId, signature: source.comparisonSignature, revisionId: reference.revisionId,
-                  recheckMissionId: recheck.id } });
+                  recheckMissionId: recheck.id, ideaStatus: fields.ideaStatus } });
               if (request.headers.accept === 'application/json') return canvasReply(response,
                 { ...result, nextId: randomUUID(), directionId: randomUUID(), craftId: randomUUID() }, 201);
               return redirect(response, back + '/missions/' + result.id);

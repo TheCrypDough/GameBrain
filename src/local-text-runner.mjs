@@ -312,7 +312,8 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       : review ? { instructions: input.context.instructions, ...guideContext, ...review, reports: input.context.reports,
         ...(nominees.length && { eligibleSpecialists: nominees.map(({ id, name }) => ({ id, name })) }) } : input.context);
     const referenceVersion = canvasSource?.canvasReference ?? review?.canvasReference ?? canvasPlan?.source.canvasReference;
-    const experiment = canvasSource?.experimentNoteId || canvasPlan?.source?.experimentNoteId;
+    const origin = canvasSource ?? canvasPlan?.source;
+    const experiment = origin?.experimentNoteId;
     const reply = canvasPlan && canvasAdvice(canvasPlan);
     // Keep the exact revision, clip and report keys in Studio for the return trip.
     if (experiment && referenceVersion) {
@@ -327,10 +328,17 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       if (marked && post?.precedingQuestion?.startsWith(repeat + ' ')) {
         post.precedingQuestion = instruction + post.precedingQuestion.slice(repeat.length);
       }
+      // The first three voices work independently of an unconfirmed idea.
+      // A creator's explicit report applies to this question alone.
+      const priorIdea = origin.earlierSuggestion && (origin.ideaStatus === 'absent' ? { status: 'creator-says-absent' }
+        : origin.ideaStatus === 'tried' ? { status: 'creator-tried', suggestion: origin.earlierSuggestion }
+        : revisionPlan ? { status: 'unverified', suggestion: origin.earlierSuggestion } : undefined);
       packet.canvasReference = { label, source, evidence: marked ? instruction : selectedEvidence ?? repeat,
         repeat: instruction, view: { source: view.source, marked },
         ...(recordedChanges && { recordedChanges }),
-        tests: tests.map(({ profile, passed, outcome }) => ({ profile, passed, outcome })) };
+        ...(priorIdea && { priorIdea }),
+        ...(referenceVersion.render && { renderSettings: referenceVersion.render.summary }),
+        tests: tests.map(({ profile, passed, outcome, sequence }) => ({ profile, passed, outcome, ...(sequence && { sequence }) })) };
     }
     const repeat = canvasSource?.repeatFindingId || canvasPlan?.source?.repeatFindingId;
     const transition = canvasSource?.transition || review?.returnEvent;
@@ -342,7 +350,10 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         'No browser test results were supplied. Never say a proposed change was built, observed or verified. Say how to test it.') +
       ' When asked about verification, use the supplied evidence statement. Never infer a feature, implementation or placeholder from the brief. ' +
       'Respect the specified test conditions. Name an observable pass condition using only available senses. ' +
-      (experiment ? 'Answer the creator’s new question. The earlier suggestion is unverified. Do not infer a verdict. Keep the chosen version’s action and timing. No input means wait without choosing. ' +
+      (experiment ? 'Answer the creator’s new question. Do not infer a verdict. Keep the chosen version’s action and timing. No input means wait without choosing. ' +
+        (packet.canvasReference?.priorIdea ? 'Respect priorIdea.status. An unverified idea is only an option. A creator report is not independent verification. ' : '') +
+        (referenceVersion.render ? 'Render settings list planned layers only. They do not establish what is visible or audible. ' : '') +
+        (referenceVersion.medium === 'game' ? 'Keep the same player inputs at the same pace. Change feedback in the game itself, never the timing or number of taps, clicks or key presses. ' : '') +
         (Number.isInteger(referenceVersion.view.ms) ? 'The review mark only tells Studio where to replay. Avoid timestamps. Suggest changes in relative terms without assuming a cut or sound occurs at the mark. ' : '') +
         (revisionPlan || maker ? (revisionPlan ? 'The last specialist chose the check for both versions. Offer an alternative to the first specialist’s suggestion or keep it if it fits best. Recommend 1 to check without editing or 2 to try the edit. ' : '') +
           'In change, propose one edit on a copy. Start with an action verb. Preserve the intended number of responses per input. Never assume any existing controls, events or characters. In tradeoff, give only a possible drawback using could or might. Never promise a benefit. Write one short sentence per field ending with a period.' :
