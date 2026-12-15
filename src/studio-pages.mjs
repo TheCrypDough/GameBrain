@@ -779,16 +779,25 @@ function studioPageNav(overview, view, hasNext, label) {
     <span>Page ${page}</span>${hasNext ? `<a href="${e(studioHomeUrl(overview, view, page + 1))}">Next page</a>` : ''}</nav>` : '';
 }
 
-export function studioHome(overview, groups, missionDispatch = true) {
+export function studioHome(overview, groups, missionDispatch = true, voice = false) {
   const { query, format, view, projects, attention, active } = overview;
+  const start = view === 'overview' && !query && !format && overview.page === 1;
   const attentionPanel = studioWorkPanel(attention, overview, 'attention', 'Needs attention', 'No items need attention on this page.');
   const activePanel = studioWorkPanel(active, overview, 'active', 'Active deliveries', 'No active deliveries on this page.');
   return layout('Studio', `
-    <div class="hero"><h1>Studio</h1><p>Track revisions, review builds and cuts, and publish accepted work.</p>
+    <div class="hero studio-home"><h1>Studio</h1>
+      ${start ? `<form class="idea-start" method="post" action="/studio/idea/explore">
+        <input type="hidden" name="requestId" value="${randomUUID()}">
+        <label for="idea-brief">What do you want someone to experience?</label>
+        <textarea id="idea-brief" rows="2" name="brief" required maxlength="1600"
+          placeholder="The last train arrives empty. My voice is calling from inside."></textarea>
+        <div class="row"><button class="action">Explore this idea</button>${voice ? voiceDraft('idea-brief') : ''}
+          <small class="muted">Private · Choose a format or invite your team next.</small></div>
+      </form>` : '<p>Track revisions, review builds and cuts, and publish accepted work.</p>'}
       ${missionDispatch ? '' : '<p class="notice">Mission dispatch is held. You can still review projects, releases and saved assets.</p>'}
-      <div class="row"><a class="action" href="/studio/idea">Start a game</a>
-      <a class="action" href="/studio/idea/video">Start a film or video</a></div>
-      <div class="row">
+      <div class="row studio-starts"><a href="/studio/idea">Start a game</a>
+      <a href="/studio/idea/video">Start a film or video</a></div>
+      <div class="row studio-utilities">
       <a class="quiet" href="/studio/library">Library</a><a class="quiet" href="/studio/moderation">Moderation</a>
       <a class="quiet" href="/studio/spotlight">Spotlight</a>
       <a class="quiet" href="/studio/sessions">Signed-in devices</a>
@@ -806,8 +815,9 @@ export function studioHome(overview, groups, missionDispatch = true) {
     <div class="detail-grid studio-grid">
       <section><h2>Projects</h2>
       ${projects.rows.length ? `<ul class="index">${projects.rows.map(project => `
-        <li class="project-row"><div><h3><a href="${projectPath(project.id)}">${e(project.title)}</a></h3>
-        <p class="muted">${e(mediaTypes[project.media])} · ${project.held ? 'Moderation hold' : project.release_id ? 'Listed' : 'Private'}</p></div></li>`).join('')}</ul>` :
+        <li class="project-row"><div><h3><a href="${projectPath(project.id)}${project.open_idea ? '/idea' : ''}">${project.open_idea
+          ? e(project.open_idea.slice(0, 90)) + (project.open_idea.length > 90 ? '…' : '') : e(project.title)}</a></h3>
+        <p class="muted">${project.open_idea ? 'Open idea' : e(mediaTypes[project.media])} · ${project.held ? 'Moderation hold' : project.release_id ? 'Listed' : 'Private'}</p></div></li>`).join('')}</ul>` :
         `<p class="empty">${query || format || overview.page > 1 ? 'No projects on this page match the filters.' : 'Create a project to add a build, cut, or other revision.'}</p>`}
         ${studioPageNav(overview, view, projects.hasNext, 'Project')}
       </section>
@@ -3899,7 +3909,7 @@ export function releaseHistoryPage({ project, currentId, lastRestoreId, releases
         <p>${e(item.reason)}</p></li>`).join('')}</ul></section>` : ''}`, 'studio');
 }
 
-export function projectPage({ project, creatorProfileId, revisions, workingHistory = [], listing, feedback, listedTargets, lastRestoreId }, missions, conversation,
+export function projectPage({ project, idea, creatorProfileId, revisions, workingHistory = [], listing, feedback, listedTargets, lastRestoreId }, missions, conversation,
   { canImportPreview, canImportWeb, canUploadWeb, canImportAndroidApk, canImportAndroidBundle, canCheckApple, canCheckIPA, canCheckPlay, canCheckPlayTesting, godotBuilds = [], selectedNativeBuild, browserBuilds = [], selectedBrowserBuild,
     editorTests = [], selectedEditorTest, portableResults = [], selectedPortableResult, npcCards = [], publicDialogueConfigured, libraryAssets = [], filmRenders = [], leadReviewConfigured, roundtableConfigured,
     modelTrialConfigured, toolSuggestionScopeId, gameplayConfigured, desktopStartupPlatform, canRunDesktopStartup, androidStartupConfigured, voice,
@@ -3926,6 +3936,7 @@ export function projectPage({ project, creatorProfileId, revisions, workingHisto
     <div class="hero"><a class="back" href="/studio">← Studio</a>
       <h1>${e(project.title)}</h1><p>${e(mediaTypes[project.media])} · ${e(project.creator)}</p>
       <div class="row"><a class="action" href="${path}/canvas">Open live Canvas</a>
+      ${idea ? `<a class="quiet" href="${path}/idea">Idea and team</a>` : ''}
       <a class="quiet" href="#project-assets">Project assets</a><a class="quiet" href="${path}/art-direction">Art Direction</a><a class="quiet" href="${path}/content">Content Studio</a>
       <a class="quiet" href="${path}/team">Team</a><a class="quiet" href="${path}/tools">Project tools</a><a class="quiet" href="${path}/workbench">Workbench</a>
       <a class="quiet" href="${path}/marketing">Marketing</a>
@@ -7795,7 +7806,9 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
   const toolPlanScopeChanged = mission.automaticToolSearchScopeId && mission.automaticToolSearchScopeId !== scope?.id;
   const canControlRoundtable = mission.isProductionRoundtable && mission.state !== 'draft' && (!mission.stale || mission.complete);
   return layout(mission.title, `
-    <div class="hero"><a class="back" href="${index}">← Missions</a><h1>${e(mission.title)}</h1>
+    <div class="hero"><a class="back" href="${index}">← Missions</a>
+      ${mission.fromIdea ? `<a class="back" href="${projectPath(project.id)}/idea">Back to your idea</a>` : ''}
+      <h1>${e(mission.title)}</h1>
       ${replay ? replayDecision(projectPath(project.id), { ...mission, source: comparison }, false)
         : editBrief ? (mission.goal === mission.directionBuild.direction ? '' :
           `<p><strong>Brief for the source team</strong></p><p class="prose">${e(mission.goal)}</p>`)

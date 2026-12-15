@@ -495,6 +495,25 @@ test('Save a private idea without a model or any permissions', async t => {
   assert.doesNotMatch(await page('/'), /Night crew|Moon ferry|private&lt;/u);
 });
 
+test('one idea can become a film without a local model, project permissions or a second brief', async t => {
+  const { store, post, page, send } = await studio(t, { offline: true });
+  const requestId = randomUUID();
+  const room = await post('/studio/idea/explore', { requestId, brief: 'The lantern dims. The sea answers.' });
+  const project = room.split('/')[3];
+  assert.match(await page(room), /needs a local text model/u);
+  assert.doesNotMatch(await page(room), /value="team"|Recommendation/u);
+  assert.equal((await send(room, { intent: 'team', requestId: store.studioIdea(project).intro_id,
+    scopeId: '', mode: 'yolo' })).status, 409);
+  assert.equal(await post(room, { intent: 'choose', briefId: requestId, direction: 'film', title: 'Answer',
+    creator: 'Sea glass', description: 'A short film.' }), room);
+  assert.equal(store.project(project).media, 'film');
+  assert.equal(store.missions.scope(project), undefined);
+  assert.equal(store.missions.list(project).length, 0);
+  const boards = '/studio/projects/' + project + '/content/storyboards?brief=' + requestId;
+  assert.ok((await page(room)).includes(boards));
+  assert.match(await page(boards), /The lantern dims. The sea answers./u);
+});
+
 test('a standalone video brief leads to a private storyboard or cut without a game or model', async t => {
   const { store, post, page, send, origin, cookie } = await studio(t, { offline: true });
   const video = '/studio/idea/video';

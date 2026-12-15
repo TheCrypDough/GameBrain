@@ -22,6 +22,31 @@ The private relay check connects to the same HTTPS origin a phone will use. In t
 
 Studio groups work that needs creator attention and recorded active deliveries across the project library. It links directly to the relevant mission, task or revision. Search and format filters apply to the project library and both work lists. The focused checks drive an OpenBot contract fixture from queued delivery to a specialist request and completion, then verify that saving and reviewing a revision updates the overview. A phone-width browser test exercises filtering and paging. [Mission verification](../test/missions.test.mjs) · [Studio verification](../test/studio.test.mjs)
 
+### Start with one sentence
+
+In **Studio**, describe what you want someone to experience. Type or [dictate](#speak-a-draft) up to 1,600 characters and choose **Explore this idea**. Studio saves a private project and its first brief. You can leave and search for a phrase in the open idea later. Saving the sentence needs no model, engine, team permissions or public listing.
+
+Try **“The last train arrives empty. My voice is calling from inside.”** Decide which moment to test first.
+
+| Direction | Try this | Where to start |
+| --- | --- | --- |
+| Game | Step aboard. Can the player tell which carriage the voice came from? | Try a first build |
+| Film or video | Let the voice start before the doors open. Watch again with the sound starting later. | Plan shots |
+| Playable film | Give the viewer a chance to board. Let the train leave if they wait. Try both paths. | Create a choice |
+| Other content | Describe the moment to a listener. Ask what they expect to happen next. | Open Content Studio |
+
+**Invite the team to plan** is optional. With a configured local text model, review the question and add what matters most. The Creative Director, Game Systems Lead, Cinematics & Editorial Lead, Marketing & Audience Lead, Producer and Project Lead each respond to the same brief. The Main Studio Agent compares two experiments. Long replies may be excerpted for that comparison. Open **Discussion** to read the complete replies.
+
+The first invitation can set up **Plan** for Local specialist conversations and the Main Studio Agent. **Review each mission first** saves a draft. Open **Review and approve** to inspect the work and return via **Back to your idea**. **Scoped YOLO** starts planning when you send. Existing permissions stay in force. The team cannot build, render, edit files or publish through this invitation.
+
+Choose a direction and title. Review **Credit and listing text** before confirming. The defaults are “Studio” and “A project in development.” Your sentence stays separate from listing copy. This initial choice sets the format once. A playable film uses the film project with a choice editor. Existing revisions keep their original format. A live announcement must be withdrawn before its credits can change.
+
+In **Idea and team**, reopen the first discussion. Write what to carry forward or expand an experiment and select **Add to my note**. Edit the suggestion before sending. The department lead assigns the work. Each specialist builds on the previous reply, then the Main Studio Agent compares their plans. **Draft this plan** opens a separate mission for review. You can also [choose the specialists](#plan-with-the-team), open Canvas or use the production link yourself. Game prototypes require **Build** for Local model prototype trial. Add it deliberately in **Missions** after reviewing outstanding planning work.
+
+Schema 87 records the original brief, direction and linked discussions for these projects. Existing games, films and other projects keep their format. Before upgrading a populated Studio, stop it and back up the database and managed assets together. For rollback, restore the pre-upgrade backup with its matching application.
+
+Run `node --test --test-name-pattern="one idea" test/creative-guide.test.mjs test/idea.test.mjs` with optional `GAMEBRAIN_TEST_CHROMIUM` for phone-width interaction or `GAMEBRAIN_TEST_IDEA_OPENBOT` for an installed local Ollama model through OpenBot. [Team and restore checks](../test/creative-guide.test.mjs) · [No-model check](../test/idea.test.mjs) · [Upgrade checks](../test/live-canvas.test.mjs)
+
 ### Speak a draft
 
 Use **Speak a draft** in **Start a game**, Live Canvas, the project conversation or a specialist conversation that accepts questions. Voice input works with game, film and other project conversations. The prototype builder starts games.
