@@ -680,7 +680,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const content = createContentStore(db, write, project, storyboards, library, canvas);
   const announcements = createProjectAnnouncementStore(db, write, project, library, content);
   const playableFilms = createPlayableFilmStore(db, write, project, content);
-  const releaseGuide = createReleaseGuide(db, listingPreview, listingDraft, workbench);
+  const teaserKits = createTeaserKits(db, write, content);
+  const releaseGuide = createReleaseGuide(db, listingPreview, listingDraft, workbench, teaserKits);
   const missions = createMissionStore(db, write, project, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
     marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserQa, canvasVersions, content, canvas, playableFilms, releaseGuide);
   const teamRetests = createTeamRetests(db, write, missions.teamChecks);
@@ -956,7 +957,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     modelTrialJobs: createLocalJobStore(db, write, 'model-trial'),
     browserQaJobs: { ...createLocalJobStore(db, write, 'browser-qa', { onCompleted: saveBrowserCandidate }), ...browserQa },
     content,
-    teaserKits: createTeaserKits(db, write, content),
+    teaserKits,
     teaserResponses: createTeaserResponses(db, write, content),
     playableFilms,
     npcCards,
@@ -1299,7 +1300,9 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         SELECT posts.*, n.revision_id AS note_revision, n.position_ms AS note_ms, n.source AS note_source,
           linked.id AS launch_revision, linked.label AS launch_label,
           json_extract(first.input, '$.releaseCheckIn.key') AS release_key,
-          CASE WHEN first.id <> posts.id THEN json_extract(first.input, '$.specialistWork.releaseBriefing.lead') END AS check_lead,
+          json_extract(first.input, '$.releaseCheckIn.kitPath') AS kit_path,
+          CASE WHEN json_type(first.input, '$.releaseCheckIn.kitId') IS NOT NULL THEN posts.kit_lead
+            WHEN first.id <> posts.id THEN json_extract(first.input, '$.specialistWork.releaseBriefing.lead') END AS check_lead,
           json_extract(first.input, '$.releaseObservation.briefId') AS observation_note,
           json_extract(first.input, '$.releaseObservation.missionId') AS original_check,
           first.mission_id AS discussion_id,
@@ -1311,12 +1314,12 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
           NULL AS lead_proposal, NULL AS role_id, NULL AS message_id, NULL AS proposal_missions, NULL AS handoff_hold,
           (SELECT mission_id FROM brief_tool_search_plan WHERE brief_id = project_brief.id) AS automatic_tool_search_mission,
           NULL AS canvas_recipients, NULL AS canvas_question_mission, NULL AS canvas_reference, NULL AS canvas_option,
-          NULL AS question_source, NULL AS reply_role, NULL AS reply_goal, NULL AS delegation, NULL AS comparison_id
+          NULL AS question_source, NULL AS reply_role, NULL AS reply_goal, NULL AS delegation, NULL AS comparison_id, NULL AS kit_lead
         FROM project_brief WHERE project_id = ?
         UNION ALL
         SELECT m.id, m.goal, m.created_at, 'question', 'You', m.id, m.title,
           NULL, NULL, NULL, NULL, NULL, NULL, json_extract(t.input, '$.canvasQuestion.recipients'), m.id, NULL, NULL,
-          CASE WHEN json_extract(t.input, '$.canvasQuestion.direct') = 1 THEN json_extract(t.input, '$.specialistWork.canvasSource') END, NULL, NULL, NULL, NULL
+          CASE WHEN json_extract(t.input, '$.canvasQuestion.direct') = 1 THEN json_extract(t.input, '$.specialistWork.canvasSource') END, NULL, NULL, NULL, NULL, NULL
         FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
         WHERE m.project_id = ? AND json_type(t.input, '$.canvasQuestion.recipients') = 'array'
         UNION ALL
@@ -1336,7 +1339,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
             'previous', json_extract(j.input, '$.specialistWork.delegatedTask.previous.author'),
             'previousId', json_extract(t.input, '$.canvasQuestion.previousTask'),
             'leadId', json_extract(t.input, '$.canvasQuestion.leadTask')) END,
-          json_extract(t.input, '$.canvasTeamReview.comparisonId')
+          json_extract(t.input, '$.canvasTeamReview.comparisonId'), json_extract(j.result, '$.kitLead')
         FROM mission m JOIN mission_task t ON t.mission_id = m.id JOIN mission_run r ON r.task_id = t.id
         LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.provider = 'ollama'
         LEFT JOIN specialist_message c ON c.mission_id = m.id

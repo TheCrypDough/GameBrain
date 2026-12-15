@@ -2770,7 +2770,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; media-src 'self'");
                 const kit = savedId === null ? null : store.teaserKits.saved(projectId, revisionId, renderId, savedId);
                 const sourceId = render.playableTeaser.reviewId;
+                const scope = kit && store.missions.scope(projectId);
+                const step = kit?.available && store.releaseGuide(projectId, revisionId, scope?.id, kit.id);
                 return page(response, teaserKitPage({ base, room, path, info, kit, revision: saved.label, project: store.project(projectId),
+                  step, scope: runner.localTextConfigured && canConsultSpecialists(scope) && scope,
+                  discussion: step?.missionId && store.missions.details(projectId, step.missionId),
+                  discussions: kit && store.teaserKits.discussions(projectId, kit.id),
                   history: store.teaserKits.list(projectId, revisionId, renderId), review: sourceId && store.missions.details(projectId, sourceId) }));
               }
               if (method !== 'POST' || savedId !== null) throw new StudioError('Open the clip to prepare another kit.', 409);

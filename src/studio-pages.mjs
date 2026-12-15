@@ -1419,7 +1419,8 @@ export function releaseHandoff(base, post, open = '') {
   const copy = post.review_copy || post.launch_copy;
   const discussion = post.review_copy ? '?mission=' + e(post.mission_id) + '#wording' : '';
   return `<div class="row release-handoff">
-    <a ${open} href="${base}/canvas?revision=${id}#lc-chat">${post.release_key ? 'Check current step' : 'Open version'} · ${e(post.launch_label)}</a>
+    ${post.kit_path ? `<a ${open} href="${e(post.kit_path)}#team-check">Teaser check · ${e(post.launch_label)}</a>` :
+      `<a ${open} href="${base}/canvas?revision=${id}#lc-chat">${post.release_key ? 'Check current step' : 'Open version'} · ${e(post.launch_label)}</a>`}
     ${!open && post.check_lead ? `<a href="${base}/canvas?respond=${e(post.id)}#lc-chat">Answer in Canvas</a>` : ''}
     ${copy ? `<a ${open} href="${base}/marketing/assets/${e(copy)}/review${discussion}">Review wording</a>` : ''}
     </div>`;
@@ -8318,9 +8319,12 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
       </section>` : ''}
       ${mission.releaseCheckIn ? `<section class="panel">
         <h3>Release check-in · ${e(mission.releaseCheckIn.revision)}</h3>
+        ${mission.releaseCheckIn.kit ? `<p>${e(mission.releaseCheckIn.kit.scene)} · ${e(mission.releaseCheckIn.kit.title)}</p>
+          <p class="prose">${e(mission.releaseCheckIn.kit.copy)}</p>
+          <a href="${e(mission.releaseCheckIn.kitPath)}#team-check">Check this kit’s current evidence</a>` : ''}
         <p>When requested · ${e(mission.releaseCheckIn.why)}</p>
         <p>The specialists read the saved release status. You test the work and make the decision.</p>
-        ${mission.complete && mission.tasks.length === 2 ? `<a class="action" href="${projectPath(project.id)}/canvas?respond=${e(mission.tasks[1].id)}#lc-chat">Answer in Canvas</a>` : ''}
+        ${mission.complete && mission.tasks.length === (mission.releaseCheckIn.lastPosition ?? 2) ? `<a class="action" href="${projectPath(project.id)}/canvas?respond=${e(mission.tasks.at(-1).id)}#lc-chat">Answer in Canvas</a>` : ''}
         <a class="quiet" href="${projectPath(project.id)}/canvas?revision=${e(mission.releaseCheckIn.revisionId)}#lc-chat">Return to this version’s conversation</a>
       </section>` : ''}
       ${mission.launchComparison ? `<p><a href="${projectPath(project.id)}/comparisons/${e(mission.launchComparison)}#next-revision">Return to preferred revision</a></p>` : ''}
