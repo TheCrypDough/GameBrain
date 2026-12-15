@@ -785,6 +785,11 @@ test('renders the approved timeline and publishes a verified captioned cut after
       await page.waitForURL(origin + base + '/comparisons/*', { timeout: 5000 });
       const compared = store.comparisons.get(project, page.url().split('/').at(-1));
       assert.deepEqual([compared.baseline_id, compared.candidate_id, compared.verdict], [saved.id, render.revision_id, null]);
+      const [entry] = store.reviewDirections(project, next.missionId);
+      assert.equal(entry.noteId, noteId);
+      assert.equal(entry.result.id, render.revision_id);
+      assert.equal(entry.latest.id, compared.id);
+      assert.equal(entry.contributor, 'Editor');
       assert.equal(store.comparisons.experimentLink(project, compared.id).brief_id, noteId);
       assert.equal(await page.locator('[data-film-moment="850"]').count(), 1);
       assert.equal(await page.locator('[data-film-moment="750"]').count(), 1);

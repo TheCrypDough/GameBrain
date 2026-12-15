@@ -284,6 +284,8 @@ After the verdict, the creator can ask the original specialist and team to plan 
 
 Team review is the conversation about one side of a comparison. It stays with that version, the question the creator sent and the evidence available then. New builds, tests and other conversations do not replace the reply. Project chat has its own draft. Switching between them leaves the creator's preview in place.
 
+A saved direction is the creator’s wording for a change, linked to the exact team reply and chosen option or specialist. Two directions can start from the same version and use the same words. Their work stays separate. The latest mission may still need approval while an earlier result remains available. A rendered scene can be watched on its own before it is assembled into a playable movie.
+
 The unchanged check reopens the version and moment from that discussion. The creator tries it and can send a fresh observation back to the same team. Both options use the same specialist’s check. A follow-up preserves the original verdict and records no automatic pass or failure.
 
 An edit direction starts another experiment from the version the creator chose. The creator’s wording belongs to the edit. The next comparison keeps the specialist’s method and starts with the earlier question. For a marked screening, a timeline copy uses the inputs of the recorded render. For a playable movie, an outcome copy replaces one scene in a new private version of the screened movie. Every route into that scene uses the replacement. The current draft stays independent.

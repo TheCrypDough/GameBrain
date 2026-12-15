@@ -281,10 +281,18 @@ async function checkDirectionBuild({ store, project, other, root, base, origin, 
   const scopeId = store.missions.saveScope(project, { ...scope, mode: 'mission' });
   const tab = await page(375);
   const url = origin + base + '/comparisons?experiment=' + chosenPlan.noteId;
-  const response = await tab.goto(url);
+  const previousComparison = store.releaseExperiment(project, chosenPlan.noteId).latest;
+  const reviewPath = base + '/canvas?comparison=' + chosenPlan.comparisonId + '&revision=' + chosenPlan.revisionId +
+    '&discussion=' + chosenPlan.missionId;
+  await tab.goto(origin + reviewPath);
+  const entry = tab.locator('[data-saved-note="' + chosenPlan.noteId + '"]');
+  assert.ok((await entry.innerText()).includes(chosenPlan.direction));
+  const startUrl = await entry.getByRole('link', { name: /Build and compare/u }).getAttribute('href');
+  assert.equal(origin + startUrl, url + '&build=1#direction-build');
+  const response = await tab.goto(origin + startUrl);
   assert.equal(response.status(), 200, await tab.locator('body').innerText());
   const panel = tab.locator('#direction-build');
-  await panel.getByText('Build and compare from your workspace').click();
+  assert.ok(await panel.locator('form').isVisible());
   const fields = await panel.locator('form').evaluate(form => Object.fromEntries(new FormData(form)));
   assert.equal(fields.scopeId, scopeId);
   assert.equal(fields.profile, 'phone');
@@ -310,6 +318,11 @@ async function checkDirectionBuild({ store, project, other, root, base, origin, 
   assert.equal(details(mission).state, 'draft');
   assert.equal(details(mission).comparisonQa, undefined);
   assert.equal(details(mission).directionBuild.direction, chosenPlan.direction);
+  const active = store.reviewDirections(project, chosenPlan.missionId).find(row => row.noteId === chosenPlan.noteId);
+  assert.equal(active.work.id, mission);
+  assert.equal(active.work.state, 'draft');
+  assert.equal(active.work.next.specialist, browserQaSpecialist.name);
+  assert.deepEqual(active.latest, previousComparison);
   assert.ok(!(await worker.tick()));
   const tasks = await run(mission);
   assert.deepEqual(tasks.map(task => task.action), ['test', 'build', 'test']);
@@ -320,6 +333,12 @@ async function checkDirectionBuild({ store, project, other, root, base, origin, 
   assert.equal(pair.criterion, chosenPlan.question);
   assert.equal(pair.verdict, null);
   assert.equal(store.comparisons.experimentLink(project, comparisonId).brief_id, chosenPlan.noteId);
+  const chosen = store.reviewDirections(project, chosenPlan.missionId).find(row => row.noteId === chosenPlan.noteId);
+  assert.equal(chosen.latest.id, comparisonId);
+  assert.equal(chosen.work.next, undefined);
+  assert.equal(chosen.contributor, chosenPlan.contributor);
+  const reviewPage = await (await request(reviewPath)).text();
+  assert.ok(reviewPage.includes('href="' + base + '/comparisons/' + comparisonId + '"'));
   const [check] = store.missions.comparisonPlaytests(project, comparisonId);
   assert.deepEqual(check.results.map(test => [test.revisionId, test.outcome, test.deliveryId]), [
     [pair.baseline_id, 'passed', tasks[0].delivery_id], [pair.candidate_id, 'passed', tasks[2].delivery_id]]);
@@ -1040,6 +1059,12 @@ test('the original team plans from a creator-selected build after an experiment 
   const chosen = await post(path + '/direction', memberPick);
   const chosenPlan = store.releaseExperiment(project, memberPick.requestId);
   assert.equal(chosenPlan.contributor, contribution.author);
+  const savedEdits = (await (await progress()).json()).directions;
+  assert.ok(savedEdits.includes('data-saved-note="' + memberPick.requestId + '"'));
+  assert.ok(savedEdits.includes('data-saved-note="' + pick.requestId + '"'));
+  assert.ok(savedEdits.includes(contribution.author) && savedEdits.includes('Build and compare'));
+  assert.ok(!savedEdits.includes(observations) && !savedEdits.includes('Give each tap a separate flash.'));
+  assert.deepEqual(store.reviewDirections(other, fromMission), []);
   assert.equal(chosenPlan.direction, pick.brief);
   assert.equal(chosenPlan.change, contribution.change);
   assert.equal(chosenPlan.repeat, nextPlan.repeat);
@@ -1356,15 +1381,16 @@ test('a release observation saves the open version and asks the original team wi
   const archive = await mkdtemp(join(tmpdir(), 'gamebrain-experiment-'));
   t.after(() => rm(archive, { recursive: true, force: true }));
   await backupStudio(root, join(archive, 'snapshot'));
-  for (const version of [85, 84, 83, 82]) {
+  for (const version of [86, 85, 84, 83, 82]) {
     const dir = join(archive, 'schema-' + version);
     await restoreStudioBackup(join(archive, 'snapshot'), dir);
     const db = join(dir, 'studio.sqlite');
-    if (version < 85) {
+    if (version < 86) {
       const prior = new DatabaseSync(db);
       try {
         assert.ok(prior.prepare("SELECT 1 FROM local_job WHERE result ->> '$.experiment.question' = ?").get(testPlan.question));
-        prior.exec('DROP TABLE experiment_contribution; PRAGMA user_version = 84;');
+        prior.exec('DROP TABLE comparison_option_note; DROP INDEX experiment_directions_by_mission; PRAGMA user_version = 85;');
+        if (version < 85) prior.exec('DROP TABLE experiment_contribution; PRAGMA user_version = 84;');
         if (version < 84) prior.exec('DROP TABLE screening_assembly; DROP TABLE screening_copy; DROP TABLE experiment_direction; PRAGMA user_version = 83;');
         if (version === 82) prior.exec(`DROP TABLE release_experiment_comparison;
           UPDATE local_job SET result = json_remove(result, '$.experiment') WHERE result ->> '$.experiment' IS NOT NULL;
@@ -1381,8 +1407,8 @@ test('a release observation saves the open version and asks the original team wi
     } finally { restored.close(); }
     const check = new DatabaseSync(db);
     try {
-      assert.equal(check.prepare('PRAGMA user_version').get().user_version, 85);
-      for (const table of ['experiment_contribution', 'experiment_direction', 'screening_copy', 'screening_assembly']) {
+      assert.equal(check.prepare('PRAGMA user_version').get().user_version, 86);
+      for (const table of ['comparison_option_note', 'experiment_contribution', 'experiment_direction', 'screening_copy', 'screening_assembly']) {
         assert.equal(check.prepare('SELECT count(*) AS n FROM ' + table).get().n, 0);
       }
       assert.deepEqual(check.prepare('PRAGMA foreign_key_check').all(), []);

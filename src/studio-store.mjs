@@ -53,7 +53,7 @@ import { createPortableResultStore } from './portable-engine.mjs';
 import { createNpcStore, npcPreviewSchema } from './npc-preview.mjs';
 import { createSteamInstallStore, steamInstallSchema } from './steam-install-store.mjs';
 import { comparisonSchema, createComparisonStore } from './revision-comparison.mjs';
-import { experimentContributionSchema, experimentEditSchema, releaseExperiment, releaseExperimentSchema } from './release-experiment.mjs';
+import { comparisonDirectionSchema, experimentContributionSchema, experimentEditSchema, releaseExperiment, releaseExperimentSchema, reviewDirections } from './release-experiment.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 
 export { StudioError } from './studio-fields.mjs';
@@ -274,7 +274,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 85) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 86) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -363,6 +363,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 82) db.exec(releaseExperimentSchema);
       if (version <= 83) db.exec(experimentEditSchema);
       if (version <= 84) db.exec(experimentContributionSchema);
+      if (version <= 85) db.exec(comparisonDirectionSchema);
     });
   } catch (error) {
     db.close();
@@ -948,6 +949,9 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     releaseExperiment(projectId, noteId) {
       return releaseExperiment(db, projectId, noteId);
     },
+    reviewDirections(projectId, missionId, limit = -1) {
+      return reviewDirections(db, projectId, missionId, limit);
+    },
     comparisonRevisions(projectId) {
       return db.prepare('SELECT id, label FROM revision WHERE project_id = ? ORDER BY created_at DESC, rowid DESC').all(projectId);
     },
@@ -1087,7 +1091,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     productionDirection: canvas.productionDirection,
     canvasVersions,
     latestRevision: canvasVersions.latest,
-    postBrief(projectId, { id, brief }, view, filmOutcome, { teamCheck, directionMission, contributorTask } = {}) {
+    postBrief(projectId, { id, brief }, view, filmOutcome, { teamCheck, directionMission, contributorTask, comparisonOption } = {}) {
       const text = required(brief, 'Project brief', view ? noteLimit : briefLimit);
       if (typeof id !== 'string' || !briefId.test(id)) throw new StudioError('Refresh the Canvas before posting.');
       return write(() => {
@@ -1130,6 +1134,21 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
             (db.prepare('SELECT mission_id FROM experiment_direction WHERE brief_id = ?').get(id)?.mission_id !== directionMission ||
              db.prepare('SELECT task_id FROM experiment_contribution WHERE brief_id = ?').get(id)?.task_id !== contributorTask)) {
           throw new StudioError('Start a separate direction for a different discussion.', 409);
+        }
+        if (comparisonOption && result.changes) {
+          const { fromMission, option, canvasReplyPlan: { source, team } } = missions.canvasOption(projectId, comparisonOption);
+          const ref = source.canvasReference;
+          if (!source.comparisonId || source.experimentNoteId || team?.missionId !== fromMission ||
+              directionMission || teamCheck || filmOutcome || !binding || ref?.revisionId !== binding.revisionId ||
+              !isDeepStrictEqual(ref.view, { source: binding.source, clipId: binding.clipId, ms: binding.ms })) {
+            throw new StudioError('Choose an option from this comparison and version.', 409);
+          }
+          db.prepare('INSERT INTO comparison_option_note VALUES (?, ?, ?)').run(id, fromMission, option);
+        } else if (!result.changes) {
+          const prior = db.prepare('SELECT mission_id, option_index FROM comparison_option_note WHERE brief_id = ?').get(id);
+          if (prior?.mission_id !== comparisonOption?.fromMission || (prior && String(prior.option_index) !== comparisonOption.option)) {
+            throw new StudioError('Start a separate direction for another option.', 409);
+          }
         }
         if (teamCheck) teamRetests.attach(id, projectId, teamCheck.id, teamCheck.observation, binding, result.changes);
         else if (!result.changes && db.prepare('SELECT 1 FROM team_check_note WHERE brief_id = ?').get(id)) {
