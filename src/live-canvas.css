@@ -72,6 +72,9 @@
 .lc-thread { display: flex; flex-direction: column; max-height: max(580px, calc(100dvh - 180px)); position: sticky; top: 10px; grid-row: span 2; }
 .lc-thread header, .lc-queue header { padding: 14px; border-bottom: 1px solid var(--rule); }
 .lc-thread header a, .lc-queue header a { margin-left: auto; }
+.lc-thread .release-step { margin: 0; padding-inline: 14px; border-top: 0; max-height: 32dvh; overflow: auto; }
+.lc-thread .release-step summary { color: var(--mint); }
+.lc-thread .release-step button { font-size: .86rem; }
 .lc-thread > ol, .lc-queue ul { list-style: none; padding: 0 14px; margin: 0; }
 .lc-thread > ol { overflow-y: auto; overflow-anchor: none; min-height: 185px; flex: 1 1 clamp(340px, 55dvh, 700px); }
 .lc-proposals { margin: 12px 0; font-size: .9rem; }

@@ -11,7 +11,7 @@ import { leadReviewTeam } from './lead-review.mjs';
 import { specialistMessageLimit } from './specialist-conversations.mjs';
 import { findSpecialist, specialistNamed, specialistTeams, studioLeadership } from './specialist-roster.mjs';
 import { e, projectPath, layout, captionTrack, findingCaptureForm, formatPostTime, missionProgress, workingChoice, planningEvidence,
-  canvasQuestionLink, canvasReplyPlanLink, questionContext, proposalCard, filmBriefLinks } from './studio-pages.mjs';
+  canvasQuestionLink, canvasReplyPlanLink, questionContext, proposalCard, filmBriefLinks, releaseHandoff } from './studio-pages.mjs';
 
 const open = 'target="_blank" rel="noopener"';
 const stamp = ms => (ms / 1000).toFixed(3) + ' s';
@@ -31,6 +31,7 @@ function postRow(base, post, { leads, roundtable, scopeId, mode, prototypes, fil
     ${post.canvas_recipients ? `<p>To ${e(JSON.parse(post.canvas_recipients).join(', '))}</p>` : ''}
     ${questionContext(base, post)}
     ${planningEvidence(base, post)}
+    ${releaseHandoff(base, post, open)}
     <p class="prose">${e(post.note_revision ? noteText(post.body) : post.body)}</p>
     ${post.lead_proposal && !post.handoff_hold
       ? proposalCard(JSON.parse(post.lead_proposal), base + '/missions', post.mission_id, post.id, post.proposal_missions, true, post.canvas_option, post.comparison_id) : ''}
@@ -398,6 +399,7 @@ export function liveCanvasPage(project, settings) {
         </section>
         <section class="lc-thread" aria-labelledby="lc-chat">
           <header><h2 id="lc-chat">Project conversation</h2><a class="lc-jump" href="#lc-preview">Preview ↑</a><a ${open} href="${base}#conversation">History</a></header>
+          <div data-release-step>${settings.releaseStep ?? ''}</div>
           <ol data-posts aria-label="Recent messages" tabindex="0">${feed.posts}</ol>
           <button data-unread type="button" hidden>Show new messages ↓</button>
           <form data-compose method="post" action="${base}/canvas">

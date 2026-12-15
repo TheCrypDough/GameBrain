@@ -144,7 +144,7 @@ import { editStory, isStoryBuild, readStory, storyVersion, storyRehearsal } from
 import { courierOf } from './sky-courier.mjs';
 import { isThreeGame, threeGame } from './three-game.mjs';
 import { threeStarters } from './three-starters.mjs';
-import { copyReviewPage } from './studio-pages.mjs';
+import { copyReviewPage, releaseStep } from './studio-pages.mjs';
 
 const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./flight-report.css', import.meta.url), 'utf8') + '\n' +
@@ -206,6 +206,7 @@ const spotlightRoute = new RegExp(`^/spotlight(?:/(${uuid})(?:/vote/(${uuid}))?)
 const spotlightStudioRoute = new RegExp(`^/studio/spotlight(?:/(${uuid})(?:/(enter|certify|withdraw|cancel))?)?$`);
 const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation|decisions|assets|web-import|release-history)(?:/(${uuid})/(review|publish|destination|web-download|public-dialogue|release-details|listing-preview|release-cover|release-draft|discard-release-draft|desktop-startup|android-startup|google-play-test))?)?$`);
 const canvasQuestionRoute = new RegExp(`^/studio/projects/(${uuid})/conversation/question/(brief|handoff)/(${uuid})$`);
+const releaseCheckInRoute = new RegExp(`^/studio/projects/(${uuid})/conversation/release-check$`);
 const canvasReplyPlanRoute = new RegExp(`^/studio/projects/(${uuid})/conversation/plan/(${uuid})$`);
 const gameDesignRoute = new RegExp(`^/studio/projects/(${uuid})/game-design(?:/([1-9][0-9]{0,14})(?:/(download|plan))?)?$`);
 const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share|/(guides|model))?)?$`);
@@ -1682,6 +1683,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             typeof runner.validateTask === 'function' ? scope : null;
           const working = store.canvasVersions.state(projectId);
           const latest = working?.latest;
+          const stepFor = id => releaseStep(`/studio/projects/${projectId}`,
+            store.releaseGuide(projectId, id, chatScope?.id), chatScope, true);
           const feed = liveCanvasFeed(projectId, store.conversation(projectId), store.missions.list(projectId, 4), {
             leads: canConveneLeads(scope), roundtable: canConveneLeads(scope, true), scopeId: scope?.id, mode: scope?.mode,
             prototypes: project.media === 'game', filmProject: project.media === 'film',
@@ -1696,7 +1699,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 active.until = screeningClock() + active.duration;
               } else response.setHeader('X-Canvas-Expired', 'yes');
             }
-            const value = { ...feed, latest, versionKey: working?.key, working: workingPanel(projectId, working, request.headers['x-canvas-revision']) };
+            const selectedId = request.headers['x-canvas-revision'];
+            const value = { ...feed, latest, versionKey: working?.key, working: workingPanel(projectId, working, selectedId),
+              releaseStep: stepFor(selectedId) };
             const tag = '"' + createHash('sha256').update(JSON.stringify(value)).digest('hex') + '"';
             response.setHeader('ETag', tag);
             if (request.headers['if-none-match'] === tag) {
@@ -1769,6 +1774,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const voice = enableDictation(response, true);
           response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; frame-src 'self'; media-src 'self'${voice ? ' blob:' : ''}; script-src 'self'; img-src blob:; connect-src 'self'`);
           return page(response, liveCanvasPage(project, { feed, selected, revisions: store.comparisonRevisions(projectId),
+            releaseStep: stepFor(selected?.id),
             direction: !trial && ['web', 'preview'].includes(view?.id) && store.productionDirection(projectId, selected),
             clueReport: illustrated ? store.missions.clueReport(projectId, selected.id) : undefined,
             writingReport: illustrated ? store.missions.clueReport(projectId, selected.id, null, 'writing') : undefined,
@@ -5166,6 +5172,16 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return redirect(response, `/studio/projects/${projectId}/missions/${question.id}`);
           }
         }
+        const checkIn = path.match(releaseCheckInRoute);
+        if (checkIn && method === 'POST') {
+          const projectId = checkIn[1];
+          back = `/studio/projects/${projectId}#conversation`;
+          if (!runner.localTextConfigured || typeof runner.validateTask !== 'function') {
+            throw new StudioError('Configure local specialist conversations before starting a release check-in.', 409);
+          }
+          const id = store.missions.draftReleaseCheckIn(projectId, await formData(request), (task, input) => runner.validateTask(task, input));
+          return redirect(response, `/studio/projects/${projectId}/missions/${id}`);
+        }
         const target = path.match(studioRoute);
         if (target) {
           const [, projectId, resource, revisionId, operation] = target;
@@ -5207,6 +5223,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const details = store.projectDetails(projectId);
             const conversation = store.conversation(projectId, Number(url.searchParams.get('chat') ?? 1));
             const scope = store.missions.scope(projectId);
+            const guideScope = runner.localTextConfigured && canConsultSpecialists(scope) && typeof runner.validateTask === 'function' ? scope : null;
+            conversation.releaseStep = releaseStep(`/studio/projects/${projectId}`,
+              store.releaseGuide(projectId, store.canvasVersions.state(projectId)?.current.id, guideScope?.id), guideScope);
             const canConveneAndroid = runner.canCheckAndroid && canRunGodotPackagedCheck(scope);
             const roundtableCuts = reviewMedia && runner.filmRenderConfigured && canRenderCut(scope) ? store.content.renderableCuts(projectId) : [];
             const candidateWorkers = details.project.media === 'game' && canConveneLeads(scope, true) &&

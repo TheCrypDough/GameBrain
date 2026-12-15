@@ -733,6 +733,9 @@ test('renders the approved timeline and publishes a verified captioned cut after
     const rework = await run(await post(copy + '/render', {}), 1);
     const [result] = store.content.renders(project, copyId);
     assert.ok(result.revision_id && result.mission_id === rework.id);
+    const firstStep = store.releaseGuide(project, result.revision_id);
+    assert.equal(firstStep.lead, 'Cinematics & Editorial Lead');
+    assert.equal(firstStep.href, base + '#revision-' + result.revision_id);
     const corrected = join(storageDirectory, result.preview.id);
     assert.ok((await levels('0.78', '0.1', corrected))[880] < 0.005);
     assert.ok((await levels('1.12', '0.1', corrected))[880] > 0.032);
@@ -888,12 +891,16 @@ test('renders the approved timeline and publishes a verified captioned cut after
     assert.ok(recorded.includes('New mark · 0.950 s') && recorded.includes('Original mark · 0.750 s'));
     assert.ok(recorded.includes(verdict.notes));
     const reviewPath = finding + '/release?revision=' + result.revision_id + '&retest=' + verdict.requestId;
+    const guidance = store.releaseGuide(project, result.revision_id);
+    assert.equal(guidance.lead, 'Marketing & Audience Lead');
+    assert.equal(guidance.kind, 'film');
     const reviewPage = await (await send(reviewPath)).text();
     assert.match(reviewPage, /Watch the full cut with sound/u);
     assert.ok(!reviewPage.includes(verdict.notes));
     const newsletterId = store.marketing.addCopy(project, { channel: 'newsletter', title: 'Listen for the bell',
       copy: 'Where does the sound take you?', revisionId: result.revision_id });
     const copyPath = base + '/marketing/assets/' + newsletterId + '/review';
+    assert.equal(store.releaseGuide(project, result.revision_id).href, copyPath);
     const screening = await (await send(copyPath)).text();
     assert.match(screening, /Cinematics &amp; Editorial Lead/u);
     assert.ok(screening.includes('/revisions/' + result.revision_id + '/preview/media'));
@@ -909,6 +916,11 @@ test('renders the approved timeline and publishes a verified captioned cut after
       await page.locator('video').evaluate(video => { video.muted = true; return video.play(); });
       await page.waitForFunction(() => document.querySelector('video').currentTime > 0);
       assert.equal(await page.getByLabel('Audience copy').inputValue(), 'Where does the sound take you?');
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await page.goto(origin + base + '/canvas?revision=' + result.revision_id);
+      const guide = page.locator('[data-release-step]');
+      await guide.locator('summary').tap();
+      assert.equal(await guide.getByRole('link', { name: /Review newsletter/iu }).getAttribute('href'), copyPath);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     }
     assert.equal(store.workbench.details(project, findingId).retests.filter(row => row.check_id).length, 1);

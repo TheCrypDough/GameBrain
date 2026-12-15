@@ -135,6 +135,9 @@ test('publishes one listing with reviewed Windows and Linux packages and revisio
   assert.equal((await request(savedPath, undefined, false)).status, 303);
   assert.match(await (await request('/studio')).text(), /Browser playtest[\s\S]*Release draft/u);
   const savedDraft = studio.listingDraft(project, main);
+  const savedGuide = studio.releaseGuide(project, main);
+  assert.equal(savedGuide.href, savedPath);
+  assert.equal(savedGuide.label, 'Open saved listing');
   assert.deepEqual(new Set(savedDraft.targets), new Set([windows.id, linux.id, steam]));
   assert.deepEqual(studio.catalog(), []);
   await post(mainPath + '/release-details', { instructions: 'Start by tuning all three relays.' });
@@ -144,6 +147,9 @@ test('publishes one listing with reviewed Windows and Linux packages and revisio
   const savedForm = { ...selected, listingReviewKey: originalKey, listingDraftId: savedDraft.id };
   assert.equal((await request(mainPath + '/publish', savedForm)).status, 409);
   const staleDraft = await (await request(savedPath)).text();
+  const staleGuide = studio.releaseGuide(project, main);
+  assert.notEqual(staleGuide.key, savedGuide.key);
+  assert.equal(staleGuide.label, 'Recheck saved listing');
   assert.match(staleDraft, /The listing has changed/u);
   assert.doesNotMatch(staleDraft, /<button class="action">Publish Browser playtest/u);
   const currentHtml = await (await request(selectedPreview)).text();
@@ -385,7 +391,14 @@ test('publishes one listing with reviewed Windows and Linux packages and revisio
   studio.moderation.fileReport(new URL(heldDownload.releaseUrl).pathname.split('/').at(-1), reporter.id,
     { category: 'rights', details: 'Check the rights on Linux.' });
   const [report] = studio.moderation.dashboard().pending.rows;
+  const beforeHold = studio.listingPreview(project, main, savedDraft.targets);
+  await post(mainPath + '/release-draft', { ...draftForm, draftReviewKey: beforeHold.reviewKey });
   studio.moderation.decide(report.id, { action: 'hold', note: 'Hold the Linux package for review.' });
+  const blockedGuide = studio.releaseGuide(project, main);
+  assert.equal(blockedGuide.stage, 'delivery');
+  assert.equal(blockedGuide.href, base + '#revision-' + main);
+  assert.equal((await request(base + '/canvas?revision=' + main)).status, 200);
+  await post(mainPath + '/discard-release-draft', { expectedDraftId: studio.listingDraft(project, main).id });
   assert.equal((await request(new URL(heldDownload.url).pathname, undefined, false)).status, 404);
   const heldId = new URL(heldDownload.releaseUrl).pathname.split('/').at(-1);
   assert.equal((await request(activityPath, { ...invalid, destination: heldId }, false)).status, 404);

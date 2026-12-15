@@ -143,6 +143,10 @@ test('private reports can hold and restore an exact release revision across publ
   assert.equal((await send(`${moderation}/reports/${second.id}`, hold, studio)).status, 409);
   const [active] = store.moderation.dashboard().holds.rows;
   assert.equal(active.revision_id, revision);
+  const held = store.releaseGuide(project, revision);
+  assert.equal(held.stage, 'hold');
+  assert.equal(held.href, '/studio/moderation');
+  assert.ok(!held.copyHref && !held.source);
   for (const id of [alias, original]) {
     const path = `/releases/${id}`;
     for (const hidden of [path, `${path}/play`, `${path}/export`, `/play-assets/${id}/index.html`]) {

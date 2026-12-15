@@ -84,6 +84,14 @@ async function refresh(own = false) {
         empty.innerHTML = feed.firstSteps;
       }
       if (feed.queue !== previous?.queue) find('[data-queue]').innerHTML = feed.queue;
+      const guide = find('[data-release-step]');
+      if (feed.releaseStep !== previous?.releaseStep && feed.releaseStep !== guide.innerHTML) {
+        const expanded = guide.firstElementChild?.open;
+        const focused = guide.contains(document.activeElement);
+        guide.innerHTML = feed.releaseStep;
+        if (expanded && guide.firstElementChild) guide.firstElementChild.open = true;
+        if (focused) guide.querySelector('summary')?.focus({ preventScroll: true });
+      }
       if (working && feed.versionKey !== working.firstElementChild?.dataset.versionKey) {
         working.innerHTML = feed.working;
         const status = find('[data-working-status]');

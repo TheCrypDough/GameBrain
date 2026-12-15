@@ -24,8 +24,12 @@ const offers = {
     'What would someone expect to get? Check the price, eligibility and offer terms. Remove unconfirmed incentives.']
 };
 
+export function reviewTeam(kind) {
+  return reviews[kind];
+}
+
 export function copyTeam(kind, channel) {
-  return { ...reviews[kind], writer: launchTeam.find(member => member.channel === channel).role };
+  return { ...reviewTeam(kind), writer: launchTeam.find(member => member.channel === channel).role };
 }
 
 // The reviewer can point at saved words and propose a test. Only the creator

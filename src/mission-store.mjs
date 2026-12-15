@@ -184,7 +184,7 @@ const allowsFrozenDesktopStartup = (scope, inputs) => scope.actions.includes('te
   inputs?.every(input => scope.agents.includes(input?.desktopStartupAssignment?.agentId ?? desktopStartupSpecialist.id));
 
 export function createMissionStore(db, write, requireProject, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
-  marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserReports, canvasVersions, content, canvas, playableFilms) {
+  marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserReports, canvasVersions, content, canvas, playableFilms, releaseGuide) {
   const teamChecks = createTeamChecks(db, canvasOption, browserReports);
   function scope(projectId) {
     const row = db.prepare(`SELECT s.*, r.scope_id IS NOT NULL AS automaticCouncil, tools.scope_id IS NOT NULL AS automaticToolSearch
@@ -741,7 +741,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.leadReview') IS NOT NULL").get(missionId)) {
       throw new StudioError('The lead review uses the Producer, Creative Director and Main Studio Agent in order.', 409);
     }
-    if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND (json_extract(input, '$.launchRequest') IS NOT NULL OR json_extract(input, '$.copyReviewRequest') IS NOT NULL)").get(missionId)) {
+    if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND (json_extract(input, '$.launchRequest') IS NOT NULL OR json_extract(input, '$.copyReviewRequest') IS NOT NULL OR json_extract(input, '$.releaseCheckIn') IS NOT NULL)").get(missionId)) {
       throw new StudioError('Start a new marketing mission to change its evidence or specialist assignments.', 409);
     }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.announcementReviewRequest') IS NOT NULL").get(missionId)) {
@@ -3224,6 +3224,31 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return id;
       });
     },
+    draftReleaseCheckIn(projectId, { revisionId, scopeId, key }, validateTask) {
+      return write(() => {
+        const current = scope(projectId);
+        if (!canConsultSpecialists(current) || current.id !== scopeId) throw new StudioError('Review the current project scope before asking the team.', 409);
+        const guide = releaseGuide(projectId, revisionId, scopeId);
+        if (!guide || guide.key !== key) throw new StudioError('Reopen this version to see the current release step.', 409);
+        if (guide.missionId) return guide.missionId;
+        const { lead, kind, drafts, approved, stage, why } = guide;
+        const id = create(projectId, { title: `Release check-in · ${guide.revision.slice(0, 85)}`,
+          goal: 'Recommend one practical check for this version and explain why it helps. Leave every decision with the creator.' });
+        for (const [index, name] of [lead, 'Main studio agent'].entries()) {
+          const task = { specialist: index ? 'Main Studio Agent' : name, agentId: specialistConsultant.id, action: 'plan',
+            instructions: index ? 'Consider the specialist’s advice. Choose a check and ask the creator what they observe.'
+              : 'Choose a check from the saved release stage and explain its purpose.' };
+          const input = specialistWork(projectId, undefined, specialistNamed(name), current, undefined, null, []);
+          delete input.specialistWork.project.description;
+          input.specialistWork.releaseBriefing = { lead, kind, drafts, approved, stage, why };
+          if (!index) input.releaseCheckIn = { revisionId, scopeId, key, revision: guide.revision };
+          validateTask(task, input);
+          insertTask(id, index + 1, task, input);
+        }
+        if (current.mode === 'yolo') startReady(id, current);
+        return id;
+      });
+    },
     draftCopyReview(projectId, assetId, fields, validateTask) {
       const { scopeId, requestId, version } = fields;
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the copy to ask the team.', 409);
@@ -5266,6 +5291,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         launch: firstInput?.specialistWork?.launch,
         launchComparison: firstInput?.launchRequest?.comparisonId,
         launchRetest: firstInput?.launchRequest?.retest,
+        releaseCheckIn: firstInput?.releaseCheckIn && { ...firstInput.releaseCheckIn, ...firstInput.specialistWork.releaseBriefing },
         copyReview: firstInput?.copyReviewRequest && { ...firstInput.copyReviewRequest, ...firstInput.specialistWork.copyReview },
         announcementReview: firstInput?.specialistWork?.announcementReview,
         narratedCut: Boolean(firstInput?.narratedCut),
@@ -5340,6 +5366,12 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           const input = task.input && JSON.parse(task.input);
           if (input?.launchRequest?.retest) {
             workbench.releaseSource(projectId, input.specialistWork.launch.revision.id, input.launchRequest.retest);
+          }
+          if (input?.releaseCheckIn) {
+            const { revisionId, key } = input.releaseCheckIn;
+            if (releaseGuide(projectId, revisionId, current.id)?.key !== key) {
+              throw new StudioError('The release step changed. Return to the conversation for the latest check.', 409);
+            }
           }
           if (input?.copyReviewRequest) {
             const { assetId, version } = input.copyReviewRequest;
