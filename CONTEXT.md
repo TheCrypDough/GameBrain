@@ -110,6 +110,10 @@ A video that plays at a particular moment in a browser game. An event ties one s
 
 The moment gameplay resumes after a cinematic. Try watching to the end and skipping. Both should leave the player in the same state with a clear next action. The transition team can suggest cues and tests for a saved event. The creator judges the picture, sound and controls.
 
+### Gameplay cue comparison
+
+Two private browser game revisions share the same saved game, clip and event. One shows a marker when control returns. The other plays a sound and shows a caption. The creator records what happened after skipping and watching each version. The transition team can use all four observations to propose another test. A preference keeps the review tied to that revision. A tie or an inconclusive result keeps it tied to the original.
+
 ### Playable film
 
 A film with an opening scene, choices that lead to other scenes, and endings. A scene uses a finished render and can include captions. A playable film revision is the exact version screened, tested and published.

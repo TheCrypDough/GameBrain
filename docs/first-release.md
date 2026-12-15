@@ -169,6 +169,17 @@ Try a ferry crossing. Let the first successful decision bring the ferry to the p
 
 Illustrated games support successful decisions, setbacks and both endings. A sound clue for the next decision waits until the clip finishes or is skipped. Single-button games count moves from one. In Studio’s custom Three.js player a win or loss takes priority over a move, the simulation clock pauses and held controls release. Games with attached live characters keep their existing bindings and cannot be repackaged here.
 
+##### Try two cues when control returns
+
+1. Choose **Try both cues in the game** in the completed discussion to edit the team's suggestions. You can also choose **Compare gameplay cues** under the saved game on Canvas and design your own without running agents.
+2. Name the comparison and choose a saved event. Put a short marker like “Follow the pier lights” in one of nine screen positions. For the other version choose a sound, press **Listen** and write a caption like “A bell rings from the pier.” The marker may shift vertically to clear text and buttons. Check that it points to the right place, especially on drawn or 3D scenery.
+3. Choose **Create playable comparison**. Allow space for two private copies of the game and its packaged media. The original stays on Canvas. Switching between **Marker** and **Sound** restarts the game and keeps your unsaved notes on the page.
+4. Trigger the event, skip the film and write down your next action. Restart and let the film finish. Repeat for the other cue. Try muting the movie to check the caption. If you found the pier only after watching, the movie may be doing work the hint needs to do.
+5. **Record verdict** saves all four observations. Pick a favorite, a tie or another check. With local planning enabled, **Draft team review** prepares a mission for approval. In YOLO mode **Run team review** starts planning. The team gets your written observations and cue settings. Its advice still needs a playtest.
+6. Reopen either saved version on Canvas and choose **Replay cue comparison** to revisit the verdict and team reviews. **Edit cinematics** keeps each hint with its event when you change the clip. Choose **Remove gameplay cues in this revision** to clear them. Export and release remain separate decisions. The hint travels with the game. The comparison notes and team discussion stay private.
+
+##### Connect another browser engine
+
 For another engine’s **browser export**, add a call in the game’s own async event handler before exporting. In this example the event name in Studio is `gate.open`. The pause and resume functions stand for your engine’s own input, simulation and audio controls.
 
 ```js

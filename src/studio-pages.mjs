@@ -51,7 +51,7 @@ import { spotlightNoteLimit } from './spotlight-store.mjs';
 import { briefLimit, destinations, feedbackKinds, feedbackLimits, mediaTypes } from './studio-store.mjs';
 import { actionLabels, productionActions } from './dispatch-task.mjs';
 import { canConveneCouncil, councilBases, councilNotesLimit, councilRubric, councilSeats } from './review-council.mjs';
-import { comparisonLimits, comparisonVerdicts } from './revision-comparison.mjs';
+import { comparisonLimits, comparisonVerdicts, cueChecks, cueVerdicts } from './revision-comparison.mjs';
 import { noteLimit } from './live-canvas.mjs';
 import { comparisonAudio, comparisonLayouts } from './comparison-video.mjs';
 import { gameplayLimits } from './gameplay-footage.mjs';
@@ -1749,8 +1749,50 @@ function revisionDiscussion(base, path, saved, guide) {
   </details>`;
 }
 
+function cueScreen(base, path, saved, pair, variants) {
+  const { scope, event, visual, audio, soundName } = pair;
+  const notes = Object.entries(cueChecks).map(([name, label]) =>
+    `<label>${e(label)}<textarea id="cue-${name}" name="${name}" rows="2" maxlength="190" required placeholder="What did you do next?"></textarea></label>`).join('');
+  const reviewed = `<h2>${e(cueVerdicts[saved.verdict])}</h2><p class="prose">${e(saved.observations)}</p>
+    ${pair.reviews.map((review, index) => `<p><a href="${base}/missions/${e(review.id)}">${index ? 'Earlier' : 'Latest'} team review · ${e(review.state)}</a></p>`).join('')}
+    ${scope ? `<form method="post" action="${path}/return-team">
+      <input type="hidden" name="requestId" value="${randomUUID()}"><input type="hidden" name="scopeId" value="${e(scope.id)}">
+      <label>Ask the transition team<textarea name="question" maxlength="600" rows="3" required>What do my four observations tell us? Explain one change worth trying and how to check it.</textarea></label>
+      <p>The team receives these notes and the cue settings. Describe what happened in your own words.</p>
+      <button class="action">${scope.mode === 'yolo' ? 'Run team review' : 'Draft team review'}</button>
+    </form>` : `<p><a href="${base}/missions?agents=1#scope">Set up local planning</a> to discuss the results with the transition team.</p>`}`;
+  return `<header class="cue-heading">
+    <div class="row"><a href="${base}/comparisons">← Comparisons</a>
+      <a href="${base}/canvas?revision=${e(pair.revisionId)}">Original game</a>
+      ${pair.fromMission ? `<a href="${base}/missions/${e(pair.fromMission)}">Team discussion</a>` : ''}</div>
+    <h1>${e(saved.baseline_label.replace(/ · Marker$/u, ''))}</h1><p>${e(saved.criterion)}</p></header>
+    <div class="detail-grid studio-grid cue-review" id="cue-screen" data-event="${e(event)}">
+      <section class="panel compare-coach"><div class="row">
+        <button class="quiet" type="button" data-variant="0" aria-pressed="true">1 · Marker</button>
+        <button class="quiet" type="button" data-variant="1" aria-pressed="false">2 · Sound</button>
+        <button class="quiet" type="button" data-restart-cue>Restart</button>
+      </div>
+      <p data-hint="0">◆ ${e(visual.label)} · ${e(visual.anchor.replace('-', ' '))}</p>
+      <p data-hint="1" hidden>${e(soundName)} · ${e(audio.label)}</p>
+      <div data-cue-game></div>
+      ${variants.map((variant, i) => `<template>${variant.src ? comparisonPlayer(variant, i ? 'sound' : 'marker') :
+        '<p>The web player is unavailable on this host.</p>'}</template>`).join('')}
+      <p data-cue-status role="status">Trigger ${e(event)} and skip the movie. Restart and let it finish.</p>
+      <a data-cue-write hidden>Write an observation ↓</a>
+      <p class="meta">Switching cues restarts the game. Your notes stay here. Try muting the video to check the caption.</p>
+      </section>
+      <section class="panel comparison-verdict" id="comparison-verdict">${saved.verdict ? reviewed : `<h2>What helped you?</h2>
+        <a class="cue-back" href="#cue-screen">↑ Back to the game</a>
+        <form method="post" action="${path}">${notes}
+          <label>Verdict<select name="verdict" required><option value="">Choose a verdict</option>${options(cueVerdicts)}</select></label>
+          <button class="action">Record verdict</button></form>`}
+      </section>
+    </div>
+    <script type="module" src="/cue-comparison.js"></script>`;
+}
+
 export function comparisonPage(project, saved, [baseline, candidate], exportOptions) {
-  const { moment, guide } = exportOptions;
+  const { moment, guide, cuePair } = exportOptions;
   const inlineGame = guide?.evidence.kind === 'game' && guide.canShowFrames && guide.frames?.every(f => f.available)
     && Boolean(baseline.src && candidate.src);
   const inlineFilm = guide?.evidence.kind === 'film' && baseline.videoAvailable && candidate.videoAvailable;
@@ -1769,10 +1811,10 @@ export function comparisonPage(project, saved, [baseline, candidate], exportOpti
           ${area('observations', 'What did you observe?', comparisonLimits.observations)}
           <button class="action">Record verdict</button></form>`}
     </section>`;
-  return layout('Revision comparison', `
-    <div class="hero"><a class="back" href="${base}/comparisons">← Compare revisions</a><h1>Revision comparison</h1>
+  return layout(cuePair ? 'Compare gameplay cues' : 'Revision comparison', `
+    ${cuePair ? cueScreen(base, path, saved, cuePair, [baseline, candidate]) : `<div class="hero"><a class="back" href="${base}/comparisons">← Compare revisions</a><h1>Revision comparison</h1>
       <p>${e(project.title)}</p></div>
-    <section class="panel"><h2>Shared criterion</h2><p class="prose">${e(saved.criterion)}</p></section>
+    <section class="panel"><h2>Shared criterion</h2><p class="prose">${e(saved.criterion)}</p></section>`}
     ${guide ? comparisonCoach(base, path, guide, [baseline, candidate], saved.verdict, inlineGame) + decision : ''}
     ${exportOptions.next ? nextRevision(base, saved, exportOptions.next) : ''}
     ${exportOptions.filmReviewPair ? outcomeComparison(base, exportOptions.filmReviewPair, baseline, candidate) +
@@ -1782,13 +1824,13 @@ export function comparisonPage(project, saved, [baseline, candidate], exportOpti
       <script src="/film-moment.js" defer></script>` : ''}
     <div class="detail-grid comparison-grid" id="comparison-versions">${[baseline, candidate].map((v, i) =>
       comparisonVariant(base, v, i ? 'Candidate' : 'Baseline', exportOptions.working, i ? moment?.candidateMs : moment?.originalMs,
-        inlineFilm || inlineGame)).join('')}</div>
+        inlineFilm || inlineGame || cuePair)).join('')}</div>
     ${exportOptions.guide?.evidence.kind === 'game' ? '<a href="#compare-coach">Back to the playtests and verdict</a>' : ''}
     ${baseline.build && candidate.build && (exportOptions.playtest?.configured || exportOptions.playtest?.runs.length)
       ? comparisonPlaytests(base, path, exportOptions.playtest) : ''}
     ${exportOptions.startup ? comparisonStartupChecks(base, path, [baseline, candidate], exportOptions.startup) : ''}
     ${exportOptions.filmReviewPair ? '</details>' : ''}
-    ${exportOptions.guide ? '' : decision}
+    ${exportOptions.guide || cuePair ? '' : decision}
     ${exportOptions.configured || exportOptions.renders.length
       ? comparisonVideoExport(base, path, [baseline, candidate], exportOptions) : ''}`, 'studio');
 }
@@ -7066,6 +7108,7 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
   const source = mission.canvasReplyPlan?.source;
   const comparison = mission.canvasQuestion?.source.comparisonId ? mission.canvasQuestion.source : source?.comparisonId ? source : null;
   const cinematic = mission.canvasQuestion?.source.transition ? mission.canvasQuestion.source : source?.transition ? source : null;
+  const cuePlan = mission.canvasQuestion?.source.transition && mission.tasks.find(task => task.lead_proposal);
   const reports = comparison?.reports ?? mission.comparisonCoach?.reports;
   const productionKind = mission.proposal && mission.canvasReplyPlan?.productionKind;
   const firstMove = mission.prototype?.firstMove;
@@ -7198,7 +7241,11 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
       ${cinematic?.canvasReference ? `<section class="review"><h3>Test both exits · ${e(cinematic.transition)}</h3>
         <p>Skip the entire clip first. What in the game tells you what to do next? Restart, watch to the end and try the same action. A hint in the last frame alone misses everyone who skips.</p>
         <a href="${projectPath(project.id)}/canvas?revision=${e(cinematic.canvasReference.revisionId)}">Replay ${e(cinematic.canvasReference.label)}</a> ·
-        <a href="${projectPath(project.id)}/revisions/${e(cinematic.canvasReference.revisionId)}/cinematics">Try another cut</a></section>` : ''}
+        <a href="${projectPath(project.id)}/revisions/${e(cinematic.canvasReference.revisionId)}/cinematics">Try another cut</a>
+        ${cinematic.returnComparisonId ? `<p><a href="${projectPath(project.id)}/comparisons/${e(cinematic.returnComparisonId)}">Review the four observations</a></p>` : ''}
+        ${cuePlan ? `<p>The team works from text. Check its advice against the game. You can edit the marker and its position, choose a fixed sound and write the caption.</p>
+          <p><a class="action" href="${projectPath(project.id)}/revisions/${e(cinematic.canvasReference.revisionId)}/cinematics/returns?fromMission=${e(mission.id)}&amp;fromTask=${e(cuePlan.id)}">Try both cues in the game</a></p>` : ''}
+      </section>` : ''}
       ${mission.canvasQuestion?.teamPlan ? `<p>Once everyone replies, the Main Studio Agent compares the advice. Choosing a proposal creates a separate draft.</p>
         ${mission.canvasQuestion.planningFocus ? `<p class="prose"><strong>Planning focus</strong><br>${e(mission.canvasQuestion.planningFocus)}</p>` : ''}` : ''}
       ${mission.proposal && mission.canvasReplyPlan?.campaign ? `<section class="panel"><h2>Test your audience idea</h2>

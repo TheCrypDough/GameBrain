@@ -1,6 +1,6 @@
 // Embedded in each browser revision. Keep all runtime dependencies inside this
 // function. The game and videos are served from the same reviewed package.
-export function installCinematics(cues) {
+export function installCinematics(cues, returns) {
   const folder = new URL('.', document.currentScript.src);
   const clips = new Map(cues);
   let active;
@@ -8,6 +8,7 @@ export function installCinematics(cues) {
   function play(name) {
     if (!clips.has(name)) return Promise.resolve('unbound');
     if (active) return active.name === name ? active.promise : Promise.resolve('busy');
+    returns?.begin(name);
     let resolve;
     const promise = new Promise(done => { resolve = done; });
     const previous = document.activeElement;
@@ -59,6 +60,7 @@ export function installCinematics(cues) {
         ? previous : document.querySelector('#action:not(:disabled):not([hidden]),#reset');
       focus?.focus({ preventScroll: true });
       resolve(reason);
+      if (reason === 'ended' || reason === 'skipped') returns?.show(name, reason, muted);
     }
     function keys(event) {
       // The illustrated and 3D games also listen for keyboard controls.
@@ -100,4 +102,92 @@ export function installCinematics(cues) {
   window.GameBrainCinematics = Object.freeze({
     play, get active() { return Boolean(active); }, get finished() { return active?.promise; }
   });
+}
+
+// Kept self-contained for the exported player. Unlock audio on the game
+// gesture. If autoplay is unavailable the written cue still reaches the player.
+export function returnPlayer(entries, synth) {
+  const cues = new Map(entries);
+  let context, player, hint, timer;
+  function fit() {
+    if (!hint) return;
+    const label = hint.firstElementChild;
+    label.style.transform = '';
+    const box = label.getBoundingClientRect();
+    // Keep the chosen column. Shift just enough to clear nearby controls
+    // and text, even after a resize or phone rotation. Canvas artwork has
+    // no DOM bounds of its own and still needs a creator's placement check.
+    const selector = 'button, a, input, select, textarea, [role="button"], h1, p, output, #goal, #scene, #turn, #lives';
+    const controls = Array.from(document.querySelectorAll(selector)).slice(0, 160)
+      .map(node => node.getBoundingClientRect()).filter(rect => rect.width && rect.height &&
+        rect.left < box.right && rect.right > box.left && rect.bottom > 0 && rect.top < innerHeight);
+    const positions = [box.top, ...controls.flatMap(rect => [rect.bottom + 8, rect.top - box.height - 8])];
+    let best = box.top, score = Infinity;
+    for (const top of positions) {
+      if (top < 4 || top + box.height > innerHeight - 4) continue;
+      const overlap = controls.reduce((sum, rect) => sum + Math.max(0,
+        Math.min(rect.bottom, top + box.height) - Math.max(top, rect.top)), 0);
+      const cost = overlap * innerHeight + Math.abs(top - box.top);
+      if (cost < score) { best = top; score = cost; }
+    }
+    label.style.transform = 'translateY(' + (best - box.top) + 'px)';
+  }
+  function clear() {
+    clearTimeout(timer);
+    window.removeEventListener('resize', fit);
+    hint?.remove();
+    hint = undefined;
+    player?.stop();
+  }
+  function begin(name) {
+    clear();
+    if (cues.get(name)?.kind !== 'sound') return;
+    try {
+      context ??= new AudioContext();
+      player ??= synth(context);
+      if (context.state !== 'running') context.resume().catch(() => {});
+    } catch { /* Caption only. */ }
+  }
+  function show(name, reason, muted) {
+    const cue = cues.get(name);
+    if (!cue) return;
+    const visual = cue.kind === 'landmark';
+    const anchor = visual ? cue.anchor : 'bottom-center';
+    const [row, column] = anchor.split('-');
+    const node = document.createElement('div');
+    node.id = 'gb-return-cue';
+    node.dataset.kind = cue.kind;
+    node.dataset.exit = reason;
+    node.setAttribute('role', 'status');
+    node.style.cssText = 'position:fixed;inset:0;display:flex;pointer-events:none;z-index:2147483646;' +
+      'box-sizing:border-box;padding:clamp(10px,5vh,42px) 5%;' +
+      'align-items:' + ({ top:'flex-start', middle:'center', bottom:'flex-end' })[row] + ';' +
+      'justify-content:' + ({ left:'flex-start', center:'center', right:'flex-end' })[column];
+    const label = document.createElement('span');
+    label.style.cssText = 'display:flex;gap:9px;align-items:center;max-width:min(80%,32ch);background:#101a21f5;' +
+      'border:1px solid #eee8;color:#fff;padding:8px 12px;border-radius:6px;font:600 16px/1.35 system-ui;overflow-wrap:anywhere';
+    if (visual) {
+      const marker = document.createElement('span');
+      marker.setAttribute('aria-hidden', 'true');
+      marker.style.cssText = 'display:block;flex:none;width:10px;height:10px;transform:rotate(45deg);' +
+        'background:#ffc652;box-shadow:0 0 0 3px #ffc65244,0 0 16px #ffb62d;margin:3px';
+      label.append(marker);
+    } else if (!muted && context?.state === 'running') {
+      try { player.play(cue.sound); } catch { /* Caption only. */ }
+    }
+    label.append(document.createTextNode(cue.label));
+    hint = node;
+    document.body.append(node);
+    node.append(label);
+    fit();
+    window.addEventListener('resize', fit);
+    timer = setTimeout(clear, 5200);
+    // This is a convenience signal for the comparison screen. A game can
+    // send its own messages, so no verdict or playtest relies on this.
+    if (window.parent !== window) window.parent.postMessage({ type: 'gamebrain:cue', event: name, reason, muted }, '*');
+  }
+  for (const type of ['pointerdown', 'keydown', 'pagehide']) {
+    window.addEventListener(type, event => { if (!event.repeat && hint) clear(); }, true);
+  }
+  return { begin, show };
 }

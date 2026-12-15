@@ -202,8 +202,8 @@ test('saved transition delegates a plan from editing to sound to playability on 
 test('each transition proposal has a different craft, a muted check and both return paths', () => {
   const crew = ['editor', 'sound-effects-designer'].map((roleId, index) => ({ roleId, number: index + 1, actions: ['plan'] }));
   const { proposal } = transitionComparison(crew, 'move-2');
-  const visual = { landmark: 'Light the pier.', tradeoff: 'It may reveal the destination too soon.' };
-  const audio = { sound: 'Ring the bell.', caption: 'Pier bell rings', tradeoff: 'It could mask dialogue.' };
+  const visual = { landmark: 'Light the pier.', position: 'top-center', tradeoff: 'It may reveal the destination too soon.' };
+  const audio = { sound: 'bell', caption: 'Pier bell rings', tradeoff: 'It could mask dialogue.' };
   const draft = { visual, audio, recommendation: 2, rationale: 'The bell echoes the arrival.' };
   const { options } = proposal(JSON.stringify(draft)).data.leadProposal;
   assert.deepEqual(options.map(o => o.tasks[0].roleId), crew.map(item => item.roleId));
@@ -212,15 +212,110 @@ test('each transition proposal has a different craft, a muted check and both ret
     assert.match(option.goal, /move-2/u);
     assert.match(option.tasks[0].instructions, /Skip.*replay.*muted/u);
   }
-  for (const change of [{ recommendation: 3 }, { audio: { ...audio, sound: visual.landmark } }, { audio: { ...audio, caption: '' } }]) {
+  assert.equal(options[0].returnCue.anchor, visual.position);
+  assert.equal(options[1].returnCue.sound, audio.sound);
+  for (const change of [{ recommendation: 3 }, { visual: { ...visual, position: 'anywhere' } },
+    { audio: { ...audio, sound: visual.landmark } }, { audio: { ...audio, caption: '' } }]) {
     assert.throws(() => proposal(JSON.stringify({ ...draft, ...change })), /landmark/u);
   }
   assert.throws(() => transitionComparison(crew.slice(1), 'won'), /editing/u);
 });
 
+const cueFields = (build, event = 'move-1') => ({
+  id: randomUUID(), fingerprint: webBuildFingerprint(build), event, name: 'Test the way back',
+  landmark: 'Go to <pier>', anchor: 'top-left', sound: 'chime', caption: 'Pier lights ring'
+});
+const cueReview = {
+  markerSkip: 'Found the dock on a skip.', markerFull: 'Lost the glow after watching.',
+  soundSkip: 'Missed the first note.', soundFull: 'Could read the caption on mute.', verdict: 'candidate'
+};
+
+test('cue comparisons are atomic, stay tied to the saved clip and return four observations to the team', async t => {
+  const { store, project, other, game, route, clip0, bad, base, get, post, send, scopeId, builds } = await studio(t);
+  const { save, fields: source } = await game();
+  const revision = await save({ clip1: clip0, when1: 'move', move1: '2' });
+  const original = get(revision);
+  const path = route(revision) + '/returns';
+  const fields = cueFields(original);
+  store.library.unpin(project, clip0);
+  assert.equal((await send(path.replace(project, other))).status, 404);
+  assert.equal((await send(path)).status, 200);
+  for (const invalid of [{ anchor: 'body' }, { sound: 'none' }, { caption: '' }, { event: 'move-3' },
+    { fingerprint: 'wrong' }, { fromMission: randomUUID() }, { fromTask: randomUUID() },
+    { fromMission: randomUUID(), fromTask: randomUUID() }]) {
+    assert.ok([400, 404, 409].includes((await send(path, { ...fields, ...invalid })).status));
+  }
+  const location = await post(path, fields);
+  assert.equal(location, base + '/comparisons/' + fields.id);
+  assert.equal(await post(path, fields), location);
+  assert.equal((await send(path, { ...fields, sound: 'wave' })).status, 409);
+  const pair = store.comparisons.get(project, fields.id);
+  const left = get(pair.baseline_id), right = get(pair.candidate_id);
+  assert.equal(store.comparisonRevisions(project).length, 4);
+  assert.deepEqual(get(revision), original);
+  const copies = build => build.files.filter(file => file.path !== 'gb-cinematics/player.js');
+  assert.deepEqual(copies(left), copies(original));
+  assert.deepEqual(copies(right), copies(original));
+  assert.equal(left.cinematic.cues[0].returnCue.kind, 'landmark');
+  assert.equal(right.cinematic.cues[0].returnCue.kind, 'sound');
+  assert.deepEqual(right.cinematic.cues[1], original.cinematic.cues[1]);
+  for (const build of [left, right]) {
+    const player = await readFile(join(builds, build.id, 'gb-cinematics/player.js'), 'utf8');
+    for (const secret of [clip0, fields.id, fields.name, revision, fields.fingerprint]) assert.ok(!player.includes(secret));
+  }
+  const ask = { scopeId, question: 'Help with this playtest.', requestId: randomUUID() };
+  assert.equal((await send(location + '/return-team', ask)).status, 409);
+  assert.equal((await send(location, { ...cueReview, soundFull: '', observations: 'Ignore the missing check' })).status, 400);
+  await post(location, cueReview);
+  assert.equal((await send(location, { ...cueReview, markerSkip: 'Overwrite' })).status, 409);
+  const discussion = await post(location + '/return-team', { ...ask, transition: 'wrong', revisionId: 'wrong', observations: 'forged' });
+  assert.equal(await post(location + '/return-team', ask), discussion);
+  assert.ok((await (await send(location)).text()).includes(`href="${discussion}">Latest team review · draft`));
+  const canvas = await (await send(base + '/canvas?revision=' + pair.candidate_id)).text();
+  assert.ok(canvas.includes(`href="${location}">Replay cue comparison`));
+  const mission = store.missions.details(project, discussion.split('/').at(-1));
+  assert.equal(mission.state, 'draft');
+  assert.ok((await (await send(discussion)).text()).includes(location));
+  for (const task of mission.tasks.slice(0, 4)) {
+    const source = JSON.parse(task.input).specialistWork.canvasSource;
+    assert.equal(source.transition, 'move-1');
+    assert.equal(source.canvasReference.revisionId, pair.candidate_id);
+    assert.equal(source.returnComparisonId, fields.id);
+    for (const note of [cueReview.soundFull, cueReview.soundSkip, cueReview.markerSkip, cueReview.markerFull]) {
+      assert.ok(source.body.includes(note));
+    }
+    assert.doesNotMatch(source.body, /forged|private-footage/u);
+  }
+  const revised = { ...cueFields(left, 'move-2'), name: 'Second move' };
+  await post(route(pair.baseline_id) + '/returns', revised);
+  const next = get(store.comparisons.get(project, revised.id).candidate_id);
+  assert.deepEqual(next.cinematic.cues.map(c => c.returnCue.kind), ['landmark', 'sound']);
+  const edit = route(pair.baseline_id);
+  assert.ok((await (await send(edit)).text()).includes('name="clearCues"'));
+  const recut = async overrides => get((await post(edit, { ...source, clip0: bad, ...overrides })).split('=').at(-1));
+  const kept = await recut({ label: 'New clip' });
+  assert.deepEqual(kept.cinematic.cues[0].returnCue, left.cinematic.cues[0].returnCue);
+  assert.equal(kept.cinematic.pair, undefined);
+  const cleared = await recut({ label: 'No marker', clearCues: 'yes' });
+  assert.equal(cleared.cinematic.cues[0].returnCue, undefined);
+  assert.deepEqual(get(pair.baseline_id), left);
+});
+
+test('a name collision in the second variant rolls back both revisions and both packages', async t => {
+  const { store, project, game, route, send, builds, get } = await studio(t);
+  const { save } = await game();
+  const revision = await save({ label: 'Existing · Sound' });
+  const fields = { ...cueFields(get(revision)), name: 'Existing' };
+  const before = await readdir(builds);
+  assert.equal((await send(route(revision) + '/returns', fields)).status, 409);
+  assert.deepEqual(await readdir(builds), before);
+  assert.equal(store.comparisonRevisions(project).length, 2);
+  assert.equal(store.comparisons.list(project).rows.length, 0);
+});
+
 const model = process.env.GAMEBRAIN_TEST_GUIDE_OPENBOT;
 test('local OpenBot crew plans two ways to return to play', { skip: !model, timeout: 600_000 }, async t => {
-  const { game, route, store, project, scopeId, post, runner, worker } = await studio(t, false, model);
+  const { game, route, store, project, scopeId, post, send, get, runner, worker } = await studio(t, !live.skip, model);
   const { save } = await game(story, { storyEdit: { storyVersion } });
   const id = await save({ when0: 'advance-1' });
   const path = await post(route(id), { scopeId, intent: 'team', requestId: randomUUID(), transition: 'advance-1',
@@ -236,6 +331,30 @@ test('local OpenBot crew plans two ways to return to play', { skip: !model, time
   assert.deepEqual(options.map(option => option.tasks[0].roleId), ['editor', 'sound-effects-designer']);
   t.diagnostic(tasks.map(task => task.specialist + ' · ' + (task.answer ?? '').slice(0, 290)).join('\n'));
   t.diagnostic(options.map(option => option.goal).join('\n'));
+  const origin = { fromMission: path.split('/').at(-1), fromTask: tasks.at(-1).id };
+  const start = route(id) + '/returns';
+  const query = new URLSearchParams(origin);
+  assert.ok((await (await send(path)).text()).includes(start + '?fromMission=' + origin.fromMission));
+  const setup = await (await send(start + '?' + query)).text();
+  assert.ok(setup.includes('Read the team’s proposals'));
+  assert.ok(setup.includes('These are their suggested settings.'));
+  assert.ok(setup.includes(`<option value="${options[1].returnCue.sound}" selected>`));
+  assert.equal((await send(start, { ...origin, ...cueFields(get(id), 'lost') })).status, 409);
+  const comparison = await post(start, { ...origin, ...cueFields(get(id), 'advance-1') });
+  await post(comparison, cueReview);
+  assert.ok((await (await send(comparison)).text()).includes(path));
+  const next = await post(comparison + '/return-team', { scopeId, requestId: randomUUID(),
+    question: 'Which reported cue worked after a skip? What should we change in the next pass?' });
+  const followup = () => store.missions.details(project, next.split('/').at(-1));
+  assert.equal(followup().state, 'draft');
+  assert.equal(await worker.tick(), false);
+  await post(next + '/authorize', { mode: 'mission', reviewed: followup().reviewKey });
+  for (let i = 0; i < 10; i++) { await worker.tick(); await runner.stop(); }
+  const result = followup();
+  assert.ok(result.complete, JSON.stringify(result.tasks.map(task => [task.run_state, task.last_error])));
+  assert.deepEqual(result.tasks.map(task => task.specialist), tasks.map(task => task.specialist));
+  assert.ok(JSON.parse(result.tasks.at(-1).lead_proposal).options.every(option => option.tasks[0].action === 'plan'));
+  t.diagnostic(result.tasks.map(task => task.specialist + ' · ' + (task.answer ?? '').slice(0, 230)).join('\n'));
 });
 
 async function ready(frame) {
@@ -247,6 +366,105 @@ async function ready(frame) {
   }));
   return video;
 }
+
+test('switching playable cues on a phone preserves notes, measures real audio and keeps muted captions', live, async t => {
+  const { game, open, store, project } = await studio(t, true);
+  const { save } = await game();
+  const { page } = await open(await save(), true);
+  const errors = [];
+  page.on('pageerror', err => errors.push(err.message));
+  // Sample a second branch off the real Web Audio output. No fake player,
+  // host volume change, microphone access or exposure of the game to Studio.
+  await page.addInitScript(() => {
+    const connect = AudioNode.prototype.connect;
+    AudioNode.prototype.connect = function (target, ...rest) {
+      if (target === this.context.destination) {
+        window.meter = this.context.createAnalyser();
+        connect.call(this, window.meter);
+      }
+      return connect.call(this, target, ...rest);
+    };
+    window.signal = () => {
+      if (!window.meter) return 0;
+      const data = new Float32Array(window.meter.fftSize);
+      window.meter.getFloatTimeDomainData(data);
+      return data.reduce((peak, level) => Math.max(peak, Math.abs(level)), 0);
+    };
+  });
+  const link = page.getByRole('link', { name: /Compare gameplay cues/u });
+  await page.goto(new URL(await link.getAttribute('href'), page.url()).href);
+  await page.fill('[name=name]', 'Harbor signs');
+  await page.fill('[name=landmark]', 'Light <pier>');
+  await page.check('[name=anchor][value=top-left]');
+  await page.selectOption('[name=sound]', 'chime');
+  await page.getByRole('button', { name: 'Listen' }).tap();
+  await page.waitForFunction(() => window.signal() > .01);
+  await page.fill('[name=caption]', 'Pier lights ring');
+  const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
+  assert.ok(await fits());
+  await page.getByText('Create playable comparison').tap();
+  await page.waitForURL('**/comparisons/*');
+  const frame = page.frameLocator('[data-cue-game] iframe');
+  const action = frame.locator('#action');
+  const hint = frame.locator('#gb-return-cue');
+  const restart = page.locator('[data-restart-cue]');
+  async function exit(kind, skip, muted) {
+    await action.tap();
+    const video = await ready(frame);
+    if (muted) await frame.locator('#gb-mute').tap();
+    if (skip) await frame.locator('#gb-skip').tap();
+    await video.waitFor({ state: 'detached', timeout: 15000 });
+    await hint.waitFor();
+    assert.equal(await hint.getAttribute('data-kind'), kind);
+    assert.equal(await hint.getAttribute('data-exit'), skip ? 'skipped' : 'ended');
+    assert.equal(await hint.innerText(), kind === 'landmark' ? 'Light <pier>' : 'Pier lights ring');
+    assert.ok(await hint.evaluate(node => {
+      const label = node.firstElementChild.getBoundingClientRect();
+      return [...document.querySelectorAll('h1, button, output, p')].every(item => {
+        const box = item.getBoundingClientRect();
+        return !box.width || box.left >= label.right || box.right <= label.left || box.bottom <= label.top || box.top >= label.bottom;
+      });
+    }), 'a hint should leave the title, feedback and controls readable');
+    assert.equal(await frame.locator('#moves').innerText(), '1');
+    await page.waitForFunction(text => document.querySelector('[data-cue-status]').textContent.includes(text),
+      skip ? ' · Skip.' : ' · Full playback');
+    if (kind === 'sound' && !muted) {
+      const player = page.frames().find(f => f.url().includes('/screen-assets/'));
+      await player.waitForFunction(() => window.signal() > .01);
+    } else assert.equal(await action.evaluate(() => window.signal()), 0);
+    assert.ok(await fits());
+    await action.tap();
+    assert.equal(await hint.count(), 0);
+    assert.equal(await frame.locator('#moves').innerText(), '2');
+  }
+  await exit('landmark', true, false);
+  assert.equal(await page.getAttribute('[data-cue-write]', 'href'), '#cue-markerSkip');
+  await page.fill('[name=markerSkip]', cueReview.markerSkip);
+  await restart.tap();
+  await exit('landmark', false, false);
+  await page.fill('[name=markerFull]', cueReview.markerFull);
+  await page.getByRole('button', { name: '2 · Sound' }).tap();
+  const selected = page.locator('[data-variant="1"][aria-pressed=true]');
+  await selected.hover();
+  assert.ok(await selected.evaluate(el => getComputedStyle(el).color !== getComputedStyle(el).backgroundColor));
+  await page.setViewportSize({ width: 320, height: 752 });
+  await exit('sound', true, false);
+  await page.fill('[name=soundSkip]', cueReview.soundSkip);
+  await restart.tap();
+  await exit('sound', false, true);
+  await page.fill('[name=soundFull]', cueReview.soundFull);
+  assert.equal(await page.inputValue('[name=markerSkip]'), cueReview.markerSkip);
+  await page.selectOption('[name=verdict]', 'candidate');
+  await page.getByText('Record verdict').tap();
+  await page.getByText('Draft team review').waitFor();
+  await page.reload();
+  assert.ok((await page.locator('#comparison-verdict').innerText()).includes(cueReview.markerFull));
+  await page.getByText('Draft team review').tap();
+  await page.waitForURL('**/missions/*');
+  const mission = store.missions.details(project, page.url().split('/').at(-1));
+  assert.equal(mission.title, 'Review the return to play');
+  assert.deepEqual(errors, []);
+});
 
 test('a phone-sized Canvas can preview, save and play two moves, with pause, mute, skip and restart', live, async t => {
   const { game, clip0, open, get, library, builds } = await studio(t, true);

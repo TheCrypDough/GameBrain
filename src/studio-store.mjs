@@ -618,7 +618,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
 
   const browserQa = createBrowserQaStore(db);
   const browserBuilds = createBrowserBuildStore(db);
-  const comparisons = createComparisonStore(db, write, project, revision);
+  const comparisons = createComparisonStore(db, write, project, revision, insertRevision);
   const workbench = createWorkbenchStore(db, write, project, revision, browserQa, canvas);
   const artDirection = createArtDirectionStore(db, write, project);
   const releaseCovers = createReleaseCoverStore(db, write, revision);

@@ -43,6 +43,7 @@ import { creativeGuides, guidedCrewLimit, transitionTeam } from './creative-guid
 import { createTeamChecks } from './team-check.mjs';
 import { productionHandoff, prototypePhonePlan, reviewMove, savedGame } from './production-handoff.mjs';
 import { comparisonCrew, comparisonPlanSource, comparisonReports, comparisonRoles, comparisonStudy } from './comparison-coaching.mjs';
+import { cueVerdicts, preferredRevision } from './revision-comparison.mjs';
 import { weatherContext, weatherProposal, weatherTeam } from './weather-pass.mjs';
 import { cameraCrew, crewContext, crewSequence } from './camera-crew.mjs';
 import { checkFilmPath, checkFilmPick, filmTeam, lockedFilmRoutes } from './film-paths.mjs';
@@ -448,11 +449,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     { workspace: current.workspace, desktopStartup, desktopStartupScopeId: current.id, ...extra });
   }
 
-  function comparisonCheckMissions(projectId, comparisonId, metadata) {
+  function comparisonCheckMissions(projectId, comparisonId, metadata, field = 'comparisonId') {
     return db.prepare(`SELECT m.id, m.state
       FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
       WHERE m.project_id = ? AND json_extract(t.input, ?) = ?
-      ORDER BY m.created_at DESC, m.rowid DESC LIMIT 5`).all(projectId, `$.${metadata}.comparisonId`, comparisonId);
+      ORDER BY m.created_at DESC, m.rowid DESC LIMIT 5`).all(projectId, `$.${metadata}.${field}`, comparisonId);
   }
 
   function browserRegression(projectId, findingId) {
@@ -2745,7 +2746,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     directQuestion(projectId, requestId) {
       return Boolean(questionRequest(projectId, requestId)?.direct);
     },
-    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds, teamPlan, focus, assignments, compareAction = '', view, checkAdvice, delegate, playableGuide, audienceGuide, productionGuide, outcomeReview, cueDelay, filmFindingId, study, cueBrief, repeat, repeatAction, observation, comparison, transition }, validateTask) {
+    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds, teamPlan, focus, assignments, compareAction = '', view, checkAdvice, delegate, playableGuide, audienceGuide, productionGuide, outcomeReview, cueDelay, filmFindingId, study, cueBrief, repeat, repeatAction, observation, comparison, transition, returnComparisonId }, validateTask) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the Canvas question before sending.');
       const goal = required(question, 'Canvas question', specialistMessageLimit);
       const roles = [...new Set(roleIds)].map(findSpecialist);
@@ -2825,6 +2826,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           ...(observation ? ['observation', observation.id, observation.reference.tests[0]?.id] : []),
           ...(comparison ? ['comparison', comparison.id, comparison.signature, comparison.revisionId] : []),
           ...(transition ? ['transition', transition] : []),
+          ...(returnComparisonId ? ['cue-review', returnComparisonId] : []),
           ...(direct ? [binding] : []),
           ...(checkAdvice ? ['check-advice', checkAdvice.designChoice, checkAdvice.testChoice] : []),
           ...(teamPlan ? ['team', planningFocus, compareAction] : [])])).digest('hex');
@@ -2851,6 +2853,19 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             body: `The saved ${film.kind} game plays a video on event “${transition}”. The player can finish it or skip it. ` +
               'A player who skips misses every frame and sound in the clip. Put a cue in gameplay when control returns on either path. ' +
               'You have the event binding only. Do not claim to have seen the picture, heard the sound or tested the controls.' };
+          if (returnComparisonId) {
+            const saved = comparisons.get(projectId, returnComparisonId);
+            const pair = comparisons.cuePair(projectId, saved.id);
+            if (!saved.verdict || pair?.event !== transition || binding.revisionId !== (preferredRevision(saved) ?? pair.revisionId)) {
+              throw new StudioError('Reopen the reviewed cue comparison.', 409);
+            }
+            reviewed.returnComparisonId = saved.id;
+            reviewed.author = 'Creator playtest';
+            reviewed.body = `Event “${transition}”. The creator compared two versions of the same game and clip.\n` +
+              `Marker · ${pair.visual.label} (${pair.visual.anchor}). Sound · ${pair.soundName}, caption “${pair.audio.label}”.\n` +
+              `Creator verdict · ${cueVerdicts[saved.verdict]}.\n${saved.observations}\n` +
+              'Use these as reported observations only. Do not claim you saw, heard or played the game. Explain which cue to keep or change and why.';
+          }
         } else if (comparison) {
           const pair = comparisons.get(projectId, comparison.id);
           const snapshot = comparisonStudy(db, browserReports, projectId, pair);
@@ -2870,7 +2885,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           throw new StudioError('Select a shared specialist answer to a Canvas question.');
         }
         const title = comparison ? 'Plan another revision' : observation ? 'Review the creator’s observations' : repeat ? 'What did the check miss?' :
-          moment ? 'Review a film moment' : transition ? 'Plan the return to play' : delegate ? 'Guided team discussion' : checkAdvice ? 'Canvas advice check' :
+          moment ? 'Review a film moment' : returnComparisonId ? 'Review the return to play' :
+            transition ? 'Plan the return to play' : delegate ? 'Guided team discussion' : checkAdvice ? 'Canvas advice check' :
             teamPlan ? 'Canvas team plan' : 'Canvas specialist question';
         const id = create(projectId, { briefId: source.briefId, title, goal });
         if (moment || review) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, review?.findingId ?? moment.id);
@@ -4355,6 +4371,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (current.mode === 'yolo') startReady(id, current);
         return id;
       });
+    },
+    returnReviews(projectId, id) {
+      return comparisonCheckMissions(projectId, id, 'specialistWork.canvasSource', 'returnComparisonId');
     },
     comparisonGuide(projectId, saved) {
       const study = comparisonStudy(db, browserReports, projectId, saved);

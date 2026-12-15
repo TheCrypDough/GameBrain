@@ -131,8 +131,8 @@ import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 import { maxInspectionImageBytes } from './raster-image.mjs';
 import { liveCanvasPage, liveCanvasFeed, workingPanel } from './live-canvas-page.mjs';
 import { ideaPage, storyEditorPage, videoIdeaPage } from './idea-page.mjs';
-import { cinematicSource, assembleCinematics } from './game-cinematics.mjs';
-import { cinematicPage } from './cinematic-page.mjs';
+import { cinematicSource, assembleCinematics, assembleReturnPair, returnPlan, returnProposal } from './game-cinematics.mjs';
+import { cinematicPage, returnSetupPage } from './cinematic-page.mjs';
 import { creativeGuides, transitionTeam } from './creative-guide.mjs';
 import { observationQuestion } from './team-check.mjs';
 import { editorialQuestion, filmComparisonTime } from './film-feedback.mjs';
@@ -158,6 +158,7 @@ const outcomeReplayScript = await readFile(new URL('./film-outcome-browser.js', 
 const filmMomentScript = await readFile(new URL('./film-moment.js', import.meta.url), 'utf8');
 const comparisonGuideScript = await readFile(new URL('./comparison-guide.js', import.meta.url), 'utf8');
 const cinematicEditorScript = await readFile(new URL('./cinematic-editor.js', import.meta.url), 'utf8');
+const cueComparisonScript = await readFile(new URL('./cue-comparison.js', import.meta.url), 'utf8');
 const transcriptScript = await readFile(new URL('./transcript-browser.js', import.meta.url), 'utf8');
 const environmentScripts = new Map(await Promise.all([
   ['/environment/flight-editor.js', './flight-editor.js'],
@@ -188,7 +189,7 @@ const studioId = new RegExp(`^${uuid}$`);
 const liveCanvasRoute = new RegExp(`^/studio/projects/(${uuid})/canvas(?:/(feed|restart|working))?$`);
 const prototypeRoute = new RegExp(`^/studio/projects/(${uuid})/prototype/(${uuid})$`);
 const storyEditorRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/story$`);
-const cinematicRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/cinematics$`);
+const cinematicRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/cinematics(/returns)?$`);
 const releaseRoute = new RegExp(`^/releases/(${uuid})(?:/(feedback|activity|experience|vote|rating|report|export|play|download|cover|watch(?:/media|/captions)?))?$`);
 const communityRoute = /^\/community(?:\/(join|sign-in|sign-out))?$/u;
 const communityFeedbackRoute = new RegExp(`^/community/feedback(?:/(${uuid}))?$`);
@@ -214,7 +215,7 @@ const androidApkRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uui
 const androidBundleRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/android-bundle$`);
 const revisionPackageRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/package$`);
 const councilRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/council$`);
-const comparisonRoute = new RegExp(`^/studio/projects/(${uuid})/comparisons(?:/(${uuid})(?:/(guide|plan|direction|playtest|desktop-startup|render|renders/([a-f0-9]{64})/library))?)?$`);
+const comparisonRoute = new RegExp(`^/studio/projects/(${uuid})/comparisons(?:/(${uuid})(?:/(guide|plan|direction|return-team|playtest|desktop-startup|render|renders/([a-f0-9]{64})/library))?)?$`);
 const editRoute = new RegExp(`^/studio/projects/(${uuid})/content/edits/(${uuid})(?:/(A|B|shots))?$`);
 const transcriptRoute = new RegExp(`^/studio/projects/(${uuid})/content/transcripts/(${uuid})(?:/(download|save))?$`);
 const editFrameRoute = new RegExp(`^/studio/projects/(${uuid})/content/edits/(${uuid})/frames/([1-9][0-9]?)$`);
@@ -372,6 +373,17 @@ async function askCanvas(runner, store, projectId, fields, source) {
     checkAdvice: fields.checkAdvice === 'yes' && { designChoice: fields.designChoice, testChoice: fields.testChoice } },
     (task, input) => runner.validateTask(task, input));
   return { id, mode: scope.mode };
+}
+
+function askTransitionTeam(runner, store, projectId, fields, revisionId, event, returnComparisonId) {
+  return askCanvas(runner, store, projectId, {
+    scopeId: fields.scopeId, teamPlan: 'yes', delegate: 'interactive',
+    focus: returnComparisonId
+      ? 'Use the four creator observations. Explain what changed between skipping and finishing. Improve both gameplay cues, respecting the verdict, and give each a retest.'
+      : 'Compare two ways to cue the next action in the game itself. Both ideas must work even if the player skips the entire clip. For each, teach one test after watching and one after skipping. Treat both ideas as untested.',
+    ...Object.fromEntries(transitionTeam.map(role => ['role-' + role, 'yes']))
+  }, { kind: 'direct', requestId: fields.requestId, transition: event, returnComparisonId,
+    question: required(fields.question, 'Transition question', 600), view: { revisionId, source: 'web' } });
 }
 
 async function canvasPlanAssignments(runner, scope, scopeId, roleIds) {
@@ -936,6 +948,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
         return response.end(previewProgressScript);
       }
+      if (method === 'GET' && path === '/cue-comparison.js') {
+        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+        return response.end(cueComparisonScript);
+      }
       if (method === 'GET' && path === '/cinematic-editor.js') {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
         return response.end(cinematicEditorScript);
@@ -1336,13 +1352,32 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         }
         const cinemaTarget = path.match(cinematicRoute);
         if (cinemaTarget && webBuilds && libraryFiles) {
-          const [, projectId, currentId] = cinemaTarget;
+          const [, projectId, currentId, returns] = cinemaTarget;
           const base = '/studio/projects/' + projectId;
           back = base + '/canvas?revision=' + currentId;
           const project = store.project(projectId);
           if (project.media !== 'game') throw new StudioError('Choose a game project.', 409);
           const current = store.revisionWebBuild(projectId, currentId);
           const previous = current.build.cinematic;
+          if (returns) {
+            if (!previous || store.npcCards.revision(currentId)) throw new StudioError('Choose a saved game cinematic without live characters.', 409);
+            if (!['GET', 'POST'].includes(method)) throw new StudioError('Method not allowed.', 405);
+            const fields = method === 'POST' ? await formData(request) : Object.fromEntries(url.searchParams);
+            const proposal = returnProposal(store, projectId, currentId, fields);
+            if (method === 'GET') {
+              response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'");
+              return page(response, returnSetupPage(project, currentId, current, proposal));
+            }
+            back = path;
+            const plan = returnPlan({ revisionId: currentId, build: current.build, proposal, fields });
+            if (!store.comparisons.existingCuePair(projectId, plan.pair)) {
+              await assembleReturnPair(webBuilds, current.build, plan, (left, right) => {
+                if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before saving.', 401);
+                return store.comparisons.saveCuePair(projectId, plan, left, right);
+              });
+            }
+            return redirect(response, `${base}/comparisons/${plan.pair.id}`);
+          }
           const revisionId = previous?.revisionId ?? currentId;
           const { build, label } = previous ? store.revisionWebBuild(projectId, revisionId) : current;
           if (store.npcCards.revision(revisionId) || (previous && store.npcCards.revision(currentId))) {
@@ -1364,15 +1399,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (fields.intent === 'team') {
             const cue = previous?.cues.find(item => item.event === fields.transition);
             if (!cue) throw new StudioError('Select an event from the saved game.', 409);
-            const { id } = await askCanvas(runner, store, projectId, {
-              scopeId: fields.scopeId, teamPlan: 'yes', delegate: 'interactive',
-              focus: 'Compare two ways to cue the next action in the game itself. Both ideas must work even if the player skips the entire clip. For each, teach one test after watching and one after skipping. Treat both ideas as untested.',
-              ...Object.fromEntries(transitionTeam.map(role => ['role-' + role, 'yes']))
-            }, { kind: 'direct', requestId: fields.requestId, transition: cue.event,
-              question: required(fields.question, 'Transition question', 600), view: { revisionId: currentId, source: 'web' } });
+            const { id } = await askTransitionTeam(runner, store, projectId, fields, currentId, cue.event);
             return redirect(response, `${base}/missions/${id}`);
           }
-          const id = await assembleCinematics({ projectId, revisionId, build, source, fields, store, webBuilds, libraryFiles },
+          const id = await assembleCinematics({ projectId, revisionId, build, source, fields, store, webBuilds, libraryFiles, previous },
             (name, candidate) => {
               if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before saving.', 401);
               const events = candidate.cinematic.cues.map(cue => cue.event).join(', ');
@@ -1658,7 +1688,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               rescue = hasRescue(build);
               illustrated = isStoryBuild(build);
               cinema = !trial && project.media === 'game' && libraryFiles && !screening.characters &&
-                !build.playableFilm && { events: build.cinematic?.cues.map(cue => cue.event) };
+                !build.playableFilm && { events: build.cinematic?.cues.map(cue => cue.event), pairId: build.cinematic?.pair?.id };
             }
             if (view.id === 'preview') track = store.revisionPreview(projectId, revisionId).captions;
           }
@@ -2260,6 +2290,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method === 'POST') {
             const fields = await formData(request);
             if (!id) return redirect(response, `${index}/${store.comparisons.create(projectId, fields)}`);
+            if (operation === 'return-team') {
+              const saved = store.comparisons.get(projectId, id);
+              const pair = store.comparisons.cuePair(projectId, id);
+              if (!pair || !saved.verdict) throw new StudioError('Record both exits for each cue before asking the team.', 409);
+              const question = await askTransitionTeam(runner, store, projectId, fields,
+                preferredRevision(saved) ?? pair.revisionId, pair.event, id);
+              return redirect(response, `/studio/projects/${projectId}/missions/${question.id}`);
+            }
             if (operation === 'plan') {
               const saved = store.comparisons.get(projectId, id);
               const guide = store.missions.comparisonGuide(projectId, saved);
@@ -2356,9 +2394,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }));
             filmReviewPair = { note, before, after };
           }
-          const guide = filmReviewPair || moment ? undefined : store.missions.comparisonGuide(projectId, saved);
+          const cuePair = store.comparisons.cuePair(projectId, id);
+          const guide = filmReviewPair || moment || cuePair ? undefined : store.missions.comparisonGuide(projectId, saved);
           response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; frame-src 'self'; media-src 'self'` +
-            (guide ? "; img-src 'self'" : '') + (filmReviewPair || moment || guide ? "; script-src 'self'" : ''));
+            (guide ? "; img-src 'self'" : '') + (filmReviewPair || moment || guide || cuePair ? "; script-src 'self'" : ''));
           const scope = store.missions.scope(projectId);
           const preferred = preferredRevision(saved);
           const selected = preferred && variants.find(item => item.id === preferred);
@@ -2373,6 +2412,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           };
           return page(response, comparisonPage(project, saved, variants, {
             next,
+            cuePair: cuePair && { ...cuePair, reviews: store.missions.returnReviews(projectId, id),
+              scope: canConsultSpecialists(scope) && canPlanCanvasReply(scope) &&
+              runner.localTextConfigured !== false && typeof runner.validateTask === 'function' && scope },
             filmReviewPair, moment, guide: guide && { ...guide, scope, canShowFrames: Boolean(workbenchFiles), configured: runner.localTextConfigured },
             working: store.canvasVersions.state(projectId),
             configured: runner.comparisonVideoConfigured, scoped: Boolean(scope?.agents.includes(ffmpegSpecialist.id) && scope.actions.includes('render')),

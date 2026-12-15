@@ -296,6 +296,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         ...(nominees.length && { eligibleSpecialists: nominees.map(({ id, name }) => ({ id, name })) }) } : input.context);
     const referenceVersion = canvasSource?.canvasReference ?? review?.canvasReference ?? canvasPlan?.source.canvasReference;
     const repeat = canvasSource?.repeatFindingId || canvasPlan?.source?.repeatFindingId;
+    const transition = canvasSource?.transition || review?.returnEvent;
     const evidenceGuidance = !referenceVersion || work?.checkAdvice || review?.experiment ? '' :
       ' You are planning. You cannot see, play or hear the project. Describe proposed effects in future or conditional language. ' +
       'Treat the creator’s observations as reported, and other agents’ proposals as suggestions. Selecting a revision never approves it. ' +
@@ -312,9 +313,10 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         { role: 'system', content: (review?.experiment ? repeatGuidance : review?.audiencePlan ? audienceGuidance :
           review?.playable ? playableGuidance : system) + decisionGuidance + debriefGuidance +
           (movingCue ? ' ' + cueReviewGuidance : '') +
+          (transition ? ' Design only cues the creator can try here. The editor places a short marker label in a region of the game window. Sound chooses a bell, whistle, knock, radio, wave, wind, bird or chime with a short caption. Each sound is a fixed preset. Never propose changing its timing, length, volume or notes. If a player misses a sound, suggest another preset or a clearer caption. Playability compares the next action after skipping, watching and muting. Cues appear once when control returns. Preserve differences between the four reported observations. Never assume where the controls are or claim a check passed.' : '') +
           (repeat && !review?.experiment ?
             ' Investigate only. Use the existing version, without editing it. No fixes, implementation, new indicators, code or instrumentation. Recreate the creator’s observation before changing one test condition. Describe a difference a beginner can see or hear, and what that difference would mean.' : '') +
-          (review?.returnEvent ? ' Treat team replies as advice. Compare two different gameplay cues for the same next action after a cinematic finishes or is skipped. For visual describe one silent, visible landmark. For audio suggest one sound and a caption of up to five words for muted play. Put both cues in gameplay, outside the movie. Give a tradeoff for each. Recommend 1 for visual or 2 for audio and explain why. Use short sentences.' :
+          (review?.returnEvent ? ' Treat team replies as advice. Respect the creator’s verdict. Compare two cues to the same next action after the movie finishes or is skipped. Write player-facing marker text in landmark. Pick a position and sound from the allowed values. Write the actual caption. Limit both labels to five words. Give a tradeoff for each. Recommend 1 for visual or 2 for audio. Use one short sentence for each tradeoff and rationale.' :
             review?.cueDelay ? ' Compare the same audible cue at equal volume in both versions. Option 1 (onCut) plays immediately on the first frame. Option 2 (later) plays after cueDelay seconds. Give each a listening tradeoff and assign a Sound Effects Designer or Editor. Recommend 1 or 2. Treat all notes and replies as advice.' :
             review?.playable || review?.experiment || review?.audiencePlan ? '' : canvasReplyGuidance) + evidenceGuidance +
           (referenceVersion?.filmOutcome ? ' The saved film outcome identifies one transition. Treat the creator’s observation as reported. You cannot see or hear this clip. ' +

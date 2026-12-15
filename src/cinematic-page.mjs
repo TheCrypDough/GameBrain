@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { e, layout, projectPath } from './studio-pages.mjs';
-import { maxCues } from './game-cinematics.mjs';
+import { maxCues, returnAnchors, returnSounds } from './game-cinematics.mjs';
+import { webBuildFingerprint } from './web-build.mjs';
 
 function eventRow({ source, clips }, cue, index = 0) {
   const move = source.events.has('move') && cue?.event.match(/^move-(\d+)$/u);
@@ -62,11 +63,14 @@ export function cinematicPage(project, settings) {
     </div><div class="detail-grid studio-grid game-cinematics">
     <section class="panel"><h2>Choose the moment</h2>
       <p>Game source · <a href="${base}/canvas?revision=${revisionId}">${e(label)}</a></p>
+      ${previous ? `<p><a href="${base}/revisions/${currentId}/cinematics/returns">Compare two cues in the saved game</a></p>` : ''}
       ${clips.length ? `<form method="post" data-cinematics data-limit="${maxCues}">
         <input type="hidden" name="fingerprint" value="${source.fingerprint}">
         <div data-events>${(previous?.cues ?? [null]).map((cue, index) => eventRow(settings, cue, index)).join('')}</div>
         <template>${eventRow(settings)}</template>
         <button type="button" class="quiet" data-add hidden>Add event</button>
+        ${previous?.cues.some(cue => cue.returnCue) ? `<p>Keeping an event keeps its gameplay cue, even with a different video.</p>
+          <label class="row"><input name="clearCues" value="yes" type="checkbox">Remove gameplay cues in this revision</label>` : ''}
         <label>New revision name<input name="label" maxlength="80" required placeholder="First crossing · cut 1"></label>
         <p>The video travels with the game in downloads and releases. Check your rights and credits before sharing.</p>
         <button>Save and play</button>
@@ -74,4 +78,49 @@ export function cinematicPage(project, settings) {
       <p><a href="/studio/library">Open Library</a> to pin a finished clip, including a render exported from Director.</p>
     </section><div>${team(base, settings)}<section class="panel">${coaching(source.kind)}</section></div>
     </div><script src="/cinematic-editor.js" defer></script>`, 'studio');
+}
+
+export function returnSetupPage(project, revisionId, { build, label }, proposal) {
+  const base = projectPath(project.id);
+  const events = build.cinematic.cues.filter(cue => !proposal || cue.event === proposal.event);
+  const marker = proposal?.options[0].returnCue;
+  const audio = proposal?.options[1].returnCue;
+  const suggestion = i => proposal ? `<p class="prose">${e(proposal.options[i].goal)}</p>` : '';
+  return layout('Compare gameplay cues', `<header class="cue-heading">
+    <a class="back" href="${base}/canvas?revision=${revisionId}">← ${e(project.title)} · ${e(label)}</a>
+    <h1>Compare gameplay cues</h1>
+    <p>When the movie ends or a player skips it, what tells them where to go? Try the same action with two different hints.</p>
+    ${proposal ? `<p><a href="${base}/missions/${e(proposal.fromMission)}">Read the team’s proposals</a>. ${marker && audio
+      ? 'These are their suggested settings. Edit any cue before saving.' : 'Choose the exact marker and sound to try below.'}</p>` : ''}
+  </header>
+  <form class="cue-setup" method="post" action="${base}/revisions/${revisionId}/cinematics/returns">
+    <input type="hidden" name="id" value="${randomUUID()}"><input type="hidden" name="fingerprint" value="${webBuildFingerprint(build)}">
+    ${proposal ? `<input type="hidden" name="fromMission" value="${e(proposal.fromMission)}">
+      <input type="hidden" name="fromTask" value="${e(proposal.fromTask)}">` : ''}
+    <div class="detail-grid comparison-grid">
+      <label>Comparison name<input name="name" placeholder="Finding the pier" maxlength="60" required></label>
+      <label>Saved event<select name="event">${events.map(cue => `<option>${e(cue.event)}</option>`).join('')}</select></label>
+    </div>
+    <div class="detail-grid comparison-grid">
+      <section class="panel"><h2>1 · Visual marker</h2>${suggestion(0)}
+        <p>Point to a place in the game window. Keep the hint clear of the controls.</p>
+        <label>Marker text<input name="landmark" value="${e(marker?.label)}" placeholder="Follow the pier lights" maxlength="60" required></label>
+        <fieldset><legend>Marker position</legend><div class="cue-anchors">
+          ${returnAnchors.map(anchor => `<label><input type="radio" name="anchor" value="${anchor}"
+            aria-label="${anchor.replace('-', ' ')}" ${anchor === (marker?.anchor ?? 'top-center') ? 'checked' : ''}>
+            <span aria-hidden="true">◆</span></label>`).join('')}
+        </div></fieldset>
+      </section>
+      <section class="panel"><h2>2 · Sound and caption</h2>${suggestion(1)}
+        <p>Listen to the exact sound the player will hear. Each preset has a fixed length and volume. The caption also appears on mute.</p>
+        <label>Sound<select name="sound">${Object.entries(returnSounds).map(([key, title]) =>
+          `<option value="${key}"${key === audio?.sound ? ' selected' : ''}>${e(title)}</option>`).join('')}</select></label>
+        <button class="quiet" type="button" data-listen hidden>Listen</button><span role="status" data-listening></span>
+        <label>Caption<input name="caption" value="${e(audio?.label)}" maxlength="60" placeholder="A bell rings from the pier" required></label>
+      </section>
+    </div>
+    <p>Save two private game revisions with their own media copies (about ${Math.max(0.1, 2 * build.bytes / 1048576).toFixed(1)} MiB total).
+      The game and video travel with each hint. Your notes stay private and the original stays on Canvas.</p>
+    <button class="action">Create playable comparison</button>
+  </form><script type="module" src="/cue-comparison.js"></script>`, 'studio');
 }
