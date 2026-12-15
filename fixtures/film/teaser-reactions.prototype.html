@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Night shift · Teaser reactions</title>
+<style>
+* {box-sizing:border-box}body {background:#10161e;color:#e2e9ea;font:17px/1.5 system-ui;margin:4vh auto;padding:0 16px;max-width:800px}
+h1 {line-height:1.12;font-size:clamp(28px,4vw,42px)}small,dt {color:#aec2cf}button {background:#243342;color:inherit;border:1px solid #526374;padding:11px;font:inherit;border-radius:6px;cursor:pointer}
+button[aria-pressed=true],button:hover {background:#98e1c8;color:#0a2220}
+nav,div {display:flex;gap:8px;flex-wrap:wrap}dl {padding:16px;border-left:3px solid #9adcc5;background:#192431}
+dd {margin:0 0 12px}dd:last-child {margin-bottom:0}
+</style>
+<main>
+<small>GAMEBRAIN / NIGHT SHIFT / OFFLINE REHEARSAL</small>
+<h1>What would you change after two people watch different cuts?</h1>
+<p>Each person sees just one version. Both answer “What do you expect to happen next, and what gave you that idea?”</p>
+<nav id="cases" aria-label="Examples"></nav>
+<p id="scenario"></p>
+<div id="steps"></div>
+<dl id="record" aria-live="polite"></dl>
+<div id="choices"></div>
+<p>All notes are fictional. Each example starts fresh. Refresh to forget your choices.</p>
+</main>
+<script>
+const examples = [
+  ['Two reactions','Read both notes. Choose a starting cut for the team.'],
+  ['Different sound','Check the playback settings before attributing a reaction to timing.'],
+  ['One leaves','The second guest closes the link. What can you still do?']
+];
+const actions = (id,labels,fn) => document.getElementById(id).replaceChildren(...labels.map((label,i)=>{
+  const button=document.createElement('button');
+  button.textContent=label;
+  button.onclick=()=>fn(i);
+  return button;
+}));
+let index, a, b, choice;
+function show() {
+  const both=a && b && index!==2;
+  const fields = [
+    ['A · doors open · 4.45 s',a?'1.50 s · Sound on · “The bell makes me think someone’s waiting upstairs.”':'Waiting for A'],
+    ['B · start inside · 1.70 s',b?(index===2?'Closed without a note.':[ '0.80 s',index===1?'Muted':'Sound on','“The flashing light makes me think the lift will stop.”'].join(' · ')):'Waiting for B'],
+    ['Before deciding',both?(index===1?'Try equal playback settings before comparing timing.':'Two interpretations give you a question to test. They cannot predict sales.'):'Keep the cuts available. Each guest decides whether to reply.'],
+    ['Private next step',choice]
+  ];
+  document.querySelector('#record').replaceChildren(...fields.flatMap(pair=>pair.map((text,i)=>{
+    const el=document.createElement(i?'dd':'dt');el.textContent=text;return el;
+  })));
+  actions('choices',['Keep both',...(both?['Share both notes · try A','Share both notes · try B']:[])],i=>{
+    choice=i===0?'Notes stay with you.':'Trailer producer suggests '+(i===1?'starting A half a second later.':'starting B half a second earlier.')+' Audience lead asks what first suggested danger. Preview the change before making another cut.';
+    show();
+  });
+}
+actions('cases',examples.map(e=>e[0]),i=>{
+  index=i;a=b=false;choice='No notes shared with specialists.';
+  document.querySelector('#scenario').textContent=examples[i][1];
+  document.querySelectorAll('#cases button').forEach((button,k)=>button.setAttribute('aria-pressed',i===k));
+  actions('steps',['A sends a note',i===2?'B leaves':'B sends a note'],k=>{if(k)b=true;else a=true;show()});
+  show();
+});
+document.querySelector('#cases button').click();
+</script>
+</html>
