@@ -137,6 +137,12 @@ const retestHistory = `
 const retestOrder = `created_at DESC, row_number() OVER (PARTITION BY created_at, kind ORDER BY recent DESC),
   result = 'passed', kind`;
 
+function reportCrew(media, build, ms) {
+  const medium = build?.playableFilm ? 'interactive' : ms !== null ? 'film' : media;
+  return { ...repeatGuides[medium],
+    lead: medium === 'film' || medium === 'interactive' ? 'cinematics-editorial-lead' : 'qa-playtest-lead' };
+}
+
 export function createWorkbenchStore(db, write, project, revision, browserQa, canvas) {
   function finding(projectId, id) {
     const row = db.prepare(`SELECT f.*, v.label AS revision_label, d.feedback_id, g.clip_id ${fromFinding}
@@ -285,6 +291,32 @@ export function createWorkbenchStore(db, write, project, revision, browserQa, ca
   return {
     finding,
     reportedBuild,
+    // Keep the reporter's original words on the private finding. Only the
+    // independently constructed reference below can enter the project chat.
+    reporterNote(projectId, id) {
+      return db.prepare(`SELECT a.note, a.created_at, d.kind, d.steps, d.expected
+        ${fromFinding} JOIN feedback_detail d ON d.finding_id = f.id
+        JOIN feedback a ON a.id = d.feedback_id
+        JOIN release r ON r.id = a.release_id AND r.revision_id = v.id AND r.project_id = v.project_id
+        WHERE v.project_id = ? AND f.id = ?`).get(projectId, id);
+    },
+    firstReview(projectId, id) {
+      const row = db.prepare(`SELECT v.id AS revisionId, v.label, p.media,
+          json_type(b.build, '$.playableFilm') = 'object' AS playableFilm, review.decision, f.frame_ms AS ms
+        ${fromFinding} JOIN project p ON p.id = v.project_id
+        JOIN feedback_detail d ON d.finding_id = f.id JOIN feedback a ON a.id = d.feedback_id
+        JOIN release r ON r.id = a.release_id AND r.project_id = p.id AND r.revision_id = v.id
+        LEFT JOIN revision_web_build b ON b.revision_id = v.id LEFT JOIN review ON review.revision_id = v.id
+        WHERE p.id = ? AND f.id = ? AND NOT EXISTS (
+          SELECT 1 FROM feedback_result res WHERE res.report_id = a.id)`).get(projectId, id);
+      if (!row) return;
+      const { revisionId, label, ms } = row;
+      const evidence = 'First audience report. The creator is asking how to check it. No test result supplied.' +
+        (ms === null ? '' : ` Reported moment at ${(ms / 1000).toFixed(3)} seconds.`);
+      return { findingId: id, kind: 'first', ...reportCrew(row.media, row, ms),
+        reference: { revisionId, label, source: 'First report', review: row.decision, tests: [], evidence,
+          ...(ms !== null && { view: { source: 'preview', ms } }) } };
+    },
     repeatReview(projectId, id) {
       // The private thread supplies the relationship only. Never copy notes,
       // test instructions, screenshots or identities into a team question.
@@ -315,20 +347,33 @@ export function createWorkbenchStore(db, write, project, revision, browserQa, ca
         tests.push({ id: check.id, profile, passed, outcome });
         evidence += ` ${passed} of ${total} checks on the ${profile} profile.`;
       }
-      const medium = build?.playableFilm ? 'interactive' : ms !== null ? 'film' : row.media;
-      const guide = repeatGuides[medium];
       if (ms !== null) evidence += ` Reported moment at ${(ms / 1000).toFixed(3)} seconds.`;
-      return { findingId: id, original, checkId: check.id, kind: check.kind, ...guide,
-        lead: medium === 'film' || medium === 'interactive' ? 'cinematics-editorial-lead' : 'qa-playtest-lead',
+      return { findingId: id, original, checkId: check.id, kind: check.kind, ...reportCrew(row.media, build, ms),
         reference: { revisionId, label, source: 'Repeat report', review: row.decision, tests, evidence,
           ...(ms !== null && { view: { source: 'preview', ms } }) } };
     },
-    repeatAdvice(projectId, id, checkId) {
-      return db.prepare(`SELECT m.id, m.state, t.id AS task, r.state AS progress, r.answer
+    reportAdvice(projectId, { findingId, checkId, reference }) {
+      const advice = db.prepare(`SELECT m.id, m.state, t.id AS task, r.state AS progress, r.answer
         FROM workbench_mission w JOIN mission m ON m.id = w.mission_id
         JOIN mission_task t ON t.mission_id = m.id LEFT JOIN mission_run r ON r.task_id = t.id
-        WHERE m.project_id = ? AND w.finding_id = ? AND json_extract(t.input, '$.canvasTeamReview.repeatCheckId') = ?
-        ORDER BY m.rowid DESC LIMIT 1`).get(projectId, id, checkId);
+        WHERE m.project_id = ? AND w.finding_id = ? AND json_extract(t.input, ?) = ?
+        ORDER BY m.rowid DESC LIMIT 1`).get(projectId, findingId,
+          checkId ? '$.canvasTeamReview.repeatCheckId' : '$.canvasTeamReview.firstReportRevision', checkId ?? reference.revisionId);
+      if (!advice) return;
+      const handoffs = db.prepare(`SELECT t.id, t.specialist, r.state, r.answer
+        FROM mission_task t LEFT JOIN mission_run r ON r.task_id = t.id
+        WHERE t.mission_id = ? AND t.id <> ? ORDER BY t.position`).all(advice.id, advice.task);
+      const choices = db.prepare(`SELECT m.id, m.title, m.goal, t.specialist,
+          (SELECT reply.id FROM workbench_mission link JOIN mission reply ON reply.id = link.mission_id
+            JOIN mission_task first ON first.mission_id = reply.id AND first.position = 1
+            WHERE reply.project_id = m.project_id AND link.finding_id = w.finding_id
+              AND json_extract(first.input, '$.specialistWork.canvasSource.checkMissionId') = m.id
+            ORDER BY reply.rowid DESC LIMIT 1) AS followup
+        FROM mission_proposal_draft d JOIN mission m ON m.id = d.mission_id
+        JOIN workbench_mission w ON w.mission_id = m.id JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+        WHERE d.source_task_id = ? AND m.project_id = ? AND w.finding_id = ? ORDER BY d.option_index`)
+        .all(advice.task, projectId, findingId);
+      return { ...advice, choices, handoffs };
     },
     previousReplay(projectId, feedbackId, revision) {
       // Only offer a run from the parent finding on this exact reported

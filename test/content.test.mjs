@@ -67,6 +67,15 @@ test('renders the approved timeline and publishes a verified captioned cut after
     async installedDigest() { return live ? live.installedDigest() : editorial ? editorial.installedDigest() : 'a'.repeat(64); },
     async complete(request) {
       const packet = JSON.parse(request.messages[1].content);
+      if (packet.canvasReference?.source === 'First report') {
+        assert.doesNotMatch(JSON.stringify(packet), /private viewer observation/iu);
+        if (editorial) return editorial.complete(request);
+        const content = packet.crew ? { editor: 'timing', 'sound-effects-designer': 'clarity' }
+          : packet.assignments ? { repeat: 'timing', vary: 'clarity', change: 'Use a lower volume.', recommendation: 2,
+            rationale: request.format.properties.rationale.enum[2] }
+          : { focus: 'timing', ...(packet.delegatedTask.previous && { change: 'Use a lower volume.' }) };
+        return { complete: true, message: { role: 'assistant', content: JSON.stringify(content) } };
+      }
       if (['Repeat report', 'Creator observation'].includes(packet.canvasReference?.source)) return filmCheckReply(packet);
       if (packet.sourcePost?.author === 'Creator') {
         feedbackPackets.push(packet);
@@ -847,6 +856,13 @@ test('renders the approved timeline and publishes a verified captioned cut after
     }
     await runFilmCheck({ store, root, project, followup, post, page, origin, interactive: false,
       async step() { assert.ok(await worker.tick()); await runner.stop(); at += 4000; } });
+    await runFilmCheck({ store, root, project, followup: finding, post, page, origin, interactive: false, first: true,
+      diagnostic: editorial && (message => t.diagnostic(message)),
+      async step() { assert.ok(await worker.tick()); await runner.stop(); at += 4000; } });
+    const reportPage = await (await send(finding)).text();
+    assert.match(reportPage, /id="first-review"/u);
+    assert.match(reportPage, /Review my observations with the team/u);
+    assert.equal(store.workbench.firstReview(project, revisedFinding.id), undefined);
     assert.deepEqual(store.content.momentReview(project, revisedFinding.id).advice, []);
     assert.ok((await (await send(finding)).text()).includes(followup));
     assert.doesNotMatch(JSON.stringify(store.councilSource(project, result.revision_id)), /second chime/u);

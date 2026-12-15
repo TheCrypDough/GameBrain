@@ -469,10 +469,16 @@ form:has([name=record]:not(:checked)) .story-clip { display: none; }
 .revision header { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 11px; }
 .revision > a { display: inline-block; margin-top: 10px; }
 .review { padding-top: 12px; border-top: 1px solid var(--rule); }
-#repeat-review summary { color: var(--accent); cursor: pointer; padding-block: 10px; }
-#repeat-review form { display: grid; gap: 12px; margin-top: 12px; }
-#repeat-review form p { margin: 0; }
-#repeat-review .action { justify-self: start; }
+.report-check, .original-report { overflow-wrap: anywhere; }
+.report-check summary, .original-report summary { color: var(--accent); cursor: pointer; padding-block: 10px; }
+.report-check form { display: grid; gap: 12px; margin-top: 12px; }
+.report-check form p { margin: 0; }
+.report-check .action { justify-self: start; }
+.report-recommendation, .report-choice { margin: 14px 0; padding-left: 14px; border-left: 2px solid var(--rule); }
+.report-choice { border-color: var(--accent); }
+.report-choice strong { color: var(--accent); }
+.report-choice p, .report-recommendation p { margin: 6px 0; }
+.report-choice a { display: block; width: fit-content; max-width: 100%; margin-top: 8px; }
 .experiment-options { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); }
 .experiment-options .panel { margin: 0; min-width: 0; }
 .review-evidence dt { font-weight: 650; margin-top: 12px; }

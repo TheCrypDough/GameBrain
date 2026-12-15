@@ -1272,7 +1272,7 @@ export function questionContext(base, post) {
   if (!post.question_source) return '';
   const { author, missionId, postId, canvasReference, repeatFindingId, checkMissionId, comparisonId } = JSON.parse(post.question_source);
   if (checkMissionId) return `<a class="lc-reference" href="${base}/canvas?check=${e(checkMissionId)}">${e(canvasReference.label)} · Creator observation</a>`;
-  if (repeatFindingId) return `<a class="lc-reference" href="${base}/workbench/${e(repeatFindingId)}#repeat-review">${e(canvasReference.label)} · Repeat report</a>`;
+  if (repeatFindingId) return `<a class="lc-reference" href="${base}/workbench/${e(repeatFindingId)}#${canvasReference.source === 'First report' ? 'first' : 'repeat'}-review">${e(canvasReference.label)} · ${e(canvasReference.source)}</a>`;
   const view = canvasReference?.view;
   return (comparisonId ? `<a class="lc-reference" href="${base}/comparisons/${e(comparisonId)}">Revision comparison</a> ` : '') +
     (missionId ? `<a class="lc-reference" href="${base}/missions/${e(missionId)}#task-${e(postId)}" target="_blank" rel="noopener">In reply to ${e(author)} ↗</a> ` : '') +
@@ -2498,29 +2498,46 @@ function browserReportLink(base, revisionId, reportId) {
   return `${base}/workbench/browser-qa?${e(query)}#report-${e(reportId)}`;
 }
 
-function repeatReview(base, path, scope, review) {
+function reportDiscussion(base, path, scope, review) {
   if (!review) return '';
   const { advice, reference, kind, checkId, original, configured, roles, lead, lesson, example } = review;
+  const first = kind === 'first';
+  const section = first ? 'first-review' : 'repeat-review';
   const check = kind === 'browser' ? browserReportLink(base, reference.revisionId, checkId) :
     base + '/workbench/' + e(original) + (kind === 'editorial' ? '#film-review' : '#retests');
   const ready = advice?.progress === 'completed' && advice.answer;
-  return `<section class="review" id="repeat-review">
-    <h3>What did the check miss?</h3>
-    <p><a href="${check}">${e(reference.evidence)}</a> The issue came up again.</p>
-    ${ready ? `<p class="prose"><strong>Main Studio Agent</strong><br>${e(advice.answer)}</p>` : `<p>${e(lesson)}</p>`}
+  return `<section class="review report-check" id="${section}">
+    <h3>${first ? 'How can I check this report?' : 'What did the check miss?'}</h3>
+    ${first ? advice ? '' : `<p>Try the reported action on <strong>${e(reference.label)}</strong> before changing anything. The team can help you decide what to look for.</p>`
+      : `<p><a href="${check}">${e(reference.evidence)}</a> The issue came up again.</p>`}
+    ${ready ? `<div class="report-recommendation"><strong>Main Studio Agent recommends</strong>
+      <p class="prose">${e(advice.answer)}</p></div>` : `<p>${e(lesson)}</p>`}
+    ${advice?.choices.map(choice => `<div class="report-choice">
+      <strong>Your choice · ${e(choice.title)}</strong>
+      <p class="muted">Assigned to ${e(choice.specialist)}</p>
+      <p class="prose">${e(choice.goal)}</p>
+      <a class="action" href="${base}/canvas?check=${e(choice.id)}" aria-label="Try on ${e(reference.label)} · ${e(choice.title)}">Try on ${e(reference.label)}</a>
+      ${choice.followup ? `<a href="${base}/missions/${e(choice.followup)}">Review my observations with the team</a>` : ''}
+      </div>`).join('') ?? ''}
     ${advice ? `<p><a class="quiet" href="${base}/missions/${e(advice.id)}${ready ? '#checks-' + e(advice.task) : ''}">${ready ? 'Compare both checks' : 'Open team discussion · ' + e(advice.state)}</a></p>` : ''}
+    ${advice ? `<details><summary>Latest handoffs · ${e(reference.label)}</summary>
+      ${advice.handoffs.map(step => `<div><a href="${base}/missions/${e(advice.id)}#task-${e(step.id)}">${e(step.specialist)}</a>
+        ${step.state === 'completed' ? `<p class="prose">${e(step.answer)}</p>` : ` · ${e(step.state ?? 'Waiting')}`}</div>`).join('')}
+      </details>` : ''}
     <details><summary>${advice ? 'Ask a new question' : 'Ask the team for two checks'}</summary>
       <p>${e(findSpecialist(lead).name)} → ${roles.map(id => e(findSpecialist(id).name)).join(' → ')} → Main Studio Agent</p>
       ${!configured ? '<p>Configure a local text model to ask the team.</p>' :
         !canConsultSpecialists(scope) || !canPlanCanvasReply(scope) ?
           `<a href="${base}/missions?agents=1#scope">Allow Plan for Local specialist conversations and the Main Studio Agent</a>` :
-          `<form method="post" action="${path}/repeat-review">
+          `<form method="post" action="${path}/${section}">
             <input type="hidden" name="requestId" value="${randomUUID()}">
             <input type="hidden" name="scopeId" value="${e(scope.id)}">
-            <input type="hidden" name="checkId" value="${e(checkId)}">
+            ${first ? `<input type="hidden" name="revisionId" value="${e(reference.revisionId)}">`
+              : `<input type="hidden" name="checkId" value="${e(checkId)}">`}
             <label>Action to repeat<textarea name="actionToRepeat" maxlength="140" rows="2" placeholder="${e(review.action)}" required></textarea></label>
-            <label>Your summary for the team<textarea name="observation" maxlength="900" rows="3" placeholder="${e(example)}" required></textarea></label>
-            <p class="muted">The team gets these two lines, the check and project context. Private notes stay here.</p>
+            ${first ? `<label>Detail to check<input name="detail" maxlength="60" required placeholder="${e(review.detail)}"></label>` : ''}
+            <label>Your summary for the team${first ? ' (optional)' : ''}<textarea name="observation" maxlength="900" rows="3" placeholder="${e(example)}" ${first ? '' : 'required'}></textarea></label>
+            <p class="muted">The team gets what you enter here, ${first ? 'the reported version and any marked time' : 'the check'} and project context. Leave out personal details. Private notes stay here.</p>
             <p>Review the draft in the project conversation before starting.</p>
             <button class="action">Draft team discussion</button>
           </form>`}
@@ -2587,15 +2604,21 @@ function editorialReview(base, path, item, scope, { note, candidates, canEdit, p
 }
 
 export function findingPage(project, { item, missions, retests, candidates, baseline, desktopBaseline, androidBaseline }, scope, groups,
-  { filmReview, canReproduce, reply, browserRevisions, chosenRevision, browserQaConfigured, browserRepair, browserRebuild, prototypeModels, repairSource,
+  { filmReview, canReproduce, reporter, report, reply, browserRevisions, chosenRevision, browserQaConfigured, browserRepair, browserRebuild, prototypeModels, repairSource,
     desktopRevisions, desktopRebuild, desktopCandidateRebuild, androidRevisions, androidRetestAvailable }) {
   const base = projectPath(project.id);
   const path = `${base}/workbench/${e(item.id)}`;
-  const recheck = repeatReview(base, path, scope, reply?.repeat);
+  const recheck = reportDiscussion(base, path, scope, report);
   return layout(item.title, `<div class="hero"><a class="back" href="${base}/workbench">← Workbench</a><h1>${e(item.title)}</h1>
     <p>Observed on <a href="${base}#revision-${e(item.revision_id)}">${e(item.revision_label)}</a>
       ${item.frame_ms === null ? '' : ` · ${(item.frame_ms / 1000).toFixed(3)} seconds`}</p>
-      ${item.clip_id || item.frame_ms !== null ? `<a class="quiet" href="${base}/canvas?finding=${e(item.id)}">Reopen footage on Canvas</a>` : ''}</div>
+      ${item.clip_id || item.frame_ms !== null ? `<a class="quiet" href="${base}/canvas?finding=${e(item.id)}">Reopen footage on Canvas</a>` :
+        reporter ? `<a class="quiet" href="${base}/canvas?revision=${e(item.revision_id)}">Open reported version on Canvas</a>` : ''}</div>
+    ${reporter ? `<details class="panel original-report"><summary>Audience report · ${e(feedbackKinds[reporter.kind])} · ${e(item.revision_label)}</summary>
+      <p class="muted">Private · ${e(formatPostTime.format(new Date(reporter.created_at)))} · Kept separate from your summary and team conversation.</p>
+      <p class="prose">${e(reporter.note)}</p>
+      ${reporter.steps ? `<h3>Steps or location</h3><p class="prose">${e(reporter.steps)}</p>` : ''}
+      ${reporter.expected ? `<h3>Audience expectation</h3><p class="prose">${e(reporter.expected)}</p>` : ''}</details>` : ''}
     ${reply?.previous ? `<p><a href="${base}/feedback/${e(reply.previous)}/updates">Earlier audience report</a></p>` : ''}
     ${reply?.results.length ? `<section class="panel feedback"><h2>Reporter’s results</h2>
       <p class="muted">These are the reporter’s observations. Your test history stays separate.</p>
@@ -6714,7 +6737,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
         ${mission.canvasQuestion && task.run_state === 'completed' ? `<div class="row">
           <a href="${canvasQuestionLink(project, 'handoff', task.id)}">Ask about this reply</a>
           <a href="${canvasReplyPlanLink(project, task.id)}">Plan from this reply</a></div>` : ''}</div>` : ''}
-    ${task.lead_proposal && task.run_state === 'completed' && edit?.canvasTeamReview?.repeatCheckId
+    ${task.lead_proposal && task.run_state === 'completed' && edit?.canvasTeamReview?.experiment
       ? `<details open><summary>Compare the checks with your question</summary>
         <p class="prose">${e(mission.goal)}</p>
         <p>${e(mission.canvasQuestion.source.body)}</p>
@@ -7109,6 +7132,7 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
   const comparison = mission.canvasQuestion?.source.comparisonId ? mission.canvasQuestion.source : source?.comparisonId ? source : null;
   const cinematic = mission.canvasQuestion?.source.transition ? mission.canvasQuestion.source : source?.transition ? source : null;
   const cuePlan = mission.canvasQuestion?.source.transition && mission.tasks.find(task => task.lead_proposal);
+  const reportSource = mission.canvasQuestion?.source.repeatFindingId ? mission.canvasQuestion.source : source?.repeatFindingId ? source : null;
   const reports = comparison?.reports ?? mission.comparisonCoach?.reports;
   const productionKind = mission.proposal && mission.canvasReplyPlan?.productionKind;
   const firstMove = mission.prototype?.firstMove;
@@ -7142,6 +7166,7 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
         ${previousTest ? `<p><a href="${browserReportLink(projectPath(project.id), previousTest.revisionId, previousTest.id)}">Original phone check · ${e(previousTest.outcome)}</a>
           · ${previousTest.repeat ? 'Same ' + previousTest.total + ' steps selected for this edit.' : 'This edit does not repeat the same test.'}</p>` : ''}
         <p class="muted">Automated results only cover the steps listed in the test.</p></section>` : ''}
+      ${reportSource ? `<p><a href="${projectPath(project.id)}/workbench/${e(reportSource.repeatFindingId)}">Audience finding · ${e(reportSource.canvasReference.label)}</a></p>` : ''}
       ${trialId ? `<p><a class="action" href="${projectPath(project.id)}/canvas?check=${e(trialId)}">${trialId === mission.id
         ? 'Try this check on Canvas' : 'Return to the check on Canvas'}</a></p>
         <p class="muted">Use the original version. You can try the check yourself before starting any team work.</p>` : ''}
@@ -7293,7 +7318,7 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
       ${reviewedRevision ? `<p><a href="${projectPath(project.id)}/revisions/${e(reviewedRevision)}/council">Reviewed revision</a></p>` : ''}
       ${evidence ? councilEvidence(evidence, projectPath(mission.project_id)) : ''}
       ${mission.consultation ? `<p><a href="${projectPath(project.id)}/team/${e(mission.consultation.role_id)}#message-${e(mission.consultation.id)}">Specialist conversation</a></p>` : ''}
-      ${mission.workbenchFinding ? `<p><a href="${projectPath(project.id)}/workbench/${e(mission.workbenchFinding.finding_id)}">Source Workbench finding</a></p>` : ''}
+      ${mission.workbenchFinding && !reportSource ? `<p><a href="${projectPath(project.id)}/workbench/${e(mission.workbenchFinding.finding_id)}">Source Workbench finding</a></p>` : ''}
       ${mission.launch?.followUp ? `<section aria-labelledby="saved-placement-evidence"><h2 id="saved-placement-evidence">Saved placement results</h2>
         <p><a href="${projectPath(project.id)}/marketing/launch#placement-${e(mission.launch.followUp.placementId)}">Previous placement</a>
           · ${e(marketingChannels[mission.launch.followUp.channel])}

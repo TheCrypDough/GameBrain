@@ -61,6 +61,7 @@ export const repeatGuides = {
     changes: ['Pause between taps.', 'Try the same move more slowly.', 'Play with the sound off.'],
     lesson: 'Try the same move twice, once slowly and once in a rush. Watch whether the game responds and whether the player notices.',
     action: 'Tap reset twice in quick succession.',
+    detail: 'The lamp after the second tap',
     example: 'The lamp stays dark. Did the game miss the second tap?'
   },
   film: {
@@ -68,6 +69,7 @@ export const repeatGuides = {
     changes: ['Use a lower volume.', 'Watch without sound.', 'Listen with your eyes closed.'],
     lesson: 'Watch once with the sound off, then listen without the picture. Notice which cue tells you the moment has changed.',
     action: 'Play through the cut with headphones.',
+    detail: 'The last chime at the cut',
     example: 'The bell seems to stop before the doors open.'
   },
   interactive: {
@@ -75,6 +77,7 @@ export const repeatGuides = {
     changes: ['Use a lower volume.', 'Choose the same path earlier.', 'Wait briefly before choosing.'],
     lesson: 'Try a choice as soon as it appears, then just before it disappears. Look for the first frame that tells you which path you took.',
     action: 'Choose the left path at the last moment.',
+    detail: 'The first frame after choosing',
     example: 'The next scene starts before I know which path I took.'
   },
   content: {
@@ -82,6 +85,7 @@ export const repeatGuides = {
     changes: ['Ask a first-time viewer to try.', 'Try without instructions.', 'Take more time on each step.'],
     lesson: 'Ask someone new to try it without instructions. Compare the first thing they notice with the thing you checked.',
     action: 'Open the example from the introduction.',
+    detail: 'The next instruction',
     example: 'People find the example but miss the next step.'
   }
 };
