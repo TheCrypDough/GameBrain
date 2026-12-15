@@ -8,6 +8,8 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
 import { createFilmRunner, ffmpegSpecialist } from '../src/film-runner.mjs';
+import { renderStage } from '../src/animatic-render.mjs';
+import { stageRequest, timingExperiment } from '../src/animatic.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { browserQaPlan, browserQaSpecialist } from '../src/browser-qa-plan.mjs';
 import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
@@ -2000,6 +2002,271 @@ test('a rehearsal starts without footage and keeps the artist, editor and creato
     const { asset_id, id } = board.shots[0].video;
     await files.verify(restored.library.version(asset_id, id));
     await createReviewMedia({ storageDirectory: join(state, 'review-media') }).verify(restored.content.render(project, cut.id).preview);
+  };
+});
+
+test('the timing team can propose one bounded change to an eligible placement only', () => {
+  const storyboard = { shots: [{ footage: 'A', startSeconds: 0, endSeconds: .15 }, { footage: 'A', startSeconds: 3.2, endSeconds: 3.4 }] };
+  const artist = stageRequest({ storyboard, roleId: 'storyboard-artist' });
+  const editor = stageRequest({ storyboard, roleId: 'editor' });
+  const answer = choice => JSON.stringify({ choice, reason: choice.startsWith('Shot') ?
+    'Protect the change in movement.' : 'Does the sound still line up with the action?' });
+  assert.throws(() => artist.read(answer('Shot 1')));
+  assert.throws(() => editor.read(answer('Change source')));
+  assert.throws(() => editor.read(JSON.stringify({ choice: 'Start later', reason: 'Try starting at 2.75 seconds.' })), /timing measurements/u);
+  const team = { artist: artist.read(answer('Shot 2')).data.staging, editor: editor.read(answer('Cut away sooner')).data.staging };
+  assert.deepEqual(timingExperiment({ shots: [{}, { video: { start: 3200, end: 3400 } }] }, team),
+    { index: 1, edge: 'end', delta: 50, start: 3200, end: 3350 });
+});
+
+test('whole scene rehearsal plays two trims of one clip around a gap, changes takes and tests a team trim', {
+  skip: !renderEnabled || !process.env.GAMEBRAIN_TEST_CHROMIUM, timeout: 360_000
+}, async t => {
+  const model = process.env.GAMEBRAIN_TEST_SEQUENCE_OPENBOT;
+  const packets = [], recovery = {};
+  const fixture = { provider: 'ollama', model: 'sequence', async installedDigest() { return 'a'.repeat(64); },
+    async complete({ messages }) {
+      const artist = messages[0].content.startsWith('You are the Storyboard Artist.');
+      const result = artist ? { choice: 'Shot 2', reason: 'Keep the entrance of the subject clear.' }
+        : { choice: 'Cut away sooner', reason: 'Does the sound have time to finish before the cut?' };
+      return { complete: true, message: { role: 'assistant', content: JSON.stringify(result) } };
+    } };
+  const { store, runner, worker, send, post, mediaRoot, origin, screen } =
+    await crewStudio(t, { fixture, packets, recovery, model, delegate: true });
+  const canvas = await post('/studio/idea', { requestId: randomUUID(), action: 'save', brief: 'A train passes the lighthouse.',
+    title: 'The night watch', creator: 'Studio', description: 'A passing signal.' });
+  const project = canvas.split('/')[3], base = '/studio/projects/' + project;
+  const scopeId = store.missions.saveScope(project, { workspace: await realpath(mediaRoot), mode: 'mission',
+    agentIds: [specialistConsultant.id, ffmpegSpecialist.id], actions: ['plan', 'render'] });
+  const approve = async path => {
+    const mission = () => store.missions.details(project, path.split('/').at(-1));
+    await post(path + '/authorize', { mode: 'mission', reviewed: mission().reviewKey });
+    const length = mission().tasks.length;
+    for (let i = 0; i < length * 2; i++) { await worker.tick(); await runner.stop(); }
+    assert.ok(mission().complete, JSON.stringify(mission().tasks.map(({ run_state, answer }) => [run_state, answer])));
+    return mission().tasks;
+  };
+  async function footage(scene, seconds, sound) {
+    const recipe = { scene, move: 'still', seconds, sound, cue: 'middle' };
+    await renderStage([recipe], 'landscape', mediaRoot, { executablePath: process.env.GAMEBRAIN_TEST_CHROMIUM, filename: scene });
+    const [asset, version] = (await post('/studio/library/assets', { title: scene === 'rail' ? 'Night train' : 'Light sweep',
+      file: scene + '.mp4', label: 'Take 1' })).split('#version-');
+    await post(asset + '/versions/' + version + '/pin', { projectId: project });
+    return { asset, version };
+  }
+  const a = await footage('beacon', 6, 'bell'), b = await footage('rail', 4, 'train');
+  const boardId = randomUUID();
+  const path = await post(base + '/content/storyboards', { requestId: boardId, title: 'Night watch', format: 'landscape',
+    intent: 'The train crosses the beam of a lighthouse. The bell signals its return.' });
+  await post(path + '/shots', { expected: '1', title: 'First sweep', picture: 'The light crosses the water.',
+    videoId: a.version, start: '0.25', end: '2.25' });
+  await post(path + '/shots', { expected: '2', title: 'The crossing', picture: 'The midnight train passes.', notes: 'A low rumble.' });
+  await post(path + '/shots', { expected: '3', title: 'Return', picture: 'The beam crosses again.', notes: 'The bell rings.',
+    videoId: a.version, start: '2.5', end: '4.5' });
+  const mixed = store.storyboards.get(project, boardId);
+  const stage = version => origin + path + '/' + version + '/rehearse';
+  const errors = [];
+  screen.on('pageerror', error => errors.push(error.message));
+  await screen.goto(stage(4));
+  const find = selector => screen.locator(selector);
+  const value = name => find('[name="' + name + '"]');
+  const snapshot = () => find('#stage-settings').evaluate(form => Object.fromEntries(new FormData(form)));
+  const position = async i => screen.waitForFunction(n =>
+    document.querySelector('[data-jump][aria-current]')?.dataset.jump === String(n), i);
+  const checkFit = () => screen.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+  assert.ok(await checkFit());
+  assert.ok(await find('[data-save]').isHidden());
+  await value('seconds1').selectOption('2');
+  await find('[data-edit]').tap();
+  const player = find('.stage-monitor video');
+  const playing = async min => screen.waitForFunction(time => {
+    const video = document.querySelector('.stage-monitor video');
+    return !video.hidden && !video.paused && !video.muted && video.currentTime > time;
+  }, min);
+  await playing(.26);
+  await position(1);
+  assert.ok(await find('.stage-monitor canvas').isVisible());
+  assert.ok(await player.evaluate(video => video.paused));
+  await position(2);
+  await playing(2.51);
+  await find('[data-pause]').tap();
+  assert.ok(await player.evaluate(video => video.paused));
+  assert.match(await find('[data-clock]').innerText(), /\/ 6 s/u);
+  await find('[data-seek]').evaluate(slider => { slider.value = '1.1'; slider.dispatchEvent(new Event('input')); });
+  await position(0);
+  await screen.waitForFunction(() => Math.abs(document.querySelector('.stage-monitor video').currentTime - 1.35) < .02);
+  await find('[data-jump="0"]').tap();
+  await find('[data-pause]').tap();
+  await playing(.26);
+  const choose = async (name, seconds) => {
+    await value(name).fill(seconds);
+    await value(name).dispatchEvent('change');
+  };
+  await value('take1').selectOption(b.version);
+  await choose('in1', '0.5');
+  await choose('out1', '3.5');
+  await find('[data-edit]').tap();
+  await find('[data-jump="1"]').tap();
+  await playing(.51);
+  assert.ok((await player.getAttribute('src')).includes(b.version));
+  await find('[data-original]').tap();
+  await find('[data-jump="1"]').tap();
+  assert.ok(await find('.stage-monitor canvas').isVisible());
+  assert.equal(await value('take1').inputValue(), b.version);
+  const fields = await snapshot();
+  const save = path + '/4/takes';
+  assert.equal((await send(path + '/4/rehearse', { ...fields, scopeId })).status, 409);
+  assert.equal((await send(save, { ...fields, out1: '6' })).status, 409);
+  assert.equal((await send(save, { ...fields, out1: '0.52' })).status, 400);
+  assert.equal((await send(save, { ...fields, take2: '' })).status, 409);
+  store.library.unpin(project, b.version);
+  assert.equal((await send(save, fields)).status, 409);
+  assert.deepEqual(store.storyboards.get(project, boardId), mixed);
+  await post(b.asset + '/versions/' + b.version + '/pin', { projectId: project });
+  await find('[data-save] button').tap();
+  await screen.waitForURL(stage(5));
+  assert.equal(await post(save, fields), path + '/5/rehearse');
+  assert.equal((await send(save, { ...fields, out2: '4' })).status, 409);
+  const original = store.storyboards.get(project, boardId);
+  assert.equal(original.version, 5);
+  assert.deepEqual(original.shots.map(({ video: v }) => [v.id, v.start, v.end]),
+    [[a.version, 250, 2250], [b.version, 500, 3500], [a.version, 2500, 4500]]);
+  const initialCut = await post(path + '/5/rough-cut', {});
+  await approve(await post(initialCut + '/render', {}));
+  const [baseline] = store.content.renders(project, initialCut.split('/').at(-1));
+  assert.ok(Math.abs(baseline.durationSeconds - 7) < .1);
+  async function checkSoundtrack(render, seconds) {
+    const { stdout } = await promisify(execFile)(probe, ['-v', 'error', '-select_streams', 'a:0',
+      '-show_entries', 'stream=time_base,duration:packet=pts', '-of', 'json', join(mediaRoot, 'studio', 'review-media', render.preview.id)],
+    { windowsHide: true });
+    const { streams: [audio], packets } = JSON.parse(stdout);
+    assert.equal(audio.time_base, '1/48000');
+    assert.ok(packets.length > 250);
+    // A new AAC encoder per shot adds priming packets at both cuts.
+    for (let n = 1; n < packets.length; n++) assert.equal(packets[n].pts - packets[n - 1].pts, 1024, 'audio packet ' + n);
+    assert.ok(Math.abs(Number(audio.duration) - seconds) < .002);
+  }
+  await checkSoundtrack(baseline, 7);
+  const before = store.content.details(project, initialCut.split('/').at(-1)).clips;
+  const mission = await post(path + '/5/stage-team', {});
+  const [artist, editor] = await approve(mission);
+  assert.equal(packets.at(-1).priorHandoff, artist.answer);
+  assert.equal(packets.at(-1).storyboard.shots.shot3.startSeconds, 2.5);
+  const team = store.missions.stageTeam(project, original);
+  const trim = timingExperiment(original, team);
+  assert.ok(trim);
+  if (model) {
+    assert.equal(editor.model_provider, 'OpenBot transport / Ollama');
+    t.diagnostic(JSON.stringify({ team, trim }));
+  }
+  await screen.reload();
+  assert.ok(await checkFit());
+  assert.ok(await find('[data-save]').isHidden());
+  assert.ok(await find('[data-next]').isVisible());
+  await find('[data-compare]').tap();
+  assert.equal(await find('[data-seek]').getAttribute('max'), '6.5');
+  await find('[data-original]').tap();
+  assert.equal(await find('[data-seek]').getAttribute('max'), '7');
+  const later = trim.edge === 'start';
+  const opposite = (later ? 'out' : 'in') + trim.index;
+  const personal = String((later ? trim.end - 100 : trim.start + 100) / 1000);
+  await choose(opposite, personal);
+  const myTrims = await snapshot();
+  await find('[data-apply]').tap();
+  assert.equal(await value(opposite).inputValue(), personal);
+  await screen.getByRole('button', { name: 'Undo team trim' }).tap();
+  assert.deepEqual(await snapshot(), myTrims);
+  await choose(opposite, String((later ? trim.start + 50 : trim.end - 50) / 1000));
+  const conflict = await snapshot();
+  await find('[data-apply]').tap();
+  assert.match(await find('[data-status]').innerText(), /less than 0.1 s/u);
+  assert.deepEqual(await snapshot(), conflict);
+  await find('[data-reset]').tap();
+  await find('[data-apply]').tap();
+  assert.ok(await find('[data-save]').isVisible());
+  assert.ok(await find('[data-next]').isHidden());
+  assert.equal(await value('in' + trim.index).inputValue(), String(trim.start / 1000));
+  assert.equal(await value('out' + trim.index).inputValue(), String(trim.end / 1000));
+  assert.equal(store.storyboards.get(project, boardId).version, 5);
+  await screen.setViewportSize({ width: 1280, height: 812 });
+  await find('[data-edit]').click();
+  await playing(.25);
+  assert.ok(await checkFit());
+  await find('[data-save] button').click();
+  await screen.waitForURL(stage(6));
+  assert.ok(await find('[data-save]').isHidden());
+  const chosen = store.storyboards.get(project, boardId);
+  assert.equal(chosen.shots[trim.index].video.end, trim.end);
+  assert.deepEqual(store.content.details(project, initialCut.split('/').at(-1)).clips, before);
+  assert.deepEqual(store.storyboards.get(project, boardId, 5), original);
+  const revised = await post(path + '/6/rough-cut', {});
+  await approve(await post(revised + '/render', {}));
+  const [render] = store.content.renders(project, revised.split('/').at(-1));
+  assert.ok(Math.abs(render.durationSeconds - 6.5) < .1, String(render.durationSeconds));
+  await checkSoundtrack(render, 6.5);
+  const playable = base + '/content/playable-film?render=' + render.id;
+  assert.ok((await (await send(revised)).text()).includes(playable));
+  assert.match(await (await send(playable)).text(), /prefilled opening scene/u);
+  assert.equal(store.playableFilms.draft(project), null);
+  const film = base + '/content/playable-film';
+  const graph = { version: '0', title: 'Night watch', opening: 's1', intent: 'save',
+    'scene-s1-label': 'Night watch', 'scene-s1-render': baseline.id,
+    'scene-s1-choice-0': 'Board the train', 'scene-s1-target-0': 's2',
+    'scene-s1-choice-1': 'Stay on watch', 'scene-s1-target-1': 's3',
+    'scene-s1-wait': '2', 'scene-s1-timing': 'during', 'scene-s1-seconds': '2' };
+  for (const [id, title, source] of [['s2', 'Last carriage', b], ['s3', 'Watch the beam', a]]) {
+    const cut = await post(base + '/content/cuts', { title, format: 'landscape' });
+    await post(cut + '/clips', { versionId: source.version, start: '0', end: '1.5' });
+    await approve(await post(cut + '/render', {}));
+    graph['scene-' + id + '-label'] = title;
+    graph['scene-' + id + '-render'] = store.content.renders(project, cut.split('/').at(-1))[0].id;
+  }
+  await post(film, graph);
+  const originalDraft = store.playableFilms.draft(project);
+  await screen.setViewportSize({ width: 375, height: 812 });
+  await screen.goto(origin + playable);
+  assert.equal(await find('[data-film-scene]').count(), 3);
+  const opening = find('[data-film-scene="s1"]');
+  await opening.locator('.film-retake summary').tap();
+  const previews = opening.locator('video');
+  for (const i of [0, 1]) await previews.nth(i).evaluate(async clip => { clip.muted = true; await clip.play(); });
+  assert.ok(await previews.first().evaluate(clip => clip.paused));
+  await opening.locator('.film-retake summary').tap();
+  await screen.waitForFunction(() => {
+    const panel = document.querySelector('.film-retake details');
+    return !panel.open && [...panel.querySelectorAll('video')].every(clip => clip.paused);
+  });
+  assert.ok(await checkFit());
+  const replace = opening.locator('[data-replace-render]');
+  await replace.tap();
+  assert.equal(await value('scene-s1-render').inputValue(), render.id);
+  await replace.tap();
+  assert.equal(await value('scene-s1-render').inputValue(), baseline.id);
+  await replace.tap();
+  assert.deepEqual(store.playableFilms.draft(project), originalDraft);
+  await Promise.all([screen.waitForNavigation(), screen.getByRole('button', { name: 'Save draft' }).tap()]);
+  const updatedDraft = store.playableFilms.draft(project);
+  const expected = structuredClone(originalDraft.scenes);
+  expected[0].renderId = render.id;
+  assert.deepEqual(updatedDraft.scenes, expected);
+  assert.equal(updatedDraft.opening, 's1');
+  for (const manual of [true, false]) {
+    await screen.goto(origin + film + '/rehearse?version=' + updatedDraft.version);
+    await screen.getByRole('button', { name: 'Start film' }).tap();
+    await screen.waitForFunction(() => document.querySelector('video').currentTime > 0);
+    assert.ok(Math.abs(await find('video').evaluate(clip => clip.duration) - 6.5) < .1);
+    await find('video').evaluate(clip => { clip.currentTime = clip.duration - 1.7; });
+    if (manual) await screen.getByRole('button', { name: 'Board the train' }).tap();
+    await screen.getByRole('heading', { name: manual ? 'Last carriage' : 'Watch the beam', exact: true }).waitFor();
+  }
+  assert.deepEqual(errors, []);
+  recovery.verify = async (restored, builds, state) => {
+    assert.deepEqual(restored.playableFilms.draft(project), updatedDraft);
+    assert.deepEqual(restored.storyboards.get(project, boardId, 4), mixed);
+    assert.deepEqual(restored.storyboards.get(project, boardId, 5), original);
+    assert.deepEqual(restored.storyboards.get(project, boardId), chosen);
+    assert.deepEqual(restored.missions.stageTeam(project, original), team);
+    await createReviewMedia({ storageDirectory: join(state, 'review-media') }).verify(restored.content.render(project, render.id).preview);
   };
 });
 

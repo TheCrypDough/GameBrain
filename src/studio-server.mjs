@@ -232,7 +232,7 @@ const editRoute = new RegExp(`^/studio/projects/(${uuid})/content/edits/(${uuid}
 const transcriptRoute = new RegExp(`^/studio/projects/(${uuid})/content/transcripts/(${uuid})(?:/(download|save))?$`);
 const editFrameRoute = new RegExp(`^/studio/projects/(${uuid})/content/edits/(${uuid})/frames/([1-9][0-9]?)$`);
 const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?:/(${uuid})(?:/(clips|render|direct|transcribe|narrated-render|narration|captions|audio-cues|cue-review|trailer)(?:/(${uuid})/(trim|up|down|remove|save))?)?)?)?$`);
-const storyboardRoute = new RegExp(`^/studio/projects/(${uuid})/content/storyboards(?:/(${uuid})(?:/(sequence|shots)(?:/(${uuid})/(save|up|down|remove))?|/([1-9][0-9]{0,14})(?:/(rough-cut|review|rehearse|stage-team))?)?)?$`);
+const storyboardRoute = new RegExp(`^/studio/projects/(${uuid})/content/storyboards(?:/(${uuid})(?:/(sequence|shots)(?:/(${uuid})/(save|up|down|remove))?|/([1-9][0-9]{0,14})(?:/(rough-cut|review|rehearse|stage-team|takes))?)?)?$`);
 const voiceRoute = new RegExp(`^/studio/projects/(${uuid})/content/voice(?:/([a-f0-9]{64})/(preview|library))?$`);
 const recordingRoute = new RegExp(`^/studio/projects/(${uuid})/content/(?:cuts/(${uuid})/)?record-voice$`);
 const promoRoute = new RegExp(`^/studio/projects/(${uuid})/content/cuts/(${uuid})/trailers/([a-f0-9]{64})$`);
@@ -3788,9 +3788,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return redirect(response, projectBase + '/missions/' + id);
           }
           if (method === 'GET') {
-            response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'");
             const renderId = url.searchParams.get('render');
             const incoming = renderId ? store.content.render(projectId, renderId) : undefined;
+            response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') +
+              "; script-src 'self'" + (incoming ? "; media-src 'self'" : ''));
             const draft = plan?.graph ?? store.playableFilms.draft(projectId);
             const team = !plan && !direction && draft && !incoming && !finding && { scope: store.missions.scope(projectId),
               configured: runner.localTextConfigured, recent: store.missions.recentFilmPaths(projectId, draft.version) };
@@ -4250,15 +4251,35 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return redirect(response, `${list}/${id}`);
           }
           const selected = version === undefined ? undefined : Number(version);
+          if (action === 'takes') {
+            if (method !== 'POST') throw new StudioError('Submit the footage choices from the rehearsal.', 405);
+            if (!libraryFiles) throw new StudioError('The private Library is unavailable.', 409);
+            back += `/${version}/rehearse`;
+            const fields = await formData(request);
+            const takes = store.storyboards.takeSelection(projectId, boardId, selected, fields);
+            const sources = new Map();
+            for (const take of takes) {
+              if (take && (!sources.has(take.id) || sources.get(take.id).end < take.end)) sources.set(take.id, take);
+            }
+            if (!sources.size) throw new StudioError('Choose footage before saving a take.');
+            for (const take of sources.values()) {
+              await libraryFiles.checkFootage(store.library.version(take.asset_id, take.id), take.end, runner.filmRenderConfigured);
+            }
+            if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again to save footage.', 401);
+            const saved = store.storyboards.saveTakes(projectId, boardId, selected, fields, takes);
+            if (request.headers.accept === 'application/json') return canvasReply(response, { version: saved });
+            return redirect(response, `${list}/${boardId}/${saved}/rehearse`);
+          }
           if (action === 'rehearse') {
             const board = store.storyboards.get(projectId, boardId, selected);
             const latest = store.storyboards.get(projectId, boardId).version;
             const configured = Boolean(runner.stageConfigured && libraryFiles && reviewMedia);
             const scope = store.missions.scope(projectId);
             if (method === 'GET') {
-              response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; script-src 'self'`);
+              response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; script-src 'self'; media-src 'self'; connect-src 'self'`);
+              const { footage, cut } = store.storyboards.page(projectId, boardId, selected);
               return page(response, rehearsalPage(project, board, {
-                latest, configured, scope, textConfigured: runner.localTextConfigured,
+                latest, configured, scope, cut, footage: libraryFiles ? footage : [], textConfigured: runner.localTextConfigured,
                 setup: (scope || prototypeWorkspace) && store.missions.productionSetup(projectId, 'film'),
                 team: store.missions.stageTeam(projectId, board), renders: store.content.animatics(projectId, board)
               }));
@@ -4270,6 +4291,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               if (latest !== selected || !board.shots.some(shot => !shot.video)) throw new StudioError('Open the latest storyboard with empty shots.', 409);
               await allowProduction(request, session, projectId, 'film', fields);
               return redirect(response, path);
+            }
+            if (board.shots.some(({ video }, i) => fields['take' + i] !== undefined &&
+                (fields['take' + i] !== (video?.id ?? '') || (video &&
+                (Math.round(Number(fields['in' + i]) * 1000) !== video.start || Math.round(Number(fields['out' + i]) * 1000) !== video.end))))) {
+              throw new StudioError('Save the footage changes before making the remaining stand-ins.', 409);
             }
             const id = store.missions.draftAnimatic(projectId, boardId, selected, fields, (task, input) => runner.validateTask(task, input));
             return redirect(response, `${base}/missions/${id}`);

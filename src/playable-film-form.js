@@ -34,6 +34,13 @@ function syncScenes() {
     scene.querySelector('[data-remove-scene]').disabled = scenes.length === 1;
     const place = scene.querySelector('[data-place-render]');
     if (place) place.hidden = Boolean(scene.querySelector('[name$="-render"]').value);
+    const replace = scene.querySelector('[data-replace-render]');
+    if (replace) {
+      const selected = scene.querySelector('[name$="-render"]').value === replace.dataset.replaceRender;
+      replace.hidden = false;
+      replace.textContent = selected ? 'Undo replacement' : 'Try this cut here';
+      replace.nextElementSibling.textContent = selected ? 'New cut selected. Save to keep this change.' : '';
+    }
     syncTiming(scene);
     return [scene.dataset.filmScene, text];
   });
@@ -59,6 +66,19 @@ add.addEventListener('click', () => {
   scene.querySelector('[data-scene-title]').focus();
 });
 rows.addEventListener('click', event => {
+  const replace = event.target.closest('[data-replace-render]');
+  if (replace) {
+    const select = replace.closest('[data-film-scene]').querySelector('[name$="-render"]');
+    if (select.value === replace.dataset.replaceRender) {
+      select.value = replace.dataset.previous ?? [...select.options].find(option => option.defaultSelected)?.value ?? '';
+    } else {
+      replace.dataset.previous = select.value;
+      select.value = replace.dataset.replaceRender;
+    }
+    markUnsaved();
+    syncScenes();
+    return;
+  }
   const place = event.target.closest('[data-place-render]');
   if (place) {
     const select = place.closest('[data-film-scene]').querySelector('[name$="-render"]');
@@ -79,4 +99,10 @@ rows.addEventListener('input', event => {
   if (event.target.matches('[data-scene-title], [name$="-render"]')) syncScenes();
   else if (event.target.matches('[data-wait], [data-timing] select, [data-choice-label]')) syncTiming(event.target.closest('[data-film-scene]'));
 });
+rows.addEventListener('play', event => {
+  for (const clip of rows.querySelectorAll('video')) if (clip !== event.target) clip.pause();
+}, true);
+rows.addEventListener('toggle', event => {
+  if (!event.target.open) for (const clip of event.target.querySelectorAll('video')) clip.pause();
+}, true);
 syncScenes();
