@@ -74,6 +74,7 @@ import { createStudioSessions } from './studio-sessions.mjs';
 import { createFirstPlays } from './first-play.mjs';
 import { firstPlayDesk, firstPlayPage } from './first-play-page.mjs';
 import { firstScreeningDesk, firstScreeningPage } from './first-screening-page.mjs';
+import { impressionPage } from './first-impressions-page.mjs';
 import { recoveryRecord } from './studio-recovery.mjs';
 import { openStudio, StudioError } from './studio-store.mjs';
 import { choice, required } from './studio-fields.mjs';
@@ -234,7 +235,7 @@ const androidApkRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uui
 const androidBundleRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/android-bundle$`);
 const revisionPackageRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/package$`);
 const councilRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/council$`);
-const comparisonRoute = new RegExp(`^/studio/projects/(${uuid})/comparisons(?:/(${uuid})(?:/(guide|plan|direction|build|return-team|first-play|playtest|desktop-startup|render|renders/([a-f0-9]{64})/library))?)?$`);
+const comparisonRoute = new RegExp(`^/studio/projects/(${uuid})/comparisons(?:/(${uuid})(?:/(guide|plan|direction|build|return-team|first-play|impressions|playtest|desktop-startup|render|renders/([a-f0-9]{64})/library))?)?$`);
 const editRoute = new RegExp(`^/studio/projects/(${uuid})/content/edits/(${uuid})(?:/(A|B|shots))?$`);
 const transcriptRoute = new RegExp(`^/studio/projects/(${uuid})/content/transcripts/(${uuid})(?:/(download|save))?$`);
 const editFrameRoute = new RegExp(`^/studio/projects/(${uuid})/content/edits/(${uuid})/frames/([1-9][0-9]?)$`);
@@ -2678,6 +2679,40 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const project = store.project(projectId);
           const index = `/studio/projects/${projectId}/comparisons`;
           back = id ? `${index}/${id}` : index;
+          if (operation === 'impressions') {
+            const saved = store.comparisons.get(projectId, id);
+            const impressions = store.comparisons.impressions;
+            if (method === 'POST') {
+              const fields = await formData(request, 8192);
+              if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.', 401);
+              back = path;
+              if (fields.intent === 'keep') {
+                const kept = impressions.keep(projectId, id, fields);
+                return redirect(response, path + '?review=' + kept);
+              }
+              if (fields.intent !== 'ask') throw new StudioError('Choose a review action.');
+              const review = impressions.review(projectId, id, fields.review);
+              back = path + '?review=' + review.id;
+              const delegate = review.medium;
+              const mission = await askCanvas(runner, store, projectId, { scopeId: fields.scopeId, delegate,
+                ...Object.fromEntries(creativeGuides[delegate].team.map(([role]) => ['role-' + role, 'yes']))
+              }, { kind: 'direct', requestId: fields.requestId, impressions: { comparisonId: id, reviewId: review.id },
+                question: 'Help me test this observation without giving away the answer. ' + review.reflection });
+              return redirect(response, '/studio/projects/' + projectId + '/missions/' + mission.id);
+            }
+            const query = url.searchParams;
+            const review = query.has('review') ? impressions.review(projectId, id, query.get('review'))
+              : query.has('left') || query.has('right') ? impressions.select(projectId, id, query.get('left'), query.get('right')) : null;
+            const choices = !review && impressions.choices(projectId, id);
+            const videos = review?.medium === 'film' && reviewMedia && [saved.baseline_id, saved.candidate_id]
+              .map(revision => store.revisionPreview(projectId, revision));
+            const scope = store.missions.scope(projectId);
+            const team = canConsultSpecialists(scope) && runner.localTextConfigured !== false && typeof runner.validateTask === 'function' && scope;
+            const discussion = review?.id && store.missions.impressionDiscussion(projectId, review.id);
+            response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; media-src 'self'; script-src 'self'");
+            return page(response, impressionPage(project, saved, { review, choices, videos, team,
+              history: impressions.history(projectId, id), discussion: discussion && store.missions.details(projectId, discussion) }));
+          }
           if (operation === 'first-play') {
             const saved = store.comparisons.get(projectId, id);
             const pair = store.comparisons.cuePair(projectId, id);
@@ -2987,6 +3022,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           back = base + '#revision-' + revisionId;
           if (!reviewMedia) throw new StudioError('The private preview is unavailable.', 404);
           const video = store.revisionPreview(projectId, revisionId);
+          const original = () => store.productionDirection(projectId, store.revision(projectId, revisionId))?.comparison;
           back = path;
           if (method === 'POST') {
             const fields = await formData(request);
@@ -3008,6 +3044,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             } else {
               const reply = store.firstScreenings.report(projectId, revisionId, fields.response ?? '');
               back = path + '?response=' + reply.id;
+              if (fields.intent === 'compare') {
+                const comparison = original();
+                if (!comparison?.viewer) throw new StudioError('Choose a cut made from a viewer’s saved note.', 409);
+                const { prior, baseline, candidate, criterion, noteId } = comparison;
+                const id = prior ?? store.comparisons.create(projectId, { id: fields.requestId, baseline, candidate, criterion });
+                return redirect(response, `${base}/comparisons/${id}/impressions?left=${noteId}&right=${reply.id}`);
+              }
               if (fields.intent === 'note') {
                 const id = store.postBrief(projectId, { id: reply.id,
                   brief: `First screening · ${reply.playback}\nViewer said “${reply.observation}”` },
@@ -3032,6 +3075,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const selected = url.searchParams.has('response') && store.firstScreenings.report(projectId, revisionId, url.searchParams.get('response'));
           if (selected) {
             selected.saved = Boolean(store.canvasNote(projectId, selected.id));
+            selected.original = original()?.viewer;
             const discussion = store.missions.screeningDiscussion(projectId, selected.id);
             if (discussion) selected.discussion = store.missions.details(projectId, discussion);
           }

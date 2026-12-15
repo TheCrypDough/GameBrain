@@ -11,6 +11,11 @@ function review(base, path, reply, scope) {
   return `<h2>What the viewer understood</h2>
     <p class="cue-change">${time(reply.ms)} · ${reply.playback}</p>
     <blockquote>“${e(reply.observation)}”</blockquote>
+    ${reply.original ? `<form method="post" action="${path}">${source}
+      <input type="hidden" name="requestId" value="${randomUUID()}">
+      <button class="action" name="intent" value="compare">Compare with the original response</button>
+      <p class="meta">Replay both marks privately. The original viewer’s note stays on the earlier cut.</p>
+    </form>` : ''}
     ${reply.saved ? `<p><a href="${base}/canvas?note=${reply.id}">Open saved Canvas note →</a></p>` :
       `<form method="post" action="${path}">${source}
       <button class="quiet" name="intent" value="note">Save moment to Canvas</button>

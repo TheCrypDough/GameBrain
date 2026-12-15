@@ -939,6 +939,24 @@ textarea { resize: vertical; }
 .film-desk .review-video { margin-bottom: 14px; }
 .film-desk details { margin-block: 12px; }
 .film-desk [data-film-moment] .row { justify-content: flex-start; }
+.impressions .comparison-grid, .impressions > section { margin-block: 16px; }
+.impressions .comparison-grid { align-items: stretch; }
+.impressions .comparison-grid > section { min-width: 0; overflow-wrap: anywhere; }
+.impressions .impression-jump { display: none; }
+.impressions .comparison-grid h2 span { color: var(--accent); font-family: var(--mono); margin-right: 8px; }
+.impressions .review-video { max-height: 31vh; }
+.impressions fieldset { padding: 0; border: 0; min-width: 0; }
+.impressions .impression-follow { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 24px; }
+.impressions blockquote { font-size: 1.1rem; }
+.impressions textarea { font-size: 1rem; }
+.impressions .impression-summary p { margin-block: 6px; }
+@media (max-width: 760px) {
+  .impressions .impression-jump { display: flex; align-items: center; min-height: 44px; }
+  .impressions .impression-jump a { padding-block: 10px; }
+  .impressions .impression-follow { grid-template-columns: minmax(0, 1fr); }
+  .impressions .review-video { max-height: 24dvh; }
+  .impressions [data-film-moment] button { padding-inline: 8px; font-size: .9rem; }
+}
 .film-desk .cue-change, .first-viewer [data-at] { font: .86rem/1.5 var(--mono); }
 .first-viewer [data-play] .row > button { flex: 1 1 auto; width: auto; }
 .first-viewer .review-video { max-height: 48dvh; }

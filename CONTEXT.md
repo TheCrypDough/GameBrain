@@ -132,6 +132,10 @@ A creator invites one person to play one version of a gameplay cue comparison wi
 
 A creator gives one viewer a short-lived link to a saved cut. The viewer can mark a playback time and explain what they thought happened before seeing the creator’s intent or anyone else’s response. Sharing saves their words and the player’s sound and caption settings at the mark. The creator can ask the film team for a private review or keep that response as a timed Canvas note. An editable copy starts from the timeline that produced the screened revision. Each revision keeps its own responses.
 
+### First impressions
+
+A creator pairs a private response to version A with one to version B, then saves an observation about the difference. A film pair keeps each viewer’s own mark and playback settings. A gameplay pair keeps the two cue versions, each player’s explanation and any exit or move the game reported. An invitation identifies a session. It cannot establish whether two different people participated. A pair can inform a new test. The creator records a verdict separately.
+
 ### First move
 
 The first action a game reports accepting when control returns after a cinematic. In a gameplay cue comparison the creator can keep that action, its result, elapsed time and mute setting beside a written observation. The report belongs to one cue and one exit. It is a suggestion until the creator keeps it and records a verdict. A reported destination can be an intermediate step or a wrong turn. Team retests preserve the reviewed marker and caption until the creator edits them.

@@ -176,8 +176,11 @@ export function createCanvasReader(db, revision) {
         AND x.brief_id IS ? ORDER BY c.rowid DESC LIMIT 1`)
       .get(projectId, baseline, candidate, experiment ? noteId : null);
     const text = original.body.slice(original.body.indexOf('\n') + 1);
+    const viewer = db.prepare('SELECT 1 FROM first_screening WHERE id = ? AND revision_id = ? AND position_ms = ?')
+      .get(noteId, baseline, original.position_ms);
     const link = original.teamCheck;
-    return { baseline, candidate, noteId, ...(experiment && { experiment }), criterion: experiment?.question ?? text.slice(0, comparisonLimits.criterion), prior: prior?.id,
+    return { baseline, candidate, noteId, ...(experiment && { experiment }), ...(viewer && { viewer: true }),
+      criterion: experiment?.question ?? (viewer ? 'What did a first-time viewer understand in each cut?' : text.slice(0, comparisonLimits.criterion)), prior: prior?.id,
       ...(link && { checkId: link.id, ms: original.position_ms }), ...(link?.observation && { observation: link.observation }) };
   }
 

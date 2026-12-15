@@ -2065,6 +2065,7 @@ function cueScreen(base, path, saved, pair, variants) {
       </section>
       <section class="panel comparison-verdict" id="comparison-verdict">
         ${pair.firstPlayAvailable ? `<p><a href="${path}/first-play" target="_blank" rel="noopener">First play · Invite a player or read responses ↗</a></p>` : ''}
+        ${pair.firstPlayAvailable ? `<p><a href="${path}/impressions" target="_blank" rel="noopener">Compare first impressions ↗</a></p>` : ''}
         ${earlier ? `${earlierCueReview(base, earlier)}<h2>Revised cut</h2><p class="cue-check">${e(sceneCheck(pair.recut))}</p>` : ''}
         ${saved.verdict ? reviewed : `<h2>What helped you?</h2>
         <p class="meta">If the game reports a move, check it before keeping it. Time includes pauses after the scene. Your notes and kept moves save with your verdict.</p>
@@ -2232,6 +2233,8 @@ export function comparisonPage(project, saved, [baseline, candidate], exportOpti
       : `<div class="hero"><a class="back" href="${base}/comparisons">← Compare revisions</a><h1>Revision comparison</h1>
       <p>${e(project.title)}</p></div>
     <section class="panel"><h2>Shared criterion</h2><p class="prose">${e(saved.criterion)}</p></section>`}
+    ${!cuePair && baseline.videoAvailable && candidate.videoAvailable ? `<p>
+      <a class="quiet" href="${path}/impressions" target="_blank" rel="noopener">Compare first impressions ↗</a></p>` : ''}
     ${guide ? comparisonCoach(base, path, guide, [baseline, candidate], saved.verdict, inlineGame, changes) + decision : ''}
     ${receipt?.next || (guided ? '<div data-next-revision hidden></div>' : '')}
     ${exportOptions.filmReviewPair ? outcomeComparison(base, exportOptions.filmReviewPair, baseline, candidate, changes) +
@@ -8021,6 +8024,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
   const editBrief = mission.directionBuild && mission.sourceReview;
   const cinematic = mission.canvasQuestion?.source.transition ? mission.canvasQuestion.source : source?.transition ? source : null;
   const viewer = mission.canvasQuestion?.source.screeningId && mission.canvasQuestion.source;
+  const impressions = mission.canvasQuestion?.source.impressionId && mission.canvasQuestion.source;
   const cuePlan = mission.canvasQuestion?.source.transition && mission.tasks.find(task => task.lead_proposal);
   const reportSource = mission.canvasQuestion?.source.repeatFindingId ? mission.canvasQuestion.source : source?.repeatFindingId ? source : null;
   const reports = comparison?.reports ?? mission.comparisonCoach?.reports;
@@ -8053,6 +8057,8 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
         : `<p class="prose">${e(mission.goal)}</p>`}
       ${mission.canvasQuestion?.source.comparisonId && !comparison.recheckMissionId ? `<p><a href="${discussionUrl(projectPath(project.id), comparison.comparisonId, comparison.canvasReference.revisionId, mission.id)}">Continue the discussion on Canvas</a></p>` : ''}
       ${mission.directions ?? ''}
+      ${impressions ? `<p class="prose">${e(impressions.body)}</p>
+        <p><a href="${projectPath(project.id)}/comparisons/${e(impressions.impressionComparison)}/impressions?review=${e(impressions.impressionId)}">Return to first impressions</a></p>` : ''}
       ${viewer ? `<p class="prose">${e(viewer.body)}</p>
         <p><a href="${projectPath(project.id)}/revisions/${e(viewer.canvasReference.revisionId)}/first-screening?response=${e(viewer.screeningId)}">Return to the viewer’s mark</a></p>` : ''}
       ${mission.canvasQuestion?.cueEdit ? `<p>${e(mission.canvasQuestion.cueEdit.timing)}</p>
