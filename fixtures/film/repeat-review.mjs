@@ -27,7 +27,7 @@ export async function discussFilmObservation({ store, project, revisionId, other
   async function finish(id) {
     const read = () => store.missions.details(project, id);
     assert.equal(read().state, 'ready');
-    for (let i = 0; i < 4; i++) await step();
+    for (let i = 0; i < read().tasks.length * 2; i++) await step();
     assert.ok(read().complete, JSON.stringify(read().tasks.map(task => task.answer)));
     return read();
   }
@@ -142,6 +142,37 @@ export async function discussFilmObservation({ store, project, revisionId, other
   await page.getByText('Equivalent on this criterion', { exact: true }).waitFor();
   assert.equal(store.comparisons.get(project, id).verdict, 'equivalent');
   assert.equal(store.comparisons.get(project, id).criterion, 'Can I follow the echo on the first viewing?');
+  const panel = page.locator('#revision-discussion');
+  assert.equal(await panel.locator('[name=revisionId]').inputValue(), '');
+  assert.equal(await panel.locator('[name=message]').inputValue(), '');
+  const cue = await panel.innerText();
+  assert.ok(interactive ? cue.includes('Choose “Follow the echo”') : cue.includes('0.950 s') && cue.includes('0.750 s'));
+  await panel.locator('[name=revisionId]').selectOption(otherCut);
+  await panel.locator('[name=message]').fill('How can I make the echo easier to follow?');
+  await panel.getByRole('button', { name: 'Start revision discussion · Scoped YOLO' }).click();
+  await page.waitForURL('**/missions/*');
+  const mission = await finish(new URL(page.url()).pathname.split('/').at(-1));
+  assert.deepEqual(mission.tasks.map(task => task.specialist), ['Cinematics & Editorial Lead', 'Editor',
+    interactive ? 'Playable Film Assembly Specialist' : 'Sound Effects Designer', studioLead.name]);
+  assert.ok(mission.tasks.every(task => task.action === 'plan'));
+  await page.reload();
+  const direction = page.locator('#direction-' + mission.tasks.at(-1).id + '-0');
+  await direction.locator('summary').click();
+  assert.ok((await direction.locator('[name=brief]').inputValue()).includes(interactive ? 'Choose “Follow the echo” again.' : '0.750 s'));
+  if (interactive) assert.equal(await direction.locator('[name=brief]').getAttribute('maxlength'), '900');
+  await direction.locator('[name=brief]').fill('Keep the echo. Try a pause before the response.');
+  const noteId = await direction.locator('[name=requestId]').inputValue();
+  await Promise.all([page.waitForNavigation(), direction.getByRole('button', { name: 'Post direction on Canvas' }).click()]);
+  const result = store.canvasNote(project, noteId);
+  assert.equal(result.revision_id, otherCut);
+  if (interactive) {
+    assert.equal(page.url(), origin + base + '/revisions/' + otherCut + '/outcomes?note=' + noteId);
+    assert.deepEqual(result.filmOutcome, store.comparisons.filmPair(project, id).candidate);
+  } else {
+    assert.equal(page.url(), origin + base + '/content?note=' + noteId);
+    assert.equal(result.position_ms, 750);
+  }
+  assert.equal(store.comparisons.get(project, id).observations, 'Both versions led me to the same beat.');
 }
 
 export function filmCheckReply(packet) {

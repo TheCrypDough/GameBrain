@@ -44,7 +44,7 @@ import { canConsultSpecialists, departmentNominees, findSpecialist, specialistCo
 import { creativeGuides, guidedCrewLimit, transitionTeam } from './creative-guide.mjs';
 import { createTeamChecks } from './team-check.mjs';
 import { productionHandoff, prototypePhonePlan, reviewMove, savedGame } from './production-handoff.mjs';
-import { comparisonCrew, comparisonPlanSource, comparisonReports, comparisonRoles, comparisonStudy } from './comparison-coaching.mjs';
+import { comparisonCrew, comparisonDiscussion, comparisonPlanSource, comparisonReports, comparisonRoles, comparisonStudy } from './comparison-coaching.mjs';
 import { cueVerdicts, preferredRevision } from './revision-comparison.mjs';
 import { weatherContext, weatherProposal, weatherTeam } from './weather-pass.mjs';
 import { cameraCrew, crewContext, crewSequence } from './camera-crew.mjs';
@@ -2039,6 +2039,13 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       ...(reference && { reference }) } };
   }
 
+  function experimentWork(projectId, role, current) {
+    const input = specialistWork(projectId, undefined, role, current, undefined, null, []);
+    const { title, media } = input.specialistWork.project;
+    input.specialistWork.project = { title, media };
+    return input;
+  }
+
   function verifyFootage(projectId, clips, music) {
     content.verifyEditMusic(projectId, music);
     for (const clip of clips) {
@@ -2274,11 +2281,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     }
     const brief = source.briefId && projectBrief(projectId, source.briefId);
     const { title, media, description } = requireProject(projectId);
-    const gameDesignVersion = gameDesign.latest(projectId);
-    const decisions = projectDecisions.context(projectId);
+    const gameDesignVersion = !source.experimentNoteId && gameDesign.latest(projectId);
+    const decisions = source.experimentNoteId ? [] : projectDecisions.context(projectId);
     const input = { workspace: current.workspace, ...consultations.taskSettings(projectId, studioLead.guideRoleId),
       ...(decisions.length && { projectDecisions: decisions }), ...metadata,
-      leadReview: { project: { title, media, description }, brief: brief?.body ?? '', assignments, priorReports: 0,
+      leadReview: { project: source.experimentNoteId ? { title, media } : { title, media, description }, brief: brief?.body ?? '', assignments, priorReports: 0,
         ...(singlePlan && { maxTasks: 1 }),
         ...(metadata.canvasTeamReview?.experiment && { experiment: metadata.canvasTeamReview.experiment }),
         ...(metadata.canvasTeamReview && source.transition && { returnEvent: source.transition }),
@@ -2775,8 +2782,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         }
         roles.unshift(findSpecialist(creativeGuides.interactive.lead));
       } else if (comparison) {
-        if (kind !== 'direct' || postId || !teamPlan || compareAction || !['film', 'game'].includes(delegate) ||
-            !isDeepStrictEqual(roleIds, comparisonRoles(delegate))) {
+        if (kind !== 'direct' || postId || !teamPlan || compareAction || !['film', 'game', 'audience'].includes(delegate)) {
           throw new StudioError('Reopen the comparison to plan with its team.', 409);
         }
         roles.unshift(findSpecialist(creativeGuides[delegate].lead));
@@ -2878,8 +2884,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           }
         } else if (comparison) {
           const pair = comparisons.get(projectId, comparison.id);
-          const snapshot = comparisonStudy(db, browserReports, projectId, pair);
-          if (!snapshot || snapshot.signature !== comparison.signature || snapshot.evidence.kind !== delegate) {
+          const snapshot = comparisonDiscussion(db, browserReports, projectId, pair);
+          if (!snapshot || snapshot.signature !== comparison.signature || snapshot.evidence.kind !== delegate ||
+              !isDeepStrictEqual(roleIds, snapshot.roles ?? comparisonRoles(delegate))) {
             throw new StudioError('The comparison evidence changed. Review it again.', 409);
           }
           reviewed = comparisonPlanSource(pair, snapshot, comparison.revisionId);
@@ -2904,7 +2911,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (moment || review) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, review?.findingId ?? moment.id);
         const taskIds = [];
         for (const [index, role] of roles.entries()) {
-          const input = specialistWork(projectId, source.briefId, role, current);
+          const input = source.experimentNoteId ? experimentWork(projectId, role, current)
+            : specialistWork(projectId, source.briefId, role, current);
           if (moment) input.specialistWork.editorialReview = { movingCue: Boolean(study) };
           input.specialistWork.canvasSource = { ...source, body: source.body.slice(0, specialistMessageLimit),
             excerpt: source.body.length > specialistMessageLimit };
@@ -2921,6 +2929,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           }
           const task = { specialist: role.name, agentId: specialistConsultant.id, action: 'plan',
             instructions: checkAdvice ? 'Check whether the proposed test can demonstrate the recommended design. Cite the original reply.' :
+              source.experimentNoteId && index === 1 ? 'Propose one small change on a copy. Explain what it should help the creator notice.' :
+              source.experimentNoteId && index === 2 ? 'Check the previous suggestion against the unchanged version. Teach the creator what to look or listen for before editing.' :
               delegate && !index ? `Give each person a specific planning assignment in order. Team: ${roles.slice(1).map(member => member.name).join(' → ')}.` :
               delegate ? `Use the assignment from the ${roles[0].name}.${index > 1 ? ' Build on the reply from the ' + roles[index - 1].name + '.' : ''} ${roles[index + 1] ? 'Pass a concrete decision to the ' + roles[index + 1].name + '.' : 'Explain how the creator can test the combined advice.'}` :
               'Answer the creator’s Canvas question directly from your role. Explain a practical next step and how the creator can judge it.' };
@@ -4513,6 +4523,12 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     returnReviews(projectId, id) {
       return comparisonCheckMissions(projectId, id, 'specialistWork.canvasSource', 'returnComparisonId');
     },
+    comparisonDiscussion(projectId, saved) {
+      const snapshot = comparisonDiscussion(db, browserReports, projectId, saved);
+      if (!snapshot) return;
+      const plans = comparisonCheckMissions(projectId, saved.id, 'specialistWork.canvasSource');
+      return { ...snapshot, plans, crew: snapshot.crew ?? comparisonCrew(snapshot.evidence.kind).map(([role]) => role) };
+    },
     comparisonGuide(projectId, saved) {
       const study = comparisonStudy(db, browserReports, projectId, saved);
       if (!study) return;
@@ -4924,7 +4940,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           throw new StudioError('The project scope changed while preparing the proposal. Open the option again.', 409);
         }
         const inputs = selected.tasks.map((task, position) => {
-          const metadata = task.roleId
+          const metadata = task.roleId && canvasReplyPlan?.source?.experimentNoteId
+            ? experimentWork(projectId, findSpecialist(task.roleId), current) : task.roleId
             ? specialistWork(projectId, briefId, findSpecialist(task.roleId), current, undefined, reviewedDesign, reviewedDecisions)
             : frozenInputs?.[position] ?? prepared?.inputs[position] ?? { workspace: current.workspace };
           if (!metadata.releaseCandidate) validateTask(task, metadata);

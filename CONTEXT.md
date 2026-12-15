@@ -280,6 +280,8 @@ A creator’s private answer to a completed release check-in. One message saves 
 
 A private test suggested after a creator reports what happened. The original specialist describes how to repeat the check. The Main Studio Agent suggests one change and asks a question. The creator chooses the comparison revision and can revise that question. A comparison started from the experiment links back to the original observation, including its version, time or playable path. The creator’s verdict belongs to that comparison. Other comparisons between the same revisions stay independent.
 
+After the verdict, the creator can ask the original specialist and team to plan another revision. The creator picks a starting version and writes what to share. The discussion leaves the observation and verdict private. The team compares checking that version unchanged with trying one edit on a copy. A direction posted to Canvas keeps the selected side's time or viewer action, even when both actions reach the same ending.
+
 ### Announcement campaign
 
 A named link to a public prelaunch announcement. Studio records the first tagged visit per browser each UTC day, and attributes a first-time project follow to the campaign link used when following.

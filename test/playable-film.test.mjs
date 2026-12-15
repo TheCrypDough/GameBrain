@@ -14,6 +14,7 @@ import { creativeGuides } from '../src/creative-guide.mjs';
 import { createFilmRunner, ffmpegSpecialist } from '../src/film-runner.mjs';
 import { filmOutcomes, outcomeQuestion, recordedOutcome } from '../src/film-outcomes.mjs';
 import { cueComparison, studioLead } from '../src/lead-review.mjs';
+import { revisionReply } from '../fixtures/revision-discussion.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
@@ -123,6 +124,7 @@ async function filmStudio(t, { planning = false, timing = false, outcomes = fals
     async complete(request) {
       const packet = JSON.parse(request.messages[1].content);
       if (packet.releaseObservation || packet.releaseBriefing) return filmObservationReply(packet);
+      if (packet.canvasReference?.source?.endsWith('· Revision comparison')) return revisionReply(packet, request.format);
       if (['Repeat report', 'Creator observation'].includes(packet.canvasReference?.source)) return filmCheckReply(packet);
       if ((timing || outcomes) && !packet.filmPaths) {
         guidePackets.push(packet);
@@ -701,7 +703,7 @@ async function filmStudio(t, { planning = false, timing = false, outcomes = fals
     assert.equal(guidance.kind, 'branching');
     assert.equal(guidance.lead, 'Playable Film Assembly Specialist');
     const observationScope = store.missions.saveScope(project, { workspace: root, mode: 'yolo',
-      agentIds: [specialistConsultant.id], actions: ['plan'] });
+      agentIds: [specialistConsultant.id, studioLead.id], actions: ['plan'] });
     await discussFilmObservation({ store, project, revisionId: candidate, otherCut: revision.id, page, origin, post, send, interactive: true, scopeId: observationScope,
       async step() { assert.ok(await worker.tick()); await runner.stop(); clock += 4000; } });
     const choiceCopy = store.marketing.addCopy(project, { revisionId: candidate, title: 'Light or sound?',
@@ -1284,7 +1286,25 @@ async function testOutcomeNote(t, { store, project, other, root, webStore, autho
       const saved = await post(compare, data);
       const verdict = trigger === 'button' ? 'equivalent' : 'candidate';
       await post(saved, { verdict, observations: 'I checked the ' + trigger + ' transition.' });
-      experiments.push({ id, comparisonId: data.requestId, trigger, verdict });
+      const discussion = missions.comparisonDiscussion(project, store.comparisons.get(project, data.requestId));
+      const revisionId = trigger === 'wait' ? original : candidate;
+      const location = await post(saved + '/plan', { requestId: randomUUID(), revisionId, scopeId: yolo,
+        signature: discussion.signature, message: 'How can I clarify the transition?' });
+      const fromMission = location.split('/').at(-1);
+      for (let i = 0; i < 8; i++) await step();
+      const finished = missions.details(project, fromMission);
+      assert.ok(finished.complete, JSON.stringify(finished.tasks.map(task => [task.run_state, task.last_error])));
+      assert.ok(finished.canvasReference.evidence.includes(trigger === 'button' ? 'Choose “Listen”' : 'No input · Listen'));
+      const options = JSON.parse(finished.tasks.at(-1).lead_proposal).options;
+      assert.ok(options.every(option => option.goal.includes(trigger === 'button' ? 'Choose “Listen” again.' : 'Wait without choosing')));
+      const direction = randomUUID();
+      const postDirection = { requestId: direction, fromMission, fromTask: finished.tasks.at(-1).id, option: '1',
+        brief: 'Keep the action. Check the echo.', route: 's1-s2', revisionId: candidate };
+      const target = await post(saved + '/direction', postDirection);
+      assert.equal(await post(saved + '/direction', postDirection), target);
+      assert.equal(target, base + '/revisions/' + revisionId + '/outcomes?note=' + direction);
+      assert.equal(store.canvasNote(project, direction).filmOutcome.trigger, trigger);
+      experiments.push({ id, comparisonId: data.requestId, trigger, verdict, direction, revisionId });
     }
   }
   const backup = await mkdtemp(join(tmpdir(), 'gamebrain-outcome-restore-'));
@@ -1295,12 +1315,14 @@ async function testOutcomeNote(t, { store, project, other, root, webStore, autho
   const recovered = openStudio(join(state, 'studio.sqlite'));
   try {
     const files = createWebBuilds({ storageDirectory: join(state, 'web-builds') });
-    for (const { id, comparisonId, trigger, verdict } of experiments) {
+    for (const { id, comparisonId, trigger, verdict, direction, revisionId } of experiments) {
       const plan = recovered.releaseExperiment(project, id);
       assert.equal(plan.latest.id, comparisonId);
       assert.equal(plan.latest.verdict, verdict);
       assert.equal(recovered.canvasNote(project, id).filmOutcome.trigger, trigger);
       assert.equal(recovered.comparisons.filmPair(project, comparisonId).candidate.trigger, trigger);
+      assert.equal(recovered.canvasNote(project, direction).revision_id, revisionId);
+      assert.equal(recovered.canvasNote(project, direction).filmOutcome.trigger, trigger);
     }
     assert.deepEqual(recovered.canvasNote(project, note.requestId), before);
     assert.equal(recovered.comparisons.get(project, pair.requestId).verdict, 'candidate');
