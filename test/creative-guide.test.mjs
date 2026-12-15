@@ -13,6 +13,8 @@ import { renderStage } from '../src/animatic-render.mjs';
 import { stageRequest, timingExperiment } from '../src/animatic.mjs';
 import { stagePlacements } from '../src/plan-stage.mjs';
 import { retakeAdvice, soundEvidence, soundExercises, timingOptions } from '../src/sound-review.mjs';
+import { filmScene, gameScenes, gameScreeningPath, playableScenes } from '../src/saved-scenes.mjs';
+import { filmOutcomes } from '../src/film-outcomes.mjs';
 import { cueTime, stageSound } from '../src/stage-sound.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { browserQaPlan, browserQaSpecialist } from '../src/browser-qa-plan.mjs';
@@ -3734,7 +3736,128 @@ async function trySoundRoom({ compare, screen, send, origin, store, worker, runn
   await editorC.close();
   await room.close();
   await screen.bringToFront();
-  return { report, fields, path, retake };
+  return { report, fields, path, retake, gameProject: target, gameB: newId, gameC: store.latestRevision(target).id,
+    event: updated.cues[0].event, pinC: savedC.versionId };
+}
+
+test('saved scenes keep placement identity across equal timings, timeouts and borrowed game clips', () => {
+  const a = { media: 'one', sha256: 'same', discussion: 'first' };
+  const b = { media: 'two', sha256: 'same', discussion: 'second' };
+  const store = { missions: { savedSoundReview: (_, job) => ({ a, b })[job] } };
+  const build = { playableFilm: { sourceRenders: ['a', 'b'] } };
+  const source = (id, label) => ({ clip: 'media/' + id + '.mp4', sha256: 'same', label });
+  const from = source('one', 'Inside'), to = source('two', 'Outside');
+  const branches = [
+    { reference: { fromId: 's1', toId: 's2' }, from, to },
+    { reference: { fromId: 's1', toId: 's2', trigger: 'wait' }, from, to },
+    { reference: { fromId: 's1', toId: 's3' }, from, to: source('one', 'Back inside') }
+  ];
+  assert.deepEqual(playableScenes(store, 'film', build, branches), [
+    { review: a, labels: ['s1 · Inside', 's3 · Back inside'] },
+    { review: b, labels: ['s2 · Outside'] }
+  ]);
+  to.sha256 = 'changed';
+  assert.equal(playableScenes(store, 'film', build, branches).length, 1);
+  build.playableFilm.sourceRenders = ['b'];
+  assert.deepEqual(playableScenes(store, 'film', build, branches), []);
+  const file = { path: 'gb-cinematics/clip-1.mp4', sha256: 'different' };
+  const cue = { file: 'clip-1.mp4', versionId: 'library-cut', event: 'move-2', scene: {}, sha256: 'same' };
+  const game = { cinematic: { cues: [cue], kind: 'guided' }, files: [file] };
+  store.revisionWebBuild = () => ({ build: game });
+  assert.equal(gameScreeningPath(store, 'game', 'revision', cue.event), undefined);
+  file.sha256 = cue.sha256;
+  assert.equal(gameScreeningPath(store, 'game', 'revision', 'move-20'), undefined);
+  store.content = { gameSoundSource: () => ({ assetId: 'reel', versionId: cue.versionId }) };
+  assert.deepEqual(gameScenes(store, 'game', game), [
+    { event: 'move-2', label: 'move 2', missingPin: { assetId: 'reel', versionId: cue.versionId } }
+  ]);
+  assert.equal(gameScreeningPath(store, 'game', 'revision', cue.event), undefined);
+});
+
+async function revisitSavedScenes({ session, project, screen, origin, movieB, movieC, playableB, playableC }) {
+  const { gameProject, gameB, gameC, event, report, retake: { c, checked } } = session;
+  const film = '/studio/projects/' + project;
+  const game = '/studio/projects/' + gameProject;
+  const route = game + '/revisions/' + gameC + '/scene-discussion?event=' + encodeURIComponent(event);
+  const page = await screen.context().browser().newPage({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
+  page.setDefaultTimeout(7000);
+  const history = page.locator('#lc-scenes');
+  const handoff = page.locator('[data-scene-chat]');
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const open = async (base, revision) => {
+    const response = await page.goto(origin + base + '/canvas?revision=' + revision);
+    assert.equal(response.status(), 200, (await page.locator('body').innerText()).slice(0, 280));
+    await history.waitFor();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  };
+  const follow = async (label, id, take) => {
+    const link = page.getByRole('link', { name: label });
+    await link.scrollIntoViewIfNeeded();
+    const [other] = await Promise.all([page.context().waitForEvent('page', { timeout: 8000 }), link.tap()]);
+    try {
+      await other.waitForURL(url => url.pathname === session.path && url.searchParams.get('discussion') === id, { timeout: 8000 });
+      await other.locator('[data-take=' + take + '][aria-pressed=true]').waitFor({ timeout: 5000 });
+    } finally { await other.close(); }
+  };
+  try {
+    const request = path => page.request.get(origin + path, { maxRedirects: 0 });
+    assert.equal((await request(route)).headers().location, '/studio/sign-in');
+    const auth = await page.request.post(origin + '/studio/sign-in', {
+      form: { key: 'guided-specialists-fixture' }, headers: { Origin: origin }, maxRedirects: 0 });
+    assert.equal(auth.status(), 303);
+    assert.equal((await request(route + '&event=other')).status(), 400);
+    assert.equal((await request(route.replace('event=', 'event=wrong'))).status(), 409);
+    assert.equal((await request(route.replace(gameProject, project))).status(), 404);
+    for (const revision of [movieB, playableB]) {
+      await open(film, revision);
+      assert.equal(await history.locator('.lc-take').textContent().then(text => text[0]), 'B');
+      assert.ok(!(await history.innerText()).includes(c.note));
+      assert.ok((await history.locator('.lc-scene-actions a').getAttribute('href')).includes(report.id));
+    }
+    await open(film, movieC);
+    assert.ok((await history.innerText()).includes(c.contributor));
+    const video = page.locator('video.review-video');
+    await page.waitForFunction(() => document.querySelector('video.review-video').readyState > 0);
+    await page.locator('#lc-text').fill('Keep this unsent note.');
+    await history.getByRole('button', { name: 'Replay cue' }).tap();
+    await page.waitForFunction(() => {
+      const v = document.querySelector('video.review-video');
+      return !v.paused && v.readyState >= 3 && !v.seeking && v.played.length > 0;
+    });
+    const position = await video.evaluate(v => { v.pause(); return v.currentTime; });
+    assert.ok(position >= Math.max(0, c.startsAt - .76));
+    await history.getByRole('button', { name: 'Read handoff' }).tap();
+    assert.equal(await handoff.locator('.prose').innerText(), c.note);
+    for (const step of session.retake.result.checks.slice(0, 2)) {
+      assert.ok((await handoff.innerText()).includes(step.answer));
+    }
+    await handoff.locator('summary').filter({ hasText: 'C gives the audience' }).tap();
+    assert.ok((await handoff.innerText()).includes(checked.checks[2].answer));
+    await follow(/Read all replies/, checked.id, 'C');
+    await page.getByRole('button', { name: 'Project chat', exact: true }).tap();
+    assert.equal(await video.evaluate(v => v.currentTime), position);
+    assert.equal(await page.locator('#lc-text').inputValue(), 'Keep this unsent note.');
+    await open(film, playableC);
+    assert.ok((await history.innerText()).includes(c.check));
+    const player = page.frameLocator('iframe.web-player');
+    await player.locator('#start-film').tap();
+    await player.locator('video').evaluate(async video => { await video.play(); video.pause(); });
+    const before = await player.locator('video').evaluate(video => video.currentTime);
+    await history.getByRole('button', { name: 'Read handoff' }).tap();
+    assert.equal(await handoff.locator('.prose').innerText(), c.note);
+    assert.ok(await player.locator('#start-film').isHidden());
+    assert.equal(await player.locator('video').evaluate(video => video.currentTime), before);
+    await follow(/Continue in the screening room/, c.id, 'C');
+    await follow(/Compare with the crew/, c.id, 'C');
+    await open(game, gameB);
+    await follow(/Open original screening/, report.id, 'B');
+    await open(game, gameC);
+    const html = await page.content();
+    for (const secret of [project, c.note, c.id, c.renderId, checked.id]) assert.ok(!html.includes(secret), 'Private source leaked');
+    await follow(/Open original screening/, c.id, 'C');
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
 }
 
 test('one idea stages a playable choice and a standalone movie without supplied footage', { timeout: 600_000 }, async t => {
@@ -4199,9 +4322,34 @@ test('one idea stages a playable choice and a standalone movie without supplied 
     assert.equal(await render.inputValue(), c.renderId);
     assert.deepEqual(store.playableFilms.draft(project), directed);
   }
+  const movieB = store.content.render(project, revised.id).revision_id;
+  await post(base + '/revisions', { destination: 'watch', label: 'Between floors · Breathing room',
+    notes: 'Keep the clock still for a moment.', filmRenderId: c.renderId });
+  const movieC = store.latestRevision(project).id;
+  await revisitSavedScenes({ session, project, screen, origin, movieB, movieC, playableB: newGame, playableC: directedGame });
+  for (const review of [direction, checked]) review.candidate.revisionId = movieC;
   recovery.verify = async (restored, builds, state) => {
     assert.deepEqual(restored.playableFilms.draft(project), directed);
-    await builds.verify(restored.revisionWebBuild(project, directedGame).build);
+    const interactive = restored.revisionWebBuild(project, directedGame).build;
+    await builds.verify(interactive);
+    const paths = await filmOutcomes(interactive, builds);
+    const [scene] = playableScenes(restored, project, interactive, paths);
+    assert.equal(scene.review.discussion, c.id);
+    assert.equal(scene.review.threads[0].id, checked.id);
+    assert.equal(scene.labels.length, 1);
+    assert.equal(filmScene(restored, project, movieC)[0].review.discussion, c.id);
+    assert.equal(filmScene(restored, project, movieB)[0].review.discussion, session.report.id);
+    const { gameProject, gameC, event, pinC } = session;
+    const source = () => gameScreeningPath(restored, gameProject, gameC, event);
+    const gameBuild = restored.revisionWebBuild(gameProject, gameC).build;
+    assert.equal(source(), session.path + '?take=C&discussion=' + c.id);
+    restored.library.unpin(gameProject, pinC);
+    assert.equal(source(), undefined);
+    const [missing] = gameScenes(restored, gameProject, gameBuild);
+    assert.equal(missing.missingPin.versionId, pinC);
+    await builds.verify(gameBuild);
+    restored.library.pin(gameProject, missing.missingPin.assetId, pinC);
+    assert.equal(source(), session.path + '?take=C&discussion=' + c.id);
     assert.deepEqual(restored.missions.soundDiscussion(project, scenes.renders[0].id, draft.id, c.id), direction);
     assert.deepEqual(restored.missions.soundDiscussion(project, scenes.renders[0].id, draft.id, checked.id), checked);
     assert.deepEqual(restored.missions.soundDiscussion(project, scenes.renders[0].id, draft.id, session.report.id), session.report);

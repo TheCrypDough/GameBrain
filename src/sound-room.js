@@ -266,5 +266,6 @@ approve.onclick = () => update({ intent: 'approve', missionId: current.id, revie
 refresh.onclick = () => { attempts = 0; update(); };
 const initial = JSON.parse(room.dataset.review);
 display(initial);
-select(initial?.candidate ? 'C' : initial?.selected === 'B' ? 'B' : 'A', 'watch');
+const requestedTake = new URLSearchParams(location.search).get('take');
+select(initial?.candidate ? 'C' : requestedTake === 'B' || initial?.selected === 'B' ? 'B' : 'A', 'watch');
 new ResizeObserver(() => { if (!timing.hidden) showCues(); }).observe(timing);

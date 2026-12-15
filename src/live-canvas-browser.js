@@ -16,7 +16,8 @@ const base = root.dataset.project;
 const replay = find('[data-replay-reply]');
 const savedDirections = find('[data-saved-directions]');
 const comparison = replay?.dataset.comparison;
-if (comparison) {
+const sceneChat = find('[data-scene-chat]');
+if (comparison || sceneChat) {
   const channels = find('.lc-channels');
   const thread = channels.closest('.lc-thread');
   const jump = find('.lc-toolbar .lc-jump');
@@ -24,20 +25,37 @@ if (comparison) {
   const show = channel => {
     if (thread.dataset.channel === 'chat') chatBottom = atEnd();
     thread.dataset.channel = channel;
-    jump.textContent = channel === 'review' ? 'Team review ↓' : 'Project chat ↓';
+    jump.textContent = channel === 'chat' ? 'Project chat ↓' : sceneChat ? 'Scene discussion ↓' : 'Team review ↓';
     for (const button of channels.querySelectorAll('button')) {
       button.setAttribute('aria-pressed', String(button.dataset.channel === channel));
     }
     if (channel === 'chat' && chatBottom) scrollToEnd();
   };
   channels.hidden = false;
-  show('review');
+  show(sceneChat ? 'chat' : 'review');
   for (const button of channels.querySelectorAll('button')) {
     button.addEventListener('click', () => show(button.dataset.channel));
   }
   // Return to this exact review in place. Leave other versions in a separate
   // tab so neither a running game nor a draft is discarded.
-  posts.addEventListener('click', event => {
+  if (sceneChat) {
+    const picker = find('[data-choose-scene]');
+    const choose = value => {
+      if (picker) picker.value = value;
+      for (const panel of sceneChat.querySelectorAll('article')) panel.hidden = value !== panel.dataset.sceneThread;
+      sceneChat.scrollTop = 0;
+    };
+    picker?.addEventListener('change', () => choose(picker.value));
+    for (const button of root.querySelectorAll('[data-read-scene]')) {
+      button.hidden = false;
+      button.addEventListener('click', () => {
+        choose(button.dataset.readScene);
+        show('review');
+        channels.querySelector('[data-channel=review]').focus({ preventScroll: true });
+        thread.scrollIntoView({ block: 'nearest' });
+      });
+    }
+  } else posts.addEventListener('click', event => {
     const link = event.target.closest('a[data-discussion]');
     if (!link || link.dataset.discussion !== replay.dataset.replayReply ||
         event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -664,8 +682,8 @@ if (video) {
         video.scrollIntoView({ block: 'nearest' });
       }
       await video.play();
-    } catch {
-      if (attempt !== playback) return;
+    } catch (error) {
+      if (attempt !== playback || (error.name === 'AbortError' && video.paused)) return;
       restoreMix();
       notice(status, 'Press play on the video to continue.');
     }

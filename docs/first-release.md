@@ -100,6 +100,16 @@ Suppose the clock starts too soon in B and you barely hear it in A. What would h
 
 The [playable rehearsal test](../test/creative-guide.test.mjs) compares video and audio streams, plays the offline exports, checks the handoffs and restores the discussion and playable revisions in another directory.
 
+#### Return to a saved scene
+
+Open **Canvas** and choose a saved revision that uses a recorded B or C. On a phone, **Scene history** jumps below the preview. The underlined timing identifies the take in this revision. A later edit to the draft leaves this view intact.
+
+- **Film** — Use **Replay cue** to hear the lead-in to the sound. **Read handoff** opens the scene discussion beside the film. Take C shows your direction, both proposals and the lead's choice. Expand a recent question to see the recommendation or open the full exchange. **Project chat** brings back any unsent note in this tab.
+- **Playable movie** — Find the scene by its number and name. A repeated recording lists every placement together. Try **Read handoff** while the film is paused. The player keeps its position. **Compare with the crew** opens that recording in a separate tab. You can go back to the original A/B discussion or ask another question.
+- **Game** — Find the saved event and choose **Open original screening**. The film discussion stays in its source project. If the Library pin was removed, follow **Find the original in Library**, pin the exact version to the game again and reopen Canvas. The game can still play its packaged copy.
+
+B opens the first completed A/B review when available. Each C opens the particular decision that created it, even if another recording starts on the same frame. Scene discussion shows up to five recent completed questions per recording. The conversation stays private across exports and public releases.
+
 ### Speak a draft
 
 Use **Speak a draft** in **Start a game**, Live Canvas, the project conversation or a specialist conversation that accepts questions. Voice input works with game, film and other project conversations. The prototype builder starts games.

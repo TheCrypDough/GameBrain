@@ -79,6 +79,33 @@
 .lc-select button { flex-shrink: 0; }
 .lc [data-latest], .lc [data-unread] { color: var(--accent); }
 .lc-screen { background: #0c0e0e; }
+.lc-scenes { border-top:2px solid var(--mint); padding:10px 15px; font-size:.93rem; }
+.lc-scenes header, .lc-scene-actions, .lc-times { display:flex; flex-wrap:wrap; align-items:center; gap:4px 14px; }
+.lc-scenes header { justify-content:space-between; }
+.lc-scenes h2, .lc-scenes strong, .lc-scenes .lc-take { color:var(--mint); }
+.lc-scenes article + article { margin-top:12px; padding-top:10px; border-top:1px solid var(--rule); }
+.lc-scenes h3 { font-size:1rem; margin:6px 0; }
+.lc-times { font:.83rem/1.6 var(--mono); color:var(--muted); }
+.lc-times .lc-take { font-weight:700; border-bottom:2px solid; }
+.lc-scenes p { margin:6px 0; }
+.lc-scenes a:not(.lc-jump) { display:block; width:fit-content; max-width:100%; padding:10px 0; }
+.lc-scene-chat { padding:14px; overflow-wrap:anywhere; }
+.lc-scene-chat small, .lc-scene-chat h3 { font-size:.88rem; color:var(--mint); }
+.lc-scene-chat small { color:var(--muted); }
+.lc-scene-chat h3 { margin:12px 0 3px; }
+.lc-scene-chat p { margin:0 0 6px; }
+.lc-scene-chat select { width:100%; min-width:0; }
+.lc-scene-chat summary { cursor:pointer; padding:10px 0; }
+.lc-scene-chat details { border-bottom:1px solid var(--rule); }
+.lc-scene-chat a { display:inline-block; padding:10px 0; max-width:100%; }
+.lc-scene-chat .quiet { margin-top:12px; padding-inline:12px; }
+.lc-scene-actions button { min-height:44px; }
+.lc-player:has(.lc-scenes) .lc-screen video { height:auto; max-height:46dvh; }
+@media (min-width:931px) {
+  .lc-player:has(.lc-scenes) .lc-screen .web-player { height:clamp(536px,57dvh,740px); }
+  .lc-player:has(.lc-scenes) .lc-toolbar .lc-select { flex:1 1 220px; }
+  .lc-player:has(.lc-scenes) .lc-toolbar select { flex:1; }
+}
 .lc-screen .web-player, .lc-screen video { height: clamp(365px, 53dvh, 740px); max-height: none; border: 0; }
 .lc-screen :fullscreen { height: 100%; }
 .lc-wait { padding: clamp(20px, 4vw, 64px); min-height: 280px; }

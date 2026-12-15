@@ -11,6 +11,14 @@ import { webBuildFingerprint } from './web-build.mjs';
 import { webVtt } from './captions.mjs';
 
 const directory = 'gb-cinematics';
+
+// Only a scene packaged at this exact event can open a Studio discussion.
+export function savedCinematic(build, event) {
+  const cue = build.cinematic?.cues.find(item => item.event === event);
+  if (cue?.scene && build.files.some(item => item.path === directory + '/' + cue.file && item.sha256 === cue.sha256)) {
+    return cue;
+  }
+}
 const loader = `<script src="${directory}/player.js"></script>`;
 export const maxCues = 12;
 
