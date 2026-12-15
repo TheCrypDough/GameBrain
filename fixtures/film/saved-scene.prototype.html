@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Night shift · Behind this scene</title>
+<style>
+*{box-sizing:border-box}body{font:16px/1.45 system-ui;background:#101414;color:#f1f2eb;margin:0 auto;padding:20px;max-width:720px}h1,h2,p{margin:0 0 12px}h2{font-size:1.03em}small,dt{font:14px/1.6 monospace;color:#abdacd}section{margin:18px 0;padding:18px 0;border-top:1px solid #45514e}dl{display:grid;grid-template-columns:36% 1fr;gap:6px}dd{margin:0}div{display:flex;flex-wrap:wrap;gap:6px}button{font:inherit;color:inherit;background:#202928;padding:8px 12px;min-height:44px;border:1px solid #566461;border-radius:3px;cursor:pointer}button[aria-pressed=true],button:hover{background:#abdacd;color:#101414}button:disabled{opacity:.45;cursor:default}#why{margin-top:12px;color:#abdacd}#answer{background:#1b2725;padding:12px}
+</style>
+<small>GAMEBRAIN / NIGHT SHIFT · OFFLINE PROTOTYPE</small>
+<h1>Behind this scene</h1>
+<p>Two recordings start ticking at the same instant. When you return to a saved scene, whose direction should you see? Try a film, a playable cut and a game that borrowed the shot. All examples are fictional.</p>
+<section aria-live="polite"><h2 id="scene"></h2>
+<dl><dt>Saved take</dt><dd id="take"></dd><dt>Current draft</dt><dd id="draft"></dd><dt>Game pin</dt><dd id="pin"></dd></dl>
+<p id="answer"></p></section>
+<h2>Try any action</h2><div id="actions"></div>
+<section><h2>Walk through a case</h2><div id="tabs"></div><p id="why"></p><div id="steps"></div></section>
+<script>
+const titles = ['Film · First cut', 'Playable movie · Lift', 'Game · Start shift'];
+const recordings = [
+  {id:'early', label:'B · 0.00 s', note:'Original comparison. No third take has been used.'},
+  {id:'hold', label:'C · 2.13 s', note:'Gameplay Designer · Give the player time to think. Try skipping the opening.'},
+  {id:'wait', label:'C · 2.13 s', note:'Film Director · Let the wait feel uncomfortable. Watch the shot on mute.'}
+];
+const initial = () => ({selected:1, draft:1, pinned:true, source:false});
+function step(state, action) {
+  const next = {...state,source:false};
+  if(action<3) next.selected=action;
+  if(action===3) next.draft=2;
+  if(action===4) next.pinned=!state.pinned;
+  if(action===5 && (state.selected!==2 || state.pinned)) next.source=true;
+  return next;
+}
+function inspect(state) {
+  const saved=recordings[[0,1,1][state.selected]];
+  const source=recordings.find(r=>r.id===saved.id);
+  if(state.selected===2 && !state.pinned) return 'The game can still play its saved clip. Reconnect the original Library pin to review its source.';
+  if(state.selected===2 && !state.source) return 'You are in the game project. Open the source to read the film team’s private discussion.';
+  return (state.source?'Private screening room · ':'')+source.note;
+}
+</script>
+<script>
+const labels=['Open film','Open playable cut','Open game','Try another take in draft','Remove game pin','Open source'];
+const scenarios=[
+  ['Earlier cut','Switch between saved versions. Each keeps its own team discussion.',[0,1,5]],
+  ['Same timing','Change the draft to another 2.13 s cue. Check who proposed the saved take.',[3,1,5]],
+  ['Borrowed shot','Open the source from the game. Remove its pin and try again.',[2,5,4,5]]
+];
+const el=id=>document.getElementById(id);
+function buttons(id,items,click){
+  el(id).replaceChildren(...items.map((label,i)=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>click(i);return b}));
+}
+let state, active, index;
+function start(i){active=i;index=0;state=initial();display()}
+function act(a){state=step(state,a);display()}
+function display(){
+  const [title,why,steps]=scenarios[active];
+  el('scene').textContent=titles[state.selected];
+  el('take').textContent=recordings[[0,1,1][state.selected]].label;
+  el('draft').textContent=recordings[state.draft].label+' · '+(state.draft===1?'Player clarity':'Suspense');
+  el('pin').textContent=state.pinned?'Connected':'Removed';
+  el('answer').textContent=inspect(state);
+  el('why').textContent=why;
+  el('actions').children[4].textContent=state.pinned?labels[4]:'Restore game pin';
+  [...el('tabs').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===active));
+  [...el('actions').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===state.selected));
+  buttons('steps',steps.map((a,i)=>(i<index?'✓ ':i+1+'. ')+labels[a]),i=>{index++;act(steps[i])});
+  [...el('steps').children].forEach((b,i)=>b.disabled=i!==index);
+}
+buttons('tabs',scenarios.map(s=>s[0]),start);
+buttons('actions',labels,i=>{index=0;act(i)});
+start(0);
+</script></html>
