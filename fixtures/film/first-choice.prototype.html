@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Try a first choice</title>
+<style>
+body{max-width:38rem;margin:auto;padding:1.25rem;background:#172022;color:#f7f3e8;font:16px/1.45 system-ui}
+button{font:inherit;padding:.6rem;margin:0 .5rem .6rem 0;background:#28383b;color:inherit;border:1px solid #74989a;border-radius:.3rem}
+button[aria-pressed=true],button:hover{background:#ffc371;color:#211500}
+small,b{color:#8adfc9}section{border-block:1px solid #729295;margin:.8rem 0}h1{line-height:1.1}
+</style>
+<small>PRIVATE PROTOTYPE · LAST TRAIN</small>
+<h1>Can I try a choice before making footage?</h1>
+<p>My idea · The last train arrives empty and my voice is calling from inside.</p>
+<nav aria-label="Guided walkthroughs"></nav>
+<section aria-live="polite"></section>
+<div id="actions"></div>
+<p id="step"></p><button id="next">Next step</button>
+<script>
+function change(s, action) {
+  if (action==='Reset') return {take:0,draft:0};
+  if (action==='Try my opening') return {take:s.take+1,draft:s.draft};
+  if(!s.take) return s;
+  if(action==='Save draft') return {...s,draft:s.draft||s.take};
+  return {...s,ending:action==='Board'?'A second voice answers.':'The train leaves the station.'};
+}
+</script>
+<script>
+const actions=['Try my opening','Board','Stay on the platform','Let time run out','Save draft','Reset'];
+const scenarios=[['Two paths',0,1,2],['Silence',0,3,4],['Protect edits',0,4,0,4]];
+const nav=document.querySelector('nav'),next=document.querySelector('#next');let s,scene,index;
+function draw(){
+ document.querySelector('section').innerHTML='<p><b>Private work</b> · '+(s.take?'Rehearsal '+s.take:'No footage or model needed')+'</p>'+
+ '<p>Board → A second voice answers.<br>Stay or wait → The train leaves the station.</p><p><b>What plays</b> · '+(s.ending||'An empty carriage')+'</p><p><b>Film editor</b> · '+
+ (s.draft?'Saved from rehearsal '+s.draft:'No draft')+(s.draft&&s.draft!==s.take?' · Earlier edits kept':'')+'</p>';
+ document.querySelector('#step').textContent=scene[index]===undefined?'Try the controls or start again.':'Try “'+actions[scene[index]]+'”.';
+ next.disabled=scene[index]===undefined;
+ for(const btn of nav.children) btn.setAttribute('aria-pressed',btn.textContent===scene[0]);
+}
+for(const list of scenarios){
+ const b=document.createElement('button'); b.textContent=list[0];b.onclick=()=>{scene=list;index=1;s=change({},'Reset');draw()};nav.append(b);
+}
+for(const action of actions){const b=document.createElement('button');b.textContent=action;b.onclick=()=>{s=change(s,action);draw()};document.getElementById('actions').append(b)}
+next.onclick=()=>{s=change(s,actions[scene[index++]]);draw()};nav.firstChild.click()
+</script></html>
