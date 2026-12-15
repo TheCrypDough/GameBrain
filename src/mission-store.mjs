@@ -3383,16 +3383,23 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             AND COALESCE(t.input ->> '$.specialistWork.storyboard.staging', 0) = ?`)
           .get(projectId, briefId, board.id, board.version, current.id, Number(staging));
         if (existing) return existing.id;
-        if (staging && board.shots.every(shot => shot.video)) throw new StudioError('Every shot already has footage.', 409);
+        const timing = staging && board.shots.every(shot => shot.video);
+        if (timing && !board.shots.some(({ video }) => video.end - video.start >= 200)) {
+          throw new StudioError('Give the team one shot of at least 0.2 seconds to shorten.', 409);
+        }
         const draft = create(projectId, { briefId, title: staging ? `Stage storyboard · ${board.title}` : `Review storyboard · ${board.title}`,
-          goal: staging ? 'Rehearse the written shots in order with the closest available stand-ins and one thing to listen for.'
+          goal: timing ? 'Propose one shorter shot and a listening check. Keep the saved sequence intact until the creator chooses.'
+            : staging ? 'Rehearse the written shots in order with the closest available stand-ins and one thing to listen for.'
             : 'Review the visual sequence and hand off the shots, coverage gaps and continuity checks for a rough cut.' });
         const storyboard = { title: board.title, format: board.format, intent: board.intent, version: board.version,
           shots: board.shots.map(({ title, picture, notes, still, video }) => ({ title, picture, notes,
             ...(still && { stillReference: `${still.title} · ${still.label}` }),
             ...(video && { footage: `${video.title} · ${video.label}`, startSeconds: video.start / 1000, endSeconds: video.end / 1000 }) })) };
         if (staging) storyboard.staging = true;
-        const assignments = staging ? [
+        const assignments = timing ? [
+          ['storyboard-artist', 'Choose one shot to shorten from its written direction. Tell the editor what the audience needs time to notice.'],
+          ['editor', 'Take the artist’s shot and propose arriving later or leaving sooner. Give the creator a concrete comparison to try with sound.']
+        ] : staging ? [
           ['storyboard-artist', 'Match each missing shot to an available visual stand-in and camera move. Tell the editor what to emphasize.'],
           ['editor', 'Use the artist’s handoff to time each missing shot and its sound. Give the creator one thing to listen for.']
         ] : [

@@ -38,7 +38,7 @@ A film, scene, or other sequence described as ordered shots with framing, action
 
 ### Animatic
 
-A timing rehearsal for the shots in one storyboard version that still need footage. The Storyboard Artist can suggest a stand-in and camera move for each gap. The Editor reads that handoff and suggests length, sound and cue timing. The creator can change any choice. Attaching the private render pins one MP4 with a separate trim for each gap in a new version. Existing footage stays in place.
+A timing rehearsal of one storyboard version. Preview the whole sequence with pinned clips and animated stand-ins together. The Storyboard Artist can suggest a stand-in and camera move for each gap. The Editor reads that handoff and suggests length, sound and cue timing. Attaching the private stand-in render fills only the gaps, with one pinned MP4 and a separate trim for each placement. When all shots have footage, the same team can suggest a shorter hold. Trying it is local to the rehearsal. Saving the chosen takes and trims creates a storyboard version and leaves existing cuts intact.
 
 ### Shot placement
 

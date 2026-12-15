@@ -121,6 +121,9 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
       }
       const sources = new Map();
       const outputs = [];
+      // Encoding AAC for every shot adds priming samples at each transition.
+      // Keep the intermediate audio lossless and encode one continuous track.
+      const continuousAudio = Boolean(captions) || clips.length > 1;
       const measurements = [];
       let expectedDuration = 0;
       let encodedBytes = 0;
@@ -168,7 +171,7 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
           '-map', '0:v:0', '-map', audio ? '0:a:0' : '1:a:0', '-map_metadata', '-1', '-map_chapters', '-1',
           '-t', seconds(duration), '-filter_threads', '1', '-vf', filter, ...(audio ? ['-af', 'apad'] : []),
           '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-threads', '2', '-maxrate', '3M', '-bufsize', '6M',
-          '-c:a', captions ? 'alac' : 'aac', '-ar', '48000', '-ac', '2', '-fs', String(maxOutputBytes - encodedBytes), outputPath]);
+          '-c:a', continuousAudio ? 'alac' : 'aac', '-ar', '48000', '-ac', '2', '-fs', String(maxOutputBytes - encodedBytes), outputPath]);
         encodedBytes += (await stat(outputPath)).size;
         if (encodedBytes >= maxOutputBytes) throw new Error('The encoded cut exceeds 512 MiB.');
         const normalized = await inspectMedia(outputPath, { executable: probe, formatWhitelist: 'mov' });
@@ -200,12 +203,10 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
       }
       const list = join(scratch, 'clips.txt');
       const final = join(scratch, 'preview.mp4');
-      // AAC introduces encoder priming at each seam. For captioned cuts use a
-      // lossless intermediate, set exact clip boundaries and encode AAC once.
-      const needsMix = voice || audioCues.length || captions;
+      const needsMix = voice || audioCues.length || continuousAudio;
       const joined = needsMix ? join(scratch, 'joined.mp4') : final;
       await writeFile(list, outputs.map((output, i) => `file '${output}'\n` +
-        (captions ? `duration ${seconds(clips[i].end_ms - clips[i].start_ms)}\n` : '')).join(''));
+        (continuousAudio ? `duration ${seconds(clips[i].end_ms - clips[i].start_ms)}\n` : '')).join(''));
       await ffmpeg(['-protocol_whitelist', 'file', '-f', 'concat', '-safe', '1', '-i', list,
         '-c', 'copy', '-movflags', '+faststart', '-fs', String(maxOutputBytes), joined]);
       if (needsMix) await mixAudio(joined, final, scratch, voice, audioCues, expectedDuration);

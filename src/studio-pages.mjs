@@ -48,7 +48,7 @@ import { unrealBuildSpecialist } from './unreal-desktop.mjs';
 import { unrealEnvironmentPreview, unrealEnvironmentStable } from './environment-unreal.mjs';
 import { canScreenFilm, filmChoiceLimit, filmPlayerBody, filmSceneLimit, filmScreeningIdentity, filmWaitLimit } from './playable-film.mjs';
 import { canRenderCut } from './film-runner.mjs';
-import { stageOptions, stageSummary } from './animatic.mjs';
+import { stageOptions, stageSummary, timingExperiment } from './animatic.mjs';
 import { teaserFormats } from './playable-film-teaser.mjs';
 import { moderationActions, reportCategories, reportLimit } from './moderation-store.mjs';
 import { spotlightNoteLimit } from './spotlight-store.mjs';
@@ -4198,62 +4198,100 @@ function storyboardReviews(projectId, version, reviews) {
   </section>`;
 }
 
-export function rehearsalPage(project, board, { team, renders, latest, scope, configured, setup, textConfigured }) {
+function rehearsalFootage(index, video, footage) {
+  if (!video && !footage.length) return '';
+  const unavailable = video && !footage.some(item => item.id === video.id);
+  return `<label>Footage for shot ${index + 1}<select name="take${index}" data-take>
+    ${!video ? '<option value="" selected>Animated stand-in</option>' : ''}
+    ${unavailable ? `<option value="${e(video.id)}" selected>${e(video.title)} · pin required</option>` : ''}
+    ${footage.map(item => `<option value="${e(item.id)}" data-src="${assetPath(item.asset_id)}/versions/${e(item.id)}/preview"${item.id === video?.id ? ' selected' : ''}>${e(item.title)} · ${e(item.label)}</option>`).join('')}
+    </select></label>
+    <div class="stage-trim"${video ? '' : ' hidden'}>
+      <label>In (seconds)<input type="number" min="0" max="3599.9" step="0.001" name="in${index}" data-in value="${video ? video.start / 1000 : 0}"></label>
+      <label>Out (seconds)<input type="number" min="0.1" max="3600" step="0.001" name="out${index}" data-out value="${video ? video.end / 1000 : 1}"></label>
+    </div><p data-duration></p>`;
+}
+
+export function rehearsalPage(project, board, { team, renders, latest, scope, configured, setup, textConfigured, cut, footage = [] }) {
   const base = projectPath(project.id);
   const saved = storyboardPath(project.id, board.id, board.version);
   const path = saved + '/rehearse';
   const missing = board.shots.flatMap((shot, i) => shot.video ? [] : [{ ...shot, index: i }]);
   const title = `<div class="stage-heading"><a class="back" href="${saved}">← ${e(board.title)} · v${board.version}</a>
     <h1>Rehearse the timing</h1></div>`;
-  if (!missing.length) return layout(board.title, title + `<a href="${saved}#sequence-actions">All shots have footage. Open the sequence.</a>`, 'studio');
+  if (!board.shots.length) return layout(board.title, title + `<a href="${storyboardPath(project.id, board.id)}">Add a shot to rehearse.</a>`, 'studio');
+  const complete = !missing.length;
+  const experiment = timingExperiment(board, team);
+  const canSuggest = !complete || board.shots.some(({ video }) => video.end - video.start >= 200);
+  const baseline = complete ? 'Saved v' + board.version : team ? 'Team timing' : 'Original timing';
   const permitted = configured && canRenderCut(scope);
   const tall = board.format === 'portrait';
   const labels = { scene: 'Stand-in', move: 'Camera', seconds: 'Length', sound: 'Sound', cue: 'Sound starts' };
-  const settings = missing.map(({ title, picture, notes, index }, n) => {
+  const settings = board.shots.map(({ title, picture, notes, video }, index) => {
+    const n = missing.findIndex(shot => shot.index === index);
     const key = 'shot' + (index + 1);
     const defaults = { scene: n % 2 ? 'rail' : 'beacon', move: n % 2 ? 'still' : 'push',
       seconds: '4', sound: n % 2 ? 'train' : 'bell', cue: n % 2 ? 'start' : 'middle' };
-    const pick = team ? { ...team.artist.picks[key], ...team.editor.picks[key] } : defaults;
+    const pick = team && !video ? { ...team.artist.picks[key], ...team.editor.picks[key] } : defaults;
     return `<fieldset data-shot="${index}"><legend>Shot ${index + 1} · ${e(title)}</legend>
       <p>${e(picture)}</p>${notes ? `<p class="muted">${e(notes)}</p>` : ''}
-      <div class="stage-fields">${Object.entries(stageOptions).map(([field, values]) =>
-        `<label>${labels[field]}<select name="${field}${index}" data-field="${field}">${options(values, pick[field])}</select></label>`).join('')}</div>
+      ${rehearsalFootage(index, video, footage)}
+      ${video ? '' : `<div class="stage-fields">${Object.entries(stageOptions).map(([field, values]) =>
+        `<label>${labels[field]}<select name="${field}${index}" data-field="${field}">${options(values, pick[field])}</select></label>`).join('')}</div>`}
       <button class="quiet" type="button" data-audition hidden>Try shot ${index + 1}</button></fieldset>`;
   }).join('');
   const current = latest === board.version;
-  const action = !current ? `<a href="${storyboardPath(project.id, board.id)}">Open the latest storyboard to make footage</a>`
+  const action = !current ? `<a href="${storyboardPath(project.id, board.id)}/${latest}/rehearse">Open the current rehearsal · v${latest}</a>`
+    : complete ? (cut ? `<a class="action" href="${cutPath(project.id, cut.cut_id)}">Open rough cut</a>`
+      : `<form method="post" action="${saved}/rough-cut"><button class="action">Create rough cut</button></form>`)
     : !configured ? '<p>Preview in this browser. To save footage, enable local FFmpeg and set GAMEBRAIN_BROWSER_EXECUTABLE to Chromium on the Studio host.</p>'
     : !permitted ? productionPermissions(base, path + '?access=1', setup, { stage: true })
     : `<div class="stage-save"><button class="action" form="stage-settings">${scope.mode === 'yolo' ? 'Render stand-ins now' : 'Draft render mission'}</button>
-        <p class="muted">Review the private MP4 before attaching it. Your storyboard stays unchanged until then.</p></div>`;
+        <p class="muted">Only stand-ins render here. Review the private MP4 before attaching it.</p></div>`;
   return layout('Rehearse the timing', `${title}
     <div class="stage-layout"><section class="stage-monitor">
-      <canvas width="${tall ? 720 : 1280}" height="${tall ? 1280 : 720}" aria-label="Animated stand-ins for the empty shots"></canvas>
+      <div class="stage-screen ${tall ? 'tall' : 'wide'}">
+        <video hidden playsinline preload="metadata" aria-label="Selected Library footage"></video>
+        <canvas width="${tall ? 720 : 1280}" height="${tall ? 1280 : 720}" aria-label="Animated stand-ins for the empty shots"></canvas>
+      </div>
       <div class="stage-time"><span data-scene></span><span data-clock></span></div>
-      <input data-seek aria-label="Rehearsal position in seconds" type="range" min="0" step="0.01" value="0">
+      <input data-seek aria-label="Rehearsal position in seconds" type="range" min="0" step="0.001" value="0">
+      <div class="stage-strip" aria-label="Jump to a shot" role="group">${board.shots.map(({ title, video }, i) =>
+        `<button type="button" aria-label="Shot ${i + 1} · ${e(title)}" data-jump="${i}" data-kind="${video ? 'clip' : 'stand-in'}">${i + 1}</button>`).join('')}</div>
+      ${experiment ? `<div class="stage-proposal" data-trim="${experiment.index}" data-start="${experiment.start}" data-end="${experiment.end}">
+        <p><strong>Shot ${experiment.index + 1}</strong> · ${experiment.edge === 'start' ? 'Start' : 'Cut away'} at ${experiment[experiment.edge] / 1000} s
+          <span class="muted">(${experiment.delta / 1000} s ${experiment.edge === 'start' ? 'later' : 'sooner'})</span></p>
+        <div class="row"><button class="quiet" type="button" data-compare>Play team trim</button>
+          <button class="quiet" type="button" data-apply>Try in my edit</button></div></div>` : ''}
       <div class="stage-note"><p data-change hidden></p>${team ? `<p><strong>Editor</strong> · ${e(team.editor.reason)}</p>
         <details><summary>Storyboard Artist &amp; handoff</summary><p>${e(team.artist.reason)}</p>
         <a href="${base}/missions/${e(team.id)}">Read both assignments</a></details>`
+        : complete ? '<p><strong>Try this</strong> · Shorten a hold. Does the next cut land before you understand the action?</p>'
         : '<p><strong>Try this</strong> · Move the first sound later. Does it announce the change or follow it?</p>'}</div>
-      <div class="row stage-controls"><button type="button" class="quiet" data-original disabled>${team ? 'Team timing' : 'Original timing'}</button>
+      <div class="row stage-controls"><button type="button" class="quiet" data-original disabled>${baseline}</button>
         <button type="button" class="action" data-edit disabled>Play my edit</button>
         <button type="button" class="quiet" data-pause disabled>Pause</button></div>
-      <p class="muted" data-status role="status">Stand-ins only. No existing footage plays here.</p>
-      ${action}
+      <p class="muted" data-status role="status">Play the whole sequence or choose a shot to start there.</p>
+      <div data-next>${action}</div>
+      ${current && footage.length ? `<div class="stage-save" data-save hidden>
+        <button class="action" form="stage-settings" formaction="${saved}/takes">Save footage as new version</button>
+        <p class="muted">Saves the takes and trims together. Existing cuts stay intact. Stand-ins remain a rehearsal until rendered.</p></div>` : ''}
       ${renders.length ? `<details class="stage-history"><summary>Private previews (${renders.length})</summary>${renders.map(render =>
         `<p><a href="${base}/content/renders/${e(render.id)}/storyboard">Review ${render.durationSeconds} s · ${e(new Date(render.created_at).toISOString().slice(0, 19).replace('T', ' '))} UTC</a></p>`).join('')}</details>` : ''}
       </section>
-      <section class="stage-inspector"><h2>${missing.length} missing ${missing.length === 1 ? 'shot' : 'shots'}</h2>
-      <p>Use animated stand-ins to test the rhythm. Only empty shots play, in storyboard order. The artwork comes from six preset scenes.</p>
-      ${!current ? '' : textConfigured && canConsultSpecialists(scope) ? `<form method="post" action="${saved}/stage-team">
-        <button class="quiet">Draft artist and editor suggestions</button>
+      <section class="stage-inspector"><h2>${board.shots.length} ${board.shots.length === 1 ? 'shot' : 'shots'} · ${complete ? 'All footage' : missing.length + ' to stage'}</h2>
+      <p>${complete ? 'Compare another take or adjust a trim in context.' : 'Try one of six animated scenes wherever footage is missing.'}
+        The rehearsal plays your trims with sound. Check precise timing in the rendered cut.</p>
+      ${!current || !canSuggest ? '' : textConfigured && canConsultSpecialists(scope) ? `<form method="post" action="${saved}/stage-team">
+        <button class="quiet">${complete ? 'Ask the team for a shorter cut' : 'Draft artist and editor suggestions'}</button>
         <p class="muted">They read the saved shot descriptions and notes. They can’t see or hear the clips.</p></form>`
         : `<details><summary>Work with the Storyboard Artist and Editor</summary>
           <p>${textConfigured ? '' : 'Configure a local text model. '}<a href="${base}/missions?agents=1#scope">Allow Plan for Local specialist conversations</a>
-          to get suggestions for each missing shot.</p></details>`}
-      <form id="stage-settings" method="post" action="${path}">
+          to get timing suggestions.</p></details>`}
+      <form id="stage-settings" method="post" action="${path}" data-version="${board.version}">
+        <button type="submit" hidden disabled></button>
         <input type="hidden" name="requestId" value="${randomUUID()}"><input type="hidden" name="scopeId" value="${e(scope?.id ?? '')}">
-        <button class="quiet" type="button" data-reset hidden>Restore ${team ? 'team' : 'original'} settings</button>
+        <button class="quiet" type="button" data-reset hidden>Restore ${complete ? 'saved' : team ? 'team' : 'original'} settings</button>
         ${settings}</form></section></div>
     <script type="module" src="/stage-player.js"></script>`, 'studio');
 }
@@ -4270,8 +4308,8 @@ export function storyboardPage(project, { selected, versions, cut, stills, foota
       <p>${e(cutFormats[selected.format])} · Version ${selected.version}</p><p class="prose">${e(selected.intent)}</p>
       ${sourceBrief ? `<details><summary>Original Canvas brief</summary><p class="prose">${e(sourceBrief.body)}</p></details>` : ''}
       ${selected.sourcePlanId ? `<a href="${projectPath(project.id)}/missions/${e(selected.sourcePlanId)}">Original two-shot plan</a>` : ''}
-      ${selected.shots.length && !allFootage ? `<div class="row"><a class="action" href="${saved}/rehearse">Rehearse missing shots</a>
-        <span>Try motion and sound without footage.</span></div>` : ''}
+      ${selected.shots.length ? `<div class="row"><a class="action" href="${saved}/rehearse">${allFootage ? 'Rehearse the sequence' : 'Rehearse missing shots'}</a>
+        <span>${allFootage ? 'Try a new take or a shorter cut.' : 'Try motion and sound alongside your clips.'}</span></div>` : ''}
       ${editing ? '' : `<p><a href="${path}">Edit latest version</a></p>`}</div>
     <div class="detail-grid studio-grid"><section><h2>Shots</h2>
       ${selected.shots.length ? `<ol class="mission-steps">${selected.shots.map((shot, index) => {
@@ -4410,7 +4448,7 @@ export function playableFilmPage(project, draft, renders, available, finding, in
     });
     if (fromPlan.waitChoice) scenes[0].timing = { next: scenes[fromPlan.waitChoice].id, mode: fromPlan.mode, seconds: 5 };
   }
-  let incomingMessage, placeRender;
+  let incomingMessage, placeRender, replacement;
   if (incomingRender) {
     const existing = scenes.find(scene => scene.renderId === incomingRender.id);
     const nextId = Array.from({ length: filmSceneLimit }, (_, index) => `s${index + 1}`).find(id => !scenes.some(scene => scene.id === id));
@@ -4418,6 +4456,9 @@ export function playableFilmPage(project, draft, renders, available, finding, in
     else if (!draft) {
       scenes[0] = { ...scenes[0], label: incomingRender.title, renderId: incomingRender.id };
       incomingMessage = 'Review the prefilled opening scene and save the draft when ready.';
+    } else if (scenes.length && scenes.every(scene => scene.renderId)) {
+      placeRender = replacement = incomingRender;
+      incomingMessage = `Try “${incomingRender.title}” in an existing scene. Its choices and timer stay in place. Save the draft to rehearse the paths again.`;
     } else if (direction && scenes.some(scene => !scene.renderId)) {
       placeRender = incomingRender;
       incomingMessage = `Choose a scene for “${incomingRender.title}” below, then save the draft.`;
@@ -4434,6 +4475,13 @@ export function playableFilmPage(project, draft, renders, available, finding, in
     return `<fieldset class="panel" data-film-scene="${e(scene.id)}"><legend data-scene-legend>${e(sceneNames[scene.id] || 'New scene')}</legend>
       <label>Scene title<input name="${prefix}-label" value="${e(scene.label)}" maxlength="100" data-scene-title></label>
       <label>Finished render<select name="${prefix}-render"><option value="">Choose a render</option>${options(renderNames, scene.renderId)}</select></label>
+      ${replacement && scene.renderId ? `<div class="film-retake">
+        <button class="quiet" type="button" data-replace-render="${e(replacement.id)}" hidden>Try this cut here</button>
+        <p class="muted" role="status"></p>
+        <details><summary>Compare footage</summary>
+          <p>Saved footage</p><video class="review-video" controls playsinline preload="none" src="${path}/renders/${e(scene.renderId)}/preview"></video>
+          <p>Incoming cut · ${replacement.durationSeconds.toFixed(2)} s</p><video class="review-video" controls playsinline preload="none" src="${path}/renders/${e(replacement.id)}/preview"></video>
+        </details></div>` : ''}
       ${placeRender && !scene.renderId ? `<button type="button" class="quiet" data-place-render="${e(placeRender.id)}" hidden>Use “${e(placeRender.title)}” here</button>` : ''}
       <details${scene.choices.length ? ' open' : ''}><summary>Choices after this scene</summary>
         <p class="muted">Leave the choices empty for an ending.</p>
@@ -4500,7 +4548,7 @@ export function playableFilmPage(project, draft, renders, available, finding, in
           ${renders.length ? `<label>Revision label<input name="revision" maxlength="80" placeholder="First playable cut"></label>
           <label>Review notes<textarea name="notes" maxlength="2400" rows="3"></textarea></label>` : ''}
           <div class="row"><button name="intent" value="save" class="quiet">Save draft</button>
-            ${draft && !plan && !fromPlan && !needsFootage ? `<a href="${path}/playable-film/rehearse?version=${draft.version}" target="_blank" rel="noopener"
+            ${draft && !plan && !fromPlan && !needsFootage && !incomingRender ? `<a href="${path}/playable-film/rehearse?version=${draft.version}" target="_blank" rel="noopener"
               aria-label="Rehearse saved draft in a new tab">Rehearse saved draft</a>` : ''}
             ${renders.length ? '<button name="intent" value="review" class="action">Create private revision</button>' : ''}</div>
         </section>

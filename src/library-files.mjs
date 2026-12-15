@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, open, realpath, unlink } from 'node:fs/promises';
 import { basename, extname, isAbsolute, join } from 'node:path';
 import { isBrowserAsset } from './browser-assets.mjs';
+import { inspectMedia } from './inspect-media.mjs';
 import { createPrivateStreamer, saveSnapshot } from './private-media.mjs';
 import { maxInspectionImageBytes, rasterImageTypes } from './raster-image.mjs';
 import { inside, readChunks, regularFile } from './studio-files.mjs';
@@ -294,6 +295,20 @@ export function createLibraryFiles({ sourceDirectory, storageDirectory }) {
     verify(version) {
       if (!snapshotId.test(version.id)) throw new StudioError('This asset version is unavailable.', 404);
       return stream.verify({ path: join(storageDirectory, version.id), size: version.size, digest: version.sha256 });
+    },
+    async checkFootage(version, end, probe) {
+      if (!snapshotId.test(version.id)) throw new StudioError('This footage version is unavailable.', 404);
+      const input = { path: join(storageDirectory, version.id), size: version.size, digest: version.sha256 };
+      await stream.verify(input);
+      if (!probe) return;
+      let report;
+      try { report = await inspectMedia(input.path, { formatWhitelist: 'mov,matroska,webm' }); }
+      catch { throw new StudioError('Could not read the selected video. Check the source and local ffprobe.', 409); }
+      const video = report.streams.find(track => track.type === 'video');
+      const duration = video?.durationSeconds ?? report.durationSeconds;
+      if (!video || !duration || end > Math.round(duration * 1000)) {
+        throw new StudioError('A selected shot extends beyond its picture. Shorten the out point or choose a longer take.', 409);
+      }
     },
     async withVerifiedVersion(version, use) {
       if (!snapshotId.test(version.id)) throw new StudioError('This asset version is unavailable.', 404);

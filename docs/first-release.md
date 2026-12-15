@@ -638,7 +638,7 @@ Phone-width Chrome created a board, selected an exact still and verified it load
 
 #### Rehearse missing shots
 
-Start with a storyboard and at least one empty shot. Choose **Rehearse missing shots**. An animatic is a quick way to hear and see the timing of a sequence before you have final footage. The browser plays only the gaps in storyboard order. Your existing clips rejoin them in the rough cut.
+Start with a storyboard and at least one empty shot. Choose **Rehearse missing shots**. An animatic is a quick way to hear and see the timing of a sequence before you have final footage. The browser plays your existing clips in order with animated stand-ins in the gaps. The numbered strip marks stand-ins with dashed lines. Only the stand-ins go into the rehearsal render.
 
 1. Try the controls yourself or choose **Draft artist and editor suggestions**. Approve the planning mission and follow **Open the rehearsal**. The Storyboard Artist suggests a stand-in and camera move. The Editor receives that handoff and suggests a duration, sound and start time. Both read the written shots and notes. They cannot see or hear the clips. Check their choices against your intent.
 2. Try a lighthouse followed by a passing train. Put the bell halfway through the first shot. Move it to the last 0.75 seconds. Does the bell feel like a warning or a reply? Compare **Team timing** and **Play my edit**. Pause, scrub or try one shot. Expanding the handoff keeps your place. With browser storage enabled the tab remembers one set of changed menu choices for that version. **Restore team settings** clears the edit.
@@ -649,6 +649,19 @@ Start with a storyboard and at least one empty shot. Choose **Rehearse missing s
 The six built-in scenes are timing aids. They do not generate arbitrary footage from a prompt. Preview uses Canvas and Web Audio in the current browser. Team suggestions require a configured local text model and **Plan** for Local specialist conversations. To render, install the repository’s optional `playwright-core` dependency, set `GAMEBRAIN_BROWSER_EXECUTABLE` to your Chrome or Chromium executable and enable `GAMEBRAIN_LOCAL_FFMPEG=1` with FFmpeg and ffprobe available. The host draws the same scenes offline at 24 fps, in 1280 × 720 or 720 × 1280. Only preset choices and durations reach the drawing code.
 
 Run `node --test --test-name-pattern="a rehearsal starts" test/creative-guide.test.mjs`. Set `GAMEBRAIN_TEST_CHROMIUM` and `GAMEBRAIN_TEST_FFMPEG=1` to include browser playback, rendering, attaching, timed audio, a partial replacement and relocated recovery. Set `GAMEBRAIN_TEST_STAGE_OPENBOT` to an installed local Ollama model to exercise the two roles through OpenBot and the local Codex executable.
+
+#### Compare takes in a whole scene
+
+Try returning to a lighthouse after a passing train. Does the bell feel different the second time you see the light?
+
+1. Pin the two videos to the project in the Library. In **Content Studio → Storyboards**, choose **Rehearse missing shots** if the board has gaps or **Rehearse the sequence** if it’s complete. Choose the lighthouse for shots 1 and 3. Give each its own **In** and **Out** times. Leave an animated train in the middle or select footage for shot 2.
+2. Select a number to jump there, **Try shot** to isolate it or **Play my edit** to hear the whole sequence. Check that the action reads before the next cut. A clip can take time to load between shots. Check exact timing on the rendered file.
+3. Choose **Save footage as new version**. The selected takes and trims save together. Remaining stand-ins stay in rehearsal until you render and attach them. Studio verifies the pinned files and, when local film rendering is enabled, checks the out points against the video with ffprobe. If another edit has landed, open the latest version before trying again.
+4. With footage on every shot, choose **Ask the team for a shorter cut** and approve the planning mission. The Storyboard Artist reads your written direction and picks one placement at least 0.2 seconds long. The Editor receives that choice, picks a later start or earlier cut and suggests a listening check. They have no access to the pictures or sound here. Studio calculates the trim, up to a quarter of that placement or half a second, whichever is shorter.
+5. Compare the saved version, **Play team trim** and **Play my edit**. **Try in my edit** changes just the proposed edge of the same take in your browser. **Undo team trim** brings back your previous timing while you’re on the page. Save to keep your changes, or choose **Restore saved settings** to reset the entire rehearsal. Older versions and their rough cuts remain available.
+6. Create and render the new rough cut. For a standalone film, review the private render. For a branching film, choose **Use in playable film**. A new film starts with this opening. If all the scenes already have footage, expand **Compare footage** at the scene you want to change. Choose **Try this cut here** or **Undo replacement**. **Save draft** keeps the scene title, choices and timer. Rehearse the choices again, including what happens when you wait. Publication is a separate decision.
+
+Run `node --test --test-name-pattern="whole scene rehearsal|the timing team can" test/creative-guide.test.mjs`. Set `GAMEBRAIN_TEST_CHROMIUM` and `GAMEBRAIN_TEST_FFMPEG=1` for the browser, render, playable paths and restored project. Set `GAMEBRAIN_TEST_SEQUENCE_OPENBOT` to an installed local Ollama model to exercise the specialist handoff through OpenBot.
 
 #### Render a storyboard shot in Blender
 

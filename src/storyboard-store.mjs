@@ -44,6 +44,10 @@ function boardRecord({ content, storyboard_id: id, ...row }) {
   return { id, ...row, ...JSON.parse(content) };
 }
 
+function boardContent({ id, version, saved_at, ...content }) {
+  return content;
+}
+
 export function createStoryboardStore(db, write, project, projectBrief) {
   const media = `SELECT v.id, v.asset_id, v.label, v.sha256, a.title
     FROM project_library_version p JOIN library_version v ON v.id = p.version_id
@@ -74,6 +78,20 @@ export function createStoryboardStore(db, write, project, projectBrief) {
     const selected = board.shots.find(item => item.id === shotId);
     if (!selected) throw new StudioError('Shot not found in this storyboard version.', 404);
     return { board, shot: selected };
+  }
+
+  // Resolve each placement independently. Two appearances of one asset
+  // can use different trims and a later edit must not change either one.
+  function takeSelection(projectId, id, version, fields) {
+    const board = get(projectId, id, version);
+    return board.shots.map(({ video }, index) => {
+      const selected = fields['take' + index];
+      if (!selected && !video) return null;
+      const pinned = mediaVersion(projectId, selected, videos, 'footage');
+      if (!pinned) throw new StudioError('Choose a pinned video for each existing shot.', 409);
+      const [start, end] = clipTimes({ start: fields['in' + index], end: fields['out' + index] });
+      return { ...pinned, start, end };
+    });
   }
 
   function renderTarget(projectId, origin, versionId) {
@@ -111,6 +129,20 @@ export function createStoryboardStore(db, write, project, projectBrief) {
   return {
     get,
     shot,
+    takeSelection,
+    saveTakes(projectId, id, version, fields, verified) {
+      return write(() => {
+        const takes = takeSelection(projectId, id, version, fields);
+        if (!isDeepStrictEqual(takes, verified)) throw new StudioError('Reopen the rehearsal to check the selected footage.', 409);
+        const latest = get(projectId, id);
+        const content = boardContent(get(projectId, id, version));
+        content.shots.forEach((shot, i) => { if (takes[i]) shot.video = takes[i]; });
+        // Accept a no-op or an exact retry of the immediately preceding save.
+        if (latest.version <= version + 1 && isDeepStrictEqual(content, boardContent(latest))) return latest.version;
+        if (latest.version !== version) throw new StudioError('The storyboard changed. Open the current version before saving footage.', 409);
+        return save(id, version + 1, content);
+      });
+    },
     renderTarget,
     stageTarget,
     // One Library transaction and one storyboard version for the whole pass.

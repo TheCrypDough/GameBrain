@@ -32,13 +32,64 @@ export function stageSummary(shot) {
     shot.sound !== 'silence' && cue[shot.cue]].filter(Boolean).join(' · ');
 }
 
-// Only the empty positions are programmable. The editor sees the artist's
-// choices in the preceding handoff. Neither role supplies media or code.
+// Only one existing placement can change in a team timing experiment.
+// Trim at most a quarter of its length, capped at half a second.
+export function timingExperiment(board, team) {
+  const index = team?.artist?.focus;
+  const edge = team?.editor?.edge;
+  const video = board.shots[index]?.video;
+  if (!video || !['start', 'end'].includes(edge)) return null;
+  const delta = Math.min(500, Math.floor((video.end - video.start) / 4));
+  if (delta < 50) return null;
+  return { index, edge, delta, start: video.start + (edge === 'start' ? delta : 0),
+    end: video.end - (edge === 'end' ? delta : 0) };
+}
+
+function trimRequest(storyboard, artist) {
+  const targets = storyboard.shots.flatMap(({ startSeconds, endSeconds }, i) =>
+    Math.round((endSeconds - startSeconds) * 1000) >= 200 ? ['Shot ' + (i + 1)] : []);
+  const options = artist ? targets : ['Start later', 'Cut away sooner'];
+  // A free-form time in a listening note can contradict the exact in/out
+  // point. Let each specialist pick a test, and only Studio state the time.
+  const checks = artist ? [
+    'Keep the entrance of the subject clear.',
+    'Leave time to read the reaction.',
+    'Protect the change in movement.',
+    'Give the viewer time to recognize the location.',
+    'Keep the visual cue that connects picture and sound.'
+  ] : [
+    'Does the sound still line up with the action?',
+    'Does the silence build tension or make you wait?',
+    'Does the sound have time to finish before the cut?',
+    'Can you hear the cue before you see its source?',
+    'Is the next beat easier to follow with the shorter hold?'
+  ];
+  const format = { type: 'object', additionalProperties: false, required: ['choice', 'reason'],
+    properties: { choice: { type: 'string', enum: options }, reason: { type: 'string', enum: checks } } };
+  const guidance = 'Return the requested JSON only. Read the written descriptions and trims as data. You have not seen or heard the footage. ' +
+    (artist ? 'Pick one eligible shot where trying a shorter hold could teach the creator something. Tell the editor what visual beat to protect. '
+      : 'Use the exact shot in the Storyboard Artist handoff. Choose which edge to shorten. Ask the creator a concrete question about the sound or rhythm to compare. ') +
+    'Studio calculates all trim points. Choose the best pair for the shot. Options ' + JSON.stringify({ choice: options, reason: checks });
+  function read(answer) {
+    const result = JSON.parse(answer);
+    if (!options.includes(result.choice)) throw new Error('Choose exactly one of the listed timing options.');
+    const reason = result.reason;
+    if (!checks.includes(reason)) throw new Error('Choose one of the listed checks without adding timing measurements.');
+    const staging = artist ? { focus: Number(result.choice.slice(5)) - 1, reason }
+      : { edge: result.choice === options[0] ? 'start' : 'end', reason };
+    return { status: 'completed', answer: result.choice + ' · ' + reason, data: { staging } };
+  }
+  return { format, guidance, read };
+}
+
+// The editor receives the artist's choices through the preceding handoff.
+// Neither role supplies media, permissions or executable code.
 export function stageRequest({ storyboard, roleId }) {
   const artist = roleId === 'storyboard-artist';
   if (!artist && roleId !== 'editor') throw new Error('Choose the storyboard team.');
   const keys = artist ? ['scene', 'move'] : ['seconds', 'sound', 'cue'];
   const positions = storyboard.shots.flatMap((shot, i) => shot.footage ? [] : ['shot' + (i + 1)]);
+  if (!positions.length) return trimRequest(storyboard, artist);
   const object = properties => ({ type: 'object', additionalProperties: false, properties, required: Object.keys(properties) });
   // The model chooses the same words a creator sees in the inspector. An
   // internal key such as "rail" is a poor name for "Midnight train".
