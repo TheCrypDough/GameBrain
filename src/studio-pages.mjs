@@ -7065,6 +7065,7 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
   const path = `${index}/${e(mission.id)}`;
   const source = mission.canvasReplyPlan?.source;
   const comparison = mission.canvasQuestion?.source.comparisonId ? mission.canvasQuestion.source : source?.comparisonId ? source : null;
+  const cinematic = mission.canvasQuestion?.source.transition ? mission.canvasQuestion.source : source?.transition ? source : null;
   const reports = comparison?.reports ?? mission.comparisonCoach?.reports;
   const productionKind = mission.proposal && mission.canvasReplyPlan?.productionKind;
   const firstMove = mission.prototype?.firstMove;
@@ -7194,6 +7195,10 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
       </details>` : ''}
       ${mission.canvasReference?.filmOutcome ? `<p><a class="quiet" href="${outcomeUrl(projectPath(project.id), mission.canvasReference.revisionId, mission.canvasReference.filmOutcome.noteId)}">Review outcome and compare revisions</a></p>` : ''}
       ${mission.canvasQuestion?.delegate ? `<p class="prose"><strong>Handoff order</strong><br>${mission.canvasQuestion.recipients.map(e).join(' → ')}</p>` : ''}
+      ${cinematic?.canvasReference ? `<section class="review"><h3>Test both exits · ${e(cinematic.transition)}</h3>
+        <p>Skip the entire clip first. What in the game tells you what to do next? Restart, watch to the end and try the same action. A hint in the last frame alone misses everyone who skips.</p>
+        <a href="${projectPath(project.id)}/canvas?revision=${e(cinematic.canvasReference.revisionId)}">Replay ${e(cinematic.canvasReference.label)}</a> ·
+        <a href="${projectPath(project.id)}/revisions/${e(cinematic.canvasReference.revisionId)}/cinematics">Try another cut</a></section>` : ''}
       ${mission.canvasQuestion?.teamPlan ? `<p>Once everyone replies, the Main Studio Agent compares the advice. Choosing a proposal creates a separate draft.</p>
         ${mission.canvasQuestion.planningFocus ? `<p class="prose"><strong>Planning focus</strong><br>${e(mission.canvasQuestion.planningFocus)}</p>` : ''}` : ''}
       ${mission.proposal && mission.canvasReplyPlan?.campaign ? `<section class="panel"><h2>Test your audience idea</h2>

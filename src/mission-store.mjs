@@ -39,7 +39,7 @@ import { canConveneCouncil, councilSeats, councilSpecialist } from './review-cou
 import { createSpecialistConversations, specialistMessageLimit } from './specialist-conversations.mjs';
 import { selectAdvice } from './advice-check.mjs';
 import { canConsultSpecialists, departmentNominees, findSpecialist, specialistConsultant, specialistNamed } from './specialist-roster.mjs';
-import { creativeGuides, guidedCrewLimit } from './creative-guide.mjs';
+import { creativeGuides, guidedCrewLimit, transitionTeam } from './creative-guide.mjs';
 import { createTeamChecks } from './team-check.mjs';
 import { productionHandoff, prototypePhonePlan, reviewMove, savedGame } from './production-handoff.mjs';
 import { comparisonCrew, comparisonPlanSource, comparisonReports, comparisonRoles, comparisonStudy } from './comparison-coaching.mjs';
@@ -2744,7 +2744,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     directQuestion(projectId, requestId) {
       return Boolean(questionRequest(projectId, requestId)?.direct);
     },
-    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds, teamPlan, focus, assignments, compareAction = '', view, checkAdvice, delegate, playableGuide, audienceGuide, productionGuide, outcomeReview, cueDelay, filmFindingId, study, cueBrief, repeat, repeatAction, observation, comparison }, validateTask) {
+    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds, teamPlan, focus, assignments, compareAction = '', view, checkAdvice, delegate, playableGuide, audienceGuide, productionGuide, outcomeReview, cueDelay, filmFindingId, study, cueBrief, repeat, repeatAction, observation, comparison, transition }, validateTask) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the Canvas question before sending.');
       const goal = required(question, 'Canvas question', specialistMessageLimit);
       const roles = [...new Set(roleIds)].map(findSpecialist);
@@ -2758,7 +2758,13 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         throw new StudioError(`Choose 2 to ${maxMissionTasks - 1} specialists to compare team replies.`);
       }
       const review = repeat ?? observation;
-      if (comparison) {
+      if (transition) {
+        if (kind !== 'direct' || postId || !teamPlan || compareAction || delegate !== 'interactive' ||
+            view?.source !== 'web' || !isDeepStrictEqual(roleIds, transitionTeam)) {
+          throw new StudioError('Reopen the saved game to plan its transition.', 409);
+        }
+        roles.unshift(findSpecialist(creativeGuides.interactive.lead));
+      } else if (comparison) {
         if (kind !== 'direct' || postId || !teamPlan || compareAction || !['film', 'game'].includes(delegate) ||
             !isDeepStrictEqual(roleIds, comparisonRoles(delegate))) {
           throw new StudioError('Reopen the comparison to plan with its team.', 409);
@@ -2792,7 +2798,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         (!delegate || delegate === productionGuide) && !compareAction && planningFocus === guide.focus &&
         (productionGuide === 'film' || (requireProject(projectId).media === 'game' && !canvas.note(projectId, postId))) &&
         guide.team.every(([id]) => roleIds.includes(id)) && productionGuide;
-      if (productionKind || comparison) {
+      if (productionKind || comparison || transition) {
         assignments = assignments?.filter(item => roleIds.includes(item.roleId) && item.actions.includes('plan'));
       }
       return write(() => {
@@ -2817,6 +2823,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           ...(repeat ? ['repeat', repeat.findingId, repeat.checkId, repeatAction] : []),
           ...(observation ? ['observation', observation.id, observation.reference.tests[0]?.id] : []),
           ...(comparison ? ['comparison', comparison.id, comparison.signature, comparison.revisionId] : []),
+          ...(transition ? ['transition', transition] : []),
           ...(direct ? [binding] : []),
           ...(checkAdvice ? ['check-advice', checkAdvice.designChoice, checkAdvice.testChoice] : []),
           ...(teamPlan ? ['team', planningFocus, compareAction] : [])])).digest('hex');
@@ -2834,7 +2841,16 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           throw new StudioError('The replay changed. Reopen your check before reporting back.', 409);
         }
         let reviewed;
-        if (comparison) {
+        if (transition) {
+          const row = db.prepare(`SELECT b.build FROM revision_web_build b JOIN revision v ON v.id = b.revision_id
+            WHERE v.project_id = ? AND v.id = ?`).get(projectId, binding.revisionId);
+          const film = row && JSON.parse(row.build).cinematic;
+          if (!film?.cues.some(cue => cue.event === transition)) throw new StudioError('Reopen the saved cinematic.', 409);
+          reviewed = { kind: 'direct', author: 'Game cinematic', transition, canvasReference: planningReference(projectId, null, binding),
+            body: `The saved ${film.kind} game plays a video on event “${transition}”. The player can finish it or skip it. ` +
+              'A player who skips misses every frame and sound in the clip. Put a cue in gameplay when control returns on either path. ' +
+              'You have the event binding only. Do not claim to have seen the picture, heard the sound or tested the controls.' };
+        } else if (comparison) {
           const pair = comparisons.get(projectId, comparison.id);
           const snapshot = comparisonStudy(db, browserReports, projectId, pair);
           if (!snapshot || snapshot.signature !== comparison.signature || snapshot.evidence.kind !== delegate) {
@@ -2853,7 +2869,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           throw new StudioError('Select a shared specialist answer to a Canvas question.');
         }
         const title = comparison ? 'Plan another revision' : observation ? 'Review the creator’s observations' : repeat ? 'What did the check miss?' :
-          moment ? 'Review a film moment' : delegate ? 'Guided team discussion' : checkAdvice ? 'Canvas advice check' :
+          moment ? 'Review a film moment' : transition ? 'Plan the return to play' : delegate ? 'Guided team discussion' : checkAdvice ? 'Canvas advice check' :
             teamPlan ? 'Canvas team plan' : 'Canvas specialist question';
         const id = create(projectId, { briefId: source.briefId, title, goal });
         if (moment || review) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, review?.findingId ?? moment.id);
@@ -2883,7 +2899,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           taskIds.push(insertTask(id, index + 1, task, input));
         }
         if (teamPlan) {
-          const singlePlan = Boolean(comparison || review || productionKind) || playable || audiencePlan || outcomeReview || (delegate && !compareAction && planningFocus === creativeGuides[delegate].focus);
+          const singlePlan = Boolean(comparison || review || productionKind || transition) || playable || audiencePlan || outcomeReview || (delegate && !compareAction && planningFocus === creativeGuides[delegate].focus);
           addCanvasPlanner(projectId, current, id, roles.length + 1, source, assignments,
             { canvasQuestion: { scopeId }, canvasTeamReview: { focus: planningFocus || goal,
               ...(comparison && { comparisonId: comparison.id }),

@@ -340,6 +340,15 @@ export function createWebBuilds({ sourceDirectory, storageDirectory }) {
       }
     },
     async attach(value, save) { return snapshot(await sourceFolder(value), save); },
+    // Copy other files from an existing export through the same verified
+    // assembly path as media. The destination digest is checked by assemble.
+    async withVerifiedAsset(build, asset, use) {
+      const { handle, info } = await openAsset(build, asset);
+      try {
+        await verifyAsset(handle, info, asset, build.id + '/' + asset.path);
+        return await use(handle, info);
+      } finally { await handle.close(); }
+    },
     upload,
     snapshot,
     receiveWorkerExport,

@@ -102,6 +102,14 @@ A candidate image version created in response to a specific art change request. 
 
 A timed excerpt of a specific recording placed on a cut as music or a sound effect. Its position in the cut is independent of the picture clips.
 
+### Game cinematic
+
+A video that plays at a particular moment in a browser game. An event ties one saved move, decision or outcome to one pinned video version. The new game revision contains its own copy of that video. A creator can replace the scene in another revision while preserving the game and earlier cut.
+
+### Return to play
+
+The moment gameplay resumes after a cinematic. Try watching to the end and skipping. Both should leave the player in the same state with a clear next action. The transition team can suggest cues and tests for a saved event. The creator judges the picture, sound and controls.
+
 ### Playable film
 
 A film with an opening scene, choices that lead to other scenes, and endings. A scene uses a finished render and can include captions. A playable film revision is the exact version screened, tested and published.

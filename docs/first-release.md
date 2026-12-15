@@ -157,6 +157,33 @@ Choose **Open live Canvas** to watch progress. The developer saves the private r
 
 For an illustrated game, choose **Edit decisions** under the Canvas player to adjust its clues, correct and incorrect choices, consequences, ending and artwork. **Save and play revision** creates a new private game and keeps the source revision and its playtests intact. Test the new version separately. Editing these decisions uses no model.
 
+#### Play a film scene inside a game
+
+Try a ferry crossing. Let the first successful decision bring the ferry to the pier. Play a short arrival shot, then ask the player to follow a bell. A player who skips the arrival still needs to know where to go.
+
+1. In **Library**, pin a finished MP4 or WebM to your game project. If Director already pinned an approved render in the linked project, use **Approved Director render**. The event plays the whole video. The storyboard keeps its separate shot trims. Confirm that you can distribute the media with the game and include required credits.
+2. In **Canvas**, choose the saved browser game, then **Add cinematics**. Select the first decision and preview the clip. Use **Add event** for another moment. One clip can serve several events. Each event takes one clip, up to 12 events.
+3. Give the revision a name and choose **Save and play**. Let the shot finish once. Check where you are, what you hear and what the next input does. Restart, trigger the same event and press **Skip** or Escape. Check the same things. If the video fails, the player returns to the game.
+4. Choose **Edit cinematics** to try another cut from the original build. Saving always creates another private revision. The original game stays editable. Existing revisions and ZIP exports keep the packaged video even if you unpin its Library version later.
+5. Choose **Ask the transition team** under the game. Select a saved event and describe your observation. With local planning enabled, the Cinematics & Editorial Lead assigns work to the Editor, Sound Effects Designer and Playability Specialist in order. The Main Studio Agent proposes two directions. In mission mode review and authorize the discussion. YOLO starts planning automatically when you submit the question. These agents receive text about the saved event. They cannot see or hear the scene. You still choose and test the cut.
+
+Illustrated games support successful decisions, setbacks and both endings. A sound clue for the next decision waits until the clip finishes or is skipped. Single-button games count moves from one. In Studio’s custom Three.js player a win or loss takes priority over a move, the simulation clock pauses and held controls release. Games with attached live characters keep their existing bindings and cannot be repackaged here.
+
+For another engine’s **browser export**, add a call in the game’s own async event handler before exporting. In this example the event name in Studio is `gate.open`. The pause and resume functions stand for your engine’s own input, simulation and audio controls.
+
+```js
+pauseGame()
+try {
+  await window.GameBrainCinematics?.play('gate.open')
+} finally {
+  resumeGame()
+}
+```
+
+The promise resolves with `ended`, `skipped` or `error`. The same event during playback shares the current promise. An unmapped name returns `unbound` and another mapped event during playback returns `busy`. Guard overlapping calls in your engine. Serve the ZIP contents together with relative paths intact. Use a UTF-8 `index.html` with a head before scripts, allow local scripts, styling and video, and reserve the `gb-cinematics` folder for the player. Native engine builds need their own integration.
+
+To repeat the [cinematic checks](../test/game-cinematics.test.mjs), run `node --test test/game-cinematics.test.mjs`. Set `GAMEBRAIN_TEST_CHROMIUM` to the Chrome executable and `GAMEBRAIN_TEST_FFMPEG=1` for playback. To use a short test render instead of generated test footage, point `GAMEBRAIN_TEST_CINEMATIC_MP4` at a local two to ten second MP4. Set `GAMEBRAIN_TEST_GUIDE_OPENBOT` to an installed Ollama model for the separate local team test.
+
 #### Build three scenes in parallel
 
 For a new **Illustrated choices** game, select **Studio team → Build three scenes in parallel**. Start with one installed local model for all roles. With several configured, choose a different model for each scene if you like. The build model directs the story. The two planning handoffs and your brief establish the outline. Put anything the whole team needs in the brief.

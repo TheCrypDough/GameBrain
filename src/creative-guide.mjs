@@ -1,5 +1,7 @@
 import { findSpecialist } from './specialist-roster.mjs';
 
+export const transitionTeam = ['editor', 'sound-effects-designer', 'playability-specialist'];
+
 // Editable starting points for existing Canvas questions. These descriptions
 // are examples of the work to ask for, never simulated agent replies.
 export const creativeGuides = {
