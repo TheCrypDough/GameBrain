@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Night shift · Release conversation rehearsal</title>
+<style>
+body{max-width:38rem;margin:auto;padding:1.4rem;font:16px/1.5 system-ui;background:#111923;color:#f8efdf}
+button{background:#243244;border:1px solid #6b7f93;color:inherit;font:inherit;border-radius:5px;padding:.5em;margin:0 .35em .5em 0;cursor:pointer}
+button:hover,button[aria-pressed=true]{background:#fac475;color:#132030}
+small,h2{color:#fac475}h1{line-height:1.1}section{border-block:1px solid #60758a;margin:.6rem 0 1rem}
+</style>
+<small>NIGHT SHIFT / PRIVATE PROTOTYPE</small>
+<h1>What would you check before sharing?</h1>
+<p>Try a saved teaser when the work still needs review. See who weighs in and what happens if the evidence changes. All replies here are examples.</p>
+<nav aria-label="Walkthroughs"></nav>
+<section aria-live="polite"></section>
+<div id="actions"></div><h2>Try it step by step</h2><p id="hint"></p><button id="next">Next step</button>
+<script>
+function team(kind) {
+  return ['Marketing & Audience Lead', ...(kind === 'game' ? [] : ['Film Delivery Specialist']),
+    ...(kind === 'film' ? [] : ['QA & Playtest Lead'])];
+}
+function change(s, action) {
+  if(action==='Ask the lead' && s.kit) return {...s, report:s.evidence};
+  if(action==='Record review') return {...s, evidence:'Reviewed'};
+  if(action==='Retire copy') return {...s, kit:false};
+  if(action==='Reset') return {kit:true,evidence:s.kind==='both'?'Screening needed':'Awaiting review',kind:s.kind};
+  return s;
+}
+</script>
+<script>
+const routes = {
+  film:['Film','Listen for the bell, then follow the turning point with captions.',['Ask the lead','Record review','Ask the lead']],
+  game:['Game','Start fresh. Which action triggers the lift scene?',['Record review','Ask the lead','Retire copy']],
+  both:['Playable movie','Choose Wait, then replay the other path. Which ending delivers the promise?',['Ask the lead','Retire copy','Ask the lead']]
+};
+let s,i;
+const nav=document.querySelector('nav'), next=document.querySelector('#next');
+function show(){
+ const [name,check,steps]=routes[s.kind],current=s.kit&&s.report===s.evidence;
+ document.querySelector('section').innerHTML='<p><b>'+name+'</b> · '+s.evidence+'</p><p>Teaser · '+(s.kit?'Clip and words approved':'Words retired')+'</p><p>Project Lead → '+team(s.kind).join(' → ')+' → Project Lead</p>'+
+ (s.report?'<p><b>'+(current?'Team question':'Earlier discussion')+'</b> · '+s.report+'</p><p>'+check+'</p>':'')+
+ '<p><b>Next</b> · '+(!s.kit?'Choose newly approved words.':!current?'Ask for the current check.':s.evidence==='Reviewed'?'Preview the private listing.':s.evidence==='Screening needed'?'Screen each path.':'Review the full work.')+'</p><p>Private · No publication</p>';
+ document.querySelector('#hint').textContent=steps[i]||'Choose a walkthrough to start over.';
+ next.disabled=!steps[i];
+ for(const b of nav.children)b.setAttribute('aria-pressed',b.textContent===name);
+}
+for(const [kind,[name]] of Object.entries(routes)){
+ const tab=document.createElement('button'); tab.textContent=name;
+ tab.onclick=()=>{s=change({kind},'Reset');i=0;show()};nav.append(tab);
+}
+for(const action of ['Ask the lead','Record review','Retire copy','Reset']){
+ const b=document.createElement('button'); b.textContent=action;
+ b.onclick=()=>{s=change(s,action);i=0;show()};document.getElementById('actions').append(b);
+}
+next.onclick=()=>{s=change(s,routes[s.kind][2][i++]);show()};nav.firstChild.click();
+</script></html>
