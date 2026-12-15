@@ -14,6 +14,26 @@ export const playableFilmSchema = `
   PRAGMA user_version = 27;
 `;
 
+// The public player and portable files never need the private proposal ID.
+// Only a screening's frozen recipe proves a pre-upgrade revision's origin.
+export const playableOriginSchema = `
+  CREATE TABLE IF NOT EXISTS playable_origin (
+    revision_id TEXT PRIMARY KEY REFERENCES revision_web_build(revision_id),
+    proposal_id TEXT NOT NULL REFERENCES mission(id),
+    draft_version INTEGER NOT NULL CHECK(draft_version > 0)
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS playable_by_proposal ON playable_origin(proposal_id);
+  INSERT OR IGNORE INTO playable_origin
+    SELECT v.id, proposal.id, t.input ->> '$.filmScreening.version'
+    FROM revision v JOIN revision_web_build b ON b.revision_id = v.id
+    JOIN mission_task t ON t.mission_id = v.mission_id
+    JOIN mission proposal ON proposal.id = t.input ->> '$.filmScreening.graph.direction.missionId'
+      AND proposal.project_id = v.project_id
+    WHERE v.id = t.input ->> '$.filmScreening.revisionId'
+      AND b.build ->> '$.playableFilm.screening.draftVersion' = t.input ->> '$.filmScreening.version';
+  PRAGMA user_version = 88;
+`;
+
 export const filmSceneLimit = 16;
 export const filmChoiceLimit = 3;
 export const filmWaitLimit = 30;
@@ -166,6 +186,35 @@ export function createPlayableFilmStore(db, write, getProject, content) {
     return { graph, version: saved.version, renders: resolveRenders(projectId, graph) };
   }
   return {
+    // Called inside the transaction that saves the assembled web build.
+    attachPlan(revisionId, { graph, version }) {
+      if (graph.direction) db.prepare('INSERT INTO playable_origin VALUES (?, ?, ?)')
+        .run(revisionId, graph.direction.missionId, version);
+    },
+    origin(projectId, revisionId) {
+      return db.prepare(`SELECT o.proposal_id AS id, o.draft_version AS version, m.title, t.specialist,
+          CASE WHEN i.plan_mission = lead.mission_id THEN 1 ELSE 0 END AS fromIdea
+        FROM playable_origin o JOIN revision v ON v.id = o.revision_id
+        JOIN mission m ON m.id = o.proposal_id AND m.project_id = v.project_id
+        JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+        JOIN mission_proposal_draft d ON d.mission_id = m.id
+        JOIN mission_task lead ON lead.id = d.source_task_id
+        LEFT JOIN studio_idea i ON i.project_id = v.project_id
+        WHERE v.project_id = ? AND v.id = ?`).get(projectId, revisionId);
+    },
+    progress(projectId, proposalId) {
+      const draft = this.draft(projectId);
+      const versions = db.prepare(`SELECT v.id, v.label, o.draft_version AS version, v.mission_id AS screening
+        FROM playable_origin o JOIN revision v ON v.id = o.revision_id
+        WHERE v.project_id = ? AND o.proposal_id = ? ORDER BY v.rowid DESC LIMIT 6`).all(projectId, proposalId);
+      if (draft?.direction?.missionId !== proposalId) return { versions, otherDraft: Boolean(draft) };
+      let ready = true;
+      try { validateFilm(draft); } catch (err) {
+        if (!(err instanceof StudioError)) throw err;
+        ready = false;
+      }
+      return { versions, draft: draft.version, ready, missing: draft.scenes.filter(s => !s.renderId).length };
+    },
     draft(projectId) {
       const saved = current(projectId);
       return saved ? { version: saved.version, ...JSON.parse(saved.graph) } : null;

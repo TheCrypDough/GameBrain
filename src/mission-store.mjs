@@ -2214,6 +2214,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       VALUES (?, ?, ?, 'browser', '', ?, ?, ?)`).run(revisionId, claim.project_id, revisionLabel,
       `Playable film assembled from draft ${recipe.version} for screening.`, now(), claim.mission_id);
     db.prepare('INSERT INTO revision_web_build VALUES (?, ?)').run(revisionId, JSON.stringify(build));
+    playableFilms.attachPlan(revisionId, recipe);
   }
 
   function specialistWork(projectId, briefId, role, current, referenceId, design = gameDesign.latest(projectId),

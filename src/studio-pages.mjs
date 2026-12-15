@@ -2694,16 +2694,43 @@ function playerDesktopPanel({ path, previous, platform, scope }, projectId, buil
   </details>`;
 }
 
+function practicePaths({ projectId, revisionId, plan }) {
+  const base = projectPath(projectId);
+  const outcomes = outcomeUrl(base, revisionId);
+  const cue = r => r.trigger === 'wait' ? 'Leave the controls untouched' : 'Choose “' + r.action + '”';
+  const first = plan.paths[0];
+  return `<section class="film-practice" aria-label="Try the paths" data-practice>
+    <div class="row"><a href="${base}/missions/${plan.id}">${e(plan.specialist)}</a> · Draft ${plan.version}
+      ${plan.fromIdea ? `<a href="${base}/idea">Idea and team</a>` : ''}</div>
+    <div class="practice-cue">
+      <div role="status">
+        <strong data-result>${first.mode === 'during' ? 'Choose while the shot plays' : first.mode === 'after' ? 'Choose on the last frame' : 'The film waits for you'}</strong>
+        <p data-next>${e(cue(first))} in ${e(first.from)}. Watch for ${e(first.to)}.</p>
+      </div>
+      <a class="quiet" data-note hidden>Note this path</a>
+    </div>
+    <details><summary>All paths · <span data-count>${plan.paths.length}</span></summary>
+      <h2>Original plan · ${e(plan.title)}</h2>
+      <p>Review a path’s clips or save a note for the team. ${plan.paths.some(r => r.trigger === 'wait') ?
+        'A timer and a button can lead to the same picture. Try each separately with the timer enabled.' : 'Play again to try the other choices.'}</p>
+      <ol>${plan.paths.map(ref => `<li data-path="${ref.key}" data-from="${ref.fromId}" data-to="${ref.toId}"
+          data-result-label="${e((ref.trigger === 'wait' ? 'No input' : 'Chose “' + ref.action + '”') + ' → ' + ref.to)}">
+        <small><b>${e(ref.from)}</b><span hidden> · Tried</span></small>
+        <a href="${outcomes}?route=${ref.key}">${e(cue(ref))} → ${e(ref.to)}</a></li>`).join('')}</ol>
+    </details>
+  </section><script defer src="/film-practice.js"></script>`;
+}
+
 export function playPage({ title, label, src, back, backLabel, build, crew, capture, download, desktopGame, offlineHtml, flightProjects, launchProject, storyProjects, flightReport, rescueReport: rescuePath, playableFilm, characters, gameplay, releaseDetails, liveDialogue, experience, publicWorld, linkedRelease }) {
   const environment = publicWorld || (build?.provenance?.engine === 'three' && build.provenance.source === 'environment');
   const player = `<iframe class="web-player" title="Play ${e(title)}" src="${e(src)}" sandbox="allow-scripts allow-pointer-lock"
       allow="fullscreen *; gamepad *" allowfullscreen referrerpolicy="no-referrer"${experience ?
         ` data-release-experience="${e(experience.endpoint)}" data-campaign="${e(experience.campaign)}"` : ''}></iframe>`;
   return layout(`Play ${title}`, `
-    <div class="hero${environment ? ' world-player' : linkedRelease ? ' feedback-screen' : ''}">${environment ? '<div class="world-stage">' : ''}
+    <div class="hero${environment ? ' world-player' : linkedRelease ? ' feedback-screen' : capture?.plan ? ' practice-title' : ''}">${environment ? '<div class="world-stage">' : ''}
       ${releaseBack(back, backLabel, linkedRelease)}
-      <h1>${e(title)}</h1><p>${e(label)}</p>
-      ${capture && playableFilm ? `<a class="quiet" href="${outcomeUrl(projectPath(capture.projectId), capture.revisionId)}">Review outcomes</a>` : ''}
+      ${capture?.plan ? `<h1>${e(label)}</h1>` : `<h1>${e(title)}</h1><p>${e(label)}</p>`}
+      ${capture && playableFilm && !capture.plan ? `<a class="quiet" href="${outcomeUrl(projectPath(capture.projectId), capture.revisionId)}">Review outcomes</a>` : ''}
       ${capture?.outcome && capture.outcome.revision_id !== capture.revisionId ? `<a class="action" href="${outcomeUrl(
         projectPath(capture.projectId), capture.outcome.revision_id, capture.outcome.brief_id)}&amp;candidate=${e(capture.revisionId)}">Compare with original outcome</a>` : ''}
       ${liveDialogue ? '<p class="muted">This game offers AI character dialogue. Your messages are sent to the game host’s local model.</p>' : ''}
@@ -2735,7 +2762,7 @@ export function playPage({ title, label, src, back, backLabel, build, crew, capt
           <a class="quiet" href="${e(download)}?format=unreal">Download Unreal ${unrealEnvironmentStable} flight project</a>
           <a class="quiet" href="${e(download)}?format=unreal-preview">Download Unreal 5.9 Preview flight project</a>
         </div></section>` : ''}
-      ${download ? `<a class="quiet" href="${e(download)}">Download ${playableFilm ? 'playable film' : 'browser'} ZIP</a>` : ''}</div>
+      ${download && !capture?.plan ? `<a class="quiet" href="${e(download)}">Download ${playableFilm ? 'playable film' : 'browser'} ZIP</a>` : ''}</div>
     ${capture && desktopGame ? playerDesktopPanel(desktopGame, capture.projectId, build) : ''}
     ${capture && desktopGame?.android ? playerAndroidPanel(desktopGame, capture.projectId, build) : ''}
     ${capture && crew ? cameraCrewPanel(crew, capture.projectId, build, gameplay) : ''}
@@ -2756,7 +2783,9 @@ export function playPage({ title, label, src, back, backLabel, build, crew, capt
       ${crew.scenes.map(scene => `<div class="row"><a href="${assetPath(scene.asset_id)}/versions/${e(scene.version_id)}/download">Download .blend · ${e(scene.label)}</a>
         <a class="quiet" href="${projectPath(capture.projectId)}/content/shots?sequence=${e(scene.version_id)}">Preview a cut</a></div>`).join('')}</section>` : ''}
     ${gameplay ? gameplayTools(gameplay, 'player') : ''}
-    ${environment ? '' : player}
+    ${environment ? '' : capture?.plan ? `<div class="practice-stage">${player}${practicePaths(capture)}</div>
+      <div class="row"><a class="quiet" href="${outcomeUrl(projectPath(capture.projectId), capture.revisionId)}">Review outcomes</a>
+        <a class="quiet" href="${e(download)}">Download playable film ZIP</a></div>` : player}
     ${experience ? '<script src="/release-experience.js" defer></script>' : ''}
     ${characters ? `<section class="panel feedback"><h2>Live characters in this revision</h2>
       <p>${characters.characters.map(card => e(card.name) + ' · v' + e(card.version)).join(', ')}</p>

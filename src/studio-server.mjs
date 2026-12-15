@@ -50,7 +50,7 @@ import { createOpenBotTextBackend } from './openbot-text-backend.mjs';
 import { downloadPressKit } from './press-kit.mjs';
 import { assemblePlayableFilm, createFilmAssemblyRunner, playableFilmPlayer, playedMedia } from './playable-film.mjs';
 import { draftPlayableTeaser, playableTeaserSource } from './playable-film-teaser.mjs';
-import { filmNote, filmOutcomes, outcomeBrief, outcomeEdit, outcomeLabel, outcomePaths, outcomeQuestion, outcomeTeams, recordedOutcome, selectedOutcome } from './film-outcomes.mjs';
+import { filmNote, filmOutcomes, filmPractice, outcomeBrief, outcomeEdit, outcomeLabel, outcomePaths, outcomeQuestion, outcomeTeams, recordedOutcome, selectedOutcome } from './film-outcomes.mjs';
 import { comparisonReceipt, filmOutcomePage, replayDecision, savedDirectionPanel, screeningEditPage } from './studio-pages.mjs';
 import { createPrivateStreamer } from './private-media.mjs';
 import { createPortableEngineRunner, portablePlans, portableSpecialist, readPortableTools, verifyPortableResult } from './portable-engine.mjs';
@@ -180,6 +180,7 @@ const releaseActivityScript = Buffer.concat([audienceBrowser, await readFile(new
 const releaseExperienceScript = Buffer.concat([audienceBrowser, playedMedia, await readFile(new URL('./release-experience.js', import.meta.url))]);
 const browserAssetScript = await readFile(new URL('./browser-asset-form.js', import.meta.url), 'utf8');
 const playableFilmForm = await readFile(new URL('./playable-film-form.js', import.meta.url), 'utf8');
+const filmPracticeScript = await readFile(new URL('./film-practice.js', import.meta.url), 'utf8');
 const editPlayback = await readFile(new URL('./edit-playback.js', import.meta.url), 'utf8');
 const voiceRecorder = await readFile(new URL('./voice-recorder.js', import.meta.url), 'utf8');
 const promoScript = await readFile(new URL('./promo-preview.js', import.meta.url), 'utf8');
@@ -1089,6 +1090,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       if (method === 'GET' && path === '/edit-playback.js') {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
         return response.end(editPlayback);
+      }
+      if (method === 'GET' && path === '/film-practice.js') {
+        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+        return response.end(filmPracticeScript);
       }
       if (method === 'GET' && path === '/playable-film-form.js') {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
@@ -2427,6 +2432,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             await webBuilds.verify(build);
             if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again to preview the sequence.', 401);
           }
+          const plan = build.playableFilm && store.playableFilms.origin(projectId, revisionId);
+          if (plan) {
+            plan.paths = await filmPractice(build, webBuilds);
+            if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again to play the film.', 401);
+          }
           const screening = prepareScreening(revisionId, build, origin, session);
           const scope = store.missions.scope(projectId);
           const desktopGame = (flightProjects || launchProject || isStoryBuild(build)) && {
@@ -2440,7 +2450,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             back, backLabel: 'Revision review', build, download: path + '/export', flightProjects, launchProject, storyProjects: isStoryBuild(build), crew, desktopGame,
             flightReport: hasFlightCourse(build) && `/studio/projects/${projectId}/revisions/${revisionId}/flight`, playableFilm: Boolean(build.playableFilm),
             rescueReport: hasRescue(build) && `/studio/projects/${projectId}/revisions/${revisionId}/rescue`,
-            capture: { projectId, revisionId, outcome: build.playableFilm && url.searchParams.has('outcome') &&
+            capture: { projectId, revisionId, plan, outcome: build.playableFilm && url.searchParams.has('outcome') &&
               filmNote(store, projectId, url.searchParams.get('outcome')) },
             gameplay: gameplay && `/studio/projects/${projectId}/revisions/${revisionId}/gameplay` });
         }

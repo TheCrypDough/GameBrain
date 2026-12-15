@@ -46,7 +46,7 @@ import { announcementCampaignSchema, createProjectAnnouncementStore, followingFi
 import { createMissionStore, missionSchema } from './mission-store.mjs';
 import { activeHold, createModerationStore, moderationSchema } from './moderation-store.mjs';
 import { createSpotlightStore, spotlightSchema } from './spotlight-store.mjs';
-import { createPlayableFilmStore, playableFilmSchema } from './playable-film.mjs';
+import { createPlayableFilmStore, playableFilmSchema, playableOriginSchema } from './playable-film.mjs';
 import { filmOutcomeSchema } from './film-outcomes.mjs';
 import { checkFilmTime, filmFeedbackSchema, filmPreview } from './film-feedback.mjs';
 import { createPortableResultStore } from './portable-engine.mjs';
@@ -274,7 +274,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 87) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 88) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -376,6 +376,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         ) STRICT;
         PRAGMA user_version = 87;
       `);
+      if (version <= 87) db.exec(playableOriginSchema);
     });
   } catch (error) {
     db.close();
@@ -797,7 +798,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       verifyCaptions(captionTrack);
     }
     project(projectId);
-    if (filmDraftVersion !== undefined) playableFilms.confirm(projectId, filmDraftVersion);
+    const filmSource = filmDraftVersion !== undefined && playableFilms.confirm(projectId, filmDraftVersion);
     const mission = input.missionId ? missions.details(projectId, input.missionId) : null;
     if (mission && !mission.complete) throw new StudioError('Link a completed mission as revision evidence.', 409);
     if (db.prepare('SELECT id FROM revision WHERE project_id = ? AND label = ?').get(projectId, label)) {
@@ -819,6 +820,9 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     }
     if (captionTrack) db.prepare('INSERT INTO revision_caption VALUES (?, ?)').run(id, JSON.stringify(captionTrack));
     if (hostedBuild) db.prepare('INSERT INTO revision_web_build VALUES (?, ?)').run(id, JSON.stringify(hostedBuild));
+    if (filmSource && hostedBuild?.playableFilm) {
+      playableFilms.attachPlan(id, { graph: JSON.parse(filmSource.graph), version: filmSource.version });
+    }
     if (liveCharacters) npcCards.attach(projectId, id, liveCharacters);
     if (editorTest) db.prepare('INSERT INTO revision_editor_test VALUES (?, ?, ?)')
       .run(id, editorTest.id, JSON.stringify({ ...editorTest.evidence, missionId: editorTest.mission_id }));
@@ -1090,6 +1094,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         WHERE lead.mission_id = ? AND m.project_id = ? AND m.brief_id = ?
         ORDER BY d.option_index`).all(idea.plan_mission, projectId, idea.brief_id);
       for (const plan of plans) {
+        if (idea.direction === 'interactive') plan.film = playableFilms.progress(projectId, plan.id);
         if (plan.delivery !== 'completed') continue;
         if (idea.direction === 'game') {
           plan.build = db.prepare(`SELECT m.id, v.id AS revision FROM mission m

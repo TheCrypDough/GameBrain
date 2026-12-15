@@ -126,6 +126,12 @@ A film with an opening scene, choices that lead to other scenes, and endings. A 
 
 A proposal chosen from a Canvas discussion. It pairs two viewer actions with their intended outcomes and identifies whether one happens without input. Both proposals use the same paths so the creator can compare timing. The plan can accompany a private draft and its screening as a reference. The creator chooses the footage and verifies what it shows.
 
+The project has one editable playable film draft. Each private revision made from a linked draft keeps its own proposal and draft version. Changing the draft’s plan leaves those earlier links intact.
+
+### Tried path
+
+One transition in the current private playback session. A path counts when its destination starts playing. Selecting a button and letting a timer expire count separately even when they lead to the same scene. Only an explicit save creates an outcome note. Browser QA and release review have their own records.
+
 ### Timed choice
 
 An existing playable film choice that also takes effect when the viewer gives no input. The creator can hold the final frame for a decision or show the choices before the scene ends. The viewer can disable the timer and still reach every destination.

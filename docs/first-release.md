@@ -43,7 +43,7 @@ Choose a direction and title. Review **Credit and listing text** before confirmi
 
 In **Idea and team**, reopen the first discussion. Write what to carry forward or expand an experiment and select **Add to my note**. Edit the suggestion before sending. The department lead assigns the work. Each specialist builds on the previous reply, then the Main Studio Agent compares their plans. **Draft this plan** opens a separate mission for review. You can also [choose the specialists](#plan-with-the-team), open Canvas or use the production link yourself.
 
-Come back to **Idea and team** for the [next step in each plan you chose](#take-a-chosen-plan-into-production). Check the specialist’s name and proposal title. For a playable film, **Stage these choices** opens the choice editor. For other content, **Review this pitch** opens the campaign brief. **Start separately** opens the project’s usual tools without bringing a proposal along.
+Come back to **Idea and team** for the [next step in each plan you chose](#take-a-chosen-plan-into-production). Check the specialist’s name and proposal title. For a playable film, **Stage these choices** opens the editor. After saving a private version, [try the paths](#try-the-paths-in-a-private-revision). For other content, **Review this pitch** opens the campaign brief. Where available, **Start separately** opens the project’s usual tools without bringing a proposal along.
 
 Schema 87 records the original brief, direction and linked discussions for these projects. Existing games, films and other projects keep their format. Before upgrading a populated Studio, stop it and back up the database and managed assets together. For rollback, restore the pre-upgrade backup with its matching application.
 
@@ -1237,6 +1237,12 @@ Windows Chrome exercised the local path through the Workbench at 390 CSS pixels 
 
 On December 5, 2026, approved FFmpeg missions rendered the three captioned scenes of *The Last Relay* on Windows and Ubuntu under WSL. Chrome at phone width saved the branching draft and played a private revision. After acceptance and publication, a fresh visitor chose both paths and saw the corresponding endings and captions. The extracted ZIP matched the stored file hashes, and the public share record and Marketing kit pointed to the exact playable release. A damaged source render failed a fresh build while the published version kept its checked bytes. Withdrawing the release revoked public access to its clips. Native Omarchy, production hosting and physical-phone acceptance remain open. [Playable film verification](../test/playable-film.test.mjs)
 
+#### Play Between Floors offline
+
+Try an original two-ending film before you create a project. With Node 24, the repository dependencies, Chrome or Chromium, FFmpeg with libx264 and ffprobe available, set `GAMEBRAIN_TEST_CHROMIUM` to the browser executable and run `node fixtures/film/between-floors/render.mjs "Between Floors"`. Use a new output folder. The [renderer](../fixtures/film/between-floors/render.mjs) draws [three animated shots](../fixtures/film/between-floors/scene.js), synthesizes their sound and passes them through Studio’s playable film assembler. It leaves your Studio database and Library alone.
+
+Open `Between Floors/index.html`. Ring the bell in the last five seconds of the lift ride. Start over and leave the controls untouched. Watch what changes beyond the doors. Then enable **Give me unlimited time to choose** and wait for the lift to stop. Does having more time change your decision? Keep the HTML, player script and media directory together when moving the film.
+
 #### Take a team proposal into the film editor
 
 1. In Canvas, save a brief with two outcomes. For example, “The elevator stalls. Ring the bell to see sunrise or wait for the doors to reveal a moonlit platform.”
@@ -1250,6 +1256,20 @@ Studio keeps the brief or excerpt, the chosen proposal and a link to the team wi
 Studio compares the opening title, the actions and their destinations. It also checks which path follows silence and whether the picture holds or keeps moving. It cannot tell from a title whether a clip shows the right outcome. Watch the cut before accepting a revision.
 
 On December 13, 2026, one local Qwen 2.5 7B model took five turns through the embedded OpenBot transport under Ubuntu WSL. For *The Lift*, the Main Studio Agent recommended pausing. The rehearsal selected the other option, kept the team's labels and paired the three scenes with original demo footage rendered by FFmpeg. With three seconds to choose during playback, ringing the bell led to sunrise and no input to the moonlit platform. Both paths played offline in Chrome at 375 and 1280 CSS pixels. This was a private test with synthetic material. [Guided team tests](../test/creative-guide.test.mjs) and [timed screening tests](../test/playable-film.test.mjs) exercise the same handoff.
+
+#### Try the paths in a private revision
+
+For a playable film started with **Explore this idea**, return to **Idea and team**. Under the proposal you chose, Studio shows which draft you can edit and how many scenes still need footage. Rehearse a complete draft or choose **Try the paths** for the latest private revision made from that plan. **Earlier versions of this plan** lists up to five previous versions. A newer draft, another plan or an unrelated revision never replaces the footage inside a saved version.
+
+Try the lift scene three ways. Ring the bell, start over and press **Wait**, then start over again and leave the controls untouched. Keep the timer enabled for the last run. Did the viewer get a fair chance to ring before the doors opened?
+
+**All paths** lists the actual choices in this version. New Studio players count each distinct transition once when the destination starts playing. A last-second change of mind counts only the final selection. A button and the automatic path count separately. The count lasts for this page. You can replay freely without saving anything or affecting QA.
+
+**Note this path** opens the before and after clips for that exact transition. Write what you noticed and select **Save outcome note**. For a timing problem, choose **Choice and timing** to involve the Gameplay Designer and Playability Specialist. They receive your observation and saved path details. They cannot watch or hear the footage. Check the proposed change against the full playback before accepting it.
+
+Schema 88 keeps the revision, selected proposal and draft version together in Studio. Before upgrading, stop Studio and [back up the database and managed assets](../README.md#back-up-and-restore-studio). Older screenings recover links from their saved assembly instructions. Older direct revisions without that record stay unlinked. Older player files keep their original behavior and can still be reviewed manually. To roll back, restore the pre-upgrade backup with the matching application.
+
+Run `node --test --test-name-pattern="one idea follows|timed choices preserve" test/creative-guide.test.mjs test/playable-film.test.mjs` with `GAMEBRAIN_TEST_FFMPEG=1` and `GAMEBRAIN_TEST_CHROMIUM` set to your browser executable. The [creator test](../test/creative-guide.test.mjs) uses three generated clips and tones. Set `GAMEBRAIN_TEST_PATHS_OPENBOT` to an installed Ollama model name for live planning. The [screening test](../test/playable-film.test.mjs) also restores a schema 87 copy and checks which links can be recovered.
 
 #### Make waiting a choice
 
