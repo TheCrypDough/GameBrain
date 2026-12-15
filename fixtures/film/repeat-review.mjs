@@ -264,15 +264,36 @@ export async function discussFilmObservation({ store, project, revisionId, other
   assert.equal(await panel.locator('[name=message]').inputValue(), '');
   const cue = await panel.innerText();
   assert.ok(interactive ? cue.includes('Choose “Follow the echo”') : cue.includes('0.950 s') && cue.includes('0.750 s'));
-  await panel.locator('[name=revisionId]').selectOption(otherCut);
-  await panel.locator('[name=message]').fill('How can I make the echo easier to follow?');
-  await panel.getByRole('button', { name: 'Start revision discussion · Scoped YOLO' }).click();
-  await page.waitForURL('**/missions/*');
-  const mission = await finish(new URL(page.url()).pathname.split('/').at(-1));
+  await panel.getByRole('link', { name: 'Discuss revision on Canvas' }).click();
+  const room = page.locator('.lc-discussion');
+  assert.equal(await page.locator('.lc').getAttribute('data-revision'), otherCut);
+  assert.doesNotMatch(await room.innerText(), /Both versions led me to the same beat/u);
+  if (interactive) {
+    assert.match(await room.innerText(), /Follow the echo/u);
+    const player = page.frameLocator('iframe.web-player');
+    await player.getByRole('button', { name: 'Start film', exact: true }).click();
+    await player.getByRole('button', { name: 'Follow the echo' }).click();
+    await player.getByRole('heading', { name: 'The end' }).waitFor();
+  } else {
+    await page.waitForFunction(() => Math.round(document.querySelector('video.review-video').currentTime * 1000) === 750);
+    await page.locator('video.review-video').evaluate(video => { video.currentTime = 0.49; });
+  }
+  await room.locator('[name=message]').fill('How can I make the echo easier to follow?');
+  await room.getByRole('button', { name: 'Ask the team · Scoped YOLO' }).click();
+  await page.waitForURL(url => url.searchParams.has('discussion'), { timeout: 5000 });
+  const mission = await finish(new URL(page.url()).searchParams.get('discussion'));
+  await room.locator('[data-replay-craft]').waitFor({ state: 'attached', timeout: 6000 });
+  if (interactive) assert.ok(await page.frameLocator('iframe.web-player').getByRole('heading', { name: 'The end' }).isVisible());
+  else assert.equal(await page.locator('video.review-video').evaluate(video => video.currentTime), .49);
   assert.deepEqual(mission.tasks.map(task => task.specialist), ['Cinematics & Editorial Lead', 'Editor',
     interactive ? 'Playable Film Assembly Specialist' : 'Sound Effects Designer', studioLead.name]);
   assert.ok(mission.tasks.every(task => task.action === 'plan'));
   await page.reload();
+  assert.equal(await room.locator('[data-team-reply]').getAttribute('data-team-reply'), mission.id);
+  assert.ok(!await room.locator('[name=message]').isVisible());
+  await room.getByText('Ask a new question about this version').click();
+  assert.equal(await room.locator('[name=message]').inputValue(), '');
+  await page.goto(origin + base + '/missions/' + mission.id);
   await page.getByRole('link', { name: 'Try this check on Canvas', exact: true }).click();
   const recheck = base + '/canvas?recheck=' + mission.id;
   await page.waitForURL(origin + recheck);

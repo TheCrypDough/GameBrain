@@ -282,6 +282,8 @@ A private test suggested after a creator reports what happened. The original spe
 
 After the verdict, the creator can ask the original specialist and team to plan another revision. The creator picks a starting version and writes what to share. The discussion leaves the observation and verdict private. The team compares checking that version unchanged with trying one edit on a copy. A direction posted to Canvas keeps the selected side's time or viewer action, even when both actions reach the same ending.
 
+Team review is the conversation about one side of a comparison. It stays with that version, the question the creator sent and the evidence available then. New builds, tests and other conversations do not replace the reply. Project chat has its own draft. Switching between them leaves the creator's preview in place.
+
 The unchanged check reopens the version and moment from that discussion. The creator tries it and can send a fresh observation back to the same team. Both options use the same specialist’s check. A follow-up preserves the original verdict and records no automatic pass or failure.
 
 An edit direction starts another experiment from the version the creator chose. The creator’s wording belongs to the edit. The next comparison keeps the specialist’s method and starts with the earlier question. For a marked screening, a timeline copy uses the inputs of the recorded render. For a playable movie, an outcome copy replaces one scene in a new private version of the screened movie. Every route into that scene uses the replacement. The current draft stays independent.

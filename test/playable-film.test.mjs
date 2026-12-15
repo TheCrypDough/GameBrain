@@ -1320,7 +1320,25 @@ async function testOutcomeNote(t, { store, project, other, root, webStore, autho
       assert.ok(panel.includes(trigger === 'button' ? 'Choose “Listen” again.' : 'Wait without choosing'));
       assert.ok(!panel.includes(trigger === 'button' ? 'No input' : 'Choose “Listen” again.'));
       assert.equal((await send(recheck + '&route=s1-s2')).status, 400);
-      const direction = randomUUID();
+      let direction = randomUUID();
+      if (page) {
+        const room = base + '/canvas?comparison=' + data.requestId + '&revision=' + revisionId + '&discussion=' + fromMission;
+        await page.goto(origin + room);
+        const team = page.locator('.lc-discussion');
+        assert.match(await team.innerText(), trigger === 'wait' ? /No input · Listen/u : /Choose “Listen”/u);
+        assert.ok(!(await team.innerText()).includes('I checked the ' + trigger + ' transition.'));
+        assert.equal(await page.locator('.lc').getAttribute('data-revision'), revisionId);
+        const form = team.locator(trigger === 'wait' ? '[data-replay-craft]' : '[data-replay-edit]');
+        const editor = form.locator('..').locator('summary');
+        await editor.scrollIntoViewIfNeeded();
+        await editor.tap({ timeout: 3000 });
+        direction = await form.locator('[name=requestId]').inputValue();
+        await form.locator('[name=brief]').fill('Keep the action. Check the echo.');
+        await form.getByRole('button', { name: 'Save direction' }).tap();
+        await form.getByText(/Continue with this edit/u).waitFor({ timeout: 5000 });
+        assert.equal(page.url(), origin + room);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      }
       const postDirection = { requestId: direction, fromMission, fromTask: finished.tasks.at(-1).id, option: '1',
         ...(trigger === 'wait' && { contributorTask: finished.tasks[1].id }),
         brief: 'Keep the action. Check the echo.', route: 's1-s2', revisionId: candidate };

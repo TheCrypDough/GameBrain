@@ -589,6 +589,8 @@ test('the original team plans from a creator-selected build after an experiment 
     reports = (await run(qa.split('/').at(-1))).map(task => task.delivery_id);
   }
   const route = path + '/plan';
+  const canvas = base + '/canvas?comparison=' + id + '&revision=' + candidate;
+  assert.equal((await request(canvas)).status, 409);
   assert.equal((await request(route, {})).status, 409);
   const observations = 'Private experiment result. One more look tomorrow.';
   await post(path, { verdict: 'inconclusive', observations });
@@ -608,40 +610,104 @@ test('the original team plans from a creator-selected build after an experiment 
   }
   const message = 'Keep the two taps. How could I make each response easier to count?';
   const plan = { requestId: randomUUID(), scopeId, signature: study.signature, revisionId: candidate, message };
+  assert.equal((await request(canvas, null, { Cookie: '' })).headers.get('location'), '/studio/sign-in');
+  assert.equal((await request(canvas.replace(project, other))).status, 404);
+  assert.equal((await request(canvas.replace(candidate, randomUUID()))).status, 409);
+  for (const extra of ['view=revision', 'recheck=' + randomUUID(), 'revision=' + revisionId, 'discussion=', 'note=' + noteId]) {
+    assert.equal((await request(canvas + '&' + extra)).status, 400);
+  }
+  const open = await (await request(canvas)).text();
+  assert.ok(open.includes('Discuss this version') && open.includes(criterion) && !open.includes(observations));
+  assert.equal((await request(route, { ...plan, intent: 'discuss', observations })).status, 400);
   for (const changes of [{ signature: 'stale' }, { scopeId: randomUUID() }, { revisionId: randomUUID() }]) {
     assert.equal((await request(route, { ...plan, ...changes })).status, 409);
   }
   assert.equal((await request(route.replace(project, other), plan)).status, 404);
   const tab = chrome && await page(375);
+  const channels = tab && tab.getByRole('group', { name: 'Conversation', exact: true });
   if (tab) {
     await tab.goto(origin + path + '#revision-discussion');
     const panel = tab.locator('#revision-discussion');
     assert.ok((await panel.innerText()).includes('Playability Specialist'));
     assert.equal(await panel.locator('[name=revisionId]').inputValue(), '');
     assert.equal(await panel.locator('[name=message]').inputValue(), '');
-    plan.requestId = await panel.locator('[name=requestId]').inputValue();
-    await panel.locator('[name=revisionId]').selectOption(candidate);
-    await panel.locator('[name=message]').fill(message);
+    await panel.getByRole('link', { name: 'Discuss revision on Canvas' }).tap();
+    await tab.waitForURL(origin + canvas);
+    const side = tab.locator('.lc-discussion');
+    assert.ok((await side.textContent()).includes('Playability Specialist'));
+    assert.ok((await side.textContent()).includes('Tap → Tap → Text check'));
+    assert.equal(await side.locator('[name=message]').inputValue(), '');
+    plan.requestId = await side.locator('[name=requestId]').inputValue();
+    const game = tab.frameLocator('iframe.web-player');
+    await game.owner().scrollIntoViewIfNeeded();
+    await game.getByRole('button', { name: 'Signal' }).tap();
+    await game.locator('output').filter({ hasText: /^2$/u }).waitFor();
+    await side.locator('[name=message]').fill(message);
+    assert.equal(await tab.locator('#lc-text').isVisible(), false);
+    await channels.getByRole('button', { name: 'Project chat' }).tap();
+    assert.equal(await side.isVisible(), false);
+    await tab.locator('#lc-text').fill('Keep my project chat draft separate.');
+    await channels.getByRole('button', { name: 'Team review' }).tap();
+    assert.equal(await side.locator('[name=message]').inputValue(), message);
     assert.ok(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    await panel.getByRole('button', { name: 'Draft revision discussion' }).tap();
-    await tab.waitForURL('**/missions/*');
+    await side.getByRole('button', { name: 'Draft team discussion' }).tap();
+    await tab.waitForURL(url => url.searchParams.has('discussion'));
+    await side.getByText(/Awaiting approval/u).waitFor({ timeout: 5000 });
+    await side.locator('[name=message]').fill('Keep this next question unsent.');
   }
   const before = packets.length;
   const location = await post(route, plan);
-  if (tab) assert.equal(tab.url(), origin + location);
   assert.equal(await post(route, plan), location);
   assert.equal((await request(route, { ...plan, revisionId })).status, 409);
   const fromMission = location.split('/').at(-1);
+  const pinned = canvas + '&discussion=' + fromMission;
+  if (tab) assert.equal(tab.url(), origin + pinned);
+  assert.equal((await request(route, { ...plan, intent: 'discuss' }, { Accept: 'text/html' })).headers.get('location'), pinned);
+  assert.equal((await request(pinned.replace(candidate, revisionId))).status, 404);
+  const headers = { 'X-Canvas-Revision': candidate, 'X-Canvas-Comparison': id, 'X-Canvas-Followup': fromMission };
+  const progress = extra => request(base + '/canvas/feed', null, { ...headers, ...extra });
+  for (const change of [{ 'X-Canvas-Revision': revisionId }, { 'X-Canvas-Followup': randomUUID() },
+    { 'X-Canvas-Comparison': randomUUID() }]) assert.equal((await progress(change)).status, 404);
+  assert.equal((await progress({ 'X-Canvas-Recheck': fromMission })).status, 400);
+  const pendingTeam = (await (await progress()).json()).replay;
+  assert.ok(pendingTeam.includes(message) && pendingTeam.includes('Awaiting approval') && !pendingTeam.includes(observations));
   assert.equal(details(fromMission).state, 'draft');
   assert.equal(await worker.tick(), false);
   await build();
   const replies = await run(fromMission);
+  const completeReply = (await (await progress()).json()).replay;
+  assert.ok(completeReply.includes('data-replay-edit') && !completeReply.includes(observations));
+  assert.ok((await (await request(pinned)).text()).includes('data-replay-edit'));
+  if (tab) {
+    const side = tab.locator('.lc-discussion');
+    await side.locator('[data-replay-edit]').waitFor({ state: 'attached' });
+    assert.equal(await tab.frameLocator('iframe.web-player').locator('output').innerText(), '2');
+    assert.equal(await side.locator('[name=message]').inputValue(), 'Keep this next question unsent.');
+    assert.equal(await tab.locator('.lc').getAttribute('data-revision'), candidate);
+    assert.equal(await side.locator('[data-team-reply]').getAttribute('data-team-reply'), fromMission);
+    await tab.getByRole('button', { name: 'Project chat', exact: true }).tap();
+    assert.equal(await tab.locator('#lc-text').inputValue(), 'Keep my project chat draft separate.');
+    const resume = tab.locator('[data-posts]').getByRole('link', { name: 'Team review · Next light 2' });
+    assert.equal(await resume.getAttribute('href'), pinned);
+    await resume.scrollIntoViewIfNeeded();
+    await resume.tap();
+    await side.waitFor();
+    assert.equal(await side.locator('[name=message]').inputValue(), 'Keep this next question unsent.');
+    assert.equal(await tab.frameLocator('iframe.web-player').locator('output').innerText(), '2');
+    assert.equal(await channels.getByRole('button', { name: 'Team review' }).evaluate(button => button === document.activeElement), true);
+    await side.locator('[name=message]').fill('');
+    await channels.getByRole('button', { name: 'Project chat' }).tap();
+    await tab.locator('#lc-text').fill('');
+    await tab.goto(origin + location);
+    assert.equal(await tab.getByText('Continue the discussion on Canvas').getAttribute('href'), pinned);
+  }
   assert.deepEqual(replies.map(task => task.specialist), ['Game Systems Lead', 'Gameplay Designer', 'Playability Specialist', studioLead.name]);
   if (model) for (const task of replies) {
     assert.equal(task.model_provider, 'OpenBot transport / Ollama');
     t.diagnostic(task.specialist + ' · ' + task.answer);
   }
   const sent = packets.slice(before);
+  assert.ok(!JSON.stringify(sent).includes('Keep my project chat draft separate.'));
   assert.equal(sent[0].missionGoal, message);
   assert.ok(sent[0].sourcePost.text.includes(criterion));
   const sequence = 'Tap → Tap → Text check';
@@ -772,6 +838,8 @@ test('the original team plans from a creator-selected build after an experiment 
   assert.equal(details(replyId).state, 'draft');
   assert.equal(details(replyId).canvasReference.revisionId, candidate);
   assert.equal(details(replyId).canvasQuestion.source.recheckMissionId, fromMission);
+  assert.equal((await request(canvas + '&discussion=' + replyId)).status, 404);
+  assert.equal((await progress({ 'X-Canvas-Followup': replyId })).status, 404);
   assert.equal(details(replyId).canvasQuestion.source.ideaStatus, follow.ideaStatus);
   assert.equal((await request(recheck, { ...follow, ideaStatus: 'tried' })).status, 409);
   const watch = { 'X-Canvas-Recheck': fromMission, 'X-Canvas-Revision': candidate, 'X-Canvas-Followup': replyId };
@@ -923,6 +991,11 @@ test('the original team plans from a creator-selected build after an experiment 
   }
   const pick = { fromMission, fromTask: last.id, option: '1', requestId: randomUUID(), revisionId,
     brief: 'Show a separate flash for each tap.' };
+  for (const change of [{ 'X-Canvas-Revision': revisionId }, { 'X-Canvas-Comparison': randomUUID() },
+    { 'X-Canvas-Followup': replyId }]) {
+    assert.equal((await request(path + '/direction', pick, { ...headers, ...change })).status, 409);
+    assert.ok(!store.canvasNote(project, pick.requestId));
+  }
   const target = await post(path + '/direction', pick);
   assert.equal(target, base + '/canvas?note=' + pick.requestId);
   assert.equal(store.canvasNote(project, pick.requestId).revision_id, candidate);
@@ -993,6 +1066,16 @@ test('the original team plans from a creator-selected build after an experiment 
         assert.equal(packet.canvasReference.tests[0].sequence, 'Tap → Tap → Stopped at step 3 · Text check');
         assert.doesNotMatch(JSON.stringify(packet), /tap button|expect text output|Private rehearsal note/u);
       }
+      // A new paired playtest replaces the evidence for new questions only.
+      const retest = await post(path + '/playtest', { scopeId, requestId: randomUUID(),
+        profile: 'phone', plan: 'tap button\nexpect text output | 2' });
+      const fresh = (await run(retest.split('/').at(-1)))[1].delivery_id;
+      const earlier = await (await request(pinned)).text();
+      assert.ok(earlier.includes('Open current evidence') && !earlier.includes('value="discuss"'));
+      assert.ok(earlier.includes('report=' + reports[1]) && !earlier.includes('report=' + fresh));
+      const updated = await (await request(canvas)).text();
+      assert.ok(updated.includes('report=' + fresh) && updated.includes('value="discuss"'));
+      assert.equal((await request(route, { ...plan, requestId: randomUUID(), intent: 'discuss' })).status, 409);
     }
     const latest = await build();
     const link = randomUUID();
@@ -1066,6 +1149,12 @@ for (const source of ['revision', 'clip']) test('the original team plans from a 
   const { tasks } = store.missions.details(project, fromMission);
   assert.equal(tasks[2].specialist, clip ? 'Playability Specialist' : 'QA & Playtest Lead');
   assert.equal(tasks[0].specialist, clip ? 'Game Systems Lead' : 'Marketing & Audience Lead');
+  const pinned = await request(base + '/canvas?comparison=' + id + '&revision=' + baseline + '&discussion=' + fromMission);
+  assert.equal(pinned.status, 200);
+  const conversation = await pinned.text();
+  assert.ok(conversation.includes('data-team-reply="' + fromMission + '"'));
+  assert.ok(conversation.includes(clip ? 'data-seek="0"' : 'Open external destination'));
+  assert.ok(!conversation.includes('I prefer the second.'));
   const trial = base + '/canvas?recheck=' + fromMission;
   const screen = await request(trial);
   assert.equal(screen.status, 200, await screen.clone().text());

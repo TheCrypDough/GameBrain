@@ -94,6 +94,8 @@ The game view follows a guided edit or the latest completed **Shared browser pla
 
 After recording a verdict, open **Plan another revision** on a supported game or film comparison. Either version can be the starting point. If the verdict was inconclusive or the two versions were equivalent, choose one explicitly.
 
+To keep playing or watching while you talk, [discuss a version on Canvas](#discuss-a-version-on-canvas). To send a question directly from the comparison, follow these steps.
+
 1. Write what you want to share. Try “I could see the turn but I still couldn’t tell which pier I was heading for” or “Let me hear the bell before the doors open.” The team gets your message, the comparison criterion, the selected version and the available test counts or timing. Your private observations and verdict stay on the comparison.
 2. Choose **Draft revision discussion**. The department lead assigns the work. For a game, the Gameplay Designer passes an idea to the Playability Specialist. For a film, the Editor passes it to the Sound Effects Designer. The Main Studio Agent weighs their suggestions and proposes two directions. All four tasks need **Plan**. In scoped YOLO the discussion starts immediately. You can follow it on Canvas or return through **Open latest discussion**.
 3. If you started from a [team experiment](#try-one-change-with-the-team), **Try this check on Canvas** opens the version you chose. You can try the specialist’s check before deciding whether you need an edit.
@@ -2271,6 +2273,14 @@ When the team finishes discussing a review, requested change, screening or retes
 4. Choose **Try this check on Canvas** to open the unchanged version, even if a newer build has arrived. Repeat the inputs yourself. For a marked clip or cut, use **Replay around** to see the lead-in. For a playable movie, follow the displayed choice or wait. Two paths can lead to the same shot. Reopening the check works with planning off.
 5. To discuss the result, fill in **What happened this time?** For example, “The counter went up twice but I saw one flash.” The same team gets the check and your message. Choose **Draft a team follow-up** to review it first. **Ask the team · Scoped YOLO** starts the team immediately. Sending keeps your place and your other unsent Canvas note. **Latest follow-up** opens the mission. You still decide what the result means.
 6. You can [use the reply on Canvas](#work-with-the-reply-on-canvas) or return to the original discussion through **Both options**. In the mission, find **Try one change**, edit the suggestion and choose **Save direction and continue**. **Draft this mission** requests more planning.
+
+##### Discuss a version on Canvas
+
+1. In **Plan another revision**, choose **Discuss original on Canvas** or **Discuss revision on Canvas**. On a phone, **Team review ↓** jumps from the preview to the question. Open **What the team can check** to see the saved evidence. For a playable scene, check which choice or wait led to it.
+2. Try the version yourself. Write what you noticed and what you want help with. For example, “The bell rings before the doors move. How would you test a later start?” The team works from text. It gets the comparison question and saved facts along with your message. Your verdict and private observations stay in the comparison.
+3. Choose **Draft team discussion** and open **Review draft** to approve it, or use **Ask the team · Scoped YOLO** if enabled. You can switch to **Project chat** and back while the team replies. Each keeps its own unsent text while the page stays open. Sending a question leaves your game or paused video in place.
+4. Read the alternatives and open **Team handoffs** to see how the specialists reached them. If the team suggests a repeat test, **Try this check on Canvas** opens it separately. To keep an edit, adjust its wording, choose **Save direction**, then **Continue with this edit**. Saving a direction doesn't start a build, render or release.
+5. **Resume on Canvas** in the comparison reopens that question with the same version and evidence. You can also follow **Continue the discussion on Canvas** from the mission or the **Team review** link on your question in Project chat. If a newer test changed the evidence, **Open current evidence** starts a fresh question.
 
 ##### Replay the evidence with the team
 

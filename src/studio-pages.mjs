@@ -1361,13 +1361,15 @@ export function questionContext(base, post) {
   }
   if (post.reply_goal) return `<p class="muted">Re · ${e(post.reply_goal.slice(0, 90))}${post.reply_goal.length > 90 ? '…' : ''}</p>`;
   if (!post.question_source) return '';
-  const { author, missionId, postId, canvasReference, repeatFindingId, checkMissionId, comparisonId } = JSON.parse(post.question_source);
+  const { author, missionId, postId, canvasReference, repeatFindingId, checkMissionId, comparisonId, recheckMissionId } = JSON.parse(post.question_source);
   if (checkMissionId) return `<a class="lc-reference" href="${base}/canvas?check=${e(checkMissionId)}">${e(canvasReference.label)} · Creator observation</a>`;
   if (repeatFindingId) return `<a class="lc-reference" href="${base}/workbench/${e(repeatFindingId)}#${canvasReference.source === 'First report' ? 'first' : 'repeat'}-review">${e(canvasReference.label)} · ${e(canvasReference.source)}</a>`;
   const view = canvasReference?.view;
+  const review = comparisonId && view && !recheckMissionId;
+  const target = review ? discussionUrl(base, comparisonId, canvasReference.revisionId, post.id) : base + '/canvas?question=' + e(post.id);
   return (comparisonId ? `<a class="lc-reference" href="${base}/comparisons/${e(comparisonId)}">Revision comparison</a> ` : '') +
     (missionId ? `<a class="lc-reference" href="${base}/missions/${e(missionId)}#task-${e(postId)}" target="_blank" rel="noopener">In reply to ${e(author)} ↗</a> ` : '') +
-    (view ? `<a class="lc-reference" href="${base}/canvas?question=${e(post.id)}">${e(canvasReference.label)}${view.ms === null ? '' : ' · ' + (view.ms / 1000).toFixed(3) + ' s'}</a>` : '');
+    (view ? `<a class="lc-reference" href="${target}"${review ? ` data-discussion="${e(post.id)}" target="_blank" rel="noopener"` : ''}>${review ? 'Team review · ' : ''}${e(canvasReference.label)}${view.ms === null ? '' : ' · ' + (view.ms / 1000).toFixed(3) + ' s'}</a>` : '');
 }
 
 export function releaseStep(base, step, scope, live = false) {
@@ -1891,6 +1893,10 @@ function comparisonCoach(base, path, guide, variants, verdict, inlineGame, chang
   </section>`;
 }
 
+function discussionUrl(base, comparison, revision, mission) {
+  return `${base}/canvas?comparison=${e(comparison)}&amp;revision=${e(revision)}${mission ? '&amp;discussion=' + e(mission) : ''}`;
+}
+
 function revisionDiscussion(base, path, saved, guide) {
   const { crew, scope, plans, evidence } = guide;
   const film = evidence.kind === 'film';
@@ -1898,7 +1904,13 @@ function revisionDiscussion(base, path, saved, guide) {
   const time = ms => !film || experiment ? '' : ms === undefined ? ' · no matching time' : ' · ' + (ms / 1000).toFixed(3) + ' s';
   const preferred = ['baseline', 'candidate'].includes(saved.verdict);
   return `<details class="compare-consult${experiment ? ' experiment-discussion' : ''}" id="revision-discussion"${plans.length || experiment ? ' open' : ''}><summary>Plan another revision</summary>
-    ${plans.map(({ id }, i) => `<p><a href="${base}/missions/${e(id)}">${i ? 'Earlier discussion ' + i : 'Open latest discussion'}</a></p>`).join('')}
+    <p>Choose a version to review with the team. You can play it and ask a question on the same screen.</p>
+    <nav class="row" aria-label="Discuss on Canvas">
+      <a class="quiet" href="${discussionUrl(base, saved.id, saved.baseline_id)}">Discuss original on Canvas</a>
+      <a class="quiet" href="${discussionUrl(base, saved.id, saved.candidate_id)}">Discuss revision on Canvas</a>
+    </nav>
+    ${plans.map(({ id, revisionId, recheckId }, i) => `<p><a href="${base}/missions/${e(id)}">${i ? 'Earlier discussion ' + i : 'Open latest discussion'}</a>
+      ${revisionId ? ` · <a href="${recheckId ? base + '/canvas?recheck=' + e(recheckId) : discussionUrl(base, saved.id, revisionId, id)}">${recheckId ? 'Open original check' : 'Resume on Canvas'}</a>` : ''}</p>`).join('')}
     <p>${[crew[2], crew[0], crew[1], 'Main Studio Agent'].map(e).join(' → ')}</p>
     ${experiment ? `<p>Get a check you can try now and one edit to try on a copy.</p>
       <div class="experiment-sides">
@@ -2002,7 +2014,7 @@ function changeSummary(changes, outcome) {
   </div>`;
 }
 
-function listeningPrompt(answer) {
+export function listeningPrompt(answer) {
   const [question, method] = answer.split('\nReplay check — ');
   return `<p data-listening-test>${e(question.replace(/^Listen for — /u, ''))}</p>
     ${method ? `<p class="muted">${e(method)}</p>` : ''}`;
@@ -6692,18 +6704,21 @@ function pipelineNote(agent, action) {
     ? '<p class="muted">This worker builds the existing source. Any code changes need a separate task.</p>' : '';
 }
 
-function replayDirection(base, comparisonId, missionId, taskId, reference, change, requestId, inline, member) {
-  const label = member ? 'Use or adjust this edit · ' + member.author : 'Use or adjust the lead’s edit';
+function replayDirection(base, comparisonId, missionId, taskId, reference, change, requestId, inline, member, optionIndex) {
+  const ordinary = optionIndex !== undefined;
+  const label = ordinary ? 'Edit direction for option ' + (optionIndex + 1) :
+    member ? 'Use or adjust this edit · ' + member.author : 'Use or adjust the lead’s edit';
   const anchor = `direction-${e(taskId)}-${member ? 'specialist' : '1'}`;
-  const target = inline ? 'target="_blank" rel="noopener" ' + (member ? 'data-replay-craft' : 'data-replay-edit') : '';
+  const target = inline ? 'target="_blank" rel="noopener" ' + (member ? 'data-replay-craft' :
+    optionIndex === 1 ? 'data-replay-alternative' : 'data-replay-edit') : '';
   return `<details class="replay-edit${inline ? '' : ' compare-consult'}"${inline ? '' : ` id="${anchor}" open`}>
     <summary>${e(label)}</summary>
     <form method="post" ${target} action="${base}/comparisons/${e(comparisonId)}/direction">
       <input type="hidden" name="fromMission" value="${e(missionId)}"><input type="hidden" name="fromTask" value="${e(taskId)}">
-      <input type="hidden" name="option" value="1"><input type="hidden" name="requestId" value="${e(requestId)}">
+      <input type="hidden" name="option" value="${optionIndex ?? 1}"><input type="hidden" name="requestId" value="${e(requestId)}">
       ${member ? `<input type="hidden" name="contributorTask" value="${e(member.postId)}">` : ''}
       ${area('brief', 'Direction for the next revision', reference.playable ? 900 : noteLimit, change)}
-      <p class="muted">Save your wording on ${e(reference.label)}. The check travels with it. You decide when to build or render.</p>
+      <p class="muted">Save your wording on ${e(reference.label)}. ${ordinary ? '' : 'The check travels with it. '}You decide when to build or render.</p>
       <button type="submit" class="action">${inline ? 'Save direction' : 'Save direction and continue'}</button>${inline ? '<p role="status"></p>' : ''}
     </form></details>`;
 }
@@ -6736,14 +6751,28 @@ export function replayDecision(base, { id, goal, state, tasks, source }, inline 
   const done = tasks.filter(task => task.run_state === 'completed').length;
   const last = tasks.at(-1);
   const proposal = !next && last?.lead_proposal && JSON.parse(last.lead_proposal);
+  const progress = state === 'draft' ? 'Awaiting approval' : state === 'paused' ? 'Paused' :
+    next ? (runLabels[next.run_state] ?? 'Next') + ' · ' + next.specialist : 'Open the mission to review the replies';
+  const replies = tasks.slice(0, 3).filter(task => task.run_state === 'completed' && task.answer).map(task =>
+    `<p><strong>${e(task.specialist)}</strong></p><p class="prose">${e(task.answer)}</p>`).join('');
+  const pending = `<p class="replay-progress" role="status">${done}/${tasks.length} replies · ${e(progress)}</p>${replies}`;
+  if (!source.experimentNoteId) {
+    return `<section class="replay-decision" aria-label="Team review" data-team-reply="${e(id)}"${proposal ? ' data-discussion-done' : ''}>
+      <blockquote class="prose">${e(goal)}</blockquote>
+      ${proposal ? `<p><strong>${e(last.specialist)} · Two ways forward</strong></p>
+        ${proposal.options.map((option, i) => `<p><strong>${proposal.recommendation === i + 1 ? 'Recommended · ' : ''}${e(option.title)}</strong></p>
+          <p>${e(option.goal)}</p><p class="muted">${e(option.tradeoff)}</p>
+          ${replayDirection(base, source.comparisonId, id, last.id, reference, option.goal + '\n' + option.tasks[0].instructions,
+            i ? craftId : requestId, true, undefined, i)}`).join('')}
+        <details><summary>Team handoffs</summary>${replies}</details>` : pending}
+      <a target="_blank" rel="noopener" href="${path}">${state === 'draft' ? 'Review draft' : 'Open team mission'} ↗</a></section>`;
+  }
   const check = proposal && proposal.options[0].tasks[0].instructions;
   const lesson = proposal && replayLesson(reference, check, proposal.recommendation);
   const mark = reference.view?.ms;
   const selected = Number.isInteger(mark) ? 'Your review mark · ' + (mark / 1000).toFixed(3) + ' s'
     : reference.selectedEvidence ?? reference.repeat;
   const facts = reference.recordedChanges ?? [];
-  const progress = state === 'draft' ? 'Awaiting approval' : state === 'paused' ? 'Paused' :
-    next ? (runLabels[next.run_state] ?? 'Next') + ' · ' + next.specialist : 'Open the mission to review the replies';
   const edit = proposal && proposal.options[1];
   const change = edit && proposedEdit(edit, reference.repeat);
   const member = proposal?.contribution;
@@ -6756,8 +6785,8 @@ export function replayDecision(base, { id, goal, state, tasks, source }, inline 
       source.ideaStatus === 'absent' ? 'You left the earlier idea out' : 'Earlier idea · unverified'}${source.recheckMissionId && inline ?
         '' : ' · ' + e(source.earlierSuggestion)}</p>` : ''}
     <p><strong>Saved version</strong> · ${e(reference.label)} · ${e(selected)}</p>
-    ${source.recheckMissionId && inline ? '' : replayEvidence(base, reference) + `<p class="muted">${e(replayLimit(reference))}</p>`}
-    ${facts.length ? `<p class="replay-facts">${facts.map(e).join(' ')}</p>` : ''}
+    ${inline ? '' : replayEvidence(base, reference) + `<p class="muted">${e(replayLimit(reference))}</p>`}
+    ${facts.length && (!inline || source.recheckMissionId) ? `<p class="replay-facts">${facts.map(e).join(' ')}</p>` : ''}
     ${lesson ? `<p><strong>${e(last.specialist)} suggests ${recommendEdit ? 'one edit on a copy' : 'checking again first'}</strong></p>
       <p>${e(lesson)}</p>
       ${proposal.prepared ? '<p class="muted">The lead chose from Studio’s suggested experiments.</p>' : ''}
@@ -6770,9 +6799,9 @@ export function replayDecision(base, { id, goal, state, tasks, source }, inline 
       ${member ? `${compareContribution(member, change, edit.tradeoff)}
         ${inline ? replayDirection(base, source.comparisonId, id, last.id, reference, member.change, craftId, true, member) :
           `<a href="#direction-${e(last.id)}-specialist">Use or adjust this edit · ${e(member.author)}</a>`}` : ''}` :
-      `<p class="replay-progress" role="status">${done}/${tasks.length} replies · ${e(progress)}</p>
-        ${tasks.slice(0, 3).filter(task => task.run_state === 'completed' && task.answer).map(task =>
-          `<p><strong>${e(task.specialist)}</strong></p><p class="prose">${e(task.answer)}</p>`).join('')}`}
+      pending}
+    ${inline && lesson && !source.recheckMissionId ? `<a target="_blank" rel="noopener" href="${base}/canvas?recheck=${e(id)}">Try this check on Canvas ↗</a>
+      <details><summary>Team handoffs</summary>${replies}</details>` : ''}
     ${inline ? `<a target="_blank" rel="noopener" href="${path}">${e(tasks[0].specialist)} · ${lesson ? 'Read the handoffs' : 'Open team mission'} ↗</a>` : ''}
   </section>`;
 }
@@ -7671,6 +7700,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
         : editBrief ? (mission.goal === mission.directionBuild.direction ? '' :
           `<p><strong>Brief for the source team</strong></p><p class="prose">${e(mission.goal)}</p>`)
         : `<p class="prose">${e(mission.goal)}</p>`}
+      ${mission.canvasQuestion?.source.comparisonId && !comparison.recheckMissionId ? `<p><a href="${discussionUrl(projectPath(project.id), comparison.comparisonId, comparison.canvasReference.revisionId, mission.id)}">Continue the discussion on Canvas</a></p>` : ''}
       ${mission.canvasQuestion?.cueEdit ? `<p>${e(mission.canvasQuestion.cueEdit.timing)}</p>
         <a class="action" href="${projectPath(project.id)}/content/cuts/${e(mission.canvasQuestion.cueEdit.cutId)}#cue-review">${mission.complete ? 'Review the timing on your copy' : 'Back to your copy'}</a>` : ''}
       ${mission.directionBuild ? `${experimentSummary(projectPath(project.id), mission.directionBuild, true)}

@@ -13,7 +13,7 @@ import { replayLimit, replayPractice } from './replay-coach.mjs';
 import { specialistMessageLimit } from './specialist-conversations.mjs';
 import { findSpecialist, specialistNamed, specialistTeams, studioLeadership } from './specialist-roster.mjs';
 import { e, projectPath, layout, captionTrack, findingCaptureForm, formatPostTime, missionProgress, workingChoice, planningEvidence, replayDecision, replayEvidence,
-  canvasQuestionLink, canvasReplyPlanLink, questionContext, proposalCard, filmBriefLinks, releaseHandoff, experimentSummary } from './studio-pages.mjs';
+  canvasQuestionLink, canvasReplyPlanLink, questionContext, proposalCard, filmBriefLinks, releaseHandoff, experimentSummary, listeningPrompt } from './studio-pages.mjs';
 
 const open = 'target="_blank" rel="noopener"';
 const stamp = ms => (ms / 1000).toFixed(3) + ' s';
@@ -317,6 +317,49 @@ function experimentCheckPanel(base, trial) {
   </section>`;
 }
 
+function comparisonPanel(base, trial) {
+  const { comparisonId, reference, reply, criterion, method, listening, outcome } = trial;
+  const directionId = randomUUID();
+  const craftId = randomUUID();
+  const path = base + '/comparisons/' + e(comparisonId);
+  const mark = reference.view.ms;
+  return `<section class="lc-check lc-recheck lc-discussion" aria-label="Discuss this version">
+    <div class="lc-by"><strong>${e(reference.label)}</strong><a ${open} href="${path}#comparison-verdict">Both versions ↗</a></div>
+    <h2>${e(criterion)}</h2>
+    ${outcome ? `<p>${e(outcomeLabel(outcome))} · ${e(outcomeTiming(outcome))}</p>`
+      : Number.isInteger(mark) ? `<p>Review mark · ${stamp(mark)}</p>` : ''}
+    ${listening ? `<p><strong>${e(listening.specialist)}</strong></p>${listeningPrompt(listening.answer)}`
+      : method ? `<p><strong>${e(method.lead)}</strong> · ${e(method.repeat)}</p>` : ''}
+    ${reference.view.source === 'preview' ? (reference.render?.cues ?? []).map(cue =>
+      `<button type="button" class="quiet" data-render-cue="${e(cue.atMs)}">Play from ${cue.kind === 'music' ? 'music' : 'sound effect'} · ${stamp(cue.atMs)}</button>`).join(' ') : ''}
+    <details><summary>What the team can check</summary>
+      ${listening && method ? `<p>${e(method.lead)} · ${e(method.repeat)}</p>` : ''}
+      ${method?.contributor ? `<p>Earlier suggestion by ${e(method.contributor)}</p>` : ''}
+      <p class="prose">${e(reference.evidence)}</p>
+      ${replayEvidence(base, reference)}
+      <p class="muted">${e(replayLimit(reference))}</p>
+      ${reference.recordedChanges?.length ? `<p>${e(reference.recordedChanges.join(' '))}</p>` : ''}
+    </details>
+    ${trial.current ? trial.canDiscuss ? `${reply ? '<details><summary>Ask a new question about this version</summary>' : ''}
+    <form data-trial method="post" action="${path}/plan">
+      <input type="hidden" name="intent" value="discuss">
+      <input type="hidden" name="requestId" value="${randomUUID()}">
+      <input type="hidden" name="scopeId" value="${e(trial.scopeId)}">
+      <input type="hidden" name="revisionId" value="${e(reference.revisionId)}">
+      <input type="hidden" name="signature" value="${e(trial.signature)}">
+      <p class="lc-crew">${trial.crew.map(e).join(' → ')}</p>
+      <label>What should we try next?<textarea name="message" rows="2" maxlength="${specialistMessageLimit}" required></textarea></label>
+      <p class="muted">The team gets this message, the question and saved evidence. Your verdict and private observations stay in the comparison.</p>
+      <button type="submit" class="action">${trial.mode === 'yolo' ? 'Ask the team · Scoped YOLO' : 'Draft team discussion'}</button>
+      <p role="status"></p><button type="button" data-recheck-scope class="quiet" hidden></button>
+    </form>${reply ? '</details>' : ''}` : `<p><a ${open} href="${base}/missions?agents=1#scope">Set up local planning to ask the team ↗</a></p>`
+      : `<p>The test evidence changed. This discussion keeps its original evidence. <a href="${base}/canvas?comparison=${e(comparisonId)}&amp;revision=${e(reference.revisionId)}">Open current evidence</a></p>`}
+    <div data-replay-reply="${e(reply?.id)}" data-comparison="${e(comparisonId)}" data-direction-id="${directionId}" data-craft-id="${craftId}" aria-live="polite">${reply ?
+      replayDecision(base, reply, true, directionId, craftId) : ''}</div>
+    <div data-replay-drafts></div>
+  </section>`;
+}
+
 function checkPanel(base, trial) {
   if (trial.recheck) return experimentCheckPanel(base, trial);
   const { id, lead, roles, goal, limitation, variant, script, reply, replay, result, scopeId, canDiscuss } = trial;
@@ -435,6 +478,7 @@ export function liveCanvasPage(project, settings) {
   const id = e(selected?.id);
   const target = `${base}/revisions/${id}`;
   const timed = view?.id === 'preview' || view?.assetId;
+  const discussion = Boolean(trial?.comparisonId);
   const source = view?.assetId ? 'clip' : view?.id;
   const current = latest?.id === selected?.id;
   return layout(project.title + ' · Live Canvas', `
@@ -446,21 +490,22 @@ export function liveCanvasPage(project, settings) {
       <div class="lc-layout">
         <section id="lc-preview" class="lc-player" aria-label="Revision preview">
           <div class="lc-toolbar">
-            ${trial ? `<strong>${e(selected.label)}</strong> <a href="${base}/canvas?revision=${id}">Leave check</a>` :
+            ${trial ? `<strong>${e(selected.label)}</strong> <a href="${base}/canvas?revision=${id}">${trial.comparisonId ? 'Leave discussion' : 'Leave check'}</a>` :
               selected ? `<form class="lc-select" action="${base}/canvas">
               <select name="revision" aria-label="Project revision">${revisions.map((r, i) =>
                 `<option value="${e(r.id)}"${selected.id === r.id ? ' selected' : ''}>${i ? '' : 'Latest · '}${e(r.label)} · ${e(r.id.slice(0, 7))}</option>`).join('')}</select>
               <button class="quiet">Open</button></form>` : '<h2>Project brief</h2>'}
             ${trial ? '' : `<a data-latest href="${base}/canvas?revision=${e(latest?.id)}" ${current ? 'hidden' : ''}>Open latest${latest ? ' · ' + e(latest.label) : ''}</a>`}
-            <a class="lc-jump" href="#lc-chat">Chat ↓</a>
+            <a class="lc-jump" href="#lc-chat">${discussion ? 'Team review ↓' : 'Chat ↓'}</a>
             ${screening ? '<button type="button" data-restart>Restart</button><button type="button" data-expand>Full screen</button>' : ''}
             ${trial && timed ? `<button type="button" data-replay-moment>${trial.reference.view.ms === null
               ? 'Replay video' : 'Replay around ' + stamp(trial.reference.view.ms)}</button>` : ''}
           </div>
           <div class="lc-screen">${preview(base, settings)}</div>
-          ${trial ? checkPanel(base, trial) : productionPanel(base, settings)}
+          ${discussion ? '' : trial ? checkPanel(base, trial) : productionPanel(base, settings)}
           ${selected && !trial ? `<div data-working>${workingPanel(project.id, settings.working, selected.id)}</div>
             <p role="status" data-working-status></p>` : ''}
+          ${discussion ? '<details class="lc-review-tools"><summary>More project tools</summary>' : ''}
           ${selected ? `<div class="lc-options">
             ${!trial && variants.length > 1 ? `<form class="lc-select" action="${base}/canvas">
               <input type="hidden" name="revision" value="${id}">
@@ -486,12 +531,17 @@ export function liveCanvasPage(project, settings) {
               : base + '/comparisons?experiment=' + e(note.brief_id)}">Revise and compare</a></section>`
             : note ? `<blockquote>${e(noteText(note.body))}${note.position_ms !== null ? `<small>Marked at ${stamp(note.position_ms)}</small>` : ''}</blockquote>` : ''}
           ${note?.teamCheck ? `<p><a href="${base}/canvas?check=${e(note.teamCheck.id)}">Return to the original team check</a></p>` : ''}
+          ${discussion ? '</details>' : ''}
           <p data-player-status role="status"></p>
           ${selected ? `<details class="lc-finding"><summary>Record a Workbench finding</summary>
             ${findingCaptureForm(project.id, selected.id, screening ? 'game' : timed ? 'video' : undefined, view.assetId && view.id)}</details>` : ''}
         </section>
         <section class="lc-thread" aria-labelledby="lc-chat">
           <header><h2 id="lc-chat">Project conversation</h2><a class="lc-jump" href="#lc-preview">Preview ↑</a><a ${open} href="${base}#conversation">History</a></header>
+          ${discussion ? `<div class="lc-channels" role="group" aria-label="Conversation" hidden>
+            <button type="button" data-channel="review" aria-pressed="true">Team review</button>
+            <button type="button" data-channel="chat" aria-pressed="false">Project chat</button>
+          </div>${comparisonPanel(base, trial)}` : ''}
           <div data-release-step>${settings.releaseStep ?? ''}</div>
           <ol data-posts aria-label="Recent messages" tabindex="0">${feed.posts}</ol>
           <button data-unread type="button" hidden>Show new messages ↓</button>

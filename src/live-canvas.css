@@ -29,6 +29,22 @@
 .lc-recheck .lc-prior { min-width: 0; border-left: 2px solid var(--rule); padding-left: 12px; }
 .lc-recheck .lc-prior p { margin: 4px 0 8px; color: var(--muted); }
 .lc-recheck [data-render-cue] { margin: 4px 4px 4px 0; }
+.lc-discussion { font-size: .95rem; }
+.lc-discussion h2 { margin: 10px 0; font-size: 1.15rem; color: var(--ink); }
+.lc-discussion > p { margin: 6px 0; }
+.lc-discussion .lc-crew { color: var(--mint); font-size: .88rem; }
+.lc-discussion .muted { font-size: .88rem; }
+.lc-discussion [role=status]:empty { display: none; }
+.lc-review-tools summary { cursor: pointer; padding: 12px 14px; font-size: .88rem; color: var(--muted); }
+.lc-channels { display: flex; flex: none; border-bottom: 1px solid var(--rule); }
+.lc-channels button { flex: 1; background: transparent; border: 0; border-bottom: 2px solid transparent; min-height: 44px; color: var(--muted); font-weight: 600; cursor: pointer; }
+.lc-channels button[aria-pressed=true] { border-color: var(--mint); color: var(--mint); background: #20312b; }
+.lc-thread[data-channel=review] > .lc-discussion ~ *, .lc-thread[data-channel=chat] > .lc-discussion { display: none; }
+.lc-thread > .lc-discussion { border: none; overflow-y: auto; scroll-padding-block: 14px; }
+.lc-discussion .replay-decision { padding-block: 8px; margin: 10px 0; }
+.lc-discussion .replay-decision p, .lc-discussion .replay-decision dd { font-size: .92rem; }
+.lc-discussion .lc-by { justify-content: space-between; color: var(--mint); }
+.lc-discussion .lc-by strong { max-width: 100%; }
 .lc-practice { border-block: 1px solid var(--rule); margin-top: 12px; font-size: .94rem; }
 .lc-practice summary { font-weight: 650; }
 .lc-practice[open] { padding-bottom: 14px; }

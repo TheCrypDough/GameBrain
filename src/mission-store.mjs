@@ -494,7 +494,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
   }
 
   function comparisonCheckMissions(projectId, comparisonId, metadata, field = 'comparisonId') {
-    return db.prepare(`SELECT m.id, m.state
+    const details = metadata === 'specialistWork.canvasSource' && field === 'comparisonId'
+      ? ", t.input ->> '$.specialistWork.canvasSource.canvasReference.revisionId' AS revisionId, t.input ->> '$.specialistWork.canvasSource.recheckMissionId' AS recheckId" : '';
+    return db.prepare(`SELECT m.id, m.state${details}
       FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
       WHERE m.project_id = ? AND json_extract(t.input, ?) = ?
       ORDER BY m.created_at DESC, m.rowid DESC LIMIT 5`).all(projectId, `$.${metadata}.${field}`, comparisonId);
@@ -515,13 +517,33 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         AND t.input ->> '$.specialistWork.canvasSource.canvasReference.revisionId' = first.input ->> '$.specialistWork.canvasSource.canvasReference.revisionId'`)
       .get(parentId, projectId, id, revisionId);
     if (!row) throw new StudioError('Open the reply from its original Canvas check.', 404);
+    return discussionReply(row);
+  }
+
+  // A comparison can have several conversations, including follow-ups from
+  // another device. Only follow the exact first discussion for this side.
+  function comparisonReply(projectId, comparisonId, revisionId, id) {
+    const row = db.prepare(`SELECT m.id, m.goal, m.state, t.input -> '$.specialistWork.canvasSource' AS source
+      FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+      JOIN revision_comparison c ON c.project_id = m.project_id AND c.id = ?
+      WHERE m.project_id = ? AND m.id = ? AND c.verdict IS NOT NULL
+        AND ? IN (c.baseline_id, c.candidate_id)
+        AND t.input ->> '$.specialistWork.canvasSource.comparisonId' = c.id
+        AND t.input ->> '$.specialistWork.canvasSource.canvasReference.revisionId' = ?
+        AND t.input ->> '$.specialistWork.canvasSource.recheckMissionId' IS NULL`)
+      .get(comparisonId, projectId, id, revisionId, revisionId);
+    if (!row) throw new StudioError('Open this discussion from its original comparison and version.', 404);
+    return discussionReply(row);
+  }
+
+  function discussionReply(row) {
     const steps = db.prepare(`SELECT t.id, t.specialist, r.state AS run_state, j.result -> '$.leadProposal' AS lead_proposal,
         CASE WHEN t.position <= 3 AND j.answer = r.answer THEN r.answer END AS answer
       FROM mission_task t LEFT JOIN mission_run r ON r.task_id = t.id
       LEFT JOIN local_job j ON j.task_id = t.id AND j.id = r.delivery_id AND j.provider = 'ollama'
         AND j.status = 'completed' AND r.state = 'completed'
-      WHERE t.mission_id = ? ORDER BY t.position`).all(id);
-    return { id, goal: row.goal, state: row.state, source: JSON.parse(row.source), tasks: steps };
+      WHERE t.mission_id = ? ORDER BY t.position`).all(row.id);
+    return { id: row.id, goal: row.goal, state: row.state, source: JSON.parse(row.source), tasks: steps };
   }
 
   function browserRegression(projectId, findingId) {
@@ -2914,6 +2936,25 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     canvasOption,
     experimentRecheck,
     replayReply,
+    comparisonReply,
+    comparisonConversation(projectId, comparisonId, revisionId, discussionId = null) {
+      const pair = comparisons.get(projectId, comparisonId);
+      const guide = this.comparisonDiscussion(projectId, pair);
+      if (!guide) throw new StudioError('Record a verdict on a supported comparison first.', 409);
+      const reply = discussionId !== null && comparisonReply(projectId, comparisonId, revisionId, discussionId);
+      const source = reply ? reply.source : comparisonPlanSource(pair, guide, revisionId);
+      const reference = source.canvasReference;
+      const paths = comparisons.filmPair(projectId, comparisonId);
+      const outcome = paths && (revisionId === pair.baseline_id ? canvas.note(projectId, paths.noteId)?.filmOutcome : paths.candidate);
+      if (Boolean(reference.playable) !== Boolean(outcome) || (paths && paths.noteId !== source.experimentNoteId)) {
+        throw new StudioError('Open this discussion on its original viewer path.', 409);
+      }
+      const experiment = source.experimentNoteId && releaseExperiment(db, projectId, source.experimentNoteId);
+      return { comparisonId, reference, reply, outcome, criterion: pair.criterion, listening: guide.listening,
+        signature: source.comparisonSignature, current: source.comparisonSignature === guide.signature,
+        crew: [guide.crew[2], ...guide.crew.slice(0, 2), studioLead.name],
+        ...(experiment && { method: { lead: experiment.lead, repeat: experiment.repeat, contributor: experiment.contributor } }) };
+    },
     directQuestion(projectId, requestId) {
       return Boolean(questionRequest(projectId, requestId)?.direct);
     },

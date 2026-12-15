@@ -14,6 +14,37 @@ const video = find('video.review-video');
 const mark = find('[data-mark]');
 const base = root.dataset.project;
 const replay = find('[data-replay-reply]');
+const comparison = replay?.dataset.comparison;
+if (comparison) {
+  const channels = find('.lc-channels');
+  const thread = channels.closest('.lc-thread');
+  const jump = find('.lc-toolbar .lc-jump');
+  let chatBottom = true;
+  const show = channel => {
+    if (thread.dataset.channel === 'chat') chatBottom = atEnd();
+    thread.dataset.channel = channel;
+    jump.textContent = channel === 'review' ? 'Team review ↓' : 'Project chat ↓';
+    for (const button of channels.querySelectorAll('button')) {
+      button.setAttribute('aria-pressed', String(button.dataset.channel === channel));
+    }
+    if (channel === 'chat' && chatBottom) scrollToEnd();
+  };
+  channels.hidden = false;
+  show('review');
+  for (const button of channels.querySelectorAll('button')) {
+    button.addEventListener('click', () => show(button.dataset.channel));
+  }
+  // Return to this exact review in place. Leave other versions in a separate
+  // tab so neither a running game nor a draft is discarded.
+  posts.addEventListener('click', event => {
+    const link = event.target.closest('a[data-discussion]');
+    if (!link || link.dataset.discussion !== replay.dataset.replayReply ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    show('review');
+    channels.querySelector('[data-channel=review]').focus();
+  });
+}
 
 function trackReply({ id, directionId, craftId }) {
   // A second observation must not erase wording still being edited for
@@ -31,6 +62,11 @@ function trackReply({ id, directionId, craftId }) {
   replay.dataset.replayReply = id;
   replay.dataset.directionId = directionId;
   replay.dataset.craftId = craftId;
+  if (comparison) {
+    const url = new URL(location.href);
+    url.searchParams.set('discussion', id);
+    history.replaceState(history.state, '', url);
+  }
 }
 
 function showObservationActions(container) {
@@ -96,7 +132,7 @@ async function refresh(own = false) {
     const follow = replay && !replay.querySelector('[data-replay-edit]') && replay.dataset.replayReply;
     const response = await fetch(base + '/canvas/feed', {
       headers: { Accept: 'application/json', ...(tag && { 'If-None-Match': tag }),
-        ...(follow && { 'X-Canvas-Recheck': replay.dataset.parent, 'X-Canvas-Followup': follow }),
+        ...(follow && { [comparison ? 'X-Canvas-Comparison' : 'X-Canvas-Recheck']: comparison || replay.dataset.parent, 'X-Canvas-Followup': follow }),
         ...(root.dataset.revision && { 'X-Canvas-Revision': root.dataset.revision }),
         ...(src && { 'X-Canvas-Screening': src.split('/')[2] }) },
       redirect: 'error', signal: AbortSignal.timeout(12000)
@@ -115,7 +151,7 @@ async function refresh(own = false) {
           const field = panel.querySelector('[data-replay-edit] [name=requestId]');
           if (field) {
             field.value = replay.dataset.directionId;
-            const craft = panel.querySelector('[data-replay-craft] [name=requestId]');
+            const craft = panel.querySelector('[data-replay-craft] [name=requestId], [data-replay-alternative] [name=requestId]');
             if (craft) craft.value = replay.dataset.craftId;
             const status = find('[data-recheck-notice]');
             if (status?.dataset.recheckNotice === follow) {
@@ -409,7 +445,7 @@ root.addEventListener('submit', async event => {
   const proposal = form.matches('[data-proposal]');
   const checking = form === review;
   const trial = form.matches('[data-trial]');
-  const direction = form.matches('[data-replay-edit], [data-replay-craft]');
+  const direction = form.matches('[data-replay-edit], [data-replay-craft], [data-replay-alternative]');
   if (!finding && !brief && !version && !proposal && !checking && !trial && !direction && !form.matches('[data-leads]')) return;
   event.preventDefault();
   if (form.getAttribute('aria-busy') === 'true') return;
@@ -427,13 +463,14 @@ root.addEventListener('submit', async event => {
   try {
     const response = await fetch(form.action, {
       method: 'POST', headers: { Accept: 'application/json',
-        ...(direction && { 'X-Canvas-Followup': fields.get('fromMission') }) }, redirect: 'error',
+        ...(direction && { 'X-Canvas-Followup': fields.get('fromMission'),
+          ...(comparison && { 'X-Canvas-Comparison': comparison, 'X-Canvas-Revision': root.dataset.revision }) }) }, redirect: 'error',
       body: finding ? fields : new URLSearchParams(fields), signal: AbortSignal.timeout(45000)
     });
     const data = await response.json();
     if (!response.ok) {
       notice(output, data.error || 'Could not save this change.');
-      if (trial && fields.get('intent') === 'recheck' && response.status === 409) {
+      if (trial && ['recheck', 'discuss'].includes(fields.get('intent')) && response.status === 409) {
         if (running) await running;
         await refresh();
         const scope = previous?.chat;
@@ -444,10 +481,11 @@ root.addEventListener('submit', async event => {
           if (scope?.compare) {
             // A feed refresh must never switch an unsent draft to automatic mode.
             const ready = scope.mode === 'yolo';
-            choose.textContent = ready ? 'Use Scoped YOLO for this follow-up' : 'Use approval before replies';
+            choose.textContent = ready ? (comparison ? 'Use Scoped YOLO for this question' : 'Use Scoped YOLO for this follow-up') : 'Use approval before replies';
             choose.onclick = () => {
               form.elements.scopeId.value = scope.scopeId;
-              form.querySelector('[type=submit]').textContent = ready ? 'Ask the team · Scoped YOLO' : 'Draft a team follow-up';
+              form.querySelector('[type=submit]').textContent = ready ? 'Ask the team · Scoped YOLO'
+                : comparison ? 'Draft team discussion' : 'Draft a team follow-up';
               choose.hidden = true;
               notice(output, ready ? 'Sending will start the team automatically.' : 'Sending will create a draft for your approval.');
             };
@@ -492,14 +530,17 @@ root.addEventListener('submit', async event => {
         link.hidden = false;
         for (const source of root.querySelectorAll('[data-check-observation]')) source.value = data.id;
       }
-      if (fields.get('intent') === 'recheck') {
+      if (['recheck', 'discuss'].includes(fields.get('intent'))) {
         trackReply(data);
         const link = find('[data-recheck-latest]');
-        link.href = base + '/missions/' + data.id;
-        link.hidden = false;
+        if (link) {
+          link.href = base + '/missions/' + data.id;
+          link.hidden = false;
+        }
         form.querySelector('[data-recheck-scope]').hidden = true;
         const ready = data.mode === 'yolo';
-        notice(output, ready ? 'Team queued under Scoped YOLO.' : 'Follow-up drafted. Review it before the team starts.',
+        notice(output, ready ? 'Team queued under Scoped YOLO.' :
+          (comparison ? 'Discussion' : 'Follow-up') + ' drafted. Review it before the team starts.',
           '/missions/' + data.id, ready ? 'Open mission ↗' : 'Review draft ↗');
         output.dataset.recheckNotice = data.id;
       } else notice(output, fields.get('intent') === 'replay' ? 'Replay drafted. Return here from the completed mission for the result.' :

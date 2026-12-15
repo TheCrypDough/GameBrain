@@ -1115,6 +1115,11 @@ async function planRevision({ store, post, send, project, base, canvas, origin, 
   assert.deepEqual(options.map(option => option.tasks.map(t => t.action)), [['plan'], ['plan']]);
   const discussion = await (await send(path)).text();
   assert.ok(discussion.includes(pair) && discussion.includes('Post direction on Canvas'));
+  const room = canvas + '?comparison=' + id + '&revision=' + candidate + '&discussion=' + fromMission;
+  const reopened = await (await send(room)).text();
+  assert.ok(reopened.includes('data-discussion-done') && reopened.includes('Edit direction for option 2'));
+  assert.ok(!reopened.includes(observations));
+  assert.equal((await send(room.replace(candidate, baseline))).status, 404);
   for (const frame of study.frames ?? []) assert.ok(discussion.includes('report=' + frame.id));
   const feed = (await (await send(canvas + '/feed')).json()).posts;
   assert.ok(feed.includes('#direction-' + last.id + '-0') && !feed.includes(observations));
@@ -1124,13 +1129,25 @@ async function planRevision({ store, post, send, project, base, canvas, origin, 
   assert.equal((await send(other + '/direction', pick)).status, 409);
   assert.equal((await send(pair + '/direction', { ...pick, fromTask: tasks[1].id })).status, 404);
   if (screen) {
-    await screen.goto(origin + path);
-    const option = screen.locator('#direction-' + last.id + '-0');
-    await option.locator('summary').tap();
-    assert.ok((await option.locator('[name=brief]').inputValue()).includes(options[0].goal));
-    await option.locator('[name=brief]').fill(pick.brief);
-    pick.requestId = await option.locator('[name=requestId]').inputValue();
-    await Promise.all([screen.waitForNavigation(), option.getByRole('button', { name: 'Post direction on Canvas' }).tap()]);
+    await screen.goto(origin + room);
+    const summary = screen.locator('.lc-discussion [data-team-reply]');
+    assert.equal(await summary.getAttribute('data-team-reply'), fromMission);
+    const first = summary.getByText('Edit direction for option 1');
+    await first.scrollIntoViewIfNeeded();
+    await first.tap();
+    const choice = summary.locator('[data-replay-edit]');
+    assert.equal(await choice.locator('[name=option]').inputValue(), '0');
+    assert.equal(await summary.locator('[data-replay-alternative] [name=option]').inputValue(), '1');
+    assert.notEqual(await choice.locator('[name=requestId]').inputValue(), await summary.locator('[data-replay-alternative] [name=requestId]').inputValue());
+    assert.ok(await screen.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    assert.ok((await choice.locator('[name=brief]').inputValue()).includes(options[0].goal));
+    await choice.locator('[name=brief]').fill(pick.brief);
+    pick.requestId = await choice.locator('[name=requestId]').inputValue();
+    await choice.getByRole('button', { name: 'Save direction' }).tap();
+    const resume = choice.getByRole('link', { name: /Continue with this edit/u });
+    await resume.waitFor({ timeout: 5000 });
+    assert.equal(screen.url(), origin + room);
+    await screen.goto(origin + await resume.getAttribute('href'));
   }
   const edit = await post(pair + '/direction', { ...pick, revisionId: baseline, positionMs: '10' });
   assert.equal(edit, (film ? time === null ? canvas + '?note=' : base + '/content?note=' : base + '/prototype/') + pick.requestId);
