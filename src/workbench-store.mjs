@@ -12,6 +12,10 @@ export const replyEvidence = {
   manual: 'Creator recorded a pass', editorial: 'Creator preferred this cut'
 };
 
+export function retestReleasePath(base, { retestFindingId, revisionId, retestId }) {
+  return base + '/workbench/' + retestFindingId + '/release?' + new URLSearchParams({ revision: revisionId, retest: retestId });
+}
+
 export const workbenchSchema = `
   CREATE TABLE workbench_finding (
     id TEXT PRIMARY KEY,
@@ -548,6 +552,20 @@ export function createWorkbenchStore(db, write, project, revision, browserQa, ca
         FROM per_kind WHERE latest = 1
       ) SELECT id, revision_id, kind FROM ranked WHERE position = 1 AND result IN ('passed', 'candidate')`)
         .all(findingId, findingId, projectId, projectId);
+    },
+    // Marketing and review share the current-evidence rule with checked
+    // replies. A preference for an edit has its own comparison workflow.
+    releaseSource(projectId, revisionId, { retestFindingId, retestId, comparisonId }) {
+      if (retestFindingId === undefined && retestId === undefined) return;
+      if (!retestFindingId || !retestId || !revisionId || comparisonId !== undefined) {
+        throw new StudioError('Choose one retest on one version.', 409);
+      }
+      finding(projectId, retestFindingId);
+      const check = this.replyChecks(projectId, retestFindingId).find(row => row.revision_id === revisionId);
+      if (check?.id !== retestId || check.kind === 'editorial') {
+        throw new StudioError('Reopen the finding. This result is no longer the current pass for that version.', 409);
+      }
+      return { retestFindingId, revisionId, retestId, kind: check.kind };
     },
     retest(projectId, id, input) {
       return write(() => {

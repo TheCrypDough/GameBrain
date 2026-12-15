@@ -429,6 +429,10 @@ test('Studio verifies and checks the packaged desktop player from a reviewed rev
   assert.equal(findingDetails.item.revision_id, baseline.id);
   assert.equal(findingDetails.retests[0].kind, 'desktop');
   assert.equal(findingDetails.retests[0].revision_id, fixed.revision.id);
+  const [passedStartup] = findingDetails.retests;
+  const reviewPage = await (await send(finding + '/release?revision=' + fixed.revision.id + '&retest=' + passedStartup.id)).text();
+  assert.match(reviewPage, /Desktop startup passed/u);
+  assert.ok(reviewPage.includes('/missions/' + passedStartup.mission_id + '#task-' + passedStartup.task_id));
   assert.match(await (await send(finding)).text(), /Open desktop retest report[\s\S]*Desktop startup passed/u);
   assert.match(await (await send(home + '/workbench')).text(), /Desktop startup passed/u);
   const privateFinding = await send(finding, undefined, false);

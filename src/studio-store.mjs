@@ -632,7 +632,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const portableResults = createPortableResultStore(db, stateDirectory);
   const editorTests = createEditorTestStore(db, stateDirectory);
   const godotBuilds = createGodotBuildStore(db, stateDirectory);
-  const marketing = createMarketingStore(db, write, project, revision, browserQa, releaseCovers, launchDestinations);
+  const marketing = createMarketingStore(db, write, project, revision, browserQa, releaseCovers, launchDestinations, workbench);
   const steamCampaigns = createSteamCampaignStore(db, write);
   const audience = createAudienceStore(db, write, project, release, steamCampaigns);
   const launchPlan = createLaunchPlanStore(db, write, project, release,
@@ -1269,14 +1269,16 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       });
     },
     review(projectId, revisionId, input) {
-      write(() => {
+      return write(() => {
         revision(projectId, revisionId);
+        const retest = workbench.releaseSource(projectId, revisionId, input);
         if (db.prepare('SELECT revision_id FROM review WHERE revision_id = ?').get(revisionId)) {
           throw new StudioError('That revision has a recorded review. Submit a new revision for another decision.', 409);
         }
         db.prepare('INSERT INTO review VALUES (?, ?, ?, ?, ?)').run(revisionId,
           choice(input.decision, { accepted: true, changes: true }, 'review decision'),
           required(input.reviewer, 'Reviewer name', 100), required(input.evidence, 'Review evidence', 3000), now());
+        return retest;
       });
     },
     setWebDownload(projectId, revisionId, enabled) {

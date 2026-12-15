@@ -22,6 +22,8 @@ import { reviewedSpeechTrack } from './speech-captions.mjs';
 import { comparisonVideoPlan } from './comparison-video.mjs';
 import { comparisonRoles } from './comparison-coaching.mjs';
 import { preferredRevision } from './revision-comparison.mjs';
+import { retestReleasePath } from './workbench-store.mjs';
+import { retestReleasePage } from './studio-pages.mjs';
 import { productionActions } from './dispatch-task.mjs';
 import { createEditorTestRunner, editorRepairFile, editorSpecialists, editorTestReference, verifyEditorReport } from './editor-tests.mjs';
 import { canRunDesktopStartup, createDesktopStartupRunner, desktopRecipeStartupAssignment, desktopStartupMarker, desktopStartupSpecialist,
@@ -256,7 +258,7 @@ const filmOutcomeRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uu
 const gameplayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/gameplay(/cut)?$`);
 const playableFilmRoute = new RegExp(`^/studio/projects/(${uuid})/content/playable-film(?:/(rehearse|screen|paths))?$`);
 const findingCaptureRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/findings$`);
-const workbenchRoute = new RegExp(`^/studio/projects/(${uuid})/workbench(?:/(${uuid})(?:/(image|mission|retest|first-review|repeat-review|film-review|browser-retest|browser-repair|prototype-repair|browser-rebuild|desktop-retest|desktop-rebuild|desktop-candidate-rebuild|android-retest))?)?$`);
+const workbenchRoute = new RegExp(`^/studio/projects/(${uuid})/workbench(?:/(${uuid})(?:/(image|mission|retest|release|first-review|repeat-review|film-review|browser-retest|browser-repair|prototype-repair|browser-rebuild|desktop-retest|desktop-rebuild|desktop-candidate-rebuild|android-retest))?)?$`);
 const editorRegressionRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/editor-checks(?:/(?:(batch-retest)|([a-f0-9]{64})(?:/(retest))?))?$`);
 const feedbackFindingRoute = new RegExp(`^/studio/projects/(${uuid})/feedback/(${uuid})/finding$`);
 const feedbackUpdateRoute = new RegExp(`^/studio/projects/(${uuid})/feedback/(${uuid})/updates$`);
@@ -710,6 +712,18 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
     screenings.set(id, { build, origin, sessionId: session.id, revisionId, canvasProject, duration, until: now + duration,
       npc: characters && npcPreview?.start(characters) });
     return { src: `/screen-assets/${id}/`, characters };
+  }
+
+  function releaseReview(projectId, variant, source, scope) {
+    const { id, build } = variant;
+    return {
+      variant, scope, configured: runner.localTextConfigured,
+      listing: store.listingPreview(projectId, id, []),
+      draft: store.listingDraft(projectId, id),
+      report: build && store.browserQaJobs.list(projectId, id)
+        .find(report => report.manifestSha256 === webBuildFingerprint(build) && (!build.playableFilm || report.film)),
+      launch: store.marketing.launchProgress(projectId, id, source)
+    };
   }
 
   async function serveDialogue(request, response, origin, character, entry, active, admit) {
@@ -1708,7 +1722,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (saved !== null || candidate !== null) {
               const retest = saved !== null ? store.teamRetests.saved(projectId, check, saved)
                 : store.teamRetests.target(projectId, check, retestInput, await measureRetest(check));
-              trial = { ...check, retest, original: check.reference, reference: { revisionId: retest.candidate,
+              const current = retest.result === 'passed' && store.workbench.replyChecks(projectId, check.findingId)
+                .some(row => row.id === retest.id && row.revision_id === retest.candidate && row.kind === 'manual');
+              trial = { ...check, retest, current, original: check.reference, reference: { revisionId: retest.candidate,
                 label: retest.label, view: { source: check.reference.view.source, ms: retest.ms } } };
             } else {
               const script = runner.browserQaConfigured && canRunBrowserQa(scope) &&
@@ -2453,15 +2469,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const scope = store.missions.scope(projectId);
           const preferred = preferredRevision(saved);
           const selected = preferred && variants.find(item => item.id === preferred);
-          const next = selected && {
-            variant: selected, scope, configured: runner.localTextConfigured,
-            listing: store.listingPreview(projectId, preferred, []),
-            draft: store.listingDraft(projectId, preferred),
-            report: selected.build && store.browserQaJobs.list(projectId, preferred)
-              .find(report => report.manifestSha256 === webBuildFingerprint(selected.build) &&
-                (!selected.build.playableFilm || report.film)),
-            launch: store.marketing.launchProgress(projectId, preferred, saved.id)
-          };
+          const next = selected && releaseReview(projectId, selected, { comparisonId: saved.id }, scope);
           return page(response, comparisonPage(project, saved, variants, {
             next,
             cuePair: cuePair && { ...cuePair, reviews: store.missions.returnReviews(projectId, id),
@@ -2828,6 +2836,17 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const base = `/studio/projects/${projectId}`;
           back = `${base}/workbench${id ? `/${id}` : ''}`;
           const workbench = store.workbench;
+          if (method === 'GET' && action === 'release') {
+            const revisionId = url.searchParams.get('revision');
+            const source = workbench.releaseSource(projectId, revisionId, { retestFindingId: id, retestId: url.searchParams.get('retest') });
+            const { retests, item } = workbench.details(projectId, id);
+            const retest = retests.find(row => row.id === source.retestId && row.revision_id === revisionId && row.kind === source.kind);
+            if (!retest || retest.result !== 'passed') throw new StudioError('Reopen the latest retest on this finding.', 409);
+            const variant = store.comparisonVariant(projectId, revisionId);
+            const next = releaseReview(projectId, { ...variant, videoAvailable: Boolean(reviewMedia && variant.media),
+              playable: Boolean(webBuilds && variant.build) }, source, store.missions.scope(projectId));
+            return page(response, retestReleasePage(project, item, retest, source, next));
+          }
           if (method === 'POST' && (action === 'repeat-review' || action === 'first-review')) {
             const { scopeId, requestId, checkId, revisionId, observation, actionToRepeat, detail } = await formData(request);
             const first = action === 'first-review';
@@ -2938,6 +2957,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               ? candidate.targets.map(target => target.expectedTarget.platform) : null;
             return page(response, findingPage(project, details, scope, departments,
               { filmReview, canReproduce, reporter, report, reply, browserRevisions, chosenRevision, browserRepair, browserRebuild, prototypeModels, repairSource, browserQaConfigured: runner.browserQaConfigured,
+                currentChecks: details.retests.length ? workbench.replyChecks(projectId, id) : [],
                 desktopRevisions, desktopRebuild, desktopCandidateRebuild, androidRevisions, androidRetestAvailable }));
           }
           if ((method === 'GET' || method === 'HEAD') && action === 'image' && workbenchFiles) {
@@ -4336,7 +4356,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 store.revision(projectId, fields.revisionId);
                 back += '?revision=' + fields.revisionId + '#launch-team';
               }
-              marketing.saveBrief(projectId, fields);
+              const source = marketing.saveBrief(projectId, fields);
+              if (source) back = retestReleasePath(projectPath, source) + '#next-revision';
             }
             if (resource === 'assets') {
               const fields = await formData(request);
@@ -5414,7 +5435,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 store.comparisons.checkPreference(projectId, fields.comparisonId, revisionId);
                 back += `/comparisons/${fields.comparisonId}#next-revision`;
               }
-              store.review(projectId, revisionId, fields);
+              const source = store.review(projectId, revisionId, fields);
+              if (source) back = retestReleasePath(`/studio/projects/${projectId}`, source) + '#next-revision';
             }
             else if (operation === 'destination') store.setReleaseDestination(projectId, revisionId, await formData(request));
             else if (operation === 'release-details') {

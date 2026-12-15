@@ -17,7 +17,7 @@
 .lc-player, .lc-thread, .lc-queue { border: 1px solid var(--rule); background: var(--panel); }
 .lc-toolbar, .lc-options { padding: 10px 14px; }
 .lc-check { padding: 16px; border-top: 2px solid var(--mint); border-bottom: 1px solid var(--rule); }
-.lc-check h2, .lc-check a, .lc-check summary { color: var(--mint); }
+.lc-check h2, .lc-check a:where(:not(.action)), .lc-check summary { color: var(--mint); }
 .lc-check form, .lc-observations { display: grid; gap: 12px; min-width: 0; }
 .lc-check form { margin-block: 14px; font-size: .92rem; }
 .lc-check form p, .lc-check label { margin: 0; }

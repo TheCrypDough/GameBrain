@@ -278,5 +278,9 @@ for (const format of ['apk', 'bundle']) test(`checks exact Android ${format} rev
   assert.match(html, /Android startup passed/u);
   assert.match(html, /Android startup failed/u);
   assert.match(html, /Open Android retest report/u);
+  const review = await (await get(findingPath + '/release?revision=' + fixed + '&retest=' + history.retests[0].id)).text();
+  assert.match(review, /Android startup passed/u);
+  assert.ok(review.includes('/missions/' + history.retests[0].mission_id + '#task-' + history.retests[0].task_id));
+  assert.equal((await get(findingPath + '/release?revision=' + stillBroken + '&retest=' + history.retests[1].id)).status, 409);
   assert.match(await (await get(base + '/workbench')).text(), /Android startup passed/u);
 });

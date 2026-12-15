@@ -546,6 +546,11 @@ test('a first audience report keeps the original game and private words separate
     await screen.getByRole('link', { name: 'Retest history' }).tap();
     await screen.getByRole('link', { name: 'Reopen creator retest' }).tap();
     await screen.waitForURL(origin + trial + '&saved=' + verdict.requestId);
+    await panel.getByRole('link', { name: 'Review for release' }).tap();
+    await screen.waitForURL(origin + path + '/release?revision=' + candidate + '&retest=' + verdict.requestId);
+    assert.equal(await screen.getByRole('link', { name: 'Reopen the passing check' }).getAttribute('href'),
+      trial + '&saved=' + verdict.requestId);
+    assert.ok(await screen.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   }
   const saved = await post(retest, verdict);
   assert.equal(saved, trial + '&saved=' + verdict.requestId);
@@ -562,6 +567,10 @@ test('a first audience report keeps the original game and private words separate
   assert.doesNotMatch(replay.split('aria-label="Creator retest"')[1].split('</section>')[0], /Another attempt|Draft a team follow-up/u);
   const history = store.workbench.details(project, id).retests;
   assert.deepEqual(history.map(r => [r.kind, r.check_id, r.revision_id, r.result]), [['manual', mission(chosen).id, candidate, 'passed']]);
+  store.workbench.retest(project, id, { revisionId: candidate, result: 'failed', notes: 'The lamp stayed dark on another attempt.' });
+  assert.equal((await send(base + '/revisions/' + candidate + '/review', { retestFindingId: id, retestId: verdict.requestId,
+    reviewer: 'QA', decision: 'accepted', evidence: 'Old retest.' })).status, 409);
+  assert.doesNotMatch(await (await send(saved)).text(), /Review for release/u);
   assert.equal((await send(updates)).status, 404);
   assert.equal(await worker.tick(), false);
   recovery.verify = async (restored, builds) => {

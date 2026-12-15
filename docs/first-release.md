@@ -2024,7 +2024,7 @@ Record **Prefer baseline** or **Prefer candidate** to keep working from that ver
 1. **Check this version** opens the exact build, film or revision evidence. For a browser game, test one action and its result. For a standalone film, watch the cut and check its captions. For a playable film, also try letting a decision time out. The private listing withholds publication while a required screening or original retest is outstanding.
 2. **Record review** saves the creator’s separate decision once. If the work needs changes, review a new revision. A successful technical check still leaves the creative judgement to you.
 3. **Prepare the launch** uses the project’s campaign brief. Save the audience, positioning and goal here if the project has no brief. Choose **Brief the launch team** and optionally write one sentence the writers can share. For example, “Ring the bell three times to guide the boat home, with or without a timing challenge.”
-4. With that sentence, the Marketing & Audience Lead assigns four distinct tasks. Each writer receives their own assignment and pairs a question with your exact sentence. With the field empty the team can draft freeform copy. Mission approval and Scoped YOLO follow the existing project scope. Neither approves copy or publishes a release.
+4. With that sentence, the Marketing & Audience Lead chooses an angle for each audience. For example, the social writer might ask for a first reaction while the newsletter writer asks what readers want to see behind the scenes. Each writer pairs a question with your exact sentence. With the field empty the team can draft freeform copy. Mission approval and Scoped YOLO follow the existing project scope. Neither approves copy or publishes a release.
 5. Open the mission to see each handoff. Under **Release copy**, check what the questions imply. In the example, the timing challenge is optional and ringing the bell is essential. Edit or reject suggestions that blur the distinction. Approve drafts individually. The marketing page keeps copy, press assets and kits on the selected revision until you choose **All revisions**.
 6. Open **Preview private listing** and save a draft. The comparison and revision-specific marketing page reopen that draft, including its extra destinations. Recheck the destination and the reviewed version before publishing.
 
@@ -2197,6 +2197,18 @@ On the original finding, choose **Try on** beside the team check you picked. For
 4. Perform the action again. Record what happened and choose **Passed** or **Still reproducible** only when you know. **Save creator retest** adds a manual result. Open **Retest history** to revisit the same check, version and observations. New discussions leave older retests intact. Automated QA, acceptance, publication and audience replies each have their own controls.
 
 Schema 82 links new directions and retests to the check you chose. Earlier manual results keep their original history. Before upgrading a populated host, stop Studio and back up the database and managed assets together. To roll back, restore that backup with the earlier application version. [Upgrade and prior evidence](../test/workbench.test.mjs) · [Game check](../test/creative-guide.test.mjs) · [Film timing](../test/content.test.mjs) · [Playable choices](../test/playable-film.test.mjs)
+
+#### Review a retested version for release
+
+1. Choose **Review for release** after saving a passing creator retest or beside a current pass in **Retest history**. Check the version name. **Reopen the passing check** returns to the evidence, including the saved playback mark for a timed film check. A passing startup check only tells you the app started.
+2. Try the whole experience. Play a turn and restart, watch the cut with sound and then check the captions on mute, or replay the choices in a playable film. **Record review** saves your decision for this version. If it needs more work, make another revision.
+3. Under **Prepare the launch**, write or check the project’s campaign brief. Give the writers one sentence you would share verbatim, such as “Each tap of Signal now adds two pulses to the counter.” Keep names, reports and test notes out of both fields. The team receives the project title and format, brief and sentence. Studio keeps the finding and review notes private.
+4. Approve the mission, or use **Run launch team** within an automatic scope. The Marketing & Audience Lead chooses an angle for each writer. Open **Release copy** to read the social post, store copy, press pitch and newsletter. Each pairs your sentence with a question. Check what the question implies before approving any copy.
+5. Choose **Preview private listing** to see the audience view. Saving a draft leaves the current release alone. Publication, sending a reply and sharing the campaign are separate decisions.
+
+If a newer result replaces the pass for that version, reopen **Retest history**. Studio checks the result again before saving a review or brief from this page, drafting a mission or starting a waiting mission. Existing drafts and earlier evidence remain available. Editorial preferences have their own [comparison workflow](#continue-with-a-preferred-revision).
+
+[Private launch walkthrough](../test/live-canvas.test.mjs) · [Game](../test/creative-guide.test.mjs) · [Film](../test/content.test.mjs) · [Playable film](../test/playable-film.test.mjs)
 
 #### From a player's report to a checked reply
 

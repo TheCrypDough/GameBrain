@@ -3,6 +3,7 @@ import { creativeGuides } from './creative-guide.mjs';
 import { voiceDraft } from './voice-draft.mjs';
 import { noteLimit } from './live-canvas.mjs';
 import { comparisonLimits } from './revision-comparison.mjs';
+import { retestReleasePath } from './workbench-store.mjs';
 import { advicePassages, adviceQuestion } from './advice-check.mjs';
 import { briefLimit } from './studio-store.mjs';
 import { maxMissionTasks } from './mission-store.mjs';
@@ -210,7 +211,13 @@ function retestPanel(base, path, trial) {
       <a ${open} href="${base}/missions/${e(retest.observation.id)}">Review original discussion ↗</a></details>` : ''}
     <a ${open} href="${path}">Try the original again ↗</a>
     ${retest.id ? `<h3>Creator retest · ${retest.result === 'passed' ? 'Passed' : 'Still reproducible'}</h3>
-        <p class="prose">${e(retest.notes)}</p><a href="${path}">Back to the team check</a>` :
+        <p class="prose">${e(retest.notes)}</p>
+        ${trial.current ? `<p><a class="action" href="${e(retestReleasePath(base, {
+          retestFindingId: trial.findingId, revisionId: retest.candidate, retestId: retest.id
+        }))}">Review for release</a></p>` : retest.result === 'passed'
+          ? '<p>There is a newer result for this version. Check the retest history before continuing.</p>'
+          : '<p>The issue is still reproducible. Plan another change from the original check.</p>'}
+        <a href="${path}">Back to the team check</a>` :
       `<form method="post" action="${path}&amp;${e(query)}">
         <input type="hidden" name="intent" value="retest">
         <input type="hidden" name="requestId" value="${randomUUID()}">

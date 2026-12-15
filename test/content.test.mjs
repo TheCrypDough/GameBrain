@@ -887,6 +887,19 @@ test('renders the approved timeline and publishes a verified captioned cut after
     const recorded = await (await send(receipt)).text();
     assert.ok(recorded.includes('New mark · 0.950 s') && recorded.includes('Original mark · 0.750 s'));
     assert.ok(recorded.includes(verdict.notes));
+    const reviewPath = finding + '/release?revision=' + result.revision_id + '&retest=' + verdict.requestId;
+    const reviewPage = await (await send(reviewPath)).text();
+    assert.match(reviewPage, /Watch the full cut with sound/u);
+    assert.ok(!reviewPage.includes(verdict.notes));
+    if (page) {
+      await page.goto(origin + receipt);
+      await page.getByRole('link', { name: 'Review for release', exact: true }).tap();
+      await page.waitForURL(origin + reviewPath);
+      assert.equal(await page.getByRole('link', { name: 'Watch this cut' }).getAttribute('href'),
+        base + '/revisions/' + result.revision_id + '/preview');
+      assert.equal(await page.getByRole('link', { name: 'Reopen the passing check' }).getAttribute('href'), receipt);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    }
     assert.equal(store.workbench.details(project, findingId).retests.filter(row => row.check_id).length, 1);
     assert.equal(store.projectDetails(project).listing.release_id, replacement);
     const reportPage = await (await send(finding)).text();
