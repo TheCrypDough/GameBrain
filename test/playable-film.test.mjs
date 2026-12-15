@@ -1319,7 +1319,70 @@ async function testOutcomeNote(t, { store, project, other, root, webStore, autho
       assert.equal(await post(saved + '/direction', postDirection), target);
       assert.equal(target, base + '/revisions/' + revisionId + '/outcomes?note=' + direction);
       assert.equal(store.canvasNote(project, direction).filmOutcome.trigger, trigger);
-      experiments.push({ id, comparisonId: data.requestId, trigger, verdict, direction, revisionId, fromMission });
+      const source = store.releaseExperiment(project, direction);
+      assert.equal(source.direction, postDirection.brief);
+      assert.equal(source.comparisonId, data.requestId);
+      assert.ok(source.repeat.includes(check.instructions));
+      const copy = await post(base + '/content?note=' + direction, { intent: 'copy' });
+      const copyId = copy.split('/').at(-1);
+      const scene = store.content.details(project, copyId);
+      assert.equal(scene.audioCues[0].at_ms, trigger === 'button' ? 0 : 200);
+      assert.equal(scene.captions.language, 'en');
+      experiments.push({ id, comparisonId: data.requestId, trigger, verdict, direction, revisionId, fromMission, copyId });
+      if (trigger === 'wait') {
+        const current = playableFilms.draft(project);
+        await post(copy + '/audio-cues/' + scene.audioCues[0].id + '/save', { ...sound.cue, at: '0.1' });
+        const path = await post(copy + '/render', {});
+        const draft = missions.details(project, path.split('/').at(-1));
+        await post(path + '/authorize', { mode: 'yolo', reviewed: draft.reviewKey });
+        await step();
+        await step();
+        const [replacement] = store.content.renders(project, copyId);
+        assert.equal(replacement.audioCues[0].at_ms, 100);
+        const use = { intent: 'replace', renderId: replacement.id };
+        assert.equal((await send(target, { ...use, renderId: early.id })).status, 404);
+        assert.equal((await send(target, { ...use, route: 's1-s2' })).status, 409);
+        assert.equal((await send(target, use, { auth: false })).status, 401);
+        if (page) {
+          await page.goto(origin + copy);
+          await Promise.all([page.waitForNavigation(), page.getByRole('button', { name: 'Try the latest render in a private movie' }).tap()]);
+        }
+        const next = await post(target, use);
+        if (page) assert.equal(page.url(), origin + next);
+        const updated = store.outcomeRevision(project, replacement.id);
+        assert.equal(next, target + '&candidate=' + updated);
+        assert.ok((await (await send(copy)).text()).includes('Compare playable versions'));
+        const built = store.revisionWebBuild(project, updated).build;
+        const paths = await filmOutcomes(built, createWebBuilds({ storageDirectory: webStore }));
+        for (const key of ['s1-s3', 's1-s3-wait']) {
+          const entry = paths.get(key);
+          assert.equal(entry.to.sha256, replacement.preview.sha256);
+          assert.equal(entry.to.captions.language, 'en');
+          assert.equal(entry.reference.trigger, key.endsWith('wait') ? 'wait' : 'button');
+        }
+        assert.equal(paths.get('s1-s2').to.sha256, renders[1].preview.sha256);
+        assert.deepEqual(playableFilms.draft(project), current);
+        assert.equal(store.content.details(project, cutId).audioCues[0].at_ms, 0);
+        const html = await readFile(join(webStore, built.id, 'index.html'), 'utf8');
+        for (const secret of [postDirection.brief, direction, source.question, data.requestId]) assert.ok(!html.includes(secret));
+        const compareId = page ? await page.locator('form:has([name=criterion]) [name=requestId]').inputValue() : randomUUID();
+        if (page) {
+          const choice = page.getByLabel(/Path in /u);
+          assert.equal(await choice.inputValue(), '');
+          assert.equal(await page.locator('[name=criterion]').inputValue(), source.question);
+          await choice.selectOption(route);
+          await Promise.all([page.waitForNavigation(), page.getByRole('button', { name: 'Compare outcomes' }).tap()]);
+          assert.equal(page.url(), origin + base + '/comparisons/' + compareId);
+          assert.ok((await page.locator('[data-experiment]').innerText()).includes('Wait without choosing'));
+          assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        }
+        await post(next, { intent: 'compare', requestId: compareId, experimentNoteId: direction,
+          criterion: source.question, manifest: webBuildFingerprint(built), route });
+        assert.equal(store.comparisons.filmPair(project, compareId).candidate.trigger, 'wait');
+        assert.equal(store.comparisons.get(project, compareId).verdict, null);
+        assert.equal(store.catalog().length, 0);
+        Object.assign(experiments.at(-1), { updated, renderId: replacement.id, compareId });
+      }
     }
   }
   const backup = await mkdtemp(join(tmpdir(), 'gamebrain-outcome-restore-'));
@@ -1330,7 +1393,13 @@ async function testOutcomeNote(t, { store, project, other, root, webStore, autho
   const recovered = openStudio(join(state, 'studio.sqlite'));
   try {
     const files = createWebBuilds({ storageDirectory: join(state, 'web-builds') });
-    for (const { id, comparisonId, trigger, verdict, direction, revisionId, fromMission } of experiments) {
+    for (const { id, comparisonId, trigger, verdict, direction, revisionId, fromMission, copyId, renderId, updated, compareId } of experiments) {
+      assert.equal(recovered.content.screeningCopy(project, direction), copyId);
+      assert.equal(recovered.releaseExperiment(project, direction).latest?.id, compareId);
+      if (updated) {
+        assert.equal(recovered.outcomeRevision(project, renderId), updated);
+        await files.verify(recovered.revisionWebBuild(project, updated).build);
+      }
       const plan = recovered.releaseExperiment(project, id);
       assert.equal(plan.latest.id, comparisonId);
       assert.equal(plan.latest.verdict, verdict);

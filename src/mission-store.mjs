@@ -1321,7 +1321,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         .run('The verified film render could not be linked to the saved cut recipe.', claim.id);
       return;
     }
-    const label = recipe.filmFindingId ? `Review cut · ${revisionId.slice(0, 8)}` :
+    const label = recipe.screeningNoteId ? `Revised screening · ${revisionId.slice(0, 8)}` :
+      recipe.filmFindingId ? `Review cut · ${revisionId.slice(0, 8)}` :
       recipe.narratedCut ? `Narrated cut · ${recipe.title}` : `Roundtable cut · ${revisionId}`;
     const notes = recipe.narratedCut ? 'Verified cut with narration recorded in the same mission.' : 'Verified render from a saved Content Studio cut.';
     db.prepare(`INSERT INTO revision (id, project_id, label, destination, url, notes, created_at, mission_id)
@@ -5025,6 +5026,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         }
         const feedback = recipe.cutId && db.prepare(`SELECT e.finding_id FROM film_feedback_edit e
           JOIN content_cut c ON c.id = e.cut_id WHERE c.project_id = ? AND c.id = ?`).get(projectId, recipe.cutId);
+        const screening = recipe.cutId && db.prepare(`SELECT x.brief_id FROM screening_copy x
+          JOIN canvas_note n ON n.brief_id = x.brief_id AND n.source = 'preview'
+          JOIN content_cut c ON c.id = x.cut_id WHERE c.project_id = ? AND c.id = ?`).get(projectId, recipe.cutId);
         const draft = create(projectId, { title: `Render ${recipe.title}`,
           goal: teaser ? 'Render an opening-scene excerpt from the exact playable film revision and keep it private for press review.'
             : recipe.comparisonVideo ? 'Render the reviewed baseline and candidate footage into a labeled private comparison video.'
@@ -5036,6 +5040,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             : recipe.comparisonVideo ? 'Render the two saved source trims with their revision labels and selected audio.'
             : 'Render the saved clip order, trims and audio. Verify the video and audio tracks before opening it for review.' },
         { ...recipe, workspace: current.workspace, ...(teaser && { teaserRequest: { scopeId, requestId } }),
+          ...(screening && { screeningNoteId: screening.brief_id, roundtableFilmRevision: randomUUID() }),
           ...(feedback && { filmFindingId: feedback.finding_id, roundtableFilmRevision: randomUUID() }) });
         if (feedback) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(draft, feedback.finding_id);
         if (teaser && current.mode === 'yolo') startReady(draft, current);

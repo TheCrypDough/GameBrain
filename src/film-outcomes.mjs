@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { readPlayableFilm } from './playable-film-teaser.mjs';
+import { validateFilm } from './playable-film.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 
@@ -127,4 +128,31 @@ export function recordedOutcome(paths, reference) {
     throw new StudioError('This path differs from the recorded film outcome.', 409);
   }
   return saved;
+}
+
+// Start from the actual player. The current draft may have changed, and
+// multiple scenes may share the same preview. Replace only the named scene.
+export async function outcomeEdit(build, webBuilds, reference, replacement, getRender) {
+  const film = await readPlayableFilm(build, webBuilds);
+  const originals = new Map(build.playableFilm.sourceRenders.map(id => {
+    const render = getRender(id);
+    return ['media/' + render.preview.id + '.mp4', render];
+  }));
+  const renders = new Map();
+  const scenes = film.scenes.map(({ clip, captions, ...scene }) => {
+    const original = originals.get(clip);
+    const file = build.files.find(entry => entry.path === clip);
+    const track = original?.captions;
+    if (!original || original.preview.sha256 !== file?.sha256 || Boolean(track) !== Boolean(captions) ||
+        (track && (captions.path !== 'media/' + track.sha256 + '.vtt' ||
+          captions.label !== track.label || captions.language !== track.language))) {
+      throw new StudioError('Restore the exact scene renders and captions before editing this movie.', 409);
+    }
+    const render = scene.id === reference.toId ? replacement : original;
+    renders.set(render.id, render);
+    return { ...scene, renderId: render.id };
+  });
+  const graph = { title: film.title, opening: film.opening, scenes };
+  validateFilm(graph);
+  return { graph, renders };
 }

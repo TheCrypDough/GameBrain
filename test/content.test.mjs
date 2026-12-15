@@ -745,10 +745,45 @@ test('renders the approved timeline and publishes a verified captioned cut after
     assert.equal(firstStep.href, base + '#revision-' + result.revision_id);
     const observationScope = store.missions.saveScope(project, { workspace: root, mode: 'yolo',
       agentIds: [specialistConsultant.id, ffmpegSpecialist.id, studioLead.id], actions: ['plan', 'render'] });
-    await discussFilmObservation({ store, project, revisionId: result.revision_id, otherCut: saved.id, page, origin, post,
+    const experimentEdit = await discussFilmObservation({ store, project, revisionId: result.revision_id, otherCut: saved.id, page, origin, post,
       send: (url, fields) => send(url, { fields }), interactive: false, scopeId: observationScope,
       diagnostic: checkModel && (text => t.diagnostic(text)),
       async step() { assert.ok(await worker.tick()); await runner.stop(); at += 4000; } });
+    if (experimentEdit) {
+      const { copy: timeline, copyId: timelineId, noteId, next, copyPath } = experimentEdit;
+      const before = store.content.details(project, timelineId);
+      assert.equal(before.captions.language, 'en');
+      assert.equal(before.narration.version_id, narration.versionId);
+      assert.deepEqual(before.audioCues.map(cue => [cue.kind, cue.at_ms, cue.level]),
+        [['music', 450, 65], ['effect', 700, 45]]);
+      assert.equal(before.clips[0].version_id, red.versionId);
+      assert.equal((await send(copyPath.replace(project, other), { fields: { intent: 'copy' } })).status, 409);
+      await post(timeline + '/audio-cues/' + before.audioCues[1].id + '/save',
+        { versionId: effect.versionId, kind: 'effect', at: '0.85', start: '0.1', end: '0.45', level: '45', fadeIn: '0', fadeOut: '0' });
+      assert.equal(await post(copyPath, { intent: 'copy' }), timeline);
+      assert.equal(store.content.details(project, timelineId).audioCues[1].at_ms, 850);
+      assert.equal(store.content.details(project, cutId).audioCues.length, 1);
+      assert.equal(revised().audioCues[1].at_ms, 950);
+      const draft = await post(timeline + '/render', {});
+      const task = store.missions.details(project, draft.split('/').at(-1));
+      assert.equal(task.state, 'draft');
+      await post(draft + '/authorize', { mode: 'yolo', reviewed: task.reviewKey });
+      for (let i = 0; i < 2; i++) { assert.ok(await worker.tick()); await runner.stop(); at += 4000; }
+      const [render] = store.content.renders(project, timelineId);
+      assert.ok(render?.revision_id);
+      await page.goto(origin + timeline);
+      await page.getByRole('link', { name: 'Compare the new cut' }).click();
+      assert.equal(await page.locator('[name=criterion]').inputValue(), next.question);
+      assert.equal(await page.locator('[name=experimentTime]').inputValue(), '');
+      await page.locator('[name=experimentTime]').fill('0.850');
+      await page.getByRole('button', { name: 'Compare with original' }).click();
+      await page.waitForURL(origin + base + '/comparisons/*', { timeout: 5000 });
+      const compared = store.comparisons.get(project, page.url().split('/').at(-1));
+      assert.deepEqual([compared.baseline_id, compared.candidate_id, compared.verdict], [saved.id, render.revision_id, null]);
+      assert.equal(store.comparisons.experimentLink(project, compared.id).brief_id, noteId);
+      assert.equal(await page.locator('[data-film-moment="850"]').count(), 1);
+      assert.equal(await page.locator('[data-film-moment="750"]').count(), 1);
+    }
     const corrected = join(storageDirectory, result.preview.id);
     assert.ok((await levels('0.78', '0.1', corrected))[880] < 0.005);
     assert.ok((await levels('1.12', '0.1', corrected))[880] > 0.032);
