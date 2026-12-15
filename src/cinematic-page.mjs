@@ -6,6 +6,14 @@ import { cueVerdicts, sceneChange } from './revision-comparison.mjs';
 import { returnAnchors, returnSounds } from './transition-cues.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 
+export function gamePinControls(games, render) {
+  return `<label>Game and revision<select name="game" required><option value="">Choose a game</option>
+          ${games.map(game => `<option value="${game.projectId}/${game.id}">${e(game.title)} · ${e(game.label)}${game.hasScenes ? ' · Has cinematics' : ''}</option>`).join('')}
+        </select></label>
+        <p>Pin this video${render.captions ? ' and captions' : ''} to the game’s private Library. Your originals stay intact.</p>
+        <button class="action">Pin and choose event</button>`;
+}
+
 export function gameScenePage(project, cutId, render, games, match) {
   const path = projectPath(project.id) + '/content/cuts/' + cutId;
   const video = projectPath(project.id) + '/content/renders/' + render.id;
@@ -36,11 +44,7 @@ export function gameScenePage(project, cutId, render, games, match) {
       <h2>Choose a saved browser game</h2>
       ${games.length ? `<form method="post" action="${path}/cinematic">
         ${source}
-        <label>Game and revision<select name="game" required><option value="">Choose a game</option>
-          ${games.map(game => `<option value="${game.projectId}/${game.id}">${e(game.title)} · ${e(game.label)}${game.hasScenes ? ' · Has cinematics' : ''}</option>`).join('')}
-        </select></label>
-        <p>Pin this video${render.captions ? ' and captions' : ''} to the game’s private Library. Your originals stay intact.</p>
-        <button class="action">Pin and choose event</button>
+        ${gamePinControls(games, render)}
         </form>` : `<p>Save a browser game without live character bindings first. Keep this page open and refresh it when the game is ready.</p>
         <p><a href="/studio" target="_blank" rel="noopener">Open Studio in a new tab</a></p>`}
       <p class="muted">On the next screen, add an event or replace a scene. Try the next move after both watching and skipping.</p>
