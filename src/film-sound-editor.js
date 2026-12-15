@@ -93,7 +93,13 @@ function open(row) {
       download.href = path + '?mission=' + take.id + '&download=1';
       download.textContent = 'Download offline A/B comparison';
       download.download = 'gamebrain-sound-comparison.html';
-      extra.append(video, download);
+      const room = document.createElement('a');
+      room.href = path + '/room/' + take.id;
+      room.target = '_blank';
+      room.rel = 'noopener';
+      room.textContent = 'Watch or play with the team ↗';
+      room.onclick = () => { video.pause(); view.halt(); };
+      extra.append(video, room, download);
       status.textContent = 'B is ready. Only this scene will change in the editor. Save there to keep it.';
       action.textContent = 'Use B in this scene';
     } else if (take?.reviewKey) {

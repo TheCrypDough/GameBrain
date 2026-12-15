@@ -32,6 +32,7 @@ import { voiceScriptLimit } from './voice-runner.mjs';
 import { toolReviewFormat, toolReviewReport, toolSearchPlanFormat, toolSearchPlanReport } from './tool-search.mjs';
 import { coordinationGuidance, coordinationReport, coordinationRequest, previewAssignmentReport } from './source-coordinator.mjs';
 import { coachingAnswer, coachingExercises, coachingFormat } from './comparison-coaching.mjs';
+import { soundExercises } from './sound-review.mjs';
 
 function completeAnswer(completion) {
   const answer = completion?.message?.content;
@@ -159,7 +160,8 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     if (qa?.visual && (!qa.frame?.image || !loadQaFrame)) throw new Error('The verified canvas frame is unavailable.');
     if (art && !loadArtImage) throw new Error('The verified Library image is unavailable.');
     const image = qa?.visual ? await loadQaFrame(qa.frame.image) : art && await loadArtImage(art.image);
-    const screening = work?.comparison?.kind === 'film' ? coachingExercises(work.roleId, work.comparison) : undefined;
+    const screening = work?.comparison?.kind === 'sound' ? soundExercises(work.roleId, input.context.reports)
+      : work?.comparison?.kind === 'film' ? coachingExercises(work.roleId, work.comparison) : undefined;
     const format = releaseOrCopyAdvice ? releaseOrCopyAdvice.format : cueAdvice ? cueAdvice.format : work?.comparison ? screening?.format ?? coachingFormat : production ? production.format : editorial ? editorial.format
       : work?.crew ? (publicDetail ? launchAngleFormat(work.crew) : delegationFormat(work.crew))
       : film ? filmPathFormat(film) : work?.checkAdvice ? adviceFormat : coordination ? coordination.format : camera ? crewFormat(camera) : promoBrief ? promoCopyFormat : directing ? editFormat(directing) : weather ? weatherFormat(weather) : qa ? browserQaProposalFormat(qa.controls, qa.visual, qa.previewGoal)

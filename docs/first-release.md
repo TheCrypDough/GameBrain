@@ -76,7 +76,18 @@ Does a five-second wait feel longer if the clock starts ticking right away? Choo
 
 **Download offline A/B comparison** creates a single HTML file with the two recorded shots, without neighbouring footage, private writing or project links. Open it in a browser and listen before selecting **Reveal the change**. It sends no feedback and does not publish anything. Anyone with the file can play both recordings. Each clip must be an eligible rehearsal MP4 of at most 16 MiB.
 
-Run the [playable rehearsal test](../test/creative-guide.test.mjs) above with Chromium and FFmpeg to compare the encoded video and audio streams, play the offline file, check repeated placements and reopen both playable revisions after a relocated restore.
+#### From film to first move
+
+Once B is ready, choose **Watch or play with the team**. Keep the editor tab open for your unsaved changes. The new tab uses the two saved recordings, even if you change the editor later.
+
+1. **Watch** A, then B. The times beside A and B tell you when the sound starts. Listen for the change in pace while the picture stays the same.
+2. Choose **Play** and start a shift in *Signal Keeper*. Try watching the opening on one run and skipping it on the other. Can you tell how to route the first train to platform 4? Switching takes pauses playback and keeps each game in its own place. **Restart game** starts over on the selected take.
+3. Under **Ask the team**, write what you want to learn. **Add to question** includes a first move you choose. Otherwise the move stays in the tab. Review the three assignments and approve the mission. Scoped YOLO starts when you ask. The Film Director chooses a listening exercise. The Gameplay Designer reads that reply and chooses a first move check. The Cinematics & Editorial Lead reads both and picks one to try first. They use text, including the plan, the cue times and your question. You judge what you see and hear.
+4. Choose **Try the lead’s check** to open the suggested recording and mode. A silent screening starts muted. In a game, start the shift yourself. Return to the discussion later from its mission. The discussion survives a reload, while playback and unsent moves last only in the current tab.
+
+**Download film** saves the selected MP4. **Offline game** puts that recording and the sample game in one HTML file without project links, chat or play history. Anyone with the file can play it. Under **Use in my project** you can save a private film revision or pin the recording to a saved browser game and choose its event. A pin leaves the original game intact. To change only one placement in the playable film, use the original editor tab.
+
+Run the [playable rehearsal test](../test/creative-guide.test.mjs) above with Chromium and FFmpeg to compare the encoded streams, finish the offline game, check the team handoffs, and reopen the discussion and playable revisions after a relocated restore.
 
 ### Speak a draft
 

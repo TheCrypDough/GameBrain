@@ -5,7 +5,7 @@ import { cueTime } from './stage-sound.mjs';
 
 // This export contains exactly two verified rehearsal recordings and their
 // cue times. No project graph, local URLs, agent text or viewer telemetry.
-async function clip(media, reviewMedia) {
+export async function verifiedRecording(media, reviewMedia) {
   return reviewMedia.withVerified(media, async (handle, info) => {
     if (info.size > 16 * 1024 * 1024 || media.type !== 'video/mp4') {
       throw new StudioError('This scene is too large or unavailable for an offline sound comparison.', 409);
@@ -54,8 +54,8 @@ document.addEventListener('visibilitychange', () => {
 
 export async function soundComparison(original, revised, reviewMedia) {
   const a = original.shots[original.index], b = revised.shots[revised.index];
-  const first = await clip(original.preview, reviewMedia);
-  const second = await clip(revised.preview, reviewMedia);
+  const first = await verifiedRecording(original.preview, reviewMedia);
+  const second = await verifiedRecording(revised.preview, reviewMedia);
   const hash = createHash('sha256').update(controls).digest('base64');
   return `<!doctype html><html lang="en"><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">

@@ -946,7 +946,11 @@ export function createContentStore(db, write, project, storyboards, library, can
         JOIN library_render s ON s.render_id = j.id JOIN library_version v ON v.id = s.version_id
         JOIN project_library_version p ON p.version_id = v.id
         WHERE p.project_id = ? AND v.id = ? AND j.action = 'render' AND j.status = 'completed'
-          AND j.provider = 'ffmpeg' AND ${renderedCut} IS NOT NULL
+          AND j.provider = 'ffmpeg' AND (${renderedCut} IS NOT NULL OR (
+            t.input ->> '$.planStage.intent' IN ('scenes', 'sound')
+            AND json_array_length(j.result, '$.stageShots') = 1
+            AND j.result ->> '$.stageShots[0].sound' IN ('clock', 'bell', 'train')
+            AND j.result -> '$.stageShots' = t.input -> '$.stageShots'))
           AND v.sha256 = json_extract(j.result, '$.preview.sha256')`).get(projectId, versionId);
       if (!row) throw new StudioError('Reopen the finished cut and pin it to this game.', 409);
       const captions = row.track && JSON.parse(row.track);

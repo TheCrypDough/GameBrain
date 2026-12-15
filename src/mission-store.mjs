@@ -49,6 +49,7 @@ import { creativeGuides, guidedCrewLimit, transitionTeam } from './creative-guid
 import { createTeamChecks } from './team-check.mjs';
 import { productionHandoff, prototypePhonePlan, reviewMove, savedGame } from './production-handoff.mjs';
 import { comparisonCrew, comparisonDiscussion, comparisonPlanSource, comparisonReports, comparisonRoles, comparisonStudy } from './comparison-coaching.mjs';
+import { soundCrew, soundEvidence } from './sound-review.mjs';
 import { releaseExperiment } from './release-experiment.mjs';
 import { comparisonChanges } from './comparison-changes.mjs';
 import { cueVerdicts, preferredRevision, sceneChange, sceneCheck } from './revision-comparison.mjs';
@@ -844,7 +845,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.slicePlan') IS NOT NULL").get(missionId)) {
       throw new StudioError('A first playable slice plan keeps its gameplay and playtest handoff together.', 409);
     }
-    if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.comparisonCoach') IS NOT NULL").get(missionId)) {
+    if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND (input -> '$.comparisonCoach' IS NOT NULL OR input -> '$.soundReview' IS NOT NULL)").get(missionId)) {
       throw new StudioError('The comparison keeps both specialists and the department lead together.', 409);
     }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.planStage') IS NOT NULL").get(missionId)) {
@@ -2920,6 +2921,63 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         result.reviewKey = detail.reviewKey;
       }
       return result;
+    },
+    soundPair(projectId, renderId, takeId) {
+      const take = this.stageSoundTake(projectId, renderId, takeId);
+      if (!take.recording) throw new StudioError('Finish rendering B before trying the scene.', 409);
+      const a = this.stageSoundSource(projectId, renderId);
+      const b = this.stageSoundSource(projectId, take.recording.id);
+      return { A: a, B: b, evidence: soundEvidence(a, b, this.playableProposal(projectId, a.planId)) };
+    },
+    soundDiscussion(projectId, renderId, takeId, id) {
+      if (!id) id = comparisonCheckMissions(projectId, takeId, 'soundReview', 'takeId')[0]?.id;
+      if (!id) return null;
+      const detail = this.details(projectId, id);
+      const source = detail.soundReview;
+      if (source?.renderId !== renderId || source.takeId !== takeId) {
+        throw new StudioError('Open the discussion from its own pair of recordings.', 409);
+      }
+      const current = scope(projectId);
+      const checks = db.prepare(`SELECT t.specialist, r.answer, r.state, j.result -> '$.soundTest' AS exercise
+        FROM mission_task t LEFT JOIN mission_run r ON r.task_id = t.id
+        LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.status = 'completed'
+        WHERE t.mission_id = ? ORDER BY t.position`).all(id).map(row => ({ name: row.specialist,
+          ...(row.state === 'completed' && { answer: row.answer, exercise: JSON.parse(row.exercise) }) }));
+      return { id, question: detail.goal, selected: source.selected, checks, complete: detail.complete,
+        state: detail.tasks.some(task => task.run_state === 'failed') ? 'failed' : detail.state,
+        ...(detail.state === 'draft' && current?.id === source.scopeId && current.mode === 'mission' && { reviewKey: detail.reviewKey }) };
+    },
+    draftSoundReview(projectId, renderId, takeId, fields, validateTask) {
+      return write(() => {
+        const { scopeId, requestId } = fields;
+        const current = scope(projectId);
+        if (!batchIdPattern.test(requestId ?? '') || !canConsultSpecialists(current) || current.id !== scopeId) {
+          throw new StudioError('Check Plan permission and reopen the scene.', 409);
+        }
+        const selected = choice(fields.take, { A: true, B: true }, 'recording');
+        const question = required(fields.question, 'Your question', 400);
+        const soundReview = { renderId, takeId, scopeId, requestId, selected };
+        const prior = db.prepare(`SELECT m.id, m.goal, t.input -> '$.soundReview' AS metadata FROM mission m
+          JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+          WHERE m.project_id = ? AND t.input ->> '$.soundReview.requestId' = ?`).get(projectId, requestId);
+        if (prior) {
+          if (prior.goal !== question || !isDeepStrictEqual(JSON.parse(prior.metadata), soundReview)) {
+            throw new StudioError('Reopen the room to start a different discussion.', 409);
+          }
+          return prior.id;
+        }
+        const { evidence } = this.soundPair(projectId, renderId, takeId);
+        const id = create(projectId, { title: 'From film to first move · ' + evidence.picture, goal: question });
+        soundCrew.forEach(([name, instructions], i) => {
+          const input = { ...experimentWork(projectId, specialistNamed(name), current), soundReview };
+          input.specialistWork.comparison = { ...evidence, selected };
+          const task = { specialist: name, agentId: specialistConsultant.id, action: 'plan', instructions };
+          validateTask(task, input);
+          insertTask(id, i + 1, task, input);
+        });
+        if (current.mode === 'yolo') startReady(id, current);
+        return id;
+      });
     },
     recentSoundTakes(projectId, renderId) {
       const rows = db.prepare(`SELECT m.id FROM mission m JOIN mission_task t ON t.mission_id = m.id
@@ -5998,6 +6056,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         narratedCut: Boolean(firstInput?.narratedCut),
         playableTeaser: Boolean(firstInput?.playableTeaser),
         comparisonCoach: firstInput?.comparisonCoach,
+        soundReview: firstInput?.soundReview,
         directionBuild: firstInput?.directionBuild && gameDirection(projectId, firstInput.directionBuild.noteId),
         comparisonQa: awaitingPair ? undefined : firstInput?.comparisonQa,
         comparisonStartup: firstInput?.comparisonStartup,
@@ -6194,7 +6253,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           if (releaseCandidate && releaseCandidate.scopeId !== current.id) {
             throw new StudioError('Draft another release candidate roundtable under the current scope.', 409);
           }
-          if (input?.comparisonCoach && input.comparisonCoach.scopeId !== current.id) {
+          const discussion = input?.comparisonCoach ?? input?.soundReview;
+          if (discussion && discussion.scopeId !== current.id) {
             throw new StudioError('Reopen the comparison under the current scope.', 409);
           }
           if (input?.comparisonQa && input.comparisonQa.scopeId !== current.id) {
@@ -6621,7 +6681,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (!group) return { blockedReason: 'The Main Studio Agent needs every specialist reply. Plan from a completed reply or ask the team again.' };
         input.canvasReplyPlan = { focus: input.canvasTeamReview.focus, ...group };
       }
-      const compareLead = input?.comparisonCoach && claim.position === 3;
+      const compareLead = (input?.comparisonCoach || input?.soundReview) && claim.position === 3;
       const collate = input?.leadReview || input?.council?.seat === 'improvement' || compareLead;
       const launch = input?.specialistWork?.launch;
       const useLaunchLead = Boolean(launch?.channel && !launch.followUp);

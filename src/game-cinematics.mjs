@@ -16,21 +16,40 @@ export const maxCues = 12;
 
 const keeper = (await readFile(new URL('./signal-keeper.html', import.meta.url), 'utf8')).replaceAll('\r\n', '\n');
 
+// Only the embedded rehearsal records the first move in the parent tab.
+// No listener, network calls or project details travel with the offline game.
+function firstMove() {
+  let exit;
+  return {
+    begin() { exit = null; },
+    show(_, reason, muted) { exit = { reason, muted }; },
+    reportMove(action, result) {
+      if (!exit) return;
+      window.frameElement?.dispatchEvent(new CustomEvent('firstmove', { detail: { ...exit, action, result } }));
+      exit = null;
+    }
+  };
+}
+
 // A first-time filmmaker can test both exits before owning a game. Only the
 // bundled game runs on Studio's origin. Never insert a creator's game code.
-export function sceneRehearsal(projectId, render) {
+export function sceneRehearsal(projectId, render, { embedded = false, recording } = {}) {
   const path = '/studio/projects/' + projectId + '/content/renders/' + render.id;
-  const opening = { file: path + '/preview' };
+  const opening = { file: recording ? 'data:video/mp4;base64,' + recording : path + '/preview' };
+  if (recording && (render.captions || embedded)) throw new StudioError('Only single rehearsal scenes can be played offline.', 409);
   if (render.captions) opening.captions = { file: path + '/captions', label: 'Captions', language: render.captions.language };
   const bindings = JSON.stringify([['shift.start', opening]]).replaceAll('<', '\\u003c');
-  const player = `(${installCinematics.toString()})(${bindings});`.replaceAll('\r\n', '\n');
+  const observer = embedded ? `, (${firstMove.toString()})()` : '';
+  const player = `(${installCinematics.toString()})(${bindings}${observer});`.replaceAll('\r\n', '\n');
   const html = keeper.replace('<script>', () => `<script>${player}</script><script>`);
   const hashes = pattern => [...html.matchAll(pattern)].map(([, text]) =>
     "'sha256-" + createHash('sha256').update(text).digest('base64') + "'").join(' ');
   // Include the player dialog's embedded stylesheet.
   const style = hashes(/<style>([\s\S]*?)<\/style>/gu);
   const scripts = hashes(/<script>([\s\S]*?)<\/script>/gu);
-  return { html, policy: `default-src 'none'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'; media-src 'self'; style-src ${style}; script-src ${scripts}` };
+  const rules = `default-src 'none'; form-action 'none'; base-uri 'none'; media-src ${recording ? 'data:' : "'self'"}; style-src ${style}; script-src ${scripts}`;
+  return { html: recording ? html.replace('<head>', `<head><meta http-equiv="Content-Security-Policy" content="${rules}">`) : html,
+    policy: rules + `; frame-ancestors '${embedded ? 'self' : 'none'}'` };
 }
 
 function playerScript(cues) {
