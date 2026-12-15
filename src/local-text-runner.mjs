@@ -3,6 +3,7 @@ import { readGodotTuning, tuningFormat, tuningProposal } from './godot-tuning.mj
 import { audienceComparison, audienceGuidance, canvasComparison, creativeDirector, cueComparison, departmentAdvice, departmentAdviceFormat, experimentCheck, experimentDelegation, experimentRevision, experimentSpecialist, leadProposal, leadProposalFormat, playableComparison, playableGuidance, repeatComparison, repeatGuidance, roundtableSeat, studioLead, transitionComparison } from './lead-review.mjs';
 import { createLocalWorker } from './local-worker.mjs';
 import { productionRequest } from './production-handoff.mjs';
+import { stageRequest } from './animatic.mjs';
 import { replayLimit } from './replay-coach.mjs';
 import { reviewConstraint } from './film-outcomes.mjs';
 import { delegationFormat, delegationReport } from './creative-guide.mjs';
@@ -120,7 +121,8 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     const placement = work?.editorialReview?.placement;
     const editorial = work?.editorialReview && !work.crew && editorialAdvice(work.roleId, input.context.goal, movingCue, placement);
     const canvasPlan = input.canvasReplyPlan;
-    const production = work && canvasPlan?.productionKind && productionRequest(canvasPlan.productionKind);
+    const production = work?.storyboard?.staging ? stageRequest(work)
+      : work && canvasPlan?.productionKind && productionRequest(canvasPlan.productionKind);
     const plansToolSearches = Boolean(work?.toolSearchPlan);
     const narration = work?.narration;
     const qa = assignment.id === specialistConsultant.id ? input.qaPlanning : null;
@@ -185,7 +187,10 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       ...(work.gameDesign && { gameDesign: work.gameDesign }),
       ...(work.gameEdit && { gameEdit: work.gameEdit }),
       ...((work.playtest || canvasSource?.playtest) && { playtest: work.playtest ?? canvasSource.playtest }),
-      ...(work.storyboard && { storyboard: work.storyboard }),
+      ...(work.storyboard && { storyboard: work.storyboard.staging ? {
+        title: work.storyboard.title, intent: work.storyboard.intent, format: work.storyboard.format,
+        shots: Object.fromEntries(work.storyboard.shots.map((shot, i) => ['shot' + (i + 1), shot]))
+      } : work.storyboard }),
       ...(work.comparison && { comparison: work.comparison, specialistReports: input.context.reports }),
       ...(work.firstMove && { firstMove: work.firstMove }),
       ...(toolResearch && { toolResearch: { ...toolResearch, candidates: toolResearch.candidates.map((candidate, index) => ({ number: index + 1, ...candidate })) } }),

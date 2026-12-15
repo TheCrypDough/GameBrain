@@ -179,20 +179,75 @@ function lift(t, opening, gap) {
   }
 }
 
-window.frame = ([shot, t]) => {
+function beacon(t) {
+  rect(0, 0, 1280, 720, ramp(0, 0, 0, 414, '#081635', '#27566d', '#eba680'));
+  for (let i = 0; i < 160; i++) disk(random() * 1280, random() * 290, random() * 1.5, '#ffecdea6');
+  disk(768, 194, 50, '#ffdcac');
+  for (let i = 0; i < 55; i++) {
+    const x = random() * 1500 - 220 - t * 6;
+    rect(x, random() * 240 + 76, random() * 175, 1 + random() * 6, '#82668288');
+  }
+  rect(0, 414, 1280, 310, ramp(0, 414, 0, 720, '#2a5666', '#0b1a32'));
+  for (let i = 0; i < 900; i++) {
+    const depth = random() ** 2;
+    const x = random() * 1280 + 9 * sin(t + i);
+    const y = 414 + 310 * depth + 4 * depth * cos(t * 2 + i);
+    rect(x, y, 3 + random() * 50 * depth, 1 + depth * 2,
+      Math.abs(x - 768) < 22 + random() * 100 * depth ? '#fdb676aa' : '#94cdc733');
+  }
+  for (let i = 0; i < 35; i++) {
+    const x = 410 + random() * 405;
+    disk(x, 452, 17 + random() * (66 - Math.abs(x - 610) * .29), '#0e2234');
+  }
+  rect(594, 246, 52, 168, '#152a3a');
+  rect(629, 246, 17, 168, '#d39a79');
+  for (let i = 0; i < 3; i++) rect(605, 277 + 39 * i, 7, 13, '#e6a967');
+  rect(583, 240, 74, 13, '#0b1826');
+  rect(595, 207, 50, 33, '#ffd380');
+  for (const x of [595, 619, 641]) rect(x, 207, 4, 33, '#4e342e');
+  rect(585, 201, 70, 9, '#122131');
+  rect(618, 164, 4, 38, '#0b1826');
+  const sweep = cos(t * 1.4);
+  c.save();
+  c.translate(620, 224);
+  c.scale(sweep, 1);
+  c.fillStyle = ramp(0, 0, 850, 0, '#ffe2a287', '#ffdf8c00');
+  c.beginPath();
+  c.moveTo(0, 0);
+  c.lineTo(850, -87);
+  c.lineTo(850, 87);
+  c.fill();
+  c.restore();
+  glow(620, 224, 82 + 150 * (1 - Math.abs(sweep)), '#ffe4a8ba');
+}
+
+const vertical = document.createElement('canvas');
+vertical.width = 720;
+vertical.height = 1280;
+const portrait = vertical.getContext('2d', { alpha: false });
+window.stagePicture = ({ scene, move, seconds }, t, tall) => {
   seed = 48;
+  const shot = scene === 'reveal' ? 1 : scene === 'arrival' ? 2 : 0;
+  const progress = ease(t / seconds);
+  const zoom = move === 'push' ? 1 + progress * .32 : move === 'pull' ? 1.32 - progress * .32 : 1;
   const push = shot ? ease((t - .65) / 4.8) : 0;
   c.save();
-  if (shot) landscape(t, shot === 2);
+  c.translate(640, 360);
+  c.scale(zoom, zoom);
+  c.translate(-640, -360);
+  if (scene === 'beacon') beacon(t);
+  else if (shot || scene !== 'lift') landscape(t, shot === 2 || scene === 'rail');
   c.translate(640, 360);
   const scale = 1 + push * .47;
   c.scale(scale, scale);
   c.translate(-640, -360);
-  if (push < 1) lift(shot ? 6 : t, !shot, shot ? 642 * ease((t - .35) / 1.48) : 0);
+  if ((shot || scene === 'lift') && push < 1) lift(shot ? 6 : t, !shot, shot ? 642 * ease((t - .35) / 1.48) : 0);
   c.restore();
   const shade = c.createRadialGradient(640, 345, 200, 640, 345, 760);
   shade.addColorStop(0, '#06061600');
   shade.addColorStop(1, '#060616a3');
   rect(0, 0, 1280, 720, shade);
-  return canvas.toDataURL('image/jpeg', .95).split(',')[1];
+  if (!tall) return canvas;
+  portrait.drawImage(canvas, 437.5, 0, 405, 720, 0, 0, 720, 1280);
+  return vertical;
 };

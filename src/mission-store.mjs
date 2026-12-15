@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
+import { stageRecipe } from './animatic.mjs';
 import { filmFinding } from './film-feedback.mjs';
 import { releaseObservation } from './release-guide.mjs';
 import { outcomeBrief, outcomeLabel, outcomeTiming } from './film-outcomes.mjs';
@@ -828,6 +829,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.comparisonCoach') IS NOT NULL").get(missionId)) {
       throw new StudioError('The comparison keeps both specialists and the department lead together.', 409);
+    }
+    if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.animatic') IS NOT NULL").get(missionId)) {
+      throw new StudioError('Return to the storyboard to change the stand-ins.', 409);
     }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.storyboardReview') IS NOT NULL").get(missionId)) {
       throw new StudioError('A storyboard review keeps the artist and editor handoffs together.', 409);
@@ -3321,7 +3325,50 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           AND artist.input ->> '$.storyboardReview.version' = ?
         ORDER BY m.rowid DESC LIMIT 5`).all(projectId, sourceBriefId ?? null, id, version);
     },
-    draftStoryboardReview(projectId, storyboardId, version, validateTask) {
+    stageTeam(projectId, board) {
+      const row = db.prepare(`SELECT m.id, x.result -> '$.staging' AS artist, y.result -> '$.staging' AS editor
+        FROM mission m JOIN mission_task a ON a.mission_id = m.id AND a.position = 1
+        JOIN mission_task b ON b.mission_id = m.id AND b.position = 2
+        JOIN mission_run r ON r.task_id = a.id AND r.state = 'completed'
+        JOIN mission_run s ON s.task_id = b.id AND s.state = 'completed'
+        JOIN local_job x ON x.id = r.delivery_id AND x.task_id = a.id AND x.status = 'completed'
+        JOIN local_job y ON y.id = s.delivery_id AND y.task_id = b.id AND y.status = 'completed'
+        WHERE m.project_id = ? AND a.input ->> '$.storyboardReview.id' = ?
+          AND a.input ->> '$.storyboardReview.version' = ? AND a.input ->> '$.specialistWork.storyboard.staging' = 1
+        ORDER BY m.rowid DESC LIMIT 1`).get(projectId, board.id, board.version);
+      if (row?.artist && row.editor) return { id: row.id, artist: JSON.parse(row.artist), editor: JSON.parse(row.editor) };
+    },
+    draftAnimatic(projectId, id, version, fields, validateTask) {
+      return write(() => {
+        const current = scope(projectId);
+        const { scopeId, requestId } = fields;
+        if (!canRenderCut(current) || scopeId !== current.id || !batchIdPattern.test(requestId ?? '')) {
+          throw new StudioError('Reopen the rehearsal and check this project’s Render permission.', 409);
+        }
+        const board = storyboards.get(projectId, id, version);
+        const animatic = stageRecipe(board, fields);
+        const previous = db.prepare(`SELECT m.id, t.input FROM mission m JOIN mission_task t ON t.mission_id = m.id
+          WHERE m.project_id = ? AND t.input ->> '$.stageRequest.requestId' = ?`).get(projectId, requestId);
+        if (previous) {
+          const saved = JSON.parse(previous.input);
+          if (saved.stageRequest.scopeId !== scopeId || !isDeepStrictEqual(saved.animatic, animatic)) {
+            throw new StudioError('Reopen the rehearsal before changing its settings.', 409);
+          }
+          return previous.id;
+        }
+        if (storyboards.get(projectId, id).version !== version) throw new StudioError('Rehearse the latest storyboard first.', 409);
+        const input = { title: board.title, format: board.format, animatic, stageRequest: { scopeId, requestId }, workspace: current.workspace };
+        const task = { specialist: ffmpegSpecialist.name, agentId: ffmpegSpecialist.id, action: 'render',
+          instructions: 'Render only the missing shots with the selected stand-ins. Check the picture, sound track and duration.' };
+        validateTask(task, input);
+        const draft = create(projectId, { briefId: board.sourceBriefId ?? null, title: `Rehearse · ${board.title}`,
+          goal: 'Make a private animatic for timing review. Preserve all existing footage and wait for the creator to attach the result.' });
+        insertTask(draft, 1, task, input);
+        if (current.mode === 'yolo') startReady(draft, current);
+        return draft;
+      });
+    },
+    draftStoryboardReview(projectId, storyboardId, version, validateTask, staging = false) {
       return write(() => {
         const board = storyboards.get(projectId, storyboardId, version);
         if (!board.shots.length) throw new StudioError('Add a shot before drafting a storyboard review.', 409);
@@ -3332,16 +3379,23 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         const briefId = board.sourceBriefId ?? null;
         const existing = db.prepare(`SELECT m.id FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
           WHERE m.project_id = ? AND m.state = 'draft' AND m.brief_id IS ? AND json_extract(t.input, '$.storyboardReview.id') = ?
-            AND json_extract(t.input, '$.storyboardReview.version') = ? AND json_extract(t.input, '$.storyboardReview.scopeId') = ?`)
-          .get(projectId, briefId, board.id, board.version, current.id);
+            AND json_extract(t.input, '$.storyboardReview.version') = ? AND json_extract(t.input, '$.storyboardReview.scopeId') = ?
+            AND COALESCE(t.input ->> '$.specialistWork.storyboard.staging', 0) = ?`)
+          .get(projectId, briefId, board.id, board.version, current.id, Number(staging));
         if (existing) return existing.id;
-        const draft = create(projectId, { briefId, title: `Review storyboard · ${board.title}`,
-          goal: 'Review the visual sequence and hand off the shots, coverage gaps and continuity checks for a rough cut.' });
+        if (staging && board.shots.every(shot => shot.video)) throw new StudioError('Every shot already has footage.', 409);
+        const draft = create(projectId, { briefId, title: staging ? `Stage storyboard · ${board.title}` : `Review storyboard · ${board.title}`,
+          goal: staging ? 'Rehearse the written shots in order with the closest available stand-ins and one thing to listen for.'
+            : 'Review the visual sequence and hand off the shots, coverage gaps and continuity checks for a rough cut.' });
         const storyboard = { title: board.title, format: board.format, intent: board.intent, version: board.version,
           shots: board.shots.map(({ title, picture, notes, still, video }) => ({ title, picture, notes,
             ...(still && { stillReference: `${still.title} · ${still.label}` }),
             ...(video && { footage: `${video.title} · ${video.label}`, startSeconds: video.start / 1000, endSeconds: video.end / 1000 }) })) };
-        const assignments = [
+        if (staging) storyboard.staging = true;
+        const assignments = staging ? [
+          ['storyboard-artist', 'Match each missing shot to an available visual stand-in and camera move. Tell the editor what to emphasize.'],
+          ['editor', 'Use the artist’s handoff to time each missing shot and its sound. Give the creator one thing to listen for.']
+        ] : [
           ['storyboard-artist', 'Walk through the saved frames in order. Describe how the framing and action communicate the intended beat. Propose the most important missing frame or visual transition.'],
           ['editor', 'Use the artist’s handoff to propose a rough cut and identify checks for continuity, pacing and sound. State which shots have no selected footage. Judge the written plan and source labels only.']
         ];
@@ -5686,7 +5740,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         gameDesignVersion: firstInput?.gameDesignVersion ?? firstInput?.modelTrial?.slice?.designVersion ??
           (firstInput?.specialistWork ?? firstInput?.leadReview)?.gameDesign?.version,
         slicePlan: Boolean(firstInput?.slicePlan),
-        storyboard: firstInput?.storyboardReview ?? firstInput?.storyboard ?? firstInput?.blenderShot?.storyboard,
+        storyboard: firstInput?.storyboardReview ?? firstInput?.storyboard ?? firstInput?.blenderShot?.storyboard ?? firstInput?.animatic,
+        staging: Boolean(firstInput?.specialistWork?.storyboard?.staging),
+        animatic: Boolean(firstInput?.animatic),
         storyboardReview: Boolean(firstInput?.storyboardReview),
         toolSearchPlan: Boolean(firstInput?.specialistWork?.toolSearchPlan),
         automaticToolSearchScopeId: firstInput?.specialistWork?.toolSearchPlan?.automaticScopeId,
@@ -5899,6 +5955,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           }
           if (input?.narratedCut && input.narratedCut.scopeId !== current.id) {
             throw new StudioError('Draft another narrated cut under the current scope.', 409);
+          }
+          if (input?.stageRequest && (input.stageRequest.scopeId !== current.id ||
+              storyboards.get(projectId, input.animatic.id).version !== input.animatic.version)) {
+            throw new StudioError('The permissions or storyboard changed. Rehearse the current version first.', 409);
           }
           if (input?.teaserRequest && input.teaserRequest.scopeId !== current.id) {
             throw new StudioError('Draft another teaser under the current scope.', 409);

@@ -126,7 +126,8 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
       throw new StudioError('Configure browser export storage on the local Godot worker.', 409);
     }
     if (agentId === ffmpegSpecialist.id && action === 'render' &&
-      !(input?.comparisonVideo?.sources?.length === 2 || ((input?.cutId || input?.editScan) && input.clips?.length) || input?.editRender ||
+      !((ffmpeg.canStage && input?.animatic?.shots?.length) || input?.comparisonVideo?.sources?.length === 2 ||
+        ((input?.cutId || input?.editScan) && input.clips?.length) || input?.editRender ||
         (ffmpeg.promoReady && input?.promo?.preview?.sha256 && input.promo.formats?.includes(input.format)) ||
         (input?.editTiming?.mode === 'captions' && input.editTiming.captions?.sha256) ||
         (input?.editTiming?.mode === 'speech' && ffmpeg.speechModel && input.editTiming.model?.digest) ||
@@ -264,6 +265,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     testedBuildEngines: portableEngine?.canBuildTestedEditor
       ? [...(portableEngine.canBuildUnity ? ['unity'] : []), ...(portableEngine.canBuildUnreal ? ['unreal'] : [])] : [],
     filmRenderConfigured: Boolean(ffmpeg),
+    stageConfigured: Boolean(ffmpeg?.canStage),
     speechModel: ffmpeg?.speechModel,
     playableTeaserConfigured: Boolean(ffmpeg?.canRenderPlayableTeaser),
     filmScreeningConfigured: Boolean(filmAssembly && browserQa),

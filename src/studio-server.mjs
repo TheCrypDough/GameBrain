@@ -127,7 +127,7 @@ import { createAppleDistribution } from './apple-distribution.mjs';
 import { createGooglePlayDistribution } from './google-play-distribution.mjs';
 import { announcementEditPage, announcementPage, artDirectionPage, artGenerationPage, artReviewPage, candidateReviewPage, cityPage, comparisonIndex, comparisonPage, creatorEditPage, earthCamerasPage, flowMediaPage, gameDesignPage, geniePlaythroughPage,
   feedbackInboxPage, feedbackThreadPage, filmPathsPage, filmRehearsalPage, gameplayPage, higgsfieldShotsPage, launchPlanPage, listingPreviewPage, modelTrialPage, musicPage,
-  canvasQuestionPage, canvasReplyPlanPage, environmentPage, kimodoGenerationPage, motionbricksTransitionPage, nedoPage, releaseHistoryPage, somaMotionPage, storyboardListPage, storyboardPage, storyboardRenderPage, terrainPage, toolSearchPage, tripoModelsPage } from './studio-pages.mjs';
+  canvasQuestionPage, canvasReplyPlanPage, environmentPage, kimodoGenerationPage, motionbricksTransitionPage, nedoPage, releaseHistoryPage, somaMotionPage, storyboardListPage, rehearsalPage, storyboardPage, storyboardRenderPage, terrainPage, toolSearchPage, tripoModelsPage } from './studio-pages.mjs';
 import { createWebBuilds, downloadWebBuild, webBuildFingerprint } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 import { maxInspectionImageBytes } from './raster-image.mjs';
@@ -161,6 +161,8 @@ const cameraCrewScript = await readFile(new URL('./camera-crew-browser.js', impo
 const filmProgressScript = await readFile(new URL('./film-progress.js', import.meta.url), 'utf8');
 const outcomeReplayScript = await readFile(new URL('./film-outcome-browser.js', import.meta.url), 'utf8');
 const filmMomentScript = await readFile(new URL('./film-moment.js', import.meta.url), 'utf8');
+const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'stage-player.js'].map(async file =>
+  ['/' + file, await readFile(new URL('./' + file, import.meta.url), 'utf8')])));
 const comparisonGuideScript = await readFile(new URL('./comparison-guide.js', import.meta.url), 'utf8');
 const comparisonPracticeScript = await readFile(new URL('./comparison-practice.js', import.meta.url), 'utf8');
 const ideaProgressScript = await readFile(new URL('./idea-progress.js', import.meta.url), 'utf8');
@@ -230,7 +232,7 @@ const editRoute = new RegExp(`^/studio/projects/(${uuid})/content/edits/(${uuid}
 const transcriptRoute = new RegExp(`^/studio/projects/(${uuid})/content/transcripts/(${uuid})(?:/(download|save))?$`);
 const editFrameRoute = new RegExp(`^/studio/projects/(${uuid})/content/edits/(${uuid})/frames/([1-9][0-9]?)$`);
 const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?:/(${uuid})(?:/(clips|render|direct|transcribe|narrated-render|narration|captions|audio-cues|cue-review|trailer)(?:/(${uuid})/(trim|up|down|remove|save))?)?)?)?$`);
-const storyboardRoute = new RegExp(`^/studio/projects/(${uuid})/content/storyboards(?:/(${uuid})(?:/(sequence|shots)(?:/(${uuid})/(save|up|down|remove))?|/([1-9][0-9]{0,14})(?:/(rough-cut|review))?)?)?$`);
+const storyboardRoute = new RegExp(`^/studio/projects/(${uuid})/content/storyboards(?:/(${uuid})(?:/(sequence|shots)(?:/(${uuid})/(save|up|down|remove))?|/([1-9][0-9]{0,14})(?:/(rough-cut|review|rehearse|stage-team))?)?)?$`);
 const voiceRoute = new RegExp(`^/studio/projects/(${uuid})/content/voice(?:/([a-f0-9]{64})/(preview|library))?$`);
 const recordingRoute = new RegExp(`^/studio/projects/(${uuid})/content/(?:cuts/(${uuid})/)?record-voice$`);
 const promoRoute = new RegExp(`^/studio/projects/(${uuid})/content/cuts/(${uuid})/trailers/([a-f0-9]{64})$`);
@@ -1042,6 +1044,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       if (method === 'GET' && path === '/comparison-guide.js') {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
         return response.end(comparisonGuideScript);
+      }
+      if (method === 'GET' && stageScripts.has(path)) {
+        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+        return response.end(stageScripts.get(path));
       }
       if (method === 'GET' && path === '/film-moment.js') {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
@@ -3489,10 +3495,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const base = `/studio/projects/${projectId}/content`;
           back = path;
           const render = store.content.render(projectId, renderId);
-          if (!render.blender || !render.storyboard) throw new StudioError('Open a finished Blender render from a storyboard shot.', 404);
+          if (!render.animatic && (!render.blender || !render.storyboard)) throw new StudioError('Open a finished Blender render from a storyboard shot.', 404);
           if (!libraryFiles || !reviewMedia) throw new StudioError('The Library and private render storage are unavailable.', 409);
           const existing = store.library.savedRender(render.id, render.preview);
-          const target = store.storyboards.renderTarget(projectId, render.storyboard, existing?.versionId);
+          const target = render.animatic ? store.storyboards.stageTarget(projectId, render, existing?.versionId)
+            : store.storyboards.renderTarget(projectId, render.storyboard, existing?.versionId);
           if (method === 'GET') {
             response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; media-src 'self'`);
             return page(response, storyboardRenderPage(store.project(projectId), render, target));
@@ -3500,6 +3507,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const { expected } = await formData(request);
           if (!target.attached && (!target.unchanged || expected !== String(target.board.version) || render.durationSeconds < 0.1)) {
             throw new StudioError('Reopen the render to check the current storyboard and clip duration.', 409);
+          }
+          if (render.animatic) {
+            const provenance = { title: render.title, tool: 'GameBrain · Animated storyboard', label: `Stand-ins · v${target.source.version}` };
+            const saved = await pinRender(projectId, render.id, render.preview, provenance, 'stand-ins.mp4', asset => {
+              if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again to attach footage.', 401);
+              return { ...asset, boardVersion: store.storyboards.attachStage(projectId, render, expected, asset.versionId) };
+            });
+            return redirect(response, `${base}/storyboards/${target.board.id}/${saved.boardVersion}#sequence-actions`);
           }
           const saved = await pinRender(projectId, render.id, render.preview, blenderProvenance(render), undefined, asset => ({
             ...asset, boardVersion: store.storyboards.attachRender(projectId, render.storyboard, expected, asset.versionId, render.durationSeconds)
@@ -4235,6 +4250,30 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return redirect(response, `${list}/${id}`);
           }
           const selected = version === undefined ? undefined : Number(version);
+          if (action === 'rehearse') {
+            const board = store.storyboards.get(projectId, boardId, selected);
+            const latest = store.storyboards.get(projectId, boardId).version;
+            const configured = Boolean(runner.stageConfigured && libraryFiles && reviewMedia);
+            const scope = store.missions.scope(projectId);
+            if (method === 'GET') {
+              response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; script-src 'self'`);
+              return page(response, rehearsalPage(project, board, {
+                latest, configured, scope, textConfigured: runner.localTextConfigured,
+                setup: (scope || prototypeWorkspace) && store.missions.productionSetup(projectId, 'film'),
+                team: store.missions.stageTeam(projectId, board), renders: store.content.animatics(projectId, board)
+              }));
+            }
+            if (!configured) throw new StudioError('Configure local FFmpeg and Chromium before making stand-ins.', 409);
+            const fields = await formData(request);
+            back = path;
+            if (url.searchParams.has('access')) {
+              if (latest !== selected || !board.shots.some(shot => !shot.video)) throw new StudioError('Open the latest storyboard with empty shots.', 409);
+              await allowProduction(request, session, projectId, 'film', fields);
+              return redirect(response, path);
+            }
+            const id = store.missions.draftAnimatic(projectId, boardId, selected, fields, (task, input) => runner.validateTask(task, input));
+            return redirect(response, `${base}/missions/${id}`);
+          }
           if (method === 'GET' && !section && !action) {
             response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; img-src 'self'`);
             const board = store.storyboards.page(projectId, boardId, selected);
@@ -4255,7 +4294,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               return redirect(response, `${base}/content/cuts/${cut}`);
             }
             if (typeof runner.validateTask !== 'function') throw new StudioError('Configure a local specialist model before drafting a review.', 409);
-            const id = store.missions.draftStoryboardReview(projectId, boardId, selected, (task, input) => runner.validateTask(task, input));
+            const id = store.missions.draftStoryboardReview(projectId, boardId, selected, (task, input) => runner.validateTask(task, input), action === 'stage-team');
             return redirect(response, `${base}/missions/${id}`);
           }
         }

@@ -636,6 +636,20 @@ When every shot has footage, create an editable rough cut from the selected vers
 
 Phone-width Chrome created a board, selected an exact still and verified it loaded. The regression reordered two shots, changed a later version, rejected stale edits and unpinned footage, and sent the historical board to the two specialist fixtures. Native FFmpeg then rendered the chosen excerpts, and the test decoded a frame from each scene to prove their order. The checked render entered private revision review and prefilled the playable-film editor without changing its saved draft. Native Omarchy and live specialist review from this storyboard flow remain open. [Content Studio verification](../test/content.test.mjs)
 
+#### Rehearse missing shots
+
+Start with a storyboard and at least one empty shot. Choose **Rehearse missing shots**. An animatic is a quick way to hear and see the timing of a sequence before you have final footage. The browser plays only the gaps in storyboard order. Your existing clips rejoin them in the rough cut.
+
+1. Try the controls yourself or choose **Draft artist and editor suggestions**. Approve the planning mission and follow **Open the rehearsal**. The Storyboard Artist suggests a stand-in and camera move. The Editor receives that handoff and suggests a duration, sound and start time. Both read the written shots and notes. They cannot see or hear the clips. Check their choices against your intent.
+2. Try a lighthouse followed by a passing train. Put the bell halfway through the first shot. Move it to the last 0.75 seconds. Does the bell feel like a warning or a reply? Compare **Team timing** and **Play my edit**. Pause, scrub or try one shot. Expanding the handoff keeps your place. With browser storage enabled the tab remembers one set of changed menu choices for that version. **Restore team settings** clears the edit.
+3. To make an MP4, allow **Render** for the local FFmpeg worker. In mission mode, choose **Draft render mission** and review the settings before approval. **Render stand-ins now** runs within an existing Scoped YOLO permission. Neither path changes your storyboard.
+4. Choose **Review stand-ins** on the completed mission or open **Private previews** in the rehearsal. Watch the result before choosing **Use these stand-ins**. GameBrain pins one Library asset and saves the correct trim on each empty shot in one new version. If the board changed, open the current version and rehearse again.
+5. Choose **Create rough cut** to edit the whole sequence. Replace stand-ins with final footage as it becomes available. Screening, acceptance and publication remain separate.
+
+The six built-in scenes are timing aids. They do not generate arbitrary footage from a prompt. Preview uses Canvas and Web Audio in the current browser. Team suggestions require a configured local text model and **Plan** for Local specialist conversations. To render, install the repository’s optional `playwright-core` dependency, set `GAMEBRAIN_BROWSER_EXECUTABLE` to your Chrome or Chromium executable and enable `GAMEBRAIN_LOCAL_FFMPEG=1` with FFmpeg and ffprobe available. The host draws the same scenes offline at 24 fps, in 1280 × 720 or 720 × 1280. Only preset choices and durations reach the drawing code.
+
+Run `node --test --test-name-pattern="a rehearsal starts" test/creative-guide.test.mjs`. Set `GAMEBRAIN_TEST_CHROMIUM` and `GAMEBRAIN_TEST_FFMPEG=1` to include browser playback, rendering, attaching, timed audio, a partial replacement and relocated recovery. Set `GAMEBRAIN_TEST_STAGE_OPENBOT` to an installed local Ollama model to exercise the two roles through OpenBot and the local Codex executable.
+
 #### Render a storyboard shot in Blender
 
 From a saved shot, select a pinned `.blend` file, camera and frame range. The Blender mission keeps the shot’s storyboard version, title and frame format. Once the creator reviews the private MP4, one action pins the exact Library bytes and saves a new storyboard version with the footage selected. If the shot or format has since changed, the creator can pin the render and choose how to use it on the updated board. A repeated attachment reuses both saved versions.
