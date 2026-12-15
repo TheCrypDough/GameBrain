@@ -219,6 +219,8 @@ Illustrated games support successful decisions, setbacks and both endings. A sou
 
 ##### Try two cues when control returns
 
+If the story already depends on a particular clue, open **Keep a clue in both proposals** when asking the team. For example, enter **Follow the bells** and choose **Church bell**. The Editor places those words on a marker. The Sound Effects Designer keeps the same words in the caption and uses the chosen preset. The Main Studio Agent must preserve both in the proposals. This lets you compare delivery while holding the wording steady. Leave both fields empty for fresh ideas. Review suggestions against the actual game before using them.
+
 1. Choose **Try both cues in the game** in the completed discussion to edit the team's suggestions. The Editor proposes a marker, the Sound Effects Designer chooses a preset and a caption, and the Playability Specialist selects a check. The Main Studio Agent recommends a version and a test to prioritize. Studio supplies the playback instructions from the available controls. You can also choose **Compare gameplay cues** under the saved game on Canvas and design your own without running agents.
 2. Name the comparison and choose a saved event. Put a short marker like “Follow the pier lights” in one of nine screen positions. For the other version choose a sound, press **Listen** and write a caption like “A bell rings from the pier.” The marker may shift vertically to clear text and buttons. Check that it points to the right place, especially on drawn or 3D scenery.
 3. Choose **Create playable comparison**. Allow space for two private copies of the game and its packaged media. The original stays on Canvas. Switching between **Marker** and **Sound** restarts the game and keeps your unsaved notes on the page.
@@ -253,7 +255,7 @@ For optional first moves, call `reportMove` after the game accepts an action and
 window.GameBrainCinematics?.reportMove?.('Switch A down', 'Route to platform 3')
 ```
 
-New guided games, illustrated choices and Three.js cinematics connect their action handlers automatically. A private comparison requests reports for its selected event. Only the first reported move after Skip or full playback is offered. Loading the game directly, playing a public release or downloading the game does not start a comparison.
+New guided games, illustrated choices, [Godot Web stories](#bring-a-godot-story-back-to-film) and Three.js cinematics connect their action handlers automatically. A private comparison requests reports for its selected event. Only the first reported move after Skip or full playback is offered. Loading the game directly, playing a public release or downloading the game does not start a comparison.
 
 To repeat the [cinematic checks](../test/game-cinematics.test.mjs), run `node --test test/game-cinematics.test.mjs`. Set `GAMEBRAIN_TEST_CHROMIUM` to the Chrome executable and `GAMEBRAIN_TEST_FFMPEG=1` for playback. To use a short test render instead of generated test footage, point `GAMEBRAIN_TEST_CINEMATIC_MP4` at a local two to ten second MP4. Set `GAMEBRAIN_TEST_GUIDE_OPENBOT` to an installed Ollama model for the separate local team test.
 
@@ -282,6 +284,18 @@ The private downloads include the answer key. Studio verifies the original HTML 
 3. Run `godot --headless --script res://smoke.gd` from the project folder. With matching export templates installed, use the Windows Desktop or Linux Desktop preset. You can also select the extracted project as a workspace for the [local Godot mission worker](#local-godot-mission-worker). Review [Godot credits](https://docs.godotengine.org/en/stable/about/complying_with_licenses.html) and distribution rights before sharing.
 
 On 2026-12-13, Godot 4.7.2 tested all four settings and three through six decisions on Windows and Ubuntu WSL. Studio exported and booted x64 desktop builds of the directed Clockwork Orchard revision on both. The packaged Linux game was also played through defeat, restart and victory on an isolated X display. Native Omarchy, physical touch devices and signing remain separate checks.
+
+#### Bring a Godot story back to film
+
+Use a fresh illustrated story kit and the [Godot Web build](#godot-web-builds) route. Select the extracted folder as the workspace, choose **Web** and run the build. The story can play on its own before you attach a scene. For a manual export, name the entry `index.html` and serve the complete folder over HTTP. Opening the WebAssembly game directly from disk can prevent it from loading.
+
+In Canvas choose **Add cinematics** on the exported Web revision. Or take a [finished cut](#take-a-finished-cut-into-a-game) to that revision. Choose **Decision 1 · Reach decision 2** to play a shot after the first correct choice. **Save and play** keeps the original. You can also play a scene after losing a chance, winning or losing. The final correct choice always wins.
+
+Play it twice. Watch the scene, then restart and skip it. Did the same decision appear? Could you find the next action with the sound off? Under **Edit cinematics**, ask the transition team for two cues and [check the first move](#check-the-first-move). The team can read your kept observations. Describe anything important in the picture or soundtrack.
+
+The [Godot player](../src/story-godot/story.gd) uses the [JavaScript bridge](https://docs.godotengine.org/en/stable/tutorials/platform/web/javascript_bridge.html) in Web builds. It pauses control and the story sound during a clip, including while the video is paused. The editable project and native packages keep the original story without film playback. If you add or remove a turn, update the decision count in the Web preset's **Head Include** and rerun `smoke.gd`. Older exports without this bridge need a fresh kit or [custom events](#play-a-film-scene-inside-a-game).
+
+Set `GAMEBRAIN_TEST_GODOT_WEB` and `GAMEBRAIN_TEST_GODOT_MODEL` to Godot 4.7.2 with its single-threaded Web release template installed, `GAMEBRAIN_TEST_CHROMIUM` to Chromium and `GAMEBRAIN_TEST_FFMPEG=1`. Run `node --test test/story-project.test.mjs test/game-cinematics.test.mjs` for the [source tests](../test/story-project.test.mjs) and [Web playback checks](../test/game-cinematics.test.mjs).
 
 #### Check the writing
 

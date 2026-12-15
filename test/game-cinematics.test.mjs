@@ -2,12 +2,13 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { copyFile, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
 import { guidedGame } from '../src/guided-game.mjs';
+import { buildGodotWeb, draftGodotWeb } from '../src/godot-web.mjs';
 import { studioLead, transitionComparison } from '../src/lead-review.mjs';
 import { transitionAdvice } from '../src/transition-cues.mjs';
 import { moveCheck, readMove } from '../src/cue-moves.js';
@@ -19,6 +20,7 @@ import { createOpenBotTextBackend } from '../src/openbot-text-backend.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { specialistConsultant } from '../src/specialist-roster.mjs';
 import { storyGame, storyVersion } from '../src/story-game.mjs';
+import { storyProject } from '../src/story-project.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { threeGame, threeVersion } from '../src/three-game.mjs';
@@ -100,9 +102,9 @@ async function studio(t, playable = false, model) {
     const fields = { clip0, when0: 'move', move0: '1', label: 'Crossing', fingerprint: webBuildFingerprint(get(id)) };
     return { id, fields, path: route(id), save: async overrides => (await post(route(id), { ...fields, ...overrides })).split('=').at(-1) };
   }
-  async function open(id, mobile = false) {
+  async function open(id, mobile = false, args = []) {
     const { chromium } = await import('playwright-core');
-    browser ??= await chromium.launch({ executablePath: chrome, chromiumSandbox: true });
+    browser ??= await chromium.launch({ executablePath: chrome, chromiumSandbox: true, args });
     const page = await browser.newPage(mobile ? { viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true } : {});
     page.setDefaultTimeout(8000);
     const [name, value] = cookie.split('=');
@@ -110,8 +112,106 @@ async function studio(t, playable = false, model) {
     await page.goto(origin + base + '/canvas?revision=' + id);
     return { page, frame: page.frameLocator('iframe.web-player') };
   }
-  return { store, project, scopeId, other, game, pin, open, clip0, bad, builds, library, base, send, post, get, route, worker, runner };
+  return { store, project, scopeId, other, game, pin, open, clip0, bad, builds, library, base, send, post, get, route, worker, runner, webBuilds, root };
 }
+
+test('the Godot story kit declares only valid decisions and leaves unrecognized games on custom events', async t => {
+  const { game, get, send, webBuilds } = await studio(t);
+  const original = get((await game(story, { storyEdit: { storyVersion } })).id);
+  const { files } = await storyProject(webBuilds, original, true);
+  const cfg = files['export_presets.cfg'].toString();
+  assert.match(cfg, /name="Android"[\s\S]*name="Web"[\s\S]*include_filter="story.json"[\s\S]*variant\/thread_support=false/u);
+  const [_, marker] = cfg.match(/html\/head_include="([^"]+)"/u);
+  assert.equal(marker, "<meta name='gamebrain-story-v1' content='3'>");
+  const assets = ['index.wasm', 'index.pck'].map(path => ({ path, content: Buffer.from('fixture') }));
+  const wrap = tag => '<html><head>' + tag + '</head><body>Test</body></html>';
+  const { path, fields } = await game(wrap(marker), {}, assets);
+  const form = await (await send(path)).text();
+  assert.match(form, /Decision 1 · Reach decision 2[\s\S]*Decision 2 · Reach decision 3/u);
+  assert.doesNotMatch(form, /advance-3|Event name in your game/u);
+  assert.equal((await send(path, { ...fields, when0: 'advance-3' })).status, 400);
+  for (const { path } of [await game(wrap(marker)), await game(wrap(marker.replace('3', '7')), {}, assets)]) {
+    assert.match(await (await send(path)).text(), /Event name in your game/u);
+  }
+});
+
+const godot = process.env.GAMEBRAIN_TEST_GODOT_WEB;
+test('Godot Web plays story cinematics and reports the first move back to the crew',
+  { skip: live.skip || !godot, timeout: 180_000 }, async t => {
+    const { game, get, store, project, root, webBuilds, builds, clip0, bad, route, post, open, scopeId } = await studio(t, true);
+    const { id } = await game(story, { storyEdit: { storyVersion } });
+    const { files } = await storyProject(webBuilds, get(id), true);
+    const workspace = await realpath(await mkdtemp(join(root, 'source-')));
+    await mkdir(join(workspace, 'sounds'));
+    for (const [name, bytes] of Object.entries(files)) await writeFile(join(workspace, name), bytes);
+    const build = await buildGodotWeb({ workspace, plan: await draftGodotWeb(workspace, { preset: 'Web' }),
+      scratchRoot: join(root, 'scratch'), studioState: builds, executable: godot, webBuilds });
+    const original = store.addRevision(project, { label: 'Web story', notes: 'From Godot', destination: 'browser' }, null, null, build);
+    const { page, frame } = await open(original, true, ['--enable-unsafe-swiftshader']);
+    page.setDefaultTimeout(30_000);
+    const state = (player, text) => player.locator('#canvas[aria-label*="' + text + '"]').waitFor();
+    await state(frame, 'Bell 1');
+    await frame.locator('#canvas').press('a');
+    await state(frame, 'Bell 2');
+    const cut = (await post(route(original), { fingerprint: webBuildFingerprint(build), label: 'Harbor crossing',
+      clip0, when0: 'advance-1', clip1: clip0, when1: 'setback', clip2: bad, when2: 'lost', clip3: clip0, when3: 'won'
+    })).split('=').at(-1);
+    assert.equal(get(cut).cinematic.kind, 'godot-story');
+    assert.equal(get(cut).cinematic.revisionId, original);
+    assert.deepEqual(get(original).files, build.files);
+    const plan = await post(route(cut), { scopeId, intent: 'team', transition: 'setback', requestId: randomUUID(),
+      question: 'What should someone do after a mistake?' });
+    const team = store.missions.details(project, plan.split('/').at(-1));
+    assert.equal(team.state, 'draft');
+    const brief = JSON.parse(team.tasks[0].input).specialistWork.canvasSource;
+    assert.equal(brief.canvasReference.revisionId, cut);
+    assert.match(brief.body, /retries the same decision/u);
+    assert.doesNotMatch(brief.body, /Follow 1|Wait 1|private-footage/u);
+    const comparison = await post(route(cut) + '/returns', { ...cueFields(get(cut), 'advance-1'), landmark: 'Follow the bell' });
+    await page.goto(new URL(comparison, page.url()).href);
+    await page.getByText(/After decision 1, which cue/u).waitFor();
+    const player = page.locator('[data-cue-game] iframe');
+    await player.scrollIntoViewIfNeeded();
+    const screen = player.contentFrame();
+    const canvas = screen.locator('#canvas');
+    await state(screen, 'Bell 1');
+    // At the phone viewport, the first action is below the illustrated harbor.
+    await canvas.tap({ position: { x: 90, y: 255 } });
+    await ready(screen);
+    await screen.locator('#gb-pause').click();
+    for (const key of ['b', 'a', 'r']) await page.keyboard.press(key);
+    await screen.locator('#gb-skip').click();
+    await state(screen, '2 chances. Bell 2');
+    const markerFits = await screen.locator('#gb-return-cue span').first().evaluate(label => {
+      const game = document.querySelector('#canvas');
+      const [, top, bottom] = game.dataset.gbStoryArt.split(',').map(Number);
+      const area = game.getBoundingClientRect();
+      const marker = label.getBoundingClientRect();
+      return marker.top >= area.top + top * area.height && marker.bottom <= area.top + bottom * area.height;
+    });
+    assert.ok(markerFits, 'the marker covers neither the title nor the next decision');
+    await page.keyboard.press('a');
+    await ready(screen);
+    await screen.locator('#gb-skip').click();
+    await state(screen, '1 chance. Bell 2');
+    await page.locator('[data-keep-move]').click();
+    assert.match(await page.locator('[data-cue-status]').innerText(), /Wait 2 → Lost a chance/u);
+    await canvas.press('a');
+    await screen.getByText('Video unavailable.', { exact: false }).waitFor();
+    await state(screen, 'GAME OVER');
+    await canvas.press('r');
+    await state(screen, 'Bell 1');
+    await canvas.press('a');
+    const video = await ready(screen);
+    await screen.locator('#gb-mute').click();
+    await video.waitFor({ state: 'detached' });
+    await page.keyboard.press('b');
+    await state(screen, 'Bell 3');
+    await page.keyboard.press('a');
+    await ready(screen);
+    await page.keyboard.press('Escape');
+    await state(screen, 'COMPLETE');
+  });
 
 test('cinematics preserve the export and original game, reuse verified video, and re-edit from source', async t => {
   const { game, get, send, post, clip0, bad, builds, project, other, store, route } = await studio(t);
@@ -182,6 +282,7 @@ test('saved transition delegates a plan from editing to sound to playability on 
     const source = tasks[i].specialistWork.canvasSource;
     assert.equal(source.canvasReference.revisionId, id);
     assert.equal(source.transition, 'advance-1');
+    assert.match(source.body, /from decision 1 to decision 2/u);
     assert.match(source.body, /cue in gameplay/u);
     assert.match(source.body, /Do not claim/u);
     if (i) assert.equal(tasks[i].canvasQuestion.leadTask, mission.tasks[0].id);
@@ -199,6 +300,35 @@ test('saved transition delegates a plan from editing to sound to playability on 
   assert.equal(started.tasks.length, 5);
   assert.ok(started.tasks.every(task => task.action === 'plan'));
   assert.ok(JSON.parse(started.tasks.at(-1).input).leadReview.assignments.every(item => item.actions.join() === 'plan'));
+});
+
+test('a creator can hold one clue and sound fixed across the whole transition team', async t => {
+  const { game, post, route, send, store, project, scopeId } = await studio(t);
+  const cut = await (await game()).save();
+  const fields = { scopeId, requestId: randomUUID(), transition: 'move-1', question: 'Where should this clue appear?',
+    intent: 'team', clueWords: 'Follow the bells', clueSound: 'bell' };
+  for (const invalid of [{ clueWords: '' }, { clueWords: 'x'.repeat(61) }, { clueSound: 'none' }, { clueSound: '' }]) {
+    assert.equal((await send(route(cut), { ...fields, ...invalid })).status, 400);
+  }
+  const url = await post(route(cut), fields);
+  assert.equal(await post(route(cut), fields), url);
+  assert.equal((await send(route(cut), { ...fields, clueSound: 'knock' })).status, 409);
+  const { tasks } = store.missions.details(project, url.split('/').at(-1));
+  const words = { landmark: fields.clueWords, caption: fields.clueWords, sound: fields.clueSound };
+  for (const task of tasks.slice(0, 4)) assert.deepEqual(JSON.parse(task.input).specialistWork.canvasSource.returnLabels, words);
+  const review = JSON.parse(tasks.at(-1).input).leadReview;
+  assert.deepEqual(review.returnLabels, words);
+  const sound = transitionAdvice({ roleId: 'sound-effects-designer', canvasSource: { returnLabels: words } });
+  const lead = transitionComparison(review.assignments, fields.transition, words);
+  const draft = { visual: { landmark: words.landmark, position: 'top-left' }, recommendation: 1, priority: 'mute' };
+  for (const audio of [{ sound: 'knock', caption: words.caption }, { sound: 'bell', caption: 'Knock twice, left pier.' }]) {
+    assert.throws(() => sound.read(JSON.stringify(audio)));
+    assert.throws(() => lead.proposal(JSON.stringify({ ...draft, audio })));
+  }
+  const audio = { sound: 'bell', caption: words.caption };
+  assert.ok(sound.read(JSON.stringify(audio)).answer.includes(words.caption));
+  const result = lead.proposal(JSON.stringify({ ...draft, audio }));
+  assert.deepEqual(result.data.leadProposal.options.map(option => option.returnCue.label), [words.landmark, words.caption]);
 });
 
 test('the crew can choose real presets and tests without inventing controls or sound on mute', () => {
@@ -642,9 +772,13 @@ test('a phone-sized Canvas can preview, save and play two moves, with pause, mut
   const discuss = page.getByRole('link', { name: /Ask the transition team/u });
   await page.goto(new URL(await discuss.getAttribute('href'), page.url()).href);
   await page.selectOption('[name=transition]', 'move-2');
+  await page.getByText('Keep a clue in both proposals', { exact: true }).tap();
+  await page.getByLabel('Words to keep').fill('Follow the bells');
+  await page.getByLabel('Matching sound').selectOption('bell');
   await page.getByRole('button', { name: 'Draft team discussion' }).tap();
   await page.waitForURL('**/missions/*');
   await page.getByRole('heading', { name: 'Plan the return to play' }).first().waitFor();
+  await page.getByText('Keep “Follow the bells” on both paths. Use Church bell for the sound version.', { exact: true }).waitFor();
 });
 
 test('the story choice and the terminal Three.js move each count once even when the move starts another clip', live, async t => {

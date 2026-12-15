@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { proposedEdit } from './release-experiment.mjs';
+import { storySounds } from './story-game.mjs';
 import { outcomeLabel, outcomeTeams, outcomeTiming, reviewConstraint } from './film-outcomes.mjs';
 import { voiceDraft } from './voice-draft.mjs';
 import { artDecisions, artNoteLimit, artQuestionLimit, artReviewSpecialists } from './art-direction-store.mjs';
@@ -2757,6 +2758,7 @@ export function playPage({ title, label, src, back, backLabel, build, crew, capt
       ${download && storyProjects ? `<section aria-label="Editable story project">
         <h2>Continue in another engine</h2>
         <p>Take this revision into Godot 4 with editable scenes, sounds and route tests. Story JSON includes the answers and button order for other engines.</p>
+        <p>Want a film scene after a choice? Build the Godot project with its Web preset, then choose <strong>Add cinematics</strong> on that build in Canvas. Pick a decision or an ending without writing code.</p>
         <div class="row"><a class="quiet" href="${e(download)}?format=godot-story">Download Godot story project</a>
           <a class="quiet" href="${e(download)}?format=story-json">Download story JSON</a></div>
       </section>` : ''}
@@ -8134,6 +8136,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
       ${mission.canvasReference?.filmOutcome ? `<p><a class="quiet" href="${outcomeUrl(projectPath(project.id), mission.canvasReference.revisionId, mission.canvasReference.filmOutcome.noteId)}">Review outcome and compare revisions</a></p>` : ''}
       ${mission.canvasQuestion?.delegate ? `<p class="prose"><strong>Handoff order</strong><br>${mission.canvasQuestion.recipients.map(e).join(' → ')}</p>` : ''}
       ${cinematic?.canvasReference ? `<section class="review"><h3>Test both exits · ${e(cinematic.transition)}</h3>
+        ${cinematic.returnLabels?.sound ? `<p>Keep “${e(cinematic.returnLabels.landmark)}” on both paths. Use ${e(storySounds[cinematic.returnLabels.sound])} for the sound version.</p>` : ''}
         <p>Skip the entire clip first. What in the game tells you what to do next? Restart, watch to the end and try the same action. A hint in the last frame alone misses everyone who skips.</p>
         <a href="${projectPath(project.id)}/canvas?revision=${e(cinematic.canvasReference.revisionId)}">Replay ${e(cinematic.canvasReference.label)}</a> ·
         <a href="${projectPath(project.id)}/revisions/${e(cinematic.canvasReference.revisionId)}/cinematics">Try another cut</a>

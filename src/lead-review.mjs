@@ -533,7 +533,7 @@ export function transitionComparison(assignments, event, words) {
   if (crew.some(item => !item)) throw new Error('Restore editing and sound planning for this transition.');
   const format = object({
     visual: object({ landmark: words ? { type: 'string', enum: [words.landmark] } : text(60), position: { type: 'string', enum: returnAnchors } }),
-    audio: object({ sound: { type: 'string', enum: Object.keys(returnSounds) }, caption: words ? { type: 'string', enum: [words.caption] } : text(60) }),
+    audio: object({ sound: { type: 'string', enum: words?.sound ? [words.sound] : Object.keys(returnSounds) }, caption: words ? { type: 'string', enum: [words.caption] } : text(60) }),
     recommendation: { type: 'integer', enum: [1, 2] }, priority: { type: 'string', enum: ['skip', 'mute', 'first input'] }
   });
   return { format, proposal(answer) {
@@ -541,6 +541,7 @@ export function transitionComparison(assignments, event, words) {
       const { visual, audio, recommendation, priority } = JSON.parse(answer);
       const cue = cueLine(visual.landmark, 'Visual cue');
       if (!returnAnchors.includes(visual.position) || typeof audio.sound !== 'string' || !Object.hasOwn(returnSounds, audio.sound)) throw new Error();
+      if (words?.sound && audio.sound !== words.sound) throw new Error();
       const sound = returnSounds[audio.sound];
       const caption = cueLine(audio.caption, 'On-screen cue');
       const key = value => value.normalize('NFKC').toLowerCase().replace(/[\p{P}\s]/gu, '');

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { e, layout, projectPath } from './studio-pages.mjs';
 import { maxCues } from './game-cinematics.mjs';
+import { storyEvent } from './story-game.mjs';
 import { returnAnchors, returnSounds } from './transition-cues.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 
@@ -64,6 +65,10 @@ function eventRow({ source, clips, incoming, scenes, previous }, cue, index = 0)
   </fieldset>`;
 }
 
+function savedEvent(kind, event) {
+  return `<option value="${e(event)}">${e(storyEvent(kind, event).label)}</option>`;
+}
+
 function team(base, { previous, current, scope }) {
   if (!previous) return '';
   return `<section class="panel" id="return-to-play" tabindex="-1"><h2>Plan the return to play</h2>
@@ -71,9 +76,15 @@ function team(base, { previous, current, scope }) {
     ${scope ? `<form method="post">
       <input type="hidden" name="intent" value="team"><input type="hidden" name="requestId" value="${randomUUID()}">
       <input type="hidden" name="scopeId" value="${e(scope.id)}">
-      <label>Saved event<select name="transition">${previous.cues.map(cue => `<option>${e(cue.event)}</option>`).join('')}</select></label>
+      <label>Saved event<select name="transition">${previous.cues.map(cue => savedEvent(previous.kind, cue.event)).join('')}</select></label>
       <label>Ask the team<textarea name="question" rows="4" maxlength="600" required>How can the cut and sound tell me what to do next? Teach me how to check that skipping works just as well.</textarea></label>
-      <p class="meta">The team gets the saved event and your question. Describe what you saw or heard. The video and unsaved edits stay here.</p>
+      <details><summary>Keep a clue in both proposals</summary>
+        <p>Use the same words on the marker and in the sound caption. Fill in both fields or leave both for the team.</p>
+        <label>Words to keep<input name="clueWords" maxlength="60" placeholder="Follow the bells"></label>
+        <label>Matching sound<select name="clueSound"><option value="">Let the team choose</option>
+          ${Object.entries(returnSounds).map(([key, title]) => `<option value="${key}">${e(title)}</option>`).join('')}</select></label>
+      </details>
+      <p class="meta">The team gets the saved event, your question and any clue you specify. Describe what you saw or heard. The video and unsaved edits stay here.</p>
       <button>${scope.mode === 'yolo' ? 'Run local team discussion' : 'Draft team discussion'}</button>
     </form>` : `<p><a href="${base}/missions?agents=1#scope">Set up local planning</a> for specialist conversations and the Main Studio Agent.</p>`}
   </section>`;
@@ -91,6 +102,7 @@ function coaching(kind) {
     </details>`;
   return `<h2>Try the handoff twice</h2>
     <p>${kind === 'three' ? 'Count accepted inputs. If a move ends the game, the win or loss event takes priority.' :
+      kind === 'godot-story' ? 'Godot calls these events for you. Try a short scene between decisions 1 and 2. The last correct choice wins. Losing the final chance ends the game.' :
       kind === 'story' ? 'A correct decision moves the story forward. The last decision triggers a win. Losing the final chance triggers a loss.' :
       'Count each press of the action button starting at one. Restart resets the count.'}</p>
     <p>Let the scene finish. What tells you where to look or what to press? Restart, skip the same scene and try that action again. Both paths should land on the same game state.</p>`;
@@ -146,7 +158,7 @@ export function returnSetupPage(project, revisionId, { build, label }, proposal)
       <input type="hidden" name="fromTask" value="${e(proposal.fromTask)}">` : ''}
     <div class="detail-grid comparison-grid">
       <label>Comparison name<input name="name" placeholder="Finding the pier" maxlength="60" required></label>
-      <label>Saved event<select name="event">${events.map(cue => `<option>${e(cue.event)}</option>`).join('')}</select></label>
+      <label>Saved event<select name="event">${events.map(cue => savedEvent(build.cinematic.kind, cue.event)).join('')}</select></label>
     </div>
     <div class="detail-grid comparison-grid">
       <section class="panel"><h2>1 · Visual marker</h2>${suggestion(0)}
