@@ -118,6 +118,7 @@ function pickedPlan(base, idea, plan) {
   if (plan.film) {
     const editor = '/content/playable-film';
     const { draft, missing, ready, otherDraft, versions: [saved, ...older] } = plan.film;
+    if (!saved && (!draft || missing)) add(editor + '/stage/' + plan.id, 'Rehearse without footage');
     if (saved) {
       add('/revisions/' + saved.id + '/play', 'Try the paths');
       cue = `<p><strong>${e(saved.label)}</strong> · From draft ${saved.version}</p>`;

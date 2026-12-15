@@ -11,6 +11,7 @@ import { promisify } from 'node:util';
 import { createFilmRunner, ffmpegSpecialist } from '../src/film-runner.mjs';
 import { renderStage } from '../src/animatic-render.mjs';
 import { stageRequest, timingExperiment } from '../src/animatic.mjs';
+import { stagePlacements } from '../src/plan-stage.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { browserQaPlan, browserQaSpecialist } from '../src/browser-qa-plan.mjs';
 import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
@@ -3405,6 +3406,237 @@ for (const direction of ['game', 'film']) {
     };
   });
 }
+
+test('one idea fills only empty scenes in the same playable plan and preserves a changed timer', () => {
+  const plan = { missionId: 'original', opening: 'Lobby', waitChoice: 1, mode: 'during',
+    choices: [{ action: 'Above', outcome: 'Sky' }, { action: 'Below', outcome: 'Water' }] };
+  const draft = { direction: { missionId: plan.missionId }, opening: 's1', scenes: [
+    { id: 's3', label: 'Water', choices: [] },
+    { id: 's1', label: 'Lobby', renderId: 'original-lobby', choices: [{ label: 'Above', next: 's2' }, { label: 'Below', next: 's3' }] },
+    { id: 's2', label: 'Sky', renderId: 'original-sky', choices: [] }
+  ] };
+  const renders = ['lobby', 'sky', 'water'].map(id => ({ id }));
+  const before = structuredClone(draft);
+  assert.deepEqual(stagePlacements(plan, draft, renders), ['original-lobby', 'original-sky', 'water']);
+  assert.deepEqual(draft, before);
+  assert.throws(() => stagePlacements(plan, draft, renders.slice(1)), /three scenes/);
+  assert.throws(() => stagePlacements({ ...plan, missionId: 'other' }, draft, renders), /different structure/);
+  assert.throws(() => stagePlacements({ ...plan, opening: 'Cellar' }, draft, renders), /different structure/);
+  draft.scenes[1].choices.reverse();
+  assert.throws(() => stagePlacements(plan, draft, renders), /different structure/);
+});
+
+test('one idea stages a playable choice and a standalone movie without supplied footage', { timeout: 600_000 }, async t => {
+  const packets = [], recovery = {};
+  const model = process.env.GAMEBRAIN_TEST_PLAN_STAGE_OPENBOT;
+  const guide = guideFixture('interactive', false, true, packets);
+  const fixture = { ...guide, async complete(request) {
+    if (!request.format?.properties?.shot3) return guide.complete(request);
+    const artist = request.format.properties.shot1.properties.scene;
+    const result = artist ? {
+      shot1: { scene: 'Inside the lift', move: 'Push in' },
+      shot2: { scene: 'Doors open to daylight', move: 'Hold' },
+      shot3: { scene: 'Doors open to the train', move: 'Pull back' },
+      reason: 'Use the same opening doors so we notice the destination.'
+    } : {
+      shot1: { seconds: '3 seconds', sound: 'Ticking', cue: 'At the start' },
+      shot2: { seconds: '2 seconds', sound: 'Bell and strings', cue: 'At the start' },
+      shot3: { seconds: '2 seconds', sound: 'Low rumble', cue: 'Halfway in' },
+      reason: 'Does the ticking give you time to choose?'
+    };
+    return { complete: true, message: { role: 'assistant', content: JSON.stringify(result) } };
+  } };
+  const { store, post, send, worker, runner, origin, screen } =
+    await crewStudio(t, { model, delegate: true, fixture, packets, recovery });
+  const briefId = randomUUID();
+  const brief = 'The lift stops between floors. Ring the bell to see sunrise. Wait without input for a moonlit platform. Keep both endings.';
+  const room = await post('/studio/idea/explore', { requestId: briefId, brief });
+  const project = room.split('/')[3], base = '/studio/projects/' + project;
+  const film = base + '/content/playable-film';
+  const details = path => store.missions.details(project, path.split('/').at(-1));
+  const approve = async path => {
+    const draft = details(path);
+    assert.equal(draft.state, 'draft');
+    await post(path + '/authorize', { mode: 'mission', reviewed: draft.reviewKey });
+    for (let i = 0; i < draft.tasks.length * 2; i++) { await worker.tick(); await runner.stop(); }
+    const fresh = details(path);
+    assert.ok(fresh.complete, JSON.stringify(fresh.tasks.map(task => [task.run_state, task.last_error, task.answer])));
+    return fresh;
+  };
+  await post(room, { intent: 'choose', briefId, direction: 'interactive', title: 'Night shift', creator: 'Studio', description: 'A ride.' });
+  await post(room, { intent: 'team', requestId: store.studioIdea(project).plan_id, scopeId: '', mode: 'mission' });
+  const discussion = base + '/missions/' + store.studioIdea(project).plan_mission;
+  const lead = (await approve(discussion)).tasks.at(-1);
+  const pick = discussion + '/tasks/' + lead.id + '/proposal';
+  const proposal = await post(pick, { option: '1' });
+  const id = proposal.split('/').at(-1), path = film + '/stage/' + id;
+  const plan = store.missions.playableProposal(project, id);
+  assert.ok((await (await send(room)).text()).includes(path));
+  assert.ok((await (await send(proposal)).text()).includes(path));
+  assert.equal((await send(film + '/stage/' + lead.id)).status, 404);
+  await approve(proposal);
+  const scopeId = store.missions.scope(project).id;
+  const ask = { intent: 'team', scopeId, requestId: randomUUID() };
+  assert.equal((await send(path, { ...ask, scopeId: randomUUID() })).status, 409);
+  const team = await post(path, ask);
+  assert.equal(await post(path, ask), team);
+  assert.equal(store.missions.planStage(project, id).shots, undefined);
+  const result = await approve(team);
+  assert.deepEqual(result.tasks.map(task => task.specialist), ['Storyboard Artist', 'Editor']);
+  assert.ok(JSON.stringify(packets.at(-1).priorHandoff).includes('shot1'));
+  const study = store.missions.planStage(project, id);
+  assert.equal(study.shots.length, 3);
+  if (model) {
+    assert.equal(result.tasks[1].model_provider, 'OpenBot transport / Ollama');
+    t.diagnostic(JSON.stringify({ choices: plan.choices, team: study.team, shots: study.shots }));
+  } else assert.equal(study.shots[2].scene, 'arrival');
+  assert.equal((await send(path + '?mission=' + id)).status, 409);
+  assert.equal((await send(film + '?fromPlan=' + id + '&stage=' + study.id)).status, 409);
+  const original = await (await send(path)).text();
+  assert.ok(original.includes('Storyboard Artist') && original.includes('Editor'));
+  assert.equal(store.library.projectAssets(project).length, 0);
+  const make = { intent: 'scenes', teamId: study.id, scopeId, requestId: randomUUID() };
+  for (const [i, shot] of study.shots.entries()) {
+    for (const [key, value] of Object.entries(shot)) make[key + i] = String(value);
+    make['seconds' + i] = '2';
+  }
+  assert.equal((await send(path, make)).status, 409);
+  if (!screen || !renderEnabled) {
+    const permissions = store.missions.scope(project);
+    const automatic = store.missions.saveScope(project, { ...permissions, agentIds: permissions.agents, mode: 'yolo' });
+    const another = { ...ask, requestId: randomUUID(), scopeId: automatic };
+    const ready = await post(path, another);
+    assert.equal(details(ready).state, 'ready');
+    assert.equal(await post(path, another), ready);
+    assert.equal((await send(path, { ...make, scopeId: automatic })).status, 409);
+    return;
+  }
+  const errors = [];
+  screen.on('pageerror', e => errors.push(e.message));
+  const mobile = async () => assert.ok(await screen.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await screen.goto(origin + team);
+  await screen.getByRole('link', { name: 'Return to rehearsal' }).tap();
+  await screen.locator('[data-select="0"][aria-current]').waitFor();
+  await mobile();
+  const stage = screen.locator('.fork-monitor');
+  const choose = index => stage.locator('[data-choice="' + index + '"]');
+  const play = () => stage.locator('[data-play]').tap();
+  const waitScene = i => screen.locator('.fork-monitor[data-scene="' + i + '"]').waitFor({ timeout: 11000 });
+  const watch = screen.locator('[data-watch="2"]');
+  await watch.tap();
+  await screen.locator('[data-pause]').tap();
+  await stage.getByText('Paused', { exact: true }).waitFor();
+  await screen.locator('[data-pause]').tap();
+  await waitScene(2);
+  assert.equal(await choose(1).isVisible(), false);
+  await screen.locator('[data-stop]').tap();
+  await screen.locator('[name=sound0]').selectOption('clock');
+  await screen.locator('[name=cue0]').selectOption('start');
+  await screen.locator('[data-shot="0"] [data-shift]').tap();
+  assert.equal(await screen.locator('[name=cue0]').inputValue(), 'late');
+  assert.match(await stage.locator('[data-status]').textContent(), /Ticking · Last 0.75 s/);
+  for (let i = 0; i < 3; i++) {
+    await screen.locator('[data-select="' + i + '"]').tap();
+    await screen.locator('[name=seconds' + i + ']').selectOption('2');
+  }
+  await play();
+  const manual = plan.waitChoice === 1 ? 2 : 1;
+  await choose(manual).tap();
+  await waitScene(manual);
+  if (plan.waitChoice) {
+    await play();
+    await waitScene(plan.waitChoice);
+    await screen.locator('[data-untimed]').check();
+    await play();
+    await choose(manual).waitFor();
+    await waitScene(0);
+    await choose(manual).tap();
+    await waitScene(manual);
+  }
+  assert.equal(store.content.renders(project).length, 0);
+  await screen.locator('.production-access button[name=allow]').tap();
+  await screen.waitForURL(origin + path + '?mission=' + study.id);
+  await screen.locator('[data-select="0"][aria-current]').waitFor();
+  assert.equal(await screen.locator('[name=cue0]').inputValue(), 'late');
+  assert.equal(await screen.locator('[name=seconds0]').inputValue(), '2');
+  assert.equal((await send(path, make)).status, 409);
+  make.scopeId = store.missions.scope(project).id;
+  make.sound0 = 'clock';
+  make.cue0 = 'late';
+  make.requestId = await screen.locator('#direct-shots [name=requestId]').inputValue();
+  assert.equal((await send(path, { ...make, teamId: id })).status, 409);
+  assert.equal((await send(path, { ...make, cue0: 'nope' })).status, 400);
+  await screen.locator('button[value=scenes]').tap();
+  await screen.waitForURL('**/missions/*');
+  const recording = new URL(screen.url()).pathname;
+  assert.equal(await post(path, make), recording);
+  assert.equal((await send(path, { ...make, cue0: 'start' })).status, 409);
+  assert.equal(details(recording).tasks.length, 3);
+  assert.equal(store.content.renders(project).length, 0);
+  await approve(recording);
+  const scenes = store.missions.planStage(project, id);
+  assert.deepEqual(scenes.team, study.team);
+  assert.deepEqual(scenes.renders.map(r => r.title), [plan.opening, ...plan.choices.map(c => c.outcome)]);
+  assert.equal(scenes.renders[0].stageShots[0].cue, 'late');
+  assert.deepEqual(store.missions.planStage(project, id, study.id).shots, study.shots);
+  const open = film + '?fromPlan=' + id + '&stage=' + scenes.id;
+  await screen.goto(origin + recording);
+  await screen.getByRole('link', { name: 'Return to rehearsal' }).tap();
+  await screen.locator('#screening video').first().waitFor();
+  const crewLink = screen.getByRole('link', { name: 'Reopen crew rehearsal' });
+  assert.equal(await crewLink.getAttribute('href'), path + '?mission=' + study.id);
+  assert.equal(await screen.locator('[data-lesson]').textContent(), 'Editor · ' + study.team.editor);
+  if (!model) assert.match(await screen.getByText('Your changes from the crew’s take').locator('..').textContent(), /Last 0.75 s/);
+  await mobile();
+  await screen.getByRole('link', { name: 'Review in playable film editor' }).tap();
+  await screen.waitForURL(origin + open);
+  assert.ok(!store.playableFilms.draft(project));
+  for (const [i, render] of scenes.renders.entries()) {
+    assert.equal(await screen.locator('[name=scene-s' + (i + 1) + '-render]').inputValue(), render.id);
+  }
+  await screen.locator('[name=revision]').fill('First playable render');
+  await screen.getByRole('button', { name: 'Create private revision' }).tap();
+  await screen.waitForURL('**/play');
+  const game = store.latestRevision(project).id;
+  await screen.locator('[data-capture]').waitFor();
+  const frame = screen.frameLocator('iframe.web-player');
+  await frame.locator('#start-film').tap();
+  await frame.getByRole('button', { name: plan.choices[manual - 1].action, exact: true }).tap();
+  await frame.locator('#screen[data-scene=s' + (manual + 1) + ']').waitFor();
+  await screen.locator('[data-note]').waitFor();
+  const kept = store.playableFilms.draft(project);
+  await screen.goto(origin + path);
+  await screen.locator('button[value=second]').tap();
+  await screen.waitForURL('**/missions/*');
+  const linear = new URL(screen.url()).pathname;
+  assert.equal(details(linear).tasks.length, 1);
+  await approve(linear);
+  const movie = store.missions.planStage(project, id);
+  assert.deepEqual(movie.team, study.team);
+  assert.deepEqual(movie.renders[0].stageShots, [scenes.shots[0], scenes.shots[2]]);
+  assert.equal(movie.renders[0].durationSeconds, 4);
+  await screen.reload();
+  await screen.getByRole('link', { name: 'Return to rehearsal' }).tap();
+  await screen.locator('#screening video').evaluate(video => video.play());
+  await screen.waitForFunction(() => document.querySelector('#screening video').currentTime > 2);
+  await screen.getByRole('button', { name: 'Save private film revision' }).tap();
+  await screen.waitForURL(url => !url.pathname.includes('/stage/'));
+  const revision = store.latestRevision(project).id;
+  assert.equal(store.revisionPreview(project, revision).media.sha256, movie.renders[0].preview.sha256);
+  assert.deepEqual(store.playableFilms.draft(project), kept);
+  assert.equal(store.catalog().length, 0);
+  assert.deepEqual(errors, []);
+  recovery.verify = async (restored, builds, state) => {
+    assert.deepEqual(restored.playableFilms.draft(project), kept);
+    assert.deepEqual(restored.missions.planStage(project, id, scenes.id).shots, scenes.shots);
+    assert.deepEqual(restored.missions.planStage(project, id, movie.id).team, study.team);
+    const media = createReviewMedia({ storageDirectory: join(state, 'review-media') });
+    await media.verify(restored.revisionPreview(project, revision).media);
+    const { build } = restored.revisionWebBuild(project, game);
+    await builds.verify(build);
+    assert.equal(restored.playableFilms.origin(project, game).id, id);
+  };
+});
 
 test('one idea follows the selected playable plan through a real choice, silence and a restored revision', { timeout: 600_000 }, async t => {
   const packets = [], recovery = {};

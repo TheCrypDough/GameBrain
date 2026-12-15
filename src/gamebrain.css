@@ -28,6 +28,44 @@ main { padding-bottom: 72px; }
 .stage-heading h1 { font-size: clamp(1.65rem, 3.8vw, 2.65rem); margin-top: 8px; letter-spacing: -.04em; }
 .stage-layout { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(320px, 1fr); gap: 32px; align-items: start; }
 .stage-layout > * { min-width: 0; }
+.plan-stage, .plan-stage button, .plan-stage select { overflow-wrap: anywhere; }
+.plan-stage .stage-layout { gap: 20px; }
+.fork-monitor { position: sticky; top: 16px; }
+.fork-monitor canvas, .stage-films video { display: block; width: 100%; aspect-ratio: 16/9; background: #080908; }
+.plan-stage .fork-status { justify-content: space-between; margin: 10px 0 4px; }
+.fork-status output { font: .86rem/1.4 var(--mono); color: var(--accent); }
+.fork-monitor [data-status] { color: var(--muted); }
+.plan-stage .row { gap: 10px; }
+.plan-stage .fork-controls { margin-block: 12px; }
+.fork-controls label { display: flex; align-items: center; flex-direction: row; gap: 8px; margin: 0; min-height: 44px; }
+.fork-controls input[type=checkbox] { width: 18px; height: 18px; margin: 0; }
+.fork-routes, .fork-choice:not([hidden]), .direct-fields, .stage-films.branches { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-block: 12px; }
+.fork-routes .quiet { display: block; text-align: left; padding: 10px 14px; }
+.fork-routes span { display: block; font-size: .9rem; color: var(--accent); }
+.fork-choice [aria-pressed="false"] { background: var(--panel); color: var(--ink); border: 1px solid var(--accent); }
+.plan-stage .fork-inspector .panel { padding: 18px; }
+.fork-inspector .stage-strip { margin: 14px 0; }
+.fork-inspector fieldset { margin: 0; padding: 0; min-width: 0; border: none; }
+.fork-inspector legend { font-weight: 650; font-size: 1.15rem; }
+.fork-inspector .direct-fields label { margin: 0; font-size: .86rem; color: var(--muted); min-width: 0; }
+.fork-inspector .direct-fields label:first-child { grid-column: 1 / -1; }
+.fork-inspector .direct-fields select { width: 100%; min-width: 0; font-size: 1rem; color: var(--ink); margin: 0; }
+.fork-inspector button { margin: 0; max-width: 100%; }
+.fork-inspector details, .fork-inspector [data-change]:not(:empty) { margin-top: 12px; }
+.fork-inspector .panel > button, .stage-results form { margin-top: 10px; }
+.fork-inspector [data-change] { color: var(--accent); }
+.plan-stage .stage-results { margin-top: 24px; scroll-margin-top: 16px; }
+.stage-films { margin: 16px 0; max-width: 720px; }
+.stage-films.branches { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: none; }
+.stage-films video { margin-block: 10px; }
+@media (max-width: 850px), (max-height: 760px) {
+  .fork-monitor { position: static; }
+}
+@media (max-width: 850px) {
+  .plan-stage .stage-layout, .stage-films.branches { grid-template-columns: minmax(0, 1fr); }
+  .fork-monitor, .plan-stage .fork-inspector .panel { scroll-margin-top: 12px; }
+  .fork-inspector .stage-strip button { min-height: 44px; }
+}
 .stage-monitor { --screen-height: 37vh; }
 .stage-screen { background: #090a0b; }
 .stage-screen :is(canvas, video) { width: min(100%, calc(var(--screen-height) * 16 / 9)); height: auto; margin-inline: auto;
