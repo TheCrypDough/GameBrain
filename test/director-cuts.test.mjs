@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { checkEdit, editingMoment, editRegions, lockDuration, measureFrames, shotList } from '../src/director-cuts.mjs';
-import { coachingAnswer, comparePlacement } from '../src/comparison-coaching.mjs';
+import { coachingAnswer, coachingExercises, comparePlacement } from '../src/comparison-coaching.mjs';
 import { createFilmRunner, ffmpegSpecialist } from '../src/film-runner.mjs';
 import { inspectMedia } from '../src/inspect-media.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
@@ -82,6 +82,33 @@ test('a review follows one placement through a new edit and never guesses at a m
   assert.equal(compare([b, b]).match, 'repeated');
   assert.equal(compare([b, b]).candidateMs, undefined);
   assert.equal(compare([a, b], 300, 1.2).match, 'unknown');
+});
+
+test('film reviewers can select only playback checks and questions grounded in the saved edit', () => {
+  for (const role of ['editor', 'sound-effects-designer', 'cinematics-editorial-lead']) {
+    for (const match of ['unique', 'removed', 'repeated', 'unknown']) {
+      const review = coachingExercises(role, { kind: 'film', match, shiftMs: -400 });
+      for (const exercise of [1, 2]) for (const question of [1, 2]) {
+        const { answer } = review.read(JSON.stringify({ exercise, question }));
+        assert.match(answer, /^Studio exercise · .+\?$/u);
+        if (match !== 'unique') assert.doesNotMatch(answer, /earlier|later|mark/u);
+      }
+      for (const value of [{ exercise: 1 }, { question: 2 }, { exercise: 1, question: 0 },
+        { exercise: 1, question: 2, text: 'The character looks up.' }, { exercise: '2', question: 1 }]) {
+        assert.throws(() => review.read(JSON.stringify(value)));
+      }
+    }
+  }
+  for (const [shiftMs, word] of [[-400, 'earlier'], [0, 'understand'], [400, 'later']]) {
+    const review = coachingExercises('editor', { kind: 'film', match: 'unique', shiftMs });
+    assert.ok(review.read('{"exercise":1,"question":1}').answer.includes(word));
+  }
+  for (const role of ['gameplay-designer', 'playability-specialist', 'game-systems-lead']) {
+    const game = coachingExercises(role, { kind: 'game' });
+    for (const exercise of [1, 2]) assert.match(game.read(JSON.stringify({ exercise })).answer, /^Studio exercise · /u);
+    assert.throws(() => game.read('{"exercise":1,"question":2}'));
+    assert.throws(() => coachingExercises(role, { kind: 'film' }));
+  }
 });
 
 test('specialists can discuss the second shot without inventing a timestamp for it', () => {

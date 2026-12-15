@@ -677,6 +677,10 @@ async function checkCoaching({ store, post, send, project, pair, origin, screen,
   const answers = details().tasks.map(t => t.answer);
   const discussion = packets.slice(count);
   assert.equal(discussion.length, 3);
+  if (film) {
+    for (const answer of answers) assert.match(answer, /^Studio exercise · .+\?$/u);
+    assert.doesNotMatch(JSON.stringify([answers, discussion]), /character looks up/iu);
+  }
   assert.doesNotMatch(JSON.stringify([answers, discussion]), /Play at 1000 ms/u);
   for (const packet of discussion) {
     assert.deepEqual(packet.comparison, study.evidence);
@@ -699,6 +703,31 @@ async function checkCoaching({ store, post, send, project, pair, origin, screen,
     await replay.press('Enter');
     assert.equal(await replay.evaluate(button => document.activeElement === button), true);
     assert.equal(await replay.getAttribute('aria-pressed'), 'true');
+    if (!film) {
+      const player = screen.frameLocator('#compare-coach iframe');
+      assert.equal(await screen.locator('iframe').count(), 0);
+      await screen.getByRole('button', { name: 'Play here' }).tap();
+      assert.equal(await screen.locator('iframe').count(), 1);
+      assert.equal(await screen.locator('iframe').getAttribute('sandbox'), 'allow-scripts allow-pointer-lock');
+      await screen.locator('#compare-coach iframe').waitFor({ state: 'visible' });
+      assert.equal(await player.locator('#action').innerText(), 'Turn to pier');
+      const action = await player.locator('#action').boundingBox();
+      assert.ok(action.y >= 0 && action.y + action.height <= screen.viewportSize().height);
+      await player.locator('#action').tap();
+      assert.equal(await player.locator('#status').innerText(), 'At the pier');
+      await replay.tap();
+      assert.equal(await player.locator('#moves').innerText(), '1');
+      await screen.locator('#compare-coach .compare-switch button').first().tap();
+      assert.equal(await screen.locator('iframe').count(), 1);
+      await screen.locator('#compare-coach iframe').waitFor({ state: 'visible' });
+      assert.equal(await player.locator('#moves').innerText(), '0');
+      assert.notEqual(await player.locator('#action').innerText(), 'Turn to pier');
+      await player.locator('#action').tap();
+      assert.equal(await player.locator('#status').innerText(), 'At the pier');
+      await screen.getByRole('button', { name: 'Show test frame' }).tap();
+      assert.equal(await screen.locator('iframe').count(), 0);
+      assert.ok(await screen.locator('#compare-coach figure img').first().isVisible());
+    }
     await screen.getByRole('link', { name: 'Record a preference' }).tap();
     await screen.waitForFunction(() => {
       const advice = document.querySelector('#comparison-advice').getBoundingClientRect();
@@ -980,16 +1009,17 @@ async function exercise(t, delegate, guideId = 'film', game = guideId === 'game'
         ['Hold a wide shot of the doors.', 'Cut to the bell as the motor stops.', 'Leave one beat of silence.'];
       let content = advice[packets.length - 1 - Number(delegate)];
       if (packet.crew) content = JSON.stringify(Object.fromEntries(packet.crew.map(({ id }) => [id, 'Plan one cue for ' + id])));
-      if (packet.comparison && format?.properties?.exercise) {
+      if (packet.comparison?.kind === 'film') {
+        assert.deepEqual(format.required, ['exercise', 'question']);
+        const invalid = packet.priorHandoff && !messages[0].content.includes('previous reply failed validation');
+        content = JSON.stringify(invalid ? { exercise: 1, question: 2, observation: 'The character looks up.' }
+          : { exercise: packet.priorHandoff ? 2 : 1, question: packet.specialistReports ? 2 : 1 });
+      } else if (packet.comparison && format?.properties?.exercise) {
         content = JSON.stringify({ exercise: 1 });
       } else if (packet.comparison) {
-        const [tryThis, why] = packet.specialistReports ? game
+        const [tryThis, why] = packet.specialistReports
           ? ['Cover the instructions and try the first turn in each game.', 'Which label tells you where the boat will go?']
-          : ['Close your eyes for one replay, then watch it again.', 'Did you expect the doors to open when the tone changed?']
-          : packet.priorHandoff ? game ? ['Try the button without a hint.', 'Does the label suggest a destination?']
-            : ['Listen for the tone change.', 'Notice how long you expect to wait.']
-            : game ? ['Compare the words on the turn button.', 'Can you predict the landing?']
-              : ['Watch for the change in picture.', 'Does the pause build suspense?'];
+          : ['Compare the words on the turn button.', 'Can you predict the landing?'];
         content = JSON.stringify({ tryThis: packet.priorHandoff ? 'Play at 1000 ms.' : tryThis, why });
       } else if (format?.properties?.trim) {
         content = JSON.stringify({ title: 'Short opening', reason: 'Compare the wait before the bell.', preferred: 'B', trim: 1 });

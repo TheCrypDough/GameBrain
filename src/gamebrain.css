@@ -331,6 +331,8 @@ nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent
 .compare-switch { display: flex; gap: 4px; max-width: 34rem; margin-inline: auto; padding: 4px; background: var(--canvas); border-radius: 9px; }
 .compare-switch button { flex: 1; min-height: 44px; padding: 6px; line-height: 1.2; border: 0; }
 .compare-switch button[aria-pressed=true] { background: #91e4c9; color: #11211e; }
+.compare-coach [data-compare-play]:not([hidden]) { display: block; min-height: 44px; margin: 8px auto; }
+.compare-coach .web-player:not(:fullscreen) { height: clamp(370px, 53vh, 550px); border-radius: 6px; }
 .compare-coach figure { margin: 10px 0; text-align: center; }
 .compare-coach figcaption { margin-bottom: 8px; }
 .compare-coach img, .compare-coach video { display: block; max-width: 100%; max-height: 48vh; margin: auto; border-radius: 6px; }

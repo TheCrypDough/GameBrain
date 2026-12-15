@@ -1300,6 +1300,11 @@ function momentPlayer(media, ms) {
     <p class="muted" role="status"></p></div>`;
 }
 
+function comparisonPlayer(variant, role) {
+  return `<iframe class="web-player" title="Play ${role.toLowerCase()} ${e(variant.label)}" src="${e(variant.src)}"
+    sandbox="allow-scripts allow-pointer-lock" allow="fullscreen *; gamepad *" allowfullscreen referrerpolicy="no-referrer"></iframe>`;
+}
+
 function comparisonVariant(base, variant, role, working, momentMs, screeningShown) {
   const revision = `${base}/revisions/${e(variant.id)}`;
   const player = variant.videoAvailable && `<video class="review-video" aria-label="Watch ${role.toLowerCase()} ${e(variant.label)}" controls playsinline preload="metadata">
@@ -1309,9 +1314,7 @@ function comparisonVariant(base, variant, role, working, momentMs, screeningShow
   return `<section class="panel comparison-version">
     <h2>${role} <span class="muted">· ${e(variant.label)}</span></h2>
     ${momentMs !== undefined ? (player ? momentPlayer(player, momentMs) : '<p>Video unavailable on this host.</p>') :
-      variant.src ? `<iframe class="web-player" title="Play ${role.toLowerCase()} ${e(variant.label)}" src="${e(variant.src)}"
-      sandbox="allow-scripts allow-pointer-lock" allow="fullscreen *; gamepad *" allowfullscreen referrerpolicy="no-referrer"></iframe>`
-      : screeningShown ? '' : player || ''}
+      screeningShown ? '' : variant.src ? comparisonPlayer(variant, role) : player || ''}
     <div class="row">
       ${variant.src ? `<a class="quiet" href="${revision}/play">Open player</a>` : ''}
       ${variant.videoAvailable ? `<a class="quiet" href="${revision}/preview">Open screening</a>` : ''}
@@ -1649,7 +1652,7 @@ function nextRevision(base, saved, { variant, listing, report, launch, draft, sc
   </section>`;
 }
 
-function comparisonCoach(base, path, guide, variants, verdict) {
+function comparisonCoach(base, path, guide, variants, verdict, inlineGame) {
   const { evidence, frames, crew, reviews, scope } = guide;
   const film = evidence.kind === 'film';
   const roles = ['Original', 'Revision'];
@@ -1671,11 +1674,12 @@ function comparisonCoach(base, path, guide, variants, verdict) {
   return `<section class="panel compare-coach" id="compare-coach">
     <div class="row"><h2>${film ? 'Review the timing' : 'Compare the playtests'}</h2>
       ${guide.noteId ? `<a href="${base}/canvas?note=${e(guide.noteId)}">Original note</a>` : ''}
-      ${film ? '' : '<a href="#comparison-versions">Play both builds</a>'}
+      ${film || inlineGame ? '' : '<a href="#comparison-versions">Play both builds</a>'}
       <a href="${lead ? '#comparison-advice' : '#comparison-verdict'}">${verdict ? 'View verdict' : 'Record a preference'}</a></div>
     <p>${change}</p>
     ${visuals ? `<div data-compare-pair>
       <div class="compare-switch" hidden>${roles.map((role, i) => `<button type="button" class="quiet" aria-pressed="${!i}">${film ? 'Replay ' + role.toLowerCase() : role}</button>`).join('')}</div>
+      ${inlineGame ? '<button class="quiet" data-compare-play type="button" hidden>Play here</button>' : ''}
       ${variants.map((variant, i) => {
         const url = base + '/revisions/' + e(variant.id) + '/preview';
         const test = evidence.tests?.[i];
@@ -1686,18 +1690,21 @@ function comparisonCoach(base, path, guide, variants, verdict) {
             `<a href="${browserReportLink(base, variant.id, frames[i].id)}">${detail}</a>`}</figcaption>
           ${film ? `<video controls playsinline preload="metadata" aria-label="${roles[i]} screening" data-time="${times[i] ?? 0}"
             src="${url}/media">${captionTrack(variant.captions, url + '/captions')}</video>` :
-            `<a href="${base}/workbench/browser-qa/${e(frames[i].id)}/screenshot"><img alt="${roles[i]} final playtest frame"
-              src="${base}/workbench/browser-qa/${e(frames[i].id)}/screenshot"></a>`}
+            `<a data-compare-frame href="${base}/workbench/browser-qa/${e(frames[i].id)}/screenshot"><img alt="${roles[i]} final playtest frame"
+              src="${base}/workbench/browser-qa/${e(frames[i].id)}/screenshot"></a>
+            ${inlineGame ? `<template>${comparisonPlayer(variant, roles[i])}</template>` : ''}`}
         </figure>`;
       }).join('')}<p role="status" class="muted"></p>
     </div><script src="/comparison-guide.js" defer></script>` : ''}
     <p class="muted">${film ? `${visuals ? 'Replay starts up to one second before each mark. ' : ''}${times[1] === undefined ? 'The revision starts from the beginning. ' : ''}Times follow the saved clip trims. Listen for where the sound falls against the picture.`
-      : `${visuals ? 'These are the final frames. ' : ''}${e(evidence.revisedPlan?.check ?? 'Try the same action in both players below. Which response is easier to understand?')}`}</p>
+      : `${inlineGame ? 'Switching versions starts a fresh game. ' : visuals ? 'These are the final frames. ' : ''}${e(evidence.revisedPlan?.check ?? 'Try the same action in both games. Which response is easier to understand?')}`}</p>
     ${lead ? '' : discussions}
     ${!guide.configured || !canConsultSpecialists(scope) ? `<a href="${base}/missions?agents=1#scope">Set up local planning to ask the team</a>` :
       `<details class="compare-consult"${current ? '' : ' open'}><summary>Ask the team what to look for</summary>
         <p>${crew.map(e).join(' → ')}</p>
-        <p class="muted">They get your comparison question and ${film ? 'clip timing' : 'available test results and move descriptions'}. You check the actual picture and sound.</p>
+        <p class="muted">${film
+          ? 'Each specialist uses your question and the saved timing to choose a playback exercise. You judge the picture and sound.'
+          : 'The team uses your question, move descriptions and available test results. Play both builds to judge how the controls feel.'}</p>
         <form method="post" action="${path}/guide">
           <input type="hidden" name="requestId" value="${randomUUID()}"><input type="hidden" name="scopeId" value="${e(scope.id)}">
           <input type="hidden" name="signature" value="${e(guide.signature)}">
@@ -1712,7 +1719,10 @@ function comparisonCoach(base, path, guide, variants, verdict) {
 }
 
 export function comparisonPage(project, saved, [baseline, candidate], exportOptions) {
-  const { moment } = exportOptions;
+  const { moment, guide } = exportOptions;
+  const inlineGame = guide?.evidence.kind === 'game' && guide.canShowFrames && guide.frames?.every(f => f.available)
+    && Boolean(baseline.src && candidate.src);
+  const inlineFilm = guide?.evidence.kind === 'film' && baseline.videoAvailable && candidate.videoAvailable;
   const verdicts = exportOptions.guide ? { ...comparisonVerdicts, baseline: 'Prefer original', candidate: 'Prefer revision' } : comparisonVerdicts;
   const base = projectPath(project.id);
   const path = `${base}/comparisons/${e(saved.id)}`;
@@ -1731,7 +1741,7 @@ export function comparisonPage(project, saved, [baseline, candidate], exportOpti
     <div class="hero"><a class="back" href="${base}/comparisons">← Compare revisions</a><h1>Revision comparison</h1>
       <p>${e(project.title)}</p></div>
     <section class="panel"><h2>Shared criterion</h2><p class="prose">${e(saved.criterion)}</p></section>
-    ${exportOptions.guide ? comparisonCoach(base, path, exportOptions.guide, [baseline, candidate], saved.verdict) + decision : ''}
+    ${guide ? comparisonCoach(base, path, guide, [baseline, candidate], saved.verdict, inlineGame) + decision : ''}
     ${exportOptions.next ? nextRevision(base, saved, exportOptions.next) : ''}
     ${exportOptions.filmReviewPair ? outcomeComparison(base, exportOptions.filmReviewPair, baseline, candidate) +
       '<details><summary>Full revisions and test results</summary>' : ''}
@@ -1740,7 +1750,7 @@ export function comparisonPage(project, saved, [baseline, candidate], exportOpti
       <script src="/film-moment.js" defer></script>` : ''}
     <div class="detail-grid comparison-grid" id="comparison-versions">${[baseline, candidate].map((v, i) =>
       comparisonVariant(base, v, i ? 'Candidate' : 'Baseline', exportOptions.working, i ? moment?.candidateMs : moment?.originalMs,
-        exportOptions.guide?.evidence.kind === 'film' && baseline.videoAvailable && candidate.videoAvailable)).join('')}</div>
+        inlineFilm || inlineGame)).join('')}</div>
     ${exportOptions.guide?.evidence.kind === 'game' ? '<a href="#compare-coach">Back to the playtests and verdict</a>' : ''}
     ${baseline.build && candidate.build && (exportOptions.playtest?.configured || exportOptions.playtest?.runs.length)
       ? comparisonPlaytests(base, path, exportOptions.playtest) : ''}

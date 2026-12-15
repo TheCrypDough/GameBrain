@@ -106,7 +106,7 @@ export function comparisonStudy(db, reports, projectId, pair) {
 export function comparisonCrew(kind) {
   const film = kind === 'film';
   return [
-    film ? ['Editor', 'Use the timeline match to suggest one way to judge the cut. Describe the timing change only if the original placement has one matching time.']
+    film ? ['Editor', 'Choose a viewing exercise and question that fit the saved timeline and the creator’s concern.']
       : ['Gameplay Designer', 'Compare the intended first moves when available. Give the player one thing to try in both versions that tests the creator’s question.'],
     film ? ['Sound Effects Designer', 'Read the Editor’s suggestion. Give one listening check the creator can try in both cuts. Timing data cannot establish what a sound does.']
       : ['Playability Specialist', 'Use the designer’s suggestion. Explain what the recorded steps can establish and what the creator still needs to try.'],
@@ -137,22 +137,27 @@ export function coachingAnswer(raw) {
   return { status: 'completed', answer: lines.join(' ') };
 }
 
-// If free prose invents measurements, the same specialist gets one choice
-// between two practical exercises. No rejected text reaches the next person.
+// The cut metadata contains no observations about onscreen action or sound.
+// A text specialist can select a technique and a question without asserting
+// that an event was present. Games use these choices only for a retry.
 export function coachingExercises(role, evidence) {
   const game = evidence.kind === 'game';
+  const matched = evidence.match === 'unique';
+  const timing = matched && evidence.shiftMs
+    ? `Does seeing the marked picture ${evidence.shiftMs < 0 ? 'earlier' : 'later'} change how long the wait feels?`
+    : 'Which version gives you time to understand the action?';
   const pair = {
     editor: [
-      'Watch both cuts muted. Where does your attention land when the picture changes?',
-      'Replay the full opening of each cut. Which version gives you time to understand the action before the next cut?'
+      matched ? 'Mute both cuts and replay each mark.' : 'Mute both cuts and watch them in full.',
+      'Watch each cut from the beginning without looking at the clock.'
     ],
     'sound-effects-designer': [
       'Listen with your eyes closed. Open them where you expect the picture to change, then replay to check your guess.',
-      'Replay each version with sound, then muted. Notice whether the pause feels different without the soundtrack.'
+      'Replay each version with sound, then muted.'
     ],
     'cinematics-editorial-lead': [
-      'Predict the next cut by listening, then watch both versions. Which one makes you anticipate the change?',
-      'Watch each cut once in silence and once with sound. Does your preference change when you hear the soundtrack?'
+      'Watch each cut once in silence and once with sound.',
+      'Watch both versions with sound, then reverse the order and watch them muted.'
     ],
     'gameplay-designer': [
       'Before you act, say what you expect to happen. Which version makes that easier to predict?',
@@ -170,12 +175,29 @@ export function coachingExercises(role, evidence) {
   if (!pair || !comparisonCrew(evidence.kind).some(([name]) => specialistNamed(name).id === role)) {
     throw new Error('Reopen the comparison with its assigned team.');
   }
+  const questions = {
+    editor: [timing, 'Where does your attention land when the picture changes?'],
+    'sound-effects-designer': ['Does hearing the soundtrack change when you expect the next cut?',
+      'Which version feels more rushed when you listen to it?'],
+    'cinematics-editorial-lead': ['Does your preference change when you hear the soundtrack?', timing]
+  }[role];
+  const choice = { type: 'integer', enum: [1, 2] };
   const format = { type: 'object', additionalProperties: false, required: ['exercise'],
-    properties: { exercise: { type: 'integer', enum: [1, 2] } } };
-  return { format, guidance: `The previous advice did not pass validation. Choose the most useful ${game ? 'playtest' : 'screening'} exercise for this creator from the two supplied below. Use the question and available handoffs. Return JSON with only the exercise number.\n1. ${pair[0]}\n2. ${pair[1]}`,
+    properties: { exercise: choice } };
+  if (questions) {
+    format.required.push('question');
+    format.properties.question = choice;
+  }
+  const guidance = 'Use the creator’s goal and earlier handoffs to choose the most useful ' +
+    (game ? 'playtest exercise. Return JSON with the exercise number.' :
+      'screening exercise and a compatible question. You have timeline data only. Return JSON with the exercise and question numbers.') +
+    `\nExercises\n1. ${pair[0]}\n2. ${pair[1]}` + (questions ? `\nQuestions\n1. ${questions[0]}\n2. ${questions[1]}` : '');
+  return { format, guidance,
     read(raw) {
       const result = JSON.parse(raw);
-      if (!result || ![1, 2].includes(result.exercise) || Object.keys(result).length !== 1) throw new Error('Choose a supplied exercise.');
-      return { status: 'completed', answer: 'Studio exercise · ' + pair[result.exercise - 1] };
+      if (!result || Object.keys(result).length !== format.required.length ||
+          !format.required.every(key => choice.enum.includes(result[key]))) throw new Error('Choose a supplied exercise.');
+      const question = questions ? ' ' + questions[result.question - 1] : '';
+      return { status: 'completed', answer: 'Studio exercise · ' + pair[result.exercise - 1] + question };
     } };
 }
