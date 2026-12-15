@@ -49,6 +49,21 @@ Schema 87 records the original brief, direction and linked discussions for these
 
 Run `node --test --test-name-pattern="one idea" test/creative-guide.test.mjs test/idea.test.mjs` with optional `GAMEBRAIN_TEST_CHROMIUM` for phone-width interaction or `GAMEBRAIN_TEST_IDEA_OPENBOT` for an installed local Ollama model through OpenBot. [Team and restore checks](../test/creative-guide.test.mjs) · [No-model check](../test/idea.test.mjs) · [Upgrade checks](../test/live-canvas.test.mjs)
 
+#### Rehearse a playable idea without footage
+
+Try “The lift stops between floors. Ring the bell to see sunrise. Wait without input for a moonlit platform.” Choose **Playable film**, ask the team for two plans and choose one. In **Idea and team** or the chosen mission, open **Rehearse without footage**.
+
+1. Select **Play the choice**. If the plan has a timer, try waiting once. Check **No timer** to hold at the decision as long as you like. Use **Watch** to see either route as a continuous film.
+2. Use **Opening**, **Ending 1** and **Ending 2** to pick a set, camera movement, length and sound. The six animated sets are stand-ins. Try **Ticking** at the start, then **Try late sound**. Which gives you time to decide? Changes stay in this tab while you check permissions. A render records the settings you submit.
+3. For another perspective, choose **Draft crew rehearsal** with Plan allowed for Local specialist conversations. Approve the mission and **Return to rehearsal**. The Storyboard Artist picks sets and camera moves. The Editor reads the handoff and proposes timing, sound and a listening check. They work from text. Reopen earlier takes in **Plan and rehearsal history**.
+4. With Chromium and FFmpeg on the host, allow Render and choose what to make. Review the mission before it runs. With **Scoped YOLO**, sending a permitted crew or render request starts it immediately.
+   - For a movie, choose one ending. Return to the rehearsal to watch the opening and that ending together. **Download MP4** or **Save private film revision**. Your playable draft stays intact.
+   - For a playable film, render three scenes. **Review in playable film editor** fills empty slots for the matching plan. If the paths changed, choose the renders individually. Check the timer, captions and both endings before saving. **Create private revision**, then **Download playable film ZIP**. Extract the whole folder and open `index.html`.
+
+Neither path publishes. Renders and crew takes use existing mission records and managed media. Include both the database and its assets in backups.
+
+Run `node --test --test-name-pattern="one idea stages|one idea fills" test/creative-guide.test.mjs`. Set `GAMEBRAIN_TEST_CHROMIUM` to the browser executable and `GAMEBRAIN_TEST_FFMPEG=1` for playback, rendering, both revisions and relocated restore. Set `GAMEBRAIN_TEST_PLAN_STAGE_OPENBOT` to an installed Ollama model name for live specialist handoffs through OpenBot.
+
 ### Speak a draft
 
 Use **Speak a draft** in **Start a game**, Live Canvas, the project conversation or a specialist conversation that accepts questions. Voice input works with game, film and other project conversations. The prototype builder starts games.

@@ -110,14 +110,15 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
     await mkdir(scratchRoot, { recursive: true, mode: 0o700 });
     const scratch = await mkdtemp(join(scratchRoot, 'cut-'));
     try {
-      const { animatic } = job.input;
-      if (animatic) {
+      const { animatic, stageShots } = job.input;
+      if (animatic || stageShots) {
         if (!browser) throw new Error('Choose a local Chromium executable to render stand-ins.');
-        const path = await renderStage(animatic.shots, format, scratch, { executablePath: browser, executable, probe });
+        const shots = animatic?.shots ?? stageShots;
+        const path = await renderStage(shots, format, scratch, { executablePath: browser, executable, probe });
         const preview = await reviewMedia.retainRender(path);
-        const durationSeconds = animatic.shots.reduce((duration, shot) => duration + shot.seconds, 0);
-        return { status: 'completed', answer: `Verified ${animatic.shots.length} animated stand-ins in a private ${durationSeconds} s MP4 with sound track.`,
-          data: { preview, title, format, width, height, durationSeconds, animatic } };
+        const durationSeconds = shots.reduce((duration, shot) => duration + shot.seconds, 0);
+        return { status: 'completed', answer: `Verified ${shots.length} animated ${shots.length === 1 ? 'stand-in' : 'stand-ins'} in a private ${durationSeconds} s MP4 with sound track.`,
+          data: { preview, title, format, width, height, durationSeconds, ...(animatic ? { animatic } : { stageShots }) } };
       }
       const sources = new Map();
       const outputs = [];

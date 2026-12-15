@@ -128,6 +128,10 @@ When a creator changes the video or captions at just that event, they can repeat
 
 A creator invites one person to play one version of a gameplay cue comparison without seeing Studio, the alternative cue or earlier judgments. The invitation expires. A response the player chooses to share stays on that comparison and revision. The player's words, an optional move reported by the game and the creator's verdict are three different kinds of evidence. The creator can include one response in a private transition team review.
 
+### Playable rehearsal
+
+The creator can try a chosen opening and two alternative endings before supplying footage. The Storyboard Artist proposes stand-ins and camera moves. The Editor reads that handoff, times each shot and suggests what to listen for. The creator can change the staging, play through a choice or watch one path as a film. A render keeps its own settings and a link to the crew’s take when used. A standalone film follows one ending. A playable revision keeps both.
+
 ### First screening
 
 A creator gives one viewer a short-lived link to a saved cut. The viewer can mark a playback time and explain what they thought happened before seeing the creator’s intent or anyone else’s response. Sharing saves their words and the player’s sound and caption settings at the mark. The creator can ask the film team for a private review or keep that response as a timed Canvas note. An editable copy starts from the timeline that produced the screened revision. Each revision keeps its own responses.

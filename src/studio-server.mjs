@@ -138,6 +138,8 @@ import { maxInspectionImageBytes } from './raster-image.mjs';
 import { liveCanvasPage, liveCanvasFeed, workingPanel } from './live-canvas-page.mjs';
 import { ideaPage, storyEditorPage, videoIdeaPage } from './idea-page.mjs';
 import { ideaDiscussion, ideaRoom, meetingReport } from './idea-room.mjs';
+import { planStagePage } from './plan-stage-page.mjs';
+import { stagePlacements } from './plan-stage.mjs';
 import { cinematicSource, cinematicScenes, sceneRehearsal, assembleCinematics, assembleReturnPair, assembleReturnCue, returnPlan, returnProposal, revisedScene } from './game-cinematics.mjs';
 import { cueLine, returnSounds } from './transition-cues.mjs';
 import { cinematicPage, gameScenePage, returnSetupPage } from './cinematic-page.mjs';
@@ -166,7 +168,7 @@ const cameraCrewScript = await readFile(new URL('./camera-crew-browser.js', impo
 const filmProgressScript = await readFile(new URL('./film-progress.js', import.meta.url), 'utf8');
 const outcomeReplayScript = await readFile(new URL('./film-outcome-browser.js', import.meta.url), 'utf8');
 const filmMomentScript = await readFile(new URL('./film-moment.js', import.meta.url), 'utf8');
-const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'stage-player.js'].map(async file =>
+const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'stage-player.js', 'plan-stage-player.js'].map(async file =>
   ['/' + file, await readFile(new URL('./' + file, import.meta.url), 'utf8')])));
 const comparisonGuideScript = await readFile(new URL('./comparison-guide.js', import.meta.url), 'utf8');
 const comparisonPracticeScript = await readFile(new URL('./comparison-practice.js', import.meta.url), 'utf8');
@@ -275,6 +277,7 @@ const playableTeaserRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/($
 const filmOutcomeRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/outcomes$`);
 const gameplayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/gameplay(/cut)?$`);
 const playableFilmRoute = new RegExp(`^/studio/projects/(${uuid})/content/playable-film(?:/(rehearse|screen|paths))?$`);
+const planStageRoute = new RegExp(`^/studio/projects/(${uuid})/content/playable-film/stage/(${uuid})$`);
 const findingCaptureRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/findings$`);
 const workbenchRoute = new RegExp(`^/studio/projects/(${uuid})/workbench(?:/(${uuid})(?:/(image|mission|retest|release|first-review|repeat-review|film-review|browser-retest|browser-repair|prototype-repair|browser-rebuild|desktop-retest|desktop-rebuild|desktop-candidate-rebuild|android-retest))?)?$`);
 const editorRegressionRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/editor-checks(?:/(?:(batch-retest)|([a-f0-9]{64})(?:/(retest))?))?$`);
@@ -3981,6 +3984,44 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const missionId = store.missions.draftBlenderShot(projectId, shot);
           return redirect(response, `/studio/projects/${projectId}/missions/${missionId}`);
         }
+        const stage = path.match(planStageRoute);
+        if (stage) {
+          const [, projectId, planId] = stage;
+          const configured = Boolean(runner.stageConfigured && reviewMedia);
+          const scope = store.missions.scope(projectId);
+          back = path;
+          if (method === 'GET') {
+            const study = store.missions.planStage(projectId, planId, url.searchParams.get('mission'));
+            let placement = false;
+            if (study.request?.intent === 'scenes' && study.renders) {
+              const draft = store.playableFilms.draft(projectId);
+              try {
+                stagePlacements(study.plan, draft, study.renders);
+                placement = !draft || draft.scenes.some(scene => !scene.renderId);
+              } catch (error) { if (!(error instanceof StudioError)) throw error; }
+            }
+            response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'; media-src 'self'");
+            return page(response, planStagePage(store.project(projectId), study, {
+              configured, placement, scope, canPlan: runner.localTextConfigured && canConsultSpecialists(scope),
+              canRender: canRenderCut(scope), setup: (scope || prototypeWorkspace) && store.missions.productionSetup(projectId, 'film')
+            }));
+          }
+          if (method !== 'POST') throw new StudioError('Use the rehearsal controls.', 405);
+          const fields = await formData(request, 8192);
+          if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.', 401);
+          const planning = !url.searchParams.has('access') && fields.intent === 'team';
+          if (planning ? !runner.localTextConfigured : !configured) {
+            throw new StudioError('Reopen the stage and check the configured tools.', 409);
+          }
+          if (url.searchParams.has('access')) {
+            const selected = url.searchParams.get('mission');
+            store.missions.planStage(projectId, planId, selected);
+            await allowProduction(request, session, projectId, 'film', fields);
+            return redirect(response, path + (selected ? '?mission=' + selected : ''));
+          }
+          const id = store.missions.draftPlanStage(projectId, planId, fields, (task, input) => runner.validateTask(task, input));
+          return redirect(response, '/studio/projects/' + projectId + '/missions/' + id);
+        }
         const playableFilm = path.match(playableFilmRoute);
         if (playableFilm) {
           const [, projectId, operation] = playableFilm;
@@ -4012,6 +4053,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             throw new StudioError('Open the chosen Canvas plan separately from other film edits.');
           }
           const direction = fromPlan ? store.missions.playableProposal(projectId, fromPlan) : undefined;
+          if (query.has('stage') && (!direction || method !== 'GET')) throw new StudioError('Open the saved stage separately.');
           if (operation === 'paths' || query.has('mission') || query.has('option')) {
             if (!reviewMedia || !webBuilds) throw new StudioError('Playable film storage is unavailable on this host.', 409);
             if (query.has('finding') || query.has('render') || query.has('version') || operation === 'screen') {
@@ -4071,11 +4113,16 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') +
               "; script-src 'self'" + (incoming ? "; media-src 'self'" : ''));
             const draft = plan?.graph ?? store.playableFilms.draft(projectId);
+            let placements;
+            if (query.has('stage')) {
+              const study = store.missions.planStage(projectId, fromPlan, query.get('stage'));
+              placements = stagePlacements(direction, draft, study.renders);
+            }
             const team = !plan && !direction && draft && !incoming && !finding && { scope: store.missions.scope(projectId),
               configured: runner.localTextConfigured, recent: store.missions.recentFilmPaths(projectId, draft.version) };
             return page(response, playableFilmPage(store.project(projectId), draft,
               store.content.renders(projectId), Boolean(reviewMedia && webBuilds), finding, incoming,
-              runner.filmScreeningConfigured ? store.missions.scope(projectId) ?? null : undefined, team, plan, direction, outcome, checkNote));
+              runner.filmScreeningConfigured ? store.missions.scope(projectId) ?? null : undefined, team, plan, direction, outcome, checkNote, placements));
           }
           const fields = await formData(request);
           const forReview = fields.intent === 'review';

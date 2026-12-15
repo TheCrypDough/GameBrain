@@ -2781,7 +2781,7 @@ function practicePaths({ projectId, revisionId, plan }) {
         <small><b>${e(ref.from)}</b><span hidden> · Tried</span></small>
         <a href="${outcomes}?route=${ref.key}">${e(cue(ref))} → ${e(ref.to)}</a></li>`).join('')}</ol>
     </details>
-  </section><script defer src="/film-practice.js"></script>`;
+  </section><script type="module" src="/film-practice.js"></script>`;
 }
 
 export function playPage({ title, label, src, back, backLabel, build, crew, capture, download, desktopGame, offlineHtml, flightProjects, launchProject, storyProjects, flightReport, rescueReport: rescuePath, playableFilm, characters, gameplay, releaseDetails, liveDialogue, experience, publicWorld, publicCinematic, linkedRelease }) {
@@ -4488,6 +4488,7 @@ function filmDirection(project, direction, graph) {
     ${direction.brief.length > 240 ? `<details><summary>Original brief${direction.excerpt ? ' (excerpt)' : ''}</summary><p class="prose">${e(direction.brief)}</p></details>`
       : `<p class="prose">${e(direction.brief)}${direction.excerpt ? ' … (excerpt)' : ''}</p>`}
     <div class="row"><a href="${missions}/${e(direction.missionId)}">Chosen mission</a>
+      <a href="${project}/content/playable-film/stage/${e(direction.missionId)}">Rehearse without footage</a>
       <a href="${missions}/${e(direction.fromMission)}#task-${e(direction.fromTask)}">Team discussion</a></div></div>
     <div>${openingPaths(direction)}
     ${graph ? `<p>${matches ? 'The saved opening, choices and destination names match the plan.' :
@@ -4497,13 +4498,13 @@ function filmDirection(project, direction, graph) {
         'Try one run without touching the controls. ' : 'Try both paths. '}Watch the clips to confirm each outcome.</p></div></section>`;
 }
 
-export function playableFilmPage(project, draft, renders, available, finding, incomingRender, screeningScope, team, plan, fromPlan, outcome, checkNote) {
+export function playableFilmPage(project, draft, renders, available, finding, incomingRender, screeningScope, team, plan, fromPlan, outcome, checkNote, placements) {
   const path = projectPath(project.id) + '/content';
   const action = path + '/playable-film' + (checkNote ? '?checkNote=' + e(checkNote.brief_id) : outcome ? '?outcome=' + e(outcome.brief_id)
     : fromPlan ? '?fromPlan=' + e(fromPlan.missionId) : finding ? '?finding=' + e(finding.id) : '');
   const direction = fromPlan ?? draft?.direction;
   const seed = id => ({ id, label: '', renderId: '', choices: [] });
-  const scenes = draft ? [...draft.scenes] : ['s1', 's2', 's3'].map(seed);
+  const scenes = draft ? draft.scenes.map(scene => ({ ...scene })) : ['s1', 's2', 's3'].map(seed);
   if (fromPlan && !draft) {
     scenes[0].label = fromPlan.opening;
     scenes[0].choices = fromPlan.choices.map(({ action, outcome }, i) => {
@@ -4512,6 +4513,7 @@ export function playableFilmPage(project, draft, renders, available, finding, in
     });
     if (fromPlan.waitChoice) scenes[0].timing = { next: scenes[fromPlan.waitChoice].id, mode: fromPlan.mode, seconds: 5 };
   }
+  if (placements) for (const scene of scenes) scene.renderId = placements[Number(scene.id.slice(1)) - 1];
   let incomingMessage, placeRender, replacement;
   if (incomingRender) {
     const existing = scenes.find(scene => scene.renderId === incomingRender.id);
@@ -4593,6 +4595,7 @@ export function playableFilmPage(project, draft, renders, available, finding, in
       <p>This is the current draft. Its choices may have changed since the report. Check the destination of each choice before saving.
         Create a private revision to try the same check again.</p></section>` : ''}
     ${direction ? filmDirection(projectPath(project.id), direction, draft) : ''}
+    ${placements ? '<p class="notice">Rehearsal renders are selected in empty scenes. Existing footage and choices are unchanged. Review before saving.</p>' : ''}
     ${available && team ? filmTeamPanel(project.id, draft, team) : ''}
     ${!available ? '<p>Playable film storage is unavailable on this host.</p>' :
       !renders.length && !direction && !draft ? `<p><a href="${path}">Render a cut</a> before creating the playable film.</p>` :
@@ -7771,6 +7774,8 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
         ${edit.previewCycle ? `<a class="quiet" href="${project}/canvas?revision=${e(edit.browserQa.revisionId)}">Play this attempt</a>` : ''}
         ${edit.repair || ['roundtable', 'portable-retest', 'portable-pipeline', 'direction-build'].includes(edit.browserQa.source) ? `<a class="quiet" href="${project}#revision-${e(edit.browserQa.revisionId)}">Open candidate revision</a>` : ''}` : ''}</div>` : ''}
     ${edit?.promo && task.run_state === 'completed' && edit.format ? `<a href="${cutPath(mission.project_id, edit.promo.cutId)}/trailers/${e(edit.promo.renderId)}#promo-${e(task.delivery_id)}">Review ${e(promoFormats[edit.format])}</a>` : ''}
+    ${edit?.stageShots ? `<div class="review"><h4>${e(edit.title)}</h4>
+      <ol>${edit.stageShots.map(shot => `<li>${e(stageSummary(shot))}</li>`).join('')}</ol></div>` : ''}
     ${edit?.animatic ? `<div class="review"><h4>Animated stand-ins · ${e(edit.format)}</h4>
       <ol>${edit.animatic.shots.map(shot => `<li>${e(stageSummary(shot))}</li>`).join('')}</ol>
       ${task.run_state === 'completed' ? `<a class="action" href="${project}/content/renders/${e(task.delivery_id)}/storyboard">Review stand-ins</a>` : ''}</div>` : ''}
@@ -7895,7 +7900,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
       ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
     ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">
       <button class="quiet">Close after checking OpenBot</button></form>` : ''}
-    ${mission.state === 'draft' && !mission.cameraCrew && !mission.filmPaths && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.copyReview && !mission.releaseCheckIn && !mission.releaseObservation && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.comparisonCoach && !mission.storyboardReview && !mission.animatic && !mission.storyboardBlenderShot && !mission.blenderFilm && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
+    ${mission.state === 'draft' && !mission.cameraCrew && !mission.filmPaths && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.copyReview && !mission.releaseCheckIn && !mission.releaseObservation && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.comparisonCoach && !mission.storyboardReview && !mission.planStage && !mission.animatic && !mission.storyboardBlenderShot && !mission.blenderFilm && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
   </li>`;
 }
 
@@ -8211,7 +8216,8 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
       ${mission.proposal && mission.canvasReplyPlan?.filmOpening ? `<section class="panel"><h2>Stage this playable film</h2>
         ${openingPaths(mission.canvasReplyPlan.filmOpening)}
         <p>Review the proposed scenes and choose your footage. Opening the editor leaves this mission and any saved film unchanged.</p>
-        <a class="action" href="${projectPath(project.id)}/content/playable-film?fromPlan=${e(mission.id)}">Open in playable film editor</a></section>` : ''}
+        <div class="row"><a class="action" href="${projectPath(project.id)}/content/playable-film/stage/${e(mission.id)}">Rehearse without footage</a>
+        <a href="${projectPath(project.id)}/content/playable-film?fromPlan=${e(mission.id)}">Open in playable film editor</a></div></section>` : ''}
       ${mission.canvasReplyPlan?.team ? teamAdvice(projectPath(project.id), mission.canvasReplyPlan) +
         (mission.proposal ? `<p class="prose">Planning focus · ${e(mission.canvasReplyPlan.focus)}</p>` : '')
         : mission.canvasReplyPlan ? `<details open><summary>Source Canvas reply · ${e(mission.canvasReplyPlan.source.author)}</summary>
@@ -8234,6 +8240,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
       ${mission.toolResearch ? `<details><summary>Selected tool evidence</summary>
         <p><a href="${projectPath(project.id)}/tools/${e(mission.toolResearch.id)}">Saved search · ${e(mission.toolResearch.query)}</a></p>
         <ul>${mission.toolResearch.candidates.map(repo => `<li><a href="${e(repo.url)}" rel="noreferrer" target="_blank">${e(repo.name)}</a></li>`).join('')}</ul></details>` : ''}
+      ${mission.planStage ? `<p><a class="action" href="${projectPath(project.id)}/content/playable-film/stage/${mission.planStage.planId}?mission=${mission.id}${mission.complete && mission.planStage.intent !== 'team' ? '#screening' : ''}">Return to rehearsal</a></p>` : ''}
       ${mission.staging || mission.animatic ? `<p><a href="${storyboardPath(project.id, mission.storyboard.id, mission.storyboard.version)}/rehearse">Open the rehearsal</a></p>` : ''}
       ${mission.storyboard ? `<p><a href="${storyboardPath(project.id, mission.storyboard.id, mission.storyboard.version)}${mission.storyboard.shotId ? `#shot-${e(mission.storyboard.shotId)}` : mission.storyboardReview ? '#storyboard-review' : ''}">Source storyboard · Version ${mission.storyboard.version}</a></p>` : ''}
       ${mission.sliceTrial ? `<p><a href="${index}/${e(mission.sliceTrial.missionId)}">Source slice plan</a></p>
@@ -8312,7 +8319,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope,
         { canSaveDocuments, documents, previewTools, canRetestProposal, canRetestMappedGodot, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines, testedBuildEngines })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
-      ${mission.state === 'draft' && !mission.cameraCrew && !mission.filmPaths && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.copyReview && !mission.releaseCheckIn && !mission.releaseObservation && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.comparisonCoach && !mission.storyboardReview && !mission.animatic && !mission.storyboardBlenderShot && !mission.blenderFilm && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
+      ${mission.state === 'draft' && !mission.cameraCrew && !mission.filmPaths && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.copyReview && !mission.releaseCheckIn && !mission.releaseObservation && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.comparisonCoach && !mission.storyboardReview && !mission.planStage && !mission.animatic && !mission.storyboardBlenderShot && !mission.blenderFilm && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
           ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent =>
             [agent, agent === specialistConsultant.id ? 'Local named specialist' : agent])))}</select></label>`

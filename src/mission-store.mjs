@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { stageRecipe } from './animatic.mjs';
+import { planStageRequest, stageActions, stageBoard, stageOutputs, stageTeamShots } from './plan-stage.mjs';
 import { filmFinding } from './film-feedback.mjs';
 import { screeningReport } from './first-screening.mjs';
 import { impressionSource } from './impression-advice.mjs';
@@ -220,6 +221,18 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const row = db.prepare('SELECT * FROM mission WHERE project_id = ? AND id = ?').get(projectId, missionId);
     if (!row) throw new StudioError('Mission not found in this project.', 404);
     return row;
+  }
+
+  function stageCrew(projectId, planId, teamId) {
+    const rows = db.prepare(`SELECT j.result -> '$.staging' AS staging FROM mission m
+      JOIN mission_task t ON t.mission_id = m.id
+      JOIN mission_run r ON r.task_id = t.id AND r.state = 'completed'
+      JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.status = 'completed'
+      WHERE m.project_id = ? AND m.id = ? AND t.input ->> '$.planStage.planId' = ?
+        AND t.input ->> '$.planStage.intent' = 'team' ORDER BY t.position`).all(projectId, teamId, planId);
+    if (rows.length !== 2 || !rows.every(row => row.staging)) return;
+    const [artist, editor] = rows.map(row => JSON.parse(row.staging));
+    return { id: teamId, artist: artist.reason, editor: editor.reason, shots: stageTeamShots(artist, editor) };
   }
 
   function debriefSource(projectId, missionId) {
@@ -833,6 +846,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.comparisonCoach') IS NOT NULL").get(missionId)) {
       throw new StudioError('The comparison keeps both specialists and the department lead together.', 409);
+    }
+    if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.planStage') IS NOT NULL").get(missionId)) {
+      throw new StudioError('Keep the opening and its two paths together. Return to the stage to make changes.', 409);
     }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.animatic') IS NOT NULL").get(missionId)) {
       throw new StudioError('Return to the storyboard to change the stand-ins.', 409);
@@ -2845,6 +2861,87 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       return { missionId, fromMission: source.fromMission, fromTask: source.fromTask, option: plan.option,
         title: plan.selected.title, goal: plan.selected.goal, ...plan.selected.filmOpening,
         brief: plan.canvasReplyPlan.source.body, excerpt: Boolean(plan.canvasReplyPlan.source.excerpt) };
+    },
+    planStage(projectId, planId, selected) {
+      const plan = this.playableProposal(projectId, planId);
+      const history = db.prepare(`SELECT m.id, t.input ->> '$.planStage.intent' AS intent, m.state, m.created_at
+        FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+        WHERE m.project_id = ? AND t.input ->> '$.planStage.planId' = ? ORDER BY m.rowid DESC LIMIT 20`)
+        .all(projectId, planId);
+      const id = selected ?? history[0]?.id;
+      if (id === undefined) return { plan, history };
+      const current = mission(projectId, id);
+      const rows = db.prepare(`SELECT t.input -> '$.planStage' AS source, j.id
+        FROM mission_task t LEFT JOIN mission_run r ON r.task_id = t.id AND r.state = 'completed'
+        LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.status = 'completed'
+        WHERE t.mission_id = ? ORDER BY t.position`).all(id);
+      const request = rows[0]?.source && JSON.parse(rows[0].source);
+      if (request?.planId !== planId || rows.some(row => row.source !== rows[0].source)) {
+        throw new StudioError('Open a rehearsal for this specific plan.', 409);
+      }
+      const result = { plan, history, id, request, state: current.state, shots: request.shots };
+      const teamId = request.intent === 'team' ? id : request.teamId;
+      if (teamId) result.team = stageCrew(projectId, planId, teamId);
+      if (request.intent === 'team') {
+        result.shots = result.team?.shots;
+      } else if (rows.length === (request.intent === 'scenes' ? 3 : 1) && rows.every(row => row.id)) {
+        result.renders = rows.map(row => content.render(projectId, row.id));
+      }
+      return result;
+    },
+    draftPlanStage(projectId, planId, fields, validateTask) {
+      return write(() => {
+        const plan = this.playableProposal(projectId, planId);
+        const current = scope(projectId);
+        const planStage = planStageRequest(planId, fields);
+        const { intent, scopeId, requestId } = planStage;
+        const planning = intent === 'team';
+        if (!batchIdPattern.test(requestId ?? '') || !current || scopeId !== current.id ||
+            !(planning ? canConsultSpecialists(current) : canRenderCut(current))) {
+          throw new StudioError('Reopen the plan and check the project permissions.', 409);
+        }
+        const previous = db.prepare(`SELECT m.id, t.input -> '$.planStage' AS source
+          FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+          WHERE m.project_id = ? AND t.input ->> '$.planStage.requestId' = ?`).get(projectId, requestId);
+        if (previous) {
+          if (!isDeepStrictEqual(JSON.parse(previous.source), planStage)) {
+            throw new StudioError('Open the stage again before changing a submitted request.', 409);
+          }
+          return previous.id;
+        }
+        if (planStage.teamId && !stageCrew(projectId, planId, planStage.teamId)) {
+          throw new StudioError('Choose a completed crew rehearsal for this plan.', 409);
+        }
+        const briefId = mission(projectId, planId).brief_id;
+        const draft = create(projectId, { briefId, title: stageActions[intent] + ' · ' + plan.opening,
+          goal: planning ? 'Suggest pictures, movement and sound for the opening and two alternative endings. Teach the creator one check.'
+            : intent === 'scenes' ? 'Make three private stand-ins. Keep each ending separate and leave the film draft unchanged.'
+              : 'Render the opening and one selected ending as a private movie without choices.' });
+        const add = (i, task, input) => {
+          validateTask(task, input);
+          insertTask(draft, i + 1, task, input);
+        };
+        if (planning) {
+          const storyboard = stageBoard(plan);
+          for (const [i, roleId] of ['storyboard-artist', 'editor'].entries()) {
+            const role = findSpecialist(roleId);
+            const input = specialistWork(projectId, briefId, role, current, undefined, null);
+            input.specialistWork.storyboard = storyboard;
+            input.planStage = planStage;
+            add(i, { specialist: role.name, agentId: specialistConsultant.id, action: 'plan',
+              instructions: i ? 'Read the artist’s handoff. Time the opening and both endings. Pick a sound and entrance for each. Give one listening check.'
+                : 'Choose stand-ins and camera moves. Hand the Editor one visual beat to protect across the decision.' }, input);
+          }
+        } else {
+          for (const [i, output] of stageOutputs(plan, planStage).entries()) {
+            add(i, { specialist: ffmpegSpecialist.name, agentId: ffmpegSpecialist.id, action: 'render',
+              instructions: 'Render and verify picture, sound and duration for “' + output.title + '”.' },
+              { workspace: current.workspace, format: 'landscape', title: output.title, planStage, stageShots: output.shots });
+          }
+        }
+        if (current.mode === 'yolo') startReady(draft, current);
+        return draft;
+      });
     },
     recentFilmPaths(projectId, version) {
       return db.prepare(`SELECT m.id, m.goal FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
@@ -5811,7 +5908,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           (firstInput?.specialistWork ?? firstInput?.leadReview)?.gameDesign?.version,
         slicePlan: Boolean(firstInput?.slicePlan),
         storyboard: firstInput?.storyboardReview ?? firstInput?.storyboard ?? firstInput?.blenderShot?.storyboard ?? firstInput?.animatic,
-        staging: Boolean(firstInput?.specialistWork?.storyboard?.staging),
+        planStage: firstInput?.planStage,
+        staging: Boolean(!firstInput?.planStage && firstInput?.specialistWork?.storyboard?.staging),
         animatic: Boolean(firstInput?.animatic),
         storyboardReview: Boolean(firstInput?.storyboardReview),
         toolSearchPlan: Boolean(firstInput?.specialistWork?.toolSearchPlan),
