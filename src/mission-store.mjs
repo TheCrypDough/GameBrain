@@ -78,6 +78,7 @@ import { canRepairPrototype, preferredPrototypeTest, prototypeRepairInput, proto
 import { editReference, prototypeEditInput } from './prototype-edit.mjs';
 import { launchTeam, marketingChannels } from './marketing-store.mjs';
 import { teaserTeam } from './teaser-advice.mjs';
+import { kitTeam } from './kit-conversation.mjs';
 import { copyTeam } from './copy-review.mjs';
 import { announcementLimits } from './project-announcement-store.mjs';
 import { canDebrief, debriefQuestionLimit, defaultDebriefQuestion, productionDebrief } from './production-debrief.mjs';
@@ -3975,24 +3976,30 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return id;
       });
     },
-    draftReleaseCheckIn(projectId, { revisionId, scopeId, key }, validateTask) {
+    draftReleaseCheckIn(projectId, { revisionId, scopeId, key, kitId }, validateTask) {
       return write(() => {
         const current = scope(projectId);
         if (!canConsultSpecialists(current) || current.id !== scopeId) throw new StudioError('Review the current project scope before asking the team.', 409);
-        const guide = releaseGuide(projectId, revisionId, scopeId);
+        const guide = releaseGuide(projectId, revisionId, scopeId, kitId);
         if (!guide || guide.key !== key) throw new StudioError('Reopen this version to see the current release step.', 409);
         if (guide.missionId) return guide.missionId;
-        const { lead, kind, drafts, approved, stage, why } = guide;
-        const id = create(projectId, { title: `Release check-in · ${guide.revision.slice(0, 85)}`,
+        const { kind, drafts, approved, stage, why, kit } = guide;
+        const team = kit ? kitTeam(kind) : [guide.lead, 'Main studio agent'];
+        const lead = team[0];
+        const id = create(projectId, { title: kit ? 'Teaser discussion · ' + kit.title.slice(0, 80)
+          : `Release check-in · ${guide.revision.slice(0, 85)}`,
           goal: 'Recommend one practical check for this version and explain why it helps. Leave every decision with the creator.' });
-        for (const [index, name] of [lead, 'Main studio agent'].entries()) {
-          const task = { specialist: index ? 'Main Studio Agent' : name, agentId: specialistConsultant.id, action: 'plan',
-            instructions: index ? 'Consider the specialist’s advice. Choose a check and ask the creator what they observe.'
+        for (const [index, name] of team.entries()) {
+          const task = { specialist: name === 'Main studio agent' ? 'Main Studio Agent' : name, agentId: specialistConsultant.id, action: 'plan',
+            instructions: kit ? (index === 0 ? 'Brief the team on the approved teaser and its message.'
+              : index === team.length - 1 ? 'Read every handoff. Recommend one check and explain why to try it first.'
+                : 'Recommend one check against the full revision, building on the earlier handoffs.')
+              : index ? 'Consider the specialist’s advice. Choose a check and ask the creator what they observe.'
               : 'Choose a check from the saved release stage and explain its purpose.' };
-          const input = specialistWork(projectId, undefined, specialistNamed(name), current, undefined, null, []);
-          delete input.specialistWork.project.description;
-          input.specialistWork.releaseBriefing = { lead, kind, drafts, approved, stage, why };
-          if (!index) input.releaseCheckIn = { revisionId, scopeId, key, revision: guide.revision };
+          const input = experimentWork(projectId, specialistNamed(name), current);
+          input.specialistWork.releaseBriefing = { lead, kind, drafts, approved, stage, why, ...(kit && { kit, turn: index }) };
+          if (!index) input.releaseCheckIn = { revisionId, scopeId, key, revision: guide.revision,
+            ...(kit && { kitId, kitPath: guide.kitPath, lastPosition: team.length }) };
           validateTask(task, input);
           insertTask(id, index + 1, task, input);
         }
@@ -6277,8 +6284,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             throw new StudioError('The scope changed. Return to the check-in to ask the team again.', 409);
           }
           if (input?.releaseCheckIn) {
-            const { revisionId, key } = input.releaseCheckIn;
-            if (releaseGuide(projectId, revisionId, current.id)?.key !== key) {
+            const { revisionId, key, kitId, scopeId } = input.releaseCheckIn;
+            if ((kitId && current.id !== scopeId) || releaseGuide(projectId, revisionId, current.id, kitId)?.key !== key) {
               throw new StudioError('The release step changed. Return to the conversation for the latest check.', 409);
             }
           }
@@ -6854,11 +6861,24 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         input.canvasReplyPlan = { focus: input.canvasTeamReview.focus, ...group };
       }
       const compareLead = (input?.comparisonCoach || input?.soundReview) && claim.position === 3;
-      const collate = input?.leadReview || input?.council?.seat === 'improvement' || compareLead;
+      const kitTurn = input?.specialistWork?.releaseBriefing?.kit;
+      if (kitTurn) {
+        const { releaseCheckIn: check } = JSON.parse(db.prepare('SELECT input FROM mission_task WHERE mission_id = ? AND position = 1')
+          .get(claim.mission_id).input);
+        try {
+          if (releaseGuide(claim.project_id, check.revisionId, check.scopeId, check.kitId)?.key !== check.key) {
+            return { blockedReason: 'The release step changed. Reopen the saved kit for the current check.' };
+          }
+        } catch (error) {
+          if (!(error instanceof StudioError)) throw error;
+          return { blockedReason: error.message };
+        }
+      }
+      const collate = kitTurn || input?.leadReview || input?.council?.seat === 'improvement' || compareLead;
       const launch = input?.specialistWork?.launch;
       const useLaunchLead = Boolean(launch?.channel && !launch.followUp);
       const priorLimit = input?.canvasQuestion || input?.launchLead || input?.filmPaths || input?.cameraCrew || input?.weatherPass || input?.editPlan || input?.editInspection ? 0 : input?.leadReview ? input.leadReview.priorReports ?? leadReviewTeam.length - 1
-        : compareLead ? 2 : collate ? Object.keys(councilSeats).length - 1 : input?.council ? 0 : 1;
+        : kitTurn ? claim.position - 1 : compareLead ? 2 : collate ? Object.keys(councilSeats).length - 1 : input?.council ? 0 : 1;
       const prior = db.prepare(`
         SELECT t.specialist, r.answer, json_extract(t.input, '$.leadReview.roleId') AS department,
           json_extract(j.result, '$.departmentAdvice.nominee') AS nominee

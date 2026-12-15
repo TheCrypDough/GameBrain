@@ -632,7 +632,9 @@ export function liveCanvasPage(project, settings) {
             </div>
             ${settings.checkIn ? `<details class="release-step" data-saved-check="${e(settings.checkIn.taskId)}"
               data-lead="${e(settings.checkIn.report.lead)}"><summary>Earlier check-in · ${e(settings.checkIn.revision)}</summary>
-              <p class="prose">${e(settings.checkIn.report.specialistCheck)}</p><p class="prose">${e(settings.checkIn.report.coaching)}</p>
+              ${settings.checkIn.report.kit ? `<p>${e(settings.checkIn.report.kit.scene)} · ${e(settings.checkIn.report.kit.title)}</p>
+                <p class="prose">${e(settings.checkIn.report.kit.copy)}</p>` : `<p class="prose">${e(settings.checkIn.report.specialistCheck)}</p>`}
+              <p class="prose">${e(settings.checkIn.report.coaching)}</p>
               <a ${open} href="${base}/missions/${e(settings.checkIn.missionId)}">Original check-in</a>
               ${feed.chat ? '' : '<p>Enable local specialist planning to send a follow-up.</p>'}</details>
               ${feed.chat ? '<button type="button" data-resume-check hidden>Resume check-in</button>' : ''}` : ''}

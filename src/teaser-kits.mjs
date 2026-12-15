@@ -75,6 +75,26 @@ export function createTeaserKits(db, write, content) {
 
   return {
     desk, list,
+    conversation(projectId, revisionId, id) {
+      const kit = list(projectId, revisionId, null, id)[0];
+      if (!kit || kit.id !== id) throw new StudioError('Open a saved kit on this revision.', 409);
+      const info = desk(projectId, revisionId, kit.render_id);
+      if (!ready(info, kit.media_id, kit.copy_id, kit.release_id || 'prelaunch')) {
+        throw new StudioError('Reopen the saved kit to check its release and approvals.', 409);
+      }
+      const { source, startMs, endMs } = info.render.playableTeaser;
+      return { renderId: kit.render_id, moment: source.moment, copyId: kit.copy_id,
+        facts: { scene: source.scene, startMs, endMs, phase: kit.release_id ? 'released' : 'prelaunch',
+          title: kit.title, channel: kit.channel, copy: kit.copy } };
+    },
+    discussions(projectId, id) {
+      return db.prepare(`SELECT m.id, t.input ->> '$.specialistWork.releaseBriefing.why' AS why,
+          count(*) AS assignments, count(*) FILTER (WHERE r.state = 'completed') AS handoffs
+        FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+        JOIN mission_task seat ON seat.mission_id = m.id LEFT JOIN mission_run r ON r.task_id = seat.id
+        WHERE m.project_id = ? AND t.input ->> '$.releaseCheckIn.kitId' = ?
+        GROUP BY m.id ORDER BY m.rowid DESC`).all(projectId, id);
+    },
     save(projectId, revisionId, renderId, { mediaId, copyId, target, version }) {
       return write(() => {
         const info = desk(projectId, revisionId, renderId);

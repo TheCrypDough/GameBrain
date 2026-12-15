@@ -8,6 +8,7 @@ import { replayLimit } from './replay-coach.mjs';
 import { reviewConstraint } from './film-outcomes.mjs';
 import { delegationFormat, delegationReport } from './creative-guide.mjs';
 import { teaserAdvice } from './teaser-advice.mjs';
+import { kitAdvice } from './kit-conversation.mjs';
 import { copyAdvice } from './copy-review.mjs';
 import { observationAdvice, releaseAdvice } from './release-guide.mjs';
 import { transitionAdvice } from './transition-cues.mjs';
@@ -141,6 +142,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     if (!role) throw new Error('This conversation has no matching specialist in the Studio roster.');
     const marketingAdvice = work?.teaserReview ? teaserAdvice(work.teaserReview, role.name, input.context.previousReport)
       : work?.releaseObservation ? observationAdvice(work.releaseObservation, role.name, input.context.previousReport)
+      : work?.releaseBriefing?.kit ? kitAdvice(work.releaseBriefing, role.name, input.context.reports)
       : work?.releaseBriefing ? releaseAdvice(work.releaseBriefing, role.name, input.context.previousReport)
       : work?.copyReview && copyAdvice(work.copyReview, role.name, work.project.title);
     const tuning = role.tuning ? await readGodotTuning(job.workspace) : null;

@@ -1,4 +1,5 @@
 import { marketingChannels } from './marketing-store.mjs';
+import { kitTeam } from './kit-conversation.mjs';
 import { StudioError } from './studio-fields.mjs';
 import { e, layout } from './studio-pages.mjs';
 import { teaserOptions } from './teaser-advice.mjs';
@@ -76,7 +77,44 @@ function wording(item, info, marketing) {
   </article>`;
 }
 
-function savedPanel(path, kit) {
+function teamCheck({ base, kit, step, scope, discussion, discussions }) {
+  const earlier = discussions.filter(item => item.id !== step?.missionId);
+  const history = earlier.length ? `<details><summary>Earlier discussions · ${earlier.length}</summary>
+    ${earlier.map(item => `<p><a href="${base}/missions/${item.id}">${e(item.why)}</a>
+      · ${item.handoffs} of ${item.assignments} handoffs</p>`).join('')}</details>` : '';
+  if (!step) return `<div id="team-check">${history}</div>`;
+  const { review, screening, retest, scene } = step.kit;
+  const last = discussion?.tasks.at(-1);
+  const check = () => {
+    if (discussion) return `${discussion.complete ? `<div class="teaser-decision">
+        <strong>Project Lead</strong><p class="prose">${e(last.answer)}</p>
+        <a href="${base}/canvas?respond=${last.id}#lc-chat">Report what I noticed</a>
+      </div>` : ''}
+      <a class="quiet" href="${base}/missions/${discussion.id}">${discussion.complete ? 'Read every handoff' :
+        discussion.state === 'draft' ? 'Review mission draft' : 'Open team discussion'}</a>`;
+    if (!scope) return `<p><a href="${base}/missions?agents=1#scope">Configure local specialists and allow Plan</a> to ask your team.</p>`;
+    return `<form action="${base}/conversation/release-check" method="post">
+      <input type="hidden" name="revisionId" value="${step.revisionId}">
+      <input type="hidden" name="kitId" value="${kit.id}">
+      <input type="hidden" name="scopeId" value="${scope.id}">
+      <input type="hidden" name="key" value="${step.key}">
+      <p>The Project Lead will ask ${kitTeam(step.kind).slice(1, -1).map(e).join(', then ')} what to check first.</p>
+      <button class="quiet">${scope.mode === 'yolo' ? 'Ask the team now' : 'Draft a team check'}</button>
+      <p class="meta">Text only. The team gets the approved words, timing and release status. You test and decide what to share.</p>
+    </form>`;
+  };
+  return `<section id="team-check" class="kit-team">
+    <h2>Before you share</h2>
+    <p class="meta">${e(scene)} · Review ${e(review)}${step.kind === 'branching' ? ' · Screening ' + e(screening) : ''}
+      ${retest === 'unrecorded' ? '' : ' · Retest ' + e(retest)}</p>
+    <p>${e(step.why)}</p>
+    <div class="row"><a href="${e(step.href)}">${e(step.label)}</a>
+      <a href="${base}/canvas?revision=${step.revisionId}#lc-chat">Open team chat</a></div>
+    ${check()}${history}
+  </section>`;
+}
+
+function savedPanel(path, kit, team) {
   return `<section class="panel">
     <p class="eyebrow">${kit.release_id ? 'Release' : 'Prelaunch'} · ${e(marketingChannels[kit.channel])}</p>
     <h2>${e(kit.title)}</h2><p class="prose">${e(kit.copy)}</p>
@@ -85,10 +123,12 @@ function savedPanel(path, kit) {
       '<p class="cue-change">Export stopped. The release or an approval changed. This saved pairing stays here for reference.</p>'}
     <details><summary>ZIP filename</summary><code class="preview-hash">gamebrain-teaser-${kit.id}.zip</code></details>
     <a href="${path}">Review another pairing</a>
+    ${team}
   </section>`;
 }
 
-export function teaserKitPage({ base, room, path, revision, project, info, kit, history, review }) {
+export function teaserKitPage(props) {
+  const { base, room, path, revision, project, info, kit, history, review } = props;
   const { render, copy } = info;
   const plan = render.playableTeaser;
   const marketing = base + '/marketing?revision=' + plan.revisionId;
@@ -107,7 +147,7 @@ export function teaserKitPage({ base, room, path, revision, project, info, kit, 
         ${kit ? '' : press(info, marketing) + decision(room, render, review)}
         ${kit ? '' : fingerprint(render)}
       </section>
-      ${kit ? savedPanel(path, kit) : `<section class="panel">
+      ${kit ? savedPanel(path, kit, teamCheck(props)) : `<section class="panel">
         <h2>Choose one message</h2>
         <p>Approve the clip and words separately. Approval also includes them in the full revision kit.
           Saving this smaller kit keeps only your selected pair. Nothing posts automatically.</p>

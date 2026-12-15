@@ -1633,6 +1633,17 @@ If a clip is unpinned, an approval is retired, or the release becomes unavailabl
 
 Schema 95 stores the pairing and its stage. It reuses existing media. Stop Studio and back up the database and managed files together before upgrading. Roll back with the matching older app and backup in a separate location, preserving subsequent work. The [film, playable movie and game rehearsals](../test/creative-guide.test.mjs) verify exact ZIP contents, review links, edited timing, withdrawal and recovery in a new directory. The playable movie uses the same footage twice. A kit for the second placement stays with that branch.
 
+#### Ask the team about a saved teaser
+
+An approved teaser can still give the wrong impression. For example, the elevator scene may appear only if someone chooses **Wait**. Does your message suggest everyone will see it?
+
+1. Open **Marketing → Saved teaser kits** and pick the message and clip you plan to use. Under **Before you share**, check the full revision’s review status. If Studio has a screening or retest result, read it here too. The next action follows this revision and pairing even when other messages are waiting for approval.
+2. With **Plan** enabled for local specialists, choose **Draft a team check**. Read the assignments and authorize the mission. In scoped YOLO, **Ask the team now** starts the discussion. Returning to the same check opens the existing mission.
+3. The Project Lead briefs Marketing. Film Delivery considers the cut in context. QA considers what the player can trigger or control. A playable movie gets both perspectives. The lead picks a check from the actual handoffs and explains why to start there. These specialists read the approved words, scene, timing and release status. They cannot see or hear your clip.
+4. Try the check yourself. Choose **Report what I noticed**. Canvas opens on the same revision with the selected specialist and Main Studio Agent addressed. Describe the difference you observed and save the follow-up. A comment on the pitch can lead to a wording experiment. A note about the controls can lead to a playtest. Neither changes the work automatically.
+
+Use **Open team chat** to read the conversation with the work in view. Each team handoff links back to the selected kit. If review or availability changes, reopen the kit for current evidence. Earlier discussions stay readable. A hold stops pending handoffs. Lifting the hold lets you request another check. The discussion stays private and gives no permission to publish or post.
+
 #### Playable film opening teasers
 
 Open **Opening-scene teaser** from a playable film revision. Choose a portrait or landscape MP4 and a time range of up to 30 seconds from its packaged opening scene. The FFmpeg mission freezes the source manifest, clip hash, and trim, then keeps the result private. **Draft press asset from teaser** pins the rendered bytes in Library and selects them for that revision's press kit. Separate press approval exposes the exact clip in the kit. The launch team receives the approved teaser's format and duration for that revision.
@@ -2533,6 +2544,8 @@ Choose **Review team drafts** on a launch mission, or open **Marketing → Relea
 #### Ask what to check before release
 
 Open **Canvas → Project conversation**. Expand the suggested action beside the version name. In project history the suggestion follows your working version. In Canvas it follows the version you opened, even if someone makes another build while you play.
+
+For a specific clip and message, [ask from the saved teaser kit](#ask-the-team-about-a-saved-teaser).
 
 1. Try the suggested action. A film may need a caption check, a game may have a failed retest and a playable movie may still need a screening. A moderation hold takes priority. If a saved listing changed, review its destinations again.
 2. For a second opinion, enable **Local specialist conversations** with **Plan** in the project scope. Choose **Draft release check-in** to inspect and authorize the two assignments. In scoped YOLO, **Run release check-in** starts them. Opening the same check-in again takes you to the existing mission.

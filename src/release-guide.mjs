@@ -15,7 +15,7 @@ const reviewQuestions = {
 
 // Build this from the selected version on every read. Nothing in this
 // briefing grants approval, publishes a version or changes the working pin.
-export function createReleaseGuide(db, listingPreview, listingDraft, workbench) {
+export function createReleaseGuide(db, listingPreview, listingDraft, workbench, teaserKits) {
   const revision = db.prepare(`SELECT v.label, v.build_evidence,
       json_type(b.build, '$.playableFilm') = 'object' AS branching
     FROM revision v
@@ -27,8 +27,12 @@ export function createReleaseGuide(db, listingPreview, listingDraft, workbench) 
     ORDER BY a.approved_at IS NOT NULL, a.rowid DESC`);
   const previous = db.prepare(`SELECT m.id FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
     WHERE m.project_id = ? AND json_extract(t.input, '$.releaseCheckIn.key') = ?
-      AND json_extract(t.input, '$.releaseCheckIn.scopeId') = ? ORDER BY m.rowid DESC LIMIT 1`);
-  return (projectId, revisionId, scopeId) => {
+      AND json_extract(t.input, '$.releaseCheckIn.scopeId') = ?
+      AND (json_type(t.input, '$.releaseCheckIn.kitId') IS NULL OR NOT EXISTS (
+        SELECT 1 FROM mission_task part JOIN mission_run r ON r.task_id = part.id
+        WHERE part.mission_id = m.id AND r.state IN ('failed','cancelled','interrupted')))
+      ORDER BY m.rowid DESC LIMIT 1`);
+  return (projectId, revisionId, scopeId, kitId) => {
     if (!revisionId) return;
     const saved = revision.get(projectId, revisionId);
     if (!saved) return;
@@ -49,7 +53,8 @@ export function createReleaseGuide(db, listingPreview, listingDraft, workbench) 
     const check = workbench.releaseCheck(projectId, revisionId);
     const kind = saved.branching ? 'branching' : listing.entry.hasWebBuild ? 'game'
       : listing.entry.destination === 'watch' ? 'film' : listing.entry.media === 'content' ? 'other' : listing.entry.media;
-    const assets = copy.all(projectId, revisionId);
+    const selection = kitId === undefined ? null : teaserKits.conversation(projectId, revisionId, kitId);
+    const assets = copy.all(projectId, revisionId).filter(item => !selection || item.id === selection.copyId);
     const drafts = assets.filter(asset => !asset.approved_at).length;
     const approved = assets.length - drafts;
     const first = assets[0];
@@ -94,9 +99,14 @@ export function createReleaseGuide(db, listingPreview, listingDraft, workbench) 
         'Review the audience view and delivery options. Publishing is a separate decision.');
     };
     const action = step();
+    const kit = selection && { ...selection.facts, review: listing.decision || 'pending',
+      screening: listing.screening ? (listing.screening.passed ? 'passed' : 'pending') : 'unrecorded',
+      retest: check ? (check.passed ? 'passed' : 'needs attention') : 'unrecorded' };
     const key = createHash('sha256').update(JSON.stringify([revisionId, listing.reviewKey, draft?.id, draft?.reviewKey,
-      action, check, assets.map(a => [a.id, a.version, a.approved_at])])).digest('hex');
+      action, check, assets.map(a => [a.id, a.version, a.approved_at]), ...(kit ? [kitId, kit] : [])])).digest('hex');
     return { ...action, key, revisionId, revision: saved.label, kind, drafts, approved,
+      ...(kit && { kit, kitPath: target + '/teasers/' + encodeURIComponent(selection.moment) +
+        '/' + selection.renderId + '/kit?saved=' + kitId }),
       copyHref: !listing.held && assets.length ? campaign + '#release-copy' : undefined,
       source: !listing.held && first?.mission_id ? base + '/missions/' + first.mission_id + '#task-' + first.source_task_id : undefined,
       missionId: scopeId && previous.get(projectId, key, scopeId)?.id };
@@ -106,18 +116,26 @@ export function createReleaseGuide(db, listingPreview, listingDraft, workbench) 
 // Keep the completed exchange as the source, even if another creator
 // advances the release while the person watching is typing a response.
 export function completedCheckIn(db, projectId, taskId) {
-  const saved = db.prepare(`SELECT m.id, a.input, r.answer AS check_text, s.answer AS coaching
+  const saved = db.prepare(`SELECT m.id, a.input, r.answer AS check_text, s.answer AS coaching, owner.specialist
     FROM mission m JOIN mission_task a ON a.mission_id = m.id AND a.position = 1
-    JOIN mission_task b ON b.mission_id = m.id AND b.position = 2
-    JOIN mission_run r ON r.task_id = a.id AND r.state = 'completed'
+    JOIN mission_task b ON b.mission_id = m.id AND b.position = coalesce(json_extract(a.input, '$.releaseCheckIn.lastPosition'), 2)
     JOIN mission_run s ON s.task_id = b.id AND s.state = 'completed'
+    LEFT JOIN local_job j ON j.id = s.delivery_id AND j.task_id = b.id AND j.status = 'completed'
+    JOIN mission_task owner ON owner.mission_id = m.id AND CASE
+      WHEN json_type(a.input, '$.releaseCheckIn.kitId') IS NULL THEN owner.id = a.id
+      ELSE owner.position > 1 AND owner.position < b.position AND owner.specialist = j.result ->> '$.kitLead' END
+    JOIN mission_run r ON r.task_id = owner.id AND r.state = 'completed'
     WHERE m.project_id = ? AND b.id = ? AND json_type(a.input, '$.releaseCheckIn') = 'object'`)
     .get(projectId, taskId);
   if (!saved?.check_text || !saved.coaching) throw new StudioError('Open a completed release check-in for this project.', 404);
   const { releaseCheckIn, specialistWork } = JSON.parse(saved.input);
-  const { lead, kind, stage } = specialistWork.releaseBriefing;
+  const { kind, stage, kit } = specialistWork.releaseBriefing;
+  // The creator is responding to the selected department's check. A
+  // question about the pitch should never become a gameplay change.
+  const focus = saved.specialist === 'Marketing & Audience Lead' ? 'copy' : 'review';
   return { missionId: saved.id, taskId, revisionId: releaseCheckIn.revisionId, revision: releaseCheckIn.revision,
-    report: { lead, kind, stage, specialistCheck: saved.check_text, coaching: saved.coaching } };
+    report: { lead: saved.specialist, kind, stage: kit ? focus : stage, ...(kit && { kit }),
+      specialistCheck: saved.check_text, coaching: saved.coaching } };
 }
 
 export function releaseObservation(db, projectId, fields, binding) {
