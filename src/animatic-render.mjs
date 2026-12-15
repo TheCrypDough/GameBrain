@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { stageSettings } from './animatic.mjs';
 import { inspectMedia } from './inspect-media.mjs';
 import { rate, stageSound } from './stage-sound.mjs';
+import { saveSnapshot } from './private-media.mjs';
 
 const fps = 24;
 export async function renderStage(shots, format, work, { executablePath, filename = 'stage',
@@ -49,6 +50,27 @@ export async function renderStage(shots, format, work, { executablePath, filenam
   } finally {
     await browser.close();
   }
+  return checkStage(clip, tall, sequence, probe);
+}
+
+// The creator chose a change to the sound only. Keep the original encoded
+// picture, even when the host's browser or fonts have changed since then.
+export async function retimeStage(picture, shots, scratch, { ffmpeg, probe, reviewMedia }) {
+  if (shots.length !== 1) throw new Error('Choose one rehearsal scene.');
+  const [shot] = shots;
+  const settings = stageSettings({ ...shot, seconds: String(shot.seconds) });
+  const source = join(scratch, 'picture.mp4'), pcm = join(scratch, 'timing.pcm'), clip = join(scratch, 'take.mp4');
+  const saved = await reviewMedia.withVerified(picture, (handle, info) => saveSnapshot(handle, info, source));
+  if (saved.sha256 !== picture.sha256 || saved.size !== picture.size) throw new Error('The recorded scene changed.');
+  await writeFile(pcm, Buffer.from(stageSound(settings).buffer));
+  await ffmpeg(['-protocol_whitelist', 'file', '-f', 'mov', '-i', source,
+    '-f', 's16le', '-ar', String(rate), '-ac', '1', '-i', pcm,
+    '-map', '0:v:0', '-map', '1:a:0', '-map_metadata', '-1', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '128k',
+    '-movflags', '+faststart', clip]);
+  return checkStage(clip, false, [settings], probe);
+}
+
+async function checkStage(clip, tall, sequence, probe) {
   const report = await inspectMedia(clip, { executable: probe, formatWhitelist: 'mov' });
   const [video, audio] = report.streams;
   const duration = sequence.reduce((n, shot) => n + shot.seconds, 0);

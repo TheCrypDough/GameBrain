@@ -4,7 +4,7 @@ import { choice, StudioError } from './studio-fields.mjs';
 // Order is part of the proposal. The two endings are alternatives, never
 // adjacent shots in a film. Labels are display text, not lookup keys.
 export const stageSlots = ['opening', 'first', 'second'];
-export const stageActions = { team: 'Stage the choices', scenes: 'Render playable scenes',
+export const stageActions = { team: 'Stage the choices', scenes: 'Render playable scenes', sound: 'Retimed scene',
   first: 'Film · first ending', second: 'Film · second ending' };
 
 export function stageTitles(plan) {
@@ -19,10 +19,20 @@ export function stageBoard(plan) {
         : plan.waitChoice && plan.mode === 'during' ? 'Keep the choices readable over the opening.' : 'Hold the last frame for the decision.' })) };
 }
 
-export function planStageRequest(planId, fields) {
+export function planStageRequest(planId, fields, original) {
   const { requestId, scopeId } = fields;
   const intent = choice(fields.intent, stageActions, 'stage action');
   const source = { planId, intent, requestId, scopeId };
+  if (intent === 'sound') {
+    if (!original || original.planId !== planId) throw new StudioError('Open the recorded scene in the film editor.', 409);
+    const { index, shots, teamId, renderId } = original;
+    const cue = choice(fields.cue, stageOptions.cue, 'sound timing');
+    if (shots[index].sound === 'silence' || shots[index].cue === cue) {
+      throw new StudioError('Choose a different start for an audible sound.');
+    }
+    return { ...source, index, renderId, ...(teamId && { teamId }),
+      shots: shots.map((shot, i) => i === index ? { ...shot, cue } : shot) };
+  }
   if (intent === 'team') return source;
   const shots = stageSlots.map((_, i) => stageSettings(Object.fromEntries(
     Object.keys(stageOptions).map(key => [key, fields[key + i]]))));
@@ -32,6 +42,10 @@ export function planStageRequest(planId, fields) {
 export function stageOutputs(plan, request) {
   const { shots, intent } = request;
   const titles = stageTitles(plan);
+  if (intent === 'sound') {
+    const shot = shots[request.index];
+    return [{ title: titles[request.index] + ' · ' + stageOptions.cue[shot.cue], shots: [shot] }];
+  }
   if (intent === 'scenes') return shots.map((shot, i) => ({ title: titles[i], shots: [shot] }));
   const end = stageSlots.indexOf(intent);
   return [{ title: titles[0] + ' → ' + titles[end], shots: [shots[0], shots[end]] }];

@@ -13,7 +13,7 @@ import { measureSound, saveEditFrames } from './edit-inspection.mjs';
 import { localSpeechModel, transcribeRender } from './speech-captions.mjs';
 import { timeNarration } from './narration-edit.mjs';
 import { renderPromo } from './promo-renderer.mjs';
-import { renderStage } from './animatic-render.mjs';
+import { renderStage, retimeStage } from './animatic-render.mjs';
 
 const execute = promisify(execFile);
 const formats = { landscape: [1280, 720], portrait: [720, 1280] };
@@ -110,11 +110,12 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
     await mkdir(scratchRoot, { recursive: true, mode: 0o700 });
     const scratch = await mkdtemp(join(scratchRoot, 'cut-'));
     try {
-      const { animatic, stageShots } = job.input;
+      const { animatic, stageShots, stagePicture } = job.input;
       if (animatic || stageShots) {
         if (!browser) throw new Error('Choose a local Chromium executable to render stand-ins.');
         const shots = animatic?.shots ?? stageShots;
-        const path = await renderStage(shots, format, scratch, { executablePath: browser, executable, probe });
+        const path = stagePicture ? await retimeStage(stagePicture, shots, scratch, { ffmpeg, probe, reviewMedia })
+          : await renderStage(shots, format, scratch, { executablePath: browser, executable, probe });
         const preview = await reviewMedia.retainRender(path);
         const durationSeconds = shots.reduce((duration, shot) => duration + shot.seconds, 0);
         return { status: 'completed', answer: `Verified ${shots.length} animated ${shots.length === 1 ? 'stand-in' : 'stand-ins'} in a private ${durationSeconds} s MP4 with sound track.`,

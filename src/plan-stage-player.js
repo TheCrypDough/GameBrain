@@ -1,5 +1,6 @@
 import './stage-scene.js';
 import { rate, stageSound } from './stage-sound.mjs';
+import { audition } from './sound-audition.js';
 
 const root = document.querySelector('.plan-stage');
 const one = selector => root.querySelector(selector);
@@ -202,13 +203,14 @@ try {
   }
 } catch { /* Storage is optional for playback. */ }
 
-function select(index) {
+function select(index, keepPosition = false) {
   active = index;
   rows.forEach((row, i) => {
     row.hidden = index !== i;
     const silent = form.elements['sound' + i].value === 'silence';
     const shift = row.querySelector('[data-shift]');
     shift.hidden = silent;
+    row.querySelector('[data-audition]').hidden = silent;
     shift.textContent = form.elements['cue' + i].value === 'start' ? 'Try late sound' : 'Try sound at the start';
     row.querySelector('[data-field=cue]').closest('label').hidden = silent;
     if (i === index) selects[i].setAttribute('aria-current', 'true');
@@ -223,11 +225,28 @@ function select(index) {
   one('button[type=reset]').hidden = !changes.length;
   one('[data-change]').textContent = changes.length ? 'Changes in this tab · ' +
     changes.map(control => control.selectedOptions[0].text).join(' · ') : '';
-  resetPlayer();
+  if (!keepPosition) resetPlayer();
 }
 
 selects.forEach((button, i) => button.addEventListener('click', () => select(i)));
 rows.forEach((row, i) => {
+  row.querySelector('[data-audition]').addEventListener('click', () => {
+    if (running) hold();
+    for (const film of films) film.pause();
+    const edges = i ? [{ label: 'From ' + title(0), shot: shot(0), before: true }] :
+      [1, 2].map(next => ({ label: 'Into ' + title(next), shot: shot(next) }));
+    const view = audition({ shot: shot(i), title: title(i), edges });
+    if (form.dataset.crew) {
+      const crew = JSON.parse(form.dataset.crew);
+      view.setCrew({ editor: crew.editor, proposal: crew.shots[i] });
+    }
+    view.action.textContent = 'Use B in rehearsal';
+    view.action.addEventListener('click', () => {
+      form.elements['cue' + i].value = view.cue.value;
+      select(i, true);
+      view.dismiss();
+    });
+  });
   row.querySelector('[data-solo]').addEventListener('click', () => {
     begin(i, 'solo');
     monitor.scrollIntoView({ block: 'nearest' });

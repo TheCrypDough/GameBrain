@@ -140,6 +140,7 @@ import { ideaPage, storyEditorPage, videoIdeaPage } from './idea-page.mjs';
 import { ideaDiscussion, ideaRoom, meetingReport } from './idea-room.mjs';
 import { planStagePage } from './plan-stage-page.mjs';
 import { stagePlacements } from './plan-stage.mjs';
+import { soundComparison } from './sound-comparison.mjs';
 import { cinematicSource, cinematicScenes, sceneRehearsal, assembleCinematics, assembleReturnPair, assembleReturnCue, returnPlan, returnProposal, revisedScene } from './game-cinematics.mjs';
 import { cueLine, returnSounds } from './transition-cues.mjs';
 import { cinematicPage, gameScenePage, returnSetupPage } from './cinematic-page.mjs';
@@ -168,7 +169,8 @@ const cameraCrewScript = await readFile(new URL('./camera-crew-browser.js', impo
 const filmProgressScript = await readFile(new URL('./film-progress.js', import.meta.url), 'utf8');
 const outcomeReplayScript = await readFile(new URL('./film-outcome-browser.js', import.meta.url), 'utf8');
 const filmMomentScript = await readFile(new URL('./film-moment.js', import.meta.url), 'utf8');
-const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'stage-player.js', 'plan-stage-player.js'].map(async file =>
+const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'stage-player.js', 'plan-stage-player.js',
+  'sound-audition.js', 'film-sound-editor.js'].map(async file =>
   ['/' + file, await readFile(new URL('./' + file, import.meta.url), 'utf8')])));
 const comparisonGuideScript = await readFile(new URL('./comparison-guide.js', import.meta.url), 'utf8');
 const comparisonPracticeScript = await readFile(new URL('./comparison-practice.js', import.meta.url), 'utf8');
@@ -278,6 +280,7 @@ const filmOutcomeRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uu
 const gameplayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/gameplay(/cut)?$`);
 const playableFilmRoute = new RegExp(`^/studio/projects/(${uuid})/content/playable-film(?:/(rehearse|screen|paths))?$`);
 const planStageRoute = new RegExp(`^/studio/projects/(${uuid})/content/playable-film/stage/(${uuid})$`);
+const soundTakeRoute = new RegExp(`^/studio/projects/(${uuid})/content/playable-film/sound/([a-f0-9]{64})$`);
 const findingCaptureRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/findings$`);
 const workbenchRoute = new RegExp(`^/studio/projects/(${uuid})/workbench(?:/(${uuid})(?:/(image|mission|retest|release|first-review|repeat-review|film-review|browser-retest|browser-repair|prototype-repair|browser-rebuild|desktop-retest|desktop-rebuild|desktop-candidate-rebuild|android-retest))?)?$`);
 const editorRegressionRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/editor-checks(?:/(?:(batch-retest)|([a-f0-9]{64})(?:/(retest))?))?$`);
@@ -3984,6 +3987,50 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const missionId = store.missions.draftBlenderShot(projectId, shot);
           return redirect(response, `/studio/projects/${projectId}/missions/${missionId}`);
         }
+        const soundTake = path.match(soundTakeRoute);
+        if (soundTake) {
+          const [, projectId, renderId] = soundTake;
+          const missions = store.missions;
+          const report = id => missions.stageSoundTake(projectId, renderId, id);
+          if (method === 'GET' && url.searchParams.has('download')) {
+            const take = report(url.searchParams.get('mission') ?? '');
+            if (!take.recording || !reviewMedia) throw new StudioError('Finish rendering B before downloading.', 409);
+            const html = await soundComparison(missions.stageSoundSource(projectId, renderId),
+              missions.stageSoundSource(projectId, take.recording.id), reviewMedia);
+            response.setHeader('Content-Type', 'text/html; charset=utf-8');
+            response.setHeader('Content-Disposition', 'attachment; filename="gamebrain-sound-comparison.html"');
+            return response.end(html);
+          }
+          if (method === 'GET' && url.searchParams.has('mission')) {
+            return canvasReply(response, report(url.searchParams.get('mission')));
+          }
+          const original = missions.stageSoundSource(projectId, renderId);
+          const configured = runner.stageConfigured && reviewMedia;
+          if (method === 'GET') {
+            const scope = missions.scope(projectId);
+            const crew = original.crew;
+            return canvasReply(response, { requestIds: { start: randomUUID(), middle: randomUUID(), late: randomUUID() }, scopeId: scope?.id,
+              mode: configured && canRenderCut(scope) ? scope.mode : null,
+              ...(crew && { editor: crew.editor, proposal: crew.shots[original.index] }),
+              takes: missions.recentSoundTakes(projectId, renderId) });
+          }
+          if (method !== 'POST') throw new StudioError('Use the sound comparison controls.', 405);
+          const fields = await formData(request, 2048);
+          if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.', 401);
+          if (!configured) throw new StudioError('Check the Studio rendering tools.', 409);
+          if (fields.intent === 'approve') {
+            const draft = report(fields.missionId);
+            if (!draft.reviewKey || draft.reviewKey !== fields.reviewed) {
+              throw new StudioError('Reopen this comparison and check the mission and permissions.', 409);
+            }
+            missions.authorize(projectId, draft.id, 'mission', fields.reviewed);
+            return canvasReply(response, report(draft.id));
+          }
+          if (fields.intent !== 'sound') throw new StudioError('Choose the timing to render.');
+          const id = missions.draftPlanStage(projectId, original.planId, fields,
+            (task, input) => runner.validateTask(task, input), renderId);
+          return canvasReply(response, report(id), 201);
+        }
         const stage = path.match(planStageRoute);
         if (stage) {
           const [, projectId, planId] = stage;
@@ -4111,7 +4158,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const renderId = url.searchParams.get('render');
             const incoming = renderId ? store.content.render(projectId, renderId) : undefined;
             response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') +
-              "; script-src 'self'" + (incoming ? "; media-src 'self'" : ''));
+              "; script-src 'self'; connect-src 'self'; media-src 'self'");
             const draft = plan?.graph ?? store.playableFilms.draft(projectId);
             let placements;
             if (query.has('stage')) {

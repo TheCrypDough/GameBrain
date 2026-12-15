@@ -19,15 +19,17 @@ function inspector(shots, titles) {
         `<option value="${value}"${value === String(shot[key]) ? ' selected' : ''}>${e(label)}</option>`).join('')}
     </select></label>`).join('')}</div>
     <div class="row"><button type="button" class="quiet" data-solo>Play this shot</button>
-      <button type="button" class="quiet" data-shift>Change sound timing</button></div>
+      <button type="button" class="quiet" data-shift>Change sound timing</button>
+      <button type="button" class="quiet" data-audition>Compare sound</button></div>
   </fieldset>`).join('');
 }
 
 function recordings(base, { id, plan, request, renders }, placement) {
   if (!renders) return '';
   const scenes = request.intent === 'scenes';
+  const retimed = request.intent === 'sound';
   return `<section class="panel stage-results" id="screening">
-    <h2>${scenes ? 'Three private scenes' : 'Your private film'}</h2>
+    <h2>${scenes ? 'Three private scenes' : retimed ? 'Retimed scene' : 'Your private film'}</h2>
     <p>These recordings belong to <a href="${base}/missions/${id}">the saved render mission</a>. Changing the rehearsal leaves them intact.</p>
     <div class="stage-films${scenes ? ' branches' : ''}">${renders.map((render, i) => {
       const url = base + '/content/renders/' + render.id + '/preview';
@@ -38,6 +40,8 @@ function recordings(base, { id, plan, request, renders }, placement) {
     ${scenes ? placement ? `<p>Check both endings. Only empty slots will be filled in the editor. Review the draft there before saving.</p>
       <a class="action" href="${base}/content/playable-film?fromPlan=${plan.missionId}&amp;stage=${id}">Review in playable film editor</a>`
       : `<p>Your draft already has footage or uses different paths. <a href="${base}/content/playable-film">Choose renders in the editor</a> to keep control of each placement.</p>`
+      : retimed ? `<p>In the film editor, open Compare sound on the original scene to use this recording.</p>
+        <a href="${base}/content/playable-film">Open film editor</a>`
       : renders[0].revision_id ? `<a href="${base}/canvas?revision=${renders[0].revision_id}">Open film on Canvas</a>` :
         `<form method="post" action="${base}/revisions">
           <input type="hidden" name="destination" value="watch">
@@ -104,7 +108,8 @@ export function planStagePage(project, study, { scope, setup, canPlan, canRender
             ${team.id !== id ? `<a href="${path}?mission=${team.id}">Reopen crew rehearsal</a>` : ''}
             ${changed.length ? `<details><summary>Your changes from the crew’s take</summary><ul>${changed.join('')}</ul></details>` : ''}` : !study.shots ?
             `<p>Example sets and sounds. Choose your own or have the Storyboard Artist and Editor stage your plan.</p>` : ''}
-          <form method="post" id="direct-shots" action="${path}" data-source="${id ?? 'initial'}">
+          <form method="post" id="direct-shots" action="${path}" data-source="${id ?? 'initial'}"
+            ${team ? `data-crew="${e(JSON.stringify({ editor: team.editor, shots: team.shots }))}"` : ''}>
             ${requestFields()}
             ${team ? `<input type="hidden" name="teamId" value="${team.id}">` : ''}
             <div class="stage-strip">${['Opening', 'Ending 1', 'Ending 2'].map((name, i) =>
