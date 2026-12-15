@@ -200,14 +200,22 @@ export async function discussFilmObservation({ store, project, revisionId, other
   else assert.equal(await video.evaluate(player => Math.round(player.currentTime * 1000)), 490);
   await page.goto(origin + base + '/missions/' + mission.id);
   const direction = page.locator('#direction-' + mission.tasks.at(-1).id + '-1');
-  await direction.locator('summary').click();
-  assert.ok((await direction.locator('[name=brief]').inputValue()).includes(interactive ? 'Choose “Follow the echo” again.' : '0.750 s'));
+  assert.ok(await direction.locator('[name=brief]').isVisible());
+  const suggestion = await direction.locator('[name=brief]').inputValue();
+  assert.ok(suggestion && !suggestion.includes('\n') && !suggestion.includes(mission.tasks[2].answer));
+  assert.ok((await direction.locator('..').innerText()).includes(interactive ? 'Choose “Follow the echo” again.' : '0.750 s'));
   if (interactive) assert.equal(await direction.locator('[name=brief]').getAttribute('maxlength'), '900');
   await direction.locator('[name=brief]').fill('Keep the echo. Try a pause before the response.');
   const noteId = await direction.locator('[name=requestId]').inputValue();
-  await Promise.all([page.waitForNavigation(), direction.getByRole('button', { name: 'Post direction on Canvas' }).click()]);
+  await Promise.all([page.waitForNavigation(), direction.getByRole('button', { name: 'Save direction and continue' }).click()]);
   const result = store.canvasNote(project, noteId);
   assert.equal(result.revision_id, otherCut);
+  const next = store.releaseExperiment(project, noteId);
+  assert.equal(next.comparisonId, id);
+  assert.equal(next.question, 'Can I follow the echo on the first viewing?');
+  assert.equal(next.direction, 'Keep the echo. Try a pause before the response.');
+  assert.ok(next.repeat.includes(mission.tasks[2].answer));
+  assert.ok((await page.locator('[data-experiment]').innerText()).includes(next.direction));
   if (interactive) {
     assert.equal(page.url(), origin + base + '/revisions/' + otherCut + '/outcomes?note=' + noteId);
     assert.deepEqual(result.filmOutcome, store.comparisons.filmPair(project, id).candidate);
@@ -216,6 +224,20 @@ export async function discussFilmObservation({ store, project, revisionId, other
     assert.equal(result.position_ms, 750);
   }
   assert.equal(store.comparisons.get(project, id).observations, 'Both versions led me to the same beat.');
+  const copyPath = base + '/content?note=' + noteId;
+  assert.equal(store.content.screeningCopy(project, noteId), undefined);
+  assert.equal((await send(copyPath, { intent: 'copy', cutId: randomUUID() })).status, 400);
+  const button = page.getByRole('button', { name: interactive ? 'Copy the outcome timeline' : 'Copy the screened timeline' });
+  await Promise.all([page.waitForNavigation(), button.click({ timeout: 5000 })]);
+  const copyId = store.content.screeningCopy(project, noteId);
+  assert.ok(copyId, (await page.locator('body').innerText()).slice(0, 400));
+  const copy = base + '/content/cuts/' + copyId;
+  assert.equal(page.url(), origin + copy);
+  assert.equal(await post(copyPath, { intent: 'copy' }), copy);
+  assert.equal(store.content.details(project, copyId).experiment.noteId, noteId);
+  assert.equal(await page.locator('[data-experiment] a', { hasText: 'Previous comparison' }).getAttribute('href'), index + '/' + id);
+  if (interactive) assert.ok(await page.locator('a[href*="playable-film?outcome=' + noteId + '"]').count());
+  return { copy, copyId, noteId, next, copyPath };
 }
 
 export function filmCheckReply(packet) {

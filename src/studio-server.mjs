@@ -50,7 +50,7 @@ import { createOpenBotTextBackend } from './openbot-text-backend.mjs';
 import { downloadPressKit } from './press-kit.mjs';
 import { assemblePlayableFilm, createFilmAssemblyRunner, playableFilmPlayer, playedMedia } from './playable-film.mjs';
 import { draftPlayableTeaser, playableTeaserSource } from './playable-film-teaser.mjs';
-import { filmNote, filmOutcomes, outcomeBrief, outcomeLabel, outcomePaths, outcomeQuestion, outcomeTeams, recordedOutcome, selectedOutcome } from './film-outcomes.mjs';
+import { filmNote, filmOutcomes, outcomeBrief, outcomeEdit, outcomeLabel, outcomePaths, outcomeQuestion, outcomeTeams, recordedOutcome, selectedOutcome } from './film-outcomes.mjs';
 import { filmOutcomePage, screeningEditPage } from './studio-pages.mjs';
 import { createPrivateStreamer } from './private-media.mjs';
 import { createPortableEngineRunner, portablePlans, portableSpecialist, readPortableTools, verifyPortableResult } from './portable-engine.mjs';
@@ -1516,7 +1516,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const fields = await formData(request);
           if (Boolean(plan) !== (fields.planDigest !== undefined)) throw new StudioError('Reopen the selected game plan.', 409);
           if (fields.experimentChange?.trim()) {
-            if (!source?.experiment) throw new StudioError('Reopen the original experiment before editing.', 409);
+            if (!source?.experiment || source.experiment.direction) throw new StudioError('Reopen the original experiment before editing.', 409);
             source.experimentChange = required(fields.experimentChange, 'One change to try', 500);
             source.note += '\nChange to try · ' + source.experimentChange;
           }
@@ -1668,7 +1668,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               const route = changeRoute(check);
               const note = store.postBrief(projectId, { id: requestId, brief: fields.brief },
                 { revisionId, source: view.source, ...(view.ms !== null && { positionMs: String(view.ms) }) },
-                undefined, { id: check.id, observation: fields.observation });
+                undefined, { teamCheck: { id: check.id, observation: fields.observation } });
               return redirect(response, back + '/' + route + note);
             }
             let id, observations;
@@ -1768,6 +1768,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const findingId = url.searchParams.get('finding');
           let note = noteId && store.canvasNote(projectId, noteId);
           if (noteId !== null && !note) throw new StudioError('This Canvas note is unavailable in this project.', 404);
+          if (note) note.experiment = store.releaseExperiment(projectId, noteId);
           if (questionId !== null) {
             if (note) throw new StudioError('Choose one Canvas post.');
             note = store.canvasQuestionView(projectId, questionId);
@@ -2320,6 +2321,22 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               }, { kind: 'brief', postId: note.brief_id, requestId: fields.requestId, question, outcomeReview: true, cueDelay });
               return redirect(response, base + '/missions/' + id);
             }
+            if (note && fields.intent === 'replace' && query.size === 1) {
+              if (!reviewMedia || !fields.renderId || Object.keys(fields).some(key => !['intent', 'renderId'].includes(key))) {
+                throw new StudioError('Choose one finished render from the outcome copy.', 409);
+              }
+              const cut = store.content.screeningCopy(projectId, note.brief_id);
+              if (!cut) throw new StudioError('Copy this outcome before replacing its scene.', 409);
+              const replacement = store.content.cutRender(projectId, cut, fields.renderId);
+              let next = store.outcomeRevision(projectId, replacement.id);
+              if (!next) {
+                const edit = await outcomeEdit(original.build, webBuilds, note.filmOutcome, replacement,
+                  id => store.content.render(projectId, id));
+                next = await assemblePlayableFilm(edit, { webBuilds, reviewMedia }, build =>
+                  store.saveOutcomeRevision(projectId, replacement.id, build));
+              }
+              return redirect(response, current + '&candidate=' + next);
+            }
             if (candidate && fields.intent === 'compare') {
               const target = selectedOutcome(candidate.paths, fields.route, fields.manifest);
               const id = store.comparisons.create(projectId, { id: fields.requestId, baseline: revisionId,
@@ -2335,6 +2352,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           return page(response, filmOutcomePage(store.project(projectId), {
             original, selected, src, note, candidate, scope, configured: runner.localTextConfigured && typeof runner.validateTask === 'function',
             experiment: note && store.releaseExperiment(projectId, note.brief_id),
+            copyId: note && store.content.screeningCopy(projectId, note.brief_id),
             sourceCut: store.content.outcomeCut(projectId, selected.to, original.build.playableFilm.sourceRenders),
             recent: store.filmOutcomeNotes(projectId, revisionId),
             pairs: note && store.comparisons.forFilmNote(projectId, note.brief_id),
@@ -2468,7 +2486,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             if (operation === 'direction') {
               const saved = store.comparisons.get(projectId, id);
-              const { canvasReplyPlan: { source, team }, fromMission } = store.missions.canvasOption(projectId, fields);
+              const { canvasReplyPlan: { source, team }, fromMission, option } = store.missions.canvasOption(projectId, fields);
+              const directionMission = source.experimentNoteId && option === 1 ? fromMission : undefined;
               const { revisionId, view } = source.canvasReference ?? {};
               if (source.comparisonId !== id || team?.missionId !== fromMission || !view ||
                   ![saved.baseline_id, saved.candidate_id].includes(revisionId)) {
@@ -2484,12 +2503,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 const target = await outcomePaths(store, webBuilds, projectId, revisionId);
                 const { reference: verified } = recordedOutcome(target.paths, reference);
                 const note = store.postBrief(projectId, { id: fields.requestId, brief: outcomeBrief(verified, fields.brief) },
-                  { revisionId, source: 'web' }, verified);
+                  { revisionId, source: 'web' }, verified, { directionMission });
                 return redirect(response, `${base}/revisions/${revisionId}/outcomes?note=${note}`);
               }
               const note = store.postBrief(projectId, { id: fields.requestId, brief: fields.brief },
                 { revisionId, source: view.source, ...(view.clipId && { clipId: view.clipId }),
-                  ...(view.ms !== null && { positionMs: String(view.ms) }) });
+                  ...(view.ms !== null && { positionMs: String(view.ms) }) }, undefined, { directionMission });
               if (view.source === 'preview' && view.ms !== null && store.content.recutDuration(projectId, revisionId) > view.ms) {
                 return redirect(response, `${base}/content?note=${note}`);
               }
@@ -4109,11 +4128,28 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const projectPath = `/studio/projects/${projectId}`;
           back = `${projectPath}/content`;
           const content = store.content;
+          if (method === 'POST' && !resource && url.searchParams.has('note')) {
+            const noteId = url.searchParams.get('note');
+            const fields = await formData(request);
+            if (fields.intent !== 'copy' || Object.keys(fields).length !== 1 || url.searchParams.size !== 1) {
+              throw new StudioError('Open the saved note to copy its timeline.');
+            }
+            const note = store.canvasNote(projectId, noteId);
+            let outcome;
+            if (note?.filmOutcome) {
+              const { paths, build } = await outcomePaths(store, webBuilds, projectId, note.revision_id);
+              const { to } = recordedOutcome(paths, note.filmOutcome);
+              outcome = { to, sourceRenders: build.playableFilm.sourceRenders };
+            }
+            const id = content.copyScreening(projectId, noteId, outcome);
+            return redirect(response, `${back}/cuts/${id}`);
+          }
           if (method === 'GET' && !resource && url.searchParams.has('note')) {
             const source = content.screeningEdit(projectId, url.searchParams.get('note'));
             const scope = store.missions.scope(projectId);
             return page(response, screeningEditPage(store.project(projectId), source, {
               experiment: store.releaseExperiment(projectId, source.review.noteId),
+              copyId: content.screeningCopy(projectId, source.review.noteId),
               scopeId: scope?.id, automatic: scope?.mode === 'yolo',
               canTranscribe: Boolean(runner.speechModel && reviewMedia && canRenderCut(scope)),
               canInspectShots: Boolean(workbenchFiles && runner.canInspectShots),
@@ -4138,7 +4174,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const voices = canNarrate && (references.length || canConsultSpecialists(scope)) ? await runner.voiceOptions?.() ?? [] : [];
             const briefs = canConsultSpecialists(scope) && voices.some(voice => voice.provider === 'espeak') &&
               await runner.localTextReady?.() ? store.recentBriefs(projectId) : [];
-            return page(response, cutPage(store.project(projectId), details, content.renders(projectId, cutId),
+            const renders = content.renders(projectId, cutId);
+            if (details.experiment?.path && renders.length) {
+              details.experiment.assembled = store.outcomeRevision(projectId, renders[0].id);
+            }
+            return page(response, cutPage(store.project(projectId), details, renders,
               { voices, references, briefs, scopeId: scope?.id, canPinTrailer: Boolean(libraryFiles && reviewMedia),
                 edits: store.missions.recentEdits(projectId, cutId), automatic: scope?.mode === 'yolo',
                 canTranscribe: Boolean(runner.speechModel && reviewMedia && canRenderCut(scope)),

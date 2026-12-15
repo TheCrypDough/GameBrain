@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { proposedEdit } from './release-experiment.mjs';
 import { outcomeLabel, outcomeTeams, outcomeTiming, reviewConstraint } from './film-outcomes.mjs';
 import { voiceDraft } from './voice-draft.mjs';
 import { artDecisions, artNoteLimit, artQuestionLimit, artReviewSpecialists } from './art-direction-store.mjs';
@@ -1238,15 +1239,23 @@ function revisionStatus(revision) {
     ({ accepted: 'Accepted', changes: 'Changes requested' }[revision.decision] ?? 'Awaiting review');
 }
 
-function experimentAction(base, test, open = '') {
+function experimentAction(base, test, open = '', label = 'Try this experiment') {
   if (!test) return '';
   const path = test.path ? outcomeUrl(base, test.revisionId, test.noteId) : base + '/comparisons?experiment=' + e(test.noteId);
   const last = test.latest;
-  return `<a class="quiet" ${open} href="${path}">Try this experiment</a>
+  return `<a class="quiet" ${open} href="${path}">${e(label)}</a>
     ${last ? `<a ${open} href="${base}/comparisons/${e(last.id)}">${e(last.label)} · ${e(comparisonVerdicts[last.verdict] ?? 'Awaiting your verdict')}</a>` : ''}`;
 }
 
 export function experimentSummary(base, test, showQuestion = false) {
+  if (test.direction) return `<div class="experiment" data-experiment>
+    <p class="experiment-by">${e(test.lead)} · ${e(test.label)}</p>
+    ${showQuestion ? `<p><strong>${e(test.question)}</strong></p>` : ''}
+    <p class="prose">${e(test.direction)}</p>
+    <p><strong>Check both versions</strong> · ${e(test.repeat)}</p>
+    <div class="row"><a href="${base}/canvas?recheck=${e(test.missionId)}" target="_blank" rel="noopener">Try the original ↗</a>
+      <a href="${base}/comparisons/${e(test.comparisonId)}">Previous comparison</a>
+      <a href="${base}/missions/${e(test.missionId)}">Team discussion</a></div></div>`;
   const [change, ...explanation] = test.kind === 'game' ? test.change.split(/(?<=\.) /u) : [test.change];
   return `<div class="experiment" data-experiment>
     <p class="experiment-by">${e(test.lead)} · ${e(test.label)}${test.ms === null ? '' : ' · ' + (test.ms / 1000).toFixed(3) + ' s'}</p>
@@ -1576,7 +1585,16 @@ function outcomeComparison(base, { note, before, after }, baseline, candidate) {
       Play each film to check the transition in context.</p></section>`;
 }
 
-export function filmOutcomePage(project, { original, selected, src, note, candidate, scope, configured, recent, alternatives, pairs, discussions, sourceCut, experiment }) {
+function copyScreeningAction(base, experiment, copyId) {
+  if (copyId) return `<a class="action" href="${base}/content/cuts/${e(copyId)}">Reopen your copy</a>`;
+  return `<form method="post" action="${base}/content?note=${e(experiment.noteId)}">
+    <input type="hidden" name="intent" value="copy">
+    <button class="action">${experiment.path ? 'Copy the outcome timeline' : 'Copy the screened timeline'}</button>
+    <p class="muted">Start with the clips, trims and sound from this screening. The original stays intact.</p>
+  </form>`;
+}
+
+export function filmOutcomePage(project, { original, selected, src, note, candidate, scope, configured, recent, alternatives, pairs, discussions, sourceCut, experiment, copyId }) {
   const base = projectPath(project.id);
   const url = outcomeUrl(base, original.revisionId);
   const current = outcomeUrl(base, original.revisionId, note?.brief_id);
@@ -1605,7 +1623,9 @@ export function filmOutcomePage(project, { original, selected, src, note, candid
     </section>`;
   const compare = note && `<section class="panel">
     <h2>Revise and compare</h2>
-    ${sourceCut ? `<p><a href="${cutPath(project.id, sourceCut.id)}#audio-cues" target="_blank" rel="noopener">Edit sound in ${e(sourceCut.title)} ↗</a></p>
+    ${experiment && (copyId || sourceCut?.canCopy) ? `${copyScreeningAction(base, experiment, copyId)}
+      <p>Render the copy to try it in a new playable version. The saved draft stays as it is.</p>`
+      : sourceCut ? `<p><a href="${cutPath(project.id, sourceCut.id)}#audio-cues" target="_blank" rel="noopener">Edit sound in ${e(sourceCut.title)} ↗</a></p>
       <p class="muted">This opens the current source cut. It may have changed. Cue time starts at the first frame of the outcome. Render the changed cut, then select it for this scene in the film draft.</p>` : ''}
     <p>Save a new private revision, then choose its corresponding path. The original stays available.</p>
     <a class="quiet" href="${base}/content/playable-film?outcome=${e(note.brief_id)}">Open current draft with note</a>
@@ -5348,12 +5368,12 @@ function directingForm({ base, path, clips, music, captions, narration, canTrans
         </form>` : `<p>Configure a local model and FFmpeg, then <a href="${base}/missions?agents=1#scope">allow Plan for Local specialist conversations and Render for the local FFmpeg worker</a>.</p>`;
 }
 
-function markedScreening(base, review) {
+function markedScreening(base, review, showNote = true) {
   if (!review) return '';
   const { board, positionMs, moment } = review;
   return `<p><a href="${base}/canvas?note=${e(review.noteId)}">Reopen ${e(review.label)} · ${(positionMs / 1000).toFixed(3)} s</a>
       · Clip ${moment.clip} at ${(moment.sourceMs / 1000).toFixed(3)} s in the original file</p>
-    <blockquote class="prose">${e(review.text)}</blockquote>
+    ${showNote ? `<blockquote class="prose">${e(review.text)}</blockquote>` : ''}
     ${board ? `<details><summary>Storyboard · ${e(board.title)}</summary>
       <p>${e(board.intent)}</p><p>${e(board.picture)}</p><p>${e(board.notes)}</p>
       <a href="${base}/content/storyboards/${e(board.id)}/${board.version}">Version ${board.version}</a></details>` : ''}`;
@@ -5363,12 +5383,12 @@ export function screeningEditPage(project, source, settings) {
   const { cut, clips, audioCues, captions, narration, review } = source;
   const base = projectPath(project.id);
   return layout('Revise this moment', `
-    <div class="hero"><a class="back" href="${base}/canvas?note=${e(review.noteId)}">← Canvas</a>
-      <h1>Revise this moment</h1>${markedScreening(base, review)}</div>
-    ${settings.experiment ? `<section class="panel">${experimentSummary(base, settings.experiment, true)}
-      <p>These controls change the cut. For sound or caption changes, <a href="${cutPath(project.id, cut.id)}">open the current timeline</a>.
-        Check it against the saved screening before editing. It may have changed.</p>
-      ${experimentAction(base, settings.experiment)}</section>` : ''}
+    <div class="${settings.experiment ? 'experiment-heading' : 'hero'}"><a class="back" href="${base}/canvas?note=${e(review.noteId)}">← Canvas</a>
+      <h1>Revise this moment</h1>${markedScreening(base, review, !settings.experiment?.direction)}</div>
+    ${settings.experiment ? `<section class="panel film-direction">${experimentSummary(base, settings.experiment, true)}
+      <div><h2>Edit picture, sound or captions</h2>
+      ${copyScreeningAction(base, settings.experiment, settings.copyId)}
+      <div class="row">${experimentAction(base, settings.experiment, '', 'Compare an existing cut')}</div></div></section>` : ''}
     <section class="panel feedback"><h2>Direct two cuts</h2>
       <p>Compare how the moment feels with different pacing. Both specialists receive your original note, its timing and any matching storyboard cue. Use the direction below to tell them what to try.</p>
       <p class="muted">If a free-paced second cut repeats the first or fails validation, the Editor gets one more chance to choose a different trim.</p>
@@ -5493,7 +5513,7 @@ export function transcriptPage(projectId, { input, missionId, track, render }) {
     </form><script src="/transcript.js" defer></script>`, 'studio');
 }
 
-export function cutPage(project, { cut, feedback, storyboard, clips, sources, audioSources, narration, audioCues, captions }, renders,
+export function cutPage(project, { cut, feedback, experiment, storyboard, clips, sources, audioSources, narration, audioCues, captions }, renders,
   { voices = [], references = [], briefs = [], scopeId, canPinTrailer, edits = [], sourceHash, automatic, canInspectShots,
     transcripts = [], canTranscribe, canRecord } = {}) {
   const path = cutPath(project.id, cut.id);
@@ -5524,12 +5544,27 @@ export function cutPage(project, { cut, feedback, storyboard, clips, sources, au
   const cuePath = path + '/audio-cues';
   const music = audioCues.filter(c => c.kind === 'music');
   return layout(cut.title, `
-    <div class="hero"><a class="back" href="${base}/content">← Content Studio</a><h1>${e(cut.title)}</h1>
+    <div class="${experiment ? 'experiment-heading' : 'hero'}"><a class="back" href="${base}/content">← Content Studio</a><h1>${e(cut.title)}</h1>
       <p>${e(cutFormats[cut.format])}</p>${storyboard ? `<a href="${storyboardPath(project.id, storyboard.id, storyboard.version)}">Source storyboard · Version ${storyboard.version}</a>` : ''}</div>
+    ${experiment ? `<section class="panel film-direction">
+      ${experimentSummary(base, experiment, true)}
+      <div><h2>${experiment.path ? 'Edit the outcome' : 'Edit a copy of the screening'}</h2>
+      <nav class="row" aria-label="Edit this copy"><a href="#timeline">Picture</a><a href="#audio-cues">Sound</a>
+        <a href="#narration">Narration</a><a href="#captions">Captions</a></nav>
+      ${experiment.path ? `<p>Render this copy, then replace the scene in a new playable version. Every path into this scene will use the new clip. Your working draft stays intact.</p>
+        ${experiment.assembled ? `<a class="action" href="${outcomeUrl(base, experiment.revisionId, experiment.noteId)}&amp;candidate=${e(experiment.assembled)}">Compare playable versions</a>`
+          : latest ? `<form method="post" action="${outcomeUrl(base, experiment.revisionId, experiment.noteId)}">
+            <input type="hidden" name="intent" value="replace"><input type="hidden" name="renderId" value="${e(latest.id)}">
+            <button class="action">Try the latest render in a private movie</button></form>` : ''}
+        <p><a href="${base}/content/playable-film?outcome=${e(experiment.noteId)}">Open the working draft with this note</a></p>`
+        : `<p>Change one thing and render a private revision. Watch for the same moment in your edit.</p>
+          ${latest?.revision_id ? `<a class="action" href="${base}/canvas?revision=${e(latest.revision_id)}">Compare the new cut</a>` : ''}`}
+      <div class="row">${experimentAction(base, experiment, '', experiment.path ? 'Return to the viewer path' : 'Compare an existing cut')}</div>
+      </div></section>` : ''}
     ${feedback ? `<section class="panel"><h2>Revising the moment at ${(feedback.frame_ms / 1000).toFixed(3)} s</h2>
       <p>This copy started with the released cut. Change one thing, then render to save a private revision.</p>
       <a class="quiet" href="${base}/workbench/${e(feedback.finding_id)}#film-review">${latest?.revision_id ? 'Compare the new cut' : 'Return to the note and team'}</a></section>` : ''}
-    <div class="detail-grid studio-grid"><section><h2>Timeline</h2>
+    <div class="detail-grid studio-grid"><section id="timeline"><h2>Timeline</h2>
       ${clips.length ? `<ol class="mission-steps">${clips.map((clip, index) => cutClip(clip, index, clips.length, path)).join('')}</ol>
         <form method="post" action="${path}/render"><button class="action">Draft render mission</button></form>`
         : '<p class="empty">Add your first video clip.</p>'}
@@ -5584,7 +5619,7 @@ export function cutPage(project, { cut, feedback, storyboard, clips, sources, au
       ${!audioSources.length ? '<p>Pin an MP3 or WAV version from the <a href="/studio/library">Library</a>.</p>'
         : audioCues.length < maxAudioCues ? `<details><summary>Add an audio cue</summary>${audioCueForm(cuePath, audioOptions)}</details>` : ''}
     </section>
-    <section class="panel feedback"><h2>Captions</h2>
+    <section class="panel feedback" id="captions"><h2>Captions</h2>
       <form method="post" action="${path}/captions">
         <label>Track label<input name="label" maxlength="80" value="${e(captions?.label ?? 'English')}" required></label>
         <label>Language tag<input name="language" maxlength="35" value="${e(captions?.language ?? 'en')}" required></label>
@@ -6513,13 +6548,16 @@ export function proposalCard(proposal, missionsPath, sourceMission, taskId, link
       ? `<p><a class="action" href="${missionsPath.slice(0, -'/missions'.length)}/canvas?recheck=${e(sourceMission)}"${inline ? ' target="_blank" rel="noopener"' : ''}>Try this check on Canvas${inline ? ' ↗' : ''}</a></p>`
       : inline
       ? `<p><a href="${missionsPath}/${e(sourceMission)}#${anchor}" target="_blank" rel="noopener">Edit direction for Canvas ↗</a></p>`
-      : `<details class="compare-consult" id="${anchor}"><summary>Use this direction</summary>
+      : `<details class="compare-consult" id="${anchor}"${revisiting ? ' open' : ''}><summary>Use this direction</summary>
         <form method="post" action="${missionsPath.slice(0, -'/missions'.length)}/comparisons/${e(comparisonId)}/direction">
           <input type="hidden" name="fromMission" value="${e(sourceMission)}"><input type="hidden" name="fromTask" value="${e(taskId)}">
           <input type="hidden" name="option" value="${index}"><input type="hidden" name="requestId" value="${randomUUID()}">
-          ${area('brief', 'Direction for the next revision', reference?.playable ? 900 : noteLimit, option.goal + '\n' + option.tasks[0].instructions)}
-          <p class="muted">Save a note on the version you chose for this discussion. You can review the next edit before building it.</p>
-          <button class="action">Post direction on Canvas</button>
+          ${area('brief', 'Direction for the next revision', reference?.playable ? 900 : noteLimit,
+            revisiting ? proposedEdit(option, reference.repeat) : option.goal + '\n' + option.tasks[0].instructions)}
+          ${revisiting ? `<p class="muted">Save your wording on ${e(reference.label)}. The check travels with it. You decide when to build or render.</p>
+            <button class="action">Save direction and continue</button>` :
+            `<p class="muted">Save a note on the version you chose for this discussion. You can review the next edit before building it.</p>
+            <button class="action">Post direction on Canvas</button>`}
         </form></details>`;
     const body = `${work}${direction}
       ${missionIds[index] ? `<p><a class="quiet"${inline ? ' target="_blank" rel="noopener"' : ''} href="${missionsPath}/${e(missionIds[index])}">Open mission</a></p>`

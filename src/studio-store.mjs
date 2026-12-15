@@ -53,7 +53,7 @@ import { createPortableResultStore } from './portable-engine.mjs';
 import { createNpcStore, npcPreviewSchema } from './npc-preview.mjs';
 import { createSteamInstallStore, steamInstallSchema } from './steam-install-store.mjs';
 import { comparisonSchema, createComparisonStore } from './revision-comparison.mjs';
-import { releaseExperiment, releaseExperimentSchema } from './release-experiment.mjs';
+import { experimentEditSchema, releaseExperiment, releaseExperimentSchema } from './release-experiment.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 
 export { StudioError } from './studio-fields.mjs';
@@ -274,7 +274,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 83) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 84) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -361,6 +361,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 80) db.exec(feedbackResultSchema);
       if (version <= 81) db.exec(teamRetestSchema);
       if (version <= 82) db.exec(releaseExperimentSchema);
+      if (version <= 83) db.exec(experimentEditSchema);
     });
   } catch (error) {
     db.close();
@@ -1081,7 +1082,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     productionDirection: canvas.productionDirection,
     canvasVersions,
     latestRevision: canvasVersions.latest,
-    postBrief(projectId, { id, brief }, view, filmOutcome, teamCheck) {
+    postBrief(projectId, { id, brief }, view, filmOutcome, { teamCheck, directionMission } = {}) {
       const text = required(brief, 'Project brief', view ? noteLimit : briefLimit);
       if (typeof id !== 'string' || !briefId.test(id)) throw new StudioError('Refresh the Canvas before posting.');
       return write(() => {
@@ -1103,6 +1104,18 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
           throw new StudioError('That post was already saved. Start a new post to send different text.', 409);
         }
         canvas.attach(projectId, id, binding, result.changes, filmOutcome);
+        if (directionMission && result.changes) {
+          const { reference, outcome } = missions.experimentRecheck(projectId, directionMission);
+          const { revisionId, source, clipId, ms } = binding;
+          if (teamCheck || reference.revisionId !== revisionId || !isDeepStrictEqual(reference.view, { source, clipId, ms }) ||
+              !isDeepStrictEqual(outcome ?? undefined, filmOutcome)) {
+            throw new StudioError('Return to the version selected for this discussion.', 409);
+          }
+          db.prepare('INSERT INTO experiment_direction VALUES (?, ?)').run(id, directionMission);
+        } else if (!result.changes &&
+            db.prepare('SELECT mission_id FROM experiment_direction WHERE brief_id = ?').get(id)?.mission_id !== directionMission) {
+          throw new StudioError('Start a separate direction for a different discussion.', 409);
+        }
         if (teamCheck) teamRetests.attach(id, projectId, teamCheck.id, teamCheck.observation, binding, result.changes);
         else if (!result.changes && db.prepare('SELECT 1 FROM team_check_note WHERE brief_id = ?').get(id)) {
           throw new StudioError('Start a separate note for a different check.', 409);
@@ -1268,6 +1281,19 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     },
     addRevision(...args) {
       return write(() => insertRevision(...args));
+    },
+    outcomeRevision(projectId, renderId) {
+      return db.prepare(`SELECT v.id FROM screening_assembly s JOIN revision v ON v.id = s.revision_id
+        WHERE s.render_id = ? AND v.project_id = ?`).get(renderId, projectId)?.id;
+    },
+    saveOutcomeRevision(projectId, renderId, build) {
+      return write(() => {
+        if (this.outcomeRevision(projectId, renderId)) throw new StudioError('Reopen the saved comparison for this render.', 409);
+        const id = insertRevision(projectId, { label: 'Revised scene · ' + renderId.slice(0, 8), destination: 'browser',
+          notes: 'One scene replaced in a private copy of the screened movie.' }, null, null, build);
+        db.prepare('INSERT INTO screening_assembly VALUES (?, ?)').run(renderId, id);
+        return id;
+      });
     },
     setReleaseDestination(projectId, revisionId, input) {
       write(() => {

@@ -380,7 +380,17 @@ test('the original team plans from a creator-selected build after an experiment 
   const target = await post(path + '/direction', pick);
   assert.equal(target, base + '/canvas?note=' + pick.requestId);
   assert.equal(store.canvasNote(project, pick.requestId).revision_id, candidate);
-  assert.equal((await request(target)).status, 200);
+  const reopened = await request(target);
+  assert.equal(reopened.status, 200);
+  const nextPlan = store.releaseExperiment(project, pick.requestId);
+  assert.equal(nextPlan.direction, pick.brief);
+  assert.equal(nextPlan.question, criterion);
+  assert.ok(nextPlan.repeat.includes(replies[2].answer));
+  assert.ok((await reopened.text()).includes('/comparisons?experiment=' + pick.requestId));
+  assert.equal(await post(path + '/direction', pick), target);
+  assert.equal((await request(path + '/direction', { ...pick, option: '0' })).status, 409);
+  assert.equal((await request(path + '/direction', { ...pick, fromMission: replyId,
+    fromTask: sameTeam.at(-1).id })).status, 409);
   assert.ok((await (await request(path)).text()).includes(location));
   // A creator can still try the specialist's check with planning turned off.
   store.missions.saveScope(project, { workspace: root, mode: 'mission',
@@ -629,15 +639,16 @@ test('a release observation saves the open version and asks the original team wi
   const archive = await mkdtemp(join(tmpdir(), 'gamebrain-experiment-'));
   t.after(() => rm(archive, { recursive: true, force: true }));
   await backupStudio(root, join(archive, 'snapshot'));
-  for (const old of [false, true]) {
-    const dir = join(archive, old ? 'previous' : 'relocated');
+  for (const version of [84, 83, 82]) {
+    const dir = join(archive, 'schema-' + version);
     await restoreStudioBackup(join(archive, 'snapshot'), dir);
     const db = join(dir, 'studio.sqlite');
-    if (old) {
+    if (version < 84) {
       const prior = new DatabaseSync(db);
       try {
         assert.ok(prior.prepare("SELECT 1 FROM local_job WHERE result ->> '$.experiment.question' = ?").get(testPlan.question));
-        prior.exec(`DROP TABLE release_experiment_comparison;
+        prior.exec('DROP TABLE screening_assembly; DROP TABLE screening_copy; DROP TABLE experiment_direction; PRAGMA user_version = 83;');
+        if (version === 82) prior.exec(`DROP TABLE release_experiment_comparison;
           UPDATE local_job SET result = json_remove(result, '$.experiment') WHERE result ->> '$.experiment' IS NOT NULL;
           PRAGMA user_version = 82;`);
       } finally { prior.close(); }
@@ -647,12 +658,15 @@ test('a release observation saves the open version and asks the original team wi
       const plan = restored.releaseExperiment(project, fields.id);
       assert.equal(plan.change, testPlan.change);
       assert.equal(plan.question, testPlan.question);
-      assert.equal(plan.latest?.id, old ? undefined : pair.id);
+      assert.equal(plan.latest?.id, version < 83 ? undefined : pair.id);
       assert.equal(restored.comparisons.get(project, pair.id).observations, myVerdict.observations);
     } finally { restored.close(); }
     const check = new DatabaseSync(db);
     try {
-      assert.equal(check.prepare('PRAGMA user_version').get().user_version, 83);
+      assert.equal(check.prepare('PRAGMA user_version').get().user_version, 84);
+      for (const table of ['experiment_direction', 'screening_copy', 'screening_assembly']) {
+        assert.equal(check.prepare('SELECT count(*) AS n FROM ' + table).get().n, 0);
+      }
       assert.deepEqual(check.prepare('PRAGMA foreign_key_check').all(), []);
     } finally { check.close(); }
   }
@@ -706,13 +720,15 @@ test('a creator can carry an experiment into a private game edit and compare it 
         <output id="moves">0</output><p id="pulse"></p>
         <script>let count=0;action.onclick=()=>{moves.value=++count;pulse.textContent="●"};
         reset.onclick=()=>{moves.value=count=0;pulse.textContent=""}</script></body></html>` } :
+        prompts.length === 3 ? { summary: 'Use a star for every tap.', before: 'pulse.textContent+="●"', after: 'pulse.textContent+="★"',
+          check: 'Tap twice and count the stars.' } :
         { summary: 'Draw each pulse separately.', before: 'pulse.textContent="●"', after: 'pulse.textContent+="●"',
           check: 'Tap twice and count the dots.' };
       return { complete: true, message: { role: 'assistant', content: JSON.stringify(result) } };
     } };
-  const { store, project, root, base, post, request, complete, origin, page } = await launchStudio(t, null, developer);
+  const { store, project, root, base, post, request, complete, origin, page, packets } = await launchStudio(t, null, developer);
   const scopeId = store.missions.saveScope(project, { workspace: root, mode: 'yolo',
-    agentIds: [modelTrialSpecialist.id, specialistConsultant.id], actions: ['build', 'plan'] });
+    agentIds: [modelTrialSpecialist.id, specialistConsultant.id, studioLead.id], actions: ['build', 'plan'] });
   async function run(url, fields) {
     const id = (await post(url, fields)).split('/').at(-1);
     await complete(id);
@@ -761,6 +777,60 @@ test('a creator can carry an experiment into a private game edit and compare it 
     assert.deepEqual([pair.baseline_id, pair.candidate_id, pair.criterion], [revisionId, candidate, plan.question]);
     assert.equal(store.comparisons.experimentLink(project, pair.id).brief_id, id);
   }
+
+  const first = store.releaseExperiment(project, id).latest?.id ?? randomUUID();
+  const comparisons = base + '/comparisons';
+  const path = comparisons + '/' + first;
+  if (!chrome) await post(comparisons, { id: first, baseline: revisionId, candidate, criterion: plan.question, experimentNoteId: id });
+  const observations = 'The second dot is hard to see on this phone.';
+  await post(path, { verdict: 'candidate', observations });
+  const before = store.comparisons.get(project, first);
+  const propose = (pair, revisionId) => run(comparisons + '/' + pair.id + '/plan', {
+    requestId: randomUUID(), revisionId, scopeId, message: 'Can I make each pulse stand out?',
+    signature: store.missions.comparisonDiscussion(project, pair).signature });
+  const advice = await propose(before, candidate);
+  const direction = { fromMission: advice.id, fromTask: advice.tasks[3].id, option: '1',
+    requestId: randomUUID(), brief: 'Use one star per tap.' };
+  const destination = await post(path + '/direction', direction);
+  assert.equal(destination, prototype + direction.requestId);
+  const editor = await (await request(destination)).text();
+  assert.ok(editor.includes(plan.question) && editor.includes(advice.tasks[2].answer));
+  assert.ok(editor.includes(direction.brief) && !editor.includes('name="experimentChange"'));
+  assert.equal((await request(destination, edit)).status, 409);
+  const next = await run(destination, { ...build, requestId: randomUUID(), sourceId: candidate,
+    sourceSha256: store.revisionWebBuild(project, candidate).build.files[0].sha256, target: 'code' });
+  assert.ok(prompts.at(-1).includes(direction.brief) && !prompts.at(-1).includes(observations));
+  const third = next.prototype.revisionId;
+  const compare = store.productionDirection(project, { id: third, mission_id: next.id }).comparison;
+  assert.deepEqual([compare.baseline, compare.candidate, compare.noteId, compare.criterion],
+    [candidate, third, direction.requestId, plan.question]);
+  if (chrome) {
+    const tab = await page(375);
+    for (const [version, expected] of [[third, '★★'], [candidate, '●●'], [revisionId, '●']]) {
+      await tab.goto(origin + canvas + '?revision=' + version);
+      const player = tab.frameLocator('iframe.web-player');
+      for (let i = 0; i < 2; i++) await player.locator('#action').tap();
+      assert.equal(await player.locator('#pulse').innerText(), expected);
+      if (version === third) {
+        assert.ok((await tab.locator('[data-experiment]').innerText()).includes(advice.tasks[2].answer));
+        assert.equal(await tab.locator('[name=experimentNoteId]').inputValue(), direction.requestId);
+      }
+    }
+  }
+  const another = randomUUID();
+  const pair = { id: another, baseline: candidate, candidate: third, criterion: plan.question, experimentNoteId: direction.requestId };
+  assert.equal((await request(comparisons, { ...pair, baseline: revisionId })).status, 409);
+  const review = await post(comparisons, pair);
+  await post(review, { verdict: 'equivalent', observations: 'Both taps count.' });
+  const boundary = packets.length;
+  const team = await propose(store.comparisons.get(project, another), third);
+  assert.deepEqual(team.tasks.map(t => t.specialist), advice.tasks.map(t => t.specialist));
+  for (const privateText of [direction.brief, observations, observation.brief, 'Both taps count.']) {
+    assert.ok(!JSON.stringify(packets.slice(boundary)).includes(privateText));
+  }
+  assert.deepEqual(store.comparisons.get(project, first), before);
+  assert.equal(store.releaseExperiment(project, id).latest.id, first);
+  assert.equal(store.releaseExperiment(project, direction.requestId).latest.id, another);
 });
 
 test('the release check-in stays with the open version and brings specialist advice back to the conversation',

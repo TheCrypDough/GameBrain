@@ -318,6 +318,8 @@ function compareOriginal(base, pair) {
         <input type="hidden" name="baseline" value="${e(pair.baseline)}">
         <input type="hidden" name="candidate" value="${e(pair.candidate)}">
         ${pair.experiment ? `<input type="hidden" name="experimentNoteId" value="${e(pair.noteId)}">` : ''}
+        ${pair.experiment?.source === 'preview' && pair.experiment.ms !== null ? `<label>Same moment in the new cut, in seconds (optional)
+          <input type="number" name="experimentTime" min="0" step="0.001" placeholder="Leave blank if unsure"></label>` : ''}
         <label>What should feel different?
           <textarea required name="criterion" rows="3" maxlength="${comparisonLimits.criterion}">${e(pair.criterion)}</textarea>
         </label>
@@ -424,7 +426,10 @@ export function liveCanvasPage(project, settings) {
             ${project.media === 'game' || screening ? `<a ${open} href="${target}/gameplay">Footage</a>` : ''}
           </div>` : ''}
           ${screening?.characters ? '<p class="muted">AI character dialogue uses the local model configured for this build.</p>' : ''}
-          ${note ? `<blockquote>${e(noteText(note.body))}${note.position_ms !== null ? `<small>Marked at ${stamp(note.position_ms)}</small>` : ''}</blockquote>` : ''}
+          ${note?.experiment?.direction ? `<section class="lc-check">${experimentSummary(base, note.experiment, true)}
+            <a class="quiet" href="${note.experiment.path ? base + '/revisions/' + id + '/outcomes?note=' + e(note.brief_id)
+              : base + '/comparisons?experiment=' + e(note.brief_id)}">Revise and compare</a></section>`
+            : note ? `<blockquote>${e(noteText(note.body))}${note.position_ms !== null ? `<small>Marked at ${stamp(note.position_ms)}</small>` : ''}</blockquote>` : ''}
           ${note?.teamCheck ? `<p><a href="${base}/canvas?check=${e(note.teamCheck.id)}">Return to the original team check</a></p>` : ''}
           <p data-player-status role="status"></p>
           ${selected ? `<details class="lc-finding"><summary>Record a Workbench finding</summary>

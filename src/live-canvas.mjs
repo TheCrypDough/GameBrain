@@ -191,6 +191,17 @@ export function createCanvasReader(db, revision) {
     }
     const edit = screeningChoice(db, projectId, selected.id);
     if (edit) return { comparison: comparison(projectId, selected.id, edit.review) };
+    // Only a render of this copy can continue its comparison. A scene from
+    // a branching movie needs reassembly and a new viewer path first.
+    const copy = db.prepare(`SELECT x.brief_id AS noteId, n.revision_id AS revisionId
+      FROM mission_task t JOIN mission_run r ON r.task_id = t.id AND r.state = 'completed'
+      JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id
+      JOIN revision_preview p ON p.id = j.result ->> '$.preview.id' AND p.sha256 = j.result ->> '$.preview.sha256'
+      JOIN screening_copy x ON x.cut_id = j.input ->> '$.cutId' AND x.brief_id = t.input ->> '$.screeningNoteId'
+      JOIN canvas_note n ON n.brief_id = x.brief_id AND n.source = 'preview'
+      WHERE t.mission_id = ? AND p.revision_id = ? AND j.provider = 'ffmpeg' AND j.status = 'completed'`)
+      .get(selected.mission_id, selected.id);
+    if (copy) return { comparison: comparison(projectId, selected.id, copy) };
     const board = db.prepare(`SELECT b.id, v.version, v.content
       FROM mission_task t JOIN mission_run r ON r.task_id = t.id AND r.state = 'completed'
       JOIN local_job j ON r.delivery_id = j.id AND r.task_id = j.task_id
