@@ -312,6 +312,10 @@ The creator tries one proposed check on the reported revision in private Canvas.
 
 The creator repeats a chosen team check on a later version and records what happened. The result belongs to the original Workbench finding. It identifies the chosen check, the later revision, the original observations selected at the time and, for a timed film report, the new playback mark. The creator’s verdict stays separate from a browser run, an editorial preference and release approval.
 
+### Release review after a retest
+
+A private review of the exact version that passed a check on one finding. The creator can revisit the evidence, assess the full version and prepare a listing. The launch team works from the campaign brief and a sentence the creator writes for the audience. A newer result for that finding and version replaces the earlier route into review. The evidence stays in the retest history.
+
 ### Reported moment
 
 A viewer's private note at a playback time in one released video. The time stays on that version when a creator turns the report into a Workbench finding. The creator can choose a different time for the corresponding action in a later cut. A bookmark identifies where to look. Picture edits and sound placements come from the saved timeline.

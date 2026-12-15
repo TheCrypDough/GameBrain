@@ -65,7 +65,7 @@ import { webBuildFingerprint } from './web-build.mjs';
 import { sourceReviewLimits } from './source-files.mjs';
 import { sourceSpecialist } from './source-review.mjs';
 import { maxScreenshotBytes } from './workbench-files.mjs';
-import { androidRetestResults, browserRetestResults, desktopRetestResults, findingLimits, replyEvidence, retestResults } from './workbench-store.mjs';
+import { androidRetestResults, browserRetestResults, desktopRetestResults, findingLimits, replyEvidence, retestReleasePath, retestResults } from './workbench-store.mjs';
 import { specialistMessageLimit } from './specialist-conversations.mjs';
 import { toolCandidateLimit, toolQueryLimit, toolQuestionLimit, toolResearchRoleId } from './tool-search.mjs';
 import { canConsultSpecialists, findSpecialist, leadershipNames, specialistConsultant, specialistTeams, studioLeadership } from './specialist-roster.mjs';
@@ -1599,13 +1599,28 @@ function launchForm(path, brief, scope, selection, detail = '') {
     <button class="action" name="intent" value="launch-team">${scope.mode === 'yolo' ? 'Run launch team' : 'Draft launch team mission'}</button></form>`;
 }
 
-function nextRevision(base, saved, { variant, listing, report, launch, draft, scope, configured }) {
+export function retestReleasePage(project, item, retest, source, next) {
+  const base = projectPath(project.id);
+  const history = base + '/workbench/' + e(item.id) + '#retests';
+  const evidence = retest.check_id ? `${base}/canvas?check=${e(retest.check_id)}&amp;saved=${e(retest.id)}`
+    : retest.kind === 'browser' ? browserReportLink(base, retest.revision_id, retest.report_id)
+      : retest.mission_id ? `${base}/missions/${e(retest.mission_id)}#task-${e(retest.task_id)}` : history;
+  return layout('Review for release', `<div class="hero">
+    <a class="back" href="${history}">← Retest history</a>
+    <h1>Review for release</h1>
+    <p>${e(project.title)} · ${e(item.revision_label)} → ${e(next.variant.label)}</p></div>
+    ${nextRevision(base, null, { ...next, retest: { ...source, evidence } })}`, 'studio');
+}
+
+function nextRevision(base, saved, { variant, listing, report, launch, draft, scope, configured, retest }) {
   const id = e(variant.id);
   const target = base + '/revisions/' + id;
   const campaign = base + '/marketing';
   const marketing = campaign + '?revision=' + id;
-  const comparison = `<input type="hidden" name="comparisonId" value="${e(saved.id)}">`;
-  const selection = comparison + `<input type="hidden" name="revisionId" value="${id}">`;
+  const source = retest ? `<input type="hidden" name="retestId" value="${e(retest.retestId)}">
+    <input type="hidden" name="retestFindingId" value="${e(retest.retestFindingId)}">` :
+    `<input type="hidden" name="comparisonId" value="${e(saved.id)}">`;
+  const selection = source + `<input type="hidden" name="revisionId" value="${id}">`;
   const { brief, mission } = launch;
   const { screening, decision, held } = listing;
   const film = variant.build?.playableFilm;
@@ -1621,23 +1636,25 @@ function nextRevision(base, saved, { variant, listing, report, launch, draft, sc
     : !configured ? '<p>Configure a local text model to run the launch team.</p>'
     : !canConsultSpecialists(scope) ? `<a href="${base}/missions?agents=1#scope">Allow Plan for Local specialist conversations</a>`
     : launchForm(campaign, brief, scope, selection,
-      `<label>One detail the writers can share (optional)<textarea name="publicDetail" rows="2" maxlength="360"></textarea></label>
+      `<label>One detail the writers can share${retest ? '' : ' (optional)'}<textarea name="publicDetail" rows="2" maxlength="360"${retest ? ' required' : ''}></textarea></label>
+       ${retest ? '<p>Use a sentence you would publish as written. The writers use your campaign brief and sentence. Leave out names, private feedback and test notes.</p>' : ''}
        <p class="muted">${example} Each writer pairs your sentence with a question. Your review stays private.</p>`);
   return `<section class="panel preferred" id="next-revision" aria-labelledby="preferred-label">
-    <span class="eyebrow">Preferred ${e(saved.verdict)} · ${id.slice(0, 8)} · ${summary}</span>
+    <span class="eyebrow">${retest ? e(replyEvidence[retest.kind]) : 'Preferred ' + e(saved.verdict)} · ${id.slice(0, 8)} · ${summary}</span>
     <h2 id="preferred-label">Continue with ${e(variant.label)}</h2>
-    <p class="prose">${e(saved.observations)}</p>
+    ${retest ? `<p><a href="${retest.evidence}">Reopen the passing check</a> · This result covers one finding.${decision ? '' : ' Review the full version before accepting it.'}</p>`
+      : `<p class="prose">${e(saved.observations)}</p>`}
     <div class="detail-grid comparison-grid">
       <div><h3>Check this version</h3>
         <p>${advice}</p>
-        <div class="row">${variant.src ? `<a class="quiet" href="${target}/play">Play this version</a>` : ''}
+        <div class="row">${variant.src || variant.playable ? `<a class="quiet" href="${target}/play">Play this version</a>` : ''}
           ${variant.videoAvailable ? `<a class="quiet" href="${target}/preview">Watch this cut</a>` : ''}
           ${variant.build ? `<a class="quiet" href="${checksPath(base, id, screening)}">${film ? 'Film screening' : 'Browser QA'}</a>` : ''}
           <a href="${base}#revision-${id}">Revision evidence</a></div>
         ${report ? `<p>Latest ${e(report.profile)} check · ${e(report.outcome)} · ${e(report.passed)}/${e(report.total)}</p>` : ''}
         ${screening ? `<p>${pendingScreening(screening) || (screening.retest ? 'Original retest passed.' : 'Required screening passed.')}</p>` : ''}
         ${decision ? (decision === 'changes' ? '<p>Submit a revised version for another review.</p>' : '')
-          : `<p>Your preference leaves acceptance open. A recorded review is final for this revision.</p>${reviewForm(target, comparison)}`}
+          : `<p>${retest ? '' : 'Your preference leaves acceptance open. '}A recorded review is final for this revision.</p>${reviewForm(target, source)}`}
       </div>
       <div><h3>Prepare the launch</h3>
         ${mission ? `<p><a href="${base}/missions/${e(mission.id)}">Latest team mission · brief v${e(mission.version)}</a></p>` : ''}
@@ -2604,7 +2621,7 @@ function editorialReview(base, path, item, scope, { note, candidates, canEdit, p
 }
 
 export function findingPage(project, { item, missions, retests, candidates, baseline, desktopBaseline, androidBaseline }, scope, groups,
-  { filmReview, canReproduce, reporter, report, reply, browserRevisions, chosenRevision, browserQaConfigured, browserRepair, browserRebuild, prototypeModels, repairSource,
+  { currentChecks, filmReview, canReproduce, reporter, report, reply, browserRevisions, chosenRevision, browserQaConfigured, browserRepair, browserRebuild, prototypeModels, repairSource,
     desktopRevisions, desktopRebuild, desktopCandidateRebuild, androidRevisions, androidRetestAvailable }) {
   const base = projectPath(project.id);
   const path = `${base}/workbench/${e(item.id)}`;
@@ -2729,9 +2746,11 @@ export function findingPage(project, { item, missions, retests, candidates, base
         <a href="${base}#revision-${e(retest.revision_id)}">${e(retest.label)}</a><p class="prose">${e(retest.notes)}</p>
         ${retest.check_id ? `<a href="${base}/canvas?check=${e(retest.check_id)}&amp;saved=${e(retest.id)}">Reopen creator retest</a>` : ''}
         ${retest.kind === 'browser' ? `<a href="${browserReportLink(base, retest.revision_id, retest.report_id)}">Open retest report</a>
-          ${item.feedback_id && retest.result === 'passed' ? `<div class="reply-actions">
-            <a class="quiet" href="${base}/revisions/${e(retest.revision_id)}/play">Play the tested build</a>
-            <a href="${base}#revision-${e(retest.revision_id)}">Review for release</a></div>` : ''}` : ''}
+          ${item.feedback_id && retest.result === 'passed' ? `<a class="quiet" href="${base}/revisions/${e(retest.revision_id)}/play">Play the tested build</a>` : ''}` : ''}
+        ${currentChecks.some(row => row.id === retest.id && row.revision_id === retest.revision_id && row.kind === retest.kind)
+          ? `<div class="reply-actions"><a href="${e(retestReleasePath(base, {
+            retestFindingId: item.id, revisionId: retest.revision_id, retestId: retest.id
+          }))}">Review for release</a></div>` : ''}
         ${retest.kind === 'desktop' || retest.kind === 'android' ? `<a href="${base}/missions/${e(retest.mission_id)}#task-${e(retest.task_id)}">Open ${retest.kind === 'desktop' ? 'desktop' : 'Android'} retest report</a>` : ''}</div>
         <span class="type">${e(({ desktop: desktopRetestResults, browser: browserRetestResults, android: androidRetestResults }[retest.kind] ?? retestResults)[retest.result])}</span></li>`).join('')}</ul>` : '<p class="muted">No retest recorded yet.</p>'}
       ${candidates.length ? `<form method="post" action="${path}/retest">
@@ -7343,7 +7362,9 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
           <p class="prose">${e(mission.launch.followUp.sentCopy.copy)}</p></details>
       </section>` : ''}
       ${mission.launchComparison ? `<p><a href="${projectPath(project.id)}/comparisons/${e(mission.launchComparison)}#next-revision">Return to preferred revision</a></p>` : ''}
-      ${mission.launch ? `<details${mission.launchComparison ? ' open' : ''}><summary>${mission.launch.campaign ? 'Campaign brief and release revision' : 'Release revision'}</summary>
+      ${mission.launchRetest ? `<p><a href="${e(retestReleasePath(projectPath(project.id), mission.launchRetest))}">Return to release review</a> ·
+        <a href="${projectPath(project.id)}/workbench/${e(mission.launchRetest.retestFindingId)}#retests">Retest history</a></p>` : ''}
+      ${mission.launch ? `<details${mission.launchComparison || mission.launchRetest ? ' open' : ''}><summary>${mission.launch.campaign ? 'Campaign brief and release revision' : 'Release revision'}</summary>
         ${mission.launch.revision.publicDetail ? `<p class="prose">Detail for the writers · ${e(mission.launch.revision.publicDetail)}</p>` : ''}
         <p><a href="${projectPath(project.id)}#revision-${e(mission.launch.revision.id)}">${e(mission.launch.revision.label)}</a>
           · ${e(mission.launch.revision.review)}${mission.launch.campaign ? ` · Campaign brief v${e(mission.launch.campaign.version)}` : ''}</p>

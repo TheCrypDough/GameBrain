@@ -18,7 +18,7 @@ import { promoCopyFormat, promoGuidance, promoHandoff } from './promo.mjs';
 import { reviewClues } from './clue-review.mjs';
 import { reviewStory, storyReviewer } from './story-review.mjs';
 import { inspectShots, storyboardArtist } from './edit-inspection.mjs';
-import { launchCopyFormat, launchQuestion, launchQuestionFormat, launchQuestionGuidance, marketingChannels, readLaunchCopy } from './marketing-store.mjs';
+import { checkLaunchAngles, launchAngleFormat, launchCopyFormat, launchQuestion, launchQuestionFormat, launchQuestionGuidance, marketingChannels, readLaunchCopy } from './marketing-store.mjs';
 import { steamMetricEntries } from './steam-campaign.mjs';
 import { councilRubric, councilSeats, councilSpecialist, simulationReview, judgment, judgmentFormat } from './review-council.mjs';
 import { departmentNominees, findSpecialist, specialistConsultant } from './specialist-roster.mjs';
@@ -140,7 +140,8 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     if (art && !loadArtImage) throw new Error('The verified Library image is unavailable.');
     const image = qa?.visual ? await loadQaFrame(qa.frame.image) : art && await loadArtImage(art.image);
     const screening = work?.comparison?.kind === 'film' ? coachingExercises(work.roleId, work.comparison) : undefined;
-    const format = cueAdvice ? cueAdvice.format : work?.comparison ? screening?.format ?? coachingFormat : production ? production.format : editorial ? editorial.format : work?.crew ? delegationFormat(work.crew)
+    const format = cueAdvice ? cueAdvice.format : work?.comparison ? screening?.format ?? coachingFormat : production ? production.format : editorial ? editorial.format
+      : work?.crew ? (publicDetail ? launchAngleFormat(work.crew) : delegationFormat(work.crew))
       : film ? filmPathFormat(film) : work?.checkAdvice ? adviceFormat : coordination ? coordination.format : camera ? crewFormat(camera) : promoBrief ? promoCopyFormat : directing ? editFormat(directing) : weather ? weatherFormat(weather) : qa ? browserQaProposalFormat(qa.controls, qa.visual, qa.previewGoal)
       : nominees.length ? departmentAdviceFormat(review.roleId) : judging ? judgmentFormat(council.packet) : tuning ? tuningFormat(tuning.fields)
       : assignments ? simulation?.format ?? comparison?.format ?? leadProposalFormat(assignments, review?.maxTasks)
@@ -383,6 +384,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       const report = cueAdvice ? cueAdvice.read : production ? production.read : editorial ? editorial.read : questionDraft ? text => launchQuestion(text, questionDraft)
         : work?.crew ? text => {
           const lead = delegationReport(work.crew, text);
+          if (publicDetail) checkLaunchAngles(lead.data.delegation);
           if (movingCue) checkCueReview(lead.data.delegation.map(job => job.assignment));
           return lead;
         } : comparison.proposal;

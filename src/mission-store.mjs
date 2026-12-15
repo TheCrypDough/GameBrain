@@ -3117,16 +3117,19 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return draft;
       });
     },
-    draftLaunchCampaign(projectId, { revisionId, version, scopeId, requestId, comparisonId, publicDetail }, validateTask) {
+    draftLaunchCampaign(projectId, fields, validateTask) {
+      const { revisionId, version, scopeId, requestId, comparisonId, publicDetail } = fields;
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the campaign before convening the launch team.', 409);
       return write(() => {
         const current = scope(projectId);
         if (current?.id !== scopeId || !canConsultSpecialists(current)) {
           throw new StudioError('Allow Plan for Local specialist conversations and review the current project scope.', 409);
         }
+        const retest = workbench.releaseSource(projectId, revisionId, fields);
         if (comparisonId !== undefined) comparisons.checkPreference(projectId, comparisonId, revisionId);
-        const detail = comparisonId && publicDetail?.trim() ? required(publicDetail, 'Detail for the launch team', 360) : '';
-        const signature = JSON.stringify([revisionId, version, scopeId, ...(comparisonId ? [comparisonId, detail] : [])]);
+        const detail = retest || (comparisonId && publicDetail?.trim()) ? required(publicDetail, 'Detail for the launch team', 360) : '';
+        const signature = JSON.stringify([revisionId, version, scopeId,
+          ...(retest ? ['retest', retest.retestFindingId, retest.retestId, detail] : comparisonId ? [comparisonId, detail] : [])]);
         const existing = db.prepare(`
           SELECT m.id, json_extract(t.input, '$.launchRequest.signature') AS signature
           FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
@@ -3145,18 +3148,19 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           const role = specialistNamed(member.role);
           const assignment = { specialist: role.name, agentId: specialistConsultant.id, action: 'plan', instructions: member.instructions };
           // Design drafts and decisions can describe a later edit. Only the
-          // creator's audience-safe detail crosses over from this comparison.
-          const input = comparisonId ? specialistWork(projectId, undefined, role, current, undefined, null, [])
+          // creator's audience-safe detail crosses over from the review.
+          const input = comparisonId || retest ? specialistWork(projectId, undefined, role, current, undefined, null, [])
             : specialistWork(projectId, undefined, role, current);
+          if (detail) delete input.specialistWork.project.description;
           input.specialistWork.launch = { campaign: snapshot.campaign, revision: snapshot.revision, ...(member.channel && { channel: member.channel }) };
           if (detail && index === 0) {
             input.specialistWork.crew = launchTeam.slice(1).map(writer => specialistNamed(writer.role).id);
-            assignment.instructions = 'Give each writer a different question to explore about the creator’s one public sentence.';
+            assignment.instructions = 'Choose a question angle for each audience using the creator’s public sentence.';
           } else if (detail) {
             input.launchLead = launchLead;
             assignment.instructions = `Use the lead’s direction for ${member.channel} to pair a question with the creator’s exact sentence.`;
           }
-          if (index === 0) input.launchRequest = { id: requestId, signature, ...(comparisonId && { comparisonId }) };
+          if (index === 0) input.launchRequest = { id: requestId, signature, ...(comparisonId && { comparisonId }), ...(retest && { retest }) };
           validateTask(assignment, input);
           const taskId = insertTask(id, index + 1, assignment, input);
           if (index === 0) launchLead = taskId;
@@ -5219,6 +5223,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         consultation: consultations.byMission(missionId), council, workbenchFinding, sourceBrowserFinding, mappedGodotCandidate, retestOutcomes,
         launch: firstInput?.specialistWork?.launch,
         launchComparison: firstInput?.launchRequest?.comparisonId,
+        launchRetest: firstInput?.launchRequest?.retest,
         announcementReview: firstInput?.specialistWork?.announcementReview,
         narratedCut: Boolean(firstInput?.narratedCut),
         playableTeaser: Boolean(firstInput?.playableTeaser),
@@ -5290,6 +5295,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         }
         for (const task of steps) {
           const input = task.input && JSON.parse(task.input);
+          if (input?.launchRequest?.retest) {
+            workbench.releaseSource(projectId, input.specialistWork.launch.revision.id, input.launchRequest.retest);
+          }
           if (input?.blenderShot?.film) checkBlenderFilm(projectId, input.blenderShot);
           if (input?.prototype && input.prototype.scopeId !== current.id) {
             throw new StudioError('The scope changed. Draft a new prototype from this brief.', 409);

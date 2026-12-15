@@ -618,6 +618,9 @@ async function filmStudio(t, { planning = false, timing = false, outcomes = fals
     const recheck = await runCheck(await post(audienceFinding + '/browser-retest', { revisionId: repairedRevision }));
     assert.equal(recheck.film.originalCheck, fromViewer.film.failure);
     assert.equal(recheck.outcome, 'passed');
+    const gate = await (await send(audienceFinding + '/release?revision=' + repairedRevision + '&retest=' + recheck.id)).text();
+    assert.match(gate, /Browser replay passed/u);
+    assert.ok(gate.includes('#report-' + recheck.id));
     assert.equal((await send(base + '/revisions/' + repairedRevision + '/publish', {})).status, 409);
     await post(base + '/revisions/' + repairedRevision + '/review', { reviewer: 'Screening',
       decision: 'accepted', evidence: 'Checked both routes and the original failed choice.' });
@@ -687,6 +690,12 @@ async function filmStudio(t, { planning = false, timing = false, outcomes = fals
     await page.getByText('Creator retest · Passed').waitFor();
     const [manual] = store.workbench.details(project, fresh.reported_finding_id).retests;
     assert.deepEqual([manual.kind, manual.revision_id], ['manual', candidate]);
+    await repeat.getByRole('link', { name: 'Review for release' }).click();
+    await page.getByText(/Replay each choice/u).waitFor();
+    assert.equal(await page.getByRole('link', { name: 'Play this version' }).getAttribute('href'),
+      base + '/revisions/' + candidate + '/play');
+    assert.equal(await page.getByRole('link', { name: 'Reopen the passing check' }).getAttribute('href'), trial + '&saved=' + manual.id);
+    await page.getByRole('link', { name: 'Film screening' }).waitFor();
     assert.equal(store.projectDetails(project).listing.release_id, replacement);
     const changed = store.revisionWebBuild(project, candidate).build;
     assert.notDeepEqual(changed.files, build.files);
