@@ -197,6 +197,22 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return row && { ...parseScope(row), automaticCouncil: Boolean(row.automaticCouncil), automaticToolSearch: Boolean(row.automaticToolSearch) };
   }
 
+  // Changing the project scope retires its previous ID. Leave running work,
+  // drafts, automatic settings and custom worker registries for Missions.
+  function productionSetup(projectId, kind) {
+    const current = scope(projectId);
+    if (!current && kind !== 'film') return null;
+    if (current && (current.automaticCouncil || current.automaticToolSearch ||
+        !isDeepStrictEqual(current.actions, ['plan']) || !canConsultSpecialists(current) ||
+        current.agents.some(id => ![specialistConsultant.id, studioLead.id].includes(id)))) return null;
+    const pending = db.prepare(`SELECT m.id, m.title FROM mission m
+      WHERE m.project_id = ? AND (m.state = 'draft' OR (m.scope_id = ? AND EXISTS (
+        SELECT 1 FROM mission_task t LEFT JOIN mission_run r ON r.task_id = t.id
+        WHERE t.mission_id = m.id AND (r.state IS NULL OR r.state <> 'completed'))))
+      ORDER BY m.rowid DESC LIMIT 1`).get(projectId, current?.id ?? '');
+    return { scopeId: current?.id ?? '', mode: current?.mode ?? 'mission', workspace: current?.workspace, pending };
+  }
+
   function mission(projectId, missionId) {
     const row = db.prepare('SELECT * FROM mission WHERE project_id = ? AND id = ?').get(projectId, missionId);
     if (!row) throw new StudioError('Mission not found in this project.', 404);
@@ -3641,6 +3657,27 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     preparePrototype,
     draftPrototype(projectId, briefId, settings, validateTask) {
       return write(() => preparePrototype(projectId, briefId, settings, validateTask));
+    },
+    productionSetup,
+    allowProduction(projectId, kind, { scopeId, workspace, mode, automatic, phone }) {
+      return write(() => {
+        requireProject(projectId);
+        choice(kind, { game: 1, film: 1 }, 'production format');
+        const setup = productionSetup(projectId, kind);
+        if (!setup || setup.pending || setup.scopeId !== scopeId || setup.mode !== mode ||
+            (setup.workspace && setup.workspace !== workspace) || (mode === 'yolo' && automatic !== 'yes')) {
+          throw new StudioError('Reopen the project and review the current permissions and unfinished missions.', 409);
+        }
+        if (phone && kind !== 'game') throw new StudioError('Choose phone testing on a game build.');
+        const current = scope(projectId);
+        const agents = [...(current?.agents ?? []), kind === 'film' ? ffmpegSpecialist.id : modelTrialSpecialist.id];
+        const actions = [...(current?.actions ?? []), kind === 'film' ? 'render' : 'build'];
+        if (phone) {
+          agents.push(browserQaSpecialist.id);
+          actions.push('test');
+        }
+        return insertScope(projectId, required(workspace, 'Workspace', 1024), mode, agents.sort(), actions.sort());
+      });
     },
     saveScope(projectId, { workspace, agentIds, actions, mode, automaticCouncil = false, automaticToolSearch = false }) {
       const workspacePath = required(workspace, 'Workspace', 1024);

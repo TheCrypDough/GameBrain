@@ -41,7 +41,9 @@ The first invitation can set up **Plan** for Local specialist conversations and 
 
 Choose a direction and title. Review **Credit and listing text** before confirming. The defaults are “Studio” and “A project in development.” Your sentence stays separate from listing copy. This initial choice sets the format once. A playable film uses the film project with a choice editor. Existing revisions keep their original format. A live announcement must be withdrawn before its credits can change.
 
-In **Idea and team**, reopen the first discussion. Write what to carry forward or expand an experiment and select **Add to my note**. Edit the suggestion before sending. The department lead assigns the work. Each specialist builds on the previous reply, then the Main Studio Agent compares their plans. **Draft this plan** opens a separate mission for review. You can also [choose the specialists](#plan-with-the-team), open Canvas or use the production link yourself. Game prototypes require **Build** for Local model prototype trial. Add it deliberately in **Missions** after reviewing outstanding planning work.
+In **Idea and team**, reopen the first discussion. Write what to carry forward or expand an experiment and select **Add to my note**. Edit the suggestion before sending. The department lead assigns the work. Each specialist builds on the previous reply, then the Main Studio Agent compares their plans. **Draft this plan** opens a separate mission for review. You can also [choose the specialists](#plan-with-the-team), open Canvas or use the production link yourself.
+
+Come back to **Idea and team** for the [next step in each plan you chose](#take-a-chosen-plan-into-production). Check the specialist’s name and proposal title. For a playable film, **Stage these choices** opens the choice editor. For other content, **Review this pitch** opens the campaign brief. **Start separately** opens the project’s usual tools without bringing a proposal along.
 
 Schema 87 records the original brief, direction and linked discussions for these projects. Existing games, films and other projects keep their format. Before upgrading a populated Studio, stop it and back up the database and managed assets together. For rollback, restore the pre-upgrade backup with its matching application.
 
@@ -80,6 +82,8 @@ Save an idea and open **Canvas → Plan with the team**. For **Game** on a game 
 
 Choose one proposal and run its planning draft. The selected specialist works from that conversation and brief, even if you have posted a newer idea. Review the result in the completed mission. This step uses Plan permission. Opening either form leaves the project unchanged.
 
+**Project permissions** · If you started with a local planning team, you can add **Build** for Local model prototype trial on the game form or **Render** for Local FFmpeg worker on the cut. Browser testing is a separate choice when a browser is configured. A film without a team can use a private Studio folder for rendering. These permissions apply to the whole project until you change them in **Missions**. Saving them starts no work. Keep reviewing each mission, or confirm **Keep Scoped YOLO** if the project already runs automatically. Finish any draft or ongoing work first. Use **Missions** for custom teams or automatic reviews and searches.
+
 **Game** · Choose **Prepare this game build**. Edit the first move, the response you expect and a check you can try yourself. For a ferry, try “Tap Turn” and “The ferry swings toward the lit pier.” If the counter changes but the boat stays still, you’ve learned exactly what to ask the developer to change.
 
 - **One-button game** gives the developer one tap per turn. Studio supplies the controls, move counter and restart. The local model writes the scene, rules and status. Studio checks the format and script syntax and allows one more generation with the same model if needed. Other game styles have their own controls and limits.
@@ -89,6 +93,10 @@ Choose one proposal and run its planning draft. The selected specialist works fr
 **Film or video** · Choose **Stage these two shots**. Read the first picture, then the next. What should the audience hear before the picture changes? Edit framing, action and sound notes, then choose **Create storyboard**. Both shots start together in version 1 with links to the brief and plan. You can ask the Storyboard Artist and Editor to review the sequence before you have any footage.
 
 Pin your own clips in the Library, select footage and trims for each shot and make a rough cut. The notes describe the intended sound. Add or edit the actual audio on the timeline. Render with FFmpeg and save a private screening revision. **Compare the cut with the plan** on Canvas shows the originating storyboard version even if you edit the board later. Check what survived the edit. Acceptance and publishing remain separate decisions.
+
+**Return to the work** · For a project started with **Explore this idea**, go back to **Idea and team**. Choose **Play this build** or **Watch this revision** under the plan you used. A newer, unrelated revision on Canvas won’t change that link. If you made a cut from storyboard v3 and then changed a shot, **Open cut from storyboard v3** and **Edit storyboard v4** let you decide which to revisit.
+
+Run `node --test --test-name-pattern="one idea reopens|production permissions preserve" test/creative-guide.test.mjs`. Set `GAMEBRAIN_TEST_CHROMIUM` to your browser executable for phone-width playback and `GAMEBRAIN_TEST_FFMPEG=1` to include a cut from two generated clips and tones. Set `GAMEBRAIN_TEST_PRODUCTION_OPENBOT` to an installed Ollama model name to use OpenBot for the planning conversations and the local model for the game build. The checks restore each project to another directory, compare the plan links and verify the game files or the rendered video and both source clips.
 
 #### Improve a game or a film from Canvas
 
@@ -179,7 +187,7 @@ Choose **Studio → Start a game**. Try **Moon Ferry**, **Under glass** or **Las
 
 Set one of `GAMEBRAIN_OMARCHY_MODEL`, `GAMEBRAIN_OLLAMA_MODEL` or `GAMEBRAIN_LM_STUDIO_MODEL` to use an installed local text model. When `GAMEBRAIN_TRIAL_MODELS` is configured, its entries supply the build selector. Team planning needs a running Studio text model. The separate comparison trial still needs two distinct installations.
 
-For an unconfigured project the first build creates a local execution scope using the empty `prototype-work` directory in Studio state. It allows Build for `gamebrain-model-trial`, plus specialist Plan and browser Test only when selected. A project with an existing scope keeps it. Update that scope in **Missions** to enable additional assignments. No publishing or project source editing is part of this mission.
+For an unconfigured project the first build creates a local execution scope using the empty `prototype-work` directory in Studio state. It allows Build for `gamebrain-model-trial`, plus specialist Plan and browser Test only when selected. A project with an existing scope keeps it unless you explicitly [add production permissions](#take-a-chosen-plan-into-production) or update the scope in **Missions**. No publishing or project source editing is part of this mission.
 
 Choose **Open live Canvas** to watch progress. The developer saves the private revision automatically. **Play on Canvas** on the mission opens that exact result. With `GAMEBRAIN_BROWSER_EXECUTABLE` configured, **Playtest on an emulated phone** runs Chromium at 390 × 844. A failed check saves the final frame and a Workbench finding. Custom code starts with the first move and restart. Illustrated games get two playtests.
 

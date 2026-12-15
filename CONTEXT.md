@@ -174,6 +174,8 @@ A project mode in which a creator authorizes an individual mission before its sp
 
 The workspace, specialists and kinds of work that the creator has authorized for production. A ready mission refers to the scope that was current when it was authorized.
 
+Adding Build or Render to a planning team creates a new project scope. It keeps the existing workspace and approval mode. Saving permissions and starting a mission are separate actions.
+
 ### Task delivery and handoff
 
 A delivery is the runner's record of one assigned task. A handoff is the completed specialist's report that the next specialist can use as evidence.

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { voiceDraft } from './voice-draft.mjs';
-import { e, layout, projectPath, storyClipField } from './studio-pages.mjs';
+import { e, layout, productionPermissions, projectPath, storyClipField } from './studio-pages.mjs';
 import { storySounds, storyThemes } from './story-game.mjs';
 import { sceneRoles } from './scene-team.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
@@ -213,7 +213,7 @@ function moveFields(move) {
     <label>Manual check<textarea name="manualCheck" rows="3" maxlength="180" required>${e(move.check)}</textarea></label>`;
 }
 
-export function ideaPage({ project, brief, source, plan, scope, models, permitted, team, phone, canRecord, canReviewClues, starter, missionDispatch, voice }) {
+export function ideaPage({ project, brief, source, plan, scope, models, permitted, team, phone, canRecord, canReviewClues, starter, missionDispatch, voice, setup, browserAvailable }) {
   const review = source?.review;
   const scenery = (key, label, choices, preset) => `<label>${label}<select name="${key}">
     <option value="">Team chooses</option>${Object.entries(choices).map(([id, name]) =>
@@ -223,6 +223,18 @@ export function ideaPage({ project, brief, source, plan, scope, models, permitte
   const base = project ? projectPath(project.id) : '/studio';
   const path = project ? base + '/prototype/' + brief.id + (plan ? '?fromPlan=' + e(plan.id) : '') : '/studio/idea';
   const build = models.length > 0 && permitted;
+  if (setup) return layout('Prepare a game build', `<section class="idea">
+    <a class="back" href="${plan ? base + '/missions/' + plan.id : base + '/canvas'}">← ${plan ? 'Team plan' : 'Canvas'}</a>
+    <h1>${e(project.title)}</h1>
+    <div class="idea-form">
+      <section class="idea-brief production-brief"><h2>${plan ? e(plan.title) : 'Your brief'}</h2>
+        <p class="prose">${e(brief.body)}</p>
+        ${plan ? `<h3>From ${e(plan.specialist)}</h3>
+          <p class="prose">${e(plan.handoff.move)}</p><p class="prose">${e(plan.handoff.response)}</p>
+          <p class="prose"><strong>Try this</strong> · ${e(plan.handoff.check)}</p>
+          <p class="muted">You can edit this direction on the next screen.</p>` : ''}</section>
+      <section class="panel">${productionPermissions(base, path, setup, { game: true, browserAvailable, plan })}</section>
+    </div></section>`, 'studio');
   return layout('Game prototype', `
     <section class="idea">
       <a class="back" href="${base}">← ${project ? e(project.title) : 'Studio'}</a>

@@ -708,6 +708,22 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
     response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + extensions);
     return true;
   }
+  async function allowProduction(request, session, projectId, kind, fields) {
+    const setup = store.missions.productionSetup(projectId, kind);
+    if (!setup || setup.pending || (!setup.workspace && !prototypeWorkspace) || setup.scopeId !== fields.scopeId ||
+        fields.allow !== kind || fields.mode !== setup.mode ||
+        (fields.phone !== undefined && (fields.phone !== 'yes' || kind !== 'game' || !runner.browserQaConfigured))) {
+      throw new StudioError('Check the available workers and current project permissions before trying again.', 409);
+    }
+    const directory = setup.workspace ?? join(prototypeWorkspace, projectId);
+    if (!setup.workspace) await mkdir(directory, { recursive: true, mode: 0o700 });
+    const workspace = await resolveWorkspace(directory);
+    if (sessions.find(session.origin, request.headers.cookie)?.id !== session.id) {
+      throw new StudioError('Sign in again to set production permissions.', 401);
+    }
+    store.missions.allowProduction(projectId, kind, { workspace, mode: fields.mode, scopeId: fields.scopeId,
+      automatic: fields.automatic, phone: fields.phone === 'yes' });
+  }
   const trustedAddress = httpsOrigin(privateOrigin, 'GAMEBRAIN_PRIVATE_ORIGIN', 'https://studio.example.com');
   const publicPlayer = httpsOrigin(publicPlayerOrigin, 'GAMEBRAIN_PUBLIC_PLAYER_ORIGIN', 'https://play.example.com');
   const studioHosts = ['127.0.0.1', 'localhost', trustedAddress?.hostname.replace(/\.$/u, '')];
@@ -1545,7 +1561,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'; connect-src 'self'");
             return page(response, ideaRoom(project, idea, { configured, permitted, scope, dispatch: missionDispatch,
-              intro: meeting(idea.intro_mission), plan: meeting(idea.plan_mission) }));
+              intro: meeting(idea.intro_mission), plan: meeting(idea.plan_mission), plans: store.ideaPlans(projectId) }));
           }
           if (method !== 'POST') throw new StudioError('Method not allowed.', 405);
           if (fields.intent === 'choose') {
@@ -1616,6 +1632,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const phone = runner.browserQaConfigured && (!scope || canRunBrowserQa(scope));
           const teamAvailable = async () => models.length && (!scope || canConsultSpecialists(scope)) && await runner.localTextReady?.();
           if (method === 'GET') return page(response, ideaPage({ project, brief, source, plan, scope, models, permitted, team: await teamAvailable(), phone,
+            setup: project && !source && !permitted && models.length && store.missions.productionSetup(project.id, 'game'),
+            browserAvailable: Boolean(runner.browserQaConfigured),
             canReviewClues: runner.canReviewClues,
             voice: !project && enableDictation(response),
             canRecord: runner.playtestFootageConfigured && reviewMedia, starter: url.searchParams.get('starter'), missionDispatch }));
@@ -1623,6 +1641,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           back = path;
           const fields = await formData(request);
           if (Boolean(plan) !== (fields.planDigest !== undefined)) throw new StudioError('Reopen the selected game plan.', 409);
+          if (fields.allow !== undefined) {
+            if (!project || source || permitted || !models.length || fields.action || fields.planDigest !== plan?.digest) {
+              throw new StudioError('Reopen the game brief to review its build permissions.', 409);
+            }
+            await allowProduction(request, session, project.id, 'game', fields);
+            return redirect(response, path + (plan ? '?fromPlan=' + plan.id : ''));
+          }
           if (fields.experimentChange?.trim()) {
             if (!source?.experiment || source.experiment.direction) throw new StudioError('Reopen the original experiment before editing.', 409);
             source.experimentChange = required(fields.experimentChange, 'One change to try', 500);
@@ -4398,7 +4423,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               details.experiment.assembled = store.outcomeRevision(projectId, renders[0].id);
             }
             return page(response, cutPage(store.project(projectId), details, renders,
-              { voices, references, briefs, scopeId: scope?.id, canPinTrailer: Boolean(libraryFiles && reviewMedia),
+              { renderAccess: (!canRenderCut(scope) || runner.filmRenderConfigured === false) && {
+                configured: Boolean(runner.filmRenderConfigured && reviewMedia && libraryFiles),
+                setup: (scope || prototypeWorkspace) && store.missions.productionSetup(projectId, 'film') },
+                voices, references, briefs, scopeId: scope?.id, canPinTrailer: Boolean(libraryFiles && reviewMedia),
                 edits: store.missions.recentEdits(projectId, cutId), automatic: scope?.mode === 'yolo',
                 canTranscribe: Boolean(runner.speechModel && reviewMedia && canRenderCut(scope)),
                 canRecord: Boolean(libraryFiles?.retainRecording),
@@ -4467,6 +4495,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return redirect(response, `${projectPath}/marketing/announcement?trailer=${pinned.versionId}`);
           }
           if (method === 'POST' && operation === 'render' && !clipId) {
+            if (url.searchParams.has('access')) {
+              if (!runner.filmRenderConfigured || !libraryFiles || !reviewMedia) throw new StudioError('Configure local FFmpeg rendering first.', 409);
+              const fields = await formData(request);
+              const recipe = content.recipe(projectId, cutId);
+              runner.validateTask?.({ agentId: ffmpegSpecialist.id, action: 'render' }, recipe);
+              await allowProduction(request, session, projectId, 'film', fields);
+              return redirect(response, `${projectPath}/content/cuts/${cutId}#render-copy`);
+            }
             const recipe = content.recipe(projectId, cutId);
             runner.validateTask?.({ agentId: ffmpegSpecialist.id, action: 'render' }, recipe);
             const missionId = store.missions.draftRender(projectId, recipe);
@@ -4971,7 +5007,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             const details = missions.details(projectId, missionId);
             const idea = store.studioIdea(projectId);
-            details.fromIdea = idea && [idea.intro_mission, idea.plan_mission].includes(missionId);
+            details.fromIdea = idea && ([idea.intro_mission, idea.plan_mission].includes(missionId) ||
+              (idea.plan_mission && details.proposal?.mission_id === idea.plan_mission) ||
+              (details.prototype?.firstMove && store.ideaPlans(projectId).some(plan => plan.id === details.prototype.firstMove.id)));
             const filmTasks = details.tasks.filter(task => task.input && JSON.parse(task.input).blenderShot?.film);
             if (url.searchParams.has('filmProgress')) {
               const task = filmTasks.find(t => t.id === url.searchParams.get('filmProgress'));

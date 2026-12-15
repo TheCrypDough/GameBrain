@@ -1078,6 +1078,43 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       return write(() => insertProject(input));
     },
     studioIdea,
+    // Follow only the proposals selected from this idea's production discussion.
+    // A later brief, pin, render or build elsewhere in the project is unrelated.
+    ideaPlans(projectId) {
+      const idea = studioIdea(projectId);
+      if (!idea?.plan_mission) return [];
+      const plans = db.prepare(`SELECT m.id, m.title, m.state, t.specialist, r.state AS delivery
+        FROM mission_task lead JOIN mission_proposal_draft d ON d.source_task_id = lead.id
+        JOIN mission m ON m.id = d.mission_id JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+        LEFT JOIN mission_run r ON r.task_id = t.id
+        WHERE lead.mission_id = ? AND m.project_id = ? AND m.brief_id = ?
+        ORDER BY d.option_index`).all(idea.plan_mission, projectId, idea.brief_id);
+      for (const plan of plans) {
+        if (plan.delivery !== 'completed') continue;
+        if (idea.direction === 'game') {
+          plan.build = db.prepare(`SELECT m.id, v.id AS revision FROM mission m
+            JOIN mission_task t ON t.mission_id = m.id AND t.action = 'build'
+            LEFT JOIN revision v ON v.mission_id = m.id AND v.project_id = m.project_id
+              AND v.id = t.input ->> '$.prototype.revisionId'
+            WHERE m.project_id = ? AND m.brief_id = ? AND t.input ->> '$.prototype.firstMove.id' = ?
+            ORDER BY m.rowid DESC, t.position DESC LIMIT 1`).get(projectId, idea.brief_id, plan.id);
+        } else if (idea.direction === 'film') {
+          const board = db.prepare(`SELECT b.id, v.version FROM storyboard b
+            JOIN storyboard_version v ON v.storyboard_id = b.id
+            WHERE b.project_id = ? AND v.content ->> '$.sourcePlanId' = ?
+            ORDER BY v.saved_at DESC, b.rowid DESC, v.version DESC LIMIT 1`).get(projectId, plan.id);
+          if (!board) continue;
+          plan.board = board;
+          plan.cut = db.prepare(`SELECT c.id, s.version FROM storyboard_cut s JOIN content_cut c ON c.id = s.cut_id
+            WHERE c.project_id = ? AND s.storyboard_id = ? ORDER BY s.version DESC LIMIT 1`).get(projectId, board.id);
+          if (plan.cut) {
+            const latest = content.renders(projectId, plan.cut.id)[0];
+            if (latest?.preview) plan.preview = { id: latest.id, revision: latest.revision_id };
+          }
+        }
+      }
+      return plans;
+    },
     exploreIdea({ requestId, brief }) {
       if (!briefId.test(requestId ?? '')) throw new StudioError('Reopen the idea form.');
       // HTML form posts use CRLF. Count and compare the same text as the browser's textarea.
