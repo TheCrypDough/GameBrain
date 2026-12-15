@@ -134,7 +134,7 @@ import { maxInspectionImageBytes } from './raster-image.mjs';
 import { liveCanvasPage, liveCanvasFeed, workingPanel } from './live-canvas-page.mjs';
 import { ideaPage, storyEditorPage, videoIdeaPage } from './idea-page.mjs';
 import { ideaDiscussion, ideaRoom, meetingReport } from './idea-room.mjs';
-import { cinematicSource, cinematicScenes, sceneRehearsal, assembleCinematics, assembleReturnPair, returnPlan, returnProposal } from './game-cinematics.mjs';
+import { cinematicSource, cinematicScenes, sceneRehearsal, assembleCinematics, assembleReturnPair, returnPlan, returnProposal, revisedScene } from './game-cinematics.mjs';
 import { cueLine, returnSounds } from './transition-cues.mjs';
 import { cinematicPage, gameScenePage, returnSetupPage } from './cinematic-page.mjs';
 import { creativeGuides, transitionTeam } from './creative-guide.mjs';
@@ -1464,12 +1464,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (!['GET', 'POST'].includes(method)) throw new StudioError('Method not allowed.', 405);
             const fields = method === 'POST' ? await formData(request) : Object.fromEntries(url.searchParams);
             const proposal = returnProposal(store, projectId, currentId, fields);
+            const earlier = !proposal && previous.recut && store.comparisons.cuePair(projectId, previous.recut.id);
             if (method === 'GET') {
               response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'");
-              return page(response, returnSetupPage(project, currentId, current, proposal));
+              return page(response, returnSetupPage(project, currentId, current, proposal, earlier &&
+                { ...earlier, saved: store.comparisons.get(projectId, earlier.id) }));
             }
             back = path;
-            const plan = returnPlan({ revisionId: currentId, build: current.build, proposal, fields });
+            const plan = returnPlan({ revisionId: currentId, build: current.build, proposal, fields, earlier });
             if (!store.comparisons.existingCuePair(projectId, plan.pair)) {
               await assembleReturnPair(webBuilds, current.build, plan, (left, right) => {
                 if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before saving.', 401);
@@ -1493,12 +1495,15 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const incoming = url.searchParams.get('scene');
           const scenes = cinematicScenes(store, projectId, previous, incoming, url.searchParams.get('track'));
           if (method === 'GET') {
+            const reviewed = incoming && previous?.pair?.id === url.searchParams.get('review') &&
+              previous.cues.find(item => item.event === previous.pair.event);
+            const replace = reviewed && reviewed.versionId !== incoming && scenes.has(reviewed.versionId) && reviewed.event;
             const scope = store.missions.scope(projectId);
             const canPlan = previous && canConsultSpecialists(scope) && canPlanCanvasReply(scope) &&
               runner.localTextConfigured !== false && typeof runner.validateTask === 'function';
             response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'; media-src 'self'");
             return page(response, cinematicPage(project, { revisionId, label, currentId, current, previous, source,
-              clips: store.library.videoSources(projectId), scope: canPlan && scope, incoming, scenes }));
+              clips: store.library.videoSources(projectId), scope: canPlan && scope, incoming, scenes, replace }));
           }
           if (method !== 'POST') throw new StudioError('Method not allowed.', 405);
           back = path;
@@ -1513,6 +1518,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             (name, candidate) => {
               if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before saving.', 401);
               const events = candidate.cinematic.cues.map(cue => cue.event).join(', ');
+              const change = fields.clearCues !== 'yes' && revisedScene(previous, candidate.cinematic);
+              const review = change && store.comparisons.reviewedCue(projectId, currentId, change.event);
+              if (review) candidate.cinematic.recut = { ...change, id: review };
               return store.addRevision(projectId, { destination: 'browser', label: name,
                 notes: `Cinematics on ${label}. Video events in this game are ${events}. Test each event to the end and again with Skip.`
               }, null, null, candidate);
@@ -2018,7 +2026,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               rescue = hasRescue(build);
               illustrated = isStoryBuild(build);
               cinema = !trial && project.media === 'game' && libraryFiles && !screening.characters &&
-                !build.playableFilm && { events: build.cinematic?.cues.map(cue => cue.event), pairId: build.cinematic?.pair?.id };
+                !build.playableFilm && { events: build.cinematic?.cues.map(cue => cue.event), pairId: build.cinematic?.pair?.id,
+                  recut: build.cinematic?.recut };
             }
             if (view.id === 'preview') track = store.revisionPreview(projectId, revisionId).captions;
           }
@@ -2855,10 +2864,19 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (preferred) result.next = releaseReview(projectId, version(preferred), { comparisonId: id }, scope);
           // Saving a verdict must not mint replacement player sessions or touch the current playhead.
           if (method === 'POST') return canvasReply(response, comparisonReceipt(projectId, saved, { ...result, experiment, guide }));
-          const variants = [saved.baseline_id, saved.candidate_id].map(revisionId => {
+          const playableVersion = revisionId => {
             const variant = preferred === revisionId ? result.next.variant : version(revisionId);
             return variant.playable ? { ...variant, ...prepareScreening(revisionId, variant.build, origin, session) } : variant;
-          });
+          };
+          const variants = [saved.baseline_id, saved.candidate_id].map(playableVersion);
+          let earlier;
+          if (cuePair?.recut) {
+            const prior = store.comparisons.get(projectId, cuePair.recut.id);
+            const test = store.comparisons.cuePair(projectId, prior.id);
+            earlier = { saved: prior, fromMission: test.fromMission,
+              reviews: store.missions.returnReviews(projectId, prior.id),
+              variants: [prior.baseline_id, prior.candidate_id].map(playableVersion) };
+          }
           const moment = feedback ? { ...feedback, originalMs: store.workbench.finding(projectId, feedback.findingId).frame_ms } :
             !guide && experiment?.source === 'preview' && experiment.ms !== null ?
               { originalMs: experiment.ms, candidateMs: link.candidate_ms ?? undefined } : undefined;
@@ -2882,7 +2900,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           return page(response, comparisonPage(project, saved, variants, {
             ...result,
             changes,
-            cuePair: cuePair && { ...cuePair, reviews: store.missions.returnReviews(projectId, id),
+            cuePair: cuePair && { ...cuePair, earlier, reviews: store.missions.returnReviews(projectId, id),
               scope: canConsultSpecialists(scope) && canPlanCanvasReply(scope) &&
               runner.localTextConfigured !== false && typeof runner.validateTask === 'function' && scope },
             filmReviewPair, moment, experiment, guide: guide && { ...guide, scope, canShowFrames: Boolean(workbenchFiles), configured: runner.localTextConfigured },
@@ -4505,9 +4523,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               return page(response, trial.html);
             }
             const games = store.cinematicGames(projectId);
+            const reviewed = (!fields || fields.review !== undefined) &&
+              content.reviewedGameScenes(projectId, cutId, render);
             if (!fields) {
               response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; media-src 'self'");
-              return page(response, gameScenePage(store.project(projectId), cutId, render, games));
+              const byId = new Map(games.map(game => [game.id, game]));
+              const match = reviewed.find(item => byId.has(item.revisionId));
+              return page(response, gameScenePage(store.project(projectId), cutId, render, games,
+                match && { ...match, game: byId.get(match.revisionId) }));
             }
             back += '/cinematic?render=' + render.id;
             if (fields.sha256 !== render.preview.sha256 || fields.track !== (render.captions?.sha256 ?? '')) {
@@ -4515,6 +4538,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             const game = games.find(item => item.projectId + '/' + item.id === fields.game);
             if (!game) throw new StudioError('Choose a saved browser game without live character bindings.', 409);
+            if (fields.review !== undefined && !reviewed.some(item =>
+              item.comparisonId === fields.review && item.revisionId === game.id)) {
+              throw new StudioError('Reopen this cut to check which game used the earlier scene.', 409);
+            }
             const current = store.revisionWebBuild(game.projectId, game.id).build;
             const previous = current.cinematic;
             const original = previous ? store.revisionWebBuild(game.projectId, previous.revisionId).build : current;
@@ -4532,7 +4559,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               return saved;
             });
             return redirect(response, `/studio/projects/${game.projectId}/revisions/${game.id}/cinematics?scene=${pinned.versionId}` +
-              (render.captions ? '&track=' + render.captions.sha256 : ''));
+              (render.captions ? '&track=' + render.captions.sha256 : '') + (fields.review ? '&review=' + fields.review : ''));
           }
           if (method === 'GET' && cutId && !operation) {
             response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; media-src 'self'`);

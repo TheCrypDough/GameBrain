@@ -2,12 +2,16 @@ import { randomUUID } from 'node:crypto';
 import { e, layout, projectPath } from './studio-pages.mjs';
 import { maxCues } from './game-cinematics.mjs';
 import { storyEvent } from './story-game.mjs';
+import { cueVerdicts, sceneChange } from './revision-comparison.mjs';
 import { returnAnchors, returnSounds } from './transition-cues.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 
-export function gameScenePage(project, cutId, render, games) {
+export function gameScenePage(project, cutId, render, games, match) {
   const path = projectPath(project.id) + '/content/cuts/' + cutId;
   const video = projectPath(project.id) + '/content/renders/' + render.id;
+  const source = `<input type="hidden" name="renderId" value="${e(render.id)}">
+    <input type="hidden" name="sha256" value="${e(render.preview.sha256)}">
+    <input type="hidden" name="track" value="${e(render.captions?.sha256 ?? '')}">`;
   return layout('Use in game', `<div class="stage-heading"><a class="back" href="${path}">← ${e(project.title)} · Content Studio</a>
     <h1>Use in game</h1></div>
     <div class="detail-grid studio-grid game-cinematics">
@@ -19,11 +23,19 @@ export function gameScenePage(project, cutId, render, games) {
         <p><a class="quiet" href="${path}/cinematic?render=${e(render.id)}&amp;trial=1" target="_blank" rel="noopener">Play this cut in Signal Keeper ↗</a></p>
         <p class="muted">Try the opening in a sample game. Nothing is saved.</p>
       </section>
-      <section class="panel"><h2>Choose a saved browser game</h2>
+      <section class="panel">
+      ${match ? `<form class="cue-resume" method="post" action="${path}/cinematic">
+        <h2>Return to ${e(match.game.title)}</h2>
+        <p>You tested an earlier cut at ${e(storyEvent(match.kind, match.event).label)}. Preview this one in <strong>${e(match.game.label)}</strong> with the same hint.</p>
+        ${source}
+        <input type="hidden" name="game" value="${match.game.projectId}/${match.game.id}">
+        <input type="hidden" name="review" value="${match.comparisonId}">
+        <button class="action">Pin and preview replacement</button>
+        <p class="meta">Pins this cut privately. You can undo the replacement before saving a new game revision.</p>
+      </form>` : ''}
+      <h2>Choose a saved browser game</h2>
       ${games.length ? `<form method="post" action="${path}/cinematic">
-        <input type="hidden" name="renderId" value="${e(render.id)}">
-        <input type="hidden" name="sha256" value="${e(render.preview.sha256)}">
-        <input type="hidden" name="track" value="${e(render.captions?.sha256 ?? '')}">
+        ${source}
         <label>Game and revision<select name="game" required><option value="">Choose a game</option>
           ${games.map(game => `<option value="${game.projectId}/${game.id}">${e(game.title)} · ${e(game.label)}${game.hasScenes ? ' · Has cinematics' : ''}</option>`).join('')}
         </select></label>
@@ -35,11 +47,12 @@ export function gameScenePage(project, cutId, render, games) {
       </section></div>`, 'studio');
 }
 
-function eventRow({ source, clips, incoming, scenes, previous }, cue, index = 0) {
+function eventRow({ source, clips, incoming, scenes, previous, replace }, cue, index = 0) {
   const move = source.events.has('move') && cue?.event.match(/^move-(\d+)$/u);
   const when = move ? 'move' : cue?.event;
   const missing = cue && !clips.some(clip => clip.version_id === cue.versionId);
-  const selected = cue?.versionId ?? (!previous ? incoming : null);
+  const swapped = cue && replace === cue.event;
+  const selected = swapped ? incoming : cue?.versionId ?? (!previous ? incoming : null);
   function trackFor(id) {
     const track = scenes?.get(id)?.captions;
     return track ? `data-track="?captions=${e(id)}&amp;hash=${track.sha256}" data-language="${e(track.language)}" data-label="${e(track.label)}"` : '';
@@ -58,7 +71,8 @@ function eventRow({ source, clips, incoming, scenes, previous }, cue, index = 0)
         data-rights="${e([clip.rights, clip.credit].filter(Boolean).join(' · ') || 'No rights or credit recorded')}"
         ${trackFor(clip.version_id)} ${selected === clip.version_id ? 'selected' : ''}>${clip.version_id === incoming ? 'New cut · ' : ''}${e(clip.title)} · ${e(clip.label)} · ${e(clip.version_id.slice(0, 7))}</option>`).join('')}
     </select></label>
-    ${incoming && previous && cue?.versionId !== incoming ? `<button type="button" class="quiet" data-swap="${e(incoming)}" hidden>Try new cut here</button>` : ''}
+    ${incoming && previous && cue?.versionId !== incoming ? `<button type="button" class="quiet" data-swap="${e(incoming)}"
+      ${swapped ? `data-previous="${e(cue.versionId)}"` : ''} hidden>${swapped ? 'Undo replacement' : 'Try new cut here'}</button>` : ''}
     <div data-preview hidden><video class="review-video" controls playsinline preload="none" aria-label="Preview selected video"></video>
       <p class="meta" data-credit-line></p></div>
     <button type="button" class="quiet" data-remove hidden>Remove event</button>
@@ -119,7 +133,7 @@ export function cinematicPage(project, settings) {
     <section class="panel"><h2>Choose the moment</h2>
       ${scene ? `<p><strong>New cut · ${e(clips.find(clip => clip.version_id === settings.incoming).title)}</strong>
         · ${scene.durationSeconds.toFixed(2)} s${scene.captions ? ' · With captions' : ''}</p>
-        <p>${previous ? 'Try a replacement below or add an event.' :
+        <p>${settings.replace ? 'Preview the replacement at the reviewed event. Save it to repeat the earlier test with both cues.' : previous ? 'Try a replacement below or add an event.' :
           'Your cut is selected. Pick when it should play.'} Save a private revision when ready.</p>` : ''}
       ${clips.length ? `<form method="post" data-cinematics data-limit="${maxCues}">
         <input type="hidden" name="fingerprint" value="${source.fingerprint}">
@@ -139,7 +153,30 @@ export function cinematicPage(project, settings) {
     </div><script src="/cinematic-editor.js" defer></script>`, 'studio');
 }
 
-export function returnSetupPage(project, revisionId, { build, label }, proposal) {
+function repeatSetup(base, revisionId, build, label, earlier) {
+  const { saved, event, visual, audio, soundName } = earlier;
+  const name = label.slice(0, 60).toWellFormed();
+  return `<section class="panel cue-retest" id="retest" aria-label="Repeat the earlier test">
+    <h2>Retest the same cues</h2>
+    <p class="cue-change">${e(sceneChange(build.cinematic.recut))}</p>
+    <p>After ${e(storyEvent(build.cinematic.kind, event).label)}, can the player still tell what to do? Try the same two hints after Skip and full playback.</p>
+    <div class="cue-settings">
+      <p><strong>Marker · ${e(visual.anchor.replace('-', ' '))}</strong><br>${e(visual.label)}</p>
+      <p><strong>Sound · ${e(soundName)}</strong><br>${e(audio.label)}</p>
+    </div>
+    <p><a href="${base}/comparisons/${earlier.id}">${e(saved.baseline_label.replace(/ · Marker$/u, ''))}</a> · ${e(cueVerdicts[saved.verdict])}</p>
+    <form method="post" action="${base}/revisions/${revisionId}/cinematics/returns">
+      <input type="hidden" name="id" value="${randomUUID()}">
+      <input type="hidden" name="retestOf" value="${earlier.id}">
+      <input type="hidden" name="fingerprint" value="${webBuildFingerprint(build)}">
+      <label>New test name<input name="name" value="${e(name)}" maxlength="60" required></label>
+      <p class="meta">Two private game copies · about ${Math.max(0.1, 2 * build.bytes / 1048576).toFixed(1)} MiB. Your earlier notes and verdict stay with the earlier cut.</p>
+      <div class="row"><button class="action">Retest both cues</button><a href="#choose-cues">Choose different cues</a></div>
+    </form>
+  </section>`;
+}
+
+export function returnSetupPage(project, revisionId, { build, label }, proposal, earlier) {
   const base = projectPath(project.id);
   const events = build.cinematic.cues.filter(cue => !proposal || cue.event === proposal.event);
   const marker = proposal?.options[0].returnCue;
@@ -148,11 +185,13 @@ export function returnSetupPage(project, revisionId, { build, label }, proposal)
   return layout('Compare gameplay cues', `<header class="cue-heading">
     <a class="back" href="${base}/canvas?revision=${revisionId}">← ${e(project.title)} · ${e(label)}</a>
     <h1>Compare gameplay cues</h1>
-    <p>When the movie ends or a player skips it, what tells them where to go? Try the same action with two different hints.</p>
+    ${earlier ? '' : '<p>When the movie ends or a player skips it, what tells them where to go? Try the same action with two different hints.</p>'}
     ${proposal ? `<p><a href="${base}/missions/${e(proposal.fromMission)}">Read the team’s proposals</a>. ${marker && audio
       ? 'These are their suggested settings. Edit any cue before saving.' : 'Choose the exact marker and sound to try below.'}</p>` : ''}
   </header>
-  <form class="cue-setup" method="post" action="${base}/revisions/${revisionId}/cinematics/returns">
+  ${earlier ? repeatSetup(base, revisionId, build, label, earlier) : ''}
+  <form class="cue-setup" id="choose-cues" method="post" action="${base}/revisions/${revisionId}/cinematics/returns">
+    ${earlier ? '<h2>Start a different comparison</h2>' : ''}
     <input type="hidden" name="id" value="${randomUUID()}"><input type="hidden" name="fingerprint" value="${webBuildFingerprint(build)}">
     ${proposal ? `<input type="hidden" name="fromMission" value="${e(proposal.fromMission)}">
       <input type="hidden" name="fromTask" value="${e(proposal.fromTask)}">` : ''}

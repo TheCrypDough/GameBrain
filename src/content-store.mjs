@@ -910,6 +910,26 @@ export function createContentStore(db, write, project, storyboards, library, can
       return renderRecord(row);
     },
     // The owner can pin a cut from another film project to this game.
+    // Suggest only a preferred game revision still using a pinned, earlier
+    // render of this cut. Keep observations and conversations in the game.
+    reviewedGameScenes(projectId, cutId, render) {
+      return db.prepare(`SELECT c.id AS comparisonId, b.revision_id AS revisionId,
+          json_extract(b.build, '$.cinematic.pair.event') AS event,
+          json_extract(b.build, '$.cinematic.kind') AS kind
+        FROM revision_comparison c JOIN revision_web_build b ON b.revision_id =
+          CASE c.verdict WHEN 'baseline' THEN c.baseline_id WHEN 'candidate' THEN c.candidate_id END
+        JOIN json_each(b.build, '$.cinematic.cues') cue
+        JOIN project_library_version p ON p.project_id = c.project_id AND p.version_id = json_extract(cue.value, '$.versionId')
+        WHERE json_extract(b.build, '$.cinematic.pair.id') = c.id
+          AND json_extract(cue.value, '$.event') = json_extract(b.build, '$.cinematic.pair.event')
+          AND json_type(cue.value, '$.scene') = 'object'
+          AND p.version_id IN (SELECT s.version_id ${completedTask} JOIN library_render s ON s.render_id = j.id
+            ${finishedInProject} AND j.provider = 'ffmpeg' AND ${renderedCut} = ?
+            AND j.rowid < (SELECT rowid FROM local_job WHERE id = ?))
+          AND (json_extract(cue.value, '$.sha256') <> ? OR COALESCE(json_extract(cue.value, '$.scene.captions.sha256'), '') <> ?)
+        ORDER BY c.reviewed_at DESC, c.rowid DESC`)
+        .all(projectId, cutId, render.id, render.preview.sha256, render.captions?.sha256 ?? '');
+    },
     // Resolve only the exact pinned video. Keep the source project and its notes private.
     gameScene(projectId, versionId) {
       const row = db.prepare(`SELECT json_extract(j.result, '$.durationSeconds') AS durationSeconds,

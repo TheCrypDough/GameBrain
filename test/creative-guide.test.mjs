@@ -2285,7 +2285,7 @@ test('a finished film cut crosses into a game with captions, preserves the retur
     await crewStudio(t, { fixture: { provider: 'ollama', model: 'transition', async installedDigest() { return 'a'.repeat(64); } },
       packets, recovery, model, delegate: true });
   const source = store.createProject({ title: 'Private shooting notes', creator: 'Studio', description: 'The last bell.', media: 'film' });
-  const target = store.createProject({ title: 'Signal keeper', creator: 'Studio', description: 'Guide the train.', media: 'game' });
+  const target = store.createProject({ title: 'Station lights', creator: 'Studio', description: 'Guide the train.', media: 'game' });
   const other = store.createProject({ title: 'Another game', creator: 'Studio', description: 'Private.', media: 'game' });
   const base = '/studio/projects/' + source;
   const game = '/studio/projects/' + target;
@@ -2342,7 +2342,7 @@ test('a finished film cut crosses into a game with captions, preserves the retur
   assert.deepEqual(trialErrors, []);
   assert.deepEqual(store.projects(), projectsBefore);
   assert.equal(store.library.savedRender(second.id, second.preview), null);
-  const html = guidedGame(gameCompletion({ title: 'Signal keeper', action: 'Signal', play: 'return "Signal " + turn;' }));
+  const html = guidedGame(gameCompletion({ title: 'Station lights', action: 'Signal', play: 'return "Signal " + turn;' }));
   const original = await webBuilds.assemble([{ path: 'index.html', content: Buffer.from(html) }], build =>
     store.addRevision(target, { label: 'Signal test', destination: 'browser', notes: 'Original' }, null, null, build));
   const get = id => store.revisionWebBuild(target, id).build;
@@ -2389,15 +2389,31 @@ test('a finished film cut crosses into a game with captions, preserves the retur
   assert.equal(get(original).cinematic, undefined);
   const pair = await post(editor(initial) + '/returns', { id: randomUUID(), fingerprint: webBuildFingerprint(get(initial)),
     event: 'move-1', name: 'Guide the train', landmark: 'Watch the light', anchor: 'top-left', sound: 'chime', caption: 'Signal rings' });
+  await screen.goto(origin + openCut(second));
+  assert.equal(await screen.locator('.cue-resume').count(), 0);
+  await post(pair, { markerSkip: 'I found the light after skipping.', markerFull: 'The marker was clear.',
+    soundSkip: 'I missed the signal.', soundFull: 'The caption helped.', verdict: 'baseline' });
   const marked = store.comparisons.get(target, pair.split('/').at(-1)).baseline_id;
-  const replacement = await add(second, marked);
-  assert.equal(await chosen.inputValue(), pin);
+  const priorReview = pair.split('/').at(-1);
+  const proposed = { ...fields(second, marked), review: priorReview };
+  assert.equal((await send(route, { ...proposed, review: randomUUID() })).status, 409);
+  assert.equal((await send(route, { ...fields(second, original), review: priorReview })).status, 409);
+  assert.equal((await send(route, { ...fields(first, marked), review: priorReview })).status, 409);
+  assert.equal(store.library.videoSources(target).length, 1);
+  await screen.goto(origin + openCut(second));
+  assert.match(await screen.locator('.cue-resume').innerText(), /Return to Station lights.*move 1/su);
+  assert.doesNotMatch(await screen.locator('.cue-resume').innerText(), /I found the light/u);
+  await fit();
+  await click('Pin and preview replacement');
+  const replacement = new URL(screen.url()).searchParams.get('scene');
+  assert.equal(await post(route, proposed), screen.url().slice(origin.length));
+  assert.equal(await chosen.inputValue(), replacement);
   const swap = screen.locator('[data-events] [data-swap]');
+  assert.equal(await swap.innerText(), 'Undo replacement');
+  await swap.tap();
+  assert.equal(await chosen.inputValue(), pin);
   await swap.tap();
   assert.equal(await chosen.inputValue(), replacement);
-  await swap.tap();
-  assert.equal(await chosen.inputValue(), pin);
-  await swap.tap();
   await screen.waitForFunction(() => document.querySelector('[data-events] track')?.readyState === 2);
   assert.match(await screen.locator('[data-events] video').evaluate(v => v.textTracks[0].cues[0].text), /Train &lt;arrives&gt; &amp; stops/u);
   const revised = await save('Signal on the second beat');
@@ -2433,6 +2449,94 @@ test('a finished film cut crosses into a game with captions, preserves the retur
     await action.tap();
     assert.equal(await scene.locator('#status').innerText(), 'Signal 2');
     await scene.locator('#reset').tap();
+  }
+  // Compare the same marker and sound against a different captioned render.
+  // Earlier playbacks must never supply a first move for the revised cut.
+  const repeat = screen.getByRole('link', { name: /Repeat the earlier test/u });
+  await screen.goto(new URL(await repeat.getAttribute('href'), screen.url()).href);
+  await fit();
+  assert.match(await screen.locator('#retest').innerText(), /3s → 2s/u);
+  assert.equal(await screen.getByLabel('New test name').inputValue(), 'Signal on the second beat');
+  await click('Retest both cues');
+  const retestId = screen.url().split('/').at(-1);
+  const retest = store.comparisons.get(target, retestId);
+  assert.equal(retest.verdict, null);
+  const play = screen.frameLocator('[data-cue-game] iframe');
+  const newClip = async (revised, sound, skip = true) => {
+    await play.locator('#action').tap();
+    const video = play.locator('#gb-cinematic video');
+    await video.waitFor();
+    const track = await video.evaluate(v => new Promise((resolve, reject) => {
+      const list = v.querySelector('track');
+      const ready = () => resolve(list.track.cues[0].text);
+      if (list?.readyState === 2) return ready();
+      if (!list || list.readyState === 3) return reject(new Error('No captions'));
+      list.onload = ready;
+      list.onerror = () => reject(new Error('Cannot read track'));
+    }));
+    assert.match(track, revised ? /Train &lt;arrives&gt;/u : /Night service to platform four/u);
+    const skipButton = play.locator('#gb-skip');
+    const bounds = await skipButton.boundingBox();
+    assert.ok(bounds.y >= 0 && bounds.height >= 44 && bounds.y + bounds.height <= screen.viewportSize().height,
+      'Skip must fit in the phone viewport with a full touch target');
+    if (!await video.evaluate(v => v.muted)) await play.locator('#gb-mute').tap();
+    if (skip) await skipButton.tap();
+    await play.getByText(sound ? 'Signal rings' : 'Watch the light', { exact: true }).waitFor();
+    await play.locator('#action').tap();
+    await fit();
+  };
+  await newClip(true, false);
+  await screen.locator('[data-keep-move]').tap();
+  const draft = screen.locator('[name=markerSkip]');
+  await draft.fill('I found it on the shorter cut.');
+  const captured = await screen.locator('[name=markerSkipMove]').inputValue();
+  assert.equal(JSON.parse(captured).result, 'Move 2');
+  await screen.locator('[data-restart-cue]').tap();
+  await newClip(true, false, false);
+  await screen.locator('[data-keep-move]').tap();
+  await screen.getByRole('button', { name: 'Earlier cut' }).tap();
+  await newClip(false, false);
+  await screen.getByRole('button', { name: '2 · Sound' }).tap();
+  await newClip(false, true);
+  assert.equal(await screen.locator('[data-keep-move]').isVisible(), false);
+  assert.match(await screen.locator('[data-cue-status]').innerText(), /Earlier cut for reference/u);
+  assert.ok(await screen.locator('[data-record-verdict]').isDisabled());
+  await screen.locator('[data-resume-cut]').tap();
+  assert.ok(await screen.locator('[data-record-verdict]').isEnabled());
+  await newClip(true, true);
+  await screen.locator('[data-keep-move]').tap();
+  await screen.locator('[data-restart-cue]').tap();
+  await newClip(true, true, false);
+  await screen.locator('[data-keep-move]').tap();
+  assert.equal(await draft.inputValue(), 'I found it on the shorter cut.');
+  assert.equal(await screen.locator('[name=markerSkipMove]').inputValue(), captured);
+  await screen.locator('.cue-history summary').tap();
+  assert.match(await screen.locator('.cue-history').innerText(), /I found the light after skipping/u);
+  await screen.locator('.cue-history summary').tap();
+  await screen.locator('[name=markerFull]').fill('The light appeared after the train.');
+  await screen.locator('[name=soundSkip]').fill('I saw the hint when I skipped.');
+  await screen.locator('[name=soundFull]').fill('I could read the cue with sound off.');
+  await screen.selectOption('[name=verdict]', 'inconclusive');
+  await screen.getByText('Record verdict').tap();
+  await screen.getByText('Draft team review').waitFor();
+  const retested = store.comparisons.get(target, retestId);
+  assert.equal(retested.verdict, 'inconclusive');
+  assert.equal(retested.observations.match(/Game reported · /gu)?.length, 4);
+  assert.match(retested.observations, /Marker and Sound matched across both exits/u);
+  assert.equal(retested.observations.match(/· Muted/gu)?.length, 4);
+  assert.doesNotMatch(retested.observations, /I found the light after skipping/u);
+  const advice = await post(game + '/comparisons/' + retestId + '/return-team', { requestId: randomUUID(), scopeId,
+    question: 'How can I tell whether the closing shot or the captions helped me find the light?' });
+  const brief = JSON.parse(store.missions.details(target, advice.split('/').at(-1)).tasks[0].input).specialistWork.canvasSource;
+  assert.match(brief.body, /Earlier verdict · Prefer the marker/u);
+  assert.ok(brief.body.includes(retested.observations));
+  assert.doesNotMatch(JSON.stringify(brief), /I found the light after skipping|Night service to platform four|Train &lt;|Train <arrives>/u);
+  assert.match(brief.recutCheck, /check the captions and the closing shot separately/u);
+  if (model) {
+    const crew = await run(target, advice);
+    const tester = crew.find(task => task.specialist === 'Playability Specialist');
+    assert.ok(tester.answer.includes(brief.recutCheck));
+    t.diagnostic(tester.answer);
   }
   const discussion = await post(editor(revised), { scopeId, intent: 'team', transition: event.event, requestId: randomUUID(),
     question: 'Help players find the signal after the train passes, including if they skip the scene.' });
@@ -2587,6 +2691,13 @@ test('a finished film cut crosses into a game with captions, preserves the retur
   assert.deepEqual(errors, []);
   recovery.verify = async (restored, builds) => {
     assert.deepEqual(restored.comparisons.get(target, comparisonId), recorded);
+    assert.deepEqual(restored.comparisons.get(target, retestId), retested);
+    const earlier = restored.comparisons.cuePair(target, retestId).recut;
+    assert.equal(earlier.id, pair.split('/').at(-1));
+    assert.equal(restored.comparisons.get(target, earlier.id).verdict, 'baseline');
+    for (const revision of [marked, retested.baseline_id, retested.candidate_id]) {
+      await builds.verify(restored.revisionWebBuild(target, revision).build);
+    }
     const reopened = restored.revisionWebBuild(target, revised).build;
     assert.deepEqual(reopened, build);
     assert.equal(restored.content.gameScene(target, replacement).captions.sha256, second.captions.sha256);

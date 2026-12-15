@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
 import { guidedGame } from '../src/guided-game.mjs';
+import { revisedScene } from '../src/game-cinematics.mjs';
 import { buildGodotWeb, draftGodotWeb } from '../src/godot-web.mjs';
 import { studioLead, transitionComparison } from '../src/lead-review.mjs';
 import { transitionAdvice } from '../src/transition-cues.mjs';
@@ -138,7 +139,7 @@ test('the Godot story kit declares only valid decisions and leaves unrecognized 
 const godot = process.env.GAMEBRAIN_TEST_GODOT_WEB;
 test('Godot Web plays story cinematics and reports the first move back to the crew',
   { skip: live.skip || !godot, timeout: 180_000 }, async t => {
-    const { game, get, store, project, root, webBuilds, builds, clip0, bad, route, post, open, scopeId } = await studio(t, true);
+    const { game, get, store, project, root, webBuilds, builds, clip0, bad, route, post, open, scopeId, pin } = await studio(t, true);
     const { id } = await game(story, { storyEdit: { storyVersion } });
     const { files } = await storyProject(webBuilds, get(id), true);
     const workspace = await realpath(await mkdtemp(join(root, 'source-')));
@@ -211,6 +212,34 @@ test('Godot Web plays story cinematics and reports the first move back to the cr
     await ready(screen);
     await page.keyboard.press('Escape');
     await state(screen, 'COMPLETE');
+
+    // Change one of the four scenes. The new comparison still runs the real
+    // Godot game, and trying the old scene cannot supply a new first move.
+    await post(comparison, { ...cueReview, verdict: 'baseline' });
+    const prior = store.comparisons.get(project, comparison.split('/').at(-1));
+    await promisify(execFile)(process.env.GAMEBRAIN_FFMPEG || 'ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i',
+      'testsrc2=size=240x136:rate=12', '-t', '2', '-c:v', 'libx264', '-threads', '1', join(root, 'short.mp4')]);
+    const revised = (await post(route(prior.baseline_id), { fingerprint: webBuildFingerprint(build), label: 'Shorter crossing',
+      clip0: await pin('short.mp4'), when0: 'advance-1', clip1: clip0, when1: 'setback', clip2: bad, when2: 'lost', clip3: clip0, when3: 'won'
+    })).split('=').at(-1);
+    const replay = await post(route(revised) + '/returns', { id: randomUUID(), retestOf: prior.id,
+      fingerprint: webBuildFingerprint(get(revised)), name: 'Try the new crossing' });
+    await page.goto(new URL(replay, page.url()).href);
+    for (const earlier of [true, false]) {
+      await page.getByRole('button', { name: earlier ? 'Earlier cut' : 'Revised cut', exact: true }).tap();
+      await player.scrollIntoViewIfNeeded();
+      await state(screen, 'Bell 1');
+      await canvas.press('a');
+      const scene = await ready(screen);
+      if (!earlier) assert.deepEqual(await scene.evaluate(v => [v.videoWidth, v.videoHeight]), [240, 136]);
+      await screen.locator('#gb-skip').tap();
+      await state(screen, '2 chances. Bell 2');
+      await canvas.press('b');
+      await state(screen, 'Bell 3');
+      if (earlier) assert.ok(await page.locator('[data-keep-move]').isHidden());
+      else await page.locator('[data-keep-move]').tap();
+    }
+    assert.match(await page.locator('[data-cue-status]').innerText(), /Follow 2 → Decision 3/u);
   });
 
 test('cinematics preserve the export and original game, reuse verified video, and re-edit from source', async t => {
@@ -388,6 +417,80 @@ const cueReview = {
   markerSkip: 'Found the dock on a skip.', markerFull: 'Lost the glow after watching.',
   soundSkip: 'Missed the first note.', soundFull: 'Could read the caption on mute.', verdict: 'candidate'
 };
+
+test('a recut tracks exactly one changed video or caption track, regardless of packaging order', () => {
+  const first = { event: 'move-1', sha256: 'video', scene: { durationSeconds: 5, captions: { sha256: 'words' } } };
+  const last = { event: 'won', sha256: 'ending' };
+  const original = { revisionId: 'one', kind: 'guided', fingerprint: 'saved', cues: [first, last] };
+  const revised = { ...first, scene: { ...first.scene, captions: { sha256: 'translation' } } };
+  const compare = (...cues) => revisedScene(original, { ...original, cues });
+  assert.deepEqual(compare(last, revised), { event: 'move-1', picture: false, captions: true, before: 5, after: 5 });
+  assert.equal(compare(last, { ...first, file: 'clip-2.mp4', versionId: 'same' }), undefined);
+  assert.equal(compare({ ...last, sha256: 'different' }, revised), undefined);
+  assert.equal(compare(revised), undefined);
+  assert.equal(compare({ ...last, event: 'lost' }, revised), undefined);
+  assert.equal(compare({ ...last, returnCue: { kind: 'sound' } }, revised), undefined);
+  assert.equal(revisedScene(original, { ...original, revisionId: 'other', cues: [last, revised] }), undefined);
+});
+
+test('a revised scene can repeat only its own reviewed cues with fresh evidence and the earlier verdict intact', async t => {
+  const { store, project, other, game, route, bad, base, get, post, send, scopeId, builds } = await studio(t);
+  const { save, fields } = await game();
+  const original = await save();
+  const initial = cueFields(get(original));
+  const path = await post(route(original) + '/returns', initial);
+  const prior = store.comparisons.get(project, initial.id);
+  const revise = async (id, label, extra) => (await post(route(id), { ...fields, label, clip0: bad, ...extra })).split('=').at(-1);
+  assert.equal(get(await revise(prior.baseline_id, 'Before verdict')).cinematic.recut, undefined);
+  await post(path, cueReview);
+  const earlier = store.comparisons.get(project, initial.id);
+  const ask = () => ({ scopeId, question: 'Where did the hint help?', requestId: randomUUID() });
+  const firstReview = await post(path + '/return-team', ask());
+  const source = await revise(original, 'Original with revised video');
+  assert.equal(get(source).cinematic.recut.id, earlier.id);
+  const cleared = await revise(earlier.candidate_id, 'Cleared', { clearCues: 'yes' });
+  assert.equal(get(cleared).cinematic.recut, undefined);
+  const changed = await revise(earlier.candidate_id, 'Shorter crossing');
+  const build = get(changed);
+  assert.equal(build.cinematic.recut.id, initial.id);
+  assert.match(await (await send(base + '/canvas?revision=' + changed)).text(), /Repeat the earlier test/u);
+  const setup = route(changed) + '/returns';
+  assert.match(await (await send(setup)).text(), /Prefer the sound and caption/u);
+  const request = { id: randomUUID(), retestOf: initial.id, fingerprint: webBuildFingerprint(build), name: 'Shorter crossing' };
+  for (const change of [{ retestOf: randomUUID() }, { fingerprint: 'old' }, { event: 'move-2' }, { caption: 'forged' }]) {
+    assert.equal((await send(setup, { ...request, ...change })).status, 409);
+  }
+  assert.equal((await send(setup.replace(project, other), request)).status, 404);
+  assert.equal((await send(route(cleared) + '/returns', { ...request, fingerprint: webBuildFingerprint(get(cleared)) })).status, 409);
+  store.library.unpin(project, bad);
+  const replay = await post(setup, request);
+  assert.equal(await post(setup, request), replay);
+  const fresh = store.comparisons.get(project, request.id);
+  assert.equal(fresh.observations, null);
+  assert.equal(fresh.verdict, null);
+  const html = await (await send(replay)).text();
+  assert.ok(html.includes(firstReview) && html.includes(cueReview.markerSkip));
+  assert.equal((await send(replay + '/return-team', ask())).status, 409);
+  for (const field of ['baseline_id', 'candidate_id']) {
+    const variant = get(fresh[field]);
+    assert.equal(variant.cinematic.recut, undefined);
+    assert.equal(variant.cinematic.pair.recut.id, initial.id);
+    assert.equal(variant.cinematic.cues[0].versionId, bad);
+    assert.deepEqual(variant.cinematic.cues[0].returnCue, get(earlier[field]).cinematic.cues[0].returnCue);
+    const script = await readFile(join(builds, variant.id, 'gb-cinematics/player.js'), 'utf8');
+    for (const secret of [initial.id, request.id, firstReview, cueReview.markerSkip]) assert.ok(!script.includes(secret));
+  }
+  await post(replay, { ...cueReview, markerSkip: 'The new cut made the cue too late.', verdict: 'baseline' });
+  const task = await post(replay + '/return-team', ask());
+  const details = store.missions.details(project, task.split('/').at(-1));
+  const brief = JSON.parse(details.tasks[0].input).specialistWork.canvasSource;
+  assert.equal(brief.canvasReference.revisionId, fresh.baseline_id);
+  assert.match(brief.body, /Earlier verdict.*Prefer the sound and caption/u);
+  assert.match(brief.body, /The new cut made the cue too late/u);
+  assert.match(brief.recutCheck, /Try the same cue on each cut/u);
+  assert.ok(!brief.body.includes(cueReview.markerSkip));
+  assert.deepEqual(store.comparisons.get(project, initial.id), earlier);
+});
 
 test('first move coaching compares only the corresponding exits and never scores reaction speed', () => {
   const markerSkip = { action: 'Cross', result: 'Arrived', muted: true, ms: 512 };
