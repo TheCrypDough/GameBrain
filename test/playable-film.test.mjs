@@ -1300,6 +1300,9 @@ async function testOutcomeNote(t, { store, project, other, root, webStore, autho
       const finished = missions.details(project, fromMission);
       assert.ok(finished.complete, JSON.stringify(finished.tasks.map(task => [task.run_state, task.last_error])));
       assert.ok(finished.canvasReference.evidence.includes(trigger === 'button' ? 'Choose “Listen”' : 'No input · Listen'));
+      const change = 'Sound effect starts ' + (trigger === 'button' ? 'earlier' : 'later') + ' in the selected version.';
+      assert.equal(finished.canvasReference.recordedChanges[0], change);
+      assert.deepEqual(discussion.evidence.recordedChanges[trigger === 'button' ? 1 : 0], finished.canvasReference.recordedChanges);
       const options = JSON.parse(finished.tasks.at(-1).lead_proposal).options;
       assert.ok(options.every(option => option.goal.includes(trigger === 'button' ? 'Choose “Listen” again.' : 'Wait without choosing')));
       const recheck = base + '/canvas?recheck=' + fromMission;
@@ -1374,6 +1377,12 @@ async function testOutcomeNote(t, { store, project, other, root, webStore, autho
           await Promise.all([page.waitForNavigation(), page.getByRole('button', { name: 'Compare outcomes' }).tap()]);
           assert.equal(page.url(), origin + base + '/comparisons/' + compareId);
           assert.ok((await page.locator('[data-experiment]').innerText()).includes('Wait without choosing'));
+          assert.match(await page.locator('[data-saved-changes]').innerText({ timeout: 3000 }), /Sound effect starts 100 ms earlier · 0\.200 s → 0\.100 s/u);
+          await page.locator('[data-cue-start="200"]').tap({ timeout: 3000 });
+          await page.getByRole('button', { name: 'Replay candidate' }).tap();
+          await page.locator('[data-cue-start="100"]').tap({ timeout: 3000 });
+          assert.ok(await page.locator('[data-outcome-clip] video').first().evaluate(v => v.paused));
+          assert.ok(await page.locator('[data-outcome-clip]').last().isVisible());
           assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         }
         await post(next, { intent: 'compare', requestId: compareId, experimentNoteId: direction,
@@ -1399,6 +1408,16 @@ async function testOutcomeNote(t, { store, project, other, root, webStore, autho
       if (updated) {
         assert.equal(recovered.outcomeRevision(project, renderId), updated);
         await files.verify(recovered.revisionWebBuild(project, updated).build);
+        const pair = recovered.comparisons.get(project, compareId);
+        const selected = recovered.comparisons.filmPair(project, compareId);
+        const plan = recovered.releaseExperiment(project, direction);
+        const outcome = { before: { reference: recovered.canvasNote(project, direction).filmOutcome },
+          after: { reference: selected.candidate } };
+        assert.deepEqual(recovered.missions.comparisonChanges(project, pair, plan, outcome).moves,
+          [{ name: 'Sound effect', starts: [200, 100] }]);
+        assert.equal(recovered.missions.comparisonChanges(other, pair, plan, outcome), undefined);
+        assert.equal(recovered.missions.comparisonChanges(project, pair, plan,
+          { ...outcome, after: outcome.before }), undefined);
       }
       const plan = recovered.releaseExperiment(project, id);
       assert.equal(plan.latest.id, comparisonId);

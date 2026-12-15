@@ -6,6 +6,7 @@ import { StudioError } from './studio-fields.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 import { outcomeLabel, outcomeTiming } from './film-outcomes.mjs';
 import { releaseExperiment } from './release-experiment.mjs';
+import { comparisonChanges, selectedChanges } from './comparison-changes.mjs';
 
 // Resolve both sides from the render that actually made the candidate. The
 // current timeline, latest edit mission and a matching title are insufficient.
@@ -174,6 +175,8 @@ export function comparisonDiscussion(db, reports, projectId, pair) {
     return 'Repeat the same steps on the same device.';
   });
   const evidence = { kind, medium: test.kind, labels, repeats, suggestion: test.change };
+  const changes = comparisonChanges(db, projectId, pair, test, paths);
+  if (changes) evidence.recordedChanges = sides.map((_, i) => selectedChanges(changes, i));
   const signature = createHash('sha256').update(JSON.stringify([pair.id, pair.baseline_id, pair.candidate_id,
     pair.criterion, link.brief_id, roles, sides, paths, evidence, study?.signature])).digest('hex');
   return { signature, evidence, sides, roles, crew, guided: study, playable: Boolean(paths), experimentNoteId: link.brief_id };
@@ -201,6 +204,7 @@ export function comparisonPlanSource(pair, study, revisionId) {
       canvasReference: { revisionId, label: index ? pair.candidate_label : pair.baseline_label,
         source: side + ' · Revision comparison', tests: tested, evidence: summary, view: study.sides[index],
         repeat: evidence.repeats[index], medium: evidence.medium, selectedEvidence: evidence.labels[index],
+        ...(evidence.recordedChanges && { recordedChanges: evidence.recordedChanges[index] }),
         ...(study.playable && { playable: true }) } };
   }
   const ms = film ? (index ? evidence.candidateMs : evidence.originalMs) ?? null : null;

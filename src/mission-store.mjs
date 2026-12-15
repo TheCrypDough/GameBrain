@@ -45,6 +45,7 @@ import { creativeGuides, guidedCrewLimit, transitionTeam } from './creative-guid
 import { createTeamChecks } from './team-check.mjs';
 import { productionHandoff, prototypePhonePlan, reviewMove, savedGame } from './production-handoff.mjs';
 import { comparisonCrew, comparisonDiscussion, comparisonPlanSource, comparisonReports, comparisonRoles, comparisonStudy } from './comparison-coaching.mjs';
+import { comparisonChanges } from './comparison-changes.mjs';
 import { cueVerdicts, preferredRevision } from './revision-comparison.mjs';
 import { weatherContext, weatherProposal, weatherTeam } from './weather-pass.mjs';
 import { cameraCrew, crewContext, crewSequence } from './camera-crew.mjs';
@@ -4571,6 +4572,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     },
     returnReviews(projectId, id) {
       return comparisonCheckMissions(projectId, id, 'specialistWork.canvasSource', 'returnComparisonId');
+    },
+    comparisonChanges(projectId, saved, experiment, outcomes) {
+      const paths = outcomes && [outcomes.before.reference, outcomes.after.reference];
+      return comparisonChanges(db, projectId, saved, experiment, paths);
     },
     comparisonDiscussion(projectId, saved) {
       const snapshot = comparisonDiscussion(db, browserReports, projectId, saved);

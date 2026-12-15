@@ -9,6 +9,8 @@ export function revisionReply(packet, request, live) {
   assert.ok(canvasReference.evidence && !canvasReference.evidence.includes('\n'));
   if (canvasReference.view.ms === 750) {
     assert.match(canvasReference.evidence, /0\.750 s/u);
+    assert.ok(canvasReference.recordedChanges?.includes('Sound effect starts earlier in the selected version.'),
+      JSON.stringify(canvasReference.recordedChanges));
     assert.doesNotMatch(JSON.stringify(packet), /0\.950 s/u);
   }
   if (live) return live.complete(request);

@@ -312,10 +312,11 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     const experiment = canvasSource?.experimentNoteId || canvasPlan?.source?.experimentNoteId;
     // Keep the exact revision, clip and report keys in Studio for the return trip.
     if (experiment && referenceVersion) {
-      const { label, source, selectedEvidence, tests, view, repeat } = referenceVersion;
+      const { label, source, selectedEvidence, tests, view, repeat, recordedChanges } = referenceVersion;
       // The other side may have a different time or action even if its
       // footage is identical. Only the chosen side belongs in the plan.
       packet.canvasReference = { label, source, evidence: selectedEvidence ?? repeat, repeat, view: { source: view.source, ms: view.ms },
+        ...(recordedChanges && { recordedChanges }),
         tests: tests.map(({ profile, passed, outcome }) => ({ profile, passed, outcome })) };
     }
     const repeat = canvasSource?.repeatFindingId || canvasPlan?.source?.repeatFindingId;
@@ -323,6 +324,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     const evidenceGuidance = !referenceVersion || work?.checkAdvice || review?.experiment ? '' :
       ' You are planning. You cannot see, play or hear the project. Describe proposed effects in future or conditional language. ' +
       'Treat the creator’s observations as reported, and other agents’ proposals as suggestions. Selecting a revision never approves it. ' +
+      (referenceVersion.recordedChanges ? 'Use recordedChanges only as saved file or timeline facts. They cannot prove a suggestion was followed or how it felt. Keep the review mark separate from sound timing. ' : '') +
       (referenceVersion.tests.length ? 'The listed browser results cover only their recorded checks. Do not infer visual or audio quality.' :
         'No browser test results were supplied. Never say a proposed change was built, observed or verified. Say how to test it.') +
       ' When asked about verification, use the supplied evidence statement. Never infer a feature, implementation or placeholder from the brief. ' +

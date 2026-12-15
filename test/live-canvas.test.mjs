@@ -776,6 +776,11 @@ test('a creator can carry an experiment into a private game edit and compare it 
     const pair = store.comparisons.get(project, tab.url().split('/').at(-1));
     assert.deepEqual([pair.baseline_id, pair.candidate_id, pair.criterion], [revisionId, candidate, plan.question]);
     assert.equal(store.comparisons.experimentLink(project, pair.id).brief_id, id);
+    const changes = tab.locator('[data-saved-changes]');
+    await changes.getByText('Inspect the edit').tap({ timeout: 3000 });
+    assert.deepEqual(await changes.locator('code').allTextContents(), ['pulse.textContent="●"', 'pulse.textContent+="●"']);
+    assert.deepEqual(await changes.locator('mark').allTextContents(), ['+']);
+    assert.ok(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   }
 
   const first = store.releaseExperiment(project, id).latest?.id ?? randomUUID();
@@ -821,10 +826,21 @@ test('a creator can carry an experiment into a private game edit and compare it 
   const pair = { id: another, baseline: candidate, candidate: third, criterion: plan.question, experimentNoteId: direction.requestId };
   assert.equal((await request(comparisons, { ...pair, baseline: revisionId })).status, 409);
   const review = await post(comparisons, pair);
+  const diff = await (await request(review)).text();
+  assert.match(diff, /Game code changed in the saved edit/u);
+  assert.ok(diff.includes('★') && diff.includes('●'));
   await post(review, { verdict: 'equivalent', observations: 'Both taps count.' });
   const boundary = packets.length;
   const team = await propose(store.comparisons.get(project, another), third);
   assert.deepEqual(team.tasks.map(t => t.specialist), advice.tasks.map(t => t.specialist));
+  const mission = await (await request(base + '/missions/' + team.id)).text();
+  assert.match(mission, /Saved changes shared with the team[\s\S]*Game code changed in the saved edit/u);
+  assert.doesNotMatch(mission, /pulse\.textContent|[●★]/u);
+  assert.equal(packets.length - boundary, 4);
+  for (const packet of packets.slice(boundary)) {
+    assert.deepEqual(packet.canvasReference.recordedChanges, ['Game code changed in the saved edit.', 'Game files from original to revision · 1 changed.']);
+    assert.doesNotMatch(JSON.stringify(packet), /pulse\.textContent|[●★]|index\.html/u);
+  }
   for (const privateText of [direction.brief, observations, observation.brief, 'Both taps count.']) {
     assert.ok(!JSON.stringify(packets.slice(boundary)).includes(privateText));
   }

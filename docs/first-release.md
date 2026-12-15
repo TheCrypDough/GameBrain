@@ -2282,6 +2282,18 @@ When the team finishes discussing a review, requested change, screening or retes
 
 Reopening the copy keeps your edits. If the original source renders or pinned media are unavailable, restore them before trying again. A new comparison starts without a verdict. Nothing here accepts a revision or publishes the project.
 
+##### Check what changed
+
+Open the comparison from the experiment. Read the team's suggestion, then check the saved versions before choosing a verdict.
+
+- **Game.** For a direct Studio edit choose **Inspect the edit**. The highlighted text shows the difference between the two saved versions. Try the same action in both players. For example, tap twice and count the pulses. For other browser builds Studio compares the files by path and contents. A file count alone cannot tell you what a player will experience.
+- **Film or video.** If the same effect moved from 0.700 to 0.850 seconds, Studio shows **150 ms later**. Choose **Play from sound effect** in each player to hear the mix from that cue. **Go to 0.750 s** still opens your original review mark. Replay with the lead-in and try it muted. Did the picture seem to change at the same point?
+- **Playable movie.** The times refer to the outcome clip. Switch between **Replay baseline** and **Replay candidate** to check each mix, then play from the start to check the choice or timeout in context.
+
+The comparison uses saved render settings. If the same recording plays twice, Studio avoids guessing which use moved. Missing render history or two possible source videos can leave a scene without a summary. The players and your verdict still work.
+
+In **Plan another revision**, the team gets up to five facts about the saved changes. Selecting the older mix in this example tells the team the sound starts *earlier* in that version. The patch, filenames and the other version’s mark stay out of that summary. Open the mission's **Canvas version at planning time** to see what Studio shared. [Comparison checks](../test/comparison-changes.test.mjs)
+
 For a local OpenBot rehearsal with the Chromium and FFmpeg test setup, set `GAMEBRAIN_TEST_DISCUSSION_OPENBOT` for the game and `GAMEBRAIN_TEST_FILM_RECHECK_OPENBOT` for both film discussions to an installed Ollama model. Run `node --test test/live-canvas.test.mjs test/content.test.mjs test/playable-film.test.mjs`. The film tests use scripted setup and synthetic footage. The real model handles the discussion after the verdict and the follow-up.
 
 Schema 84 links new edit directions to the completed discussion, a note to its timeline copy and an outcome render to its rebuilt movie. Earlier notes and verdicts stay independent. Before upgrading a populated host, stop Studio and back up its database and managed assets together. To roll back, restore that backup with the earlier application. [Upgrade, recovery and game tests](../test/live-canvas.test.mjs) · [Timed video](../test/content.test.mjs) · [Choice and timeout recovery](../test/playable-film.test.mjs)

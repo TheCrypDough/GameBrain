@@ -1394,7 +1394,14 @@ function comparisonPlayer(variant, role) {
     sandbox="allow-scripts allow-pointer-lock" allow="fullscreen *; gamepad *" allowfullscreen referrerpolicy="no-referrer"></iframe>`;
 }
 
-function comparisonVariant(base, variant, role, working, momentMs, screeningShown) {
+function cuePlayback(changes, index) {
+  if (!changes?.moves?.length) return '';
+  return `<div class="row saved-cues" hidden>${changes.moves.map(({ name, starts }) =>
+    `<button type="button" class="quiet" data-cue-start="${starts[index]}" disabled>Play from ${e(name.toLowerCase())} · ${(starts[index] / 1000).toFixed(3)} s</button>`).join('')}
+    <span role="status"></span></div>`;
+}
+
+function comparisonVariant(base, variant, role, working, momentMs, screeningShown, playback) {
   const revision = `${base}/revisions/${e(variant.id)}`;
   const player = variant.videoAvailable && `<video class="review-video" aria-label="Watch ${role.toLowerCase()} ${e(variant.label)}" controls playsinline preload="metadata">
     <source src="${revision}/preview/media" type="${e(variant.media.type)}">
@@ -1404,6 +1411,7 @@ function comparisonVariant(base, variant, role, working, momentMs, screeningShow
     <h2>${role} <span class="muted">· ${e(variant.label)}</span></h2>
     ${momentMs !== undefined ? (player ? momentPlayer(player, momentMs) : '<p>Video unavailable on this host.</p>') :
       screeningShown ? '' : variant.src ? comparisonPlayer(variant, role) : player || ''}
+    ${player && !screeningShown && (momentMs !== undefined || !variant.src) ? playback : ''}
     <div class="row">
       ${variant.src ? `<a class="quiet" href="${revision}/play">Open player</a>` : ''}
       ${variant.videoAvailable ? `<a class="quiet" href="${revision}/preview">Open screening</a>` : ''}
@@ -1564,9 +1572,10 @@ function outcomeVideo(src, scene, title) {
 
 const observation = note => note.body.split('\n').slice(3).join('\n');
 
-function outcomeComparison(base, { note, before, after }, baseline, candidate) {
+function outcomeComparison(base, { note, before, after }, baseline, candidate, changes) {
   const version = (title, variant, path) => `<article class="panel" data-outcome-clip><span class="eyebrow">${title} · ${e(variant.label)}</span>
     ${outcomeVideo(variant.src, path.to, title + ' outcome')}
+    ${cuePlayback(changes, variant === baseline ? 0 : 1)}
     <h3>${e(outcomeLabel(path.reference))}</h3>
     <p>${e(outcomeTiming(path.reference))}</p>
     <a href="${base}/revisions/${e(variant.id)}/play">Play ${title.toLowerCase()} from the start</a></article>`;
@@ -1771,7 +1780,7 @@ function nextRevision(base, saved, { variant, listing, report, launch, draft, sc
   </section>`;
 }
 
-function comparisonCoach(base, path, guide, variants, verdict, inlineGame) {
+function comparisonCoach(base, path, guide, variants, verdict, inlineGame, changes) {
   const { evidence, frames, crew, reviews, scope } = guide;
   const film = evidence.kind === 'film';
   const roles = ['Original', 'Revision'];
@@ -1808,7 +1817,7 @@ function comparisonCoach(base, path, guide, variants, verdict, inlineGame) {
           <figcaption><strong>${roles[i]}</strong> · ${film ? detail :
             `<a href="${browserReportLink(base, variant.id, frames[i].id)}">${detail}</a>`}</figcaption>
           ${film ? `<video controls playsinline preload="metadata" aria-label="${roles[i]} screening" data-time="${times[i] ?? 0}"
-            src="${url}/media">${captionTrack(variant.captions, url + '/captions')}</video>` :
+            src="${url}/media">${captionTrack(variant.captions, url + '/captions')}</video>${cuePlayback(changes, i)}` :
             `<a data-compare-frame href="${base}/workbench/browser-qa/${e(frames[i].id)}/screenshot"><img alt="${roles[i]} final playtest frame"
               src="${base}/workbench/browser-qa/${e(frames[i].id)}/screenshot"></a>
             ${inlineGame ? `<template>${comparisonPlayer(variant, roles[i])}</template>` : ''}`}
@@ -1865,7 +1874,9 @@ function revisionDiscussion(base, path, saved, guide) {
         ${area('message', experiment ? 'What should the team know about your test?' : film ? 'What did you notice when you watched or listened? What should change?' :
           'What happened when you played? What should feel different?', specialistMessageLimit)}
         <p class="muted">${experiment
-          ? 'The team gets your message, criterion, earlier suggestion, version details and available test counts. Your verdict and private notes stay here. Planning only.'
+          ? 'The team gets your message, criterion, earlier suggestion, version details' +
+            (evidence.recordedChanges ? ', a summary of saved changes' : '') +
+            ' and available test counts. Your verdict and private notes stay here. Planning only.'
           : `The project conversation gets your message, the criterion, your starting point and ${film ? 'saved timing' : 'available test counts'}.
           Your verdict and private observations stay here. This step only plans.`}</p>
         <button class="action">${scope.mode === 'yolo' ? 'Start revision discussion · Scoped YOLO' : 'Draft revision discussion'}</button>
@@ -1915,8 +1926,41 @@ function cueScreen(base, path, saved, pair, variants) {
     <script type="module" src="/cue-comparison.js"></script>`;
 }
 
+function highlightedEdit({ before, after }) {
+  // Compare code points, and escape every fragment before highlighting.
+  const versions = [Array.from(before), Array.from(after)];
+  const [a, b] = versions;
+  const shorter = Math.min(a.length, b.length);
+  let start = 0, end = 0;
+  while (start < shorter && a[start] === b[start]) start++;
+  while (end < shorter - start && a.at(-1 - end) === b.at(-1 - end)) end++;
+  return versions.map((text, i) => {
+    const stop = text.length - end;
+    const changed = e(text.slice(start, stop).join(''));
+    return `<p>${i ? 'Revision' : 'Original'}<code>${e(text.slice(0, start).join(''))}${changed ? '<mark>' + changed + '</mark>' : ''}${e(text.slice(stop).join(''))}</code></p>`;
+  }).join('');
+}
+
+function changeSummary(changes, outcome) {
+  if (!changes) return '';
+  const { lines, moves = [], patch } = changes;
+  const time = ms => (ms / 1000).toFixed(3) + ' s';
+  const timings = moves.map(({ name, starts: [a, b] }) =>
+    `${e(name)} starts ${Math.abs(a - b)} ms ${b > a ? 'later' : 'earlier'} <span>· ${time(a)} → ${time(b)}</span>`);
+  const [first, ...rest] = [...timings, ...lines.map(e)];
+  return `<div class="saved-changes" data-saved-changes>
+    <strong>${outcome ? 'Outcome edit' : 'Saved versions'} · Original → revision</strong>
+    <p>${first}</p>
+    ${rest.length ? `<details><summary>${patch ? 'Inspect the edit' : 'Compare settings'}</summary>
+      ${rest.map(line => `<p>${line}</p>`).join('')}
+      ${patch ? `<div class="experiment-sides">${highlightedEdit(patch)}</div>` : ''}
+    </details>` : ''}
+    ${moves.length ? '<p class="muted">Listen from each cue, then replay the scene muted. Does the timing feel different?</p>' : ''}
+  </div>`;
+}
+
 export function comparisonPage(project, saved, [baseline, candidate], exportOptions) {
-  const { moment, guide, cuePair, experiment } = exportOptions;
+  const { moment, guide, cuePair, experiment, changes } = exportOptions;
   const inlineGame = guide?.evidence.kind === 'game' && guide.canShowFrames && guide.frames?.every(f => f.available)
     && Boolean(baseline.src && candidate.src);
   const inlineFilm = guide?.evidence.kind === 'film' && baseline.videoAvailable && candidate.videoAvailable;
@@ -1944,22 +1988,23 @@ export function comparisonPage(project, saved, [baseline, candidate], exportOpti
         <h1>Compare versions</h1></div>
       <section class="panel"><h2 class="prose">${e(saved.criterion)}</h2>
         ${experimentSummary(base, experiment, experiment.question !== saved.criterion)}
+        ${changeSummary(changes, experiment.path)}
         <div class="row"><a class="action" href="${replay}">Review both versions ↓</a>
         <a href="#comparison-verdict">${saved.verdict ? 'View verdict' : 'Your verdict'} ↓</a></div></section>`
       : `<div class="hero"><a class="back" href="${base}/comparisons">← Compare revisions</a><h1>Revision comparison</h1>
       <p>${e(project.title)}</p></div>
     <section class="panel"><h2>Shared criterion</h2><p class="prose">${e(saved.criterion)}</p></section>`}
-    ${guide ? comparisonCoach(base, path, guide, [baseline, candidate], saved.verdict, inlineGame) + decision : ''}
+    ${guide ? comparisonCoach(base, path, guide, [baseline, candidate], saved.verdict, inlineGame, changes) + decision : ''}
     ${exportOptions.next ? nextRevision(base, saved, exportOptions.next, !experiment) : ''}
-    ${exportOptions.filmReviewPair ? outcomeComparison(base, exportOptions.filmReviewPair, baseline, candidate) +
+    ${exportOptions.filmReviewPair ? outcomeComparison(base, exportOptions.filmReviewPair, baseline, candidate, changes) +
       '<details><summary>Full revisions and test results</summary>' : ''}
     ${moment ? `<p>${moment.findingId ? `<a href="${base}/workbench/${e(moment.findingId)}#film-review">Return to the reported moment</a> · ` : ''}
       ${moment.candidateMs === undefined ? 'Only the original has a mark. Find the matching moment in the other cut.' :
-        'Replay each cut from up to one second before its mark. Starting one pauses the other.'}</p>
-      <script src="/film-moment.js" defer></script>` : ''}
+        'Replay each cut from up to one second before its mark. Starting one pauses the other.'}</p>` : ''}
+    ${moment || changes?.moves?.length ? '<script src="/film-moment.js" defer></script>' : ''}
     <div class="detail-grid comparison-grid" id="comparison-versions">${[baseline, candidate].map((v, i) =>
       comparisonVariant(base, v, i ? 'Candidate' : 'Baseline', exportOptions.working, i ? moment?.candidateMs : moment?.originalMs,
-        inlineFilm || inlineGame || cuePair)).join('')}</div>
+        inlineFilm || inlineGame || cuePair, exportOptions.filmReviewPair ? '' : cuePlayback(changes, i))).join('')}</div>
     ${exportOptions.guide?.evidence.kind === 'game' ? '<a href="#compare-coach">Back to the playtests and verdict</a>' : ''}
     ${baseline.build && candidate.build && (exportOptions.playtest?.configured || exportOptions.playtest?.runs.length)
       ? comparisonPlaytests(base, path, exportOptions.playtest) : ''}
@@ -7495,6 +7540,8 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
         <p>${e(mission.canvasReference.source)} · <a href="${projectPath(project.id)}/canvas?revision=${e(mission.canvasReference.revisionId)}">${e(mission.canvasReference.label)}</a>
           ${comparison ? '' : ' · ' + e(mission.canvasReference.review ?? 'Unreviewed')}</p>
         ${comparison?.experimentNoteId ? `<p class="prose">${e(mission.canvasReference.evidence)}</p>` : ''}
+        ${mission.canvasReference.recordedChanges ? `<p><strong>Saved changes shared with the team</strong><br>
+          ${mission.canvasReference.recordedChanges.map(e).join(' ')}</p>` : ''}
         ${comparison ? `<a href="${projectPath(project.id)}/comparisons/${e(comparison.comparisonId)}">Reopen comparison</a>`
           : mission.canvasReference.tests.length ? '' : '<p class="muted">No browser checks were supplied to the team.</p>'}
         ${comparison ? '' : mission.canvasReference.tests.map(test => `<p><a href="${browserReportLink(projectPath(project.id), mission.canvasReference.revisionId, test.id)}">${e(test.profile)} ${e(test.storyRun ?? 'playtest')} · ${e(test.outcome)}</a> · ${e(test.passed)} checks passed</p>`).join('')}
