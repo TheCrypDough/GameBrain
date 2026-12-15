@@ -137,6 +137,7 @@ export function releaseObservation(db, projectId, fields, binding) {
 const experiments = {
   game: {
     response: 'Add a temporary counter that advances once per accepted input. If the count matches your inputs but a response is missing, check the feedback. If the count falls short, check input handling.',
+    trace: 'Draw a separate dot for each accepted input and keep the dots visible until the check ends. Compare the dots with the responses you noticed.',
     clarity: 'Highlight the next available action without changing what it does.',
     pacing: 'Lengthen the visible response to the action without changing the input window.'
   },
@@ -172,11 +173,15 @@ const feedbackCauses = {
 export function observationAdvice(report, role, priorHandoff) {
   const main = role === 'Main studio agent';
   if (main ? !priorHandoff : role !== report.lead) throw new Error('Use the original specialist before the Main Studio Agent.');
-  const options = report.stage === 'hold' ? experiments.hold :
+  const medium = report.stage === 'hold' ? experiments.hold :
     ['copy', 'placement', 'audience'].includes(report.stage) ? experiments.copy :
     ['package', 'delivery', 'listing', 'history'].includes(report.stage) ? experiments.other : experiments[report.kind];
+  // Overlapping cues require an independent way to count accepted inputs.
+  // Changing the next-action hint cannot distinguish those explanations.
+  const countInputs = main && medium === experiments.game && priorHandoff.endsWith(feedbackCauses.overlap);
+  const options = countInputs ? { response: medium.response, trace: medium.trace } : medium;
   const prose = { type: 'string', minLength: 5, maxLength: 210 };
-  const gameplay = !main && options === experiments.game;
+  const gameplay = !main && medium === experiments.game;
   const properties = main ? { edit: { type: 'string', enum: Object.keys(options) }, question: prose }
     : gameplay ? { inputCause: prose, feedbackCause: { type: 'string', enum: Object.keys(feedbackCauses) } }
     : { hypothesis: prose, alternative: prose };

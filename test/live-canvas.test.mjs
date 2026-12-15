@@ -171,8 +171,11 @@ test('observation follow-ups keep the test fixed and restrict suggestions to the
   const specialist = observationAdvice(report, report.lead);
   assert.throws(() => specialist.read('{"inputCause":"Missed input","feedbackCause":"Missed input"}'));
   assert.throws(() => specialist.read('{"inputCause":"A tap could be missed.","feedbackCause":"One tap was lost."}'));
-  assert.match(specialist.read('{"inputCause":"A tap could be missed.","feedbackCause":"overlap"}').answer,
-    /What the game registered[\s\S]*What the player noticed[\s\S]*two responses/u);
+  const handoff = specialist.read('{"inputCause":"A tap could be missed.","feedbackCause":"overlap"}').answer;
+  assert.match(handoff, /What the game registered[\s\S]*What the player noticed[\s\S]*two responses/u);
+  const measured = observationAdvice(report, main, handoff);
+  assert.deepEqual(measured.format.properties.edit.enum, ['response', 'trace']);
+  assert.throws(() => measured.read('{"edit":"clarity","question":"What changes?"}'));
   const advice = observationAdvice(report, main, 'Input or feedback?');
   assert.throws(() => advice.read('{"edit":"Add a third tap","question":"Which one?"}'));
   assert.throws(() => advice.read('{"edit":"sync","question":"What happens?"}'));
