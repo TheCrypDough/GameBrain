@@ -2997,14 +2997,28 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return draft;
       });
     },
+    // Keep private replies out of the board data used by other applications.
+    storyboardReviews(projectId, { id, version, sourceBriefId }) {
+      return db.prepare(`SELECT m.id, m.state, m.created_at, artist.id AS artist_id, editor.id AS editor_id,
+          a.state AS artist_state, b.state AS editor_state,
+          CASE WHEN a.state = 'completed' THEN a.answer END AS artist_answer,
+          CASE WHEN b.state = 'completed' THEN b.answer END AS editor_answer
+        FROM mission m JOIN mission_task artist ON artist.mission_id = m.id AND artist.position = 1
+        JOIN mission_task editor ON editor.mission_id = m.id AND editor.position = 2
+        LEFT JOIN mission_run a ON a.task_id = artist.id LEFT JOIN mission_run b ON b.task_id = editor.id
+        WHERE m.project_id = ? AND m.brief_id IS ? AND artist.input ->> '$.storyboardReview.id' = ?
+          AND artist.input ->> '$.storyboardReview.version' = ?
+        ORDER BY m.rowid DESC LIMIT 5`).all(projectId, sourceBriefId ?? null, id, version);
+    },
     draftStoryboardReview(projectId, storyboardId, version, validateTask) {
       return write(() => {
         const board = storyboards.get(projectId, storyboardId, version);
         if (!board.shots.length) throw new StudioError('Add a shot before drafting a storyboard review.', 409);
         const current = scope(projectId);
         if (!canConsultSpecialists(current)) throw new StudioError('Allow Plan for Local specialist conversations in the project scope.', 409);
-        const briefId = board.sourceBriefId ??
-          db.prepare('SELECT id FROM project_brief WHERE project_id = ? ORDER BY rowid DESC LIMIT 1').get(projectId)?.id ?? null;
+        // A sequence created without a brief must stay independent of later
+        // Canvas posts, even when the board is reviewed after a new post.
+        const briefId = board.sourceBriefId ?? null;
         const existing = db.prepare(`SELECT m.id FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
           WHERE m.project_id = ? AND m.state = 'draft' AND m.brief_id IS ? AND json_extract(t.input, '$.storyboardReview.id') = ?
             AND json_extract(t.input, '$.storyboardReview.version') = ? AND json_extract(t.input, '$.storyboardReview.scopeId') = ?`)
