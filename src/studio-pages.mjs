@@ -1249,9 +1249,11 @@ function experimentAction(base, test, open = '', label = 'Try this experiment') 
 
 export function experimentSummary(base, test, showQuestion = false) {
   if (test.direction) return `<div class="experiment" data-experiment>
-    <p class="experiment-by">${e(test.lead)} · ${e(test.label)}</p>
+    <p class="experiment-by">${e(test.label)} · Check by ${e(test.lead)}</p>
     ${showQuestion ? `<p><strong>${e(test.question)}</strong></p>` : ''}
+    <p><strong>Your direction</strong> · Started from ${e(test.contributor ?? 'Main Studio Agent')}</p>
     <p class="prose">${e(test.direction)}</p>
+    ${test.change !== test.direction ? `<details><summary>Original suggestion</summary><p class="prose">${e(test.change)}</p></details>` : ''}
     <p><strong>Check both versions</strong> · ${e(test.repeat)}</p>
     <div class="row"><a href="${base}/canvas?recheck=${e(test.missionId)}" target="_blank" rel="noopener">Try the original ↗</a>
       <a href="${base}/comparisons/${e(test.comparisonId)}">Previous comparison</a>
@@ -6570,9 +6572,36 @@ function pipelineNote(agent, action) {
     ? '<p class="muted">This worker builds the existing source. Any code changes need a separate task.</p>' : '';
 }
 
+function replayDirection(base, comparisonId, missionId, taskId, reference, change, requestId, inline, member) {
+  const label = member ? 'Use or adjust this edit · ' + member.author : 'Use or adjust the lead’s edit';
+  const anchor = `direction-${e(taskId)}-${member ? 'specialist' : '1'}`;
+  const target = inline ? 'target="_blank" rel="noopener" ' + (member ? 'data-replay-craft' : 'data-replay-edit') : '';
+  return `<details class="replay-edit${inline ? '' : ' compare-consult'}"${inline ? '' : ` id="${anchor}" open`}>
+    <summary>${e(label)}</summary>
+    <form method="post" ${target} action="${base}/comparisons/${e(comparisonId)}/direction">
+      <input type="hidden" name="fromMission" value="${e(missionId)}"><input type="hidden" name="fromTask" value="${e(taskId)}">
+      <input type="hidden" name="option" value="1"><input type="hidden" name="requestId" value="${e(requestId)}">
+      ${member ? `<input type="hidden" name="contributorTask" value="${e(member.postId)}">` : ''}
+      ${area('brief', 'Direction for the next revision', reference.playable ? 900 : noteLimit, change)}
+      <p class="muted">Save your wording on ${e(reference.label)}. The check travels with it. You decide when to build or render.</p>
+      <button type="submit" class="action">${inline ? 'Save direction' : 'Save direction and continue'}</button>${inline ? '<p role="status"></p>' : ''}
+    </form></details>`;
+}
+
+function specialistIdea(member) {
+  return `<dl class="replay-alternative"><dt>${e(member.author)} · ${member.prepared ? 'Selected from Studio’s suggestions' : 'Original idea'}</dt>
+    <dd>${e(member.change)}</dd><dt>Possible downside</dt><dd>${e(member.tradeoff)}</dd></dl>`;
+}
+
+function compareContribution(member, change, tradeoff) {
+  if (member.change !== change) return specialistIdea(member);
+  return (member.prepared ? `<p class="muted">${e(member.author)} chose from Studio’s suggestions.</p>` : '') +
+    (member.tradeoff === tradeoff ? '' : `<p>${e(member.author)} · Another risk · ${e(member.tradeoff)}</p>`);
+}
+
 // The report belongs to the creator. The facts belong to the frozen
 // version. Only the proposal and the choice of check come from the team.
-export function replayDecision(base, { id, goal, state, tasks, source }, inline = true, requestId) {
+export function replayDecision(base, { id, goal, state, tasks, source }, inline = true, requestId, craftId) {
   const { canvasReference: reference } = source;
   const path = base + '/missions/' + e(id);
   const next = tasks.find(task => task.run_state !== 'completed');
@@ -6590,6 +6619,8 @@ export function replayDecision(base, { id, goal, state, tasks, source }, inline 
     next ? (runLabels[next.run_state] ?? 'Next') + ' · ' + next.specialist : 'Open the mission to review the replies';
   const edit = proposal && proposal.options[1];
   const change = edit && proposedEdit(edit, reference.repeat);
+  const member = proposal?.contribution;
+  const agreed = member && change === member.change;
   const recommendEdit = proposal?.recommendation === 2;
   return `<section class="replay-decision" aria-label="Team review" data-team-reply="${e(id)}">
     <p><strong>${source.recheckMissionId ? 'You reported' : 'You asked'}</strong></p>
@@ -6599,19 +6630,18 @@ export function replayDecision(base, { id, goal, state, tasks, source }, inline 
     ${lesson ? `<p><strong>${e(last.specialist)} suggests ${recommendEdit ? 'one edit on a copy' : 'checking again first'}</strong></p>
       <p>${e(lesson)}</p>
       ${proposal.prepared ? '<p class="muted">The lead chose from Studio’s suggested experiments.</p>' : ''}
-      <dl><dt>Proposed edit · ${e(edit.tasks[0].specialist)}</dt><dd>${e(change)}</dd>
-      <dt>Possible downside</dt><dd>${e(edit.tradeoff)}</dd>
-      <dt>${e(proposal.options[0].tasks[0].specialist)} · Check both versions</dt><dd>${e(check)}</dd></dl>
-      ${inline ? `<details class="replay-edit"><summary>Use or adjust this edit</summary>
-        <form method="post" target="_blank" rel="noopener" data-replay-edit action="${base}/comparisons/${e(source.comparisonId)}/direction">
-          <input type="hidden" name="fromMission" value="${e(id)}"><input type="hidden" name="fromTask" value="${e(last.id)}">
-          <input type="hidden" name="option" value="1"><input type="hidden" name="requestId" value="${e(requestId)}">
-          ${area('brief', 'Direction for the next revision', reference.playable ? 900 : noteLimit, change)}
-          <p class="muted">Save your wording with this version and check. Building or rendering comes later.</p>
-          <button type="submit" class="action">Save direction</button><p role="status"></p>
-        </form></details>` :
-        `<a href="#direction-${e(last.id)}-1">Use or adjust this edit</a>`}` :
-      `<p class="replay-progress" role="status">${done}/${tasks.length} replies · ${e(progress)}</p>`}
+      <dl><dt>${e(proposal.options[0].tasks[0].specialist)} · Check both versions</dt><dd>${e(check)}</dd></dl>
+      <p class="muted replay-source">The team worked from text. Check any details it assumed.</p>
+      <dl><dt>${agreed ? e(member.author) + ' and ' + e(last.specialist) + ' agree' : e(last.specialist) + ' · Proposed edit'}</dt><dd>${e(change)}</dd>
+      <dt>Possible downside</dt><dd>${e(edit.tradeoff)}</dd></dl>
+      ${inline ? replayDirection(base, source.comparisonId, id, last.id, reference, change, requestId, true) :
+        `<a href="#direction-${e(last.id)}-1">Use or adjust the lead’s edit</a>`}
+      ${member ? `${compareContribution(member, change, edit.tradeoff)}
+        ${inline ? replayDirection(base, source.comparisonId, id, last.id, reference, member.change, craftId, true, member) :
+          `<a href="#direction-${e(last.id)}-specialist">Use or adjust this edit · ${e(member.author)}</a>`}` : ''}` :
+      `<p class="replay-progress" role="status">${done}/${tasks.length} replies · ${e(progress)}</p>
+        ${tasks.slice(0, 3).filter(task => task.run_state === 'completed' && task.answer).map(task =>
+          `<p><strong>${e(task.specialist)}</strong></p><p class="prose">${e(task.answer)}</p>`).join('')}`}
     ${inline ? `<a target="_blank" rel="noopener" href="${path}">${e(tasks[0].specialist)} · ${lesson ? 'Read the handoffs' : 'Open team mission'} ↗</a>` : ''}
   </section>`;
 }
@@ -6635,20 +6665,23 @@ export function proposalCard(proposal, missionsPath, sourceMission, taskId, link
       <ol>${option.tasks.map(task => `<li><strong>${e(task.specialist)} · ${e(actionLabels[task.action])}</strong>
         <p class="prose">${e(task.instructions)}</p>${pipelineNote(task.agentId, task.action)}</li>`).join('')}</ol>`;
     const anchor = `direction-${e(taskId)}-${index}`;
+    const member = revisiting && index === 1 && proposal.contribution;
+    const base = missionsPath.slice(0, -'/missions'.length);
     const direction = !comparisonId ? '' : revisiting && index === 0
       ? `<p><a class="action" href="${missionsPath.slice(0, -'/missions'.length)}/canvas?recheck=${e(sourceMission)}"${inline ? ' target="_blank" rel="noopener"' : ''}>Try this check on Canvas${inline ? ' ↗' : ''}</a></p>`
       : inline
-      ? `<p><a href="${missionsPath}/${e(sourceMission)}#${anchor}" target="_blank" rel="noopener">Edit direction for Canvas ↗</a></p>`
-      : `<details class="compare-consult" id="${anchor}"${revisiting ? ' open' : ''}><summary>Use this direction</summary>
+      ? `<p><a href="${missionsPath}/${e(sourceMission)}#${anchor}" target="_blank" rel="noopener">Edit direction for Canvas ↗</a></p>
+        ${member ? `<a href="${missionsPath}/${e(sourceMission)}#direction-${e(taskId)}-specialist" target="_blank" rel="noopener">Edit direction from ${e(member.author)} ↗</a>` : ''}`
+      : revisiting ? replayDirection(base, comparisonId, sourceMission, taskId, reference, proposedEdit(option, reference.repeat), randomUUID(), false)
+        + (member ? compareContribution(member, proposedEdit(option, reference.repeat), option.tradeoff)
+          + replayDirection(base, comparisonId, sourceMission, taskId, reference, member.change, randomUUID(), false, member) : '')
+      : `<details class="compare-consult" id="${anchor}"><summary>Use this direction</summary>
         <form method="post" action="${missionsPath.slice(0, -'/missions'.length)}/comparisons/${e(comparisonId)}/direction">
           <input type="hidden" name="fromMission" value="${e(sourceMission)}"><input type="hidden" name="fromTask" value="${e(taskId)}">
           <input type="hidden" name="option" value="${index}"><input type="hidden" name="requestId" value="${randomUUID()}">
-          ${area('brief', 'Direction for the next revision', reference?.playable ? 900 : noteLimit,
-            revisiting ? proposedEdit(option, reference.repeat) : option.goal + '\n' + option.tasks[0].instructions)}
-          ${revisiting ? `<p class="muted">Save your wording on ${e(reference.label)}. The check travels with it. You decide when to build or render.</p>
-            <button class="action">Save direction and continue</button>` :
-            `<p class="muted">Save a note on the version you chose for this discussion. You can review the next edit before building it.</p>
-            <button class="action">Post direction on Canvas</button>`}
+          ${area('brief', 'Direction for the next revision', reference?.playable ? 900 : noteLimit, option.goal + '\n' + option.tasks[0].instructions)}
+          <p class="muted">Save a note on the version you chose for this discussion. You can review the next edit before building it.</p>
+          <button class="action">Post direction on Canvas</button>
         </form></details>`;
     const body = `${work}${direction}
       ${missionIds[index] ? `<p><a class="quiet"${inline ? ' target="_blank" rel="noopener"' : ''} href="${missionsPath}/${e(missionIds[index])}">Open mission</a></p>`

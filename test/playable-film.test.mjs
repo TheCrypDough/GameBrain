@@ -1317,6 +1317,7 @@ async function testOutcomeNote(t, { store, project, other, root, webStore, autho
       assert.equal((await send(recheck + '&route=s1-s2')).status, 400);
       const direction = randomUUID();
       const postDirection = { requestId: direction, fromMission, fromTask: finished.tasks.at(-1).id, option: '1',
+        ...(trigger === 'wait' && { contributorTask: finished.tasks[1].id }),
         brief: 'Keep the action. Check the echo.', route: 's1-s2', revisionId: candidate };
       const target = await post(saved + '/direction', postDirection);
       assert.equal(await post(saved + '/direction', postDirection), target);
@@ -1324,6 +1325,8 @@ async function testOutcomeNote(t, { store, project, other, root, webStore, autho
       assert.equal(store.canvasNote(project, direction).filmOutcome.trigger, trigger);
       const source = store.releaseExperiment(project, direction);
       assert.equal(source.direction, postDirection.brief);
+      assert.equal(source.contributor, trigger === 'wait' ? 'Editor' : undefined);
+      if (trigger === 'wait') assert.equal(source.change, JSON.parse(finished.tasks.at(-1).lead_proposal).contribution.change);
       assert.equal(source.comparisonId, data.requestId);
       assert.ok(source.repeat.includes(check.instructions));
       const copy = await post(base + '/content?note=' + direction, { intent: 'copy' });
@@ -1331,7 +1334,8 @@ async function testOutcomeNote(t, { store, project, other, root, webStore, autho
       const scene = store.content.details(project, copyId);
       assert.equal(scene.audioCues[0].at_ms, trigger === 'button' ? 0 : 200);
       assert.equal(scene.captions.language, 'en');
-      experiments.push({ id, comparisonId: data.requestId, trigger, verdict, direction, revisionId, fromMission, copyId });
+      experiments.push({ id, comparisonId: data.requestId, trigger, verdict, direction, revisionId, fromMission, copyId,
+        suggestion: source.change });
       if (trigger === 'wait') {
         const current = playableFilms.draft(project);
         await post(copy + '/audio-cues/' + scene.audioCues[0].id + '/save', { ...sound.cue, at: '0.1' });
@@ -1402,8 +1406,12 @@ async function testOutcomeNote(t, { store, project, other, root, webStore, autho
   const recovered = openStudio(join(state, 'studio.sqlite'));
   try {
     const files = createWebBuilds({ storageDirectory: join(state, 'web-builds') });
-    for (const { id, comparisonId, trigger, verdict, direction, revisionId, fromMission, copyId, renderId, updated, compareId } of experiments) {
+    for (const { id, comparisonId, trigger, verdict, direction, revisionId, fromMission, copyId, renderId, updated, compareId, suggestion } of experiments) {
       assert.equal(recovered.content.screeningCopy(project, direction), copyId);
+      const restored = recovered.releaseExperiment(project, direction);
+      assert.equal(restored.change, suggestion);
+      assert.equal(restored.contributor, trigger === 'wait' ? 'Editor' : undefined);
+      assert.equal(restored.direction, 'Keep the action. Check the echo.');
       assert.equal(recovered.releaseExperiment(project, direction).latest?.id, compareId);
       if (updated) {
         assert.equal(recovered.outcomeRevision(project, renderId), updated);

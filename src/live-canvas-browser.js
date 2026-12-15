@@ -15,19 +15,22 @@ const mark = find('[data-mark]');
 const base = root.dataset.project;
 const replay = find('[data-replay-reply]');
 
-function trackReply({ id, directionId }) {
+function trackReply({ id, directionId, craftId }) {
   // A second observation must not erase wording still being edited for
   // the previous one. Keep its own task, request ID and destination.
-  const form = replay.querySelector('[data-replay-edit]');
-  if (form && (form.elements.brief.value !== form.elements.brief.defaultValue ||
+  const forms = replay.querySelectorAll('.replay-edit form');
+  if (Array.from(forms).some(form => form.elements.brief.value !== form.elements.brief.defaultValue ||
       form.closest('details').open || form.hasAttribute('aria-busy'))) {
     const previous = replay.firstElementChild;
-    previous.querySelector('summary').textContent = 'Earlier direction';
+    const label = document.createElement('h3');
+    label.textContent = 'Earlier direction';
+    previous.prepend(label);
     find('[data-replay-drafts]').prepend(previous);
   }
   replay.replaceChildren();
   replay.dataset.replayReply = id;
   replay.dataset.directionId = directionId;
+  replay.dataset.craftId = craftId;
 }
 
 function showObservationActions(container) {
@@ -109,9 +112,11 @@ async function refresh(own = false) {
         template.innerHTML = feed.replay;
         const panel = template.content.firstElementChild;
         if (panel.dataset.teamReply === follow) {
-          const field = panel.querySelector('[name=requestId]');
+          const field = panel.querySelector('[data-replay-edit] [name=requestId]');
           if (field) {
             field.value = replay.dataset.directionId;
+            const craft = panel.querySelector('[data-replay-craft] [name=requestId]');
+            if (craft) craft.value = replay.dataset.craftId;
             const status = find('[data-recheck-notice]');
             if (status?.dataset.recheckNotice === follow) {
               status.firstChild.textContent = 'Team reply ready below.';
@@ -404,7 +409,7 @@ root.addEventListener('submit', async event => {
   const proposal = form.matches('[data-proposal]');
   const checking = form === review;
   const trial = form.matches('[data-trial]');
-  const direction = form.matches('[data-replay-edit]');
+  const direction = form.matches('[data-replay-edit], [data-replay-craft]');
   if (!finding && !brief && !version && !proposal && !checking && !trial && !direction && !form.matches('[data-leads]')) return;
   event.preventDefault();
   if (form.getAttribute('aria-busy') === 'true') return;

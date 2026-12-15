@@ -1618,7 +1618,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 comparison: { id: source.comparisonId, signature: source.comparisonSignature, revisionId: reference.revisionId,
                   recheckMissionId: recheck.id } });
               if (request.headers.accept === 'application/json') return canvasReply(response,
-                { ...result, nextId: randomUUID(), directionId: randomUUID() }, 201);
+                { ...result, nextId: randomUUID(), directionId: randomUUID(), craftId: randomUUID() }, 201);
               return redirect(response, back + '/missions/' + result.id);
             }
           }
@@ -2494,6 +2494,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               const saved = store.comparisons.get(projectId, id);
               const { canvasReplyPlan: { source, team }, fromMission, option } = store.missions.canvasOption(projectId, fields);
               const directionMission = source.experimentNoteId && option === 1 ? fromMission : undefined;
+              const direction = { directionMission, contributorTask: fields.contributorTask };
               const follow = request.headers['x-canvas-followup'];
               if (follow && (directionMission !== follow || !source.recheckMissionId)) {
                 throw new StudioError('Reopen this edit from its team reply.', 409);
@@ -2515,12 +2516,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 const target = await outcomePaths(store, webBuilds, projectId, revisionId);
                 const { reference: verified } = recordedOutcome(target.paths, reference);
                 const note = store.postBrief(projectId, { id: fields.requestId, brief: outcomeBrief(verified, fields.brief) },
-                  { revisionId, source: 'web' }, verified, { directionMission });
+                  { revisionId, source: 'web' }, verified, direction);
                 return savedDirection(`${base}/revisions/${revisionId}/outcomes?note=${note}`);
               }
               const note = store.postBrief(projectId, { id: fields.requestId, brief: fields.brief },
                 { revisionId, source: view.source, ...(view.clipId && { clipId: view.clipId }),
-                  ...(view.ms !== null && { positionMs: String(view.ms) }) }, undefined, { directionMission });
+                  ...(view.ms !== null && { positionMs: String(view.ms) }) }, undefined, direction);
               if (view.source === 'preview' && view.ms !== null && store.content.recutDuration(projectId, revisionId) > view.ms) {
                 return savedDirection(`${base}/content?note=${note}`);
               }

@@ -14,6 +14,11 @@ export function revisionReply(packet, request, live) {
       JSON.stringify(canvasReference.recordedChanges));
     assert.doesNotMatch(JSON.stringify(packet), /0\.(?:950|750) s|(?:950|750)\s*ms/u);
   }
+  if (packet.crew) assert.ok(request.format.properties.focus.enum.length >= 2);
+  if (packet.delegatedTask?.previous) {
+    assert.match(packet.delegatedTask.previous.text, /My idea for a copy|My pick from Studio’s suggestions/u);
+    assert.match(packet.delegatedTask.previous.text, /Possible downside/u);
+  }
   if (live) return live.complete(request);
   // Exercise recovery from both an incomplete handoff and an overconfident
   // one. The selected edit still needs to come from the lead's next reply.
@@ -25,10 +30,12 @@ export function revisionReply(packet, request, live) {
   if (canvasReply?.precedingQuestion && canvasReference.view.source === 'web') {
     return { complete: false, truncated: true, message: { role: 'assistant', content: '{"revise":{"change":"unfinished' } };
   }
-  const content = packet.crew ? Object.fromEntries(packet.crew.map(member => [member.id, 'Plan a check as ' + member.role]))
+  const content = packet.crew ? { focus: request.format.properties.focus.enum[0] }
     : packet.assignments ? {
-      recommendation: 1, rationale: 'Try repeating the action before changing its timing.',
+      recommendation: 1, contribution: { change: 'Pretend the editor wrote this.' },
       revise: { change: 'Try a shorter delay.', tradeoff: canvasReply?.precedingQuestion ? 'It guarantees clarity.' : 'Less time to react.' }
-    } : packet.delegatedTask?.previous ? { check: request.format.properties.check.enum[0] } : 'Try the same action twice.';
+    } : packet.delegatedTask?.previous ? { check: request.format.properties.check.enum[0] } :
+      { revise: { change: canvasReference.view.source === 'web' ? 'Hold the first response longer.' : 'Leave a beat before the cue.',
+        tradeoff: 'A longer pause could slow the scene.' } };
   return { complete: true, message: { role: 'assistant', content: typeof content === 'string' ? content : JSON.stringify(content) } };
 }

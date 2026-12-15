@@ -241,6 +241,7 @@ function retestPanel(base, path, trial) {
 function experimentCheckPanel(base, trial) {
   const { id, source, reference, instructions, recent, outcome, specialist, criterion } = trial;
   const directionId = randomUUID();
+  const craftId = randomUUID();
   const automatic = trial.mode === 'yolo';
   return `<section class="lc-check lc-recheck" aria-label="Check the unchanged version">
     <h2>${e(specialist)} · Check the unchanged version</h2>
@@ -258,8 +259,8 @@ function experimentCheckPanel(base, trial) {
       <button type="button" data-recheck-scope class="quiet" hidden></button>
     </form>` : `<p><a ${open} href="${base}/missions?agents=1#scope">Set up local planning to discuss your result ↗</a></p>`}
     <p><a ${open} data-recheck-latest${recent ? ` href="${base}/missions/${e(recent.id)}"` : ' hidden'}>Latest follow-up ↗</a></p>
-    <div data-replay-reply="${e(recent?.id)}" data-parent="${e(id)}" data-direction-id="${directionId}" aria-live="polite">${trial.reply ?
-      replayDecision(base, trial.reply, true, directionId) : ''}</div>
+    <div data-replay-reply="${e(recent?.id)}" data-parent="${e(id)}" data-direction-id="${directionId}" data-craft-id="${craftId}" aria-live="polite">${trial.reply ?
+      replayDecision(base, trial.reply, true, directionId, craftId) : ''}</div>
     <div data-replay-drafts></div>
     <a ${open} href="${base}/missions/${e(id)}">Both options ↗</a> ·
     <a ${open} href="${base}/comparisons/${e(source.comparisonId)}#comparison-verdict">Original comparison ↗</a>

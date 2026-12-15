@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { ffmpegSpecialist } from '../src/film-runner.mjs';
-import { departmentAdvice, experimentCheck, experimentRevision, leadProposal, leadReviewTeam, roundtableTeam, studioLead } from '../src/lead-review.mjs';
+import { departmentAdvice, experimentCheck, experimentDelegation, experimentRevision, experimentSpecialist, leadProposal, leadReviewTeam, roundtableTeam, studioLead } from '../src/lead-review.mjs';
 import { createLibraryFiles, libraryReferenceLoader } from '../src/library-files.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createOllamaRunner } from '../src/ollama-runner.mjs';
@@ -66,6 +66,40 @@ test('an experiment needs two distinct complete suggestions from the two plannin
   assert.equal(report.data.leadProposal.options[1].tasks[0].instructions, 'Use the same check · ' + check);
   assert.deepEqual(report.data.leadProposal.options.map(option => option.tasks.map(task => [task.specialist, task.action])),
     [[['sound', 'plan']], [['editor', 'plan']]]);
+});
+
+test('the department selects a focus and the first specialist owns a proposal, never a claim of proof', () => {
+  const crew = ['editor', 'sound-effects-designer'];
+  const plan = experimentDelegation(crew, 'film');
+  assert.throws(() => plan.read('{"focus":"The sound starts at the mark."}'));
+  assert.throws(() => experimentDelegation(crew.slice(0, 1), 'game'));
+  for (const focus of plan.format.properties.focus.enum) {
+    const { delegation } = plan.read(JSON.stringify({ focus })).data;
+    assert.deepEqual(delegation.map(job => job.id), crew);
+    assert.ok(delegation.every(job => job.assignment.includes(focus)));
+    assert.notEqual(delegation[0].assignment, delegation[1].assignment);
+  }
+  const maker = experimentSpecialist({ repeat: 'Listen again.', medium: 'film', view: { ms: 750 } });
+  const propose = (change, tradeoff = 'The beat might feel rushed.') => JSON.stringify({ revise: { change, tradeoff } });
+  const change = 'Bring the echo forward slightly.';
+  const response = maker.read(propose(change));
+  assert.equal(response.data.replayEdit.prepared, false);
+  assert.deepEqual(maker.read(propose('Propose one edit on a copy · ' + change)), response);
+  assert.ok(response.answer.includes(change));
+  for (const bad of ['I heard the cue.', 'Listen again.', 'Move the cue to 750 ms.',
+    'We saw the picture change.', 'Use the new icon. This makes the count obvious.']) {
+    assert.throws(() => maker.read(propose(bad)));
+    const retry = maker.retry(propose(bad));
+    assert.ok(!JSON.stringify(retry.edits).includes(bad));
+    assert.throws(() => retry.read('{"edit":0}'));
+    assert.equal(retry.read('{"edit":1}').data.replayEdit.prepared, true);
+  }
+  const retry = maker.retry(propose(change, 'This guarantees clarity.'));
+  assert.ok(!retry.format.properties.recommendation);
+  const saved = retry.read('{"edit":1}');
+  assert.equal(saved.data.replayEdit.change, change);
+  assert.match(saved.answer, /pick from Studio/u);
+  assert.doesNotMatch(saved.answer, /guarantees/u);
 });
 
 test('the lead explains the actual observation method without repeating a claim about the result', () => {
