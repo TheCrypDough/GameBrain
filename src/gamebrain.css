@@ -908,7 +908,15 @@ textarea { resize: vertical; }
 .cue-review .compare-coach { padding: 12px; }
 .cue-review .row { gap: 6px; }
 .cue-review .row button { padding-inline: 10px; }
-.cue-review [data-cue-status] { min-height: 3em; }
+.cue-review [data-cue-status] { min-height: 2.8em; margin-bottom: 6px; }
+.cue-review .web-player:not(:fullscreen) { height: clamp(390px, 55vh, 580px); }
+.cue-review .cue-note { min-width: 0; }
+.cue-review .kept-move:not([hidden]) { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cue-review .kept-move span { font-size: .94rem; color: var(--accent); }
+.cue-review .kept-move button { flex: none; min-height: 44px; font-size: .86rem; padding: 6px 10px; }
+.cue-review :is([data-move-check], .cue-check) { border-left: 2px solid var(--accent); padding-left: 12px; }
+.cue-review .cue-result { margin-bottom: 0; }
+.cue-review .cue-reported { margin-top: 3px; color: var(--accent); font-size: .92rem; }
 .cue-review [data-hint] { color: var(--accent); }
 .cue-setup fieldset { padding: 0; border: 0; }
 .cue-setup legend { margin-bottom: 8px; }

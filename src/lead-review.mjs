@@ -527,13 +527,13 @@ export function repeatComparison(assignments, { roles, action, changes, detail }
 
 // Both options survive an immediate skip. Keep ownership and the two replay
 // conditions outside the generated prose so a model cannot trade one away.
-export function transitionComparison(assignments, event) {
+export function transitionComparison(assignments, event, words) {
   const crew = ['editor', 'sound-effects-designer'].map(id =>
     assignments.find(item => item.roleId === id && item.actions.includes('plan')));
   if (crew.some(item => !item)) throw new Error('Restore editing and sound planning for this transition.');
   const format = object({
-    visual: object({ landmark: text(60), position: { type: 'string', enum: returnAnchors } }),
-    audio: object({ sound: { type: 'string', enum: Object.keys(returnSounds) }, caption: text(60) }),
+    visual: object({ landmark: words ? { type: 'string', enum: [words.landmark] } : text(60), position: { type: 'string', enum: returnAnchors } }),
+    audio: object({ sound: { type: 'string', enum: Object.keys(returnSounds) }, caption: words ? { type: 'string', enum: [words.caption] } : text(60) }),
     recommendation: { type: 'integer', enum: [1, 2] }, priority: { type: 'string', enum: ['skip', 'mute', 'first input'] }
   });
   return { format, proposal(answer) {
@@ -544,7 +544,8 @@ export function transitionComparison(assignments, event) {
       const sound = returnSounds[audio.sound];
       const caption = cueLine(audio.caption, 'On-screen cue');
       const key = value => value.normalize('NFKC').toLowerCase().replace(/[\p{P}\s]/gu, '');
-      if (!key(cue) || !key(sound) || !key(caption) || key(cue) === key(sound)) throw new Error();
+      if (words ? cue !== words.landmark || caption !== words.caption :
+          !key(cue) || !key(sound) || !key(caption) || key(cue) === key(sound)) throw new Error();
       const options = [
         ['Lead with a landmark', `Marker · ${cue} (${visual.position.replace('-', ' ')})`,
           'A marker can point to the next action, but it may cover a detail in the scene. Check it on a narrow screen.'],

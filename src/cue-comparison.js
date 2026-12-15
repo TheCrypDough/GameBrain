@@ -1,4 +1,5 @@
 import { createStoryAudio } from './story-audio.js';
+import { moveCheck, moveText, readMove } from './cue-moves.js';
 
 const setup = document.querySelector('.cue-setup');
 if (setup) {
@@ -28,9 +29,46 @@ if (screen) {
   const write = screen.querySelector('[data-cue-write]');
   const buttons = [...screen.querySelectorAll('[data-variant]')];
   const variants = screen.querySelectorAll('template');
-  let current;
+  const keep = screen.querySelector('[data-keep-move]');
+  const check = screen.querySelector('[data-move-check]');
+  const kept = {};
+  let current, trial;
+  function update() {
+    const next = moveCheck(kept);
+    check.hidden = !next;
+    check.textContent = next ? 'Next check · ' + next : '';
+    keep.hidden = !trial?.move || kept[trial.field] === trial.move;
+    keep.textContent = kept[trial?.field] ? 'Replace first move' : 'Keep first move';
+  }
+  for (const row of screen.querySelectorAll('.kept-move')) {
+    const input = row.querySelector('input');
+    const field = input.name.slice(0, -4);
+    row.querySelector('button').onclick = () => {
+      delete kept[field];
+      row.hidden = true;
+      input.value = '';
+      update();
+      if (trial?.field === field && trial.move) status.textContent = trial.label + ' · Game reported ' + moveText(trial.move);
+      document.getElementById('cue-' + field).focus();
+    };
+  }
+  keep.onclick = () => {
+    if (!trial?.move) return;
+    const { field, move } = trial;
+    const input = screen.querySelector('input[name="' + field + 'Move"]');
+    const row = input.parentElement;
+    kept[field] = move;
+    input.value = JSON.stringify(move);
+    row.querySelector('span').textContent = moveText(move);
+    row.hidden = false;
+    update();
+    status.textContent = trial.label + ' · Kept with your draft. ' + moveText(move);
+    write.focus({ preventScroll: true });
+  };
   function show(index) {
     current = index;
+    trial = undefined;
+    keep.hidden = true;
     buttons.forEach((button, i) => {
       button.setAttribute('aria-pressed', String(i === current));
       screen.querySelector('[data-hint="' + i + '"]').hidden = i !== current;
@@ -38,19 +76,39 @@ if (screen) {
     game.replaceChildren(variants[current].content.cloneNode(true));
     write.hidden = true;
     for (const input of screen.querySelectorAll('textarea')) input.classList.remove('cue-current');
-    status.textContent = 'Trigger ' + screen.dataset.event + ' and try Skip first. Restart and let the movie finish.';
+    const action = screen.dataset.event === 'shift.start' ? 'Start the shift' : 'Play to ' + screen.dataset.event;
+    status.textContent = check ? action + ' and try Skip first. Restart and let the movie finish.' :
+      action + ' to revisit your verdict. Replaying leaves your notes unchanged.';
   }
   buttons.forEach((button, i) => { button.onclick = () => { if (current !== i) show(i); }; });
   screen.querySelector('[data-restart-cue]').onclick = () => show(current);
   window.addEventListener('message', event => {
     const frame = game.querySelector('iframe');
     const data = event.data;
-    if (!frame || event.source !== frame.contentWindow || data?.type !== 'gamebrain:cue' ||
-        data.event !== screen.dataset.event || !['skipped', 'ended'].includes(data.reason)) return;
+    if (!frame || event.source !== frame.contentWindow || !check) return;
+    if (data?.type === 'gamebrain:cue-ready') {
+      // Sandboxed frames have an opaque origin. Only send the public event name.
+      event.source.postMessage({ type: 'gamebrain:compare-cue', event: screen.dataset.event }, '*');
+      return;
+    }
+    if (data?.event !== screen.dataset.event) return;
+    if (data.type === 'gamebrain:first-move') {
+      if (!check || !trial || trial.move || !Number.isSafeInteger(trial.attempt) || data.attempt !== trial.attempt) return;
+      const move = readMove({ action: data.action, result: data.result, ms: data.ms, muted: trial.muted });
+      if (!move) return;
+      trial.move = move;
+      status.textContent = trial.label + ' · Game reported ' + moveText(move);
+      update();
+      return;
+    }
+    if (data.type !== 'gamebrain:cue' || typeof data.muted !== 'boolean' || !['skipped', 'ended'].includes(data.reason)) return;
     const exit = data.reason === 'ended' ? 'Full playback' : 'Skip';
     const variant = current ? 'Sound' : 'Marker';
-    status.textContent = variant + ' · ' + exit + (data.muted ? ' · Muted' : '') + '. What did you do next?';
+    const label = variant + ' · ' + exit;
+    status.textContent = label + (data.muted ? ' · Muted' : '') + '. What did you do next?';
     const field = (current ? 'sound' : 'marker') + (data.reason === 'ended' ? 'Full' : 'Skip');
+    trial = { field, label, muted: data.muted, attempt: data.attempt };
+    keep.hidden = true;
     if (document.getElementById('cue-' + field)) {
       write.href = '#cue-' + field;
       write.hidden = false;

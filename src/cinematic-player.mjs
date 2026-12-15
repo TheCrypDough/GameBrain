@@ -122,7 +122,8 @@ export function installCinematics(cues, returns) {
     return promise;
   }
   window.GameBrainCinematics = Object.freeze({
-    play, get active() { return Boolean(active); }, get finished() { return active?.promise; }
+    play, get active() { return Boolean(active); }, get finished() { return active?.promise; },
+    reportMove(action, result) { if (!active) returns?.reportMove(action, result); }
   });
 }
 
@@ -131,6 +132,24 @@ export function installCinematics(cues, returns) {
 export function returnPlayer(entries, synth) {
   const cues = new Map(entries);
   let context, player, hint, timer;
+  // Only a private comparison requests first moves. The game reports an accepted
+  // action, never the raw key, tap or contents of an input. Hint expiry is separate.
+  let compare, pending, attempt = 0;
+  if (window.parent !== window && location.pathname.startsWith('/screen-assets/') && /^https?:$/u.test(location.protocol)) {
+    window.addEventListener('message', event => {
+      if (event.source === window.parent && event.origin === location.origin &&
+          event.data?.type === 'gamebrain:compare-cue' && cues.has(event.data.event)) compare = event.data.event;
+    });
+    window.parent.postMessage({ type: 'gamebrain:cue-ready' }, location.origin);
+  }
+  function reportMove(action, result) {
+    if (!pending) return;
+    const { event, started } = pending;
+    pending = undefined;
+    if (typeof action !== 'string' || typeof result !== 'string' || action.length > 60 || result.length > 60) return;
+    const ms = Math.round(performance.now() - started);
+    window.parent.postMessage({ type: 'gamebrain:first-move', event, attempt, ms, action, result }, location.origin);
+  }
   function fit() {
     if (!hint) return;
     const label = hint.firstElementChild;
@@ -162,6 +181,7 @@ export function returnPlayer(entries, synth) {
     player?.stop();
   }
   function begin(name) {
+    pending = undefined;
     clear();
     if (cues.get(name)?.kind !== 'sound') return;
     try {
@@ -206,10 +226,13 @@ export function returnPlayer(entries, synth) {
     timer = setTimeout(clear, 5200);
     // This is a convenience signal for the comparison screen. A game can
     // send its own messages, so no verdict or playtest relies on this.
-    if (window.parent !== window) window.parent.postMessage({ type: 'gamebrain:cue', event: name, reason, muted }, '*');
+    if (name === compare) {
+      pending = { event: name, started: performance.now() };
+      window.parent.postMessage({ type: 'gamebrain:cue', event: name, reason, muted, attempt: ++attempt }, location.origin);
+    }
   }
   for (const type of ['pointerdown', 'keydown', 'pagehide']) {
     window.addEventListener(type, event => { if (!event.repeat && hint) clear(); }, true);
   }
-  return { begin, show };
+  return { begin, show, reportMove };
 }

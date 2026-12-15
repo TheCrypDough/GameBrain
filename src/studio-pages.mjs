@@ -1997,13 +1997,23 @@ function revisionDiscussion(base, path, saved, guide) {
 function cueScreen(base, path, saved, pair, variants) {
   const { scope, event, visual, audio, soundName } = pair;
   const notes = Object.entries(cueChecks).map(([name, label]) =>
-    `<label>${e(label)}<textarea id="cue-${name}" name="${name}" rows="2" maxlength="190" required placeholder="What did you do next?"></textarea></label>`).join('');
-  const reviewed = `<h2>${e(cueVerdicts[saved.verdict])}</h2><p class="prose">${e(saved.observations)}</p>
+    `<div class="cue-note"><label>${e(label)}<textarea id="cue-${name}" name="${name}" rows="2" maxlength="190" required placeholder="What helped or confused you?"></textarea></label>
+      <div class="kept-move" hidden><input type="hidden" name="${name}Move" autocomplete="off">
+        <span></span><button type="button" class="quiet" aria-label="Remove first move for ${e(label)}">Remove</button>
+      </div></div>`).join('');
+  const lines = saved.observations?.split('\n') ?? [];
+  const reviewed = `<h2>${e(cueVerdicts[saved.verdict])}</h2>
+    ${lines.map(line => {
+      const title = Object.values(cueChecks).find(name => line.startsWith(name + ' · '));
+      if (title) return `<p class="cue-result"><strong>${e(title)}</strong><br>${e(line.slice(title.length + 3))}</p>`;
+      if (line.startsWith('Next check · ')) return `<p class="cue-check">${e(line)}</p>`;
+      return `<p class="cue-reported">${e(line)}</p>`;
+    }).join('')}
     ${pair.reviews.map((review, index) => `<p><a href="${base}/missions/${e(review.id)}">${index ? 'Earlier' : 'Latest'} team review · ${e(review.state)}</a></p>`).join('')}
     ${scope ? `<form method="post" action="${path}/return-team">
       <input type="hidden" name="requestId" value="${randomUUID()}"><input type="hidden" name="scopeId" value="${e(scope.id)}">
       <label>Ask the transition team<textarea name="question" maxlength="600" rows="3" required>What do my four observations tell us? Explain one change worth trying and how to check it.</textarea></label>
-      <p>The team receives these notes and the cue settings. Describe what happened in your own words.</p>
+      <p>Your notes, kept moves, verdict and cues go to the team. It keeps your words and suggests where to place the marker and which sound to try. You can edit both labels.</p>
       <button class="action">${scope.mode === 'yolo' ? 'Run team review' : 'Draft team review'}</button>
     </form>` : `<p><a href="${base}/missions?agents=1#scope">Set up local planning</a> to discuss the results with the transition team.</p>`}`;
   return `<header class="cue-heading">
@@ -2023,12 +2033,15 @@ function cueScreen(base, path, saved, pair, variants) {
       ${variants.map((variant, i) => `<template>${variant.src ? comparisonPlayer(variant, i ? 'sound' : 'marker') :
         '<p>The web player is unavailable on this host.</p>'}</template>`).join('')}
       <p data-cue-status role="status">Trigger ${e(event)} and skip the movie. Restart and let it finish.</p>
-      <a data-cue-write hidden>Write an observation ↓</a>
+      <div class="row"><button type="button" class="quiet" data-keep-move hidden>Keep first move</button>
+        <a data-cue-write hidden>Write an observation ↓</a></div>
       <p class="meta">Switching cues restarts the game. Your notes stay here. Try muting the video to check the caption.</p>
       </section>
       <section class="panel comparison-verdict" id="comparison-verdict">${saved.verdict ? reviewed : `<h2>What helped you?</h2>
+        <p class="meta">If the game reports a move, check it before keeping it. Time includes pauses after the scene. Your notes and kept moves save with your verdict.</p>
         <a class="cue-back" href="#cue-screen">↑ Back to the game</a>
         <form method="post" action="${path}">${notes}
+          <p data-move-check role="status" hidden></p>
           <label>Verdict<select name="verdict" required><option value="">Choose a verdict</option>${options(cueVerdicts)}</select></label>
           <button class="action">Record verdict</button></form>`}
       </section>

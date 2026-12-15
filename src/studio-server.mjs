@@ -187,7 +187,8 @@ const editPlayback = await readFile(new URL('./edit-playback.js', import.meta.ur
 const voiceRecorder = await readFile(new URL('./voice-recorder.js', import.meta.url), 'utf8');
 const promoScript = await readFile(new URL('./promo-preview.js', import.meta.url), 'utf8');
 const voiceInput = await readFile(new URL('./voice-input.js', import.meta.url), 'utf8');
-const audioScripts = new Map([
+const studioModules = new Map([
+  ['/cue-moves.js', await readFile(new URL('./cue-moves.js', import.meta.url), 'utf8')],
   ['/story-audio.js', await readFile(new URL('./story-audio.js', import.meta.url), 'utf8')],
   ['/story-sound-editor.js', await readFile(new URL('./story-sound-editor.js', import.meta.url), 'utf8')],
   ['/voice-input.js', voiceInput], ['/voice-recorder.js', voiceRecorder],
@@ -1085,9 +1086,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
         return response.end(browserAssetScript);
       }
-      if (method === 'GET' && audioScripts.has(path)) {
+      if (method === 'GET' && studioModules.has(path)) {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
-        return response.end(audioScripts.get(path));
+        return response.end(studioModules.get(path));
       }
       if (method === 'GET' && path === '/promo-preview.js') {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');

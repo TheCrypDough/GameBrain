@@ -83,7 +83,12 @@ function coaching(kind) {
   if (kind === 'custom') return `<h2>Connect a browser export</h2>
     <p>Choose a name that the game calls exactly, including case. In the game’s async event handler, pause gameplay and sound, then call</p>
     <p><code>await window.GameBrainCinematics?.play('gate.open')</code></p>
-    <p>Resume after the promise settles, including a skip or playback error. Check the export allows local scripts, styling and video. A name alone cannot trigger a clip.</p>`;
+    <p>Resume after the promise settles, including a skip or playback error. Check the export allows local scripts, styling and video. A name alone cannot trigger a clip.</p>
+    <details><summary>Show the first move in a private comparison</summary>
+      <p>When the game accepts a move, report its name and result before playing another scene. Use brief labels, up to 60 characters each. Keep raw keys, coordinates and personal data out of both.</p>
+      <p><code>window.GameBrainCinematics?.reportMove?.('Enter gate', 'Reached the pier')</code></p>
+      <p>Replay the same event after Skip and full playback. Check the suggested move before keeping it.</p>
+    </details>`;
   return `<h2>Try the handoff twice</h2>
     <p>${kind === 'three' ? 'Count accepted inputs. If a move ends the game, the win or loss event takes priority.' :
       kind === 'story' ? 'A correct decision moves the story forward. The last decision triggers a win. Losing the final chance triggers a loss.' :

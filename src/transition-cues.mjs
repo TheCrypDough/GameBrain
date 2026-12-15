@@ -31,10 +31,11 @@ export const cueLine = (value, name) => required(value, name, 60).replace(/\s+/g
 
 // Make the decisions in the model. Render technical facts from the same
 // catalog as the player so an invented setting cannot become a handoff.
-export function transitionAdvice({ roleId, crew }) {
+export function transitionAdvice({ roleId, crew, canvasSource }) {
+  const words = canvasSource?.returnLabels;
   const properties = crew ? Object.fromEntries(crew.map(id => [id, oneOf(assignments[id])]))
-    : roleId === 'editor' ? { landmark: label, position: oneOf(returnAnchors) }
-    : roleId === 'sound-effects-designer' ? { sound: oneOf(Object.keys(returnSounds)), caption: label }
+    : roleId === 'editor' ? { landmark: words ? oneOf([words.landmark]) : label, position: oneOf(returnAnchors) }
+    : roleId === 'sound-effects-designer' ? { sound: oneOf(Object.keys(returnSounds)), caption: words ? oneOf([words.caption]) : label }
     : roleId === 'playability-specialist' ? { check: oneOf(Object.keys(checks)), first: oneOf(['Skip', 'full playback']) } : null;
   if (!properties) throw new Error('Reopen the transition discussion with the saved team.');
   const format = { type: 'object', additionalProperties: false, properties, required: Object.keys(properties) };
@@ -51,7 +52,8 @@ export function transitionAdvice({ roleId, crew }) {
         : roleId === 'sound-effects-designer'
         ? `Try ${returnSounds[values.sound]} with “${cueLine(values.caption, 'Caption')}”. Listen after Skip and full playback. On mute, check the caption alone.`
         : `Start with ${values.first}, then try ${values.first === 'Skip' ? 'full playback' : 'Skip'} for each cue. ${checks[values.check]} Repeat on mute using the caption alone for the sound version.`;
-      return { status: 'completed', answer };
+      const check = roleId === 'playability-specialist' && canvasSource?.returnComparisonId && canvasSource.firstMoveCheck;
+      return { status: 'completed', answer: check ? check + '\n' + answer : answer };
     } catch {
       throw new Error('Use the listed choices and short player-facing labels in the required JSON format.');
     }
