@@ -125,6 +125,17 @@ Schema 90 adds private screening responses. Back up Studio and its managed asset
 
 For the automated rehearsal, enable `GAMEBRAIN_TEST_FFMPEG=1` and set `GAMEBRAIN_TEST_CHROMIUM` to a Chromium executable. Run `node --test --test-name-pattern="first screening|a muted screening" test/creative-guide.test.mjs test/film-feedback.test.mjs`. Optionally set `GAMEBRAIN_TEST_SCREENING_OPENBOT` to an installed local Ollama model for a live OpenBot handoff. The default rehearsal uses scripted replies. With `GAMEBRAIN_TEST_OPENSSL` set to an OpenSSL executable, `node --test --test-name-pattern="first play on the private HTTPS" test/game-cinematics.test.mjs` checks both guest routes with a loopback relay.
 
+#### Compare first impressions
+
+Suppose one viewer thinks the train is arriving, and another describes an empty platform. Before changing the edit again, check whether the second viewer watched with sound. The same question comes up when someone guesses the correct move in a game. What told them what to do?
+
+1. Open **Compare first impressions** on a comparison of two video previews or two gameplay cues. Choose one of the latest 30 responses on each side. If a side is empty, invite someone new and refresh the responses. For a recut made from a viewer’s Canvas note, open a new viewer’s mark and choose **Compare with the original response** to start with those two marks.
+2. **Compare responses** shows each person’s own words. Replay each cut from its own mark or check the player’s explanation against the reported move. Check for differences in sound, captions or how the player left the scene. A player can decline to share a move. Two invitations could also reach the same person.
+3. Write down what you noticed and one thing to try next. On a phone, use **A** and **B** above your note to revisit either response, then **Your observation** to come back. **Save pair and observation** keeps both exact responses even as new ones arrive. You can reopen them under **Saved pairs**. Your verdict stays separate.
+4. To share this pair and your observation with the local team, use **Draft team review** and authorize the mission, or **Ask the team now** under scoped YOLO. Both require **Plan** for Local specialist conversations and a configured model. For a game, first record your own playtest verdict. A lead delegates a follow-up test to the Film Director, Editor and Sound Effects Designer or the Gameplay Designer and Playability Specialist. They choose from bounded suggestions using text alone. Follow **Return to first impressions** to see their advice beside the pair.
+
+Schema 91 adds a private table for pairs and creator observations. Keep the pre-upgrade database, matching application and managed assets together for rollback. To rehearse both paths, run `node --test --test-name-pattern="first screening|a first play response" test/creative-guide.test.mjs test/game-cinematics.test.mjs test/film-feedback.test.mjs` with the browser and FFmpeg settings above. For live local handoffs, set `GAMEBRAIN_TEST_SCREENING_OPENBOT` for film and `GAMEBRAIN_TEST_IMPRESSIONS_OPENBOT` for gameplay to an installed model. Run one file at a time on a shared model host.
+
 #### Ask the team what to look for
 
 On a revision comparison, give the team one question you can answer by playing or watching. Try “Does the button tell me where the boat will go?” or “Does the bell give me time to anticipate the doors opening?”
@@ -263,6 +274,8 @@ A player can find the right button and still be guessing. Try this before explai
 4. The player selects **Start playtest** and tries the game without guidance. The link lasts 15 minutes from creation. The player should keep the tab open. **End playtest**, signing out of the issuing session or restarting Studio closes further access. Files the guest already received may remain on their device.
 5. **Finish playing** lets the guest report what they expected or where they got stuck. They can review the exit and mute state, opt in to including a reported move, or leave without sharing. An older game that reports no exit still accepts a written note. No name is required. The guest can read that you may share their response with the private AI team.
 6. Compare the note with the action in **Player responses**. Try the other version with someone new. Record your own verdict on the comparison. Then open **Review this note with the team** and check **Include this player response** to add just that response to a team review. Choose whether to authorize the draft, or use an existing scoped automatic plan. The Playability Specialist suggests what to ask a new player. One response alone cannot tell you which cue works better.
+
+7. To review both cues together, [compare first impressions](#compare-first-impressions). The team receives the two responses you select when you ask for the review.
 
 Studio schema 89 adds saved responses to the host database. A database backup includes them. Invitations and open play sessions live in memory and expire on restart. Before upgrading an existing Studio, keep a tested database and asset backup. For rollback to schema 88, restore that earlier backup together with its matching application and assets. A previous Studio cannot open the upgraded database.
 

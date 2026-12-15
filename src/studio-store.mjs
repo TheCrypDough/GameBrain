@@ -55,6 +55,7 @@ import { createSteamInstallStore, steamInstallSchema } from './steam-install-sto
 import { comparisonSchema, createComparisonStore } from './revision-comparison.mjs';
 import { firstPlaySchema } from './first-play.mjs';
 import { createScreeningStore, firstScreeningSchema } from './first-screening.mjs';
+import { impressionSchema } from './first-impressions.mjs';
 import { comparisonDirectionSchema, experimentContributionSchema, experimentEditSchema, releaseExperiment, releaseExperimentSchema, reviewDirections } from './release-experiment.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 
@@ -276,7 +277,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 90) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 91) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -381,6 +382,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 87) db.exec(playableOriginSchema);
       if (version <= 88) db.exec(firstPlaySchema);
       if (version <= 89) db.exec(firstScreeningSchema);
+      if (version <= 90) db.exec(impressionSchema);
     });
   } catch (error) {
     db.close();

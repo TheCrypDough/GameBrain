@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { stageRecipe } from './animatic.mjs';
 import { filmFinding } from './film-feedback.mjs';
 import { screeningReport } from './first-screening.mjs';
+import { impressionSource } from './impression-advice.mjs';
 import { releaseObservation } from './release-guide.mjs';
 import { outcomeBrief, outcomeLabel, outcomeTiming } from './film-outcomes.mjs';
 import { productionActions } from './dispatch-task.mjs';
@@ -2981,7 +2982,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     directQuestion(projectId, requestId) {
       return Boolean(questionRequest(projectId, requestId)?.direct);
     },
-    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds, teamPlan, focus, assignments, compareAction = '', view, checkAdvice, delegate, playableGuide, audienceGuide, productionGuide, outcomeReview, cueDelay, filmFindingId, screening, study, cueBrief, cueRequest, repeat, repeatAction, focusDetail, observation, comparison, transition, transitionClue, returnComparisonId, firstPlayId, ideaMeeting }, validateTask) {
+    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds, teamPlan, focus, assignments, compareAction = '', view, checkAdvice, delegate, playableGuide, audienceGuide, productionGuide, outcomeReview, cueDelay, filmFindingId, screening, impressions, study, cueBrief, cueRequest, repeat, repeatAction, focusDetail, observation, comparison, transition, transitionClue, returnComparisonId, firstPlayId, ideaMeeting }, validateTask) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the Canvas question before sending.');
       const goal = required(question, 'Canvas question', specialistMessageLimit);
       const roles = [...new Set(roleIds)].map(findSpecialist);
@@ -2998,7 +2999,13 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const firstReport = repeat?.kind === 'first';
       const investigation = firstReport && { detail: required(focusDetail, 'Detail to check', 60),
         roles: repeat.roles, changes: repeat.changes };
-      if (transition) {
+      if (impressions) {
+        if (kind !== 'direct' || postId || teamPlan || transition || comparison || review || view || screening || cueRequest || filmFindingId ||
+            !['game', 'film'].includes(delegate) || !isDeepStrictEqual(roleIds, creativeGuides[delegate].team.map(([id]) => id))) {
+          throw new StudioError('Reopen the saved response pair with its team.', 409);
+        }
+        roles.unshift(findSpecialist(creativeGuides[delegate].lead));
+      } else if (transition) {
         if (kind !== 'direct' || postId || !teamPlan || compareAction || delegate !== 'interactive' ||
             view?.source !== 'web' || !isDeepStrictEqual(roleIds, transitionTeam)) {
           throw new StudioError('Reopen the saved game to plan its transition.', 409);
@@ -3078,6 +3085,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           ...(outcomeReview ? ['outcome-review'] : []),
           ...(moment ? ['film-finding', moment.id, study] : []),
           ...(viewer ? ['first-screening', viewer.id] : []),
+          ...(impressions ? ['impressions', impressions.comparisonId, impressions.reviewId] : []),
           ...(cueEdit ? ['edit-cue', cueEdit] : []),
           ...(firstReport ? ['first', repeat.findingId, repeat.reference.revisionId, repeatAction, investigation.detail]
             : repeat ? ['repeat', repeat.findingId, repeat.checkId, repeatAction] : []),
@@ -3107,7 +3115,14 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           throw new StudioError('The replay changed. Reopen your check before reporting back.', 409);
         }
         let reviewed;
-        if (transition) {
+        if (impressions) {
+          const saved = comparisons.get(projectId, impressions.comparisonId);
+          const pair = comparisons.impressions.review(projectId, saved.id, impressions.reviewId);
+          if (pair.medium !== delegate || (pair.medium === 'game' && !saved.verdict)) {
+            throw new StudioError('Record your playtest verdict before asking the team.', 409);
+          }
+          reviewed = impressionSource(saved, pair);
+        } else if (transition) {
           const row = db.prepare(`SELECT b.build FROM revision_web_build b JOIN revision v ON v.id = b.revision_id
             WHERE v.project_id = ? AND v.id = ?`).get(projectId, binding.revisionId);
           const film = row && JSON.parse(row.build).cinematic;
@@ -3188,7 +3203,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (checkAdvice && (!source.previousQuestion || source.roleId === 'independent-evidence-reviewer')) {
           throw new StudioError('Select a shared specialist answer to a Canvas question.');
         }
-        const title = comparison?.recheckMissionId ? 'Discuss the unchanged version' : comparison ? 'Plan another revision' : observation ? 'Review the creator’s observations' :
+        const title = impressions ? 'Plan a fair retest' : comparison?.recheckMissionId ? 'Discuss the unchanged version' : comparison ? 'Plan another revision' : observation ? 'Review the creator’s observations' :
           firstReport ? 'Check the audience report' : repeat ? 'What did the check miss?' :
           cueEdit ? 'Compare sound timing' : viewer ? 'Review a first screening' : moment ? 'Review a film moment' : returnComparisonId ? 'Review the return to play' :
             transition ? 'Plan the return to play' : ideaMeeting && !delegate ? 'Explore the idea with the leads' :
@@ -3203,9 +3218,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           if (moment || cueEdit || viewer) input.specialistWork.editorialReview = { movingCue: Boolean(study || cueEdit),
             ...(viewer && { firstScreening: { muted: viewer.muted, captions: viewer.captions } }),
             ...(cueEdit && { placement: cueEdit.placement }) };
-          // A return review is assembled from four already bounded notes, not a chat
-          // excerpt. Dropping its tail would hide the full-playback pass and the caveat.
-          input.specialistWork.canvasSource = source.returnComparisonId ? { ...source, excerpt: false }
+          // Return reviews and response pairs use bounded fields. Keep the final
+          // observation and its playback caveats together with the first.
+          input.specialistWork.canvasSource = source.returnComparisonId || source.impressionId ? { ...source, excerpt: false }
             : { ...source, body: source.body.slice(0, specialistMessageLimit), excerpt: source.body.length > specialistMessageLimit };
           if (checkAdvice) input.specialistWork.checkAdvice = selectAdvice(input.specialistWork.canvasSource.body, checkAdvice);
           input.canvasQuestion = { scopeId, ...(!index && { requestId, signature, recipients: roles.map(role => role.name),
@@ -3252,6 +3267,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     },
     screeningDiscussion(projectId, responseId) {
       return comparisonCheckMissions(projectId, responseId, 'specialistWork.canvasSource', 'screeningId')[0]?.id;
+    },
+    impressionDiscussion(projectId, reviewId) {
+      return comparisonCheckMissions(projectId, reviewId, 'specialistWork.canvasSource', 'impressionId')[0]?.id;
     },
     draftCanvasReplyPlan(projectId, { postId, scopeId, requestId, focus, assignments, teamPlan, compareAction = '' }, validateTask) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the Canvas reply before asking for a plan.');
@@ -6450,6 +6468,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           return { blockedReason: 'This specialist needs the original lead assignment and preceding handoff from this discussion.' };
         }
         input.specialistWork.delegatedTask = { lead: lead.specialist, assignment: job.assignment,
+          ...(input.specialistWork.canvasSource?.impressionId && job.impressionFocus && { impressionFocus: job.impressionFocus }),
           ...(prior && { previous: { author: prior.specialist, text: prior.answer.slice(0, specialistMessageLimit),
             excerpt: prior.answer.length > specialistMessageLimit } }) };
       }

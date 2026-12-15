@@ -44,6 +44,7 @@ export function firstPlayDesk(project, saved, pair, kind, active, replies) {
     </section>
     <section class="panel" id="responses">
       <div class="row"><h2>Player responses</h2><a href="${path}/first-play#responses">Refresh</a></div>
+      ${replies.length ? `<p><a href="${path}/impressions">Compare first impressions →</a></p>` : ''}
       ${replies.length ? `<p>Compare what players said with the moves the game reported.${replies.length === 30 ? ' Showing the latest 30 responses.' : ''}</p>` :
         '<p>No responses yet. A player can leave without sending a note.</p>'}
       ${replies.map(r => `<article class="first-response">

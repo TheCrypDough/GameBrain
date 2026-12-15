@@ -6,6 +6,7 @@ import { storyEvent, storySounds } from './story-game.mjs';
 import { releaseExperiment } from './release-experiment.mjs';
 import { moveCheck, moveText, readMove } from './cue-moves.js';
 import { createFirstPlayStore } from './first-play.mjs';
+import { createImpressions } from './first-impressions.mjs';
 
 export const comparisonSchema = `
   CREATE TABLE revision_comparison (
@@ -140,6 +141,7 @@ export function createComparisonStore(db, write, project, revision, insertRevisi
     cuePair,
     reviewedCue,
     firstPlays: createFirstPlayStore(db, write, get, cuePair),
+    impressions: createImpressions(db, write, get, cuePair),
     existingCuePair(projectId, { id, signature }) {
       if (!comparisonId.test(id ?? '')) throw new StudioError('Reopen the cue comparison form.');
       if (!db.prepare('SELECT 1 FROM revision_comparison WHERE id = ?').get(id)) return false;

@@ -615,7 +615,9 @@ test('first play on the private HTTPS host separates owner, guest and public pla
 });
 
 test('a first play response stays on its exact comparison and only a selected report reaches the team', async t => {
-  const { store, project, game, route, get, send, post, scopeId } = await studio(t);
+  const localModel = process.env.GAMEBRAIN_TEST_IMPRESSIONS_OPENBOT;
+  const { store, project, game, route, get, send, post, scopeId, open, worker, runner } =
+    await studio(t, Boolean(process.env.GAMEBRAIN_TEST_FFMPEG), localModel);
   const cut = await (await game()).save();
   const create = () => post(route(cut) + '/returns', { ...cueFields(get(cut)), name: randomUUID() });
   const path = await create();
@@ -649,9 +651,22 @@ test('a first play response stays on its exact comparison and only a selected re
   const request = { requestId: randomUUID(), scopeId, question: 'Which hint should I try next?' };
   const selected = { ...request, firstPlayId: marker.id };
   assert.equal((await send(path + '/return-team', selected)).status, 409);
+  const impressions = path + '/impressions';
+  const fields = { intent: 'keep', left: marker.id, right: sound.id, id: randomUUID(), reflection: 'Compare both exits with fresh players.' };
+  assert.equal((await send(impressions, { ...fields, left: sound.id })).status, 409);
+  const kept = await post(impressions, fields);
+  const combined = await (await send(kept)).text();
+  assert.match(combined, /I guessed &lt;train&gt;\. Still unsure/u);
+  assert.match(combined, /One or both exits went unreported/u);
+  assert.match(combined, /Record your own playtest verdict/u);
+  const ask = { intent: 'ask', scopeId, requestId: randomUUID(), review: fields.id };
+  assert.equal((await send(impressions, ask)).status, 409);
+  assert.deepEqual(store.comparisons.get(project, id), before);
   await post(path, cueReview);
   const other = await create();
   await post(other, cueReview);
+  assert.equal((await send(other + '/impressions', fields)).status, 409);
+  assert.equal((await send(other + '/impressions', ask)).status, 409);
   assert.equal((await send(other + '?response=' + marker.id)).status, 409);
   assert.equal((await send(other + '/return-team', selected)).status, 409);
   const brief = url => JSON.parse(store.missions.details(project, url.split('/').at(-1)).tasks[0].input).specialistWork.canvasSource;
@@ -665,6 +680,37 @@ test('a first play response stays on its exact comparison and only a selected re
   const separate = brief(await post(path + '/return-team', { ...request, requestId: randomUUID() }));
   assert.ok(!separate.body.includes(marker.observation) && !separate.body.includes(sound.observation));
   assert.equal(separate.firstPlayId, undefined);
+  const previous = store.comparisons.get(project, id);
+  const later = await respond('marker', { reaction: 'clear', observation: 'Keep the later response separate.', exit: 'ended', muted: 'false' });
+  assert.equal((await send(impressions, { ...fields, left: later.id })).status, 409);
+  const review = await post(impressions, ask);
+  const evidence = brief(review);
+  assert.ok(evidence.body.includes(marker.observation) && evidence.body.includes(sound.observation));
+  assert.ok(!evidence.body.includes(later.observation));
+  assert.match(evidence.body, /Reported move · Go → Arrived/u);
+  assert.equal(await post(impressions, ask), review);
+  assert.deepEqual(store.comparisons.get(project, id), previous);
+  assert.equal(store.comparisons.impressions.history(project, id).length, 1);
+  assert.equal((await send(kept.replace(path, other))).status, 409);
+  if (localModel) {
+    const details = () => store.missions.details(project, review.split('/').at(-1));
+    await post(review + '/authorize', { mode: 'mission', reviewed: details().reviewKey });
+    for (let i = 0; i < 6; i++) { await worker.tick(); await runner.stop(); }
+    const { complete, tasks } = details();
+    assert.ok(complete, JSON.stringify(tasks.map(task => [task.run_state, task.last_error])));
+    assert.equal(tasks.length, 3);
+    t.diagnostic(tasks.map(task => task.answer).join('\n'));
+  }
+  if (chrome) {
+    const { page } = await open(cut, true);
+    await page.goto(new URL(kept, page.url()).href);
+    const text = await page.locator('.impressions').innerText();
+    assert.ok(text.includes(marker.observation) && text.includes(sound.observation));
+    assert.ok(text.includes(marker.move) && !text.includes(later.observation));
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    if (localModel) assert.match(text, /Gameplay Designer.*Playability Specialist/su);
+  }
+  assert.deepEqual(store.comparisons.get(project, id), previous);
 });
 
 test('a recut tracks exactly one changed video or caption track, regardless of packaging order', () => {

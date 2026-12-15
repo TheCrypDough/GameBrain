@@ -17,7 +17,7 @@ export const firstScreeningSchema = `
   PRAGMA user_version = 90;
 `;
 
-function report(row) {
+export function viewerReport(row) {
   if (!row) throw new StudioError('Choose a response from this cut.', 409);
   const playback = [row.muted ? 'Muted' : 'Sound on', row.captions ? 'Captions on' : 'Captions off'].join(' · ');
   return { id: row.id, ms: row.position_ms, observation: row.observation, playback,
@@ -26,7 +26,7 @@ function report(row) {
 
 export function screeningReport(db, projectId, revisionId, id) {
   filmPreview(db, projectId, revisionId);
-  return report(db.prepare('SELECT * FROM first_screening WHERE revision_id = ? AND id = ?').get(revisionId, id));
+  return viewerReport(db.prepare('SELECT * FROM first_screening WHERE revision_id = ? AND id = ?').get(revisionId, id));
 }
 
 export function createScreeningStore(db, write) {
@@ -50,7 +50,7 @@ export function createScreeningStore(db, write) {
     list(projectId, revisionId) {
       filmPreview(db, projectId, revisionId);
       return db.prepare('SELECT * FROM first_screening WHERE revision_id = ? ORDER BY submitted_at DESC, rowid DESC LIMIT 30')
-        .all(revisionId).map(report);
+        .all(revisionId).map(viewerReport);
     },
     report: (projectId, revisionId, id) => screeningReport(db, projectId, revisionId, id)
   };
