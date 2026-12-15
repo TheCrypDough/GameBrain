@@ -64,6 +64,20 @@ Neither path publishes. Renders and crew takes use existing mission records and 
 
 Run `node --test --test-name-pattern="one idea stages|one idea fills" test/creative-guide.test.mjs`. Set `GAMEBRAIN_TEST_CHROMIUM` to the browser executable and `GAMEBRAIN_TEST_FFMPEG=1` for playback, rendering, both revisions and relocated restore. Set `GAMEBRAIN_TEST_PLAN_STAGE_OPENBOT` to an installed Ollama model name for live specialist handoffs through OpenBot.
 
+#### Compare sound in a scene
+
+Does a five-second wait feel longer if the clock starts ticking right away? Choose **Ticking** in an opening shot, then **Compare sound**. An ending works too. Silent shots have no sound to move.
+
+1. Choose **Start B**. A keeps your current timing. B can enter at the start, halfway through the shot or in the last 0.75 seconds. Listen to either take or **Play A then B**. The times below the picture follow playback. The times on the two buttons are measured from the start of the selected shot.
+2. Use **Include the cut** for one second of a connected rehearsal shot, or listen to this shot alone. The editor follows the paths in the open form. The comparison uses the same animated sets and synthesized sounds as the rehearsal.
+3. **Keep A** or close to leave the shot alone. **Use B in rehearsal** changes just that timing in the tab. A paused decision keeps its position and selected choice. The Editor’s original suggestion stays visible if the crew staged the shot.
+4. In the playable film editor, open **Compare sound** below a finished rehearsal scene. Choose **Draft render of B**, then **Approve one render**. With Scoped YOLO, **Render B now** starts that work immediately. The local worker copies the original video stream and replaces the audio in a private MP4. You can close the comparison while it runs. Reopen it on the same recording and select the same timing to check the result.
+5. Play the recorded B. **Use B in this scene** changes only that placement. **Undo sound change** restores its previous recording. Check the other paths and your unsaved writing, then **Save draft** or **Create private revision**. The original stays available.
+
+**Download offline A/B comparison** creates a single HTML file with the two recorded shots, without neighbouring footage, private writing or project links. Open it in a browser and listen before selecting **Reveal the change**. It sends no feedback and does not publish anything. Anyone with the file can play both recordings. Each clip must be an eligible rehearsal MP4 of at most 16 MiB.
+
+Run the [playable rehearsal test](../test/creative-guide.test.mjs) above with Chromium and FFmpeg to compare the encoded video and audio streams, play the offline file, check repeated placements and reopen both playable revisions after a relocated restore.
+
 ### Speak a draft
 
 Use **Speak a draft** in **Start a game**, Live Canvas, the project conversation or a specialist conversation that accepts questions. Voice input works with game, film and other project conversations. The prototype builder starts games.
@@ -1402,6 +1416,8 @@ Try an original two-ending film before you create a project. With Node 24, the r
 Open `Between Floors/index.html`. Ring the bell in the last five seconds of the lift ride. Start over and leave the controls untouched. Watch what changes beyond the doors. Then enable **Give me unlimited time to choose** and wait for the lift to stop. Does having more time change your decision? Keep the HTML, player script and media directory together when moving the film.
 
 #### Take a team proposal into the film editor
+
+For a first preview, [rehearse without footage](#rehearse-a-playable-idea-without-footage). Once you have recorded scenes, [compare two sound timings](#compare-sound-in-a-scene) in the editor.
 
 1. In Canvas, save a brief with two outcomes. For example, “The elevator stalls. Ring the bell to see sunrise or wait for the doors to reveal a moonlit platform.”
 2. Choose **Plan with the team → Playable film**. Keep the default comparison and planning focus. You can edit the question, choose specialists and [let the lead assign the work](#let-a-lead-assign-the-work) or collect independent replies.

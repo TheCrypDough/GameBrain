@@ -2889,11 +2889,50 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       }
       return result;
     },
-    draftPlanStage(projectId, planId, fields, validateTask) {
+    stageSoundSource(projectId, renderId) {
+      const render = content.render(projectId, renderId);
+      const row = db.prepare(`SELECT t.position, t.input -> '$.planStage' AS source FROM mission_task t
+        JOIN mission_run r ON r.task_id = t.id AND r.state = 'completed'
+        WHERE t.mission_id = ? AND r.delivery_id = ?`).get(render.mission_id, renderId);
+      const request = row?.source && JSON.parse(row.source);
+      const index = request?.intent === 'scenes' ? row.position - 1 : request?.intent === 'sound' ? request.index : -1;
+      const shot = request?.shots?.[index];
+      if (!shot || shot.sound === 'silence' || !isDeepStrictEqual(render.stageShots, [shot])) {
+        throw new StudioError('Choose a single recorded rehearsal scene with sound.', 409);
+      }
+      const { planId, shots, teamId } = request;
+      const crew = teamId && stageCrew(projectId, planId, teamId);
+      return { planId, shots, teamId, renderId, index, crew, preview: render.preview };
+    },
+    stageSoundTake(projectId, renderId, id) {
+      const detail = this.details(projectId, id);
+      const choice = detail.planStage;
+      if (choice?.intent !== 'sound' || choice.renderId !== renderId || detail.tasks.length !== 1) {
+        throw new StudioError('Open the sound take from its original recording.', 409);
+      }
+      const current = scope(projectId);
+      const result = { id, state: detail.tasks[0].run_state === 'failed' ? 'failed' : detail.state,
+        cue: choice.shots[choice.index].cue };
+      if (detail.complete) {
+        const [recording] = this.planStage(projectId, choice.planId, id).renders;
+        result.recording = { id: recording.id, title: recording.title };
+      } else if (detail.state === 'draft' && current?.id === choice.scopeId && current.mode === 'mission') {
+        result.reviewKey = detail.reviewKey;
+      }
+      return result;
+    },
+    recentSoundTakes(projectId, renderId) {
+      const rows = db.prepare(`SELECT m.id FROM mission m JOIN mission_task t ON t.mission_id = m.id
+        WHERE m.project_id = ? AND t.position = 1 AND t.input ->> '$.planStage.renderId' = ?
+        ORDER BY m.rowid DESC LIMIT 6`).all(projectId, renderId);
+      return rows.map(row => this.stageSoundTake(projectId, renderId, row.id));
+    },
+    draftPlanStage(projectId, planId, fields, validateTask, renderId) {
       return write(() => {
         const plan = this.playableProposal(projectId, planId);
         const current = scope(projectId);
-        const planStage = planStageRequest(planId, fields);
+        const original = renderId && this.stageSoundSource(projectId, renderId);
+        const planStage = planStageRequest(planId, fields, original);
         const { intent, scopeId, requestId } = planStage;
         const planning = intent === 'team';
         if (!batchIdPattern.test(requestId ?? '') || !current || scopeId !== current.id ||
@@ -2916,7 +2955,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         const draft = create(projectId, { briefId, title: stageActions[intent] + ' · ' + plan.opening,
           goal: planning ? 'Suggest pictures, movement and sound for the opening and two alternative endings. Teach the creator one check.'
             : intent === 'scenes' ? 'Make three private stand-ins. Keep each ending separate and leave the film draft unchanged.'
-              : 'Render the opening and one selected ending as a private movie without choices.' });
+              : intent === 'sound' ? 'Change the sound timing on one private rehearsal scene. Keep the original and leave the film draft unchanged.'
+                : 'Render the opening and one selected ending as a private movie without choices.' });
         const add = (i, task, input) => {
           validateTask(task, input);
           insertTask(draft, i + 1, task, input);
@@ -2936,7 +2976,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           for (const [i, output] of stageOutputs(plan, planStage).entries()) {
             add(i, { specialist: ffmpegSpecialist.name, agentId: ffmpegSpecialist.id, action: 'render',
               instructions: 'Render and verify picture, sound and duration for “' + output.title + '”.' },
-              { workspace: current.workspace, format: 'landscape', title: output.title, planStage, stageShots: output.shots });
+              { workspace: current.workspace, format: 'landscape', title: output.title, planStage, stageShots: output.shots,
+                ...(intent === 'sound' && { stagePicture: original.preview }) });
           }
         }
         if (current.mode === 'yolo') startReady(draft, current);

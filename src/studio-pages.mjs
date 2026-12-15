@@ -4536,11 +4536,18 @@ export function playableFilmPage(project, draft, renders, available, finding, in
   const sceneNames = Object.fromEntries(scenes.map(({ id, label }, index) => [id, label || 'Untitled scene ' + (index + 1)]));
   const renderNames = Object.fromEntries(renders.map(render => [render.id, render.title + ' · ' + formatPostTime.format(new Date(render.created_at))]));
   const needsFootage = scenes.some(scene => !scene.renderId);
+  const recordings = Object.fromEntries(renders.filter(render => render.stageShots?.length === 1)
+    .map(render => [render.id, render.stageShots[0]]));
+  const audible = Object.values(recordings).some(shot => shot.sound !== 'silence');
   const row = scene => {
     const prefix = 'scene-' + scene.id;
     return `<fieldset class="panel" data-film-scene="${e(scene.id)}"><legend data-scene-legend>${e(sceneNames[scene.id] || 'New scene')}</legend>
       <label>Scene title<input name="${prefix}-label" value="${e(scene.label)}" maxlength="100" data-scene-title></label>
       <label>Finished render<select name="${prefix}-render"><option value="">Choose a render</option>${options(renderNames, scene.renderId)}</select></label>
+      ${audible ? `<div class="film-sound">
+        <button type="button" class="quiet" hidden data-audition>Compare sound</button>
+        <button type="button" class="quiet" hidden data-undo-sound>Undo sound change</button>
+        <p role="status"></p></div>` : ''}
       ${replacement && scene.renderId ? `<div class="film-retake">
         <button class="quiet" type="button" data-replace-render="${e(replacement.id)}" hidden>Try this cut here</button>
         <p class="muted" role="status"></p>
@@ -4619,7 +4626,9 @@ export function playableFilmPage(project, draft, renders, available, finding, in
               aria-label="Rehearse saved draft in a new tab">Rehearse saved draft</a>` : ''}
             ${renders.length ? '<button name="intent" value="review" class="action">Create private revision</button>' : ''}</div>
         </section>
-      </form><script defer src="/playable-film-form.js"></script>`}
+      </form><script defer src="/playable-film-form.js"></script>
+      ${audible ? `<div hidden data-sound-source="${path}/playable-film/sound" data-recordings="${e(JSON.stringify(recordings))}"></div>
+        <script type="module" src="/film-sound-editor.js"></script>` : ''}`}
     ${available && draft && !needsFootage && !incomingRender && !plan && !fromPlan && screeningScope !== undefined ? `
       <section class="panel" id="screen-saved-film"><h2>${finding ? 'Retest saved film' : 'Screen saved film'}</h2>
         ${canScreenFilm(screeningScope) ? `<p>${finding

@@ -1,10 +1,13 @@
 export const rate = 48000;
+export function cueTime({ seconds, cue }) {
+  return cue === 'middle' ? seconds * .5 : cue === 'late' ? seconds - .75 : 0;
+}
 const tone = (hz, t) => Math.sin(2 * Math.PI * hz * t);
 export function stageSound({ sound, seconds, cue }) {
   const shot = ['clock', 'bell', 'train'].indexOf(sound);
   const samples = new Int16Array(seconds * rate);
   if (sound === 'silence') return samples;
-  const start = cue === 'middle' ? seconds * .5 : cue === 'late' ? seconds - .75 : 0;
+  const start = cueTime({ seconds, cue });
   const chord = [[110, 164.81, 246.94], [146.83, 220, 293.66, 369.99, 554.37], [98, 146.83, 220, 293.66, 349.23]][shot];
   let seed = 47, air = 0;
   for (let i = 0; i < seconds * rate; i++) {

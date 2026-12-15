@@ -132,6 +132,10 @@ A creator invites one person to play one version of a gameplay cue comparison wi
 
 The creator can try a chosen opening and two alternative endings before supplying footage. The Storyboard Artist proposes stand-ins and camera moves. The Editor reads that handoff, times each shot and suggests what to listen for. The creator can change the staging, play through a choice or watch one path as a film. A render keeps its own settings and a link to the crew’s take when used. A standalone film follows one ending. A playable revision keeps both.
 
+### Sound comparison
+
+The creator hears two timings of one recorded rehearsal scene. A keeps the current start. B moves the same sound. One second of a neighbouring shot can put the cut in context. A private recording of B copies the encoded picture. Choosing it changes only the selected use of the scene in the open editor. The creator saves the draft or makes a revision separately. An offline listener can compare the two recordings before revealing the change.
+
 ### First screening
 
 A creator gives one viewer a short-lived link to a saved cut. The viewer can mark a playback time and explain what they thought happened before seeing the creator’s intent or anyone else’s response. Sharing saves their words and the player’s sound and caption settings at the mark. The creator can ask the film team for a private review or keep that response as a timed Canvas note. An editable copy starts from the timeline that produced the screened revision. Each revision keeps its own responses.

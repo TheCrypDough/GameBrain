@@ -3446,7 +3446,7 @@ test('one idea stages a playable choice and a standalone movie without supplied 
     };
     return { complete: true, message: { role: 'assistant', content: JSON.stringify(result) } };
   } };
-  const { store, post, send, worker, runner, origin, screen } =
+  const { store, post, send, worker, runner, origin, screen, mediaRoot } =
     await crewStudio(t, { model, delegate: true, fixture, packets, recovery });
   const briefId = randomUUID();
   const brief = 'The lift stops between floors. Ring the bell to see sunrise. Wait without input for a moonlit platform. Keep both endings.';
@@ -3535,13 +3535,45 @@ test('one idea stages a playable choice and a standalone movie without supplied 
   await screen.locator('[data-shot="0"] [data-shift]').tap();
   assert.equal(await screen.locator('[name=cue0]').inputValue(), 'late');
   assert.match(await stage.locator('[data-status]').textContent(), /Ticking · Last 0.75 s/);
+  const compare = screen.locator('dialog.sound-audition');
+  const audition = screen.locator('[data-shot="0"] [data-audition]');
+  await screen.locator('[data-pause]').tap();
+  const position = await stage.locator('[data-time]').textContent();
+  await audition.tap();
+  await compare.locator('[data-pair]').tap();
+  await compare.locator('[data-pause]').tap();
+  await compare.locator('input[type=range]').fill('1.25');
+  assert.equal(await compare.locator('[data-now]').textContent(), '1.25 s');
+  await compare.locator('[data-pair]').tap();
+  await compare.locator('[data-listen=B][aria-pressed=true]').waitFor({ timeout: 10000 });
+  assert.match(await compare.locator('[data-crew]').textContent(), /Editor/);
+  await compare.getByRole('button', { name: 'Keep A' }).tap();
+  assert.equal(await stage.locator('[data-time]').textContent(), position);
+  assert.equal(await screen.locator('[name=cue0]').inputValue(), 'late');
+  await audition.tap();
+  await compare.locator('[data-context]').selectOption('1');
+  await compare.locator('[data-cue]').selectOption('middle');
+  await compare.getByRole('button', { name: 'Use B in rehearsal' }).tap();
+  assert.equal(await stage.locator('[data-time]').textContent(), position);
+  assert.equal(await screen.locator('[name=cue0]').inputValue(), 'middle');
+  await screen.locator('[name=cue0]').selectOption('late');
   for (let i = 0; i < 3; i++) {
     await screen.locator('[data-select="' + i + '"]').tap();
     await screen.locator('[name=seconds' + i + ']').selectOption('2');
   }
-  await play();
   const manual = plan.waitChoice === 1 ? 2 : 1;
+  await screen.locator('[data-select="0"]').tap();
+  await play();
   await choose(manual).tap();
+  if (plan.mode === 'during' && plan.waitChoice) {
+    await screen.locator('[data-pause]').tap();
+    const frozen = await stage.locator('[data-time]').textContent();
+    await audition.tap();
+    await compare.getByRole('button', { name: 'Close' }).tap();
+    assert.equal(await choose(manual).getAttribute('aria-pressed'), 'true');
+    assert.equal(await stage.locator('[data-time]').textContent(), frozen);
+    await screen.locator('[data-pause]').tap();
+  }
   await waitScene(manual);
   if (plan.waitChoice) {
     await play();
@@ -3624,10 +3656,143 @@ test('one idea stages a playable choice and a standalone movie without supplied 
   const revision = store.latestRevision(project).id;
   assert.equal(store.revisionPreview(project, revision).media.sha256, movie.renders[0].preview.sha256);
   assert.deepEqual(store.playableFilms.draft(project), kept);
+  const sound = film + '/sound/' + scenes.renders[0].id;
+  assert.equal((await send(film + '/sound/' + movie.renders[0].id)).status, 409);
+  const source = await (await send(sound)).json();
+  assert.equal(source.mode, 'mission');
+  assert.equal(source.editor, study.team.editor);
+  const retime = { intent: 'sound', requestId: source.requestIds.start, scopeId: source.scopeId, cue: 'start' };
+  assert.equal((await send(sound, { ...retime, scopeId: randomUUID() })).status, 409);
+  assert.equal((await send(sound, { ...retime, cue: 'late' })).status, 400);
+  assert.equal((await send(sound, { ...retime, cue: 'constructor' })).status, 400);
+  assert.equal((await send(sound + '?mission=' + movie.id)).status, 409);
+  const other = await post('/studio/idea/explore', { requestId: randomUUID(), brief: 'Other project.' });
+  assert.equal((await send(sound.replace(project, other.split('/')[3]))).status, 404);
+
+  await screen.goto(origin + film);
+  const opening = screen.locator('[data-film-scene=s1]'), render = screen.locator('[name=scene-s1-render]');
+  const echo = screen.locator('[name=scene-s2-render]');
+  await echo.selectOption(scenes.renders[0].id);
+  await screen.locator('[name=scene-s1-choice-0]').fill('Call upstairs');
+  await screen.locator('[name=notes]').fill('Keep my private draft note.');
+  await opening.locator('[data-audition]').tap();
+  await compare.getByRole('button', { name: 'Draft render of B' }).waitFor();
+  assert.equal(await compare.locator('[data-context] option').count(), 3);
+  await compare.locator('[data-pair]').tap();
+  await compare.locator('[data-listen=B][aria-pressed=true]').waitFor();
+  await mobile();
+  const posted = screen.waitForRequest(req => req.method() === 'POST' && req.url() === origin + sound);
+  await compare.getByRole('button', { name: 'Draft render of B' }).tap();
+  await compare.getByRole('button', { name: 'Approve one render' }).waitFor();
+  const fields = Object.fromEntries(new URLSearchParams((await posted).postData()));
+  const draft = await (await send(sound, fields)).json();
+  assert.equal(draft.state, 'draft');
+  assert.equal((await send(sound + '?mission=' + draft.id + '&download=1')).status, 409);
+  assert.ok(draft.reviewKey);
+  assert.equal((await send(sound, { ...fields, cue: 'middle' })).status, 409);
+  const confirm = { intent: 'approve', missionId: draft.id, reviewed: draft.reviewKey };
+  assert.equal((await send(sound, { ...confirm, reviewed: 'old' })).status, 409);
+  assert.equal(store.content.renders(project).length, 4);
+  await compare.getByRole('button', { name: 'Approve one render' }).tap();
+  await compare.getByRole('button', { name: 'Check render' }).waitFor();
+  assert.equal((await send(sound, confirm)).status, 409);
+  await compare.getByRole('button', { name: 'Close' }).tap();
+  for (let i = 0; i < 2; i++) { await worker.tick(); await runner.stop(); }
+  const take = await (await send(sound + '?mission=' + draft.id)).json();
+  assert.ok(take.recording, JSON.stringify(details(base + '/missions/' + draft.id).tasks.map(task =>
+    [task.run_state, task.last_error, task.answer])));
+  const revised = store.content.render(project, take.recording.id);
+  assert.deepEqual(revised.stageShots, [{ ...scenes.shots[0], cue: 'start' }]);
+  const fingerprints = async item => {
+    const file = join(mediaRoot, item.id + '.mp4');
+    const response = await send(base + '/content/renders/' + item.id + '/preview');
+    await writeFile(file, Buffer.from(await response.arrayBuffer()));
+    const { stdout } = await promisify(execFile)(executable, ['-nostdin', '-v', 'error', '-i', file, '-map', '0:v:0',
+      '-map', '0:a:0', '-c', 'copy', '-f', 'streamhash', '-hash', 'sha256', '-'], { windowsHide: true });
+    return stdout.trim().split(/\r?\n/);
+  };
+  const [oldVideo, oldAudio] = await fingerprints(scenes.renders[0]);
+  const [video, audio] = await fingerprints(revised);
+  assert.match(video, /v,SHA256/);
+  assert.match(audio, /a,SHA256/);
+  assert.equal(video, oldVideo);
+  assert.notEqual(audio, oldAudio);
+  assert.deepEqual(store.playableFilms.draft(project), kept);
+  await opening.locator('[data-audition]').tap();
+  await compare.locator('video').evaluate(v => v.play());
+  const file = join(mediaRoot, 'sound-comparison.html');
+  const downloaded = screen.waitForEvent('download');
+  await compare.getByRole('link', { name: 'Download offline A/B comparison' }).tap();
+  await (await downloaded).saveAs(file);
+  const contents = await readFile(file, 'utf8');
+  for (const privateText of [project, draft.id, brief, 'Call upstairs', study.team.editor, '/studio/', origin]) {
+    assert.ok(!contents.includes(privateText));
+  }
+  const offline = await screen.context().browser().newPage({ offline: true, viewport: { width: 375, height: 812 } });
+  try {
+    offline.on('pageerror', error => errors.push(error.message));
+    offline.on('request', req => { if (/^https?:/u.test(req.url())) errors.push('Unexpected network request'); });
+    await offline.goto(pathToFileURL(file).href);
+    assert.equal(await offline.locator('details').evaluate(el => el.open), false);
+    await offline.getByRole('button', { name: 'Play A then B' }).click();
+    await offline.waitForFunction(() => document.querySelectorAll('video')[1].ended, null, { timeout: 20000 });
+    assert.ok(await offline.locator('video').evaluateAll(clips => clips.every(v => v.ended && !v.error && v.videoWidth === 1280)));
+    await offline.getByText('Reveal the change', { exact: true }).click();
+    assert.ok(await offline.locator('details p').first().isVisible());
+    assert.ok(await offline.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  } finally { await offline.close(); }
+  await compare.getByRole('button', { name: 'Use B in this scene' }).tap();
+  assert.equal(await render.inputValue(), revised.id);
+  assert.equal(await echo.inputValue(), scenes.renders[0].id);
+  await opening.locator('[data-undo-sound]').tap();
+  assert.equal(await render.inputValue(), scenes.renders[0].id);
+  await opening.locator('[data-audition]').tap();
+  await compare.getByRole('button', { name: 'Use B in this scene' }).tap();
+  assert.equal(await screen.locator('[name=scene-s1-choice-0]').inputValue(), 'Call upstairs');
+  assert.equal(await screen.locator('[name=notes]').inputValue(), 'Keep my private draft note.');
+  assert.deepEqual(store.playableFilms.draft(project), kept);
+  await echo.selectOption(scenes.renders[1].id);
+  await screen.locator('[name=revision]').fill('Listen for an earlier tick');
+  await screen.getByRole('button', { name: 'Create private revision' }).tap();
+  await screen.waitForURL('**/play');
+  const newGame = store.latestRevision(project).id;
+  assert.notEqual(newGame, game);
+  const changed = store.playableFilms.draft(project);
+  assert.equal(changed.scenes[0].renderId, revised.id);
+  assert.deepEqual(changed.scenes[0].timing, kept.scenes[0].timing);
+  assert.deepEqual(changed.scenes.slice(1), kept.scenes.slice(1));
+  const grant = store.missions.scope(project);
+  const automatic = store.missions.saveScope(project, { ...grant, agentIds: grant.agents, mode: 'yolo' });
+  const redoPath = film + '/sound/' + revised.id;
+  await screen.goto(origin + film);
+  await opening.locator('[data-audition]').tap();
+  await compare.getByRole('button', { name: 'Render B now' }).waitFor();
+  await compare.locator('[data-cue]').selectOption('middle');
+  const running = screen.waitForResponse(res => res.request().method() === 'POST' && res.url() === origin + redoPath);
+  await compare.getByRole('button', { name: 'Render B now' }).tap();
+  const launched = await running, job = await launched.json();
+  const retry = Object.fromEntries(new URLSearchParams(launched.request().postData()));
+  assert.equal(retry.scopeId, automatic);
+  assert.equal(job.state, 'ready');
+  assert.equal(job.reviewKey, undefined);
+  assert.equal((await (await send(redoPath, retry)).json()).id, job.id);
+  assert.equal((await send(sound + '?mission=' + job.id)).status, 409);
+  assert.equal((await send(redoPath, { ...retry, cue: 'late' })).status, 409);
+  for (let i = 0; i < 2; i++) { await worker.tick(); await runner.stop(); }
+  await compare.getByRole('button', { name: 'Use B in this scene' }).waitFor({ timeout: 10000 });
+  const auditioned = await (await send(redoPath + '?mission=' + job.id)).json();
+  assert.equal(auditioned.cue, 'middle');
+  assert.equal(store.content.render(project, auditioned.recording.id).stageShots[0].cue, 'middle');
+  await compare.getByRole('button', { name: 'Keep A' }).tap();
+  assert.equal(await render.inputValue(), revised.id);
+  assert.deepEqual(store.playableFilms.draft(project), changed);
   assert.equal(store.catalog().length, 0);
   assert.deepEqual(errors, []);
   recovery.verify = async (restored, builds, state) => {
-    assert.deepEqual(restored.playableFilms.draft(project), kept);
+    assert.deepEqual(restored.playableFilms.draft(project), changed);
+    assert.deepEqual(restored.missions.stageSoundSource(project, revised.id).crew, study.team);
+    assert.deepEqual(restored.missions.stageSoundTake(project, scenes.renders[0].id, draft.id), take);
+    await builds.verify(restored.revisionWebBuild(project, newGame).build);
     assert.deepEqual(restored.missions.planStage(project, id, scenes.id).shots, scenes.shots);
     assert.deepEqual(restored.missions.planStage(project, id, movie.id).team, study.team);
     const media = createReviewMedia({ storageDirectory: join(state, 'review-media') });
