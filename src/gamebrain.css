@@ -387,6 +387,14 @@ nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent
 .teaser-room .panel { scroll-margin-top: 16px; }
 .teaser-room summary { cursor: pointer; padding: 12px 0; }
 .teaser-room form { margin-block: 14px; }
+.teaser-comparison .teaser-note { margin-block: 16px; padding-left: 14px; border-left: 2px solid #80e5c5; }
+.teaser-note label { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+.teaser-note input { width: 18px; height: 18px; flex-shrink: 0; }
+.teaser-comparison .panel { min-width: 0; }
+@media (min-width: 820px) {
+  .teaser-comparison .detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .teaser-comparison video.review-video { height: clamp(200px, 32vh, 400px); }
+}
 .teaser-times { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; }
 .teaser-times button { min-height: 44px; }
 .studio-grid { grid-template-columns: minmax(0, 1.5fr) minmax(285px, 1fr); }
@@ -1089,7 +1097,7 @@ textarea { resize: vertical; }
 .first-sheet textarea { font-size: 1rem; }
 .first-invite { margin: 18px 0; }
 .first-response { padding: 8px 0 16px; border-top: 1px solid var(--rule); overflow-wrap: anywhere; }
-.first-response a, .first-desk a { color: var(--accent); }
+.first-response a, .first-desk a:not(.action) { color: var(--accent); }
 .first-desk .cue-check { border-left: 2px solid var(--accent); padding-left: 12px; }
 .first-desk { overflow-wrap: anywhere; }
 .first-desk .panel + .panel { margin-top: 0; }

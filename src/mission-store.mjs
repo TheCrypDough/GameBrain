@@ -77,6 +77,7 @@ import { storyReviewer } from './story-review.mjs';
 import { canRepairPrototype, preferredPrototypeTest, prototypeRepairInput, prototypeRepairLimits, samePrototypeTest } from './prototype-repair.mjs';
 import { editReference, prototypeEditInput } from './prototype-edit.mjs';
 import { launchTeam, marketingChannels } from './marketing-store.mjs';
+import { teaserTeam } from './teaser-advice.mjs';
 import { copyTeam } from './copy-review.mjs';
 import { announcementLimits } from './project-announcement-store.mjs';
 import { canDebrief, debriefQuestionLimit, defaultDebriefQuestion, productionDebrief } from './production-debrief.mjs';
@@ -370,6 +371,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
   function tasks(missionId) {
     return db.prepare(`
       SELECT t.*, r.state AS run_state, r.delivery_id, r.answer, r.attention_count, r.last_error, r.updated_at,
+        json_extract(j.result, '$.teaserEdit') AS teaser_edit,
         json_extract(j.result, '$.filmWork.completed') AS film_frames,
         json_extract(j.input, '$.specialistWork.delegatedTask') AS delegated_task,
         json_extract(j.input, '$.model') AS local_model, json_extract(j.input, '$.digest') AS model_digest,
@@ -875,7 +877,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.leadReview') IS NOT NULL").get(missionId)) {
       throw new StudioError('The lead review uses the Producer, Creative Director and Main Studio Agent in order.', 409);
     }
-    if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND (json_extract(input, '$.launchRequest') IS NOT NULL OR json_extract(input, '$.copyReviewRequest') IS NOT NULL OR json_extract(input, '$.releaseCheckIn') IS NOT NULL OR json_extract(input, '$.releaseObservation') IS NOT NULL)").get(missionId)) {
+    if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND (json_extract(input, '$.launchRequest') IS NOT NULL OR json_extract(input, '$.teaserReviewRequest') IS NOT NULL OR json_extract(input, '$.copyReviewRequest') IS NOT NULL OR json_extract(input, '$.releaseCheckIn') IS NOT NULL OR json_extract(input, '$.releaseObservation') IS NOT NULL)").get(missionId)) {
       throw new StudioError('Start a new mission to change its evidence or specialist assignments.', 409);
     }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.announcementReviewRequest') IS NOT NULL").get(missionId)) {
@@ -3998,6 +4000,41 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return id;
       });
     },
+    draftTeaserReview(projectId, renders, snapshot, fields, validateTask) {
+      const { scopeId, requestId, note_a, note_b } = fields;
+      if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the comparison to ask the team.', 409);
+      return write(() => {
+        const current = scope(projectId);
+        if (current?.id !== scopeId || !canConsultSpecialists(current)) {
+          throw new StudioError('Allow Plan for local specialists and review the current scope.', 409);
+        }
+        const previous = db.prepare(`SELECT m.id, t.input FROM mission m JOIN mission_task t ON t.mission_id = m.id
+          WHERE m.project_id = ? AND t.position = 1 AND t.input ->> '$.teaserReviewRequest.id' = ?`).get(projectId, requestId);
+        const { revisionId, source } = renders.a.playableTeaser;
+        const request = { id: requestId, scopeId, revisionId, moment: source.moment,
+          a: renders.a.id, b: renders.b.id, note_a, note_b };
+        if (previous) {
+          const saved = JSON.parse(previous.input);
+          if (!isDeepStrictEqual(request, saved.teaserReviewRequest) || !isDeepStrictEqual(snapshot, saved.specialistWork.teaserReview)) {
+            throw new StudioError('Reopen the comparison to request another review.', 409);
+          }
+          return previous.id;
+        }
+        const id = create(projectId, { title: 'Review teaser reactions · start with ' + snapshot.startingCut.toUpperCase(),
+          goal: 'Use two private observations to plan one timing test. Keep both teasers and the campaign unchanged.' });
+        for (const [index, [name, instructions]] of teaserTeam.entries()) {
+          const task = { specialist: name, agentId: specialistConsultant.id, action: 'plan', instructions };
+          const input = specialistWork(projectId, undefined, specialistNamed(name), current, undefined, null, []);
+          delete input.specialistWork.project.description;
+          input.specialistWork.teaserReview = snapshot;
+          if (index === 0) input.teaserReviewRequest = request;
+          validateTask(task, input);
+          insertTask(id, index + 1, task, input);
+        }
+        if (current.mode === 'yolo') startReady(id, current);
+        return id;
+      });
+    },
     draftCopyReview(projectId, assetId, fields, validateTask) {
       const { scopeId, requestId, version } = fields;
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the copy to ask the team.', 409);
@@ -6158,6 +6195,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         launchRetest: firstInput?.launchRequest?.retest,
         releaseCheckIn: firstInput?.releaseCheckIn && { ...firstInput.releaseCheckIn, ...firstInput.specialistWork.releaseBriefing },
         releaseObservation: firstInput?.releaseObservation && { ...firstInput.releaseObservation, ...firstInput.specialistWork.releaseObservation },
+        teaserReview: firstInput?.teaserReviewRequest && { ...firstInput.teaserReviewRequest, snapshot: firstInput.specialistWork.teaserReview },
         copyReview: firstInput?.copyReviewRequest && { ...firstInput.copyReviewRequest, ...firstInput.specialistWork.copyReview },
         announcementReview: firstInput?.specialistWork?.announcementReview,
         narratedCut: Boolean(firstInput?.narratedCut),
@@ -6243,6 +6281,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             if (releaseGuide(projectId, revisionId, current.id)?.key !== key) {
               throw new StudioError('The release step changed. Return to the conversation for the latest check.', 409);
             }
+          }
+          if (input?.teaserReviewRequest && input.teaserReviewRequest.scopeId !== current.id) {
+            throw new StudioError('The scope changed. Return to the teaser comparison to ask the team again.', 409);
           }
           if (input?.copyReviewRequest) {
             const { assetId, version } = input.copyReviewRequest;

@@ -192,6 +192,10 @@ One mission that assembles a saved playable film draft into a private revision a
 
 A private promotional excerpt from one saved film preview, playable scene or game event. The creator chooses its timing and framing. The same footage can have different teasers at different points in the story.
 
+### Teaser reaction
+
+A viewer’s optional note about what they expect next, anchored to a time in one exact rendered teaser. The creator can replay the mark with the reported mute setting. A private review pairs two selected reactions to plan a test. Each note stays with its own clip, even after another edit.
+
 ### Teaser pitch
 
 A launch team mission for one scene teaser. The creator supplies a sentence suitable for the audience. The Marketing & Audience Lead assigns an angle to each writer. The creator reviews the resulting channel drafts and the video separately.

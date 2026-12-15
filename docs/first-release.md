@@ -1604,6 +1604,21 @@ Open a saved revision on **Canvas**. Choose **Make a teaser** below the player. 
 
 The [teaser rehearsal](../test/creative-guide.test.mjs) renders a 1.5-second excerpt of a five-second film, a later playable scene and a game event. It checks duplicate requests, private specialist handoffs, the approved kit contents and restoring the project in another directory.
 
+#### Compare teaser reactions
+
+Suppose the lift doors close and a clock starts ticking. Does a longer pause build suspense, or does the audience lose the thread? Keep the end, sound and framing steady. Try a second cut that starts later.
+
+1. In **Teaser room**, render two different excerpts of the same saved scene. Choose A and B under **Private teasers**, then **Compare teasers**. The two exports must differ. A repeated shot in a different scene has its own comparisons.
+2. Invite a different viewer for each cut. Give each link privately to one person. Each link starts one 15-minute screening, with replay. Use a separate guest browser profile on this computer or an existing private HTTPS Studio connection. Stay signed in as host. End the screening to revoke access.
+3. Each guest sees one clip. After marking a moment, they can answer “What do you expect to happen next, and what gave you that idea?” or leave without sharing. Only submitted responses persist. The view shows the latest 30 per clip, including responses from other comparisons of the same clip. A return visitor can recognize the scene, so use fresh viewers for a first impression.
+4. Replay the marks and check mute settings. A muted viewer may miss the tick at either length. Two notes give you a hypothesis to test. They cannot tell you which version will sell better.
+5. Finish the screenings. Select one response per clip and the cut to build on. With **Plan** enabled for local specialists, draft the review and check the two notes before authorizing. Scoped YOLO starts the review when you ask. The Trailer and Shorts Producer gets the selected notes, timing, framing and playback details as text. The Marketing & Audience Lead reads the handoff and suggests a follow-up question you can ask separately. The automatic screening question stays the same.
+6. Open **Review both teasers and the team’s advice**. The producer can recommend another screening or suggest moving one edge while keeping the mark. **Preview proposed trim** fills in the editor. Play the selection and make adjustments. Rendering another private teaser takes its own action. **Recent teaser reviews** reopens the last ten discussions for that scene. The original mission retains the selected pair.
+
+Keep viewer notes private. They never populate a pitch, campaign brief, public listing or press kit. An invitation gives its holder temporary access to the video. Choose recipients who can be trusted with a copy.
+
+Schema 94 adds a table for teaser reactions. Before upgrading, stop Studio and back up its database and managed files together. To roll back, restore that snapshot into a separate directory with the matching previous app. Preserve the upgraded copy and any later work. The [screening rehearsal](../test/creative-guide.test.mjs) restores all three MP4s, selected responses and specialist review in a new location. An open invitation does not survive a restart.
+
 #### Playable film opening teasers
 
 Open **Opening-scene teaser** from a playable film revision. Choose a portrait or landscape MP4 and a time range of up to 30 seconds from its packaged opening scene. The FFmpeg mission freezes the source manifest, clip hash, and trim, then keeps the result private. **Draft press asset from teaser** pins the rendered bytes in Library and selects them for that revision's press kit. Separate press approval exposes the exact clip in the kit. The launch team receives the approved teaser's format and duration for that revision.

@@ -103,7 +103,7 @@ export function firstScreeningPage() {
         <form>
           <label><span data-question>What did you think happened here?</span>
             <textarea name="observation" rows="3" required maxlength="320"></textarea></label>
-          <p class="meta">The creator gets this time, playback settings and note, and can ask a private AI film team about them. Leave out personal details.</p>
+          <p class="meta">The creator gets this time, playback settings and note, and can ask a private AI film or marketing team about them. Leave out personal details.</p>
           <button class="action">Share response</button>
         </form>
       </section>

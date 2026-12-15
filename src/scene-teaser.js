@@ -1,5 +1,21 @@
 import { promoFrame } from './promo-frame.js';
 
+const clips = document.querySelectorAll('.teaser-comparison video');
+for (const clip of clips) {
+  clip.addEventListener('play', () => {
+    for (const other of clips) if (other !== clip) other.pause();
+  });
+  for (const button of clip.closest('section').querySelectorAll('[data-reaction]')) {
+    button.hidden = false;
+    button.onclick = async () => {
+      clip.muted = button.dataset.muted === '1';
+      clip.currentTime = Math.max(0, Number(button.dataset.reaction) / 1000 - 0.75);
+      clip.scrollIntoView({ block: 'nearest' });
+      try { await clip.play(); } catch { clip.focus(); }
+    };
+  }
+}
+
 const form = document.querySelector('[data-trim]');
 if (form) {
   const video = document.querySelector('.teaser-room video');

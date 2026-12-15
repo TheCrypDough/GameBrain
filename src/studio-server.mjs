@@ -91,6 +91,9 @@ import { createVoiceRunner, voiceProviders, voiceScriptLimit, voiceSpecialist } 
 import { readVoiceRecording, voiceSeconds } from './voice-recording.mjs';
 import { recordingPage } from './recording-page.mjs';
 import { promoPage } from './promo-page.mjs';
+import { teaserComparisonPage } from './teaser-comparison-page.mjs';
+import { teaserSubject } from './teaser-responses.mjs';
+import { teaserOptions } from './teaser-advice.mjs';
 import { sceneTeaserPage } from './scene-teaser-page.mjs';
 import { buildMoments, filmMoment, momentPath, sceneToken } from './scene-teaser.mjs';
 import { createLyriaRunner } from './lyria-runner.mjs';
@@ -283,7 +286,7 @@ const flightExports = new Map([
   ['unreal-preview', { stage: stageUnrealEnvironment, version: unrealEnvironmentPreview }]
 ]);
 const playableTeaserRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/teaser(?:/([a-f0-9]{64})/press)?$`);
-const sceneTeaserRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/teasers/(cut|s[0-9]{1,2}|event-[a-zA-Z0-9_.-]{1,64})(?:/(media)|/([a-f0-9]{64})/(press|brief|mission))?$`);
+const sceneTeaserRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/teasers/(cut|s[0-9]{1,2}|event-[a-zA-Z0-9_.-]{1,64})(?:/(media)|/([a-f0-9]{64})/(press|brief|mission)|/compare/([a-f0-9]{64})/([a-f0-9]{64}))?$`);
 const filmOutcomeRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/outcomes$`);
 const gameplayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/gameplay(/cut)?$`);
 const playableFilmRoute = new RegExp(`^/studio/projects/(${uuid})/content/playable-film(?:/(rehearse|screen|paths))?$`);
@@ -766,7 +769,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
   const streamApk = createPrivateStreamer();
   const screenings = new Map();
   const firstPlays = createFirstPlays({ sessions, clock: screeningClock, comparisons: store.comparisons,
-    firstScreenings: store.firstScreenings, screenings, reserveScreening });
+    firstScreenings: store.firstScreenings, teaserResponses: store.teaserResponses, screenings, reserveScreening });
 
   async function inviteViewer(session, projectId, revisionId, checkHost, trial) {
     if (!reviewMedia) throw new StudioError('The private preview is unavailable.', 404);
@@ -2706,7 +2709,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         }
         const momentTarget = path.match(sceneTeaserRoute);
         if (momentTarget) {
-          const [, projectId, revisionId, key, stream, renderId, operation] = momentTarget;
+          const [, projectId, revisionId, key, stream, renderId, operation, a, b] = momentTarget;
           const base = '/studio/projects/' + projectId;
           const film = key === 'cut';
           if (!reviewMedia || (!film && !webBuilds)) throw new StudioError('Enable Studio media storage.', 409);
@@ -2748,17 +2751,80 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const id = await launchTeamMission(projectId, fields, { id: renderId, moment: key });
             return redirect(response, `${base}/missions/${id}`);
           }
+          const room = back;
+          const responses = store.teaserResponses;
+          const pair = (left, right) => responses.pair(projectId, revisionId, token, left, right);
+          const reviewed = url.searchParams.get('review');
+          let review, proposal;
+          if (method === 'GET' && reviewed !== null) {
+            review = store.missions.details(projectId, reviewed);
+            const selected = review.teaserReview;
+            if (!selected || selected.revisionId !== revisionId || selected.moment !== key ||
+                (a && (selected.a !== a || selected.b !== b))) {
+              throw new StudioError('Choose a review for this pair of teasers.', 409);
+            }
+            const renders = pair(selected.a, selected.b);
+            const { snapshot } = selected;
+            const edit = review.complete && teaserOptions(snapshot)[review.tasks[0].teaser_edit];
+            if (edit?.endMs) {
+              const original = renders[snapshot.startingCut];
+              proposal = { ...original.playableTeaser, ...edit, format: original.format, title: 'Timing test · ' + snapshot.startingCut.toUpperCase(),
+                returnPath: room + '/compare/' + selected.a + '/' + selected.b + '?review=' + review.id };
+            } else if (!a) throw new StudioError('This review has no proposed trim.', 409);
+          }
+          if (a) {
+            const renders = pair(a, b);
+            back = path;
+            if (method === 'POST') {
+              const fields = await formData(request);
+              const checkHost = () => {
+                if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.', 401);
+              };
+              checkHost();
+              if (fields.intent === 'ask') {
+                if (!runner.localTextConfigured) throw new StudioError('Configure a local text model first.', 409);
+                const snapshot = responses.snapshot(renders, fields);
+                const id = store.missions.draftTeaserReview(projectId, renders, snapshot, fields, (task, input) => runner.validateTask(task, input));
+                return redirect(response, base + '/missions/' + id);
+              }
+              if (!['a', 'b'].includes(fields.slot)) throw new StudioError('Choose a clip for the screening.');
+              const render = renders[fields.slot];
+              if (fields.close) firstPlays.cancel(session, teaserSubject(render.id), fields.close);
+              else if (fields.intent === 'invite') {
+                await reviewMedia.verify(render.preview);
+                checkHost();
+                firstPlays.inviteTeaser(session, projectId, revisionId, render);
+              } else throw new StudioError('Choose a screening action.');
+              return redirect(response, path);
+            }
+            if (method !== 'GET') throw new StudioError('Open the comparison.', 405);
+            const current = id => firstPlays.current(session, teaserSubject(id));
+            if (url.searchParams.has('status')) {
+              const item = current(url.searchParams.get('status') === 'a' ? a : b);
+              return canvasReply(response, { id: item?.id, waiting: Boolean(item?.invite) });
+            }
+            response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; media-src 'self'; script-src 'self'; connect-src 'self'");
+            const scope = store.missions.scope(projectId);
+            return page(response, teaserComparisonPage({ base, path, room, renders, review, proposal,
+              active: { a: current(a), b: current(b) }, history: responses.history(projectId, revisionId, key, renders),
+              scope: runner.localTextConfigured && canConsultSpecialists(scope) && scope,
+              replies: { a: responses.list(renders.a), b: responses.list(renders.b) } }));
+          }
           const configured = film ? runner.filmTeaserConfigured : runner.playableTeaserConfigured;
           if (method === 'GET') {
             response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; media-src 'self'; script-src 'self'");
-            return page(response, sceneTeaserPage({ base, revisionId, label: saved.label, source, moments, token,
+            return page(response, sceneTeaserPage({ base, revisionId, proposal, label: saved.label, source, moments, token,
               scope: store.missions.scope(projectId), configured, canPin: Boolean(libraryFiles), writers: runner.localTextConfigured,
-              campaign: store.marketing.teaserCampaign(projectId, revisionId),
+              campaign: store.marketing.teaserCampaign(projectId, revisionId), history: responses.history(projectId, revisionId, key),
               renders: store.content.playableTeasers(projectId, revisionId).filter(matches) }));
           }
           if (method !== 'POST') throw new StudioError('Choose a teaser excerpt.', 405);
-          if (!configured) throw new StudioError('Enable the local FFmpeg worker to render a teaser.', 409);
           const fields = await formData(request);
+          if (fields.intent === 'compare') {
+            const renders = pair(fields.a, fields.b);
+            return redirect(response, room + '/compare/' + renders.a.id + '/' + renders.b.id);
+          }
+          if (!configured) throw new StudioError('Enable the local FFmpeg worker to render a teaser.', 409);
           if (fields.source !== token) throw new StudioError('Reopen the exact scene before rendering.', 409);
           const recipe = draftPlayableTeaser(projectId, revisionId, fields, source);
           const id = store.missions.draftRender(projectId, recipe, fields);

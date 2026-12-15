@@ -3,6 +3,7 @@ import { canRenderCut } from './film-runner.mjs';
 import { marketingChannels } from './marketing-store.mjs';
 import { teaserFormats } from './playable-film-teaser.mjs';
 import { promoFraming } from './promo.mjs';
+import { comparePicker } from './teaser-comparison-page.mjs';
 import { momentPath } from './scene-teaser.mjs';
 import { canConsultSpecialists } from './specialist-roster.mjs';
 import { campaignForm, e, launchForm, layout } from './studio-pages.mjs';
@@ -33,6 +34,7 @@ function pitch({ base, revisionId, scope, campaign, writers }, path, id) {
 
 export function sceneTeaserPage(data) {
   const { base, revisionId, label, source, moments, token, scope, configured, canPin, renders } = data;
+  const { proposal } = data;
   const link = key => momentPath(base, revisionId, key);
   const path = link(source.moment);
   const film = source.moment === 'cut';
@@ -46,14 +48,14 @@ export function sceneTeaserPage(data) {
         <input type="hidden" name="requestId" value="${randomUUID()}">
         <input type="hidden" name="source" value="${token}">
         <div class="teaser-times">${['Start', 'End'].map(name => `<div>
-          <label>${name} (seconds)<input type="number" name="${name.toLowerCase()}" min="0" step="0.001" ${name === 'Start' ? 'value="0"' : ''} required></label>
+          <label>${name} (seconds)<input type="number" name="${name.toLowerCase()}" min="0" step="0.001" value="${proposal ? proposal[name.toLowerCase() + 'Ms'] / 1000 : name === 'Start' ? 0 : ''}" required></label>
           <button type="button" class="quiet" data-mark="${name.toLowerCase()}" hidden>Set ${name.toLowerCase()} here</button></div>`).join('')}</div>
         <div class="row"><button type="button" class="quiet" data-replay hidden>Play selection</button>
           <span role="status">Choose 0.1 to 30 seconds.</span></div>
-        <label>Teaser title<input name="title" placeholder="Choose a name for the press kit" maxlength="100" required></label>
-        <label>Format<select name="format">${Object.entries(teaserFormats).map(([id, name]) => `<option value="${id}">${name}</option>`).join('')}</select></label>
-        <label>Framing<select name="framing">${Object.entries(promoFraming).map(([id, name]) => `<option value="${id}">${name}</option>`).join('')}</select></label>
-        <label data-focus>Crop position<input type="range" name="focus" value="50" min="0" max="100"></label>
+        <label>Teaser title<input name="title" value="${e(proposal?.title ?? '')}" placeholder="Choose a name for the press kit" maxlength="100" required></label>
+        <label>Format<select name="format">${Object.entries(teaserFormats).map(([id, name]) => `<option value="${id}"${proposal?.format === id ? ' selected' : ''}>${name}</option>`).join('')}</select></label>
+        <label>Framing<select name="framing">${Object.entries(promoFraming).map(([id, name]) => `<option value="${id}"${proposal?.framing === id ? ' selected' : ''}>${name}</option>`).join('')}</select></label>
+        <label data-focus>Crop position<input type="range" name="focus" value="${proposal?.focus ?? 50}" min="0" max="100"></label>
         <button class="action">${scope.mode === 'yolo' ? 'Render private teaser' : 'Draft teaser mission'}</button>
       </form>`;
   return layout('Teaser room', `<div class="teaser-room">
@@ -67,11 +69,13 @@ export function sceneTeaserPage(data) {
       <section><div class="promo-monitor" data-mode="picture"><canvas width="160" height="160" aria-hidden="true"></canvas>
         <video aria-label="Source scene" controls playsinline preload="metadata" src="${path}/media"></video></div>
         <div class="row"><h2>${e(source.scene)}</h2><span data-time></span></div></section>
-      <section class="panel"><h2>Choose the moment</h2>${edit}
+      <section class="panel"><h2>${proposal ? 'Try the proposed trim' : 'Choose the moment'}</h2>
+        ${proposal ? `<p>${e(proposal.test)} Both original clips stay saved.</p>
+          <a href="${proposal.returnPath}">Back to the team’s review</a>` : ''}${edit}
         <details><summary>What makes a good teaser?</summary><p>${tip}</p>
         <p class="muted">Check the framing before you render. The clip includes sound. Separate captions and interactive controls stay in the original.</p></details></section>
     </div>
-    ${renders.length ? `<section id="teasers" class="feedback"><h2>Private teasers</h2>${renders.map(render => {
+    ${renders.length ? `<section id="teasers" class="feedback"><h2>Private teasers</h2>${comparePicker(path, renders, data.history)}${renders.map(render => {
       const { id, playableTeaser: plan } = render;
       const asset = path + '/' + id;
       const src = base + '/content/renders/' + id + '/preview';

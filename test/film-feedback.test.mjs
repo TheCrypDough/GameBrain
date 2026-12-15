@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { createFirstPlays } from '../src/first-play.mjs';
+import { teaserAdvice, teaserOptions, teaserTeam } from '../src/teaser-advice.mjs';
+import { teaserSubject } from '../src/teaser-responses.mjs';
 import { firstScreeningAdvice } from '../src/first-screening.mjs';
 import { impressionAdvice } from '../src/impression-advice.mjs';
 import { checkRetest } from '../src/impression-retests.mjs';
@@ -12,6 +14,49 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { checkCueReview, checkFilmTime, cueStudy, editorialAdvice } from '../src/film-feedback.mjs';
 import { openStudio } from '../src/studio-store.mjs';
+
+test('teaser reactions expire with their original host and never become film notes', () => {
+  let now = 0;
+  const session = { id: randomUUID(), origin: 'https://studio.example' };
+  const render = { id: 'a'.repeat(64), preview: { id: randomUUID() }, durationSeconds: 1.25 };
+  let hosts = [session];
+  const links = createFirstPlays({ sessions: { list: () => hosts }, clock: () => now });
+  for (const reason of ['expired', 'ended']) {
+    links.inviteTeaser(session, 'private', 'revision', render);
+    const item = links.current(session, teaserSubject(render.id));
+    const start = { action: 'start', token: item.invite };
+    assert.throws(() => links.respond('https://elsewhere.example', start, true), /closed/);
+    assert.throws(() => links.respond(session.origin, start), /closed/);
+    const clip = links.respond(session.origin, start, true);
+    const nonce = clip.src.split('/').at(-1);
+    assert.equal(clip.durationMs, 1250);
+    assert.equal(links.film(session.origin, nonce).media, render.preview);
+    if (reason === 'expired') now += 15 * 60_000;
+    else hosts = [];
+    assert.throws(() => links.film(session.origin, nonce), /ended/);
+    assert.throws(() => links.respond(session.origin, { action: 'send', token: clip.token }, true), /closed/);
+  }
+});
+
+test('teaser reactions constrain both specialists to one reversible test around the mark', () => {
+  const a = { startMs: 500, endMs: 3000, markMs: 100, observation: 'Pick a winner' };
+  const b = { startMs: 0, endMs: 3000, markMs: 2999 };
+  const report = { startingCut: 'a', a, b };
+  assert.deepEqual(Object.keys(teaserOptions(report)), ['end', 'repeat']);
+  assert.deepEqual(Object.keys(teaserOptions({ ...report, startingCut: 'b' })), ['repeat']);
+  assert.deepEqual(Object.keys(teaserOptions({ ...report, a: { ...a, endMs: 600, markMs: 0 } })), ['lead', 'repeat']);
+  assert.equal(teaserOptions({ ...report, a: { ...a, endMs: 30500 } }).lead, undefined);
+  const producer = teaserAdvice(report, teaserTeam[0][0]);
+  for (const invalid of ['{}', '{"edit":"lead"}', '{"edit":"end","score":10}', '{"edit":"constructor"}']) {
+    assert.throws(() => producer.read(invalid), /requested key/);
+  }
+  const hold = producer.read('{"edit":"repeat"}');
+  assert.equal(hold.data.teaserEdit, 'repeat');
+  assert.throws(() => teaserAdvice(report, teaserTeam[1][0]), /producer/);
+  const lead = teaserAdvice(report, teaserTeam[1][0], hold.answer);
+  assert.throws(() => lead.read('{"question":"winner"}'), /requested key/);
+  assert.equal(lead.read('{"question":"moment"}').data.teaserQuestion, 'moment');
+});
 
 test('first screening binds a measured import to one invitation, origin and revision', t => {
   const store = openStudio(':memory:');
@@ -286,7 +331,7 @@ test('an upgrade preserves an existing untimed audience note, finding and listin
     assert.deepEqual(upgraded.comparisons.forFinding(project, finding), []);
   } finally { upgraded.close(); }
   const check = new DatabaseSync(file, { readOnly: true });
-    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 93);
+    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 94);
   assert.deepEqual(check.prepare('PRAGMA foreign_key_check').all(), []);
   check.close();
 });

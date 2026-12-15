@@ -57,6 +57,7 @@ import { firstPlaySchema } from './first-play.mjs';
 import { createScreeningStore, firstScreeningSchema } from './first-screening.mjs';
 import { impressionSchema } from './first-impressions.mjs';
 import { retestSchema } from './impression-retests.mjs';
+import { createTeaserResponses, teaserResponseSchema } from './teaser-responses.mjs';
 import { impressionEditSchema } from './impression-edits.mjs';
 import { comparisonDirectionSchema, experimentContributionSchema, experimentEditSchema, releaseExperiment, releaseExperimentSchema, reviewDirections } from './release-experiment.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
@@ -279,7 +280,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 93) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 94) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -387,6 +388,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 90) db.exec(impressionSchema);
       if (version <= 91) db.exec(retestSchema);
       if (version <= 92) db.exec(impressionEditSchema);
+      if (version <= 93) db.exec(teaserResponseSchema);
     });
   } catch (error) {
     db.close();
@@ -952,6 +954,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     modelTrialJobs: createLocalJobStore(db, write, 'model-trial'),
     browserQaJobs: { ...createLocalJobStore(db, write, 'browser-qa', { onCompleted: saveBrowserCandidate }), ...browserQa },
     content,
+    teaserResponses: createTeaserResponses(db, write, content),
     playableFilms,
     npcCards,
     portableEngines: { ...createLocalJobStore(db, write, 'portable-engine'), ...portableResults },
