@@ -8,11 +8,11 @@ import { checkRetest, retestQuestions, retestSettings } from './impression-retes
 function suggestion(options, field, value) {
   return { ...options, read(raw) {
     const report = options.read(raw);
-    return { ...report, data: { [field]: value(JSON.parse(raw)) } };
+    return { ...report, data: { ...report.data, [field]: value(JSON.parse(raw)) } };
   } };
 }
 
-export function impressionSource(saved, pair, trial) {
+export function impressionSource(saved, pair, trial, edits = []) {
   const game = pair.medium === 'game';
   const describe = (side, reply) => {
     const setting = game ? [reply.cue, reply.exit, reply.reaction, reply.move ? 'Reported move · ' + reply.move : 'No move shared']
@@ -22,7 +22,7 @@ export function impressionSource(saved, pair, trial) {
   const plan = trial ? ['Requested playback · ' + retestSettings[pair.medium][trial.playback],
     checkRetest(trial.playback, pair) ?? 'Reported settings match the plan.'] : [];
   return { kind: 'direct', author: 'Two private responses', impressionId: pair.id, impressionComparison: saved.id,
-    impressionMedium: pair.medium,
+    impressionMedium: pair.medium, ...(edits.length && { impressionEdits: edits }),
     body: [saved.criterion, ...plan, describe('A', pair.a), describe('B', pair.b), ...pair.differences, pair.check].join('\n') };
 }
 
@@ -30,6 +30,13 @@ export function impressionSource(saved, pair, trial) {
 // actual quotes are always rendered from the two saved responses.
 export function impressionAdvice({ roleId, canvasSource, crew, delegatedTask }) {
   const game = canvasSource.impressionMedium === 'game';
+  const edits = canvasSource.impressionEdits;
+  const change = edits?.length && Object.fromEntries([
+    ...edits.map(({ key, label }) => [key, 'Try one change on a copy. ' + label + '.']),
+    ['hold', 'Keep both versions as they are until a retest clarifies what to change.']
+  ]);
+  const experiment = options => change ? suggestion(options, 'impressionEdit', answer => answer.change) : options;
+  const propose = change ? ' Suggest one small experiment or hold if the reports are inconclusive.' : '';
   if (crew) {
     const lead = editorialChoices({
       focus: game ? {
@@ -47,11 +54,11 @@ export function impressionAdvice({ roleId, canvasSource, crew, delegatedTask }) 
         prior: 'Find out whether each person has seen the scene before.'
       }
     }, (focus, limit) => JSON.stringify(game ? {
-      'gameplay-designer': `Choose how to observe ${focus} without coaching.`,
+      'gameplay-designer': `Choose how to observe ${focus} without coaching.${propose}`,
       'playability-specialist': `${limit} Decide how to check ${focus}.`
     } : {
       'film-director': `Choose a neutral question about ${focus}.`,
-      editor: `${limit} Identify where to start the replay for that question.`,
+      editor: `${limit} Identify where to start the replay for that question.${propose}`,
       'sound-effects-designer': 'Hold the playback settings steady and decide what to listen for in the answers.'
     }));
     return { ...lead, read(raw) {
@@ -69,16 +76,17 @@ export function impressionAdvice({ roleId, canvasSource, crew, delegatedTask }) 
     const ask = questions[focus];
     const options = game ? editorialChoices({
       input: { first: 'Wait for the first input before asking anything.', retry: 'Give them a second attempt if the first result surprises them.' },
-      ask
-    }, (input, question) => `${input} Ask “${question}”`) : editorialChoices({
+      ask, ...(change && { change })
+    }, (input, question, edit) => [input, `Ask “${question}”`, edit].filter(Boolean).join(' ')) : editorialChoices({
       ask, follow: { detail: 'Ask which detail led to the answer.', doubt: 'Ask which part felt uncertain.' }
     }, (question, follow) => `Ask “${question}” ${follow}`);
-    return suggestion(options, 'retestQuestion', answer => ask[answer.ask]);
+    return suggestion(game ? experiment(options) : options, 'retestQuestion', answer => ask[answer.ask]);
   }
-  if (roleId === 'editor') return editorialChoices({
+  if (roleId === 'editor') return experiment(editorialChoices({
     start: { whole: 'Show the entire cut.', lead: 'Start at the same story beat before the action in both cuts.' },
-    compare: { beat: 'Check whether they mark the same action, even if it moved in time.', context: 'Check whether both groups mention the setup.' }
-  }, (start, compare) => `${start} Let viewers choose their own marks. ${compare}`);
+    compare: { beat: 'Check whether they mark the same action, even if it moved in time.', context: 'Check whether both groups mention the setup.' },
+    ...(change && { change })
+  }, (start, compare, edit) => [start, 'Let viewers choose their own marks.', compare, edit].filter(Boolean).join(' ')));
   if (roleId === 'sound-effects-designer' || roleId === 'playability-specialist') return suggestion(editorialChoices({
     controls: game ? {
       full: 'Have both groups watch to the end with the same sound setting.',

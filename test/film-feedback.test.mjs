@@ -4,6 +4,7 @@ import { createFirstPlays } from '../src/first-play.mjs';
 import { firstScreeningAdvice } from '../src/first-screening.mjs';
 import { impressionAdvice } from '../src/impression-advice.mjs';
 import { checkRetest } from '../src/impression-retests.mjs';
+import { parseCaptions, shiftCaption, verifyCaptions } from '../src/captions.mjs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -124,6 +125,36 @@ test('first screening and gameplay questions follow the lead’s chosen focus re
     }
     assert.throws(() => impressionAdvice({ roleId, canvasSource, delegatedTask: { impressionFocus: 'constructor' } }), /assignment/u);
   }
+});
+
+test('first screening edits respect adjacent captions, picture boundaries and printed words', () => {
+  const track = parseCaptions({ label: 'English', language: 'en',
+    cues: '00:00.000 --> 00:00.500\nOne\n\n00:00.750 --> 00:01.500\nTwo\n\n00:01.600 --> 00:02.000\nThree' });
+  const earlier = shiftCaption(track, 1, -250, 2000);
+  verifyCaptions(earlier, 2000);
+  assert.deepEqual(earlier.cues[1], { start: 500, end: 1250, text: 'Two' });
+  assert.equal(earlier.cues[0], track.cues[0]);
+  assert.equal(earlier.cues[2], track.cues[2]);
+  assert.equal(track.cues[1].start, 750);
+  for (const [index, delta] of [[0, -250], [2, 250], [1, 250], [1, -251]]) {
+    assert.equal(shiftCaption(track, index, delta, 2000), undefined);
+  }
+  assert.equal(shiftCaption({ ...track, burned: true }, 1, -250, 2000), undefined);
+  assert.throws(() => shiftCaption({ ...track, sha256: earlier.sha256 }, 1, -250, 2000), /no longer matches/u);
+});
+
+test('first screening specialists can hold an edit or select only the changes this pair offers', () => {
+  const impressionEdits = [{ key: 'A_later', label: 'A · Caption 1 starts later' }];
+  const editor = impressionAdvice({ roleId: 'editor', canvasSource: { impressionMedium: 'film', impressionEdits } });
+  const read = change => editor.read(JSON.stringify({ start: 'whole', compare: 'beat', change }));
+  assert.equal(read('hold').data.impressionEdit, 'hold');
+  assert.ok(read('A_later').answer.includes(impressionEdits[0].label));
+  for (const key of ['B_later', 'constructor', 'A_move', undefined]) assert.throws(() => read(key), /listed change/u);
+  const gameplay = impressionAdvice({ roleId: 'gameplay-designer', delegatedTask: { impressionFocus: 'hint' },
+    canvasSource: { impressionMedium: 'game', impressionEdits: [{ key: 'A_move', label: 'A · Marker moves' }] } });
+  const response = gameplay.read(JSON.stringify({ input: 'first', ask: 'attention', change: 'A_move' }));
+  assert.equal(response.data.impressionEdit, 'A_move');
+  assert.ok(response.answer.includes(response.data.retestQuestion));
 });
 
 test('first screening retests check the requested condition even if both reports agree with each other', () => {
@@ -255,7 +286,7 @@ test('an upgrade preserves an existing untimed audience note, finding and listin
     assert.deepEqual(upgraded.comparisons.forFinding(project, finding), []);
   } finally { upgraded.close(); }
   const check = new DatabaseSync(file, { readOnly: true });
-    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 92);
+    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 93);
   assert.deepEqual(check.prepare('PRAGMA foreign_key_check').all(), []);
   check.close();
 });

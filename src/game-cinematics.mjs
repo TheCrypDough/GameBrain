@@ -326,15 +326,19 @@ export function returnPlan({ revisionId, build, proposal, fields, earlier }) {
 // Use the exact packaged clip, even after its Library pin changes. The nested
 // assembly retains both snapshots only when the single SQLite write succeeds.
 export async function assembleReturnPair(webBuilds, build, { pair, visual, audio }, save) {
+  await webBuilds.verify(build);
+  const variant = (returnCue, done) => assembleReturnCue(webBuilds, build, pair.event, returnCue, done, pair);
+  return variant(visual, left => variant(audio, right => save(left, right)));
+}
+
+// The caller verifies the source build. A single change has its own
+// comparison and must never inherit the marker-vs-sound scoring form.
+export function assembleReturnCue(webBuilds, build, event, returnCue, save, pair) {
   const script = directory + '/player.js';
   if (!build.files.some(item => item.path === script)) throw new StudioError('The cinematic player is missing.', 409);
-  await webBuilds.verify(build);
-  function variant(returnCue, done) {
-    const { recut, ...cinematic } = build.cinematic;
-    const cues = cinematic.cues.map(cue => cue.event === pair.event ? { ...cue, returnCue } : cue);
-    const entries = build.files.map(file => file.path === script
-      ? { path: script, content: playerScript(cues) } : copyAsset(webBuilds, build, file));
-    return webBuilds.assemble(entries, candidate => done({ ...candidate, cinematic: { ...cinematic, cues, pair } }));
-  }
-  return variant(visual, left => variant(audio, right => save(left, right)));
+  const { recut, pair: previous, ...cinematic } = build.cinematic;
+  const cues = cinematic.cues.map(cue => cue.event === event ? { ...cue, returnCue } : cue);
+  const entries = build.files.map(file => file.path === script
+    ? { path: script, content: playerScript(cues) } : copyAsset(webBuilds, build, file));
+  return webBuilds.assemble(entries, candidate => save({ ...candidate, cinematic: { ...cinematic, cues, ...(pair && { pair }) } }));
 }

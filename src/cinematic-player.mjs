@@ -206,7 +206,7 @@ export function returnPlayer(entries, synth) {
     const cue = cues.get(name);
     if (!cue) return;
     const visual = cue.kind === 'landmark';
-    const anchor = visual ? cue.anchor : 'bottom-center';
+    const anchor = cue.anchor ?? 'bottom-center';
     const [row, column] = anchor.split('-');
     const node = document.createElement('div');
     node.id = 'gb-return-cue';

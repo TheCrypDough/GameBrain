@@ -7,6 +7,7 @@ import { releaseExperiment } from './release-experiment.mjs';
 import { moveCheck, moveText, readMove } from './cue-moves.js';
 import { createFirstPlayStore } from './first-play.mjs';
 import { createImpressions } from './first-impressions.mjs';
+import { createImpressionEdits } from './impression-edits.mjs';
 
 export const comparisonSchema = `
   CREATE TABLE revision_comparison (
@@ -127,8 +128,10 @@ export function createComparisonStore(db, write, project, revision, insertRevisi
       .get(projectId, event, revisionId, revisionId, revisionId)?.id;
   }
 
+  const impressions = createImpressions(db, write, get, cuePair);
+  const edits = createImpressionEdits(db, write, get, impressions.review, cuePair, insertRevision);
   return {
-    get,
+    get, edits,
     checkPreference(projectId, id, revisionId) {
       const preferred = preferredRevision(get(projectId, id));
       if (!preferred || preferred !== revisionId) {
@@ -141,7 +144,7 @@ export function createComparisonStore(db, write, project, revision, insertRevisi
     cuePair,
     reviewedCue,
     firstPlays: createFirstPlayStore(db, write, get, cuePair),
-    impressions: createImpressions(db, write, get, cuePair),
+    impressions,
     existingCuePair(projectId, { id, signature }) {
       if (!comparisonId.test(id ?? '')) throw new StudioError('Reopen the cue comparison form.');
       if (!db.prepare('SELECT 1 FROM revision_comparison WHERE id = ?').get(id)) return false;
