@@ -282,6 +282,8 @@ A private test suggested after a creator reports what happened. The original spe
 
 After the verdict, the creator can ask the original specialist and team to plan another revision. The creator picks a starting version and writes what to share. The discussion leaves the observation and verdict private. The team compares checking that version unchanged with trying one edit on a copy. A direction posted to Canvas keeps the selected side's time or viewer action, even when both actions reach the same ending.
 
+The unchanged check reopens the version and moment from that discussion. The creator tries it and can send a fresh observation back to the same team. Both options use the same specialist’s check. A follow-up preserves the original verdict and records no automatic pass or failure.
+
 ### Announcement campaign
 
 A named link to a public prelaunch announcement. Studio records the first tagged visit per browser each UTC day, and attributes a first-time project follow to the campaign link used when following.

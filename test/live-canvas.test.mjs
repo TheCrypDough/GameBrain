@@ -103,7 +103,7 @@ async function launchStudio(t, model, developer) {
         const packet = JSON.parse(request.messages[1].content);
         packets.push(packet);
         if (live) return live.complete(request);
-        if (packet.canvasReference?.source?.endsWith('· Revision comparison')) return revisionReply(packet, request.format);
+        if (packet.canvasReference?.source?.endsWith('· Revision comparison')) return revisionReply(packet, request);
         if (packet.releaseObservation) {
           if (packet.releaseObservation.kind === 'other') {
             const review = packet.priorHandoff ? { edit: 'clarity', question: 'Can you find the first step?' }
@@ -229,7 +229,7 @@ test('the original team plans from a creator-selected build after an experiment 
   const response = await request(base + '/canvas', { id: noteId, checkInTask: tasks[1].id, scopeId, revisionId, source: 'web', brief });
   assert.equal(response.status, 201, await response.clone().text());
   await run((await response.json()).id);
-  await writeFile(join(root, 'game', 'index.html'), game.replace('value++', 'value+=2'));
+  await writeFile(join(root, 'game', 'index.html'), game.replace('value++', "value=Number(document.querySelector('output').value)+2"));
   const candidate = await build();
   const id = randomUUID();
   const criterion = 'Can I count two responses to two taps?';
@@ -292,10 +292,82 @@ test('the original team plans from a creator-selected build after an experiment 
   assert.match(options[1].goal, /^In a separate revision/u);
   assert.ok(options.every(option => option.goal.includes('Repeat the same inputs at the same pace.')));
   assert.equal(options[0].tasks[0].instructions, replies[2].answer);
-  assert.ok(options[1].tasks[0].instructions.startsWith('Watch for · '));
+  assert.equal(options[1].tasks[0].instructions, 'Use the same check · ' + replies[2].answer);
+  const recheck = base + '/canvas?recheck=' + fromMission;
+  const follow = { scopeId, requestId: randomUUID(), intent: 'recheck', message: 'I counted four after two taps. What should I try next?' };
+  const count = store.missions.list(project).length;
+  assert.equal((await request(recheck.replace(project, other))).status, 404);
+  assert.equal((await request(recheck.replace(fromMission, check.split('/').at(-1)))).status, 404);
+  assert.equal((await request(recheck, follow, { Cookie: '' })).status, 401);
+  assert.equal((await request(recheck, follow, { Origin: 'https://elsewhere.test' })).status, 403);
+  for (const extra of ['revision=' + revisionId, 'question=' + fromMission, 'check=' + fromMission, 'view=revision', 'recheck=' + fromMission]) {
+    assert.equal((await request(recheck + '&' + extra)).status, 400);
+  }
+  assert.equal((await request(recheck.replace('canvas?', 'canvas/restart?'), { revisionId })).status, 400);
+  for (const [change, status] of [[{ scopeId: randomUUID() }, 409], [{ revisionId }, 400], [{ intent: 'replay' }, 400],
+    [{ message: ' ' }, 400], [{ 'role-director': 'yes' }, 400]]) {
+    assert.equal((await request(recheck, { ...follow, ...change })).status, status);
+  }
+  const initial = await request(recheck);
+  assert.equal(initial.status, 200, await initial.clone().text());
+  const html = await initial.text();
+  assert.ok(html.includes('data-revision="' + candidate + '"') && html.includes(recheck));
+  assert.ok(!html.includes(observations));
+  assert.equal(store.missions.list(project).length, count);
+  const report = tab && tab.locator('.lc-recheck');
+  const player = tab && tab.frameLocator('iframe.web-player');
+  if (tab) {
+    await tab.reload();
+    assert.ok((await tab.locator('body').innerText()).includes('The team worked from text.'));
+    assert.equal(await tab.locator('[id^="direction-"]').count(), 1);
+    await tab.getByRole('link', { name: 'Try this check on Canvas', exact: true }).tap();
+    await tab.waitForURL(origin + recheck);
+    assert.ok((await report.innerText()).includes(replies[2].answer));
+    assert.ok(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    for (let i = 0; i < 2; i++) await player.getByRole('button', { name: 'Signal' }).tap();
+    assert.equal(await player.locator('output').innerText(), '4');
+    await tab.locator('#lc-text').fill('Keep this unsent note.');
+    follow.requestId = await report.locator('[name=requestId]').inputValue();
+    await report.locator('textarea').fill(follow.message);
+    await report.getByRole('button', { name: 'Draft a team follow-up' }).tap();
+    await report.getByRole('link', { name: 'Review draft ↗' }).waitFor();
+    assert.equal(await report.locator('textarea').inputValue(), '');
+    assert.equal(await player.locator('output').innerText(), '4');
+    assert.equal(await tab.locator('#lc-text').inputValue(), 'Keep this unsent note.');
+  }
+  const submitted = await request(recheck, follow);
+  assert.equal(submitted.status, 201, await submitted.clone().text());
+  const { id: replyId, mode } = await submitted.json();
+  assert.equal(mode, 'mission');
+  assert.equal(details(replyId).state, 'draft');
+  assert.equal(details(replyId).canvasReference.revisionId, candidate);
+  assert.equal(details(replyId).canvasQuestion.source.recheckMissionId, fromMission);
+  assert.equal((await request(recheck, { ...follow, message: 'Another observation' })).status, 409);
+  assert.equal(await worker.tick(), false);
+  assert.equal(store.missions.list(project).length, count + 1);
+  const replyPath = base + '/missions/' + replyId;
+  assert.ok((await (await request(replyPath)).text()).includes(recheck));
+  assert.ok((await (await request(recheck)).text()).includes(replyPath));
+  if (tab) assert.equal(await report.locator('[data-recheck-latest]').getAttribute('href'), replyPath);
+  const checkpoint = packets.length;
+  const sameTeam = await run(replyId);
+  assert.deepEqual(sameTeam.map(task => task.specialist), replies.map(task => task.specialist));
+  const followPackets = packets.slice(checkpoint);
+  assert.equal(followPackets[0].missionGoal, follow.message);
+  assert.ok(followPackets[0].sourcePost.precedingQuestion.includes(replies[2].answer));
+  assert.ok(followPackets.at(-1).canvasReply.precedingQuestion.includes(replies[2].answer));
+  for (const excluded of [observations, brief, 'inconclusive', 'Keep this unsent note.', fromMission, candidate, message]) {
+    assert.ok(!JSON.stringify(followPackets).includes(excluded), excluded);
+  }
+  assert.equal((await request(base + '/canvas?recheck=' + replyId)).status, 200);
+  if (tab) {
+    assert.equal(await player.locator('output').innerText(), '4');
+    assert.equal(await tab.locator('#lc-text').inputValue(), 'Keep this unsent note.');
+  }
   const draft = await request(location + '/tasks/' + last.id + '/proposal', { option: '0' });
   assert.equal(draft.status, 201);
   const { id: next } = await draft.json();
+  assert.ok((await (await request(base + '/missions/' + next)).text()).includes(recheck));
   assert.equal(details(next).state, 'draft');
   assert.equal(details(next).canvasReference.revisionId, candidate);
   const [checkAgain] = await run(next);
@@ -303,19 +375,29 @@ test('the original team plans from a creator-selected build after an experiment 
   for (const excluded of [brief, observations, who.description, candidate, noteId]) {
     assert.ok(!JSON.stringify(packets.at(-1)).includes(excluded), excluded);
   }
-  const pick = { fromMission, fromTask: last.id, option: '0', requestId: randomUUID(), revisionId,
+  const pick = { fromMission, fromTask: last.id, option: '1', requestId: randomUUID(), revisionId,
     brief: 'Show a separate flash for each tap.' };
   const target = await post(path + '/direction', pick);
   assert.equal(target, base + '/canvas?note=' + pick.requestId);
   assert.equal(store.canvasNote(project, pick.requestId).revision_id, candidate);
   assert.equal((await request(target)).status, 200);
   assert.ok((await (await request(path)).text()).includes(location));
+  // A creator can still try the specialist's check with planning turned off.
+  store.missions.saveScope(project, { workspace: root, mode: 'mission',
+    agentIds: [specialistConsultant.id], actions: ['plan'] });
+  const offline = await request(recheck);
+  assert.equal(offline.status, 200);
+  const offlinePage = await offline.text();
+  assert.ok(offlinePage.includes('Set up local planning') && offlinePage.includes('data-revision="' + candidate + '"'));
+  assert.ok(!offlinePage.includes('name="intent" value="recheck"'));
+  const blocked = await request(recheck, { ...follow, requestId: randomUUID() });
+  assert.equal(blocked.status, 409, await blocked.clone().text());
   assert.deepEqual(store.comparisons.get(project, id), pair);
 });
 
 for (const source of ['revision', 'clip']) test('the original team plans from a download with a saved ' + source,
   { skip: source === 'clip' && !ffmpeg }, async t => {
-  const { store, root, project: gameId, complete, request, post, libraryFiles, packets } = await launchStudio(t);
+  const { store, root, project: gameId, complete, request, post, libraryFiles, packets, page, origin } = await launchStudio(t);
   const clip = source === 'clip';
   const project = clip ? gameId : store.createProject({ ...who, media: 'content' });
   const base = '/studio/projects/' + project;
@@ -352,6 +434,38 @@ for (const source of ['revision', 'clip']) test('the original team plans from a 
   const { tasks } = store.missions.details(project, fromMission);
   assert.equal(tasks[2].specialist, clip ? 'Playability Specialist' : 'QA & Playtest Lead');
   assert.equal(tasks[0].specialist, clip ? 'Game Systems Lead' : 'Marketing & Audience Lead');
+  const trial = base + '/canvas?recheck=' + fromMission;
+  const screen = await request(trial);
+  assert.equal(screen.status, 200, await screen.clone().text());
+  const markup = await screen.text();
+  assert.ok(markup.includes(clip ? 'data-seek="0"' : 'Open external destination'));
+  if (chrome && clip) {
+    const mobile = await page(375);
+    await mobile.goto(origin + trial);
+    assert.ok((await mobile.locator('video.review-video').getAttribute('src')).includes(view.clipId));
+    await mobile.getByRole('button', { name: 'Replay around 0.000 s' }).tap();
+    await mobile.waitForFunction(() => document.querySelector('video.review-video').currentTime > 0);
+    const form = mobile.locator('.lc-recheck form');
+    const message = 'I can now see both pulses.';
+    await form.locator('textarea').fill(message);
+    const scope = { workspace: root, agentIds: [specialistConsultant.id, studioLead.id], actions: ['plan'] };
+    const total = store.missions.list(project).length;
+    store.missions.saveScope(project, { ...scope, mode: 'mission' });
+    await form.getByRole('button', { name: 'Ask the team · Scoped YOLO' }).tap();
+    await form.getByRole('button', { name: 'Use approval before replies' }).tap();
+    assert.equal(await form.locator('textarea').inputValue(), message);
+    store.missions.saveScope(project, { ...scope, mode: 'yolo' });
+    await form.getByRole('button', { name: 'Draft a team follow-up' }).tap();
+    await form.getByRole('button', { name: 'Use Scoped YOLO for this follow-up' }).tap();
+    assert.equal(await form.locator('textarea').inputValue(), message);
+    assert.equal(store.missions.list(project).length, total);
+    await form.getByRole('button', { name: 'Ask the team · Scoped YOLO' }).tap();
+    await form.getByRole('link', { name: 'Open mission ↗' }).waitFor();
+    assert.equal(store.missions.list(project).length, total + 1);
+    const follow = store.missions.experimentRecheck(project, fromMission).recent;
+    assert.equal(store.missions.details(project, follow.id).state, 'ready');
+    assert.equal(store.missions.details(project, follow.id).goal, message);
+  }
   assert.doesNotMatch(JSON.stringify(packets.slice(before)), /example\.test|clipId|first step is hard|I prefer the second/u);
   const requestId = randomUUID();
   assert.equal(await post(path + '/direction', { requestId, fromMission, fromTask: tasks.at(-1).id, option: '0',

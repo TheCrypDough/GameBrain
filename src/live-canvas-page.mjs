@@ -4,6 +4,7 @@ import { voiceDraft } from './voice-draft.mjs';
 import { noteLimit } from './live-canvas.mjs';
 import { comparisonLimits } from './revision-comparison.mjs';
 import { retestReleasePath } from './workbench-store.mjs';
+import { outcomeLabel, outcomeTiming } from './film-outcomes.mjs';
 import { advicePassages, adviceQuestion } from './advice-check.mjs';
 import { briefLimit } from './studio-store.mjs';
 import { maxMissionTasks } from './mission-store.mjs';
@@ -34,7 +35,8 @@ function postRow(base, post, { leads, roundtable, scopeId, mode, prototypes, fil
     ${releaseHandoff(base, post, open)}
     <p class="prose">${e(post.note_revision ? noteText(post.body) : post.body)}</p>
     ${post.lead_proposal && !post.handoff_hold
-      ? proposalCard(JSON.parse(post.lead_proposal), base + '/missions', post.mission_id, post.id, post.proposal_missions, true, post.canvas_option, post.comparison_id) : ''}
+      ? proposalCard(JSON.parse(post.lead_proposal), base + '/missions', post.mission_id, post.id, post.proposal_missions, true,
+        post.canvas_option, post.comparison_id, post.canvas_reference && JSON.parse(post.canvas_reference)) : ''}
     <div class="lc-tools">
       ${chat && post.check_lead && post.launch_revision ? `<button type="button" hidden data-observe="${id}"
         data-revision="${e(post.launch_revision)}" data-lead="${e(post.check_lead)}"
@@ -236,7 +238,32 @@ function retestPanel(base, path, trial) {
   </section>`;
 }
 
+function experimentCheckPanel(base, trial) {
+  const { id, source, reference, instructions, recent, outcome, specialist, criterion } = trial;
+  const automatic = trial.mode === 'yolo';
+  return `<section class="lc-check lc-recheck" aria-label="Check the unchanged version">
+    <h2>${e(specialist)} · Check the unchanged version</h2>
+    <p><strong>${e(reference.repeat)}</strong> ${e(instructions)}</p>
+    ${outcome ? `<p class="prose">${e(outcomeLabel(outcome))}<br>${e(outcomeTiming(outcome))}</p>` : ''}
+    <p class="muted prose">${e(criterion)}</p>
+    ${trial.canDiscuss ? `<form data-trial method="post" action="${base}/canvas?recheck=${e(id)}">
+      <input type="hidden" name="intent" value="recheck">
+      <input type="hidden" name="requestId" value="${randomUUID()}">
+      <input type="hidden" name="scopeId" value="${e(trial.scopeId)}">
+      <label>What happened this time?<textarea name="message" rows="2" maxlength="${specialistMessageLimit}" required></textarea></label>
+      <p class="muted">Share this message and the check with the same team in your project conversation. Your verdict stays private.</p>
+      <button type="submit" class="action">${automatic ? 'Ask the team · Scoped YOLO' : 'Draft a team follow-up'}</button>
+      <p role="status"></p>
+      <button type="button" data-recheck-scope class="quiet" hidden></button>
+    </form>` : `<p><a ${open} href="${base}/missions?agents=1#scope">Set up local planning to discuss your result ↗</a></p>`}
+    <p><a ${open} data-recheck-latest${recent ? ` href="${base}/missions/${e(recent.id)}"` : ' hidden'}>Latest follow-up ↗</a></p>
+    <a ${open} href="${base}/missions/${e(id)}">Both options ↗</a> ·
+    <a ${open} href="${base}/comparisons/${e(source.comparisonId)}#comparison-verdict">Original comparison ↗</a>
+  </section>`;
+}
+
 function checkPanel(base, trial) {
+  if (trial.recheck) return experimentCheckPanel(base, trial);
   const { id, lead, roles, goal, limitation, variant, script, reply, replay, result, scopeId, canDiscuss } = trial;
   const path = base + '/canvas?check=' + e(id);
   if (trial.retest) return retestPanel(base, path, trial);
@@ -370,7 +397,7 @@ export function liveCanvasPage(project, settings) {
             ${trial ? '' : `<a data-latest href="${base}/canvas?revision=${e(latest?.id)}" ${current ? 'hidden' : ''}>Open latest${latest ? ' · ' + e(latest.label) : ''}</a>`}
             <a class="lc-jump" href="#lc-chat">Chat ↓</a>
             ${screening ? '<button type="button" data-restart>Restart</button><button type="button" data-expand>Full screen</button>' : ''}
-            ${trial && view.id === 'preview' ? `<button type="button" data-replay-moment>${trial.reference.view.ms === null
+            ${trial && timed ? `<button type="button" data-replay-moment>${trial.reference.view.ms === null
               ? 'Replay video' : 'Replay around ' + stamp(trial.reference.view.ms)}</button>` : ''}
           </div>
           <div class="lc-screen">${preview(base, settings)}</div>

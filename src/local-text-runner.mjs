@@ -312,8 +312,10 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     const experiment = canvasSource?.experimentNoteId || canvasPlan?.source?.experimentNoteId;
     // Keep the exact revision, clip and report keys in Studio for the return trip.
     if (experiment && referenceVersion) {
-      const { label, source, evidence, tests, view, repeat } = referenceVersion;
-      packet.canvasReference = { label, source, evidence, repeat, view: { source: view.source, ms: view.ms },
+      const { label, source, selectedEvidence, tests, view, repeat } = referenceVersion;
+      // The other side may have a different time or action even if its
+      // footage is identical. Only the chosen side belongs in the plan.
+      packet.canvasReference = { label, source, evidence: selectedEvidence ?? repeat, repeat, view: { source: view.source, ms: view.ms },
         tests: tests.map(({ profile, passed, outcome }) => ({ profile, passed, outcome })) };
     }
     const repeat = canvasSource?.repeatFindingId || canvasPlan?.source?.repeatFindingId;
@@ -326,7 +328,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       ' When asked about verification, use the supplied evidence statement. Never infer a feature, implementation or placeholder from the brief. ' +
       'Respect the specified test conditions. Name an observable pass condition using only available senses. ' +
       (experiment ? 'Answer the creator’s new question. The earlier suggestion is unverified. Do not infer a verdict. Keep the chosen version’s action and timing. No input means wait without choosing. ' +
-        (revisionPlan ? 'The last specialist chose the unchanged check for option 1. For option 2 suggest one edit on a copy. In watchFor give a result the creator could count, see or hear after the edit. Write one complete sentence of at most eight words per field. End each with a period or question mark. Recommend 1 to recheck or 2 to revise. Explain why.' :
+        (revisionPlan ? 'The last specialist chose the check for both versions. In change, write one edit to try on a copy. In tradeoff, explain a drawback of this edit. Recommend 1 to check without editing or 2 to try the edit. Explain why. Use plain language. Every text field must be one complete sentence of at most eight words ending with a period or question mark.' :
           canvasPlan ? 'Only plan the selected option. Use its goal and observable check. Explain how to try it without claiming a result.' :
           work?.crew ? 'Give two different jobs. Ask the first specialist for one small edit and the second for a check that requires no change.' :
           recheck ? 'Choose the check that best shows whether the previous specialist’s proposed edit is needed. Use the creator’s question and the unchanged version.' :

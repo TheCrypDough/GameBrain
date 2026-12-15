@@ -57,6 +57,9 @@ test('renders the approved timeline and publishes a verified captioned cut after
   const storyboardPackets = [];
   const feedbackPackets = [];
   const feedbackModel = process.env.GAMEBRAIN_TEST_FILM_FEEDBACK_OPENBOT;
+  const checkModel = testChromium && process.env.GAMEBRAIN_TEST_FILM_RECHECK_OPENBOT;
+  const discussion = checkModel && createOpenBotTextBackend({ scratchRoot: join(root, 'recheck'),
+    backend: createOllamaBackend({ model: checkModel }) });
   const editorial = feedbackModel && createOpenBotTextBackend({ scratchRoot: join(root, 'editorial'),
     backend: createOllamaBackend({ model: feedbackModel }) });
   const liveModel = process.env.GAMEBRAIN_TEST_FILM_ROUNDTABLE_LM_STUDIO;
@@ -66,10 +69,11 @@ test('renders the approved timeline and publishes a verified captioned cut after
   const localText = createLocalTextRunner({ jobs: store.ollamaJobs, backend: {
     provider: live?.provider ?? editorial?.provider ?? 'ollama', model: live?.model ?? editorial?.model ?? 'fixture-film-leads',
     async installedDigest() { return live ? live.installedDigest() : editorial ? editorial.installedDigest() : 'a'.repeat(64); },
+    ...discussion,
     async complete(request) {
       const packet = JSON.parse(request.messages[1].content);
       if (packet.releaseObservation || packet.releaseBriefing) return filmObservationReply(packet);
-      if (packet.canvasReference?.source?.endsWith('· Revision comparison')) return revisionReply(packet, request.format);
+      if (packet.canvasReference?.source?.endsWith('· Revision comparison')) return revisionReply(packet, request, discussion);
       if (packet.canvasReference?.source === 'First report') {
         assert.doesNotMatch(JSON.stringify(packet), /private viewer observation/iu);
         if (editorial) return editorial.complete(request);
@@ -743,6 +747,7 @@ test('renders the approved timeline and publishes a verified captioned cut after
       agentIds: [specialistConsultant.id, ffmpegSpecialist.id, studioLead.id], actions: ['plan', 'render'] });
     await discussFilmObservation({ store, project, revisionId: result.revision_id, otherCut: saved.id, page, origin, post,
       send: (url, fields) => send(url, { fields }), interactive: false, scopeId: observationScope,
+      diagnostic: checkModel && (text => t.diagnostic(text)),
       async step() { assert.ok(await worker.tick()); await runner.stop(); at += 4000; } });
     const corrected = join(storageDirectory, result.preview.id);
     assert.ok((await levels('0.78', '0.1', corrected))[880] < 0.005);
@@ -1005,7 +1010,14 @@ test('renders the approved timeline and publishes a verified captioned cut after
     assert.equal((await send(route, { fields: { ...submission, startupLog: 'START' } })).status, 400);
     assert.equal((await send(route, { fields: { ...submission, filmCutId: empty.split('/').at(-1) } })).status, 409);
     assert.equal((await send(route, { fields: { ...submission, filmCutId: foreign.split('/').at(-1) } })).status, 404);
-    const canvas = await (await send(base)).text();
+    // The worker's simulated clock can put many completed replies ahead of
+    // this brief. Open its actual history page, as a creator would.
+    let history = store.conversation(project);
+    while (!history.recent.some(row => row.id === briefId) && history.hasOlder) {
+      history = store.conversation(project, history.page + 1);
+    }
+    const conversation = base + '?chat=' + history.page;
+    const canvas = await (await send(conversation)).text();
     assert.match(canvas, /Render a saved cut[\s\S]*Roundtable screening/u);
     assert.doesNotMatch(canvas, /<option[^>]*>Empty fixture cut|Foreign fixture cut/u);
 
@@ -1016,7 +1028,7 @@ test('renders the approved timeline and publishes a verified captioned cut after
       try {
         const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
         await page.context().addCookies([{ name: cookie.split('=')[0], value: cookie.split('=')[1], url: origin }]);
-        await page.goto(origin + base);
+        await page.goto(origin + conversation);
         const form = page.locator(`#brief-${briefId} form`).filter({ has: page.getByRole('button', { name: 'Convene and run the recommendation' }) });
         const original = page.locator('#brief-' + briefId);
         await original.getByText('Production roundtable', { exact: true }).click();

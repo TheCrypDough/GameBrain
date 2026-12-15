@@ -388,7 +388,27 @@ root.addEventListener('submit', async event => {
     const data = await response.json();
     if (!response.ok) {
       notice(output, data.error || 'Could not save this change.');
-      if (brief && fields.has('checkInTask') && response.status === 409) {
+      if (trial && fields.get('intent') === 'recheck' && response.status === 409) {
+        if (running) await running;
+        await refresh();
+        const scope = previous?.chat;
+        if (scope?.scopeId !== fields.get('scopeId')) {
+          const choose = form.querySelector('[data-recheck-scope]');
+          choose.hidden = !scope?.compare;
+          notice(output, 'Planning permissions changed. Your message is still here.', '/missions?agents=1#scope', 'Review permissions ↗');
+          if (scope?.compare) {
+            // A feed refresh must never switch an unsent draft to automatic mode.
+            const ready = scope.mode === 'yolo';
+            choose.textContent = ready ? 'Use Scoped YOLO for this follow-up' : 'Use approval before replies';
+            choose.onclick = () => {
+              form.elements.scopeId.value = scope.scopeId;
+              form.querySelector('[type=submit]').textContent = ready ? 'Ask the team · Scoped YOLO' : 'Draft a team follow-up';
+              choose.hidden = true;
+              notice(output, ready ? 'Sending will start the team automatically.' : 'Sending will create a draft for your approval.');
+            };
+          }
+        }
+      } else if (brief && fields.has('checkInTask') && response.status === 409) {
         await refresh();
         if (previous?.chat?.scopeId !== fields.get('scopeId')) {
           const action = find('[data-saved-check]') ? 'Choose Clear and then Resume check-in.' :
@@ -422,7 +442,15 @@ root.addEventListener('submit', async event => {
         link.hidden = false;
         for (const source of root.querySelectorAll('[data-check-observation]')) source.value = data.id;
       }
-      notice(output, fields.get('intent') === 'replay' ? 'Replay drafted. Return here from the completed mission for the result.' :
+      if (fields.get('intent') === 'recheck') {
+        const link = find('[data-recheck-latest]');
+        link.href = base + '/missions/' + data.id;
+        link.hidden = false;
+        form.querySelector('[data-recheck-scope]').hidden = true;
+        const ready = data.mode === 'yolo';
+        notice(output, ready ? 'Team queued under Scoped YOLO.' : 'Follow-up drafted. Review it before the team starts.',
+          '/missions/' + data.id, ready ? 'Open mission ↗' : 'Review draft ↗');
+      } else notice(output, fields.get('intent') === 'replay' ? 'Replay drafted. Return here from the completed mission for the result.' :
         'Observations saved. Start the team when ready.', '/missions/' + data.id, 'Review draft ↗');
     } else if (checking) {
       review.reset();

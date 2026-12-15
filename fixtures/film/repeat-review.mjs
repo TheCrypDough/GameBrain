@@ -20,7 +20,7 @@ export function filmObservationReply(packet) {
   return { complete: true, message: { role: 'assistant', content: JSON.stringify(content) } };
 }
 
-export async function discussFilmObservation({ store, project, revisionId, otherCut, page, origin, post, send, step, interactive, scopeId }) {
+export async function discussFilmObservation({ store, project, revisionId, otherCut, page, origin, post, send, step, interactive, scopeId, diagnostic }) {
   const base = '/studio/projects/' + project;
   const path = base + '/canvas';
   const check = await post(base + '/conversation/release-check', { scopeId, revisionId, key: store.releaseGuide(project, revisionId).key });
@@ -156,7 +156,50 @@ export async function discussFilmObservation({ store, project, revisionId, other
     interactive ? 'Playable Film Assembly Specialist' : 'Sound Effects Designer', studioLead.name]);
   assert.ok(mission.tasks.every(task => task.action === 'plan'));
   await page.reload();
-  const direction = page.locator('#direction-' + mission.tasks.at(-1).id + '-0');
+  await page.getByRole('link', { name: 'Try this check on Canvas', exact: true }).click();
+  const recheck = base + '/canvas?recheck=' + mission.id;
+  await page.waitForURL(origin + recheck);
+  const checkPanel = page.locator('.lc-recheck');
+  assert.ok((await checkPanel.innerText()).includes(mission.tasks[2].answer));
+  assert.equal(await page.locator('.lc').getAttribute('data-revision'), otherCut);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  const movie = page.frameLocator('iframe.web-player');
+  const video = page.locator('video.review-video');
+  if (interactive) {
+    assert.ok((await checkPanel.innerText()).includes('Choose “Follow the echo” again.'));
+    await movie.getByRole('button', { name: 'Start film', exact: true }).click();
+    await movie.getByRole('button', { name: 'Follow the echo' }).click();
+    await movie.getByRole('heading', { name: 'The end' }).waitFor();
+  } else {
+    await page.waitForFunction(() => Math.round(document.querySelector('video.review-video').currentTime * 1000) === 750);
+    await page.getByRole('button', { name: 'Replay around 0.750 s' }).click();
+    await page.waitForFunction(() => document.querySelector('video.review-video').currentTime > 0);
+    await video.evaluate(player => { player.pause(); player.currentTime = 0.490; });
+  }
+  await page.locator('#lc-text').fill('A separate draft stays here.');
+  const feedback = 'I notice the echo on the second viewing. What should I change?';
+  await checkPanel.getByRole('textbox').fill(feedback);
+  await checkPanel.getByRole('button', { name: 'Ask the team · Scoped YOLO' }).click();
+  const returnLink = checkPanel.getByRole('link', { name: 'Open mission ↗' });
+  await returnLink.waitFor();
+  const follow = await finish((await returnLink.getAttribute('href')).split('/').at(-1));
+  assert.equal(follow.goal, feedback);
+  assert.deepEqual(follow.tasks.map(task => task.specialist), mission.tasks.map(task => task.specialist));
+  assert.equal(follow.canvasQuestion.source.recheckMissionId, mission.id);
+  assert.deepEqual(follow.canvasReference, mission.canvasReference);
+  for (const discussion of [mission, follow]) {
+    const { options } = JSON.parse(discussion.tasks[3].lead_proposal);
+    assert.ok(options.every(option => option.tasks[0].instructions.includes(discussion.tasks[2].answer)));
+  }
+  if (diagnostic) for (const discussion of [mission, follow]) {
+    for (const task of discussion.tasks) assert.equal(task.model_provider, 'OpenBot transport / Ollama');
+    diagnostic(discussion.tasks[2].answer + ' ' + discussion.tasks[3].answer);
+  }
+  assert.equal(await page.locator('#lc-text').inputValue(), 'A separate draft stays here.');
+  if (interactive) await movie.getByRole('heading', { name: 'The end' }).waitFor();
+  else assert.equal(await video.evaluate(player => Math.round(player.currentTime * 1000)), 490);
+  await page.goto(origin + base + '/missions/' + mission.id);
+  const direction = page.locator('#direction-' + mission.tasks.at(-1).id + '-1');
   await direction.locator('summary').click();
   assert.ok((await direction.locator('[name=brief]').inputValue()).includes(interactive ? 'Choose “Follow the echo” again.' : '0.750 s'));
   if (interactive) assert.equal(await direction.locator('[name=brief]').getAttribute('maxlength'), '900');

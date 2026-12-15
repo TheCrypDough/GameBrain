@@ -164,7 +164,7 @@ export function experimentRevision(assignments, team, { repeat, medium }) {
   const check = team.replies[2].body;
   if (!rechecks[medium]?.includes(check)) throw new Error('Reopen the specialist’s original check.');
   return {
-    format: object({ revise: object({ change: text(180), watchFor: text(220), tradeoff: text(240) }),
+    format: object({ revise: object({ change: { ...text(180), minLength: 5 }, tradeoff: text(240) }),
       recommendation: { type: 'integer', enum: [1, 2] }, rationale: text(240) }),
     proposal(answer) {
       try {
@@ -179,7 +179,8 @@ export function experimentRevision(assignments, team, { repeat, medium }) {
         }, {
           title: 'Try one change', goal: 'In a separate revision · ' + change + '\n' + repeat,
           tradeoff: sentence(revise.tradeoff, 200),
-          tasks: [{ assignment: crew[0].number, action: 'plan', instructions: 'Watch for · ' + sentence(revise.watchFor, 180) }]
+          // A fair comparison uses the same observation method on both sides.
+          tasks: [{ assignment: crew[0].number, action: 'plan', instructions: 'Use the same check · ' + check }]
         }];
         return validateProposal(crew, { recommendation, rationale: sentence(rationale, 200), options }, studioLead.name, 1);
       } catch {

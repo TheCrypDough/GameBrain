@@ -247,6 +247,44 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       canvasReplyPlan: JSON.parse(row.advice), projectDecisions: input.projectDecisions };
   }
 
+  // Opening the unchanged version needs neither a new mission nor a model.
+  // Read the completed handoff, never the current pin or a more recent test.
+  function experimentRecheck(projectId, id) {
+    const planner = db.prepare(`SELECT t.id, t.input ->> '$.canvasTeamReview.comparisonId' AS comparisonId
+      FROM mission m JOIN mission_task t ON t.mission_id = m.id
+      WHERE m.project_id = ? AND m.id = ? AND t.agent_id = ?
+        AND t.input ->> '$.canvasTeamReview.comparisonId' IS NOT NULL`).get(projectId, id, studioLead.id);
+    if (!planner) throw new StudioError('Open a completed experiment discussion in this project.', 404);
+    const { selected, canvasReplyPlan: { source, team } } = canvasOption(projectId, {
+      fromMission: id, fromTask: planner.id, option: '0'
+    });
+    const reference = source.canvasReference;
+    if (!source.experimentNoteId || !reference?.repeat || source.comparisonId !== planner.comparisonId || team?.missionId !== id) {
+      throw new StudioError('Choose a check from an experiment discussion.', 404);
+    }
+    const pair = comparisons.get(projectId, source.comparisonId);
+    const link = comparisons.experimentLink(projectId, pair.id);
+    const [lead, ...roles] = team.replies.map(reply => reply.roleId);
+    const delegate = ['game', 'film', 'audience'].find(kind => creativeGuides[kind].lead === lead);
+    const task = selected.tasks[0];
+    if (!pair.verdict || link?.brief_id !== source.experimentNoteId ||
+        ![pair.baseline_id, pair.candidate_id].includes(reference.revisionId) || !delegate || roles.length !== 2 ||
+        selected.tasks.length !== 1 || task.roleId !== roles[1] || task.action !== 'plan' || task.instructions !== team.replies[2].body) {
+      throw new StudioError('The saved check does not match this discussion.', 409);
+    }
+    const { view, revisionId } = reference;
+    canvas.bind(projectId, { revisionId, source: view.source, clipId: view.clipId,
+      ...(view.ms !== null && { positionMs: String(view.ms) }) });
+    const paths = comparisons.filmPair(projectId, pair.id);
+    const outcome = paths && (revisionId === pair.baseline_id ? canvas.note(projectId, paths.noteId)?.filmOutcome : paths.candidate);
+    if (Boolean(reference.playable) !== Boolean(outcome) || (paths && paths.noteId !== source.experimentNoteId)) {
+      throw new StudioError('Reopen the original film outcome.', 409);
+    }
+    return { id, reference, outcome, source, roles, delegate, criterion: pair.criterion,
+      specialist: task.specialist, instructions: task.instructions,
+      recent: comparisonCheckMissions(projectId, id, 'specialistWork.canvasSource', 'recheckMissionId')[0] };
+  }
+
   function proposalSelection(projectId, missionId, taskId, option) {
     const source = mission(projectId, missionId);
     const step = tasks(missionId).find(task => task.id === taskId && [studioLead.id, councilSpecialist.id].includes(task.agent_id)
@@ -2755,6 +2793,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     canvasQuestionSource,
     canvasTeamSource,
     canvasOption,
+    experimentRecheck,
     directQuestion(projectId, requestId) {
       return Boolean(questionRequest(projectId, requestId)?.direct);
     },
@@ -2840,6 +2879,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             : repeat ? ['repeat', repeat.findingId, repeat.checkId, repeatAction] : []),
           ...(observation ? ['observation', observation.id, observation.reference.tests[0]?.id] : []),
           ...(comparison ? ['comparison', comparison.id, comparison.signature, comparison.revisionId] : []),
+          ...(comparison?.recheckMissionId ? ['recheck', comparison.recheckMissionId] : []),
           ...(transition ? ['transition', transition] : []),
           ...(returnComparisonId ? ['cue-review', returnComparisonId] : []),
           ...(direct ? [binding] : []),
@@ -2882,6 +2922,14 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
               `Creator verdict · ${cueVerdicts[saved.verdict]}.\n${saved.observations}\n` +
               'Use these as reported observations only. Do not claim you saw, heard or played the game. Explain which cue to keep or change and why.';
           }
+        } else if (comparison?.recheckMissionId) {
+          const check = experimentRecheck(projectId, comparison.recheckMissionId);
+          if (check.source.comparisonId !== comparison.id || check.source.comparisonSignature !== comparison.signature ||
+              check.reference.revisionId !== comparison.revisionId || delegate !== check.delegate || !isDeepStrictEqual(roleIds, check.roles)) {
+            throw new StudioError('Reopen the original check before asking its team.', 409);
+          }
+          reviewed = { ...check.source, recheckMissionId: check.id,
+            previousQuestion: check.reference.repeat + ' ' + check.instructions };
         } else if (comparison) {
           const pair = comparisons.get(projectId, comparison.id);
           const snapshot = comparisonDiscussion(db, browserReports, projectId, pair);
@@ -2902,7 +2950,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (checkAdvice && (!source.previousQuestion || source.roleId === 'independent-evidence-reviewer')) {
           throw new StudioError('Select a shared specialist answer to a Canvas question.');
         }
-        const title = comparison ? 'Plan another revision' : observation ? 'Review the creator’s observations' :
+        const title = comparison?.recheckMissionId ? 'Discuss the unchanged version' : comparison ? 'Plan another revision' : observation ? 'Review the creator’s observations' :
           firstReport ? 'Check the audience report' : repeat ? 'What did the check miss?' :
           moment ? 'Review a film moment' : returnComparisonId ? 'Review the return to play' :
             transition ? 'Plan the return to play' : delegate ? 'Guided team discussion' : checkAdvice ? 'Canvas advice check' :
@@ -5279,7 +5327,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             WHERE t.mission_id = m.id AND r.state = 'completed') AS completed
         FROM mission m WHERE m.project_id = ? AND ${roundtableParent} = ? ORDER BY m.rowid`).all(projectId, missionId) : [];
       const proposal = db.prepare(`
-        SELECT t.mission_id, t.id AS task_id, c.revision_id, json_extract(t.input, '$.canvasReplyPlan') AS canvas_reply_plan FROM mission_proposal_draft p
+        SELECT t.mission_id, t.id AS task_id, p.option_index, c.revision_id, json_extract(t.input, '$.canvasReplyPlan') AS canvas_reply_plan FROM mission_proposal_draft p
         JOIN mission_task t ON t.id = p.source_task_id
         LEFT JOIN revision_council c ON c.mission_id = t.mission_id WHERE p.mission_id = ?
       `).get(missionId);

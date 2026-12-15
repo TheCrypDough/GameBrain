@@ -3498,7 +3498,7 @@ function projectCanvas(path, conversation, missions, revision, { workingHistory,
           ${post.lead_proposal ? `<details><summary>Compare mission options</summary>
             ${post.handoff_hold ? `<p class="notice">${e(post.handoff_hold)}</p>` : ''}
             ${proposalCard(JSON.parse(post.lead_proposal), `${path}/missions`, post.mission_id, post.id, post.proposal_missions, false, post.canvas_option, post.comparison_id,
-              post.canvas_reference && JSON.parse(post.canvas_reference).playable)}
+              post.canvas_reference && JSON.parse(post.canvas_reference))}
           </details>` : ''}
           ${post.kind !== 'brief' ? '' : `<div class="row"><a href="${path}/missions?brief=${e(post.id)}#new-mission">Draft a mission from this brief</a>
             ${post.automatic_tool_search_mission ? `<a href="${path}/missions/${e(post.automatic_tool_search_mission)}">Open automatic tool search plan</a>` : ''}
@@ -6490,8 +6490,9 @@ function pipelineNote(agent, action) {
     ? '<p class="muted">This worker builds the existing source. Any code changes need a separate task.</p>' : '';
 }
 
-export function proposalCard(proposal, missionsPath, sourceMission, taskId, linkedMissions, inline = false, canEdit = false, comparisonId, playablePath) {
-  if (proposal.experiment) canEdit = false;
+export function proposalCard(proposal, missionsPath, sourceMission, taskId, linkedMissions, inline = false, canEdit = false, comparisonId, reference) {
+  const revisiting = comparisonId && reference?.repeat;
+  if (proposal.experiment || revisiting) canEdit = false;
   const path = `${missionsPath}/${e(sourceMission)}/tasks/${e(taskId)}/proposal`;
   const missionIds = linkedMissions ? JSON.parse(linkedMissions) : {};
   const headings = proposal.options.map(option => canEdit ? canvasAssignmentTitle(option.tasks) : option.title);
@@ -6508,13 +6509,15 @@ export function proposalCard(proposal, missionsPath, sourceMission, taskId, link
       <ol>${option.tasks.map(task => `<li><strong>${e(task.specialist)} · ${e(actionLabels[task.action])}</strong>
         <p class="prose">${e(task.instructions)}</p>${pipelineNote(task.agentId, task.action)}</li>`).join('')}</ol>`;
     const anchor = `direction-${e(taskId)}-${index}`;
-    const direction = !comparisonId ? '' : inline
+    const direction = !comparisonId ? '' : revisiting && index === 0
+      ? `<p><a class="action" href="${missionsPath.slice(0, -'/missions'.length)}/canvas?recheck=${e(sourceMission)}"${inline ? ' target="_blank" rel="noopener"' : ''}>Try this check on Canvas${inline ? ' ↗' : ''}</a></p>`
+      : inline
       ? `<p><a href="${missionsPath}/${e(sourceMission)}#${anchor}" target="_blank" rel="noopener">Edit direction for Canvas ↗</a></p>`
       : `<details class="compare-consult" id="${anchor}"><summary>Use this direction</summary>
         <form method="post" action="${missionsPath.slice(0, -'/missions'.length)}/comparisons/${e(comparisonId)}/direction">
           <input type="hidden" name="fromMission" value="${e(sourceMission)}"><input type="hidden" name="fromTask" value="${e(taskId)}">
           <input type="hidden" name="option" value="${index}"><input type="hidden" name="requestId" value="${randomUUID()}">
-          ${area('brief', 'Direction for the next revision', playablePath ? 900 : noteLimit, option.goal + '\n' + option.tasks[0].instructions)}
+          ${area('brief', 'Direction for the next revision', reference?.playable ? 900 : noteLimit, option.goal + '\n' + option.tasks[0].instructions)}
           <p class="muted">Save a note on the version you chose for this discussion. You can review the next edit before building it.</p>
           <button class="action">Post direction on Canvas</button>
         </form></details>`;
@@ -6529,7 +6532,9 @@ export function proposalCard(proposal, missionsPath, sourceMission, taskId, link
   if (proposal.experiment && !inline) return `<div class="review" id="checks-${e(taskId)}">
     <h3>Compare both checks</h3><p class="prose">${e(proposal.rationale)}</p>
     <div class="experiment-options">${cards.join('')}</div></div>`;
-  return `<div class="${inline ? 'lc-proposals' : 'review'}">${cards.join('')}</div>`;
+  const guidance = revisiting
+    ? '<p class="muted">The team worked from text. Try the check yourself before deciding what caused the result.</p>' : '';
+  return `<div class="${inline ? 'lc-proposals' : 'review'}">${guidance}${cards.join('')}</div>`;
 }
 
 function councilRatings(ratings) {
@@ -6949,7 +6954,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
         <p class="muted">Did the team change a choice, a cue or an outcome you wanted to keep?</p></details>` : ''}
     ${task.lead_proposal && task.run_state === 'completed'
       ? proposalCard(JSON.parse(task.lead_proposal), `${project}/missions`, mission.id, task.id, task.proposal_missions, false, edit?.canvasTeamReview || edit?.canvasReplyRequest,
-        edit?.canvasTeamReview?.comparisonId, edit?.leadReview?.canvasReference?.playable) : ''}
+        edit?.canvasTeamReview?.comparisonId, edit?.leadReview?.canvasReference) : ''}
     ${edit?.qaPlanning?.previewGoal ? `<div class="review"><h4>QA Lead scenario</h4>
       <ol>${edit.qaPlanning.previewGoal.requests.map(({ action, count }) => `<li>${e(action)}${count > 1 ? ' × ' + e(count) : ''}</li>`).join('')}</ol>
       <p>${e(browserQaProfiles[edit.qaPlanning.profile])} · ${e(previewResults[edit.qaPlanning.previewGoal.operation.slice('expect '.length)])}</p>
@@ -7342,6 +7347,8 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
   const previousTest = mission.prototype?.previousTest;
   const trialId = mission.teamReplay?.checkId ?? mission.canvasQuestion?.source?.checkMissionId ?? source?.checkMissionId ??
     (mission.proposal && source?.repeatFindingId && mission.id);
+  const recheck = source?.experimentNoteId && mission.proposal?.option_index === 0
+    ? mission.proposal.mission_id : comparison?.recheckMissionId;
   const reviewedRevision = mission.council?.revision_id ?? mission.proposal?.revision_id;
   const evidence = mission.council && JSON.parse(mission.tasks[0].input).council.packet;
   const retests = mission.retestOutcomes;
@@ -7370,6 +7377,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
           · ${previousTest.repeat ? 'Same ' + previousTest.total + ' steps selected for this edit.' : 'This edit does not repeat the same test.'}</p>` : ''}
         <p class="muted">Automated results only cover the steps listed in the test.</p></section>` : ''}
       ${reportSource ? `<p><a href="${projectPath(project.id)}/workbench/${e(reportSource.repeatFindingId)}">Audience finding · ${e(reportSource.canvasReference.label)}</a></p>` : ''}
+      ${recheck ? `<p><a class="action" href="${projectPath(project.id)}/canvas?recheck=${e(recheck)}">Return to the unchanged version</a></p>` : ''}
       ${trialId ? `<p><a class="action" href="${projectPath(project.id)}/canvas?check=${e(trialId)}">${trialId === mission.id
         ? 'Try this check on Canvas' : 'Return to the check on Canvas'}</a></p>
         <p class="muted">Use the original version. You can try the check yourself before starting any team work.</p>` : ''}
