@@ -13,6 +13,22 @@ const player = find('iframe.web-player');
 const video = find('video.review-video');
 const mark = find('[data-mark]');
 const base = root.dataset.project;
+const replay = find('[data-replay-reply]');
+
+function trackReply({ id, directionId }) {
+  // A second observation must not erase wording still being edited for
+  // the previous one. Keep its own task, request ID and destination.
+  const form = replay.querySelector('[data-replay-edit]');
+  if (form && (form.elements.brief.value !== form.elements.brief.defaultValue ||
+      form.closest('details').open || form.hasAttribute('aria-busy'))) {
+    const previous = replay.firstElementChild;
+    previous.querySelector('summary').textContent = 'Earlier direction';
+    find('[data-replay-drafts]').prepend(previous);
+  }
+  replay.replaceChildren();
+  replay.dataset.replayReply = id;
+  replay.dataset.directionId = directionId;
+}
 
 function showObservationActions(container) {
   for (const button of container.querySelectorAll('[data-observe]')) {
@@ -74,8 +90,10 @@ async function refresh(own = false) {
   if (document.hidden && !own) return;
   running = (async () => {
     const src = player?.getAttribute('src');
+    const follow = replay && !replay.querySelector('[data-replay-edit]') && replay.dataset.replayReply;
     const response = await fetch(base + '/canvas/feed', {
       headers: { Accept: 'application/json', ...(tag && { 'If-None-Match': tag }),
+        ...(follow && { 'X-Canvas-Recheck': replay.dataset.parent, 'X-Canvas-Followup': follow }),
         ...(root.dataset.revision && { 'X-Canvas-Revision': root.dataset.revision }),
         ...(src && { 'X-Canvas-Screening': src.split('/')[2] }) },
       redirect: 'error', signal: AbortSignal.timeout(12000)
@@ -86,6 +104,25 @@ async function refresh(own = false) {
     if (response.status !== 304) {
       if (!response.ok) throw new Error();
       const feed = await response.json();
+      if (feed.replay && follow === replay?.dataset.replayReply && feed.replay !== previous?.replay) {
+        const template = document.createElement('template');
+        template.innerHTML = feed.replay;
+        const panel = template.content.firstElementChild;
+        if (panel.dataset.teamReply === follow) {
+          const field = panel.querySelector('[name=requestId]');
+          if (field) {
+            field.value = replay.dataset.directionId;
+            const status = find('[data-recheck-notice]');
+            if (status?.dataset.recheckNotice === follow) {
+              status.firstChild.textContent = 'Team reply ready below.';
+              status.querySelector('a').textContent = 'Open mission ↗';
+            }
+          }
+          const focused = replay.contains(document.activeElement);
+          replay.replaceChildren(panel);
+          if (focused) panel.querySelector('a')?.focus({ preventScroll: true });
+        }
+      }
       if (feed.posts !== previous?.posts) updatePosts(feed.posts, own);
       const empty = find('[data-empty]');
       if (empty && !feed.latest && feed.firstSteps !== previous?.firstSteps && empty.innerHTML !== feed.firstSteps) {
@@ -143,6 +180,7 @@ window.addEventListener('online', () => refresh());
 refresh();
 
 function notice(node, text, path, label) {
+  delete node.dataset.recheckNotice;
   node.textContent = text;
   if (path) {
     const link = document.createElement('a');
@@ -366,10 +404,11 @@ root.addEventListener('submit', async event => {
   const proposal = form.matches('[data-proposal]');
   const checking = form === review;
   const trial = form.matches('[data-trial]');
-  if (!finding && !brief && !version && !proposal && !checking && !trial && !form.matches('[data-leads]')) return;
+  const direction = form.matches('[data-replay-edit]');
+  if (!finding && !brief && !version && !proposal && !checking && !trial && !direction && !form.matches('[data-leads]')) return;
   event.preventDefault();
   if (form.getAttribute('aria-busy') === 'true') return;
-  const output = trial || checking ? form.querySelector('[role="status"]') : version ? find('[data-working-status]') : finding ? feedback : result;
+  const output = trial || checking || direction ? form.querySelector('[role="status"]') : version ? find('[data-working-status]') : finding ? feedback : result;
   if (finding && find('[data-capture]')?.disabled) {
     notice(output, 'Wait for the requested frame before saving.');
     return;
@@ -382,7 +421,8 @@ root.addEventListener('submit', async event => {
   notice(output, 'Saving…');
   try {
     const response = await fetch(form.action, {
-      method: 'POST', headers: { Accept: 'application/json' }, redirect: 'error',
+      method: 'POST', headers: { Accept: 'application/json',
+        ...(direction && { 'X-Canvas-Followup': fields.get('fromMission') }) }, redirect: 'error',
       body: finding ? fields : new URLSearchParams(fields), signal: AbortSignal.timeout(45000)
     });
     const data = await response.json();
@@ -430,7 +470,12 @@ root.addEventListener('submit', async event => {
       form.reset();
       form.elements.id.value = data.nextId;
     }
-    if (trial) {
+    if (direction) {
+      form.elements.brief.readOnly = true;
+      form.querySelector('[type=submit]').hidden = true;
+      notice(output, 'Direction saved.', data.url.slice(base.length), 'Continue with this edit ↗');
+      output.querySelector('a').focus({ preventScroll: true });
+    } else if (trial) {
       form.reset();
       form.elements.requestId.value = data.nextId;
       if (data.observations) {
@@ -443,6 +488,7 @@ root.addEventListener('submit', async event => {
         for (const source of root.querySelectorAll('[data-check-observation]')) source.value = data.id;
       }
       if (fields.get('intent') === 'recheck') {
+        trackReply(data);
         const link = find('[data-recheck-latest]');
         link.href = base + '/missions/' + data.id;
         link.hidden = false;
@@ -450,6 +496,7 @@ root.addEventListener('submit', async event => {
         const ready = data.mode === 'yolo';
         notice(output, ready ? 'Team queued under Scoped YOLO.' : 'Follow-up drafted. Review it before the team starts.',
           '/missions/' + data.id, ready ? 'Open mission ↗' : 'Review draft ↗');
+        output.dataset.recheckNotice = data.id;
       } else notice(output, fields.get('intent') === 'replay' ? 'Replay drafted. Return here from the completed mission for the result.' :
         'Observations saved. Start the team when ready.', '/missions/' + data.id, 'Review draft ↗');
     } else if (checking) {
@@ -554,7 +601,9 @@ if (player) {
     .catch(() => notice(feedback, 'Full screen is unavailable in this browser.')));
 }
 window.addEventListener('beforeunload', event => {
-  if (compose.elements.brief.value || capture && (capture.elements.title.value || capture.elements.observed.value ||
+  const draft = [...root.querySelectorAll('.lc-recheck textarea')]
+    .some(text => !text.readOnly && text.value !== text.defaultValue);
+  if (draft || compose.elements.brief.value || capture && (capture.elements.title.value || capture.elements.observed.value ||
       capture.elements.expected.value || capture.elements.image.files.length)) {
     event.preventDefault();
     event.returnValue = true;

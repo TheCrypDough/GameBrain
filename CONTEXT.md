@@ -288,6 +288,8 @@ An edit direction starts another experiment from the version the creator chose. 
 
 Saved changes describe the two builds or the settings used to render the two screenings. A review mark identifies what the creator wanted to revisit. A sound cue identifies when a recording starts on a timeline. They can differ. The team's discussion gets a short description relative to its chosen version. Only the creator can say whether a change helped.
 
+A follow-up reports what the creator noticed while repeating the check. It belongs to one discussion and its chosen version. Canvas keeps the report, saved facts and proposed edit separate. The specialist chooses an observation method and the Main Studio Agent recommends checking again or testing a change. Studio explains the method. Saving a direction records the creator's wording and preserves that discussion's check without approving production or release.
+
 ### Announcement campaign
 
 A named link to a public prelaunch announcement. Studio records the first tagged visit per browser each UTC day, and attributes a first-time project follow to the campaign link used when following.

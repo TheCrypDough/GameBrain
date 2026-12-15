@@ -2270,7 +2270,21 @@ When the team finishes discussing a review, requested change, screening or retes
 3. Allow **Plan** for **Local specialist conversations** and the **Main Studio Agent**. Review and approve the draft, or use your project's scoped YOLO setting. The department lead assigns two specialists. The second reads the first reply, then the Main Studio Agent weighs both ideas. Look for a check you can try immediately and a change to test in a separate version. These are suggestions. The team hasn't seen or heard your work.
 4. Choose **Try this check on Canvas** to open the unchanged version, even if a newer build has arrived. Repeat the inputs yourself. For a marked clip or cut, use **Replay around** to see the lead-in. For a playable movie, follow the displayed choice or wait. Two paths can lead to the same shot. Reopening the check works with planning off.
 5. To discuss the result, fill in **What happened this time?** For example, “The counter went up twice but I saw one flash.” The same team gets the check and your message. Choose **Draft a team follow-up** to review it first. **Ask the team · Scoped YOLO** starts the team immediately. Sending keeps your place and your other unsent Canvas note. **Latest follow-up** opens the mission. You still decide what the result means.
-6. To test the proposed edit, open **Both options** and find **Try one change**. Edit the suggestion and choose **Save direction and continue**. Studio saves your wording in the project conversation with the version and any mark or viewer action you picked. The original check and comparison question stay linked even if you rewrite every word. **Draft this mission** requests more planning.
+6. You can [use the reply on Canvas](#work-with-the-reply-on-canvas) or return to the original discussion through **Both options**. In the mission, find **Try one change**, edit the suggestion and choose **Save direction and continue**. **Draft this mission** requests more planning.
+
+##### Work with the reply on Canvas
+
+After sending a follow-up, keep playing or watching. Under the report box, check which specialist is next and how many have replied. **Awaiting approval** means the team is waiting for you. Open the mission to approve the draft or check on a paused task.
+
+When the reply arrives, **You reported** repeats your words. **Saved version** shows the version the team used and any available file, timing or test evidence. Studio keeps the exact review mark for playback and tells the team to revisit the marked moment. That mark can fall between sound cues or picture changes.
+
+The Main Studio Agent recommends checking again or trying an edit on a copy. Studio explains how to make that comparison using the specialist’s chosen check. The proposed edit and possible downside are predictions. For example, if you counted four flashes after two taps, try counting the flashes separately from the inputs. An extra animation could look like an extra input. Check the game state before deciding which to change.
+
+If the first suggestion fails a check, the lead gets one more attempt to choose from Studio’s suggested experiments. Canvas labels that choice. You can rewrite the idea completely.
+
+Choose **Use or adjust this edit**, write the direction you want and select **Save direction**. **Continue with this edit** opens the next step in another tab. The direction keeps the comparison question, specialist’s check and selected version, including the mark or choice you used. You still decide when to build or render.
+
+If you ask again while editing, **Earlier direction** keeps the previous draft on this page. Save it before closing the tab. The project conversation retains submitted reports and saved directions. [Game rehearsal](../test/live-canvas.test.mjs) · [Film and playable movie rehearsal](../fixtures/film/repeat-review.mjs)
 
 ##### Make a copy and compare it
 

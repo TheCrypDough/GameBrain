@@ -31,7 +31,7 @@ import { releaseTarget } from './release-targets.mjs';
 import { steamCampaignTag, steamCampaignUrl, steamMetricEntries, steamMetrics } from './steam-campaign.mjs';
 import { hasRevisionPackage, isPrivateIOSPackage } from './revision-package.mjs';
 import { godotSpecialist } from './godot-runner.mjs';
-import { canConveneLeads, canPlanCanvasReply, canvasAssignmentTitle, roundtableTeam } from './lead-review.mjs';
+import { canConveneLeads, canPlanCanvasReply, canvasAssignmentTitle, replayLesson, roundtableTeam } from './lead-review.mjs';
 import { debriefQuestionLimit, defaultDebriefQuestion } from './production-debrief.mjs';
 import { assetKinds, canInspectLibraryImage } from './library-files.mjs';
 import { marketingChannels, marketingCopyLimit } from './marketing-store.mjs';
@@ -6570,6 +6570,52 @@ function pipelineNote(agent, action) {
     ? '<p class="muted">This worker builds the existing source. Any code changes need a separate task.</p>' : '';
 }
 
+// The report belongs to the creator. The facts belong to the frozen
+// version. Only the proposal and the choice of check come from the team.
+export function replayDecision(base, { id, goal, state, tasks, source }, inline = true, requestId) {
+  const { canvasReference: reference } = source;
+  const path = base + '/missions/' + e(id);
+  const next = tasks.find(task => task.run_state !== 'completed');
+  const done = tasks.filter(task => task.run_state === 'completed').length;
+  const last = tasks.at(-1);
+  const proposal = !next && last?.lead_proposal && JSON.parse(last.lead_proposal);
+  const check = proposal && proposal.options[0].tasks[0].instructions;
+  const lesson = proposal && replayLesson(reference.medium, check, proposal.recommendation);
+  const mark = reference.view?.ms;
+  const selected = Number.isInteger(mark) ? 'Your review mark · ' + (mark / 1000).toFixed(3) + ' s'
+    : reference.selectedEvidence ?? reference.repeat;
+  const facts = [...(reference.recordedChanges ?? []), ...(reference.tests ?? []).map(test =>
+    `${test.profile} · ${test.passed} checks passed · ${test.outcome}`)];
+  const progress = state === 'draft' ? 'Awaiting approval' : state === 'paused' ? 'Paused' :
+    next ? (runLabels[next.run_state] ?? 'Next') + ' · ' + next.specialist : 'Open the mission to review the replies';
+  const edit = proposal && proposal.options[1];
+  const change = edit && proposedEdit(edit, reference.repeat);
+  const recommendEdit = proposal?.recommendation === 2;
+  return `<section class="replay-decision" aria-label="Team review" data-team-reply="${e(id)}">
+    <p><strong>${source.recheckMissionId ? 'You reported' : 'You asked'}</strong></p>
+    <blockquote class="prose">${e(goal)}</blockquote>
+    <p><strong>Saved version</strong> · ${e(reference.label)} · ${e(selected)}</p>
+    ${facts.length ? `<p class="replay-facts">${facts.map(e).join(' ')}</p>` : ''}
+    ${lesson ? `<p><strong>${e(last.specialist)} suggests ${recommendEdit ? 'one edit on a copy' : 'checking again first'}</strong></p>
+      <p>${e(lesson)}</p>
+      ${proposal.prepared ? '<p class="muted">The lead chose from Studio’s suggested experiments.</p>' : ''}
+      <dl><dt>Proposed edit · ${e(edit.tasks[0].specialist)}</dt><dd>${e(change)}</dd>
+      <dt>Possible downside</dt><dd>${e(edit.tradeoff)}</dd>
+      <dt>${e(proposal.options[0].tasks[0].specialist)} · Check both versions</dt><dd>${e(check)}</dd></dl>
+      ${inline ? `<details class="replay-edit"><summary>Use or adjust this edit</summary>
+        <form method="post" target="_blank" rel="noopener" data-replay-edit action="${base}/comparisons/${e(source.comparisonId)}/direction">
+          <input type="hidden" name="fromMission" value="${e(id)}"><input type="hidden" name="fromTask" value="${e(last.id)}">
+          <input type="hidden" name="option" value="1"><input type="hidden" name="requestId" value="${e(requestId)}">
+          ${area('brief', 'Direction for the next revision', reference.playable ? 900 : noteLimit, change)}
+          <p class="muted">Save your wording with this version and check. Building or rendering comes later.</p>
+          <button type="submit" class="action">Save direction</button><p role="status"></p>
+        </form></details>` :
+        `<a href="#direction-${e(last.id)}-1">Use or adjust this edit</a>`}` :
+      `<p class="replay-progress" role="status">${done}/${tasks.length} replies · ${e(progress)}</p>`}
+    ${inline ? `<a target="_blank" rel="noopener" href="${path}">${e(tasks[0].specialist)} · ${lesson ? 'Read the handoffs' : 'Open team mission'} ↗</a>` : ''}
+  </section>`;
+}
+
 export function proposalCard(proposal, missionsPath, sourceMission, taskId, linkedMissions, inline = false, canEdit = false, comparisonId, reference) {
   const revisiting = comparisonId && reference?.repeat;
   if (proposal.experiment || revisiting) canEdit = false;
@@ -7421,6 +7467,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
   const source = mission.canvasReplyPlan?.source;
   const firstCopy = mission.launch && mission.tasks.find(task => task.launch_copy_id)?.launch_copy_id;
   const comparison = mission.canvasQuestion?.source.comparisonId ? mission.canvasQuestion.source : source?.comparisonId ? source : null;
+  const replay = mission.canvasQuestion?.source?.experimentNoteId && comparison;
   const cinematic = mission.canvasQuestion?.source.transition ? mission.canvasQuestion.source : source?.transition ? source : null;
   const cuePlan = mission.canvasQuestion?.source.transition && mission.tasks.find(task => task.lead_proposal);
   const reportSource = mission.canvasQuestion?.source.repeatFindingId ? mission.canvasQuestion.source : source?.repeatFindingId ? source : null;
@@ -7446,7 +7493,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
   const canControlRoundtable = mission.isProductionRoundtable && mission.state !== 'draft' && (!mission.stale || mission.complete);
   return layout(mission.title, `
     <div class="hero"><a class="back" href="${index}">← Missions</a><h1>${e(mission.title)}</h1>
-      <p class="prose">${e(mission.goal)}</p>
+      ${replay ? replayDecision(projectPath(project.id), { ...mission, source: comparison }, false) : `<p class="prose">${e(mission.goal)}</p>`}
       ${productionKind ? mission.complete ? `<p><a class="action" href="${projectPath(project.id)}${productionKind === 'game'
         ? '/prototype/' + e(mission.brief_id) + '?fromPlan=' + e(mission.id)
         : '/content/storyboards?fromPlan=' + e(mission.id) + '#new-sequence'}">${productionKind === 'game'

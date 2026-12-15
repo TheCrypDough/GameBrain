@@ -342,6 +342,21 @@ test('the original team plans from a creator-selected build after an experiment 
   assert.equal(details(replyId).state, 'draft');
   assert.equal(details(replyId).canvasReference.revisionId, candidate);
   assert.equal(details(replyId).canvasQuestion.source.recheckMissionId, fromMission);
+  const watch = { 'X-Canvas-Recheck': fromMission, 'X-Canvas-Revision': candidate, 'X-Canvas-Followup': replyId };
+  const poll = (changes = {}, projectBase = base) => request(projectBase + '/canvas/feed', undefined, { ...watch, ...changes });
+  const waiting = await poll();
+  assert.equal(waiting.status, 200, await waiting.clone().text());
+  const preview = (await waiting.json()).replay;
+  assert.match(preview, /0\/4 replies · Awaiting approval/u);
+  assert.ok(preview.includes(follow.message) && !preview.includes('data-replay-edit'));
+  assert.equal((await poll({ 'If-None-Match': waiting.headers.get('etag') })).status, 304);
+  for (const update of [{ 'X-Canvas-Revision': revisionId }, { 'X-Canvas-Recheck': replyId },
+    { 'X-Canvas-Followup': fromMission }, { 'X-Canvas-Followup': randomUUID() }]) assert.equal((await poll(update)).status, 404);
+  assert.equal((await poll({}, base.replace(project, other))).status, 404);
+  const signedOut = await poll({ Cookie: '' });
+  assert.equal(signedOut.status, 303);
+  assert.equal(signedOut.headers.get('location'), '/studio/sign-in');
+  assert.equal((await (await request(base + '/canvas/feed')).json()).replay, undefined);
   assert.equal((await request(recheck, { ...follow, message: 'Another observation' })).status, 409);
   assert.equal(await worker.tick(), false);
   assert.equal(store.missions.list(project).length, count + 1);
@@ -352,6 +367,21 @@ test('the original team plans from a creator-selected build after an experiment 
   const checkpoint = packets.length;
   const sameTeam = await run(replyId);
   assert.deepEqual(sameTeam.map(task => task.specialist), replies.map(task => task.specialist));
+  const responseCard = await poll({ 'If-None-Match': waiting.headers.get('etag') });
+  assert.equal(responseCard.status, 200);
+  const card = (await responseCard.json()).replay;
+  const lead = JSON.parse(sameTeam.at(-1).lead_proposal);
+  if (!model) {
+    assert.equal(lead.prepared, true);
+    assert.ok(card.includes('The lead chose from Studio’s suggested experiments.'));
+    assert.equal(packets.slice(checkpoint).length, 5);
+    assert.doesNotMatch(card, /unfinished/u);
+  }
+  assert.ok(card.includes(lead.rationale) && card.includes('You reported') && card.includes('Saved version'));
+  assert.ok(card.includes('data-replay-edit') && card.includes(follow.message) && card.includes(sameTeam[2].answer));
+  assert.ok((await (await request(replyPath)).text()).includes(lead.rationale));
+  for (const excluded of [brief, observations, 'inconclusive', 'Keep this unsent note.', message]) assert.ok(!card.includes(excluded));
+  assert.equal((await poll({ 'If-None-Match': responseCard.headers.get('etag') })).status, 304);
   const followPackets = packets.slice(checkpoint);
   assert.equal(followPackets[0].missionGoal, follow.message);
   assert.ok(followPackets[0].sourcePost.precedingQuestion.includes(replies[2].answer));
@@ -361,6 +391,44 @@ test('the original team plans from a creator-selected build after an experiment 
   }
   assert.equal((await request(base + '/canvas?recheck=' + replyId)).status, 200);
   if (tab) {
+    const summary = report.locator('[data-team-reply="' + replyId + '"]');
+    await summary.locator('summary').tap({ timeout: 10000 });
+    assert.ok((await summary.innerText()).includes(lead.rationale));
+    assert.match(await report.locator('[data-recheck-notice]').innerText(), /Team reply ready below/u);
+    const edit = summary.locator('[data-replay-edit]');
+    const directionId = await edit.locator('[name=requestId]').inputValue();
+    assert.ok(directionId && directionId !== 'undefined');
+    await edit.locator('textarea').fill('Give each tap a separate flash.');
+    const watchEdit = { fromMission: replyId, fromTask: sameTeam.at(-1).id, option: '1',
+      requestId: directionId, brief: 'Give each tap a separate flash.' };
+    assert.equal((await request(path + '/direction', watchEdit, { 'X-Canvas-Followup': fromMission })).status, 409);
+    if (!model) {
+      const another = 'What if I count <twice> & wait?';
+      const form = report.locator('[data-trial]');
+      await form.locator('textarea').fill(another);
+      await form.getByRole('button', { name: 'Draft a team follow-up' }).tap();
+      const pending = report.locator('[data-replay-reply] [data-team-reply]');
+      await pending.getByText(another, { exact: true }).waitFor();
+      const pendingId = await pending.getAttribute('data-team-reply');
+      assert.notEqual(pendingId, replyId);
+      assert.ok(await report.locator('[data-replay-drafts]').getByText('Earlier direction').isVisible());
+      assert.ok((await (await poll()).json()).replay.includes(follow.message));
+      await run(pendingId);
+      await pending.locator('summary').waitFor({ timeout: 10000 });
+      assert.equal(await edit.locator('textarea').inputValue(), watchEdit.brief);
+      assert.notEqual(await pending.locator('[name=requestId]').inputValue(), directionId);
+    }
+    await edit.getByRole('button', { name: 'Save direction' }).tap();
+    const next = edit.getByRole('link', { name: 'Continue with this edit ↗' });
+    await next.waitFor({ timeout: 5000 });
+    assert.equal(await next.getAttribute('href'), base + '/canvas?note=' + directionId);
+    assert.equal(store.releaseExperiment(project, directionId).direction, 'Give each tap a separate flash.');
+    assert.equal(store.canvasNote(project, directionId).revision_id, candidate);
+    assert.equal(store.releaseExperiment(project, directionId).missionId, replyId);
+    assert.equal((await request(path + '/direction', watchEdit, { 'X-Canvas-Followup': replyId })).status, 201);
+    assert.equal((await request(path + '/direction', { ...watchEdit, brief: 'Overwrite' }, { 'X-Canvas-Followup': replyId })).status, 409);
+    assert.equal(tab.url(), origin + recheck);
+    assert.ok(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     assert.equal(await player.locator('output').innerText(), '4');
     assert.equal(await tab.locator('#lc-text').inputValue(), 'Keep this unsent note.');
   }
@@ -449,6 +517,12 @@ for (const source of ['revision', 'clip']) test('the original team plans from a 
   assert.equal(screen.status, 200, await screen.clone().text());
   const markup = await screen.text();
   assert.ok(markup.includes(clip ? 'data-seek="0"' : 'Open external destination'));
+  if (clip) {
+    for (const packet of packets.slice(before)) {
+      assert.deepEqual(packet.canvasReference.view, { source: 'clip', marked: true });
+      assert.doesNotMatch(JSON.stringify(packet), /0\.000 s/u);
+    }
+  }
   if (chrome && clip) {
     const mobile = await page(375);
     await mobile.goto(origin + trial);

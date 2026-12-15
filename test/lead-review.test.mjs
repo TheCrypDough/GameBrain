@@ -35,10 +35,68 @@ test('an experiment needs two distinct complete suggestions from the two plannin
     assert.throws(() => proposal(JSON.stringify({ ...reply, revise: { ...reply.revise, change } })), /one change/u);
   }
   const report = proposal(JSON.stringify(reply));
+  const timed = experimentRevision(assignments, team, { ...reference, view: { source: 'preview', ms: 750 } });
+  for (const time of ['0.750 s', '750ms', '0,75 seconds', '.75s', '0:00.750', '0.750']) {
+    assert.throws(() => timed.proposal(JSON.stringify({ ...reply, revise: { ...reply.revise,
+      change: 'Move the sound to ' + time + '.' } })), /Omit timestamps/u);
+  }
+  assert.ok(timed.proposal(JSON.stringify({ ...reply, revise: { ...reply.revise, change: 'Test a 120 ms delay.' } })).answer);
+  const retry = timed.retry(JSON.stringify({ ...reply, revise: { ...reply.revise, tradeoff: 'This ensures clarity.' } }));
+  assert.equal(retry.edits[0].change, reply.revise.change);
+  const recovered = retry.read('{"edit":1,"recommendation":2}').data.leadProposal;
+  assert.equal(recovered.prepared, true);
+  assert.ok(recovered.options[1].goal.includes(reply.revise.change));
+  assert.equal(recovered.options[0].tasks[0].instructions, check);
+  assert.ok(!JSON.stringify(recovered).includes('ensures'));
+  assert.throws(() => retry.read('{"edit":0,"recommendation":1}'));
+  assert.throws(() => retry.read('{"edit":1,"recommendation":3}'));
+  for (const bad of ['{"revise":', '{"revise":{"change":"Move it to 750 ms."}}', '{"revise":{"change":"We heard the cue."}}',
+    '{"revise":{"change":"Move the cue, ensuring it is heard."}}']) {
+    const repair = timed.retry(bad);
+    assert.equal(repair.edits.length, 2);
+    assert.doesNotMatch(JSON.stringify(repair.edits), /750|heard/u);
+    assert.ok(repair.read('{"edit":2,"recommendation":1}').data.leadProposal.prepared);
+  }
+  for (const tradeoff of ['This could distract but it ensures everyone hears it.', 'We verified the cue.', 'This will improve the mix.',
+    'The pause might feel slow, but this is necessary for a smoother transition.']) {
+    assert.throws(() => timed.proposal(JSON.stringify({ ...reply, revise: { ...reply.revise, tradeoff } })), /Never promise/u);
+  }
+  assert.equal(report.data.leadProposal.rationale, 'Play both cuts at the same volume, then mute them. Does your preference depend on the sound?');
   assert.equal(report.data.leadProposal.options[0].tasks[0].instructions, check);
   assert.equal(report.data.leadProposal.options[1].tasks[0].instructions, 'Use the same check · ' + check);
   assert.deepEqual(report.data.leadProposal.options.map(option => option.tasks.map(task => [task.specialist, task.action])),
     [[['sound', 'plan']], [['editor', 'plan']]]);
+});
+
+test('the lead explains the actual observation method without repeating a claim about the result', () => {
+  const assignments = ['maker', 'reviewer'].map((roleId, i) => ({ roleId, name: roleId, number: i + 1, actions: ['plan'] }));
+  const lessons = new Set();
+  for (const medium of ['game', 'film', 'branching', 'other']) {
+    const check = experimentCheck(medium);
+    for (const body of check.format.properties.check.enum) {
+      const team = { replies: [{ roleId: 'lead' }, { roleId: 'maker' }, { roleId: 'reviewer', body }] };
+      const plan = experimentRevision(assignments, team, { repeat: 'Repeat under the same conditions.', medium });
+      assert.ok(!plan.format.properties.rationale);
+      const retry = plan.retry('');
+      for (const edit of retry.format.properties.edit.enum) {
+        const saved = retry.read(JSON.stringify({ edit, recommendation: 1 })).data.leadProposal;
+        assert.equal(saved.options[0].tasks[0].instructions, body);
+        assert.equal(saved.options[1].tasks[0].specialist, 'maker');
+      }
+      for (const recommendation of [1, 2]) {
+        const result = plan.proposal(JSON.stringify({ recommendation, rationale: 'We heard it improve.',
+          revise: { change: 'Delay the cue.', tradeoff: 'It might feel slower.' } }));
+        const saved = result.data.leadProposal;
+        assert.equal(saved.recommendation, recommendation);
+        assert.ok(saved.rationale && result.answer.includes(saved.rationale));
+        assert.ok(!JSON.stringify(result).includes('We heard it improve.'));
+        assert.equal(saved.options[0].tasks[0].instructions, body);
+        assert.ok(!lessons.has(saved.rationale));
+        lessons.add(saved.rationale);
+      }
+    }
+  }
+  assert.equal(lessons.size, 22);
 });
 
 test('studio leads turn a Canvas brief into scoped proposals and a separate draft', async t => {

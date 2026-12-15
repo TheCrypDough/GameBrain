@@ -187,6 +187,32 @@ export async function discussFilmObservation({ store, project, revisionId, other
   assert.deepEqual(follow.tasks.map(task => task.specialist), mission.tasks.map(task => task.specialist));
   assert.equal(follow.canvasQuestion.source.recheckMissionId, mission.id);
   assert.deepEqual(follow.canvasReference, mission.canvasReference);
+  const inline = checkPanel.locator('[data-team-reply="' + follow.id + '"]');
+  await inline.locator('summary').click({ timeout: 12000 });
+  const review = await inline.innerText();
+  if (!diagnostic) assert.ok(review.includes('The lead chose from Studio’s suggested experiments.'));
+  assert.doesNotMatch(review, /guarantees|unfinished/iu);
+  assert.ok(review.includes(feedback) && review.includes(follow.tasks[2].answer));
+  assert.ok(review.includes(interactive ? 'Choose “Follow the echo”' : '0.750 s'));
+  if (!interactive) {
+    assert.ok(review.includes('Sound effect starts earlier in the selected version.'));
+    assert.ok(!review.includes('0.950 s'));
+  }
+  assert.doesNotMatch(review, /Both versions led me|The echo leads to the other ending|The bell lands after/u);
+  const revise = inline.locator('[data-replay-edit]');
+  const freshNote = await revise.locator('[name=requestId]').inputValue();
+  await revise.locator('textarea').fill('Keep my chosen timing. Compare a quieter echo.');
+  await revise.getByRole('button', { name: 'Save direction' }).click();
+  const destination = revise.getByRole('link', { name: 'Continue with this edit ↗' });
+  await destination.waitFor({ timeout: 5000 });
+  assert.equal(await destination.getAttribute('href'), base + (interactive ?
+    '/revisions/' + otherCut + '/outcomes?note=' : '/content?note=') + freshNote);
+  const kept = store.canvasNote(project, freshNote);
+  assert.equal(kept.revision_id, otherCut);
+  if (interactive) assert.deepEqual(kept.filmOutcome, store.comparisons.filmPair(project, id).candidate);
+  else assert.equal(kept.position_ms, 750);
+  assert.ok(store.releaseExperiment(project, freshNote).repeat.includes(follow.tasks[2].answer));
+  assert.equal(page.url(), origin + recheck);
   for (const discussion of [mission, follow]) {
     const { options } = JSON.parse(discussion.tasks[3].lead_proposal);
     assert.ok(options.every(option => option.tasks[0].instructions.includes(discussion.tasks[2].answer)));
