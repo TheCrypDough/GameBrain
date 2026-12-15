@@ -11,7 +11,7 @@ import { maxMissionTasks } from './mission-store.mjs';
 import { leadReviewTeam } from './lead-review.mjs';
 import { specialistMessageLimit } from './specialist-conversations.mjs';
 import { findSpecialist, specialistNamed, specialistTeams, studioLeadership } from './specialist-roster.mjs';
-import { e, projectPath, layout, captionTrack, findingCaptureForm, formatPostTime, missionProgress, workingChoice, planningEvidence, replayDecision,
+import { e, projectPath, layout, captionTrack, findingCaptureForm, formatPostTime, missionProgress, workingChoice, planningEvidence, replayDecision, replayEvidence,
   canvasQuestionLink, canvasReplyPlanLink, questionContext, proposalCard, filmBriefLinks, releaseHandoff, experimentSummary } from './studio-pages.mjs';
 
 const open = 'target="_blank" rel="noopener"';
@@ -247,13 +247,24 @@ function experimentCheckPanel(base, trial) {
     <h2>${e(specialist)} · Check the unchanged version</h2>
     <p><strong>${e(reference.repeat)}</strong> ${e(instructions)}</p>
     ${outcome ? `<p class="prose">${e(outcomeLabel(outcome))}<br>${e(outcomeTiming(outcome))}</p>` : ''}
+    ${replayEvidence(base, reference)}
+    ${reference.view.source === 'preview' ? (reference.render?.cues ?? []).map(cue =>
+      `<button type="button" class="quiet" data-render-cue="${e(cue.atMs)}">Play from ${cue.kind === 'music' ? 'music' : 'sound effect'} · ${(cue.atMs / 1000).toFixed(3)} s</button>`).join(' ') : ''}
     <p class="muted prose">${e(criterion)}</p>
     ${trial.canDiscuss ? `<form data-trial method="post" action="${base}/canvas?recheck=${e(id)}">
       <input type="hidden" name="intent" value="recheck">
       <input type="hidden" name="requestId" value="${randomUUID()}">
       <input type="hidden" name="scopeId" value="${e(trial.scopeId)}">
       <label>What happened this time?<textarea name="message" rows="2" maxlength="${specialistMessageLimit}" required></textarea></label>
-      <p class="muted">Share this message and the check with the same team in your project conversation. Your verdict stays private.</p>
+      ${source.earlierSuggestion ? `<div class="lc-prior">
+        <label for="lc-idea">Did you try the earlier idea here?</label>
+        <p id="lc-original">${e(source.earlierSuggestion)}</p>
+        <select id="lc-idea" name="ideaStatus" aria-describedby="lc-original">
+          <option value="">Unsure · Main Studio Agent only</option>
+          <option value="tried">Yes · show the whole team</option>
+          <option value="absent">No · leave the idea out</option>
+        </select></div>` : ''}
+      <p class="muted">The same team gets your report and check. Your verdict stays private.</p>
       <button type="submit" class="action">${automatic ? 'Ask the team · Scoped YOLO' : 'Draft a team follow-up'}</button>
       <p role="status"></p>
       <button type="button" data-recheck-scope class="quiet" hidden></button>

@@ -2,6 +2,19 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fileChanges, outcomeClip, renderChanges, selectedChanges } from '../src/comparison-changes.mjs';
 import { webBuildFingerprint } from '../src/web-build.mjs';
+import { browserSequence } from '../src/comparison-coaching.mjs';
+
+test('browser evidence uses only known step names and identifies an unfinished check', () => {
+  const test = { profile: 'phone', outcome: 'failed', total: 4, passed: 2, completedOperations: ['tap', 'press'],
+    firstUnfinished: 'expect value', selector: 'private', value: 'private' };
+  assert.equal(browserSequence(test), 'Tap → Key press → Stopped at step 3 · Value check');
+  assert.equal(browserSequence({ ...test, passed: 0, completedOperations: [] }), 'Stopped at step 1 · Value check');
+  assert.equal(browserSequence({ ...test, total: 2, firstUnfinished: undefined }), 'Tap → Key press');
+  for (const invalid of [{ profile: 'other' }, { passed: 1 }, { total: 1 }, { total: 17 }, { outcome: 'passed' },
+    { firstUnfinished: 'secret' }, { completedOperations: ['click', 'private'] }]) {
+    assert.equal(browserSequence({ ...test, ...invalid }), undefined);
+  }
+});
 
 test('file comparison uses paths and contents, without disclosing either or inferring gameplay', () => {
   const file = (path, sha256) => ({ path, sha256 });
@@ -38,6 +51,10 @@ test('repeated recordings, replacements and roles do not fabricate a moved cue',
   assert.deepEqual(renderChanges(both, cut(again, sound)).lines, ['Same picture sources, order and trims.']);
   const changed = renderChanges(both, cut({ ...again, at_ms: 1100 }, sound));
   assert.deepEqual(changed.moves, []);
+  assert.deepEqual(changed.renders[0], { summary: '1 picture clip · 2 sound effects', cues: [] });
+  const mix = cut(sound, { ...sound, sha256: 'another' }, { ...sound, kind: 'music' });
+  assert.deepEqual(renderChanges(both, mix).renders[1], { summary: '1 picture clip · 2 sound effects · 1 music cue',
+    cues: [{ kind: 'effect', atMs: 700 }, { kind: 'music', atMs: 700 }] });
   assert.match(changed.lines[0], /occurs more than once/u);
   for (const other of [{ ...again, sha256: 'other' }, { ...again, kind: 'music' }]) {
     const replaced = renderChanges(cut(sound), cut(other));

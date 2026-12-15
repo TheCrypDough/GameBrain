@@ -5,11 +5,19 @@ export function revisionReply(packet, request, live) {
   assert.doesNotMatch(JSON.stringify(packet),
     /Both versions led me|The echo leads to the other ending|The bell lands after|\.mp4|manifest|clipId|revisionId|experimentNoteId|position_ms/iu);
   const { sourcePost, canvasReply, canvasReference } = packet;
-  assert.match((sourcePost ?? canvasReply).text, /Earlier suggestion \(unverified\)/u);
+  const post = sourcePost ?? canvasReply;
+  assert.doesNotMatch(post.text, /Earlier suggestion/u);
+  if (!post.precedingQuestion) {
+    if (packet.assignments) assert.equal(canvasReference.priorIdea.status, 'unverified');
+    else assert.equal(canvasReference.priorIdea, undefined);
+  }
   assert.ok(canvasReference.evidence && !canvasReference.evidence.includes('\n'));
   if (canvasReference.view.source === 'preview') {
     assert.deepEqual(canvasReference.view, { source: 'preview', marked: true });
     assert.match(canvasReference.evidence, /marked moment/u);
+    assert.match(canvasReference.renderSettings, /sound effect/u);
+    assert.doesNotMatch(JSON.stringify(packet), /atMs|audioCues|cueStart/u);
+    if (post.precedingQuestion) assert.equal(canvasReference.priorIdea.status, 'creator-tried');
     assert.ok(canvasReference.recordedChanges?.includes('Sound effect starts earlier in the selected version.'),
       JSON.stringify(canvasReference.recordedChanges));
     assert.doesNotMatch(JSON.stringify(packet), /0\.(?:950|750) s|(?:950|750)\s*ms/u);

@@ -48,6 +48,22 @@ const audioSettings = cue => [cue.start_ms, cue.end_ms, cue.level, cue.fade_in_m
 const clips = recipe => recipe.clips.map(clip => [clip.sha256, clip.start_ms, clip.end_ms]);
 const cueKey = cue => cue.kind + '/' + cue.sha256;
 
+function renderSettings(recipe) {
+  const track = recipe.audioCues ?? [];
+  const count = (n, label) => n && n + ' ' + label + (n === 1 ? '' : 's');
+  const summary = [count(recipe.clips.length, 'picture clip'),
+    count(track.filter(cue => cue.kind === 'effect').length, 'sound effect'),
+    count(track.filter(cue => cue.kind === 'music').length, 'music cue'),
+    recipe.narration?.sha256 && 'narration', recipe.captions?.sha256 && 'captions'].filter(Boolean).join(' · ');
+  // A replay button names a scheduled start on this render alone. Collapse
+  // simultaneous starts of one kind and skip repeated uses of a recording.
+  const cues = track.filter(cue => track.filter(other => cueKey(cue) === cueKey(other)).length === 1)
+    .sort((a, b) => a.at_ms - b.at_ms)
+    .filter((cue, i, all) => i === all.findIndex(other => other.kind === cue.kind && other.at_ms === cue.at_ms))
+    .slice(0, 6).map(cue => ({ kind: cue.kind, atMs: cue.at_ms }));
+  return { summary, cues };
+}
+
 // A copied timeline assigns new placement IDs. Never pair repeated uses
 // of an audio recording by their order, filename or the nearest start time.
 export function renderChanges(before, after) {
@@ -86,7 +102,7 @@ export function renderChanges(before, after) {
   if (before.captions?.sha256 !== after.captions?.sha256) record('Caption track changed.');
   const same = isDeepStrictEqual(clips(before), clips(after));
   record(same ? 'Same picture sources, order and trims.' : 'Picture sources, order or trims differ.');
-  return { lines, moves, facts };
+  return { lines, moves, facts, renders: recipes.map(renderSettings) };
 }
 
 // The UI may show two times and a code patch. The crew gets a bounded,

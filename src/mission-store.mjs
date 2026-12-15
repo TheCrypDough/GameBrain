@@ -2912,6 +2912,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           ...(observation ? ['observation', observation.id, observation.reference.tests[0]?.id] : []),
           ...(comparison ? ['comparison', comparison.id, comparison.signature, comparison.revisionId] : []),
           ...(comparison?.recheckMissionId ? ['recheck', comparison.recheckMissionId] : []),
+          ...(comparison?.ideaStatus ? ['prior-idea', comparison.ideaStatus] : []),
           ...(transition ? ['transition', transition] : []),
           ...(returnComparisonId ? ['cue-review', returnComparisonId] : []),
           ...(direct ? [binding] : []),
@@ -2960,7 +2961,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
               check.reference.revisionId !== comparison.revisionId || delegate !== check.delegate || !isDeepStrictEqual(roleIds, check.roles)) {
             throw new StudioError('Reopen the original check before asking its team.', 409);
           }
-          reviewed = { ...check.source, recheckMissionId: check.id,
+          if (comparison.ideaStatus && (!check.source.earlierSuggestion || !['tried', 'absent'].includes(comparison.ideaStatus))) {
+            throw new StudioError('Choose whether you tried the earlier idea in this version.');
+          }
+          reviewed = { ...check.source, recheckMissionId: check.id, ideaStatus: comparison.ideaStatus || undefined,
             previousQuestion: check.reference.repeat + ' ' + check.instructions };
         } else if (comparison) {
           const pair = comparisons.get(projectId, comparison.id);

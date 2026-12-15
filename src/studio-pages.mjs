@@ -1876,9 +1876,7 @@ function revisionDiscussion(base, path, saved, guide) {
         ${area('message', experiment ? 'What should the team know about your test?' : film ? 'What did you notice when you watched or listened? What should change?' :
           'What happened when you played? What should feel different?', specialistMessageLimit)}
         <p class="muted">${experiment
-          ? 'The team gets your message, criterion, earlier suggestion, version details' +
-            (evidence.recordedChanges ? ', a summary of saved changes' : '') +
-            ' and available test counts. Your verdict and private notes stay here. Planning only.'
+          ? 'The team gets your message, criterion and saved evidence for this version, including available test steps or render settings. Only the Main Studio Agent gets the earlier idea after the team replies. Your verdict and private notes stay here. Planning only.'
           : `The project conversation gets your message, the criterion, your starting point and ${film ? 'saved timing' : 'available test counts'}.
           Your verdict and private observations stay here. This step only plans.`}</p>
         <button class="action">${scope.mode === 'yolo' ? 'Start revision discussion · Scoped YOLO' : 'Draft revision discussion'}</button>
@@ -6601,6 +6599,14 @@ function compareContribution(member, change, tradeoff) {
 
 // The report belongs to the creator. The facts belong to the frozen
 // version. Only the proposal and the choice of check come from the team.
+export function replayEvidence(base, reference) {
+  const render = reference.render;
+  return (render ? `<p class="replay-facts"><strong>Render settings</strong> · ${e(render.summary)}</p>` : '') +
+    (reference.tests ?? []).map(test => `<p class="replay-facts">
+      <a target="_blank" rel="noopener" href="${browserReportLink(base, reference.revisionId, test.id)}">${test.profile === 'phone' ? 'Phone emulation' : 'Desktop'} report ↗</a>
+      · ${test.outcome === 'passed' ? 'Passed' : 'Failed'} · ${e(test.passed)} ${test.passed === 1 ? 'step' : 'steps'} completed${test.sequence ? '<br>' + e(test.sequence) : ''}</p>`).join('');
+}
+
 export function replayDecision(base, { id, goal, state, tasks, source }, inline = true, requestId, craftId) {
   const { canvasReference: reference } = source;
   const path = base + '/missions/' + e(id);
@@ -6613,8 +6619,7 @@ export function replayDecision(base, { id, goal, state, tasks, source }, inline 
   const mark = reference.view?.ms;
   const selected = Number.isInteger(mark) ? 'Your review mark · ' + (mark / 1000).toFixed(3) + ' s'
     : reference.selectedEvidence ?? reference.repeat;
-  const facts = [...(reference.recordedChanges ?? []), ...(reference.tests ?? []).map(test =>
-    `${test.profile} · ${test.passed} checks passed · ${test.outcome}`)];
+  const facts = reference.recordedChanges ?? [];
   const progress = state === 'draft' ? 'Awaiting approval' : state === 'paused' ? 'Paused' :
     next ? (runLabels[next.run_state] ?? 'Next') + ' · ' + next.specialist : 'Open the mission to review the replies';
   const edit = proposal && proposal.options[1];
@@ -6625,7 +6630,11 @@ export function replayDecision(base, { id, goal, state, tasks, source }, inline 
   return `<section class="replay-decision" aria-label="Team review" data-team-reply="${e(id)}">
     <p><strong>${source.recheckMissionId ? 'You reported' : 'You asked'}</strong></p>
     <blockquote class="prose">${e(goal)}</blockquote>
+    ${source.earlierSuggestion ? `<p class="muted">${source.ideaStatus === 'tried' ? 'You tried the earlier idea' :
+      source.ideaStatus === 'absent' ? 'You left the earlier idea out' : 'Earlier idea · unverified'}${source.recheckMissionId && inline ?
+        '' : ' · ' + e(source.earlierSuggestion)}</p>` : ''}
     <p><strong>Saved version</strong> · ${e(reference.label)} · ${e(selected)}</p>
+    ${source.recheckMissionId && inline ? '' : replayEvidence(base, reference)}
     ${facts.length ? `<p class="replay-facts">${facts.map(e).join(' ')}</p>` : ''}
     ${lesson ? `<p><strong>${e(last.specialist)} suggests ${recommendEdit ? 'one edit on a copy' : 'checking again first'}</strong></p>
       <p>${e(lesson)}</p>

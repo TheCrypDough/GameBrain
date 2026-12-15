@@ -26,6 +26,9 @@
 .lc-check button { justify-self: start; }
 .lc-check, .lc-check details { overflow-wrap: anywhere; }
 .lc-check select, .lc-check input, .lc-check label { min-width: 0; max-width: 100%; }
+.lc-recheck .lc-prior { min-width: 0; border-left: 2px solid var(--rule); padding-left: 12px; }
+.lc-recheck .lc-prior p { margin: 4px 0 8px; color: var(--muted); }
+.lc-recheck [data-render-cue] { margin: 4px 4px 4px 0; }
 .lc-next { border-block: 1px solid var(--rule); margin-block: 16px; padding-block: 6px; }
 .lc-next summary { font-weight: 650; }
 .lc-next details + details { border-top: 1px solid var(--rule); }

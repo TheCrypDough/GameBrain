@@ -557,6 +557,18 @@ function clearMark() {
   mark.textContent = 'Mark time';
 }
 if (video) {
+  for (const button of root.querySelectorAll('[data-render-cue]')) {
+    button.addEventListener('click', async () => {
+      const time = Number(button.dataset.renderCue) / 1000;
+      if (!video.readyState || !(time >= 0 && time < video.duration)) {
+        return notice(feedback, 'Check that the video and scheduled cue are available.');
+      }
+      // The creator's review mark and any unsent note keep their own positions.
+      video.currentTime = time;
+      try { await video.play(); }
+      catch { notice(feedback, 'Press play on the video to continue.'); }
+    });
+  }
   find('[data-replay-moment]')?.addEventListener('click', async () => {
     const time = Number(video.dataset.seek || 0) / 1000;
     if (!video.readyState || time > video.duration + .001) return notice(feedback, 'Check that the video and marked time are available.');
