@@ -144,12 +144,14 @@ import { editStory, isStoryBuild, readStory, storyVersion, storyRehearsal } from
 import { courierOf } from './sky-courier.mjs';
 import { isThreeGame, threeGame } from './three-game.mjs';
 import { threeStarters } from './three-starters.mjs';
+import { copyReviewPage } from './studio-pages.mjs';
 
 const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./flight-report.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./rescue-report.css', import.meta.url), 'utf8');
 const canvasStyle = await readFile(new URL('./live-canvas.css', import.meta.url), 'utf8');
 const canvasScript = await readFile(new URL('./live-canvas-browser.js', import.meta.url), 'utf8');
+const copyReviewScript = await readFile(new URL('./copy-review-browser.js', import.meta.url), 'utf8');
 const findingScript = await readFile(new URL('./workbench-browser.js', import.meta.url), 'utf8');
 const sourcePickerScript = await readFile(new URL('./source-picker.js', import.meta.url), 'utf8');
 const previewProgressScript = await readFile(new URL('./preview-progress.js', import.meta.url), 'utf8');
@@ -270,7 +272,7 @@ const npcDialogueRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/\.gamebrain\/ch
 const publicNpcAssetsRoute = /^\/live-play\/([A-Za-z0-9_-]{22})\/(.*)$/u;
 const characterEndpoint = /^\.gamebrain\/characters(?:\/([a-z][a-z0-9-]{0,31}))?$/u;
 const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-web|godot-scene|godot-desktop-check|godot-android-check|editor-check|portable-engine|unity-desktop|unreal-desktop|network-build|network-matrix|browser-assets|model-trial|(${uuid})(?:/(authorize|pause|resume|tasks|debrief|release-candidate)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|undo-source|apply-browser-repair|apply-preview|browser-build|source-preview|browser-candidate|desktop-finding|desktop-repair|android-repair|editor-repair|editor-build|qa-playtest|library))?)?))?$`);
-const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(brief|mission|assets)|/assets/(${uuid})/(save|approve|retire)|/releases/(${uuid})/export)?$`);
+const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(brief|mission|assets)|/assets/(${uuid})/(save|approve|retire|review)|/releases/(${uuid})/export)?$`);
 const prelaunchKitRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/prelaunch/export$`);
 const pressMediaRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/media(?:/(${uuid})/(approve|retire))?$`);
 const audienceRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/audience(?:/(analysis|announcement|announcement-review|steam-report))?$`);
@@ -953,6 +955,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       if (method === 'GET' && path === '/workbench.js') {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
         return response.end(findingScript);
+      }
+      if (method === 'GET' && path === '/copy-review.js') {
+        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+        return response.end(copyReviewScript);
       }
       if (method === 'GET' && path === '/source-picker.js') {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
@@ -4307,6 +4313,33 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const marketing = store.marketing;
           const projectPath = `/studio/projects/${projectId}`;
           back = `${projectPath}/marketing`;
+          if (operation === 'review') {
+            back = path;
+            if (method === 'GET') {
+              const detail = marketing.copyReview(projectId, assetId, url.searchParams.get('mission'));
+              const revisionId = detail.asset.revision_id;
+              const variant = store.comparisonVariant(projectId, revisionId);
+              const player = webBuilds && variant.build && prepareScreening(revisionId, variant.build, origin, session);
+              response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; frame-src 'self'; media-src 'self'; script-src 'self'`);
+              return page(response, copyReviewPage(store.project(projectId), detail, {
+                ...variant, ...player, videoAvailable: Boolean(reviewMedia && variant.media)
+              }, store.missions.scope(projectId), runner.localTextConfigured));
+            }
+            if (method === 'POST') {
+              const fields = await formData(request);
+              if (fields.intent === 'ask') {
+                if (!runner.localTextConfigured || typeof runner.validateTask !== 'function') {
+                  throw new StudioError('Configure a local text model for the copy review team.', 409);
+                }
+                const id = store.missions.draftCopyReview(projectId, assetId, fields, (task, input) => runner.validateTask(task, input));
+                return redirect(response, `${projectPath}/missions/${id}`);
+              }
+              if (fields.intent === 'save') marketing.saveCopy(projectId, assetId, { ...fields, copy: fields.copy?.replaceAll('\r\n', '\n') });
+              else if (fields.intent === 'approve') marketing.approveCopy(projectId, assetId, fields.version, fields);
+              else throw new StudioError('Choose a copy review action.');
+              return redirect(response, path + '#wording');
+            }
+          }
           if (method === 'GET' && releaseId) {
             return await downloadShareKit(response, store, projectId, releaseId, origin,
               { format: url.searchParams.get('format'), campaignId: url.searchParams.get('campaign') }, libraryFiles);

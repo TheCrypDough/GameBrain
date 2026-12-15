@@ -168,6 +168,30 @@ export function createMarketingStore(db, write, project, revision, browserQa, re
     checkVersion(draft.version, version, 'marketing draft');
   }
 
+  function reviewAsset(projectId, id) {
+    const asset = db.prepare(`SELECT a.*, v.label AS revision, t.mission_id, t.specialist,
+        json_extract(t.input, '$.specialistWork.launch.revision.publicDetail') AS public_detail,
+        CASE WHEN json_type(b.build, '$.playableFilm') = 'object' THEN 'branching'
+          WHEN b.revision_id IS NOT NULL THEN 'game'
+          WHEN p.media = 'content' AND v.destination = 'watch' THEN 'film'
+          WHEN p.media IN ('game','film') THEN p.media ELSE 'other' END AS kind
+      FROM marketing_asset a JOIN revision v ON v.id = a.revision_id AND v.project_id = a.project_id
+      JOIN project p ON p.id = a.project_id LEFT JOIN revision_web_build b ON b.revision_id = v.id
+      LEFT JOIN mission_task t ON t.id = a.source_task_id WHERE a.project_id = ? AND a.id = ?`).get(projectId, id);
+    if (!asset) throw new StudioError('Marketing copy not found in this project.', 404);
+    return asset;
+  }
+
+  function checkReview(projectId, id, input) {
+    readDraft(projectId, id, input.version);
+    const saved = reviewAsset(projectId, id);
+    const [channel, title, copy] = assetFields(input);
+    if (channel !== saved.channel || title !== saved.title || copy.replaceAll('\r\n', '\n') !== saved.copy.replaceAll('\r\n', '\n')) {
+      throw new StudioError('Save your edits first, then review the saved wording.', 409);
+    }
+    return saved;
+  }
+
   function mediaForApproval(projectId, id) {
     const media = db.prepare(`SELECT v.*, m.approved_at FROM release_marketing_media m
       JOIN library_version v ON v.id = m.version_id JOIN project_library_version p
@@ -220,6 +244,27 @@ export function createMarketingStore(db, write, project, revision, browserQa, re
 
   return {
     source,
+    checkReview,
+    copyReview(projectId, id, missionId = null) {
+      const asset = reviewAsset(projectId, id);
+      const siblings = asset.mission_id ? db.prepare(`SELECT a.id, a.channel, a.approved_at
+        FROM marketing_asset a JOIN mission_task t ON t.id = a.source_task_id
+        WHERE a.project_id = ? AND a.revision_id = ? AND t.mission_id = ? AND a.retired_at IS NULL
+        ORDER BY t.position, a.rowid`).all(projectId, asset.revision_id, asset.mission_id) : [];
+      const review = db.prepare(`SELECT m.id, m.state,
+          json_extract(first.input, '$.copyReviewRequest.version') AS version,
+          json_extract(first.input, '$.specialistWork.copyReview.publicDetail') AS detail,
+          r.answer, json_extract(j.result, '$.copySuggestion') AS suggestion
+        FROM mission m JOIN mission_task first ON first.mission_id = m.id AND first.position = 1
+        JOIN mission_task writer ON writer.mission_id = m.id AND writer.position = 2
+        LEFT JOIN mission_run r ON r.task_id = first.id AND r.state = 'completed'
+        LEFT JOIN mission_run s ON s.task_id = writer.id AND s.state = 'completed'
+        LEFT JOIN local_job j ON j.task_id = s.task_id AND j.id = s.delivery_id AND j.status = 'completed' AND j.provider = 'ollama'
+        WHERE m.project_id = ? AND json_extract(first.input, '$.copyReviewRequest.assetId') = ? AND (? IS NULL OR m.id = ?)
+        ORDER BY m.rowid DESC LIMIT 1`).get(projectId, id, missionId, missionId);
+      if (missionId !== null && !review) throw new StudioError('This mission does not review the selected copy.', 404);
+      return { asset, siblings, review };
+    },
     launchProgress(projectId, revisionId, { comparisonId, retestId }) {
       const mission = db.prepare(`SELECT m.id, json_extract(t.input, '$.specialistWork.launch.campaign.version') AS version
         FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
@@ -368,9 +413,10 @@ export function createMarketingStore(db, write, project, revision, browserQa, re
           .run(...fields, id);
       });
     },
-    approveCopy(projectId, id, version) {
+    approveCopy(projectId, id, version, review) {
       return write(() => {
-        readDraft(projectId, id, version);
+        if (review) checkReview(projectId, id, { ...review, version });
+        else readDraft(projectId, id, version);
         db.prepare('UPDATE marketing_asset SET approved_at = ? WHERE id = ?').run(now(), id);
       });
     },

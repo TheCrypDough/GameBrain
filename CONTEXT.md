@@ -264,6 +264,10 @@ A guess about who might enjoy a project and which moment might make them curious
 
 A Studio download of approved copy, pinned press assets and approved cover art for one unreleased revision. It can point readers to a live project announcement while the revision stays private.
 
+### Copy review
+
+A private check of one saved piece of audience copy against its game, film or content revision. A specialist picks wording to check. The channel writer uses that advice to suggest a question around the creator’s confirmed sentence. The creator plays or watches the version, decides what holds up, edits and separately approves the saved copy.
+
 ### Announcement campaign
 
 A named link to a public prelaunch announcement. Studio records the first tagged visit per browser each UTC day, and attributes a first-time project follow to the campaign link used when following.

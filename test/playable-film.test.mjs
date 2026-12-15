@@ -696,6 +696,16 @@ async function filmStudio(t, { planning = false, timing = false, outcomes = fals
       base + '/revisions/' + candidate + '/play');
     assert.equal(await page.getByRole('link', { name: 'Reopen the passing check' }).getAttribute('href'), trial + '&saved=' + manual.id);
     await page.getByRole('link', { name: 'Film screening' }).waitFor();
+    const choiceCopy = store.marketing.addCopy(project, { revisionId: candidate, title: 'Light or sound?',
+      copy: 'Which path would you take?', channel: 'press' });
+    await page.goto(origin + base + '/marketing/assets/' + choiceCopy + '/review');
+    await page.getByText(/Playable Film Assembly Specialist flags wording/u).waitFor();
+    const playback = page.frameLocator('iframe[title="Play release Separate signals"]');
+    await playback.getByRole('button', { name: 'Start film', exact: true }).click();
+    await playback.getByRole('button', { name: 'Follow the echo' }).click();
+    await playback.getByRole('heading', { name: story[2].label, exact: true }).waitFor();
+    assert.equal(await page.getByLabel('Audience copy').inputValue(), 'Which path would you take?');
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     assert.equal(store.projectDetails(project).listing.release_id, replacement);
     const changed = store.revisionWebBuild(project, candidate).build;
     assert.notDeepEqual(changed.files, build.files);
