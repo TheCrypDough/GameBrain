@@ -58,7 +58,7 @@ function cutPanel(data, slot, choose) {
   </section>`;
 }
 
-function savedReview({ base, path, room, review, proposal }) {
+function savedReview({ base, path, room, review, proposal, derived }) {
   const { snapshot } = review.teaserReview;
   return `<section class="panel">
     <div class="row"><h2>Starting with ${snapshot.startingCut.toUpperCase()}</h2>
@@ -66,6 +66,7 @@ function savedReview({ base, path, room, review, proposal }) {
     ${snapshot.a.muted !== snapshot.b.muted ? '<p class="cue-change">The viewers marked with different sound settings. Repeat under matching conditions before drawing conclusions.</p>' : ''}
     ${review.tasks.filter(task => task.run_state === 'completed').map(task =>
       `<p><strong>${e(task.specialist)}</strong> · ${e(task.answer)}</p>`).join('')}
+    ${derived.map(render => `<p><a href="${room}/${render.id}/kit">Review kit for ${e(render.title)}</a> · ${description(render)}</p>`).join('')}
     <div class="row">${proposal ? `<a class="action" href="${room}?review=${review.id}">Preview proposed trim</a>` : ''}
       <a href="${path}">See all responses and invite again</a></div>
   </section>`;

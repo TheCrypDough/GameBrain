@@ -43,7 +43,7 @@ export function sceneTeaserPage(data) {
       : 'Try ending on the question. Save the consequences for the person playing.';
   const edit = !configured ? '<p>Enable the local FFmpeg worker to render a teaser.</p>'
     : !canRenderCut(scope) ? `<p><a href="${base}/missions?agents=1#scope">Allow Render for the local FFmpeg worker</a></p>`
-      : `<form method="post" action="${path}" data-trim>
+      : `<form method="post" action="${path}${proposal ? '?review=' + proposal.reviewId : ''}" data-trim>
         <input type="hidden" name="scopeId" value="${e(scope.id)}">
         <input type="hidden" name="requestId" value="${randomUUID()}">
         <input type="hidden" name="source" value="${token}">
@@ -84,6 +84,7 @@ export function sceneTeaserPage(data) {
         <video class="review-video" controls playsinline preload="metadata" src="${src}"></video>
         <div class="row"><a href="${src}" download="scene-teaser.mp4">Download MP4</a>
           <a href="${base}/missions/${render.mission_id}">Render mission</a></div>
+        <p><a class="action" href="${asset}/kit">Review one teaser kit</a></p>
         ${canPin ? `<form action="${asset}/press" method="post"><button class="quiet">Add press draft</button>
           <small>Pin this MP4 in your Library. The press kit includes the teaser title and revision name after approval.</small></form>` : ''}</div>
         ${pitch(data, asset, id)}

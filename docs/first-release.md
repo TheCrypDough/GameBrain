@@ -1619,6 +1619,20 @@ Keep viewer notes private. They never populate a pitch, campaign brief, public l
 
 Schema 94 adds a table for teaser reactions. Before upgrading, stop Studio and back up its database and managed files together. To roll back, restore that snapshot into a separate directory with the matching previous app. Preserve the upgraded copy and any later work. The [screening rehearsal](../test/creative-guide.test.mjs) restores all three MP4s, selected responses and specialist review in a new location. An open invitation does not survive a restart.
 
+#### Save a teaser kit
+
+Use this when several approved clips and messages belong to the same revision, but a particular audience should get just one pairing.
+
+1. Open a finished clip in **Teaser room**. To keep the team’s reasoning attached, start the render from **Preview proposed trim** in a [teaser review](#compare-teaser-reactions). Adjust it if needed. Give the clip a title you can share. Studio records the original suggestion and the actual settings. It never guesses which review produced an older clip.
+2. Under **Pitch this teaser**, give the launch team one public detail. After the writers finish, open **Review one teaser kit**. Check the video, title, label and any credits. Pin the MP4 and approve it when ready.
+3. Choose a message from a pitch for this clip. Use **Edit in Marketing** to revise a draft. Read the saved words again before approval. Approving either item also makes it eligible for the revision-wide kit. Keep any alternate you want to withhold in draft.
+4. Choose **Save kit with this copy**. Check the paired clip and message together, then **Download teaser kit ZIP**. The archive has one MP4, one text file and a manifest. It includes the project, creator, revision and media details. A release kit also includes public release and destination links. Nothing is posted or sent by downloading.
+5. Match the code in the ZIP filename under **Marketing → Saved teaser kits**. **Why this cut?** traces a team suggestion to the selected timing. **Replay the private review** returns to the original notes and sound settings. Those stay in Studio.
+
+If a clip is unpinned, an approval is retired, or the release becomes unavailable, Studio stops exporting the affected pairing. A replacement approval needs a new pairing. After publication, save a release kit from the approved items. The earlier prelaunch kit stays available for private review. Existing downloaded files stay with their recipients.
+
+Schema 95 stores the pairing and its stage. It reuses existing media. Stop Studio and back up the database and managed files together before upgrading. Roll back with the matching older app and backup in a separate location, preserving subsequent work. The [film, playable movie and game rehearsals](../test/creative-guide.test.mjs) verify exact ZIP contents, review links, edited timing, withdrawal and recovery in a new directory. The playable movie uses the same footage twice. A kit for the second placement stays with that branch.
+
 #### Playable film opening teasers
 
 Open **Opening-scene teaser** from a playable film revision. Choose a portrait or landscape MP4 and a time range of up to 30 seconds from its packaged opening scene. The FFmpeg mission freezes the source manifest, clip hash, and trim, then keeps the result private. **Draft press asset from teaser** pins the rendered bytes in Library and selects them for that revision's press kit. Separate press approval exposes the exact clip in the kit. The launch team receives the approved teaser's format and duration for that revision.

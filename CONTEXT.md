@@ -200,6 +200,10 @@ A viewer’s optional note about what they expect next, anchored to a time in on
 
 A launch team mission for one scene teaser. The creator supplies a sentence suitable for the audience. The Marketing & Audience Lead assigns an angle to each writer. The creator reviews the resulting channel drafts and the video separately.
 
+### Teaser kit
+
+One approved MP4 and one approved message from a launch mission for that exact teaser. A saved kit remembers its two approval records and its release or prelaunch status. Studio can reopen the private review behind a proposed trim. The ZIP contains the clip, text and manifest.
+
 ### Opening-scene teaser
 
 A promotional excerpt from the opening scene of one playable film revision. The creator can approve it as a press asset for that revision.
