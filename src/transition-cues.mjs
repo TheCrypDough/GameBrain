@@ -52,8 +52,9 @@ export function transitionAdvice({ roleId, crew, canvasSource }) {
         : roleId === 'sound-effects-designer'
         ? `Try ${returnSounds[values.sound]} with “${cueLine(values.caption, 'Caption')}”. Listen after Skip and full playback. On mute, check the caption alone.`
         : `Start with ${values.first}, then try ${values.first === 'Skip' ? 'full playback' : 'Skip'} for each cue. ${checks[values.check]} Repeat on mute using the caption alone for the sound version.`;
-      const check = roleId === 'playability-specialist' && canvasSource?.returnComparisonId && canvasSource.firstMoveCheck;
-      return { status: 'completed', answer: check ? check + '\n' + answer : answer };
+      const checksToTry = roleId === 'playability-specialist' && canvasSource?.returnComparisonId
+        ? [canvasSource.firstMoveCheck, canvasSource.recutCheck] : [];
+      return { status: 'completed', answer: [...checksToTry, answer].filter(Boolean).join('\n') };
     } catch {
       throw new Error('Use the listed choices and short player-facing labels in the required JSON format.');
     }

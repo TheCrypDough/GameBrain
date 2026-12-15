@@ -32,6 +32,18 @@ export const cueChecks = {
   soundSkip: 'Sound after Skip', soundFull: 'Sound after full playback'
 };
 
+export function sceneChange({ picture, captions, before, after }) {
+  const changed = picture ? (captions ? 'Video and captions changed' : 'Video changed') : 'Captions changed';
+  return before && after ? `${changed} · ${before}s → ${after}s` : changed;
+}
+
+export function sceneCheck({ picture, captions, before, after }) {
+  if (captions && !picture) return 'Watch both cuts on mute. Did the new captions change your first move? Skip both to check the hint on its own.';
+  if (captions) return 'Watch both cuts on mute, then skip both. If the first move changes only after watching, check the captions and the closing shot separately.';
+  if (before > after) return 'Pause on the last frame of each cut. Did the shorter version lose a clue? Skip both to see whether the game supplies it.';
+  return 'Try the same cue on each cut. After watching, where do you look first? Skip both to see what the game tells you on its own.';
+}
+
 function cueObservations(input) {
   const moves = {};
   const lines = [];
@@ -100,6 +112,19 @@ export function createComparisonStore(db, write, project, revision, insertRevisi
     return { ...a.pair, visual, audio, soundName: storySounds[audio.sound] };
   }
 
+  // Edits from either reviewed variant identify the exact test. For edits
+  // from the source revision offer the most recently reviewed test on it.
+  function reviewedCue(projectId, revisionId, event) {
+    return db.prepare(`SELECT c.id FROM revision_comparison c
+      JOIN revision_web_build b ON b.revision_id = c.baseline_id
+      WHERE c.project_id = ? AND c.verdict IS NOT NULL
+        AND json_extract(b.build, '$.cinematic.pair.id') = c.id
+        AND json_extract(b.build, '$.cinematic.pair.event') = ?
+        AND (? IN (c.baseline_id, c.candidate_id) OR json_extract(b.build, '$.cinematic.pair.revisionId') = ?)
+      ORDER BY (? IN (c.baseline_id, c.candidate_id)) DESC, c.reviewed_at DESC, c.rowid DESC LIMIT 1`)
+      .get(projectId, event, revisionId, revisionId, revisionId)?.id;
+  }
+
   return {
     get,
     checkPreference(projectId, id, revisionId) {
@@ -112,6 +137,7 @@ export function createComparisonStore(db, write, project, revision, insertRevisi
     experimentLink,
     feedbackPair,
     cuePair,
+    reviewedCue,
     existingCuePair(projectId, { id, signature }) {
       if (!comparisonId.test(id ?? '')) throw new StudioError('Reopen the cue comparison form.');
       if (!db.prepare('SELECT 1 FROM revision_comparison WHERE id = ?').get(id)) return false;

@@ -122,6 +122,8 @@ The moment gameplay resumes after a cinematic. Try watching to the end and skipp
 
 Two private browser game revisions share the same saved game, clip and event. One shows a marker when control returns. The other plays a sound and shows a caption. The creator records what happened after skipping and watching each version. The transition team can use all four observations to propose another test. A preference keeps the review tied to that revision. A tie or an inconclusive result keeps it tied to the original.
 
+When a creator changes the video or captions at just that event, they can repeat the reviewed comparison with the same cues. Earlier playback is for reference. Only the revised cut supplies new observations, kept moves and a verdict. The team can see the earlier verdict and what changed. The earlier notes stay in the original review.
+
 ### First move
 
 The first action a game reports accepting when control returns after a cinematic. In a gameplay cue comparison the creator can keep that action, its result, elapsed time and mute setting beside a written observation. The report belongs to one cue and one exit. It is a suggestion until the creator keeps it and records a verdict. A reported destination can be an intermediate step or a wrong turn. Team retests preserve the reviewed marker and caption until the creator edits them.

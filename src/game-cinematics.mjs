@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { readFile } from 'node:fs/promises';
 import { installCinematics, returnPlayer } from './cinematic-player.mjs';
 import { createStoryAudio } from './story-audio.js';
@@ -279,7 +280,34 @@ export function returnProposal(store, projectId, revisionId, { fromMission, from
   return { fromMission, fromTask, event: source.transition, options: options.map(item => item.selected) };
 }
 
-export function returnPlan({ revisionId, build, proposal, fields }) {
+// Offer a controlled replay only when one event changed. Clip numbers
+// depend on packaging order, so compare the media and timed text by digest.
+export function revisedScene(previous, next) {
+  if (!previous || previous.revisionId !== next.revisionId || previous.fingerprint !== next.fingerprint ||
+      previous.kind !== next.kind || previous.cues.length !== next.cues.length) return;
+  let change;
+  for (const cue of next.cues) {
+    const old = previous.cues.find(item => item.event === cue.event);
+    if (!old || !isDeepStrictEqual(old.returnCue, cue.returnCue)) return;
+    const picture = old.sha256 !== cue.sha256;
+    const captions = old.scene?.captions?.sha256 !== cue.scene?.captions?.sha256;
+    if (!picture && !captions) continue;
+    if (change) return;
+    change = { event: cue.event, picture, captions, before: old.scene?.durationSeconds, after: cue.scene?.durationSeconds };
+  }
+  return change;
+}
+
+export function returnPlan({ revisionId, build, proposal, fields, earlier }) {
+  const change = build.cinematic?.recut;
+  if (fields.retestOf !== undefined) {
+    if (!earlier || proposal || fields.retestOf !== change?.id || earlier.id !== change.id || earlier.event !== change.event ||
+        Object.keys(fields).some(key => !['retestOf', 'name', 'fingerprint', 'id'].includes(key))) {
+      throw new StudioError('Reopen the revised scene to repeat the saved test.', 409);
+    }
+    fields = { ...fields, event: earlier.event, landmark: earlier.visual.label, anchor: earlier.visual.anchor,
+      sound: earlier.audio.sound, caption: earlier.audio.label };
+  }
   const { id, event } = fields;
   const fingerprint = webBuildFingerprint(build);
   if (fields.fingerprint !== fingerprint || !build.cinematic?.cues.some(item => item.event === event) ||
@@ -289,7 +317,7 @@ export function returnPlan({ revisionId, build, proposal, fields }) {
   const visual = { kind: 'landmark', label: cueLine(fields.landmark, 'Marker text'), anchor: fields.anchor };
   const audio = { kind: 'sound', label: cueLine(fields.caption, 'Caption'),
     sound: choice(fields.sound, returnSounds, 'sound cue') };
-  const origin = { id, revisionId, fingerprint, event, ...(proposal &&
+  const origin = { id, revisionId, fingerprint, event, ...(fields.retestOf && { recut: change }), ...(proposal &&
     { fromMission: proposal.fromMission, fromTask: proposal.fromTask }) };
   const signature = createHash('sha256').update(JSON.stringify([origin, name, visual, audio])).digest('hex');
   return { pair: { ...origin, signature }, name, visual, audio };
@@ -302,10 +330,11 @@ export async function assembleReturnPair(webBuilds, build, { pair, visual, audio
   if (!build.files.some(item => item.path === script)) throw new StudioError('The cinematic player is missing.', 409);
   await webBuilds.verify(build);
   function variant(returnCue, done) {
-    const cues = build.cinematic.cues.map(cue => cue.event === pair.event ? { ...cue, returnCue } : cue);
+    const { recut, ...cinematic } = build.cinematic;
+    const cues = cinematic.cues.map(cue => cue.event === pair.event ? { ...cue, returnCue } : cue);
     const entries = build.files.map(file => file.path === script
       ? { path: script, content: playerScript(cues) } : copyAsset(webBuilds, build, file));
-    return webBuilds.assemble(entries, candidate => done({ ...candidate, cinematic: { ...build.cinematic, cues, pair } }));
+    return webBuilds.assemble(entries, candidate => done({ ...candidate, cinematic: { ...cinematic, cues, pair } }));
   }
   return variant(visual, left => variant(audio, right => save(left, right)));
 }

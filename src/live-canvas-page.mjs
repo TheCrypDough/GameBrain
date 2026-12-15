@@ -436,12 +436,14 @@ function compareOriginal(base, pair) {
 
 function productionPanel(base, { direction, view, cinema, selected }) {
   if (cinema?.events?.length) return `<section class="lc-check">
-    <h2>Try the return to play</h2>
-    <p>Watch the scene through, then restart and skip it. Can you tell what to do next both times?</p>
+    <h2>${cinema.recut ? 'Retest the revised scene' : 'Try the return to play'}</h2>
+    ${cinema.recut ? `<p>Did the new cut change what players do next? Try the same marker and sound, with the earlier test beside you.</p>
+      <p><a class="action" ${open} href="${base}/revisions/${e(selected.id)}/cinematics/returns#retest">Repeat the earlier test ↗</a></p>` :
+      '<p>Watch the scene through, then restart and skip it. Can you tell what to do next both times?</p>'}
     <p>Video events · ${cinema.events.map(e).join(' · ')}</p>
     ${cinema.pairId ? `<p><a ${open} href="${base}/comparisons/${e(cinema.pairId)}">Replay cue comparison ↗</a></p>` : ''}
     <a ${open} href="${base}/revisions/${e(selected.id)}/cinematics#return-to-play">Ask the transition team ↗</a>
-    · <a ${open} href="${base}/revisions/${e(selected.id)}/cinematics/returns">Compare gameplay cues ↗</a>
+    · <a ${open} href="${base}/revisions/${e(selected.id)}/cinematics/returns${cinema.recut ? '#choose-cues' : ''}">Compare gameplay cues ↗</a>
   </section>`;
   const move = direction?.firstMove;
   if (!move && direction?.comparison?.experiment && view.id === 'web') return `<section class="lc-check">

@@ -228,6 +228,16 @@ If the story already depends on a particular clue, open **Keep a clue in both pr
 5. **Record verdict** saves all four observations and the moves you kept. Choose a favorite, a tie or another check. **Draft team review** prepares a mission for approval. With scoped YOLO, **Run team review** starts planning. The team gets the cue settings, verdict and saved observations. For this retest, the Editor and Sound Effects Designer suggest placement and sound while keeping your marker and caption. The Playability Specialist explains the next check. You can edit the Studio lead’s proposals before playing.
 6. Reopen either saved version on Canvas and choose **Replay cue comparison** to revisit the verdict and team reviews. **Edit cinematics** keeps each hint with its event when you change the clip. Choose **Remove gameplay cues in this revision** to clear them. Export and release remain separate decisions. The hint travels with the game. The comparison notes and team discussion stay private.
 
+##### Retest a revised scene
+
+Suppose you trim a train scene from three seconds to two. Can players still find the signal? Keep the same hints for one test so you can judge the edit.
+
+1. In **Content Studio**, open **Use in game** on the new render of the same cut. If a preferred game revision still has the earlier render pinned, Studio suggests the most recently reviewed match. **Pin and preview replacement** pins the new cut privately and selects it at the reviewed event. **Undo replacement** switches the selection back. The pin stays in the Library.
+2. Choose **Save and play** to make a private revision. You can also start in **Edit cinematics** on a reviewed game. Replace just one video or caption track at a tested event and keep the hints. Adding or removing events, changing several scenes or clearing the hints calls for a fresh comparison.
+3. On Canvas choose **Repeat the earlier test**. Check the marker, placement, sound and caption, then choose **Retest both cues**. To try new hints instead, use **Choose different cues**.
+4. Switch between **Earlier cut** and **Revised cut** with each hint. Switching restarts the game and keeps your draft on the page. Expand **Earlier verdict** to read the old notes. Only the revised cut can supply new moves or save a verdict. Record it before leaving the page.
+5. Ask the team to help interpret the result. It receives the previous verdict, what changed and your current evidence. If both video and captions changed, watch both cuts on mute and skip both. A difference after watching gives you a reason to check the closing shot and captions separately.
+
 ##### Check the first move
 
 In Signal Keeper the goal is platform 4. Suppose you set switch C after Skip and the train still points to platform 1. After watching the film you set A and the train points to platform 3. Which track does the player need to choose first? Try a hint about the lower line, then replay both ways. Platform 3 is an intermediate result. Changing the goal to platform 3 would teach the wrong lesson.

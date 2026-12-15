@@ -48,7 +48,7 @@ import { productionHandoff, prototypePhonePlan, reviewMove, savedGame } from './
 import { comparisonCrew, comparisonDiscussion, comparisonPlanSource, comparisonReports, comparisonRoles, comparisonStudy } from './comparison-coaching.mjs';
 import { releaseExperiment } from './release-experiment.mjs';
 import { comparisonChanges } from './comparison-changes.mjs';
-import { cueVerdicts, preferredRevision } from './revision-comparison.mjs';
+import { cueVerdicts, preferredRevision, sceneChange, sceneCheck } from './revision-comparison.mjs';
 import { weatherContext, weatherProposal, weatherTeam } from './weather-pass.mjs';
 import { cameraCrew, crewContext, crewSequence } from './camera-crew.mjs';
 import { checkFilmPath, checkFilmPick, filmTeam, lockedFilmRoutes } from './film-paths.mjs';
@@ -3127,11 +3127,15 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             }
             reviewed.returnComparisonId = saved.id;
             reviewed.returnLabels = { landmark: pair.visual.label, caption: pair.audio.label };
+            if (pair.recut) reviewed.recutCheck = sceneCheck(pair.recut);
+            const retest = pair.recut ? `${sceneChange(pair.recut)}. The marker, sound and wording stayed the same. ` +
+              `Earlier verdict · ${cueVerdicts[comparisons.get(projectId, pair.recut.id).verdict]}. ` +
+              'The following observations concern the revised cut only. Do not infer why a verdict changed.\n' : '';
             reviewed.author = 'Creator playtest';
             // Only Studio adds a separate coaching line. Each user field is a single line.
             const moveCheck = saved.observations.split('\n').find(line => line.startsWith('Next check · '));
             if (moveCheck) reviewed.firstMoveCheck = moveCheck;
-            reviewed.body = `Event “${transition}”. ${handoff}The creator compared two versions of the same game and clip.\n` +
+            reviewed.body = `Event “${transition}”. ${handoff}The creator compared two versions of the same game and clip.\n` + retest +
               `Marker · ${pair.visual.label} (${pair.visual.anchor}). Sound · ${pair.soundName}, caption “${pair.audio.label}”.\n` +
               `Creator verdict · ${cueVerdicts[saved.verdict]}.\n${saved.observations}\n` +
               'Use these as reported observations only. Do not claim you saw, heard or played the game. Explain which cue to keep or change and why.';

@@ -148,8 +148,8 @@ nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent
 .idea-room small { display: block; color: var(--muted); }
 .idea-room .row { gap: 12px 20px; margin-bottom: 12px; }
 @media (max-width: 760px) {
-  body:has(.idea-room, .studio-home, .practice-stage, .stage-layout, .game-cinematics) .header-inner { min-height: 56px; gap: 8px; font-size: .85rem; }
-  body:has(.idea-room, .studio-home, .practice-stage, .stage-layout, .game-cinematics) .header-inner nav { gap: 10px; }
+  body:has(.idea-room, .studio-home, .practice-stage, .stage-layout, .game-cinematics, .cue-heading) .header-inner { min-height: 56px; gap: 8px; font-size: .85rem; }
+  body:has(.idea-room, .studio-home, .practice-stage, .stage-layout, .game-cinematics, .cue-heading) .header-inner nav { gap: 10px; }
   .stage-heading { padding-block: 9px; }
   .stage-monitor [data-next] > a { margin-top: 8px; }
   .idea-columns { grid-template-columns: 1fr; gap: 12px; }
@@ -898,6 +898,18 @@ textarea { resize: vertical; }
 .cue-heading h1 { font-size: clamp(1.85rem, 4vw, 2.65rem); }
 .cue-heading .row { margin-bottom: 14px; font-size: .92rem; column-gap: 18px; }
 .cue-heading .row a:first-child { color: var(--accent); text-decoration: none; }
+.cue-change { color: var(--accent); text-wrap: balance; }
+.cue-resume { border-bottom: 1px solid var(--rule); padding-bottom: 12px; margin-bottom: 20px; overflow-wrap: anywhere; }
+.cue-retest { max-width: 46rem; margin-block: 16px 36px; overflow-wrap: anywhere; }
+.cue-retest > p { margin-block: 14px; }
+.cue-retest .meta { margin-bottom: 14px; }
+.cue-retest, #choose-cues { scroll-margin-top: 80px; }
+.cue-settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 12px; }
+.cue-settings p { border-left: 2px solid var(--accent); padding-left: 12px; margin: 0; }
+.cue-cuts { margin-bottom: 8px; }
+.cue-cuts button { flex: 1; }
+.cue-history { border-bottom: 1px solid var(--rule); padding-bottom: 12px; margin-bottom: 16px; }
+.cue-history summary { color: var(--accent); cursor: pointer; padding-block: 10px; }
 .cue-review textarea { scroll-margin-block: 90px; }
 .cue-back { display: none; }
 .cue-heading p, .cue-setup p, .cue-review p { margin: 10px 0; max-width: 76ch; }
@@ -932,8 +944,10 @@ textarea { resize: vertical; }
   .cue-review .compare-coach { position: sticky; top: 10px; }
 }
 @media (max-width: 800px) {
-  .cue-heading { margin-block: 16px; }
-  .cue-heading .row { margin-bottom: 10px; }
+  .cue-heading { margin-block: 12px; }
+  .cue-heading h1 { font-size: 1.5rem; }
+  .cue-change { font-size: .9rem; }
+  .cue-heading .row { margin-bottom: 8px; }
   .cue-review .row { flex-wrap: nowrap; }
   .cue-review .row button { font-size: .88rem; padding-inline: 6px; min-height: 44px; }
   .cue-back { display: inline-block; margin-top: 6px; }

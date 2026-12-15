@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { proposedEdit } from './release-experiment.mjs';
-import { storySounds } from './story-game.mjs';
+import { storyEvent, storySounds } from './story-game.mjs';
 import { outcomeLabel, outcomeTeams, outcomeTiming, reviewConstraint } from './film-outcomes.mjs';
 import { voiceDraft } from './voice-draft.mjs';
 import { artDecisions, artNoteLimit, artQuestionLimit, artReviewSpecialists } from './art-direction-store.mjs';
@@ -56,7 +56,7 @@ import { spotlightNoteLimit } from './spotlight-store.mjs';
 import { briefLimit, destinations, feedbackKinds, feedbackLimits, mediaTypes } from './studio-store.mjs';
 import { actionLabels, productionActions } from './dispatch-task.mjs';
 import { canConveneCouncil, councilBases, councilNotesLimit, councilRubric, councilSeats } from './review-council.mjs';
-import { comparisonLimits, comparisonVerdicts, cueChecks, cueVerdicts } from './revision-comparison.mjs';
+import { comparisonLimits, comparisonVerdicts, cueChecks, cueVerdicts, sceneChange, sceneCheck } from './revision-comparison.mjs';
 import { noteLimit } from './live-canvas.mjs';
 import { comparisonAudio, comparisonLayouts } from './comparison-video.mjs';
 import { gameplayLimits } from './gameplay-footage.mjs';
@@ -1995,8 +1995,19 @@ function revisionDiscussion(base, path, saved, guide) {
   </details>`;
 }
 
+function earlierCueReview(base, { saved, fromMission, reviews }) {
+  return `<details class="cue-history">
+    <summary>Earlier verdict · ${e(cueVerdicts[saved.verdict])}</summary>
+    <p><a href="${base}/comparisons/${saved.id}" target="_blank" rel="noopener">${e(saved.baseline_label.replace(/ · Marker$/u, ''))} ↗</a></p>
+    ${saved.observations.split('\n').map(line => `<p>${e(line)}</p>`).join('')}
+    ${fromMission ? `<p><a href="${base}/missions/${e(fromMission)}" target="_blank" rel="noopener">Original team discussion ↗</a></p>` : ''}
+    ${reviews.map(review => `<p><a href="${base}/missions/${e(review.id)}" target="_blank" rel="noopener">Earlier team review · ${e(review.state)} ↗</a></p>`).join('')}
+  </details>`;
+}
+
 function cueScreen(base, path, saved, pair, variants) {
-  const { scope, event, visual, audio, soundName } = pair;
+  const { scope, event, visual, audio, soundName, earlier } = pair;
+  const moment = storyEvent(variants[0].build.cinematic.kind, event).label;
   const notes = Object.entries(cueChecks).map(([name, label]) =>
     `<div class="cue-note"><label>${e(label)}<textarea id="cue-${name}" name="${name}" rows="2" maxlength="190" required placeholder="What helped or confused you?"></textarea></label>
       <div class="kept-move" hidden><input type="hidden" name="${name}Move" autocomplete="off">
@@ -2014,16 +2025,22 @@ function cueScreen(base, path, saved, pair, variants) {
     ${scope ? `<form method="post" action="${path}/return-team">
       <input type="hidden" name="requestId" value="${randomUUID()}"><input type="hidden" name="scopeId" value="${e(scope.id)}">
       <label>Ask the transition team<textarea name="question" maxlength="600" rows="3" required>What do my four observations tell us? Explain one change worth trying and how to check it.</textarea></label>
-      <p>Your notes, kept moves, verdict and cues go to the team. It keeps your words and suggests where to place the marker and which sound to try. You can edit both labels.</p>
+      <p>Your notes, kept moves, verdict and cues go to the team.${earlier ? ' The team also gets the earlier verdict and what changed in the cut. Your earlier notes stay here.' : ''} It keeps your words and suggests where to place the marker and which sound to try. You can edit both labels.</p>
       <button class="action">${scope.mode === 'yolo' ? 'Run team review' : 'Draft team review'}</button>
     </form>` : `<p><a href="${base}/missions?agents=1#scope">Set up local planning</a> to discuss the results with the transition team.</p>`}`;
   return `<header class="cue-heading">
     <div class="row"><a href="${base}/comparisons">← Comparisons</a>
-      <a href="${base}/canvas?revision=${e(pair.revisionId)}">Original game</a>
+      <a href="${base}/canvas?revision=${e(pair.revisionId)}">${earlier ? 'Revised game' : 'Original game'}</a>
       ${pair.fromMission ? `<a href="${base}/missions/${e(pair.fromMission)}">Team discussion</a>` : ''}</div>
-    <h1>${e(saved.baseline_label.replace(/ · Marker$/u, ''))}</h1><p>${e(saved.criterion)}</p></header>
-    <div class="detail-grid studio-grid cue-review" id="cue-screen" data-event="${e(event)}">
-      <section class="panel compare-coach"><div class="row">
+    <h1>${e(saved.baseline_label.replace(/ · Marker$/u, ''))}</h1>
+    ${earlier ? `<p class="cue-change">${e(sceneChange(pair.recut))}</p>` : `<p>${e(saved.criterion)}</p>`}</header>
+    <div class="detail-grid studio-grid cue-review" id="cue-screen" data-event="${e(event)}" data-moment="${e(moment)}">
+      <section class="panel compare-coach">
+      ${earlier ? `<div role="group" class="row cue-cuts" aria-label="Movie cut">
+        <button class="quiet" type="button" data-cut="0" aria-pressed="true">Revised cut</button>
+        <button class="quiet" type="button" data-cut="1" aria-pressed="false">Earlier cut</button>
+      </div>` : ''}
+      <div class="row">
         <button class="quiet" type="button" data-variant="0" aria-pressed="true">1 · Marker</button>
         <button class="quiet" type="button" data-variant="1" aria-pressed="false">2 · Sound</button>
         <button class="quiet" type="button" data-restart-cue>Restart</button>
@@ -2031,20 +2048,23 @@ function cueScreen(base, path, saved, pair, variants) {
       <p data-hint="0">◆ ${e(visual.label)} · ${e(visual.anchor.replace('-', ' '))}</p>
       <p data-hint="1" hidden>${e(soundName)} · ${e(audio.label)}</p>
       <div data-cue-game></div>
-      ${variants.map((variant, i) => `<template>${variant.src ? comparisonPlayer(variant, i ? 'sound' : 'marker') :
+      ${[...variants, ...(earlier?.variants ?? [])].map((variant, i) => `<template>${variant.src ? comparisonPlayer(variant, i % 2 ? 'sound' : 'marker') :
         '<p>The web player is unavailable on this host.</p>'}</template>`).join('')}
-      <p data-cue-status role="status">Trigger ${e(event)} and skip the movie. Restart and let it finish.</p>
+      <p data-cue-status role="status">Trigger ${e(moment)} and skip the movie. Restart and let it finish.</p>
       <div class="row"><button type="button" class="quiet" data-keep-move hidden>Keep first move</button>
         <a data-cue-write hidden>Write an observation ↓</a></div>
-      <p class="meta">Switching cues restarts the game. Your notes stay here. Try muting the video to check the caption.</p>
+      <p class="meta">Switching ${earlier ? 'cuts or cues' : 'cues'} restarts the game. Your notes stay here. Try muting the video to check the caption.</p>
       </section>
-      <section class="panel comparison-verdict" id="comparison-verdict">${saved.verdict ? reviewed : `<h2>What helped you?</h2>
+      <section class="panel comparison-verdict" id="comparison-verdict">
+        ${earlier ? `${earlierCueReview(base, earlier)}<h2>Revised cut</h2><p class="cue-check">${e(sceneCheck(pair.recut))}</p>` : ''}
+        ${saved.verdict ? reviewed : `<h2>What helped you?</h2>
         <p class="meta">If the game reports a move, check it before keeping it. Time includes pauses after the scene. Your notes and kept moves save with your verdict.</p>
         <a class="cue-back" href="#cue-screen">↑ Back to the game</a>
         <form method="post" action="${path}">${notes}
           <p data-move-check role="status" hidden></p>
           <label>Verdict<select name="verdict" required><option value="">Choose a verdict</option>${options(cueVerdicts)}</select></label>
-          <button class="action">Record verdict</button></form>`}
+          ${earlier ? '<button class="quiet" type="button" data-resume-cut hidden>Return to the revised cut to record your verdict ↑</button>' : ''}
+          <button class="action" data-record-verdict>Record verdict</button></form>`}
       </section>
     </div>
     <script type="module" src="/cue-comparison.js"></script>`;
