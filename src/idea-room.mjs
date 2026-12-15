@@ -110,7 +110,32 @@ function choiceForm(base, idea, project) {
     </form>`;
 }
 
-function nextStep(base, idea, scope) {
+function pickedPlan(base, idea, plan) {
+  const mission = base + '/missions/' + plan.id;
+  const links = [];
+  const add = (url, label) => links.push(`<a${links.length ? '' : ' class="action"'} href="${base}${url}">${label}</a>`);
+  if (idea.direction === 'interactive') add('/content/playable-film?fromPlan=' + plan.id, 'Stage these choices');
+  if (idea.direction === 'content') add('/marketing?fromPlan=' + plan.id + '#campaign-brief', 'Review this pitch');
+  if (plan.delivery === 'completed') {
+    if (idea.direction === 'game') {
+      if (plan.build?.revision) add('/canvas?revision=' + plan.build.revision, 'Play this build');
+      if (plan.build) add('/missions/' + plan.build.id, 'Review build mission');
+      add('/prototype/' + idea.brief_id + '?fromPlan=' + plan.id, plan.build ? 'Build again from plan' : 'Prepare this game build');
+    }
+    if (idea.direction === 'film') {
+      if (plan.preview?.revision) add('/canvas?revision=' + plan.preview.revision, 'Watch this revision');
+      else if (plan.preview) add('/content/renders/' + plan.preview.id + '/preview', 'Watch the preview');
+      if (plan.cut) add('/content/cuts/' + plan.cut.id, 'Open cut from storyboard v' + plan.cut.version);
+      if (plan.board) add('/content/storyboards/' + plan.board.id, 'Edit storyboard v' + plan.board.version);
+      else add('/content/storyboards?fromPlan=' + plan.id + '#new-sequence', 'Stage these two shots');
+    }
+  }
+  const action = plan.state === 'draft' ? 'Review planning draft' : plan.delivery === 'completed' ? 'Read the handoff' : 'Check planning progress';
+  return `<section class="picked-plan"><p class="type">Your plan · ${e(plan.specialist)}</p><h3>${e(plan.title)}</h3>
+    <div class="row">${links.join('')}<a${links.length ? '' : ' class="action"'} href="${mission}">${action}</a></div></section>`;
+}
+
+function nextStep(base, idea, scope, plans) {
   const { guide } = ideaDiscussion(idea);
   const { title, lesson } = creativeGuides[guide];
   const question = canvasQuestionLink(base, 'brief', idea.brief_id);
@@ -118,9 +143,10 @@ function nextStep(base, idea, scope) {
     interactive: '/content/playable-film', content: '/content' }[idea.direction];
   const needsBuild = guide === 'game' && scope && !scope.actions.includes('build');
   return `<p class="type">${directions[idea.direction][0]}</p><h2>${title}</h2><p>${lesson}</p>
-    <div class="row"><a class="action" href="${base}${target}">${directions[idea.direction][2]}</a>
+    ${plans.map(plan => pickedPlan(base, idea, plan)).join('')}
+    <div class="row"><a${plans.length ? '' : ' class="action"'} href="${base}${target}">${plans.length ? 'Start separately' : directions[idea.direction][2]}</a>
       <a href="${base}/canvas">Open Canvas</a></div>
-    ${needsBuild ? `<p>Building requires separate <a href="${base}/missions?agents=1#scope">Build permissions</a>.</p>` : ''}
+    ${needsBuild ? '<p>Review Build permissions before the team creates a private game.</p>' : ''}
     <details><summary>Choose a different team</summary><p><a href="${question}?guide=${guide}">Customize the brief and roles</a></p>
       ${guide === 'audience' ? '' : `<p><a href="${question}?guide=audience">Explore your audience</a></p>`}
       <p><a href="${base}/team">Browse everyone</a></p></details>`;
@@ -144,6 +170,6 @@ export function ideaRoom(project, idea, options) {
       <section><h2>${idea.direction ? 'Plan the first moment' : 'Ask the leads'}</h2>
         ${idea.direction && intro ? `<details class="idea-earlier"><summary>From the first discussion</summary>${report(intro)}</details>` : ''}
         ${current ? report(current) : invite(base, idea, options)}</section>
-      <section>${idea.direction ? nextStep(base, idea, options.scope) : choiceForm(base, idea, project)}</section>
+      <section>${idea.direction ? nextStep(base, idea, options.scope, options.plans) : choiceForm(base, idea, project)}</section>
     </div></div><script defer src="/idea-progress.js"></script>`, 'studio');
 }

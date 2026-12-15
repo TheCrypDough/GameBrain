@@ -260,8 +260,8 @@ async function crewStudio(t, { model, delegate, fixture, packets, recovery }) {
     return result;
   } };
   const modelTrial = createModelTrial({ jobs: store.modelTrialJobs, webBuilds, backends: new Map([['studio', developer]]) });
-  const reviewMedia = createReviewMedia({ storageDirectory: join(mediaRoot, 'media') });
-  const libraryFiles = createLibraryFiles({ sourceDirectory: mediaRoot, storageDirectory: join(mediaRoot, 'library') });
+  const reviewMedia = createReviewMedia({ storageDirectory: join(recovery ? state : mediaRoot, 'review-media') });
+  const libraryFiles = createLibraryFiles({ sourceDirectory: mediaRoot, storageDirectory: join(recovery ? state : mediaRoot, 'library') });
   const ffmpeg = renderEnabled ? createFilmRunner({ jobs: store.ffmpegJobs, scratchRoot: join(mediaRoot, 'render-work'),
     libraryFiles, reviewMedia, executable, probe }) : undefined;
   const runner = createProductionRunner({ browserQa, modelTrial, ffmpeg, openBot: { async listAgents() { return []; } },
@@ -287,7 +287,7 @@ async function crewStudio(t, { model, delegate, fixture, packets, recovery }) {
           await backupStudio(state, copy);
           await restoreStudioBackup(copy, relocated);
           const recovered = openStudio(join(relocated, 'studio.sqlite'), { stateDirectory: relocated });
-          try { await recovery.verify(recovered, createWebBuilds({ storageDirectory: join(relocated, 'web-builds') })); }
+          try { await recovery.verify(recovered, createWebBuilds({ storageDirectory: join(relocated, 'web-builds') }), relocated); }
           finally { recovered.close(); }
         }
       } finally {
@@ -460,6 +460,9 @@ test('one idea keeps the opening discussion and playable-film handoffs in one pr
   const draft = await post(base + '/missions/' + second + '/tasks/' + tasks.at(-1).id + '/proposal', { option: 0 });
   assert.equal(details(draft.split('/').at(-1)).state, 'draft');
   assert.match(await (await send(room)).text(), /Open plan/u);
+  const editor = base + '/content/playable-film?fromPlan=' + draft.split('/').at(-1);
+  assert.ok((await (await send(room)).text()).includes(editor));
+  assert.equal((await send(editor)).status, 200);
   assert.equal(store.projectDetails(project).revisions.length, 0);
   assert.ok(!(await (await send('/')).text()).includes('moonlit'));
   const expected = idea();
@@ -1528,10 +1531,9 @@ async function compareRevision({ store, post, send, project, base, canvas, origi
   return direction;
 }
 
-async function screenPlan({ store, post, send, packets, project, base, path, board, mediaRoot, scope, run, screen, canvas, origin }) {
-  // Pin two original test clips to this project, then cut version 3. A
+async function pinTwoShots({ post, project, path, board, mediaRoot }) {
+  // Pin two original test clips to this project, then cut that version. A
   // later storyboard edit must never change the notes for this screening.
-  store.missions.saveScope(project, { ...scope, agentIds: [...scope.agentIds, ffmpegSpecialist.id], actions: ['plan', 'render'] });
   for (const [i, { id, title, picture, notes }] of board.shots.entries()) {
     const file = 'shot' + i + '.mp4';
     await promisify(execFile)(executable, ['-nostdin', '-v', 'error', '-f', 'lavfi', '-i',
@@ -1540,13 +1542,45 @@ async function screenPlan({ store, post, send, packets, project, base, path, boa
     { timeout: 15000 });
     const [asset, version] = (await post('/studio/library/assets', { title, file, label: 'Original' })).split('#version-');
     await post(asset + '/versions/' + version + '/pin', { projectId: project });
-    await post(path + '/shots/' + id + '/save', { expected: String(i + 1), title, picture, notes,
+    await post(path + '/shots/' + id + '/save', { expected: String(board.version + i), title, picture, notes,
       videoId: version, start: '0', end: '1' });
   }
-  const rough = await post(path + '/3/rough-cut', {});
-  await post(path + '/shots/' + board.shots[1].id + '/save', { expected: '3', title: 'New ending',
+  const version = board.version + 2;
+  const rough = await post(path + '/' + version + '/rough-cut', {});
+  await post(path + '/shots/' + board.shots[1].id + '/save', { expected: String(version), title: 'New ending',
     picture: 'Different scene.', notes: 'Replace the bell.' });
-  const render = await post(rough + '/render', {});
+  return rough;
+}
+
+async function screenPlan({ store, post, send, packets, project, base, path, board, mediaRoot, scope, run, screen, canvas, origin, checkConversationPage }) {
+  const rough = await pinTwoShots({ post, project, path, board, mediaRoot });
+  const initial = store.missions.scope(project);
+  const before = store.missions.list(project).length;
+  const setup = rough + '/render?access=1';
+  const allow = { allow: 'film', scopeId: initial.id, mode: initial.mode };
+  assert.equal((await send(setup, { ...allow, phone: 'yes' })).status, 409);
+  assert.equal((await send(setup, { ...allow, scopeId: randomUUID() })).status, 409);
+  assert.equal(store.missions.scope(project).id, initial.id);
+  if (screen) {
+    await screen.goto(origin + rough);
+    await screen.getByRole('button', { name: 'Allow Render for this project' }).tap();
+    await screen.waitForURL(origin + rough + '#render-copy');
+    await screen.getByRole('button', { name: 'Draft render mission' }).waitFor();
+    assert.equal(await screen.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+  } else assert.equal(await post(setup, allow), rough + '#render-copy');
+  const granted = store.missions.scope(project);
+  assert.deepEqual(granted.agents, [...initial.agents, ffmpegSpecialist.id].sort());
+  assert.deepEqual(granted.actions, ['plan', 'render']);
+  assert.equal(granted.workspace, initial.workspace);
+  assert.equal((await send(setup, allow)).status, 409);
+  assert.equal(store.missions.list(project).length, before);
+  await checkConversationPage(granted.id);
+  let render;
+  if (screen) {
+    await screen.getByRole('button', { name: 'Draft render mission' }).tap();
+    await screen.waitForURL('**/missions/*');
+    render = new URL(screen.url()).pathname;
+  } else render = await post(rough + '/render', {});
   const mission = () => store.missions.details(project, render.split('/').at(-1));
   await post(render + '/authorize', { mode: 'mission', reviewed: mission().reviewKey });
   await run(1);
@@ -1705,11 +1739,9 @@ async function screenPlan({ store, post, send, packets, project, base, path, boa
   }
 }
 
-async function exercise(t, delegate, guideId = 'film', game = guideId === 'game') {
+function guideFixture(guideId, game, delegate, packets) {
   const guide = creativeGuides[guideId];
-  const model = delegate ? process.env.GAMEBRAIN_TEST_GUIDE_OPENBOT : process.env.GAMEBRAIN_TEST_GUIDE_OLLAMA;
-  const packets = [];
-  const fixture = {
+  return {
     provider: 'ollama', model: 'guided-team-fixture', async installedDigest() { return 'a'.repeat(64); },
     async complete({ messages, format, prototype }) {
       if (prototype && format?.properties?.before && messages[1].content.includes('Recorded failure')) {
@@ -1791,6 +1823,188 @@ async function exercise(t, delegate, guideId = 'film', game = guideId === 'game'
       return { complete: true, message: { role: 'assistant', content } };
     }
   };
+}
+
+test('production permissions preserve approval mode, reject stale and custom setups and never start work', async t => {
+  const fixture = { provider: 'ollama', model: 'scope-test', async installedDigest() { return 'a'.repeat(64); } };
+  const { store, post, send, mediaRoot, screen } = await crewStudio(t, { fixture, packets: [] });
+  const requestId = randomUUID();
+  const canvas = await post('/studio/idea', { requestId, action: 'save', brief: 'Turn the ferry.',
+    title: 'Night', creator: 'Studio', description: 'A crossing.' });
+  const project = canvas.split('/')[3];
+  const route = '/studio/projects/' + project + '/prototype/' + requestId;
+  const initial = { workspace: await realpath(mediaRoot), actions: ['plan'], mode: 'yolo',
+    agentIds: [specialistConsultant.id, studioLead.id] };
+  const scopeId = store.missions.saveScope(project, initial);
+  assert.match(await (await send(route)).text(), /Keep Scoped YOLO/u);
+  const fields = { scopeId, allow: 'game', mode: 'yolo' };
+  assert.equal((await send(route, fields)).status, 409);
+  assert.equal((await send(route, { ...fields, automatic: 'yes', allow: 'film' })).status, 409);
+  assert.equal(store.missions.scope(project).id, scopeId);
+  const custom = store.missions.saveScope(project, { ...initial, agentIds: [...initial.agentIds, ffmpegSpecialist.id] });
+  const approved = { ...fields, automatic: 'yes' };
+  assert.equal((await send(route, approved)).status, 409);
+  assert.equal((await send(route, { ...approved, scopeId: custom })).status, 409);
+  assert.equal(store.missions.scope(project).id, custom);
+  const renewed = store.missions.saveScope(project, initial);
+  assert.notEqual(renewed, scopeId);
+  assert.equal((await send(route, approved)).status, 409);
+  if (!screen) assert.equal((await send(route, { ...approved, scopeId: renewed, phone: 'yes' })).status, 409);
+  assert.equal(await post(route, { ...approved, scopeId: renewed }), route);
+  const scoped = store.missions.scope(project);
+  assert.equal(scoped.mode, 'yolo');
+  assert.deepEqual(scoped.actions, ['build', 'plan']);
+  assert.deepEqual(scoped.agents, [...initial.agentIds, modelTrialSpecialist.id].sort());
+  assert.equal(store.missions.list(project).length, 0);
+  if (renderEnabled) {
+    const film = store.createProject({ title: 'Without a model', creator: 'Studio', description: 'An edit.', media: 'film' });
+    const start = await post('/studio/projects/' + film + '/content/storyboards', { requestId: randomUUID(),
+      title: 'Two stops', intent: 'Watch the doors.', format: 'landscape' });
+    for (const [i, shot] of Object.values(twoShots).entries()) {
+      await post(start + '/shots', { ...shot, expected: String(i + 1) });
+    }
+    const [board] = store.storyboards.list(film);
+    const rough = await pinTwoShots({ post, project: film, path: start, board, mediaRoot });
+    assert.equal(store.missions.scope(film), undefined);
+    const setup = rough + '/render?access=1';
+    assert.equal((await send(setup, { allow: 'film', scopeId: '', mode: 'yolo', automatic: 'yes' })).status, 409);
+    assert.equal(await post(setup, { allow: 'film', scopeId: '', mode: 'mission' }), rough + '#render-copy');
+    const permission = store.missions.scope(film);
+    assert.equal(permission.mode, 'mission');
+    assert.deepEqual(permission.actions, ['render']);
+    assert.deepEqual(permission.agents, [ffmpegSpecialist.id]);
+    assert.equal(store.missions.list(film).length, 0);
+  }
+});
+
+for (const direction of ['game', 'film']) {
+  test(`one idea reopens its chosen ${direction} plan, private work and exact screening after relocation`, async t => {
+    const game = direction === 'game';
+    const packets = [], recovery = {};
+    const fixture = guideFixture(direction, game, true, packets);
+    const model = process.env.GAMEBRAIN_TEST_PRODUCTION_OPENBOT;
+    const { store, post, send, worker, runner, mediaRoot, origin, screen } =
+      await crewStudio(t, { model, delegate: true, fixture, packets, recovery });
+    const briefId = randomUUID();
+    const brief = game ? 'Turn a ferry to face the pier.' : 'An elevator stops. A bell rings.';
+    const room = await post('/studio/idea/explore', { requestId: briefId, brief });
+    const project = room.split('/')[3];
+    const base = room.slice(0, -5);
+    await post(room, { intent: 'choose', briefId, direction, title: 'Night shift', creator: 'Crew', description: 'Test.' });
+    await post(room, { intent: 'team', requestId: store.studioIdea(project).plan_id, scopeId: '', mode: 'mission' });
+    const discussion = store.studioIdea(project).plan_mission;
+    const initial = store.missions.scope(project);
+    const scopeId = initial.id;
+    const simple = base + '/prototype/' + briefId;
+    const approve = async id => {
+      const mission = () => store.missions.details(project, id);
+      assert.equal(mission().state, 'draft');
+      await post(base + '/missions/' + id + '/authorize', { mode: 'mission', reviewed: mission().reviewKey });
+      if (game && id === discussion) {
+        assert.match(await (await send(simple)).text(), /could interrupt work/u);
+        assert.equal((await send(simple, { allow: 'game', scopeId, mode: 'mission' })).status, 409);
+      }
+      const length = mission().tasks.length;
+      for (let i = 0; i < length * 2; i++) { await worker.tick(); await runner.stop(); }
+      assert.ok(mission().complete, JSON.stringify(mission().tasks.map(task => [task.run_state, task.last_error])));
+      if (model && mission().tasks[0].action === 'plan') {
+        for (const task of mission().tasks) assert.equal(task.model_provider, 'OpenBot transport / Ollama');
+      }
+      return mission().tasks.at(-1);
+    };
+    const lead = await approve(discussion);
+    const chosen = await post(base + '/missions/' + discussion + '/tasks/' + lead.id + '/proposal', { option: '1' });
+    const id = chosen.split('/').at(-1);
+    assert.equal(store.ideaPlans(project)[0].id, id);
+    assert.match(await (await send(room)).text(), /Review planning draft/u);
+    assert.match(await (await send(chosen)).text(), /Back to your idea/u);
+    if (game) {
+      assert.equal((await send(simple, { allow: 'game', scopeId, mode: 'mission' })).status, 409);
+      assert.equal(store.missions.scope(project).id, scopeId);
+    }
+    await approve(id);
+    store.postBrief(project, { id: randomUUID(), brief: 'A later unrelated project note.' });
+    const plan = store.missions.productionHandoff(project, id, direction);
+    if (model) t.diagnostic(plan.specialist + ' · ' + plan.title);
+    const start = (game ? simple : base + '/content/storyboards') + '?fromPlan=' + id;
+    assert.ok((await (await send(room)).text()).includes(start));
+    const requestId = randomUUID();
+    let revision;
+    if (game) {
+      await post(start, { allow: 'game', scopeId, mode: 'mission', planDigest: plan.digest });
+      const build = await post(start, { requestId, planDigest: plan.digest, scopeId: store.missions.scope(project).id,
+        action: 'mission', crew: 'solo', model: 'studio', style: 'custom',
+        move: plan.handoff.move, response: plan.handoff.response, manualCheck: plan.handoff.check });
+      assert.ok((await (await send(room)).text()).includes(build));
+      await approve(build.split('/').at(-1));
+      revision = store.latestRevision(project).id;
+    } else {
+      const fields = { requestId, planDigest: plan.digest, sourceBriefId: briefId, title: plan.title, intent: plan.goal, format: 'landscape' };
+      for (const [i, shot] of plan.handoff.shots.entries()) {
+        for (const name of ['title', 'picture', 'notes']) fields[name + i] = shot[name];
+      }
+      const path = await post(start, fields);
+      const [board] = store.storyboards.list(project);
+      assert.ok((await (await send(room)).text()).includes(path));
+      if (renderEnabled) {
+        const rough = await pinTwoShots({ post, project, path, mediaRoot, board });
+        const step = await (await send(room)).text();
+        assert.ok(step.includes(rough));
+        assert.match(step, /Open cut from storyboard v3/u);
+        assert.match(step, /Edit storyboard v4/u);
+        await post(rough + '/render?access=1', { allow: 'film', scopeId, mode: 'mission' });
+        const render = await post(rough + '/render', {});
+        await approve(render.split('/').at(-1));
+        const [video] = store.content.renders(project, rough.split('/').at(-1));
+        assert.ok((await (await send(room)).text()).includes('/renders/' + video.id + '/preview'));
+        await post(base + '/revisions', { label: 'Screening', notes: 'Private.', destination: 'watch', filmRenderId: video.id, hostVideo: 'yes' });
+        revision = store.latestRevision(project).id;
+      }
+    }
+    if (revision) {
+      const target = base + '/canvas?revision=' + revision;
+      store.addRevision(project, { label: 'Something newer', notes: 'Private.', destination: 'watch', url: 'https://example.com/other' });
+      assert.ok((await (await send(room)).text()).includes(target));
+      if (screen) {
+        await screen.goto(origin + room);
+        assert.equal(await screen.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+        await screen.getByRole('link', { name: game ? 'Play this build' : 'Watch this revision' }).tap();
+        await screen.waitForURL(origin + target);
+        if (game) {
+          const frame = screen.frameLocator('iframe.web-player');
+          await frame.locator('#action').tap();
+          assert.equal(await frame.locator('#moves').innerText(), '1');
+        } else {
+          await screen.locator('video').first().evaluate(player => { player.muted = true; return player.play(); });
+          await screen.waitForFunction(() => document.querySelector('video').currentTime > 1);
+        }
+      }
+    }
+    const expected = store.ideaPlans(project);
+    assert.equal(store.catalog().length, 0);
+    recovery.verify = async (restored, files, relocated) => {
+      const plans = restored.ideaPlans(project);
+      assert.deepEqual(plans, expected);
+      if (game) {
+        await files.verify(restored.revisionWebBuild(project, plans[0].build.revision).build);
+      } else if (renderEnabled) {
+        const player = createReviewMedia({ storageDirectory: join(relocated, 'review-media') });
+        await player.verify(restored.hostedPreview(project, plans[0].preview.revision).media);
+        const library = createLibraryFiles({ storageDirectory: join(relocated, 'library') });
+        const { clips } = restored.content.recipe(project, plans[0].cut.id);
+        assert.equal(clips.length, 2);
+        for (const clip of clips) await library.verify({ ...clip, id: clip.version_id });
+      }
+      assert.equal(restored.catalog().length, 0);
+    };
+  });
+}
+
+async function exercise(t, delegate, guideId = 'film', game = guideId === 'game') {
+  const guide = creativeGuides[guideId];
+  const model = delegate ? process.env.GAMEBRAIN_TEST_GUIDE_OPENBOT : process.env.GAMEBRAIN_TEST_GUIDE_OLLAMA;
+  const packets = [];
+  const fixture = guideFixture(guideId, game, delegate, packets);
   const recovery = game && delegate && !model && guideId === 'game' ? {} : undefined;
   const { store, runner, worker, send, post, origin, screen, browser, scratchRoot, backend, builds, mediaRoot, firstPrompt, webBuilds } =
     await crewStudio(t, { model, delegate, fixture, packets, recovery });
@@ -1916,7 +2130,8 @@ async function exercise(t, delegate, guideId = 'film', game = guideId === 'game'
   if (model) for (const task of tasks) t.diagnostic(task.specialist + ' · ' + task.answer.slice(0, 210));
   const next = await post(location + '/tasks/' + tasks.at(-1).id + '/proposal', { option: '0' });
   assert.equal(store.missions.details(project, next.split('/').at(-1)).state, 'draft');
-  if (!model) {
+  async function checkConversationPage(scopeId) {
+    if (model) return;
     const latest = store.latestStandaloneBrief(project);
     // A full page of questions must not push the last brief out of the guide.
     for (let index = 0; index < 30; index++) {
@@ -1927,6 +2142,8 @@ async function exercise(t, delegate, guideId = 'film', game = guideId === 'game'
     assert.ok(feed.firstSteps.includes('/brief/' + latest.id + '?guide=' + (game ? 'game' : 'film')));
     assert.ok((await (await send(canvas)).text()).includes(feed.firstSteps));
   }
+  // A planning question is a real pending draft. Post these after the permission change.
+  if (guideId !== 'game' && !(guideId === 'film' && renderEnabled && delegate)) await checkConversationPage(scopeId);
   if (guideId === 'film' || guideId === 'game') {
     const chosen = next.split('/').at(-1);
     const plan = () => store.missions.details(project, chosen);
@@ -1954,8 +2171,29 @@ async function exercise(t, delegate, guideId = 'film', game = guideId === 'game'
     const fields = { requestId: randomUUID(), planDigest: saved.digest };
     if (game) {
       assert.match(await (await send(route)).text(), /Allow Build/u);
-      const gameScope = store.missions.saveScope(project, { ...scope, actions: ['plan', 'build', ...(screen ? ['test'] : [])],
-        agentIds: [...scope.agentIds, studioLead.id, modelTrialSpecialist.id, ...(screen ? [browserQaSpecialist.id] : [])] });
+      const count = store.missions.list(project).length;
+      const approval = { allow: 'game', mode: 'mission', scopeId, planDigest: saved.digest };
+      assert.equal((await send(route, { ...approval, planDigest: 'different' })).status, 409);
+      assert.equal((await send(route, { ...approval, mode: 'yolo' })).status, 409);
+      assert.equal(store.missions.scope(project).id, scopeId);
+      if (screen) {
+        await screen.goto(origin + next);
+        await screen.getByRole('link', { name: 'Prepare this game build' }).tap();
+        assert.ok((await screen.locator('.idea-brief').innerText()).includes(saved.handoff.move));
+        await screen.locator('.production-access [name=phone]').check();
+        await screen.getByRole('button', { name: 'Allow Build for this project' }).tap();
+        await screen.locator('[name=move]').waitFor();
+        assert.equal(screen.url(), origin + route);
+      } else assert.equal(await post(route, approval), route);
+      const granted = store.missions.scope(project);
+      const gameScope = granted.id;
+      assert.equal(granted.workspace, scope.workspace);
+      assert.equal(granted.mode, 'mission');
+      assert.deepEqual(granted.actions, ['build', 'plan', ...(screen ? ['test'] : [])]);
+      assert.deepEqual(granted.agents, [...scope.agentIds, studioLead.id, modelTrialSpecialist.id, ...(screen ? [browserQaSpecialist.id] : [])].sort());
+      assert.equal((await send(route, approval)).status, 409);
+      assert.equal(store.missions.list(project).length, count);
+      await checkConversationPage(gameScope);
       const response = 'Show exactly At the pier after the first tap.';
       Object.assign(fields, { scopeId: gameScope, crew: 'team', action: 'mission', style: 'custom', model: 'studio',
         move: saved.handoff.move, response, manualCheck: saved.handoff.check,
@@ -2217,6 +2455,7 @@ async function exercise(t, delegate, guideId = 'film', game = guideId === 'game'
         await screen.locator('#storyboard-review').getByRole('link', { name: 'Editor', exact: true }).tap();
         await screen.waitForURL(origin + review + '#task-' + artist().tasks[1].id);
       }
+      if (renderEnabled && delegate) await screenPlan({ store, post, send, packets, project, base, path, board, mediaRoot, scope, run, screen, canvas, origin, checkConversationPage });
       if (!model) {
         const standalone = await post(base + '/content/storyboards', { requestId: randomUUID(), title: 'Quiet station',
           format: 'landscape', intent: 'Wait by the gate.' });
@@ -2236,7 +2475,6 @@ async function exercise(t, delegate, guideId = 'film', game = guideId === 'game'
         const again = await (await send(standalone)).text();
         assert.ok(again.includes(second) && again.includes(separate));
       }
-      if (renderEnabled && delegate) await screenPlan({ store, post, send, packets, project, base, path, board, mediaRoot, scope, run, screen, canvas, origin });
     }
   }
   if (guideId === 'audience') {

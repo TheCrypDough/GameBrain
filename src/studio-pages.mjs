@@ -5801,8 +5801,33 @@ function directionCueReview(base, path, review, experiment, clips, cues, scopeId
   </section>`;
 }
 
+export function productionPermissions(base, path, setup, { game = false, browserAvailable, plan } = {}) {
+  const settings = `<a href="${base}/missions?agents=1#scope">Review project permissions</a>`;
+  const action = game ? 'Build' : 'Render';
+  const worker = game ? 'Local model prototype trial' : 'Local FFmpeg worker';
+  if (!setup) return `<p>Allow ${action} for ${worker} in Missions.</p>${settings}`;
+  if (setup.pending) return `<p>Finish <a href="${base}/missions/${e(setup.pending.id)}">${e(setup.pending.title)}</a> before changing the project’s permissions here. A change could interrupt work or invalidate a draft.</p>${settings}`;
+  return `<form class="production-access" method="post" action="${path}">
+    <input type="hidden" name="scopeId" value="${e(setup.scopeId)}">
+    <input type="hidden" name="mode" value="${setup.mode}">
+    ${plan ? `<input type="hidden" name="planDigest" value="${e(plan.digest)}">` : ''}
+    <h2>${game ? 'Ready to try the first move?' : 'Ready to watch the cut?'}</h2>
+    <p>Allow ${action} for <strong>${worker}</strong> in this project. ${game
+      ? 'The developer can build private browser games from your direction.'
+      : 'The worker can turn your clips, trims and audio into private MP4 previews.'}</p>
+    ${game && browserAvailable ? `<label class="idea-check"><input type="checkbox" name="phone" value="yes">
+      <span>Also allow Test for the Browser Playtest Specialist. You can then check the controls in a phone-sized browser.</span></label>` : ''}
+    <p class="muted">${setup.scopeId ? 'Your planning team and workspace stay the same.' : 'Studio will use a private project folder.'}
+      These permissions stay in effect until you change them in Missions. Saving starts no work.</p>
+    ${setup.mode === 'yolo' ? `<label class="idea-check"><input type="checkbox" required name="automatic" value="yes">
+      <span>Keep Scoped YOLO. Future missions using these permissions can run automatically.</span></label>` :
+      '<p>Review each mission before it runs.</p>'}
+    <div class="row"><button class="action" name="allow" value="${game ? 'game' : 'film'}">Allow ${action} for this project</button>${settings}</div>
+  </form>`;
+}
+
 export function cutPage(project, { cut, feedback, experiment, cueReview, storyboard, clips, sources, audioSources, narration, audioCues, captions }, renders,
-  { voices = [], references = [], briefs = [], scopeId, canPinTrailer, edits = [], sourceHash, automatic, canInspectShots,
+  { voices = [], references = [], briefs = [], scopeId, canPinTrailer, edits = [], sourceHash, automatic, canInspectShots, renderAccess,
     transcripts = [], canTranscribe, canRecord } = {}) {
   const path = cutPath(project.id, cut.id);
   const base = projectPath(project.id);
@@ -5856,7 +5881,10 @@ export function cutPage(project, { cut, feedback, experiment, cueReview, storybo
       <a class="quiet" href="${base}/workbench/${e(feedback.finding_id)}#film-review">${latest?.revision_id ? 'Compare the new cut' : 'Return to the note and team'}</a></section>` : ''}
     <div class="detail-grid studio-grid"><section id="timeline"><h2>Timeline</h2>
       ${clips.length ? `<ol class="mission-steps">${clips.map((clip, index) => cutClip(clip, index, clips.length, path)).join('')}</ol>
-        <form method="post" id="render-copy" action="${path}/render"><button class="action">Draft render mission</button></form>`
+        ${renderAccess ? `<section id="render-copy">${renderAccess.configured
+          ? productionPermissions(base, path + '/render?access=1', renderAccess.setup)
+          : '<p>Enable the local FFmpeg worker and Studio media storage to render a private preview.</p>'}</section>` :
+          `<form method="post" id="render-copy" action="${path}/render"><button class="action">Draft render mission</button></form>`}`
         : '<p class="empty">Add your first video clip.</p>'}
     </section><section class="panel"><h2>Add a clip</h2>
       ${sources.length ? `<form method="post" action="${path}/clips">
