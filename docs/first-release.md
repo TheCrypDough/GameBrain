@@ -69,7 +69,9 @@ Pin your own clips in the Library, select footage and trims for each shot and ma
 
 **Game** · Play a saved build from the team plan. Post what you noticed and choose **Revise this game**. For example, “I tapped Turn and saw the counter change, but I couldn’t tell which way the ferry went.” Review the move, response and manual check. If the original phone test finished, keep its extra checks to repeat the same steps or edit them to try something new. The mission links the original report and tells you whether the steps match. Play the new revision yourself. A passing counter check still leaves the question of whether you can see the turn.
 
-**Film** · Pause a saved FFmpeg timeline preview, mark the time and post a note such as “I saw the doors open before I heard the bell.” Choose **Revise this moment**. Your note stays with the screened clips, original trims and matching storyboard cue even as the timeline changes. An imported movie or a preview without a supported timeline can still take notes. To revise an earlier Director or Editor option again, open its editable cut, render that timeline and save a new screening.
+For a single button, try “Change only the label on #action to Steer left.” Studio can restrict the edit to that button’s text when the saved game has a unique, plain label. The same works for #reset. A request that names both controls or a game with duplicate labels uses the ordinary code review path.
+
+**Film** · Pause a saved FFmpeg timeline preview, mark the time and post a note such as “I saw the doors open before I heard the bell.” Choose **Revise this moment**. Your note stays with the screened clips, original trims and matching storyboard cue even as the timeline changes. A private screening saved from a timed editing mission can be revised again using that edit’s saved clip order and trims. An imported movie or a preview without a supported timeline can still take notes.
 
 Check the audio choices. Separate sound effects stay with the original. You can select music and, when available, use narration or caption timing. The Film Director proposes cut A. The Editor sees A, proposes B and explains a preference. If a free-paced B repeats A or fails validation, the Editor can retry once with available trim choices. Listen for the bell in both previews. Choose **Save A for private review** or **Save B for private review** to open that exact video on Canvas. You can also open either option as a separate editable cut.
 
@@ -87,6 +89,16 @@ Choose **Draft team discussion** and review the three Plan tasks. In scoped YOLO
 Return to the comparison from the mission and choose **Record a preference** to see the lead’s advice and the decision together. Expand **How the team reached this advice** to read both handoffs. Switching versions and expanding the handoffs keep your unfinished observations on the page. You still choose the verdict.
 
 The game view follows a guided edit or the latest completed **Shared browser playtest** for the pair. Running a new shared test keeps the earlier advice with its original evidence. The film view follows a revision saved from a timed Canvas edit. Other comparisons keep their existing players and review options.
+
+#### Plan another revision
+
+After recording a verdict, open **Plan another revision** on a supported game or film comparison. Either version can be the starting point. If the verdict was inconclusive or the two versions were equivalent, choose one explicitly.
+
+1. Write what you want to share. Try “I could see the turn but I still couldn’t tell which pier I was heading for” or “Let me hear the bell before the doors open.” The team gets your message, the comparison criterion, the selected version and the available test counts or timing. Your private observations and verdict stay on the comparison.
+2. Choose **Draft revision discussion**. The department lead assigns the work. For a game, the Gameplay Designer passes an idea to the Playability Specialist. For a film, the Editor passes it to the Sound Effects Designer. The Main Studio Agent weighs their suggestions and proposes two directions. All four tasks need **Plan**. In scoped YOLO the discussion starts immediately. You can follow it on Canvas or return through **Open latest discussion**.
+3. Choose **Use this direction** on the mission, or **Edit direction for Canvas** in the live conversation. Revise the wording and choose **Post direction on Canvas**. Studio saves a note on the selected version. A supported game opens for revision. A timed film opens the editor with the clips from that screening. If the new cut dropped or repeated the marked picture, watch the full cut and mark the moment yourself.
+
+The discussion preserves the test reports it used, even after a new shared playtest. A new note leaves both versions in place. Starting another build or render is a separate action. Review, acceptance and release stay with you.
 
 #### Find your first audience
 
@@ -325,7 +337,7 @@ tap #reset
 expect text #moves | 0
 ```
 
-**Record a finding only** is the default. To let the same model try a fix within the mission, choose one to three repairs before approval or Scoped YOLO. A failed test creates one Workbench finding. Each attempt reads the tested file, the steps, the failure and any earlier attempts. For a failed text check, Studio also tries to capture up to 160 characters of the actual text. The developer must supply one exact, unique replacement. Studio saves a private copy and repeats the same test on it. A pass ends the loop. An invalid patch, changed model or changed source stops the repair. Pause and scope changes still hold dispatch. New repairs can start for 15 minutes from queueing the original mission, including time spent planning and building.
+**Record a finding only** is the default. To let the same model try a fix within the mission, choose one to three repairs before approval or Scoped YOLO. A failed test creates one Workbench finding. Each attempt reads the tested file, the steps, the failure and any earlier attempts. For a failed text check, Studio also tries to capture up to 160 characters of the actual text. If a guided game’s status differs only in case or final punctuation, Studio can point to the exact wording when it occurs once in the saved play function. The developer must supply one exact, unique replacement. Studio saves a private copy and repeats the same test on it. A pass ends the loop. An invalid patch, changed model or changed source stops the repair. Pause and scope changes still hold dispatch. New repairs can start for 15 minutes from queueing the original mission, including time spent planning and building.
 
 To return to a failure later, open its **Workbench** finding and choose **Repair generated game**. Choose a model, objective, attempt limit and a 5, 15 or 30 minute window. This starts a separate mission from the original failed build and uses the project's execution mode. It needs Build for Local model prototype trial, Test for Browser Playtest and a configured Chromium browser. Repairs apply to generated single-file custom HTML games up to 32 KiB and [custom Three.js games](#build-a-custom-threejs-game) with the current Studio renderer. Illustrated games use **Edit decisions**.
 

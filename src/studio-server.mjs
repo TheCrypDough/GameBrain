@@ -20,6 +20,7 @@ import { createBrowserQaRunner } from './browser-qa-runner.mjs';
 import { verifyCaptions, webVtt } from './captions.mjs';
 import { reviewedSpeechTrack } from './speech-captions.mjs';
 import { comparisonVideoPlan } from './comparison-video.mjs';
+import { comparisonRoles } from './comparison-coaching.mjs';
 import { preferredRevision } from './revision-comparison.mjs';
 import { productionActions } from './dispatch-task.mjs';
 import { createEditorTestRunner, editorRepairFile, editorSpecialists, editorTestReference, verifyEditorReport } from './editor-tests.mjs';
@@ -209,7 +210,7 @@ const androidApkRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uui
 const androidBundleRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/android-bundle$`);
 const revisionPackageRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/package$`);
 const councilRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/council$`);
-const comparisonRoute = new RegExp(`^/studio/projects/(${uuid})/comparisons(?:/(${uuid})(?:/(guide|playtest|desktop-startup|render|renders/([a-f0-9]{64})/library))?)?$`);
+const comparisonRoute = new RegExp(`^/studio/projects/(${uuid})/comparisons(?:/(${uuid})(?:/(guide|plan|direction|playtest|desktop-startup|render|renders/([a-f0-9]{64})/library))?)?$`);
 const editRoute = new RegExp(`^/studio/projects/(${uuid})/content/edits/(${uuid})(?:/(A|B|shots))?$`);
 const transcriptRoute = new RegExp(`^/studio/projects/(${uuid})/content/transcripts/(${uuid})(?:/(download|save))?$`);
 const editFrameRoute = new RegExp(`^/studio/projects/(${uuid})/content/edits/(${uuid})/frames/([1-9][0-9]?)$`);
@@ -2201,6 +2202,41 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method === 'POST') {
             const fields = await formData(request);
             if (!id) return redirect(response, `${index}/${store.comparisons.create(projectId, fields)}`);
+            if (operation === 'plan') {
+              const saved = store.comparisons.get(projectId, id);
+              const guide = store.missions.comparisonGuide(projectId, saved);
+              if (!runner.localTextConfigured || !guide || !saved.verdict) {
+                throw new StudioError('Record your comparison verdict and set up local planning first.', 409);
+              }
+              const delegate = guide.evidence.kind;
+              const question = await askCanvas(runner, store, projectId, {
+                scopeId: fields.scopeId, teamPlan: 'yes', delegate,
+                focus: 'Propose two ways to revise the chosen version. Explain the tradeoff and teach the creator one practical test for each. Only the creator can judge what they saw or heard.',
+                ...Object.fromEntries(comparisonRoles(delegate).map(role => ['role-' + role, 'yes']))
+              }, { kind: 'direct', requestId: fields.requestId, question: fields.message,
+                comparison: { id, signature: fields.signature, revisionId: fields.revisionId } });
+              return redirect(response, `/studio/projects/${projectId}/missions/${question.id}`);
+            }
+            if (operation === 'direction') {
+              const saved = store.comparisons.get(projectId, id);
+              const { canvasReplyPlan: { source, team }, fromMission } = store.missions.canvasOption(projectId, fields);
+              const { revisionId, view } = source.canvasReference ?? {};
+              if (source.comparisonId !== id || team?.missionId !== fromMission || !view ||
+                  ![saved.baseline_id, saved.candidate_id].includes(revisionId)) {
+                throw new StudioError('Choose a direction from this comparison’s team.', 409);
+              }
+              const note = store.postBrief(projectId, { id: fields.requestId, brief: fields.brief },
+                { revisionId, source: view.source, ...(view.ms !== null && { positionMs: String(view.ms) }) });
+              const base = `/studio/projects/${projectId}`;
+              if (view.source === 'preview' && view.ms !== null && store.content.recutDuration(projectId, revisionId) > view.ms) {
+                return redirect(response, `${base}/content?note=${note}`);
+              }
+              if (view.source === 'web' && project.media === 'game' && webBuilds &&
+                  editablePrototype(store.revisionWebBuild(projectId, revisionId).build)) {
+                return redirect(response, `${base}/prototype/${note}`);
+              }
+              return redirect(response, `${base}/canvas?note=${note}`);
+            }
             if (operation === 'guide') {
               if (!runner.localTextConfigured || !runner.validateTask) throw new StudioError('Configure a local text model before asking the team.', 409);
               const mission = store.missions.draftComparisonGuide(projectId, id, fields, (task, input) => runner.validateTask(task, input));

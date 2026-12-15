@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { prototypeReport, savedGame } from './production-handoff.mjs';
 import { specialistNamed } from './specialist-roster.mjs';
+import { StudioError } from './studio-fields.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 
 // Resolve both sides from the render that actually made the candidate. The
@@ -9,7 +10,8 @@ import { webBuildFingerprint } from './web-build.mjs';
 export function screeningChoice(db, projectId, revisionId) {
   const row = db.prepare(`SELECT a.input -> '$.editScan.review' AS review, a.input -> '$.clips' AS original,
       j.input -> '$.clips' AS selected, j.input ->> '$.editRender.variant' AS variant,
-      j.result ->> '$.durationSeconds' AS duration, p.sha256
+      j.result ->> '$.durationSeconds' AS duration, p.sha256,
+      a.input ->> '$.editScan.cutId' AS cutId, j.id AS renderId
     FROM mission_task a JOIN mission_task t ON t.mission_id = a.mission_id
     JOIN mission_run r ON r.task_id = t.id AND r.state = 'completed'
     JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.status = 'completed'
@@ -113,6 +115,40 @@ export function comparisonCrew(kind) {
     [film ? 'Cinematics & Editorial Lead' : 'Game Systems Lead',
       'Bring both specialists’ reports together. Teach one short comparison the creator can do, and explain what different results would mean. Leave the verdict to the creator.']
   ];
+}
+
+export function comparisonRoles(kind) {
+  return comparisonCrew(kind).slice(0, 2).map(([name]) => specialistNamed(name).id);
+}
+
+export function comparisonReports(pair, study) {
+  return study.frames?.map(({ id }, i) => ({ id, revisionId: i ? pair.candidate_id : pair.baseline_id }));
+}
+
+// Build the handoff from the two selected revisions. A later Canvas pin,
+// another playtest and the creator's private verdict are not source material.
+export function comparisonPlanSource(pair, study, revisionId) {
+  const index = [pair.baseline_id, pair.candidate_id].indexOf(revisionId);
+  if (index < 0 || !pair.verdict || !study) throw new StudioError('Choose a reviewed version from this comparison.', 409);
+  const { evidence, frames, signature } = study;
+  const film = evidence.kind === 'film';
+  const side = index ? 'Revision' : 'Original';
+  const ms = film ? (index ? evidence.candidateMs : evidence.originalMs) ?? null : null;
+  const test = evidence.tests?.[index];
+  const tests = test ? [{ id: frames[index].id, profile: test.profile, passed: test.passed, outcome: test.outcome }] : [];
+  const seconds = value => (value / 1000).toFixed(3) + ' s';
+  const summary = film
+    ? `Original mark · ${seconds(evidence.originalMs)}. ${evidence.match === 'unique'
+        ? 'Revision mark · ' + seconds(evidence.candidateMs) + '.' : 'No unique matching time in the revision.'} These are picture timings. Sound and action are unverified.`
+    : test ? evidence.tests.map((result, i) => `${i ? 'Revision' : 'Original'} · ${result.profile} · ${result.passed}/${result.total} checks passed`).join('. ') +
+        (evidence.sameSteps ? '. Same steps.' : '. Different tests or devices.')
+      : 'No paired test supplied. Check the first move in both games.';
+  const label = index ? pair.candidate_label : pair.baseline_label;
+  return { kind: 'direct', author: 'Revision comparison', comparisonId: pair.id, comparisonSignature: signature,
+    reports: comparisonReports(pair, study),
+    body: `${pair.criterion}\n${summary}\nWork from the ${side.toLowerCase()} version. Suggest changes for the creator to try. Do not claim to have seen or heard the work.`,
+    canvasReference: { revisionId, label, source: side + ' · Revision comparison', tests, evidence: summary,
+      view: { source: film ? 'preview' : 'web', clipId: null, ms } } };
 }
 
 const sentence = { type: 'string', minLength: 1, maxLength: 200 };

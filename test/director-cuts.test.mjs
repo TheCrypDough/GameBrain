@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { checkEdit, editingMoment, editRegions, lockDuration, measureFrames, shotList } from '../src/director-cuts.mjs';
-import { coachingAnswer, coachingExercises, comparePlacement } from '../src/comparison-coaching.mjs';
+import { coachingAnswer, coachingExercises, comparePlacement, comparisonPlanSource } from '../src/comparison-coaching.mjs';
 import { createFilmRunner, ffmpegSpecialist } from '../src/film-runner.mjs';
 import { inspectMedia } from '../src/inspect-media.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
@@ -82,6 +82,13 @@ test('a review follows one placement through a new edit and never guesses at a m
   assert.equal(compare([b, b]).match, 'repeated');
   assert.equal(compare([b, b]).candidateMs, undefined);
   assert.equal(compare([a, b], 300, 1.2).match, 'unknown');
+  const pair = { id: 'pair', baseline_id: 'before', candidate_id: 'after', verdict: 'equivalent', criterion: 'Where is the bell?' };
+  const plan = (evidence, id) => comparisonPlanSource(pair, { evidence }, id).canvasReference.view;
+  assert.equal(plan(compare([b, a], 100), 'after').ms, 0);
+  for (const evidence of [compare([a]), compare([b, b]), compare([a, b], 300, 1.2)]) {
+    assert.equal(plan(evidence, 'after').ms, null);
+    assert.equal(plan(evidence, 'before').ms, 1200);
+  }
 });
 
 test('film reviewers can select only playback checks and questions grounded in the saved edit', () => {

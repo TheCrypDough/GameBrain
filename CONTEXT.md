@@ -26,6 +26,8 @@ When a creator revises the work from a Canvas note, the note identifies the orig
 
 The observations available for a particular pair of saved revisions. For a game these can include the two playtest reports, their final frames and whether the same steps were selected. For a film the saved trim boundaries can link a moment to its new time when the same placement contains it exactly once. Advice from a specialist discussion stays with the evidence used in that discussion. The creator supplies the verdict.
 
+A creator can start a new discussion from either version after recording a verdict. The department lead assigns two specialists and the Main Studio Agent proposes two directions. The discussion keeps the chosen version and evidence. The creator writes a separate message for the team. Posting an edited direction creates a Canvas note on that version, timed only when the film moment is known. Neither step changes the verdict or accepts a release.
+
 ### Storyboard
 
 A film, scene, or other sequence described as ordered shots with framing, action, optional stills and selected footage. Each edit saves a version. A rough cut starts with one storyboard version’s footage and trims, then has its own editable timeline.
