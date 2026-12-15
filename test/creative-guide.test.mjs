@@ -1531,17 +1531,22 @@ async function compareRevision({ store, post, send, project, base, canvas, origi
   return direction;
 }
 
+async function pinTestClip(post, mediaRoot, project, title, i) {
+  const file = 'shot' + i + '.mp4';
+  await promisify(execFile)(executable, ['-nostdin', '-v', 'error', '-f', 'lavfi', '-i',
+    `color=${['blue', 'orange', 'purple'][i]}:s=320x240:r=24:d=1.2`, '-f', 'lavfi', '-i',
+    `sine=f=${[440, 880, 330][i]}:r=44100:d=1.2`, '-c:v', 'libx264', '-threads', '1', '-c:a', 'aac', join(mediaRoot, file)],
+  { timeout: 15000 });
+  const [asset, version] = (await post('/studio/library/assets', { title, file, label: 'Original' })).split('#version-');
+  await post(asset + '/versions/' + version + '/pin', { projectId: project });
+  return version;
+}
+
 async function pinTwoShots({ post, project, path, board, mediaRoot }) {
   // Pin two original test clips to this project, then cut that version. A
   // later storyboard edit must never change the notes for this screening.
   for (const [i, { id, title, picture, notes }] of board.shots.entries()) {
-    const file = 'shot' + i + '.mp4';
-    await promisify(execFile)(executable, ['-nostdin', '-v', 'error', '-f', 'lavfi', '-i',
-      `color=${i ? 'orange' : 'blue'}:s=320x240:r=24:d=1.2`, '-f', 'lavfi', '-i',
-      `sine=f=${i ? 880 : 440}:r=44100:d=1.2`, '-c:v', 'libx264', '-threads', '1', '-c:a', 'aac', join(mediaRoot, file)],
-    { timeout: 15000 });
-    const [asset, version] = (await post('/studio/library/assets', { title, file, label: 'Original' })).split('#version-');
-    await post(asset + '/versions/' + version + '/pin', { projectId: project });
+    const version = await pinTestClip(post, mediaRoot, project, title, i);
     await post(path + '/shots/' + id + '/save', { expected: String(board.version + i), title, picture, notes,
       videoId: version, start: '0', end: '1' });
   }
@@ -1790,6 +1795,7 @@ function guideFixture(guideId, game, delegate, packets) {
       else if (format?.properties?.opening?.type === 'object') content = JSON.stringify(twoShots);
       else if (packet.firstMove) content = 'Use the move and show the landing.';
       else if (packet.storyboard) content = 'Cut just after the bell.';
+      else if (!content && guideId === 'interactive' && !packet.assignments) content = 'Try the bell and let time run out.';
       else if (packet.assignments && guideId === 'audience') {
         const ideas = campaignOptions();
         if (game) {
@@ -1999,6 +2005,188 @@ for (const direction of ['game', 'film']) {
     };
   });
 }
+
+test('one idea follows the selected playable plan through a real choice, silence and a restored revision', { timeout: 600_000 }, async t => {
+  const packets = [], recovery = {};
+  const model = process.env.GAMEBRAIN_TEST_PATHS_OPENBOT;
+  const fixture = guideFixture('interactive', false, true, packets);
+  const { store, post, send, worker, runner, mediaRoot, origin, screen } =
+    await crewStudio(t, { model, delegate: true, fixture, packets, recovery });
+  const briefId = randomUUID();
+  const brief = 'The lift stops. Ring the bell to reveal sunrise or do nothing to reach a moonlit platform. No other input.';
+  const room = await post('/studio/idea/explore', { requestId: briefId, brief });
+  const project = room.split('/')[3];
+  const base = room.slice(0, -5);
+  const editor = base + '/content/playable-film';
+  const approve = async path => {
+    const details = () => store.missions.details(project, path.split('/').at(-1));
+    await post(path + '/authorize', { mode: 'mission', reviewed: details().reviewKey });
+    const count = details().tasks.length;
+    for (let i = 0; i < count * 2; i++) { await worker.tick(); await runner.stop(); }
+    assert.ok(details().complete, JSON.stringify(details().tasks.map(task => [task.run_state, task.last_error])));
+    return details().tasks.at(-1);
+  };
+  await post(room, { intent: 'choose', briefId, direction: 'interactive', title: 'Night shift', creator: 'Studio', description: 'The lift.' });
+  await post(room, { intent: 'team', requestId: store.studioIdea(project).plan_id, scopeId: '', mode: 'mission' });
+  const discussion = base + '/missions/' + store.studioIdea(project).plan_mission;
+  const lead = await approve(discussion);
+  const choose = option => post(discussion + '/tasks/' + lead.id + '/proposal', { option });
+  const mission = await choose('0');
+  const id = mission.split('/').at(-1);
+  const plan = store.missions.playableProposal(project, id);
+  const staged = editor + '?fromPlan=' + id;
+  const progress = async () => (await send(room)).text();
+  assert.ok((await progress()).includes(staged));
+  assert.ok(plan.waitChoice, JSON.stringify(plan.choices));
+  const timed = plan.waitChoice - 1, manual = 1 - timed;
+  const fields = { intent: 'save', version: '0', title: 'Between floors', opening: 's1', 'scene-s1-label': plan.opening,
+    'scene-s1-wait': String(plan.waitChoice), 'scene-s1-seconds': '2', 'scene-s1-timing': plan.mode };
+  for (const [i, choice] of plan.choices.entries()) {
+    fields['scene-s1-choice-' + i] = choice.action;
+    fields['scene-s1-target-' + i] = 's' + (i + 2);
+    fields['scene-s' + (i + 2) + '-label'] = choice.outcome;
+  }
+  await post(staged, fields);
+  assert.match(await progress(), /Choose footage for 3 more scenes/u);
+  assert.ok(!(await progress()).includes(staged));
+  assert.equal((await send(staged, fields)).status, 409);
+  const task = await approve(mission);
+  if (model) {
+    assert.equal(task.model_provider, 'OpenBot transport / Ollama');
+    t.diagnostic(JSON.stringify({ role: task.specialist, choices: plan.choices, waitChoice: plan.waitChoice }));
+  }
+  const paths = [];
+  let noteId;
+  if (renderEnabled) {
+    const scopeId = store.missions.scope(project).id;
+    for (const i of [0, 1, 2]) {
+      const title = fields['scene-s' + (i + 1) + '-label'];
+      const versionId = await pinTestClip(post, mediaRoot, project, title, i);
+      const cut = await post(base + '/content/cuts', { title, format: 'landscape' });
+      await post(cut + '/clips', { versionId, start: '0', end: '1' });
+      if (!i) await post(cut + '/render?access=1', { allow: 'film', scopeId, mode: 'mission' });
+      await approve(await post(cut + '/render', {}));
+      fields['scene-s' + (i + 1) + '-render'] = store.content.renders(project, cut.split('/').at(-1))[0].id;
+    }
+    fields.version = '1';
+    await post(editor, fields);
+    assert.ok((await progress()).includes(editor + '/rehearse?version=2'));
+    const saveVersion = async revision => {
+      const path = await post(editor, { ...fields, intent: 'review', revision });
+      const key = path.split('/').at(-2);
+      paths.push(key);
+      const saved = store.playableFilms.origin(project, key);
+      assert.equal(saved.id, id);
+      assert.equal(saved.fromIdea, 1);
+      assert.equal(saved.version, store.playableFilms.draft(project).version);
+      assert.equal(store.playableFilms.origin(randomUUID(), key), undefined);
+      const { build } = store.revisionWebBuild(project, key);
+      assert.ok(!JSON.stringify(build).includes(id));
+      assert.ok(!JSON.stringify(build).includes(brief));
+      return path;
+    };
+    fields.version = '2';
+    const original = await saveVersion('First fork');
+    assert.ok((await progress()).includes(original));
+    fields['scene-s1-timing'] = 'during';
+    const moving = await saveVersion('Moving cut');
+    fields.version = '3';
+    fields['scene-s1-choice-' + manual] = 'My newer action';
+    await post(editor, fields);
+    fields.version = '4';
+    store.addRevision(project, { label: 'Different work', notes: 'Private.', destination: 'watch', url: 'https://example.com/other' });
+    const page = await progress();
+    assert.ok(page.includes(original) && page.includes(moving) && page.includes('Edit draft 4'));
+    assert.ok(page.includes('Rehearse draft 4'));
+    assert.ok(!(await (await send(moving)).text()).includes('My newer action'));
+    if (screen) {
+      await screen.goto(origin + room);
+      await screen.getByRole('link', { name: 'Try the paths' }).tap();
+      await screen.waitForURL(origin + moving);
+      const frame = screen.frameLocator('iframe.web-player');
+      const counts = screen.locator('[data-count]');
+      const note = screen.locator('[data-note]');
+      const tap = name => frame.getByRole('button', { name, exact: true }).tap();
+      assert.equal(await screen.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+      await screen.evaluate(() => window.postMessage({ type: 'gamebrain:film-path', key: 's1-s2' }, '*'));
+      assert.equal(await note.isVisible(), false);
+      const follow = async (index, wait = false) => {
+        if (!wait) {
+          const video = frame.locator('video');
+          await frame.getByRole('button', { name: plan.choices[index].action, exact: true }).waitFor();
+          await video.evaluate(v => v.pause());
+          if (index === manual) {
+            // The viewer changes their mind before the moving shot ends.
+            await tap(plan.choices[timed].action);
+            assert.equal(await note.isVisible(), false);
+          }
+          await tap(plan.choices[index].action);
+          await video.evaluate(v => v.play());
+        }
+        const key = 's1-s' + (index + 2) + (wait ? '-wait' : '');
+        await screen.locator('[data-path="' + key + '"] span:not([hidden])').waitFor({ state: 'attached' });
+        assert.equal(await note.getAttribute('href'), new URL('outcomes?route=' + key, screen.url()).href);
+        assert.equal(await frame.locator('#scene-title').innerText(), plan.choices[index].outcome);
+        await frame.getByRole('heading', { name: 'The end' }).waitFor();
+      };
+      await tap('Start film');
+      await follow(manual);
+      assert.equal(await counts.textContent(), '1 of 3 tried');
+      await tap('Start over');
+      await follow(timed);
+      assert.equal(await counts.textContent(), '2 of 3 tried');
+      await tap('Start over');
+      await follow(timed, true);
+      assert.equal(await counts.textContent(), '3 of 3 tried');
+      await note.scrollIntoViewIfNeeded();
+      await note.tap();
+      await screen.waitForURL(new URL('outcomes?route=s1-s' + (timed + 2) + '-wait', origin + moving).href);
+      await screen.getByText('Leave the controls untouched', { exact: true }).waitFor();
+      assert.equal(store.filmOutcomeNotes(project, paths[1]).length, 0);
+      await screen.getByLabel(/What did you notice/u).fill('The doors open before I know the timer has started.');
+      noteId = await screen.locator('[name=requestId]').inputValue();
+      await Promise.all([screen.waitForNavigation(), screen.getByRole('button', { name: 'Save outcome note' }).tap()]);
+      assert.equal(store.canvasNote(project, noteId).filmOutcome.trigger, 'wait');
+      await screen.getByLabel(/Choice and timing/u).check();
+      await Promise.all([screen.waitForNavigation(), screen.getByRole('button', { name: 'Draft review mission' }).tap()]);
+      const followUp = store.missions.details(project, screen.url().split('/').at(-1));
+      assert.equal(followUp.state, 'draft');
+      assert.equal(followUp.brief_id, noteId);
+      assert.ok(followUp.tasks.some(t => t.specialist === 'Playability Specialist'));
+      await screen.goto(origin + original);
+      assert.equal(await note.isVisible(), false);
+      await tap('Start film');
+      await follow(timed, true);
+      assert.equal(await counts.textContent(), '1 of 3 tried');
+    }
+    assert.equal(store.filmOutcomeNotes(project, paths[0]).length, 0);
+    assert.equal(store.filmOutcomeNotes(project, paths[1]).length, screen ? 1 : 0);
+  } else fields.version = '1';
+  await post(editor, { ...fields, detachPlan: 'yes' });
+  const alternate = await choose('1');
+  const other = alternate.split('/').at(-1);
+  await post(editor + '?fromPlan=' + other, { ...fields, version: String(Number(fields.version) + 1) });
+  const plans = store.ideaPlans(project);
+  assert.equal(plans[0].film.draft, undefined);
+  assert.deepEqual(plans[0].film.versions.map(item => item.id), paths.slice().reverse());
+  assert.equal(plans[1].film.versions.length, 0);
+  assert.ok(plans[1].film.draft);
+  assert.match(await progress(), /Compare with current draft/u);
+  recovery.verify = async (saved, files) => {
+    assert.deepEqual(saved.ideaPlans(project), plans);
+    if (noteId) {
+      const note = saved.canvasNote(project, noteId);
+      assert.equal(note.revision_id, paths[1]);
+      assert.equal(note.filmOutcome.trigger, 'wait');
+      assert.equal(note.filmOutcome.to, plan.choices[timed].outcome);
+    }
+    for (const key of paths) {
+      assert.equal(saved.playableFilms.origin(project, key).id, id);
+      await files.verify(saved.revisionWebBuild(project, key).build);
+    }
+    assert.equal(saved.catalog().length, 0);
+  };
+});
 
 async function exercise(t, delegate, guideId = 'film', game = guideId === 'game') {
   const guide = creativeGuides[guideId];

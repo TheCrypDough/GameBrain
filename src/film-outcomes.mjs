@@ -50,7 +50,17 @@ export function reviewConstraint(ref) {
 // Extract the branches from the hashed revision. Scene IDs are local to a
 // player. A button and its timeout can reach identical footage by different means.
 export async function filmOutcomes(build, webBuilds) {
+  return pathsFromFilm(build, await readPlayableFilm(build, webBuilds));
+}
+
+export async function filmPractice(build, webBuilds) {
   const film = await readPlayableFilm(build, webBuilds);
+  const paths = [...pathsFromFilm(build, film).values()].map(path => path.reference);
+  // Start with the opening, even when the creator put it later in the editor.
+  return paths.sort((a, b) => Number(b.fromId === film.opening) - Number(a.fromId === film.opening));
+}
+
+function pathsFromFilm(build, film) {
   const manifest = webBuildFingerprint(build);
   const scenes = new Map();
   const invalid = () => new StudioError('This saved film has an unreadable path or missing clip.', 409);

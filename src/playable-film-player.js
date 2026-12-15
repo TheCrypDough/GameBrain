@@ -13,6 +13,7 @@ const timer = document.getElementById('choice-timer');
 let countdown;
 let selected;
 let current;
+let pendingPath;
 let watchedPath = true;
 let reportedStart = false;
 let reportedCompletion = false;
@@ -22,7 +23,9 @@ function reportExperience(phase) {
   if (window.parent !== window) window.parent.postMessage({ type: 'gamebrain:experience', phase }, '*');
 }
 
-function playScene(id) {
+function playScene(id, trigger = 'button') {
+  pendingPath = current?.choices.some(choice => choice.next === id)
+    ? current.id + '-' + id + (trigger === 'wait' ? '-wait' : '') : undefined;
   if (id === film.opening && current && !current.choices.length) watchedPath = true;
   else if (current) watchedPath = watchedPath && mediaMostlyPlayed(video);
   const scene = scenes.get(id);
@@ -110,7 +113,7 @@ function holdFrame() {
   countdown = setInterval(() => {
     if (!video.ended || document.hidden || untimed.checked || video.error) return clearInterval(countdown);
     const remaining = deadline - performance.now();
-    if (remaining <= 0) playScene(next);
+    if (remaining <= 0) playScene(next, 'wait');
     else showTimer(remaining / 1000);
   }, 100);
 }
@@ -130,6 +133,12 @@ video.addEventListener('seeking', () => {
 });
 start.addEventListener('click', () => playScene(film.opening));
 video.addEventListener('playing', () => {
+  // Only the private Studio frame reports a path. A selection can change
+  // before the cut, and a failed media load never reaches this point.
+  if (pendingPath && window.parent !== window && location.pathname.startsWith('/screen-assets/')) {
+    window.parent.postMessage({ type: 'gamebrain:film-path', key: pendingPath }, location.origin);
+  }
+  pendingPath = undefined;
   status.textContent = '';
   if (timer.hidden || current?.timing?.mode !== 'during') clearDecision();
   updateMoving();
@@ -146,7 +155,7 @@ video.addEventListener('ended', () => {
   if (!current || video.error || !video.ended) return;
   status.textContent = '';
   if (current.timing?.mode === 'during' && !untimed.checked && !document.hidden) {
-    return playScene(selected ?? current.timing.next);
+    return playScene(selected ?? current.timing.next, selected ? 'button' : 'wait');
   }
   clearDecision();
   if (current.choices.length) {

@@ -114,7 +114,25 @@ function pickedPlan(base, idea, plan) {
   const mission = base + '/missions/' + plan.id;
   const links = [];
   const add = (url, label) => links.push(`<a${links.length ? '' : ' class="action"'} href="${base}${url}">${label}</a>`);
-  if (idea.direction === 'interactive') add('/content/playable-film?fromPlan=' + plan.id, 'Stage these choices');
+  let cue = '', previous = '';
+  if (plan.film) {
+    const editor = '/content/playable-film';
+    const { draft, missing, ready, otherDraft, versions: [saved, ...older] } = plan.film;
+    if (saved) {
+      add('/revisions/' + saved.id + '/play', 'Try the paths');
+      cue = `<p><strong>${e(saved.label)}</strong> · From draft ${saved.version}</p>`;
+      if (saved.screening) add('/missions/' + saved.screening, 'Check screening');
+      if (older.length) previous = `<details><summary>Earlier versions of this plan</summary>
+        ${older.map(v => `<p><a href="${base}/revisions/${v.id}/play">${e(v.label)} · Draft ${v.version}</a></p>`).join('')}</details>`;
+    }
+    if (draft) {
+      if (missing) cue += `<p>Choose footage for ${missing === 1 ? 'one more scene' : missing + ' more scenes'}.</p>`;
+      if (ready && draft !== saved?.version) add(editor + '/rehearse?version=' + draft, 'Rehearse draft ' + draft);
+      add(editor, 'Edit draft ' + draft);
+    } else {
+      add(editor + '?fromPlan=' + plan.id, otherDraft ? 'Compare with current draft' : 'Stage these choices');
+    }
+  }
   if (idea.direction === 'content') add('/marketing?fromPlan=' + plan.id + '#campaign-brief', 'Review this pitch');
   if (plan.delivery === 'completed') {
     if (idea.direction === 'game') {
@@ -132,7 +150,7 @@ function pickedPlan(base, idea, plan) {
   }
   const action = plan.state === 'draft' ? 'Review planning draft' : plan.delivery === 'completed' ? 'Read the handoff' : 'Check planning progress';
   return `<section class="picked-plan"><p class="type">Your plan · ${e(plan.specialist)}</p><h3>${e(plan.title)}</h3>
-    <div class="row">${links.join('')}<a${links.length ? '' : ' class="action"'} href="${mission}">${action}</a></div></section>`;
+    ${cue}<div class="row">${links.join('')}<a${links.length ? '' : ' class="action"'} href="${mission}">${action}</a></div>${previous}</section>`;
 }
 
 function nextStep(base, idea, scope, plans) {
@@ -144,7 +162,8 @@ function nextStep(base, idea, scope, plans) {
   const needsBuild = guide === 'game' && scope && !scope.actions.includes('build');
   return `<p class="type">${directions[idea.direction][0]}</p><h2>${title}</h2><p>${lesson}</p>
     ${plans.map(plan => pickedPlan(base, idea, plan)).join('')}
-    <div class="row"><a${plans.length ? '' : ' class="action"'} href="${base}${target}">${plans.length ? 'Start separately' : directions[idea.direction][2]}</a>
+    <div class="row">${plans.length && idea.direction === 'interactive' ? '' :
+      `<a${plans.length ? '' : ' class="action"'} href="${base}${target}">${plans.length ? 'Start separately' : directions[idea.direction][2]}</a>`}
       <a href="${base}/canvas">Open Canvas</a></div>
     ${needsBuild ? '<p>Review Build permissions before the team creates a private game.</p>' : ''}
     <details><summary>Choose a different team</summary><p><a href="${question}?guide=${guide}">Customize the brief and roles</a></p>

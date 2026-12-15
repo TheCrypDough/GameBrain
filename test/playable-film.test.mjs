@@ -6,7 +6,9 @@ import { once } from 'node:events';
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { browserQaSpecialist } from '../src/browser-qa-plan.mjs';
 import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
@@ -51,6 +53,37 @@ test('timed choices preserve both outcomes through the film team, rehearsal and 
   { timeout: 180_000 }, t => filmStudio(t, { timing: true }));
 test('a film outcome note goes from a saved choice through the team to a private comparison',
   { timeout: 900_000 }, t => filmStudio(t, { outcomes: true }));
+
+test('Between Floors plays both arrivals and respects untimed choices offline',
+  { timeout: 150_000, skip: !process.env.GAMEBRAIN_TEST_CHROMIUM || process.env.GAMEBRAIN_TEST_FFMPEG !== '1' }, async t => {
+    const temp = await mkdtemp(join(tmpdir(), 'gamebrain-arrivals-'));
+    t.after(() => rm(temp, { recursive: true, force: true, maxRetries: 3 }));
+    const folder = join(temp, 'Between Floors');
+    await runFile(process.execPath, ['fixtures/film/between-floors/render.mjs', folder], { timeout: 90000 });
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch({ executablePath: process.env.GAMEBRAIN_TEST_CHROMIUM, chromiumSandbox: true });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true, offline: true });
+    page.setDefaultTimeout(12000);
+    await page.goto(pathToFileURL(join(folder, 'index.html')).href);
+    const tap = name => page.getByRole('button', { name }).tap();
+    const ending = async title => {
+      await page.getByRole('heading', { name: title, exact: true }).waitFor();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+      await page.getByRole('heading', { name: 'The end' }).waitFor();
+    };
+    await tap('Start film');
+    await tap('Ring the bell');
+    await ending('Sunrise');
+    await tap('Start over');
+    await ending('The midnight train');
+    await page.getByRole('checkbox').check();
+    await tap('Start over');
+    await page.getByRole('button', { name: 'Stay silent' }).waitFor();
+    assert.ok(await page.locator('video').evaluate(v => v.ended));
+    await tap('Stay silent');
+    await ending('The midnight train');
+  });
 
 test('film sound proposals preserve a custom delay and an active choice even with conflicting model fields', () => {
   const ref = { trigger: 'button', action: 'Ring', to: 'Sunrise' };
@@ -1618,6 +1651,7 @@ async function testTimedFilm(t, { store, project, root, webStore, author, render
   }
   if (!chrome) return t.diagnostic('Set GAMEBRAIN_TEST_CHROMIUM to rehearse and screen both timed versions.');
   let failedHold;
+  const savedPlans = new Map();
   for (const [i, mode] of ['after', 'during'].entries()) {
     await page.goto(origin + author);
     const opening = page.locator('[data-film-scene="s1"]');
@@ -1663,6 +1697,11 @@ async function testTimedFilm(t, { store, project, root, webStore, author, render
     }
     const report = await screen('Test ' + mode);
     const { build } = store.revisionWebBuild(project, report.revisionId);
+    const source = playableFilms.origin(project, report.revisionId);
+    assert.equal(source.id, selected);
+    assert.equal(source.version, version + i);
+    assert.equal(source.fromIdea, 0);
+    savedPlans.set(report.revisionId, source);
     const html = await readFile(join(webStore, build.id, 'index.html'), 'utf8');
     assert.ok(html.includes('Restore the beacon'));
     for (const privateValue of [brief, 'Private note', selected, team.id, postId, 'filmOpening']) {
@@ -1691,6 +1730,25 @@ async function testTimedFilm(t, { store, project, root, webStore, author, render
       assert.equal(changed.film.failure, 'Restore the original check before retesting. ' + failedHold.film.failure);
     }
   }
+  // Only the old screenings have a frozen recipe. A direct revision from
+  // before the upgrade must not be attributed by matching the scene labels.
+  const direct = await post(author, { ...form, version: String(version + 1), intent: 'review', revision: 'Older direct cut' });
+  const key = direct.split('/').at(-2);
+  assert.equal(playableFilms.origin(project, key).id, selected);
+  const backup = await mkdtemp(join(tmpdir(), 'gamebrain-timed-origin-'));
+  t.after(() => rm(backup, { recursive: true, force: true }));
+  await backupStudio(root, join(backup, 'archive'));
+  await restoreStudioBackup(join(backup, 'archive'), join(backup, 'restored'));
+  const file = join(backup, 'restored', 'studio.sqlite');
+  const old = new DatabaseSync(file);
+  try { old.exec('DROP TABLE playable_origin; PRAGMA user_version = 87;'); }
+  finally { old.close(); }
+  const upgraded = openStudio(file);
+  try {
+    for (const [revision, prior] of savedPlans) assert.deepEqual(upgraded.playableFilms.origin(project, revision), prior);
+    assert.equal(upgraded.playableFilms.origin(project, key), undefined);
+    assert.equal(upgraded.playableFilms.draft(project).direction.missionId, selected);
+  } finally { upgraded.close(); }
 }
 
 async function testFilmTeam(t, { store, project, other, root, author, renders, origin, cookie, send, post, model, filmPackets, chrome, step }) {
