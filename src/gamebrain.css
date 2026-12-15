@@ -148,8 +148,8 @@ nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent
 .idea-room small { display: block; color: var(--muted); }
 .idea-room .row { gap: 12px 20px; margin-bottom: 12px; }
 @media (max-width: 760px) {
-  body:has(.idea-room, .studio-home, .practice-stage, .stage-layout) .header-inner { min-height: 56px; gap: 8px; font-size: .85rem; }
-  body:has(.idea-room, .studio-home, .practice-stage, .stage-layout) .header-inner nav { gap: 10px; }
+  body:has(.idea-room, .studio-home, .practice-stage, .stage-layout, .game-cinematics) .header-inner { min-height: 56px; gap: 8px; font-size: .85rem; }
+  body:has(.idea-room, .studio-home, .practice-stage, .stage-layout, .game-cinematics) .header-inner nav { gap: 10px; }
   .stage-heading { padding-block: 9px; }
   .stage-monitor [data-next] > a { margin-top: 8px; }
   .idea-columns { grid-template-columns: 1fr; gap: 12px; }

@@ -2722,20 +2722,21 @@ function practicePaths({ projectId, revisionId, plan }) {
   </section><script defer src="/film-practice.js"></script>`;
 }
 
-export function playPage({ title, label, src, back, backLabel, build, crew, capture, download, desktopGame, offlineHtml, flightProjects, launchProject, storyProjects, flightReport, rescueReport: rescuePath, playableFilm, characters, gameplay, releaseDetails, liveDialogue, experience, publicWorld, linkedRelease }) {
+export function playPage({ title, label, src, back, backLabel, build, crew, capture, download, desktopGame, offlineHtml, flightProjects, launchProject, storyProjects, flightReport, rescueReport: rescuePath, playableFilm, characters, gameplay, releaseDetails, liveDialogue, experience, publicWorld, publicCinematic, linkedRelease }) {
   const environment = publicWorld || (build?.provenance?.engine === 'three' && build.provenance.source === 'environment');
+  const fitGame = environment || publicCinematic || build?.cinematic;
   const player = `<iframe class="web-player" title="Play ${e(title)}" src="${e(src)}" sandbox="allow-scripts allow-pointer-lock"
       allow="fullscreen *; gamepad *" allowfullscreen referrerpolicy="no-referrer"${experience ?
         ` data-release-experience="${e(experience.endpoint)}" data-campaign="${e(experience.campaign)}"` : ''}></iframe>`;
   return layout(`Play ${title}`, `
-    <div class="hero${environment ? ' world-player' : linkedRelease ? ' feedback-screen' : capture?.plan ? ' practice-title' : ''}">${environment ? '<div class="world-stage">' : ''}
+    <div class="hero${fitGame ? ' world-player' : linkedRelease ? ' feedback-screen' : capture?.plan ? ' practice-title' : ''}">${fitGame ? '<div class="world-stage">' : ''}
       ${releaseBack(back, backLabel, linkedRelease)}
       ${capture?.plan ? `<h1>${e(label)}</h1>` : `<h1>${e(title)}</h1><p>${e(label)}</p>`}
       ${capture && playableFilm && !capture.plan ? `<a class="quiet" href="${outcomeUrl(projectPath(capture.projectId), capture.revisionId)}">Review outcomes</a>` : ''}
       ${capture?.outcome && capture.outcome.revision_id !== capture.revisionId ? `<a class="action" href="${outcomeUrl(
         projectPath(capture.projectId), capture.outcome.revision_id, capture.outcome.brief_id)}&amp;candidate=${e(capture.revisionId)}">Compare with original outcome</a>` : ''}
       ${liveDialogue ? '<p class="muted">This game offers AI character dialogue. Your messages are sent to the game host’s local model.</p>' : ''}
-      ${environment ? player + '</div>' : ''}
+      ${fitGame ? player + '</div>' : ''}
       ${releaseDetails ? `<details><summary>Release details</summary>${releaseGuide(releaseDetails)}</details>` : ''}
       ${flightReport ? `<a class="action" href="${e(flightReport)}">Test flight balance</a>` : ''}
       ${rescuePath ? `<a class="action" href="${e(rescuePath)}">Test and edit rescue</a>` : ''}
@@ -2784,7 +2785,7 @@ export function playPage({ title, label, src, back, backLabel, build, crew, capt
       ${crew.scenes.map(scene => `<div class="row"><a href="${assetPath(scene.asset_id)}/versions/${e(scene.version_id)}/download">Download .blend · ${e(scene.label)}</a>
         <a class="quiet" href="${projectPath(capture.projectId)}/content/shots?sequence=${e(scene.version_id)}">Preview a cut</a></div>`).join('')}</section>` : ''}
     ${gameplay ? gameplayTools(gameplay, 'player') : ''}
-    ${environment ? '' : capture?.plan ? `<div class="practice-stage">${player}${practicePaths(capture)}</div>
+    ${fitGame ? '' : capture?.plan ? `<div class="practice-stage">${player}${practicePaths(capture)}</div>
       <div class="row"><a class="quiet" href="${outcomeUrl(projectPath(capture.projectId), capture.revisionId)}">Review outcomes</a>
         <a class="quiet" href="${e(download)}">Download playable film ZIP</a></div>` : player}
     ${experience ? '<script src="/release-experience.js" defer></script>' : ''}
@@ -5981,8 +5982,9 @@ export function productionPermissions(base, path, setup, { game = false, browser
 
 export function cutPage(project, { cut, feedback, experiment, cueReview, storyboard, clips, sources, audioSources, narration, audioCues, captions }, renders,
   { voices = [], references = [], briefs = [], scopeId, canPinTrailer, edits = [], sourceHash, automatic, canInspectShots, renderAccess,
-    transcripts = [], canTranscribe, canRecord } = {}) {
+    transcripts = [], canTranscribe, canRecord, canUseInGame } = {}) {
   const path = cutPath(project.id, cut.id);
+  const useInGame = render => canUseInGame ? `<a class="quiet" href="${path}/cinematic?render=${e(render.id)}">Use in game</a>` : '';
   const base = projectPath(project.id);
   const [latest, ...earlier] = renders;
   const speechForm = render => `${canTranscribe ? `<form method="post" action="${path}/transcribe">
@@ -6111,7 +6113,8 @@ export function cutPage(project, { cut, feedback, experiment, cueReview, storybo
       ${latest.generatedNarration ? `<p><a href="${base}/missions/${e(latest.mission_id)}#task-${e(latest.generatedNarration.taskId)}">Open narration task</a></p>` : ''}
       ${latest.audioCues?.length ? `<p class="muted">Music and sound effects · ${latest.audioCues.length} cues</p>` : ''}
       <div class="row"><a class="quiet" href="${base}/missions/${e(latest.mission_id)}">Render mission</a>
-      ${storyboard ? `<a class="quiet" href="${base}/content/playable-film?render=${e(latest.id)}">Use in playable film</a>` : ''}
+      <a class="quiet" href="${base}/content/playable-film?render=${e(latest.id)}">Use in playable film</a>
+      ${useInGame(latest)}
       <a class="quiet" href="${base}#${latest.revision_id ? `revision-${e(latest.revision_id)}` : 'revisions'}">${latest.revision_id ? 'Open revision' : 'Add to revision queue'}</a></div>
       ${speechForm(latest)}${trailerForm(latest)}
       ${!canTranscribe ? `<details><summary>Set up local dialogue captions</summary>
@@ -6121,7 +6124,7 @@ export function cutPage(project, { cut, feedback, experiment, cueReview, storybo
         <p>You can still enter timed text under Captions.</p></details>` : ''}
       ${earlier.length ? `<details><summary>Earlier renders</summary><ul class="index">${earlier.map(render =>
         `<li><a href="${base}/content/renders/${e(render.id)}/preview">${e(formatPostTime.format(render.created_at))}</a>
-          ${speechForm(render)}${trailerForm(render)}</li>`).join('')}</ul></details>` : ''}
+          ${useInGame(render)}${speechForm(render)}${trailerForm(render)}</li>`).join('')}</ul></details>` : ''}
     </section>` : ''}`, 'studio');
 }
 

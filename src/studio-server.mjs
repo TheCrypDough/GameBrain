@@ -134,8 +134,8 @@ import { maxInspectionImageBytes } from './raster-image.mjs';
 import { liveCanvasPage, liveCanvasFeed, workingPanel } from './live-canvas-page.mjs';
 import { ideaPage, storyEditorPage, videoIdeaPage } from './idea-page.mjs';
 import { ideaDiscussion, ideaRoom, meetingReport } from './idea-room.mjs';
-import { cinematicSource, assembleCinematics, assembleReturnPair, returnPlan, returnProposal } from './game-cinematics.mjs';
-import { cinematicPage, returnSetupPage } from './cinematic-page.mjs';
+import { cinematicSource, cinematicScenes, sceneRehearsal, assembleCinematics, assembleReturnPair, returnPlan, returnProposal } from './game-cinematics.mjs';
+import { cinematicPage, gameScenePage, returnSetupPage } from './cinematic-page.mjs';
 import { creativeGuides, transitionTeam } from './creative-guide.mjs';
 import { observationQuestion } from './team-check.mjs';
 import { editorialQuestion, filmComparisonTime } from './film-feedback.mjs';
@@ -231,7 +231,7 @@ const comparisonRoute = new RegExp(`^/studio/projects/(${uuid})/comparisons(?:/(
 const editRoute = new RegExp(`^/studio/projects/(${uuid})/content/edits/(${uuid})(?:/(A|B|shots))?$`);
 const transcriptRoute = new RegExp(`^/studio/projects/(${uuid})/content/transcripts/(${uuid})(?:/(download|save))?$`);
 const editFrameRoute = new RegExp(`^/studio/projects/(${uuid})/content/edits/(${uuid})/frames/([1-9][0-9]?)$`);
-const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?:/(${uuid})(?:/(clips|render|direct|transcribe|narrated-render|narration|captions|audio-cues|cue-review|trailer)(?:/(${uuid})/(trim|up|down|remove|save))?)?)?)?$`);
+const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?:/(${uuid})(?:/(clips|render|direct|transcribe|narrated-render|narration|captions|audio-cues|cue-review|cinematic|trailer)(?:/(${uuid})/(trim|up|down|remove|save))?)?)?)?$`);
 const storyboardRoute = new RegExp(`^/studio/projects/(${uuid})/content/storyboards(?:/(${uuid})(?:/(sequence|shots)(?:/(${uuid})/(save|up|down|remove))?|/([1-9][0-9]{0,14})(?:/(rough-cut|review|rehearse|stage-team|takes))?)?)?$`);
 const voiceRoute = new RegExp(`^/studio/projects/(${uuid})/content/voice(?:/([a-f0-9]{64})/(preview|library))?$`);
 const recordingRoute = new RegExp(`^/studio/projects/(${uuid})/content/(?:cuts/(${uuid})/)?record-voice$`);
@@ -1268,7 +1268,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const viewer = store.community.viewer(origin, request.headers.cookie);
           const campaign = store.audience.campaign(id, url.searchParams.get('campaign'));
           const live = audienceDialogue?.start(id, build, publicPlayer?.origin ?? origin);
-          return player(response, { title: build.playableFilm?.title ?? entry.title, label: entry.revision, releaseDetails: entry.releaseDetails,
+          return player(response, { title: build.playableFilm?.title ?? entry.title, label: entry.revision, releaseDetails: entry.releaseDetails, publicCinematic: Boolean(build.cinematic),
             publicWorld: build.provenance?.engine === 'three' && build.provenance.source === 'environment',
             src: (publicPlayer?.origin ?? '') + (live ? `/live-play/${live}/` : `/play-assets/${id}/`),
             liveDialogue: Boolean(live), frameOrigin: publicPlayer?.origin, back: campaignReleasePath(id, campaign), backLabel: 'Release and feedback',
@@ -1476,15 +1476,22 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (store.npcCards.revision(revisionId) || (previous && store.npcCards.revision(currentId))) {
             throw new StudioError('Choose a game without attached live characters to preserve their bindings.', 409);
           }
+          if (url.searchParams.has('captions') && ['GET', 'HEAD'].includes(method)) {
+            const { captions } = store.content.gameScene(projectId, url.searchParams.get('captions'));
+            if (!captions || url.searchParams.get('hash') !== captions.sha256) throw new StudioError('Check the pinned caption track.', 409);
+            return serveCaptions(response, method, captions);
+          }
           const source = await cinematicSource(webBuilds, build);
           if (previous && previous.fingerprint !== source.fingerprint) throw new StudioError('The original game changed.', 409);
+          const incoming = url.searchParams.get('scene');
+          const scenes = cinematicScenes(store, projectId, previous, incoming, url.searchParams.get('track'));
           if (method === 'GET') {
             const scope = store.missions.scope(projectId);
             const canPlan = previous && canConsultSpecialists(scope) && canPlanCanvasReply(scope) &&
               runner.localTextConfigured !== false && typeof runner.validateTask === 'function';
             response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'; media-src 'self'");
             return page(response, cinematicPage(project, { revisionId, label, currentId, current, previous, source,
-              clips: store.library.videoSources(projectId), scope: canPlan && scope }));
+              clips: store.library.videoSources(projectId), scope: canPlan && scope, incoming, scenes }));
           }
           if (method !== 'POST') throw new StudioError('Method not allowed.', 405);
           back = path;
@@ -1495,7 +1502,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const { id } = await askTransitionTeam(runner, store, projectId, fields, currentId, cue.event);
             return redirect(response, `${base}/missions/${id}`);
           }
-          const id = await assembleCinematics({ projectId, revisionId, build, source, fields, store, webBuilds, libraryFiles, previous },
+          const id = await assembleCinematics({ projectId, revisionId, build, source, fields, store, webBuilds, libraryFiles, previous, scenes },
             (name, candidate) => {
               if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before saving.', 401);
               const events = candidate.cinematic.cues.map(cue => cue.event).join(', ');
@@ -4479,6 +4486,47 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return redirect(response, `${back}/cuts/${id}`);
           }
           if (cutId) back += `/cuts/${cutId}`;
+          if (cutId && operation === 'cinematic' && !clipId) {
+            if (!webBuilds || !reviewMedia || !libraryFiles) throw new StudioError('Studio media storage is unavailable.', 409);
+            if (!['GET', 'POST'].includes(method)) throw new StudioError('Choose a game in Content Studio.', 405);
+            const fields = method === 'POST' ? await formData(request) : null;
+            const render = content.cutRender(projectId, cutId, fields?.renderId ?? url.searchParams.get('render') ?? '');
+            if (render.captions) verifyCaptions(render.captions, Math.round(render.durationSeconds * 1000));
+            if (!fields && url.searchParams.get('trial') === '1') {
+              const trial = sceneRehearsal(projectId, render);
+              response.setHeader('Content-Security-Policy', trial.policy);
+              return page(response, trial.html);
+            }
+            const games = store.cinematicGames(projectId);
+            if (!fields) {
+              response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; media-src 'self'");
+              return page(response, gameScenePage(store.project(projectId), cutId, render, games));
+            }
+            back += '/cinematic?render=' + render.id;
+            if (fields.sha256 !== render.preview.sha256 || fields.track !== (render.captions?.sha256 ?? '')) {
+              throw new StudioError('Review the video and captions before pinning the cut.', 409);
+            }
+            const game = games.find(item => item.projectId + '/' + item.id === fields.game);
+            if (!game) throw new StudioError('Choose a saved browser game without live character bindings.', 409);
+            const current = store.revisionWebBuild(game.projectId, game.id).build;
+            const previous = current.cinematic;
+            const original = previous ? store.revisionWebBuild(game.projectId, previous.revisionId).build : current;
+            if (previous && (previous.fingerprint !== webBuildFingerprint(original) || store.npcCards.revision(previous.revisionId))) {
+              throw new StudioError('Reopen the original game before adding a scene.', 409);
+            }
+            await cinematicSource(webBuilds, original);
+            const pinned = await pinRender(game.projectId, render.id, render.preview, {
+              title: render.title, label: `Game scene · ${render.id.slice(0, 8)}`, tool: 'GameBrain Content Studio · FFmpeg'
+            }, 'game-scene.mp4', (saved, restored) => {
+              if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before pinning.', 401);
+              if (restored && store.announcements.details(game.projectId).published?.trailerId === saved.versionId) {
+                throw new StudioError('This clip was a public trailer. Check the announcement before restoring the pin.', 409);
+              }
+              return saved;
+            });
+            return redirect(response, `/studio/projects/${game.projectId}/revisions/${game.id}/cinematics?scene=${pinned.versionId}` +
+              (render.captions ? '&track=' + render.captions.sha256 : ''));
+          }
           if (method === 'GET' && cutId && !operation) {
             response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; media-src 'self'`);
             const details = content.details(projectId, cutId);
@@ -4502,6 +4550,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 configured: Boolean(runner.filmRenderConfigured && reviewMedia && libraryFiles),
                 setup: (scope || prototypeWorkspace) && store.missions.productionSetup(projectId, 'film') },
                 voices, references, briefs, scopeId: scope?.id, canPinTrailer: Boolean(libraryFiles && reviewMedia),
+                canUseInGame: Boolean(webBuilds && libraryFiles && reviewMedia),
                 edits: store.missions.recentEdits(projectId, cutId), automatic: scope?.mode === 'yolo',
                 canTranscribe: Boolean(runner.speechModel && reviewMedia && canRenderCut(scope)),
                 canRecord: Boolean(libraryFiles?.retainRecording),

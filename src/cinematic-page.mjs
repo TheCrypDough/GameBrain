@@ -4,10 +4,45 @@ import { maxCues } from './game-cinematics.mjs';
 import { returnAnchors, returnSounds } from './transition-cues.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 
-function eventRow({ source, clips }, cue, index = 0) {
+export function gameScenePage(project, cutId, render, games) {
+  const path = projectPath(project.id) + '/content/cuts/' + cutId;
+  const video = projectPath(project.id) + '/content/renders/' + render.id;
+  return layout('Use in game', `<div class="stage-heading"><a class="back" href="${path}">← ${e(project.title)} · Content Studio</a>
+    <h1>Use in game</h1></div>
+    <div class="detail-grid studio-grid game-cinematics">
+      <section><h2>${e(render.title)}</h2>
+        <video class="review-video" aria-label="Finished cut" playsinline controls preload="metadata" src="${video}/preview">
+          ${render.captions ? `<track default kind="captions" label="${e(render.captions.label)}" srclang="${e(render.captions.language)}" src="${video}/captions">` : ''}
+        </video><p>${render.durationSeconds.toFixed(2)} s · ${render.width} × ${render.height} ·
+          ${render.captions ? 'Captions · ' + e(render.captions.label) : 'No separate captions'}</p>
+        <p><a class="quiet" href="${path}/cinematic?render=${e(render.id)}&amp;trial=1" target="_blank" rel="noopener">Play this cut in Signal Keeper ↗</a></p>
+        <p class="muted">Try the opening in a sample game. Nothing is saved.</p>
+      </section>
+      <section class="panel"><h2>Choose a saved browser game</h2>
+      ${games.length ? `<form method="post" action="${path}/cinematic">
+        <input type="hidden" name="renderId" value="${e(render.id)}">
+        <input type="hidden" name="sha256" value="${e(render.preview.sha256)}">
+        <input type="hidden" name="track" value="${e(render.captions?.sha256 ?? '')}">
+        <label>Game and revision<select name="game" required><option value="">Choose a game</option>
+          ${games.map(game => `<option value="${game.projectId}/${game.id}">${e(game.title)} · ${e(game.label)}${game.hasScenes ? ' · Has cinematics' : ''}</option>`).join('')}
+        </select></label>
+        <p>Pin this video${render.captions ? ' and captions' : ''} to the game’s private Library. Your originals stay intact.</p>
+        <button class="action">Pin and choose event</button>
+        </form>` : `<p>Save a browser game without live character bindings first. Keep this page open and refresh it when the game is ready.</p>
+        <p><a href="/studio" target="_blank" rel="noopener">Open Studio in a new tab</a></p>`}
+      <p class="muted">On the next screen, add an event or replace a scene. Try the next move after both watching and skipping.</p>
+      </section></div>`, 'studio');
+}
+
+function eventRow({ source, clips, incoming, scenes, previous }, cue, index = 0) {
   const move = source.events.has('move') && cue?.event.match(/^move-(\d+)$/u);
   const when = move ? 'move' : cue?.event;
   const missing = cue && !clips.some(clip => clip.version_id === cue.versionId);
+  const selected = cue?.versionId ?? (!previous ? incoming : null);
+  function trackFor(id) {
+    const track = scenes?.get(id)?.captions;
+    return track ? `data-track="?captions=${e(id)}&amp;hash=${track.sha256}" data-language="${e(track.language)}" data-label="${e(track.label)}"` : '';
+  }
   return `<fieldset class="environment-keyframes">
     <legend>Event <span data-number>${index + 1}</span></legend>
     <label>When to play<select name="when${index}" data-key="when">${[...source.events].map(([id, title]) =>
@@ -20,8 +55,9 @@ function eventRow({ source, clips }, cue, index = 0) {
       <option value="">${missing ? 'No longer pinned · choose a replacement' : 'Choose a pinned video'}</option>
       ${clips.map(clip => `<option value="${e(clip.version_id)}" data-src="/studio/library/assets/${e(clip.asset_id)}/versions/${e(clip.version_id)}/preview"
         data-rights="${e([clip.rights, clip.credit].filter(Boolean).join(' · ') || 'No rights or credit recorded')}"
-        ${cue?.versionId === clip.version_id ? 'selected' : ''}>${e(clip.title)} · ${e(clip.label)} · ${e(clip.version_id.slice(0, 7))}</option>`).join('')}
+        ${trackFor(clip.version_id)} ${selected === clip.version_id ? 'selected' : ''}>${clip.version_id === incoming ? 'New cut · ' : ''}${e(clip.title)} · ${e(clip.label)} · ${e(clip.version_id.slice(0, 7))}</option>`).join('')}
     </select></label>
+    ${incoming && previous && cue?.versionId !== incoming ? `<button type="button" class="quiet" data-swap="${e(incoming)}" hidden>Try new cut here</button>` : ''}
     <div data-preview hidden><video class="review-video" controls playsinline preload="none" aria-label="Preview selected video"></video>
       <p class="meta" data-credit-line></p></div>
     <button type="button" class="quiet" data-remove hidden>Remove event</button>
@@ -57,14 +93,17 @@ function coaching(kind) {
 
 export function cinematicPage(project, settings) {
   const { currentId, current, previous, revisionId, source, clips, label } = settings;
+  const scene = settings.scenes?.get(settings.incoming);
   const base = projectPath(project.id);
-  return layout('Game cinematics', `<div class="hero">
+  return layout('Game cinematics', `<div class="${scene ? 'stage-heading' : 'hero'}">
     <a class="back" href="${base}/canvas?revision=${currentId}">← ${e(project.title)} · ${e(current.label)}</a>
-    <h1>Game cinematics</h1><p>Play a scene when something changes in the game. Save a new revision and try it on Canvas.</p>
+    <h1>Game cinematics</h1>${scene ? '' : '<p>Play a scene when something changes in the game. Save a new revision and try it on Canvas.</p>'}
     </div><div class="detail-grid studio-grid game-cinematics">
     <section class="panel"><h2>Choose the moment</h2>
-      <p>Game source · <a href="${base}/canvas?revision=${revisionId}">${e(label)}</a></p>
-      ${previous ? `<p><a href="${base}/revisions/${currentId}/cinematics/returns">Compare two cues in the saved game</a></p>` : ''}
+      ${scene ? `<p><strong>New cut · ${e(clips.find(clip => clip.version_id === settings.incoming).title)}</strong>
+        · ${scene.durationSeconds.toFixed(2)} s${scene.captions ? ' · With captions' : ''}</p>
+        <p>${previous ? 'Try a replacement below or add an event.' :
+          'Your cut is selected. Pick when it should play.'} Save a private revision when ready.</p>` : ''}
       ${clips.length ? `<form method="post" data-cinematics data-limit="${maxCues}">
         <input type="hidden" name="fingerprint" value="${source.fingerprint}">
         <div data-events>${(previous?.cues ?? [null]).map((cue, index) => eventRow(settings, cue, index)).join('')}</div>
@@ -76,6 +115,8 @@ export function cinematicPage(project, settings) {
         <p>The video travels with the game in downloads and releases. Check your rights and credits before sharing.</p>
         <button>Save and play</button>
       </form>` : `<p>Pin an MP4 or WebM to this game to choose your first event.</p>`}
+      <p>Game source · <a href="${base}/canvas?revision=${revisionId}">${e(label)}</a></p>
+      ${previous ? `<p><a href="${base}/revisions/${currentId}/cinematics/returns">Compare two cues in the saved game</a></p>` : ''}
       <p><a href="/studio/library">Open Library</a> to pin a finished clip, including a render exported from Director.</p>
     </section><div>${team(base, settings)}<section class="panel">${coaching(source.kind)}</section></div>
     </div><script src="/cinematic-editor.js" defer></script>`, 'studio');

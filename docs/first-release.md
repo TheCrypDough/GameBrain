@@ -193,6 +193,18 @@ Choose **Open live Canvas** to watch progress. The developer saves the private r
 
 For an illustrated game, choose **Edit decisions** under the Canvas player to adjust its clues, correct and incorrect choices, consequences, ending and artwork. **Save and play revision** creates a new private game and keeps the source revision and its playtests intact. Test the new version separately. Editing these decisions uses no model.
 
+#### Take a finished cut into a game
+
+Start in **Content Studio**. Open a cut with a verified render and choose **Use in game**. You can also pick a version under **Earlier renders**.
+
+1. Choose **Play this cut in Signal Keeper**. Start the shift, watch your opening and try to route the first train. Replay and skip the opening. Can you tell which platform you need both times? This private preview works before you have a game project. It saves nothing.
+2. To keep the scene in your own game, return to the cut and select a saved browser game and revision. You can choose a game from another project. Confirm the destination before **Pin and choose event**. Pinning adds the video to that game’s private Library. Repeating this step reuses the same version. Games with live character bindings need a separate integration.
+3. Choose the move, decision or outcome. In an existing revision, select **Try new cut here** for one event. **Undo replacement** restores your previous choice. If the browser export has its own event handler, enter the precise name the game calls, such as `shift.start` in [Signal Keeper](../src/signal-keeper.html). [Connect a browser engine](#connect-another-browser-engine) explains the call.
+4. Give the revision a name and choose **Save and play**. Timed captions supplied through the cut follow it into the new game. The package contains a WebVTT file for hosted play and the same timed text for offline play. Check the words on mute. Confirm the rights for both the video and the captions before sharing. The source film and previous game remain available.
+5. On Canvas, ask the transition team how the player can tell what to do next. The team receives the event, the cut’s duration, whether it has timed captions and your question. Describe what actually happened when you watched and when you skipped. You can [compare two gameplay cues](#try-two-cues-when-control-returns) on a saved game and try another cut with the chosen cue.
+
+To exercise the private rehearsal, game handoff, earlier render, captioned replacement, offline game and relocated recovery, set `GAMEBRAIN_TEST_CHROMIUM` to the browser executable and `GAMEBRAIN_TEST_FFMPEG=1`. Run `node --test --test-name-pattern="a finished film cut crosses" test/creative-guide.test.mjs`. Set `GAMEBRAIN_TEST_SCENE_OPENBOT` to an installed Ollama model to exercise the five local assignments through OpenBot.
+
 #### Play a film scene inside a game
 
 Try a ferry crossing. Let the first successful decision bring the ferry to the pier. Play a short arrival shot, then ask the player to follow a bell. A player who skips the arrival still needs to know where to go.

@@ -637,6 +637,8 @@ test('an engine export can await one clip, recover from bad media and continue a
   const audience = page.frameLocator('iframe');
   await audience.locator('#gate').click();
   await ready(audience);
+  const skip = await audience.locator('#gb-skip').boundingBox();
+  assert.ok(skip && skip.y >= 0 && skip.y + skip.height <= page.viewportSize().height);
   await audience.locator('#gb-skip').click();
   assert.equal(await audience.locator('output').textContent(), 'true,unbound,busy,skipped,false');
   assert.ok(!(await page.content()).includes(clip0));

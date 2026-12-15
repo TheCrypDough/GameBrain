@@ -1,8 +1,9 @@
 // Embedded in each browser revision. Keep all runtime dependencies inside this
 // function. The game and videos are served from the same reviewed package.
 export function installCinematics(cues, returns) {
-  const folder = new URL('.', document.currentScript.src);
+  const folder = new URL('.', document.currentScript.src || location.href);
   const clips = new Map(cues);
+  const local = location.protocol === 'file:';
   let active;
   let muted = false;
   function play(name) {
@@ -94,7 +95,28 @@ export function installCinematics(cues, returns) {
       dialog.showModal();
       window.addEventListener('keydown', keys, true);
       skip.focus({ preventScroll: true });
-      video.src = new URL(clips.get(name), folder).href;
+      const clip = clips.get(name);
+      // Studio serves the game in a sandbox with an opaque origin.
+      if (clip.captions && !local) video.crossOrigin = 'anonymous';
+      video.src = new URL(clip.file ?? clip, folder).href;
+      if (clip.captions && local) {
+        const track = video.addTextTrack('captions', clip.captions.label, clip.captions.language);
+        track.mode = 'showing';
+        const timings = JSON.parse(document.getElementById('gb-cinematic-tracks').textContent);
+        for (const [start, end, text] of timings[clip.captions.file]) {
+          const plain = text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+          track.addCue(new VTTCue(start / 1000, end / 1000, plain));
+        }
+      } else if (clip.captions) {
+        const track = document.createElement('track');
+        track.kind = 'captions';
+        track.label = clip.captions.label;
+        track.srclang = clip.captions.language;
+        track.src = new URL(clip.captions.file, folder).href;
+        track.default = true;
+        video.append(track);
+        track.track.mode = 'showing';
+      }
       start();
     } catch { finish('error'); }
     return promise;

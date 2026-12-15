@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import test from 'node:test';
 import { promisify } from 'node:util';
 import { createFilmRunner, ffmpegSpecialist } from '../src/film-runner.mjs';
@@ -27,7 +28,7 @@ import { createOllamaBackend } from '../src/ollama-runner.mjs';
 import { createOpenBotTextBackend } from '../src/openbot-text-backend.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { createReviewMedia } from '../src/review-media.mjs';
-import { createWebBuilds } from '../src/web-build.mjs';
+import { createWebBuilds, webBuildFingerprint } from '../src/web-build.mjs';
 import { findSpecialist, specialistConsultant } from '../src/specialist-roster.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
@@ -2272,6 +2273,268 @@ test('whole scene rehearsal plays two trims of one clip around a gap, changes ta
     assert.deepEqual(restored.storyboards.get(project, boardId), chosen);
     assert.deepEqual(restored.missions.stageTeam(project, original), team);
     await createReviewMedia({ storageDirectory: join(state, 'review-media') }).verify(restored.content.render(project, render.id).preview);
+  };
+});
+
+test('a finished film cut crosses into a game with captions, preserves the return cue and reopens after relocation', {
+  skip: !renderEnabled || !process.env.GAMEBRAIN_TEST_CHROMIUM, timeout: 360_000
+}, async t => {
+  const model = process.env.GAMEBRAIN_TEST_SCENE_OPENBOT;
+  const packets = [], recovery = {};
+  const { store, runner, worker, send, post, mediaRoot, origin, screen, webBuilds } =
+    await crewStudio(t, { fixture: { provider: 'ollama', model: 'transition', async installedDigest() { return 'a'.repeat(64); } },
+      packets, recovery, model, delegate: true });
+  const source = store.createProject({ title: 'Private shooting notes', creator: 'Studio', description: 'The last bell.', media: 'film' });
+  const target = store.createProject({ title: 'Signal keeper', creator: 'Studio', description: 'Guide the train.', media: 'game' });
+  const other = store.createProject({ title: 'Another game', creator: 'Studio', description: 'Private.', media: 'game' });
+  const base = '/studio/projects/' + source;
+  const game = '/studio/projects/' + target;
+  const workspace = await realpath(mediaRoot);
+  store.missions.saveScope(source, { workspace, mode: 'mission', agentIds: [ffmpegSpecialist.id], actions: ['render'] });
+  const scopeId = store.missions.saveScope(target, { workspace, mode: 'mission',
+    agentIds: [studioLead.id, specialistConsultant.id], actions: ['plan'] });
+  async function run(projectId, mission) {
+    const details = () => store.missions.details(projectId, mission.split('/').at(-1));
+    await post(mission + '/authorize', { mode: 'mission', reviewed: details().reviewKey });
+    const n = details().tasks.length;
+    for (let i = 0; i < n * 2; i++) { await worker.tick(); await runner.stop(); }
+    assert.ok(details().complete, JSON.stringify(details().tasks.map(task => [task.run_state, task.last_error])));
+    return details().tasks;
+  }
+  const cut = await post(base + '/content/cuts', { title: 'The signal', format: 'landscape' });
+  const cutId = cut.split('/').at(-1);
+  await renderStage([{ scene: 'rail', move: 'still', seconds: 4, sound: 'train', cue: 'start' }], 'landscape', mediaRoot,
+    { executablePath: process.env.GAMEBRAIN_TEST_CHROMIUM, filename: 'rail' });
+  const [asset, versionId] = (await post('/studio/library/assets', { title: 'Private reel', file: 'rail.mp4', label: 'Keep private' })).split('#version-');
+  await post(asset + '/versions/' + versionId + '/pin', { projectId: source });
+  await post(cut + '/clips', { versionId, start: '0', end: '3' });
+  const render = async text => {
+    await post(cut + '/captions', { label: 'English', language: 'en', cues: '00:00.050 --> 00:01.800\n' + text });
+    await run(source, await post(cut + '/render', {}));
+    return store.content.renders(source, cutId)[0];
+  };
+  const first = await render('Night service to platform four.');
+  const clip = store.content.details(source, cutId).clips[0];
+  await post(cut + '/clips/' + clip.id + '/trim', { start: '1', end: '3' });
+  const second = await render('Train <arrives> & stops </script>');
+  const route = cut + '/cinematic';
+  const openCut = item => route + '?render=' + item.id;
+  assert.match(await (await send(openCut(first))).text(), /Open Studio in a new tab/u);
+  const trial = openCut(second) + '&trial=1';
+  const anonymous = await fetch(origin + trial, { redirect: 'manual' });
+  assert.notEqual(anonymous.status, 200);
+  const projectsBefore = store.projects();
+  const trialErrors = [];
+  const watchErrors = item => { if (item.type() === 'error') trialErrors.push(item.text().slice(0, 150)); };
+  screen.on('console', watchErrors);
+  await screen.goto(origin + openCut(second));
+  const tryGame = screen.getByRole('link', { name: /Play this cut in Signal Keeper/u });
+  assert.equal(await tryGame.getAttribute('href'), trial);
+  await screen.goto(origin + trial);
+  await screen.locator('#action').tap();
+  await screen.waitForFunction(() => document.querySelector('#gb-cinematic video')?.textTracks[0]?.activeCues?.length === 1);
+  assert.equal(await screen.locator('#gb-cinematic video').evaluate(v => v.textTracks[0].activeCues[0].getCueAsHTML().textContent),
+    'Train <arrives> & stops </script>');
+  await screen.locator('#gb-skip').tap();
+  await screen.locator('#A').tap();
+  assert.match(await screen.locator('#status').innerText(), /route to platform 3/u);
+  screen.off('console', watchErrors);
+  assert.deepEqual(trialErrors, []);
+  assert.deepEqual(store.projects(), projectsBefore);
+  assert.equal(store.library.savedRender(second.id, second.preview), null);
+  const html = guidedGame(gameCompletion({ title: 'Signal keeper', action: 'Signal', play: 'return "Signal " + turn;' }));
+  const original = await webBuilds.assemble([{ path: 'index.html', content: Buffer.from(html) }], build =>
+    store.addRevision(target, { label: 'Signal test', destination: 'browser', notes: 'Original' }, null, null, build));
+  const get = id => store.revisionWebBuild(target, id).build;
+  const fields = (item, id = original) => ({ game: target + '/' + id, renderId: item.id, sha256: item.preview.sha256, track: item.captions.sha256 });
+  for (const invalid of [{ game: other + '/' + original }, { sha256: second.preview.sha256 }, { track: second.captions.sha256 }]) {
+    assert.equal((await send(route, { ...fields(first), ...invalid })).status, 409);
+  }
+  assert.equal((await send(openCut(first).replace(source, other))).status, 404);
+  assert.equal(store.library.videoSources(target).length, 0);
+  const errors = [];
+  screen.on('pageerror', error => errors.push(error.message));
+  const fit = async () => assert.ok(await screen.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  const click = async name => {
+    const action = screen.getByRole('button', { name, exact: true });
+    await Promise.all([screen.waitForNavigation(), action.tap()]);
+  };
+  const editor = id => game + '/revisions/' + id + '/cinematics';
+  const add = async (item, id) => {
+    await screen.goto(origin + cut);
+    const link = screen.locator('a[href="' + openCut(item) + '"]');
+    if (item === first) await screen.getByText('Earlier renders', { exact: true }).tap();
+    await link.tap();
+    await screen.locator('select[name=game]').selectOption(target + '/' + id);
+    await fit();
+    await click('Pin and choose event');
+    assert.equal(await post(route, fields(item, id)), screen.url().slice(origin.length));
+    await fit();
+    return new URL(screen.url()).searchParams.get('scene');
+  };
+  const chosen = screen.locator('[name=clip0]');
+  const pin = await add(first, original);
+  assert.equal(await chosen.inputValue(), pin);
+  assert.equal(store.library.videoSources(target).length, 1);
+  assert.equal(store.library.videoSources(other).length, 0);
+  assert.equal((await send(editor(original) + '?scene=' + pin)).status, 409);
+  assert.equal((await send(editor(original) + '?captions=' + pin + '&hash=' + second.captions.sha256)).status, 409);
+  const save = async label => {
+    await screen.locator('[name=label]').fill(label);
+    await click('Save and play');
+    return new URL(screen.url()).searchParams.get('revision');
+  };
+  const initial = await save('First signal');
+  assert.equal(get(initial).cinematic.cues[0].scene.durationSeconds, 3);
+  assert.equal(get(original).cinematic, undefined);
+  const pair = await post(editor(initial) + '/returns', { id: randomUUID(), fingerprint: webBuildFingerprint(get(initial)),
+    event: 'move-1', name: 'Guide the train', landmark: 'Watch the light', anchor: 'top-left', sound: 'chime', caption: 'Signal rings' });
+  const marked = store.comparisons.get(target, pair.split('/').at(-1)).baseline_id;
+  const replacement = await add(second, marked);
+  assert.equal(await chosen.inputValue(), pin);
+  const swap = screen.locator('[data-events] [data-swap]');
+  await swap.tap();
+  assert.equal(await chosen.inputValue(), replacement);
+  await swap.tap();
+  assert.equal(await chosen.inputValue(), pin);
+  await swap.tap();
+  await screen.waitForFunction(() => document.querySelector('[data-events] track')?.readyState === 2);
+  assert.match(await screen.locator('[data-events] video').evaluate(v => v.textTracks[0].cues[0].text), /Train &lt;arrives&gt; &amp; stops/u);
+  const revised = await save('Signal on the second beat');
+  const build = get(revised);
+  const [event] = build.cinematic.cues;
+  assert.equal(event.event, 'move-1');
+  assert.deepEqual(event.returnCue, get(marked).cinematic.cues[0].returnCue);
+  assert.equal(event.scene.durationSeconds, 2);
+  assert.equal(event.sha256, second.preview.sha256);
+  assert.equal(get(initial).cinematic.cues[0].sha256, first.preview.sha256);
+  assert.equal(build.files.find(file => file.path === 'gb-cinematics/clip-1.vtt').sha256, second.captions.sha256);
+  const scene = screen.frameLocator('iframe.web-player');
+  const action = scene.locator('#action');
+  for (const skip of [true, false]) {
+    await action.tap();
+    const video = scene.locator('#gb-cinematic video');
+    await video.waitFor();
+    if (!await video.evaluate(v => v.muted)) await scene.locator('#gb-mute').tap();
+    assert.ok(await video.evaluate(v => v.muted));
+    await video.evaluate(v => new Promise((resolve, reject) => {
+      const track = v.querySelector('track');
+      if (track?.readyState === 2) return resolve();
+      if (!track || track.readyState === 3) return reject(new Error('No track'));
+      track.onload = resolve;
+      track.onerror = () => reject(new Error('Track failed'));
+    }));
+    assert.equal(await video.evaluate(v => v.textTracks[0].mode), 'showing');
+    assert.match(await video.evaluate(v => v.textTracks[0].cues[0].text), /Train &lt;arrives&gt; &amp; stops/u);
+    if (skip) await scene.locator('#gb-skip').tap();
+    await video.waitFor({ state: 'detached' });
+    await scene.getByText('Watch the light', { exact: true }).waitFor();
+    assert.equal(await scene.locator('#moves').innerText(), '1');
+    await action.tap();
+    assert.equal(await scene.locator('#status').innerText(), 'Signal 2');
+    await scene.locator('#reset').tap();
+  }
+  const discussion = await post(editor(revised), { scopeId, intent: 'team', transition: event.event, requestId: randomUUID(),
+    question: 'Help players find the signal after the train passes, including if they skip the scene.' });
+  const tasks = store.missions.details(target, discussion.split('/').at(-1)).tasks;
+  const context = JSON.parse(tasks[0].input).specialistWork.canvasSource;
+  assert.match(context.body, /2 seconds.*timed captions/u);
+  assert.equal(context.canvasReference.revisionId, revised);
+  assert.ok(!JSON.stringify(context).includes('Private shooting notes'));
+  await screen.goto(origin + editor(revised));
+  assert.equal(await chosen.inputValue(), replacement);
+  assert.equal(await screen.locator('[data-events] track').count(), 1);
+  const offline = async (id, text) => {
+    await screen.goto(pathToFileURL(join(mediaRoot, 'studio', 'web-builds', get(id).id, 'index.html')).href);
+    await screen.locator('#action').tap();
+    await screen.waitForFunction(() => document.querySelector('#gb-cinematic video')?.textTracks[0]?.activeCues?.length === 1);
+    const caption = await screen.locator('#gb-cinematic video').evaluate(v => v.textTracks[0].activeCues[0].getCueAsHTML().textContent);
+    assert.equal(caption, text);
+    await screen.locator('#gb-skip').tap();
+    await screen.locator('#action').tap();
+    assert.equal(await screen.locator('#status').innerText(), 'Signal 2');
+  };
+  await screen.context().setOffline(true);
+  await offline(marked, 'Night service to platform four.');
+  await offline(revised, 'Train <arrives> & stops </script>');
+  await screen.context().setOffline(false);
+  const entry = await readFile(new URL('../src/signal-keeper.html', import.meta.url));
+  const portable = await webBuilds.assemble([{ path: 'index.html', content: entry }], candidate =>
+    store.addRevision(target, { label: 'Rail yard', destination: 'browser', notes: 'Two junctions' }, null, null, candidate));
+  const arrival = await post(route, fields(first, portable));
+  const result = await post(arrival, { fingerprint: webBuildFingerprint(get(portable)), clip0: pin, when0: 'custom',
+    event0: 'shift.start', label: 'The last train' });
+  const gameId = new URL(result, origin).searchParams.get('revision');
+  const exported = get(gameId);
+  assert.equal(exported.cinematic.kind, 'custom');
+  assert.equal(exported.cinematic.cues[0].sha256, first.preview.sha256);
+  if (model) {
+    // The team works from this exact export and the written goal. No frames or dialogue are sent.
+    const path = await post(editor(gameId), { scopeId, intent: 'team', transition: 'shift.start', requestId: randomUUID(),
+      question: 'The first train must reach platform 4. After the film or a skip, remind the player to route to platform 4. The switches are A, B and C.' });
+    const completed = await run(target, path);
+    assert.equal(completed.length, 5);
+    const proposal = JSON.parse(completed.at(-1).lead_proposal);
+    const [marker, sound] = proposal.options.map(item => item.returnCue);
+    t.diagnostic(completed.map(task => task.specialist + ' · ' + task.answer?.slice(0, 125)).join('\n'));
+    const choice = await post(editor(gameId) + '/returns', { fromMission: path.split('/').at(-1), fromTask: completed.at(-1).id,
+      id: randomUUID(), name: 'After the train arrives', event: 'shift.start', fingerprint: webBuildFingerprint(exported),
+      landmark: marker.label, anchor: marker.anchor, sound: sound.sound, caption: sound.label });
+    const variants = store.comparisons.get(target, choice.split('/').at(-1));
+    for (const [id, hint] of [[variants.baseline_id, marker], [variants.candidate_id, sound]]) {
+      const candidate = get(id);
+      assert.equal(candidate.cinematic.cues[0].scene.captions.sha256, first.captions.sha256);
+      await screen.goto(pathToFileURL(join(mediaRoot, 'studio', 'web-builds', candidate.id, 'index.html')).href);
+      await screen.locator('#action').tap();
+      await screen.locator('#gb-mute').tap();
+      await screen.locator('#gb-skip').tap();
+      assert.equal(await screen.locator('#gb-return-cue').innerText(), hint.label);
+      await screen.locator('#A').tap();
+      assert.match(await screen.locator('#status').innerText(), /route to platform 3/u);
+    }
+  }
+  await screen.context().setOffline(true);
+  await screen.emulateMedia({ reducedMotion: 'reduce' });
+  await screen.goto(pathToFileURL(join(mediaRoot, 'studio', 'web-builds', exported.id, 'index.html')).href);
+  const startShift = async skip => {
+    await screen.locator('#action').tap();
+    await screen.waitForFunction(() => document.querySelector('#gb-cinematic video')?.textTracks[0]?.activeCues?.length === 1);
+    await screen.keyboard.press('a');
+    if (skip) await screen.locator('#gb-skip').tap();
+    await screen.getByRole('button', { name: 'Send train' }).waitFor();
+    assert.match(await screen.locator('#status').innerText(), /route to platform 1/u);
+    await fit();
+  };
+  await startShift(false);
+  const dispatch = async keys => {
+    for (const key of keys) await screen.locator('#' + key).tap();
+    await screen.locator('#action').tap();
+    await screen.waitForFunction(() => !document.querySelector('#action').disabled);
+  };
+  await dispatch('');
+  assert.match(await screen.locator('#status').innerText(), /try again/u);
+  await dispatch('AC');
+  await dispatch('AB');
+  await dispatch('AC');
+  assert.equal(await screen.locator('#task').innerText(), 'All three trains are home.');
+  assert.equal(await screen.locator('#status').innerText(), 'Reroutes this shift · 1');
+  await startShift(true);
+  assert.deepEqual(errors, []);
+  recovery.verify = async (restored, builds) => {
+    const reopened = restored.revisionWebBuild(target, revised).build;
+    assert.deepEqual(reopened, build);
+    assert.equal(restored.content.gameScene(target, replacement).captions.sha256, second.captions.sha256);
+    assert.equal(restored.content.cutRender(source, cutId, first.id).preview.sha256, first.preview.sha256);
+    for (const file of reopened.files) {
+      const bytes = [];
+      for await (const chunk of builds.archiveChunks(reopened, file)) bytes.push(chunk);
+      if (file.path.endsWith('.js') || file.path === 'index.html') {
+        const script = Buffer.concat(bytes).toString();
+        for (const secret of [source, target, pin, replacement, first.id, second.id, 'Private shooting notes', 'Private reel']) {
+          assert.ok(!script.includes(secret));
+        }
+      }
+    }
   };
 });
 
