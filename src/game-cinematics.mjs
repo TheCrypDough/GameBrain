@@ -1,12 +1,30 @@
-import { installCinematics } from './cinematic-player.mjs';
+import { createHash } from 'node:crypto';
+import { installCinematics, returnPlayer } from './cinematic-player.mjs';
+import { createStoryAudio } from './story-audio.js';
 import { isStoryBuild, readStory } from './story-game.mjs';
+import { cueLine, returnAnchors, returnSounds } from './transition-cues.mjs';
 import { isThreeGame } from './three-game.mjs';
-import { required, StudioError } from './studio-fields.mjs';
+import { choice, required, StudioError } from './studio-fields.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 
 const directory = 'gb-cinematics';
 const loader = `<script src="${directory}/player.js"></script>`;
 export const maxCues = 12;
+
+function playerScript(cues) {
+  // Package only playback settings. Keep proposal text, creator observations
+  // and all Studio identifiers out of game code and the downloaded archive.
+  const runtime = cues.map(({ event, file }) => [event, file]);
+  const returns = cues.filter(cue => cue.returnCue).map(({ event, returnCue }) => [event, returnCue]);
+  const effects = returns.length ? `, (${returnPlayer.toString()})(${JSON.stringify(returns)}, ${createStoryAudio.toString()})` : '';
+  const script = `(${installCinematics.toString()})(${JSON.stringify(runtime)}${effects});`;
+  return Buffer.from(script.replaceAll('\r\n', '\n'));
+}
+
+function copyAsset(webBuilds, build, file) {
+  return { path: file.path, source: { ...file, size: file.bytes },
+    openVerified: (_, use) => webBuilds.withVerifiedAsset(build, file, use) };
+}
 
 function insertOnce(source, match, replacement) {
   if (!source.includes(match) || source.indexOf(match) !== source.lastIndexOf(match)) {
@@ -115,12 +133,11 @@ function eventName(fields, i, events) {
   return type;
 }
 
-export async function assembleCinematics({ projectId, revisionId, build, source, fields, store, webBuilds, libraryFiles }, save) {
+export async function assembleCinematics({ projectId, revisionId, build, source, fields, store, webBuilds, libraryFiles, previous }, save) {
   const label = required(fields.label, 'Revision label', 80);
   if (fields.fingerprint !== source.fingerprint) throw new StudioError('Review the saved game again.', 409);
   const entries = build.files.map(file => file.path === 'index.html' ? { path: file.path, content: Buffer.from(source.content) }
-    : { path: file.path, source: { ...file, size: file.bytes },
-        openVerified: (_, use) => webBuilds.withVerifiedAsset(build, file, use) });
+    : copyAsset(webBuilds, build, file));
   const files = new Map();
   const cues = [];
   if (Object.keys(fields).some(key => /^clip\d+$/u.test(key) && Number(key.slice(4)) >= maxCues)) {
@@ -138,16 +155,57 @@ export async function assembleCinematics({ projectId, revisionId, build, source,
       entries.push({ path: directory + '/' + file, source: version, openVerified: libraryFiles.withVerifiedVersion });
       files.set(versionId, file);
     }
-    cues.push({ event, versionId, sha256: version.sha256, file: files.get(versionId) });
+    const returnCue = fields.clearCues !== 'yes' && previous?.cues.find(item => item.event === event)?.returnCue;
+    cues.push({ event, versionId, sha256: version.sha256, file: files.get(versionId), ...(returnCue && { returnCue }) });
   }
   if (!cues.length) throw new StudioError('Pick a pinned video for at least one event.');
-  const runtime = cues.map(({ event, file }) => [event, file]);
-  const content = Buffer.from(`(${installCinematics.toString().replaceAll('\r\n', '\n')})(${JSON.stringify(runtime)});`);
-  entries.push({ path: directory + '/player.js', content });
+  entries.push({ path: directory + '/player.js', content: playerScript(cues) });
   return webBuilds.assemble(entries, assembled => {
     for (const { versionId, sha256 } of cues) {
       if (store.library.videoSource(projectId, versionId).sha256 !== sha256) throw new StudioError('Review the pinned video again.', 409);
     }
     return save(label, { ...assembled, cinematic: { revisionId, fingerprint: source.fingerprint, kind: source.kind, cues } });
   });
+}
+
+export function returnProposal(store, projectId, revisionId, { fromMission, fromTask }) {
+  if (!fromMission && !fromTask) return;
+  if (!fromMission || !fromTask) throw new StudioError('Choose a complete transition proposal.', 409);
+  const options = ['0', '1'].map(option => store.missions.canvasOption(projectId, { fromMission, fromTask, option }));
+  const { source, team } = options[0].canvasReplyPlan;
+  if (!source.transition || source.canvasReference?.revisionId !== revisionId || team?.missionId !== fromMission) {
+    throw new StudioError('Open the transition discussion on this game revision.', 409);
+  }
+  return { fromMission, fromTask, event: source.transition, options: options.map(item => item.selected) };
+}
+
+export function returnPlan({ revisionId, build, proposal, fields }) {
+  const { id, event } = fields;
+  const fingerprint = webBuildFingerprint(build);
+  if (fields.fingerprint !== fingerprint || !build.cinematic?.cues.some(item => item.event === event) ||
+      (proposal && proposal.event !== event)) throw new StudioError('Choose an event from this saved game.', 409);
+  const name = cueLine(fields.name, 'Comparison name');
+  if (!returnAnchors.includes(fields.anchor)) throw new StudioError('Choose a marker position.');
+  const visual = { kind: 'landmark', label: cueLine(fields.landmark, 'Marker text'), anchor: fields.anchor };
+  const audio = { kind: 'sound', label: cueLine(fields.caption, 'Caption'),
+    sound: choice(fields.sound, returnSounds, 'sound cue') };
+  const origin = { id, revisionId, fingerprint, event, ...(proposal &&
+    { fromMission: proposal.fromMission, fromTask: proposal.fromTask }) };
+  const signature = createHash('sha256').update(JSON.stringify([origin, name, visual, audio])).digest('hex');
+  return { pair: { ...origin, signature }, name, visual, audio };
+}
+
+// Use the exact packaged clip, even after its Library pin changes. The nested
+// assembly retains both snapshots only when the single SQLite write succeeds.
+export async function assembleReturnPair(webBuilds, build, { pair, visual, audio }, save) {
+  const script = directory + '/player.js';
+  if (!build.files.some(item => item.path === script)) throw new StudioError('The cinematic player is missing.', 409);
+  await webBuilds.verify(build);
+  function variant(returnCue, done) {
+    const cues = build.cinematic.cues.map(cue => cue.event === pair.event ? { ...cue, returnCue } : cue);
+    const entries = build.files.map(file => file.path === script
+      ? { path: script, content: playerScript(cues) } : copyAsset(webBuilds, build, file));
+    return webBuilds.assemble(entries, candidate => done({ ...candidate, cinematic: { ...build.cinematic, cues, pair } }));
+  }
+  return variant(visual, left => variant(audio, right => save(left, right)));
 }

@@ -1,5 +1,6 @@
 import { actionLabels, productionActions } from './dispatch-task.mjs';
 import { required } from './studio-fields.mjs';
+import { cueLine, returnAnchors, returnSounds } from './transition-cues.mjs';
 import { departmentNominees, findSpecialist, specialistConsultant, specialistTeams, studioLeadership } from './specialist-roster.mjs';
 
 export const leadReviewSchema = `
@@ -345,29 +346,41 @@ export function transitionComparison(assignments, event) {
     assignments.find(item => item.roleId === id && item.actions.includes('plan')));
   if (crew.some(item => !item)) throw new Error('Restore editing and sound planning for this transition.');
   const format = object({
-    visual: object({ landmark: text(125), tradeoff: text(150) }),
-    audio: object({ sound: text(125), caption: text(60), tradeoff: text(150) }),
-    recommendation: { type: 'integer', enum: [1, 2] }, rationale: text(240)
+    visual: object({ landmark: text(60), position: { type: 'string', enum: returnAnchors } }),
+    audio: object({ sound: { type: 'string', enum: Object.keys(returnSounds) }, caption: text(60) }),
+    recommendation: { type: 'integer', enum: [1, 2] }, priority: { type: 'string', enum: ['skip', 'mute', 'first input'] }
   });
   return { format, proposal(answer) {
     try {
-      const { visual, audio, recommendation, rationale } = JSON.parse(answer);
-      const cue = required(visual.landmark, 'Visual cue', 125);
-      const sound = required(audio.sound, 'Sound cue', 125);
-      const caption = required(audio.caption, 'On-screen cue', 60);
+      const { visual, audio, recommendation, priority } = JSON.parse(answer);
+      const cue = cueLine(visual.landmark, 'Visual cue');
+      if (!returnAnchors.includes(visual.position) || typeof audio.sound !== 'string' || !Object.hasOwn(returnSounds, audio.sound)) throw new Error();
+      const sound = returnSounds[audio.sound];
+      const caption = cueLine(audio.caption, 'On-screen cue');
       const key = value => value.normalize('NFKC').toLowerCase().replace(/[\p{P}\s]/gu, '');
       if (!key(cue) || !key(sound) || !key(caption) || key(cue) === key(sound)) throw new Error();
       const options = [
-        ['Lead with a landmark', `Visual cue · ${cue}`, visual.tradeoff],
-        ['Lead with sound', `Sound cue · ${sound}\nCaption when muted · ${caption}`, audio.tradeoff]
+        ['Lead with a landmark', `Marker · ${cue} (${visual.position.replace('-', ' ')})`,
+          'A marker can point to the next action, but it may cover a detail in the scene. Check it on a narrow screen.'],
+        ['Lead with sound', `Sound cue · ${sound}\nCaption · ${caption}`,
+          `${sound} can draw attention away from the movie. On mute, “${caption}” must work alone.`]
       ].map(([title, hint, tradeoff], i) => ({
         title, goal: `Try this as control returns after ${event}.\n${hint}`, tradeoff,
         tasks: [{ assignment: crew[i].number, action: 'plan', instructions:
           'Plan the gameplay cue in the goal. Skip the clip, then replay to the end. Describe the same next action on both paths. Include a muted check.' }]
       }));
-      return validateProposal(crew, { recommendation, rationale, options }, 'Main Studio Agent', 1, false);
+      const hint = recommendation === 1 ? `the marker “${cue}”` : `the caption “${caption}”`;
+      const rationale = new Map([
+        ['skip', `Test whether ${hint} gives enough direction to someone who missed the whole scene.`],
+        ['mute', `Test whether ${hint} still explains the next action with all sound off.`],
+        ['first input', `Compare the first move after each exit. Does ${hint} lead to the same action both times?`]
+      ]).get(priority);
+      const report = validateProposal(crew, { recommendation, rationale, options }, 'Main Studio Agent', 1, false);
+      report.data.leadProposal.options[0].returnCue = { kind: 'landmark', label: cue, anchor: visual.position };
+      report.data.leadProposal.options[1].returnCue = { kind: 'sound', label: caption, sound: audio.sound };
+      return report;
     } catch {
-      throw new Error('Provide a visible landmark, a distinct sound, a short caption and a tradeoff for each option. Recommend 1 or 2.');
+      throw new Error('Provide a landmark label and position, a sound preset, a short caption and a test priority. Recommend 1 or 2.');
     }
   } };
 }

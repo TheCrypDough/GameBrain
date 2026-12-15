@@ -1,6 +1,8 @@
 import { isDeepStrictEqual } from 'node:util';
 import { checkFilmTime, filmFinding, filmPreview } from './film-feedback.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
+import { webBuildFingerprint } from './web-build.mjs';
+import { storySounds } from './story-game.mjs';
 
 export const comparisonSchema = `
   CREATE TABLE revision_comparison (
@@ -22,6 +24,16 @@ export const comparisonSchema = `
 export const comparisonLimits = { criterion: 600, observations: 1800 };
 export const comparisonVerdicts = { baseline: 'Prefer baseline', candidate: 'Prefer candidate',
   equivalent: 'Equivalent on this criterion', inconclusive: 'Needs another check' };
+export const cueVerdicts = { ...comparisonVerdicts, baseline: 'Prefer the marker', candidate: 'Prefer the sound and caption' };
+export const cueChecks = {
+  markerSkip: 'Marker after Skip', markerFull: 'Marker after full playback',
+  soundSkip: 'Sound after Skip', soundFull: 'Sound after full playback'
+};
+
+function cueObservations(input) {
+  return Object.entries(cueChecks).map(([field, name]) =>
+    name + ' · ' + required(input[field], name, 190).replace(/\s+/gu, ' ')).join('\n');
+}
 
 export function preferredRevision(comparison) {
   if (comparison.verdict === 'baseline') return comparison.baseline_id;
@@ -36,7 +48,7 @@ const comparisonRows = `
   JOIN revision a ON a.id = c.candidate_id
 `;
 
-export function createComparisonStore(db, write, project, revision) {
+export function createComparisonStore(db, write, project, revision, insertRevision) {
   function get(projectId, id) {
     const item = db.prepare(comparisonRows + ' WHERE c.project_id = ? AND c.id = ?').get(projectId, id);
     if (!item) throw new StudioError('Comparison not found in this project.', 404);
@@ -55,6 +67,19 @@ export function createComparisonStore(db, write, project, revision) {
     if (pair) return { findingId: pair.finding_id, candidateMs: pair.candidate_ms };
   }
 
+  function cuePair(projectId, id) {
+    const row = db.prepare(`SELECT json_extract(l.build, '$.cinematic') AS a, json_extract(r.build, '$.cinematic') AS b
+      FROM revision_comparison c JOIN revision_web_build l ON c.baseline_id = l.revision_id
+      JOIN revision_web_build r ON c.candidate_id = r.revision_id WHERE c.project_id = ? AND c.id = ?`).get(projectId, id);
+    if (!row?.a || !row.b) return;
+    const a = JSON.parse(row.a), b = JSON.parse(row.b);
+    if (a.pair?.id !== id || !isDeepStrictEqual(a.pair, b.pair)) return;
+    const visual = a.cues.find(c => c.event === a.pair.event)?.returnCue;
+    const audio = b.cues.find(c => c.event === a.pair.event)?.returnCue;
+    if (visual?.kind !== 'landmark' || audio?.kind !== 'sound') throw new StudioError('Reopen the original cue comparison.', 409);
+    return { ...a.pair, visual, audio, soundName: storySounds[audio.sound] };
+  }
+
   return {
     get,
     checkPreference(projectId, id, revisionId) {
@@ -65,6 +90,31 @@ export function createComparisonStore(db, write, project, revision) {
     },
     filmPair,
     feedbackPair,
+    cuePair,
+    existingCuePair(projectId, { id, signature }) {
+      if (!comparisonId.test(id ?? '')) throw new StudioError('Reopen the cue comparison form.');
+      if (!db.prepare('SELECT 1 FROM revision_comparison WHERE id = ?').get(id)) return false;
+      if (cuePair(projectId, id)?.signature !== signature) throw new StudioError('Start a fresh comparison for different cues.', 409);
+      return true;
+    },
+    saveCuePair(projectId, { pair, name, visual, audio }, left, right) {
+      return write(() => {
+        const original = db.prepare('SELECT build FROM revision_web_build WHERE revision_id = ?')
+          .get(revision(projectId, pair.revisionId).id);
+        if (!original || webBuildFingerprint(JSON.parse(original.build)) !== pair.fingerprint ||
+            !comparisonId.test(pair.id) || db.prepare('SELECT 1 FROM revision_comparison WHERE id = ?').get(pair.id)) {
+          throw new StudioError('Reopen your saved game and check the comparison.', 409);
+        }
+        const add = (variant, suffix, notes) => insertRevision(projectId, { label: name + ' · ' + suffix,
+          destination: 'browser', notes: `On ${pair.event}, after Skip or full playback. ${notes}` }, null, null, variant);
+        const before = add(left, 'Marker', `${visual.label} (${visual.anchor}).`);
+        const after = add(right, 'Sound', `${storySounds[audio.sound]} with the caption “${audio.label}”.`);
+        const criterion = `After ${pair.event}, which cue makes the next action easier to find? Check both Skip and full playback.`;
+        db.prepare(`INSERT INTO revision_comparison (id, project_id, baseline_id, candidate_id, criterion, created_at)
+          VALUES (?, ?, ?, ?, ?, ?)`).run(pair.id, projectId, before, after, criterion, new Date().toISOString());
+        return pair.id;
+      });
+    },
     forFinding(projectId, id) {
       return db.prepare(comparisonRows + ` JOIN film_feedback_comparison f ON f.comparison_id = c.id
         WHERE c.project_id = ? AND f.finding_id = ? ORDER BY c.rowid DESC LIMIT 10`).all(projectId, id);
@@ -118,7 +168,8 @@ export function createComparisonStore(db, write, project, revision) {
     },
     review(projectId, id, input) {
       const verdict = choice(input.verdict, comparisonVerdicts, 'comparison verdict');
-      const observations = required(input.observations, 'Comparison observations', comparisonLimits.observations);
+      const observations = cuePair(projectId, id) ? cueObservations(input)
+        : required(input.observations, 'Comparison observations', comparisonLimits.observations);
       write(() => {
         const saved = get(projectId, id);
         if (saved.verdict) {

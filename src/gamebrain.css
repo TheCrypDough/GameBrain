@@ -626,6 +626,43 @@ textarea { resize: vertical; }
 .game-cinematics :is(label, select) { min-width: 0; }
 .game-cinematics .review-video { aspect-ratio: 16 / 9; max-height: 36vh; }
 .game-cinematics [hidden] { display: none; }
+.game-cinematics [name=clearCues] { width: auto; min-height: 0; }
+.cue-heading { margin-block: 28px 20px; overflow-wrap: anywhere; }
+.cue-heading h1 { font-size: clamp(1.85rem, 4vw, 2.65rem); }
+.cue-heading .row { margin-bottom: 14px; font-size: .92rem; column-gap: 18px; }
+.cue-heading .row a:first-child { color: var(--accent); text-decoration: none; }
+.cue-review textarea { scroll-margin-block: 90px; }
+.cue-back { display: none; }
+.cue-heading p, .cue-setup p, .cue-review p { margin: 10px 0; max-width: 76ch; }
+.cue-review, .cue-setup { overflow-wrap: anywhere; }
+.cue-review :is(label, select), .cue-setup :is(label, select, fieldset) { min-width: 0; }
+.cue-review button[aria-pressed=true] { color: var(--canvas); background: var(--accent); }
+.cue-review .cue-current { border-color: var(--accent); }
+.cue-review .compare-coach { padding: 12px; }
+.cue-review .row { gap: 6px; }
+.cue-review .row button { padding-inline: 10px; }
+.cue-review [data-cue-status] { min-height: 3em; }
+.cue-review [data-hint] { color: var(--accent); }
+.cue-setup fieldset { padding: 0; border: 0; }
+.cue-setup legend { margin-bottom: 8px; }
+.cue-setup [data-listen] { margin-bottom: 14px; }
+.cue-setup [data-listening] { font-size: .88rem; margin-inline-start: 10px; }
+.cue-anchors { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.cue-anchors label { display: block; position: relative; margin: 0; }
+.cue-anchors input { position: absolute; inset: 0; opacity: 0; cursor: pointer; height: 100%; margin: 0; }
+.cue-anchors span { display: grid; place-items: center; height: 44px; border: 1px solid var(--rule); color: var(--muted); }
+.cue-anchors input:checked + span { color: var(--accent); border-color: var(--accent); background: var(--canvas); }
+.cue-anchors input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: 1px; }
+@media (min-width: 900px) and (min-height: 770px) {
+  .cue-review .compare-coach { position: sticky; top: 10px; }
+}
+@media (max-width: 800px) {
+  .cue-heading { margin-block: 16px; }
+  .cue-heading .row { margin-bottom: 10px; }
+  .cue-review .row { flex-wrap: nowrap; }
+  .cue-review .row button { font-size: .88rem; padding-inline: 6px; min-height: 44px; }
+  .cue-back { display: inline-block; margin-top: 6px; }
+}
 [data-course-editor] canvas { display: block; max-width: 100%; max-height: 48vh; cursor: crosshair; touch-action: manipulation; }
 [data-course-editor] .row { margin-bottom: 12px; }
 [data-course-points] { max-height: 270px; overflow-y: auto; }
