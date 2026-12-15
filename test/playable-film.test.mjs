@@ -42,7 +42,10 @@ const story = [
 ];
 
 const checkModel = process.env.GAMEBRAIN_TEST_CHROMIUM && process.env.GAMEBRAIN_TEST_FILM_RECHECK_OPENBOT;
-test('renders, reviews, exports and publishes one captioned film with two playable paths', { timeout: checkModel ? 480_000 : 150_000 }, t => filmStudio(t));
+// The interactive run includes branch retests, the comparison, a frozen screening
+// and teaser export. Leave room for encoding when other browser tests run beside it.
+test('renders, reviews, exports and publishes one captioned film with two playable paths',
+  { timeout: checkModel ? 480_000 : process.env.GAMEBRAIN_TEST_CHROMIUM ? 210_000 : 150_000 }, t => filmStudio(t));
 test('film team proposes two playable versions with no changes until save', { timeout: 360_000 }, t => filmStudio(t, { planning: true }));
 test('timed choices preserve both outcomes through the film team, rehearsal and browser screening',
   { timeout: 180_000 }, t => filmStudio(t, { timing: true }));
