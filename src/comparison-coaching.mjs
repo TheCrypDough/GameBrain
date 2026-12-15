@@ -181,7 +181,8 @@ export function comparisonDiscussion(db, reports, projectId, pair) {
   if (changes?.renders) evidence.renders = changes.renders;
   const signature = createHash('sha256').update(JSON.stringify([pair.id, pair.baseline_id, pair.candidate_id,
     pair.criterion, link.brief_id, roles, sides, paths, evidence, study?.signature])).digest('hex');
-  return { signature, evidence, sides, roles, crew, guided: study, playable: Boolean(paths), experimentNoteId: link.brief_id };
+  return { signature, evidence, sides, roles, crew, guided: study, playable: Boolean(paths), experimentNoteId: link.brief_id,
+    ...(changes?.listening && { listening: changes.listening }) };
 }
 
 export function comparisonReports(pair, study) {

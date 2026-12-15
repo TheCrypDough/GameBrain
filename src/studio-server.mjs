@@ -1579,6 +1579,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const project = store.project(projectId);
           back = `/studio/projects/${projectId}`;
           const recheckId = url.searchParams.get('recheck');
+          const comparisonId = url.searchParams.get('comparison');
+          const discussionId = url.searchParams.get('discussion');
+          if (comparisonId !== null || discussionId !== null) {
+            const fields = ['comparison', 'revision', ...(discussionId !== null ? ['discussion'] : [])];
+            if (operation || method !== 'GET' || url.searchParams.size !== fields.length || fields.some(key => !url.searchParams.get(key))) {
+              throw new StudioError('Open one version of a comparison on Canvas.');
+            }
+          }
           if (recheckId !== null && (operation || url.searchParams.size !== 1)) {
             throw new StudioError('Open one saved experiment check at a time.');
           }
@@ -1757,7 +1765,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const selectedId = request.headers['x-canvas-revision'];
             const follow = request.headers['x-canvas-followup'];
             const parent = request.headers['x-canvas-recheck'];
-            const replay = follow || parent ? store.missions.replayReply(projectId, parent ?? '', selectedId ?? '', follow ?? '') : null;
+            const comparison = request.headers['x-canvas-comparison'];
+            if (parent && comparison) throw new StudioError('Choose one conversation on Canvas.');
+            const replay = comparison ? store.missions.comparisonReply(projectId, comparison, selectedId ?? '', follow ?? '')
+              : follow || parent ? store.missions.replayReply(projectId, parent ?? '', selectedId ?? '', follow ?? '') : null;
             const value = { ...feed, latest, versionKey: working?.key, working: workingPanel(projectId, working, selectedId),
               ...(replay && { replay: replayDecision(back, replay) }),
               releaseStep: stepFor(selectedId) };
@@ -1789,6 +1800,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           let trial = recheck && { ...recheck, recheck: true, canDiscuss: chatScope && canPlanCanvasReply(scope),
             reply: recheck.recent && store.missions.replayReply(projectId, recheck.id, recheck.reference.revisionId, recheck.recent.id),
             mode: scope?.mode, scopeId: scope?.id };
+          if (comparisonId !== null) {
+            const conversation = store.missions.comparisonConversation(projectId, comparisonId, url.searchParams.get('revision'), discussionId);
+            if (conversation.outcome) {
+              const { paths } = await outcomePaths(store, webBuilds, projectId, conversation.reference.revisionId);
+              recordedOutcome(paths, conversation.outcome);
+            }
+            trial = { ...conversation, canDiscuss: chatScope && canPlanCanvasReply(scope), mode: scope?.mode, scopeId: scope?.id };
+          }
           if (checkId !== null) {
             const checks = store.missions.teamChecks;
             const check = checks.open(projectId, checkId);
@@ -2506,6 +2525,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (operation === 'plan') {
               const saved = store.comparisons.get(projectId, id);
               const guide = store.missions.comparisonDiscussion(projectId, saved);
+              const onCanvas = fields.intent === 'discuss';
+              if (onCanvas && Object.keys(fields).some(key => !['intent', 'scopeId', 'requestId', 'revisionId', 'signature', 'message'].includes(key))) {
+                throw new StudioError('Only send your message and the selected comparison evidence.');
+              }
               if (!runner.localTextConfigured || !guide || !saved.verdict) {
                 throw new StudioError('Record your comparison verdict and set up local planning first.', 409);
               }
@@ -2518,6 +2541,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 ...Object.fromEntries((guide.roles ?? comparisonRoles(delegate)).map(role => ['role-' + role, 'yes']))
               }, { kind: 'direct', requestId: fields.requestId, question: fields.message,
                 comparison: { id, signature: fields.signature, revisionId: fields.revisionId } });
+              if (onCanvas) {
+                if (request.headers.accept === 'application/json') return canvasReply(response,
+                  { ...question, nextId: randomUUID(), directionId: randomUUID(), craftId: randomUUID() }, 201);
+                return redirect(response, `/studio/projects/${projectId}/canvas?comparison=${id}&revision=${fields.revisionId}&discussion=${question.id}`);
+              }
               return redirect(response, `/studio/projects/${projectId}/missions/${question.id}`);
             }
             if (operation === 'direction') {
@@ -2526,7 +2554,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               const directionMission = source.experimentNoteId && option === 1 ? fromMission : undefined;
               const direction = { directionMission, contributorTask: fields.contributorTask };
               const follow = request.headers['x-canvas-followup'];
-              if (follow && (directionMission !== follow || !source.recheckMissionId)) {
+              const comparison = request.headers['x-canvas-comparison'];
+              if (comparison ? comparison !== id || fromMission !== follow || source.recheckMissionId ||
+                  (source.experimentNoteId && directionMission !== follow) ||
+                  request.headers['x-canvas-revision'] !== source.canvasReference?.revisionId
+                : follow && (directionMission !== follow || !source.recheckMissionId)) {
                 throw new StudioError('Reopen this edit from its team reply.', 409);
               }
               const savedDirection = url => follow && request.headers.accept === 'application/json'
