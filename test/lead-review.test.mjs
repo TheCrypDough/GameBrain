@@ -13,6 +13,7 @@ import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createOllamaRunner } from '../src/ollama-runner.mjs';
 import { createPortableEngineRunner, portableSpecialist } from '../src/portable-engine.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
+import { replayPractice, replayLimit } from '../src/replay-coach.mjs';
 import { specialistConsultant, specialistTeams } from '../src/specialist-roster.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
@@ -123,12 +124,48 @@ test('the department selects a focus and the first specialist owns a proposal, n
   assert.doesNotMatch(saved.answer, /guarantees/u);
 });
 
+test('the specialist can only assign a guided replay supported by this version', () => {
+  const assignments = ['maker', 'reviewer'].map((roleId, number) => ({ roleId, name: roleId, number, actions: ['plan'] }));
+  const game = { medium: 'game', view: { source: 'web' }, tests: [{ outcome: 'passed' }] };
+  const film = { medium: 'film', view: { source: 'preview' } };
+  const paths = { medium: 'branching', playable: true, view: { source: 'web' } };
+  const examples = [
+    [{ ...game, gameCheck: 'text' }, game, /browser matched the text/u],
+    [{ ...game, gameCheck: 'stopped', tests: [{ outcome: 'failed' }] }, game, /browser stopped/u],
+    [{ ...film, render: { cues: [{ kind: 'music', atMs: 100 }] } }, { ...film, render: { cues: [] } }, /render settings/u],
+    [{ ...paths, render: { summary: '1 picture clip' } }, paths, /saved path/u]
+  ];
+  for (const [reference, missing, explanation] of examples) {
+    const { medium } = reference;
+    const checker = experimentCheck(medium, reference);
+    const [check, ...standard] = checker.format.properties.check.enum;
+    const response = JSON.stringify({ check });
+    const body = checker.read(response).answer;
+    const team = { replies: [{}, { roleId: 'maker' }, { roleId: 'reviewer', body }] };
+    assert.deepEqual(standard, experimentCheck(medium).format.properties.check.enum);
+    assert.throws(() => experimentCheck(medium, missing).read(response), /available checks/u);
+    assert.throws(() => experimentRevision(assignments, team, missing), /original check/u);
+    assert.match(replayLimit(reference), explanation);
+    const practice = replayPractice(reference, body);
+    const plan = experimentRevision(assignments, team, { ...reference, repeat: 'Try again.' });
+    for (const [recommendation, rationale] of [[1, practice.repeat], [2, practice.compare]]) {
+      const proposal = plan.retry('').read(JSON.stringify({ edit: 1, recommendation })).data.leadProposal;
+      assert.equal(proposal.rationale, rationale);
+      assert.equal(proposal.options[0].tasks[0].instructions, body);
+    }
+    assert.ok(practice.first[1] && practice.second[1] && practice.hint);
+    assert.ok(!JSON.stringify(practice).includes('atMs'));
+  }
+});
+
 test('the lead explains the actual observation method without repeating a claim about the result', () => {
   const assignments = ['maker', 'reviewer'].map((roleId, i) => ({ roleId, name: roleId, number: i + 1, actions: ['plan'] }));
   const lessons = new Set();
   for (const medium of ['game', 'film', 'branching', 'other']) {
     const check = experimentCheck(medium);
     for (const body of check.format.properties.check.enum) {
+      const practice = replayPractice({ medium }, body);
+      assert.ok(practice.first[1] && practice.second[1] && practice.hint);
       const team = { replies: [{ roleId: 'lead' }, { roleId: 'maker' }, { roleId: 'reviewer', body }] };
       const plan = experimentRevision(assignments, team, { repeat: 'Repeat under the same conditions.', medium });
       assert.ok(!plan.format.properties.rationale);

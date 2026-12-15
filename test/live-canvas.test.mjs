@@ -253,6 +253,12 @@ test('the original team plans from a creator-selected build after an experiment 
   if (!chrome) assert.equal(store.missions.comparisonGuide(project, pair), undefined);
   else {
     const original = comparisonPlanSource(pair, study, revisionId);
+    assert.equal(original.canvasReference.gameCheck, 'stopped');
+    const consoleError = structuredClone(study);
+    consoleError.guided.evidence.tests[1].outcome = 'failed';
+    const finished = comparisonPlanSource(pair, consoleError, candidate);
+    assert.equal(finished.canvasReference.gameCheck, undefined);
+    assert.equal(finished.canvasReference.tests[0].passed, 3);
     assert.deepEqual(original.canvasReference.tests, [{ id: reports[0], profile: 'phone', passed: 2,
       outcome: 'failed', sequence: 'Tap → Tap → Stopped at step 3 · Text check' }]);
   }
@@ -297,6 +303,7 @@ test('the original team plans from a creator-selected build after an experiment 
   const sequence = 'Tap → Tap → Text check';
   for (const packet of sent) {
     assert.deepEqual(packet.canvasReference.tests, chrome ? [{ profile: 'phone', passed: 3, outcome: 'passed', sequence }] : []);
+    assert.match(packet.canvasReference.evidenceLimit, chrome ? /browser matched the text/u : /no matched browser test/u);
     assert.doesNotMatch(JSON.stringify(packet), /tap button|expect text output/u);
     if (packet.assignments) assert.deepEqual(packet.canvasReference.priorIdea, { status: 'unverified', suggestion: study.evidence.suggestion });
     else assert.equal(packet.canvasReference.priorIdea, undefined);
@@ -361,15 +368,56 @@ test('the original team plans from a creator-selected build after an experiment 
     assert.ok(link.includes('revision=' + candidate) && link.includes('report=' + reports[1]) && !link.includes(reports[0]));
     assert.equal((await request(link)).status, 200);
     await report.locator('[name=ideaStatus]').selectOption(follow.ideaStatus);
+    const practice = report.locator('[data-practice]');
+    // Let Chrome paint the scrolled page before tapping where the game iframe was.
+    await practice.locator('summary').scrollIntoViewIfNeeded();
+    await tab.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    await practice.locator('summary').tap();
+    await practice.locator('[data-practice-note]').first().waitFor({ timeout: 4000 });
+    if (!model) {
+      assert.match(replies[2].answer, /Compare the text result/u);
+      assert.match(await practice.innerText(), /Text result[\s\S]+During play/u);
+    }
+    await practice.getByRole('button', { name: /Back to player/u }).tap();
     assert.ok(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     for (let i = 0; i < 2; i++) await player.getByRole('button', { name: 'Signal' }).tap();
     assert.equal(await player.locator('output').innerText(), '4');
     await tab.locator('#lc-text').fill('Keep this unsent note.');
     follow.requestId = await report.locator('[name=requestId]').inputValue();
-    await report.locator('textarea').fill(follow.message);
+    const fields = practice.locator('[data-practice-note]');
+    const message = report.locator('[name=message]');
+    const move = practice.getByRole('button', { name: 'Move notes into report' });
+    await move.tap();
+    assert.match(await practice.getByRole('status').innerText(), /observation first/u);
+    const labels = await fields.evaluateAll(notes => notes.map(note => note.dataset.practiceNote));
+    assert.equal(labels.length, 2);
+    await fields.first().fill('The output read four.');
+    await practice.getByRole('button', { name: 'Restart for second pass' }).tap();
+    await player.getByText('0', { exact: true }).waitFor();
+    assert.equal(await fields.first().inputValue(), 'The output read four.');
+    assert.equal(await tab.locator('#lc-text').inputValue(), 'Keep this unsent note.');
+    for (let i = 0; i < 2; i++) await player.getByRole('button', { name: 'Signal' }).tap();
+    assert.equal(await player.locator('output').innerText(), '4');
+    await fields.last().fill('I noticed two changes.');
+    await message.fill('x'.repeat(1590));
+    await move.tap();
+    assert.match(await practice.getByRole('status').innerText(), /Both drafts are unchanged/u);
+    assert.equal(await message.inputValue(), 'x'.repeat(1590));
+    assert.equal(await fields.first().inputValue(), 'The output read four.');
+    await message.fill(follow.message);
+    await move.tap();
+    assert.equal(await fields.first().inputValue(), '');
+    assert.equal(await fields.last().inputValue(), '');
+    const composed = follow.message + '\n' + labels[0] + ' · The output read four.\n' + labels[1] + ' · I noticed two changes.';
+    assert.equal(await message.inputValue(), composed);
+    follow.message = composed.replace('I noticed two changes.', 'I saw two changes.');
+    await message.fill(follow.message);
+    await fields.last().fill('Private rehearsal note.');
+    assert.equal(store.missions.list(project).length, count);
     await report.getByRole('button', { name: 'Draft a team follow-up' }).tap();
     await report.getByRole('link', { name: 'Review draft ↗' }).waitFor();
-    assert.equal(await report.locator('textarea').inputValue(), '');
+    assert.equal(await message.inputValue(), '');
+    assert.equal(await fields.last().inputValue(), 'Private rehearsal note.');
     assert.equal(await player.locator('output').innerText(), '4');
     assert.equal(await tab.locator('#lc-text').inputValue(), 'Keep this unsent note.');
   }
@@ -444,7 +492,7 @@ test('the original team plans from a creator-selected build after an experiment 
   assert.equal(followPackets[0].missionGoal, follow.message);
   assert.ok(followPackets[0].sourcePost.precedingQuestion.includes(replies[2].answer));
   assert.ok(followPackets.at(-1).canvasReply.precedingQuestion.includes(replies[2].answer));
-  for (const excluded of [observations, brief, 'inconclusive', 'Keep this unsent note.', fromMission, candidate, message]) {
+  for (const excluded of [observations, brief, 'inconclusive', 'Keep this unsent note.', 'Private rehearsal note.', 'I noticed two changes.', fromMission, candidate, message]) {
     assert.ok(!JSON.stringify(followPackets).includes(excluded), excluded);
   }
   assert.equal((await request(base + '/canvas?recheck=' + replyId)).status, 200);
@@ -516,6 +564,7 @@ test('the original team plans from a creator-selected build after an experiment 
     assert.ok(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     assert.equal(await player.locator('output').innerText(), '4');
     assert.equal(await tab.locator('#lc-text').inputValue(), 'Keep this unsent note.');
+    assert.equal(await report.locator('[data-practice-note]').last().inputValue(), 'Private rehearsal note.');
   }
   const draft = await request(location + '/tasks/' + last.id + '/proposal', { option: '0' });
   assert.equal(draft.status, 201);
@@ -585,6 +634,22 @@ test('the original team plans from a creator-selected build after an experiment 
     fromTask: sameTeam.at(-1).id })).status, 409);
   assert.ok((await (await request(path)).text()).includes(location));
   if (!model) {
+    if (chrome) {
+      const original = await post(route, { ...plan, requestId: randomUUID(), revisionId,
+        message: 'Where should I begin when the test stops?' });
+      const missionId = original.split('/').at(-1);
+      const start = packets.length;
+      const originalTasks = await run(missionId);
+      assert.match(originalTasks[2].answer, /first unfinished step/u);
+      const stopped = await (await request(base + '/canvas?recheck=' + missionId)).text();
+      assert.ok(stopped.includes('At the stop') && stopped.includes('report=' + reports[0]));
+      assert.ok(!stopped.includes('data-practice-restart') && !stopped.includes('Private rehearsal note.'));
+      for (const packet of packets.slice(start)) {
+        assert.match(packet.canvasReference.evidenceLimit, /browser stopped/u);
+        assert.equal(packet.canvasReference.tests[0].sequence, 'Tap → Tap → Stopped at step 3 · Text check');
+        assert.doesNotMatch(JSON.stringify(packet), /tap button|expect text output|Private rehearsal note/u);
+      }
+    }
     const latest = await build();
     const link = randomUUID();
     const pairPath = await post(base + '/comparisons', { id: link, baseline: candidate, candidate: latest,
@@ -609,6 +674,7 @@ test('the original team plans from a creator-selected build after an experiment 
   assert.equal(offline.status, 200);
   const offlinePage = await offline.text();
   assert.ok(offlinePage.includes('Set up local planning') && offlinePage.includes('data-revision="' + candidate + '"'));
+  assert.ok(offlinePage.includes('Guide me through this check') && !offlinePage.includes('data-move-notes'));
   assert.ok(!offlinePage.includes('name="intent" value="recheck"'));
   const blocked = await request(recheck, { ...follow, requestId: randomUUID() });
   assert.equal(blocked.status, 409, await blocked.clone().text());

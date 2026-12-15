@@ -296,6 +296,8 @@ In a new experiment discussion the three department voices work from the chosen 
 
 The saved version can supply the sequence of browser operations from a matched test or a summary of the layers in a matched render. The team receives operation names and layer counts. Studio keeps selectors, expected values, report keys and sound positions for private review. A scheduled sound start can be replayed on a standalone screening without changing the creator’s mark. A playable movie retains the selected route into the outcome.
 
+In a guided replay, the second specialist chooses an observation method supported by that version. The creator and team see the same explanation of what remains uncertain. The two prompts help the creator compare observations on the unchanged work. Practice notes live only in the open tab. Moving them into a report makes an editable draft. Only sending the report shares its text. The specialist’s method also supplies the Main Studio Agent’s explanation for checking again or trying an edit on a copy.
+
 ### Announcement campaign
 
 A named link to a public prelaunch announcement. Studio records the first tagged visit per browser each UTC day, and attributes a first-time project follow to the campaign link used when following.

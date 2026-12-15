@@ -3,6 +3,7 @@ import { readGodotTuning, tuningFormat, tuningProposal } from './godot-tuning.mj
 import { audienceComparison, audienceGuidance, canvasComparison, creativeDirector, cueComparison, departmentAdvice, departmentAdviceFormat, experimentCheck, experimentDelegation, experimentRevision, experimentSpecialist, leadProposal, leadProposalFormat, playableComparison, playableGuidance, repeatComparison, repeatGuidance, roundtableSeat, studioLead, transitionComparison } from './lead-review.mjs';
 import { createLocalWorker } from './local-worker.mjs';
 import { productionRequest } from './production-handoff.mjs';
+import { replayLimit } from './replay-coach.mjs';
 import { reviewConstraint } from './film-outcomes.mjs';
 import { delegationFormat, delegationReport } from './creative-guide.mjs';
 import { copyAdvice } from './copy-review.mjs';
@@ -113,7 +114,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     const replay = canvasSource?.experimentNoteId && canvasSource.canvasReference;
     const focus = replay && work.crew && experimentDelegation(work.crew, replay.medium);
     const maker = replay && work.delegatedTask && !work.delegatedTask.previous && experimentSpecialist(replay);
-    const recheck = replay && work.delegatedTask?.previous && experimentCheck(replay.medium);
+    const recheck = replay && work.delegatedTask?.previous && experimentCheck(replay.medium, replay);
     const cueAdvice = focus || maker || recheck || (canvasSource?.investigation ? reportAdvice(work) : canvasSource?.transition && transitionAdvice(work));
     const movingCue = work?.editorialReview?.movingCue;
     const editorial = work?.editorialReview && !work.crew && editorialAdvice(work.roleId, input.context.goal, movingCue);
@@ -334,6 +335,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         : origin.ideaStatus === 'tried' ? { status: 'creator-tried', suggestion: origin.earlierSuggestion }
         : revisionPlan ? { status: 'unverified', suggestion: origin.earlierSuggestion } : undefined);
       packet.canvasReference = { label, source, evidence: marked ? instruction : selectedEvidence ?? repeat,
+        evidenceLimit: replayLimit(referenceVersion),
         repeat: instruction, view: { source: view.source, marked },
         ...(recordedChanges && { recordedChanges }),
         ...(priorIdea && { priorIdea }),
@@ -359,7 +361,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
           'In change, propose one edit on a copy. Start with an action verb. Preserve the intended number of responses per input. Never assume any existing controls, events or characters. In tradeoff, give only a possible drawback using could or might. Never promise a benefit. Write one short sentence per field ending with a period.' :
           canvasPlan ? 'Only plan the selected option. Use its goal and observable check. Explain how to try it without claiming a result.' :
           focus ? 'Choose the focus that best addresses the creator’s question. Studio will assign an edit and an independent check.' :
-          recheck ? 'Choose the check that best shows whether the previous specialist’s proposed edit is needed. Use the creator’s question and the unchanged version.' :
+          recheck ? 'Choose a check that addresses the creator’s question and the gap in evidenceLimit. Use the unchanged version to decide whether the previous specialist’s proposed edit is needed.' :
           'Propose one small edit to try on a copy. Explain what difference the creator could count, see or hear.') :
         repeat ? 'Keep the reported cue visible or audible throughout. Keep the original controls and equipment. Never assume extra feedback or features.' :
         movingCue ? 'Ask the creator to watch and listen with sound on at the same volume. Compare how the sound relates to the picture.' :

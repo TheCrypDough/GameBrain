@@ -218,6 +218,10 @@ export function comparisonPlanSource(pair, study, revisionId) {
     const summary = 'Original · ' + evidence.labels[0] + '\nRevision · ' + evidence.labels[1];
     const tests = evidence.medium === 'game' && study.sides[index].source === 'web' && study.guided?.evidence.tests?.[index];
     const sequence = tests && browserSequence(tests);
+    // Only matched reports qualify. Console errors can fail the overall run
+    // after every step completed, so a failure alone is not an interruption.
+    const gameCheck = !sequence ? undefined : tests.firstUnfinished ? 'stopped'
+      : tests.outcome === 'passed' && tests.completedOperations.at(-1) === 'expect text' ? 'text' : undefined;
     const tested = sequence ? [{ id: study.guided.frames[index].id, profile: tests.profile,
       passed: tests.passed, outcome: tests.outcome, sequence }] : [];
     const render = evidence.renders?.[index];
@@ -229,6 +233,7 @@ export function comparisonPlanSource(pair, study, revisionId) {
         source: side + ' · Revision comparison', tests: tested, evidence: summary, view: study.sides[index],
         repeat: evidence.repeats[index], medium: evidence.medium, selectedEvidence: evidence.labels[index],
         ...(evidence.recordedChanges && { recordedChanges: evidence.recordedChanges[index] }),
+        ...(gameCheck && { gameCheck }),
         ...(render && { render: study.playable ? { summary: render.summary } : render }),
         ...(study.playable && { playable: true }) } };
   }

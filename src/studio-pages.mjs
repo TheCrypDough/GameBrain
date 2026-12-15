@@ -31,7 +31,8 @@ import { releaseTarget } from './release-targets.mjs';
 import { steamCampaignTag, steamCampaignUrl, steamMetricEntries, steamMetrics } from './steam-campaign.mjs';
 import { hasRevisionPackage, isPrivateIOSPackage } from './revision-package.mjs';
 import { godotSpecialist } from './godot-runner.mjs';
-import { canConveneLeads, canPlanCanvasReply, canvasAssignmentTitle, replayLesson, roundtableTeam } from './lead-review.mjs';
+import { canConveneLeads, canPlanCanvasReply, canvasAssignmentTitle, roundtableTeam } from './lead-review.mjs';
+import { replayLesson, replayLimit } from './replay-coach.mjs';
 import { debriefQuestionLimit, defaultDebriefQuestion } from './production-debrief.mjs';
 import { assetKinds, canInspectLibraryImage } from './library-files.mjs';
 import { marketingChannels, marketingCopyLimit } from './marketing-store.mjs';
@@ -6615,7 +6616,7 @@ export function replayDecision(base, { id, goal, state, tasks, source }, inline 
   const last = tasks.at(-1);
   const proposal = !next && last?.lead_proposal && JSON.parse(last.lead_proposal);
   const check = proposal && proposal.options[0].tasks[0].instructions;
-  const lesson = proposal && replayLesson(reference.medium, check, proposal.recommendation);
+  const lesson = proposal && replayLesson(reference, check, proposal.recommendation);
   const mark = reference.view?.ms;
   const selected = Number.isInteger(mark) ? 'Your review mark · ' + (mark / 1000).toFixed(3) + ' s'
     : reference.selectedEvidence ?? reference.repeat;
@@ -6634,7 +6635,7 @@ export function replayDecision(base, { id, goal, state, tasks, source }, inline 
       source.ideaStatus === 'absent' ? 'You left the earlier idea out' : 'Earlier idea · unverified'}${source.recheckMissionId && inline ?
         '' : ' · ' + e(source.earlierSuggestion)}</p>` : ''}
     <p><strong>Saved version</strong> · ${e(reference.label)} · ${e(selected)}</p>
-    ${source.recheckMissionId && inline ? '' : replayEvidence(base, reference)}
+    ${source.recheckMissionId && inline ? '' : replayEvidence(base, reference) + `<p class="muted">${e(replayLimit(reference))}</p>`}
     ${facts.length ? `<p class="replay-facts">${facts.map(e).join(' ')}</p>` : ''}
     ${lesson ? `<p><strong>${e(last.specialist)} suggests ${recommendEdit ? 'one edit on a copy' : 'checking again first'}</strong></p>
       <p>${e(lesson)}</p>

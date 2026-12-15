@@ -2286,6 +2286,19 @@ In new discussions, **Did you try the earlier idea here?** controls one report a
 
 Your message always goes to the team, including anything you type about the idea. The next report starts at **Unsure**. Older saved discussions keep their original briefing.
 
+##### Try a guided replay
+
+From **Try this check on Canvas**, open **Guide me through this check**. The second specialist chooses the exercise. The brief explanation above it tells you what still needs your judgment. Keep the same version open for both observations.
+
+- **Game** — If the browser matched text, try reading the result on the first pass. Use **Restart for second pass** to repeat the inputs at the same pace. Could you pick out the individual changes? A counter that ends at four after two taps might have advanced twice by two. Count what you noticed before deciding how to change the feedback.
+- **Interrupted test** — Open the report, repeat any completed steps and try the first unfinished one yourself. If it works by hand, compare the starting state and timing with the recorded run. A failed run that completed every step needs a different investigation.
+- **Screening** — For a sound comparison, use **Replay with sound** and **Replay muted**. Both start from the same lead-in. Pause to end the temporary mute. If you already muted the player, turn its sound on yourself when you want the mix. The buttons leave your review mark alone.
+- **Playable movie** — Follow the displayed choice or wait. Note a detail just before the transition, then look for it in the opening image of the next scene. If you want a second viewing, restart and follow the same path.
+
+Write either observation or both. Practice notes stay in this tab while the player restarts or the team replies. Leaving the page can lose them. You can practice with planning turned off.
+
+**Move notes into report** appends your notes to the draft with their labels. If the combined draft is too long, both fields keep their text. Read and edit the report before sending it. The team receives the submitted wording. No practice action records a verdict, approves work or sends a message.
+
 ##### Work with the reply on Canvas
 
 After sending a follow-up, keep playing or watching. Under the report box, follow the department head’s assignments, the first idea and the independent check as they arrive. You can see who replies next. **Awaiting approval** means the team is waiting for you. Open the mission to approve the draft or check on a paused task.
