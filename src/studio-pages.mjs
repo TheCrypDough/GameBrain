@@ -2022,8 +2022,16 @@ function cueScreen(base, path, saved, pair, variants) {
       return `<p class="cue-reported">${e(line)}</p>`;
     }).join('')}
     ${pair.reviews.map((review, index) => `<p><a href="${base}/missions/${e(review.id)}">${index ? 'Earlier' : 'Latest'} team review · ${e(review.state)}</a></p>`).join('')}
+    ${pair.response ? `<article id="team-review" class="first-response">
+      <p class="cue-change">First play · ${pair.response.cue} · ${e(pair.response.exit)}</p>
+      <h3>${e(pair.response.reaction)}</h3><p>“${e(pair.response.observation)}”</p>
+      <p class="meta">${pair.response.move ? 'Game reported · ' + e(pair.response.move) : 'No move shared'}</p>
+      <p>${e(pair.response.check)}</p>
+    </article>` : ''}
     ${scope ? `<form method="post" action="${path}/return-team">
       <input type="hidden" name="requestId" value="${randomUUID()}"><input type="hidden" name="scopeId" value="${e(scope.id)}">
+      ${pair.response ? `<label class="first-move"><input type="checkbox" autocomplete="off" name="firstPlayId" value="${pair.response.id}">
+        Include this player response in the team review</label>` : ''}
       <label>Ask the transition team<textarea name="question" maxlength="600" rows="3" required>What do my four observations tell us? Explain one change worth trying and how to check it.</textarea></label>
       <p>Your notes, kept moves, verdict and cues go to the team.${earlier ? ' The team also gets the earlier verdict and what changed in the cut. Your earlier notes stay here.' : ''} It keeps your words and suggests where to place the marker and which sound to try. You can edit both labels.</p>
       <button class="action">${scope.mode === 'yolo' ? 'Run team review' : 'Draft team review'}</button>
@@ -2056,6 +2064,7 @@ function cueScreen(base, path, saved, pair, variants) {
       <p class="meta">Switching ${earlier ? 'cuts or cues' : 'cues'} restarts the game. Your notes stay here. Try muting the video to check the caption.</p>
       </section>
       <section class="panel comparison-verdict" id="comparison-verdict">
+        ${pair.firstPlayAvailable ? `<p><a href="${path}/first-play" target="_blank" rel="noopener">First play · Invite a player or read responses ↗</a></p>` : ''}
         ${earlier ? `${earlierCueReview(base, earlier)}<h2>Revised cut</h2><p class="cue-check">${e(sceneCheck(pair.recut))}</p>` : ''}
         ${saved.verdict ? reviewed : `<h2>What helped you?</h2>
         <p class="meta">If the game reports a move, check it before keeping it. Time includes pauses after the scene. Your notes and kept moves save with your verdict.</p>

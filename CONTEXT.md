@@ -124,6 +124,10 @@ Two private browser game revisions share the same saved game, clip and event. On
 
 When a creator changes the video or captions at just that event, they can repeat the reviewed comparison with the same cues. Earlier playback is for reference. Only the revised cut supplies new observations, kept moves and a verdict. The team can see the earlier verdict and what changed. The earlier notes stay in the original review.
 
+### First play
+
+A creator invites one person to play one version of a gameplay cue comparison without seeing Studio, the alternative cue or earlier judgments. The invitation expires. A response the player chooses to share stays on that comparison and revision. The player's words, an optional move reported by the game and the creator's verdict are three different kinds of evidence. The creator can include one response in a private transition team review.
+
 ### First move
 
 The first action a game reports accepting when control returns after a cinematic. In a gameplay cue comparison the creator can keep that action, its result, elapsed time and mute setting beside a written observation. The report belongs to one cue and one exit. It is a suggestion until the creator keeps it and records a verdict. A reported destination can be an intermediate step or a wrong turn. Team retests preserve the reviewed marker and caption until the creator edits them.

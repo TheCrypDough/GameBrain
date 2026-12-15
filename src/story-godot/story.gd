@@ -138,7 +138,7 @@ func _center_page() -> void:
 		$Page.size.y = size.y - margin - 36.0
 
 func reset() -> void:
-	if in_scene:
+	if _scene_active():
 		return
 	if cinematics and moves > 0:
 		cinematics.reportMove("Restart", "Back at start")
@@ -148,7 +148,7 @@ func reset() -> void:
 	_show_turn("")
 
 func choose(side: String) -> void:
-	if in_scene or not ready_to_play or lives == 0 or index >= turns.size() or not side in ["A", "B"]:
+	if _scene_active() or not ready_to_play or lives == 0 or index >= turns.size() or not side in ["A", "B"]:
 		return
 	var current: Dictionary = turns[index]
 	var advances: bool = current.advanceButton == side
@@ -175,13 +175,17 @@ func _transition(action: String, outcome: String, event: String) -> void:
 	in_scene = cinematics.active
 	set_process(in_scene)
 
-# Only poll during a bound clip. Completion, skip and playback errors all
-# release the same lock and start the next sound clue exactly once.
+# A browser can return focus and deliver a key before Godot's next frame.
+# Check at input time too, so the first action after the clip isn't lost.
 func _process(_delta: float) -> void:
-	if not cinematics.active:
+	_scene_active()
+
+func _scene_active() -> bool:
+	if in_scene and not cinematics.active:
 		set_process(false)
 		in_scene = false
 		_play()
+	return in_scene
 
 func _show_turn(feedback: String) -> void:
 	var won := index == turns.size()
@@ -216,7 +220,7 @@ func _show_turn(feedback: String) -> void:
 	_play()
 
 func _toggle() -> void:
-	if in_scene:
+	if _scene_active():
 		return
 	sound_on = not sound_on
 	enable.text = "Sound on" if sound_on else "Sound off"
@@ -230,7 +234,7 @@ func _play() -> void:
 		$Audio.play()
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if in_scene or not ready_to_play or not event is InputEventKey or not event.pressed or event.echo or event.alt_pressed or event.ctrl_pressed or event.meta_pressed:
+	if _scene_active() or not ready_to_play or not event is InputEventKey or not event.pressed or event.echo or event.alt_pressed or event.ctrl_pressed or event.meta_pressed:
 		return
 	match event.keycode:
 		KEY_A: choose("A")
