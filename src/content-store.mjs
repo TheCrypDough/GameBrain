@@ -3,6 +3,7 @@ import { maxBlenderFrames } from './blender-runner.mjs';
 import { filmQualities } from './blender-film.mjs';
 import { parseCaptions, verifyCaptions } from './captions.mjs';
 import { creativeGuides } from './creative-guide.mjs';
+import { screeningChoice } from './comparison-coaching.mjs';
 import { checkFilmTime, cueStudy, filmFinding, filmPreview } from './film-feedback.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 
@@ -219,6 +220,19 @@ export function createContentStore(db, write, project, storyboards, library, can
       cut(projectId, recipe.cutId);
       return recipe;
     }
+  }
+
+  // A reviewed edit has its own frozen clips and fitted audio. Do not use the
+  // current rough cut or a mutable copy. Keep release-feedback rules separate.
+  function screeningTimeline(projectId, revisionId, preview) {
+    const original = releasedTimeline(projectId, preview);
+    if (original) return original;
+    const choice = screeningChoice(db, projectId, revisionId);
+    if (!choice || choice.renderId !== preview.render?.id || choice.sha256 !== preview.sha256) return;
+    const row = db.prepare('SELECT input FROM local_job WHERE id = ?').get(choice.renderId);
+    const { title, format, audioCues, narration, captions } = JSON.parse(row.input);
+    cut(projectId, choice.cutId);
+    return { cutId: choice.cutId, clips: choice.selected, title, format, audioCues, narration, captions };
   }
 
   function insertClip(id, versionId, position, start, end) {
@@ -501,7 +515,7 @@ export function createContentStore(db, write, project, storyboards, library, can
     recutDuration(projectId, revisionId) {
       try {
         const preview = filmPreview(db, projectId, revisionId);
-        const recipe = releasedTimeline(projectId, preview);
+        const recipe = screeningTimeline(projectId, revisionId, preview);
         if (!recipe) return 0;
         checkFilmTime(preview, '0');
         return Math.min(Math.ceil(preview.render.duration * 1000),
@@ -514,7 +528,7 @@ export function createContentStore(db, write, project, storyboards, library, can
       const note = canvas.note(projectId, noteId);
       if (note?.source !== 'preview' || note.position_ms === null) throw new StudioError('Select a timed preview note.', 404);
       const preview = filmPreview(db, projectId, note.revision_id);
-      const recipe = releasedTimeline(projectId, preview);
+      const recipe = screeningTimeline(projectId, note.revision_id, preview);
       if (!recipe) throw new StudioError('This preview has no saved clip timeline to re-edit.', 409);
       const ms = checkFilmTime(preview, String(note.position_ms));
       const { cutId, clips, title, format, audioCues = [], narration, captions, storyboard } = recipe;

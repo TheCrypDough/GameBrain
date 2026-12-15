@@ -152,7 +152,7 @@ export function createModelTrial({ jobs, backends, webBuilds, clock = Date.now }
     let corrected = false;
     async function generate() {
       if (trial.sceneTeam) return buildScenes(trial, target);
-      const completion = await backend.complete({ digest: trial.digest, messages, format: trial.format,
+      const completion = await backend.complete({ digest: trial.digest, messages, format: patch?.format ?? trial.format,
         structured: true, prototype: trial.slice || trial.prototype ? 'slice' : true });
       if (trial.digest !== await backend.installedDigest()) throw new Error('The installed trial model changed during generation.');
       if ((trial.threeVersion || trial.courierVersion) && !patch) {

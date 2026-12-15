@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -19,6 +19,7 @@ import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createModelTrial, matchesPrototypePrompt, modelTrialSpecialist, prototypeInput } from '../src/model-trial.mjs';
 import { productionRequest } from '../src/production-handoff.mjs';
 import { guidedGame } from '../src/guided-game.mjs';
+import { prototypeRepairInput, readPrototypePatch } from '../src/prototype-repair.mjs';
 import { createOllamaBackend } from '../src/ollama-runner.mjs';
 import { createOpenBotTextBackend } from '../src/openbot-text-backend.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
@@ -582,6 +583,34 @@ test('the guided game owns the controls and rejects broken scripts and extra scr
   assert.throws(() => guidedGame(gameCompletion({ css: '</style><script src="extra.js"></script>' })));
   assert.match(guidedGame(gameCompletion({ title: '<script>', action: '<input>' })), /&lt;script&gt;/u);
 });
+test('a phone status typo gives the developer exact words only when unique in the saved play function', async () => {
+  const play = "return turn ? 'At the pier.' : 'Offshore';";
+  async function repair(extra = {}, observedText = 'At the pier.') {
+    const html = guidedGame(gameCompletion({ play, ...extra }));
+    const file = { path: 'index.html', bytes: Buffer.byteLength(html), sha256: createHash('sha256').update(html).digest('hex') };
+    const build = { files: [file], bytes: file.bytes, id: randomUUID(), modelTrial: { digest: 'a'.repeat(64) } };
+    const firstFailed = { operation: 'expect text', selector: '#status', value: 'At the pier' };
+    const input = prototypeRepairInput({ build, report: { firstFailed, observedText, outcome: 'failed', passed: 1 },
+      replay: { steps: [{ operation: 'tap', selector: '#action' }, firstFailed] }, attempt: 1, tried: [] });
+    return readPrototypePatch({ archiveChunks: () => [Buffer.from(html)] }, input);
+  }
+  const patch = await repair();
+  const hint = 'Use "At the pier." for before';
+  assert.ok(patch.messages[1].content.includes(hint));
+  assert.deepEqual(patch.format.properties.before.enum, ['At the pier.']);
+  assert.deepEqual(patch.format.properties.after.enum, ['At the pier']);
+  const apply = (before, after = 'At the pier') => patch.apply({ complete: true, message: { role: 'assistant', content: JSON.stringify({
+    before, after, summary: 'Correct punctuation.', check: 'Tap once and read the status.' }) } });
+  assert.equal(apply('At the pier.').html, guidedGame(gameCompletion()));
+  assert.throws(() => apply('At the pier!'), /exactly once/u);
+  assert.throws(() => apply('At the pier.', 'at the pier.'), /displayed status wording/u);
+  for (const other of [await repair({ goal: 'At the pier.' }), await repair({ play: "return 'Wait';" }),
+    await repair({}, 'Offshore')]) {
+    assert.ok(!other.messages[1].content.includes(hint));
+    assert.equal(other.format, undefined);
+  }
+});
+
 const twoShots = {
   opening: { title: 'Inside the lift', picture: 'Hold on the dim button panel.', notes: 'Let the motor stop.' },
   next: { title: 'Outside', picture: 'Cut wide as the doors part.', notes: 'Ring the bell one beat early.' }
@@ -776,6 +805,114 @@ async function checkCoaching({ store, post, send, project, pair, origin, screen,
   }
 }
 
+async function planRevision({ store, post, send, project, base, canvas, origin, screen, pair, fields, run, packets, observations, previous }) {
+  const { id, baseline, candidate, criterion } = fields;
+  const saved = store.comparisons.get(project, id);
+  const study = store.missions.comparisonGuide(project, saved);
+  const film = study.evidence.kind === 'film';
+  const scopeId = store.missions.saveScope(project, { workspace: await realpath('.'), mode: 'mission',
+    agentIds: [specialistConsultant.id, studioLead.id, ffmpegSpecialist.id], actions: ['plan', 'render'] });
+  const message = film ? 'Give the bell room before the doors open.' : 'Show me where the ferry will turn before I tap.';
+  const plan = { requestId: randomUUID(), scopeId, signature: study.signature, revisionId: candidate, message };
+  const route = pair + '/plan';
+  for (const change of [{ scopeId: randomUUID() }, { signature: previous === study.signature ? 'stale' : previous }, { revisionId: randomUUID() }]) {
+    assert.equal((await send(route, { ...plan, ...change })).status, 409);
+  }
+  const before = packets.length;
+  if (screen) {
+    await screen.goto(origin + pair);
+    const panel = screen.locator('#revision-discussion');
+    await panel.locator('summary').tap();
+    const messageBox = panel.locator('[name=message]');
+    assert.equal(await messageBox.inputValue(), '');
+    assert.equal(await panel.locator('[name=revisionId]').inputValue(), candidate);
+    plan.requestId = await panel.locator('[name=requestId]').inputValue();
+    await messageBox.fill(message);
+    assert.equal(await screen.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    await panel.getByRole('button', { name: 'Draft revision discussion' }).tap();
+    await screen.waitForURL('**/missions/*');
+  }
+  const path = await post(route, { ...plan, delegate: 'audience', 'role-producer': 'yes' });
+  assert.equal(await post(route, plan), path);
+  assert.equal((await send(route, { ...plan, revisionId: baseline })).status, 409);
+  const fromMission = path.split('/').at(-1);
+  const mission = () => store.missions.details(project, fromMission);
+  const { crew } = study;
+  assert.equal(mission().state, 'draft');
+  assert.deepEqual(mission().tasks.map(task => task.specialist), [crew[2], crew[0], crew[1], studioLead.name]);
+  assert.ok(mission().tasks.every(task => task.action === 'plan'));
+  assert.ok((await (await send(pair)).text()).includes(path));
+  const time = study.evidence.candidateMs ?? null;
+  const view = store.canvasQuestionView(project, fromMission);
+  assert.equal(view.revision_id, candidate);
+  assert.equal(view.position_ms, time);
+  assert.equal((await send(canvas + '?question=' + fromMission)).status, 200);
+  await post(path + '/authorize', { mode: 'mission', reviewed: mission().reviewKey });
+  await run(4);
+  const { complete, tasks } = mission();
+  assert.ok(complete, JSON.stringify(tasks.map(task => [task.run_state, task.last_error])));
+  const sent = packets.slice(before);
+  assert.ok(sent[0].sourcePost.text.includes(criterion));
+  assert.equal(sent[0].missionGoal, message);
+  assert.ok(!JSON.stringify(sent).includes(observations));
+  assert.deepEqual(sent.at(-1).canvasReply.replies.map(reply => reply.text), tasks.slice(0, -1).map(task => task.answer.slice(0, 1600)));
+  const last = tasks.at(-1);
+  const options = JSON.parse(last.lead_proposal).options;
+  assert.deepEqual(options.map(option => option.tasks.map(t => t.action)), [['plan'], ['plan']]);
+  const discussion = await (await send(path)).text();
+  assert.ok(discussion.includes(pair) && discussion.includes('Post direction on Canvas'));
+  for (const frame of study.frames ?? []) assert.ok(discussion.includes('report=' + frame.id));
+  const feed = (await (await send(canvas + '/feed')).json()).posts;
+  assert.ok(feed.includes('#direction-' + last.id + '-0') && !feed.includes(observations));
+  const pick = { fromMission, fromTask: last.id, option: '0', requestId: randomUUID(),
+    brief: message + (film ? ' Try a shorter pause.' : ' Highlight the destination.') };
+  const other = await post(base + '/comparisons', { ...fields, id: randomUUID(), criterion: 'Check the opening again.' });
+  assert.equal((await send(other + '/direction', pick)).status, 409);
+  assert.equal((await send(pair + '/direction', { ...pick, fromTask: tasks[1].id })).status, 404);
+  if (screen) {
+    await screen.goto(origin + path);
+    const option = screen.locator('#direction-' + last.id + '-0');
+    await option.locator('summary').tap();
+    assert.ok((await option.locator('[name=brief]').inputValue()).includes(options[0].goal));
+    await option.locator('[name=brief]').fill(pick.brief);
+    pick.requestId = await option.locator('[name=requestId]').inputValue();
+    await Promise.all([screen.waitForNavigation(), option.getByRole('button', { name: 'Post direction on Canvas' }).tap()]);
+  }
+  const edit = await post(pair + '/direction', { ...pick, revisionId: baseline, positionMs: '10' });
+  assert.equal(edit, (film ? time === null ? canvas + '?note=' : base + '/content?note=' : base + '/prototype/') + pick.requestId);
+  if (screen) assert.equal(screen.url(), origin + edit);
+  assert.equal((await send(edit)).status, 200);
+  assert.equal((await send(pair + '/direction', { ...pick, brief: 'Another request' })).status, 409);
+  const note = store.canvasNote(project, pick.requestId);
+  assert.equal(note.revision_id, candidate);
+  assert.equal(note.position_ms, time);
+  assert.ok(note.body.endsWith(pick.brief));
+  assert.deepEqual(store.comparisons.get(project, id), saved);
+  assert.equal(store.latestRevision(project).id, candidate);
+  if (!process.env.GAMEBRAIN_TEST_GUIDE_OPENBOT) {
+    await post(other, { verdict: 'inconclusive', observations });
+    const scopeId = store.missions.saveScope(project, { workspace: await realpath('.'), mode: 'yolo',
+      agentIds: [specialistConsultant.id, studioLead.id, ffmpegSpecialist.id], actions: ['plan', 'render'] });
+    const page = await (await send(other)).text();
+    assert.ok(page.includes('Choose a starting point') && page.includes('Start revision discussion'));
+    const otherId = other.split('/').at(-1);
+    const signature = store.missions.comparisonGuide(project, store.comparisons.get(project, otherId)).signature;
+    const auto = { ...plan, requestId: randomUUID(), scopeId, signature, revisionId: baseline };
+    assert.equal((await send(other + '/plan', { ...auto, revisionId: '' })).status, 409);
+    const started = await post(other + '/plan', auto);
+    const review = () => store.missions.details(project, started.split('/').at(-1));
+    assert.equal(review().state, 'ready');
+    assert.equal(review().canvasReference.revisionId, baseline);
+    assert.equal(review().canvasReference.view.ms, film ? 1250 : null);
+    assert.ok(review().tasks.every(task => task.action === 'plan'));
+    await run(4);
+    assert.ok(review().complete);
+    assert.equal(store.comparisons.get(project, otherId).verdict, 'inconclusive');
+    assert.equal(store.latestRevision(project).id, candidate);
+  }
+  return note;
+}
+
 async function compareRevision({ store, post, send, project, base, canvas, origin, screen, baseline, candidate, noteId, criterion, run, packets }) {
   const [latest] = store.projectDetails(project).revisions;
   assert.equal(latest.id, candidate);
@@ -795,12 +932,15 @@ async function compareRevision({ store, post, send, project, base, canvas, origi
   const pair = await post(path, fields);
   assert.equal(pair, path + '/' + fields.id);
   assert.equal(store.comparisons.get(project, fields.id).verdict, null);
+  const previous = store.missions.comparisonGuide(project, store.comparisons.get(project, fields.id)).signature;
+  assert.equal((await send(pair + '/plan', { signature: previous, revisionId: candidate })).status, 409);
   await checkCoaching({ store, post, send, project, pair, origin, screen, run, packets, noteId });
   const reopened = await (await send(current)).text();
   assert.ok(reopened.includes('href="' + pair + '">Reopen comparison'));
   assert.ok(!reopened.includes('Compare with original'));
   const observations = 'Private preference from repeated viewing.';
   await post(pair, { verdict: 'candidate', observations });
+  const direction = await planRevision({ store, post, send, project, base, canvas, origin, screen, pair, fields, run, packets, observations, previous });
   const marketing = base + '/marketing';
   const revision = base + '/revisions/' + candidate;
   const target = { comparisonId: fields.id, revisionId: candidate };
@@ -828,6 +968,7 @@ async function compareRevision({ store, post, send, project, base, canvas, origi
     assert.ok((await (await send(pair)).text()).includes(listing + '?savedDraft=yes'));
   }
   assert.equal(store.catalog().length, 0);
+  return direction;
 }
 
 async function screenPlan({ store, post, send, packets, project, base, path, board, mediaRoot, scope, run, screen, canvas, origin }) {
@@ -967,7 +1108,8 @@ async function screenPlan({ store, post, send, packets, project, base, path, boa
   assert.equal(await post(selection, save), saved);
   assert.ok((await (await send(compare)).text()).includes('href="' + saved + '">Review ' + pick.variant + ' on Canvas'));
   assert.notEqual(latest.id, revision.id);
-  assert.equal(store.content.recutDuration(project, latest.id), 0);
+  assert.equal(store.content.recutDuration(project, latest.id),
+    Math.min(Math.ceil(pick.duration * 1000), pick.clips.reduce((sum, c) => sum + c.end_ms - c.start_ms, 0)));
   assert.equal(store.comparisonVariant(project, latest.id).media.sha256, pick.preview.sha256);
   assert.equal(store.comparisonVariant(project, revision.id).media.sha256, finished.preview.sha256);
   assert.equal(store.catalog().length, 0);
@@ -981,8 +1123,26 @@ async function screenPlan({ store, post, send, packets, project, base, path, boa
     await screen.getByRole('link', { name: /Reopen First screening/u }).tap();
     await screen.waitForFunction(() => Math.abs(document.querySelector('video').currentTime - 1.25) < .04);
   }
-  await compareRevision({ store, post, send, project, base, canvas, origin, screen,
+  const next = await compareRevision({ store, post, send, project, base, canvas, origin, screen,
     baseline: revision.id, candidate: latest.id, noteId, criterion: text, run, packets });
+  if (next.position_ms !== null) {
+    store.missions.saveScope(project, { ...scope, mode: 'mission', actions: ['plan', 'render'],
+      agentIds: [...scope.agentIds, studioLead.id, ffmpegSpecialist.id] });
+    const reopened = store.content.screeningEdit(project, next.brief_id);
+    assert.deepEqual(reopened.clips, pick.clips);
+    assert.equal(reopened.review.renderId, pick.renderId);
+    assert.equal(reopened.review.sha256, pick.preview.sha256);
+    assert.equal(reopened.review.moment.sourceMs, 250);
+    const page = await (await send(base + '/content?note=' + next.brief_id)).text();
+    const sourceHash = page.match(/name="sourceHash" value="([a-f0-9]+)"/u)[1];
+    const another = await post(direct, { requestId: randomUUID(), scopeId: store.missions.scope(project).id,
+      noteId: next.brief_id, direction: reopened.review.text, sourceHash });
+    const followUp = store.missions.details(project, another.split('/').at(-1));
+    assert.deepEqual(followUp.editScan.clips, pick.clips);
+    assert.equal(followUp.editScan.review.revisionId, latest.id);
+    assert.equal(followUp.editScan.review.positionMs, next.position_ms);
+    assert.equal(followUp.state, 'draft');
+  }
 }
 
 async function exercise(t, delegate, guideId = 'film', game = guideId === 'game') {
@@ -1008,6 +1168,7 @@ async function exercise(t, delegate, guideId = 'film', game = guideId === 'game'
       const advice = game ? ['Turn the ferry towards the light.', 'Watch for a missed landing.'] :
         ['Hold a wide shot of the doors.', 'Cut to the bell as the motor stops.', 'Leave one beat of silence.'];
       let content = advice[packets.length - 1 - Number(delegate)];
+      if (packet.delegatedTask && !content) content = packet.delegatedTask.previous ? 'Compare both responses on a second pass.' : 'Try letting the first cue lead.';
       if (packet.crew) content = JSON.stringify(Object.fromEntries(packet.crew.map(({ id }) => [id, 'Plan one cue for ' + id])));
       if (packet.comparison?.kind === 'film') {
         assert.deepEqual(format.required, ['exercise', 'question']);

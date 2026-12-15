@@ -87,6 +87,19 @@ function controlHint(report, steps) {
   return `\nThe last button before the mismatch was ${last.selector}. Inspect g.${last.selector.slice(1)} first. Check how it updates ${field}. Preserve previously successful actions.${score}`;
 }
 
+// The phone test compares the entire status. If only its case or final
+// punctuation differs, identify the displayed words without guessing the
+// surrounding code. Verify the words against the pinned document at dispatch.
+function statusWording({ firstFailed, observedText }) {
+  if (firstFailed?.operation !== 'expect text' || firstFailed.selector !== '#status') return;
+  const expected = firstFailed.value;
+  const simple = text => typeof text === 'string' && /^[\p{L}\p{N}][\p{L}\p{N} ,.!?…-]{1,158}$/u.test(text);
+  const normalize = text => text.toLowerCase().replace(/[.!?…]+$/u, '');
+  if (simple(observedText) && simple(expected) && observedText !== expected && normalize(observedText) === normalize(expected)) {
+    return { before: observedText, after: expected };
+  }
+}
+
 export function prototypeRepairInput({ ref, build, report, replay, objective, tried, attempt }) {
   if (!repairablePrototype(build) || !replay.steps?.length || report.outcome !== 'failed') {
     throw new StudioError('Choose a failed browser test on a generated custom-code prototype.', 409);
@@ -112,6 +125,7 @@ export function prototypeRepairInput({ ref, build, report, replay, objective, tr
   return { ...ref, messages, format, prototype: true, promptSha256: hash(JSON.stringify(messages)),
     ...(three && { threeVersion }),
     patch: { document, reportId: report.id, revisionId: report.revisionId, attempt, touch, stack,
+      ...(!three && !touch && { statusWording: statusWording(report) }),
       tried: [...new Set(tried.flatMap(item => [item.sourceSha256, item.resultHash]).filter(Boolean))] } };
 }
 
@@ -141,12 +155,27 @@ export async function readPrototypePatch(webBuilds, trial) {
   const source = trial.threeVersion ? await threeSource(html) : html;
   const [system, request] = trial.messages;
   const messages = [system, { role: 'user', content: request.content.replace('{{source}}', () => source) }];
+  const { before: words, after } = trial.patch.statusWording ?? {};
+  const start = words ? source.indexOf(words) : -1;
+  let format;
+  if (start > 0 && source.lastIndexOf(words) === start && ['"', "'", '`'].includes(source[start - 1]) &&
+      source[start + words.length] === source[start - 1] && source.includes('get("status").textContent=play(turn,') &&
+      source.indexOf('function play(') >= 0 && start > source.indexOf('function play(') && start < source.indexOf('const get=id=>')) {
+    messages[1].content += '\nThe visible status differs only in case or punctuation. The game contains this unique literal. ' +
+      'Use ' + JSON.stringify(words) + ' for before and ' + JSON.stringify(after) + ' for after. Preserve all turn logic.';
+    format = { ...sourceChangeFormat, properties: { ...sourceChangeFormat.properties,
+      before: { type: 'string', enum: [words] }, after: { type: 'string', enum: [after] } } };
+  }
   const evidence = { sourceSha256: file.sha256, reportId, revisionId, attempt, basePromptSha256: trial.promptSha256 };
-  return { messages, evidence, apply(completion) {
+  return { messages, evidence, format, apply(completion) {
     if (!completion?.complete || completion.message?.role !== 'assistant' || completion.message?.tool_calls?.length) {
       throw new Error('The repair model did not return a complete replacement.');
     }
     const answer = trial.patch.touch ? touchReplacement(source, completion.message.content, trial.patch.stack) : completion.message.content;
-    return trial.threeVersion ? changeThreeGame(file, source, answer, tried) : replacePrototypeHtml(file, source, answer, tried);
+    const result = trial.threeVersion ? changeThreeGame(file, source, answer, tried) : replacePrototypeHtml(file, source, answer, tried);
+    if (format && (result.change.before !== words || result.change.after !== after)) {
+      throw new Error('The developer changed more than the displayed status wording.');
+    }
+    return result;
   } };
 }

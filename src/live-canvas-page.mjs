@@ -32,7 +32,7 @@ function postRow(base, post, { leads, roundtable, scopeId, mode, prototypes, fil
     ${planningEvidence(base, post)}
     <p class="prose">${e(post.note_revision ? noteText(post.body) : post.body)}</p>
     ${post.lead_proposal && !post.handoff_hold
-      ? proposalCard(JSON.parse(post.lead_proposal), base + '/missions', post.mission_id, post.id, post.proposal_missions, true, post.canvas_option) : ''}
+      ? proposalCard(JSON.parse(post.lead_proposal), base + '/missions', post.mission_id, post.id, post.proposal_missions, true, post.canvas_option, post.comparison_id) : ''}
     <div class="lc-tools">
       ${post.film_note ? `<a ${open} href="${base}/revisions/${e(post.note_revision)}/outcomes?note=${id}">Review outcome</a>` : ''}
       ${role ? `<button type="button" data-reply="${id}" data-role="${e(role.id)}">Reply</button>` : ''}
