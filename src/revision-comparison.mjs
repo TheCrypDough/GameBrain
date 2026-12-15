@@ -143,7 +143,7 @@ export function createComparisonStore(db, write, project, revision, insertRevisi
       if (typeof id !== 'string' || !comparisonId.test(id)) throw new StudioError('Refresh the comparison form before starting.');
       if (baseline === candidate) throw new StudioError('Choose two different revisions.');
       const question = required(criterion, 'Comparison criterion', comparisonLimits.criterion);
-      return write(() => {
+      const save = () => {
         const first = revision(projectId, baseline ?? '');
         const second = revision(projectId, candidate ?? '');
         let candidateMs = null;
@@ -188,7 +188,9 @@ export function createComparisonStore(db, write, project, revision, insertRevisi
           db.prepare('INSERT INTO release_experiment_comparison VALUES (?, ?, ?)').run(id, experimentNoteId, candidateMs);
         }
         return id;
-      });
+      };
+      // A paired build saves its comparison and finishes the last playtest in one transaction.
+      return db.isTransaction ? save() : write(save);
     },
     review(projectId, id, input) {
       const verdict = choice(input.verdict, comparisonVerdicts, 'comparison verdict');

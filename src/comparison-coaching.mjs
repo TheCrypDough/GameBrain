@@ -74,7 +74,8 @@ function gameStudy(db, reports, projectId, pair) {
     GROUP BY m.id HAVING count(*) = 2 ORDER BY m.rowid DESC LIMIT 1`).get(projectId, pair.id);
   if (!guided && !shared) return;
   const tests = shared ? db.prepare(`SELECT r.delivery_id FROM mission_task t JOIN mission_run r ON r.task_id = t.id
-    WHERE t.mission_id = ? AND r.state = 'completed' ORDER BY t.position`).all(shared.id)
+    WHERE t.mission_id = ? AND r.state = 'completed' AND t.input ->> '$.comparisonQa.comparisonId' = ?
+    ORDER BY t.position`).all(shared.id, pair.id)
     .map(run => reports.get(projectId, run.delivery_id)) : ids.map(id => prototypeReport(db, reports, projectId, id));
   const fingerprints = builds.map(row => webBuildFingerprint(JSON.parse(row.build)));
   const evidence = { kind: 'game', ...(guided && { originalPlan: move(before), revisedPlan: move(after) }) };
