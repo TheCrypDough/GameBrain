@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { filmPreview } from './film-feedback.mjs';
+import { filmPreview, timelineKey } from './film-feedback.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 import { courierTargets } from './sky-courier.mjs';
 
@@ -153,5 +153,24 @@ export function comparisonChanges(db, projectId, pair, experiment, paths) {
   if (experiment.path) {
     if (paths?.length !== 2 || !paths.every(Boolean)) return;
   } else if (paths || experiment.source !== 'preview' || !rows.every(row => row.preview)) return;
-  return renderChanges(...ids.map((id, i) => recipeFor(db, projectId, id, builds[i], paths?.[i])));
+  const [before, after] = ids.map((id, i) => recipeFor(db, projectId, id, builds[i], paths?.[i]));
+  const changes = renderChanges(before, after);
+  // A listening test compares a single movement. A different trim, another
+  // move, or an ambiguous recording needs the general comparison instead.
+  if (after?.timingMissionId && changes?.moves.length === 1 && changes.lines.length === 1 &&
+      isDeepStrictEqual(clips(before), clips(after))) {
+    const [from, to] = changes.moves[0].starts;
+    const reply = db.prepare(`SELECT t.specialist, j.answer, t.mission_id AS missionId
+      FROM mission m JOIN mission_task lead ON lead.mission_id = m.id AND lead.position = 1
+      JOIN mission_task t ON t.mission_id = m.id AND t.input ->> '$.specialistWork.roleId' = 'sound-effects-designer'
+      JOIN mission_run r ON r.task_id = t.id AND r.state = 'completed'
+      JOIN local_job j ON j.task_id = t.id AND j.id = r.delivery_id AND j.status = 'completed' AND j.answer = r.answer
+      WHERE m.project_id = ? AND m.id = ? AND lead.input ->> '$.canvasQuestion.cueEdit.cutId' = ?
+        AND lead.input ->> '$.canvasQuestion.cueEdit.noteId' = ? AND lead.input ->> '$.canvasQuestion.cueEdit.revisionId' = ?
+        AND lead.input ->> '$.canvasQuestion.cueEdit.result' = ? AND lead.input ->> '$.canvasQuestion.cueEdit.from' = ?
+        AND lead.input ->> '$.canvasQuestion.cueEdit.to' = ?`)
+      .get(projectId, after.timingMissionId, after.cutId, experiment.noteId, ids[0], timelineKey(after), from, to);
+    if (reply) changes.listening = reply;
+  }
+  return changes;
 }

@@ -394,6 +394,17 @@ nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent
 .saved-cues[hidden] { display: none; }
 .saved-cues { margin-top: 10px; flex-wrap: wrap; }
 .saved-cues button { min-height: 44px; font-variant-numeric: tabular-nums; }
+[data-listening-review] { max-width: 68ch; border-block: 1px solid var(--rule); padding-block: 14px; margin: 14px 0; }
+[data-listening-review] > a { color: var(--accent); font-weight: 650; }
+[data-listening-review] > span { color: #91e4c9; display: block; font-variant-numeric: tabular-nums; font-size: .92rem; }
+[data-listening-review] p { margin: 8px 0 0; }
+[data-listening-test] { font-weight: 600; }
+[data-listening-review] .muted, [data-listening-test] + .muted { font-size: .92rem; }
+[data-replay-from]:not([hidden]) { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+[data-replay-from] button { min-height: 44px; flex: 1; }
+[data-replay-from] [role=status]:empty { display: none; }
+#cue-review summary { padding-block: 10px; overflow-wrap: anywhere; }
+#cue-review form { display: grid; gap: 10px; }
 .replay-decision { max-width: 72ch; margin: 16px 0; padding-block: 14px; border-block: 1px solid var(--rule); overflow-wrap: anywhere; }
 .replay-decision :is(p, blockquote, dd) { margin: 4px 0 10px; color: var(--ink); font-size: 1rem; line-height: 1.45; }
 .replay-decision blockquote { border-left: 2px solid var(--accent); padding-left: 12px; }

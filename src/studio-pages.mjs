@@ -1998,7 +1998,30 @@ function changeSummary(changes, outcome) {
       ${rest.map(line => `<p>${line}</p>`).join('')}
       ${patch ? `<div class="experiment-sides">${highlightedEdit(patch)}</div>` : ''}
     </details>` : ''}
-    ${moves.length ? '<p class="muted">Listen from each cue, then replay the scene muted. Does the timing feel different?</p>' : ''}
+    ${moves.length && !changes.listening ? '<p class="muted">Listen from each cue, then replay the scene muted. Does the timing feel different?</p>' : ''}
+  </div>`;
+}
+
+function listeningPrompt(answer) {
+  const [question, method] = answer.split('\nReplay check — ');
+  return `<p data-listening-test>${e(question.replace(/^Listen for — /u, ''))}</p>
+    ${method ? `<p class="muted">${e(method)}</p>` : ''}`;
+}
+
+function listeningReview(base, changes) {
+  if (!changes?.listening) return '';
+  const { specialist, answer, missionId } = changes.listening;
+  const [{ name, starts: [from, to] }] = changes.moves;
+  const time = ms => (ms / 1000).toFixed(3) + ' s';
+  return `<div data-listening-review>
+    <a href="${base}/missions/${e(missionId)}">${e(specialist)}</a>
+    <span>${e(name)} · ${time(from)} → ${time(to)}</span>
+    ${listeningPrompt(answer)}
+    <div data-replay-from="${Math.max(0, Math.min(from, to) - 1000)}" hidden>
+      <button type="button" class="quiet" aria-label="Replay original timing">▶ Original</button>
+      <button type="button" class="quiet" aria-label="Replay revised timing">▶ Revision</button>
+      <span role="status"></span>
+    </div>
   </div>`;
 }
 
@@ -2013,6 +2036,7 @@ export function comparisonPage(project, saved, [baseline, candidate], exportOpti
   const replay = exportOptions.filmReviewPair ? '#compare-outcomes' : inlineGame || inlineFilm ? '#compare-coach' : '#comparison-versions';
   const decision = `<section class="panel comparison-verdict" id="comparison-verdict"><h2>Comparison verdict</h2>
       ${experiment ? `<p class="prose">${e(saved.criterion)}</p><a href="${replay}">Review both versions</a>` : ''}
+      ${listeningReview(base, changes)}
       ${saved.verdict ? `<p><strong>${e(verdicts[saved.verdict])}</strong></p>
         ${experiment ? `<p class="muted">Your private observations</p><p class="prose">${e(saved.observations)}</p>` : ''}
         ${exportOptions.discussion ? revisionDiscussion(base, path, saved, exportOptions.discussion) : ''}
@@ -5607,7 +5631,54 @@ export function transcriptPage(projectId, { input, missionId, track, render }) {
     </form><script src="/transcript.js" defer></script>`, 'studio');
 }
 
-export function cutPage(project, { cut, feedback, experiment, storyboard, clips, sources, audioSources, narration, audioCues, captions }, renders,
+function directionCueReview(base, path, review, experiment, clips, cues, scopeId, automatic) {
+  if (!review || (!cues.length && !review.proposal)) return '';
+  const { proposal, replies, missionId, current, matches, complete, rendered } = review;
+  const sound = replies?.at(-1);
+  const seconds = ms => (ms / 1000).toFixed(3);
+  const duration = clips.reduce((sum, clip) => sum + clip.end_ms - clip.start_ms, 0);
+  const selected = cues.find(c => c.id === proposal?.cueId);
+  const history = proposal ? `<div>
+    <p class="eyebrow">Team review · ${e(selected?.title ?? 'Previous cue')}</p>
+    <h2>${seconds(proposal.from)} s → ${seconds(proposal.to)} s</h2>
+    ${complete ? `<strong>${e(sound.specialist)}</strong>${listeningPrompt(sound.answer)}` : ''}
+    ${!current && !matches ? '<p>The copy has changed. Ask for a fresh review before using this timing.</p>'
+      : !complete ? `<p>${replies.filter(r => r.answer).length} of ${replies.length} replies. Open the mission to check progress.</p>`
+      : matches ? `<p>This copy matches the reviewed timing. ${rendered ? '<a href="#screening-copy">Compare the new version</a>'
+        : '<a href="#render-copy">Render the copy</a> to hear both versions.'}</p>`
+      : `<form method="post" action="${path}/cue-review">
+          <input type="hidden" name="missionId" value="${e(missionId)}">
+          <button class="action" name="intent" value="apply">Use reviewed timing on this copy</button>
+        </form>`}
+    <details><summary>Timing and earlier handoffs</summary><p>${e(proposal.timing)}</p>
+      ${replies.slice(0, -1).filter(reply => reply.answer).map(reply =>
+        `<p><strong>${e(reply.specialist)}</strong></p><p class="prose">${e(reply.answer)}</p>`).join('')}</details>
+    <a href="${base}/missions/${e(missionId)}">Open timing mission</a>
+  </div>` : '';
+  return `<section class="panel film-direction" id="cue-review" aria-label="Sound timing">
+    ${history}
+    ${cues.length ? `<div><h2>${proposal ? 'Try another timing' : 'When should the sound land?'}</h2>
+      <p>Moving a sound earlier can hint at what comes next. Moving it later can give the picture the first word.</p>
+      ${review.canAsk ? `<p class="muted">Time from the start of this ${experiment.path ? 'scene' : 'copy'}. The local team gets your brief and a description of the timing. They can’t see or hear the cut.</p>
+      ${cues.map(cue => {
+        const last = duration - (cue.end_ms - cue.start_ms);
+        const start = cue.at_ms >= 100 ? cue.at_ms - 100 : Math.min(last, cue.at_ms + 100);
+        return `<details><summary>${e(audioCueKinds[cue.kind])} · ${e(cue.title)} at ${seconds(cue.at_ms)} s</summary>
+          ${last > 0 ? `<form method="post" action="${path}/cue-review">
+            <input type="hidden" name="requestId" value="${randomUUID()}">
+            <input type="hidden" name="scopeId" value="${e(scopeId)}">
+            <input type="hidden" name="snapshot" value="${e(review.snapshot)}">
+            <input type="hidden" name="cue" value="${e(cue.id)}">
+            <label>New start in seconds · up to ${seconds(last)}<input name="start" inputmode="decimal" value="${seconds(start === cue.at_ms ? 0 : start)}" required></label>
+            ${area('direction', 'Brief for the director, editor and sound designer', 600, 'How would this change what the audience notices first?')}
+            <button class="action" name="intent" value="ask">${automatic ? 'Ask the film team · YOLO' : 'Draft a timing review'}</button>
+          </form>` : '<p>Trim this cue to leave room to move it.</p>'}</details>`;
+      }).join('')}` : `<a href="${base}/missions?agents=1#scope">Set up local specialist planning</a>`}
+    </div>` : ''}
+  </section>`;
+}
+
+export function cutPage(project, { cut, feedback, experiment, cueReview, storyboard, clips, sources, audioSources, narration, audioCues, captions }, renders,
   { voices = [], references = [], briefs = [], scopeId, canPinTrailer, edits = [], sourceHash, automatic, canInspectShots,
     transcripts = [], canTranscribe, canRecord } = {}) {
   const path = cutPath(project.id, cut.id);
@@ -5640,27 +5711,29 @@ export function cutPage(project, { cut, feedback, experiment, storyboard, clips,
   return layout(cut.title, `
     <div class="${experiment ? 'experiment-heading' : 'hero'}"><a class="back" href="${base}/content">← Content Studio</a><h1>${e(cut.title)}</h1>
       <p>${e(cutFormats[cut.format])}</p>${storyboard ? `<a href="${storyboardPath(project.id, storyboard.id, storyboard.version)}">Source storyboard · Version ${storyboard.version}</a>` : ''}</div>
-    ${experiment ? `<section class="panel film-direction">
+    ${experiment ? `<section class="panel film-direction" id="screening-copy">
       ${experimentSummary(base, experiment, true)}
       <div><h2>${experiment.path ? 'Edit the outcome' : 'Edit a copy of the screening'}</h2>
       <nav class="row" aria-label="Edit this copy"><a href="#timeline">Picture</a><a href="#audio-cues">Sound</a>
+        ${cueReview && audioCues.length ? '<a href="#cue-review">Review sound timing</a>' : ''}
         <a href="#narration">Narration</a><a href="#captions">Captions</a></nav>
       ${experiment.path ? `<p>Render this copy, then replace the scene in a new playable version. Every path into this scene will use the new clip. Your working draft stays intact.</p>
-        ${experiment.assembled ? `<a class="action" href="${outcomeUrl(base, experiment.revisionId, experiment.noteId)}&amp;candidate=${e(experiment.assembled)}">Compare playable versions</a>`
+        ${cueReview && !cueReview.rendered ? '' : experiment.assembled ? `<a class="action" href="${outcomeUrl(base, experiment.revisionId, experiment.noteId)}&amp;candidate=${e(experiment.assembled)}">Compare playable versions</a>`
           : latest ? `<form method="post" action="${outcomeUrl(base, experiment.revisionId, experiment.noteId)}">
             <input type="hidden" name="intent" value="replace"><input type="hidden" name="renderId" value="${e(latest.id)}">
             <button class="action">Try the latest render in a private movie</button></form>` : ''}
         <p><a href="${base}/content/playable-film?outcome=${e(experiment.noteId)}">Open the working draft with this note</a></p>`
         : `<p>Change one thing and render a private revision. Watch for the same moment in your edit.</p>
-          ${latest?.revision_id ? `<a class="action" href="${base}/canvas?revision=${e(latest.revision_id)}">Compare the new cut</a>` : ''}`}
+          ${latest?.revision_id && (!cueReview || cueReview.rendered) ? `<a class="action" href="${base}/canvas?revision=${e(latest.revision_id)}">Compare the new cut</a>` : ''}`}
       <div class="row">${experimentAction(base, experiment, '', experiment.path ? 'Return to the viewer path' : 'Compare an existing cut')}</div>
       </div></section>` : ''}
+    ${directionCueReview(base, path, cueReview, experiment, clips, audioCues, scopeId, automatic)}
     ${feedback ? `<section class="panel"><h2>Revising the moment at ${(feedback.frame_ms / 1000).toFixed(3)} s</h2>
       <p>This copy started with the released cut. Change one thing, then render to save a private revision.</p>
       <a class="quiet" href="${base}/workbench/${e(feedback.finding_id)}#film-review">${latest?.revision_id ? 'Compare the new cut' : 'Return to the note and team'}</a></section>` : ''}
     <div class="detail-grid studio-grid"><section id="timeline"><h2>Timeline</h2>
       ${clips.length ? `<ol class="mission-steps">${clips.map((clip, index) => cutClip(clip, index, clips.length, path)).join('')}</ol>
-        <form method="post" action="${path}/render"><button class="action">Draft render mission</button></form>`
+        <form method="post" id="render-copy" action="${path}/render"><button class="action">Draft render mission</button></form>`
         : '<p class="empty">Add your first video clip.</p>'}
     </section><section class="panel"><h2>Add a clip</h2>
       ${sources.length ? `<form method="post" action="${path}/clips">
@@ -7598,6 +7671,8 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
         : editBrief ? (mission.goal === mission.directionBuild.direction ? '' :
           `<p><strong>Brief for the source team</strong></p><p class="prose">${e(mission.goal)}</p>`)
         : `<p class="prose">${e(mission.goal)}</p>`}
+      ${mission.canvasQuestion?.cueEdit ? `<p>${e(mission.canvasQuestion.cueEdit.timing)}</p>
+        <a class="action" href="${projectPath(project.id)}/content/cuts/${e(mission.canvasQuestion.cueEdit.cutId)}#cue-review">${mission.complete ? 'Review the timing on your copy' : 'Back to your copy'}</a>` : ''}
       ${mission.directionBuild ? `${experimentSummary(projectPath(project.id), mission.directionBuild, true)}
         <p data-direction-result>${mission.comparisonQa ? `<a class="action" href="${projectPath(project.id)}/comparisons/${e(mission.comparisonQa.comparisonId)}">Compare checked builds</a>` :
           `<a href="${projectPath(project.id)}/comparisons?experiment=${e(mission.directionBuild.noteId)}#direction-build">Back to saved direction</a>`}</p>` : ''}

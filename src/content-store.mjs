@@ -5,7 +5,7 @@ import { parseCaptions, verifyCaptions } from './captions.mjs';
 import { creativeGuides } from './creative-guide.mjs';
 import { screeningChoice } from './comparison-coaching.mjs';
 import { releaseExperiment } from './release-experiment.mjs';
-import { checkFilmTime, cueStudy, filmFinding, filmPreview } from './film-feedback.mjs';
+import { checkFilmTime, cueStudy, filmFinding, filmPreview, timelineKey } from './film-feedback.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 
 export const cutFormats = { landscape: 'Landscape 16:9', portrait: 'Portrait 9:16' };
@@ -339,6 +339,43 @@ export function createContentStore(db, write, project, storyboards, library, can
     return track ? JSON.parse(track.track) : null;
   }
 
+  function cueReview(projectId, id, experiment, timeline) {
+    if (!experiment?.direction || !(experiment.path || (experiment.source === 'preview' && experiment.ms != null))) return;
+    const snapshot = timelineKey(timeline);
+    const latest = db.prepare(`SELECT m.id, t.input ->> '$.canvasQuestion.cueEdit' AS proposal
+      FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+      WHERE m.project_id = ? AND t.input ->> '$.canvasQuestion.cueEdit.cutId' = ?
+      ORDER BY m.rowid DESC LIMIT 1`).get(projectId, id);
+    if (!latest) return { snapshot };
+    const proposal = JSON.parse(latest.proposal);
+    const replies = db.prepare(`SELECT t.specialist, t.input ->> '$.specialistWork.roleId' AS role, j.answer
+      FROM mission_task t LEFT JOIN mission_run r ON r.task_id = t.id AND r.state = 'completed'
+      LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.provider = 'ollama' AND j.status = 'completed' AND j.answer = r.answer
+      WHERE t.mission_id = ? ORDER BY t.position`).all(latest.id);
+    const roles = [creativeGuides.film.lead, ...creativeGuides.film.team.map(([role]) => role)];
+    const complete = roles.length === replies.length && replies.every((r, i) => r.role === roles[i] && r.answer);
+    const sameSource = experiment.noteId === proposal.noteId && experiment.revisionId === proposal.revisionId;
+    return { snapshot, missionId: latest.id, proposal, replies, complete,
+      matches: sameSource && snapshot === proposal.result, current: sameSource && snapshot === proposal.snapshot };
+  }
+
+  function checkedTimeline(projectId, id) {
+    const selected = cut(projectId, id);
+    const copy = db.prepare('SELECT brief_id FROM screening_copy WHERE cut_id = ?').get(id);
+    const experiment = copy && releaseExperiment(db, projectId, copy.brief_id);
+    const timeline = { format: selected.format, clips: clips(id), narration: narration(id), captions: captions(id), audioCues: audioCues(id) };
+    const review = cueReview(projectId, id, experiment, timeline);
+    if (!review) throw new StudioError('Open an editable copy from a saved film direction.', 409);
+    verifyEditVoice(projectId, timeline.narration);
+    const video = db.prepare(footage);
+    const audio = db.prepare(`${audioSources} AND v.id = ?`);
+    if (timeline.clips.some(c => video.get(projectId, c.version_id)?.sha256 !== c.sha256) ||
+        timeline.audioCues.some(c => audio.get(projectId, c.version_id)?.sha256 !== c.sha256)) {
+      throw new StudioError('Pin the exact picture and audio versions before reviewing this mix.', 409);
+    }
+    return { experiment, timeline, review };
+  }
+
   return {
     blenderSources(projectId) {
       return db.prepare(`${blenderVersions} ORDER BY a.title, v.created_at DESC`).all(projectId);
@@ -646,6 +683,35 @@ export function createContentStore(db, write, project, storyboards, library, can
         return id;
       });
     },
+    matchesTimeline(renderId, snapshot) {
+      const row = db.prepare("SELECT input FROM local_job WHERE id = ? AND provider = 'ffmpeg'").get(renderId);
+      if (!row) return false;
+      const recipe = JSON.parse(row.input);
+      return !recipe.narratedCut && timelineKey(recipe) === snapshot;
+    },
+    proposeCue(projectId, id, { snapshot, cue, start }) {
+      const { experiment, timeline, review } = checkedTimeline(projectId, id);
+      const sound = timeline.audioCues.find(item => item.id === cue);
+      if (!sound || snapshot !== review.snapshot) throw new StudioError('The copy changed. Review the current mix first.', 409);
+      const study = cueStudy(timeline, experiment.ms ?? sound.at_ms, cue, start);
+      const from = sound.at_ms;
+      sound.at_ms = study.to;
+      return { cutId: id, revisionId: experiment.revisionId, noteId: experiment.noteId, snapshot,
+        result: timelineKey(timeline), from, ...study };
+    },
+    applyCue(projectId, id, missionId) {
+      return write(() => {
+        const { review } = checkedTimeline(projectId, id);
+        if (!review.complete || missionId !== review.missionId || !(review.current || review.matches)) {
+          throw new StudioError('Reopen the latest completed timing review for this exact copy.', 409);
+        }
+        if (review.matches) return;
+        const { to, cueId, from } = review.proposal;
+        const change = db.prepare('UPDATE content_audio_cue SET at_ms = ? WHERE cut_id = ? AND id = ? AND at_ms = ?')
+          .run(to, id, cueId, from);
+        if (change.changes !== 1) throw new StudioError('Review the current mix first.', 409);
+      });
+    },
     details(projectId, id) {
       const selected = cut(projectId, id);
       const sources = db.prepare(`
@@ -657,8 +723,10 @@ export function createContentStore(db, write, project, storyboards, library, can
         JOIN workbench_finding w ON w.id = e.finding_id WHERE e.cut_id = ?`).get(id);
       const copy = db.prepare('SELECT brief_id FROM screening_copy WHERE cut_id = ?').get(id);
       const experiment = copy && releaseExperiment(db, projectId, copy.brief_id);
-      return { cut: selected, ...(feedback && { feedback }), ...(experiment && { experiment }),
-        storyboard: cutStoryboard(id), clips: clips(id), sources, narration: narration(id), captions: captions(id), audioCues: audioCues(id),
+      const timeline = { clips: clips(id), narration: narration(id), captions: captions(id), audioCues: audioCues(id) };
+      return { cut: selected, ...(feedback && { feedback }), ...(experiment && { experiment,
+        cueReview: cueReview(projectId, id, experiment, { format: selected.format, ...timeline }) }),
+        storyboard: cutStoryboard(id), sources, ...timeline,
         audioSources: db.prepare(`${audioSources} ORDER BY a.title, v.created_at DESC`).all(projectId) };
     },
     setCaptions(projectId, id, fields) {
@@ -810,8 +878,14 @@ export function createContentStore(db, write, project, storyboards, library, can
       const track = captions(id);
       if (track) verifyCaptions(track, duration);
       const storyboard = cutStoryboard(id);
-      return { cutId: selected.id, title: selected.title, format: selected.format, clips: shots, ...(storyboard && { storyboard }),
+      const recipe = { cutId: selected.id, title: selected.title, format: selected.format, clips: shots, ...(storyboard && { storyboard }),
         ...(voice && { narration: voice }), ...(cues.length && { audioCues: cues }), ...(track && { captions: track }) };
+      // Pin the discussion at render time. Later proposals on the same copy
+      // must never replace the listening test on this saved version.
+      const copy = includeNarration && cues.length && db.prepare('SELECT brief_id FROM screening_copy WHERE cut_id = ?').get(id);
+      const review = copy && cueReview(projectId, id, releaseExperiment(db, projectId, copy.brief_id), recipe);
+      if (review?.complete && review.matches) recipe.timingMissionId = review.missionId;
+      return recipe;
     },
     renders(projectId, cutId) {
       if (cutId) return db.prepare(`${completedRender} AND ${renderedCut} = ?

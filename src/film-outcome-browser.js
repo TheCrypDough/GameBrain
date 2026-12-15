@@ -14,6 +14,7 @@ function select(index) {
 }
 
 for (const [index, button] of buttons.entries()) {
+  panels[index].querySelector('video').addEventListener('play', () => select(index));
   button.addEventListener('click', async () => {
     status.textContent = '';
     select(index);

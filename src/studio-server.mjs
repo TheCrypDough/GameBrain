@@ -224,7 +224,7 @@ const comparisonRoute = new RegExp(`^/studio/projects/(${uuid})/comparisons(?:/(
 const editRoute = new RegExp(`^/studio/projects/(${uuid})/content/edits/(${uuid})(?:/(A|B|shots))?$`);
 const transcriptRoute = new RegExp(`^/studio/projects/(${uuid})/content/transcripts/(${uuid})(?:/(download|save))?$`);
 const editFrameRoute = new RegExp(`^/studio/projects/(${uuid})/content/edits/(${uuid})/frames/([1-9][0-9]?)$`);
-const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?:/(${uuid})(?:/(clips|render|direct|transcribe|narrated-render|narration|captions|audio-cues|trailer)(?:/(${uuid})/(trim|up|down|remove|save))?)?)?)?$`);
+const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?:/(${uuid})(?:/(clips|render|direct|transcribe|narrated-render|narration|captions|audio-cues|cue-review|trailer)(?:/(${uuid})/(trim|up|down|remove|save))?)?)?)?$`);
 const storyboardRoute = new RegExp(`^/studio/projects/(${uuid})/content/storyboards(?:/(${uuid})(?:/(sequence|shots)(?:/(${uuid})/(save|up|down|remove))?|/([1-9][0-9]{0,14})(?:/(rough-cut|review))?)?)?$`);
 const voiceRoute = new RegExp(`^/studio/projects/(${uuid})/content/voice(?:/([a-f0-9]{64})/(preview|library))?$`);
 const recordingRoute = new RegExp(`^/studio/projects/(${uuid})/content/(?:cuts/(${uuid})/)?record-voice$`);
@@ -4230,6 +4230,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const briefs = canConsultSpecialists(scope) && voices.some(voice => voice.provider === 'espeak') &&
               await runner.localTextReady?.() ? store.recentBriefs(projectId) : [];
             const renders = content.renders(projectId, cutId);
+            if (details.cueReview) {
+              details.cueReview.canAsk = runner.localTextConfigured && canConsultSpecialists(scope);
+              details.cueReview.rendered = renders.length > 0 && content.matchesTimeline(renders[0].id, details.cueReview.snapshot);
+            }
             if (details.experiment?.path && renders.length) {
               details.experiment.assembled = store.outcomeRevision(projectId, renders[0].id);
             }
@@ -4330,6 +4334,21 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method === 'POST' && operation === 'captions' && !clipId) {
             content.setCaptions(projectId, cutId, await formData(request, 256 * 1024));
             return redirect(response, back);
+          }
+          if (method === 'POST' && operation === 'cue-review' && !clipId) {
+            const fields = await formData(request);
+            if (fields.intent === 'apply') {
+              content.applyCue(projectId, cutId, fields.missionId);
+              return redirect(response, back + '#cue-review');
+            }
+            if (fields.intent !== 'ask') throw new StudioError('Choose a timing review action.');
+            const { id } = await askCanvas(runner, store, projectId, {
+              scopeId: fields.scopeId, delegate: 'film',
+              ...Object.fromEntries(creativeGuides.film.team.map(([role]) => ['role-' + role, 'yes']))
+            }, { kind: 'direct', requestId: fields.requestId,
+              cueRequest: { cutId, snapshot: fields.snapshot, cue: fields.cue, start: fields.start },
+              question: 'Review one timing change on a private scene copy. ' + required(fields.direction, 'Direction for the team', 600) });
+            return redirect(response, `/studio/projects/${projectId}/missions/${id}`);
           }
           if (method === 'POST' && operation === 'audio-cues') {
             if (action === 'remove') content.removeAudioCue(projectId, cutId, clipId);

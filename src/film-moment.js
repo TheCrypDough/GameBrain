@@ -1,6 +1,6 @@
 // These controls only seek within the exact preview attached to each video.
 const moments = [...document.querySelectorAll('[data-film-moment]')];
-const versions = document.querySelectorAll('#comparison-versions video');
+const versions = document.querySelectorAll('#comparison-versions video, [data-outcome-clip] video');
 function pauseOtherVersions(video) {
   for (const other of versions) if (other !== video) other.pause();
 }
@@ -58,4 +58,27 @@ for (const controls of document.querySelectorAll('.saved-cues')) {
     });
   }
   controls.hidden = false;
+}
+
+// Start both screenings at the same point before the earlier sound. Use the
+// existing players so captions, volume and the draft verdict stay in place.
+const listening = document.querySelector('[data-replay-from]');
+if (listening && versions.length === 2) {
+  const start = Number(listening.dataset.replayFrom) / 1000;
+  const status = listening.querySelector('[role=status]');
+  for (const [i, button] of listening.querySelectorAll('button').entries()) {
+    const video = versions[i];
+    button.addEventListener('click', async () => {
+      pauseOtherVersions(video);
+      status.textContent = '';
+      try {
+        video.currentTime = start;
+        await video.play();
+        video.scrollIntoView({ block: 'center' });
+      } catch (error) {
+        if (error.name !== 'AbortError') status.textContent = 'Open both versions to check the video controls.';
+      }
+    });
+  }
+  listening.hidden = false;
 }

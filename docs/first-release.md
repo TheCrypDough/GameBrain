@@ -2329,6 +2329,17 @@ If you ask again while editing, **Earlier direction** keeps the previous draft o
 
 Reopening the copy keeps your edits. If the original source renders or pinned media are unavailable, restore them before trying again. A new comparison starts without a verdict. Nothing here accepts a revision or publishes the project.
 
+##### Review sound timing with the film team
+
+From a saved direction, copy the screened timeline or the outcome timeline. Choose **Review sound timing** and open a cue. The new start counts from the beginning of this copy. For a playable movie, count from the start of this scene. A mark at 0.750 seconds can stay put while a bell moves from 0.700 to 0.850 seconds.
+
+1. Adjust the suggested start. Write what you want the audience to notice in the team brief. Studio shares this brief and a description of the timing with local text specialists. They receive no video, audio or private direction automatically.
+2. Choose **Draft a timing review** and approve the mission, or **Ask the film team** under scoped YOLO. The Cinematics & Editorial Lead assigns the Film Director, Editor and Sound Effects Designer in sequence. The director sets out a risk, the editor suggests what to hold steady and the sound designer gives you a listening test.
+3. Follow **Review the timing on your copy**. Read the question above **Use reviewed timing on this copy**. That button moves only this cue. If you changed the cut or started another review, check the latest mix first.
+4. Render the copy. Compare the cut or try the scene in a private movie and compare the same path. When one sound moved and the rest of the mix and picture match, the verdict shows the sound designer’s question. **Original** and **Revision** both start up to a second before the earlier cue. Listen in both orders and record what you noticed. Your draft stays on the page while you replay.
+
+The discussion stays with that render. A different edit or repeated use of the same recording can make the change ambiguous. Use the ordinary comparison controls in that case.
+
 ##### Build and compare from your workspace
 
 Suppose the Gameplay Designer suggests making the second pulse easier to see. You decide to change its color. A browser test can check that two taps still give the same count. You and the Playability Specialist have a different question. Can you distinguish the two pulses at normal speed?
@@ -2431,7 +2442,7 @@ On a hosted video's watch page, use **Leave a note at this moment**. The film pa
 
 Schema 80 adds time, edit and comparison links. Back up the stopped Studio database and managed assets together before upgrading a populated host. [Timing and migration checks](../test/film-feedback.test.mjs) · [Rendered comparison, optional Chrome and local OpenBot run](../test/content.test.mjs) · [Revised caption attachment](../test/speech-captions.test.mjs)
 
-For a local rehearsal with the existing FFmpeg test setup, set `GAMEBRAIN_TEST_CHROMIUM` to the Chromium executable and `GAMEBRAIN_TEST_FILM_FEEDBACK_OPENBOT` to an installed Ollama model, with native Codex available. Run `node --test test/content.test.mjs`. Only the four editorial assignments use that model setting. Fixture releases stay on loopback. Generated advice can misread intent or timing. The render uses the creator's selected cue and start, independently of the prose.
+For a local rehearsal with the existing FFmpeg test setup, set `GAMEBRAIN_TEST_CHROMIUM` to the Chromium executable and `GAMEBRAIN_TEST_FILM_FEEDBACK_OPENBOT` to an installed Ollama model, with native Codex available. Run `node --test --test-concurrency=1 --test-name-pattern="renders the approved timeline|a film outcome note" test/content.test.mjs test/playable-film.test.mjs`. The editorial missions use that model. Fixture releases stay on loopback. On saved copies the team chooses creative checks from a list. Studio supplies the cue placement and the render uses the creator’s selected start.
 
 #### Private feedback updates
 

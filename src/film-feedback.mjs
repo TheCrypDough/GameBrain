@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { required, StudioError } from './studio-fields.mjs';
 
 // Keep viewers' notes private. The release already identifies an immutable
@@ -71,6 +72,13 @@ export function filmComparisonTime(seconds) {
   return Math.round(Number(seconds) * 1000);
 }
 
+// Cue order can change when a sound crosses another cue. Compare by stable
+// identity so a retry can recognize the resulting mix without rewriting it.
+export function timelineKey({ clips, narration, captions, audioCues = [], format }) {
+  const cues = [...audioCues].sort((a, b) => a.id.localeCompare(b.id));
+  return createHash('sha256').update(JSON.stringify([format, clips, narration, captions, cues])).digest('hex');
+}
+
 export function cueStudy(recipe, frameMs, cueId, start) {
   if (!cueId && !start) return;
   const cue = recipe?.audioCues?.find(item => item.id === cueId);
@@ -122,26 +130,55 @@ const replayMethods = {
   fresh: 'Play both versions at the same volume for someone who has not seen the edit. Ask the question without explaining the change.'
 };
 
-function listeningTest() {
+// A later start can still precede the picture cut. Studio supplies the
+// placement. Each specialist chooses how to investigate its creative effect.
+function timingChoices(choices, describe) {
+  const fields = Object.keys(choices);
   return {
-    format: { type: 'object', additionalProperties: false, required: ['listen', 'replay'], properties: {
-      listen: { type: 'string', enum: Object.keys(listeningQuestions) },
-      replay: { type: 'string', enum: Object.keys(replayMethods) }
-    } },
-    guidance: 'Use the creator’s goal and earlier handoffs to select a listening question and a replay method. ' +
-      'You have no media or tool access. Return only the two keys in JSON. Questions by key ' +
-      JSON.stringify(listeningQuestions) + '. Methods by key ' + JSON.stringify(replayMethods),
+    format: { type: 'object', additionalProperties: false, required: fields, properties: Object.fromEntries(
+      fields.map(key => [key, { type: 'string', enum: Object.keys(choices[key]) }])) },
+    guidance: 'Use the creator’s goal and earlier handoffs. You have no media or tool access. ' +
+      'Choose the most useful option for each field. Return only the two keys in JSON. ' + JSON.stringify(choices),
     read(answer) {
       const choice = JSON.parse(answer);
-      if (typeof choice?.listen !== 'string' || !Object.hasOwn(listeningQuestions, choice.listen) ||
-          typeof choice.replay !== 'string' || !Object.hasOwn(replayMethods, choice.replay)) {
-        throw new Error('Choose one listed listen key and one listed replay key.');
-      }
-      return { status: 'completed', answer: 'Listen for — ' + listeningQuestions[choice.listen] +
-        '\nReplay check — ' + replayMethods[choice.replay] };
+      const lines = fields.map(key => {
+        if (typeof choice?.[key] !== 'string' || !Object.hasOwn(choices[key], choice[key])) throw new Error('Choose one listed ' + key + ' key.');
+        return choices[key][choice[key]];
+      });
+      return { status: 'completed', answer: describe(...lines) };
     }
   };
 }
+
+const directorChoices = {
+  viewer: {
+    emphasis: 'What draws your eye when the sound begins?',
+    surprise: 'Can you predict the change in the picture?',
+    cause: 'What do you think made the sound?',
+    rhythm: 'Where does the scene seem to speed up or slow down?',
+    emotion: 'When does the mood shift for you?'
+  },
+  risk: {
+    distraction: 'The sound could pull attention away from the action.',
+    reveal: 'A hint could spoil the surprise.',
+    source: 'Viewers might connect the sound to the wrong action.',
+    pace: 'The beat might feel rushed or leave too much space.'
+  }
+};
+const editorChoices = {
+  edit: {
+    focus: 'Pause each version as the sound begins and name what catches your eye.',
+    connection: 'Play through the action and describe what the sound seems to answer.',
+    pace: 'Watch the entire scene in both versions and tap the beat.',
+    reveal: 'Stop when you can predict the next action. Compare what gave it away.'
+  },
+  keep: {
+    framing: 'Use the same framing so a change of scale cannot draw the eye.',
+    playback: 'Use normal playback speed so the rhythm stays comparable.',
+    mix: 'Keep the same volume so loudness cannot draw attention.',
+    context: 'Start both versions at the same point to preserve the lead-in.'
+  }
+};
 
 const perspectives = {
   'film-director': {
@@ -164,7 +201,10 @@ export const cueReviewGuidance = 'The same sound plays once at the same volume i
   'Use plain words like earlier or later. Leave out all digits, timestamps and durations. Studio displays the measurements. ' +
   'Describe how the sound changes the meaning of the picture. Do not ask whether the sound is present.';
 
-export function checkCueReview(lines) {
+export function checkCueReview(lines, copy = false) {
+  if (copy && lines.some(line => /\b(before|after|cut|earlier|later)\b/iu.test(line))) {
+    throw new Error('Assign creative goals only. Leave the cut and all timing relationships to Studio.');
+  }
   if (lines.some(line => /\p{Nd}/u.test(line))) {
     throw new Error('Omit every number and time value. Explain the creative difference in words only.');
   }
@@ -179,8 +219,13 @@ function numbers(text) {
   return (text.match(/(?:\d*\.)?\d+/gu) ?? []).map(Number);
 }
 
-export function editorialAdvice(roleId, direction, movingCue = false) {
-  if (movingCue && roleId === 'sound-effects-designer') return listeningTest();
+export function editorialAdvice(roleId, direction, movingCue = false, placement) {
+  if (movingCue && roleId === 'sound-effects-designer') return timingChoices({ listen: listeningQuestions, replay: replayMethods },
+    (question, method) => 'Listen for — ' + question + '\nReplay check — ' + method);
+  if (placement && roleId === 'film-director') return timingChoices(directorChoices,
+    (viewer, risk) => 'Audience — ' + viewer + '\nRisk — ' + risk);
+  if (placement && roleId === 'editor') return timingChoices(editorChoices,
+    (check, keep) => 'Edit — ' + placement + ' ' + check + '\nHold steady — ' + keep);
   const fields = perspectives[roleId];
   const keys = Object.keys(fields);
   const supplied = new Set(numbers(direction));
