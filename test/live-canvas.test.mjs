@@ -103,7 +103,7 @@ async function launchStudio(t, model) {
         if (packet.releaseObservation) {
           const follow = packet.priorHandoff ?
             { edit: 'response', question: 'Can you count both pulses now?' } :
-            { hypothesis: 'An input might be missed.', alternative: 'The pulses might overlap.' };
+            { inputCause: 'An input might be missed.', feedbackCause: 'overlap' };
           return { complete: true, message: { role: 'assistant', content: JSON.stringify(follow) } };
         }
         if (packet.releaseBriefing) {
@@ -168,7 +168,11 @@ test('observation follow-ups keep the test fixed and restrict suggestions to the
   const report = { lead: 'Playability Specialist', kind: 'game', stage: 'review', positionMs: null };
   const main = 'Main studio agent';
   assert.throws(() => observationAdvice(report, main), /specialist/u);
-  assert.throws(() => observationAdvice(report, report.lead).read('{"hypothesis":"Missed input","alternative":"Missed input"}'));
+  const specialist = observationAdvice(report, report.lead);
+  assert.throws(() => specialist.read('{"inputCause":"Missed input","feedbackCause":"Missed input"}'));
+  assert.throws(() => specialist.read('{"inputCause":"A tap could be missed.","feedbackCause":"One tap was lost."}'));
+  assert.match(specialist.read('{"inputCause":"A tap could be missed.","feedbackCause":"overlap"}').answer,
+    /What the game registered[\s\S]*What the player noticed[\s\S]*two responses/u);
   const advice = observationAdvice(report, main, 'Input or feedback?');
   assert.throws(() => advice.read('{"edit":"Add a third tap","question":"Which one?"}'));
   assert.throws(() => advice.read('{"edit":"sync","question":"What happens?"}'));
