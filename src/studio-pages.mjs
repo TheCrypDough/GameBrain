@@ -1277,21 +1277,39 @@ function directionBuildPanel(base, experiment) {
   const { scope, tools, steps, profile, runs } = experiment.build;
   const builders = webBuilders(scope, tools);
   const enabled = builders.length && tools.qa && canRunBrowserQa(scope) && scope.actions.includes('build');
+  const canEdit = enabled && tools.canRepair && scope.actions.includes('plan') && scope.agents.includes(sourceSpecialist.id);
   const replay = steps?.length && { profile, plan: steps.map(step => browserQaStep(step)).join('\n') };
   return `<details class="panel feedback" id="direction-build"><summary>Build and compare from your workspace</summary>
-    ${runs.length ? `<p>Recent missions</p><ul class="index">${runs.map(run =>
-      `<li><a href="${base}/missions/${e(run.id)}">Build ${e(run.id.slice(0, 8))} · ${e(run.state)}</a></li>`).join('')}</ul>` : ''}
+    ${runs.length ? `<details><summary>Recent missions (${runs.length})</summary><ul class="index">${runs.map(run =>
+      `<li><a href="${base}/missions/${e(run.id)}">Build ${e(run.id.slice(0, 8))} · ${e(run.state)}</a></li>`).join('')}</ul></details>` : ''}
     ${enabled ? `<form method="post" action="${base}/comparisons/${e(experiment.comparisonId)}/build">
       <input type="hidden" name="requestId" value="${randomUUID()}">
       <input type="hidden" name="scopeId" value="${e(scope.id)}">
       <input type="hidden" name="experimentNoteId" value="${e(experiment.noteId)}">
       <input type="hidden" name="baseline" value="${e(experiment.revisionId)}">
-      <p>Make the change in your engine first. Studio builds a private copy of <code>${e(scope.workspace)}</code> and leaves your source untouched.</p>
+      <p>Studio builds a private copy of <code>${e(scope.workspace)}</code> and leaves your source untouched.</p>
+      ${canEdit ? `<label hidden data-edit-choice><input type="checkbox" name="sourceEdit" value="yes"> Ask specialists to edit the copy</label>
+        <fieldset hidden disabled data-edit-brief data-files-url="${base}/workbench/source-review/files">
+          <legend>What the team receives</legend>
+          <p>Local specialists see your brief and selected files. If the Main Studio Agent assigns the work, the team also sees project decisions.</p>
+          ${experiment.direction.length > sourceReviewLimits.question ?
+            `<p>Your saved direction is longer than the source brief. Choose one change and describe it in up to ${sourceReviewLimits.question} characters.</p>` : ''}
+          ${area('question', 'Brief for the source team', sourceReviewLimits.question,
+            experiment.direction.length <= sourceReviewLimits.question ? experiment.direction : '')}
+          <label>Project file<textarea name="paths" data-single rows="2" required maxlength="${sourceReviewLimits.pathList}" placeholder="src/game.js"></textarea></label>
+          ${sourcePicker(scope, tools)}
+        </fieldset>` : ''}
+      <p class="muted" data-prepared>Make the change in your engine first.${canEdit ? '' :
+        ` To request an edit here, <a href="${base}/missions?agents=1#scope">enable local Source Review and allow Plan</a>.`}</p>
       ${builderFields(builders, 'Browser builder')}
       <p>${replay ? 'Review the steps from the original playtest.' : 'Write a short check with an expected result.'} QA runs these steps on ${e(experiment.label)} and the new export.</p>
       ${browserQaStepFields({ replay })}
       <p><strong>Check by ${e(experiment.lead)}</strong> · ${e(experiment.repeat)}</p>
-      <button class="action">${scope.mode === 'yolo' ? 'Build and compare · Scoped YOLO' : 'Draft build and comparison'}</button>
+      ${canEdit ? `<div hidden data-edit-run>
+        <p>Your builder can run generated code with host permissions before you see it. Applying the edit needs separate approval.</p>
+        <button class="action" disabled>${scope.mode === 'yolo' ? 'Edit and compare · Scoped YOLO' : 'Draft edit and comparison'}</button>
+      </div>` : ''}
+      <button class="action" data-prepared>${scope.mode === 'yolo' ? 'Build and compare · Scoped YOLO' : 'Draft build and comparison'}</button>
     </form>` : `<p><a href="${base}/missions?agents=1#scope">Set up the workspace</a> with Build for Vite, Godot Web or a portable browser export and Test for browser QA. You can also add a revision yourself.</p>`}
   </details>`;
 }
@@ -2013,6 +2031,11 @@ export function comparisonPage(project, saved, [baseline, candidate], exportOpti
         <h1>Compare versions</h1></div>
       <section class="panel"><h2 class="prose">${e(saved.criterion)}</h2>
         ${experimentSummary(base, experiment, experiment.question !== saved.criterion)}
+        ${experiment.sourceEdit ? `<details class="review"><summary>Inspect the specialist edit</summary>
+          <p>These replacements went into the private build. Your workspace has its own history.</p>
+          ${sourceReplacement(experiment.sourceEdit.change)}
+          <a href="${base}/missions/${e(experiment.sourceEdit.missionId)}#task-${e(experiment.sourceEdit.testId)}">Review the preview and retest options</a>
+        </details>` : ''}
         ${changeSummary(changes, experiment.path)}
         <div class="row"><a class="action" href="${replay}">Review both versions ↓</a>
         <a href="#comparison-verdict">${saved.verdict ? 'View verdict' : 'Your verdict'} ↓</a></div></section>`
@@ -7192,12 +7215,13 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
         : edit.sourceReview.proposeChange ? 'Codex will read this file and propose an exact replacement for separate approval.'
         : 'Codex will read these exact file versions through the local model and return a report.'}</p></div>` : ''}
     ${sourceChange && task.run_state === 'completed' ? `${sourceReplacement(sourceChange)}
-      ${!edit?.repair && (!edit?.previewCycle || passingRepair) ? sourcePreviewForm(path, task, scope, previewTools) : ''}
+      ${!mission.directionBuild && !edit?.repair && (!edit?.previewCycle || passingRepair) ? sourcePreviewForm(path, task, scope, previewTools) : ''}
       ${canVerifyRepair ? `<form method="post" action="${path}/tasks/${e(task.id)}/apply-browser-repair">
         <button class="action">Draft apply and retest</button></form>` : ''}
       ${allowCandidate && !sourceChange.changes && !edit?.previewCycle ? `<form method="post" action="${path}/tasks/${e(task.id)}/browser-candidate">
         <button class="quiet">${mappedGodot ? 'Build and retest on Godot worker' : 'Build and retest proposal'}</button></form>` : ''}
-      ${edit?.previewCycle && !passingRepair ? '<p>Only a proposal that passes this playtest can be applied.</p>'
+      ${mission.directionBuild ? '<p>A passing preview lets you draft a separate apply and retest mission.</p>'
+        : edit?.previewCycle && !passingRepair ? '<p>Only a proposal that passes this playtest can be applied.</p>'
         : edit?.repair && !passingRepair ? '' : allowSourceChange ? `<form method="post" action="${path}/tasks/${e(task.id)}/source-change"><button class="quiet">Draft apply mission</button></form>`
         : `<p><a href="${projectPath(mission.project_id)}/missions#scope">Allow Improve for the Project Source Review Specialist</a>.</p>`}` : ''}
     ${edit?.sourceChange ? `${sourceReplacement(edit.sourceChange, Boolean(edit.sourceRestore))}
@@ -7218,12 +7242,12 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
       <a href="${project}/missions/${e(edit.browserSource.missionId)}#task-${e(edit.browserSource.taskId)}">Open completed source edit</a></div>` : ''}
     ${edit?.browserCandidate ? `${edit.browserCandidate.change ? sourceReplacement(edit.browserCandidate.change)
       : edit.browserCandidate.reviewedTeam ? '<p>Build all assigned files together. A missing replacement stops the preview.</p>'
-      : `<p>Use the proposed change to <code>${e(edit.browserCandidate.reviewedFile.path)}</code> from the first task. Without a valid replacement the build stops.</p>`}
+      : `<p>Use the source specialist’s proposed change to <code>${e(edit.browserCandidate.reviewedFile.path)}</code>. Without a valid replacement the build stops.</p>`}
       <p>The replacement applies to the staged build copy. <a href="${project}/missions/${e(edit.browserCandidate.missionId)}#task-${e(edit.browserCandidate.taskId)}">Open the source proposal</a>.</p>` : ''}
     ${edit?.browserAssets?.assets.length ? `<div class="review"><h4>Library assets in this build</h4>
       ${browserAssetEvidence(edit.browserAssets.assets)}</div>` : ''}
     ${edit?.filmScreening ? filmScreeningEvidence(edit.filmScreening, task.film_screening_revision, project) : ''}
-    ${edit?.sourcePreview && task.run_state === 'completed' ? '<p>Return to the source proposal to draft a separate apply mission.</p>' : ''}
+    ${edit?.sourcePreview && !mission.directionBuild && task.run_state === 'completed' ? '<p>Return to the source proposal to draft a separate apply mission.</p>' : ''}
     ${task.browser_build && mission.complete && !edit?.sourcePreview && !edit?.prototype && !edit?.repairBuild && !edit?.roundtableRevision && !edit?.appliedRevision && !edit?.browserRebuild ? edit?.browserCandidate
       ? `<a class="quiet" href="${project}#revision-${e(mission.id)}">Open candidate revision</a>`
       : `<a class="quiet" href="${project}?browserBuild=${e(task.delivery_id)}#revisions">Use build in a revision</a>` : ''}
@@ -7544,6 +7568,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
   const firstCopy = mission.launch && mission.tasks.find(task => task.launch_copy_id)?.launch_copy_id;
   const comparison = mission.canvasQuestion?.source.comparisonId ? mission.canvasQuestion.source : source?.comparisonId ? source : null;
   const replay = mission.canvasQuestion?.source?.experimentNoteId && comparison;
+  const editBrief = mission.directionBuild && mission.sourceReview;
   const cinematic = mission.canvasQuestion?.source.transition ? mission.canvasQuestion.source : source?.transition ? source : null;
   const cuePlan = mission.canvasQuestion?.source.transition && mission.tasks.find(task => task.lead_proposal);
   const reportSource = mission.canvasQuestion?.source.repeatFindingId ? mission.canvasQuestion.source : source?.repeatFindingId ? source : null;
@@ -7569,9 +7594,12 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
   const canControlRoundtable = mission.isProductionRoundtable && mission.state !== 'draft' && (!mission.stale || mission.complete);
   return layout(mission.title, `
     <div class="hero"><a class="back" href="${index}">← Missions</a><h1>${e(mission.title)}</h1>
-      ${replay ? replayDecision(projectPath(project.id), { ...mission, source: comparison }, false) : `<p class="prose">${e(mission.goal)}</p>`}
+      ${replay ? replayDecision(projectPath(project.id), { ...mission, source: comparison }, false)
+        : editBrief ? (mission.goal === mission.directionBuild.direction ? '' :
+          `<p><strong>Brief for the source team</strong></p><p class="prose">${e(mission.goal)}</p>`)
+        : `<p class="prose">${e(mission.goal)}</p>`}
       ${mission.directionBuild ? `${experimentSummary(projectPath(project.id), mission.directionBuild, true)}
-        <p>${mission.comparisonQa ? `<a class="action" href="${projectPath(project.id)}/comparisons/${e(mission.comparisonQa.comparisonId)}">Compare checked builds</a>` :
+        <p data-direction-result>${mission.comparisonQa ? `<a class="action" href="${projectPath(project.id)}/comparisons/${e(mission.comparisonQa.comparisonId)}">Compare checked builds</a>` :
           `<a href="${projectPath(project.id)}/comparisons?experiment=${e(mission.directionBuild.noteId)}#direction-build">Back to saved direction</a>`}</p>` : ''}
       ${productionKind ? mission.complete ? `<p><a class="action" href="${projectPath(project.id)}${productionKind === 'game'
         ? '/prototype/' + e(mission.brief_id) + '?fromPlan=' + e(mission.id)

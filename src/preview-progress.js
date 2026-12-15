@@ -34,6 +34,13 @@ async function finishReports() {
   }
   const authority = page.querySelector('[data-preview-authority]');
   if (authority) document.querySelector('[data-preview-authority]')?.replaceWith(authority);
+  const result = page.querySelector('[data-direction-result] a');
+  const previous = document.querySelector('[data-direction-result] a');
+  if (result && previous && result.getAttribute('href') !== previous.getAttribute('href')) {
+    const focused = previous === document.activeElement;
+    previous.replaceWith(result);
+    if (focused) result.focus({ preventScroll: true });
+  }
 }
 
 function updateLink(link, prefix, id) {

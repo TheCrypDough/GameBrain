@@ -652,6 +652,13 @@ form:has([name=teamPlan][value=yes]:not(:checked)) .canvas-plan-focus { display:
 .preview-progress b[data-state=waiting] { color: var(--muted); }
 .preview-progress [hidden] { display: none; }
 .source-picker { min-width: 0; overflow-wrap: anywhere; }
+#direction-build [hidden] { display: none; }
+#direction-build [data-edit-choice]:not([hidden]) { display: flex; gap: 10px; align-items: center; min-height: 44px; cursor: pointer; }
+#direction-build [name=sourceEdit] { flex: none; width: 20px; height: 20px; min-height: 20px; accent-color: var(--accent); }
+#direction-build [data-edit-brief] { min-width: 0; border: 1px solid var(--rule); margin: 0 0 16px; padding: 12px; }
+#direction-build [data-edit-brief] legend { color: var(--accent); }
+#direction-build p { margin: 6px 0 12px; }
+#direction-build summary { padding-block: 8px; }
 .source-team, .source-team > div, .source-team fieldset { min-width: 0; overflow-wrap: anywhere; }
 .source-team[hidden], .source-team [hidden] { display: none; }
 .source-team .assignments { display: grid; gap: 1rem; min-width: 0; }
