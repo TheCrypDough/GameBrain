@@ -73,6 +73,7 @@ import { listSourceFolder, readSelected, suggestSourceFiles } from './source-fil
 import { createStudioSessions } from './studio-sessions.mjs';
 import { createFirstPlays } from './first-play.mjs';
 import { firstPlayDesk, firstPlayPage } from './first-play-page.mjs';
+import { firstScreeningDesk, firstScreeningPage } from './first-screening-page.mjs';
 import { recoveryRecord } from './studio-recovery.mjs';
 import { openStudio, StudioError } from './studio-store.mjs';
 import { choice, required } from './studio-fields.mjs';
@@ -141,7 +142,7 @@ import { cueLine, returnSounds } from './transition-cues.mjs';
 import { cinematicPage, gameScenePage, returnSetupPage } from './cinematic-page.mjs';
 import { creativeGuides, transitionTeam } from './creative-guide.mjs';
 import { observationQuestion } from './team-check.mjs';
-import { editorialQuestion, filmComparisonTime } from './film-feedback.mjs';
+import { checkFilmTime, editorialQuestion, filmComparisonTime } from './film-feedback.mjs';
 import { canRepairPrototype, repairablePrototype } from './prototype-repair.mjs';
 import { editablePrototype } from './prototype-edit.mjs';
 import { editStory, isStoryBuild, readStory, storyVersion, storyRehearsal } from './story-game.mjs';
@@ -228,6 +229,7 @@ const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(vers
 const artDirectionRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction(?:/(${uuid})(?:/(draft|inspect|replace))?)?$`);
 const artGenerationRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction/generate(?:/([a-f0-9]{64})/(preview|library))?$`);
 const previewRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/preview(?:/(media|captions))?$`);
+const screeningRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/first-screening$`);
 const androidApkRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/android-apk$`);
 const androidBundleRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/android-bundle$`);
 const revisionPackageRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/package$`);
@@ -747,7 +749,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
   const sessions = createStudioSessions();
   const streamApk = createPrivateStreamer();
   const screenings = new Map();
-  const firstPlays = createFirstPlays({ sessions, clock: screeningClock, comparisons: store.comparisons, screenings, reserveScreening });
+  const firstPlays = createFirstPlays({ sessions, clock: screeningClock, comparisons: store.comparisons,
+    firstScreenings: store.firstScreenings, screenings, reserveScreening });
   const audienceDialogue = publicNpcs && npcPreview && webBuilds ? createPublicNpcSessions(npcPreview, id => {
     try {
       const entry = store.release(id);
@@ -970,6 +973,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const release = path.match(releaseRoute);
       const announcement = path.match(announcementRoute);
       const preview = path.match(previewRoute);
+      const guestVideo = path.match(/^\/first-screening\/([A-Za-z0-9_-]{32})\/(media|captions)$/u);
       const androidApk = path.match(androidApkRoute);
       const androidBundle = path.match(androidBundleRoute);
       const revisionPackage = path.match(revisionPackageRoute);
@@ -1000,7 +1004,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         || ['screenshot', 'inspection'].includes(browserQaTarget?.[3]) || gameDesignTarget?.[3] === 'download';
       const publicMedia = ['cover', 'watch/media', 'watch/captions'].includes(release?.[2]) || announcement?.[3];
       if (method !== 'GET' && method !== 'POST' &&
-          !(method === 'HEAD' && (privateMedia || publicMedia || publicAssets || privateAssets || release?.[2] === 'download'))) {
+          !(method === 'HEAD' && (guestVideo || privateMedia || publicMedia || publicAssets || privateAssets || release?.[2] === 'download'))) {
         throw new StudioError('Method not allowed.', 405);
       }
       if (method === 'GET' && environmentScripts.has(path)) {
@@ -1012,15 +1016,22 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         throw new StudioError('Submit this form from GameBrain.', 403);
       }
 
-      if (path === '/first-play' && webBuilds) {
+      if (guestVideo && reviewMedia) {
+        if (method === 'POST') throw new StudioError('Method not allowed.', 405);
+        const { media, captions } = firstPlays.film(origin, guestVideo[1]);
+        if (guestVideo[2] === 'captions') return serveCaptions(response, method, captions);
+        return await reviewMedia.serve(request, response, media);
+      }
+      const filmGuest = path === '/first-screening';
+      if ((path === '/first-play' && webBuilds) || (filmGuest && reviewMedia)) {
         response.setHeader('Referrer-Policy', 'no-referrer');
         if (method === 'GET') {
           response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') +
-            "; script-src 'self'; connect-src 'self'; frame-src 'self'");
-          return page(response, firstPlayPage());
+            "; script-src 'self'; connect-src 'self'; " + (filmGuest ? "media-src 'self'" : "frame-src 'self'"));
+          return page(response, filmGuest ? firstScreeningPage() : firstPlayPage());
         }
         try {
-          return canvasReply(response, firstPlays.respond(origin, await formData(request, 8192)));
+          return canvasReply(response, firstPlays.respond(origin, await formData(request, 8192), filmGuest));
         } catch (error) {
           if (!(error instanceof StudioError)) throw error;
           return canvasReply(response, { error: error.message }, error.status);
@@ -2967,6 +2978,67 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             playtest: { configured: runner.browserQaConfigured, scope, runs: store.missions.comparisonPlaytests(projectId, id) },
             startup: { platform: runner.desktopStartupPlatform, scope, runs: store.missions.comparisonStartupChecks(projectId, id) }
           }));
+        }
+        const screening = path.match(screeningRoute);
+        if (screening) {
+          const [, projectId, revisionId] = screening;
+          const subject = 'film:' + revisionId;
+          const base = '/studio/projects/' + projectId;
+          back = base + '#revision-' + revisionId;
+          if (!reviewMedia) throw new StudioError('The private preview is unavailable.', 404);
+          const video = store.revisionPreview(projectId, revisionId);
+          back = path;
+          if (method === 'POST') {
+            const fields = await formData(request);
+            const checkHost = () => {
+              if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.', 401);
+            };
+            checkHost();
+            if (fields.close) firstPlays.cancel(session, subject, fields.close);
+            else if (fields.intent === 'invite') {
+              const source = store.content.comparisonPreview(projectId, revisionId);
+              let measurement;
+              if (source.render) await reviewMedia.verify(video.media);
+              else measurement = await reviewMedia.measureVideo(source);
+              checkFilmTime(source, '0', measurement);
+              const durationMs = Math.ceil((source.render?.duration ?? measurement.duration) * 1000);
+              if (durationMs > 86400000) throw new StudioError('Choose a video of up to 24 hours.');
+              checkHost();
+              firstPlays.inviteFilm(session, projectId, revisionId, { ...video, measurement, durationMs });
+            } else {
+              const reply = store.firstScreenings.report(projectId, revisionId, fields.response ?? '');
+              back = path + '?response=' + reply.id;
+              if (fields.intent === 'note') {
+                const id = store.postBrief(projectId, { id: reply.id,
+                  brief: `First screening · ${reply.playback}\nViewer said “${reply.observation}”` },
+                  { revisionId, source: 'preview', positionMs: String(reply.ms) }, undefined, { viewerNote: true });
+                return redirect(response, base + '/canvas?note=' + id);
+              }
+              if (fields.intent !== 'ask') throw new StudioError('Choose a screening action.');
+              const intent = required(fields.direction, 'What you wanted the viewer to understand', 240);
+              const { id } = await askCanvas(runner, store, projectId, {
+                scopeId: fields.scopeId, delegate: 'film',
+                ...Object.fromEntries(creativeGuides.film.team.map(([role]) => ['role-' + role, 'yes']))
+              }, { kind: 'direct', requestId: fields.requestId, screening: { revisionId, id: reply.id },
+                question: `I wanted the audience to understand “${intent}”. Compare that with the viewer’s words. Suggest one edit and teach me how to test it with a new viewer.` });
+              return redirect(response, base + '/missions/' + id);
+            }
+            return redirect(response, path);
+          }
+          const current = firstPlays.current(session, subject);
+          if (url.searchParams.has('status')) return canvasReply(response, { id: current?.id, waiting: Boolean(current?.invite) });
+          response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') +
+            "; media-src 'self'; script-src 'self'; connect-src 'self'");
+          const selected = url.searchParams.has('response') && store.firstScreenings.report(projectId, revisionId, url.searchParams.get('response'));
+          if (selected) {
+            selected.saved = Boolean(store.canvasNote(projectId, selected.id));
+            const discussion = store.missions.screeningDiscussion(projectId, selected.id);
+            if (discussion) selected.discussion = store.missions.details(projectId, discussion);
+          }
+          const scope = store.missions.scope(projectId);
+          const team = canConsultSpecialists(scope) && runner.localTextConfigured !== false && typeof runner.validateTask === 'function' && scope;
+          return page(response, firstScreeningDesk(store.project(projectId), revisionId, video, current,
+            selected ? [] : store.firstScreenings.list(projectId, revisionId), selected, team));
         }
         if (preview && (method === 'GET' || method === 'HEAD')) {
           const [, projectId, revisionId, mediaRequest] = preview;

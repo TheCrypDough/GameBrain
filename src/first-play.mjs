@@ -71,10 +71,10 @@ export function createFirstPlayStore(db, write, get, cuePair) {
   };
 }
 
-// Only submitted responses persist. An invitation, a game URL and the right
+// Only submitted responses persist. An invitation, a media URL and the right
 // to send a single response are distinct and expire with the host session.
 const key = () => randomBytes(24).toString('base64url');
-export function createFirstPlays({ sessions, clock, comparisons, screenings, reserveScreening }) {
+export function createFirstPlays({ sessions, clock, comparisons, firstScreenings, screenings, reserveScreening }) {
   const invites = new Map();
   function end(item) {
     if (item.screen) screenings.delete(item.screen);
@@ -89,40 +89,59 @@ export function createFirstPlays({ sessions, clock, comparisons, screenings, res
   }
   function current(session, id) {
     prune();
-    return [...invites.values()].find(item => item.sessionId === session.id && item.comparisonId === id);
+    return [...invites.values()].find(item => item.sessionId === session.id && item.subject === id);
+  }
+  function open(session, projectId, subject, data) {
+    if (current(session, subject)) throw new StudioError('Close the current link before creating another.', 409);
+    if (invites.size >= 32) throw new StudioError('Close another invitation first.', 429);
+    const item = { id: randomUUID(), origin: session.origin, sessionId: session.id, projectId, subject,
+      ...data, until: clock() + 15 * 60_000, invite: key() };
+    invites.set(item.id, item);
   }
   return {
     current,
     invite(session, projectId, saved, pair, side, build) {
-      if (current(session, saved.id)) throw new StudioError('Close the current link before creating another.', 409);
-      if (invites.size >= 32) throw new StudioError('Close another playtest first.', 429);
-      const item = { id: randomUUID(), origin: session.origin, sessionId: session.id, projectId, comparisonId: saved.id,
-        revisionId: side === 'marker' ? saved.baseline_id : saved.candidate_id,
-        build, event: pair.event, side, until: clock() + 15 * 60_000, invite: key() };
-      invites.set(item.id, item);
+      open(session, projectId, saved.id, { revisionId: side === 'marker' ? saved.baseline_id : saved.candidate_id,
+        build, event: pair.event, side });
     },
-    cancel(session, comparisonId, id) {
-      const item = current(session, comparisonId);
+    inviteFilm(session, projectId, revisionId, film) {
+      open(session, projectId, 'film:' + revisionId, { revisionId, film });
+    },
+    film(origin, nonce) {
+      prune();
+      const item = [...invites.values()].find(entry => entry.origin === origin && entry.film && nonce && entry.mediaKey === nonce);
+      if (!item) throw new StudioError('This screening has ended.', 410);
+      return item.film;
+    },
+    cancel(session, subject, id) {
+      const item = current(session, subject);
       if (!item || item.id !== id) throw new StudioError('This invitation has ended.', 409);
       end(item);
     },
-    respond(origin, input) {
+    respond(origin, input, film = false) {
       prune();
       const { action, token } = input;
       const item = token && [...invites.values()].find(entry =>
-        entry.origin === origin && (action === 'start' ? entry.invite : entry.reply) === token);
-      if (!item) throw new StudioError('This playtest is closed or already in use.', 410);
+        entry.origin === origin && Boolean(entry.film) === film && (action === 'start' ? entry.invite : entry.reply) === token);
+      if (!item) throw new StudioError(film ? 'This screening is closed or already in use.' : 'This playtest is closed or already in use.', 410);
       if (action === 'start') {
-        reserveScreening();
+        if (!film) reserveScreening();
         item.invite = undefined;
         item.reply = key();
+        if (film) {
+          item.mediaKey = key();
+          const { durationMs, captions } = item.film;
+          return { src: '/first-screening/' + item.mediaKey, token: item.reply, durationMs,
+            ...(captions && { track: { language: captions.language, burned: captions.burned } }) };
+        }
         item.screen = randomBytes(16).toString('base64url');
         const { sessionId, revisionId, until, build, event } = item;
         screenings.set(item.screen, { origin, sessionId, revisionId, until, build, firstPlay: true });
         return { src: '/screen-assets/' + item.screen + '/', event, token: item.reply };
       }
       if (action === 'active') return { active: true };
-      if (action === 'send') comparisons.firstPlays.save(item.projectId, item.comparisonId, item.revisionId, input);
+      if (action === 'send' && film) firstScreenings.save(item.projectId, item.revisionId, item.film, input);
+      else if (action === 'send') comparisons.firstPlays.save(item.projectId, item.subject, item.revisionId, input);
       else if (action !== 'leave') throw new StudioError('Choose whether to send a note.');
       end(item);
       return { closed: true };

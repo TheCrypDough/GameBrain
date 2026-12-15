@@ -16,6 +16,7 @@ import { studioLead, transitionComparison } from '../src/lead-review.mjs';
 import { transitionAdvice } from '../src/transition-cues.mjs';
 import { moveCheck, readMove } from '../src/cue-moves.js';
 import { createLibraryFiles } from '../src/library-files.mjs';
+import { createReviewMedia } from '../src/review-media.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createOllamaBackend } from '../src/ollama-runner.mjs';
@@ -553,7 +554,8 @@ test('first play on the private HTTPS host separates owner, guest and public pla
     const privateOrigin = `https://${host}:${relay.address().port}`;
     const publicPlayerOrigin = `https://${player}:${relay.address().port}`;
     const accessKey = 'private-playtest-fixture';
-    server = createStudioServer({ store, webBuilds, runner, accessKey, privateOrigin, publicPlayerOrigin }).listen(0, '127.0.0.1');
+    const reviewMedia = createReviewMedia({ sourceDirectory: root, storageDirectory: join(root, 'review-media') });
+    server = createStudioServer({ store, webBuilds, runner, reviewMedia, accessKey, privateOrigin, publicPlayerOrigin }).listen(0, '127.0.0.1');
     await once(server, 'listening');
     const { chromium } = await import('playwright-core');
     browser = await chromium.launch({ executablePath: chrome, chromiumSandbox: true, args: ['--no-proxy-server',
@@ -580,6 +582,31 @@ test('first play on the private HTTPS host separates owner, guest and public pla
     await guest.getByText('Leave without sharing').tap();
     await guest.getByText(/No feedback sent/u).waitFor();
     assert.deepEqual(store.comparisons.firstPlays.list(project, path.split('/').at(-1)), []);
+
+    // A separate saved MP4 has no render recipe. Probe its verified bytes.
+    const revision = await reviewMedia.attach('private-footage.mp4', media => store.addRevision(project,
+      { destination: 'watch', label: 'Film preview', notes: 'Owner only' }, null, media));
+    const desk = '/studio/projects/' + project + '/revisions/' + revision + '/first-screening';
+    await owner.goto(privateOrigin + desk);
+    await owner.getByText('Create single-use link').click();
+    const view = await owner.locator('[data-link]').inputValue();
+    assert.equal(new URL(view).origin, privateOrigin);
+    assert.equal((await guest.goto(publicPlayerOrigin + '/first-screening')).status(), 404);
+    await guest.goto(view);
+    await guest.getByText('Start screening').tap();
+    await guest.locator('video').evaluate(v => v.play());
+    await guest.locator('[data-mark]').tap();
+    const url = new URL(await guest.locator('video').evaluate(v => v.src));
+    assert.equal(url.origin, privateOrigin);
+    const publicTab = await browser.newPage({ ignoreHTTPSErrors: true });
+    assert.equal((await publicTab.goto(publicPlayerOrigin + url.pathname)).status(), 404);
+    await publicTab.close();
+    await guest.locator('textarea').fill('Leave this draft here.');
+    await guest.locator('[data-leave]').tap();
+    await guest.getByText(/No feedback sent/u).waitFor();
+    assert.equal((await guest.goto(url.href)).status(), 410);
+    assert.deepEqual(store.firstScreenings.list(project, revision), []);
+    assert.deepEqual(await guest.context().cookies(), []);
   } finally {
     await browser?.close();
     if (relay.listening) await new Promise(resolve => relay.close(resolve));

@@ -2276,6 +2276,195 @@ test('whole scene rehearsal plays two trims of one clip around a gap, changes ta
   };
 });
 
+test('first screening brings a private viewer mark to the film crew and the editable source after restore', {
+  skip: !renderEnabled || !process.env.GAMEBRAIN_TEST_CHROMIUM, timeout: 360_000
+}, async t => {
+  const packets = [], recovery = {};
+  const model = process.env.GAMEBRAIN_TEST_SCREENING_OPENBOT;
+  const fixture = { provider: 'ollama', model: 'screening', async installedDigest() { return 'a'.repeat(64); },
+    async complete({ format }) {
+      const content = Object.fromEntries(format.required.map(key => [key, format.properties[key].enum[0]]));
+      return { complete: true, message: { role: 'assistant', content: JSON.stringify(content) } };
+    } };
+  const { store, runner, worker, send, post, mediaRoot, origin, screen, browser } =
+    await crewStudio(t, { fixture, packets, recovery, model, delegate: true });
+  const project = store.createProject({ title: 'Night service', creator: 'Studio', description: 'Private direction.', media: 'film' });
+  const base = '/studio/projects/' + project;
+  const scopeId = store.missions.saveScope(project, { workspace: await realpath(mediaRoot), mode: 'mission',
+    agentIds: [ffmpegSpecialist.id, specialistConsultant.id], actions: ['render', 'plan'] });
+  async function run(mission) {
+    const details = () => store.missions.details(project, mission.split('/').at(-1));
+    await post(mission + '/authorize', { mode: 'mission', reviewed: details().reviewKey });
+    for (let i = 0; i < details().tasks.length * 2; i++) { await worker.tick(); await runner.stop(); }
+    assert.ok(details().complete, JSON.stringify(details().tasks.map(task => [task.run_state, task.last_error])));
+  }
+  const cut = await post(base + '/content/cuts', { title: 'Night service', format: 'landscape' });
+  const cutId = cut.split('/').at(-1);
+  await renderStage([{ scene: 'rail', move: 'still', seconds: 4, sound: 'train', cue: 'start' }], 'landscape', mediaRoot,
+    { executablePath: process.env.GAMEBRAIN_TEST_CHROMIUM, filename: 'rail' });
+  const [asset, versionId] = (await post('/studio/library/assets', { title: 'Private reel', file: 'rail.mp4', label: 'Private' })).split('#version-');
+  await post(asset + '/versions/' + versionId + '/pin', { projectId: project });
+  await post(cut + '/clips', { versionId, start: '0.5', end: '3.5' });
+  await post(cut + '/captions', { label: 'Personal track name', language: 'en', cues: '00:00.050 --> 00:01.800\n[Train whistle]' });
+  await run(await post(cut + '/render', {}));
+  const render = store.content.renders(project, cutId)[0];
+  await post(base + '/revisions', { label: 'Platform four', notes: 'Undisclosed intention', destination: 'watch', filmRenderId: render.id });
+  const revision = store.latestRevision(project).id;
+  const directory = base + '/revisions/' + revision;
+  const desk = directory + '/first-screening';
+  const mobile = async page => assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+  const errors = [];
+  screen.on('pageerror', e => errors.push(e.message));
+  await screen.goto(origin + base + '/canvas?revision=' + revision);
+  assert.equal(await screen.getByRole('link', { name: 'First screening', exact: true }).getAttribute('href'), desk);
+  await screen.goto(origin + directory + '/preview');
+  await screen.getByRole('link', { name: /First screening/u }).tap();
+  await screen.getByRole('button', { name: 'Create single-use link' }).tap();
+  const link = await screen.locator('[data-link]').inputValue();
+  await mobile(screen);
+  const guest = await browser.newPage({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
+  guest.setDefaultTimeout(8000);
+  guest.on('pageerror', e => errors.push(e.message));
+  const answer = (token, action, fields = {}, host = origin, path = '/first-screening') =>
+    fetch(origin + path, { method: 'POST', headers: { Origin: host }, body: new URLSearchParams({ token, action, ...fields }) });
+  assert.equal((await fetch(origin + desk, { redirect: 'manual' })).headers.get('location'), '/studio/sign-in');
+  const invite = new URL(link).hash.slice(1);
+  assert.equal((await answer(invite, 'start', {}, origin, '/first-play')).status, 410);
+  assert.equal((await answer(invite, 'start', {}, 'https://outside.example')).status, 403);
+  await guest.goto(link);
+  assert.equal(guest.url(), origin + '/first-screening');
+  const claimed = guest.waitForResponse(r => r.url() === origin + '/first-screening' && r.request().method() === 'POST');
+  await guest.getByRole('button', { name: 'Start screening' }).tap();
+  const info = await (await claimed).json();
+  assert.deepEqual(Object.keys(info).sort(), ['durationMs', 'src', 'token', 'track']);
+  assert.equal((await answer(invite, 'start')).status, 410);
+  assert.equal((await answer(info.token, 'send', { positionMs: String(info.durationMs) })).status, 400);
+  assert.equal((await fetch(origin + info.src + '/media', { method: 'HEAD' })).status, 200);
+  const partial = await fetch(origin + info.src + '/media', { headers: { Range: 'bytes=0-7' } });
+  assert.equal(partial.status, 206);
+  assert.equal((await partial.arrayBuffer()).byteLength, 8);
+  assert.equal(partial.headers.get('cache-control'), 'no-store');
+  const video = guest.locator('video');
+  await guest.waitForFunction(() => document.querySelector('video').readyState >= 2);
+  const seek = time => video.evaluate((v, at) => new Promise(resolve => {
+    v.pause();
+    v.addEventListener('seeked', resolve, { once: true });
+    v.currentTime = at;
+  }), time);
+  await seek(0.5);
+  await guest.waitForFunction(() => document.querySelector('video').textTracks[0]?.activeCues?.length);
+  await guest.locator('[data-mark]').tap();
+  const observation = 'I thought the whistle meant the train was coming in.';
+  await guest.locator('textarea').fill(observation);
+  await guest.locator('[data-return]').tap();
+  await guest.waitForFunction(() => !document.querySelector('video').paused);
+  await seek(1.25);
+  await guest.locator('[data-mark]').tap();
+  assert.equal(await guest.locator('textarea').inputValue(), observation);
+  assert.match(await guest.locator('[data-at]').innerText(), /1\.250 s · Sound on · Captions on/u);
+  for (const secret of ['Undisclosed intention', 'Personal track name', 'Night service', 'Private reel', 'rail.mp4', project, revision]) {
+    assert.ok(!(JSON.stringify(info) + await guest.content()).includes(secret));
+  }
+  assert.deepEqual(await guest.context().cookies(), []);
+  await mobile(guest);
+  assert.deepEqual(store.firstScreenings.list(project, revision), []);
+  await guest.getByRole('button', { name: 'Share response' }).tap();
+  await guest.getByText(/Thanks for watching/u).waitFor();
+  assert.equal((await answer(info.token, 'send')).status, 410);
+  for (const path of ['/media', '/captions']) assert.equal((await fetch(origin + info.src + path)).status, 410);
+  await guest.close();
+  const [reply] = store.firstScreenings.list(project, revision);
+  assert.deepEqual(reply, { id: reply.id, observation, ms: 1250, playback: 'Sound on · Captions on', muted: false, captions: true });
+  await screen.goto(origin + desk);
+  await screen.getByRole('link', { name: /Replay and review/u }).tap();
+  await screen.waitForFunction(() => document.querySelector('video')?.currentTime === 1.25);
+  await mobile(screen);
+  await screen.locator('[data-replay]').tap();
+  await screen.waitForFunction(() => !document.querySelector('video').paused);
+  await screen.locator('[data-jump]').tap();
+  const direction = 'The last train has already left.';
+  await screen.locator('[name=direction]').fill(direction);
+  const requestId = await screen.locator('[name=requestId]').inputValue();
+  const ask = { requestId, direction, intent: 'ask', response: reply.id, scopeId };
+  assert.equal((await send(desk, { ...ask, response: randomUUID() })).status, 409);
+  await screen.getByRole('button', { name: 'Draft film team review' }).tap();
+  await screen.waitForURL('**/missions/*');
+  const mission = new URL(screen.url()).pathname;
+  assert.equal(await post(desk, ask), mission);
+  assert.equal((await send(desk, { ...ask, direction: 'Different intent' })).status, 409);
+  assert.equal(packets.length, 0);
+  await run(mission);
+  assert.equal(packets.length, 4);
+  for (const packet of packets) {
+    assert.ok(packet.missionGoal.includes(direction));
+    assert.equal(packet.sourcePost.author, 'First screening viewer');
+    assert.ok(packet.sourcePost.text.includes(observation));
+    assert.equal(packet.canvasReference.revisionId, revision);
+    assert.equal(packet.canvasReference.view.ms, 1250);
+  }
+  assert.ok(packets[2].delegatedTask.previous.text.includes('Audience'));
+  assert.ok(packets[3].delegatedTask.previous.text.includes('Edit'));
+  if (model) for (const task of store.missions.details(project, mission.split('/').at(-1)).tasks) t.diagnostic(task.answer);
+  await screen.reload();
+  await screen.getByRole('link', { name: 'Return to the viewer’s mark' }).tap();
+  await screen.getByText('One change to test').waitFor();
+  assert.match(await screen.locator('.film-desk').innerText(), /Replay check —/u);
+  assert.equal(await screen.getByRole('link', { name: /Open latest film team review/u }).getAttribute('href'), mission);
+  await screen.getByRole('button', { name: 'Save moment to Canvas' }).tap();
+  await screen.waitForURL('**/canvas?note=*');
+  const note = { intent: 'note', response: reply.id, positionMs: '42', brief: 'Replace the note' };
+  assert.equal(await post(desk, note), base + '/canvas?note=' + reply.id);
+  assert.match(await screen.locator('body').innerText(), /I thought the whistle/u);
+  const revise = screen.getByRole('link', { name: 'Revise this moment' }).first();
+  await revise.waitFor();
+  const edit = await revise.getAttribute('href');
+  assert.match(await (await send(edit)).text(), /Copy the screened timeline/u);
+  const another = store.createProject({ title: 'Elsewhere', creator: 'Me', description: 'Separate project.', media: 'film' });
+  assert.equal((await send(edit.replace(project, another), { intent: 'copy' })).status, 409);
+  const copy = await post(edit, { intent: 'copy' });
+  assert.equal(await post(edit, { intent: 'copy' }), copy);
+  const copyId = copy.split('/').at(-1);
+  const [clip] = store.content.details(project, copyId).clips;
+  await post(copy + '/clips/' + clip.id + '/trim', { start: '0.75', end: '3.5' });
+  assert.equal(store.content.details(project, cutId).clips[0].start_ms, 500);
+  assert.equal(store.content.details(project, copyId).clips[0].start_ms, 750);
+  await run(await post(copy + '/render', {}));
+  const candidate = store.latestRevision(project).id;
+  assert.notEqual(candidate, revision);
+  assert.deepEqual(store.firstScreenings.list(project, candidate), []);
+  const again = desk.replace(revision, candidate);
+  assert.equal((await send(again + '?response=' + reply.id)).status, 409);
+  assert.equal((await send(again, note)).status, 409);
+  await screen.goto(origin + base + '/canvas?revision=' + candidate);
+  assert.equal(await screen.getByRole('link', { name: 'First screening', exact: true }).getAttribute('href'), again);
+  await post(again, { intent: 'invite' });
+  const fresh = (await (await send(again)).text()).match(/\/first-screening#([\w-]{32})/u)[1];
+  const next = await (await answer(fresh, 'start')).json();
+  assert.ok(next.durationMs < info.durationMs);
+  assert.equal((await answer(next.token, 'send', { positionMs: '0', muted: 'true', captions: 'false',
+    observation: 'The platform is empty.' })).status, 200);
+  const [different] = store.firstScreenings.list(project, candidate);
+  await screen.goto(origin + again + '?response=' + different.id);
+  assert.ok(await screen.locator('video').evaluate(v => v.muted));
+  assert.equal(await screen.locator('track[default]').count(), 0);
+  assert.ok(!(await screen.content()).includes(observation));
+  await screen.goto(origin + desk + '?response=' + reply.id);
+  await screen.getByRole('link', { name: /Open saved Canvas note/u }).waitFor();
+  assert.deepEqual(errors, []);
+  const verify = db => {
+    assert.deepEqual(db.firstScreenings.list(project, revision), [reply]);
+    assert.equal(db.content.screeningCopy(project, reply.id), copyId);
+    assert.deepEqual(db.firstScreenings.list(project, candidate), [different]);
+    const { review } = db.content.screeningEdit(project, reply.id);
+    assert.equal(review.positionMs, 1250);
+    assert.equal(review.moment.sourceMs, 1750);
+    assert.ok(review.text.includes(observation));
+    assert.equal(db.missions.details(project, mission.split('/').at(-1)).complete, true);
+  };
+  verify(store);
+  recovery.verify = verify;
+});
+
 test('a finished film cut crosses into a game with captions, preserves the return cue and reopens after relocation', {
   skip: !renderEnabled || !process.env.GAMEBRAIN_TEST_CHROMIUM, timeout: 360_000
 }, async t => {

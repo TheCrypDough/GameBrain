@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { createFirstPlays } from '../src/first-play.mjs';
+import { firstScreeningAdvice } from '../src/first-screening.mjs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -6,6 +9,84 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { checkCueReview, checkFilmTime, cueStudy, editorialAdvice } from '../src/film-feedback.mjs';
 import { openStudio } from '../src/studio-store.mjs';
+
+test('first screening binds a measured import to one invitation, origin and revision', t => {
+  const store = openStudio(':memory:');
+  t.after(() => store.close());
+  const owner = { id: randomUUID(), origin: 'https://studio.example' };
+  let now = 0, hosts = [owner];
+  const links = createFirstPlays({ sessions: { list: () => hosts }, clock: () => now, firstScreenings: store.firstScreenings });
+  const make = () => store.createProject({ title: 'Unreleased', creator: 'Studio', description: 'Private.', media: 'film' });
+  const project = make(), other = make();
+  const add = label => store.addRevision(project, { label, destination: 'watch', notes: 'Private' }, null,
+    { id: randomUUID(), sha256: 'c'.repeat(64), size: 50, type: 'video/webm' });
+  const revision = add('First cut'), alternative = add('New cut');
+  const { media } = store.revisionPreview(project, revision);
+  const film = { media, measurement: { ...media, duration: 1.5 }, durationMs: 1500 };
+  const subject = 'film:' + revision;
+  function claim() {
+    links.inviteFilm(owner, project, revision, film);
+    const { invite, id } = links.current(owner, subject);
+    const start = { action: 'start', token: invite };
+    assert.throws(() => links.respond(owner.origin, start), /closed/u);
+    assert.throws(() => links.respond('https://other.example', start, true), /closed/u);
+    const data = links.respond(owner.origin, start, true);
+    assert.deepEqual(Object.keys(data).sort(), ['durationMs', 'src', 'token']);
+    assert.throws(() => links.respond(owner.origin, start, true), /closed/u);
+    const nonce = data.src.split('/').at(-1);
+    assert.throws(() => links.film('https://other.example', nonce), /ended/u);
+    assert.throws(() => links.film(owner.origin, data.token), /ended/u);
+    const video = () => links.film(owner.origin, nonce);
+    assert.equal(video().media.id, media.id);
+    return { id, video, answer: fields => links.respond(owner.origin, { action: 'send', token: data.token, ...fields }, true) };
+  }
+  const expired = claim();
+  now += 15 * 60_000;
+  assert.throws(expired.video, /ended/u);
+  assert.throws(() => expired.answer({}), /closed/u);
+  const left = claim();
+  left.answer({ action: 'leave' });
+  assert.throws(left.video, /ended/u);
+  const canceled = claim();
+  links.cancel(owner, subject, canceled.id);
+  assert.throws(canceled.video, /ended/u);
+  const out = claim();
+  hosts = [];
+  assert.throws(out.video, /ended/u);
+  hosts = [owner];
+  const live = claim();
+  assert.throws(() => links.cancel(owner, subject, canceled.id), /ended/u);
+  const input = { observation: 'She heard the train.', muted: 'false', captions: 'false', positionMs: '1499' };
+  for (const bad of [{ positionMs: '1500' }, { positionMs: '-1' }, { positionMs: '' }, { muted: 'maybe' },
+    { captions: 'true' }, { observation: '  ' }, { observation: 'x'.repeat(321) }]) {
+    assert.throws(() => live.answer({ ...input, ...bad }));
+  }
+  assert.deepEqual(store.firstScreenings.list(project, revision), []);
+  live.answer({ ...input, revisionId: alternative });
+  assert.throws(live.video, /ended/u);
+  assert.throws(() => live.answer(input), /closed/u);
+  const [reply] = store.firstScreenings.list(project, revision);
+  assert.equal(reply.ms, 1499);
+  assert.throws(() => store.firstScreenings.report(project, alternative, reply.id), /this cut/u);
+  assert.throws(() => store.firstScreenings.report(other, revision, reply.id), /project/u);
+  assert.throws(() => store.firstScreenings.save(project, alternative, film, input), /changed/u);
+});
+
+test('a muted screening keeps the crew’s proposed change visible and the retest muted', () => {
+  const playback = { muted: true, captions: false };
+  const roles = ['film-director', 'editor', 'sound-effects-designer'];
+  const lead = firstScreeningAdvice('cinematics-editorial-lead', playback, roles);
+  assert.throws(() => lead.read('{"focus":"meaning","approach":"audio"}'), /listed/u);
+  assert.deepEqual(lead.read('{"focus":"order","approach":"picture"}').data.delegation.map(item => item.id), roles);
+  const editor = firstScreeningAdvice('editor', playback);
+  for (const change of ['earlier', 'level', 'wording', 'constructor']) {
+    assert.throws(() => editor.read(JSON.stringify({ change, purpose: 'cause' })), /listed/u);
+  }
+  assert.match(editor.read('{"change":"light","purpose":"cause"}').answer, /Keep the framing, cut and soundtrack identical/u);
+  const audio = firstScreeningAdvice('sound-effects-designer', playback);
+  assert.throws(() => audio.read('{"ask":"sound","compare":"detail"}'), /listed/u);
+  assert.match(audio.read('{"ask":"focus","compare":"detail"}').answer, /muted, captions off/u);
+});
 
 test('the end of a video is exclusive, including a fractional final millisecond', () => {
   const preview = { id: 'one', sha256: 'media' };
@@ -105,7 +186,7 @@ test('an upgrade preserves an existing untimed audience note, finding and listin
     assert.deepEqual(upgraded.comparisons.forFinding(project, finding), []);
   } finally { upgraded.close(); }
   const check = new DatabaseSync(file, { readOnly: true });
-    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 89);
+    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 90);
   assert.deepEqual(check.prepare('PRAGMA foreign_key_check').all(), []);
   check.close();
 });
