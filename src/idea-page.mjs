@@ -235,6 +235,9 @@ export function ideaPage({ project, brief, source, plan, scope, models, permitte
         <input type="hidden" name="scopeId" value="${e(scope?.id ?? '')}">
         <section class="idea-brief">
           ${source ? `<h2>Your Canvas note</h2><p class="prose">${e(source.note)}</p>
+            ${source.experiment ? `<label>One change to try<textarea name="experimentChange" maxlength="500" rows="4">${e(source.experiment.change)}</textarea></label>
+              <p class="muted">Edit the suggestion to fit the part you’re changing. Clear it to send just your note.</p>
+              <p>${e(source.experiment.repeat)} ${e(source.experiment.question)}</p>` : ''}
             ${source.clip ? `<p class="muted">Gameplay clip${source.position === null ? '' : ' · ' + (source.position / 1000).toFixed(3) + ' s'}. The team uses your note and the game. It does not watch the clip.</p>` : ''}
             <p><a class="open" href="${base}/canvas?note=${e(brief.id)}">Reopen ${e(source.label)}</a></p>
             ${revisionFields(source)}

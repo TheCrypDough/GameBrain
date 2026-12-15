@@ -702,7 +702,7 @@ async function filmStudio(t, { planning = false, timing = false, outcomes = fals
     assert.equal(guidance.lead, 'Playable Film Assembly Specialist');
     const observationScope = store.missions.saveScope(project, { workspace: root, mode: 'yolo',
       agentIds: [specialistConsultant.id], actions: ['plan'] });
-    await discussFilmObservation({ store, project, revisionId: candidate, page, origin, post, send, interactive: true, scopeId: observationScope,
+    await discussFilmObservation({ store, project, revisionId: candidate, otherCut: revision.id, page, origin, post, send, interactive: true, scopeId: observationScope,
       async step() { assert.ok(await worker.tick()); await runner.stop(); clock += 4000; } });
     const choiceCopy = store.marketing.addCopy(project, { revisionId: candidate, title: 'Light or sound?',
       copy: 'Which path would you take?', channel: 'press' });
@@ -1251,6 +1251,7 @@ async function testOutcomeNote(t, { store, project, other, root, webStore, autho
     for (const privateData of [note.requestId, 'echo arrives too late', pair.criterion, 'filmOutcome']) assert.ok(!html.includes(privateData));
   }
   assert.equal(store.catalog().length, 0);
+  const experiments = [];
   if (!live) {
     const yolo = missions.saveScope(project, { ...scope, mode: 'yolo' });
     const askTiming = { intent: 'ask', team: 'timing', requestId: randomUUID(), scopeId: yolo };
@@ -1263,6 +1264,28 @@ async function testOutcomeNote(t, { store, project, other, root, webStore, autho
     assert.ok(timing().complete);
     assert.equal(guidePackets.at(-1).canvasReference.revisionId, original);
     assert.equal(await post(link, askTiming), reviewTiming);
+    const check = await post(base + '/conversation/release-check', { scopeId: yolo, revisionId: original,
+      key: store.releaseGuide(project, original).key });
+    for (let i = 0; i < 4; i++) await step();
+    const checkInTask = missions.details(project, check.split('/').at(-1)).tasks[1].id;
+    for (const trigger of ['button', 'wait']) {
+      const route = trigger === 'button' ? 's1-s3' : 's1-s3-wait';
+      const id = randomUUID();
+      await post(base + '/canvas', { id, scopeId: yolo, revisionId: original, source: 'web', checkInTask,
+        route, manifest, brief: 'I reached the echo.' });
+      for (let i = 0; i < 4; i++) await step();
+      const plan = store.releaseExperiment(project, id);
+      assert.ok(plan.path.includes(trigger === 'button' ? 'Choose “Listen”' : 'No input · Listen'));
+      const edit = await (await send(author + '?outcome=' + id)).text();
+      assert.ok(edit.includes(plan.question) && edit.includes(plan.change));
+      const compare = review + '?note=' + id + '&candidate=' + candidate;
+      const data = { ...pair, route, requestId: randomUUID(), experimentNoteId: id, criterion: plan.question };
+      assert.equal((await send(compare, { ...data, experimentNoteId: note.requestId })).status, 409);
+      const saved = await post(compare, data);
+      const verdict = trigger === 'button' ? 'equivalent' : 'candidate';
+      await post(saved, { verdict, observations: 'I checked the ' + trigger + ' transition.' });
+      experiments.push({ id, comparisonId: data.requestId, trigger, verdict });
+    }
   }
   const backup = await mkdtemp(join(tmpdir(), 'gamebrain-outcome-restore-'));
   t.after(() => rm(backup, { recursive: true, force: true }));
@@ -1272,6 +1295,13 @@ async function testOutcomeNote(t, { store, project, other, root, webStore, autho
   const recovered = openStudio(join(state, 'studio.sqlite'));
   try {
     const files = createWebBuilds({ storageDirectory: join(state, 'web-builds') });
+    for (const { id, comparisonId, trigger, verdict } of experiments) {
+      const plan = recovered.releaseExperiment(project, id);
+      assert.equal(plan.latest.id, comparisonId);
+      assert.equal(plan.latest.verdict, verdict);
+      assert.equal(recovered.canvasNote(project, id).filmOutcome.trigger, trigger);
+      assert.equal(recovered.comparisons.filmPair(project, comparisonId).candidate.trigger, trigger);
+    }
     assert.deepEqual(recovered.canvasNote(project, note.requestId), before);
     assert.equal(recovered.comparisons.get(project, pair.requestId).verdict, 'candidate');
     const saved = recovered.comparisons.filmPair(project, pair.requestId);

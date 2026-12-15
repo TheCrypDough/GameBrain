@@ -87,13 +87,19 @@ export function prototypePhonePlan(style, checks) {
 
 // A repair can add more tasks to one mission. Start at the exact build task,
 // then use only the test dispatched for that revision in the same mission.
-export function savedGame(db, projectId, revisionId) {
+export function savedPrototype(db, projectId, revisionId) {
   const task = db.prepare(`SELECT t.input -> '$.prototype.firstMove' AS firstMove,
       t.input ->> '$.prototype.sourceId' AS revisionId, m.brief_id AS noteId
     FROM revision v JOIN mission m ON m.id = v.mission_id AND m.project_id = v.project_id
     JOIN mission_task t ON t.mission_id = m.id AND t.action = 'build'
     WHERE v.project_id = ? AND v.id = ? AND t.input ->> '$.prototype.revisionId' = v.id`).get(projectId, revisionId);
   if (task?.firstMove) return { ...task, firstMove: JSON.parse(task.firstMove) };
+  return task;
+}
+
+export function savedGame(db, projectId, revisionId) {
+  const task = savedPrototype(db, projectId, revisionId);
+  if (task?.firstMove) return task;
 }
 
 export function prototypeReport(db, reports, projectId, revisionId) {

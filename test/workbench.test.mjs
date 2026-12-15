@@ -10,7 +10,7 @@ import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createWorkbenchFiles } from '../src/workbench-files.mjs';
 
-test('schema 82 keeps manual evidence on schema 81 projects without inventing team checks', async t => {
+test('upgrading keeps manual evidence on schema 81 projects without inventing team checks', async t => {
   const root = await mkdtemp(join(tmpdir(), 'gamebrain-workbench-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const file = join(root, 'studio.sqlite');
@@ -34,7 +34,7 @@ test('schema 82 keeps manual evidence on schema 81 projects without inventing te
   } finally { upgraded.close(); }
   const db = new DatabaseSync(file);
   try {
-    assert.equal(db.prepare('PRAGMA user_version').get().user_version, 82);
+    assert.equal(db.prepare('PRAGMA user_version').get().user_version, 83);
     assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
   } finally { db.close(); }
 });

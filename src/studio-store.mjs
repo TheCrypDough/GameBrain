@@ -53,6 +53,7 @@ import { createPortableResultStore } from './portable-engine.mjs';
 import { createNpcStore, npcPreviewSchema } from './npc-preview.mjs';
 import { createSteamInstallStore, steamInstallSchema } from './steam-install-store.mjs';
 import { comparisonSchema, createComparisonStore } from './revision-comparison.mjs';
+import { releaseExperiment, releaseExperimentSchema } from './release-experiment.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 
 export { StudioError } from './studio-fields.mjs';
@@ -273,7 +274,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 82) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 83) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -359,6 +360,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 79) db.exec(filmFeedbackSchema);
       if (version <= 80) db.exec(feedbackResultSchema);
       if (version <= 81) db.exec(teamRetestSchema);
+      if (version <= 82) db.exec(releaseExperimentSchema);
     });
   } catch (error) {
     db.close();
@@ -937,6 +939,9 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       return db.prepare('SELECT id, body FROM project_brief WHERE project_id = ? ORDER BY rowid DESC LIMIT 12').all(projectId);
     },
     comparisons,
+    releaseExperiment(projectId, noteId) {
+      return releaseExperiment(db, projectId, noteId);
+    },
     comparisonRevisions(projectId) {
       return db.prepare('SELECT id, label FROM revision WHERE project_id = ? ORDER BY created_at DESC, rowid DESC').all(projectId);
     },
@@ -1175,6 +1180,9 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       `).all(projectId, projectId, projectId, conversationPageSize + 1, offset, projectId, projectId);
       const durations = new Map();
       const recent = posts.slice(0, conversationPageSize).reverse().map(({ note_build, ...post }) => {
+        if (post.observation_note && post.kind === 'handoff' && post.author === 'Main Studio Agent') {
+          post.experiment = releaseExperiment(db, projectId, post.observation_note);
+        }
         if (post.note_source === 'preview' && post.note_ms !== null) {
           const id = post.note_revision;
           if (!durations.has(id)) durations.set(id, content.recutDuration(projectId, id));

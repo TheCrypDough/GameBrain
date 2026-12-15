@@ -276,6 +276,10 @@ A private conversation about what to check next on one saved version. The specia
 
 A creator’s private answer to a completed release check-in. One message saves a Canvas note on the open revision and starts a follow-up with the original specialist and Main Studio Agent. A marked time identifies a point in a film or gameplay clip. A selected path identifies a choice or a timeout in a playable film. The observation records what the creator experienced. Only a separate review or retest can change the recorded verdict.
 
+### Release experiment
+
+A private test suggested after a creator reports what happened. The original specialist describes how to repeat the check. The Main Studio Agent suggests one change and asks a question. The creator chooses the comparison revision and can revise that question. A comparison started from the experiment links back to the original observation, including its version, time or playable path. The creator’s verdict belongs to that comparison. Other comparisons between the same revisions stay independent.
+
 ### Announcement campaign
 
 A named link to a public prelaunch announcement. Studio records the first tagged visit per browser each UTC day, and attributes a first-time project follow to the campaign link used when following.

@@ -2247,6 +2247,23 @@ The original specialist proposes two possible explanations. The Main Studio Agen
 
 Use **Reopen observation** on either response to return to the saved version. **Original check-in** brings back the question. You decide whether to make a change or record a verdict. Saving an observation leaves the working version, release, approved wording and public listing alone.
 
+#### Try one change with the team
+
+When the team finishes discussing a review, requested change, screening or retest, choose **Try this experiment** under the Main Studio Agent’s reply or in the completed mission. The original version stays fixed, even if you have since moved on to another build. Expand the discussion to reopen your note. Hold, distribution and marketing conversations use their own review steps.
+
+1. Read the suggestion and decide whether to use it. If you already have a second version, choose it as the **Candidate**. To try a change in another engine, work in a copy and add its build or destination as a new project revision. You can return from the same team reply.
+2. Keep one thing constant. For the pulse example, tap twice at the same pace on each version. If just one tap registers, you learned something different than if two taps register but you see one pulse.
+3. Check the suggested question. Edit it if you want to judge a different detail. **Open comparison** saves the two versions and your question. You can still see what the team originally suggested.
+4. Play or watch both versions, describe what happened and choose **Record verdict**. A tie or **Needs another check** leaves the preference open. The team reply links to the latest comparison. Your verdict does not accept a revision, send a message or publish anything.
+
+| Where you started | How to try the change |
+| --- | --- |
+| Studio game | For a supported prototype, **Revise this game** opens the original. Edit **One change to try** or clear it to use just your note. Follow your project’s normal mission or scoped YOLO flow. On the new revision, choose **Compare with original**. A gameplay clip stays linked to its original note. |
+| Film or video | Use **Revise this moment** for a marked screening with a saved timeline. For sound or captions, check the current source timeline before editing. If you know the corresponding time in another render, enter seconds such as `0.750`. Leave it blank to use an unambiguous match in a supported edit. With no match, find the moment yourself. |
+| Playable movie | A selected choice or timeout opens its outcome review. Choose the other revision, **Show its paths**, select the corresponding path and choose **Compare outcomes**. Replay the clips and play the transitions in context. A button and waiting can reach the same footage. A whole-film observation compares the complete versions. |
+
+Schema 83 stores which comparisons you started from a particular observation. Older verdicts stay independent. Before upgrading a populated host, stop Studio and back up its database and managed assets together. To roll back, restore that backup with the earlier application. [Upgrade, recovery and game tests](../test/live-canvas.test.mjs) · [Timed video](../test/content.test.mjs) · [Choice and timeout recovery](../test/playable-film.test.mjs)
+
 #### From a player's report to a checked reply
 
 1. In the finding, choose **Test the reported build**. Start on the exact release the player used. Describe the expected result in your own words for the QA Lead or enter the steps yourself. For a playable film you can check its saved choices. The lead gets your objective and inspected controls. The original feedback stays out of that planning request.

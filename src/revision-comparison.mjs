@@ -1,8 +1,9 @@
 import { isDeepStrictEqual } from 'node:util';
-import { checkFilmTime, filmFinding, filmPreview } from './film-feedback.mjs';
+import { checkFilmTime, filmComparisonTime, filmFinding, filmPreview } from './film-feedback.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 import { storySounds } from './story-game.mjs';
+import { releaseExperiment } from './release-experiment.mjs';
 
 export const comparisonSchema = `
   CREATE TABLE revision_comparison (
@@ -67,6 +68,11 @@ export function createComparisonStore(db, write, project, revision, insertRevisi
     if (pair) return { findingId: pair.finding_id, candidateMs: pair.candidate_ms };
   }
 
+  function experimentLink(projectId, id) {
+    return db.prepare(`SELECT e.brief_id, e.candidate_ms FROM release_experiment_comparison e
+      JOIN revision_comparison c ON c.id = e.comparison_id WHERE c.project_id = ? AND c.id = ?`).get(projectId, id);
+  }
+
   function cuePair(projectId, id) {
     const row = db.prepare(`SELECT json_extract(l.build, '$.cinematic') AS a, json_extract(r.build, '$.cinematic') AS b
       FROM revision_comparison c JOIN revision_web_build l ON c.baseline_id = l.revision_id
@@ -89,6 +95,7 @@ export function createComparisonStore(db, write, project, revision, insertRevisi
       }
     },
     filmPair,
+    experimentLink,
     feedbackPair,
     cuePair,
     existingCuePair(projectId, { id, signature }) {
@@ -123,21 +130,33 @@ export function createComparisonStore(db, write, project, revision, insertRevisi
       return db.prepare(comparisonRows + ` JOIN film_outcome_comparison f ON f.comparison_id = c.id
         WHERE c.project_id = ? AND f.brief_id = ? ORDER BY c.rowid DESC LIMIT 10`).all(projectId, noteId);
     },
-    list(projectId, page = 1) {
+    list(projectId, page = 1, noteId) {
       project(projectId);
       const offset = (page - 1) * pageSize;
       if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(offset)) throw new StudioError('Choose a valid comparison page.');
       const rows = db.prepare(comparisonRows + ` WHERE c.project_id = ?
-        ORDER BY c.created_at DESC, c.rowid DESC LIMIT ? OFFSET ?`).all(projectId, pageSize + 1, offset);
+        AND (? IS NULL OR c.id IN (SELECT comparison_id FROM release_experiment_comparison WHERE brief_id = ?))
+        ORDER BY c.created_at DESC, c.rowid DESC LIMIT ? OFFSET ?`).all(projectId, noteId ?? null, noteId ?? null, pageSize + 1, offset);
       return { page, rows: rows.slice(0, pageSize), hasOlder: rows.length > pageSize };
     },
-    create(projectId, { id, baseline, candidate, criterion }, outcomePair, feedback, measurement) {
+    create(projectId, { id, baseline, candidate, criterion, experimentNoteId, experimentTime }, outcomePair, feedback, measurement) {
       if (typeof id !== 'string' || !comparisonId.test(id)) throw new StudioError('Refresh the comparison form before starting.');
       if (baseline === candidate) throw new StudioError('Choose two different revisions.');
       const question = required(criterion, 'Comparison criterion', comparisonLimits.criterion);
       return write(() => {
         const first = revision(projectId, baseline ?? '');
         const second = revision(projectId, candidate ?? '');
+        let candidateMs = null;
+        if (experimentNoteId !== undefined || experimentTime) {
+          if (!experimentNoteId) throw new StudioError('Choose a completed experiment.', 409);
+          const experiment = releaseExperiment(db, projectId, experimentNoteId);
+          if (!experiment || experiment.revisionId !== first.id || feedback ||
+              (experimentTime && (experiment.source !== 'preview' || experiment.ms === null)) ||
+              (experiment.path ? outcomePair?.noteId !== experimentNoteId : outcomePair)) {
+            throw new StudioError('Reopen the completed experiment on its original version and path.', 409);
+          }
+          if (experimentTime) candidateMs = checkFilmTime(filmPreview(db, projectId, second.id), filmComparisonTime(experimentTime), measurement);
+        }
         const result = db.prepare(`INSERT INTO revision_comparison (id, project_id, baseline_id, candidate_id, criterion, created_at)
           VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`).run(id, projectId, first.id, second.id, question, new Date().toISOString());
         if (result.changes && feedback) {
@@ -157,11 +176,16 @@ export function createComparisonStore(db, write, project, revision, insertRevisi
           db.prepare('INSERT INTO film_outcome_comparison VALUES (?, ?, ?)').run(id, noteId, JSON.stringify(target));
         } else if (!result.changes) {
           const saved = get(projectId, id);
+          const link = experimentLink(projectId, id);
           if (saved.baseline_id !== first.id || saved.candidate_id !== second.id || saved.criterion !== question ||
+              link?.brief_id !== experimentNoteId || (link?.candidate_ms ?? null) !== candidateMs ||
               !isDeepStrictEqual(filmPair(projectId, id), outcomePair) ||
               !isDeepStrictEqual(feedbackPair(projectId, id), feedback)) {
             throw new StudioError('This comparison already exists. Start a new one for a different criterion or pair.', 409);
           }
+        }
+        if (result.changes && experimentNoteId) {
+          db.prepare('INSERT INTO release_experiment_comparison VALUES (?, ?, ?)').run(id, experimentNoteId, candidateMs);
         }
         return id;
       });

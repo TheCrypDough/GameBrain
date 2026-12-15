@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { choice, StudioError } from './studio-fields.mjs';
-import { savedGame } from './production-handoff.mjs';
+import { savedPrototype } from './production-handoff.mjs';
 import { comparisonLimits } from './revision-comparison.mjs';
+import { releaseExperiment } from './release-experiment.mjs';
 import { screeningChoice } from './comparison-coaching.mjs';
 
 // The brief remains readable by every existing specialist. Only this relation can
@@ -168,20 +169,26 @@ export function createCanvasReader(db, revision) {
     if (!baseline || !noteId || baseline === candidate) return;
     const original = note(projectId, noteId);
     if (original?.revision_id !== baseline) return;
-    const prior = db.prepare(`SELECT id FROM revision_comparison
-      WHERE project_id = ? AND baseline_id = ? AND candidate_id = ? ORDER BY rowid DESC LIMIT 1`)
-      .get(projectId, baseline, candidate);
+    const experiment = releaseExperiment(db, projectId, noteId);
+    const prior = db.prepare(`SELECT c.id FROM revision_comparison c
+      LEFT JOIN release_experiment_comparison x ON x.comparison_id = c.id
+      WHERE c.project_id = ? AND c.baseline_id = ? AND c.candidate_id = ?
+        AND x.brief_id IS ? ORDER BY c.rowid DESC LIMIT 1`)
+      .get(projectId, baseline, candidate, experiment ? noteId : null);
     const text = original.body.slice(original.body.indexOf('\n') + 1);
     const link = original.teamCheck;
-    return { baseline, candidate, noteId, criterion: text.slice(0, comparisonLimits.criterion), prior: prior?.id,
+    return { baseline, candidate, noteId, ...(experiment && { experiment }), criterion: experiment?.question ?? text.slice(0, comparisonLimits.criterion), prior: prior?.id,
       ...(link && { checkId: link.id, ms: original.position_ms }), ...(link?.observation && { observation: link.observation }) };
   }
 
   // A later draft of the same board may have a different shot order.
   function productionDirection(projectId, selected) {
     if (!selected.mission_id) return;
-    const game = savedGame(db, projectId, selected.id);
-    if (game) return { firstMove: game.firstMove, comparison: comparison(projectId, selected.id, game) };
+    const game = savedPrototype(db, projectId, selected.id);
+    if (game) {
+      const pair = comparison(projectId, selected.id, game);
+      if (game.firstMove || pair?.experiment) return { firstMove: game.firstMove, comparison: pair };
+    }
     const edit = screeningChoice(db, projectId, selected.id);
     if (edit) return { comparison: comparison(projectId, selected.id, edit.review) };
     const board = db.prepare(`SELECT b.id, v.version, v.content

@@ -11,7 +11,7 @@ import { leadReviewTeam } from './lead-review.mjs';
 import { specialistMessageLimit } from './specialist-conversations.mjs';
 import { findSpecialist, specialistNamed, specialistTeams, studioLeadership } from './specialist-roster.mjs';
 import { e, projectPath, layout, captionTrack, findingCaptureForm, formatPostTime, missionProgress, workingChoice, planningEvidence,
-  canvasQuestionLink, canvasReplyPlanLink, questionContext, proposalCard, filmBriefLinks, releaseHandoff } from './studio-pages.mjs';
+  canvasQuestionLink, canvasReplyPlanLink, questionContext, proposalCard, filmBriefLinks, releaseHandoff, experimentSummary } from './studio-pages.mjs';
 
 const open = 'target="_blank" rel="noopener"';
 const stamp = ms => (ms / 1000).toFixed(3) + ' s';
@@ -278,7 +278,7 @@ function checkPanel(base, trial) {
 function compareOriginal(base, pair) {
   if (!pair) return '';
   const path = base + '/comparisons';
-  return `<p><a href="${base}/canvas?note=${e(pair.noteId)}">Revisit your original note</a></p>
+  return `${pair.experiment ? experimentSummary(base, pair.experiment) : `<p><a href="${base}/canvas?note=${e(pair.noteId)}">Revisit your original note</a></p>`}
     ${pair.checkId ? `<form method="get" action="${base}/canvas">
       <input type="hidden" name="check" value="${e(pair.checkId)}">
       <input type="hidden" name="candidate" value="${e(pair.candidate)}">
@@ -290,6 +290,7 @@ function compareOriginal(base, pair) {
         <input type="hidden" name="id" value="${randomUUID()}">
         <input type="hidden" name="baseline" value="${e(pair.baseline)}">
         <input type="hidden" name="candidate" value="${e(pair.candidate)}">
+        ${pair.experiment ? `<input type="hidden" name="experimentNoteId" value="${e(pair.noteId)}">` : ''}
         <label>What should feel different?
           <textarea required name="criterion" rows="3" maxlength="${comparisonLimits.criterion}">${e(pair.criterion)}</textarea>
         </label>
@@ -307,6 +308,8 @@ function productionPanel(base, { direction, view, cinema, selected }) {
     · <a ${open} href="${base}/revisions/${e(selected.id)}/cinematics/returns">Compare gameplay cues ↗</a>
   </section>`;
   const move = direction?.firstMove;
+  if (!move && direction?.comparison?.experiment && view.id === 'web') return `<section class="lc-check">
+    <h2>Test the revised game</h2>${compareOriginal(base, direction.comparison)}</section>`;
   if (move && view.id === 'web') return `<section class="lc-check"><h2>Try the first move</h2>
     <p>${e(move.move)} → ${e(move.response)}</p><p>Check · ${e(move.check)}</p>
     <p>Want to change something? <a href="#lc-text">Post a note</a>, then choose Revise this game.</p>
