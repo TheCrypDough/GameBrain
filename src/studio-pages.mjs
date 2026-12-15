@@ -51,6 +51,7 @@ import { canScreenFilm, filmChoiceLimit, filmPlayerBody, filmSceneLimit, filmScr
 import { canRenderCut } from './film-runner.mjs';
 import { stageOptions, stageSummary, timingExperiment } from './animatic.mjs';
 import { teaserFormats } from './playable-film-teaser.mjs';
+import { momentPath } from './scene-teaser.mjs';
 import { moderationActions, reportCategories, reportLimit } from './moderation-store.mjs';
 import { spotlightNoteLimit } from './spotlight-store.mjs';
 import { briefLimit, destinations, feedbackKinds, feedbackLimits, mediaTypes } from './studio-store.mjs';
@@ -1793,7 +1794,7 @@ function reviewForm(target, source = '') {
     <button class="quiet">Record review</button></form></details>`;
 }
 
-function campaignForm(path, brief, source = '') {
+export function campaignForm(path, brief, source = '') {
   return `<form method="post" action="${path}/brief">
     ${source}<input type="hidden" name="version" value="${e(brief?.version ?? 0)}">
     ${area('audience', 'Audience', 360, brief?.audience)}${area('positioning', 'Positioning', 600, brief?.positioning)}
@@ -1801,7 +1802,7 @@ function campaignForm(path, brief, source = '') {
   </form>`;
 }
 
-function launchForm(path, brief, scope, selection, detail = '') {
+export function launchForm(path, brief, scope, selection, detail = '') {
   return `<form method="post" action="${path}/mission">
     <input type="hidden" name="version" value="${e(brief.version)}">
     <input type="hidden" name="scopeId" value="${e(scope.id)}">
@@ -7788,10 +7789,12 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
     ${edit?.animatic ? `<div class="review"><h4>Animated stand-ins · ${e(edit.format)}</h4>
       <ol>${edit.animatic.shots.map(shot => `<li>${e(stageSummary(shot))}</li>`).join('')}</ol>
       ${task.run_state === 'completed' ? `<a class="action" href="${project}/content/renders/${e(task.delivery_id)}/storyboard">Review stand-ins</a>` : ''}</div>` : ''}
-    ${edit?.playableTeaser ? `<div class="review"><h4>Opening-scene excerpt</h4>
+    ${edit?.playableTeaser ? `<div class="review"><h4>${edit.playableTeaser.source.moment ? 'Scene teaser' : 'Opening-scene excerpt'}</h4>
       <p>${e(edit.playableTeaser.source.scene)} · ${clipSeconds(edit.playableTeaser.startMs)}–${clipSeconds(edit.playableTeaser.endMs)} seconds · ${e(teaserFormats[edit.format])}</p>
+      ${edit.playableTeaser.framing ? `<p>${edit.playableTeaser.framing === 'fill' ? 'Crop to fill · ' + e(edit.playableTeaser.focus) + '%' : 'Keep the whole frame'}</p>` : ''}
       <p>Source clip SHA-256 <code class="preview-hash">${e(edit.playableTeaser.source.file.sha256)}</code></p>
-      <a href="${project}/revisions/${e(edit.playableTeaser.revisionId)}/teaser${task.run_state === 'completed' ? '#teaser-' + e(task.delivery_id) : ''}">
+      <a href="${edit.playableTeaser.source.moment ? momentPath(project, edit.playableTeaser.revisionId, edit.playableTeaser.source.moment)
+        : project + '/revisions/' + e(edit.playableTeaser.revisionId) + '/teaser'}${task.run_state === 'completed' ? '#teaser-' + e(task.delivery_id) : ''}">
         ${task.run_state === 'completed' ? 'Review rendered teaser' : 'Open teaser source'}</a></div>` : ''}
     ${edit?.cutId ? `<div class="review"><h4>Render recipe</h4><p>${e(cutFormats[edit.format])}</p>
       <ol>${edit.clips.map(clip => `<li>${e(clip.title)} · ${e(clip.label)} · ${clipSeconds(clip.start_ms)}–${clipSeconds(clip.end_ms)} seconds</li>`).join('')}</ol>
@@ -8302,6 +8305,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
         <a class="quiet" href="${projectPath(project.id)}/canvas?revision=${e(mission.releaseCheckIn.revisionId)}#lc-chat">Return to this version’s conversation</a>
       </section>` : ''}
       ${mission.launchComparison ? `<p><a href="${projectPath(project.id)}/comparisons/${e(mission.launchComparison)}#next-revision">Return to preferred revision</a></p>` : ''}
+      ${mission.launchTeaser ? `<p><a class="action" href="${momentPath(projectPath(project.id), mission.launch.revision.id, mission.launchTeaser.moment)}#teaser-${e(mission.launchTeaser.id)}">Review teaser and channel drafts</a></p>` : ''}
       ${mission.copyReview ? `<section class="panel"><a class="quiet" href="${projectPath(project.id)}/marketing/assets/${e(mission.copyReview.assetId)}/review?mission=${e(mission.id)}#wording">Return to copy review</a>
         <h3>Saved draft · v${e(mission.copyReview.version)} · ${e(mission.copyReview.title)}</h3><p class="prose">${e(mission.copyReview.copy)}</p>
         <h3>Creator’s confirmed detail</h3><p class="prose">${e(mission.copyReview.publicDetail)}</p></section>` : ''}

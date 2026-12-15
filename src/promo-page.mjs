@@ -94,5 +94,5 @@ export function promoPage({ project, cutId, render, scope, ready, producer, expo
             <input type="hidden" name="renderId" value="${id}"><input type="hidden" name="sha256" value="${e(preview.sha256)}">
             <button class="action">Pin and preview in Marketing</button></form>` : ''}
         </article>`).join('')}</div></section>` : ''}
-    ${ready ? '<script src="/promo-preview.js" defer></script>' : ''}`, 'studio');
+    ${ready ? '<script type="module" src="/promo-preview.js"></script>' : ''}`, 'studio');
 }

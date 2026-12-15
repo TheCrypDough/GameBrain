@@ -188,6 +188,14 @@ A private Canvas observation on one transition in a saved playable film revision
 
 One mission that assembles a saved playable film draft into a private revision and checks the scenes, captions, choices and endings of that revision before release. From a Workbench finding, it replays the original failed check and records the result in that finding’s retest history.
 
+### Scene teaser
+
+A private promotional excerpt from one saved film preview, playable scene or game event. The creator chooses its timing and framing. The same footage can have different teasers at different points in the story.
+
+### Teaser pitch
+
+A launch team mission for one scene teaser. The creator supplies a sentence suitable for the audience. The Marketing & Audience Lead assigns an angle to each writer. The creator reviews the resulting channel drafts and the video separately.
+
 ### Opening-scene teaser
 
 A promotional excerpt from the opening scene of one playable film revision. The creator can approve it as a press asset for that revision.

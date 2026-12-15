@@ -92,6 +92,7 @@
 .lc-scene-chat { padding:14px; overflow-wrap:anywhere; }
 .lc-scene-chat small, .lc-scene-chat h3 { font-size:.88rem; color:var(--mint); }
 .lc-scene-chat small { color:var(--muted); }
+.lc-teaser { display:inline-flex; align-items:center; min-height:44px; padding-inline:12px; }
 .lc-scene-chat h3 { margin:12px 0 3px; }
 .lc-scene-chat p { margin:0 0 6px; }
 .lc-scene-chat select { width:100%; min-width:0; }

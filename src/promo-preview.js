@@ -1,8 +1,9 @@
+import { promoFrame } from './promo-frame.js';
+
 const form = document.querySelector('#promo-form');
 const monitor = document.querySelector('.promo-monitor');
 const video = monitor.querySelector('video');
-const backdrop = monitor.querySelector('canvas');
-const context = backdrop.getContext('2d');
+const frame = promoFrame(monitor);
 const card = monitor.querySelector('.promo-card');
 const swap = document.querySelector('#swap-shape');
 const play = document.querySelector('#play-excerpt');
@@ -10,31 +11,14 @@ const field = name => form.elements.namedItem(name);
 const value = name => field(name)?.value || '';
 let mode = 'picture', pairShape = 'portrait', excerpt = false;
 
-// Reuse the decoded frame at low resolution for the blurred bars.
-function paint() {
-  if (backdrop.hidden || !context || video.readyState < 2) return;
-  const w = video.videoWidth, h = video.videoHeight;
-  const ratio = monitor.clientWidth / monitor.clientHeight;
-  if (!ratio || !Number.isFinite(ratio) || !w || !h) return;
-  const sw = Math.min(w, h * ratio), sh = Math.min(h, w / ratio);
-  context.drawImage(video, (w - sw) / 2, (h - sh) / 2, sw, sh, 0, 0, backdrop.width, backdrop.height);
-}
-video.addEventListener('loadeddata', paint);
-video.addEventListener('seeked', paint);
-video.addEventListener('timeupdate', paint);
-
 function update() {
   const producer = value('copy') === 'producer';
   const paired = value('format') === 'pair';
   const shape = paired ? pairShape : value('format');
   const fill = value('framing') === 'fill';
-  monitor.dataset.shape = shape;
   monitor.dataset.mode = mode;
   monitor.dataset.color = value('palette');
-  video.style.objectFit = fill ? 'cover' : 'contain';
-  backdrop.hidden = fill;
-  paint();
-  video.style.objectPosition = fill ? value('focus') + '% ' + value('focus') + '%' : 'center';
+  frame(shape, fill, value('focus'));
   swap.hidden = !paired;
   swap.textContent = shape === 'portrait' ? 'See widescreen' : 'See vertical';
   document.querySelector('#position').hidden = !fill;

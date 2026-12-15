@@ -49,6 +49,19 @@ function wrap(text, width, preferred, rows) {
   throw new Error('Shorten the text on the title cards or choose separate captions.');
 }
 
+export function framePromo(plan, w, h) {
+  if (plan.framing === 'fit') {
+    return (`split=2[back][front];[back]scale=${w / 4}:${h / 4}:force_original_aspect_ratio=increase,` +
+      `crop=${w / 4}:${h / 4},boxblur=10:2,eq=brightness=-0.14:saturation=0.75,scale=${w}:${h},setsar=1[wash];` +
+      `[front]scale=${w}:${h}:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1[shot];` +
+      '[wash][shot]overlay=x=(W-w)/2:y=(H-h)/2:shortest=1');
+  } else {
+    const position = plan.focus / 100;
+    return (`scale=${w}:${h}:force_original_aspect_ratio=increase:force_divisible_by=2,` +
+      `crop=${w}:${h}:(iw-ow)*${position}:(ih-oh)*${position},setsar=1`);
+  }
+}
+
 async function pictureGraph(dir, plan, format, frames) {
   const [w, h] = promoSizes[format];
   const { open, close } = promoCards;
@@ -57,16 +70,7 @@ async function pictureGraph(dir, plan, format, frames) {
   const rise = seconds(open), fall = seconds(open + length);
   const front = `lt(t,${rise})`, back = `gte(t,${fall})`;
   const cards = [`[0:v]setpts=PTS-STARTPTS,fps=${frameRate},tpad=stop_mode=clone:stop=3,trim=end_frame=${frames},setpts=PTS-STARTPTS`];
-  if (plan.framing === 'fit') {
-    cards.push(`split=2[back][front];[back]scale=${w / 4}:${h / 4}:force_original_aspect_ratio=increase,` +
-      `crop=${w / 4}:${h / 4},boxblur=10:2,eq=brightness=-0.14:saturation=0.75,scale=${w}:${h},setsar=1[wash];` +
-      `[front]scale=${w}:${h}:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1[shot];` +
-      '[wash][shot]overlay=x=(W-w)/2:y=(H-h)/2:shortest=1');
-  } else {
-    const position = plan.focus / 100;
-    cards.push(`scale=${w}:${h}:force_original_aspect_ratio=increase:force_divisible_by=2,` +
-      `crop=${w}:${h}:(iw-ow)*${position}:(ih-oh)*${position},setsar=1`);
-  }
+  cards.push(framePromo(plan, w, h));
   cards.push(`tpad=start_mode=clone:stop_mode=clone:start=${open * frameRate / 1000}:stop=${close * frameRate / 1000},setpts=N/(30*TB)`);
   const both = `${front}+${back}`;
   const x = Math.round(w * 0.085), width = w - 2 * x;

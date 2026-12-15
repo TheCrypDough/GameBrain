@@ -132,7 +132,8 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
         (input?.editTiming?.mode === 'captions' && input.editTiming.captions?.sha256) ||
         (input?.editTiming?.mode === 'speech' && ffmpeg.speechModel && input.editTiming.model?.digest) ||
         (ffmpeg.speechModel && input?.transcription?.preview?.sha256 && input.transcription.model?.digest) ||
-        (ffmpeg.canRenderPlayableTeaser && input?.playableTeaser?.source?.file))) {
+        ((input?.playableTeaser?.source?.moment === 'cut' ? ffmpeg.canRenderFilmTeaser : ffmpeg.canRenderPlayableTeaser)
+          && input?.playableTeaser?.source?.file))) {
       throw new StudioError('Draft the FFmpeg task from a saved cut, comparison or playable film.');
     }
     if (agentId === filmAssemblySpecialist.id && action === 'build' && !input?.filmScreening?.graph?.scenes?.length) {
@@ -268,6 +269,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     stageConfigured: Boolean(ffmpeg?.canStage),
     speechModel: ffmpeg?.speechModel,
     playableTeaserConfigured: Boolean(ffmpeg?.canRenderPlayableTeaser),
+    filmTeaserConfigured: Boolean(ffmpeg?.canRenderFilmTeaser),
     filmScreeningConfigured: Boolean(filmAssembly && browserQa),
     comparisonVideoConfigured: Boolean(ffmpeg?.comparisonReady),
     async promoReady() { return await ffmpeg?.promoReady?.() ?? false; },

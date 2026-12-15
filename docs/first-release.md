@@ -1587,6 +1587,23 @@ Phone-width Chrome selected two campaigns, entered a question, and opened the sa
 
 On December 5, 2026, Windows Chrome at 390 CSS pixels approved a native FFmpeg still and downloaded the *Blue Signal* ZIP with approved launch copy from the local Qwen model running in Ubuntu under WSL. The system archive tool verified the stored image bytes, and the manifest's video and caption links opened the exact published revision on loopback. Regression checks cover unapproved drafts, removed pins, another project's assets, newer revisions, altered files and withdrawal. ZIP downloads require a signed-in Studio session. Native Omarchy and external distribution remain open. [Marketing tests](../test/marketing.test.mjs)
 
+#### Make a teaser from a saved scene
+
+Open a saved revision on **Canvas**. Choose **Make a teaser** below the player. The teaser room opens in a separate tab so you can keep your place and any unsent message.
+
+- **Film or video** — Choose a moment from the saved video preview.
+- **Playable movie** — Start with the saved opening or select a later scene by number and name. Two scenes can use the same footage and keep different pitches. The teaser shows the shot without the choice buttons.
+- **Game** — Pick a cinematic by its event. The Studio uses the clip packaged with that version, including when the original film is no longer pinned. The source project's private discussion stays there.
+
+1. Scrub the video. Use **Set start here** and **Set end here** or type the times in seconds. Choose 0.1 to 30 seconds. **Play selection** lets you hear whether the cue lands before the cut.
+2. Name the clip for the press kit. Choose portrait or landscape. Keep the whole picture with a softened background or crop to fill and slide the crop position. Check the edges for faces, subtitles or player instructions. The export includes the soundtrack. Separate captions stay with the source.
+3. Allow Render for the local FFmpeg worker. Approve the mission or use scoped YOLO. Open **Review rendered teaser** for the actual MP4. Downloading the video keeps it local.
+4. Under **Pitch this teaser**, check the shared project campaign brief or save one. Give the writers one sentence you would publish. For example, “The lift stops between floors. Then the clock starts ticking.” The team uses the project title, medium, campaign brief, release availability and your sentence. The writers do not receive the clip, crew discussion, project description, design decisions or private revision notes.
+5. With Plan enabled for Local specialist conversations, the Marketing & Audience Lead chooses an angle for each writer. Social, store, press and newsletter writers each pair your sentence with one question. Return from the mission to compare the drafts beside the video. Open a draft in Marketing to edit and approve it. You can also write your own copy without a model.
+6. **Add press draft** pins the rendered video in the Library. Review the clip, its title and revision name before approving the press asset in Marketing. For an unreleased revision, download the prelaunch kit to check approved copy and files together. A launch mission, a render and a kit download leave publication to you.
+
+The [teaser rehearsal](../test/creative-guide.test.mjs) renders a 1.5-second excerpt of a five-second film, a later playable scene and a game event. It checks duplicate requests, private specialist handoffs, the approved kit contents and restoring the project in another directory.
+
 #### Playable film opening teasers
 
 Open **Opening-scene teaser** from a playable film revision. Choose a portrait or landscape MP4 and a time range of up to 30 seconds from its packaged opening scene. The FFmpeg mission freezes the source manifest, clip hash, and trim, then keeps the result private. **Draft press asset from teaser** pins the rendered bytes in Library and selects them for that revision's press kit. Separate press approval exposes the exact clip in the kit. The launch team receives the approved teaser's format and duration for that revision.

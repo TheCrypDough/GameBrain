@@ -6,6 +6,7 @@ import { comparisonLimits } from './revision-comparison.mjs';
 import { retestReleasePath } from './workbench-store.mjs';
 import { outcomeLabel, outcomeTiming } from './film-outcomes.mjs';
 import { screeningPath } from './saved-scenes.mjs';
+import { momentPath } from './scene-teaser.mjs';
 import { advicePassages, adviceQuestion } from './advice-check.mjs';
 import { briefLimit } from './studio-store.mjs';
 import { maxMissionTasks } from './mission-store.mjs';
@@ -574,6 +575,7 @@ export function liveCanvasPage(project, settings) {
               ? 'Replay video' : 'Replay around ' + stamp(trial.reference.view.ms)}</button>` : ''}
           </div>
           <div class="lc-screen">${preview(base, settings)}</div>
+          ${settings.teaserMoment ? `<a class="lc-teaser" ${open} href="${momentPath(base, selected.id, settings.teaserMoment)}">Make a teaser ↗</a>` : ''}
           ${sceneHistory(project.id, target, settings)}
           ${discussion ? '' : trial ? checkPanel(base, trial) : productionPanel(base, settings)}
           ${selected && !trial ? `<div data-working>${workingPanel(project.id, settings.working, selected.id)}</div>

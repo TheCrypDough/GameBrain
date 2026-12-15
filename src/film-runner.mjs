@@ -8,11 +8,12 @@ import { verifyCaptions } from './captions.mjs';
 import { saveSnapshot } from './private-media.mjs';
 import { comparisonFont, renderComparisonVideo } from './comparison-video.mjs';
 import { stagePlayableTeaser } from './playable-film-teaser.mjs';
+import { stageSceneTeaser } from './scene-teaser.mjs';
 import { measureFrames, sampleFilter, shotList } from './director-cuts.mjs';
 import { measureSound, saveEditFrames } from './edit-inspection.mjs';
 import { localSpeechModel, transcribeRender } from './speech-captions.mjs';
 import { timeNarration } from './narration-edit.mjs';
-import { renderPromo } from './promo-renderer.mjs';
+import { framePromo, renderPromo } from './promo-renderer.mjs';
 import { renderStage, retimeStage } from './animatic-render.mjs';
 
 const execute = promisify(execFile);
@@ -24,7 +25,7 @@ const maxOutputBytes = 512 * 1024 * 1024;
 export const ffmpegSpecialist = { id: 'gamebrain-local-ffmpeg', name: 'Local FFmpeg worker', actions: ['render'] };
 export const canRenderCut = scope => Boolean(scope?.agents.includes(ffmpegSpecialist.id) && scope.actions.includes('render'));
 
-export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia, workbenchFiles, webBuilds, getWebRevision, speech = localSpeechModel(),
+export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia, workbenchFiles, webBuilds, getWebRevision, getRevisionPreview, speech = localSpeechModel(),
   browser = process.env.GAMEBRAIN_BROWSER_EXECUTABLE,
   executable = process.env.GAMEBRAIN_FFMPEG ?? 'ffmpeg', probe = process.env.GAMEBRAIN_FFPROBE ?? 'ffprobe' }) {
   const run = (binary, args, deadline, options) => execute(binary, args, {
@@ -102,11 +103,12 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
       return renderComparisonVideo(job.input.comparisonVideo, { ffmpeg, probe, scratchRoot, libraryFiles, reviewMedia });
     }
     const { title, format, playableTeaser, narration, generatedNarration, audioCues = [], captions } = job.input;
-    const clips = playableTeaser ? [{ filename: 'Opening scene.mp4', version_id: playableTeaser.source.file.sha256,
+    const clips = playableTeaser ? [{ filename: playableTeaser.source.moment ? 'Selected scene.mp4' : 'Opening scene.mp4', version_id: playableTeaser.source.file.sha256,
       start_ms: playableTeaser.startMs, end_ms: playableTeaser.endMs }] : job.input.clips;
     const voice = generatedNarration ?? narration;
     const [width, height] = formats[format];
-    const filter = `scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30`;
+    const filter = playableTeaser?.framing ? 'fps=30,' + framePromo(playableTeaser, width, height)
+      : `scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30`;
     await mkdir(scratchRoot, { recursive: true, mode: 0o700 });
     const scratch = await mkdtemp(join(scratchRoot, 'cut-'));
     try {
@@ -132,7 +134,9 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
       for (const clip of clips) {
         if (!sources.has(clip.version_id)) {
           const path = join(scratch, `source-${sources.size}${extname(clip.filename).toLowerCase()}`);
-          if (playableTeaser) {
+          if (playableTeaser?.source.moment) {
+            await stageSceneTeaser(playableTeaser, path, { getWebRevision, getRevisionPreview, webBuilds, reviewMedia });
+          } else if (playableTeaser) {
             const { projectId, revisionId } = playableTeaser;
             const { build } = getWebRevision(projectId, revisionId);
             await stagePlayableTeaser(playableTeaser, build, webBuilds, path);
@@ -207,9 +211,12 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
       const final = join(scratch, 'preview.mp4');
       const needsMix = voice || audioCues.length || continuousAudio;
       const joined = needsMix ? join(scratch, 'joined.mp4') : final;
-      await writeFile(list, outputs.map((output, i) => `file '${output}'\n` +
+      // Passing a single AAC clip through concat shifts its first frame by
+      // the encoder delay. A teaser has just one movie and no transitions.
+      if (!playableTeaser) await writeFile(list, outputs.map((output, i) => `file '${output}'\n` +
         (continuousAudio ? `duration ${seconds(clips[i].end_ms - clips[i].start_ms)}\n` : '')).join(''));
-      await ffmpeg(['-protocol_whitelist', 'file', '-f', 'concat', '-safe', '1', '-i', list,
+      await ffmpeg(['-protocol_whitelist', 'file', ...(playableTeaser
+        ? ['-f', 'mov', '-i', join(scratch, outputs[0])] : ['-f', 'concat', '-safe', '1', '-i', list]),
         '-c', 'copy', '-movflags', '+faststart', '-fs', String(maxOutputBytes), joined]);
       if (needsMix) await mixAudio(joined, final, scratch, voice, audioCues, expectedDuration);
       const result = await inspectMedia(final, { executable: probe, formatWhitelist: 'mov' });
@@ -245,6 +252,7 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
     ...createLocalWorker({ jobs, perform: render }),
     canStage: Boolean(browser && reviewMedia),
     canRenderPlayableTeaser: Boolean(webBuilds && getWebRevision),
+    canRenderFilmTeaser: Boolean(reviewMedia && getRevisionPreview),
     canSampleFrames: Boolean(workbenchFiles),
     speechModel: speech && reviewMedia ? () => speech.inspect() : undefined,
     ready,
