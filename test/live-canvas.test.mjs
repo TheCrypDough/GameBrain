@@ -13,6 +13,7 @@ import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
 import { leadReviewTeam } from '../src/lead-review.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { adviceQuestion } from '../src/advice-check.mjs';
+import { copyAdvice } from '../src/copy-review.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createOllamaBackend, createOllamaRunner } from '../src/ollama-runner.mjs';
@@ -98,6 +99,12 @@ async function launchStudio(t, model) {
         const packet = JSON.parse(request.messages[1].content);
         packets.push(packet);
         if (live) return live.complete(request);
+        if (packet.copyReview) {
+          const result = packet.copyReview.stage === 'check'
+            ? { excerpt: packets.length === 1 ? '999' : '1', risk: 'platform' }
+            : { question: 'Which signal would you send with a single tap?', questionFirst: false, title: who.title };
+          return { complete: true, message: { role: 'assistant', content: JSON.stringify(result) } };
+        }
         if (packet.channel && packets.filter(p => p.channel).length === 1) {
           return { complete: true, message: { role: 'assistant', content: '{"title":"Wrong","question":"Unreviewed claims","questionFirst":true}' } };
         }
@@ -120,7 +127,7 @@ async function launchStudio(t, model) {
     return response.headers.get('location');
   }
   async function complete(id) {
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 2 * store.missions.details(project, id).tasks.length; i++) {
       assert.ok(await worker.tick(), JSON.stringify(store.missions.details(project, id).tasks.map(task => task.answer)));
       await runner.stop();
       now += 4000;
@@ -129,6 +136,134 @@ async function launchStudio(t, model) {
   return { store, project, other, origin, root, base, request, build, page, runner, packets, worker, post, complete,
     advance: () => { now += 4000; } };
 }
+
+test('copy reviewers use saved phrases and reject invented offers in replacement questions', () => {
+  const evidence = { kind: 'film', channel: 'newsletter', title: 'A bell at midnight', publicDetail: 'One bell rings.',
+    copy: 'One bell rings.\r\nAvailable tomorrow.\r\nWatch on Android!', stage: 'check' };
+  const reviewer = copyAdvice(evidence, 'Cinematics & Editorial Lead', evidence.title);
+  assert.deepEqual(reviewer.packet.excerpts, { 1: 'Available tomorrow.', 2: 'Watch on Android!' });
+  assert.throws(() => reviewer.read('{"excerpt":"1","risk":"platform"}'));
+  assert.match(reviewer.read('{"excerpt":"1","risk":"timing"}').answer, /Available tomorrow/u);
+  assert.throws(() => copyAdvice(evidence, 'Playability Specialist', evidence.title));
+  const writer = copyAdvice({ ...evidence, stage: 'rewrite' }, 'Community Lead', evidence.title);
+  for (const question of ['Ready for your free reward?', 'Will you be there this weekend?', 'Watch on iOS?', 'Try www.example.org?']) {
+    assert.throws(() => writer.read(JSON.stringify({ title: evidence.title, question, questionFirst: true })));
+  }
+  assert.equal(writer.read(JSON.stringify({ title: evidence.title, question: 'Who do you think rang it?', questionFirst: false }))
+    .data.copySuggestion, 'One bell rings.\n\nWho do you think rang it?');
+});
+
+test('a copy review pairs a playable version with the reviewer and writer before a separate creator decision',
+  { timeout: 240_000 }, async t => {
+  const model = process.env.GAMEBRAIN_TEST_COPY_REVIEW_OPENBOT;
+  const { store, project, other, origin, root, base, request, build, page, packets, worker, post, complete } = await launchStudio(t, model);
+  const revisionId = await build();
+  await writeFile(join(root, 'game', 'index.html'), game.replace('value++', 'value+=9'));
+  await build();
+  const publicDetail = 'Each tap of Signal adds one pulse to the counter.';
+  const claim = 'Get an exclusive iOS reward this weekend!';
+  const draft = { title: who.title, copy: claim + '\n\n' + publicDetail, channel: 'social' };
+  const id = store.marketing.addCopy(project, { revisionId, ...draft });
+  const route = base + '/marketing/assets/' + id + '/review';
+  const scope = { workspace: root, mode: 'mission', agentIds: [specialistConsultant.id], actions: ['plan'] };
+  const scopeId = store.missions.saveScope(project, scope);
+  const ask = { ...draft, intent: 'ask', publicDetail, scopeId, requestId: randomUUID(), version: '1' };
+  assert.equal((await request(route, null, { Cookie: '' })).status, 303);
+  assert.equal((await request(route.replace(project, other))).status, 404);
+  assert.equal((await request(route.replace(project, other), ask)).status, 409);
+  assert.equal((await request(route, { ...ask, publicDetail: '' })).status, 400);
+  for (const intent of ['ask', 'approve']) {
+    assert.equal((await request(route, { ...ask, intent, copy: 'Unsaved edit.' })).status, 409);
+  }
+  const html = await (await request(route)).text();
+  assert.ok(html.includes('Play release First light') && html.includes('Playability Specialist'));
+  assert.doesNotMatch(html, /Next light|Time the first pulse|Watch for a signal/u);
+  const tab = chrome && await page(375);
+  if (tab) {
+    await tab.goto(origin + base + '/marketing?revision=' + revisionId);
+    await tab.getByRole('link', { name: 'Check copy against this version' }).tap();
+    const player = tab.frameLocator('iframe[title="Play release First light"]');
+    await player.getByRole('button', { name: 'Signal' }).tap();
+    assert.equal(await player.locator('output').innerText(), '1');
+    await tab.getByLabel('One sentence you can confirm').fill(publicDetail);
+    ask.requestId = await tab.locator('[name=requestId]').inputValue();
+    await tab.getByRole('button', { name: 'Draft copy review' }).tap();
+    await tab.waitForURL('**/missions/*');
+  }
+  const path = await post(route, ask);
+  if (tab) assert.equal(tab.url(), origin + path);
+  assert.equal(await post(route, ask), path);
+  assert.equal((await request(route, { ...ask, publicDetail: 'A different fact.' })).status, 409);
+  const missionId = path.split('/').at(-1);
+  const mission = () => store.missions.details(project, missionId);
+  assert.deepEqual(mission().tasks.map(task => task.specialist), ['Playability Specialist', 'Social Media Specialist']);
+  assert.equal(mission().state, 'draft');
+  assert.equal(await worker.tick(), false);
+  await post(path + '/authorize', { mode: 'mission', reviewed: mission().reviewKey });
+  await complete(missionId);
+  assert.ok(mission().complete);
+  const [reader, writer] = mission().tasks;
+  if (model) {
+    for (const task of [reader, writer]) assert.equal(task.model_provider, 'OpenBot transport / Ollama');
+    t.diagnostic(reader.answer + '\n' + writer.answer);
+  }
+  assert.ok(reader.answer.includes(claim), reader.answer);
+  assert.equal(packets.at(-1).priorHandoff, reader.answer);
+  assert.doesNotMatch(JSON.stringify(packets), /Time the first pulse|Watch for a signal|Next light/u);
+  const read = () => store.marketing.copyReview(project, id);
+  const { asset, review } = read();
+  assert.equal(asset.copy, draft.copy);
+  assert.equal(review.id, missionId);
+  assert.ok(review.suggestion.includes(publicDetail));
+  assert.doesNotMatch(review.suggestion, /weekend|iOS|reward/iu);
+  assert.deepEqual(store.marketing.approvedCopy(project, revisionId), []);
+  const later = await post(route, { ...ask, requestId: randomUUID() });
+  const pending = store.missions.details(project, later.split('/').at(-1));
+  assert.equal(read().review.id, pending.id);
+  assert.equal((await request(route + '?mission=' + randomUUID())).status, 404);
+  assert.ok((await (await request(route + '?mission=' + missionId)).text()).includes('id="suggestion"'));
+  const updated = { ...draft, copy: review.suggestion };
+  if (tab) {
+    await tab.goto(origin + path);
+    await tab.getByRole('link', { name: 'Return to copy review' }).tap();
+    const copy = tab.getByLabel('Audience copy');
+    const use = tab.getByRole('button', { name: 'Try this wording' });
+    const approve = tab.getByRole('button', { name: 'Approve saved copy' });
+    const player = tab.frameLocator('iframe[title="Play release First light"]');
+    await player.getByRole('button', { name: 'Signal' }).tap();
+    await use.scrollIntoViewIfNeeded();
+    await use.tap();
+    assert.equal(await copy.inputValue(), review.suggestion);
+    assert.ok(await approve.isDisabled());
+    assert.equal(await player.locator('output').innerText(), '1');
+    await tab.getByRole('button', { name: 'Undo edits' }).tap();
+    assert.equal(await copy.inputValue(), draft.copy);
+    await use.tap();
+    await tab.getByRole('button', { name: 'Save draft' }).tap();
+    await tab.getByText('Earlier review · v1').waitFor();
+    assert.equal(await use.count(), 0);
+    assert.ok(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await approve.tap();
+    await tab.getByRole('link', { name: 'Plan a launch placement' }).waitFor();
+  } else {
+    await post(route, { ...updated, intent: 'save', version: '1' });
+    await post(route, { ...updated, intent: 'approve', version: '2' });
+  }
+  assert.equal((await request(later + '/authorize', { mode: 'mission', reviewed: pending.reviewKey })).status, 409);
+  assert.equal((await request(route, { ...ask, intent: 'save' })).status, 409);
+  assert.deepEqual(store.marketing.approvedCopy(project, revisionId).map(row => ({ ...row })), [updated]);
+  const next = store.marketing.addCopy(project, { ...draft, revisionId, channel: 'store' });
+  const second = route.replace(id, next);
+  const auto = store.missions.saveScope(project, { ...scope, mode: 'yolo' });
+  assert.equal((await request(second + '?mission=' + missionId)).status, 404);
+  assert.equal((await request(second, { ...ask, channel: 'store' })).status, 409);
+  const automatic = await post(second, { ...ask, channel: 'store', requestId: randomUUID(), scopeId: auto });
+  const nextReview = store.missions.details(project, automatic.split('/').at(-1));
+  assert.equal(nextReview.state, 'ready');
+  assert.equal(nextReview.tasks[1].specialist, 'Store Copywriter');
+  assert.equal(store.marketing.approvedCopy(project, revisionId).length, 1);
+  assert.deepEqual(store.catalog(), []);
+});
 
 test('a current retest leads to private release review and four launch drafts without carrying the report into copy',
   { timeout: 300_000 }, async t => {
@@ -240,6 +375,15 @@ test('a current retest leads to private release review and four launch drafts wi
   assert.ok(workspace.includes('4 drafts · 0 approved') && workspace.includes(mission));
   if (tab) {
     await tab.reload();
+    await submit(tab.getByRole('link', { name: 'Review team drafts' }));
+    const channels = tab.getByRole('navigation', { name: 'Copy from this mission' });
+    assert.equal(await channels.locator('a').count(), 4);
+    await submit(channels.getByText('Newsletter'));
+    assert.equal(await tab.getByRole('heading', { name: 'Newsletter', exact: true }).count(), 1);
+    assert.ok((await tab.locator('main').innerText()).includes(fields.publicDetail));
+    assert.equal(await tab.getByLabel('One sentence you can confirm').count(), 0);
+    assert.ok(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await tab.goto(origin + mission);
     await submit(tab.getByRole('link', { name: 'Return to release review' }));
     assert.equal(tab.url(), origin + path);
     await submit(panel.getByRole('link', { name: 'Preview private listing' }));

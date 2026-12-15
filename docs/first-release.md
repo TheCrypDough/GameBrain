@@ -2210,6 +2210,18 @@ If a newer result replaces the pass for that version, reopen **Retest history**.
 
 [Private launch walkthrough](../test/live-canvas.test.mjs) · [Game](../test/creative-guide.test.mjs) · [Film](../test/content.test.mjs) · [Playable film](../test/playable-film.test.mjs)
 
+#### Review the words beside the work
+
+Choose **Review team drafts** on a launch mission, or open **Marketing → Release copy → Check copy against this version**. Switch between writers from the same launch using the channel names. The player or screening stays on the revision the writer used, even when a newer build exists.
+
+1. Try the promise yourself. Play from a fresh start, watch the cut with captions or follow another branch. For external releases, check the destination and version evidence. A pitch like “Choose your ending” deserves a second playthrough. Do the choices actually lead to different endings?
+2. For a second opinion, check the sentence you gave the writers or supply one for a draft that has none. Save any edits first. Choose **Draft copy review** and authorize the two tasks, or **Run copy review** in a scope that allows automatic specialist planning.
+3. The reviewer selects saved wording to question. The Playability Specialist covers games, the Cinematics & Editorial Lead covers films and the Playable Film Assembly Specialist covers branching movies. The channel writer receives that handoff and suggests a question around the exact confirmed sentence. The team reads text only. Verify any offers, dates and platforms independently.
+4. **Return to copy review** opens that mission’s advice. **Try this wording** replaces the body in the editor and keeps your title. **Undo edits** restores the saved draft. Neither action interrupts the player. Check the title too. **Save draft** creates a new copy version and leaves older advice in the mission.
+5. **Approve saved copy** includes that wording in the share kit. It leaves publication and sending to you. If another device changed the draft, reopen the current version before deciding.
+
+[Creator and live team tests](../test/live-canvas.test.mjs) · [Captioned screening](../test/content.test.mjs) · [Branch replay](../test/playable-film.test.mjs)
+
 #### From a player's report to a checked reply
 
 1. In the finding, choose **Test the reported build**. Start on the exact release the player used. Describe the expected result in your own words for the QA Lead or enter the steps yourself. For a playable film you can check its saved choices. The lead gets your objective and inspected controls. The original feedback stays out of that planning request.

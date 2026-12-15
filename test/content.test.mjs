@@ -891,6 +891,13 @@ test('renders the approved timeline and publishes a verified captioned cut after
     const reviewPage = await (await send(reviewPath)).text();
     assert.match(reviewPage, /Watch the full cut with sound/u);
     assert.ok(!reviewPage.includes(verdict.notes));
+    const newsletterId = store.marketing.addCopy(project, { channel: 'newsletter', title: 'Listen for the bell',
+      copy: 'Where does the sound take you?', revisionId: result.revision_id });
+    const copyPath = base + '/marketing/assets/' + newsletterId + '/review';
+    const screening = await (await send(copyPath)).text();
+    assert.match(screening, /Cinematics &amp; Editorial Lead/u);
+    assert.ok(screening.includes('/revisions/' + result.revision_id + '/preview/media'));
+    assert.doesNotMatch(screening, /Private viewer observation|second chime|followed the picture at the later mark/u);
     if (page) {
       await page.goto(origin + receipt);
       await page.getByRole('link', { name: 'Review for release', exact: true }).tap();
@@ -898,6 +905,10 @@ test('renders the approved timeline and publishes a verified captioned cut after
       assert.equal(await page.getByRole('link', { name: 'Watch this cut' }).getAttribute('href'),
         base + '/revisions/' + result.revision_id + '/preview');
       assert.equal(await page.getByRole('link', { name: 'Reopen the passing check' }).getAttribute('href'), receipt);
+      await page.goto(origin + copyPath);
+      await page.locator('video').evaluate(video => { video.muted = true; return video.play(); });
+      await page.waitForFunction(() => document.querySelector('video').currentTime > 0);
+      assert.equal(await page.getByLabel('Audience copy').inputValue(), 'Where does the sound take you?');
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     }
     assert.equal(store.workbench.details(project, findingId).retests.filter(row => row.check_id).length, 1);

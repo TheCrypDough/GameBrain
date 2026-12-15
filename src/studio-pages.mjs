@@ -34,6 +34,7 @@ import { canConveneLeads, canPlanCanvasReply, canvasAssignmentTitle, roundtableT
 import { debriefQuestionLimit, defaultDebriefQuestion } from './production-debrief.mjs';
 import { assetKinds, canInspectLibraryImage } from './library-files.mjs';
 import { marketingChannels, marketingCopyLimit } from './marketing-store.mjs';
+import { copyTeam } from './copy-review.mjs';
 import { launchPlacementLimits } from './launch-plan-store.mjs';
 import { announcementCampaignPath, announcementLimits } from './project-announcement-store.mjs';
 import { maxMissionTasks } from './mission-store.mjs';
@@ -5519,12 +5520,81 @@ function copyFields(asset = {}) {
     ${area('copy', 'Marketing copy', marketingCopyLimit, asset.copy)}`;
 }
 
+export function copyReviewPage(project, { asset, siblings, review }, variant, scope, configured) {
+  const base = projectPath(project.id);
+  const path = base + '/marketing';
+  const route = id => `${path}/assets/${e(id)}/review`;
+  const revision = `${base}/revisions/${e(variant.id)}`;
+  const team = copyTeam(asset.kind, asset.channel);
+  const current = review && review.version === String(asset.version);
+  const heading = marketingChannels[asset.channel];
+  const context = asset.public_detail || (current && review.detail);
+  const status = asset.retired_at ? 'Retired' : asset.approved_at ? 'Approved' : 'Draft';
+  const available = configured && canConsultSpecialists(scope);
+  const offer = current && !asset.approved_at && review.suggestion;
+  const player = variant.src ? comparisonPlayer(variant, 'Release')
+    : variant.videoAvailable ? `<video class="review-video" aria-label="Watch ${e(variant.label)}" controls playsinline preload="metadata">
+        <source src="${revision}/preview/media" type="${e(variant.media.type)}">
+        ${captionTrack(variant.captions, revision + '/preview/captions')}</video>`
+      : '<p>Open this version on its target platform. Check the version name before you try it.</p>';
+  return layout(`Review ${heading}`, `<div class="copy-review">
+    <header><a class="back" href="${path}?revision=${e(variant.id)}#asset-${e(asset.id)}">← Release copy</a>
+      <h1>${e(project.title)} <span> / ${e(variant.label)}</span></h1>
+      ${siblings.length > 1 ? `<nav class="row" aria-label="Copy from this mission">${siblings.map(s =>
+        `<a href="${route(s.id)}"${asset.id === s.id ? ' aria-current="page"' : ''}>${e(marketingChannels[s.channel])}${s.approved_at ? ' · Approved' : ''}</a>`).join('')}</nav>` : ''}
+    </header>
+    <div class="copy-pair">
+      <section aria-label="Version to check">
+        ${player}
+        <div class="row copy-links">
+          ${variant.src ? `<a href="${revision}/play" target="_blank" rel="noreferrer">Open player ↗</a>` : ''}
+          ${variant.videoAvailable ? `<a href="${revision}/preview" target="_blank" rel="noreferrer">Open screening ↗</a>` : ''}
+          ${variant.url ? `<a href="${e(variant.url)}" target="_blank" rel="noreferrer">Open destination ↗</a>` : ''}
+          <a href="${base}#revision-${e(variant.id)}" target="_blank" rel="noreferrer">Evidence · ${e(variant.id.slice(0, 8))} ↗</a>
+        </div>
+        ${context ? `<div class="copy-detail"><h3>Confirmed detail</h3><p class="prose">${e(context)}</p></div>` : ''}
+        <p class="muted">${e(team.check)}</p>
+      </section>
+      <section id="wording" class="panel" aria-label="Review wording">
+        <span class="eyebrow">${status} v${e(asset.version)}${asset.specialist ? ' · ' + e(asset.specialist) : ''}</span>
+        <h2>${e(heading)}</h2>
+        ${review ? `<div class="copy-advice">
+          <a href="${base}/missions/${e(review.id)}">${current ? 'Team review' : 'Earlier review'} · v${e(review.version)}</a>
+          ${current && review.answer ? `<h3>${e(team.role)}</h3><p class="prose">${e(review.answer)}</p>` : ''}
+          ${offer ? `<h3>${e(team.writer)} · suggestion</h3><p class="prose" id="suggestion">${e(offer)}</p>
+            <button type="button" class="quiet" id="try-wording" hidden>Try this wording</button>` : ''}
+          ${current && !review.suggestion ? '<p>Open the mission to see the team’s progress or authorize a waiting review.</p>' : ''}
+        </div>` : ''}
+        ${asset.approved_at ? `<h3>${e(asset.title)}</h3><p class="prose">${e(asset.copy)}</p>
+          ${asset.retired_at ? '' : `<a class="quiet" href="${path}/launch?copy=${e(asset.id)}#plan-copy">Plan a launch placement</a>`}`
+        : `<form id="copy-editor" method="post" action="${route(asset.id)}">
+          <input type="hidden" name="version" value="${e(asset.version)}">
+          <input type="hidden" name="channel" value="${e(asset.channel)}">
+          <label>Title<input name="title" maxlength="100" required value="${e(asset.title)}"></label>
+          <label>Audience copy<textarea name="copy" rows="5" maxlength="${marketingCopyLimit}" required>${e(asset.copy)}</textarea></label>
+          <div class="row"><button class="action" name="intent" value="save">Save draft</button>
+            <button class="quiet" name="intent" value="approve">Approve saved copy</button>
+            <button class="quiet" type="reset" hidden>Undo edits</button></div>
+          <p class="muted" role="status">Approval adds this copy to the share kit. Nothing is posted.</p>
+          <div class="copy-team"><h3>Get a second opinion</h3>
+            <p>The ${e(team.role)} flags wording to check. The ${e(team.writer)} suggests a new question. Both read the text only.</p>
+            ${available ? `<input type="hidden" name="scopeId" value="${e(scope.id)}"><input type="hidden" name="requestId" value="${randomUUID()}">
+              ${asset.public_detail ? '' : `<label>One sentence you can confirm<textarea name="publicDetail" maxlength="360" rows="2">${e(context || '')}</textarea></label>`}
+              <button class="quiet" name="intent" value="ask">${scope.mode === 'yolo' ? 'Run copy review' : 'Draft copy review'}</button>`
+              : configured ? `<a href="${base}/missions?agents=1#scope">Allow Plan for local specialists</a>` : '<p>Connect a local text model to ask the team.</p>'}
+          </div>
+        </form>`}
+      </section>
+    </div></div><script src="/copy-review.js" defer></script>`, 'studio');
+}
+
 function marketingAsset(asset, path, link) {
   const target = `${path}/assets/${e(asset.id)}`;
   const status = asset.retired_at ? 'Retired' : asset.approved_at ? 'Approved' : 'Draft';
   return `<article class="revision panel" id="asset-${e(asset.id)}">
     <header><h3>${e(asset.title)}</h3><span class="type">${status}</span></header>
     <p class="muted">${e(asset.revision)} · ${e(marketingChannels[asset.channel])}</p>
+    ${asset.approved_at ? '' : `<a class="quiet" href="${target}/review">Check copy against this version</a>`}
     ${asset.mission_id ? `<p><a href="${link}/missions/${e(asset.mission_id)}#task-${e(asset.source_task_id)}">Source · ${e(asset.specialist)}</a></p>` : ''}
     ${asset.public_detail && !asset.approved_at ? `<div class="review">
       <strong>Your detail for the writers</strong><p class="prose">${e(asset.public_detail)}</p>
@@ -7017,7 +7087,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
       ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
     ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">
       <button class="quiet">Close after checking OpenBot</button></form>` : ''}
-    ${mission.state === 'draft' && !mission.cameraCrew && !mission.filmPaths && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.comparisonCoach && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.blenderFilm && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
+    ${mission.state === 'draft' && !mission.cameraCrew && !mission.filmPaths && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.copyReview && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.comparisonCoach && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.blenderFilm && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
   </li>`;
 }
 
@@ -7155,6 +7225,7 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
   const index = `${projectPath(project.id)}/missions`;
   const path = `${index}/${e(mission.id)}`;
   const source = mission.canvasReplyPlan?.source;
+  const firstCopy = mission.launch && mission.tasks.find(task => task.launch_copy_id)?.launch_copy_id;
   const comparison = mission.canvasQuestion?.source.comparisonId ? mission.canvasQuestion.source : source?.comparisonId ? source : null;
   const cinematic = mission.canvasQuestion?.source.transition ? mission.canvasQuestion.source : source?.transition ? source : null;
   const cuePlan = mission.canvasQuestion?.source.transition && mission.tasks.find(task => task.lead_proposal);
@@ -7361,7 +7432,11 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
         <details><summary>Previously shared copy</summary><h3>${e(mission.launch.followUp.sentCopy.title)}</h3>
           <p class="prose">${e(mission.launch.followUp.sentCopy.copy)}</p></details>
       </section>` : ''}
+      ${firstCopy ? `<a class="quiet" href="${projectPath(project.id)}/marketing/assets/${e(firstCopy)}/review">Review team drafts</a>` : ''}
       ${mission.launchComparison ? `<p><a href="${projectPath(project.id)}/comparisons/${e(mission.launchComparison)}#next-revision">Return to preferred revision</a></p>` : ''}
+      ${mission.copyReview ? `<section class="panel"><a class="quiet" href="${projectPath(project.id)}/marketing/assets/${e(mission.copyReview.assetId)}/review?mission=${e(mission.id)}#wording">Return to copy review</a>
+        <h3>Saved draft · v${e(mission.copyReview.version)} · ${e(mission.copyReview.title)}</h3><p class="prose">${e(mission.copyReview.copy)}</p>
+        <h3>Creator’s confirmed detail</h3><p class="prose">${e(mission.copyReview.publicDetail)}</p></section>` : ''}
       ${mission.launchRetest ? `<p><a href="${e(retestReleasePath(projectPath(project.id), mission.launchRetest))}">Return to release review</a> ·
         <a href="${projectPath(project.id)}/workbench/${e(mission.launchRetest.retestFindingId)}#retests">Retest history</a></p>` : ''}
       ${mission.launch ? `<details${mission.launchComparison || mission.launchRetest ? ' open' : ''}><summary>${mission.launch.campaign ? 'Campaign brief and release revision' : 'Release revision'}</summary>
@@ -7385,7 +7460,7 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope,
         { canSaveDocuments, documents, previewTools, canRetestProposal, canRetestMappedGodot, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines, testedBuildEngines })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
-      ${mission.state === 'draft' && !mission.cameraCrew && !mission.filmPaths && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.comparisonCoach && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.blenderFilm && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
+      ${mission.state === 'draft' && !mission.cameraCrew && !mission.filmPaths && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.copyReview && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.comparisonCoach && !mission.storyboardReview && !mission.storyboardBlenderShot && !mission.blenderFilm && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
           ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent =>
             [agent, agent === specialistConsultant.id ? 'Local named specialist' : agent])))}</select></label>`

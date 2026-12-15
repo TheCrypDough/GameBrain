@@ -66,7 +66,8 @@ import { matchesSceneTeam, planScenes } from './scene-team.mjs';
 import { storyReviewer } from './story-review.mjs';
 import { canRepairPrototype, preferredPrototypeTest, prototypeRepairInput, prototypeRepairLimits, samePrototypeTest } from './prototype-repair.mjs';
 import { editReference, prototypeEditInput } from './prototype-edit.mjs';
-import { launchTeam } from './marketing-store.mjs';
+import { launchTeam, marketingChannels } from './marketing-store.mjs';
+import { copyTeam } from './copy-review.mjs';
 import { announcementLimits } from './project-announcement-store.mjs';
 import { canDebrief, debriefQuestionLimit, defaultDebriefQuestion, productionDebrief } from './production-debrief.mjs';
 import { toolQuestionLimit, toolResearchRoleId, toolSearchPlanLimit } from './tool-search.mjs';
@@ -740,7 +741,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.leadReview') IS NOT NULL").get(missionId)) {
       throw new StudioError('The lead review uses the Producer, Creative Director and Main Studio Agent in order.', 409);
     }
-    if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.launchRequest') IS NOT NULL").get(missionId)) {
+    if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND (json_extract(input, '$.launchRequest') IS NOT NULL OR json_extract(input, '$.copyReviewRequest') IS NOT NULL)").get(missionId)) {
       throw new StudioError('Start a new marketing mission to change its evidence or specialist assignments.', 409);
     }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.announcementReviewRequest') IS NOT NULL").get(missionId)) {
@@ -3223,6 +3224,47 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return id;
       });
     },
+    draftCopyReview(projectId, assetId, fields, validateTask) {
+      const { scopeId, requestId, version } = fields;
+      if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the copy to ask the team.', 409);
+      return write(() => {
+        const current = scope(projectId);
+        if (current?.id !== scopeId || !canConsultSpecialists(current)) {
+          throw new StudioError('Allow Plan for local specialists and review the current scope.', 409);
+        }
+        const asset = marketing.checkReview(projectId, assetId, fields);
+        const { kind, channel, title, copy } = asset;
+        const publicDetail = asset.public_detail || required(fields.publicDetail, 'Confirmed detail', 360);
+        const previous = db.prepare(`SELECT m.id, t.input FROM mission m JOIN mission_task t ON t.mission_id = m.id
+          WHERE m.project_id = ? AND t.position = 1 AND json_extract(t.input, '$.copyReviewRequest.id') = ?`).get(projectId, requestId);
+        const request = { id: requestId, scopeId, assetId, version };
+        if (previous) {
+          const saved = JSON.parse(previous.input);
+          if (!isDeepStrictEqual(request, saved.copyReviewRequest) || publicDetail !== saved.specialistWork.copyReview.publicDetail) {
+            throw new StudioError('Reopen the copy to request another review.', 409);
+          }
+          return previous.id;
+        }
+        const team = copyTeam(kind, channel);
+        const id = create(projectId, { title: `Review ${marketingChannels[channel]} · draft v${version}`,
+          goal: 'Check what this wording implies and suggest a different invitation. Keep the saved draft and its approval unchanged.' });
+        const seats = [
+          [team.role, 'check', 'Identify words that could promise too much and give the creator a check to run on this version.'],
+          [team.writer, 'rewrite', 'Use the first handoff to suggest a replacement question around the creator’s exact sentence.']
+        ];
+        for (const [index, [name, stage, instructions]] of seats.entries()) {
+          const task = { specialist: name, agentId: specialistConsultant.id, action: 'plan', instructions };
+          const input = specialistWork(projectId, undefined, specialistNamed(name), current, undefined, null, []);
+          delete input.specialistWork.project.description;
+          input.specialistWork.copyReview = { stage, kind, channel, title, copy, publicDetail };
+          if (index === 0) input.copyReviewRequest = request;
+          validateTask(task, input);
+          insertTask(id, index + 1, task, input);
+        }
+        if (current.mode === 'yolo') startReady(id, current);
+        return id;
+      });
+    },
     draftAnnouncementReview(projectId, { campaignId, comparisonId = '', question = '', requestId, scopeId }, validateTask) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen Audience activity before drafting the review.', 409);
       const focus = typeof question === 'string' && !question.trim() ? '' :
@@ -5224,6 +5266,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         launch: firstInput?.specialistWork?.launch,
         launchComparison: firstInput?.launchRequest?.comparisonId,
         launchRetest: firstInput?.launchRequest?.retest,
+        copyReview: firstInput?.copyReviewRequest && { ...firstInput.copyReviewRequest, ...firstInput.specialistWork.copyReview },
         announcementReview: firstInput?.specialistWork?.announcementReview,
         narratedCut: Boolean(firstInput?.narratedCut),
         playableTeaser: Boolean(firstInput?.playableTeaser),
@@ -5297,6 +5340,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           const input = task.input && JSON.parse(task.input);
           if (input?.launchRequest?.retest) {
             workbench.releaseSource(projectId, input.specialistWork.launch.revision.id, input.launchRequest.retest);
+          }
+          if (input?.copyReviewRequest) {
+            const { assetId, version } = input.copyReviewRequest;
+            marketing.checkReview(projectId, assetId, { ...input.specialistWork.copyReview, version });
           }
           if (input?.blenderShot?.film) checkBlenderFilm(projectId, input.blenderShot);
           if (input?.prototype && input.prototype.scopeId !== current.id) {
