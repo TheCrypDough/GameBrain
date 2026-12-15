@@ -165,7 +165,14 @@ export async function discussFilmObservation({ store, project, revisionId, other
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   const movie = page.frameLocator('iframe.web-player');
   const video = page.locator('video.review-video');
+  const practice = checkPanel.locator('[data-practice]');
+  await practice.locator('summary').click();
+  const notes = practice.locator('[data-practice-note]');
+  await notes.first().fill('Private rehearsal note.');
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   if (interactive) {
+    assert.equal(await practice.locator('[data-practice-play]').count(), 0);
+    if (!diagnostic) assert.match(await practice.innerText(), /Before the transition[\s\S]+Opening image/u);
     assert.equal(await checkPanel.locator('[data-render-cue]').count(), 0);
     assert.deepEqual(mission.canvasReference.render, { summary: '1 picture clip · captions' });
     assert.ok((await checkPanel.innerText()).includes('Choose “Follow the echo” again.'));
@@ -178,6 +185,34 @@ export async function discussFilmObservation({ store, project, revisionId, other
     assert.deepEqual(mission.canvasReference.render.cues, [{ kind: 'music', atMs: 450 }, { kind: 'effect', atMs: 700 }]);
     await page.getByRole('button', { name: 'Mark time', exact: true }).click();
     await page.locator('#lc-text').fill('Draft at my review mark');
+    const muted = practice.locator('[data-practice-play=muted]');
+    if (!diagnostic) assert.equal(await muted.count(), 1);
+    if (await muted.count()) {
+      const mix = practice.locator('[data-practice-play=mix]');
+      const playing = silent => page.waitForFunction(expected => {
+        const player = document.querySelector('video.review-video');
+        return !player.paused && !player.seeking && player.muted === expected && player.currentTime < .75;
+      }, silent, { timeout: 5000 });
+      await video.evaluate(player => { player.volume = 0.3; player.muted = true; });
+      await mix.click();
+      assert.match(await practice.getByRole('status').innerText(), /Turn on sound/u);
+      assert.ok(await video.evaluate(player => player.paused && player.muted));
+      await muted.click();
+      await playing(true);
+      await video.evaluate(player => player.pause());
+      await video.evaluate(player => new Promise(resolve => requestAnimationFrame(() => resolve())));
+      assert.ok(await video.evaluate(player => player.muted));
+      await video.evaluate(player => { player.muted = false; });
+      await mix.click();
+      await playing(false);
+      await muted.click();
+      await playing(true);
+      await video.evaluate(player => player.pause());
+      await page.waitForFunction(() => !document.querySelector('video.review-video').muted);
+      assert.equal(await video.evaluate(player => player.volume), 0.3);
+      assert.equal(await page.locator('[data-compose] [name=positionMs]').inputValue(), '750');
+      assert.equal(await page.locator('#lc-text').inputValue(), 'Draft at my review mark');
+    }
     for (const { atMs } of mission.canvasReference.render.cues) {
       await video.evaluate(el => {
         el.addEventListener('seeking', () => { el.dataset.requested = Math.round(el.currentTime * 1000); }, { once: true });
@@ -198,7 +233,7 @@ export async function discussFilmObservation({ store, project, revisionId, other
   }
   await page.locator('#lc-text').fill('A separate draft stays here.');
   const feedback = 'I notice the echo on the second viewing. What should I change?';
-  await checkPanel.getByRole('textbox').fill(feedback);
+  await checkPanel.locator('[name=message]').fill(feedback);
   const ideaStatus = interactive ? 'absent' : 'tried';
   await checkPanel.locator('[name=ideaStatus]').selectOption(ideaStatus);
   await checkPanel.getByRole('button', { name: 'Ask the team · Scoped YOLO' }).click();
@@ -213,6 +248,7 @@ export async function discussFilmObservation({ store, project, revisionId, other
   const inline = checkPanel.locator('[data-team-reply="' + follow.id + '"]');
   await inline.locator('summary').first().click({ timeout: 12000 });
   const review = await inline.innerText();
+  assert.equal(await notes.first().inputValue(), 'Private rehearsal note.');
   if (!diagnostic) assert.ok(review.includes('The lead chose from Studio’s suggested experiments.'));
   assert.doesNotMatch(review, /guarantees|unfinished/iu);
   assert.ok(review.includes(feedback) && review.includes(follow.tasks[2].answer));

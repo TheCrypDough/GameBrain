@@ -12,7 +12,9 @@ export function revisionReply(packet, request, live) {
     else assert.equal(canvasReference.priorIdea, undefined);
   }
   assert.ok(canvasReference.evidence && !canvasReference.evidence.includes('\n'));
+  assert.doesNotMatch(JSON.stringify(packet), /Private rehearsal note/u);
   if (canvasReference.view.source === 'preview') {
+    assert.match(canvasReference.evidenceLimit, /render settings describe the layers/u);
     assert.deepEqual(canvasReference.view, { source: 'preview', marked: true });
     assert.match(canvasReference.evidence, /marked moment/u);
     assert.match(canvasReference.renderSettings, /sound effect/u);
@@ -24,6 +26,11 @@ export function revisionReply(packet, request, live) {
   }
   if (packet.crew) assert.ok(request.format.properties.focus.enum.length >= 2);
   if (packet.delegatedTask?.previous) {
+    if (canvasReference.view.source === 'preview') assert.match(request.format.properties.check.enum[0], /mix and muted/u);
+    if (canvasReference.view.source === 'web' && canvasReference.renderSettings) {
+      assert.match(canvasReference.evidenceLimit, /saved path/u);
+      assert.match(request.format.properties.check.enum[0], /Trace the saved route/u);
+    }
     assert.match(packet.delegatedTask.previous.text, /My idea for a copy|My pick from Studio’s suggestions/u);
     assert.match(packet.delegatedTask.previous.text, /Possible downside/u);
   }

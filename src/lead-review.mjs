@@ -2,6 +2,7 @@ import { actionLabels, productionActions } from './dispatch-task.mjs';
 import { required } from './studio-fields.mjs';
 import { cueLine, returnAnchors, returnSounds } from './transition-cues.mjs';
 import { reportDecision } from './report-investigation.mjs';
+import { replayLesson, replayMethods } from './replay-coach.mjs';
 import { delegationReport } from './creative-guide.mjs';
 import { departmentNominees, findSpecialist, specialistConsultant, specialistTeams, studioLeadership } from './specialist-roster.mjs';
 
@@ -118,62 +119,8 @@ function sentence(value, limit) {
   return line;
 }
 
-// A proposed feature can easily become an imaginary part of the baseline
-// in a later reply. Let the second specialist choose an observation method
-// for the saved medium, and carry that exact check through the lead's plan.
-// Keep the original check text stable for existing missions. Each check
-// teaches a different comparison depending on which option the lead picks.
-const replayLessons = {
-  game: [
-    ['Count the responses you notice. Can you match each one to an input?',
-      'Count inputs and responses separately. A mismatch tells you where to look, even if the cause is still unclear.',
-      'Use the same input rhythm in both builds. Can you pick out each response more easily in the copy?'],
-    ['When can you first tell what to do next? Point to the clue that helped.',
-      'Pause before you act and name the clue. That separates what the game teaches from what you remember.',
-      'Switch which build you play first. If the second always feels easier, practice may explain the difference.'],
-    ['Try it twice. At what point, if any, did you get a different result?',
-      'Repeat the same inputs from the same starting point. Find the first step where the results differ.',
-      'Start both builds in the same state. Check whether the first difference occurs where you made the edit.']
-  ],
-  film: [
-    ['Listen once, then watch the picture. Which cue tells you the moment has changed?',
-      'Listen with your eyes closed, then watch muted. Which cue tells you first that something changed?',
-      'Play both cuts at the same volume, then mute them. Does your preference depend on the sound?'],
-    ['Where does your eye go first? Replay the moment and check what drew it there.',
-      'Freeze the first image you remember. What pulled your eye there before you had time to search?',
-      'Watch each cut once without scrubbing. In which cut did your eye reach the intended detail first?'],
-    ['Describe the change in one sentence. Which detail made it clear?',
-      'Name the detail that carries the beat. If you need to explain it, try finding the missing clue.',
-      'Describe each cut in one sentence. Which detail, if any, changed your reading of the scene?']
-  ],
-  branching: [
-    ['Predict the outcome before the transition. Which detail confirms or surprises you?',
-      'Say what you expect before the transition. Compare that prediction with the first clue in the next scene.',
-      'Repeat the same path. Which version makes the connection between the transition and the outcome easier to explain?'],
-    ['When did you know which path you were on? Point to the first clue.',
-      'Try naming the first clue before the ending. Later information can make a confusing transition seem clear in hindsight.',
-      'Replay the same route in each version. How soon can you tell which outcome you reached?'],
-    ['Follow the same path twice. Did you reach the same scene at the same point?',
-      'Keep the route and timing the same. If the outcome varies, find the earliest difference before changing the scene.',
-      'Use the same choice or wait in both versions. A different route could also explain a different ending.']
-  ],
-  other: [
-    ['What is the first step you can take without help? Where do you hesitate?',
-      'Try the first step without hints. Name the first place you need help before choosing an edit.',
-      'Try the same first step in each version. Where, if anywhere, do you still need help?'],
-    ['Describe the first thing you notice. What do you expect to happen next?',
-      'Capture your first impression before repeating the check. Familiarity can change what you notice.',
-      'Reverse the order on a second pass. Does the same version still make the next step clearer?']
-  ]
-};
-
-export function replayLesson(medium, check, recommendation) {
-  return replayLessons[medium]?.find(([question]) => question === check)?.[recommendation];
-}
-
-export function experimentCheck(medium) {
-  const checks = replayLessons[medium]?.map(([question]) => question);
-  if (!checks) throw new Error('Reopen the original experiment.');
+export function experimentCheck(medium, reference) {
+  const checks = replayMethods(medium, reference).map(method => method.check);
   return {
     format: object({ check: { type: 'string', enum: checks } }),
     read(answer) {
@@ -254,7 +201,8 @@ function changesInputPace(change) {
     /\b(?:change|increase|decrease|reduce|slow down|speed up|adjust)\s+(?:the\s+)?(?:tap(?:ping)?|click(?:ing)?|input) (?:rate|timing|rhythm|pace|speed|interval)\b/iu.test(change);
 }
 
-function replayDraft({ repeat, medium, view }) {
+function replayDraft(reference) {
+  const { repeat, medium, view } = reference;
   const key = value => value.normalize('NFKC').toLowerCase().replace(/[\p{P}\s]/gu, '');
   function advice(value, limit) {
     const line = sentence(value, limit);
@@ -268,7 +216,7 @@ function replayDraft({ repeat, medium, view }) {
     const plain = typeof value === 'string' ? value.replace(/^\s*(?:Propose one edit on a copy|My idea for a copy|My pick from Studio’s suggestions|Proposed edit)\s*[·:]\s*/iu, '') : value;
     const change = advice(plain, 140);
     if (medium === 'game' && changesInputPace(change)) throw new Error();
-    if (key(change) === key(repeat) || replayLessons[medium].some(([check]) => key(check) === key(change))) throw new Error();
+    if (key(change) === key(repeat) || replayMethods(medium, reference).some(({ check }) => key(check) === key(change))) throw new Error();
     return change;
   }
   function read(revise) {
@@ -313,14 +261,14 @@ export function experimentSpecialist(reference) {
 }
 
 export function experimentRevision(assignments, team, reference) {
-  const { repeat, medium } = reference;
+  const { repeat } = reference;
   const crew = team.replies.slice(1).map(({ roleId }) =>
     assignments.find(item => item.roleId === roleId && item.actions.includes('plan')));
   if (crew.length !== 2 || !crew[0] || !crew[1] || crew[0] === crew[1]) {
     throw new Error('Restore both planning specialists to discuss this experiment.');
   }
   const check = team.replies[2].body;
-  if (!replayLesson(medium, check, 1)) throw new Error('Reopen the specialist’s original check.');
+  if (!replayLesson(reference, check, 1)) throw new Error('Reopen the specialist’s original check.');
   const draft = replayDraft(reference);
   function proposal(answer, prepared = false) {
     try {
@@ -336,7 +284,7 @@ export function experimentRevision(assignments, team, reference) {
         // A fair comparison uses the same observation method on both sides.
         tasks: [{ assignment: crew[0].number, action: 'plan', instructions: 'Use the same check · ' + check }]
       }];
-      const saved = validateProposal(crew, { recommendation, rationale: replayLesson(medium, check, recommendation), options }, studioLead.name, 1);
+      const saved = validateProposal(crew, { recommendation, rationale: replayLesson(reference, check, recommendation), options }, studioLead.name, 1);
       if (prepared) saved.data.leadProposal.prepared = true;
       // Attribution comes from the completed task in this conversation.
       // The coordinator cannot write or change the specialist's option.

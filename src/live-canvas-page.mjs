@@ -9,6 +9,7 @@ import { advicePassages, adviceQuestion } from './advice-check.mjs';
 import { briefLimit } from './studio-store.mjs';
 import { maxMissionTasks } from './mission-store.mjs';
 import { leadReviewTeam } from './lead-review.mjs';
+import { replayLimit, replayPractice } from './replay-coach.mjs';
 import { specialistMessageLimit } from './specialist-conversations.mjs';
 import { findSpecialist, specialistNamed, specialistTeams, studioLeadership } from './specialist-roster.mjs';
 import { e, projectPath, layout, captionTrack, findingCaptureForm, formatPostTime, missionProgress, workingChoice, planningEvidence, replayDecision, replayEvidence,
@@ -238,6 +239,42 @@ function retestPanel(base, path, trial) {
   </section>`;
 }
 
+function practicePanel({ reference, instructions, canDiscuss }) {
+  const practice = replayPractice(reference, instructions);
+  if (!practice) return '';
+  const movie = ['preview', 'clip'].includes(reference.view.source);
+  const player = reference.view.source === 'web';
+  function control(index) {
+    if (movie) {
+      const mode = practice.sound ? (index ? 'muted' : 'mix') : 'replay';
+      const label = { muted: 'Replay muted', mix: 'Replay with sound', replay: 'Replay from the same point' }[mode];
+      return `<button type="button" class="quiet" data-practice-play="${mode}">${label}</button>`;
+    }
+    if (!player) return '';
+    if (!index) return '<button type="button" class="quiet" data-practice-player>Back to player ↑</button>';
+    return practice.restart ? '<button type="button" class="quiet" data-practice-restart>Restart for second pass</button>' : '';
+  }
+  function step([label, prompt], index) {
+    return `<div class="lc-pass">
+      <label for="lc-pass-${index}"><span>${index + 1}</span> ${e(label)}</label>
+      <p id="lc-prompt-${index}">${e(prompt)}</p>
+      ${control(index)}
+      <textarea id="lc-pass-${index}" aria-describedby="lc-prompt-${index}" data-practice-note="${e(label)}" rows="2"
+        maxlength="500" autocomplete="off" placeholder="What did you notice?"></textarea>
+    </div>`;
+  }
+  // Deliberately outside every form. Only text the creator moves into their
+  // editable message can travel to the team.
+  return `<details class="lc-practice" data-practice>
+    <summary>Guide me through this check</summary>
+    <p class="muted">Practice notes stay in this tab until you leave.${canDiscuss ? ' Only your report goes to the team when you send it.' : ''}</p>
+    <div class="lc-passes">${step(practice.first, 0)}${step(practice.second, 1)}</div>
+    <p><strong>Compare your notes</strong> · ${e(practice.hint)}</p>
+    ${canDiscuss ? '<button type="button" class="quiet" data-move-notes>Move notes into report</button>' : ''}
+    <p role="status" data-practice-status></p>
+  </details>`;
+}
+
 function experimentCheckPanel(base, trial) {
   const { id, source, reference, instructions, recent, outcome, specialist, criterion } = trial;
   const directionId = randomUUID();
@@ -248,9 +285,11 @@ function experimentCheckPanel(base, trial) {
     <p><strong>${e(reference.repeat)}</strong> ${e(instructions)}</p>
     ${outcome ? `<p class="prose">${e(outcomeLabel(outcome))}<br>${e(outcomeTiming(outcome))}</p>` : ''}
     ${replayEvidence(base, reference)}
+    <p class="muted">${e(replayLimit(reference))}</p>
     ${reference.view.source === 'preview' ? (reference.render?.cues ?? []).map(cue =>
       `<button type="button" class="quiet" data-render-cue="${e(cue.atMs)}">Play from ${cue.kind === 'music' ? 'music' : 'sound effect'} · ${(cue.atMs / 1000).toFixed(3)} s</button>`).join(' ') : ''}
     <p class="muted prose">${e(criterion)}</p>
+    ${practicePanel(trial)}
     ${trial.canDiscuss ? `<form data-trial method="post" action="${base}/canvas?recheck=${e(id)}">
       <input type="hidden" name="intent" value="recheck">
       <input type="hidden" name="requestId" value="${randomUUID()}">

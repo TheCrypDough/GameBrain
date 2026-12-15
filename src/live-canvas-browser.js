@@ -552,30 +552,88 @@ root.addEventListener('submit', async event => {
   }
 });
 
+const practice = find('[data-practice]');
+const practiceStatus = find('[data-practice-status]');
+find('[data-move-notes]')?.addEventListener('click', () => {
+  const message = find('.lc-recheck [data-trial] [name=message]');
+  if (message.disabled) return notice(practiceStatus, 'Wait for the current report to finish sending.');
+  const notes = [...practice.querySelectorAll('[data-practice-note]')].filter(note => note.value.trim());
+  if (!notes.length) return notice(practiceStatus, 'Write an observation first.');
+  const report = [message.value, ...notes.map(note => note.dataset.practiceNote + ' · ' + note.value.trim())]
+    .filter(Boolean).join('\n');
+  if (report.length > message.maxLength) {
+    return notice(practiceStatus, 'Shorten your notes or report by ' + (report.length - message.maxLength) + ' characters. Both drafts are unchanged.');
+  }
+  message.value = report;
+  for (const note of notes) note.value = '';
+  notice(practiceStatus, 'Moved into your draft. Review it before sending.');
+  message.focus();
+  message.setSelectionRange(report.length, report.length);
+});
+find('[data-practice-player]')?.addEventListener('click', () => {
+  player.focus({ preventScroll: true });
+  player.scrollIntoView({ block: 'nearest' });
+});
+
 function clearMark() {
   compose.elements.positionMs.value = '';
   mark.textContent = 'Mark time';
 }
 if (video) {
+  // Only undo a mute this exercise applied. An already silent player stays
+  // silent and any volume or mute changes the creator makes take precedence.
+  let temporaryMute = false;
+  let playback = 0;
+  function restoreMix() {
+    if (temporaryMute) video.muted = false;
+    temporaryMute = false;
+  }
+  video.addEventListener('volumechange', () => { if (!video.muted) temporaryMute = false; });
+  video.addEventListener('pause', () => { if (video.paused) restoreMix(); });
+  video.addEventListener('ended', restoreMix);
+  video.addEventListener('error', restoreMix);
+  async function replayVideo(time, mode, status) {
+    const attempt = ++playback;
+    restoreMix();
+    if (mode === 'mix' && (video.muted || !video.volume)) {
+      return notice(status, 'Turn on sound in the video player first.');
+    }
+    try {
+      video.currentTime = time;
+      if (mode === 'muted' && !video.muted) {
+        temporaryMute = true;
+        video.muted = true;
+      }
+      if (status === practiceStatus) {
+        notice(status, '');
+        video.scrollIntoView({ block: 'nearest' });
+      }
+      await video.play();
+    } catch {
+      if (attempt !== playback) return;
+      restoreMix();
+      notice(status, 'Press play on the video to continue.');
+    }
+  }
   for (const button of root.querySelectorAll('[data-render-cue]')) {
-    button.addEventListener('click', async () => {
+    button.addEventListener('click', () => {
       const time = Number(button.dataset.renderCue) / 1000;
       if (!video.readyState || !(time >= 0 && time < video.duration)) {
         return notice(feedback, 'Check that the video and scheduled cue are available.');
       }
       // The creator's review mark and any unsent note keep their own positions.
-      video.currentTime = time;
-      try { await video.play(); }
-      catch { notice(feedback, 'Press play on the video to continue.'); }
+      replayVideo(time, 'replay', feedback);
     });
   }
-  find('[data-replay-moment]')?.addEventListener('click', async () => {
-    const time = Number(video.dataset.seek || 0) / 1000;
-    if (!video.readyState || time > video.duration + .001) return notice(feedback, 'Check that the video and marked time are available.');
-    video.currentTime = Math.max(0, time - 1);
-    try { await video.play(); }
-    catch { notice(feedback, 'Press play on the video to continue.'); }
-  });
+  for (const button of root.querySelectorAll('[data-replay-moment], [data-practice-play]')) {
+    button.addEventListener('click', () => {
+      const time = Number(video.dataset.seek || 0) / 1000;
+      const mode = button.dataset.practicePlay;
+      const status = mode ? practiceStatus : feedback;
+      if (!video.readyState || time > video.duration + .001) return notice(status, 'Check that the video and marked time are available.');
+      replayVideo(Math.max(0, time - 1), mode, status);
+    });
+  }
   const seek = () => {
     if (!video.dataset.seek) return;
     const time = Number(video.dataset.seek) / 1000;
@@ -596,22 +654,24 @@ if (video) {
   });
 }
 if (player) {
-  const restart = find('[data-restart]');
-  restart.addEventListener('click', async () => {
-    restart.disabled = true;
+  const restarts = root.querySelectorAll('[data-restart], [data-practice-restart]');
+  async function restartPlayer(event) {
+    const status = event.currentTarget.hasAttribute('data-practice-restart') ? practiceStatus : feedback;
+    for (const button of restarts) button.disabled = true;
     try {
       const response = await fetch(base + '/canvas/restart', { method: 'POST', headers: { Accept: 'application/json' },
         body: new URLSearchParams({ revisionId: root.dataset.revision }), redirect: 'error', signal: AbortSignal.timeout(12000) });
       if (!response.ok) throw new Error();
       player.src = (await response.json()).src;
       player.focus();
-      notice(feedback, '');
+      notice(status, '');
     } catch {
-      notice(feedback, 'Unable to restart. Check your connection or sign in again.');
+      notice(status, 'Unable to restart. Check your connection or sign in again.');
     } finally {
-      restart.disabled = false;
+      for (const button of restarts) button.disabled = false;
     }
-  });
+  }
+  for (const button of restarts) button.addEventListener('click', restartPlayer);
   const expand = find('[data-expand]');
   expand.hidden = !document.fullscreenEnabled;
   expand.addEventListener('click', () => player.requestFullscreen()
