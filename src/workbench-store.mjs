@@ -553,6 +553,18 @@ export function createWorkbenchStore(db, write, project, revision, browserQa, ca
       ) SELECT id, revision_id, kind FROM ranked WHERE position = 1 AND result IN ('passed', 'candidate')`)
         .all(findingId, findingId, projectId, projectId);
     },
+    releaseCheck(projectId, revisionId) {
+      const latest = db.prepare(`WITH history AS (${retestHistory})
+        SELECT h.id, h.finding_id, h.kind, h.result FROM history h
+        JOIN workbench_finding f ON f.id = h.finding_id
+        JOIN revision v ON v.id = f.revision_id
+        WHERE v.project_id = ? AND h.revision_id = ?
+        ORDER BY h.created_at DESC, h.result = 'passed', h.recent DESC LIMIT 1`).get(projectId, revisionId);
+      if (!latest) return;
+      const current = this.replyChecks(projectId, latest.finding_id).find(row => row.revision_id === revisionId);
+      if (current?.kind === 'editorial') return;
+      return { retestFindingId: latest.finding_id, revisionId, retestId: current?.id ?? latest.id, passed: Boolean(current) };
+    },
     // Marketing and review share the current-evidence rule with checked
     // replies. A preference for an edit has its own comparison workflow.
     releaseSource(projectId, revisionId, { retestFindingId, retestId, comparisonId }) {

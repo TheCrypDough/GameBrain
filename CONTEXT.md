@@ -268,6 +268,10 @@ A Studio download of approved copy, pinned press assets and approved cover art f
 
 A private check of one saved piece of audience copy against its game, film or content revision. A specialist picks wording to check. The channel writer uses that advice to suggest a question around the creator’s confirmed sentence. The creator plays or watches the version, decides what holds up, edits and separately approves the saved copy.
 
+### Release check-in
+
+A private conversation about what to check next on one saved version. The specialist recommends a practical exercise and explains why it matters. The Main Studio Agent reads the recommendation, orders the two checks and asks what the creator observes. The live step follows the open version. An earlier conversation stays linked to the version it discussed. Testing, accepting the work, approving wording, publishing and sharing remain separate actions.
+
 ### Announcement campaign
 
 A named link to a public prelaunch announcement. Studio records the first tagged visit per browser each UTC day, and attributes a first-time project follow to the campaign link used when following.

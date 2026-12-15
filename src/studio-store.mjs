@@ -25,6 +25,7 @@ import { parseReleaseDetails, releaseDetailsSchema, releasePlatforms, withReleas
 import { currentRelease, releaseDownloadSchema, releaseRestoreSchema, releaseTarget, releaseTargetSchema } from './release-targets.mjs';
 import { listAndroidStartupChecks } from './android-startup.mjs';
 import { hasRevisionPackage, isPrivateIOSPackage } from './revision-package.mjs';
+import { createReleaseGuide } from './release-guide.mjs';
 import { mappedAndroidRevision } from './godot-android-receipt.mjs';
 import { leadReviewSchema } from './lead-review.mjs';
 import { automaticCouncilSchema, reviewCouncilSchema } from './review-council.mjs';
@@ -640,8 +641,9 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const content = createContentStore(db, write, project, storyboards, library, canvas);
   const announcements = createProjectAnnouncementStore(db, write, project, library, content);
   const playableFilms = createPlayableFilmStore(db, write, project, content);
+  const releaseGuide = createReleaseGuide(db, listingPreview, listingDraft, workbench);
   const missions = createMissionStore(db, write, project, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
-    marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserQa, canvasVersions, content, canvas, playableFilms);
+    marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserQa, canvasVersions, content, canvas, playableFilms, releaseGuide);
   const teamRetests = createTeamRetests(db, write, missions.teamChecks);
   const feedbackFollowups = createFeedbackFollowupStore(db, write, workbench, insertFeedback);
 
@@ -847,6 +849,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     publicationTargets,
     listingPreview,
     listingDraft,
+    releaseGuide,
     candidateReview,
     prepareCandidateRevisions,
     saveListingDraft(projectId, revisionId, ids, { draftReviewKey, expectedDraftId }) {
@@ -1109,6 +1112,11 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       }
       const posts = db.prepare(`
         SELECT posts.*, n.revision_id AS note_revision, n.position_ms AS note_ms, n.source AS note_source,
+          linked.id AS launch_revision, linked.label AS launch_label,
+          json_extract(first.input, '$.releaseCheckIn.key') AS release_key,
+          a.id AS review_copy,
+          (SELECT id FROM marketing_asset WHERE source_task_id = posts.id AND revision_id = linked.id
+            AND project_id = linked.project_id AND retired_at IS NULL LIMIT 1) AS launch_copy,
           v.label AS note_label, game.build AS note_build, f.brief_id AS film_note FROM (
         SELECT id, body, created_at, 'brief' AS kind, 'You' AS author, NULL AS mission_id, NULL AS mission_title,
           NULL AS lead_proposal, NULL AS role_id, NULL AS message_id, NULL AS proposal_missions, NULL AS handoff_hold,
@@ -1147,11 +1155,15 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
           AND (c.id IS NULL OR c.shared_at IS NOT NULL)
         ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?
         ) posts LEFT JOIN canvas_note n ON posts.kind = 'brief' AND n.brief_id = posts.id
+        LEFT JOIN mission_task first ON first.mission_id = posts.mission_id AND first.position = 1
+        LEFT JOIN marketing_asset a ON a.project_id = ? AND a.id = json_extract(first.input, '$.copyReviewRequest.assetId')
+        LEFT JOIN revision linked ON linked.project_id = ? AND linked.id = coalesce(
+          json_extract(first.input, '$.releaseCheckIn.revisionId'), json_extract(first.input, '$.specialistWork.launch.revision.id'), a.revision_id)
         LEFT JOIN film_outcome_note f ON f.brief_id = n.brief_id
         LEFT JOIN revision v ON v.id = n.revision_id
         LEFT JOIN revision_web_build game ON game.revision_id = v.id AND n.source IN ('web', 'clip')
         ORDER BY posts.created_at DESC, posts.id DESC
-      `).all(projectId, projectId, projectId, conversationPageSize + 1, offset);
+      `).all(projectId, projectId, projectId, conversationPageSize + 1, offset, projectId, projectId);
       const durations = new Map();
       const recent = posts.slice(0, conversationPageSize).reverse().map(({ note_build, ...post }) => {
         if (post.note_source === 'preview' && post.note_ms !== null) {

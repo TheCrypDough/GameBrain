@@ -2222,6 +2222,17 @@ Choose **Review team drafts** on a launch mission, or open **Marketing → Relea
 
 [Creator and live team tests](../test/live-canvas.test.mjs) · [Captioned screening](../test/content.test.mjs) · [Branch replay](../test/playable-film.test.mjs)
 
+#### Ask what to check before release
+
+Open **Canvas → Project conversation**. Expand the suggested action beside the version name. In project history the suggestion follows your working version. In Canvas it follows the version you opened, even if someone makes another build while you play.
+
+1. Try the suggested action. A film may need a caption check, a game may have a failed retest and a playable movie may still need a screening. A moderation hold takes priority. If a saved listing changed, review its destinations again.
+2. For a second opinion, enable **Local specialist conversations** with **Plan** in the project scope. Choose **Draft release check-in** to inspect and authorize the two assignments. In scoped YOLO, **Run release check-in** starts them. Opening the same check-in again takes you to the existing mission.
+3. Read the specialist’s reason and the Main Studio Agent’s suggested order. Try both checks and answer the question in chat. For example, play two paths before promising “every choice changes the ending.” If both paths end alike, describe what changes along the way.
+4. **Check current step** takes you back to the version discussed. **Writer handoff** opens the task that created a draft. Use **Review wording** on a writer’s message to compare the copy with the work. On Canvas, those links open separately so your place and unfinished message stay intact.
+
+The check-in team reads text about the saved stage and copy counts. It cannot see or hear playback. It receives no draft wording, private review notes or player reports from this step. You decide whether to accept the work, approve the copy, publish or share. If the step changes before authorization, reopen the conversation for the current recommendation.
+
 #### From a player's report to a checked reply
 
 1. In the finding, choose **Test the reported build**. Start on the exact release the player used. Describe the expected result in your own words for the QA Lead or enter the steps yourself. For a playable film you can check its saved choices. The lead gets your objective and inspected controls. The original feedback stays out of that planning request.

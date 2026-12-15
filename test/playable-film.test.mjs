@@ -696,6 +696,9 @@ async function filmStudio(t, { planning = false, timing = false, outcomes = fals
       base + '/revisions/' + candidate + '/play');
     assert.equal(await page.getByRole('link', { name: 'Reopen the passing check' }).getAttribute('href'), trial + '&saved=' + manual.id);
     await page.getByRole('link', { name: 'Film screening' }).waitFor();
+    const guidance = store.releaseGuide(project, candidate);
+    assert.equal(guidance.kind, 'branching');
+    assert.equal(guidance.lead, 'Playable Film Assembly Specialist');
     const choiceCopy = store.marketing.addCopy(project, { revisionId: candidate, title: 'Light or sound?',
       copy: 'Which path would you take?', channel: 'press' });
     await page.goto(origin + base + '/marketing/assets/' + choiceCopy + '/review');
@@ -705,6 +708,11 @@ async function filmStudio(t, { planning = false, timing = false, outcomes = fals
     await playback.getByRole('button', { name: 'Follow the echo' }).click();
     await playback.getByRole('heading', { name: story[2].label, exact: true }).waitFor();
     assert.equal(await page.getByLabel('Audience copy').inputValue(), 'Which path would you take?');
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.goto(origin + base + '/canvas?revision=' + candidate);
+    const guide = page.locator('[data-release-step]');
+    await guide.locator('summary').click();
+    assert.equal(await guide.getByRole('link', { name: guidance.label }).getAttribute('href'), guidance.href);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     assert.equal(store.projectDetails(project).listing.release_id, replacement);
     const changed = store.revisionWebBuild(project, candidate).build;
@@ -774,6 +782,9 @@ async function filmStudio(t, { planning = false, timing = false, outcomes = fals
     const tooEarly = await send(screening + '/publish', {});
     assert.equal(tooEarly.status, 409);
     assert.match(await tooEarly.text(), /passing film screening/u);
+    const required = store.releaseGuide(project, recipe.revisionId);
+    assert.equal(required.stage, 'screening');
+    assert.equal(required.href, base + '/workbench/browser-qa?revision=' + recipe.revisionId);
     const preview = await (await send(screening + '/listing-preview')).text();
     assert.match(preview, /passing film screening/u);
     assert.ok(!preview.includes(screening + '/publish'));
@@ -785,6 +796,7 @@ async function filmStudio(t, { planning = false, timing = false, outcomes = fals
     const report = store.browserQaJobs.get(project, details().tasks[1].delivery_id);
     assert.equal(report.outcome, 'passed', report.film.failure);
     assert.equal(report.revisionId, recipe.revisionId);
+    assert.equal(store.releaseGuide(project, recipe.revisionId).stage, 'listing');
     assert.deepEqual([report.passed, report.total], [7, 7]);
     assert.ok((await (await send(screening + '/listing-preview')).text()).includes(screening + '/publish'));
     assert.ok(report.film.coverage.some(check => check.choice === 'Follow the echo' && check.target === story[2].label));

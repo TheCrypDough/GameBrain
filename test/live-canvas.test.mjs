@@ -14,6 +14,7 @@ import { leadReviewTeam } from '../src/lead-review.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { adviceQuestion } from '../src/advice-check.mjs';
 import { copyAdvice } from '../src/copy-review.mjs';
+import { releaseAdvice } from '../src/release-guide.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createOllamaBackend, createOllamaRunner } from '../src/ollama-runner.mjs';
@@ -99,6 +100,11 @@ async function launchStudio(t, model) {
         const packet = JSON.parse(request.messages[1].content);
         packets.push(packet);
         if (live) return live.complete(request);
+        if (packet.releaseBriefing) {
+          const report = packet.priorHandoff ? { choice: 'second', question: 'Which promise would a new player read into the invitation?' }
+            : { choice: packets.length === 1 ? 'unsupported' : 'first' };
+          return { complete: true, message: { role: 'assistant', content: JSON.stringify(report) } };
+        }
         if (packet.copyReview) {
           const result = packet.copyReview.stage === 'check'
             ? { excerpt: packets.length === 1 ? '999' : '1', risk: 'platform' }
@@ -136,6 +142,135 @@ async function launchStudio(t, model) {
   return { store, project, other, origin, root, base, request, build, page, runner, packets, worker, post, complete,
     advance: () => { now += 4000; } };
 }
+
+test('release coaching explains the order of both checks and requires the actual specialist handoff', () => {
+  const brief = { kind: 'film', stage: 'review', lead: 'Cinematics & Editorial Lead' };
+  const main = 'Main studio agent';
+  assert.throws(() => releaseAdvice(brief, main, 'An invented screening result'), /specialist/u);
+  const lead = releaseAdvice(brief, brief.lead).read('{"choice":"first"}');
+  const agent = releaseAdvice(brief, main, lead.answer);
+  for (const choice of ['first', 'second']) {
+    const result = agent.read(JSON.stringify({ choice, question: 'When can you first hear the change?' }));
+    assert.match(result.answer, choice === 'first' ? /^Start with the specialist/u : /^I’d do this first/u);
+    assert.match(result.answer, /listen without watching/iu);
+    assert.ok(!result.answer.includes(lead.answer));
+  }
+  assert.throws(() => agent.read('{"choice":"second","question":"It passed."}'));
+});
+
+test('the release check-in stays with the open version and brings specialist advice back to the conversation',
+  { timeout: 180_000 }, async t => {
+  const model = process.env.GAMEBRAIN_TEST_RELEASE_CHECK_OPENBOT;
+  const { store, project, other, origin, root, base, request, build, page, packets, worker, post, complete } = await launchStudio(t, model);
+  const revisionId = await build();
+  const scope = { workspace: root, mode: 'mission', agentIds: [specialistConsultant.id], actions: ['plan'] };
+  const scopeId = store.missions.saveScope(project, scope);
+  const path = base + '/conversation/release-check';
+  const room = base + '/canvas?revision=' + revisionId;
+  const feed = base + '/canvas/feed';
+  const headers = { 'X-Canvas-Revision': revisionId };
+  const read = () => store.releaseGuide(project, revisionId, scopeId);
+  const fields = () => ({ revisionId, scopeId, key: read().key });
+  const next = () => request(feed, null, headers);
+  const initial = fields();
+  assert.equal(read().stage, 'review');
+  const wait = await post(path, initial);
+  const waiting = store.missions.details(project, wait.split('/').at(-1));
+  assert.equal(waiting.tasks[0].specialist, 'Playability Specialist');
+  store.review(project, revisionId, { reviewer: 'QA', decision: 'accepted', evidence: 'Private reviewer evidence' });
+  assert.equal(read().stage, 'listing');
+  assert.equal((await request(path, initial)).status, 409);
+  assert.equal((await request(wait + '/authorize', { mode: 'mission', reviewed: waiting.reviewKey })).status, 409);
+  const asset = store.marketing.addCopy(project, { revisionId, title: 'Private headline', channel: 'social', copy: 'Private wording.' });
+  const check = fields();
+  const copyPath = base + '/marketing/assets/' + asset + '/review';
+  assert.equal(read().href, copyPath);
+  const newer = await build();
+  store.canvasVersions.change(project, { revisionId, expected: store.canvasVersions.state(project).key, action: 'keep' });
+  assert.equal((await request(path, check, { Cookie: '' })).status, 401);
+  assert.equal((await request(path, check, { Origin: 'https://example.test' })).status, 403);
+  assert.equal((await request(path, { ...check, revisionId: newer })).status, 409);
+  assert.equal((await request(path, { ...check, key: 'invalid' })).status, 409);
+  assert.equal((await request(path.replace(project, other), check)).status, 409);
+  const history = await (await request(base)).text();
+  assert.ok(history.includes('Review social post') && history.includes(check.key));
+  const cross = await request(feed.replace(project, other), null, headers);
+  assert.equal((await cross.json()).releaseStep, '');
+  const current = await next();
+  const before = await current.json();
+  assert.ok(before.releaseStep.includes(copyPath) && before.releaseStep.includes('First light'));
+  assert.equal((await request(feed, null, { ...headers, 'If-None-Match': current.headers.get('etag') })).status, 304);
+  const tab = chrome && await page(375);
+  const panel = tab && tab.locator('[data-release-step]');
+  const composer = tab && tab.locator('#lc-text');
+  const frame = tab && tab.frameLocator('iframe.web-player');
+  if (tab) {
+    await tab.goto(origin + room);
+    await frame.getByRole('button', { name: 'Signal' }).tap();
+    await composer.fill('Keep this note while the team works');
+    await panel.locator('summary').tap();
+    assert.equal(await panel.getByRole('link', { name: 'Review social post' }).getAttribute('href'), copyPath);
+    const [popup] = await Promise.all([tab.waitForEvent('popup'), panel.getByRole('button', { name: 'Draft release check-in' }).tap()]);
+    await popup.waitForURL('**/missions/*');
+    await popup.getByRole('heading', { name: 'Release check-in · First light' }).first().waitFor();
+    assert.equal(await popup.getByText('Add specialist task', { exact: true }).count(), 0);
+    await popup.close();
+  }
+  const mission = await post(path, check);
+  assert.equal(await post(path, check), mission);
+  const id = mission.split('/').at(-1);
+  const details = () => store.missions.details(project, id);
+  assert.equal(details().state, 'draft');
+  assert.deepEqual(details().tasks.map(task => task.specialist), ['Marketing & Audience Lead', 'Main Studio Agent']);
+  assert.equal(store.missions.list(project).length, 2);
+  assert.equal(await worker.tick(), false);
+  await post(mission + '/authorize', { mode: 'mission', reviewed: details().reviewKey });
+  await complete(id);
+  const [lead, main] = details().tasks;
+  if (model) {
+    for (const task of [lead, main]) assert.equal(task.model_provider, 'OpenBot transport / Ollama');
+    t.diagnostic(lead.answer + '\n' + main.answer);
+  }
+  assert.equal(packets.at(-1).priorHandoff, lead.answer);
+  assert.ok(packets.every(p => p.releaseBriefing.stage === 'copy' && p.releaseBriefing.drafts === 1));
+  assert.doesNotMatch(JSON.stringify(packets), /Private |Watch for a signal|Time the first pulse|First light|Next light|screen-assets/u);
+  assert.match(main.answer, /\?$/u);
+  assert.ok(!main.answer.includes(lead.answer));
+  const posts = store.conversation(project).recent;
+  assert.deepEqual(posts.filter(p => p.release_key === check.key).map(p => p.launch_revision), [revisionId, revisionId]);
+  const after = await (await next()).json();
+  assert.ok(after.posts.includes(room + '#lc-chat') && after.releaseStep.includes(mission));
+  assert.equal(store.catalog().length, 0);
+  if (tab) {
+    await tab.bringToFront();
+    await panel.getByRole('link', { name: 'Open release check-in' }).waitFor({ timeout: 14000 });
+    await tab.locator('[data-posts]').getByText('Main Studio Agent', { exact: true }).waitFor({ timeout: 14000 });
+    await composer.focus();
+    const desktop = await page(1280);
+    await desktop.goto(origin + copyPath);
+    await desktop.getByRole('button', { name: 'Approve saved copy' }).click();
+    await desktop.getByRole('link', { name: 'Plan a launch placement' }).waitFor();
+    await desktop.close();
+    await tab.bringToFront();
+    await panel.getByRole('link', { name: 'Preview private listing' }).waitFor({ timeout: 14000 });
+    assert.equal(await frame.locator('output').innerText(), '1');
+    assert.equal(await composer.inputValue(), 'Keep this note while the team works');
+    assert.ok(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  } else store.marketing.approveCopy(project, asset, '1');
+  assert.equal(read().stage, 'listing');
+  assert.equal((await request(path, check)).status, 409);
+  const auto = store.missions.saveScope(project, { ...scope, mode: 'yolo' });
+  const live = await post(path, { ...fields(), scopeId: auto });
+  const discussion = store.missions.details(project, live.split('/').at(-1));
+  assert.equal(discussion.state, 'ready');
+  assert.equal(discussion.tasks[0].specialist, 'Release & Distribution Lead');
+  assert.equal(store.catalog().length, 0);
+  const release = store.publish(project, revisionId);
+  assert.equal(read().stage, 'placement');
+  assert.ok(read().href.includes(asset));
+  store.withdraw(project, release);
+  assert.equal(read().stage, 'history');
+});
 
 test('copy reviewers use saved phrases and reject invented offers in replacement questions', () => {
   const evidence = { kind: 'film', channel: 'newsletter', title: 'A bell at midnight', publicDetail: 'One bell rings.',
@@ -214,6 +349,7 @@ test('a copy review pairs a playable version with the reviewer and writer before
   const { asset, review } = read();
   assert.equal(asset.copy, draft.copy);
   assert.equal(review.id, missionId);
+  assert.ok((await (await request(base)).text()).includes(route + '?mission=' + missionId + '#wording'));
   assert.ok(review.suggestion.includes(publicDetail));
   assert.doesNotMatch(review.suggestion, /weekend|iOS|reward/iu);
   assert.deepEqual(store.marketing.approvedCopy(project, revisionId), []);
@@ -286,6 +422,7 @@ test('a current retest leads to private release review and four launch drafts wi
   const retestId = record('passed');
   const history = base + '/workbench/' + finding;
   const path = history + '/release?revision=' + revisionId + '&retest=' + retestId;
+  assert.equal(store.releaseGuide(project, revisionId).href, path);
   const back = path + '#next-revision';
   const revision = base + '/revisions/' + revisionId;
   const source = { retestFindingId: finding, retestId };
@@ -364,6 +501,9 @@ test('a current retest leads to private release review and four launch drafts wi
     !p.releaseEvidence.publiclyAvailable && p.campaignBrief.goal === campaign.goal));
   const drafts = store.marketing.details(project).assets;
   assert.equal(drafts.length, 4);
+  assert.ok(store.releaseGuide(project, revisionId).source.startsWith(mission + '#task-'));
+  const chat = await (await request(base)).text();
+  for (const draft of drafts) assert.ok(chat.includes(marketing + '/assets/' + draft.id + '/review'));
   assert.ok(drafts.every(a => a.revision_id === revisionId && !a.approved_at && a.copy.split('\n\n').includes(fields.publicDetail)));
   assert.doesNotMatch(JSON.stringify([packets, drafts.map(a => a.copy)]), /Private |Watch for a signal|Next light|Time the first pulse/u);
   assert.ok(!JSON.stringify(packets).includes(finding) && !JSON.stringify(packets).includes(retestId));
@@ -397,6 +537,7 @@ test('a current retest leads to private release review and four launch drafts wi
   const pending = await post(launch, { ...fields, requestId: randomUUID() });
   const pendingMission = store.missions.details(project, pending.split('/').at(-1));
   record('failed');
+  assert.equal(store.releaseGuide(project, revisionId).stage, 'retest');
   assert.equal((await request(path)).status, 409);
   assert.equal((await request(marketing + '/brief', { ...campaign, version: '1' })).status, 409);
   assert.equal((await request(launch, { ...fields, requestId: randomUUID() })).status, 409);
