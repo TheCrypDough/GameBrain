@@ -3654,7 +3654,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const selected = version === undefined ? undefined : Number(version);
           if (method === 'GET' && !section && !action) {
             response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; img-src 'self'`);
-            return page(response, storyboardPage(project, store.storyboards.page(projectId, boardId, selected), {
+            const board = store.storyboards.page(projectId, boardId, selected);
+            return page(response, storyboardPage(project, board, {
+              reviews: store.missions.storyboardReviews(projectId, board.selected),
               editing: selected === undefined, canPlan: canConsultSpecialists(store.missions.scope(projectId)), canPreview: Boolean(libraryFiles)
             }));
           }

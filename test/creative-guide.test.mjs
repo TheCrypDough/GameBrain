@@ -1581,10 +1581,48 @@ async function exercise(t, delegate, guideId = 'film', game = guideId === 'game'
       assert.ok(board.shots.every(s => !s.video && !s.still));
       const review = await post(path + '/1/review', {});
       const artist = () => store.missions.details(project, review.split('/').at(-1));
+      assert.ok((await (await send(path)).text()).includes('Open review · draft'));
       await post(review + '/authorize', { mode: 'mission', reviewed: artist().reviewKey });
-      await run(2);
+      await run(1);
+      const partial = store.missions.storyboardReviews(project, board)[0];
+      assert.equal(store.storyboards.page(project, board.id, 1).reviews, undefined);
+      assert.equal(partial.artist_answer, artist().tasks[0].answer);
+      assert.equal(partial.editor_answer, null);
+      await run(1);
       assert.ok(artist().complete);
       assert.ok(packets.slice(-2).every(packet => packet.canvasBrief === brief && packet.storyboard.shots[1].notes === fields.notes1));
+      const history = await (await send(path + '/1')).text();
+      assert.ok((await (await send(review)).text()).includes(path + '/1#storyboard-review'));
+      for (const task of artist().tasks) assert.ok(history.includes(review + '#task-' + task.id));
+      if (screen) {
+        await screen.goto(origin + review);
+        await screen.getByRole('link', { name: 'Source storyboard · Version 1' }).tap();
+        await screen.waitForURL(origin + path + '/1#storyboard-review');
+        const replies = screen.locator('#storyboard-review .prose');
+        assert.deepEqual(await replies.allTextContents(), artist().tasks.map(t => t.answer));
+        assert.equal(await screen.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+        await screen.locator('#storyboard-review').getByRole('link', { name: 'Editor', exact: true }).tap();
+        await screen.waitForURL(origin + review + '#task-' + artist().tasks[1].id);
+      }
+      if (!model) {
+        const standalone = await post(base + '/content/storyboards', { requestId: randomUUID(), title: 'Quiet station',
+          format: 'landscape', intent: 'Wait by the gate.' });
+        await post(standalone + '/shots', { expected: '1', title: 'Gate', picture: 'A gate in fog.', notes: 'A single bell.' });
+        const separate = await post(standalone + '/2/review', {});
+        const details = store.missions.details(project, separate.split('/').at(-1));
+        assert.equal(details.brief_id, null);
+        assert.equal(await post(standalone + '/2/review', {}), separate);
+        await post(separate + '/authorize', { mode: 'mission', reviewed: details.reviewKey });
+        await run(2);
+        assert.ok(packets.slice(-2).every(p => p.storyboard.title === 'Quiet station' && !p.canvasBrief));
+        const boardHistory = await (await send(standalone + '/2')).text();
+        assert.ok(boardHistory.includes(separate) && !boardHistory.includes(review));
+        assert.ok(!(await (await send(standalone + '/1')).text()).includes(separate));
+        const second = await post(standalone + '/2/review', {});
+        assert.notEqual(separate, second);
+        const again = await (await send(standalone)).text();
+        assert.ok(again.includes(second) && again.includes(separate));
+      }
       if (renderEnabled && delegate) await screenPlan({ store, post, send, packets, project, base, path, board, mediaRoot, scope, run, screen, canvas, origin });
     }
   }

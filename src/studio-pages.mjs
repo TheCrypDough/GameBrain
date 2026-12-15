@@ -3701,7 +3701,27 @@ function storyboardShotFields(stills, footage, shot = {}) {
     ${trimFields(times)}`;
 }
 
-export function storyboardPage(project, { selected, versions, cut, stills, footage, sourceBrief }, { editing, canPlan, canPreview }) {
+function storyboardReviews(projectId, version, reviews) {
+  if (!reviews.length) return '';
+  const [latest, ...earlier] = reviews;
+  const path = review => projectPath(projectId) + '/missions/' + e(review.id);
+  const status = review => review.state !== 'ready' ? review.state :
+    review.artist_state === 'completed' ? (review.editor_state || 'Waiting for editor') : (review.artist_state || 'Ready');
+  function reply(key, name) {
+    const answer = latest[key + '_answer'];
+    return `<p><a href="${path(latest)}#task-${e(latest[key + '_id'])}">${name}</a></p>
+      ${answer ? `<p class="prose">${e(answer)}</p>` : `<p class="muted">${e(latest[key + '_state'] ?? 'Waiting for review')}</p>`}`;
+  }
+  return `<section id="storyboard-review"><h3>Artist and editor · Version ${version}</h3>
+    <p class="muted">The editor uses the artist’s reading of the shot plan to suggest cuts and continuity checks.</p>
+    <p><a href="${path(latest)}">Open review · ${e(status(latest))}</a></p>
+    ${reply('artist', 'Storyboard Artist')}${reply('editor', 'Editor')}
+    ${earlier.length ? `<details><summary>Earlier reviews of this version</summary><ul>${earlier.map(item =>
+      `<li><a href="${path(item)}">${e(item.created_at.slice(0, 16).replace('T', ' '))} UTC · ${e(status(item))}</a></li>`).join('')}</ul></details>` : ''}
+  </section>`;
+}
+
+export function storyboardPage(project, { selected, versions, cut, stills, footage, sourceBrief }, { editing, canPlan, canPreview, reviews = [] }) {
   const base = storyboardPath(project.id);
   const path = storyboardPath(project.id, selected.id);
   const saved = storyboardPath(project.id, selected.id, selected.version);
@@ -3739,6 +3759,7 @@ export function storyboardPage(project, { selected, versions, cut, stills, foota
         ? `<form method="post" action="${saved}/rough-cut"><button class="action">Create rough cut</button></form>`
         : '<p>Add footage to every shot to create a rough cut.</p>'}
       ${canPlan && selected.shots.length ? `<form method="post" action="${saved}/review"><button class="quiet">Draft artist and editor review</button></form>` : ''}
+      ${storyboardReviews(project.id, selected.version, reviews)}
       ${editing ? `<details><summary>Edit sequence</summary><form method="post" action="${path}/sequence">${expected}
         ${storyboardSequenceFields(selected)}<button class="quiet">Save sequence</button></form></details>` : ''}
       <h3>Version history</h3><ul class="index">${versions.map(({ version }) => `<li><a href="${path}/${version}"${version === selected.version ? ' aria-current="page"' : ''}>Version ${version}</a></li>`).join('')}</ul>
@@ -7204,7 +7225,7 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
       ${mission.toolResearch ? `<details><summary>Selected tool evidence</summary>
         <p><a href="${projectPath(project.id)}/tools/${e(mission.toolResearch.id)}">Saved search · ${e(mission.toolResearch.query)}</a></p>
         <ul>${mission.toolResearch.candidates.map(repo => `<li><a href="${e(repo.url)}" rel="noreferrer" target="_blank">${e(repo.name)}</a></li>`).join('')}</ul></details>` : ''}
-      ${mission.storyboard ? `<p><a href="${storyboardPath(project.id, mission.storyboard.id, mission.storyboard.version)}${mission.storyboard.shotId ? `#shot-${e(mission.storyboard.shotId)}` : ''}">Source storyboard · Version ${mission.storyboard.version}</a></p>` : ''}
+      ${mission.storyboard ? `<p><a href="${storyboardPath(project.id, mission.storyboard.id, mission.storyboard.version)}${mission.storyboard.shotId ? `#shot-${e(mission.storyboard.shotId)}` : mission.storyboardReview ? '#storyboard-review' : ''}">Source storyboard · Version ${mission.storyboard.version}</a></p>` : ''}
       ${mission.sliceTrial ? `<p><a href="${index}/${e(mission.sliceTrial.missionId)}">Source slice plan</a></p>
         <details><summary>Shared build prompt</summary><p class="prose">${e(mission.sliceTrial.prompt)}</p></details>` : ''}
       ${mission.prototypeRepair ? prototypeHistory(project, mission.prototypeRepair, canContinueRepair) : ''}
