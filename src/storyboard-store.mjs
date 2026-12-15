@@ -85,10 +85,47 @@ export function createStoryboardStore(db, write, project, projectBrief) {
       unchanged: source.board.format === board.format && isDeepStrictEqual(source.shot, currentShot) };
   }
 
+  function stageTarget(projectId, { animatic, durationSeconds }, versionId) {
+    const source = get(projectId, animatic.id, animatic.version);
+    const board = get(projectId, source.id);
+    const gaps = source.shots.filter(shot => !shot.video);
+    let end = 0;
+    const trims = animatic.shots.map(({ id, seconds }, index) => {
+      if (id !== gaps[index]?.id || !Number.isInteger(seconds) || seconds < 2 || seconds > 7) {
+        throw new StudioError('The stand-ins do not match the missing shots.', 409);
+      }
+      const start = end;
+      end += seconds * 1000;
+      return { id, start, end, title: gaps[index].title };
+    });
+    if (!trims.length || trims.length !== gaps.length || end !== durationSeconds * 1000) {
+      throw new StudioError('The animatic does not cover the missing shots.', 409);
+    }
+    const attached = Boolean(versionId && trims.every(({ id, start, end }) => {
+      const video = board.shots.find(shot => shot.id === id)?.video;
+      return video?.id === versionId && video.start === start && video.end === end;
+    }));
+    return { source, board, trims, attached, unchanged: board.version === source.version };
+  }
+
   return {
     get,
     shot,
     renderTarget,
+    stageTarget,
+    // One Library transaction and one storyboard version for the whole pass.
+    attachStage(projectId, render, expected, versionId) {
+      const { board, trims, attached, unchanged } = stageTarget(projectId, render, versionId);
+      if (attached) return board.version;
+      if (!unchanged || expected !== String(board.version)) throw new StudioError('Rehearse the latest storyboard first.', 409);
+      const video = mediaVersion(projectId, versionId, videos, 'animatic');
+      if (!video) throw new StudioError('Pin the animatic before attaching it.', 409);
+      for (const { id, start, end } of trims) {
+        board.shots.find(shot => shot.id === id).video = { ...video, start, end };
+      }
+      const { id, version, saved_at, ...content } = board;
+      return save(id, version + 1, content);
+    },
     // Called inside the Library transaction that pins this exact render.
     attachRender(projectId, origin, expected, versionId, duration) {
       const { board, currentShot, attached, unchanged } = renderTarget(projectId, origin, versionId);

@@ -263,7 +263,7 @@ async function crewStudio(t, { model, delegate, fixture, packets, recovery }) {
   const reviewMedia = createReviewMedia({ storageDirectory: join(recovery ? state : mediaRoot, 'review-media') });
   const libraryFiles = createLibraryFiles({ sourceDirectory: mediaRoot, storageDirectory: join(recovery ? state : mediaRoot, 'library') });
   const ffmpeg = renderEnabled ? createFilmRunner({ jobs: store.ffmpegJobs, scratchRoot: join(mediaRoot, 'render-work'),
-    libraryFiles, reviewMedia, executable, probe }) : undefined;
+    libraryFiles, reviewMedia, executable, probe, browser: chrome }) : undefined;
   const runner = createProductionRunner({ browserQa, modelTrial, ffmpeg, openBot: { async listAgents() { return []; } },
     localText: createLocalTextRunner({ jobs: store.ollamaJobs, backend }) });
   const worker = createMissionWorker({ missions: store.missions, runner, interval: 0 });
@@ -1830,6 +1830,178 @@ function guideFixture(guideId, game, delegate, packets) {
     }
   };
 }
+
+test('a rehearsal starts without footage and keeps the artist, editor and creator timing distinct', { timeout: 360_000 }, async t => {
+  const model = process.env.GAMEBRAIN_TEST_STAGE_OPENBOT;
+  const packets = [], recovery = {};
+  const fixture = { provider: 'ollama', model: 'rehearsal', async installedDigest() { return 'a'.repeat(64); },
+    async complete({ messages }) {
+      const artist = messages[0].content.startsWith('You are the Storyboard Artist.');
+      const result = artist
+        ? { shot1: { scene: 'Lighthouse at dusk', move: 'Push in' }, shot2: { scene: 'Midnight train', move: 'Hold' },
+          reason: 'Move closer to the light, then hold the frame for the train.' }
+        : { shot1: { seconds: '3 seconds', sound: 'Bell and strings', cue: 'Halfway in' },
+          shot2: { seconds: '2 seconds', sound: 'Low rumble', cue: 'At the start' },
+          reason: 'Listen for the bell just before the train arrives.' };
+      return { complete: true, message: { role: 'assistant', content: JSON.stringify(result) } };
+    } };
+  const { store, runner, worker, send, post, mediaRoot, origin, screen } =
+    await crewStudio(t, { fixture, packets, recovery, model, delegate: true });
+  const canvas = await post('/studio/idea', { requestId: randomUUID(), action: 'save', brief: 'A bell calls the last train home.',
+    title: 'The crossing', creator: 'Studio', description: 'A crossing.' });
+  const project = canvas.split('/')[3], base = '/studio/projects/' + project;
+  const plan = store.missions.saveScope(project, { workspace: await realpath(mediaRoot), mode: 'mission',
+    agentIds: [specialistConsultant.id], actions: ['plan'] });
+  const boardId = randomUUID();
+  const path = await post(base + '/content/storyboards', { title: 'The last crossing', format: 'portrait',
+    requestId: boardId, intent: 'A lighthouse wakes the midnight train.' });
+  await post(path + '/shots', { expected: '1', title: 'The signal', picture: 'Push in on the lighthouse at dusk.', notes: 'A bell.' });
+  await post(path + '/shots', { expected: '2', title: 'The answer', picture: 'Hold as the midnight train pulls in.', notes: 'A rumble.' });
+  const stage = path + '/3/rehearse';
+  assert.ok((await (await send(path)).text()).includes(stage));
+  const approve = async path => {
+    const id = path.split('/').at(-1);
+    const mission = () => store.missions.details(project, id);
+    const { state, reviewKey, tasks } = mission();
+    assert.equal(state, 'draft');
+    await post(path + '/authorize', { mode: 'mission', reviewed: reviewKey });
+    for (let i = 0; i < tasks.length * 2; i++) { await worker.tick(); await runner.stop(); }
+    assert.ok(mission().complete, JSON.stringify(mission().tasks.map(task => [task.run_state, task.answer, task.last_error])));
+    return mission().tasks;
+  };
+  const team = await post(path + '/3/stage-team', {});
+  assert.equal(await post(path + '/3/stage-team', {}), team);
+  const [artist, editor] = await approve(team);
+  assert.equal(artist.specialist, 'Storyboard Artist');
+  assert.equal(editor.specialist, 'Editor');
+  assert.ok(JSON.stringify(packets.at(-1).priorHandoff).includes('shot1'));
+  const suggestion = store.missions.stageTeam(project, store.storyboards.get(project, boardId));
+  assert.ok(suggestion);
+  if (model) {
+    assert.equal(editor.model_provider, 'OpenBot transport / Ollama');
+    t.diagnostic(JSON.stringify(suggestion));
+  }
+  assert.match(await (await send(stage)).text(), /Team timing/u);
+  assert.equal(store.library.projectAssets(project).length, 0);
+  if (!screen || !renderEnabled) {
+    assert.equal((await send(stage, {})).status, 409);
+    return;
+  }
+  const access = { scopeId: plan, mode: 'mission', allow: 'film' };
+  await post(stage + '?access=1', access);
+  assert.equal((await send(stage + '?access=1', access)).status, 409);
+  const errors = [];
+  screen.on('pageerror', error => errors.push(error.message));
+  await screen.goto(origin + stage);
+  const overflow = () => screen.evaluate(() => document.documentElement.scrollWidth > innerWidth);
+  assert.equal(await overflow(), false);
+  assert.deepEqual(errors, []);
+  const select = name => screen.locator('select[name="' + name + '"]');
+  assert.equal(await select('scene0').inputValue(), suggestion.artist.picks.shot1.scene);
+  await select('scene0').selectOption('beacon');
+  await select('scene1').selectOption('rail');
+  await select('move0').selectOption('push');
+  await select('move1').selectOption('still');
+  const cue = suggestion.editor.picks.shot1.cue === 'late' ? 'start' : 'late';
+  await select('cue0').selectOption(cue);
+  await select('seconds0').selectOption('2');
+  await select('seconds1').selectOption('3');
+  await screen.reload();
+  assert.equal(await select('cue0').inputValue(), cue);
+  assert.ok(await screen.locator('[data-reset]').isVisible());
+  await screen.locator('[data-original]').tap();
+  await screen.waitForFunction(() => document.querySelector('[data-status]').textContent.includes('playing'));
+  await screen.locator('[data-pause]').tap();
+  assert.equal(await select('cue0').inputValue(), cue);
+  const at = await screen.locator('[data-seek]').inputValue();
+  await screen.locator('.stage-note summary').tap();
+  assert.equal(await screen.locator('[data-seek]').inputValue(), at);
+  assert.equal(await screen.evaluate(() => document.activeElement.tagName), 'SUMMARY');
+  await screen.locator('.stage-note summary').tap();
+  await screen.locator('[data-edit]').tap();
+  await screen.waitForFunction(() => document.querySelector('[data-clock]').textContent.includes('/ 5 s'));
+  await screen.locator('[data-pause]').tap();
+  await screen.setViewportSize({ width: 1280, height: 812 });
+  assert.equal(await overflow(), false);
+  const fields = await screen.locator('#stage-settings').evaluate(form => Object.fromEntries(new FormData(form)));
+  assert.equal((await send(stage, { ...fields, scene0: 'file:///untrusted' })).status, 400);
+  assert.equal((await send(stage, { ...fields, seconds1: '800' })).status, 400);
+  assert.equal((await send(stage, { ...fields, scopeId: plan })).status, 409);
+  const mission = await post(stage, fields);
+  assert.equal(await post(stage, fields), mission);
+  assert.equal((await send(stage, { ...fields, seconds1: '4' })).status, 409);
+  const [task] = await approve(mission);
+  const [render] = store.content.animatics(project, store.storyboards.get(project, boardId));
+  assert.deepEqual(render.animatic.shots.map(shot => shot.scene), ['beacon', 'rail']);
+  assert.equal(render.animatic.shots[0].cue, cue);
+  assert.deepEqual([render.width, render.height, render.durationSeconds], [720, 1280, 5]);
+  assert.equal(task.delivery_id, render.id);
+  const review = base + '/content/renders/' + render.id + '/storyboard';
+  assert.ok((await (await send(mission)).text()).includes(review));
+  assert.ok((await (await send(stage)).text()).includes(review));
+  await screen.goto(origin + review);
+  await screen.locator('video').evaluate(async video => { video.muted = true; await video.play(); });
+  await screen.waitForFunction(() => document.querySelector('video').currentTime > .1);
+  assert.equal((await send(review, { expected: '2' })).status, 409);
+  assert.equal(store.library.projectAssets(project).length, 0);
+  const updated = await post(review, { expected: '3' });
+  assert.equal(await post(review, { expected: '3' }), updated);
+  assert.equal(store.library.projectAssets(project).length, 1);
+  const board = store.storyboards.get(project, boardId);
+  assert.equal(board.version, 4);
+  assert.deepEqual(board.shots.map(s => [s.video.start, s.video.end]), [[0, 2000], [2000, 5000]]);
+  assert.equal(board.shots[0].video.id, board.shots[1].video.id);
+  assert.ok(store.storyboards.get(project, boardId, 3).shots.every(s => !s.video));
+  assert.equal((await send(stage, { ...fields, requestId: randomUUID() })).status, 409);
+  const rough = await post(path + '/4/rough-cut', {});
+  await approve(await post(rough + '/render', {}));
+  const [cut] = store.content.renders(project, rough.split('/').at(-1));
+  assert.ok(Math.abs(cut.durationSeconds - 5) < .1);
+  if (!model) {
+    const { stdout } = await promisify(execFile)(executable, ['-v', 'error', '-nostdin', '-i',
+      join(mediaRoot, 'studio', 'review-media', cut.preview.id), '-vn', '-ar', '8000', '-ac', '1', '-f', 's16le', 'pipe:1'],
+    { encoding: 'buffer', timeout: 15000 });
+    const peak = (from, to) => {
+      let peak = 0;
+      for (let i = from * 8000; i < to * 8000; i++) peak = Math.max(peak, Math.abs(stdout.readInt16LE(2 * i)));
+      return peak;
+    };
+    assert.ok(peak(0, 1) < 20);
+    assert.ok(peak(1.25, 1.6) > 1500);
+    assert.ok(peak(2.25, 4) > 1500);
+  }
+  const second = board.shots[1];
+  await post(path + '/shots/' + second.id + '/save', { expected: '4', title: second.title, picture: second.picture });
+  assert.equal((await send(review, { expected: '5' })).status, 409);
+  const mixed = path + '/5/rehearse';
+  const mixedPage = await (await send(mixed)).text();
+  assert.doesNotMatch(mixedPage, /name="scene0"|Team timing/u);
+  assert.match(mixedPage, /name="scene1"/u);
+  const scopeId = store.missions.saveScope(project, { workspace: await realpath(mediaRoot), mode: 'yolo',
+    agentIds: [ffmpegSpecialist.id], actions: ['render'] });
+  const pass = { requestId: randomUUID(), scopeId, scene1: 'sunrise', move1: 'still', sound1: 'silence', seconds1: '2', cue1: 'start' };
+  const automatic = await post(mixed, pass);
+  assert.equal(await post(mixed, pass), automatic);
+  assert.equal(store.missions.details(project, automatic.split('/').at(-1)).state, 'ready');
+  for (let i = 0; i < 2; i++) { await worker.tick(); await runner.stop(); }
+  const [replacement] = store.content.animatics(project, store.storyboards.get(project, boardId));
+  assert.equal(replacement.animatic.shots.length, 1);
+  assert.equal(store.storyboards.get(project, boardId).version, 5);
+  await post(base + '/content/renders/' + replacement.id + '/storyboard', { expected: '5' });
+  const latest = store.storyboards.get(project, boardId);
+  assert.deepEqual(latest.shots[0], board.shots[0]);
+  assert.notEqual(latest.shots[1].video.id, board.shots[1].video.id);
+  assert.equal(latest.shots[1].video.end, 2000);
+  assert.deepEqual(errors, []);
+  recovery.verify = async (restored, builds, state) => {
+    assert.deepEqual(restored.storyboards.get(project, boardId, 4), board);
+    assert.deepEqual(restored.storyboards.get(project, boardId), latest);
+    const files = createLibraryFiles({ storageDirectory: join(state, 'library') });
+    const { asset_id, id } = board.shots[0].video;
+    await files.verify(restored.library.version(asset_id, id));
+    await createReviewMedia({ storageDirectory: join(state, 'review-media') }).verify(restored.content.render(project, cut.id).preview);
+  };
+});
 
 test('production permissions preserve approval mode, reject stale and custom setups and never start work', async t => {
   const fixture = { provider: 'ollama', model: 'scope-test', async installedDigest() { return 'a'.repeat(64); } };

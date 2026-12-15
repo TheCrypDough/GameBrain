@@ -36,6 +36,10 @@ A creator can start a new discussion from either version after recording a verdi
 
 A film, scene, or other sequence described as ordered shots with framing, action, optional stills and selected footage. Each edit saves a version. A rough cut starts with one storyboard version’s footage and trims, then has its own editable timeline.
 
+### Animatic
+
+A timing rehearsal for the shots in one storyboard version that still need footage. The Storyboard Artist can suggest a stand-in and camera move for each gap. The Editor reads that handoff and suggests length, sound and cue timing. The creator can change any choice. Attaching the private render pins one MP4 with a separate trim for each gap in a new version. Existing footage stays in place.
+
 ### Shot placement
 
 One use of a shot in a sequence. If a film returns to the same wide shot after a close-up, the two placements can have different durations, cues and review notes.

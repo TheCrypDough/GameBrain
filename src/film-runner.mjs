@@ -13,6 +13,7 @@ import { measureSound, saveEditFrames } from './edit-inspection.mjs';
 import { localSpeechModel, transcribeRender } from './speech-captions.mjs';
 import { timeNarration } from './narration-edit.mjs';
 import { renderPromo } from './promo-renderer.mjs';
+import { renderStage } from './animatic-render.mjs';
 
 const execute = promisify(execFile);
 const formats = { landscape: [1280, 720], portrait: [720, 1280] };
@@ -24,6 +25,7 @@ export const ffmpegSpecialist = { id: 'gamebrain-local-ffmpeg', name: 'Local FFm
 export const canRenderCut = scope => Boolean(scope?.agents.includes(ffmpegSpecialist.id) && scope.actions.includes('render'));
 
 export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia, workbenchFiles, webBuilds, getWebRevision, speech = localSpeechModel(),
+  browser = process.env.GAMEBRAIN_BROWSER_EXECUTABLE,
   executable = process.env.GAMEBRAIN_FFMPEG ?? 'ffmpeg', probe = process.env.GAMEBRAIN_FFPROBE ?? 'ffprobe' }) {
   const run = (binary, args, deadline, options) => execute(binary, args, {
     timeout: deadline, maxBuffer: 64 * 1024, windowsHide: true, ...options
@@ -108,6 +110,15 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
     await mkdir(scratchRoot, { recursive: true, mode: 0o700 });
     const scratch = await mkdtemp(join(scratchRoot, 'cut-'));
     try {
+      const { animatic } = job.input;
+      if (animatic) {
+        if (!browser) throw new Error('Choose a local Chromium executable to render stand-ins.');
+        const path = await renderStage(animatic.shots, format, scratch, { executablePath: browser, executable, probe });
+        const preview = await reviewMedia.retainRender(path);
+        const durationSeconds = animatic.shots.reduce((duration, shot) => duration + shot.seconds, 0);
+        return { status: 'completed', answer: `Verified ${animatic.shots.length} animated stand-ins in a private ${durationSeconds} s MP4 with sound track.`,
+          data: { preview, title, format, width, height, durationSeconds, animatic } };
+      }
       const sources = new Map();
       const outputs = [];
       const measurements = [];
@@ -229,6 +240,7 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
 
   return {
     ...createLocalWorker({ jobs, perform: render }),
+    canStage: Boolean(browser && reviewMedia),
     canRenderPlayableTeaser: Boolean(webBuilds && getWebRevision),
     canSampleFrames: Boolean(workbenchFiles),
     speechModel: speech && reviewMedia ? () => speech.inspect() : undefined,

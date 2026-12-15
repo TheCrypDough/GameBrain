@@ -941,6 +941,10 @@ export function createContentStore(db, write, project, storyboards, library, can
       if (source) return { ...source, renderId: row.renderId,
         canCopy: Boolean(releasedTimeline(projectId, { render: { id: row.renderId } })) };
     },
+    animatics(projectId, { id, version }) {
+      return db.prepare(`${completedRender} AND j.result ->> '$.animatic.id' = ? AND j.result ->> '$.animatic.version' = ?
+        ORDER BY j.rowid DESC LIMIT 8`).all(projectId, id, version).map(renderRecord);
+    },
     render(projectId, jobId) {
       const row = db.prepare(`${completedRender} AND j.id = ?`).get(projectId, jobId);
       if (!row) throw new StudioError('Finished render not found in this project.', 404);
