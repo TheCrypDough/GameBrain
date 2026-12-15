@@ -19,6 +19,11 @@ import { adviceQuestion } from '../src/advice-check.mjs';
 import { copyAdvice } from '../src/copy-review.mjs';
 import { observationAdvice, releaseAdvice } from '../src/release-guide.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
+import { createLocalWorker } from '../src/local-worker.mjs';
+import { applyReviewedSource, createSourceReviewRunner, sourceSpecialist } from '../src/source-review.mjs';
+import { readSelected } from '../src/source-files.mjs';
+import { sourceChangeProposal } from '../src/source-changes.mjs';
+import { draftAssignments, proposeTogether, validateSourceProposal } from '../src/source-team.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createModelTrial, modelTrialSpecialist } from '../src/model-trial.mjs';
 import { backupStudio, restoreStudioBackup } from '../src/studio-recovery.mjs';
@@ -93,6 +98,38 @@ async function fixture(t, createRunner, screeningClock) {
   return { store, project, other, origin, root, base, path, request, build, page, reviewMedia, libraryFiles, runner };
 }
 
+function sourceEditor(studio, directory, clock) {
+  const jobs = studio.sourceReviewJobs;
+  if (process.env.GAMEBRAIN_TEST_CODEX_SOURCE_MODEL) {
+    return createSourceReviewRunner({ jobs, studioState: directory, scratchRoot: join(directory, 'source-review'),
+      executable: process.env.GAMEBRAIN_TEST_CODEX_EXECUTABLE, model: process.env.GAMEBRAIN_TEST_CODEX_SOURCE_MODEL });
+  }
+  return {
+    ...createLocalWorker({ jobs, clock, async perform(job) {
+      if (job.action === 'improve') return applyReviewedSource(job.workspace, job.input, directory);
+      const { question, files, team } = job.input.sourceReview;
+      const selected = await readSelected(job.workspace, files.map(file => file.path), true, Boolean(team));
+      assert.deepEqual(selected.map(item => item.file), files);
+      const proposal = path => JSON.stringify({ before: path === 'theme.css' ? 'blue' : 'Signal',
+        after: path === 'theme.css' ? 'green' : 'Flash', summary: 'Clarify the pulse.', check: 'Tap the button twice.' });
+      if (team) return proposeTogether(team, selected, { question }, async ({ teamReview, assignment }) =>
+        teamReview ? 'Check the new label and color together.' : proposal(assignment.path));
+      return sourceChangeProposal(selected[0], proposal(files[0].path));
+    } }),
+    async ready() { return true; },
+    validate(review) { assert.ok(review.proposeChange && review.question); },
+    validateChange: validateSourceProposal,
+    async draft(workspace, input) {
+      const paths = input.paths.split(/\r?\n/u);
+      const coordinate = input.sourceLead === 'yes';
+      const team = !coordinate && input.sourceTeam === 'yes' && draftAssignments(paths, input);
+      const files = (await readSelected(workspace, paths, true, Boolean(team || coordinate))).map(item => item.file);
+      return { question: input.question, files, model: 'fixture', digest: 'b'.repeat(64),
+        proposeChange: input.proposeChange === 'yes', ...(team && { team }), ...(coordinate && { coordinate }) };
+    }
+  };
+}
+
 async function launchStudio(t, model, developer) {
   const packets = [];
   let now = Date.now();
@@ -111,6 +148,11 @@ async function launchStudio(t, model, developer) {
         const packet = JSON.parse(request.messages[1].content);
         packets.push(packet);
         if (live) return live.complete(request);
+        if (packet.shortlist) return { complete: true, message: { role: 'assistant', content: JSON.stringify({
+          reason: 'Coordinate the button and color.', work: [
+            { file: packet.shortlist.find(item => item.path === 'scene.html').file, roleId: 'gameplay-designer', instruction: 'Rename the button.' },
+            { file: packet.shortlist.find(item => item.path === 'theme.css').file, roleId: 'menu-and-hud-specialist', instruction: 'Use green text.' }
+          ] }) } };
         if (packet.canvasReference?.source?.endsWith('· Revision comparison')) return revisionReply(packet, request);
         if (packet.releaseObservation) {
           if (packet.releaseObservation.kind === 'other') {
@@ -148,7 +190,8 @@ async function launchStudio(t, model, developer) {
     } });
     const modelTrial = developer && createModelTrial({ jobs: studio.modelTrialJobs, webBuilds, clock,
       backends: new Map([['studio', developer]]) });
-    return createProductionRunner({ localText, browserQa, browserBuild, portableEngine, modelTrial, openBot: { async listAgents() { return []; } } });
+    return createProductionRunner({ localText, browserQa, browserBuild, portableEngine, modelTrial,
+      sourceReview: chrome && sourceEditor(studio, directory, clock), openBot: { async listAgents() { return []; } } });
   });
   t.after(() => runner.stop());
   const worker = createMissionWorker({ missions: store.missions, runner, clock });
@@ -251,6 +294,7 @@ async function checkDirectionBuild({ store, project, other, root, base, origin, 
   assert.ok((await panel.innerText()).includes(chosenPlan.repeat));
   assert.ok(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   const action = path + '/build';
+  assert.equal((await request(action, { ...fields, sourceEdit: 'yes', paths: 'scene.html', question: 'Edit.' })).status, 409);
   for (const change of [{ builder: studioLead.id }, { scopeId: randomUUID() }, { baseline: revisionId },
     { experimentNoteId: randomUUID() }]) {
     assert.equal((await request(action, { ...fields, ...change })).status, 409);
@@ -349,6 +393,8 @@ async function checkDirectionBuild({ store, project, other, root, base, origin, 
   assert.equal(store.releaseExperiment(project, chosenPlan.noteId).latest.id, failed);
   assert.ok(!(await worker.tick()));
 
+  await checkSpecialistEdit({ store, project, scope, page, url, action, source, prepared, request, post, details, run, complete, chosenPlan, origin, base });
+
   if (process.env.GAMEBRAIN_TEST_VITE === '1') {
     const vite = join(root, 'vite');
     await mkdir(vite);
@@ -368,7 +414,145 @@ async function checkDirectionBuild({ store, project, other, root, base, origin, 
     const checked = details(id).comparisonQa.comparisonId;
     assert.deepEqual(store.missions.comparisonPlaytests(project, checked)[0].results.map(test => test.outcome), ['passed', 'passed']);
     assert.equal(store.comparisons.get(project, checked).baseline_id, chosenPlan.revisionId);
+    const editScope = store.missions.saveScope(project, { workspace: vite, mode: 'mission',
+      agentIds: [browserBuildSpecialist.id, browserQaSpecialist.id, sourceSpecialist.id], actions: ['build', 'test', 'plan'] });
+    const viteEdit = { ...fields, builder: browserBuildSpecialist.id, scopeId: editScope, requestId: randomUUID(),
+      sourceEdit: 'yes', paths: 'index.html', question: 'Change only the button label from Signal to Flash.' };
+    const original = await readFile(join(vite, 'index.html'), 'utf8');
+    const editedId = (await post(action, viteEdit)).split('/').at(-1);
+    await run(editedId);
+    const edited = store.comparisons.get(project, details(editedId).comparisonQa.comparisonId);
+    assert.match(store.missions.comparisonSourceEdit(project, edited, chosenPlan.noteId).change.after, /Flash/u);
+    assert.deepEqual(store.missions.comparisonPlaytests(project, edited.id)[0].results.map(test => test.outcome), ['passed', 'passed']);
+    assert.equal(await readFile(join(vite, 'index.html'), 'utf8'), original);
   }
+}
+
+async function checkSpecialistEdit({ store, project, scope, page, url, action, source, prepared, request, post,
+  details, run, complete, chosenPlan, origin, base }) {
+  const permissions = { ...scope, agentIds: [...scope.agentIds, sourceSpecialist.id], actions: [...scope.actions, 'improve'] };
+  const scopeId = store.missions.saveScope(project, { ...permissions, mode: 'mission' });
+  const tab = await page(375);
+  await tab.goto(url);
+  const panel = tab.locator('#direction-build');
+  await panel.getByText('Build and compare from your workspace').click();
+  const ask = panel.getByLabel('Ask specialists to edit the copy');
+  assert.equal(await panel.getByRole('button', { name: 'Draft edit and comparison' }).count(), 0);
+  await ask.check();
+  assert.equal(await panel.getByRole('button', { name: 'Draft build and comparison' }).count(), 0);
+  const question = 'Replace the button label Signal with Flash. Keep the script unchanged.';
+  const brief = panel.getByLabel('Brief for the source team');
+  assert.equal(await brief.inputValue(), chosenPlan.direction);
+  await brief.fill(question);
+  await panel.getByText('Browse project files').click();
+  await panel.getByRole('button', { name: /scene\.html/u }).click();
+  const readForm = () => panel.locator('form').evaluate(form => Object.fromEntries(new FormData(form)));
+  const fields = await readForm();
+  assert.equal(fields.scopeId, scopeId);
+  assert.equal(fields.paths, 'scene.html');
+  assert.equal(fields.sourceEdit, 'yes');
+  await ask.uncheck();
+  assert.equal(await panel.getByRole('button', { name: 'Draft edit and comparison' }).count(), 0);
+  assert.equal((await readForm()).question, undefined);
+  assert.equal((await readForm()).paths, undefined);
+  await ask.check();
+  assert.equal(await brief.inputValue(), question);
+  assert.ok(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  assert.equal((await request(action, { ...fields, sourceLead: 'yes' })).status, 409);
+  await panel.getByRole('button', { name: 'Draft edit and comparison' }).click();
+  assert.match(tab.url(), /\/missions\//u, await tab.locator('body').innerText());
+  const id = tab.url().split('/').at(-1);
+  const mission = base + '/missions/' + id;
+  assert.equal(await post(action, fields), mission);
+  assert.equal((await request(action, { ...fields, question: 'Try a different color.' })).status, 409);
+  assert.equal(details(id).state, 'draft');
+  const sourceTask = details(id).tasks[1];
+  assert.equal(JSON.parse(sourceTask.input).sourceReview.question, question);
+  assert.ok(!sourceTask.input.includes(chosenPlan.direction));
+  await tab.getByRole('button', { name: 'Approve mission and queue work' }).click();
+  assert.ok(details(id).previewStatus.live);
+  await complete(id);
+  const steps = details(id).tasks;
+  assert.ok(details(id).complete, JSON.stringify(steps.map(step => [step.run_state, step.answer, step.last_error])));
+  assert.deepEqual(steps.map(step => step.action), ['test', 'plan', 'build', 'test']);
+  assert.equal(await readFile(source, 'utf8'), prepared);
+  assert.equal((await request(mission + '/tasks/' + sourceTask.id + '/source-change', {})).status, 409);
+  const comparisonId = details(id).comparisonQa.comparisonId;
+  const saved = store.comparisons.get(project, comparisonId);
+  assert.equal(saved.verdict, null);
+  assert.equal(saved.baseline_id, chosenPlan.revisionId);
+  assert.equal(store.missions.comparisonGuide(project, saved).evidence.sameSteps, true);
+  await tab.getByRole('link', { name: 'Compare checked builds' }).click();
+  assert.equal(tab.url(), origin + base + '/comparisons/' + comparisonId);
+  await tab.getByText('Inspect the specialist edit').click();
+  const replacement = await tab.locator('.source-snippet').allTextContents();
+  assert.ok(replacement.some(line => line.includes('Flash')), JSON.stringify(replacement));
+  await tab.getByRole('link', { name: 'Review the preview and retest options' }).click();
+  await tab.getByRole('button', { name: 'Draft apply and retest' }).click();
+  const apply = tab.url().split('/').at(-1);
+  assert.equal(details(apply).state, 'draft');
+  assert.equal(await readFile(source, 'utf8'), prepared);
+  const applied = await run(apply);
+  assert.equal(applied.at(-1).browser_qa_outcome, 'passed');
+  assert.equal(await readFile(source, 'utf8'), prepared.replace('Signal', 'Flash'));
+  assert.deepEqual(store.comparisons.get(project, comparisonId), saved);
+  const teamRoot = join(scope.workspace, '..', 'team');
+  await mkdir(teamRoot);
+  const scene = '<link rel="stylesheet" href="./theme.css">' + prepared.replace('<style>output{color:blue}</style>', '');
+  await writeFile(join(teamRoot, 'scene.html'), scene);
+  await writeFile(join(teamRoot, 'theme.css'), 'output { color: blue; }');
+  await writeFile(join(teamRoot, 'export.mjs'), `import { copyFile } from 'node:fs/promises';
+    import { join } from 'node:path';
+    await copyFile('scene.html', join(process.argv[2], 'index.html'));
+    await copyFile('theme.css', join(process.argv[2], 'theme.css'));`);
+  const config = JSON.parse(await readFile(join(scope.workspace, 'gamebrain-pipeline.json'), 'utf8'));
+  config.inputs.push('theme.css');
+  await writeFile(join(teamRoot, 'gamebrain-pipeline.json'), JSON.stringify(config));
+  store.missions.saveScope(project, { ...permissions, workspace: teamRoot, mode: 'yolo' });
+  await tab.goto(url);
+  await panel.getByText('Build and compare from your workspace').click();
+  await ask.check();
+  await brief.fill('Change the button label from Signal to Flash in scene.html. In theme.css change blue to green.');
+  await panel.getByLabel('Split the edit across specialists').check();
+  await panel.getByLabel('Let the Main Studio Agent assign the team').check();
+  await panel.locator('[name=paths]').fill('scene.html\ntheme.css');
+  await panel.locator('[name=plan]').fill('tap button\nexpect text button | Signal');
+  assert.ok(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  const teamFields = await readForm();
+  await panel.getByRole('button', { name: 'Edit and compare · Scoped YOLO' }).click();
+  assert.match(tab.url(), /\/missions\//u, await tab.locator('body').innerText());
+  const teamId = tab.url().split('/').at(-1);
+  const teamPath = base + '/missions/' + teamId;
+  assert.equal(await post(action, teamFields), teamPath);
+  assert.equal(details(teamId).state, 'ready');
+  await complete(teamId);
+  const team = details(teamId);
+  assert.ok(team.complete, JSON.stringify(team.tasks.map(task => [task.run_state, task.answer, task.last_error])));
+  assert.deepEqual(team.tasks.map(task => task.action), ['test', 'plan', 'plan', 'build', 'test']);
+  assert.equal(team.tasks[1].specialist, studioLead.name);
+  const proposal = JSON.parse(team.tasks[2].source_change);
+  assert.equal(new Set(proposal.team.map(item => item.roleId)).size, 2);
+  assert.deepEqual(proposal.team.map(item => item.path).sort(), ['scene.html', 'theme.css']);
+  assert.ok(proposal.review.trim());
+  assert.ok(team.tasks[4].browser_finding_id);
+  assert.equal((await request(teamPath + '/tasks/' + team.tasks[4].id + '/apply-preview', {})).status, 409);
+  assert.equal((await request(teamPath + '/tasks/' + team.tasks[2].id + '/source-change', {})).status, 409);
+  const teamComparison = team.comparisonQa.comparisonId;
+  assert.deepEqual(store.missions.comparisonPlaytests(project, teamComparison)[0].results.map(test => test.outcome), ['passed', 'failed']);
+  assert.equal(await readFile(join(teamRoot, 'scene.html'), 'utf8'), scene);
+  assert.equal(await readFile(join(teamRoot, 'theme.css'), 'utf8'), 'output { color: blue; }');
+  await tab.getByRole('link', { name: 'Compare checked builds' }).click();
+  assert.equal(tab.url(), origin + base + '/comparisons/' + teamComparison);
+  await tab.getByText('Inspect the specialist edit').click();
+  const changes = await tab.locator('.source-snippet').allTextContents();
+  assert.ok(changes.some(line => line.includes('Flash')) && changes.some(line => line.includes('green')));
+  const pair = store.comparisons.get(project, teamComparison);
+  assert.equal(pair.verdict, null);
+  assert.deepEqual(store.missions.comparisonSourceEdit(project, pair, chosenPlan.noteId).change, proposal);
+  assert.equal(store.missions.comparisonSourceEdit(project, { ...pair, candidate_id: saved.candidate_id }, chosenPlan.noteId), undefined);
+  assert.equal(store.missions.comparisonSourceEdit(project, saved, chosenPlan.noteId).change.changes, undefined);
+  assert.equal(store.missions.comparisonSourceEdit(project, saved, randomUUID()), undefined);
+  await tab.close();
 }
 
 test('the original team plans from a creator-selected build after an experiment without reading the private verdict',

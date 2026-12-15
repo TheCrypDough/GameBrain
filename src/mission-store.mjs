@@ -1241,13 +1241,15 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
   // The original run and the checked export must both belong to this mission.
   function finishDirectionBuild(claim, input) {
     const projectId = claim.project_id;
-    const [before, build, after] = tasks(claim.mission_id);
+    const steps = tasks(claim.mission_id);
+    const before = steps[0];
+    const build = steps.at(-2);
+    const after = steps.at(-1);
     const original = JSON.parse(before.input);
     const { noteId, baseline } = original.directionBuild;
     const direction = gameDirection(projectId, noteId);
     const { comparisonId } = input.comparisonQa;
     const candidate = input.browserQa.revisionId;
-    const exported = browserBuilds.candidate(projectId, candidate);
     const checks = [before, after].map(task => directionReport(projectId, task.delivery_id));
     const matches = checks.every((report, index) => {
       const revisionId = index ? candidate : baseline;
@@ -1256,10 +1258,14 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         report.manifestSha256 === snapshot.manifestSha256 && matchesPreviewCheck(input.browserQa, report) &&
         isDeepStrictEqual(report.steps, input.browserQa.steps);
     });
-    if (!matches || after.id !== claim.id || direction.revisionId !== baseline ||
+    const staged = input.browserQa.source === 'source-preview';
+    const exported = !staged && browserBuilds.candidate(projectId, candidate);
+    const verified = matches && (staged ? previewEvidence(projectId, claim.mission_id, build, after) :
+      exported?.mission_id === claim.mission_id && exported.id === build.delivery_id &&
+        webBuildFingerprint(exported.build) === checks[1].manifestSha256);
+    if (!verified || after.id !== claim.id || direction.revisionId !== baseline ||
         db.prepare('SELECT 1 FROM revision_comparison WHERE id = ?').get(comparisonId) ||
-        !isDeepStrictEqual(original.comparisonQa, input.comparisonQa) || exported?.mission_id !== claim.mission_id ||
-        exported?.id !== build.delivery_id || webBuildFingerprint(exported.build) !== checks[1].manifestSha256) {
+        !isDeepStrictEqual(original.comparisonQa, input.comparisonQa)) {
       db.prepare("UPDATE mission_run SET state = 'failed', last_error = ? WHERE task_id = ?")
         .run('The two playtests could not be matched to the reviewed build. No comparison was made.', claim.id);
       return;
@@ -1658,10 +1664,39 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       existing: repeatedPreview(projectId, requestId, signature), source };
   }
 
+  function addSourceProposal(projectId, id, current, review, signature, { plan, finding, origin, preview, position = 1 }) {
+    const scopeId = current.id;
+    const source = { workspace: current.workspace, sourceReview: { ...review, ...(finding && { finding }) },
+      ...(preview && { buildProposal: true }), ...(preview?.settings.cycle && { previewCycle: preview.settings.cycle }),
+      ...(plan && { canvasEdit: { fromMission: plan.fromMission, fromTask: plan.fromTask, option: plan.option, selected: plan.selected,
+        scopeId, signature, requestId: origin.requestId }, canvasReplyPlan: plan.canvasReplyPlan, projectDecisions: plan.projectDecisions }) };
+    if (review.coordinate) {
+      const decisions = plan?.projectDecisions ?? projectDecisions.context(projectId);
+      const lead = { specialist: studioLead.name, agentId: studioLead.id, action: 'plan',
+        instructions: 'Read the listed source files. Choose two to four that need changes, assign a distinct specialist to each and explain the plan.' };
+      const metadata = { workspace: current.workspace, ...consultations.taskSettings(projectId, studioLead.guideRoleId),
+        ...(decisions.length && { projectDecisions: decisions }), ...(plan && { canvasReplyPlan: plan.canvasReplyPlan }),
+        sourceCoordination: { scopeId, files: review.files, question: review.question, ...(finding && { finding }),
+          ...(preview?.settings.playtest?.previewGoal && { previewGoal: preview.settings.playtest.previewGoal }),
+          ...(plan && { option: { title: plan.selected.title, goal: plan.selected.goal } }) } };
+      preview?.validateTask(lead, metadata);
+      source.sourceReview.leadTaskId = insertTask(id, position++, lead, metadata);
+      if (decisions.length) source.projectDecisions = decisions;
+    }
+    const task = { specialist: sourceSpecialist.name, agentId: sourceSpecialist.id, action: 'plan', instructions: review.team || review.coordinate
+      ? 'Request one isolated proposal per assigned file. Ask the QA & Playtest Lead to review the whole set before returning it.'
+      : plan ? 'Read the selected file and propose one exact replacement for the creator’s requested outcome. Treat the chosen Canvas option as advice.'
+      : review.proposeChange ? 'Propose one exact replacement in the selected file and describe an observable playtest.'
+      : 'Read the selected project files and report the observed behavior and a concrete check for a later build.' };
+    if (preview) preview.validateTask(task, source);
+    const taskId = insertTask(id, position, task, source);
+    return { taskId, source };
+  }
+
   // A combined preview resolves its replacement from the preceding task at dispatch.
   // A standalone preview pins the exact change that was already shown to the owner.
   function addSourcePreview(projectId, { missionId, taskId, current, signature, source, change, briefId },
-    { settings, recipe, validateTask }) {
+    { settings, recipe, validateTask, comparisonQa }) {
     const worker = previewWorker(current, source.workspace, settings);
     const { requestId, scopeId, playtest, cycle } = settings;
     const { agentId, input } = recipe;
@@ -1683,7 +1718,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const label = team ? 'Team edit · ' + files.length + ' files' : leadTaskId ? 'Team edit' : files[0].path;
     const revisionLabel = 'Preview · ' + (source.canvasEdit?.selected.title ?? label).slice(0, 72) + ' · ' + revisionId.slice(0, 8);
     const id = change ? create(projectId, { briefId, title: revisionLabel, goal: change.summary }) : missionId;
-    const position = change ? 1 : leadTaskId ? 3 : 2;
+    const position = change ? 1 : (leadTaskId ? 3 : 2) + (comparisonQa ? 1 : 0);
     const build = { specialist: worker.name, agentId, action: 'build',
       instructions: team || leadTaskId ? 'Build all team replacements together in a staged copy. Save a private playable revision.'
         : change ? 'Apply the reviewed replacement to a staged copy. Build and save a private playable revision.'
@@ -1713,7 +1748,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     } else if (playtest) {
       const test = { specialist: browserQaSpecialist.name, agentId: browserQaSpecialist.id, action: 'test',
         instructions: 'Check the staged game against the creator’s steps and record the result on that preview.' };
-      const testInput = { workspace: current.workspace, ...(cycle && { previewCycle: cycle }), browserQa: { ...playtest, projectId, missionId: id, revisionId,
+      const testInput = { workspace: current.workspace, ...(comparisonQa && { comparisonQa }), ...(cycle && { previewCycle: cycle }), browserQa: { ...playtest, projectId, missionId: id, revisionId,
         source: 'source-preview', revisionLabel } };
       validateTask(test, testInput);
       insertTask(id, position + 1, test, testInput);
@@ -1767,6 +1802,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       : stopped ? next.specialist + ' stopped · Check the task report'
       : held ? (row.state === 'paused' ? 'Mission paused' : 'Project scope changed')
       : applied ? ({ improve: 'Checking and applying the preview', build: 'Rebuilding the saved project', test: 'Replaying the preview checks' })[next.action]
+      : pending?.directionBuild ? 'Checking the saved original'
       : pending?.browserQa?.inspect ? 'Inspecting the game controls'
       : pending?.qaPlanning ? 'QA Lead is planning the player actions'
       : next.agent_id === studioLead.id ? 'Assigning specialists'
@@ -4227,30 +4263,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           : preview ? 'Edit preview · ' + review.files[0].path.slice(0, 96)
           : plan ? 'Source edit · ' + plan.selected.title : item ? `Source review · ${item.title}` : 'Review project source';
         const id = create(projectId, { briefId: plan?.briefId, title, goal: review.question });
-        const source = { workspace: current.workspace, sourceReview: { ...review, ...(finding && { finding }) },
-          ...(preview && { buildProposal: true }), ...(preview?.settings.cycle && { previewCycle: preview.settings.cycle }),
-          ...(plan && { canvasEdit: { fromMission: plan.fromMission, fromTask: plan.fromTask, option: plan.option, selected: plan.selected,
-            scopeId, signature, requestId: origin.requestId }, canvasReplyPlan: plan.canvasReplyPlan, projectDecisions: plan.projectDecisions }) };
-        if (review.coordinate) {
-          const decisions = plan?.projectDecisions ?? projectDecisions.context(projectId);
-          const lead = { specialist: studioLead.name, agentId: studioLead.id, action: 'plan',
-            instructions: 'Read the listed source files. Choose two to four that need changes, assign a distinct specialist to each and explain the plan.' };
-          const metadata = { workspace: current.workspace, ...consultations.taskSettings(projectId, studioLead.guideRoleId),
-            ...(decisions.length && { projectDecisions: decisions }), ...(plan && { canvasReplyPlan: plan.canvasReplyPlan }),
-            sourceCoordination: { scopeId, files: review.files, question: review.question, ...(finding && { finding }),
-              ...(preview?.settings.playtest?.previewGoal && { previewGoal: preview.settings.playtest.previewGoal }),
-              ...(plan && { option: { title: plan.selected.title, goal: plan.selected.goal } }) } };
-          preview?.validateTask(lead, metadata);
-          source.sourceReview.leadTaskId = insertTask(id, 1, lead, metadata);
-          if (decisions.length) source.projectDecisions = decisions;
-        }
-        const task = { specialist: sourceSpecialist.name, agentId: sourceSpecialist.id, action: 'plan', instructions: review.team || review.coordinate
-          ? 'Request one isolated proposal per assigned file. Ask the QA & Playtest Lead to review the whole set before returning it.'
-          : plan ? 'Read the selected file and propose one exact replacement for the creator’s requested outcome. Treat the chosen Canvas option as advice.'
-          : review.proposeChange ? 'Propose one exact replacement in the selected file and describe an observable playtest.'
-          : 'Read the selected project files and report the observed behavior and a concrete check for a later build.' };
-        if (preview) preview.validateTask(task, source);
-        const taskId = insertTask(id, review.coordinate ? 2 : 1, task, source);
+        const { taskId, source } = addSourceProposal(projectId, id, current, review, signature, { plan, finding, origin, preview });
         if (item) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, item.id);
         if (preview) {
           addSourcePreview(projectId, { missionId: id, taskId, current, source, signature }, preview);
@@ -4341,6 +4354,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         const step = steps.find(task => task.id === taskId && task.run_state === 'completed' && task.source_change);
         if (!step) throw new StudioError('Choose a completed source change proposal from this project.', 404);
         const stepInput = JSON.parse(step.input);
+        if (JSON.parse(steps[0].input)?.directionBuild) {
+          throw new StudioError('Use Apply preview and retest from the passing direction check.', 409);
+        }
         if (stepInput?.previewCycle && !passingPreview(projectId, missionId, step, steps)) {
           throw new StudioError('Choose the proposal from a passing staged preview before applying a repair.', 409);
         }
@@ -4663,6 +4679,20 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const paths = outcomes && [outcomes.before.reference, outcomes.after.reference];
       return comparisonChanges(db, projectId, saved, experiment, paths);
     },
+    // Keep source snippets out of the comparison evidence sent to discussion agents.
+    comparisonSourceEdit(projectId, saved, noteId) {
+      const row = db.prepare(`SELECT r.mission_id FROM revision r JOIN mission_task t ON t.mission_id = r.mission_id
+        WHERE r.project_id = ? AND r.id = ? AND t.position = 1 AND t.input ->> '$.directionBuild.noteId' = ?
+          AND t.input ->> '$.directionBuild.baseline' = ? AND t.input ->> '$.comparisonQa.comparisonId' = ?`)
+        .get(projectId, saved.candidate_id, noteId, saved.baseline_id, saved.id);
+      if (!row) return;
+      const steps = tasks(row.mission_id);
+      const last = steps.at(-1);
+      const preview = previewEvidence(projectId, row.mission_id, steps.at(-2), last);
+      if (preview?.report.revisionId === saved.candidate_id) {
+        return { change: preview.change, missionId: row.mission_id, testId: last.id };
+      }
+    },
     comparisonDiscussion(projectId, saved) {
       const snapshot = comparisonDiscussion(db, browserReports, projectId, saved);
       if (!snapshot) return;
@@ -4731,7 +4761,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           report.profile !== test.profile) return { runs };
       return { runs, steps: report.steps, profile: report.profile };
     },
-    draftDirectionBuild(projectId, { scopeId, requestId, noteId, baseline, comparisonId, playtest, recipe }, validateTask) {
+    draftDirectionBuild(projectId, { scopeId, requestId, noteId, baseline, comparisonId, playtest, recipe, review }, validateTask) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Refresh the saved direction before submitting.');
       return write(() => {
         const direction = gameDirection(projectId, noteId);
@@ -4742,8 +4772,18 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             !current.agents.includes(worker.id) || !current.actions.includes('build') || !canRunBrowserQa(current)) {
           throw new StudioError('Reopen the direction with its original version and current Build and Test permissions.', 409);
         }
+        if (review) {
+          if (!review.proposeChange || review.repair || !current.agents.includes(sourceSpecialist.id) ||
+              !current.actions.includes('plan') || (review.coordinate && (!canPlanCanvasReply(current) || review.team))) {
+            throw new StudioError('Enable Plan for the selected source specialists before drafting a change.', 409);
+          }
+          if (review.coordinate) validateShortlist(review.files);
+          else if (review.team) validateAssignments(review.team, review.files);
+          else if (review.files.length !== 1) throw new StudioError('Choose one file or split this edit across specialists.');
+        }
         const snapshot = browserQaSnapshot(projectId, baseline, null, playtest.profile);
-        const signature = createHash('sha256').update(JSON.stringify([scopeId, noteId, comparisonId, snapshot, playtest, recipe])).digest('hex');
+        const signature = createHash('sha256').update(JSON.stringify([scopeId, noteId, comparisonId, snapshot, playtest, recipe,
+          ...(review ? [review] : [])])).digest('hex');
         const existing = db.prepare(`SELECT m.id, t.input ->> '$.directionBuild.signature' AS signature
           FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
           WHERE m.project_id = ? AND t.input ->> '$.directionBuild.requestId' = ?`).get(projectId, requestId);
@@ -4751,9 +4791,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           if (existing.signature !== signature) throw new StudioError('Reopen the direction to change the source or playtest.', 409);
           return existing.id;
         }
-        const id = create(projectId, { title: 'Build and compare · ' + worker.name,
-          goal: 'Check the saved game, build the prepared workspace and repeat the same steps on its private export. Leave the comparison for creator review.' });
-        const revisionId = randomUUID();
+        const id = create(projectId, review ? { title: 'Edit and compare · ' + worker.name, goal: review.question }
+          : { title: 'Build and compare · ' + worker.name,
+            goal: 'Check the saved game, build the prepared workspace and repeat the same steps on its private export. Leave the comparison for creator review.' });
         const comparisonQa = { comparisonId: randomUUID(), scopeId };
         const test = { specialist: browserQaSpecialist.name, agentId: browserQaSpecialist.id, action: 'test' };
         const add = (position, task, input) => {
@@ -4763,6 +4803,15 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         add(1, { ...test, instructions: 'Run the reviewed steps on the original game and keep the result and final frame.' },
           { workspace: current.workspace, browserQa: { ...snapshot, ...playtest }, comparisonQa,
             directionBuild: { noteId, baseline, requestId, signature } });
+        if (review) {
+          const settings = { builder: worker.id, requestId, scopeId, playtest };
+          const preview = { settings, recipe, validateTask, comparisonQa };
+          const proposal = addSourceProposal(projectId, id, current, review, signature, { preview, position: 2 });
+          addSourcePreview(projectId, { missionId: id, current, signature, ...proposal }, preview);
+          if (current.mode === 'yolo') startReady(id, current);
+          return id;
+        }
+        const revisionId = randomUUID();
         add(2, { specialist: worker.name, agentId: worker.id, action: 'build',
           instructions: 'Build the reviewed source in a private copy. Keep the original revision intact.' },
           { ...recipe.input, roundtableRevision: revisionId });
@@ -6291,7 +6340,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           const input = claim.agent_id === browserQaSpecialist.id && JSON.parse(claim.input);
           if (input?.previewCycle && input.browserQa?.source === 'source-preview') advancePreview(claim, input, at);
           else if (input?.prototype && input.browserQa) finishPrototypeTest(claim, input, at);
-          else if (input?.browserQa?.source === 'direction-build') finishDirectionBuild(claim, input);
+          else if (input?.browserQa?.source === 'direction-build' ||
+            (input?.comparisonQa && input.browserQa?.source === 'source-preview')) finishDirectionBuild(claim, input);
           else if (['roundtable', 'portable-pipeline', 'film-screening', 'story-check', 'source-preview', 'applied-preview'].includes(input?.browserQa?.source)) finishCandidatePlaytest(claim, input.roundtableRepair);
           else advanceRepair(claim, at);
         }

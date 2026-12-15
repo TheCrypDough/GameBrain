@@ -2480,9 +2480,18 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               const playtest = browserQaPlan(fields);
               const workspace = await resolveWorkspace(scope.workspace);
               if (workspace !== scope.workspace) throw new StudioError('Review the changed workspace before building.', 409);
+              let review;
+              if (fields.sourceEdit !== undefined) {
+                if (fields.sourceEdit !== 'yes' || !runner.sourceReviewConfigured || !scope.actions.includes('plan') ||
+                    !scope.agents.includes(sourceSpecialist.id) || (fields.sourceLead === 'yes' &&
+                      (fields.sourceTeam !== 'yes' || !runner.localTextConfigured || !canPlanCanvasReply(scope)))) {
+                  throw new StudioError('Enable local source planning for the selected specialists before requesting an edit.', 409);
+                }
+                review = await runner.draftSourceReview(workspace, { ...fields, proposeChange: 'yes' });
+              }
               const recipe = await previewRecipe(workspace, { builder, preset: builder === godotSpecialist.id ? preset : undefined });
               const missionId = store.missions.draftDirectionBuild(projectId,
-                { scopeId, requestId, noteId, baseline, comparisonId: id, playtest, recipe },
+                { scopeId, requestId, noteId, baseline, comparisonId: id, playtest, recipe, review },
                 (task, input) => runner.validateTask(task, input));
               return redirect(response, `/studio/projects/${projectId}/missions/${missionId}`);
             }
@@ -2603,6 +2612,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               if (experiment.direction && experiment.kind === 'game' && source === 'web' && project.media === 'game' && webBuilds) {
                 experiment.build = { scope: store.missions.scope(projectId), tools: previewTools(),
                   ...store.missions.directionBuildContext(projectId, noteId) };
+                if (runner.sourceReviewConfigured) {
+                  response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'; connect-src 'self'");
+                }
               }
               if (source === 'preview' && ms !== null && ms < store.content.recutDuration(projectId, revisionId)) {
                 experiment.editor = 'content?note=';
@@ -2641,6 +2653,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             filmReviewPair = { note, before, after };
           }
           const changes = experiment && store.missions.comparisonChanges(projectId, saved, experiment, filmReviewPair);
+          if (experiment?.direction && experiment.source === 'web') {
+            experiment.sourceEdit = store.missions.comparisonSourceEdit(projectId, saved, experiment.noteId);
+          }
           response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; frame-src 'self'; media-src 'self'` +
             (guide ? "; img-src 'self'" : '') + (filmReviewPair || moment || guide || cuePair || changes?.moves?.length ? "; script-src 'self'" : ''));
           const scope = store.missions.scope(projectId);

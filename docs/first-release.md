@@ -2333,13 +2333,25 @@ Reopening the copy keeps your edits. If the original source renders or pinned me
 
 Suppose the Gameplay Designer suggests making the second pulse easier to see. You decide to change its color. A browser test can check that two taps still give the same count. You and the Playability Specialist have a different question. Can you distinguish the two pulses at normal speed?
 
-1. Make the change in your engine and save it in the project workspace. Studio builds a private copy. It leaves the source alone.
+1. Save the project in your engine workspace. You can make the change yourself or [ask specialists to edit the copy](#ask-specialists-to-edit-the-copy).
 2. Open **Revise and compare** from the saved game direction. Expand **Build and compare from your workspace**. Check the folder and choose a local Vite, Godot Web or registered portable builder with a browser export. The project needs Build for that worker and Test for the Browser Playtest Specialist.
 3. Review the browser profile and steps. If the selected version has a matching playtest from that discussion, Studio fills them in. You can edit them. Include at least one expected result.
-4. Choose **Draft build and comparison** and approve the mission after reviewing the three tasks. **Build and compare · Scoped YOLO** starts them immediately. QA tests the saved original, the builder exports your prepared workspace, then QA repeats the steps on that export. If the source changes after review, start a fresh mission.
+4. For a change you prepared, choose **Draft build and comparison** and approve the mission after reviewing the three tasks. **Build and compare · Scoped YOLO** starts them immediately. QA tests the saved original, the builder exports your prepared workspace, then QA repeats the steps on that export. If the source changes after review, start a fresh mission.
 5. Open **Compare checked builds** in the mission. Review both reports and final frames. A failed check on the new build also goes to Workbench. Play both versions yourself using the specialist’s check, then record your verdict. You can ask the same team to plan another change from either version.
 
 A failed build cannot produce a comparison. A passing test cannot tell you whether the color change worked for the player. Acceptance and release remain separate. [Browser and team rehearsal](../test/live-canvas.test.mjs)
+
+##### Ask specialists to edit the copy
+
+On a saved browser game direction, open **Build and compare from your workspace**. With [local Source Review](#embedded-source-review) configured and Plan allowed for the Project Source Review Specialist, choose **Ask specialists to edit the copy**.
+
+1. Read **Brief for the source team**. It starts with your direction when it fits. Edit what you want to share with the local specialists. A shorter brief leaves the saved wording intact. For example, ask for a clearer label on the signal button and a green pulse.
+2. Choose **Browse project files** for one file. For a coordinated edit, choose **Split the edit across specialists**. Assign a role and brief to each file, or enable **Let the Main Studio Agent assign the team** and use **Suggest gameplay files**. Review the shortlist before starting. The lead can use project decisions and the selected files. Each specialist works on their assigned file. The QA & Playtest Lead reviews the changes together.
+3. Check the builder, browser profile and steps. For a label change, a test that finds the button by its old name may stop. A stable control ID can check the behavior on both versions. Keep the old name in the check if preserving it matters.
+4. Choose **Draft edit and comparison** to review the mission, or **Edit and compare · Scoped YOLO** to start immediately. The builder can run generated code with host permissions before you see the proposal. Use trusted workspaces. The mission tests the saved original, stages the proposed changes in a copy, exports it and repeats your test.
+5. Choose **Compare checked builds** and open **Inspect the specialist edit**. Review the exact text that went into the build alongside the two reports. Play both versions and record your own verdict. A failed check on the preview goes to Workbench.
+
+Your working files stay unchanged. With a passing check and Improve allowed, follow **Review the preview and retest options** and choose **[Draft apply and retest](#apply-a-passing-preview)**. This requires separate approval even under Scoped YOLO. Studio verifies the source, applies the reviewed replacements and repeats the checks on a new build. No verdict, acceptance or publication is automatic.
 
 ##### Check what changed
 

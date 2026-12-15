@@ -1,5 +1,23 @@
 const picker = document.querySelector('.source-picker');
 const form = picker.closest('form');
+const editBrief = form.querySelector('[data-edit-brief]');
+const filesUrl = editBrief?.dataset.filesUrl ?? form.action + '/files';
+if (editBrief) {
+  const choice = form.elements.sourceEdit;
+  const run = form.querySelector('[data-edit-run]');
+  function chooseEdit() {
+    editBrief.hidden = editBrief.disabled = run.hidden = !choice.checked;
+    run.querySelector('button').disabled = !choice.checked;
+    for (const item of form.querySelectorAll('[data-prepared]')) {
+      item.hidden = choice.checked;
+      if (item.matches('button')) item.disabled = choice.checked;
+    }
+  }
+  form.querySelector('[data-edit-choice]').hidden = false;
+  choice.addEventListener('change', chooseEdit);
+  window.addEventListener('pageshow', chooseEdit);
+  chooseEdit();
+}
 const paths = form.elements.paths;
 const heading = picker.querySelector('strong');
 const statusLine = picker.querySelector('[role=status]');
@@ -67,7 +85,7 @@ panel.querySelector('.source-shortlist button')?.addEventListener('click', async
   button.disabled = true;
   status.textContent = 'Checking project file names and sizes…';
   try {
-    const response = await fetch(form.action + '/files', { method: 'POST', headers: { Accept: 'application/json' },
+    const response = await fetch(filesUrl, { method: 'POST', headers: { Accept: 'application/json' },
       body: new URLSearchParams({ scopeId: form.elements.scopeId.value, suggest: 'yes' }) });
     const result = await response.json();
     if (!response.ok) throw new Error();
@@ -138,7 +156,7 @@ async function browse(folder) {
   heading.textContent = folder || 'Project folder';
   statusLine.textContent = 'Reading file names…';
   try {
-    const response = await fetch(form.action + '/files', { method: 'POST', signal: controller.signal,
+    const response = await fetch(filesUrl, { method: 'POST', signal: controller.signal,
       headers: { Accept: 'application/json' }, body: new URLSearchParams({ scopeId: form.elements.scopeId.value, folder }) });
     const result = await response.json();
     if (controller.signal.aborted) return;
