@@ -20,6 +20,7 @@ import { createModelTrial, matchesPrototypePrompt, modelTrialSpecialist, prototy
 import { productionRequest } from '../src/production-handoff.mjs';
 import { guidedGame } from '../src/guided-game.mjs';
 import { prototypeRepairInput, readPrototypePatch } from '../src/prototype-repair.mjs';
+import { prototypeEditInput, readPrototypeEdit } from '../src/prototype-edit.mjs';
 import { createOllamaBackend } from '../src/ollama-runner.mjs';
 import { createOpenBotTextBackend } from '../src/openbot-text-backend.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
@@ -609,6 +610,29 @@ test('a phone status typo gives the developer exact words only when unique in th
     assert.ok(!other.messages[1].content.includes(hint));
     assert.equal(other.format, undefined);
   }
+});
+
+test('a label-only direction identifies one saved button and leaves gameplay out of the change', async () => {
+  async function review(note, action = 'Turn') {
+    const html = guidedGame(gameCompletion({ action }));
+    const file = { path: 'index.html', bytes: Buffer.byteLength(html), sha256: createHash('sha256').update(html).digest('hex') };
+    const build = { files: [file], id: randomUUID(), bytes: file.bytes, modelTrial: { digest: 'a'.repeat(64) } };
+    const revisionId = randomUUID();
+    const trial = prototypeEditInput({}, { revisionId, build, note },
+      { style: 'custom', target: 'code', sourceId: revisionId, sourceSha256: file.sha256 });
+    return readPrototypeEdit({ archiveChunks: () => [Buffer.from(html)] }, trial);
+  }
+  const note = 'Only edit the label on #reset. Use Play again.';
+  const patch = await review(note);
+  assert.deepEqual(patch.format.properties.before.enum, ['>Restart</button>']);
+  const apply = (before, after) => patch.apply({ complete: true, message: { role: 'assistant', content: JSON.stringify({
+    before, after, summary: 'Rename the control.', check: 'Check the button.' }) } });
+  assert.equal(apply('>Restart</button>', '>Play again</button>').html,
+    guidedGame(gameCompletion()).replace('>Restart</button>', '>Play again</button>'));
+  assert.throws(() => apply('>Turn</button>', '>Play again</button>'), /only the label/u);
+  assert.throws(() => apply('>Restart</button>', '><b>Again</b></button>'), /only the label/u);
+  for (const other of [await review(note, 'Restart'), await review(note + ' Keep #action.'),
+    await review('Update the label only after #action is pressed.')]) assert.equal(other.format, undefined);
 });
 
 const twoShots = {

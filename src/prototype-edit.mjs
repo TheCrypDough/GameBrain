@@ -34,7 +34,14 @@ export function editReference(story, edit) {
   return { revisionId, focus: label, ...(story && { title: story.title, objective: story.objective, current: storyPart(story, target) }) };
 }
 
+function labelControl(note) {
+  if (!/\b(?:only (?:change|edit|update)|(?:change|edit|update) only) (?:the )?(?:visible |button )?label\b/iu.test(note)) return;
+  const controls = new Set(note.match(/#(?:action|reset)\b/gu));
+  if (controls.size === 1) return [...controls][0].slice(1);
+}
+
 export function prototypeEditInput(ref, source, fields, checks, firstMove) {
+  const control = labelControl(source.note);
   if (firstMove) {
     source = { ...source, note: `First move · ${firstMove.move}\nGame response · ${firstMove.response}\nManual check · ${firstMove.check}\nRequested change · ${source.note}` };
   }
@@ -83,7 +90,8 @@ export function prototypeEditInput(ref, source, fields, checks, firstMove) {
       (story && source.playtest ? `Current ${label} to replace:\n${JSON.stringify(storyPart(story, target))}\n` : '') +
       `Edit only: ${label}\nOwner’s note:\n${source.note}` + (checks ? '\nPlaytest steps:\n' + checks : '') }];
   return { ...ref, messages, format, prototype: true, promptSha256: hash(JSON.stringify(messages)),
-    ...(three && { threeVersion }), ...(story && { storyVersion }), edit: { revisionId, target, label, ...(story && source.playtest && { retryUnchanged: true }), document: { id, files, bytes,
+    ...(three && { threeVersion }), ...(story && { storyVersion }), edit: { revisionId, target, label,
+      ...(control && !story && !three && { control }), ...(story && source.playtest && { retryUnchanged: true }), document: { id, files, bytes,
       ...(story && { storyEdit: { storyVersion: build.storyEdit?.storyVersion ?? build.modelTrial.storyVersion } }) } } };
 }
 
@@ -145,12 +153,27 @@ export async function readPrototypeEdit(webBuilds, trial) {
   const source = story ? JSON.stringify(story) : trial.threeVersion ? await threeSource(html) : html;
   const [system, request] = trial.messages;
   const messages = [system, { role: 'user', content: 'Saved game:\n' + source + '\n\n' + request.content }];
-  return { messages, evidence, apply(completion) {
+  // A label-only request can use an exact anchor from the reviewed game.
+  // Never guess between controls that display the same text.
+  const { control } = trial.edit;
+  const buttons = control && [...source.matchAll(/<button id="(action|reset)"(>[^<>]{1,120}<\/button>)/gu)].filter(m => m[1] === control);
+  const anchor = buttons?.length === 1 && buttons[0][2];
+  let format;
+  if (anchor && source.indexOf(anchor) === source.lastIndexOf(anchor)) {
+    messages[1].content += '\nUse ' + JSON.stringify(anchor) + ' for before. For after, return > followed by the new label and </button>. Keep the button itself unchanged.';
+    format = { ...sourceChangeFormat, properties: { ...sourceChangeFormat.properties, before: { type: 'string', enum: [anchor] } } };
+  }
+  return { messages, evidence, format, apply(completion) {
     if (!completion?.complete || completion.message?.role !== 'assistant' || completion.message?.tool_calls?.length) {
       throw new Error('The developer did not return a complete edit.');
     }
     const answer = completion.message.content;
     if (trial.threeVersion) return changeThreeGame(file, source, answer);
-    return story ? changeStory(story, target, label, file, answer) : replacePrototypeHtml(file, source, answer);
+    if (story) return changeStory(story, target, label, file, answer);
+    const result = replacePrototypeHtml(file, source, answer);
+    if (format && (result.change.before !== anchor || !/^>[^<>]{1,120}<\/button>$/u.test(result.change.after))) {
+      throw new Error('Change only the label of the selected button.');
+    }
+    return result;
   } };
 }
