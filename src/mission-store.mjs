@@ -2489,6 +2489,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         ...(singlePlan && { maxTasks: 1 }),
         ...(metadata.canvasTeamReview?.experiment && { experiment: metadata.canvasTeamReview.experiment }),
         ...(metadata.canvasTeamReview && source.transition && { returnEvent: source.transition }),
+        ...(source.returnComparisonId && { returnLabels: source.returnLabels }),
         ...(metadata.canvasTeamReview?.playable && { playable: true }),
         ...(metadata.canvasTeamReview?.audiencePlan && { audiencePlan: true }),
         ...(metadata.canvasTeamReview?.cueDelay && { cueDelay: metadata.canvasTeamReview.cueDelay }),
@@ -3119,7 +3120,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
               throw new StudioError('Reopen the reviewed cue comparison.', 409);
             }
             reviewed.returnComparisonId = saved.id;
+            reviewed.returnLabels = { landmark: pair.visual.label, caption: pair.audio.label };
             reviewed.author = 'Creator playtest';
+            // Only Studio adds a separate coaching line. Each user field is a single line.
+            const moveCheck = saved.observations.split('\n').find(line => line.startsWith('Next check · '));
+            if (moveCheck) reviewed.firstMoveCheck = moveCheck;
             reviewed.body = `Event “${transition}”. The creator compared two versions of the same game and clip.\n` +
               `Marker · ${pair.visual.label} (${pair.visual.anchor}). Sound · ${pair.soundName}, caption “${pair.audio.label}”.\n` +
               `Creator verdict · ${cueVerdicts[saved.verdict]}.\n${saved.observations}\n` +
@@ -3171,8 +3176,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             : specialistWork(projectId, source.briefId, role, current);
           if (moment || cueEdit) input.specialistWork.editorialReview = { movingCue: Boolean(study || cueEdit),
             ...(cueEdit && { placement: cueEdit.placement }) };
-          input.specialistWork.canvasSource = { ...source, body: source.body.slice(0, specialistMessageLimit),
-            excerpt: source.body.length > specialistMessageLimit };
+          // A return review is assembled from four already bounded notes, not a chat
+          // excerpt. Dropping its tail would hide the full-playback pass and the caveat.
+          input.specialistWork.canvasSource = source.returnComparisonId ? { ...source, excerpt: false }
+            : { ...source, body: source.body.slice(0, specialistMessageLimit), excerpt: source.body.length > specialistMessageLimit };
           if (checkAdvice) input.specialistWork.checkAdvice = selectAdvice(input.specialistWork.canvasSource.body, checkAdvice);
           input.canvasQuestion = { scopeId, ...(!index && { requestId, signature, recipients: roles.map(role => role.name),
             ...(direct && { direct: true }), ...(teamPlan && { teamPlan: true, planningFocus }) }) };

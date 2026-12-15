@@ -222,9 +222,15 @@ Illustrated games support successful decisions, setbacks and both endings. A sou
 1. Choose **Try both cues in the game** in the completed discussion to edit the team's suggestions. The Editor proposes a marker, the Sound Effects Designer chooses a preset and a caption, and the Playability Specialist selects a check. The Main Studio Agent recommends a version and a test to prioritize. Studio supplies the playback instructions from the available controls. You can also choose **Compare gameplay cues** under the saved game on Canvas and design your own without running agents.
 2. Name the comparison and choose a saved event. Put a short marker like “Follow the pier lights” in one of nine screen positions. For the other version choose a sound, press **Listen** and write a caption like “A bell rings from the pier.” The marker may shift vertically to clear text and buttons. Check that it points to the right place, especially on drawn or 3D scenery.
 3. Choose **Create playable comparison**. Allow space for two private copies of the game and its packaged media. The original stays on Canvas. Switching between **Marker** and **Sound** restarts the game and keeps your unsaved notes on the page.
-4. Trigger the event, skip the film and write down your next action. Restart and let the film finish. Repeat for the other cue. Try muting the movie to check the caption. If you found the pier only after watching, the movie may be doing work the hint needs to do.
-5. **Record verdict** saves all four observations. Pick a favorite, a tie or another check. With local planning enabled, **Draft team review** prepares a mission for approval. In YOLO mode **Run team review** starts planning. The team gets your written observations and cue settings. Its advice still needs a playtest.
+4. Skip the scene and take one action. In a supported game, check the suggested move and result. Choose **Keep first move** to attach it to this observation. Add a note in your own words. You can remove or replace the move without erasing the note. Restart and watch the whole scene. Repeat for the other cue. Use the same mute setting on both paths. Older revisions and games without move reports still accept notes.
+5. **Record verdict** saves all four observations and the moves you kept. Choose a favorite, a tie or another check. **Draft team review** prepares a mission for approval. With scoped YOLO, **Run team review** starts planning. The team gets the cue settings, verdict and saved observations. For this retest, the Editor and Sound Effects Designer suggest placement and sound while keeping your marker and caption. The Playability Specialist explains the next check. You can edit the Studio lead’s proposals before playing.
 6. Reopen either saved version on Canvas and choose **Replay cue comparison** to revisit the verdict and team reviews. **Edit cinematics** keeps each hint with its event when you change the clip. Choose **Remove gameplay cues in this revision** to clear them. Export and release remain separate decisions. The hint travels with the game. The comparison notes and team discussion stay private.
+
+##### Check the first move
+
+In Signal Keeper the goal is platform 4. Suppose you set switch C after Skip and the train still points to platform 1. After watching the film you set A and the train points to platform 3. Which track does the player need to choose first? Try a hint about the lower line, then replay both ways. Platform 3 is an intermediate result. Changing the goal to platform 3 would teach the wrong lesson.
+
+If the move matches but the results differ, check the starting game state. If the mute settings differ, repeat both on mute to test the words alone. The time beside a move includes pauses and interruptions. One attempt cannot prove a cue works. The comparison uses game reports you choose to keep. A game can report an incorrect result. Your decision stays separate from the team’s advice and from release approval.
 
 ##### Connect another browser engine
 
@@ -240,6 +246,14 @@ try {
 ```
 
 The promise resolves with `ended`, `skipped` or `error`. The same event during playback shares the current promise. An unmapped name returns `unbound` and another mapped event during playback returns `busy`. Guard overlapping calls in your engine. Serve the ZIP contents together with relative paths intact. Use a UTF-8 `index.html` with a head before scripts, allow local scripts, styling and video, and reserve the `gb-cinematics` folder for the player. Native engine builds need their own integration.
+
+For optional first moves, call `reportMove` after the game accepts an action and knows its result, before starting another scene. Supply two short player-facing labels up to 60 characters each. Keep typed text, raw controls and personal data out of both labels.
+
+```js
+window.GameBrainCinematics?.reportMove?.('Switch A down', 'Route to platform 3')
+```
+
+New guided games, illustrated choices and Three.js cinematics connect their action handlers automatically. A private comparison requests reports for its selected event. Only the first reported move after Skip or full playback is offered. Loading the game directly, playing a public release or downloading the game does not start a comparison.
 
 To repeat the [cinematic checks](../test/game-cinematics.test.mjs), run `node --test test/game-cinematics.test.mjs`. Set `GAMEBRAIN_TEST_CHROMIUM` to the Chrome executable and `GAMEBRAIN_TEST_FFMPEG=1` for playback. To use a short test render instead of generated test footage, point `GAMEBRAIN_TEST_CINEMATIC_MP4` at a local two to ten second MP4. Set `GAMEBRAIN_TEST_GUIDE_OPENBOT` to an installed Ollama model for the separate local team test.
 

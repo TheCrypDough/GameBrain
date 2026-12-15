@@ -2468,6 +2468,7 @@ test('a finished film cut crosses into a game with captions, preserves the retur
   const exported = get(gameId);
   assert.equal(exported.cinematic.kind, 'custom');
   assert.equal(exported.cinematic.cues[0].sha256, first.preview.sha256);
+  let comparison;
   if (model) {
     // The team works from this exact export and the written goal. No frames or dialogue are sent.
     const path = await post(editor(gameId), { scopeId, intent: 'team', transition: 'shift.start', requestId: randomUUID(),
@@ -2481,6 +2482,7 @@ test('a finished film cut crosses into a game with captions, preserves the retur
       id: randomUUID(), name: 'After the train arrives', event: 'shift.start', fingerprint: webBuildFingerprint(exported),
       landmark: marker.label, anchor: marker.anchor, sound: sound.sound, caption: sound.label });
     const variants = store.comparisons.get(target, choice.split('/').at(-1));
+    comparison = choice;
     for (const [id, hint] of [[variants.baseline_id, marker], [variants.candidate_id, sound]]) {
       const candidate = get(id);
       assert.equal(candidate.cinematic.cues[0].scene.captions.sha256, first.captions.sha256);
@@ -2492,6 +2494,69 @@ test('a finished film cut crosses into a game with captions, preserves the retur
       await screen.locator('#A').tap();
       assert.match(await screen.locator('#status').innerText(), /route to platform 3/u);
     }
+  } else {
+    comparison = await post(editor(gameId) + '/returns', { id: randomUUID(), name: 'Find platform four',
+      event: 'shift.start', fingerprint: webBuildFingerprint(exported), landmark: 'Platform 4',
+      anchor: 'top-center', sound: 'chime', caption: 'Platform 4' });
+  }
+  // Choose genuinely different first moves. The next switch changes the route
+  // again, so reading the final state would give the wrong observation.
+  const comparisonId = comparison.split('/').at(-1);
+  await screen.goto(origin + comparison);
+  const yard = screen.frameLocator('[data-cue-game] iframe');
+  const keep = screen.locator('[data-keep-move]');
+  const status = screen.locator('[data-cue-status]');
+  const attempt = async (field, start, note) => {
+    await yard.locator('#action').tap();
+    await yard.locator('#gb-mute').tap();
+    await screen.keyboard.press('a');
+    if (field.endsWith('Skip')) await yard.locator('#gb-skip').tap();
+    await yard.getByRole('button', { name: 'Send train' }).waitFor();
+    assert.ok(await yard.locator('#action').evaluate(button => button.getBoundingClientRect().bottom <= innerHeight));
+    assert.equal(await keep.isVisible(), false);
+    await yard.locator('#' + start).tap();
+    await keep.waitFor();
+    await yard.locator('#C').tap();
+    const text = await status.innerText();
+    assert.ok(text.includes(start === 'A' ? 'Switch A down → Route to platform 3' : 'Switch C down → Route to platform 1'), text);
+    assert.match(text, / s · Muted/u);
+    await keep.tap();
+    await screen.locator('[name=' + field + ']').fill(note);
+    await fit();
+  };
+  await attempt('markerSkip', 'C', 'I set C first. The upper line stayed lit.');
+  await screen.locator('[data-restart-cue]').tap();
+  await attempt('markerFull', 'A', 'I chose the lower line first.');
+  await screen.locator('[data-variant="1"]').tap();
+  await attempt('soundSkip', 'A', 'I saw the caption and set A.');
+  await screen.locator('[data-restart-cue]').tap();
+  await attempt('soundFull', 'A', 'I set A again on mute.');
+  assert.match(await screen.locator('[data-move-check]').innerText(), /Marker .*different first moves/u);
+  assert.equal(store.comparisons.get(target, comparisonId).observations, null);
+  await screen.selectOption('[name=verdict]', 'inconclusive');
+  await screen.getByText('Record verdict').tap();
+  await screen.getByText('Draft team review').waitFor();
+  await screen.reload();
+  const recorded = store.comparisons.get(target, comparisonId);
+  assert.equal(recorded.verdict, 'inconclusive');
+  assert.equal(recorded.observations.match(/Game reported · Switch/g)?.length, 4);
+  assert.equal(await keep.isVisible(), false);
+  const recheck = await post(comparison + '/return-team', { requestId: randomUUID(), scopeId,
+    question: 'Which first move changed? Teach me how to guide a player to the lower line after Skip.' });
+  const review = store.missions.details(target, recheck.split('/').at(-1));
+  assert.equal(review.state, 'draft');
+  const sourceNote = JSON.parse(review.tasks[0].input).specialistWork.canvasSource;
+  assert.equal(sourceNote.canvasReference.revisionId, gameId);
+  assert.ok(sourceNote.body.includes(recorded.observations));
+  assert.ok(!sourceNote.body.includes('Night service'));
+  if (model) {
+    const replies = await run(target, recheck);
+    const tester = replies.find(task => task.specialist === 'Playability Specialist');
+    assert.match(tester.answer, /Marker .*different first moves/u);
+    const nextCues = JSON.parse(replies.at(-1).lead_proposal).options.map(option => option.returnCue);
+    assert.deepEqual(nextCues.map(cue => cue.label), [sourceNote.returnLabels.landmark, sourceNote.returnLabels.caption]);
+    assert.ok(replies[1].answer.includes(nextCues[0].label) && replies[2].answer.includes(nextCues[1].label));
+    t.diagnostic(replies.map(task => task.specialist + ' · ' + task.answer?.slice(0, 225)).join('\n'));
   }
   await screen.context().setOffline(true);
   await screen.emulateMedia({ reducedMotion: 'reduce' });
@@ -2521,6 +2586,7 @@ test('a finished film cut crosses into a game with captions, preserves the retur
   await startShift(true);
   assert.deepEqual(errors, []);
   recovery.verify = async (restored, builds) => {
+    assert.deepEqual(restored.comparisons.get(target, comparisonId), recorded);
     const reopened = restored.revisionWebBuild(target, revised).build;
     assert.deepEqual(reopened, build);
     assert.equal(restored.content.gameScene(target, replacement).captions.sha256, second.captions.sha256);

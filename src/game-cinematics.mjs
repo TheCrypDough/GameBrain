@@ -61,10 +61,17 @@ function insertOnce(source, match, replacement) {
 // coordinates or elapsed time would also fire for ignored inputs.
 function builtIn(source, kind) {
   const player = 'window.GameBrainCinematics';
+  const report = player + '?.reportMove?.';
+  const restart = `${report}('Restart', 'Back at start');`;
+  // Earlier exports can lack the optional action hooks. Leave those games playable.
+  const onReset = (html, reset) => html.includes(reset) ? insertOnce(html, reset, reset + restart) : html;
   if (kind === 'story') {
     const step = "show(advances ? '' : turn.setback);";
-    const story = insertOnce(source, step, step + '\n' +
-      `      ${player}?.play(!lives ? 'lost' : index === count ? 'won' : advances ? 'advance-' + index : 'setback');`);
+    const reset = 'function restart() {';
+    const story = insertOnce(onReset(source, reset), step, step + `
+      ${report}(advances ? turn.advance : turn.mistake, !lives ? 'Lost' : index === count ? 'Won' :
+        advances ? 'Decision ' + (index + 1) : 'Lost a chance');
+      ${player}?.play(!lives ? 'lost' : index === count ? 'won' : advances ? 'advance-' + index : 'setback');`);
     if (!story.includes('function sceneAudio()')) return story;
     // The scene observer fires after show(). Stop any preceding cue, then
     // give the new clue its own space as control comes back to the player.
@@ -78,7 +85,10 @@ function builtIn(source, kind) {
   }
   if (kind === 'guided') {
     const step = 'get("action").onclick=()=>{turn++;render()};';
-    return insertOnce(source, step, `get("action").onclick=()=>{turn++;render();${player}?.play('move-' + turn)};`);
+    const reset = 'get("reset").onclick=()=>{';
+    return insertOnce(onReset(source, reset), step, `get("action").onclick=()=>{
+      turn++;render();${report}(get("action").textContent, 'Move ' + turn);${player}?.play('move-' + turn)
+    };`);
   }
   if (kind === 'three') {
     const finish = "document.body.classList.add('done');";
@@ -88,13 +98,27 @@ function builtIn(source, kind) {
     // own package for the player and video, leaving the host sandbox intact.
     const local = insertOnce(source, "default-src 'none'; script-src 'unsafe-inline';",
       "default-src 'none'; media-src 'self'; script-src 'self' 'unsafe-inline';");
-    const withEnding = insertOnce(local, finish, finish +
-      `\n    if (state === 'Won' || state === 'Lost') ${player}?.play(state.toLowerCase());`);
+    // A move can win or lose inside its handler, before the move counter advances.
+    const act = 'g[name](...args);';
+    // Three itself has several reset functions. Target the game that releases
+    // held controls, leaving the renderer and its counters untouched.
+    const reset = local.match(/function reset\(\) \{\r?\n    releaseAll\(\);/u)?.[0];
+    const withReset = reset ? onReset(local, reset) : local;
+    const tracked = insertOnce(withReset, clock, 'let cueAction; ' + clock);
+    const withAction = tracked.includes(act) ? insertOnce(tracked, act,
+      `cueAction = name === 'tap' ? 'Tap scene' : el(name)?.textContent; ${act}`) : tracked;
+    const withEnding = insertOnce(withAction, finish, finish + `
+    if (state === 'Won' || state === 'Lost') {
+      if (cueAction) ${report}(cueAction, state);
+      ${player}?.play(state.toLowerCase());
+    }`);
     const withMove = insertOnce(withEnding, move, `if (!done) {
         el('result').textContent = 'Playing';
+        ${report}(cueAction, 'Move ' + moves);
         ${player}?.play('move-' + moves);
         if (${player}?.active) releaseAll();
-      }`);
+      }
+      cueAction = undefined;`);
     return insertOnce(withMove, clock, clock + `\n    if (${player}?.active) { lastTime = time; return; }`);
   }
   return source;

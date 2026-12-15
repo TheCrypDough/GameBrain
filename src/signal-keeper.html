@@ -50,6 +50,22 @@
       .station,.number {font-size:11px;letter-spacing:.06em}
       #status {font-size:14px}
     }
+    @media(max-height:600px){
+      main {padding:10px}
+      header {padding-bottom:4px}
+      .station,.number {font-size:11px}
+      h1 {font-size:26px;margin-top:4px}
+      p {margin:4px 0 6px}
+      #yard {max-width:max(260px,calc((100vh - 230px)*2))}
+      #stops,.row {margin:6px 0}
+      #stops li {padding-top:3px}
+      #status {margin-top:8px}
+      .row {gap:6px}
+    }
+    @media(max-height:600px) and (max-width:640px){
+      #yard {max-width:max(220px,calc((100vh - 258px)*2))}
+      #switches button, #action {min-height:44px;padding:6px 2px;font-size:14px}
+    }
   </style>
 </head>
 <body>
@@ -175,6 +191,7 @@
     if (phase!=='routing') return;
     switches[i]=!switches[i];
     draw();
+    window.GameBrainCinematics?.reportMove?.('Switch '+names[i]+(switches[i]?' down':' up'),'Route to platform '+destination());
   }
   names.forEach((name,i)=>el(name).onclick=()=>change(i));
   document.addEventListener('keydown',event=>{
@@ -214,6 +231,7 @@
     }
     if (phase!=='routing') return;
     phase='moving';
+    window.GameBrainCinematics?.reportMove?.('Send train','Sent to platform '+destination());
     action.disabled=true;
     names.forEach(n=>el(n).disabled=true);
     await depart();

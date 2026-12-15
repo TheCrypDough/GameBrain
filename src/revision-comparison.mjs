@@ -4,6 +4,7 @@ import { choice, required, StudioError } from './studio-fields.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 import { storySounds } from './story-game.mjs';
 import { releaseExperiment } from './release-experiment.mjs';
+import { moveCheck, moveText, readMove } from './cue-moves.js';
 
 export const comparisonSchema = `
   CREATE TABLE revision_comparison (
@@ -32,8 +33,21 @@ export const cueChecks = {
 };
 
 function cueObservations(input) {
-  return Object.entries(cueChecks).map(([field, name]) =>
-    name + ' · ' + required(input[field], name, 190).replace(/\s+/gu, ' ')).join('\n');
+  const moves = {};
+  const lines = [];
+  for (const [field, name] of Object.entries(cueChecks)) {
+    lines.push(name + ' · ' + required(input[field], name, 190).replace(/\s+/gu, ' '));
+    const value = input[field + 'Move'];
+    if (!value) continue;
+    let move;
+    try { move = readMove(JSON.parse(value)); } catch { /* Reject incomplete reports below. */ }
+    if (!move) throw new StudioError('Replay or remove the first move for ' + name + '.');
+    moves[field] = move;
+    lines.push('Game reported · ' + moveText(move));
+  }
+  const check = moveCheck(moves);
+  if (check) lines.push('Next check · ' + check);
+  return required(lines.join('\n'), 'Comparison observations', comparisonLimits.observations);
 }
 
 export function preferredRevision(comparison) {
