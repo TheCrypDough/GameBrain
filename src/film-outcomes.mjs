@@ -103,6 +103,10 @@ export function outcomeTiming(ref) {
     `The last frame holds for up to ${ref.seconds} seconds. A choice cuts immediately.`;
 }
 
+export function outcomeBrief(reference, text) {
+  return outcomeLabel(reference) + '\n' + outcomeTiming(reference) + '\n' + required(text, 'What you noticed', 900);
+}
+
 export function filmNote(store, projectId, noteId, revisionId) {
   const note = store.canvasNote(projectId, noteId);
   if (!note?.filmOutcome || (revisionId && note.revision_id !== revisionId)) {

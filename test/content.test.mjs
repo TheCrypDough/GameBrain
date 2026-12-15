@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { filmCheckReply, runFilmCheck } from '../fixtures/film/repeat-review.mjs';
+import { discussFilmObservation, filmCheckReply, filmObservationReply, runFilmCheck } from '../fixtures/film/repeat-review.mjs';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -67,6 +67,7 @@ test('renders the approved timeline and publishes a verified captioned cut after
     async installedDigest() { return live ? live.installedDigest() : editorial ? editorial.installedDigest() : 'a'.repeat(64); },
     async complete(request) {
       const packet = JSON.parse(request.messages[1].content);
+      if (packet.releaseObservation || packet.releaseBriefing) return filmObservationReply(packet);
       if (packet.canvasReference?.source === 'First report') {
         assert.doesNotMatch(JSON.stringify(packet), /private viewer observation/iu);
         if (editorial) return editorial.complete(request);
@@ -736,6 +737,9 @@ test('renders the approved timeline and publishes a verified captioned cut after
     const firstStep = store.releaseGuide(project, result.revision_id);
     assert.equal(firstStep.lead, 'Cinematics & Editorial Lead');
     assert.equal(firstStep.href, base + '#revision-' + result.revision_id);
+    await discussFilmObservation({ store, project, revisionId: result.revision_id, page, origin, post,
+      send: (url, fields) => send(url, { fields }), interactive: false, scopeId,
+      async step() { assert.ok(await worker.tick()); await runner.stop(); at += 4000; } });
     const corrected = join(storageDirectory, result.preview.id);
     assert.ok((await levels('0.78', '0.1', corrected))[880] < 0.005);
     assert.ok((await levels('1.12', '0.1', corrected))[880] > 0.032);

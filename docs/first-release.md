@@ -2228,10 +2228,24 @@ Open **Canvas → Project conversation**. Expand the suggested action beside the
 
 1. Try the suggested action. A film may need a caption check, a game may have a failed retest and a playable movie may still need a screening. A moderation hold takes priority. If a saved listing changed, review its destinations again.
 2. For a second opinion, enable **Local specialist conversations** with **Plan** in the project scope. Choose **Draft release check-in** to inspect and authorize the two assignments. In scoped YOLO, **Run release check-in** starts them. Opening the same check-in again takes you to the existing mission.
-3. Read the specialist’s reason and the Main Studio Agent’s suggested order. Try both checks and answer the question in chat. For example, play two paths before promising “every choice changes the ending.” If both paths end alike, describe what changes along the way.
+3. Read the specialist’s reason and the Main Studio Agent’s suggested order. Try both checks and use **Report what I noticed** to answer the team. For example, play two paths before promising “every choice changes the ending.” If both paths end alike, describe what changes along the way.
 4. **Check current step** takes you back to the version discussed. **Writer handoff** opens the task that created a draft. Use **Review wording** on a writer’s message to compare the copy with the work. On Canvas, those links open separately so your place and unfinished message stay intact.
 
 The check-in team reads text about the saved stage and copy counts. It cannot see or hear playback. It receives no draft wording, private review notes or player reports from this step. You decide whether to accept the work, approve the copy, publish or share. If the step changes before authorization, reopen the conversation for the current recommendation.
+
+#### Tell the team what happened
+
+Choose **Report what I noticed** under the Main Studio Agent’s check-in question in Canvas. If the discussion is older or you’re looking at a different version, choose **Answer in Canvas** from the completed mission or project history. That opens the saved version with the original pair selected. Expand **Earlier check-in** to reread their advice. **Clear** removes the team selection and keeps your text.
+
+- **Game** — Describe the action, its timing and what happened. “I tapped twice quickly and saw one pulse” gives the team enough to ask whether both taps registered.
+- **Film or gameplay clip** — Pause where the change happens and choose **Mark time**. An unmarked note covers the whole version. A note inside a supported cut can reopen the edit with **Revise this moment**.
+- **Playable movie** — Choose the path you tried or leave **Whole film** selected. If a timeout and a button reach the same scene, choose the one you actually used. **Review outcome** reopens the recorded path for comparison.
+
+**Save and draft follow-up** saves the private note and both assignments together. Review and approve the mission when ready. **Save and ask · Scoped YOLO** queues the pair immediately. The team receives your observation, the earlier exchange and the selected time or path when supplied. They have no playback access.
+
+The original specialist proposes two possible explanations. The Main Studio Agent reads that handoff, selects an experiment and asks what would distinguish the results. For a missed pulse, a temporary counter in a separate version could tell you whether the game accepted both taps. Repeat the same actions at the same pace. Two counts and one visible pulse would point toward the display. One count would give you a reason to investigate input handling.
+
+Use **Reopen observation** on either response to return to the saved version. **Original check-in** brings back the question. You decide whether to make a change or record a verdict. Saving an observation leaves the working version, release, approved wording and public listing alone.
 
 #### From a player's report to a checked reply
 

@@ -25,7 +25,7 @@ import { parseReleaseDetails, releaseDetailsSchema, releasePlatforms, withReleas
 import { currentRelease, releaseDownloadSchema, releaseRestoreSchema, releaseTarget, releaseTargetSchema } from './release-targets.mjs';
 import { listAndroidStartupChecks } from './android-startup.mjs';
 import { hasRevisionPackage, isPrivateIOSPackage } from './revision-package.mjs';
-import { createReleaseGuide } from './release-guide.mjs';
+import { completedCheckIn, createReleaseGuide } from './release-guide.mjs';
 import { mappedAndroidRevision } from './godot-android-receipt.mjs';
 import { leadReviewSchema } from './lead-review.mjs';
 import { automaticCouncilSchema, reviewCouncilSchema } from './review-council.mjs';
@@ -850,6 +850,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     listingPreview,
     listingDraft,
     releaseGuide,
+    completedCheckIn: (projectId, taskId) => completedCheckIn(db, projectId, taskId),
     candidateReview,
     prepareCandidateRevisions,
     saveListingDraft(projectId, revisionId, ids, { draftReviewKey, expectedDraftId }) {
@@ -1114,6 +1115,10 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         SELECT posts.*, n.revision_id AS note_revision, n.position_ms AS note_ms, n.source AS note_source,
           linked.id AS launch_revision, linked.label AS launch_label,
           json_extract(first.input, '$.releaseCheckIn.key') AS release_key,
+          CASE WHEN first.id <> posts.id THEN json_extract(first.input, '$.specialistWork.releaseBriefing.lead') END AS check_lead,
+          json_extract(first.input, '$.releaseObservation.briefId') AS observation_note,
+          json_extract(first.input, '$.releaseObservation.missionId') AS original_check,
+          first.mission_id AS discussion_id,
           a.id AS review_copy,
           (SELECT id FROM marketing_asset WHERE source_task_id = posts.id AND revision_id = linked.id
             AND project_id = linked.project_id AND retired_at IS NULL LIMIT 1) AS launch_copy,
@@ -1155,7 +1160,11 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
           AND (c.id IS NULL OR c.shared_at IS NOT NULL)
         ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?
         ) posts LEFT JOIN canvas_note n ON posts.kind = 'brief' AND n.brief_id = posts.id
-        LEFT JOIN mission_task first ON first.mission_id = posts.mission_id AND first.position = 1
+        LEFT JOIN mission_task first ON first.mission_id = coalesce(posts.mission_id,
+          CASE WHEN n.brief_id IS NOT NULL THEN (
+            SELECT m.id FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+            WHERE m.brief_id = n.brief_id AND json_extract(t.input, '$.releaseObservation.briefId') = n.brief_id
+          ) END) AND first.position = 1
         LEFT JOIN marketing_asset a ON a.project_id = ? AND a.id = json_extract(first.input, '$.copyReviewRequest.assetId')
         LEFT JOIN revision linked ON linked.project_id = ? AND linked.id = coalesce(
           json_extract(first.input, '$.releaseCheckIn.revisionId'), json_extract(first.input, '$.specialistWork.launch.revision.id'), a.revision_id)

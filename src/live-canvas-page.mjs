@@ -36,6 +36,9 @@ function postRow(base, post, { leads, roundtable, scopeId, mode, prototypes, fil
     ${post.lead_proposal && !post.handoff_hold
       ? proposalCard(JSON.parse(post.lead_proposal), base + '/missions', post.mission_id, post.id, post.proposal_missions, true, post.canvas_option, post.comparison_id) : ''}
     <div class="lc-tools">
+      ${chat && post.check_lead && post.launch_revision ? `<button type="button" hidden data-observe="${id}"
+        data-revision="${e(post.launch_revision)}" data-lead="${e(post.check_lead)}"
+        data-scope="${e(scopeId)}" data-mode="${e(mode)}">Report what I noticed</button>` : ''}
       ${post.film_note ? `<a ${open} href="${base}/revisions/${e(post.note_revision)}/outcomes?note=${id}">Review outcome</a>` : ''}
       ${role ? `<button type="button" data-reply="${id}" data-role="${e(role.id)}">Reply</button>` : ''}
       ${role && post.reply_goal && !post.lead_proposal && role.id !== 'independent-evidence-reviewer' ?
@@ -411,9 +414,19 @@ export function liveCanvasPage(project, settings) {
               ${feed.chat ? '<button type="button" data-address aria-haspopup="dialog" hidden>Ask the team</button>'
                 : `<a ${open} href="${base}/missions?agents=1#scope">Set up team chat ↗</a>`}
             </div>
+            ${settings.checkIn ? `<details class="release-step" data-saved-check="${e(settings.checkIn.taskId)}"
+              data-lead="${e(settings.checkIn.report.lead)}"><summary>Earlier check-in · ${e(settings.checkIn.revision)}</summary>
+              <p class="prose">${e(settings.checkIn.report.specialistCheck)}</p><p class="prose">${e(settings.checkIn.report.coaching)}</p>
+              <a ${open} href="${base}/missions/${e(settings.checkIn.missionId)}">Original check-in</a>
+              ${feed.chat ? '' : '<p>Enable local specialist planning to send a follow-up.</p>'}</details>
+              ${feed.chat ? '<button type="button" data-resume-check hidden>Resume check-in</button>' : ''}` : ''}
             <div class="lc-targets" hidden><div><span data-selected></span>
               <details data-recipients><summary>Recipients</summary><p></p></details></div>
               <button type="button" data-clear-team>Clear</button></div>
+            ${settings.filmPaths ? `<label data-observation-path hidden>Which path did you try?
+              <select data-manifest="${e(settings.filmPaths[0].manifest)}"><option value="">Whole film</option>
+                ${settings.filmPaths.map(path => `<option value="${e(path.key)}">${e(path.label)}</option>`).join('')}
+              </select></label>` : ''}
             <textarea id="lc-text" rows="2" name="brief" maxlength="${selected ? noteLimit : briefLimit}" required placeholder="What should the team try next?"></textarea>
             <div class="lc-send">
               ${settings.voice ? voiceDraft('brief') : ''}

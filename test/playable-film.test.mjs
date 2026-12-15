@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { filmCheckReply, runFilmCheck } from '../fixtures/film/repeat-review.mjs';
+import { discussFilmObservation, filmCheckReply, filmObservationReply, runFilmCheck } from '../fixtures/film/repeat-review.mjs';
 import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -122,6 +122,7 @@ async function filmStudio(t, { planning = false, timing = false, outcomes = fals
     ...(live && { ...live }),
     async complete(request) {
       const packet = JSON.parse(request.messages[1].content);
+      if (packet.releaseObservation || packet.releaseBriefing) return filmObservationReply(packet);
       if (['Repeat report', 'Creator observation'].includes(packet.canvasReference?.source)) return filmCheckReply(packet);
       if ((timing || outcomes) && !packet.filmPaths) {
         guidePackets.push(packet);
@@ -699,6 +700,10 @@ async function filmStudio(t, { planning = false, timing = false, outcomes = fals
     const guidance = store.releaseGuide(project, candidate);
     assert.equal(guidance.kind, 'branching');
     assert.equal(guidance.lead, 'Playable Film Assembly Specialist');
+    const observationScope = store.missions.saveScope(project, { workspace: root, mode: 'yolo',
+      agentIds: [specialistConsultant.id], actions: ['plan'] });
+    await discussFilmObservation({ store, project, revisionId: candidate, page, origin, post, send, interactive: true, scopeId: observationScope,
+      async step() { assert.ok(await worker.tick()); await runner.stop(); clock += 4000; } });
     const choiceCopy = store.marketing.addCopy(project, { revisionId: candidate, title: 'Light or sound?',
       copy: 'Which path would you take?', channel: 'press' });
     await page.goto(origin + base + '/marketing/assets/' + choiceCopy + '/review');

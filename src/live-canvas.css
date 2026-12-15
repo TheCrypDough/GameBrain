@@ -106,6 +106,9 @@
 .lc-targets { font-size: .82rem; color: var(--muted); }
 .lc-targets summary { color: var(--mint); padding: 5px 0; }
 .lc-targets p { max-height: 6em; overflow-y: auto; }
+.lc-thread [data-observation-path] { display: block; margin: 0 0 8px; }
+.lc-thread [data-observation-path] select { display: block; width: 100%; margin-top: 4px; }
+.lc-thread [data-observation-path][hidden] { display: none; }
 .lc-picker {
   width: min(540px, calc(100% - 24px)); height: min(730px, calc(100dvh - 24px)); max-height: none;
   padding: 16px; color: var(--ink); background: var(--panel); border: 1px solid #67695d; font-size: .9rem;

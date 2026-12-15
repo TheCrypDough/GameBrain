@@ -50,7 +50,7 @@ import { createOpenBotTextBackend } from './openbot-text-backend.mjs';
 import { downloadPressKit } from './press-kit.mjs';
 import { assemblePlayableFilm, createFilmAssemblyRunner, playableFilmPlayer, playedMedia } from './playable-film.mjs';
 import { draftPlayableTeaser, playableTeaserSource } from './playable-film-teaser.mjs';
-import { filmNote, filmOutcomes, outcomeLabel, outcomePaths, outcomeQuestion, outcomeTeams, outcomeTiming, recordedOutcome, selectedOutcome } from './film-outcomes.mjs';
+import { filmNote, filmOutcomes, outcomeBrief, outcomeLabel, outcomePaths, outcomeQuestion, outcomeTeams, recordedOutcome, selectedOutcome } from './film-outcomes.mjs';
 import { filmOutcomePage, screeningEditPage } from './studio-pages.mjs';
 import { createPrivateStreamer } from './private-media.mjs';
 import { createPortableEngineRunner, portablePlans, portableSpecialist, readPortableTools, verifyPortableResult } from './portable-engine.mjs';
@@ -1656,6 +1656,25 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           if (method === 'POST' && !operation) {
             const fields = await formData(request);
+            if (fields.checkInTask !== undefined) {
+              if (!runner.localTextConfigured || typeof runner.validateTask !== 'function') {
+                throw new StudioError('Configure local specialists before discussing an observation.', 409);
+              }
+              if (Object.keys(fields).some(key => !['checkInTask', 'scopeId', 'id', 'brief', 'revisionId', 'source', 'clipId', 'positionMs', 'route', 'manifest'].includes(key))) {
+                throw new StudioError('Send one observation to the original check-in team.');
+              }
+              let path;
+              if (fields.route !== undefined || fields.manifest !== undefined) {
+                if (fields.source !== 'web') throw new StudioError('Choose a path in the saved playable film.', 409);
+                const original = await outcomePaths(store, webBuilds, projectId, fields.revisionId);
+                path = selectedOutcome(original.paths, fields.route, fields.manifest).reference;
+              }
+              const id = store.missions.draftReleaseObservation(projectId, fields, (task, input) => runner.validateTask(task, input), path);
+              if (request.headers.accept === 'application/json') {
+                return canvasReply(response, { id, mode: store.missions.scope(projectId).mode, nextId: randomUUID() }, 201);
+              }
+              return redirect(response, `${back}/missions/${id}`);
+            }
             if (fields.askTeam || fields.replyTo || fields.teamPlan || Object.keys(fields).some(key => key.startsWith('role-'))) {
               if (fields.askTeam !== 'yes' || fields.standalone ||
                   (!fields.revisionId && (fields.source || fields.clipId || fields.positionMs))) {
@@ -1745,10 +1764,15 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 ...store.teamRetests.options(projectId, check, recent.reply), canDiscuss: Boolean(chatScope && canPlanCanvasReply(scope)) };
             }
           }
-          const revisionId = trial?.reference.revisionId ?? note?.revision_id ?? url.searchParams.get('revision') ?? working?.current.id;
+          const responding = url.searchParams.get('respond');
+          const checkIn = responding === null ? undefined : store.completedCheckIn(projectId, responding);
+          if (checkIn && (trial || note || url.searchParams.has('revision') || url.searchParams.has('view'))) {
+            throw new StudioError('Open one release check-in at a time.', 409);
+          }
+          const revisionId = checkIn?.revisionId ?? trial?.reference.revisionId ?? note?.revision_id ?? url.searchParams.get('revision') ?? working?.current.id;
           const choice = trial?.reference.view.source ?? note?.clip_id ?? note?.source ?? url.searchParams.get('view');
           const variants = [];
-          let selected, view, screening, track, flight, rescue, illustrated, cinema;
+          let selected, view, screening, track, flight, rescue, illustrated, cinema, filmPaths;
           if (revisionId !== undefined) {
             const { selected: revision, web, preview, clips } = store.canvasSources(projectId, revisionId, choice);
             selected = revision;
@@ -1763,6 +1787,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (view.id === 'web') {
               const { build } = store.revisionWebBuild(projectId, revisionId);
               screening = prepareScreening(revisionId, build, origin, session, projectId);
+              if (build.playableFilm && chatScope) {
+                const paths = await filmOutcomes(build, webBuilds);
+                filmPaths = [...paths.values()].map(({ reference }) => ({
+                  key: reference.key, label: outcomeLabel(reference), manifest: reference.manifest
+                }));
+              }
               flight = hasFlightCourse(build);
               rescue = hasRescue(build);
               illustrated = isStoryBuild(build);
@@ -1775,10 +1805,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; frame-src 'self'; media-src 'self'${voice ? ' blob:' : ''}; script-src 'self'; img-src blob:; connect-src 'self'`);
           return page(response, liveCanvasPage(project, { feed, selected, revisions: store.comparisonRevisions(projectId),
             releaseStep: stepFor(selected?.id),
+            checkIn,
             direction: !trial && ['web', 'preview'].includes(view?.id) && store.productionDirection(projectId, selected),
             clueReport: illustrated ? store.missions.clueReport(projectId, selected.id) : undefined,
             writingReport: illustrated ? store.missions.clueReport(projectId, selected.id, null, 'writing') : undefined,
-            variants, view, screening, track, flight, rescue, illustrated, cinema, note, latest, working, voice, trial }));
+            variants, view, screening, track, flight, rescue, illustrated, cinema, filmPaths, note, latest, working, voice, trial }));
         }
         if (method === 'GET' && revisionPackage) {
           const [, projectId, revisionId] = revisionPackage;
@@ -2240,8 +2271,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const fields = await formData(request);
             if (!note && fields.intent === 'note') {
               const { reference } = selectedOutcome(original.paths, fields.route, fields.manifest);
-              const observation = required(fields.observation, 'What you noticed', 900);
-              const brief = outcomeLabel(reference) + '\n' + outcomeTiming(reference) + '\n' + observation;
+              const brief = outcomeBrief(reference, fields.observation);
               const id = store.postBrief(projectId, { id: fields.requestId, brief }, { revisionId, source: 'web' }, reference);
               return redirect(response, path + '?note=' + id);
             }

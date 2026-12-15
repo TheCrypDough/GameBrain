@@ -6,7 +6,7 @@ import { productionRequest } from './production-handoff.mjs';
 import { reviewConstraint } from './film-outcomes.mjs';
 import { delegationFormat, delegationReport } from './creative-guide.mjs';
 import { copyAdvice } from './copy-review.mjs';
-import { releaseAdvice } from './release-guide.mjs';
+import { observationAdvice, releaseAdvice } from './release-guide.mjs';
 import { transitionAdvice } from './transition-cues.mjs';
 import { reportAdvice } from './report-investigation.mjs';
 import { checkCueReview, cueReviewGuidance, editorialAdvice } from './film-feedback.mjs';
@@ -124,7 +124,8 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       review?.roundtable ? roundtableSeat(review.roleId) : findSpecialist(qa ? qaPlanningRole : consultation?.roleId ?? work?.roleId))
       : assignment.id === councilSpecialist.id ? councilSeats[council?.seat] : assignment;
     if (!role) throw new Error('This conversation has no matching specialist in the Studio roster.');
-    const releaseOrCopyAdvice = work?.releaseBriefing ? releaseAdvice(work.releaseBriefing, role.name, input.context.previousReport)
+    const releaseOrCopyAdvice = work?.releaseObservation ? observationAdvice(work.releaseObservation, role.name, input.context.previousReport)
+      : work?.releaseBriefing ? releaseAdvice(work.releaseBriefing, role.name, input.context.previousReport)
       : work?.copyReview && copyAdvice(work.copyReview, role.name, work.project.title);
     const tuning = role.tuning ? await readGodotTuning(job.workspace) : null;
     const judging = council && council.seat !== 'improvement';
@@ -160,7 +161,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     const reference = work?.reference && await loadReference(work.reference);
     const workContext = work && { ...(directing && { directing }), ...(weather && { weather }), project: work.project, ...guideContext, canvasBrief: work.brief,
       ...(promoBrief && { promoBrief }),
-      ...(releaseOrCopyAdvice && { [work.releaseBriefing ? 'releaseBriefing' : 'copyReview']: releaseOrCopyAdvice.packet }),
+      ...(releaseOrCopyAdvice && { [work.releaseObservation ? 'releaseObservation' : work.releaseBriefing ? 'releaseBriefing' : 'copyReview']: releaseOrCopyAdvice.packet }),
       ...(camera && { cameraCrew: camera }),
       ...(film && { filmPaths: filmPacket(film) }),
       // Keep the creator's question and source after any suggestions so that

@@ -272,6 +272,10 @@ A private check of one saved piece of audience copy against its game, film or co
 
 A private conversation about what to check next on one saved version. The specialist recommends a practical exercise and explains why it matters. The Main Studio Agent reads the recommendation, orders the two checks and asks what the creator observes. The live step follows the open version. An earlier conversation stays linked to the version it discussed. Testing, accepting the work, approving wording, publishing and sharing remain separate actions.
 
+### Release observation
+
+A creator’s private answer to a completed release check-in. One message saves a Canvas note on the open revision and starts a follow-up with the original specialist and Main Studio Agent. A marked time identifies a point in a film or gameplay clip. A selected path identifies a choice or a timeout in a playable film. The observation records what the creator experienced. Only a separate review or retest can change the recorded verdict.
+
 ### Announcement campaign
 
 A named link to a public prelaunch announcement. Studio records the first tagged visit per browser each UTC day, and attributes a first-time project follow to the campaign link used when following.

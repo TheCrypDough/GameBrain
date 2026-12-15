@@ -6,6 +6,89 @@ import { specialistConsultant } from '../../src/specialist-roster.mjs';
 
 // Script only the local model. Use the real saved film, account result,
 // mission runner and proposal route in both film rehearsals.
+export function filmObservationReply(packet) {
+  const report = packet.releaseObservation;
+  assert.doesNotMatch(JSON.stringify(packet), /Private viewer observation|private note about taking|second chime|\.mp4/u);
+  if (report?.kind === 'branching') {
+    assert.match(report.path, /Follow the echo/u);
+    assert.equal(report.positionMs, null);
+  } else if (report) assert.equal(report.positionMs, 950);
+  const content = !report ? { choice: 'first', ...(packet.priorHandoff && { question: 'When do you expect to hear the cue?' }) }
+    : packet.priorHandoff
+      ? { edit: report.kind === 'branching' ? 'consequence' : 'sync', question: 'Which timing clarifies the outcome?' }
+      : { hypothesis: 'The sound may trail the picture.', alternative: 'The image may anticipate the sound.' };
+  return { complete: true, message: { role: 'assistant', content: JSON.stringify(content) } };
+}
+
+export async function discussFilmObservation({ store, project, revisionId, page, origin, post, send, step, interactive, scopeId }) {
+  const base = '/studio/projects/' + project;
+  const path = base + '/canvas';
+  const check = await post(base + '/conversation/release-check', { scopeId, revisionId, key: store.releaseGuide(project, revisionId).key });
+  async function finish(id) {
+    const read = () => store.missions.details(project, id);
+    assert.equal(read().state, 'ready');
+    for (let i = 0; i < 4; i++) await step();
+    assert.ok(read().complete, JSON.stringify(read().tasks.map(task => task.answer)));
+    return read();
+  }
+  const question = await finish(check.split('/').at(-1));
+  const brief = interactive ? 'The echo leads to the other ending.' : 'The bell lands after the picture changes.';
+  const fields = { scopeId, revisionId, id: randomUUID(), checkInTask: question.tasks[1].id,
+    source: interactive ? 'web' : 'preview', brief, ...(!interactive && { positionMs: '950' }) };
+  if (!interactive) assert.equal((await send(path, { ...fields, positionMs: '8000000' })).status, 400);
+  if (page) {
+    await page.goto(origin + path + '?revision=' + revisionId);
+    await page.getByRole('button', { name: 'Report what I noticed' }).click();
+    if (interactive) {
+      const route = page.getByLabel('Which path did you try?');
+      fields.route = await route.locator('option').filter({ hasText: /Choose “Follow the echo”/u }).first().getAttribute('value');
+      fields.manifest = await route.getAttribute('data-manifest');
+      assert.equal((await send(path, { ...fields, manifest: 'f'.repeat(64) })).status, 409);
+      assert.equal((await send(path, { ...fields, route: 's1-s15' })).status, 409);
+      await route.selectOption(fields.route);
+    } else {
+      await page.locator('video.review-video').evaluate(el => { el.currentTime = 0.950; });
+      await page.waitForFunction(() => {
+        const video = document.querySelector('video.review-video');
+        return video.readyState && !video.seeking && Math.round(video.currentTime * 1000) === 950;
+      });
+      await page.getByRole('button', { name: 'Mark time', exact: true }).tap();
+    }
+    fields.id = await page.locator('[data-compose] [name=id]').inputValue();
+    await page.locator('#lc-text').fill(brief);
+    await page.getByRole('button', { name: 'Save and ask · Scoped YOLO' }).click();
+    await page.getByText('Observation saved. Team queued.', { exact: false }).waitFor();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  }
+  const route = await post(path, fields);
+  const saved = store.canvasNote(project, fields.id);
+  assert.equal(saved.revision_id, revisionId);
+  assert.ok(saved.body.endsWith(brief));
+  assert.equal(saved.position_ms, interactive ? null : 950);
+  if (interactive) {
+    assert.equal(saved.filmOutcome.action, 'Follow the echo');
+    assert.equal(saved.filmOutcome.trigger, 'button');
+    assert.equal((await send(path, { ...fields, route: undefined, manifest: undefined })).status, 409);
+  }
+  const done = await finish(route.split('/').at(-1));
+  assert.equal(done.tasks[0].specialist, interactive ? 'Playable Film Assembly Specialist' : 'Cinematics & Editorial Lead');
+  assert.equal(done.releaseObservation.observation, brief);
+  if (!page) return;
+  await page.goto(origin + path + '?note=' + fields.id);
+  assert.ok((await page.locator('blockquote').first().innerText()).includes(brief));
+  if (interactive) {
+    await page.getByRole('link', { name: 'Review outcome', exact: true }).first().click();
+    const outcome = base + '/revisions/' + revisionId + '/outcomes?note=' + fields.id;
+    assert.ok((await (await send(outcome)).text()).includes(brief));
+  } else {
+    await page.waitForFunction(() => Math.round(document.querySelector('video.review-video').currentTime * 1000) === 950);
+    const edit = base + '/content?note=' + fields.id;
+    assert.ok((await page.locator('[data-posts]').getByRole('link', { name: 'Revise this moment' }).evaluateAll(links =>
+      links.map(link => link.getAttribute('href')))).includes(edit));
+    assert.equal((await send(edit)).status, 200);
+  }
+}
+
 export function filmCheckReply(packet) {
   assert.doesNotMatch(JSON.stringify(packet), /second chime|private note about taking|private viewer observation/iu);
   const content = packet.crew ? Object.fromEntries(packet.crew.map(member => [member.id, 'Inspect the cue as ' + member.role]))
