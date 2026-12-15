@@ -10,6 +10,7 @@ function review(base, path, reply, scope) {
   const team = reply.discussion;
   return `<h2>What the viewer understood</h2>
     <p class="cue-change">${time(reply.ms)} · ${reply.playback}</p>
+    ${reply.question ? `<p>${e(reply.question)}</p>` : ''}
     <blockquote>“${e(reply.observation)}”</blockquote>
     ${reply.original ? `<form method="post" action="${path}">${source}
       <input type="hidden" name="requestId" value="${randomUUID()}">
@@ -59,6 +60,7 @@ export function firstScreeningDesk(project, revisionId, video, active, replies, 
         ${!replies.length ? '<p>No responses yet. A viewer can leave without sharing.</p>' : replies.length === 30 ? '<p>Latest 30 responses</p>' : ''}
         ${replies.map(r => `<article class="first-response">
           <p class="cue-change">${time(r.ms)} · ${r.playback}</p>
+          ${r.question ? `<p>${e(r.question)}</p>` : ''}
           <blockquote>“${e(r.observation)}”</blockquote>
           <a href="${path}?response=${r.id}">Replay and review this moment →</a>
         </article>`).join('')}
@@ -89,6 +91,7 @@ export function firstScreeningPage() {
         <p class="meta">Keep this tab open. You can leave without sending a note.</p>
       </section>
       <section data-play hidden>
+        <p class="cue-check" data-instruction hidden></p>
         <video aria-label="Screening" controls playsinline preload="metadata" class="review-video"></video>
         <div class="row">
           <button class="action" data-mark disabled>Mark this moment</button>
@@ -98,7 +101,7 @@ export function firstScreeningPage() {
       <section class="first-sheet" data-reflect hidden>
         <p data-at class="cue-change" role="status"></p>
         <form>
-          <label>What did you think happened here?
+          <label><span data-question>What did you think happened here?</span>
             <textarea name="observation" rows="3" required maxlength="320"></textarea></label>
           <p class="meta">The creator gets this time, playback settings and note, and can ask a private AI film team about them. Leave out personal details.</p>
           <button class="action">Share response</button>

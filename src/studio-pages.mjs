@@ -2024,7 +2024,8 @@ function cueScreen(base, path, saved, pair, variants) {
     ${pair.reviews.map((review, index) => `<p><a href="${base}/missions/${e(review.id)}">${index ? 'Earlier' : 'Latest'} team review · ${e(review.state)}</a></p>`).join('')}
     ${pair.response ? `<article id="team-review" class="first-response">
       <p class="cue-change">First play · ${pair.response.cue} · ${e(pair.response.exit)}</p>
-      <h3>${e(pair.response.reaction)}</h3><p>“${e(pair.response.observation)}”</p>
+      <h3>${e(pair.response.reaction)}</h3>
+      ${pair.response.question ? `<p>${e(pair.response.question)}</p>` : ''}<p>“${e(pair.response.observation)}”</p>
       <p class="meta">${pair.response.move ? 'Game reported · ' + e(pair.response.move) : 'No move shared'}</p>
       <p>${e(pair.response.check)}</p>
     </article>` : ''}

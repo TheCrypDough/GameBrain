@@ -1,6 +1,7 @@
 import { required, StudioError } from './studio-fields.mjs';
 import { firstPlayReport } from './first-play.mjs';
 import { viewerReport } from './first-screening.mjs';
+import { createRetests, reportQuestion } from './impression-retests.mjs';
 
 // A private interpretation can precede or follow the comparison verdict.
 // Never infer that two anonymous sessions were two different people.
@@ -22,6 +23,7 @@ export const impressionSchema = `
 
 export function playbackCheck(kind, a, b) {
   const differences = [];
+  if (a.question !== b.question) differences.push('The questions differed. Ask both guests the same question next time.');
   if (kind === 'game') {
     if (!a.exitType || !b.exitType) differences.push('One or both exits went unreported. Check whether both players reached the scene.');
     else if (a.exitType !== b.exitType) differences.push('One player skipped and one watched to the end. Try the same exit with both cues.');
@@ -47,9 +49,9 @@ export function createImpressions(db, write, get, cuePair) {
 
   function responses(saved, medium, revision, id) {
     const rows = medium === 'game'
-      ? db.prepare(`SELECT * FROM first_play WHERE comparison_id = ? AND revision_id = ?
+      ? db.prepare(`SELECT *, ${reportQuestion('player')} FROM first_play WHERE comparison_id = ? AND revision_id = ?
           AND (? IS NULL OR id = ?) ORDER BY rowid DESC LIMIT 30`).all(saved.id, revision, id, id)
-      : db.prepare(`SELECT * FROM first_screening WHERE revision_id = ?
+      : db.prepare(`SELECT *, ${reportQuestion('viewer')} FROM first_screening WHERE revision_id = ?
           AND (? IS NULL OR id = ?) ORDER BY rowid DESC LIMIT 30`).all(revision, id, id);
     return rows.map(row => {
       if (medium === 'film') return viewerReport(row);
@@ -78,8 +80,9 @@ export function createImpressions(db, write, get, cuePair) {
     return { ...pair, id: row.id, reflection: row.reflection };
   }
 
+  const retests = createRetests(db, write, get, review);
   return {
-    review,
+    review, retests,
     select(projectId, comparisonId, left, right) {
       return select(projectId, get(projectId, comparisonId), left, right);
     },
@@ -94,20 +97,26 @@ export function createImpressions(db, write, get, cuePair) {
       return db.prepare('SELECT id, reflection FROM impression_review WHERE comparison_id = ? ORDER BY rowid DESC')
         .all(comparisonId);
     },
-    keep(projectId, comparisonId, { id, left, right, reflection }) {
+    keep(projectId, comparisonId, { id, left, right, reflection, retest }) {
       if (typeof id !== 'string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(id)) {
         throw new StudioError('Reopen the selected responses.');
       }
       const note = required(reflection, 'Your observation', 480);
       return write(() => {
         const { medium } = select(projectId, get(projectId, comparisonId), left, right);
+        const trial = retest && retests.read(projectId, comparisonId, retest);
+        if (trial && (trial.left !== left || trial.right !== right || (trial.result && trial.result !== id))) {
+          throw new StudioError('Reopen the two responses from this retest.', 409);
+        }
         const result = db.prepare(`INSERT INTO impression_review
           (id, comparison_id, left_viewer, right_viewer, left_player, right_player, reflection)
           VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`)
           .run(id, comparisonId, ...(medium === 'film' ? [left, right, null, null] : [null, null, left, right]), note);
-        if (!result.changes) {
+        if (result.changes && trial) {
+          db.prepare('UPDATE impression_retest SET result_id = ? WHERE id = ?').run(id, retest);
+        } else if (!result.changes) {
           const prior = review(projectId, comparisonId, id);
-          if (prior.a.id !== left || prior.b.id !== right || prior.reflection !== note) {
+          if (prior.a.id !== left || prior.b.id !== right || prior.reflection !== note || retests.origin(id)?.id !== retest) {
             throw new StudioError('Start a new review to change a saved response pair.', 409);
           }
         }

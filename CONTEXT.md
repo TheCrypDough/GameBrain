@@ -136,6 +136,10 @@ A creator gives one viewer a short-lived link to a saved cut. The viewer can mar
 
 A creator pairs a private response to version A with one to version B, then saves an observation about the difference. A film pair keeps each viewer’s own mark and playback settings. A gameplay pair keeps the two cue versions, each player’s explanation and any exit or move the game reported. An invitation identifies a session. It cannot establish whether two different people participated. A pair can inform a new test. The creator records a verdict separately.
 
+### Private retest
+
+Starting from a saved pair of first impressions, the creator chooses one question and a playback condition for two fresh invitations. Each link opens one of the same two revisions. The question comes from a short list that both the team and the creator can use. Each person may send one response or leave. The creator can check reported playback against the plan, then save a new pair with a link back to the earlier observation. Participation, understanding and improvement remain separate questions.
+
 ### First move
 
 The first action a game reports accepting when control returns after a cinematic. In a gameplay cue comparison the creator can keep that action, its result, elapsed time and mute setting beside a written observation. The report belongs to one cue and one exit. It is a suggestion until the creator keeps it and records a verdict. A reported destination can be an intermediate step or a wrong turn. Team retests preserve the reviewed marker and caption until the creator edits them.

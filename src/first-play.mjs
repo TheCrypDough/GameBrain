@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import { bindRetest, guestInstructions, reportQuestion } from './impression-retests.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 import { readMove, moveText } from './cue-moves.js';
 
@@ -24,7 +25,7 @@ export function firstPlayReport(saved, row) {
   const marker = row.revision_id === saved.baseline_id;
   const exit = row.exit === 'ended' ? 'Full playback' : row.exit === 'skipped' ? 'Skip' : 'No scene exit reported';
   const move = row.move && JSON.parse(row.move);
-  return { id: row.id, cue: marker ? 'Marker' : 'Sound', exit: exit + (row.muted ? ' · Muted' : ''),
+  return { id: row.id, ...(row.question && { question: row.question }), cue: marker ? 'Marker' : 'Sound', exit: exit + (row.muted ? ' · Muted' : ''),
     reaction: reactions[row.reaction], observation: row.observation, move: move && moveText(move),
     check: !row.exit ? 'Ask what they tried before reaching the scene. Test the route to it first.'
       : row.reaction === 'stuck' ? 'Watch where a new player looks when control returns. Check whether the cue points to an available action.'
@@ -34,7 +35,7 @@ export function firstPlayReport(saved, row) {
 
 export function createFirstPlayStore(db, write, get, cuePair) {
   return {
-    save(projectId, comparisonId, revisionId, input) {
+    save(projectId, comparisonId, revisionId, input, trial) {
       return write(() => {
         const saved = get(projectId, comparisonId);
         if (![saved.baseline_id, saved.candidate_id].includes(revisionId) || !cuePair(projectId, comparisonId)) {
@@ -52,19 +53,21 @@ export function createFirstPlayStore(db, write, get, cuePair) {
           try { move = readMove(JSON.parse(input.move)); } catch { /* Validate the parsed suggestion below. */ }
           if (!move || Number(move.muted) !== muted) throw new StudioError('Uncheck the move and try again.');
         }
+        const id = randomUUID();
         db.prepare(`INSERT INTO first_play (id, comparison_id, revision_id, reaction, observation, exit, muted, move, submitted_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(randomUUID(), comparisonId, revisionId, reaction, observation, exit,
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, comparisonId, revisionId, reaction, observation, exit,
             muted, move ? JSON.stringify(move) : null, new Date().toISOString());
+        bindRetest(db, trial, projectId, revisionId, id, comparisonId);
       });
     },
     list(projectId, comparisonId) {
       const saved = get(projectId, comparisonId);
-      return db.prepare('SELECT * FROM first_play WHERE comparison_id = ? ORDER BY submitted_at DESC, rowid DESC LIMIT 30')
+      return db.prepare(`SELECT *, ${reportQuestion('player')} FROM first_play WHERE comparison_id = ? ORDER BY submitted_at DESC, rowid DESC LIMIT 30`)
         .all(comparisonId).map(row => firstPlayReport(saved, row));
     },
     report(projectId, comparisonId, id) {
       const saved = get(projectId, comparisonId);
-      const row = db.prepare('SELECT * FROM first_play WHERE comparison_id = ? AND id = ?').get(comparisonId, id);
+      const row = db.prepare(`SELECT *, ${reportQuestion('player')} FROM first_play WHERE comparison_id = ? AND id = ?`).get(comparisonId, id);
       if (!row) throw new StudioError('Choose a response from this comparison.', 409);
       return firstPlayReport(saved, row);
     }
@@ -74,6 +77,7 @@ export function createFirstPlayStore(db, write, get, cuePair) {
 // Only submitted responses persist. An invitation, a media URL and the right
 // to send a single response are distinct and expire with the host session.
 const key = () => randomBytes(24).toString('base64url');
+export const retestSubject = (id, side) => 'retest:' + id + ':' + side;
 export function createFirstPlays({ sessions, clock, comparisons, firstScreenings, screenings, reserveScreening }) {
   const invites = new Map();
   function end(item) {
@@ -93,6 +97,14 @@ export function createFirstPlays({ sessions, clock, comparisons, firstScreenings
   }
   function open(session, projectId, subject, data) {
     if (current(session, subject)) throw new StudioError('Close the current link before creating another.', 409);
+    if (data.trial) {
+      if ([...invites.values()].some(item => item.subject === subject)) {
+        throw new StudioError('Another Studio session has an invitation open for this version.', 409);
+      }
+      const { id, side } = data.trial;
+      const trial = comparisons.impressions.retests.read(projectId, data.comparisonId, id);
+      if (trial[side]) throw new StudioError('This version already received a response. Refresh the retest.', 409);
+    }
     if (invites.size >= 32) throw new StudioError('Close another invitation first.', 429);
     const item = { id: randomUUID(), origin: session.origin, sessionId: session.id, projectId, subject,
       ...data, until: clock() + 15 * 60_000, invite: key() };
@@ -100,12 +112,14 @@ export function createFirstPlays({ sessions, clock, comparisons, firstScreenings
   }
   return {
     current,
-    invite(session, projectId, saved, pair, side, build) {
-      open(session, projectId, saved.id, { revisionId: side === 'marker' ? saved.baseline_id : saved.candidate_id,
+    invite(session, projectId, saved, pair, side, build, trial) {
+      open(session, projectId, trial ? retestSubject(trial.id, trial.side) : saved.id, { trial, comparisonId: saved.id,
+        revisionId: side === 'marker' ? saved.baseline_id : saved.candidate_id,
         build, event: pair.event, side });
     },
-    inviteFilm(session, projectId, revisionId, film) {
-      open(session, projectId, 'film:' + revisionId, { revisionId, film });
+    inviteFilm(session, projectId, revisionId, film, trial) {
+      open(session, projectId, trial ? retestSubject(trial.id, trial.side) : 'film:' + revisionId,
+        { revisionId, film, trial, comparisonId: trial?.comparisonId });
     },
     film(origin, nonce) {
       prune();
@@ -128,20 +142,21 @@ export function createFirstPlays({ sessions, clock, comparisons, firstScreenings
         if (!film) reserveScreening();
         item.invite = undefined;
         item.reply = key();
+        const plan = item.trial ? guestInstructions(item.trial) : {};
         if (film) {
           item.mediaKey = key();
           const { durationMs, captions } = item.film;
-          return { src: '/first-screening/' + item.mediaKey, token: item.reply, durationMs,
+          return { src: '/first-screening/' + item.mediaKey, token: item.reply, durationMs, ...plan,
             ...(captions && { track: { language: captions.language, burned: captions.burned } }) };
         }
         item.screen = randomBytes(16).toString('base64url');
         const { sessionId, revisionId, until, build, event } = item;
         screenings.set(item.screen, { origin, sessionId, revisionId, until, build, firstPlay: true });
-        return { src: '/screen-assets/' + item.screen + '/', event, token: item.reply };
+        return { src: '/screen-assets/' + item.screen + '/', event, token: item.reply, ...plan };
       }
       if (action === 'active') return { active: true };
-      if (action === 'send' && film) firstScreenings.save(item.projectId, item.revisionId, item.film, input);
-      else if (action === 'send') comparisons.firstPlays.save(item.projectId, item.subject, item.revisionId, input);
+      if (action === 'send' && film) firstScreenings.save(item.projectId, item.revisionId, item.film, input, item.trial);
+      else if (action === 'send') comparisons.firstPlays.save(item.projectId, item.comparisonId, item.revisionId, input, item.trial);
       else if (action !== 'leave') throw new StudioError('Choose whether to send a note.');
       end(item);
       return { closed: true };

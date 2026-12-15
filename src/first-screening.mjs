@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { bindRetest, reportQuestion } from './impression-retests.mjs';
 import { delegationReport } from './creative-guide.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 import { checkFilmTime, editorialChoices, filmPreview } from './film-feedback.mjs';
@@ -20,18 +21,18 @@ export const firstScreeningSchema = `
 export function viewerReport(row) {
   if (!row) throw new StudioError('Choose a response from this cut.', 409);
   const playback = [row.muted ? 'Muted' : 'Sound on', row.captions ? 'Captions on' : 'Captions off'].join(' · ');
-  return { id: row.id, ms: row.position_ms, observation: row.observation, playback,
+  return { id: row.id, ...(row.question && { question: row.question }), ms: row.position_ms, observation: row.observation, playback,
     muted: Boolean(row.muted), captions: Boolean(row.captions) };
 }
 
 export function screeningReport(db, projectId, revisionId, id) {
   filmPreview(db, projectId, revisionId);
-  return viewerReport(db.prepare('SELECT * FROM first_screening WHERE revision_id = ? AND id = ?').get(revisionId, id));
+  return viewerReport(db.prepare(`SELECT *, ${reportQuestion('viewer')} FROM first_screening WHERE revision_id = ? AND id = ?`).get(revisionId, id));
 }
 
 export function createScreeningStore(db, write) {
   return {
-    save(projectId, revisionId, film, input) {
+    save(projectId, revisionId, film, input, trial) {
       return write(() => {
         const preview = filmPreview(db, projectId, revisionId);
         if (preview.id !== film.media.id || preview.sha256 !== film.media.sha256) {
@@ -43,13 +44,15 @@ export function createScreeningStore(db, write) {
         const muted = flag(input.muted);
         const captions = flag(input.captions);
         if (captions && !film.captions) throw new StudioError('This video has no caption track.');
+        const id = randomUUID();
         db.prepare(`INSERT INTO first_screening (id, revision_id, position_ms, observation, muted, captions, submitted_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?)`).run(randomUUID(), revisionId, ms, observation, muted, captions, new Date().toISOString());
+          VALUES (?, ?, ?, ?, ?, ?, ?)`).run(id, revisionId, ms, observation, muted, captions, new Date().toISOString());
+        bindRetest(db, trial, projectId, revisionId, id);
       });
     },
     list(projectId, revisionId) {
       filmPreview(db, projectId, revisionId);
-      return db.prepare('SELECT * FROM first_screening WHERE revision_id = ? ORDER BY submitted_at DESC, rowid DESC LIMIT 30')
+      return db.prepare(`SELECT *, ${reportQuestion('viewer')} FROM first_screening WHERE revision_id = ? ORDER BY submitted_at DESC, rowid DESC LIMIT 30`)
         .all(revisionId).map(viewerReport);
     },
     report: (projectId, revisionId, id) => screeningReport(db, projectId, revisionId, id)

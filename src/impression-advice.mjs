@@ -1,17 +1,29 @@
 import { delegationReport } from './creative-guide.mjs';
 import { editorialChoices } from './film-feedback.mjs';
 import { StudioError } from './studio-fields.mjs';
+import { checkRetest, retestQuestions, retestSettings } from './impression-retests.mjs';
 
-export function impressionSource(saved, pair) {
+// Preserve the specialist's structured choice for the creator to review.
+// Never parse a question or a setting out of the displayed conversation.
+function suggestion(options, field, value) {
+  return { ...options, read(raw) {
+    const report = options.read(raw);
+    return { ...report, data: { [field]: value(JSON.parse(raw)) } };
+  } };
+}
+
+export function impressionSource(saved, pair, trial) {
   const game = pair.medium === 'game';
   const describe = (side, reply) => {
     const setting = game ? [reply.cue, reply.exit, reply.reaction, reply.move ? 'Reported move · ' + reply.move : 'No move shared']
       : [(reply.ms / 1000).toFixed(3) + ' s', reply.playback];
-    return `${side} · ${setting.join(' · ')}\nGuest wrote ${JSON.stringify(reply.observation)}`;
+    return [`${side} · ${setting.join(' · ')}`, reply.question, `Guest wrote ${JSON.stringify(reply.observation)}`].filter(Boolean).join('\n');
   };
+  const plan = trial ? ['Requested playback · ' + retestSettings[pair.medium][trial.playback],
+    checkRetest(trial.playback, pair) ?? 'Reported settings match the plan.'] : [];
   return { kind: 'direct', author: 'Two private responses', impressionId: pair.id, impressionComparison: saved.id,
     impressionMedium: pair.medium,
-    body: [saved.criterion, describe('A', pair.a), describe('B', pair.b), ...pair.differences, pair.check].join('\n') };
+    body: [saved.criterion, ...plan, describe('A', pair.a), describe('B', pair.b), ...pair.differences, pair.check].join('\n') };
 }
 
 // The model selects a follow-up from each craft. Playback conditions and
@@ -51,42 +63,35 @@ export function impressionAdvice({ roleId, canvasSource, crew, delegatedTask }) 
     } };
   }
   if (roleId === 'film-director' || roleId === 'gameplay-designer') {
-    const questions = game ? {
-      expectation: { result: 'What did you expect that action to do?', plan: 'What were you trying to make happen?' },
-      hint: { attention: 'What caught your attention first?', cue: 'What helped you decide where to go?' },
-      recovery: { retry: 'What did you try next?', reason: 'How did you decide what to try next?' }
-    } : {
-      sequence: { action: 'What do you think just happened?', order: 'In what order did things happen?' },
-      cause: { reason: 'Why do you think that happened?', trigger: 'What do you think set that in motion?' },
-      prediction: { next: 'What do you expect to happen next?', guess: 'Where do you think the story goes from here?' }
-    };
+    const questions = retestQuestions[canvasSource.impressionMedium];
     const focus = delegatedTask?.impressionFocus;
     if (!Object.hasOwn(questions, focus)) throw new StudioError('Reopen the lead’s assignment for this pair.', 409);
     const ask = questions[focus];
-    return game ? editorialChoices({
+    const options = game ? editorialChoices({
       input: { first: 'Wait for the first input before asking anything.', retry: 'Give them a second attempt if the first result surprises them.' },
       ask
     }, (input, question) => `${input} Ask “${question}”`) : editorialChoices({
       ask, follow: { detail: 'Ask which detail led to the answer.', doubt: 'Ask which part felt uncertain.' }
     }, (question, follow) => `Ask “${question}” ${follow}`);
+    return suggestion(options, 'retestQuestion', answer => ask[answer.ask]);
   }
   if (roleId === 'editor') return editorialChoices({
     start: { whole: 'Show the entire cut.', lead: 'Start at the same story beat before the action in both cuts.' },
     compare: { beat: 'Check whether they mark the same action, even if it moved in time.', context: 'Check whether both groups mention the setup.' }
   }, (start, compare) => `${start} Let viewers choose their own marks. ${compare}`);
-  if (roleId === 'sound-effects-designer' || roleId === 'playability-specialist') return editorialChoices({
+  if (roleId === 'sound-effects-designer' || roleId === 'playability-specialist') return suggestion(editorialChoices({
     controls: game ? {
       full: 'Have both groups watch to the end with the same sound setting.',
       skip: 'Have both groups skip at the same opportunity with the same sound setting.'
     } : {
-      settings: 'Set the same volume and caption mode on both cuts.',
-      silent: 'Try both cuts muted with matching caption settings to isolate the picture.'
+      settings: 'Use sound on with matching volume and caption mode on both cuts.',
+      silent: 'Try both cuts muted with matching caption settings. Check which clues still come through without sound.'
     },
     record: {
       detail: 'Record the first detail each person mentions without prompting.',
       reason: 'Write down the reason for each answer before explaining your intent.',
       doubt: 'Keep uncertainty in their own words, even when they guessed correctly.'
     }
-  }, (controls, record) => `${controls} ${record}`);
+  }, (controls, record) => `${controls} ${record}`), 'retestPlayback', answer => answer.controls);
   throw new StudioError('Reopen the team for this response pair.', 409);
 }

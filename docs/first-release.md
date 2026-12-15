@@ -136,6 +136,19 @@ Suppose one viewer thinks the train is arriving, and another describes an empty 
 
 Schema 91 adds a private table for pairs and creator observations. Keep the pre-upgrade database, matching application and managed assets together for rollback. To rehearse both paths, run `node --test --test-name-pattern="first screening|a first play response" test/creative-guide.test.mjs test/game-cinematics.test.mjs test/film-feedback.test.mjs` with the browser and FFmpeg settings above. For live local handoffs, set `GAMEBRAIN_TEST_SCREENING_OPENBOT` for film and `GAMEBRAIN_TEST_IMPRESSIONS_OPENBOT` for gameplay to an installed model. Run one file at a time on a shared model host.
 
+#### Run a private retest
+
+You can test the team’s idea before editing again. For example, try the same cuts muted to see what the pictures communicate. In a game, ask both players to skip the scene if you want to know whether the next action makes sense without the cinematic.
+
+1. Open a saved pair under **First impressions**. **Review the team’s plan** carries over the Film Director’s or Gameplay Designer’s question and the playback condition chosen by Sound Effects or Playability. To run your own test, choose **Set up a retest**. Older discussions without saved choices also start here.
+2. Choose a question and a condition, then **Prepare retest**. Check that you can share the complete video and captions or game build. Create links A and B separately. Give them privately to two new people, one version each. Stay signed in. The links expire after 15 minutes and can each start once. A guest who leaves without sharing frees that slot for a new invitation.
+3. A viewer sees the playback instruction before watching. A muted trial starts muted. The viewer can change settings and sees the question after marking a moment. A player sees the scene instruction before playing and answers after **Finish playing**. Sharing a first move remains optional. Guests receive the same question. The other version, earlier responses, team discussion and verdict stay in Studio.
+4. Return to the retest to review both answers and compare the reported settings with the plan. Two players who both watch through the end still missed a request to skip. Record what you learned, including any mismatch. **Save pair and observation** links the new pair to the original. A fresh team review shares the current plan, the selected answers and your new observation. Your earlier verdict remains intact.
+
+Studio can compare the video player settings at a mark and the exit reported by the game. It cannot verify device volume, whether the guests were different people or whether either version improved. Look for other clues too. A caption that reads “Train whistle” can explain a viewer’s prediction even when the video was muted.
+
+Schema 92 saves the plan and its two response slots in Studio. The single-use links expire on restart. Reopen the original pair to continue an unfinished retest and create links for any empty slots. Keep the matching application, database backup and managed assets together for rollback. The first impressions rehearsal above also covers private retests.
+
 #### Ask the team what to look for
 
 On a revision comparison, give the team one question you can answer by playing or watching. Try “Does the button tell me where the boat will go?” or “Does the bell give me time to anticipate the doors opening?”
