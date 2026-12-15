@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Night shift · One press kit</title>
+<style>
+body{background:#141716;color:#f9f3e8;max-width:720px;margin:5vh auto;padding:0 16px;font:17px/1.45 system-ui}
+h1{line-height:1.1;font-size:clamp(30px,5vw,46px)}b,dt{color:#fac16b}
+button{font:inherit;min-height:45px;border:1px solid #646963;background:#252b28;color:inherit;padding:8px 12px;cursor:pointer;border-radius:4px}
+button[aria-pressed=true],button:hover{background:#fac16b;color:#161712}
+nav,section{display:flex;gap:8px;flex-wrap:wrap}dl{padding:18px;border-left:3px solid #87e2ca;background:#1f2423}dd{margin:4px 0 12px}
+</style>
+<main>
+<b>GAMEBRAIN / OFFLINE REHEARSAL</b>
+<h1>Which teaser and words will leave the studio?</h1>
+<nav id="cases" aria-label="Examples"></nav>
+<p id="cue"></p>
+<section id="steps"></section>
+<dl id="record" aria-live="polite"></dl>
+<p>Fictional approvals in this tab only. Choose another example to reset.</p>
+</main>
+<script>
+const cases=[
+  ['Film','Clip C starts half a second earlier. Keep the pause?','C · Longer pause','Would you wait for the tick?'],
+  ['Game','A light changes when control returns. Can you spot it?','Platform signal','Where would you go when the light changes?'],
+  ['Retired copy','Withdraw the approved post after saving the kit. Can another post slip in?','C · Longer pause','Would you wait for the tick?']
+];
+function buttons(id,labels,act) {
+  document.getElementById(id).replaceChildren(...labels.map((label,i)=>{
+    const button=document.createElement('button');
+    button.textContent=label;button.onclick=()=>act(i);return button;
+  }));
+}
+buttons('cases',cases.map(item=>item[0]),i=>{
+  const [,cue,clip,copy]=cases[i];
+  let video=false,text=false,saved=false,retired=false;
+  document.querySelectorAll('nav button').forEach((el,k)=>el.setAttribute('aria-pressed',i===k));
+  document.getElementById('cue').textContent=cue;
+  function render() {
+    const rows=[['Studio only','Viewer notes and the team’s timing decision stay here.'],
+      [video?'Approved MP4':'Draft MP4',clip],
+      [retired?'Retired':text?'Approved post':'Draft post',copy],
+      ['Kit',retired?'Export stopped. Keep the original decision. Choose a new pairing separately.':
+        saved?'Ready · one MP4, this post and a manifest.':video&&text?'Both approved. Save this pair.':'Review both items before saving.']];
+    document.getElementById('record').replaceChildren(...rows.flatMap(row=>row.map((value,k)=>{
+      const cell=document.createElement(k?'dd':'dt');cell.textContent=value;return cell;
+    })));
+  }
+  buttons('steps',['Approve video','Approve post','Save pair',...(i===2?['Retire post']:[])],k=>{
+    if(k===0)video=true;
+    if(k===1)text=true;
+    if(k===2 && video && text)saved=true;
+    if(k===3 && saved)retired=true;
+    render();
+  });
+  render();
+});
+document.querySelector('nav button').click();
+</script>
+</html>
