@@ -1,5 +1,11 @@
 export const rate = 48000;
+// Rehearsals are 24 fps. Each frame is exactly 2,000 audio samples.
+export function frameCue(cue, seconds) {
+  if (!/^frame-(0|[1-9]\d{0,2})$/u.test(cue)) return false;
+  return Number(cue.slice(6)) <= seconds * 24 - 6;
+}
 export function cueTime({ seconds, cue }) {
+  if (frameCue(cue, seconds)) return Number(cue.slice(6)) / 24;
   return cue === 'middle' ? seconds * .5 : cue === 'late' ? seconds - .75 : 0;
 }
 const tone = (hz, t) => Math.sin(2 * Math.PI * hz * t);

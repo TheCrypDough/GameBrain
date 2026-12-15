@@ -6,7 +6,7 @@ import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import { stageSettings } from './animatic.mjs';
 import { inspectMedia } from './inspect-media.mjs';
-import { rate, stageSound } from './stage-sound.mjs';
+import { frameCue, rate, stageSound } from './stage-sound.mjs';
 import { saveSnapshot } from './private-media.mjs';
 
 const fps = 24;
@@ -58,7 +58,9 @@ export async function renderStage(shots, format, work, { executablePath, filenam
 export async function retimeStage(picture, shots, scratch, { ffmpeg, probe, reviewMedia }) {
   if (shots.length !== 1) throw new Error('Choose one rehearsal scene.');
   const [shot] = shots;
-  const settings = stageSettings({ ...shot, seconds: String(shot.seconds) });
+  const precise = frameCue(shot.cue, shot.seconds);
+  const settings = stageSettings({ ...shot, seconds: String(shot.seconds), cue: precise ? 'start' : shot.cue });
+  if (precise) settings.cue = shot.cue;
   const source = join(scratch, 'picture.mp4'), pcm = join(scratch, 'timing.pcm'), clip = join(scratch, 'take.mp4');
   const saved = await reviewMedia.withVerified(picture, (handle, info) => saveSnapshot(handle, info, source));
   if (saved.sha256 !== picture.sha256 || saved.size !== picture.size) throw new Error('The recorded scene changed.');

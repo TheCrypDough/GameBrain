@@ -1,4 +1,5 @@
 import { choice, required, StudioError } from './studio-fields.mjs';
+import { frameCue } from './stage-sound.mjs';
 
 export const stageOptions = {
   scene: { beacon: 'Lighthouse at dusk', sunrise: 'City at dawn', rail: 'Midnight train', lift: 'Inside the lift',
@@ -29,7 +30,7 @@ export function stageRecipe(board, fields) {
 export function stageSummary(shot) {
   const { scene, move, seconds, sound, cue } = stageOptions;
   return [scene[shot.scene], move[shot.move], seconds[shot.seconds], sound[shot.sound],
-    shot.sound !== 'silence' && cue[shot.cue]].filter(Boolean).join(' · ');
+    shot.sound !== 'silence' && (frameCue(shot.cue, shot.seconds) ? 'Frame ' + shot.cue.slice(6) : cue[shot.cue])].filter(Boolean).join(' · ');
 }
 
 // Only one existing placement can change in a team timing experiment.

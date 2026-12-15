@@ -49,7 +49,8 @@ import { creativeGuides, guidedCrewLimit, transitionTeam } from './creative-guid
 import { createTeamChecks } from './team-check.mjs';
 import { productionHandoff, prototypePhonePlan, reviewMove, savedGame } from './production-handoff.mjs';
 import { comparisonCrew, comparisonDiscussion, comparisonPlanSource, comparisonReports, comparisonRoles, comparisonStudy } from './comparison-coaching.mjs';
-import { soundCrew, soundEvidence } from './sound-review.mjs';
+import { cueLabel, retakeCrew, soundCrew, soundEvidence, timingOptions } from './sound-review.mjs';
+import { cueTime } from './stage-sound.mjs';
 import { releaseExperiment } from './release-experiment.mjs';
 import { comparisonChanges } from './comparison-changes.mjs';
 import { cueVerdicts, preferredRevision, sceneChange, sceneCheck } from './revision-comparison.mjs';
@@ -2892,8 +2893,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     },
     stageSoundSource(projectId, renderId) {
       const render = content.render(projectId, renderId);
-      const row = db.prepare(`SELECT t.position, t.input -> '$.planStage' AS source FROM mission_task t
+      const row = db.prepare(`SELECT t.position, j.input -> '$.planStage' AS source FROM mission_task t
         JOIN mission_run r ON r.task_id = t.id AND r.state = 'completed'
+        JOIN local_job j ON j.task_id = t.id AND j.id = r.delivery_id AND j.status = 'completed' AND j.provider = 'ffmpeg'
         WHERE t.mission_id = ? AND r.delivery_id = ?`).get(render.mission_id, renderId);
       const request = row?.source && JSON.parse(row.source);
       const index = request?.intent === 'scenes' ? row.position - 1 : request?.intent === 'sound' ? request.index : -1;
@@ -2929,6 +2931,31 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const b = this.stageSoundSource(projectId, take.recording.id);
       return { A: a, B: b, evidence: soundEvidence(a, b, this.playableProposal(projectId, a.planId)) };
     },
+    soundCandidates(projectId, renderId, takeId) {
+      this.stageSoundTake(projectId, renderId, takeId);
+      const rows = db.prepare(`SELECT m.id FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 4
+        JOIN mission_run r ON r.task_id = t.id AND r.state = 'completed'
+        WHERE m.project_id = ? AND t.input ->> '$.soundReview.takeId' = ?
+          AND t.input ->> '$.soundReview.renderId' = ? AND t.input -> '$.retakeTasks' IS NOT NULL
+        ORDER BY m.rowid DESC`).all(projectId, takeId, renderId);
+      return rows.map(row => this.soundCandidate(projectId, renderId, takeId, row.id));
+    },
+    soundCandidate(projectId, renderId, takeId, id) {
+      const detail = this.details(projectId, id);
+      const source = detail.soundReview;
+      if (!source?.revision || source.renderId !== renderId || source.takeId !== takeId || !detail.complete) {
+        throw new StudioError('Finish the revision in its original screening room.', 409);
+      }
+      const render = content.render(projectId, detail.tasks[3].delivery_id);
+      const saved = this.stageSoundSource(projectId, render.id);
+      const shot = saved.shots[saved.index];
+      const follow = repairResult(id, detail.tasks[2].id, 'ollama')?.soundTest?.follow;
+      if (![0, 1].includes(follow)) throw new StudioError('Check the approved timing proposal.', 409);
+      const proposal = detail.tasks[follow];
+      return { id, renderId: render.id, title: render.title, cue: shot.cue, startsAt: cueTime(shot),
+        contributor: proposal.specialist, check: proposal.answer,
+        sha256: render.preview.sha256, note: detail.goal, selected: source.selected, revisionId: render.revision_id };
+    },
     soundDiscussion(projectId, renderId, takeId, id) {
       if (!id) id = comparisonCheckMissions(projectId, takeId, 'soundReview', 'takeId')[0]?.id;
       if (!id) return null;
@@ -2943,7 +2970,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.status = 'completed'
         WHERE t.mission_id = ? ORDER BY t.position`).all(id).map(row => ({ name: row.specialist,
           ...(row.state === 'completed' && { answer: row.answer, exercise: JSON.parse(row.exercise) }) }));
+      const candidateId = source.revision && detail.complete ? id : source.candidateId;
       return { id, question: detail.goal, selected: source.selected, checks, complete: detail.complete,
+        ...(source.revision && { revision: source.revision }),
+        ...(candidateId && { candidate: this.soundCandidate(projectId, renderId, takeId, candidateId) }),
         state: detail.tasks.some(task => task.run_state === 'failed') ? 'failed' : detail.state,
         ...(detail.state === 'draft' && current?.id === source.scopeId && current.mode === 'mission' && { reviewKey: detail.reviewKey }) };
     },
@@ -2954,9 +2984,34 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (!batchIdPattern.test(requestId ?? '') || !canConsultSpecialists(current) || current.id !== scopeId) {
           throw new StudioError('Check Plan permission and reopen the scene.', 409);
         }
-        const selected = choice(fields.take, { A: true, B: true }, 'recording');
-        const question = required(fields.question, 'Your question', 400);
+        const revising = fields.intent === 'revise';
+        const candidateId = fields.candidateId;
+        const selected = choice(fields.take, revising ? { A: true, B: true, neither: true }
+          : candidateId ? { A: true, B: true, C: true } : { A: true, B: true }, 'recording');
+        const question = required(fields.question, revising ? 'Your verdict' : 'Your question', 400);
         const soundReview = { renderId, takeId, scopeId, requestId, selected };
+        const { evidence, A } = this.soundPair(projectId, renderId, takeId);
+        if (revising) {
+          if (!canRenderCut(current) || !fields.parent || candidateId) {
+            throw new StudioError('Open the completed team discussion with Plan and Render enabled.', 409);
+          }
+          const earlier = this.soundDiscussion(projectId, renderId, takeId, fields.parent);
+          if (!earlier?.complete || earlier.revision || earlier.candidate) {
+            throw new StudioError('Finish the original A/B discussion before requesting a different take.', 409);
+          }
+          const choices = timingOptions(evidence);
+          const direction = choice(fields.direction, choices, 'timing direction');
+          soundReview.revision = { parent: earlier.id, direction, ...choices[direction] };
+          evidence.previousScreening = { question: earlier.question, checked: earlier.selected,
+            reports: earlier.checks.map(({ name, answer }) => ({ name, answer })) };
+          evidence.kind = 'retake';
+          evidence.revision = choices[direction];
+        } else if (candidateId) {
+          const c = this.soundCandidate(projectId, renderId, takeId, candidateId);
+          soundReview.candidateId = c.id;
+          evidence.retake = { favorite: c.selected, verdict: c.note };
+          evidence.startsAtSeconds.C = c.startsAt;
+        }
         const prior = db.prepare(`SELECT m.id, m.goal, t.input -> '$.soundReview' AS metadata FROM mission m
           JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
           WHERE m.project_id = ? AND t.input ->> '$.soundReview.requestId' = ?`).get(projectId, requestId);
@@ -2966,15 +3021,28 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           }
           return prior.id;
         }
-        const { evidence } = this.soundPair(projectId, renderId, takeId);
-        const id = create(projectId, { title: 'From film to first move · ' + evidence.picture, goal: question });
-        soundCrew.forEach(([name, instructions], i) => {
+        const title = revising ? 'Direct take C' : candidateId ? 'Check the revised scene' : 'From film to first move';
+        const id = create(projectId, { title: title + ' · ' + evidence.picture, goal: question });
+        const retakeTasks = [];
+        for (const [i, [name, instructions]] of (revising ? retakeCrew : soundCrew).entries()) {
           const input = { ...experimentWork(projectId, specialistNamed(name), current), soundReview };
+          if (revising && i === 1) input.directorProposal = retakeTasks[0];
           input.specialistWork.comparison = { ...evidence, selected };
           const task = { specialist: name, agentId: specialistConsultant.id, action: 'plan', instructions };
           validateTask(task, input);
-          insertTask(id, i + 1, task, input);
-        });
+          retakeTasks.push(insertTask(id, i + 1, task, input));
+        }
+        if (revising) {
+          const { index, shots, planId, teamId } = A;
+          const planStage = { intent: 'sound', index, shots, planId, teamId, renderId, scopeId, requestId };
+          const input = { workspace: current.workspace, format: 'landscape', title: 'Take C · ' + evidence.picture,
+            soundReview, retakeTasks, planStage, stageShots: [shots[index]], stagePicture: A.preview };
+          const task = { specialist: ffmpegSpecialist.name, agentId: ffmpegSpecialist.id, action: 'render',
+            instructions: 'Make one private MP4 using the selected cue. Keep the recorded picture. Allowed frames at 24 fps · ' +
+              soundReview.revision.frames.join(', ') + '. Leave the film and game drafts intact.' };
+          validateTask(task, input);
+          insertTask(id, 4, task, input);
+        }
         if (current.mode === 'yolo') startReady(id, current);
         return id;
       });
@@ -6415,6 +6483,30 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     },
     dispatchInput(claim) {
       const input = claim.input ? JSON.parse(claim.input) : undefined;
+      if (input?.soundReview && input.soundReview.scopeId !== scope(claim.project_id)?.id) {
+        return { blockedReason: 'Reopen the screening room to confirm the current project permissions.' };
+      }
+      if (input?.directorProposal) {
+        const first = repairResult(claim.mission_id, input.directorProposal, 'ollama')?.soundTest;
+        const choices = input.specialistWork.comparison.revision;
+        if (!choices.frames.includes(first?.frame)) return { blockedReason: 'Check the director’s proposed cue.' };
+        if (choices.frames.length > 1) choices.frames = choices.frames.filter(frame => frame !== first.frame);
+      }
+      if (input?.retakeTasks) {
+        // Resolve only the completed handoffs from this approved mission. The
+        // immutable task keeps the range. The actual job keeps the exact shot.
+        const [film, game, lead] = input.retakeTasks.map(id => repairResult(claim.mission_id, id, 'ollama')?.soundTest);
+        const selected = [film, game][lead?.follow];
+        const review = input.soundReview;
+        if (!film || !game || ![0, 1].includes(lead?.follow) || !review.revision.frames.includes(selected?.frame)) {
+          return { blockedReason: 'Check the approved cue frames, permissions and both timing handoffs.' };
+        }
+        const stage = input.planStage;
+        const shot = { ...stage.shots[stage.index], cue: 'frame-' + selected.frame };
+        stage.shots[stage.index] = shot;
+        input.stageShots = [shot];
+        input.title += ' · ' + cueLabel(selected.frame);
+      }
       if (input?.sourceReview?.leadTaskId) {
         try { input.sourceReview = resolveSourceTeam(claim.mission_id, input.sourceReview); }
         catch (error) {

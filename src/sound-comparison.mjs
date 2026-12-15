@@ -3,7 +3,7 @@ import { readChunks } from './studio-files.mjs';
 import { StudioError } from './studio-fields.mjs';
 import { cueTime } from './stage-sound.mjs';
 
-// This export contains exactly two verified rehearsal recordings and their
+// This export contains only the verified rehearsal recordings and their
 // cue times. No project graph, local URLs, agent text or viewer telemetry.
 export async function verifiedRecording(media, reviewMedia) {
   return reviewMedia.withVerified(media, async (handle, info) => {
@@ -24,6 +24,7 @@ const controls = `
 const clips = [...document.querySelectorAll('video')];
 const buttons = [...document.querySelectorAll('button[data-play]')];
 const status = document.querySelector('[role=status]');
+const name = index => 'ABC'[index];
 let sequence = false;
 function play(index, both) {
   sequence = both;
@@ -33,18 +34,18 @@ function play(index, both) {
     buttons[i].setAttribute('aria-pressed', String(i === index));
   }
   const video = clips[index];
-  status.textContent = both ? 'A · B plays next' : index ? 'B' : 'A';
+  status.textContent = name(index) + (both && clips[index + 1] ? ' · ' + name(index + 1) + ' plays next' : '');
   video.currentTime = 0;
   video.play().catch(() => {
-    if (!video.hidden) status.textContent = 'Use the video controls to play ' + (index ? 'B' : 'A');
+    if (!video.hidden) status.textContent = 'Use the video controls to play ' + name(index);
   });
 }
 for (const [index, video] of clips.entries()) {
   buttons[index].onclick = () => play(index, false);
   video.onended = () => {
     if (video.hidden) return;
-    if (sequence && index === 0) play(1, false);
-    else status.textContent = (index ? 'B' : 'A') + ' · Finished';
+    if (sequence && clips[index + 1]) play(index + 1, true);
+    else status.textContent = name(index) + ' · Finished';
   };
 }
 document.querySelector('[data-both]').onclick = () => play(0, true);
@@ -52,10 +53,12 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) for (const clip of clips) clip.pause();
 });`;
 
-export async function soundComparison(original, revised, reviewMedia) {
-  const a = original.shots[original.index], b = revised.shots[revised.index];
-  const first = await verifiedRecording(original.preview, reviewMedia);
-  const second = await verifiedRecording(revised.preview, reviewMedia);
+export async function soundComparison(original, revised, reviewMedia, third) {
+  const clips = [];
+  for (const source of [original, revised, third].filter(Boolean)) {
+    const shot = source.shots[source.index];
+    clips.push({ name: 'ABC'[clips.length], start: cueTime(shot).toFixed(2), video: await verifiedRecording(source.preview, reviewMedia) });
+  }
   const hash = createHash('sha256').update(controls).digest('base64');
   return `<!doctype html><html lang="en"><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -74,12 +77,12 @@ export async function soundComparison(original, revised, reviewMedia) {
     @media(max-width:480px){[data-both]{flex:1 0 100%}}
     </style><main><header><b>GameBrain · Listening room</b><span role="status">A · Ready</span></header>
     <h1>When does the wait feel longer?</h1>
-    <p>Watch the same shot twice with sound on. Decide before you reveal the change.</p>
-    <video controls playsinline preload="auto" aria-label="Take A" src="data:video/mp4;base64,${first}"></video>
-    <video controls playsinline preload="auto" hidden aria-label="Take B" src="data:video/mp4;base64,${second}"></video>
-    <section><button data-play aria-pressed="true">Play A</button><button data-play aria-pressed="false">Play B</button>
-      <button data-both>Play A then B</button></section>
-    <details><summary>Reveal the change</summary><p>Both shots last ${a.seconds} seconds. The sound starts ${cueTime(a).toFixed(2)} seconds into A and ${cueTime(b).toFixed(2)} seconds into B. Only the timing of the sound changed.</p>
+    <p>Watch the same shot ${third ? 'three times' : 'twice'} with sound on. Decide before you reveal the change.</p>
+    ${clips.map(({ name, video }, i) => `<video controls playsinline preload="auto"${i ? ' hidden' : ''} aria-label="Take ${name}" src="data:video/mp4;base64,${video}"></video>`).join('')}
+    <section>${clips.map(({ name }, i) => `<button data-play aria-pressed="${!i}">Play ${name}</button>`).join('')}
+      <button data-both>${third ? 'Play A, B and C' : 'Play A then B'}</button></section>
+    <details><summary>Reveal the change</summary><p>Each shot lasts ${original.shots[original.index].seconds} seconds. Only the timing of the sound changed.</p>
+    <p>${clips.map(({ name, start }) => `${name} starts at ${start} s`).join(' · ')}</p>
     <p>Try watching again on mute. Does the picture still give you the same sense of time?</p></details>
     </main><script>${controls}</script></html>`;
 }

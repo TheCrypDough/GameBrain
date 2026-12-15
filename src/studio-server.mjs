@@ -4025,19 +4025,33 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const missions = store.missions;
           const discussion = id => missions.soundDiscussion(projectId, renderId, takeId, id);
           const query = url.searchParams;
+          if (method === 'GET' && query.has('recordings')) {
+            return canvasReply(response, missions.soundCandidates(projectId, renderId, takeId));
+          }
           if (method === 'GET' && query.has('feed')) {
             return canvasReply(response, discussion(query.get('discussion')));
           }
           if (!reviewMedia) throw new StudioError('Check the Studio recordings.', 409);
           const pair = missions.soundPair(projectId, renderId, takeId);
-          const recording = key => {
+          const recording = (key, candidateId) => {
+            if (key === 'C' && candidateId) {
+              const saved = missions.soundCandidate(projectId, renderId, takeId, candidateId);
+              return store.content.render(projectId, saved.renderId);
+            }
             if (key !== 'A' && key !== 'B') throw new StudioError('Choose A or B.');
             return store.content.render(projectId, pair[key].renderId);
           };
           const canPin = webBuilds && libraryFiles;
+          if (method === 'GET' && query.has('listen')) {
+            const render = recording('C', query.get('candidate'));
+            const html = await soundComparison(pair.A, pair.B, reviewMedia, missions.stageSoundSource(projectId, render.id));
+            response.setHeader('Content-Type', 'text/html; charset=utf-8');
+            response.setHeader('Content-Disposition', 'attachment; filename="gamebrain-three-takes.html"');
+            return response.end(html);
+          }
           if (method === 'GET' && (query.has('trial') || query.has('offline'))) {
             const key = query.get('take');
-            const render = recording(key);
+            const render = recording(key, query.get('candidate'));
             const options = query.has('offline') ? { recording: await verifiedRecording(render.preview, reviewMedia) } : { embedded: true };
             const trial = sceneRehearsal(projectId, render, options);
             response.setHeader('Content-Security-Policy', trial.policy);
@@ -4051,13 +4065,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               "; script-src 'self'; connect-src 'self'; media-src 'self'; frame-src 'self'");
             return page(response, soundRoomPage(store.project(projectId), path, pair.evidence,
               { A: recording('A'), B: recording('B') }, canPin ? store.cinematicGames(projectId) : [], review,
-              runner.localTextConfigured && canConsultSpecialists(scope) ? scope : null));
+              runner.localTextConfigured && canConsultSpecialists(scope) ? scope : null,
+              runner.stageConfigured && canRenderCut(scope)));
           }
           if (method !== 'POST') throw new StudioError('Use the rehearsal controls.', 405);
           const fields = await formData(request, 8192);
           if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.', 401);
           if (fields.intent === 'pin' && canPin) {
-            const render = recording(fields.take);
+            const render = recording(fields.take, fields.candidateId);
             if (render.id !== fields.renderId) throw new StudioError('Review the selected take before pinning.', 409);
             return await pinGameScene({ render, fields, games: store.cinematicGames(projectId), reviewed: [],
               request, response, session, origin });
@@ -4065,11 +4080,15 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (!runner.localTextConfigured) throw new StudioError('Connect a local model to ask the team.', 409);
           if (fields.intent === 'approve' && fields.missionId) {
             const draft = discussion(fields.missionId);
-            if (!draft?.reviewKey || fields.reviewed !== draft.reviewKey) throw new StudioError('Check this discussion and its permissions again.', 409);
+            if (!draft?.reviewKey || fields.reviewed !== draft.reviewKey || (draft.revision && !runner.stageConfigured)) {
+              throw new StudioError('Check this discussion, local tools and permissions again.', 409);
+            }
             missions.authorize(projectId, draft.id, 'mission', fields.reviewed);
             return canvasReply(response, discussion(draft.id));
           }
-          if (fields.intent !== 'ask') throw new StudioError('Choose a rehearsal action.');
+          if (fields.intent !== 'ask' && !(fields.intent === 'revise' && runner.stageConfigured)) {
+            throw new StudioError('Choose an available rehearsal action.');
+          }
           const id = missions.draftSoundReview(projectId, renderId, takeId, fields, (task, input) => runner.validateTask(task, input));
           return canvasReply(response, { ...discussion(id), nextId: randomUUID() }, 201);
         }

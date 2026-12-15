@@ -62,7 +62,7 @@ Try “The lift stops between floors. Ring the bell to see sunrise. Wait without
 
 Neither path publishes. Renders and crew takes use existing mission records and managed media. Include both the database and its assets in backups.
 
-Run `node --test --test-name-pattern="one idea stages|one idea fills" test/creative-guide.test.mjs`. Set `GAMEBRAIN_TEST_CHROMIUM` to the browser executable and `GAMEBRAIN_TEST_FFMPEG=1` for playback, rendering, both revisions and relocated restore. Set `GAMEBRAIN_TEST_PLAN_STAGE_OPENBOT` to an installed Ollama model name for live specialist handoffs through OpenBot.
+Run `node --test --test-name-pattern="one idea stages|one idea fills|sound exercises|a revised sound cue" test/creative-guide.test.mjs`. Set `GAMEBRAIN_TEST_CHROMIUM` to the browser executable and `GAMEBRAIN_TEST_FFMPEG=1` for playback, rendering, revisions and relocated restore. Set `GAMEBRAIN_TEST_PLAN_STAGE_OPENBOT` to an installed Ollama model name for live specialist handoffs through OpenBot. To check native OpenBot delivery with scripted replies, leave that model unset and use `GAMEBRAIN_TEST_PLAN_STAGE_TRANSPORT=1`.
 
 #### Compare sound in a scene
 
@@ -87,7 +87,18 @@ Once B is ready, choose **Watch or play with the team**. Keep the editor tab ope
 
 **Download film** saves the selected MP4. **Offline game** puts that recording and the sample game in one HTML file without project links, chat or play history. Anyone with the file can play it. Under **Use in my project** you can save a private film revision or pin the recording to a saved browser game and choose its event. A pin leaves the original game intact. To change only one placement in the playable film, use the original editor tab.
 
-Run the [playable rehearsal test](../test/creative-guide.test.mjs) above with Chromium and FFmpeg to compare the encoded streams, finish the offline game, check the team handoffs, and reopen the discussion and playable revisions after a relocated restore.
+#### Direct a new take
+
+Suppose the clock starts too soon in B and you barely hear it in A. What would happen if the lift felt stuck for a moment before the ticking started?
+
+1. Finish the team review, then open **Direct a new take**. Say whether A, B or neither came closer. Write what you noticed. Choose **Between A and B** to keep the new cue inside that gap. You can also try **Before both** or **After both** when there is room. The list shows the actual options in seconds.
+2. With Plan and Render enabled, **Draft take C** shows the allowed frames at 24 frames per second, counting from zero. Approve the crew and one recording. In Scoped YOLO, **Make take C now** starts the same work immediately. Open **Mission details** for progress and pause controls.
+3. The Film Director uses your verdict and the earlier discussion to pick a cue and a listening check. The Gameplay Designer receives that handoff and proposes a different timing when one is available. The lead picks one proposal. FFmpeg copies the original picture and makes a separate audio track at the selected frame. You can keep watching or playing while it runs.
+4. Choose **C** or **Try the lead’s check**. The three lines show how long each sound has before the cut. **Compare all three offline** plays the recordings without the private discussion. Anyone with that file can watch all three. Try **Play** to see how it feels to make the first move.
+5. Under **Check all three with the team**, describe what improved and what still feels wrong. Add a first move if useful. The team receives your earlier verdict, all three timings and your new observation. **Earlier discussion** takes you back to the proposals.
+6. To keep the new timing in the playable film, return to the editor’s original comparison. **Check for take C** refreshes recordings for this exact A/B pair. If you directed several versions, choose one. Play **C · Crew** with the adjacent shot and try the specialist’s check. Expand **Your direction and the team discussion** to revisit the decision. **Use C in this scene** changes a single placement. Undo or save a private revision when you’re ready. Other uses of the recording and earlier revisions stay intact.
+
+The [playable rehearsal test](../test/creative-guide.test.mjs) compares video and audio streams, plays the offline exports, checks the handoffs and restores the discussion and playable revisions in another directory.
 
 ### Speak a draft
 
