@@ -2163,6 +2163,11 @@ test('whole scene rehearsal plays two trims of one clip around a gap, changes ta
   assert.ok(await checkFit());
   assert.ok(await find('[data-save]').isHidden());
   assert.ok(await find('[data-next]').isVisible());
+  const viewport = screen.viewportSize();
+  await screen.setViewportSize({ width: 320, height: 740 });
+  assert.ok(await checkFit());
+  assert.ok(await find('[data-next]').evaluate(node => node.getBoundingClientRect().bottom <= innerHeight));
+  await screen.setViewportSize(viewport);
   await find('[data-compare]').tap();
   assert.equal(await find('[data-seek]').getAttribute('max'), '6.5');
   await find('[data-original]').tap();

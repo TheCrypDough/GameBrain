@@ -85,6 +85,11 @@ main { padding-bottom: 72px; }
   .stage-monitor:has(.stage-proposal) { --screen-height: 23vh; }
   .stage-layout .stage-controls button { font-size: .82rem; padding: 9px 8px; }
 }
+@media (max-width: 360px) {
+  .stage-proposal { font-size: .84rem; padding-left: 8px; }
+  .stage-proposal .row { gap: 6px; }
+  .stage-proposal button { padding-inline: 7px; }
+}
 h1, h2, h3, p { margin: 0; overflow-wrap: anywhere; }
 h1 { font-size: clamp(2.6rem, 8vw, 5.5rem); line-height: .98; font-weight: 680; letter-spacing: -.065em; }
 h2 { font-size: 1.22rem; line-height: 1.2; letter-spacing: -.02em; margin-bottom: 16px; }
@@ -143,8 +148,10 @@ nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent
 .idea-room small { display: block; color: var(--muted); }
 .idea-room .row { gap: 12px 20px; margin-bottom: 12px; }
 @media (max-width: 760px) {
-  body:has(.idea-room, .studio-home, .practice-stage) .header-inner { min-height: 56px; gap: 8px; font-size: .85rem; }
-  body:has(.idea-room, .studio-home, .practice-stage) .header-inner nav { gap: 10px; }
+  body:has(.idea-room, .studio-home, .practice-stage, .stage-layout) .header-inner { min-height: 56px; gap: 8px; font-size: .85rem; }
+  body:has(.idea-room, .studio-home, .practice-stage, .stage-layout) .header-inner nav { gap: 10px; }
+  .stage-heading { padding-block: 9px; }
+  .stage-monitor [data-next] > a { margin-top: 8px; }
   .idea-columns { grid-template-columns: 1fr; gap: 12px; }
   .idea-room [data-invite] { margin-bottom: 0; border-bottom: none; }
   .idea-room [data-invite]:not([open]) summary { padding-bottom: 2px; }
