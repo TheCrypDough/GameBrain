@@ -102,7 +102,7 @@ async function launchStudio(t, model) {
         if (live) return live.complete(request);
         if (packet.releaseObservation) {
           const follow = packet.priorHandoff ?
-            { edit: 'response', question: 'Can you count both pulses now?' } :
+            { edit: 'response' } :
             { inputCause: 'An input might be missed.', feedbackCause: 'overlap' };
           return { complete: true, message: { role: 'assistant', content: JSON.stringify(follow) } };
         }
@@ -175,6 +175,8 @@ test('observation follow-ups keep the test fixed and restrict suggestions to the
   assert.match(handoff, /What the game registered[\s\S]*What the player noticed[\s\S]*two responses/u);
   const measured = observationAdvice(report, main, handoff);
   assert.deepEqual(measured.format.properties.edit.enum, ['response', 'trace']);
+  assert.deepEqual(measured.format.required, ['edit']);
+  assert.match(measured.read('{"edit":"trace"}').answer, /a separate dot for each accepted input[\s\S]*how many distinct responses/iu);
   assert.throws(() => measured.read('{"edit":"clarity","question":"What changes?"}'));
   const advice = observationAdvice(report, main, 'Input or feedback?');
   assert.throws(() => advice.read('{"edit":"Add a third tap","question":"Which one?"}'));
