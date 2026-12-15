@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
 import { guidedGame } from '../src/guided-game.mjs';
-import { studioLead } from '../src/lead-review.mjs';
+import { studioLead, transitionComparison } from '../src/lead-review.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
@@ -186,6 +186,7 @@ test('saved transition delegates a plan from editing to sound to playability on 
     if (i > 1) assert.equal(tasks[i].canvasQuestion.previousTask, mission.tasks[i - 1].id);
   }
   assert.equal(tasks[4].leadReview.maxTasks, 1);
+  assert.equal(tasks[4].leadReview.returnEvent, 'advance-1');
   assert.ok(tasks[4].leadReview.assignments.every(item => item.actions.join() === 'plan'));
   assert.ok(!JSON.stringify(tasks).includes(clip0));
   const auto = store.missions.saveScope(project, { workspace: await realpath('.'), mode: 'yolo',
@@ -196,6 +197,25 @@ test('saved transition delegates a plan from editing to sound to playability on 
   assert.equal(started.tasks.length, 5);
   assert.ok(started.tasks.every(task => task.action === 'plan'));
   assert.ok(JSON.parse(started.tasks.at(-1).input).leadReview.assignments.every(item => item.actions.join() === 'plan'));
+});
+
+test('each transition proposal has a different craft, a muted check and both return paths', () => {
+  const crew = ['editor', 'sound-effects-designer'].map((roleId, index) => ({ roleId, number: index + 1, actions: ['plan'] }));
+  const { proposal } = transitionComparison(crew, 'move-2');
+  const visual = { landmark: 'Light the pier.', tradeoff: 'It may reveal the destination too soon.' };
+  const audio = { sound: 'Ring the bell.', caption: 'Pier bell rings', tradeoff: 'It could mask dialogue.' };
+  const draft = { visual, audio, recommendation: 2, rationale: 'The bell echoes the arrival.' };
+  const { options } = proposal(JSON.stringify(draft)).data.leadProposal;
+  assert.deepEqual(options.map(o => o.tasks[0].roleId), crew.map(item => item.roleId));
+  assert.match(options[1].goal, /Pier bell rings/u);
+  for (const option of options) {
+    assert.match(option.goal, /move-2/u);
+    assert.match(option.tasks[0].instructions, /Skip.*replay.*muted/u);
+  }
+  for (const change of [{ recommendation: 3 }, { audio: { ...audio, sound: visual.landmark } }, { audio: { ...audio, caption: '' } }]) {
+    assert.throws(() => proposal(JSON.stringify({ ...draft, ...change })), /landmark/u);
+  }
+  assert.throws(() => transitionComparison(crew.slice(1), 'won'), /editing/u);
 });
 
 const model = process.env.GAMEBRAIN_TEST_GUIDE_OPENBOT;
@@ -213,6 +233,7 @@ test('local OpenBot crew plans two ways to return to play', { skip: !model, time
   assert.ok(complete, JSON.stringify(tasks.map(task => [task.run_state, task.last_error])));
   const { options } = JSON.parse(tasks.at(-1).lead_proposal);
   assert.deepEqual(options.map(option => option.tasks.map(task => task.action)), [['plan'], ['plan']]);
+  assert.deepEqual(options.map(option => option.tasks[0].roleId), ['editor', 'sound-effects-designer']);
   t.diagnostic(tasks.map(task => task.specialist + ' · ' + (task.answer ?? '').slice(0, 290)).join('\n'));
   t.diagnostic(options.map(option => option.goal).join('\n'));
 });

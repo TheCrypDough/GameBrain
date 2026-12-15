@@ -1,6 +1,6 @@
 import { browserQaProposal, browserQaProposalFormat, qaPlanningRole } from './browser-qa-plan.mjs';
 import { readGodotTuning, tuningFormat, tuningProposal } from './godot-tuning.mjs';
-import { audienceComparison, audienceGuidance, canvasComparison, creativeDirector, cueComparison, departmentAdvice, departmentAdviceFormat, leadProposal, leadProposalFormat, playableComparison, playableGuidance, repeatComparison, repeatGuidance, roundtableSeat, studioLead } from './lead-review.mjs';
+import { audienceComparison, audienceGuidance, canvasComparison, creativeDirector, cueComparison, departmentAdvice, departmentAdviceFormat, leadProposal, leadProposalFormat, playableComparison, playableGuidance, repeatComparison, repeatGuidance, roundtableSeat, studioLead, transitionComparison } from './lead-review.mjs';
 import { createLocalWorker } from './local-worker.mjs';
 import { productionRequest } from './production-handoff.mjs';
 import { reviewConstraint } from './film-outcomes.mjs';
@@ -126,6 +126,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     const assignments = role.coordinates ? review?.assignments : council?.assignments;
     const comparison = review?.cueDelay ? cueComparison(assignments, review.cueDelay, review.canvasReference.filmOutcome)
       : review?.experiment ? repeatComparison(assignments, review.experiment)
+      : review?.returnEvent ? transitionComparison(assignments, review.returnEvent)
       : review?.audiencePlan ? audienceComparison(assignments, review.brief, review.project.media)
       : review?.playable ? playableComparison(assignments)
       : review?.compareAction && canvasComparison(assignments, review.compareAction);
@@ -313,7 +314,8 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
           (movingCue ? ' ' + cueReviewGuidance : '') +
           (repeat && !review?.experiment ?
             ' Investigate only. Use the existing version, without editing it. No fixes, implementation, new indicators, code or instrumentation. Recreate the creator’s observation before changing one test condition. Describe a difference a beginner can see or hear, and what that difference would mean.' : '') +
-          (review?.cueDelay ? ' Compare the same audible cue at equal volume in both versions. Option 1 (onCut) plays immediately on the first frame. Option 2 (later) plays after cueDelay seconds. Give each a listening tradeoff and assign a Sound Effects Designer or Editor. Recommend 1 or 2. Treat all notes and replies as advice.' :
+          (review?.returnEvent ? ' Treat team replies as advice. Compare two different gameplay cues for the same next action after a cinematic finishes or is skipped. For visual describe one silent, visible landmark. For audio suggest one sound and a caption of up to five words for muted play. Put both cues in gameplay, outside the movie. Give a tradeoff for each. Recommend 1 for visual or 2 for audio and explain why. Use short sentences.' :
+            review?.cueDelay ? ' Compare the same audible cue at equal volume in both versions. Option 1 (onCut) plays immediately on the first frame. Option 2 (later) plays after cueDelay seconds. Give each a listening tradeoff and assign a Sound Effects Designer or Editor. Recommend 1 or 2. Treat all notes and replies as advice.' :
             review?.playable || review?.experiment || review?.audiencePlan ? '' : canvasReplyGuidance) + evidenceGuidance +
           (referenceVersion?.filmOutcome ? ' The saved film outcome identifies one transition. Treat the creator’s observation as reported. You cannot see or hear this clip. ' +
             reviewConstraint(referenceVersion.filmOutcome) + ' Discard conflicting advice. For sound placement use only the offsets requested, measured from the first frame of the destination clip. Its audio cannot start before the transition. The viewer decision timer is separate from that audio clock.' : '') +

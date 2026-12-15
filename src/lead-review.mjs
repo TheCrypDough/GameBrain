@@ -338,6 +338,40 @@ export function repeatComparison(assignments, { roles, action, changes }) {
   } };
 }
 
+// Both options survive an immediate skip. Keep ownership and the two replay
+// conditions outside the generated prose so a model cannot trade one away.
+export function transitionComparison(assignments, event) {
+  const crew = ['editor', 'sound-effects-designer'].map(id =>
+    assignments.find(item => item.roleId === id && item.actions.includes('plan')));
+  if (crew.some(item => !item)) throw new Error('Restore editing and sound planning for this transition.');
+  const format = object({
+    visual: object({ landmark: text(125), tradeoff: text(150) }),
+    audio: object({ sound: text(125), caption: text(60), tradeoff: text(150) }),
+    recommendation: { type: 'integer', enum: [1, 2] }, rationale: text(240)
+  });
+  return { format, proposal(answer) {
+    try {
+      const { visual, audio, recommendation, rationale } = JSON.parse(answer);
+      const cue = required(visual.landmark, 'Visual cue', 125);
+      const sound = required(audio.sound, 'Sound cue', 125);
+      const caption = required(audio.caption, 'On-screen cue', 60);
+      const key = value => value.normalize('NFKC').toLowerCase().replace(/[\p{P}\s]/gu, '');
+      if (!key(cue) || !key(sound) || !key(caption) || key(cue) === key(sound)) throw new Error();
+      const options = [
+        ['Lead with a landmark', `Visual cue · ${cue}`, visual.tradeoff],
+        ['Lead with sound', `Sound cue · ${sound}\nCaption when muted · ${caption}`, audio.tradeoff]
+      ].map(([title, hint, tradeoff], i) => ({
+        title, goal: `Try this as control returns after ${event}.\n${hint}`, tradeoff,
+        tasks: [{ assignment: crew[i].number, action: 'plan', instructions:
+          'Plan the gameplay cue in the goal. Skip the clip, then replay to the end. Describe the same next action on both paths. Include a muted check.' }]
+      }));
+      return validateProposal(crew, { recommendation, rationale, options }, 'Main Studio Agent', 1, false);
+    } catch {
+      throw new Error('Provide a visible landmark, a distinct sound, a short caption and a tradeoff for each option. Recommend 1 or 2.');
+    }
+  } };
+}
+
 export function leadProposal(assignments, answer, role = 'Main Studio Agent', maxTasks = 3, distinctAssignments = false) {
   let result;
   try { result = JSON.parse(answer); } catch { result = null; }

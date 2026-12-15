@@ -2275,6 +2275,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       leadReview: { project: { title, media, description }, brief: brief?.body ?? '', assignments, priorReports: 0,
         ...(singlePlan && { maxTasks: 1 }),
         ...(metadata.canvasTeamReview?.experiment && { experiment: metadata.canvasTeamReview.experiment }),
+        ...(metadata.canvasTeamReview && source.transition && { returnEvent: source.transition }),
         ...(metadata.canvasTeamReview?.playable && { playable: true }),
         ...(metadata.canvasTeamReview?.audiencePlan && { audiencePlan: true }),
         ...(metadata.canvasTeamReview?.cueDelay && { cueDelay: metadata.canvasTeamReview.cueDelay }),

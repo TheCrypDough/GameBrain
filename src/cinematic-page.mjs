@@ -29,7 +29,7 @@ function eventRow({ source, clips }, cue, index = 0) {
 function team(base, { previous, current, scope }) {
   if (!previous) return '';
   return `<section class="panel" id="return-to-play" tabindex="-1"><h2>Plan the return to play</h2>
-    <p>Discuss a saved event in <strong>${e(current.label)}</strong>. The Cinematics &amp; Editorial Lead hands off to the Editor, Sound Effects Designer and Playability Specialist. The Main Studio Agent compares their ideas.</p>
+    <p>Discuss a saved event in <strong>${e(current.label)}</strong>. The Cinematics &amp; Editorial Lead hands off to the Editor, Sound Effects Designer and Playability Specialist. The Main Studio Agent compares a visual landmark with a sound cue that also works on mute.</p>
     ${scope ? `<form method="post">
       <input type="hidden" name="intent" value="team"><input type="hidden" name="requestId" value="${randomUUID()}">
       <input type="hidden" name="scopeId" value="${e(scope.id)}">
