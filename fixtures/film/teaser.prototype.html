@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Night shift · Teaser prototype</title>
+<style>
+body{margin:3vh auto;padding:0 16px;max-width:660px;background:#101719;color:#edf3f1;font:16px/1.5 system-ui}
+h1,h2,p{margin:12px 0}h2{font-size:18px}section{padding:10px 16px;border-left:3px solid #80e5c5;background:#182527}
+button{font:inherit;color:inherit;background:#223336;border:1px solid #496363;border-radius:6px;padding:8px 12px;margin:3px;cursor:pointer}
+[aria-pressed=true],button:hover:enabled{background:#80e5c5;color:#102529}button:disabled{opacity:.5}
+small,b{color:#80e5c5}dd{margin:0 0 8px}dt{font-weight:bold}
+</style>
+<small>GAMEBRAIN &nbsp; / &nbsp; NIGHT SHIFT &nbsp; / &nbsp; OFFLINE PROTOTYPE</small>
+<h1>Which moment gets the pitch?</h1>
+<p>If you change the cut, should a teaser and four channel drafts move with it? Try a different scene or a later version. All material here is fictional and stays in this tab.</p>
+<section aria-live="polite"><b id="status"></b><dl id="record"></dl></section>
+<h2>Try any action</h2><div id="actions"></div>
+<h2>Walk through a case</h2><div id="cases"></div><p id="hint"></p><div id="steps"></div>
+<script>
+const names=['Film · v1','Choice · v1','Outcome · v1','Game opening · v1','Film · v2'];
+const actions=[...names,'Trim 0–2 s','Choose public sentence','Ask the launch team','Add press draft','Reset'];
+const cases=[
+ ['Newer cut','A new cut should start empty. Return to the first one to recover your draft.',[5,6,7,4,7,0]],
+ ['Same clip twice','The choice and outcome share footage. Create separate pitches without losing either one.',[1,5,6,7,2,7,5,6,7,1]],
+ ['Press permission','Writers receive your sentence. Adding a video to press materials is a separate action.',[3,5,7,6,7,8]]
+];
+const initial=()=>({at:0,work:{},status:'Choose a moment to introduce.'});
+function apply(state,action){
+  if(action===9)return initial();
+  if(action<5)return {...state,at:action,status:'Opened '+names[action]};
+  const item={...state.work[state.at]};
+  let status='Render an excerpt first.';
+  if(action===5){item.clip=true;status='Private excerpt ready.'}
+  else if(item.clip){
+    if(action===6){item.sentence='The lift stops between floors.';status='One sentence ready for the writers.'}
+    if(action===7){if(item.sentence){item.drafts=4;status='Four drafts ready for your review.'}else status='Choose a public sentence first.'}
+    if(action===8){item.press=true;status='Video added for separate approval.'}
+  }
+  return {...state,status,work:{...state.work,[state.at]:item}};
+}
+let state,tab,index;
+const el=id=>document.getElementById(id);
+function buttons(id,labels,click){
+  el(id).replaceChildren(...labels.map((label,i)=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>click(i);return b}));
+}
+function show(){
+  const item=state.work[state.at]||{};
+  el('status').textContent=state.status;
+  el('record').innerHTML=[['Saved moment',names[state.at]],['Teaser',item.clip?'0–2 seconds':'No excerpt'],['Writers receive',item.sentence||'No sentence'],['Channel drafts',item.drafts?'Social · Store · Press · Newsletter':'None'],['Press video',item.press?'Pending approval':'None'],['Published','Nothing']].map(([k,v])=>'<dt>'+k+'</dt><dd>'+v+'</dd>').join('');
+  const [,hint,steps]=cases[tab];
+  el('hint').textContent=hint;
+  for(const [id,n] of [['actions',state.at],['cases',tab]])[...el(id).children].forEach((b,i)=>b.setAttribute('aria-pressed',n===i));
+  buttons('steps',steps.map((v,i)=>(index>i?'✓ ':i+1+'. ')+actions[v]),i=>{state=apply(state,steps[i]);index++;show()});
+  [...el('steps').children].forEach((b,i)=>b.disabled=i!==index);
+}
+function reset(i){tab=i;index=0;state=initial();show()}
+buttons('cases',cases.map(c=>c[0]),reset);
+buttons('actions',actions,i=>{index=0;state=apply(state,i);show()});
+reset(0);
+</script></html>
