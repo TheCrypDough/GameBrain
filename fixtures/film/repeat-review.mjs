@@ -10,7 +10,7 @@ export function filmObservationReply(packet) {
   const report = packet.releaseObservation;
   assert.doesNotMatch(JSON.stringify(packet), /Private viewer observation|private note about taking|second chime|\.mp4/u);
   if (report?.kind === 'branching') {
-    assert.match(report.path, /Follow the echo/u);
+    assert.match(report.path, /Follow the echo|Listen/u);
     assert.equal(report.positionMs, null);
   } else if (report) assert.equal(report.positionMs, 950);
   const content = !report ? { choice: 'first', ...(packet.priorHandoff && { question: 'When do you expect to hear the cue?' }) }
@@ -20,7 +20,7 @@ export function filmObservationReply(packet) {
   return { complete: true, message: { role: 'assistant', content: JSON.stringify(content) } };
 }
 
-export async function discussFilmObservation({ store, project, revisionId, page, origin, post, send, step, interactive, scopeId }) {
+export async function discussFilmObservation({ store, project, revisionId, otherCut, page, origin, post, send, step, interactive, scopeId }) {
   const base = '/studio/projects/' + project;
   const path = base + '/canvas';
   const check = await post(base + '/conversation/release-check', { scopeId, revisionId, key: store.releaseGuide(project, revisionId).key });
@@ -73,6 +73,22 @@ export async function discussFilmObservation({ store, project, revisionId, page,
   const done = await finish(route.split('/').at(-1));
   assert.equal(done.tasks[0].specialist, interactive ? 'Playable Film Assembly Specialist' : 'Cinematics & Editorial Lead');
   assert.equal(done.releaseObservation.observation, brief);
+  const experiment = store.releaseExperiment(project, fields.id);
+  assert.equal(experiment.question, 'Which timing clarifies the outcome?');
+  const index = base + '/comparisons';
+  const pair = { baseline: revisionId, candidate: otherCut, id: randomUUID(), criterion: experiment.question, experimentNoteId: fields.id };
+  if (interactive) {
+    assert.equal((await send(index, pair)).status, 409);
+    assert.equal((await send(index + '?experiment=' + fields.id)).status, 409);
+  } else {
+    for (const [experimentTime, status] of [['9000', 400], ['0.1234', 400]]) {
+      assert.equal((await send(index, { ...pair, experimentTime })).status, status);
+    }
+    const unmarked = await post(index, { ...pair, id: randomUUID() });
+    const html = await (await send(unmarked)).text();
+    assert.ok(html.includes('Only the original has a mark.') && html.includes('data-film-moment="950"'));
+    assert.equal((html.match(/data-film-moment=/gu) ?? []).length, 1);
+  }
   if (!page) return;
   await page.goto(origin + path + '?note=' + fields.id);
   assert.ok((await page.locator('blockquote').first().innerText()).includes(brief));
@@ -86,7 +102,46 @@ export async function discussFilmObservation({ store, project, revisionId, page,
     assert.ok((await page.locator('[data-posts]').getByRole('link', { name: 'Revise this moment' }).evaluateAll(links =>
       links.map(link => link.getAttribute('href')))).includes(edit));
     assert.equal((await send(edit)).status, 200);
+    assert.ok((await (await send(edit)).text()).includes(experiment.change));
   }
+  const start = await page.getByRole('link', { name: 'Try this experiment' }).getAttribute('href');
+  await page.goto(origin + start);
+  assert.ok((await page.locator('[data-experiment]').innerText()).includes(experiment.change));
+  await page.locator('[name=candidate]').selectOption(otherCut);
+  if (interactive) {
+    await page.getByRole('button', { name: 'Show its paths' }).click();
+    assert.equal(await page.getByLabel(/Path in /u).inputValue(), '');
+    await page.getByLabel(/Path in /u).selectOption('s1-s3');
+  } else await page.locator('[name=experimentTime]').fill('0.750');
+  assert.equal(await page.locator('[name=criterion]').inputValue(), experiment.question);
+  await page.locator('[name=criterion]').fill('Can I follow the echo on the first viewing?');
+  await page.getByRole('button', { name: interactive ? 'Compare outcomes' : 'Open comparison' }).click();
+  await page.waitForURL(origin + index + '/*');
+  const id = new URL(page.url()).pathname.split('/').at(-1);
+  assert.equal(store.comparisons.experimentLink(project, id).brief_id, fields.id);
+  assert.equal(store.comparisons.get(project, id).verdict, null);
+  assert.ok((await page.locator('[data-experiment]').innerText()).includes(experiment.question));
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  if (interactive) {
+    const selected = store.comparisons.filmPair(project, id);
+    assert.equal(selected.noteId, fields.id);
+    assert.equal(selected.candidate.trigger, 'button');
+    assert.equal(selected.candidate.action, 'Follow the echo');
+    await page.getByRole('button', { name: 'Replay candidate' }).click();
+  } else {
+    assert.equal((await send(index, { ...pair, id, criterion: 'Can I follow the echo on the first viewing?', experimentTime: '0.751' })).status, 409);
+    for (const ms of [950, 750]) {
+      const player = page.locator('[data-film-moment="' + ms + '"]');
+      await player.locator('[data-jump]').click();
+      assert.equal(await player.locator('video').evaluate(video => video.currentTime), ms / 1000);
+    }
+  }
+  await page.locator('[name=verdict]').selectOption('equivalent');
+  await page.locator('[name=observations]').fill('Both versions led me to the same beat.');
+  await page.getByRole('button', { name: 'Record verdict' }).click();
+  await page.getByText('Equivalent on this criterion', { exact: true }).waitFor();
+  assert.equal(store.comparisons.get(project, id).verdict, 'equivalent');
+  assert.equal(store.comparisons.get(project, id).criterion, 'Can I follow the echo on the first viewing?');
 }
 
 export function filmCheckReply(packet) {

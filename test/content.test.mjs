@@ -737,7 +737,7 @@ test('renders the approved timeline and publishes a verified captioned cut after
     const firstStep = store.releaseGuide(project, result.revision_id);
     assert.equal(firstStep.lead, 'Cinematics & Editorial Lead');
     assert.equal(firstStep.href, base + '#revision-' + result.revision_id);
-    await discussFilmObservation({ store, project, revisionId: result.revision_id, page, origin, post,
+    await discussFilmObservation({ store, project, revisionId: result.revision_id, otherCut: saved.id, page, origin, post,
       send: (url, fields) => send(url, { fields }), interactive: false, scopeId,
       async step() { assert.ok(await worker.tick()); await runner.stop(); at += 4000; } });
     const corrected = join(storageDirectory, result.preview.id);

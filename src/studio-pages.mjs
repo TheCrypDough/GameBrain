@@ -1238,18 +1238,53 @@ function revisionStatus(revision) {
     ({ accepted: 'Accepted', changes: 'Changes requested' }[revision.decision] ?? 'Awaiting review');
 }
 
-export function comparisonIndex(project, revisions, history) {
+function experimentAction(base, test, open = '') {
+  if (!test) return '';
+  const path = test.path ? outcomeUrl(base, test.revisionId, test.noteId) : base + '/comparisons?experiment=' + e(test.noteId);
+  const last = test.latest;
+  return `<a class="quiet" ${open} href="${path}">Try this experiment</a>
+    ${last ? `<a ${open} href="${base}/comparisons/${e(last.id)}">${e(last.label)} · ${e(comparisonVerdicts[last.verdict] ?? 'Awaiting your verdict')}</a>` : ''}`;
+}
+
+export function experimentSummary(base, test, showQuestion = false) {
+  const [change, ...explanation] = test.kind === 'game' ? test.change.split(/(?<=\.) /u) : [test.change];
+  return `<div class="experiment" data-experiment>
+    <p class="experiment-by">${e(test.lead)} · ${e(test.label)}${test.ms === null ? '' : ' · ' + (test.ms / 1000).toFixed(3) + ' s'}</p>
+    ${showQuestion ? `<p><strong>${e(test.question)}</strong></p>` : ''}
+    <p><strong>Try</strong> · ${e(change)}</p>
+    <p>${e(test.repeat)}${test.timing ? ' ' + e(test.timing) : ''}</p>
+    <details><summary>Your note and the team’s reasoning</summary>
+      <p class="prose">You noticed “${e(test.observation)}”</p>
+      ${explanation.length ? `<p>${e(explanation.join(' '))}</p>` : ''}
+      <div class="row"><a href="${base}/canvas?note=${e(test.noteId)}">Reopen observation</a>
+        <a href="${base}/missions/${e(test.missionId)}">Team discussion</a></div>
+    </details></div>`;
+}
+
+export function comparisonIndex(project, revisions, history, experiment) {
   const base = projectPath(project.id);
   const path = base + '/comparisons';
-  const versionOptions = options(Object.fromEntries(revisions.map(revision => [revision.id, revision.label])));
+  const versionOptions = options(Object.fromEntries(revisions.filter(r => r.id !== experiment?.revisionId)
+    .map(r => [r.id, experiment ? r.label + ' · ' + r.id.slice(0, 8) : r.label])));
+  const pageUrl = path + (experiment ? '?experiment=' + e(experiment.noteId) + '&amp;' : '?') + 'page=';
   return layout('Compare revisions', `
-    <div class="hero"><a class="back" href="${base}#revisions">← ${e(project.title)}</a><h1>Compare revisions</h1></div>
-    <div class="detail-grid studio-grid"><section class="panel"><h2>New comparison</h2>
+    <div class="${experiment ? 'experiment-heading' : 'hero'}"><a class="back" href="${base}#revisions">← ${e(project.title)}</a><h1>${experiment ? 'Try one change' : 'Compare revisions'}</h1></div>
+    ${experiment ? `<section class="panel">${experimentSummary(base, experiment, true)}
+      <div class="row">${experiment.editor ? `<a class="action" href="${base}/${experiment.editor}${e(experiment.noteId)}">${experiment.editor === 'prototype/' ? 'Revise this game' : 'Revise this moment'}</a>` : ''}
+        ${revisions.length > 1 ? '<a class="quiet" href="#choose-version">Choose a version ↓</a>' : ''}
+        <a href="${base}#revisions">Add a revision</a></div></section>` : ''}
+    <div class="detail-grid studio-grid"><section class="panel" id="choose-version"><h2>New comparison</h2>
       ${revisions.length >= 2 ? `<form method="post" action="${path}">
         <input type="hidden" name="id" value="${randomUUID()}">
-        <label>Baseline<select name="baseline" required><option value="">Choose a revision</option>${versionOptions}</select></label>
+        ${experiment ? `<input type="hidden" name="baseline" value="${e(experiment.revisionId)}">
+          <input type="hidden" name="experimentNoteId" value="${e(experiment.noteId)}">
+          <p>Original · ${e(experiment.label)} · ${e(experiment.revisionId.slice(0, 8))}</p>` :
+          `<label>Baseline<select name="baseline" required><option value="">Choose a revision</option>${versionOptions}</select></label>`}
         <label>Candidate<select name="candidate" required><option value="">Choose a revision</option>${versionOptions}</select></label>
-        ${area('criterion', 'What should both revisions do well?', comparisonLimits.criterion)}
+        ${experiment?.source === 'preview' && experiment.ms !== null ? `<label>Matching moment in the candidate, in seconds (optional)
+          <input name="experimentTime" inputmode="decimal" maxlength="9"></label>
+          <p class="muted">Leave blank to use the saved edit timing if available. A different cut can move the same picture.</p>` : ''}
+        ${area('criterion', 'What should both revisions do well?', comparisonLimits.criterion, experiment?.question)}
         <button class="action">Open comparison</button></form>` : `<p><a href="${base}#revisions">Save two revisions</a> to compare them.</p>`}
     </section><section class="panel"><h2>Saved comparisons</h2>
       ${history.rows.length ? `<ul class="index">${history.rows.map(saved => `<li>
@@ -1257,8 +1292,9 @@ export function comparisonIndex(project, revisions, history) {
         <p class="prose">${e(saved.criterion)}</p><p class="muted">${e(comparisonVerdicts[saved.verdict] ?? 'Awaiting verdict')}</p></li>`).join('')}</ul>`
         : '<p class="muted">No comparisons on this page.</p>'}
       ${history.page > 1 || history.hasOlder ? `<nav class="row" aria-label="Comparison history pages">
-        ${history.page > 1 ? `<a href="${path}?page=${history.page - 1}">Newer comparisons</a>` : ''}
-        ${history.hasOlder ? `<a href="${path}?page=${history.page + 1}">Older comparisons</a>` : ''}</nav>` : ''}
+        ${history.page > 1 ? `<a href="${pageUrl}${history.page - 1}">Newer comparisons</a>` : ''}
+        ${history.hasOlder ? `<a href="${pageUrl}${history.page + 1}">Older comparisons</a>` : ''}</nav>` : ''}
+      ${experiment ? `<a href="${path}">All project comparisons</a>` : ''}
     </section></div>`, 'studio');
 }
 
@@ -1304,6 +1340,7 @@ export function releaseStep(base, step, scope, live = false) {
 
 export function releaseHandoff(base, post, open = '') {
   if (post.observation_note) return `<div class="row release-handoff">
+    ${experimentAction(base, post.experiment, open)}
     ${post.note_revision ? `<a ${open} href="${base}/missions/${e(post.discussion_id)}">Review observation</a>`
       : `<a ${open} href="${base}/canvas?note=${e(post.observation_note)}">Reopen observation</a>`}
     <a ${open} href="${base}/missions/${e(post.original_check)}">Original check-in</a>
@@ -1524,7 +1561,7 @@ function outcomeComparison(base, { note, before, after }, baseline, candidate) {
     <h3>${e(outcomeLabel(path.reference))}</h3>
     <p>${e(outcomeTiming(path.reference))}</p>
     <a href="${base}/revisions/${e(variant.id)}/play">Play ${title.toLowerCase()} from the start</a></article>`;
-  return `<section class="outcome-review" aria-label="Compare outcomes">
+  return `<section class="outcome-review" id="compare-outcomes" aria-label="Compare outcomes">
     <a href="${outcomeUrl(base, note.revision_id, note.brief_id)}">Original outcome note</a>
     <blockquote class="prose">${e(observation(note))}</blockquote>
     <div data-outcome-replay hidden>
@@ -1539,7 +1576,7 @@ function outcomeComparison(base, { note, before, after }, baseline, candidate) {
       Play each film to check the transition in context.</p></section>`;
 }
 
-export function filmOutcomePage(project, { original, selected, src, note, candidate, scope, configured, recent, alternatives, pairs, discussions, sourceCut }) {
+export function filmOutcomePage(project, { original, selected, src, note, candidate, scope, configured, recent, alternatives, pairs, discussions, sourceCut, experiment }) {
   const base = projectPath(project.id);
   const url = outcomeUrl(base, original.revisionId);
   const current = outcomeUrl(base, original.revisionId, note?.brief_id);
@@ -1581,7 +1618,8 @@ export function filmOutcomePage(project, { original, selected, src, note, candid
       ${request('compare')}${field('manifest', candidate.paths.values().next().value.reference.manifest)}
       <label>Path in ${e(candidate.label)}<select name="route" required><option value="">Choose the corresponding path</option>
         ${routes(candidate.paths)}</select></label>
-      ${area('criterion', 'What should improve?', comparisonLimits.criterion, observation(note).slice(0, comparisonLimits.criterion))}
+      ${experiment ? field('experimentNoteId', experiment.noteId) : ''}
+      ${area('criterion', 'What should improve?', comparisonLimits.criterion, experiment?.question ?? observation(note).slice(0, comparisonLimits.criterion))}
       <button class="action">Compare outcomes</button></form>` : ''}
     ${pairs.map(item => `<p><a href="${base}/comparisons/${e(item.id)}">${e(item.candidate_label)} · ${e(comparisonVerdicts[item.verdict] ?? 'Review comparison')}</a></p>`).join('')}
     </section>`;
@@ -1601,7 +1639,8 @@ export function filmOutcomePage(project, { original, selected, src, note, candid
       </div>
       <p><strong>${ref.trigger === 'wait' ? 'Leave the controls untouched' : 'Choose “' + e(ref.action) + '”'}</strong> · ${e(outcomeTiming(ref))}
         These clips play separately. Replay the full film to judge the cut.</p>
-      ${note ? `<blockquote class="prose">${e(observation(note))}</blockquote><div class="detail-grid comparison-grid">${review}${compare}</div>` :
+      ${note ? `${experiment ? experimentSummary(base, experiment, true) : `<blockquote class="prose">${e(observation(note))}</blockquote>`}
+        <div class="detail-grid comparison-grid">${experiment ? compare + review : review + compare}</div>` :
         `<form class="panel" method="post" action="${url}">
           ${request('note')}${field('route', ref.key)}${field('manifest', ref.manifest)}
           ${area('observation', 'What did you notice? What should happen instead?', 900)}
@@ -1849,14 +1888,16 @@ function cueScreen(base, path, saved, pair, variants) {
 }
 
 export function comparisonPage(project, saved, [baseline, candidate], exportOptions) {
-  const { moment, guide, cuePair } = exportOptions;
+  const { moment, guide, cuePair, experiment } = exportOptions;
   const inlineGame = guide?.evidence.kind === 'game' && guide.canShowFrames && guide.frames?.every(f => f.available)
     && Boolean(baseline.src && candidate.src);
   const inlineFilm = guide?.evidence.kind === 'film' && baseline.videoAvailable && candidate.videoAvailable;
   const verdicts = exportOptions.guide ? { ...comparisonVerdicts, baseline: 'Prefer original', candidate: 'Prefer revision' } : comparisonVerdicts;
   const base = projectPath(project.id);
   const path = `${base}/comparisons/${e(saved.id)}`;
+  const replay = exportOptions.filmReviewPair ? '#compare-outcomes' : inlineGame || inlineFilm ? '#compare-coach' : '#comparison-versions';
   const decision = `<section class="panel comparison-verdict" id="comparison-verdict"><h2>Comparison verdict</h2>
+      ${experiment ? `<p class="prose">${e(saved.criterion)}</p><a href="${replay}">Review both versions</a>` : ''}
       ${saved.verdict ? `<p><strong>${e(verdicts[saved.verdict])}</strong></p>
         ${guide ? revisionDiscussion(base, path, saved, guide) : ''}
         ${exportOptions.next ? '<a href="#next-revision">Continue with preferred revision</a>'
@@ -1869,15 +1910,23 @@ export function comparisonPage(project, saved, [baseline, candidate], exportOpti
           <button class="action">Record verdict</button></form>`}
     </section>`;
   return layout(cuePair ? 'Compare gameplay cues' : 'Revision comparison', `
-    ${cuePair ? cueScreen(base, path, saved, cuePair, [baseline, candidate]) : `<div class="hero"><a class="back" href="${base}/comparisons">← Compare revisions</a><h1>Revision comparison</h1>
+    ${cuePair ? cueScreen(base, path, saved, cuePair, [baseline, candidate]) : experiment ?
+      `<div class="experiment-heading"><a class="back" href="${experiment.path ? outcomeUrl(base, baseline.id, experiment.noteId) : base + '/comparisons?experiment=' + e(experiment.noteId)}">← ${e(project.title)} · Experiment</a>
+        <h1>Compare versions</h1></div>
+      <section class="panel"><h2 class="prose">${e(saved.criterion)}</h2>
+        ${experimentSummary(base, experiment, experiment.question !== saved.criterion)}
+        <div class="row"><a class="action" href="${replay}">Review both versions ↓</a>
+        <a href="#comparison-verdict">${saved.verdict ? 'View verdict' : 'Your verdict'} ↓</a></div></section>`
+      : `<div class="hero"><a class="back" href="${base}/comparisons">← Compare revisions</a><h1>Revision comparison</h1>
       <p>${e(project.title)}</p></div>
     <section class="panel"><h2>Shared criterion</h2><p class="prose">${e(saved.criterion)}</p></section>`}
     ${guide ? comparisonCoach(base, path, guide, [baseline, candidate], saved.verdict, inlineGame) + decision : ''}
     ${exportOptions.next ? nextRevision(base, saved, exportOptions.next) : ''}
     ${exportOptions.filmReviewPair ? outcomeComparison(base, exportOptions.filmReviewPair, baseline, candidate) +
       '<details><summary>Full revisions and test results</summary>' : ''}
-    ${moment ? `<p><a href="${base}/workbench/${e(moment.findingId)}#film-review">Return to the reported moment</a> ·
-      Replay each cut from up to one second before its mark. Starting one pauses the other.</p>
+    ${moment ? `<p>${moment.findingId ? `<a href="${base}/workbench/${e(moment.findingId)}#film-review">Return to the reported moment</a> · ` : ''}
+      ${moment.candidateMs === undefined ? 'Only the original has a mark. Find the matching moment in the other cut.' :
+        'Replay each cut from up to one second before its mark. Starting one pauses the other.'}</p>
       <script src="/film-moment.js" defer></script>` : ''}
     <div class="detail-grid comparison-grid" id="comparison-versions">${[baseline, candidate].map((v, i) =>
       comparisonVariant(base, v, i ? 'Candidate' : 'Baseline', exportOptions.working, i ? moment?.candidateMs : moment?.originalMs,
@@ -4058,7 +4107,8 @@ export function playableFilmPage(project, draft, renders, available, finding, in
     ${outcome ? `<section class="panel outcome-review">
       <a href="${outcomeUrl(projectPath(project.id), outcome.revision_id, outcome.brief_id)}">Return to original outcome</a>
       <h2>${e(outcomeLabel(outcome.filmOutcome))}</h2>
-      <blockquote class="prose">${e(observation(outcome))}</blockquote>
+      ${outcome.experiment ? experimentSummary(projectPath(project.id), outcome.experiment, true) :
+        `<blockquote class="prose">${e(observation(outcome))}</blockquote>`}
       <p>You’re editing the current draft. Its scenes may have changed since this note. Check the destination before replacing footage.
         Create a private revision to compare with the original.</p></section>` : ''}
     ${checkNote ? `<section class="panel outcome-review">
@@ -5257,7 +5307,7 @@ export function musicPage(project, ready, cues, scope) {
     </section></div>`, 'studio');
 }
 
-function directingForm({ base, path, clips, music, captions, narration, canTranscribe, canInspectShots, automatic, scopeId, sourceHash, review }) {
+function directingForm({ base, path, clips, music, captions, narration, canTranscribe, canInspectShots, automatic, scopeId, sourceHash, review, experiment }) {
   return !clips.length ? '' : sourceHash ? `<p>The Film Director and Editor each assemble a private preview using clip names, light, frame changes and sound levels. Both cuts keep the clip audio.</p>
         <form method="post" action="${path}/direct">
           <input type="hidden" name="scopeId" value="${e(scopeId)}"><input type="hidden" name="requestId" value="${randomUUID()}">
@@ -5283,7 +5333,7 @@ function directingForm({ base, path, clips, music, captions, narration, canTrans
             <label>Ending in seconds<input type="number" name="ending" min="0" step="0.001" value="0"></label>
           </details>
           <label>Editing direction<textarea required maxlength="1800" name="direction" rows="3"
-            placeholder="Build from stillness to a burst of motion. Try a shorter, faster opening for the second cut.">${review ? e(review.text) : ''}</textarea></label>
+            placeholder="Build from stillness to a burst of motion. Try a shorter, faster opening for the second cut.">${review ? e(experiment?.edit === 'pacing' ? experiment.change : review.text) : ''}</textarea></label>
           <button class="action">${automatic ? 'Start both cuts · YOLO' : 'Draft editing mission'}</button>
         </form>` : `<p>Configure a local model and FFmpeg, then <a href="${base}/missions?agents=1#scope">allow Plan for Local specialist conversations and Render for the local FFmpeg worker</a>.</p>`;
 }
@@ -5305,6 +5355,10 @@ export function screeningEditPage(project, source, settings) {
   return layout('Revise this moment', `
     <div class="hero"><a class="back" href="${base}/canvas?note=${e(review.noteId)}">← Canvas</a>
       <h1>Revise this moment</h1>${markedScreening(base, review)}</div>
+    ${settings.experiment ? `<section class="panel">${experimentSummary(base, settings.experiment, true)}
+      <p>These controls change the cut. For sound or caption changes, <a href="${cutPath(project.id, cut.id)}">open the current timeline</a>.
+        Check it against the saved screening before editing. It may have changed.</p>
+      ${experimentAction(base, settings.experiment)}</section>` : ''}
     <section class="panel feedback"><h2>Direct two cuts</h2>
       <p>Compare how the moment feels with different pacing. Both specialists receive your original note, its timing and any matching storyboard cue. Use the direction below to tell them what to try.</p>
       <p class="muted">If a free-paced second cut repeats the first or fails validation, the Editor gets one more chance to choose a different trim.</p>
@@ -7261,7 +7315,7 @@ function previewProgressPanel(status, path, project) {
   </section>`;
 }
 
-export function missionPage(project, mission, scope, groups, { canContinueRepair = false, canSaveDocuments = false, documents = [], references = [], previewTools, canRetestProposal = false, canRetestMappedGodot = false, canRetestGodotRepair = false,
+export function missionPage(project, mission, scope, groups, { experiment, canContinueRepair = false, canSaveDocuments = false, documents = [], references = [], previewTools, canRetestProposal = false, canRetestMappedGodot = false, canRetestGodotRepair = false,
   godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines = [], testedBuildEngines = [] } = {}) {
   const index = `${projectPath(project.id)}/missions`;
   const path = `${index}/${e(mission.id)}`;
@@ -7479,7 +7533,7 @@ export function missionPage(project, mission, scope, groups, { canContinueRepair
           ' · ' + (mission.releaseObservation.positionMs / 1000).toFixed(3) + ' s'}</h3>
         <p class="prose">${e(mission.releaseObservation.observation)}</p>
         ${mission.releaseObservation.path ? `<p>${e(mission.releaseObservation.path)} · ${e(mission.releaseObservation.timing)}</p>` : ''}
-        <div class="row"><a class="quiet" href="${projectPath(project.id)}/canvas?note=${e(mission.releaseObservation.briefId)}">Reopen observation</a>
+        <div class="row">${experimentAction(projectPath(project.id), experiment)}<a class="quiet" href="${projectPath(project.id)}/canvas?note=${e(mission.releaseObservation.briefId)}">Reopen observation</a>
           <a href="${projectPath(project.id)}/missions/${e(mission.releaseObservation.missionId)}#task-${e(mission.releaseObservation.taskId)}">Original check-in</a></div>
         <p>The team can suggest a test and a change from your description. You decide what to try.</p>
       </section>` : ''}

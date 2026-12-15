@@ -1497,6 +1497,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const story = isStoryBuild(build) && await readStory(webBuilds, build);
             if (!story) await webBuilds.verify(build);
             source = { revisionId: note.revision_id, label, build, story, clip: note.source === 'clip', position: note.position_ms,
+              experiment: store.releaseExperiment(project.id, note.brief_id),
               review: store.missions.reviewMove(project.id, note.revision_id, build,
                 isThreeGame(build) ? 'three' : courierOf(build) ? 'courier' : story ? 'story' : 'custom'),
               note: note.body.slice(note.body.indexOf('\n') + 1) };
@@ -1514,6 +1515,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           back = path;
           const fields = await formData(request);
           if (Boolean(plan) !== (fields.planDigest !== undefined)) throw new StudioError('Reopen the selected game plan.', 409);
+          if (fields.experimentChange?.trim()) {
+            if (!source?.experiment) throw new StudioError('Reopen the original experiment before editing.', 409);
+            source.experimentChange = required(fields.experimentChange, 'One change to try', 500);
+            source.note += '\nChange to try · ' + source.experimentChange;
+          }
           if (!project && fields.action === 'save') {
             return redirect(response, `/studio/projects/${store.startIdea(fields).projectId}/canvas`);
           }
@@ -2288,7 +2294,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (candidate && fields.intent === 'compare') {
               const target = selectedOutcome(candidate.paths, fields.route, fields.manifest);
               const id = store.comparisons.create(projectId, { id: fields.requestId, baseline: revisionId,
-                candidate: candidateId, criterion: fields.criterion }, { noteId: note.brief_id, candidate: target.reference });
+                candidate: candidateId, criterion: fields.criterion, experimentNoteId: fields.experimentNoteId },
+                { noteId: note.brief_id, candidate: target.reference });
               return redirect(response, base + '/comparisons/' + id);
             }
             throw new StudioError('Choose a valid action for this film note.');
@@ -2298,6 +2305,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; media-src 'self'");
           return page(response, filmOutcomePage(store.project(projectId), {
             original, selected, src, note, candidate, scope, configured: runner.localTextConfigured && typeof runner.validateTask === 'function',
+            experiment: note && store.releaseExperiment(projectId, note.brief_id),
             sourceCut: store.content.outcomeCut(projectId, selected.to, original.build.playableFilm.sourceRenders),
             recent: store.filmOutcomeNotes(projectId, revisionId),
             pairs: note && store.comparisons.forFilmNote(projectId, note.brief_id),
@@ -2399,7 +2407,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           if (method === 'POST') {
             const fields = await formData(request);
-            if (!id) return redirect(response, `${index}/${store.comparisons.create(projectId, fields)}`);
+            if (!id) {
+              const target = fields.experimentTime && store.content.comparisonPreview(projectId, fields.candidate ?? '');
+              const measurement = target && !target.render && await reviewMedia?.measureVideo(target);
+              return redirect(response, `${index}/${store.comparisons.create(projectId, fields, undefined, undefined, measurement)}`);
+            }
             if (operation === 'return-team') {
               const saved = store.comparisons.get(projectId, id);
               const pair = store.comparisons.cuePair(projectId, id);
@@ -2483,8 +2495,24 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             store.comparisons.review(projectId, id, fields);
             return redirect(response, path);
           }
-          if (!id) return page(response, comparisonIndex(project, store.comparisonRevisions(projectId),
-            store.comparisons.list(projectId, Number(url.searchParams.get('page') ?? 1))));
+          if (!id) {
+            const noteId = url.searchParams.get('experiment');
+            const experiment = noteId && store.releaseExperiment(projectId, noteId);
+            if (noteId !== null && (!experiment || experiment.path)) {
+              throw new StudioError('Open the completed experiment from the team discussion.', 409);
+            }
+            if (experiment) {
+              const { source, revisionId, ms } = experiment;
+              if (source === 'preview' && ms !== null && ms < store.content.recutDuration(projectId, revisionId)) {
+                experiment.editor = 'content?note=';
+              } else if (project.media === 'game' && webBuilds && ['web', 'clip'].includes(source) &&
+                  editablePrototype(store.revisionWebBuild(projectId, revisionId, { optional: true })?.build)) {
+                experiment.editor = 'prototype/';
+              }
+            }
+            return page(response, comparisonIndex(project, store.comparisonRevisions(projectId),
+              store.comparisons.list(projectId, Number(url.searchParams.get('page') ?? 1), noteId), experiment));
+          }
           const saved = store.comparisons.get(projectId, id);
           const variants = [saved.baseline_id, saved.candidate_id].map(revisionId => {
             const variant = store.comparisonVariant(projectId, revisionId);
@@ -2493,7 +2521,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           });
           const pair = store.comparisons.filmPair(projectId, id);
           const feedback = store.comparisons.feedbackPair(projectId, id);
-          const moment = feedback && { ...feedback, originalMs: store.workbench.finding(projectId, feedback.findingId).frame_ms };
+          const link = store.comparisons.experimentLink(projectId, id);
+          const experiment = link && store.releaseExperiment(projectId, link.brief_id);
+          if (link && !experiment) throw new StudioError('The saved experiment is unavailable.', 409);
+          const cuePair = store.comparisons.cuePair(projectId, id);
+          const guide = pair || feedback || cuePair ? undefined : store.missions.comparisonGuide(projectId, saved);
+          const moment = feedback ? { ...feedback, originalMs: store.workbench.finding(projectId, feedback.findingId).frame_ms } :
+            !guide && experiment?.source === 'preview' && experiment.ms !== null ?
+              { originalMs: experiment.ms, candidateMs: link.candidate_ms ?? undefined } : undefined;
           let filmReviewPair;
           if (pair) {
             if (!webBuilds) throw new StudioError('Playable film storage is unavailable on this host.', 409);
@@ -2504,8 +2539,6 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }));
             filmReviewPair = { note, before, after };
           }
-          const cuePair = store.comparisons.cuePair(projectId, id);
-          const guide = filmReviewPair || moment || cuePair ? undefined : store.missions.comparisonGuide(projectId, saved);
           response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; frame-src 'self'; media-src 'self'` +
             (guide ? "; img-src 'self'" : '') + (filmReviewPair || moment || guide || cuePair ? "; script-src 'self'" : ''));
           const scope = store.missions.scope(projectId);
@@ -2517,7 +2550,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             cuePair: cuePair && { ...cuePair, reviews: store.missions.returnReviews(projectId, id),
               scope: canConsultSpecialists(scope) && canPlanCanvasReply(scope) &&
               runner.localTextConfigured !== false && typeof runner.validateTask === 'function' && scope },
-            filmReviewPair, moment, guide: guide && { ...guide, scope, canShowFrames: Boolean(workbenchFiles), configured: runner.localTextConfigured },
+            filmReviewPair, moment, experiment, guide: guide && { ...guide, scope, canShowFrames: Boolean(workbenchFiles), configured: runner.localTextConfigured },
             working: store.canvasVersions.state(projectId),
             configured: runner.comparisonVideoConfigured, scoped: Boolean(scope?.agents.includes(ffmpegSpecialist.id) && scope.actions.includes('render')),
             sources: libraryFiles ? store.library.videoSources(projectId) : [], renders: store.content.comparisonRenders(projectId, id),
@@ -3362,6 +3395,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (operation || [...query.keys()].some(key => key !== 'outcome')) {
               throw new StudioError('Open the outcome note separately from other film edits.');
             }
+            outcome.experiment = store.releaseExperiment(projectId, outcome.brief_id);
             back += '?outcome=' + outcome.brief_id;
           }
           const fromPlan = query.get('fromPlan');
@@ -4033,6 +4067,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const source = content.screeningEdit(projectId, url.searchParams.get('note'));
             const scope = store.missions.scope(projectId);
             return page(response, screeningEditPage(store.project(projectId), source, {
+              experiment: store.releaseExperiment(projectId, source.review.noteId),
               scopeId: scope?.id, automatic: scope?.mode === 'yolo',
               canTranscribe: Boolean(runner.speechModel && reviewMedia && canRenderCut(scope)),
               canInspectShots: Boolean(workbenchFiles && runner.canInspectShots),
@@ -4628,6 +4663,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (details.prototypeRepair || details.tasks.some(task => task.player_trace)) response.setHeader('Content-Security-Policy',
               response.getHeader('Content-Security-Policy') + "; img-src 'self'");
             return page(response, missionPage(project, details, missions.scope(projectId), departments, {
+              experiment: details.releaseObservation && store.releaseExperiment(projectId, details.releaseObservation.briefId),
               canContinueRepair: Boolean(details.prototypeRepair && runner.browserQaConfigured && runner.modelTrialOptions?.length &&
                 canRepairPrototype(missions.scope(projectId), modelTrialSpecialist.id)),
               canSaveDocuments: Boolean(libraryFiles),

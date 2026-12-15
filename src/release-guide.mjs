@@ -213,7 +213,7 @@ export function observationAdvice(report, role, priorHandoff) {
       }
       const question = countInputs ? 'How many inputs did the game accept, and how many distinct responses did you notice?'
         : main && value.question.split('?')[0].trim() + '?';
-      return { status: 'completed', answer: main
+      return { status: 'completed', ...(main && { data: { experiment: { edit: value.edit, change: options[value.edit], question, repeat } } }), answer: main
         ? `${report.stage === 'hold' ? 'Check the evidence' : 'Try one change in a separate version'}\n${options[value.edit]}\n\n${question}`
         : gameplay ? `${repeat}\n\nWhat the game registered\n${value.inputCause}\n\nWhat the player noticed\n${feedbackCauses[value.feedbackCause]}`
         : `${repeat}\n\nTwo possible explanations\n1. ${value.hypothesis}\n2. ${value.alternative}` };

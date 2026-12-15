@@ -93,10 +93,14 @@ function gameStudy(db, reports, projectId, pair) {
 }
 
 export function comparisonStudy(db, reports, projectId, pair) {
+  const experiment = db.prepare('SELECT brief_id, candidate_ms FROM release_experiment_comparison WHERE comparison_id = ?').get(pair.id);
   let study = gameStudy(db, reports, projectId, pair);
   if (!study) {
     const edit = screeningChoice(db, projectId, pair.candidate_id);
     if (!edit || edit.review.revisionId !== pair.baseline_id) return;
+    // Another note can point at a different instant in the very same cut.
+    // An explicit mark also takes precedence over any inferred timing.
+    if (experiment && (experiment.candidate_ms !== null || experiment.brief_id !== edit.review.noteId)) return;
     study = { evidence: comparePlacement(edit), noteId: edit.review.noteId,
       fingerprints: [edit.review.sha256, edit.sha256] };
   }

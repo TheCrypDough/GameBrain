@@ -1366,7 +1366,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       ...(trial.sceneTeam ? [trial.sceneTeam, defaultReader] : []),
       ...(reviewWriting ? ['review-writing'] : []),
       ...(limits ? [limits] : []), ...(checks ? [checks] : []), ...(record ? [opening ? 'opening' : true] : []),
-      ...(edit ? [trial.edit] : []), ...(direction ? [settings] : []), ...(run ? [run.id, trial.promptSha256] : [])])).digest('hex');
+      ...(edit ? [trial.edit] : []), ...(edit?.source.experimentChange ? [edit.source.experimentChange] : []),
+      ...(direction ? [settings] : []), ...(run ? [run.id, trial.promptSha256] : [])])).digest('hex');
     const previous = prototypeRequest(projectId, requestId);
     if (previous) {
       if (previous.signature !== signature) throw new StudioError('This prototype was already requested with different settings.', 409);
@@ -1434,6 +1435,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           work.specialistWork.firstMove = { move, response, check };
         }
         if (edit) work.specialistWork.gameEdit = editReference(edit.source.story, trial.edit);
+        if (edit?.source.experimentChange) work.specialistWork.brief = edit.source.note;
         if (run) Object.assign(work.specialistWork, { brief: edit.source.note, playtest: edit.source.playtest });
         add({ specialist: role.name, agentId: specialistConsultant.id, action: 'plan', instructions }, work);
       }
