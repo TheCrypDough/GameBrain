@@ -53,6 +53,7 @@ import { createPortableResultStore } from './portable-engine.mjs';
 import { createNpcStore, npcPreviewSchema } from './npc-preview.mjs';
 import { createSteamInstallStore, steamInstallSchema } from './steam-install-store.mjs';
 import { comparisonSchema, createComparisonStore } from './revision-comparison.mjs';
+import { firstPlaySchema } from './first-play.mjs';
 import { comparisonDirectionSchema, experimentContributionSchema, experimentEditSchema, releaseExperiment, releaseExperimentSchema, reviewDirections } from './release-experiment.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 
@@ -274,7 +275,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 88) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 89) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -377,6 +378,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         PRAGMA user_version = 87;
       `);
       if (version <= 87) db.exec(playableOriginSchema);
+      if (version <= 88) db.exec(firstPlaySchema);
     });
   } catch (error) {
     db.close();

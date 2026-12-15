@@ -71,6 +71,8 @@ import { canConsultSpecialists, departments, findSpecialist, specialistConsultan
 import { createSourceReviewRunner, sourceSpecialist } from './source-review.mjs';
 import { listSourceFolder, readSelected, suggestSourceFiles } from './source-files.mjs';
 import { createStudioSessions } from './studio-sessions.mjs';
+import { createFirstPlays } from './first-play.mjs';
+import { firstPlayDesk, firstPlayPage } from './first-play-page.mjs';
 import { recoveryRecord } from './studio-recovery.mjs';
 import { openStudio, StudioError } from './studio-store.mjs';
 import { choice, required } from './studio-fields.mjs';
@@ -189,6 +191,7 @@ const voiceRecorder = await readFile(new URL('./voice-recorder.js', import.meta.
 const promoScript = await readFile(new URL('./promo-preview.js', import.meta.url), 'utf8');
 const voiceInput = await readFile(new URL('./voice-input.js', import.meta.url), 'utf8');
 const studioModules = new Map([
+  ['/first-play.js', await readFile(new URL('./first-play.js', import.meta.url), 'utf8')],
   ['/cue-moves.js', await readFile(new URL('./cue-moves.js', import.meta.url), 'utf8')],
   ['/story-audio.js', await readFile(new URL('./story-audio.js', import.meta.url), 'utf8')],
   ['/story-sound-editor.js', await readFile(new URL('./story-sound-editor.js', import.meta.url), 'utf8')],
@@ -229,7 +232,7 @@ const androidApkRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uui
 const androidBundleRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/android-bundle$`);
 const revisionPackageRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/package$`);
 const councilRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/council$`);
-const comparisonRoute = new RegExp(`^/studio/projects/(${uuid})/comparisons(?:/(${uuid})(?:/(guide|plan|direction|build|return-team|playtest|desktop-startup|render|renders/([a-f0-9]{64})/library))?)?$`);
+const comparisonRoute = new RegExp(`^/studio/projects/(${uuid})/comparisons(?:/(${uuid})(?:/(guide|plan|direction|build|return-team|first-play|playtest|desktop-startup|render|renders/([a-f0-9]{64})/library))?)?$`);
 const editRoute = new RegExp(`^/studio/projects/(${uuid})/content/edits/(${uuid})(?:/(A|B|shots))?$`);
 const transcriptRoute = new RegExp(`^/studio/projects/(${uuid})/content/transcripts/(${uuid})(?:/(download|save))?$`);
 const editFrameRoute = new RegExp(`^/studio/projects/(${uuid})/content/edits/(${uuid})/frames/([1-9][0-9]?)$`);
@@ -409,6 +412,7 @@ function askTransitionTeam(runner, store, projectId, fields, revisionId, event, 
       : 'Compare two ways to cue the next action in the game itself. Both ideas must work even if the player skips the entire clip. For each, teach one test after watching and one after skipping. Treat both ideas as untested.',
     ...Object.fromEntries(transitionTeam.map(role => ['role-' + role, 'yes']))
   }, { kind: 'direct', requestId: fields.requestId, transition: event, returnComparisonId, transitionClue,
+    firstPlayId: returnComparisonId && fields.firstPlayId,
     question: required(fields.question, 'Transition question', 600), view: { revisionId, source: 'web' } });
 }
 
@@ -743,6 +747,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
   const sessions = createStudioSessions();
   const streamApk = createPrivateStreamer();
   const screenings = new Map();
+  const firstPlays = createFirstPlays({ sessions, clock: screeningClock, comparisons: store.comparisons, screenings, reserveScreening });
   const audienceDialogue = publicNpcs && npcPreview && webBuilds ? createPublicNpcSessions(npcPreview, id => {
     try {
       const entry = store.release(id);
@@ -759,6 +764,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
     const entry = screenings.get(id);
     if (entry?.origin === origin && entry.until > screeningClock() && sessions.list().some(session => session.id === entry.sessionId)) return entry;
   }
+  // Making room for a preview must not interrupt an invited first play.
+  function reserveScreening() {
+    if (screenings.size < 128) return;
+    const oldest = [...screenings].find(([, entry]) => !entry.firstPlay);
+    if (!oldest) throw new StudioError('Close another playtest first.', 429);
+    screenings.delete(oldest[0]);
+  }
   function prepareScreening(revisionId, build, origin, session, canvasProject) {
     const now = screeningClock();
     const characters = store.npcCards.revision(revisionId);
@@ -766,11 +778,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       if (screening.until <= now) screenings.delete(id);
     }
     const existing = !characters && [...screenings].find(([, screening]) =>
-      screening.sessionId === session.id && screening.build.id === build.id && screening.canvasProject === canvasProject &&
+      !screening.firstPlay && screening.sessionId === session.id && screening.build.id === build.id && screening.canvasProject === canvasProject &&
       screening.revisionId === revisionId && !screening.npc);
     let id = existing?.[0];
     if (!id) {
-      if (screenings.size >= 128) screenings.delete(screenings.keys().next().value);
+      reserveScreening();
       id = randomBytes(16).toString('base64url');
     }
     const minutes = build.playableFilm ? 60 : 15;
@@ -1000,6 +1012,20 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         throw new StudioError('Submit this form from GameBrain.', 403);
       }
 
+      if (path === '/first-play' && webBuilds) {
+        response.setHeader('Referrer-Policy', 'no-referrer');
+        if (method === 'GET') {
+          response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') +
+            "; script-src 'self'; connect-src 'self'; frame-src 'self'");
+          return page(response, firstPlayPage());
+        }
+        try {
+          return canvasReply(response, firstPlays.respond(origin, await formData(request, 8192)));
+        } catch (error) {
+          if (!(error instanceof StudioError)) throw error;
+          return canvasReply(response, { error: error.message }, error.status);
+        }
+      }
       if (method === 'GET' && path === '/story-rehearsal.html') {
         response.setHeader('Content-Security-Policy', storyRehearsal.policy);
         return page(response, storyRehearsal.html);
@@ -2641,6 +2667,34 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const project = store.project(projectId);
           const index = `/studio/projects/${projectId}/comparisons`;
           back = id ? `${index}/${id}` : index;
+          if (operation === 'first-play') {
+            const saved = store.comparisons.get(projectId, id);
+            const pair = store.comparisons.cuePair(projectId, id);
+            if (!pair || !webBuilds) throw new StudioError('Choose a playable cue comparison.', 409);
+            if (method === 'POST') {
+              const fields = await formData(request);
+              if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.', 401);
+              if (fields.close) firstPlays.cancel(session, id, fields.close);
+              else {
+                const side = choice(fields.side, { marker: true, sound: true }, 'game version');
+                const revision = side === 'marker' ? saved.baseline_id : saved.candidate_id;
+                const { build } = store.revisionWebBuild(projectId, revision);
+                if (store.npcCards.revision(revision) || store.npcCards.revision(build.cinematic.revisionId)) {
+                  throw new StudioError('Choose a game without live character bindings.', 409);
+                }
+                firstPlays.invite(session, projectId, saved, pair, side, build);
+              }
+              return redirect(response, path);
+            }
+            const current = firstPlays.current(session, id);
+            if (url.searchParams.has('status')) {
+              return canvasReply(response, { id: current?.id, waiting: Boolean(current?.invite) });
+            }
+            response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'; connect-src 'self'");
+            const { build } = store.revisionWebBuild(projectId, saved.baseline_id);
+            return page(response, firstPlayDesk(project, saved, pair, build.cinematic.kind, current,
+              store.comparisons.firstPlays.list(projectId, id)));
+          }
           if (id && operation && method !== 'POST') throw new StudioError('Method not allowed.', 405);
           if (renderId) {
             const saved = store.comparisons.get(projectId, id);
@@ -2901,6 +2955,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             ...result,
             changes,
             cuePair: cuePair && { ...cuePair, earlier, reviews: store.missions.returnReviews(projectId, id),
+              firstPlayAvailable: Boolean(webBuilds),
+              response: url.searchParams.has('response') && store.comparisons.firstPlays.report(projectId, id, url.searchParams.get('response')),
               scope: canConsultSpecialists(scope) && canPlanCanvasReply(scope) &&
               runner.localTextConfigured !== false && typeof runner.validateTask === 'function' && scope },
             filmReviewPair, moment, experiment, guide: guide && { ...guide, scope, canShowFrames: Boolean(workbenchFiles), configured: runner.localTextConfigured },

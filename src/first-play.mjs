@@ -1,0 +1,131 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+import { choice, required, StudioError } from './studio-fields.mjs';
+import { readMove, moveText } from './cue-moves.js';
+
+export const firstPlaySchema = `
+  CREATE TABLE IF NOT EXISTS first_play (
+    id TEXT PRIMARY KEY,
+    comparison_id TEXT NOT NULL REFERENCES revision_comparison(id),
+    revision_id TEXT NOT NULL REFERENCES revision(id),
+    reaction TEXT NOT NULL CHECK (reaction IN ('clear', 'guessed', 'stuck')),
+    observation TEXT NOT NULL,
+    exit TEXT CHECK (exit IN ('ended', 'skipped')),
+    muted INTEGER CHECK (muted IN (0, 1)),
+    move TEXT,
+    submitted_at TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS first_play_review ON first_play(comparison_id, submitted_at);
+  PRAGMA user_version = 89;
+`;
+
+export const reactions = { clear: 'I knew what to do', guessed: 'I guessed', stuck: 'I got stuck' };
+
+export function firstPlayReport(saved, row) {
+  const marker = row.revision_id === saved.baseline_id;
+  const exit = row.exit === 'ended' ? 'Full playback' : row.exit === 'skipped' ? 'Skip' : 'No scene exit reported';
+  const move = row.move && JSON.parse(row.move);
+  return { id: row.id, cue: marker ? 'Marker' : 'Sound', exit: exit + (row.muted ? ' · Muted' : ''),
+    reaction: reactions[row.reaction], observation: row.observation, move: move && moveText(move),
+    check: !row.exit ? 'Ask what they tried before reaching the scene. Test the route to it first.'
+      : row.reaction === 'stuck' ? 'Watch where a new player looks when control returns. Check whether the cue points to an available action.'
+      : row.reaction === 'guessed' ? 'Ask what they expected before acting. A successful move can still be a guess.'
+      : 'Try the other cue with a different new player. Check whether they can explain the next action.' };
+}
+
+export function createFirstPlayStore(db, write, get, cuePair) {
+  return {
+    save(projectId, comparisonId, revisionId, input) {
+      return write(() => {
+        const saved = get(projectId, comparisonId);
+        if (![saved.baseline_id, saved.candidate_id].includes(revisionId) || !cuePair(projectId, comparisonId)) {
+          throw new StudioError('Reopen the cue comparison.', 409);
+        }
+        const reaction = choice(input.reaction, reactions, 'response');
+        const observation = required(input.observation, 'Your note', 320).replace(/\s+/gu, ' ');
+        const exit = input.exit ? choice(input.exit, { ended: true, skipped: true }, 'exit') : null;
+        if (exit ? !['true', 'false'].includes(input.muted) : input.muted || input.move) {
+          throw new StudioError('Check the scene details before sharing.');
+        }
+        const muted = exit ? Number(input.muted === 'true') : null;
+        let move;
+        if (input.move) {
+          try { move = readMove(JSON.parse(input.move)); } catch { /* Validate the parsed suggestion below. */ }
+          if (!move || Number(move.muted) !== muted) throw new StudioError('Uncheck the move and try again.');
+        }
+        db.prepare(`INSERT INTO first_play (id, comparison_id, revision_id, reaction, observation, exit, muted, move, submitted_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(randomUUID(), comparisonId, revisionId, reaction, observation, exit,
+            muted, move ? JSON.stringify(move) : null, new Date().toISOString());
+      });
+    },
+    list(projectId, comparisonId) {
+      const saved = get(projectId, comparisonId);
+      return db.prepare('SELECT * FROM first_play WHERE comparison_id = ? ORDER BY submitted_at DESC, rowid DESC LIMIT 30')
+        .all(comparisonId).map(row => firstPlayReport(saved, row));
+    },
+    report(projectId, comparisonId, id) {
+      const saved = get(projectId, comparisonId);
+      const row = db.prepare('SELECT * FROM first_play WHERE comparison_id = ? AND id = ?').get(comparisonId, id);
+      if (!row) throw new StudioError('Choose a response from this comparison.', 409);
+      return firstPlayReport(saved, row);
+    }
+  };
+}
+
+// Only submitted responses persist. An invitation, a game URL and the right
+// to send a single response are distinct and expire with the host session.
+const key = () => randomBytes(24).toString('base64url');
+export function createFirstPlays({ sessions, clock, comparisons, screenings, reserveScreening }) {
+  const invites = new Map();
+  function end(item) {
+    if (item.screen) screenings.delete(item.screen);
+    invites.delete(item.id);
+  }
+  function prune() {
+    const now = clock();
+    const hosts = new Set(sessions.list().map(session => session.id));
+    for (const item of invites.values()) {
+      if (item.until <= now || !hosts.has(item.sessionId) || (item.screen && !screenings.has(item.screen))) end(item);
+    }
+  }
+  function current(session, id) {
+    prune();
+    return [...invites.values()].find(item => item.sessionId === session.id && item.comparisonId === id);
+  }
+  return {
+    current,
+    invite(session, projectId, saved, pair, side, build) {
+      if (current(session, saved.id)) throw new StudioError('Close the current link before creating another.', 409);
+      if (invites.size >= 32) throw new StudioError('Close another playtest first.', 429);
+      const item = { id: randomUUID(), origin: session.origin, sessionId: session.id, projectId, comparisonId: saved.id,
+        revisionId: side === 'marker' ? saved.baseline_id : saved.candidate_id,
+        build, event: pair.event, side, until: clock() + 15 * 60_000, invite: key() };
+      invites.set(item.id, item);
+    },
+    cancel(session, comparisonId, id) {
+      const item = current(session, comparisonId);
+      if (!item || item.id !== id) throw new StudioError('This invitation has ended.', 409);
+      end(item);
+    },
+    respond(origin, input) {
+      prune();
+      const { action, token } = input;
+      const item = token && [...invites.values()].find(entry =>
+        entry.origin === origin && (action === 'start' ? entry.invite : entry.reply) === token);
+      if (!item) throw new StudioError('This playtest is closed or already in use.', 410);
+      if (action === 'start') {
+        reserveScreening();
+        item.invite = undefined;
+        item.reply = key();
+        item.screen = randomBytes(16).toString('base64url');
+        const { sessionId, revisionId, until, build, event } = item;
+        screenings.set(item.screen, { origin, sessionId, revisionId, until, build, firstPlay: true });
+        return { src: '/screen-assets/' + item.screen + '/', event, token: item.reply };
+      }
+      if (action === 'active') return { active: true };
+      if (action === 'send') comparisons.firstPlays.save(item.projectId, item.comparisonId, item.revisionId, input);
+      else if (action !== 'leave') throw new StudioError('Choose whether to send a note.');
+      end(item);
+      return { closed: true };
+    }
+  };
+}

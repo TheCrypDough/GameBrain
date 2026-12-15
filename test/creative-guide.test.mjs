@@ -2525,9 +2525,62 @@ test('a finished film cut crosses into a game with captions, preserves the retur
   assert.match(retested.observations, /Marker and Sound matched across both exits/u);
   assert.equal(retested.observations.match(/· Muted/gu)?.length, 4);
   assert.doesNotMatch(retested.observations, /I found the light after skipping/u);
-  const advice = await post(game + '/comparisons/' + retestId + '/return-team', { requestId: randomUUID(), scopeId,
-    question: 'How can I tell whether the closing shot or the captions helped me find the light?' });
+  // Play as a guest in a separate browser context, without Studio cookies.
+  const invite = screen.getByRole('link', { name: /Invite a player/u });
+  await screen.goto(new URL(await invite.getAttribute('href'), screen.url()).href);
+  await screen.locator('input[value=sound]').check();
+  await click('Create single-use link');
+  await fit();
+  const guestLink = await screen.locator('[data-link]').inputValue();
+  const guest = await screen.context().browser().newPage({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
+  guest.setDefaultTimeout(9000);
+  guest.on('pageerror', error => errors.push(error.message));
+  await guest.goto(guestLink);
+  assert.equal(await guest.evaluate(() => location.hash), '');
+  assert.equal(await guest.locator('[data-leave]').isVisible(), false);
+  assert.equal((await guest.context().cookies()).length, 0);
+  assert.doesNotMatch(await guest.locator('body').innerText(), /Watch the light|Signal rings|Station lights|Draft team|verdict|Studio/u);
+  await guest.locator('[data-start]').tap();
+  const guestPlayer = guest.frameLocator('iframe');
+  await guestPlayer.locator('#action').tap();
+  const movie = guestPlayer.locator('#gb-cinematic video');
+  await movie.waitFor();
+  await guestPlayer.locator('#gb-skip').tap();
+  await guestPlayer.getByText('Signal rings', { exact: true }).waitFor();
+  await guestPlayer.locator('#action').tap();
+  await guestPlayer.getByText('Signal 2', { exact: true }).waitFor();
+  await guest.locator('[data-finish]').tap();
+  assert.equal(await guest.locator('iframe').count(), 0);
+  assert.match(await guest.locator('[data-exit]').innerText(), /Skip/u);
+  assert.match(await guest.locator('.first-move').innerText(), /Signal → Move 2/u);
+  assert.equal(await guest.locator('[data-include]').isChecked(), false);
+  await guest.getByLabel('I guessed').check();
+  const guestNote = 'I tapped Signal because it was the only button. I was looking for the train.';
+  await guest.locator('textarea').fill(guestNote);
+  await guest.locator('[data-include]').check();
+  assert.ok(await guest.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  assert.deepEqual(store.comparisons.firstPlays.list(target, retestId), []);
+  await guest.getByRole('button', { name: 'Share response' }).tap();
+  await guest.getByText('Response shared.', { exact: false }).waitFor();
+  assert.equal(await guest.locator('button:visible').count(), 0);
+  await guest.close();
+  await screen.locator('.first-response').waitFor({ timeout: 15_000 });
+  await fit();
+  const [guestResponse] = store.comparisons.firstPlays.list(target, retestId);
+  assert.equal(guestResponse.observation, guestNote);
+  assert.equal(guestResponse.cue, 'Sound');
+  assert.deepEqual(store.comparisons.get(target, retestId), retested);
+  assert.deepEqual(store.comparisons.firstPlays.list(target, priorReview), []);
+  await screen.getByRole('link', { name: /Review this note/u }).tap();
+  const include = screen.locator('[name=firstPlayId]');
+  assert.equal(await include.isChecked(), false);
+  await include.check();
+  await screen.getByLabel('Ask the transition team').fill('How can I tell whether the closing shot or the captions helped me find the light?');
+  await click('Draft team review');
+  const advice = new URL(screen.url()).pathname;
   const brief = JSON.parse(store.missions.details(target, advice.split('/').at(-1)).tasks[0].input).specialistWork.canvasSource;
+  assert.ok(brief.body.includes(guestNote));
+  assert.equal(brief.firstPlayId, guestResponse.id);
   assert.match(brief.body, /Earlier verdict · Prefer the marker/u);
   assert.ok(brief.body.includes(retested.observations));
   assert.doesNotMatch(JSON.stringify(brief), /I found the light after skipping|Night service to platform four|Train &lt;|Train <arrives>/u);
@@ -2536,6 +2589,8 @@ test('a finished film cut crosses into a game with captions, preserves the retur
     const crew = await run(target, advice);
     const tester = crew.find(task => task.specialist === 'Playability Specialist');
     assert.ok(tester.answer.includes(brief.recutCheck));
+    assert.ok(tester.answer.includes(brief.playerCheck));
+    assert.match(tester.answer, /With a new player.*[Aa]sk “/u);
     t.diagnostic(tester.answer);
   }
   const discussion = await post(editor(revised), { scopeId, intent: 'team', transition: event.event, requestId: randomUUID(),
@@ -2692,6 +2747,7 @@ test('a finished film cut crosses into a game with captions, preserves the retur
   recovery.verify = async (restored, builds) => {
     assert.deepEqual(restored.comparisons.get(target, comparisonId), recorded);
     assert.deepEqual(restored.comparisons.get(target, retestId), retested);
+    assert.deepEqual(restored.comparisons.firstPlays.list(target, retestId), [guestResponse]);
     const earlier = restored.comparisons.cuePair(target, retestId).recut;
     assert.equal(earlier.id, pair.split('/').at(-1));
     assert.equal(restored.comparisons.get(target, earlier.id).verdict, 'baseline');

@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
+import { request as httpRequest } from 'node:http';
+import { createServer as httpsServer } from 'node:https';
 import { copyFile, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -37,7 +39,7 @@ const story = storyGame({ title: 'Crossing', theme: 'harbor', objective: 'Find t
   turns: [1, 2, 3].map(i => ({ scene: 'Bell ' + i, advance: 'Follow ' + i, mistake: 'Wait ' + i,
     setback: 'Try again.', ...(i === 2 && { sound: 'bell' }) })) });
 
-async function studio(t, playable = false, model) {
+async function studio(t, playable = false, model, screeningClock) {
   const root = await mkdtemp(join(tmpdir(), 'gb-cut-'));
   const builds = join(root, 'builds');
   const library = join(root, 'library');
@@ -51,7 +53,7 @@ async function studio(t, playable = false, model) {
     localText: createLocalTextRunner({ jobs: store.ollamaJobs, backend }) })
     : { async listAgents() { return [studioLead, specialistConsultant]; }, validateTask() {} };
   const worker = model && createMissionWorker({ missions: store.missions, runner, interval: 0 });
-  const server = createStudioServer({ store, webBuilds, libraryFiles, runner, accessKey: key }).listen(0, '127.0.0.1');
+  const server = createStudioServer({ store, webBuilds, libraryFiles, runner, accessKey: key, screeningClock }).listen(0, '127.0.0.1');
   let browser;
   t.after(async () => {
     await browser?.close();
@@ -139,7 +141,7 @@ test('the Godot story kit declares only valid decisions and leaves unrecognized 
 const godot = process.env.GAMEBRAIN_TEST_GODOT_WEB;
 test('Godot Web plays story cinematics and reports the first move back to the crew',
   { skip: live.skip || !godot, timeout: 180_000 }, async t => {
-    const { game, get, store, project, root, webBuilds, builds, clip0, bad, route, post, open, scopeId, pin } = await studio(t, true);
+    const { game, get, store, project, root, webBuilds, builds, clip0, bad, route, post, send, open, scopeId, pin } = await studio(t, true);
     const { id } = await game(story, { storyEdit: { storyVersion } });
     const { files } = await storyProject(webBuilds, get(id), true);
     const workspace = await realpath(await mkdtemp(join(root, 'source-')));
@@ -205,8 +207,16 @@ test('Godot Web plays story cinematics and reports the first move back to the cr
     await canvas.press('a');
     const video = await ready(screen);
     await screen.locator('#gb-mute').click();
+    // Dispatch to the focused element at the exact return to play, before
+    // Godot polls the browser again. Waiting one animation frame hid a lost key.
+    await video.evaluate(() => {
+      window.GameBrainCinematics.finished.then(() => {
+        for (const type of ['keydown', 'keyup']) document.activeElement.dispatchEvent(new KeyboardEvent(type, {
+          key: 'b', code: 'KeyB', keyCode: 66, bubbles: true, cancelable: true
+        }));
+      });
+    });
     await video.waitFor({ state: 'detached' });
-    await page.keyboard.press('b');
     await state(screen, 'Bell 3');
     await page.keyboard.press('a');
     await ready(screen);
@@ -240,6 +250,35 @@ test('Godot Web plays story cinematics and reports the first move back to the cr
       else await page.locator('[data-keep-move]').tap();
     }
     assert.match(await page.locator('[data-cue-status]').innerText(), /Follow 2 → Decision 3/u);
+
+    // A first-time guest sees just one revision. The guest can share a note
+    // without attaching the reported move or seeing the studio's earlier vote.
+    const desk = replay + '/first-play';
+    await post(desk, { side: 'marker' });
+    const link = (await (await send(desk)).text()).match(/value="([^"]+\/first-play#[\w-]+)"/u)[1];
+    const guest = await page.context().browser().newPage({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
+    await guest.goto(link);
+    await guest.locator('[data-start]').tap();
+    const testGame = guest.frameLocator('iframe');
+    await state(testGame, 'Bell 1');
+    await testGame.locator('#canvas').press('a');
+    const revisedMovie = await ready(testGame);
+    await revisedMovie.waitFor({ state: 'detached' });
+    await state(testGame, 'Bell 2');
+    await testGame.locator('#canvas').press('b');
+    await state(testGame, 'Bell 3');
+    await guest.locator('[data-finish]').tap();
+    await guest.getByText(/Follow 2 → Decision 3/u).waitFor();
+    await guest.getByLabel('I knew what to do').check();
+    await guest.locator('textarea').fill('I followed the bell.');
+    await guest.getByRole('button', { name: 'Share response' }).tap();
+    await guest.getByText(/Response shared/u).waitFor();
+    const [note] = store.comparisons.firstPlays.list(project, replay.split('/').at(-1));
+    assert.equal(note.move, null);
+    assert.equal(note.cue, 'Marker');
+    assert.match(note.exit, /Full playback/u);
+    assert.equal(note.observation, 'I followed the bell.');
+    await guest.close();
   });
 
 test('cinematics preserve the export and original game, reuse verified video, and re-edit from source', async t => {
@@ -417,6 +456,189 @@ const cueReview = {
   markerSkip: 'Found the dock on a skip.', markerFull: 'Lost the glow after watching.',
   soundSkip: 'Missed the first note.', soundFull: 'Could read the caption on mute.', verdict: 'candidate'
 };
+
+test('first play grants one version, closes on exit, expiry or sign-out, and never needs the Studio cookie', async t => {
+  let now = Date.now();
+  const { store, project, other, game, route, get, send, post } = await studio(t, false, null, () => now);
+  const cut = await (await game()).save();
+  const path = await post(route(cut) + '/returns', cueFields(get(cut)));
+  const id = path.split('/').at(-1);
+  const desk = path + '/first-play';
+  const origin = new URL((await send(path)).url).origin;
+  const guest = (action, token, fields = {}, host = origin) => fetch(origin + '/first-play', {
+    method: 'POST', headers: { Origin: host }, body: new URLSearchParams({ token, action, ...fields }) });
+  const start = async token => {
+    const result = await guest('start', token);
+    assert.equal(result.status, 200);
+    const data = await result.json();
+    assert.deepEqual(Object.keys(data).sort(), ['event', 'src', 'token']);
+    assert.equal(data.event, 'move-1');
+    assert.equal((await fetch(origin + data.src)).status, 200);
+    return data;
+  };
+  async function invite() {
+    assert.equal(await post(desk, { side: 'sound' }), desk);
+    const html = await (await send(desk)).text();
+    return { key: html.match(/\/first-play#([\w-]{32})/u)[1], close: html.match(/name="close" value="([^"]+)"/u)[1] };
+  }
+  const unchanged = store.comparisons.get(project, id);
+  assert.equal((await send(desk.replace(project, other))).status, 404);
+  assert.equal((await send(desk, { side: 'other' })).status, 400);
+  assert.equal((await fetch(origin + desk, { redirect: 'manual' })).headers.get('location'), '/studio/sign-in');
+  const initial = await invite();
+  assert.equal((await send(desk, { side: 'marker' })).status, 409);
+  assert.equal((await guest('start', initial.key, {}, 'https://unrelated.test')).status, 403);
+  assert.equal((await guest('send', initial.key)).status, 410);
+  const first = await start(initial.key);
+  assert.equal((await guest('start', initial.key)).status, 410);
+  assert.equal((await guest('start', first.token)).status, 410);
+  assert.equal((await guest('active', first.src.split('/')[2])).status, 410);
+  const privateScreen = await (await send(path)).text();
+  assert.ok(!privateScreen.includes(first.src) && !privateScreen.includes(first.token));
+  assert.ok(!(await (await send(desk)).text()).includes(initial.key));
+  // Fill the preview cache with newer sessions. A creator browsing other
+  // builds must not interrupt the person playing on the original link.
+  for (let index = 0; index < 128; index++) {
+    const revision = store.addRevision(project, { label: 'Trial ' + index, notes: 'Preview', destination: 'browser' },
+      null, null, get(cut));
+    const preview = await send(route(revision).replace(/cinematics$/u, 'play'));
+    assert.equal(preview.status, 200);
+    await preview.text();
+  }
+  assert.equal((await guest('active', first.token)).status, 200);
+  await post(desk, { close: initial.close });
+  assert.equal((await fetch(origin + first.src)).status, 404);
+  assert.equal((await guest('active', first.token)).status, 410);
+  const unused = await invite();
+  now += 900_001;
+  assert.equal((await guest('start', unused.key)).status, 410);
+  const expiring = await start((await invite()).key);
+  assert.equal((await send(desk, { close: unused.close })).status, 409);
+  now += 900_001;
+  assert.equal((await guest('send', expiring.token)).status, 410);
+  assert.equal((await fetch(origin + expiring.src)).status, 404);
+  const declined = await start((await invite()).key);
+  assert.equal((await guest('leave', declined.token)).status, 200);
+  assert.equal((await guest('send', declined.token)).status, 410);
+  const signedOut = await start((await invite()).key);
+  await post('/studio/sign-out', {});
+  assert.equal((await fetch(origin + signedOut.src)).status, 404);
+  assert.equal((await guest('active', signedOut.token)).status, 410);
+  assert.deepEqual(store.comparisons.get(project, id), unchanged);
+  assert.deepEqual(store.comparisons.firstPlays.list(project, id), []);
+});
+
+test('first play on the private HTTPS host separates owner, guest and public player', {
+  skip: live.skip || !process.env.GAMEBRAIN_TEST_OPENSSL, timeout: 90_000
+}, async t => {
+  const { store, webBuilds, root, game, route, get, post, runner, project } = await studio(t, true);
+  const cut = await (await game()).save();
+  const path = await post(route(cut) + '/returns', cueFields(get(cut)));
+  const host = 'studio.gamebrain.test', player = 'play.gamebrain.test';
+  const cert = join(root, 'relay.pem'), key = join(root, 'relay-key.pem');
+  await promisify(execFile)(process.env.GAMEBRAIN_TEST_OPENSSL, ['req', '-x509', '-newkey', 'rsa:2048', '-noenc',
+    '-days', '1', '-subj', '/CN=' + host, '-addext', `subjectAltName=DNS:${host},DNS:${player}`, '-keyout', key, '-out', cert]);
+  let server, browser;
+  const relay = httpsServer({ key: await readFile(key), cert: await readFile(cert) }, (request, response) => {
+    const backend = httpRequest({ host: '127.0.0.1', port: server.address().port, path: request.url,
+      method: request.method, headers: request.headers }, upstream => {
+      response.writeHead(upstream.statusCode, upstream.headers);
+      upstream.pipe(response);
+    });
+    backend.on('error', () => response.writeHead(502).end());
+    request.pipe(backend);
+  }).listen(0, '127.0.0.1');
+  try {
+    await once(relay, 'listening');
+    const privateOrigin = `https://${host}:${relay.address().port}`;
+    const publicPlayerOrigin = `https://${player}:${relay.address().port}`;
+    const accessKey = 'private-playtest-fixture';
+    server = createStudioServer({ store, webBuilds, runner, accessKey, privateOrigin, publicPlayerOrigin }).listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const { chromium } = await import('playwright-core');
+    browser = await chromium.launch({ executablePath: chrome, chromiumSandbox: true, args: ['--no-proxy-server',
+      `--host-resolver-rules=MAP ${host} 127.0.0.1, MAP ${player} 127.0.0.1`] });
+    const owner = await browser.newPage({ ignoreHTTPSErrors: true });
+    await owner.goto(privateOrigin + '/studio/sign-in');
+    await owner.getByLabel('Studio access key').fill(accessKey);
+    await owner.getByRole('button', { name: 'Open Studio' }).click();
+    await owner.waitForURL(privateOrigin + '/studio');
+    await owner.goto(privateOrigin + path + '/first-play');
+    await owner.getByText('Create single-use link').click();
+    const link = await owner.locator('[data-link]').inputValue();
+    assert.equal(new URL(link).origin, privateOrigin);
+    const guest = await browser.newPage({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    assert.equal((await guest.goto(publicPlayerOrigin + '/first-play')).status(), 404);
+    await guest.goto(link);
+    await guest.locator('[data-start]').tap();
+    const frame = guest.frameLocator('iframe');
+    await frame.locator('#action').tap();
+    await ready(frame);
+    await frame.locator('#gb-skip').tap();
+    await frame.getByText('Go to <pier>', { exact: true }).waitFor();
+    assert.deepEqual(await guest.context().cookies(), []);
+    await guest.getByText('Leave without sharing').tap();
+    await guest.getByText(/No feedback sent/u).waitFor();
+    assert.deepEqual(store.comparisons.firstPlays.list(project, path.split('/').at(-1)), []);
+  } finally {
+    await browser?.close();
+    if (relay.listening) await new Promise(resolve => relay.close(resolve));
+    if (server?.listening) await new Promise(resolve => server.close(resolve));
+  }
+});
+
+test('a first play response stays on its exact comparison and only a selected report reaches the team', async t => {
+  const { store, project, game, route, get, send, post, scopeId } = await studio(t);
+  const cut = await (await game()).save();
+  const create = () => post(route(cut) + '/returns', { ...cueFields(get(cut)), name: randomUUID() });
+  const path = await create();
+  const id = path.split('/').at(-1);
+  const desk = path + '/first-play';
+  const before = store.comparisons.get(project, id);
+  const respond = async (side, input) => {
+    await post(desk, { side });
+    const key = (await (await send(desk)).text()).match(/\/first-play#([\w-]{32})/u)[1];
+    const { token, src } = await (await send('/first-play', { action: 'start', token: key })).json();
+    const report = extra => send('/first-play', { action: 'send', token, ...input, ...extra });
+    for (const invalid of [{ reaction: 'win' }, { observation: ' ' }, { observation: 'x'.repeat(321) },
+      { exit: 'bad' }, { muted: 'unknown' }, { move: '[]' }, { move: '{"action":"A","result":"B","ms":12,"muted":true}' }]) {
+      assert.equal((await report(invalid)).status, 400);
+    }
+    assert.equal((await report({ revision: before.candidate_id, verdict: 'baseline' })).status, 200);
+    assert.equal((await report()).status, 410);
+    assert.equal((await send(src)).status, 404);
+    return store.comparisons.firstPlays.list(project, id)[0];
+  };
+  const marker = await respond('marker', { reaction: 'guessed', observation: 'I guessed <train>.\nStill unsure.',
+    exit: 'skipped', muted: 'false', move: JSON.stringify({ action: 'Go', result: 'Arrived', ms: 97, muted: false }) });
+  const sound = await respond('sound', { reaction: 'stuck', observation: 'I stayed on the platform.' });
+  assert.equal(marker.cue, 'Marker');
+  assert.equal(marker.move, 'Go → Arrived · <0.1 s');
+  assert.equal(sound.cue, 'Sound');
+  assert.equal(sound.move, null);
+  assert.equal(sound.exit, 'No scene exit reported');
+  assert.deepEqual(store.comparisons.get(project, id), before);
+  assert.match(await (await send(desk)).text(), /I guessed &lt;train&gt;\. Still unsure/u);
+  const request = { requestId: randomUUID(), scopeId, question: 'Which hint should I try next?' };
+  const selected = { ...request, firstPlayId: marker.id };
+  assert.equal((await send(path + '/return-team', selected)).status, 409);
+  await post(path, cueReview);
+  const other = await create();
+  await post(other, cueReview);
+  assert.equal((await send(other + '?response=' + marker.id)).status, 409);
+  assert.equal((await send(other + '/return-team', selected)).status, 409);
+  const brief = url => JSON.parse(store.missions.details(project, url.split('/').at(-1)).tasks[0].input).specialistWork.canvasSource;
+  const answer = await post(path + '/return-team', selected);
+  assert.equal(await post(path + '/return-team', selected), answer);
+  assert.equal((await send(path + '/return-team', { ...selected, firstPlayId: sound.id })).status, 409);
+  const source = brief(answer);
+  assert.match(source.body, /One guest on Marker · Skip/u);
+  assert.ok(source.body.includes(marker.observation) && !source.body.includes(sound.observation));
+  assert.match(source.playerCheck, /successful move can still be a guess/u);
+  const separate = brief(await post(path + '/return-team', { ...request, requestId: randomUUID() }));
+  assert.ok(!separate.body.includes(marker.observation) && !separate.body.includes(sound.observation));
+  assert.equal(separate.firstPlayId, undefined);
+});
 
 test('a recut tracks exactly one changed video or caption track, regardless of packaging order', () => {
   const first = { event: 'move-1', sha256: 'video', scene: { durationSeconds: 5, captions: { sha256: 'words' } } };
