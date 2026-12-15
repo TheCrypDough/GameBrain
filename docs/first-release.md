@@ -171,7 +171,7 @@ Illustrated games support successful decisions, setbacks and both endings. A sou
 
 ##### Try two cues when control returns
 
-1. Choose **Try both cues in the game** in the completed discussion to edit the team's suggestions. You can also choose **Compare gameplay cues** under the saved game on Canvas and design your own without running agents.
+1. Choose **Try both cues in the game** in the completed discussion to edit the team's suggestions. The Editor proposes a marker, the Sound Effects Designer chooses a preset and a caption, and the Playability Specialist selects a check. The Main Studio Agent recommends a version and a test to prioritize. Studio supplies the playback instructions from the available controls. You can also choose **Compare gameplay cues** under the saved game on Canvas and design your own without running agents.
 2. Name the comparison and choose a saved event. Put a short marker like “Follow the pier lights” in one of nine screen positions. For the other version choose a sound, press **Listen** and write a caption like “A bell rings from the pier.” The marker may shift vertically to clear text and buttons. Check that it points to the right place, especially on drawn or 3D scenery.
 3. Choose **Create playable comparison**. Allow space for two private copies of the game and its packaged media. The original stays on Canvas. Switching between **Marker** and **Sound** restarts the game and keeps your unsaved notes on the page.
 4. Trigger the event, skip the film and write down your next action. Restart and let the film finish. Repeat for the other cue. Try muting the movie to check the caption. If you found the pier only after watching, the movie may be doing work the hint needs to do.

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { e, layout, projectPath } from './studio-pages.mjs';
-import { maxCues, returnAnchors, returnSounds } from './game-cinematics.mjs';
+import { maxCues } from './game-cinematics.mjs';
+import { returnAnchors, returnSounds } from './transition-cues.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 
 function eventRow({ source, clips }, cue, index = 0) {

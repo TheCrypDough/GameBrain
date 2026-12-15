@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { installCinematics, returnPlayer } from './cinematic-player.mjs';
 import { createStoryAudio } from './story-audio.js';
-import { isStoryBuild, readStory, storySounds } from './story-game.mjs';
+import { isStoryBuild, readStory } from './story-game.mjs';
+import { cueLine, returnAnchors, returnSounds } from './transition-cues.mjs';
 import { isThreeGame } from './three-game.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
@@ -9,9 +10,6 @@ import { webBuildFingerprint } from './web-build.mjs';
 const directory = 'gb-cinematics';
 const loader = `<script src="${directory}/player.js"></script>`;
 export const maxCues = 12;
-export const returnSounds = Object.fromEntries(Object.entries(storySounds).filter(([key]) => key !== 'none'));
-export const returnAnchors = ['top', 'middle', 'bottom'].flatMap(row =>
-  ['left', 'center', 'right'].map(col => row + '-' + col));
 
 function playerScript(cues) {
   // Package only playback settings. Keep proposal text, creator observations
@@ -186,11 +184,10 @@ export function returnPlan({ revisionId, build, proposal, fields }) {
   const fingerprint = webBuildFingerprint(build);
   if (fields.fingerprint !== fingerprint || !build.cinematic?.cues.some(item => item.event === event) ||
       (proposal && proposal.event !== event)) throw new StudioError('Choose an event from this saved game.', 409);
-  const line = (value, label) => required(value, label, 60).replace(/\s+/gu, ' ');
-  const name = line(fields.name, 'Comparison name');
+  const name = cueLine(fields.name, 'Comparison name');
   if (!returnAnchors.includes(fields.anchor)) throw new StudioError('Choose a marker position.');
-  const visual = { kind: 'landmark', label: line(fields.landmark, 'Marker text'), anchor: fields.anchor };
-  const audio = { kind: 'sound', label: line(fields.caption, 'Caption'),
+  const visual = { kind: 'landmark', label: cueLine(fields.landmark, 'Marker text'), anchor: fields.anchor };
+  const audio = { kind: 'sound', label: cueLine(fields.caption, 'Caption'),
     sound: choice(fields.sound, returnSounds, 'sound cue') };
   const origin = { id, revisionId, fingerprint, event, ...(proposal &&
     { fromMission: proposal.fromMission, fromTask: proposal.fromTask }) };

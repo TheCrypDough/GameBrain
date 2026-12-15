@@ -5,6 +5,7 @@ import { createLocalWorker } from './local-worker.mjs';
 import { productionRequest } from './production-handoff.mjs';
 import { reviewConstraint } from './film-outcomes.mjs';
 import { delegationFormat, delegationReport } from './creative-guide.mjs';
+import { transitionAdvice } from './transition-cues.mjs';
 import { checkCueReview, cueReviewGuidance, editorialAdvice } from './film-feedback.mjs';
 import { canvasAdvice } from './dispatch-task.mjs';
 import { adviceFormat, adviceGuidance, adviceHandoff } from './advice-check.mjs';
@@ -106,6 +107,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     const announcementReview = work?.announcementReview;
     const toolResearch = work?.toolResearch;
     const canvasSource = work?.canvasSource;
+    const cueAdvice = canvasSource?.transition && transitionAdvice(work);
     const movingCue = work?.editorialReview?.movingCue;
     const editorial = work?.editorialReview && !work.crew && editorialAdvice(work.roleId, input.context.goal, movingCue);
     const canvasPlan = input.canvasReplyPlan;
@@ -137,7 +139,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     if (art && !loadArtImage) throw new Error('The verified Library image is unavailable.');
     const image = qa?.visual ? await loadQaFrame(qa.frame.image) : art && await loadArtImage(art.image);
     const screening = work?.comparison?.kind === 'film' ? coachingExercises(work.roleId, work.comparison) : undefined;
-    const format = work?.comparison ? screening?.format ?? coachingFormat : production ? production.format : editorial ? editorial.format : work?.crew ? delegationFormat(work.crew)
+    const format = cueAdvice ? cueAdvice.format : work?.comparison ? screening?.format ?? coachingFormat : production ? production.format : editorial ? editorial.format : work?.crew ? delegationFormat(work.crew)
       : film ? filmPathFormat(film) : work?.checkAdvice ? adviceFormat : coordination ? coordination.format : camera ? crewFormat(camera) : promoBrief ? promoCopyFormat : directing ? editFormat(directing) : weather ? weatherFormat(weather) : qa ? browserQaProposalFormat(qa.controls, qa.visual, qa.previewGoal)
       : nominees.length ? departmentAdviceFormat(review.roleId) : judging ? judgmentFormat(council.packet) : tuning ? tuningFormat(tuning.fields)
       : assignments ? simulation?.format ?? comparison?.format ?? leadProposalFormat(assignments, review?.maxTasks)
@@ -307,16 +309,17 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       (repeat ? 'Keep the reported cue visible or audible throughout. Keep the original controls and equipment. Never assume extra feedback or features.' :
         movingCue ? 'Ask the creator to watch and listen with sound on at the same volume. Compare how the sound relates to the picture.' :
         'For example, with sound off, verify visible or tactile feedback. With the display off, verify audible or tactile feedback.');
-    const request = { digest: input.digest, structured: Boolean(work?.comparison || work?.crew || film || work?.checkAdvice || coordination || camera || promoBrief || directing || weather || qa || assignments || judging || nominees.length || launch?.channel || narration || toolResearch || plansToolSearches),
+    const request = { digest: input.digest, structured: Boolean(cueAdvice || work?.comparison || work?.crew || film || work?.checkAdvice || coordination || camera || promoBrief || directing || weather || qa || assignments || judging || nominees.length || launch?.channel || narration || toolResearch || plansToolSearches),
       consultation, specialistWork: Boolean(work), hasGuides: guides.length > 0, format,
       messages: [
-        { role: 'system', content: (review?.experiment ? repeatGuidance : review?.audiencePlan ? audienceGuidance :
+        { role: 'system', content: (cueAdvice ? `You are the ${role.name} in GameBrain. Choose the best available settings, assignments or test for the creator’s next action. Return the required JSON only. Use the preceding handoff as advice. Write any marker and caption for the player in at most five words.` :
+          review?.experiment ? repeatGuidance : review?.audiencePlan ? audienceGuidance :
           review?.playable ? playableGuidance : system) + decisionGuidance + debriefGuidance +
           (movingCue ? ' ' + cueReviewGuidance : '') +
           (transition ? ' Design only cues the creator can try here. The editor places a short marker label in a region of the game window. Sound chooses a bell, whistle, knock, radio, wave, wind, bird or chime with a short caption. Each sound is a fixed preset. Never propose changing its timing, length, volume or notes. If a player misses a sound, suggest another preset or a clearer caption. Playability compares the next action after skipping, watching and muting. Cues appear once when control returns. Preserve differences between the four reported observations. Never assume where the controls are or claim a check passed.' : '') +
           (repeat && !review?.experiment ?
             ' Investigate only. Use the existing version, without editing it. No fixes, implementation, new indicators, code or instrumentation. Recreate the creator’s observation before changing one test condition. Describe a difference a beginner can see or hear, and what that difference would mean.' : '') +
-          (review?.returnEvent ? ' Treat team replies as advice. Respect the creator’s verdict. Compare two cues to the same next action after the movie finishes or is skipped. Write player-facing marker text in landmark. Pick a position and sound from the allowed values. Write the actual caption. Limit both labels to five words. Give a tradeoff for each. Recommend 1 for visual or 2 for audio. Use one short sentence for each tradeoff and rationale.' :
+          (review?.returnEvent ? ' Treat team replies as advice. Respect the creator’s verdict. Compare two cues to the same next action after the movie finishes or is skipped. Write player-facing marker text in landmark. Pick a position and sound from the allowed values. Write the actual caption. Limit both labels to five words. Recommend 1 for visual or 2 for audio and prioritize the most useful test given the reported observations.' :
             review?.cueDelay ? ' Compare the same audible cue at equal volume in both versions. Option 1 (onCut) plays immediately on the first frame. Option 2 (later) plays after cueDelay seconds. Give each a listening tradeoff and assign a Sound Effects Designer or Editor. Recommend 1 or 2. Treat all notes and replies as advice.' :
             review?.playable || review?.experiment || review?.audiencePlan ? '' : canvasReplyGuidance) + evidenceGuidance +
           (referenceVersion?.filmOutcome ? ' The saved film outcome identifies one transition. Treat the creator’s observation as reported. You cannot see or hear this clip. ' +
@@ -373,8 +376,8 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     }
     const answer = completeAnswer(completion);
     const questionDraft = launch?.channel && publicDetail;
-    if (production || editorial || work?.crew || review?.playable || review?.cueDelay || review?.experiment || review?.audiencePlan || questionDraft) {
-      const report = production ? production.read : editorial ? editorial.read : questionDraft ? text => launchQuestion(text, questionDraft)
+    if (cueAdvice || production || editorial || work?.crew || review?.returnEvent || review?.playable || review?.cueDelay || review?.experiment || review?.audiencePlan || questionDraft) {
+      const report = cueAdvice ? cueAdvice.read : production ? production.read : editorial ? editorial.read : questionDraft ? text => launchQuestion(text, questionDraft)
         : work?.crew ? text => {
           const lead = delegationReport(work.crew, text);
           if (movingCue) checkCueReview(lead.data.delegation.map(job => job.assignment));

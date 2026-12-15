@@ -9,6 +9,7 @@ import test from 'node:test';
 import { promisify } from 'node:util';
 import { guidedGame } from '../src/guided-game.mjs';
 import { studioLead, transitionComparison } from '../src/lead-review.mjs';
+import { transitionAdvice } from '../src/transition-cues.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
@@ -199,12 +200,28 @@ test('saved transition delegates a plan from editing to sound to playability on 
   assert.ok(JSON.parse(started.tasks.at(-1).input).leadReview.assignments.every(item => item.actions.join() === 'plan'));
 });
 
+test('the crew can choose real presets and tests without inventing controls or sound on mute', () => {
+  const advice = roleId => transitionAdvice({ roleId }).read;
+  const sound = advice('sound-effects-designer');
+  const caption = 'Pier ahead';
+  assert.throws(() => sound(JSON.stringify({ sound: 'longer chime', caption })));
+  assert.throws(() => sound(JSON.stringify({ sound: 'chime', caption, duration: 100 })));
+  assert.match(sound(JSON.stringify({ sound: 'chime', caption })).answer, /Rising chime.*Pier ahead.*mute.*caption alone/u);
+  const testPlay = advice('playability-specialist');
+  assert.throws(() => testPlay(JSON.stringify({ check: 'adjust first note', first: 'Skip' })));
+  assert.match(testPlay(JSON.stringify({ check: 'input', first: 'Skip' })).answer, /Skip.*full playback.*first input.*caption alone/u);
+  const editor = advice('editor');
+  assert.throws(() => editor(JSON.stringify({ landmark: 'Pier', position: 'anywhere' })));
+  assert.match(editor(JSON.stringify({ landmark: 'Find the pier', position: 'top-right' })).answer, /Find the pier.*top right/u);
+});
+
 test('each transition proposal has a different craft, a muted check and both return paths', () => {
   const crew = ['editor', 'sound-effects-designer'].map((roleId, index) => ({ roleId, number: index + 1, actions: ['plan'] }));
   const { proposal } = transitionComparison(crew, 'move-2');
-  const visual = { landmark: 'Light the pier.', position: 'top-center', tradeoff: 'It may reveal the destination too soon.' };
-  const audio = { sound: 'bell', caption: 'Pier bell rings', tradeoff: 'It could mask dialogue.' };
-  const draft = { visual, audio, recommendation: 2, rationale: 'The bell echoes the arrival.' };
+  const visual = { landmark: 'Light the pier.', position: 'top-center' };
+  const audio = { sound: 'bell', caption: 'Pier bell rings' };
+  const draft = { visual, audio, recommendation: 2, priority: 'mute' };
+  assert.match(proposal(JSON.stringify(draft)).answer, /Pier bell rings.*sound off/u);
   const { options } = proposal(JSON.stringify(draft)).data.leadProposal;
   assert.deepEqual(options.map(o => o.tasks[0].roleId), crew.map(item => item.roleId));
   assert.match(options[1].goal, /Pier bell rings/u);
@@ -214,7 +231,7 @@ test('each transition proposal has a different craft, a muted check and both ret
   }
   assert.equal(options[0].returnCue.anchor, visual.position);
   assert.equal(options[1].returnCue.sound, audio.sound);
-  for (const change of [{ recommendation: 3 }, { visual: { ...visual, position: 'anywhere' } },
+  for (const change of [{ recommendation: 3 }, { priority: 'listen on mute' }, { visual: { ...visual, position: 'anywhere' } },
     { audio: { ...audio, sound: visual.landmark } }, { audio: { ...audio, caption: '' } }]) {
     assert.throws(() => proposal(JSON.stringify({ ...draft, ...change })), /landmark/u);
   }
