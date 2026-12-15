@@ -91,6 +91,7 @@ import { createVoiceRunner, voiceProviders, voiceScriptLimit, voiceSpecialist } 
 import { readVoiceRecording, voiceSeconds } from './voice-recording.mjs';
 import { recordingPage } from './recording-page.mjs';
 import { promoPage } from './promo-page.mjs';
+import { prepareTeaserKit, teaserKitPage } from './teaser-kit-page.mjs';
 import { teaserComparisonPage } from './teaser-comparison-page.mjs';
 import { teaserSubject } from './teaser-responses.mjs';
 import { teaserOptions } from './teaser-advice.mjs';
@@ -286,7 +287,7 @@ const flightExports = new Map([
   ['unreal-preview', { stage: stageUnrealEnvironment, version: unrealEnvironmentPreview }]
 ]);
 const playableTeaserRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/teaser(?:/([a-f0-9]{64})/press)?$`);
-const sceneTeaserRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/teasers/(cut|s[0-9]{1,2}|event-[a-zA-Z0-9_.-]{1,64})(?:/(media)|/([a-f0-9]{64})/(press|brief|mission)|/compare/([a-f0-9]{64})/([a-f0-9]{64}))?$`);
+const sceneTeaserRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/teasers/(cut|s[0-9]{1,2}|event-[a-zA-Z0-9_.-]{1,64})(?:/(media)|/([a-f0-9]{64})/(press|brief|mission|kit)|/compare/([a-f0-9]{64})/([a-f0-9]{64}))?$`);
 const filmOutcomeRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/outcomes$`);
 const gameplayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/gameplay(/cut)?$`);
 const playableFilmRoute = new RegExp(`^/studio/projects/(${uuid})/content/playable-film(?:/(rehearse|screen|paths))?$`);
@@ -637,6 +638,26 @@ async function downloadPrelaunchKit(response, store, projectId, { revisionId, ca
   const details = announcementUrl ? [`Project announcement ${announcementUrl}`] : [];
   return downloadPressKit(response, saved, summary, marketingCopyText(summary, 'Prelaunch press kit', ...details),
     versions, libraryFiles, { prelaunch: true });
+}
+
+async function downloadTeaserKit(response, store, projectId, revisionId, renderId, id, origin, libraryFiles) {
+  const validate = () => store.teaserKits.export(projectId, revisionId, renderId, id);
+  const kit = validate();
+  const { title, creator, media } = store.project(projectId);
+  const summary = { title, creator, format: media, revision: store.revision(projectId, revisionId).label, copy: kit.copy };
+  let text;
+  if (kit.releaseId) {
+    const release = store.release(kit.releaseId);
+    if (release.project_id !== projectId || release.revision_id !== revisionId) throw new StudioError('Review the current release.', 409);
+    const releaseUrl = origin + campaignReleasePath(kit.releaseId);
+    const delivery = releaseDelivery(store, release, origin);
+    Object.assign(summary, { releaseUrl }, delivery);
+    text = marketingCopyText(summary, 'Release page ' + releaseUrl, 'Destination ' + delivery.destination.url);
+  } else {
+    summary.stage = 'prelaunch';
+    text = marketingCopyText(summary, 'Prelaunch teaser');
+  }
+  return downloadPressKit(response, kit, summary, text, kit.versions, libraryFiles, { teaserKitId: kit.id, recheck: validate });
 }
 
 function httpsOrigin(value, setting, example) {
@@ -2727,18 +2748,41 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const matches = render => render.playableTeaser?.revisionId === revisionId &&
             sceneToken(revisionId, render.playableTeaser.source) === token;
           if (renderId) {
-            if (method !== 'POST') throw new StudioError('Choose an action on the rendered teaser.', 405);
             const render = store.content.render(projectId, renderId);
             if (!matches(render)) throw new StudioError('Choose a teaser from this exact scene and revision.', 409);
-            back += '#teaser-' + renderId;
-            if (operation === 'press') {
+            const pin = () => {
               if (!libraryFiles) throw new StudioError('Library storage is unavailable on this host.', 409);
-              const pinned = await pinRender(projectId, renderId, render.preview, {
+              return pinRender(projectId, renderId, render.preview, {
                 title: render.title, label: render.width + ' × ' + render.height + ' scene teaser', tool: 'GameBrain scene teaser · FFmpeg'
               }, 'scene-teaser.mp4', asset => ({
                 ...asset, draftId: store.marketing.linkPinnedMedia(projectId, { revisionId, versionId: asset.versionId })
               }));
-              return redirect(response, `${base}/marketing?revision=${revisionId}#media-${pinned.draftId}`);
+            };
+            if (operation === 'kit') {
+              const room = back;
+              back = path;
+              const savedId = url.searchParams.get('saved');
+              if (method === 'GET' && url.searchParams.has('download')) {
+                return await downloadTeaserKit(response, store, projectId, revisionId, renderId, savedId, origin, libraryFiles);
+              }
+              const info = store.teaserKits.desk(projectId, revisionId, renderId);
+              if (method === 'GET') {
+                response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; media-src 'self'");
+                const kit = savedId === null ? null : store.teaserKits.saved(projectId, revisionId, renderId, savedId);
+                const sourceId = render.playableTeaser.reviewId;
+                return page(response, teaserKitPage({ base, room, path, info, kit, revision: saved.label, project: store.project(projectId),
+                  history: store.teaserKits.list(projectId, revisionId, renderId), review: sourceId && store.missions.details(projectId, sourceId) }));
+              }
+              if (method !== 'POST' || savedId !== null) throw new StudioError('Open the clip to prepare another kit.', 409);
+              const fields = await formData(request);
+              const id = await prepareTeaserKit(store, info, fields, pin, libraryFiles);
+              return redirect(response, id ? path + '?saved=' + id : path);
+            }
+            if (method !== 'POST') throw new StudioError('Choose an action on the rendered teaser.', 405);
+            back += '#teaser-' + renderId;
+            if (operation === 'press') {
+              const pinned = await pin();
+              return redirect(response, base + '/marketing?revision=' + revisionId + '#media-' + pinned.draftId);
             }
             const fields = await formData(request);
             if (fields.revisionId !== revisionId || fields.teaserId !== renderId) throw new StudioError('Reopen this teaser.', 409);
@@ -2756,7 +2800,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const pair = (left, right) => responses.pair(projectId, revisionId, token, left, right);
           const reviewed = url.searchParams.get('review');
           let review, proposal;
-          if (method === 'GET' && reviewed !== null) {
+          if (reviewed !== null && (method === 'GET' || !a)) {
             review = store.missions.details(projectId, reviewed);
             const selected = review.teaserReview;
             if (!selected || selected.revisionId !== revisionId || selected.moment !== key ||
@@ -2769,7 +2813,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (edit?.endMs) {
               const original = renders[snapshot.startingCut];
               proposal = { ...original.playableTeaser, ...edit, format: original.format, title: 'Timing test · ' + snapshot.startingCut.toUpperCase(),
-                returnPath: room + '/compare/' + selected.a + '/' + selected.b + '?review=' + review.id };
+                reviewId: review.id, returnPath: room + '/compare/' + selected.a + '/' + selected.b + '?review=' + review.id };
             } else if (!a) throw new StudioError('This review has no proposed trim.', 409);
           }
           if (a) {
@@ -2806,6 +2850,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; media-src 'self'; script-src 'self'; connect-src 'self'");
             const scope = store.missions.scope(projectId);
             return page(response, teaserComparisonPage({ base, path, room, renders, review, proposal,
+              derived: review && store.content.playableTeasers(projectId, revisionId)
+                .filter(render => matches(render) && render.playableTeaser.reviewId === review.id),
               active: { a: current(a), b: current(b) }, history: responses.history(projectId, revisionId, key, renders),
               scope: runner.localTextConfigured && canConsultSpecialists(scope) && scope,
               replies: { a: responses.list(renders.a), b: responses.list(renders.b) } }));
@@ -2827,6 +2873,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (!configured) throw new StudioError('Enable the local FFmpeg worker to render a teaser.', 409);
           if (fields.source !== token) throw new StudioError('Reopen the exact scene before rendering.', 409);
           const recipe = draftPlayableTeaser(projectId, revisionId, fields, source);
+          if (proposal) recipe.playableTeaser.reviewId = proposal.reviewId;
           const id = store.missions.draftRender(projectId, recipe, fields);
           return redirect(response, `${base}/missions/${id}`);
         }
@@ -5534,6 +5581,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const announcement = store.announcements.campaignReport(projectId);
             return page(response, marketingPage(marketing.details(projectId, url.searchParams.get('revision')), sourceTask ? marketing.source(projectId, sourceTask) : null,
               { scope: store.missions.scope(projectId), launchRevision: url.searchParams.get('revision'), audiencePlan,
+                teaserKits: store.teaserKits.list(projectId, url.searchParams.get('revision')),
                 campaignLinks: store.audience.campaignLinks(projectId),
                 announcementCampaigns: announcement.active ? announcement.links : [] }));
           }

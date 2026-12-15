@@ -6375,7 +6375,7 @@ export function steamKitPage(project, revisions, { canCheckInstall, candidates, 
 }
 
 export function marketingPage({ project, brief, revisions, assets, media, availableMedia, prelaunchRevisions, releases }, source,
-  { scope, launchRevision, campaignLinks = [], announcementCampaigns = [], audiencePlan } = {}) {
+  { scope, launchRevision, campaignLinks = [], announcementCampaigns = [], audiencePlan, teaserKits = [] } = {}) {
   const link = projectPath(project.id);
   const path = `${link}/marketing`;
   const selected = launchRevision && revisions.find(item => item.id === launchRevision);
@@ -6392,6 +6392,12 @@ export function marketingPage({ project, brief, revisions, assets, media, availa
         `<a href="${link}/revisions/${e(selected.id)}/listing-preview${selected.hasDraft ? '?savedDraft=yes' : ''}">${selected.hasDraft ? 'Open saved release draft' : 'Preview private listing'}</a>`}
       <a href="${path}">All revisions</a></div>
       <p>Copy, press assets and kits below belong to this revision. The campaign brief is shared across the project.</p></div>` : ''}
+    ${teaserKits.length ? `<section class="panel feedback" id="teaser-kits"><h2>Saved teaser kits</h2>
+      <p>Match a ZIP by the code in its filename. Reopen the original pairing to check the clip, words and private timing review.</p>
+      ${teaserKits.map(kit => `<p><a href="${momentPath(link, kit.revision_id, kit.moment)}/${kit.render_id}/kit?saved=${kit.id}">
+        ${e(kit.clip)} · ${e(marketingChannels[kit.channel])} · ${e(kit.revision)} · ${kit.release_id ? 'Release' : 'Prelaunch'}</a>
+        <br><code class="preview-hash">${kit.id}</code></p>`).join('')}
+    </section>` : ''}
     <div class="detail-grid studio-grid">
       <section class="panel" id="campaign-brief"><h2>Campaign brief</h2>
         ${audiencePlan ? `<p>From <a href="${link}/missions/${e(audiencePlan.id)}">your audience plan</a>.
