@@ -394,6 +394,17 @@ nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent
 .saved-cues[hidden] { display: none; }
 .saved-cues { margin-top: 10px; flex-wrap: wrap; }
 .saved-cues button { min-height: 44px; font-variant-numeric: tabular-nums; }
+.replay-decision { max-width: 72ch; margin: 16px 0; padding-block: 14px; border-block: 1px solid var(--rule); overflow-wrap: anywhere; }
+.replay-decision :is(p, blockquote, dd) { margin: 4px 0 10px; color: var(--ink); font-size: 1rem; line-height: 1.45; }
+.replay-decision blockquote { border-left: 2px solid var(--accent); padding-left: 12px; }
+.replay-decision dl { margin: 12px 0; }
+.replay-decision dt, .replay-decision .replay-facts { color: #91e4c9; font-size: .92rem; }
+.replay-decision dt { font-weight: 650; }
+.replay-decision .replay-progress { color: var(--accent); }
+.replay-decision .replay-edit summary { font-weight: 650; color: var(--accent); }
+.replay-decision .replay-edit textarea { min-width: 0; width: 100%; }
+.replay-decision .replay-edit button { min-height: 44px; }
+.replay-decision .replay-edit [role=status]:empty { display: none; }
 .comparison-version .web-player { height: clamp(300px, 45vh, 440px); }
 .comparison-version .row, .comparison-verdict form { margin-top: 12px; }
 .panel.preferred { border-top: 2px solid var(--accent); overflow-wrap: anywhere; scroll-margin-top: 14px; }

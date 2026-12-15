@@ -51,7 +51,7 @@ import { downloadPressKit } from './press-kit.mjs';
 import { assemblePlayableFilm, createFilmAssemblyRunner, playableFilmPlayer, playedMedia } from './playable-film.mjs';
 import { draftPlayableTeaser, playableTeaserSource } from './playable-film-teaser.mjs';
 import { filmNote, filmOutcomes, outcomeBrief, outcomeEdit, outcomeLabel, outcomePaths, outcomeQuestion, outcomeTeams, recordedOutcome, selectedOutcome } from './film-outcomes.mjs';
-import { filmOutcomePage, screeningEditPage } from './studio-pages.mjs';
+import { filmOutcomePage, replayDecision, screeningEditPage } from './studio-pages.mjs';
 import { createPrivateStreamer } from './private-media.mjs';
 import { createPortableEngineRunner, portablePlans, portableSpecialist, readPortableTools, verifyPortableResult } from './portable-engine.mjs';
 import { unityBuildSpecialist } from './unity-desktop.mjs';
@@ -1617,7 +1617,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               }, { kind: 'direct', requestId: fields.requestId, question: fields.message,
                 comparison: { id: source.comparisonId, signature: source.comparisonSignature, revisionId: reference.revisionId,
                   recheckMissionId: recheck.id } });
-              if (request.headers.accept === 'application/json') return canvasReply(response, { ...result, nextId: randomUUID() }, 201);
+              if (request.headers.accept === 'application/json') return canvasReply(response,
+                { ...result, nextId: randomUUID(), directionId: randomUUID() }, 201);
               return redirect(response, back + '/missions/' + result.id);
             }
           }
@@ -1753,7 +1754,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               } else response.setHeader('X-Canvas-Expired', 'yes');
             }
             const selectedId = request.headers['x-canvas-revision'];
+            const follow = request.headers['x-canvas-followup'];
+            const parent = request.headers['x-canvas-recheck'];
+            const replay = follow || parent ? store.missions.replayReply(projectId, parent ?? '', selectedId ?? '', follow ?? '') : null;
             const value = { ...feed, latest, versionKey: working?.key, working: workingPanel(projectId, working, selectedId),
+              ...(replay && { replay: replayDecision(back, replay) }),
               releaseStep: stepFor(selectedId) };
             const tag = '"' + createHash('sha256').update(JSON.stringify(value)).digest('hex') + '"';
             response.setHeader('ETag', tag);
@@ -1781,6 +1786,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               body: item.title + '\n' + item.observed };
           }
           let trial = recheck && { ...recheck, recheck: true, canDiscuss: chatScope && canPlanCanvasReply(scope),
+            reply: recheck.recent && store.missions.replayReply(projectId, recheck.id, recheck.reference.revisionId, recheck.recent.id),
             mode: scope?.mode, scopeId: scope?.id };
           if (checkId !== null) {
             const checks = store.missions.teamChecks;
@@ -2488,6 +2494,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               const saved = store.comparisons.get(projectId, id);
               const { canvasReplyPlan: { source, team }, fromMission, option } = store.missions.canvasOption(projectId, fields);
               const directionMission = source.experimentNoteId && option === 1 ? fromMission : undefined;
+              const follow = request.headers['x-canvas-followup'];
+              if (follow && (directionMission !== follow || !source.recheckMissionId)) {
+                throw new StudioError('Reopen this edit from its team reply.', 409);
+              }
+              const savedDirection = url => follow && request.headers.accept === 'application/json'
+                ? canvasReply(response, { url }, 201) : redirect(response, url);
               const { revisionId, view } = source.canvasReference ?? {};
               if (source.comparisonId !== id || team?.missionId !== fromMission || !view ||
                   ![saved.baseline_id, saved.candidate_id].includes(revisionId)) {
@@ -2504,19 +2516,19 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 const { reference: verified } = recordedOutcome(target.paths, reference);
                 const note = store.postBrief(projectId, { id: fields.requestId, brief: outcomeBrief(verified, fields.brief) },
                   { revisionId, source: 'web' }, verified, { directionMission });
-                return redirect(response, `${base}/revisions/${revisionId}/outcomes?note=${note}`);
+                return savedDirection(`${base}/revisions/${revisionId}/outcomes?note=${note}`);
               }
               const note = store.postBrief(projectId, { id: fields.requestId, brief: fields.brief },
                 { revisionId, source: view.source, ...(view.clipId && { clipId: view.clipId }),
                   ...(view.ms !== null && { positionMs: String(view.ms) }) }, undefined, { directionMission });
               if (view.source === 'preview' && view.ms !== null && store.content.recutDuration(projectId, revisionId) > view.ms) {
-                return redirect(response, `${base}/content?note=${note}`);
+                return savedDirection(`${base}/content?note=${note}`);
               }
               if (['web', 'clip'].includes(view.source) && project.media === 'game' && webBuilds &&
                   editablePrototype(store.revisionWebBuild(projectId, revisionId, { optional: true })?.build)) {
-                return redirect(response, `${base}/prototype/${note}`);
+                return savedDirection(`${base}/prototype/${note}`);
               }
-              return redirect(response, `${base}/canvas?note=${note}`);
+              return savedDirection(`${base}/canvas?note=${note}`);
             }
             if (operation === 'guide') {
               if (!runner.localTextConfigured || !runner.validateTask) throw new StudioError('Configure a local text model before asking the team.', 409);

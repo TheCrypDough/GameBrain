@@ -7,17 +7,28 @@ export function revisionReply(packet, request, live) {
   const { sourcePost, canvasReply, canvasReference } = packet;
   assert.match((sourcePost ?? canvasReply).text, /Earlier suggestion \(unverified\)/u);
   assert.ok(canvasReference.evidence && !canvasReference.evidence.includes('\n'));
-  if (canvasReference.view.ms === 750) {
-    assert.match(canvasReference.evidence, /0\.750 s/u);
+  if (canvasReference.view.source === 'preview') {
+    assert.deepEqual(canvasReference.view, { source: 'preview', marked: true });
+    assert.match(canvasReference.evidence, /marked moment/u);
     assert.ok(canvasReference.recordedChanges?.includes('Sound effect starts earlier in the selected version.'),
       JSON.stringify(canvasReference.recordedChanges));
-    assert.doesNotMatch(JSON.stringify(packet), /0\.950 s/u);
+    assert.doesNotMatch(JSON.stringify(packet), /0\.(?:950|750) s|(?:950|750)\s*ms/u);
   }
   if (live) return live.complete(request);
+  // Exercise recovery from both an incomplete handoff and an overconfident
+  // one. The selected edit still needs to come from the lead's next reply.
+  if (packet.edits) {
+    assert.deepEqual(request.format.properties.edit.enum, packet.edits.map(item => item.id));
+    assert.doesNotMatch(JSON.stringify(packet.edits), /guarantees|unfinished/iu);
+    return { complete: true, message: { role: 'assistant', content: '{"edit":1,"recommendation":1}' } };
+  }
+  if (canvasReply?.precedingQuestion && canvasReference.view.source === 'web') {
+    return { complete: false, truncated: true, message: { role: 'assistant', content: '{"revise":{"change":"unfinished' } };
+  }
   const content = packet.crew ? Object.fromEntries(packet.crew.map(member => [member.id, 'Plan a check as ' + member.role]))
     : packet.assignments ? {
       recommendation: 1, rationale: 'Try repeating the action before changing its timing.',
-      revise: { change: 'Try a shorter delay.', tradeoff: 'Less time to react.' }
+      revise: { change: 'Try a shorter delay.', tradeoff: canvasReply?.precedingQuestion ? 'It guarantees clarity.' : 'Less time to react.' }
     } : packet.delegatedTask?.previous ? { check: request.format.properties.check.enum[0] } : 'Try the same action twice.';
   return { complete: true, message: { role: 'assistant', content: typeof content === 'string' ? content : JSON.stringify(content) } };
 }

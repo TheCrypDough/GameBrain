@@ -498,6 +498,29 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       ORDER BY m.created_at DESC, m.rowid DESC LIMIT 5`).all(projectId, `$.${metadata}.${field}`, comparisonId);
   }
 
+  // Follow the submitted reply, even if a second device asks a new question
+  // about this same revision. Never infer a parent from recency or a label.
+  function replayReply(projectId, parentId, revisionId, id) {
+    const row = db.prepare(`SELECT m.id, m.goal, m.state, t.input -> '$.specialistWork.canvasSource' AS source
+      FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+      JOIN mission parent ON parent.id = ? AND parent.project_id = m.project_id
+      JOIN mission_task first ON first.mission_id = parent.id AND first.position = 1
+      WHERE m.project_id = ? AND m.id = ?
+        AND t.input ->> '$.specialistWork.canvasSource.recheckMissionId' = parent.id
+        AND t.input ->> '$.specialistWork.canvasSource.canvasReference.revisionId' = ?
+        AND t.input ->> '$.specialistWork.canvasSource.comparisonSignature' = first.input ->> '$.specialistWork.canvasSource.comparisonSignature'
+        AND t.input ->> '$.specialistWork.canvasSource.experimentNoteId' = first.input ->> '$.specialistWork.canvasSource.experimentNoteId'
+        AND t.input ->> '$.specialistWork.canvasSource.canvasReference.revisionId' = first.input ->> '$.specialistWork.canvasSource.canvasReference.revisionId'`)
+      .get(parentId, projectId, id, revisionId);
+    if (!row) throw new StudioError('Open the reply from its original Canvas check.', 404);
+    const steps = db.prepare(`SELECT t.id, t.specialist, r.state AS run_state, j.result -> '$.leadProposal' AS lead_proposal
+      FROM mission_task t LEFT JOIN mission_run r ON r.task_id = t.id
+      LEFT JOIN local_job j ON j.task_id = t.id AND j.id = r.delivery_id AND j.provider = 'ollama'
+        AND j.status = 'completed' AND r.state = 'completed'
+      WHERE t.mission_id = ? ORDER BY t.position`).all(id);
+    return { id, goal: row.goal, state: row.state, source: JSON.parse(row.source), tasks: steps };
+  }
+
   function browserRegression(projectId, findingId) {
     const baseline = findingId && workbench.baseline(projectId, findingId);
     if (!baseline) throw new StudioError('Start from a finding saved from a failed browser report.', 409);
@@ -2796,6 +2819,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     canvasTeamSource,
     canvasOption,
     experimentRecheck,
+    replayReply,
     directQuestion(projectId, requestId) {
       return Boolean(questionRequest(projectId, requestId)?.direct);
     },
