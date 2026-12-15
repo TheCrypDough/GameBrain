@@ -24,6 +24,11 @@
 .lc-check summary { cursor: pointer; padding-block: 10px; }
 .lc-check pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .lc-check button { justify-self: start; }
+.lc-check, .lc-check details { overflow-wrap: anywhere; }
+.lc-check select, .lc-check input, .lc-check label { min-width: 0; max-width: 100%; }
+.lc-next { border-block: 1px solid var(--rule); margin-block: 16px; padding-block: 6px; }
+.lc-next summary { font-weight: 650; }
+.lc-next details + details { border-top: 1px solid var(--rule); }
 .lc-observations { grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
 .lc-observations textarea { min-height: 78px; }
 .lc-attach { display: flex; align-items: center; gap: 10px; min-height: 44px; }

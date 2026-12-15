@@ -29,6 +29,7 @@ import { createWebBuilds } from '../src/web-build.mjs';
 import { findSpecialist, specialistConsultant } from '../src/specialist-roster.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
+import { backupStudio, restoreStudioBackup } from '../src/studio-recovery.mjs';
 
 test('a saved film idea goes from guided specialist replies through a lead comparison to a chosen draft',
   { timeout: 600_000 }, t => exercise(t, false));
@@ -220,8 +221,11 @@ const executable = process.env.GAMEBRAIN_FFMPEG ?? 'ffmpeg';
 const probe = process.env.GAMEBRAIN_FFPROBE ?? 'ffprobe';
 const renderEnabled = process.env.GAMEBRAIN_TEST_FFMPEG === '1';
 
-async function crewStudio(t, { model, delegate, fixture, packets }) {
-  const store = openStudio(':memory:');
+async function crewStudio(t, { model, delegate, fixture, packets, recovery }) {
+  const mediaRoot = await mkdtemp(join(tmpdir(), 'gamebrain-guide-film-'));
+  const state = join(mediaRoot, 'studio');
+  if (recovery) await mkdir(state);
+  const store = openStudio(recovery ? join(state, 'studio.sqlite') : ':memory:');
   const local = model ? createOllamaBackend({ model }) : fixture;
   const observed = { ...local, complete(request) {
     const packet = JSON.parse(request.messages[1].content);
@@ -238,8 +242,7 @@ async function crewStudio(t, { model, delegate, fixture, packets }) {
   const backend = scratchRoot ? createOpenBotTextBackend({ backend: observed, scratchRoot,
     executable: process.env.GAMEBRAIN_TEST_CODEX_EXECUTABLE }) : observed;
   const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
-  const mediaRoot = await mkdtemp(join(tmpdir(), 'gamebrain-guide-film-'));
-  const webBuilds = createWebBuilds({ sourceDirectory: mediaRoot, storageDirectory: join(mediaRoot, 'web') });
+  const webBuilds = createWebBuilds({ sourceDirectory: mediaRoot, storageDirectory: recovery ? join(state, 'web-builds') : join(mediaRoot, 'web') });
   const workbenchFiles = createWorkbenchFiles(join(mediaRoot, 'workbench'));
   const browserQa = chrome && createBrowserQaRunner({ executable: chrome, webBuilds, workbenchFiles,
     jobs: store.browserQaJobs, getRevision: store.revisionWebBuild });
@@ -277,8 +280,20 @@ async function crewStudio(t, { model, delegate, fixture, packets }) {
     } finally {
       await new Promise(resolve => server.close(resolve));
       store.close();
-      await rm(mediaRoot, { recursive: true, force: true, maxRetries: 4 });
-      if (scratchRoot) await rm(scratchRoot, { recursive: true, force: true, maxRetries: 4 });
+      try {
+        if (recovery?.verify) {
+          const copy = join(mediaRoot, 'backup');
+          const relocated = join(mediaRoot, 'relocated');
+          await backupStudio(state, copy);
+          await restoreStudioBackup(copy, relocated);
+          const recovered = openStudio(join(relocated, 'studio.sqlite'), { stateDirectory: relocated });
+          try { await recovery.verify(recovered, createWebBuilds({ storageDirectory: join(relocated, 'web-builds') })); }
+          finally { recovered.close(); }
+        }
+      } finally {
+        await rm(mediaRoot, { recursive: true, force: true, maxRetries: 4 });
+        if (scratchRoot) await rm(scratchRoot, { recursive: true, force: true, maxRetries: 4 });
+      }
     }
   });
   await once(server, 'listening');
@@ -369,8 +384,9 @@ function reportCrewFixture() {
 test('a first audience report keeps the original game and private words separate from team checks', { timeout: 600_000 }, async t => {
   const model = process.env.GAMEBRAIN_TEST_FIRST_REPORT_OPENBOT;
   const packets = [];
+  const recovery = {};
   const { store, runner, worker, send, post, origin, screen, mediaRoot, webBuilds } =
-    await crewStudio(t, { model, delegate: true, fixture: reportCrewFixture().fixture, packets });
+    await crewStudio(t, { model, delegate: true, fixture: reportCrewFixture().fixture, packets, recovery });
   const project = store.createProject({ media: 'game', title: 'Signal', creator: 'Studio', description: 'Tap to reset a radio signal.' });
   const other = store.createProject({ media: 'film', title: 'Other', creator: 'Studio', description: 'A film.' });
   const base = '/studio/projects/' + project;
@@ -480,6 +496,83 @@ test('a first audience report keeps the original game and private words separate
   assert.ok((await (await send(path)).text()).includes(`href="${returned}">Review my observations`));
   assert.equal((await send(updates, { id: randomUUID(), note: 'Unrequested reply.' })).status, 404);
   assert.equal(store.workbench.details(project, id).retests.length, 0);
+
+  const observationId = mission(returned).id;
+  const change = { intent: 'change', requestId: randomUUID(), brief: 'Keep the light on after the second tap.', observation: observationId };
+  assert.equal((await send(trial, { ...change, observation: mission(chosen).id })).status, 409);
+  assert.equal(store.canvasNote(project, change.requestId), undefined);
+  const note = await post(trial, change);
+  assert.equal(note, base + '/canvas?note=' + change.requestId);
+  assert.equal(await post(trial, change), note);
+  const binding = store.canvasNote(project, change.requestId);
+  assert.equal(binding.revision_id, revisionId);
+  assert.ok(binding.body.endsWith(change.brief));
+  assert.doesNotMatch(binding.body, /Private|Still dark/u);
+  assert.equal((await send(trial, { ...change, brief: 'Different change.' })).status, 409);
+  assert.equal(await worker.tick(), false);
+  await writeFile(join(mediaRoot, 'radio', 'index.html'), `<!doctype html><button>Reset</button><output>Ready</output>
+    <script>document.querySelector('button').onclick=()=>document.querySelector('output').value='Lamp on';</script>`);
+  const candidate = await webBuilds.attach('radio', build => store.addRevision(project,
+    { label: 'Light restored', destination: 'browser', notes: 'Private correction.' }, null, null, build));
+  const retest = trial + '&candidate=' + candidate + '&observation=' + observationId;
+  const old = await (await send(trial)).text();
+  assert.ok(old.includes('Still dark after a pause.') && old.includes(note) && old.includes('Light restored'));
+  assert.equal((await send(trial + '&candidate=' + later)).status, 409);
+  assert.equal((await send(trial + '&candidate=' + revisionId)).status, 409);
+  assert.equal((await send(trial + '&candidate=' + candidate + '&observation=' + mission(chosen).id)).status, 409);
+  assert.equal((await send(retest + '&moment=0')).status, 400);
+  assert.equal((await send(retest, change)).status, 400);
+  assert.equal((await send(retest.replace(project, other))).status, 404);
+  const verdict = { intent: 'retest', requestId: randomUUID(), result: 'passed', notes: 'Two taps left the lamp on.' };
+  if (screen) {
+    await screen.goto(origin + trial);
+    await screen.getByText('Repeat this check on a later version').tap();
+    await screen.getByLabel('Version to retest').selectOption(candidate);
+    await screen.getByRole('button', { name: 'Open retest' }).tap();
+    await screen.waitForURL(url => url.searchParams.get('candidate') === candidate && url.searchParams.get('observation') === observationId);
+    const panel = screen.getByRole('region', { name: 'Creator retest' });
+    assert.ok((await panel.innerText()).includes('Still dark after a pause.'));
+    const game = screen.frameLocator('iframe[title="Play Light restored"]');
+    await game.getByRole('button', { name: 'Reset' }).tap();
+    await game.getByRole('button', { name: 'Reset' }).tap();
+    assert.equal(await game.locator('output').innerText(), 'Lamp on');
+    assert.equal(await panel.getByLabel('Result').inputValue(), '');
+    await panel.getByLabel('What happened on Light restored?').fill(verdict.notes);
+    await panel.getByLabel('Result').selectOption('passed');
+    verdict.requestId = await panel.locator('[name=requestId]').inputValue();
+    await panel.getByRole('button', { name: 'Save creator retest' }).tap();
+    await screen.waitForURL(origin + trial + '&saved=' + verdict.requestId);
+    assert.ok(await screen.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await screen.getByRole('link', { name: 'Retest history' }).tap();
+    await screen.getByRole('link', { name: 'Reopen creator retest' }).tap();
+    await screen.waitForURL(origin + trial + '&saved=' + verdict.requestId);
+  }
+  const saved = await post(retest, verdict);
+  assert.equal(saved, trial + '&saved=' + verdict.requestId);
+  assert.equal(await post(retest, verdict), saved);
+  assert.equal((await send(retest, { ...verdict, result: 'failed' })).status, 409);
+  assert.equal((await send(saved, verdict)).status, 400);
+  assert.equal((await send(saved + '&candidate=' + candidate)).status, 400);
+  assert.equal((await send(retest, { ...verdict, requestId: randomUUID(), result: '' })).status, 400);
+  assert.equal((await send(saved.replace(project, other))).status, 404);
+  await post(trial, { scopeId, requestId: randomUUID(), intent: 'observe',
+    observed: 'Another attempt.', changed: 'A different observation.' });
+  const replay = await (await send(saved)).text();
+  assert.ok(replay.includes('Still dark after a pause.') && replay.includes(verdict.notes));
+  assert.doesNotMatch(replay.split('aria-label="Creator retest"')[1].split('</section>')[0], /Another attempt|Draft a team follow-up/u);
+  const history = store.workbench.details(project, id).retests;
+  assert.deepEqual(history.map(r => [r.kind, r.check_id, r.revision_id, r.result]), [['manual', mission(chosen).id, candidate, 'passed']]);
+  assert.equal((await send(updates)).status, 404);
+  assert.equal(await worker.tick(), false);
+  recovery.verify = async (restored, builds) => {
+    const check = restored.missions.teamChecks.open(project, history[0].check_id);
+    const receipt = restored.teamRetests.saved(project, check, verdict.requestId);
+    assert.deepEqual([check.reference.revisionId, receipt.candidate, receipt.observation.id, receipt.notes],
+      [revisionId, candidate, observationId, verdict.notes]);
+    assert.deepEqual(restored.canvasNote(project, change.requestId).teamCheck, { id: check.id, observation: observationId });
+    for (const version of [revisionId, candidate]) await builds.verify(restored.revisionWebBuild(project, version).build);
+    t.diagnostic('Reopened the linked direction, exact observation, manual verdict and both verified builds after relocation.');
+  };
 });
 
 test('a repeat report gets a private team comparison tied to the checked revision', { timeout: 600_000 }, async t => {
@@ -636,8 +729,8 @@ test('a repeat report gets a private team comparison tied to the checked revisio
     await screen.getByRole('link', { name: 'Try this check on Canvas' }).tap();
     assert.equal(await screen.locator('[data-latest], [data-working], [aria-label="Revision source"]').count(), 0);
     const panel = screen.locator('.lc-check');
-    await panel.locator('summary').tap();
-    const replay = { intent: 'replay', scopeId, requestId: await panel.locator('details [name=requestId]').inputValue() };
+    await panel.getByText('Replay the saved browser test', { exact: true }).tap();
+    const replay = { intent: 'replay', scopeId, requestId: await panel.locator('details [data-trial] [name=requestId]').inputValue() };
     await panel.getByRole('button', { name: 'Draft browser replay' }).tap();
     const link = panel.locator('details [role=status] a');
     await link.waitFor();
@@ -657,7 +750,7 @@ test('a repeat report gets a private team comparison tied to the checked revisio
     assert.equal(await game.locator('output').innerText(), 'Lamp dark');
     const summary = screen.getByLabel('What happened the first time?');
     await summary.fill(returned.observed);
-    const form = panel.locator('form').last();
+    const form = panel.locator('form').filter({ has: screen.locator('[name=observed]') });
     returned.requestId = await form.locator('[name=requestId]').inputValue();
     await screen.locator('[data-restart]').tap();
     await game.getByText('Ready').waitFor();
@@ -1065,16 +1158,17 @@ async function planRevision({ store, post, send, project, base, canvas, origin, 
   return note;
 }
 
-async function compareRevision({ store, post, send, project, base, canvas, origin, screen, baseline, candidate, noteId, criterion, run, packets }) {
+async function compareRevision({ store, post, send, project, base, canvas, origin, screen, baseline, candidate, noteId, criterion, run, packets, checkId }) {
   const [latest] = store.projectDetails(project).revisions;
   assert.equal(latest.id, candidate);
-  assert.deepEqual(store.productionDirection(project, latest)?.comparison, { baseline, candidate, noteId, criterion, prior: undefined });
+  assert.deepEqual(store.productionDirection(project, latest)?.comparison, { baseline, candidate, noteId, criterion, prior: undefined,
+    ...(checkId && { checkId, ms: null }) });
   const path = base + '/comparisons';
   const fields = { id: randomUUID(), baseline, candidate, criterion };
   const current = canvas + '?revision=' + candidate;
   if (screen) {
     await screen.goto(origin + current);
-    const form = screen.locator('.lc-check form');
+    const form = screen.locator('.lc-check form').filter({ has: screen.locator('[name=criterion]') });
     assert.equal(await form.locator('[name=criterion]').inputValue(), criterion);
     fields.id = await form.locator('[name=id]').inputValue();
     assert.equal(await screen.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
@@ -1317,6 +1411,7 @@ async function exercise(t, delegate, guideId = 'film', game = guideId === 'game'
         else scene.querySelector('.ferry').style.transform = 'rotate(90deg)';
         return turn ? 'Ferry turning...' : 'Offshore';` });
       const packet = JSON.parse(messages[1].content);
+      if (packet.canvasReference?.source === 'First report') return reportCrewFixture().fixture.complete({ messages, format });
       const advice = game ? ['Turn the ferry towards the light.', 'Watch for a missed landing.'] :
         ['Hold a wide shot of the doors.', 'Cut to the bell as the motor stops.', 'Leave one beat of silence.'];
       let content = advice[packets.length - 1 - Number(delegate)];
@@ -1623,8 +1718,30 @@ async function exercise(t, delegate, guideId = 'film', game = guideId === 'game'
       }
       const noteId = randomUUID();
       const change = 'Change only the visible label inside the #action button to exactly "Turn to pier" with no punctuation. Keep all behavior.';
-      await post(canvas, { id: noteId, revisionId, source: 'web', brief: change });
       const editPath = base + '/prototype/' + noteId;
+      let checkId, findingId;
+      if (!model) {
+        store.review(project, revisionId, { decision: 'accepted', reviewer: 'QA', evidence: 'Played the first move.' });
+        const original = store.publish(project, revisionId);
+        const report = store.addFeedback(original, { kind: 'friction', note: 'Private ferry report.' });
+        findingId = store.workbench.addFeedbackFinding(project, report, {
+          title: 'Direction', observed: 'Unclear destination.', expected: 'Identify the destination.'
+        });
+        const request = await post(base + '/workbench/' + findingId + '/first-review', {
+          scopeId: gameScope, requestId: randomUUID(), revisionId, actionToRepeat: 'Tap Turn.', detail: 'The button label'
+        });
+        const team = () => store.missions.details(project, request.split('/').at(-1));
+        await post(request + '/authorize', { mode: 'mission', reviewed: team().reviewKey });
+        await run(team().tasks.length);
+        assert.ok(team().complete, JSON.stringify(team().tasks.map(item => [item.run_state, item.last_error])));
+        const decision = await post(request + '/tasks/' + team().tasks.at(-1).id + '/proposal', { option: '0' });
+        checkId = decision.split('/').at(-1);
+        const trial = canvas + '?check=' + checkId;
+        assert.match(await (await send(trial)).text(), /Review game change/u);
+        assert.equal(await post(trial, { intent: 'change', requestId: noteId, brief: change }), editPath);
+        assert.equal(store.projectDetails(project).listing.release_id, original);
+        store.withdraw(project, original);
+      } else await post(canvas, { id: noteId, revisionId, source: 'web', brief: change });
       const source = store.revisionWebBuild(project, revisionId).build;
       const review = store.missions.reviewMove(project, revisionId, source, 'custom');
       const updated = { requestId: randomUUID(), action: 'mission', crew: 'team', target: 'code',
@@ -1672,13 +1789,27 @@ async function exercise(t, delegate, guideId = 'film', game = guideId === 'game'
         await screen.goto(origin + canvas);
         assert.ok((await screen.locator('.lc-check').innerText()).includes(updated.manualCheck));
         assert.equal(await screen.frameLocator('iframe').locator('#action').innerText(), 'Turn to pier');
+        if (checkId) {
+          await screen.getByRole('button', { name: 'Repeat the team check' }).tap();
+          await screen.waitForURL(origin + canvas + '?check=' + checkId + '&candidate=' + edited);
+          await screen.frameLocator('iframe').getByRole('button', { name: 'Turn to pier' }).tap();
+          assert.equal(await screen.frameLocator('iframe').locator('#status').innerText(), 'At the pier');
+          const review = screen.getByRole('region', { name: 'Creator retest' });
+          await review.locator('[name=notes]').fill('The label names the pier before the first turn.');
+          await review.getByLabel('Result').selectOption('passed');
+          await review.getByRole('button', { name: 'Save creator retest' }).tap();
+          await screen.getByText('Creator retest · Passed').waitFor();
+          const [result] = store.workbench.details(project, findingId).retests;
+          assert.deepEqual([result.check_id, result.revision_id, result.kind], [checkId, edited, 'manual']);
+          assert.doesNotMatch(JSON.stringify([packets, builds]), /Private ferry report/u);
+        }
         await screen.goto(origin + canvas + '?note=' + noteId);
         assert.ok((await screen.locator('.lc-check').innerText()).includes(saved.handoff.check));
         const changed = await post(editPath, { ...updated, requestId: randomUUID(), checks: 'tap #action' });
         assert.equal(store.missions.details(project, changed.split('/').at(-1)).prototype.previousTest.repeat, false);
       }
       await compareRevision({ store, post, send, project, base, canvas, origin, screen,
-        baseline: revisionId, candidate: edited, noteId, criterion: change, run, packets });
+        baseline: revisionId, candidate: edited, noteId, criterion: change, run, packets, checkId });
     } else {
       Object.assign(fields, { sourceBriefId: requestId, format: 'landscape', intent: saved.goal, title: saved.title });
       for (const [i, shot] of saved.handoff.shots.entries()) {

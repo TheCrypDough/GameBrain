@@ -153,9 +153,82 @@ function adviceDialog() {
   </dialog>`;
 }
 
+function retestFields(ms) {
+  return ms === null ? '' : `<label>Same beat in the new cut (seconds)
+    <input name="moment" type="number" step="0.001" min="0" inputmode="decimal" value="${(ms / 1000).toFixed(3)}" required></label>
+    <p class="muted">The original mark is a starting point. Adjust it if the edit shifted.</p>`;
+}
+
+function checkNext(base, path, trial) {
+  const { reference, changeRoute, observation, history, versions, notes } = trial;
+  const action = changeRoute === 'prototype/' ? 'Review game change' :
+    changeRoute === 'content?note=' ? 'Review alternate cut' :
+      trial.film ? 'Open playable film draft' : 'Save direction on Canvas';
+  return `<div class="lc-next">
+    <details><summary>Plan a change on ${e(reference.label)}</summary>
+      <form method="post" action="${path}">
+        <input type="hidden" name="intent" value="change">
+        <input type="hidden" name="observation" value="${e(observation?.id)}" data-check-observation>
+        <input type="hidden" name="requestId" value="${randomUUID()}">
+        <label>What should change and what should stay the same?
+          <textarea rows="3" name="brief" maxlength="${noteLimit}" required></textarea></label>
+        <p>Only this direction goes into the project conversation. You decide when to build or render.</p>
+        <button class="quiet">${action}</button>
+      </form>
+    </details>
+    ${notes.map(note => `<p><a href="${base}/${changeRoute}${e(note.id)}">Continue change</a> · ${e(noteText(note.body))}</p>`).join('')}
+    <details id="try-later"><summary>Repeat this check on a later version</summary>
+      ${versions.length ? `<form method="get" action="${base}/canvas">
+        <input type="hidden" name="check" value="${e(trial.id)}">
+        <input type="hidden" name="observation" value="${e(observation?.id)}" data-check-observation>
+        <label>Version to retest<select name="candidate" required>
+          <option value="">Choose a version</option>
+          ${versions.map(v => `<option value="${e(v.id)}">${e(v.label)} · ${e(v.id.slice(0, 7))}</option>`).join('')}
+        </select></label>
+        ${retestFields(reference.view.ms)}
+        <button class="action">Open retest</button></form>` :
+        `<p>Save a later ${reference.view.source === 'web' ? trial.film ? 'playable film' : 'browser build' :
+          reference.view.source === 'preview' ? 'video' : 'revision'} in this project to try the same check again.</p>`}
+    </details>
+    ${history.length ? `<h3>Creator retests</h3>${history.map(row =>
+      `<p><a href="${path}&amp;saved=${e(row.id)}">${e(row.label)}${row.ms === null ? '' : ' · ' + stamp(row.ms)} · ${row.result === 'passed' ? 'Passed' : 'Still reproducible'}</a></p>`).join('')}` : ''}
+  </div>`;
+}
+
+function retestPanel(base, path, trial) {
+  const { retest, original, goal, specialist } = trial;
+  const query = new URLSearchParams({ candidate: retest.candidate });
+  if (retest.ms !== null) query.set('moment', (retest.ms / 1000).toFixed(3));
+  if (retest.observation) query.set('observation', retest.observation.id);
+  return `<section class="lc-check" aria-label="Creator retest">
+    <h2>${e(original.label)} → ${e(retest.label)}</h2>
+    ${retest.ms === null ? '' : `<p>Original mark · ${stamp(original.view.ms)} &nbsp; New mark · ${stamp(retest.ms)}</p>`}
+    <p><strong>${e(specialist)}</strong> · ${e(trial.title)}</p>
+    <p class="prose">${e(goal)}</p>
+    ${retest.observation ? `<details open><summary>What you observed on ${e(original.label)}</summary>
+      <p class="prose">${e(noteText(retest.observation.goal))}</p>
+      <a ${open} href="${base}/missions/${e(retest.observation.id)}">Review original discussion ↗</a></details>` : ''}
+    <a ${open} href="${path}">Try the original again ↗</a>
+    ${retest.id ? `<h3>Creator retest · ${retest.result === 'passed' ? 'Passed' : 'Still reproducible'}</h3>
+        <p class="prose">${e(retest.notes)}</p><a href="${path}">Back to the team check</a>` :
+      `<form method="post" action="${path}&amp;${e(query)}">
+        <input type="hidden" name="intent" value="retest">
+        <input type="hidden" name="requestId" value="${randomUUID()}">
+        ${original.view.source === 'revision' ? '<p>Check that the file or external destination still matches this version before testing it.</p>' : ''}
+        <label>What happened on ${e(retest.label)}?<textarea name="notes" maxlength="1400" rows="3" required></textarea></label>
+        <label>Result<select name="result" required><option value="">Choose what you observed</option>
+          <option value="failed">Still reproducible</option><option value="passed">Passed</option></select></label>
+        <p class="muted">Saves a manual result on the original finding. No automated test runs, release changes or messages.</p>
+        <button class="action">Save creator retest</button>
+      </form>`}
+    <p><a href="${base}/workbench/${e(trial.findingId)}#retests">Retest history</a></p>
+  </section>`;
+}
+
 function checkPanel(base, trial) {
   const { id, lead, roles, goal, limitation, variant, script, reply, replay, result, scopeId, canDiscuss } = trial;
   const path = base + '/canvas?check=' + e(id);
+  if (trial.retest) return retestPanel(base, path, trial);
   const fields = intent => `<input type="hidden" name="intent" value="${intent}">
     <input type="hidden" name="scopeId" value="${e(scopeId)}">
     <input type="hidden" name="requestId" value="${randomUUID()}">`;
@@ -173,7 +246,9 @@ function checkPanel(base, trial) {
       <form data-trial method="post" action="${path}">${fields('replay')}
         <button class="quiet">Draft browser replay</button><p role="status"></p>
       </form></details>` : ''}
-    ${reply ? `<a ${open} href="${base}/missions/${e(reply.id)}">Last team discussion ↗</a>` : ''}
+    <a ${open} data-check-discussion${reply ? ` href="${base}/missions/${e(reply.id)}"` : ' hidden'}>Last team discussion ↗</a>
+    <details data-check-notes${trial.observation ? '' : ' hidden'}><summary>Your last observations</summary>
+      <p class="prose">${e(noteText(trial.observation?.goal ?? ''))}</p></details>
     ${canDiscuss ? `<form data-trial method="post" action="${path}">${fields('observe')}
       <div class="lc-observations">
         <label>What happened the first time?<textarea rows="2" name="observed" maxlength="520" required></textarea></label>
@@ -184,6 +259,7 @@ function checkPanel(base, trial) {
       <p class="muted">Your observations go to the project conversation. Starting the team requires approval. QA and release status stay unchanged.</p>
       <button class="action">Draft a team follow-up</button><p role="status"></p>
     </form>` : `<a ${open} href="${base}/missions?agents=1#scope">Set up a local model and Plan for specialists and the Main Studio Agent ↗</a>`}
+    ${checkNext(base, path, trial)}
     <a ${open} href="${base}/workbench/${e(trial.findingId)}">Original finding ↗</a> · <a ${open} href="${base}/missions/${e(id)}">Chosen plan ↗</a>
   </section>`;
 }
@@ -192,6 +268,12 @@ function compareOriginal(base, pair) {
   if (!pair) return '';
   const path = base + '/comparisons';
   return `<p><a href="${base}/canvas?note=${e(pair.noteId)}">Revisit your original note</a></p>
+    ${pair.checkId ? `<form method="get" action="${base}/canvas">
+      <input type="hidden" name="check" value="${e(pair.checkId)}">
+      <input type="hidden" name="candidate" value="${e(pair.candidate)}">
+      ${pair.observation ? `<input type="hidden" name="observation" value="${e(pair.observation)}">` : ''}
+      ${retestFields(pair.ms)}
+      <button class="action">Repeat the team check</button></form>` : ''}
     ${pair.prior ? `<a class="quiet" href="${path}/${e(pair.prior)}">Reopen comparison</a>` :
       `<form method="post" action="${path}">
         <input type="hidden" name="id" value="${randomUUID()}">
@@ -302,6 +384,7 @@ export function liveCanvasPage(project, settings) {
           </div>` : ''}
           ${screening?.characters ? '<p class="muted">AI character dialogue uses the local model configured for this build.</p>' : ''}
           ${note ? `<blockquote>${e(noteText(note.body))}${note.position_ms !== null ? `<small>Marked at ${stamp(note.position_ms)}</small>` : ''}</blockquote>` : ''}
+          ${note?.teamCheck ? `<p><a href="${base}/canvas?check=${e(note.teamCheck.id)}">Return to the original team check</a></p>` : ''}
           <p data-player-status role="status"></p>
           ${selected ? `<details class="lc-finding"><summary>Record a Workbench finding</summary>
             ${findingCaptureForm(project.id, selected.id, screening ? 'game' : timed ? 'video' : undefined, view.assetId && view.id)}</details>` : ''}

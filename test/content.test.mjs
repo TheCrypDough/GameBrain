@@ -856,9 +856,39 @@ test('renders the approved timeline and publishes a verified captioned cut after
     }
     await runFilmCheck({ store, root, project, followup, post, page, origin, interactive: false,
       async step() { assert.ok(await worker.tick()); await runner.stop(); at += 4000; } });
-    await runFilmCheck({ store, root, project, followup: finding, post, page, origin, interactive: false, first: true,
+    const { trial, observation } = await runFilmCheck({ store, root, project, followup: finding, post, page, origin, interactive: false, first: true,
       diagnostic: editorial && (message => t.diagnostic(message)),
       async step() { assert.ok(await worker.tick()); await runner.stop(); at += 4000; } });
+    const recut = { requestId: randomUUID(), intent: 'change', brief: 'Hold the picture and shift the cue to follow the cut.' };
+    const alternate = await post(trial, recut);
+    assert.equal(alternate, base + '/content?note=' + recut.requestId);
+    assert.equal(store.canvasNote(project, recut.requestId).position_ms, 750);
+    assert.ok((await (await send(alternate)).text()).includes(recut.brief));
+    const retest = trial + '&candidate=' + result.revision_id + '&observation=' + observation;
+    for (const suffix of ['', '&moment=59', '&moment=-1', '&moment=1.0005']) {
+      assert.equal((await send(retest + suffix)).status, 400);
+    }
+    const verdict = { requestId: randomUUID(), intent: 'retest', result: 'passed', notes: 'The bell followed the picture at the later mark.' };
+    if (page) {
+      await page.goto(origin + trial);
+      await page.getByText('Repeat this check on a later version').tap();
+      await page.getByLabel('Version to retest').selectOption(result.revision_id);
+      const mark = page.getByLabel('Same beat in the new cut');
+      assert.equal(await mark.inputValue(), '0.750');
+      await mark.fill('0.950');
+      await page.getByRole('button', { name: 'Open retest' }).tap();
+      await page.getByRole('button', { name: 'Replay around 0.950 s' }).waitFor();
+      assert.equal(await page.locator('video').getAttribute('data-seek'), '950');
+      await page.waitForFunction(() => Math.abs(document.querySelector('video').currentTime - 0.95) < 0.01);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    }
+    const receipt = await post(retest + '&moment=0.950', verdict);
+    assert.equal((await send(retest + '&moment=0.750', { fields: verdict })).status, 409);
+    const recorded = await (await send(receipt)).text();
+    assert.ok(recorded.includes('New mark · 0.950 s') && recorded.includes('Original mark · 0.750 s'));
+    assert.ok(recorded.includes(verdict.notes));
+    assert.equal(store.workbench.details(project, findingId).retests.filter(row => row.check_id).length, 1);
+    assert.equal(store.projectDetails(project).listing.release_id, replacement);
     const reportPage = await (await send(finding)).text();
     assert.match(reportPage, /id="first-review"/u);
     assert.match(reportPage, /Review my observations with the team/u);
@@ -944,8 +974,9 @@ test('renders the approved timeline and publishes a verified captioned cut after
         await page.context().addCookies([{ name: cookie.split('=')[0], value: cookie.split('=')[1], url: origin }]);
         await page.goto(origin + base);
         const form = page.locator(`#brief-${briefId} form`).filter({ has: page.getByRole('button', { name: 'Convene and run the recommendation' }) });
-        await page.getByText('Production roundtable', { exact: true }).click();
-        await page.getByText('Render a saved cut', { exact: true }).click();
+        const original = page.locator('#brief-' + briefId);
+        await original.getByText('Production roundtable', { exact: true }).click();
+        await original.getByText('Render a saved cut', { exact: true }).click();
         submission.requestId = await form.locator('[name="requestId"]').inputValue();
         await form.getByLabel('Content Studio cut').selectOption(selectedId);
         await form.getByRole('button', { name: 'Convene and run the recommendation' }).click();

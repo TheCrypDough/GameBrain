@@ -35,6 +35,7 @@ import { listDesktopStartupChecks } from './desktop-startup.mjs';
 import { editorTestReference } from './editor-tests.mjs';
 import { cameraSequenceSchema, citySchema, createLibraryStore, earthCameraSchema, environmentSchema, geographicEnvironmentSchema, gameplayFootageSchema, geniePlaythroughSchema, libraryFlowSchema, libraryHandoffSchema, librarySchema, libraryShotSchema, nedoRuntimeSchema, nedoSchema, somaMotionSchema, terrainSchema } from './library-store.mjs';
 import { canvasNoteSchema, canvasVersionSchema, createCanvasReader, createCanvasVersions, noteLimit } from './live-canvas.mjs';
+import { createTeamRetests, teamRetestSchema } from './team-retest.mjs';
 import { editablePrototype } from './prototype-edit.mjs';
 import { createGodotBuildStore, godotJobSchema } from './godot-jobs.mjs';
 import { additionalLocalProviderSchema, createLocalJobStore, editorTestSchema, localJobSchema, localResultSchema } from './local-jobs.mjs';
@@ -271,7 +272,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 81) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 82) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -356,6 +357,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 78) db.exec(filmOutcomeSchema);
       if (version <= 79) db.exec(filmFeedbackSchema);
       if (version <= 80) db.exec(feedbackResultSchema);
+      if (version <= 81) db.exec(teamRetestSchema);
     });
   } catch (error) {
     db.close();
@@ -640,6 +642,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const playableFilms = createPlayableFilmStore(db, write, project, content);
   const missions = createMissionStore(db, write, project, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
     marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserQa, canvasVersions, content, canvas, playableFilms);
+  const teamRetests = createTeamRetests(db, write, missions.teamChecks);
   const feedbackFollowups = createFeedbackFollowupStore(db, write, workbench, insertFeedback);
 
   function insertFeedback(releaseId, feedback, accountId) {
@@ -879,6 +882,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     moderation: createModerationStore(db, write, release),
     spotlight: createSpotlightStore(db, write, release, spotlightClock),
     workbench,
+    teamRetests,
     godotJobs: { ...createLocalJobStore(db, write, 'godot'), ...godotBuilds },
     ollamaJobs: createLocalJobStore(db, write, 'ollama'),
     unityJobs: createLocalJobStore(db, write, 'unity'),
@@ -1068,12 +1072,13 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     productionDirection: canvas.productionDirection,
     canvasVersions,
     latestRevision: canvasVersions.latest,
-    postBrief(projectId, { id, brief }, view, filmOutcome) {
+    postBrief(projectId, { id, brief }, view, filmOutcome, teamCheck) {
       const text = required(brief, 'Project brief', view ? noteLimit : briefLimit);
       if (typeof id !== 'string' || !briefId.test(id)) throw new StudioError('Refresh the Canvas before posting.');
       return write(() => {
         project(projectId);
         const binding = view && canvas.bind(projectId, view);
+        if (teamCheck && filmOutcome) throw new StudioError('Choose one source for this change.');
         if (filmOutcome) {
           const build = binding?.source === 'web' && webBuild(binding.revisionId);
           if (!build?.playableFilm || webBuildFingerprint(build) !== filmOutcome.manifest) {
@@ -1089,7 +1094,11 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
           throw new StudioError('That post was already saved. Start a new post to send different text.', 409);
         }
         canvas.attach(projectId, id, binding, result.changes, filmOutcome);
-        if (result.changes && !filmOutcome) missions.prepareToolSearchForNewBrief(projectId, id);
+        if (teamCheck) teamRetests.attach(id, projectId, teamCheck.id, teamCheck.observation, binding, result.changes);
+        else if (!result.changes && db.prepare('SELECT 1 FROM team_check_note WHERE brief_id = ?').get(id)) {
+          throw new StudioError('Start a separate note for a different check.', 409);
+        }
+        if (result.changes && !filmOutcome && !teamCheck) missions.prepareToolSearchForNewBrief(projectId, id);
         return id;
       });
     },
