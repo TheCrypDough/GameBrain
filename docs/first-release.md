@@ -2274,15 +2274,21 @@ When the team finishes discussing a review, requested change, screening or retes
 
 ##### Work with the reply on Canvas
 
-After sending a follow-up, keep playing or watching. Under the report box, check which specialist is next and how many have replied. **Awaiting approval** means the team is waiting for you. Open the mission to approve the draft or check on a paused task.
+After sending a follow-up, keep playing or watching. Under the report box, follow the department head’s assignments, the first idea and the independent check as they arrive. You can see who replies next. **Awaiting approval** means the team is waiting for you. Open the mission to approve the draft or check on a paused task.
 
 When the reply arrives, **You reported** repeats your words. **Saved version** shows the version the team used and any available file, timing or test evidence. Studio keeps the exact review mark for playback and tells the team to revisit the marked moment. That mark can fall between sound cues or picture changes.
 
 The Main Studio Agent recommends checking again or trying an edit on a copy. Studio explains how to make that comparison using the specialist’s chosen check. The proposed edit and possible downside are predictions. For example, if you counted four flashes after two taps, try counting the flashes separately from the inputs. An extra animation could look like an extra input. Check the game state before deciding which to change.
 
-If the first suggestion fails a check, the lead gets one more attempt to choose from Studio’s suggested experiments. Canvas labels that choice. You can rewrite the idea completely.
+##### Choose between the specialist and the lead
 
-Choose **Use or adjust this edit**, write the direction you want and select **Save direction**. **Continue with this edit** opens the next step in another tab. The direction keeps the comparison question, specialist’s check and selected version, including the mark or choice you used. You still decide when to build or render.
+The department head chooses what to investigate. For example, the editor might suggest holding the picture longer. The sound designer could ask you to play both cuts muted. The Main Studio Agent might suggest moving the sound instead. Use the same check for either edit. If the difference disappears when you mute the cuts, listen again at the same volume before deciding.
+
+The two proposals show who made them and what could go wrong. A specialist or lead whose first reply fails validation gets one more attempt to pick an experiment. Studio labels these picks. When both suggest the same edit, compare the risks they identified.
+
+Open **Use or adjust the lead’s edit** or the option named for the specialist. You can draft both independently and rewrite every word. On Canvas, choose **Save direction** and then **Continue with this edit**. In the mission, choose **Save direction and continue**. Each direction starts a separate experiment with the same version, mark or action, comparison question and check. You still decide when to build or render.
+
+**Your direction** shows who supplied your starting point. When you change the wording, **Original suggestion** lets you review it. In the next comparison, the team gets the original suggestion you chose, labeled unverified. Your rewrite and private verdict stay out of that planning request. Previously saved directions keep their lead suggestion.
 
 If you ask again while editing, **Earlier direction** keeps the previous draft on this page. Save it before closing the tab. The project conversation retains submitted reports and saved directions. [Game rehearsal](../test/live-canvas.test.mjs) · [Film and playable movie rehearsal](../fixtures/film/repeat-review.mjs)
 
@@ -2310,7 +2316,7 @@ In **Plan another revision**, the team gets up to five facts about the saved cha
 
 For a local OpenBot rehearsal with the Chromium and FFmpeg test setup, set `GAMEBRAIN_TEST_DISCUSSION_OPENBOT` for the game and `GAMEBRAIN_TEST_FILM_RECHECK_OPENBOT` for both film discussions to an installed Ollama model. Run `node --test test/live-canvas.test.mjs test/content.test.mjs test/playable-film.test.mjs`. The film tests use scripted setup and synthetic footage. The real model handles the discussion after the verdict and the follow-up.
 
-Schema 84 links new edit directions to the completed discussion, a note to its timeline copy and an outcome render to its rebuilt movie. Earlier notes and verdicts stay independent. Before upgrading a populated host, stop Studio and back up its database and managed assets together. To roll back, restore that backup with the earlier application. [Upgrade, recovery and game tests](../test/live-canvas.test.mjs) · [Timed video](../test/content.test.mjs) · [Choice and timeout recovery](../test/playable-film.test.mjs)
+Schema 85 records the specialist task when you start from that specialist’s idea. Schema 84 linked directions to the discussion, notes to timeline copies and outcome renders to rebuilt movies. Earlier notes and verdicts stay independent. Before upgrading a populated host, stop Studio and back up its database and managed assets together. To roll back, restore that backup with the earlier application. [Upgrade, recovery and game tests](../test/live-canvas.test.mjs) · [Timed video](../test/content.test.mjs) · [Choice and timeout recovery](../test/playable-film.test.mjs)
 
 #### From a player's report to a checked reply
 

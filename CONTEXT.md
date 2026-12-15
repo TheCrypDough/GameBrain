@@ -290,6 +290,8 @@ Saved changes describe the two builds or the settings used to render the two scr
 
 A follow-up reports what the creator noticed while repeating the check. It belongs to one discussion and its chosen version. Canvas keeps the report, saved facts and proposed edit separate. The specialist chooses an observation method and the Main Studio Agent recommends checking again or testing a change. Studio explains the method. Saving a direction records the creator's wording and preserves that discussion's check without approving production or release.
 
+The department head chooses the focus. One specialist proposes an edit and a possible downside. A second specialist decides how to check the idea. The Main Studio Agent can offer another edit or agree with the first. The creator can start a direction from either proposal. Its starting point stays attached to that proposal even after a complete rewrite. The next experiment discussion gets the selected team's original suggestion as an unverified idea. The creator’s rewrite and private verdict stay out of that handoff.
+
 ### Announcement campaign
 
 A named link to a public prelaunch announcement. Studio records the first tagged visit per browser each UTC day, and attributes a first-time project follow to the campaign link used when following.

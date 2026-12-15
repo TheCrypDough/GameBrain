@@ -26,6 +26,7 @@ import { createProductionRunner } from '../src/production-runner.mjs';
 import { createReviewMedia } from '../src/review-media.mjs';
 import { specialistConsultant, specialistTeams, studioLeadership } from '../src/specialist-roster.mjs';
 import { StudioError } from '../src/studio-fields.mjs';
+import { e as escapeHTML } from '../src/studio-pages.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createWebBuilds } from '../src/web-build.mjs';
@@ -149,11 +150,12 @@ async function launchStudio(t, model, developer) {
     assert.equal(response.status, 303, await response.text());
     return response.headers.get('location');
   }
-  async function complete(id, owner = project) {
+  async function complete(id, owner = project, afterReply) {
     for (let i = 0; i < 2 * store.missions.details(owner, id).tasks.length; i++) {
       assert.ok(await worker.tick(), JSON.stringify(store.missions.details(owner, id).tasks.map(task => task.answer)));
       await runner.stop();
       now += 4000;
+      if (afterReply && i % 2) await afterReply((i + 1) / 2);
     }
   }
   return { store, project, other, origin, root, base, request, build, page, runner, packets, worker, post, complete, libraryFiles,
@@ -216,9 +218,9 @@ test('the original team plans from a creator-selected build after an experiment 
     agentIds: [specialistConsultant.id, studioLead.id], actions: ['plan'] });
   const revisionId = await build();
   const details = id => store.missions.details(project, id);
-  async function run(id) {
+  async function run(id, afterReply) {
     await post(base + '/missions/' + id + '/authorize', { mode: 'mission', reviewed: details(id).reviewKey });
-    await complete(id);
+    await complete(id, project, afterReply);
     assert.ok(details(id).complete, JSON.stringify(details(id).tasks.map(task => [task.run_state, task.last_error])));
     return details(id).tasks;
   }
@@ -284,7 +286,12 @@ test('the original team plans from a creator-selected build after an experiment 
   }
   assert.deepEqual(sent.at(-1).canvasReply.replies.map(reply => reply.text), replies.slice(0, -1).map(task => task.answer.slice(0, 1600)));
   const last = replies.at(-1);
-  const { options } = JSON.parse(last.lead_proposal);
+  const { options, contribution } = JSON.parse(last.lead_proposal);
+  assert.equal(contribution.postId, replies[1].id);
+  assert.equal(contribution.author, 'Gameplay Designer');
+  assert.ok(replies[1].answer.includes(contribution.change) && replies[1].answer.includes(contribution.tradeoff));
+  assert.ok(!JSON.stringify(sent).includes(contribution.postId));
+  if (!model) assert.equal(contribution.change, 'Hold the first response longer.');
   if (model) t.diagnostic(JSON.stringify(options));
   assert.deepEqual(options.map(option => option.tasks.map(task => task.action)), [['plan'], ['plan']]);
   assert.deepEqual(options.map(option => option.tasks[0].specialist), ['Playability Specialist', 'Gameplay Designer']);
@@ -319,7 +326,11 @@ test('the original team plans from a creator-selected build after an experiment 
   if (tab) {
     await tab.reload();
     assert.ok((await tab.locator('body').innerText()).includes('The team worked from text.'));
-    assert.equal(await tab.locator('[id^="direction-"]').count(), 1);
+    assert.equal(await tab.locator('[id^="direction-"]').count(), 2);
+    const idea = tab.locator('#direction-' + last.id + '-specialist');
+    assert.equal(await idea.locator('textarea').inputValue(), contribution.change);
+    assert.equal(await idea.locator('[name=contributorTask]').inputValue(), replies[1].id);
+    assert.equal(await tab.locator('#direction-' + last.id + '-1 [name=contributorTask]').count(), 0);
     await tab.getByRole('link', { name: 'Try this check on Canvas', exact: true }).tap();
     await tab.waitForURL(origin + recheck);
     assert.ok((await report.innerText()).includes(replies[2].answer));
@@ -365,7 +376,22 @@ test('the original team plans from a creator-selected build after an experiment 
   assert.ok((await (await request(recheck)).text()).includes(replyPath));
   if (tab) assert.equal(await report.locator('[data-recheck-latest]').getAttribute('href'), replyPath);
   const checkpoint = packets.length;
-  const sameTeam = await run(replyId);
+  let lastTag = waiting.headers.get('etag');
+  const sameTeam = await run(replyId, async count => {
+    if (count === 4) return;
+    const step = await poll({ 'If-None-Match': lastTag });
+    assert.equal(step.status, 200);
+    lastTag = step.headers.get('etag');
+    const { replay } = await step.json();
+    const members = details(replyId).tasks;
+    assert.ok(replay.includes(count + '/4 replies') && replay.includes(members[count].specialist));
+    assert.ok(!replay.includes('data-replay-edit') && !replay.includes('data-replay-craft'));
+    for (const member of members.slice(0, count)) {
+      assert.equal(member.run_state, 'completed');
+      assert.ok(replay.includes(escapeHTML(member.answer)), member.specialist);
+    }
+    assert.equal((await poll({ 'If-None-Match': lastTag })).status, 304);
+  });
   assert.deepEqual(sameTeam.map(task => task.specialist), replies.map(task => task.specialist));
   const responseCard = await poll({ 'If-None-Match': waiting.headers.get('etag') });
   assert.equal(responseCard.status, 200);
@@ -392,13 +418,20 @@ test('the original team plans from a creator-selected build after an experiment 
   assert.equal((await request(base + '/canvas?recheck=' + replyId)).status, 200);
   if (tab) {
     const summary = report.locator('[data-team-reply="' + replyId + '"]');
-    await summary.locator('summary').tap({ timeout: 10000 });
+    await summary.locator('summary').first().tap({ timeout: 10000 });
     assert.ok((await summary.innerText()).includes(lead.rationale));
     assert.match(await report.locator('[data-recheck-notice]').innerText(), /Team reply ready below/u);
     const edit = summary.locator('[data-replay-edit]');
     const directionId = await edit.locator('[name=requestId]').inputValue();
     assert.ok(directionId && directionId !== 'undefined');
     await edit.locator('textarea').fill('Give each tap a separate flash.');
+    const craft = summary.locator('[data-replay-craft]');
+    await summary.getByText('Use or adjust this edit · Gameplay Designer', { exact: true }).tap();
+    assert.equal(await craft.locator('textarea').inputValue(), lead.contribution.change);
+    const craftId = await craft.locator('[name=requestId]').inputValue();
+    assert.ok(craftId && craftId !== 'undefined' && craftId !== directionId);
+    const myEdit = 'Show the response for one beat <after> the tap.';
+    await craft.locator('textarea').fill(myEdit);
     const watchEdit = { fromMission: replyId, fromTask: sameTeam.at(-1).id, option: '1',
       requestId: directionId, brief: 'Give each tap a separate flash.' };
     assert.equal((await request(path + '/direction', watchEdit, { 'X-Canvas-Followup': fromMission })).status, 409);
@@ -414,10 +447,20 @@ test('the original team plans from a creator-selected build after an experiment 
       assert.ok(await report.locator('[data-replay-drafts]').getByText('Earlier direction').isVisible());
       assert.ok((await (await poll()).json()).replay.includes(follow.message));
       await run(pendingId);
-      await pending.locator('summary').waitFor({ timeout: 10000 });
+      await pending.locator('summary').first().waitFor({ timeout: 10000 });
       assert.equal(await edit.locator('textarea').inputValue(), watchEdit.brief);
-      assert.notEqual(await pending.locator('[name=requestId]').inputValue(), directionId);
+      assert.equal(await craft.locator('textarea').inputValue(), myEdit);
+      assert.notEqual(await pending.locator('[data-replay-craft] [name=requestId]').inputValue(), craftId);
+      assert.notEqual(await pending.locator('[data-replay-edit] [name=requestId]').inputValue(), directionId);
     }
+    await craft.getByRole('button', { name: 'Save direction' }).tap();
+    await craft.getByRole('link', { name: 'Continue with this edit ↗' }).waitFor();
+    const original = store.releaseExperiment(project, craftId);
+    assert.equal(original.direction, myEdit);
+    assert.equal(original.change, lead.contribution.change);
+    assert.equal(original.missionId, replyId);
+    assert.equal(original.contributor, 'Gameplay Designer');
+    assert.equal(await edit.locator('textarea').inputValue(), watchEdit.brief);
     await edit.getByRole('button', { name: 'Save direction' }).tap();
     const next = edit.getByRole('link', { name: 'Continue with this edit ↗' });
     await next.waitFor({ timeout: 5000 });
@@ -454,12 +497,68 @@ test('the original team plans from a creator-selected build after an experiment 
   assert.equal(nextPlan.direction, pick.brief);
   assert.equal(nextPlan.question, criterion);
   assert.ok(nextPlan.repeat.includes(replies[2].answer));
+  if (!model && !tab) {
+    // Rehearse an upgrade of a stopped copy that already has a direction,
+    // before the creator could pick a specialist's edit separately.
+    const archive = await mkdtemp(join(tmpdir(), 'gamebrain-contribution-'));
+    t.after(() => rm(archive, { recursive: true, force: true }));
+    await backupStudio(root, join(archive, 'snapshot'));
+    await restoreStudioBackup(join(archive, 'snapshot'), join(archive, 'restored'));
+    const file = join(archive, 'restored', 'studio.sqlite');
+    const prior = new DatabaseSync(file);
+    try {
+      assert.equal(prior.prepare('SELECT count(*) AS n FROM experiment_direction').get().n, 1);
+      prior.exec(`DROP TABLE experiment_contribution;
+        UPDATE local_job SET input = json_remove(input, '$.canvasReplyPlan.team.replies[1].replayEdit')
+          WHERE input -> '$.canvasReplyPlan.team.replies[1].replayEdit' IS NOT NULL;
+        UPDATE local_job SET result = json_remove(result, '$.leadProposal.contribution', '$.replayEdit')
+          WHERE result -> '$.leadProposal.contribution' IS NOT NULL OR result -> '$.replayEdit' IS NOT NULL;
+        PRAGMA user_version = 84;`);
+    } finally { prior.close(); }
+    const restored = openStudio(file);
+    try {
+      assert.deepEqual(restored.releaseExperiment(project, pick.requestId), nextPlan);
+      assert.equal(restored.missions.experimentRecheck(project, fromMission).contribution, undefined);
+    } finally { restored.close(); }
+  }
   assert.ok((await reopened.text()).includes('/comparisons?experiment=' + pick.requestId));
   assert.equal(await post(path + '/direction', pick), target);
+  const memberPick = { ...pick, requestId: randomUUID(), contributorTask: contribution.postId };
+  for (const contributorTask of [replies[2].id, sameTeam[1].id, randomUUID(), '']) {
+    assert.equal((await request(path + '/direction', { ...memberPick, contributorTask })).status, 409);
+    assert.ok(!store.canvasNote(project, memberPick.requestId));
+  }
+  assert.equal((await request(path + '/direction', { ...memberPick, option: '0' })).status, 409);
+  const chosen = await post(path + '/direction', memberPick);
+  const chosenPlan = store.releaseExperiment(project, memberPick.requestId);
+  assert.equal(chosenPlan.contributor, contribution.author);
+  assert.equal(chosenPlan.direction, pick.brief);
+  assert.equal(chosenPlan.change, contribution.change);
+  assert.equal(chosenPlan.repeat, nextPlan.repeat);
+  assert.equal(await post(path + '/direction', memberPick), chosen);
+  assert.equal((await request(path + '/direction', { ...pick, requestId: memberPick.requestId })).status, 409);
+  assert.equal((await request(path + '/direction', { ...memberPick, requestId: pick.requestId })).status, 409);
   assert.equal((await request(path + '/direction', { ...pick, option: '0' })).status, 409);
   assert.equal((await request(path + '/direction', { ...pick, fromMission: replyId,
     fromTask: sameTeam.at(-1).id })).status, 409);
   assert.ok((await (await request(path)).text()).includes(location));
+  if (!model) {
+    const latest = await build();
+    const link = randomUUID();
+    const pairPath = await post(base + '/comparisons', { id: link, baseline: candidate, candidate: latest,
+      criterion, experimentNoteId: memberPick.requestId });
+    await post(pairPath, { verdict: 'baseline', observations: 'An unrelated private thought.' });
+    const saved = store.missions.comparisonDiscussion(project, store.comparisons.get(project, link));
+    const handoff = await post(pairPath + '/plan', { requestId: randomUUID(), scopeId, signature: saved.signature,
+      revisionId: candidate, message: 'How should I check this edit?' });
+    const after = packets.length;
+    await run(handoff.split('/').at(-1));
+    const context = packets.slice(after);
+    assert.ok(context[0].sourcePost.text.includes('Earlier suggestion (unverified) · ' + contribution.change));
+    for (const excluded of [pick.brief, 'An unrelated private thought.', 'Try a shorter delay.', contribution.postId]) {
+      assert.ok(!JSON.stringify(context).includes(excluded), excluded);
+    }
+  }
   // A creator can still try the specialist's check with planning turned off.
   store.missions.saveScope(project, { workspace: root, mode: 'mission',
     agentIds: [specialistConsultant.id], actions: ['plan'] });
@@ -713,15 +812,16 @@ test('a release observation saves the open version and asks the original team wi
   const archive = await mkdtemp(join(tmpdir(), 'gamebrain-experiment-'));
   t.after(() => rm(archive, { recursive: true, force: true }));
   await backupStudio(root, join(archive, 'snapshot'));
-  for (const version of [84, 83, 82]) {
+  for (const version of [85, 84, 83, 82]) {
     const dir = join(archive, 'schema-' + version);
     await restoreStudioBackup(join(archive, 'snapshot'), dir);
     const db = join(dir, 'studio.sqlite');
-    if (version < 84) {
+    if (version < 85) {
       const prior = new DatabaseSync(db);
       try {
         assert.ok(prior.prepare("SELECT 1 FROM local_job WHERE result ->> '$.experiment.question' = ?").get(testPlan.question));
-        prior.exec('DROP TABLE screening_assembly; DROP TABLE screening_copy; DROP TABLE experiment_direction; PRAGMA user_version = 83;');
+        prior.exec('DROP TABLE experiment_contribution; PRAGMA user_version = 84;');
+        if (version < 84) prior.exec('DROP TABLE screening_assembly; DROP TABLE screening_copy; DROP TABLE experiment_direction; PRAGMA user_version = 83;');
         if (version === 82) prior.exec(`DROP TABLE release_experiment_comparison;
           UPDATE local_job SET result = json_remove(result, '$.experiment') WHERE result ->> '$.experiment' IS NOT NULL;
           PRAGMA user_version = 82;`);
@@ -737,8 +837,8 @@ test('a release observation saves the open version and asks the original team wi
     } finally { restored.close(); }
     const check = new DatabaseSync(db);
     try {
-      assert.equal(check.prepare('PRAGMA user_version').get().user_version, 84);
-      for (const table of ['experiment_direction', 'screening_copy', 'screening_assembly']) {
+      assert.equal(check.prepare('PRAGMA user_version').get().user_version, 85);
+      for (const table of ['experiment_contribution', 'experiment_direction', 'screening_copy', 'screening_assembly']) {
         assert.equal(check.prepare('SELECT count(*) AS n FROM ' + table).get().n, 0);
       }
       assert.deepEqual(check.prepare('PRAGMA foreign_key_check').all(), []);

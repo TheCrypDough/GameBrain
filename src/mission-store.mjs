@@ -282,6 +282,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       throw new StudioError('Reopen the original film outcome.', 409);
     }
     return { id, reference, outcome, source, roles, delegate, criterion: pair.criterion,
+      contribution: team.replies[1].replayEdit ? team.replies[1] : undefined,
       specialist: task.specialist, instructions: task.instructions,
       recent: comparisonCheckMissions(projectId, id, 'specialistWork.canvasSource', 'recheckMissionId')[0] };
   }
@@ -513,7 +514,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         AND t.input ->> '$.specialistWork.canvasSource.canvasReference.revisionId' = first.input ->> '$.specialistWork.canvasSource.canvasReference.revisionId'`)
       .get(parentId, projectId, id, revisionId);
     if (!row) throw new StudioError('Open the reply from its original Canvas check.', 404);
-    const steps = db.prepare(`SELECT t.id, t.specialist, r.state AS run_state, j.result -> '$.leadProposal' AS lead_proposal
+    const steps = db.prepare(`SELECT t.id, t.specialist, r.state AS run_state, j.result -> '$.leadProposal' AS lead_proposal,
+        CASE WHEN t.position <= 3 AND j.answer = r.answer THEN r.answer END AS answer
       FROM mission_task t LEFT JOIN mission_run r ON r.task_id = t.id
       LEFT JOIN local_job j ON j.task_id = t.id AND j.id = r.delivery_id AND j.provider = 'ollama'
         AND j.status = 'completed' AND r.state = 'completed'
@@ -2315,8 +2317,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
   function canvasTeamSource(projectId, missionId, postId) {
     // Only the specialist tasks of this shared question count. A later plan,
     // another question on the same brief and private consultations stay out.
-    const rows = db.prepare(`SELECT m.goal, t.id, t.specialist, t.input, r.state, r.answer
+    const rows = db.prepare(`SELECT m.goal, t.id, t.specialist, t.input, r.state, r.answer,
+        j.result -> '$.replayEdit' AS replay_edit
       FROM mission m JOIN mission_task t ON m.id = t.mission_id LEFT JOIN mission_run r ON r.task_id = t.id
+      LEFT JOIN local_job j ON t.position = 2 AND j.id = r.delivery_id AND j.task_id = t.id
+        AND j.provider = 'ollama' AND j.status = 'completed' AND j.answer = r.answer
       WHERE m.project_id = ? AND m.id = ? AND t.agent_id = ? AND json_type(t.input, '$.canvasQuestion') = 'object'
       ORDER BY t.position`).all(projectId, missionId, specialistConsultant.id);
     if (rows.length < 2 || (postId && !rows.some(row => row.id === postId)) ||
@@ -2325,6 +2330,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     if (canvasQuestion.recipients?.length !== rows.length || !specialistWork?.canvasSource) return null;
     const limit = Math.min(specialistMessageLimit, Math.floor(6400 / rows.length));
     const replies = rows.map(row => ({ postId: row.id, author: row.specialist, roleId: JSON.parse(row.input).specialistWork.roleId,
+      ...(row.replay_edit && { replayEdit: JSON.parse(row.replay_edit) }),
       body: row.answer.slice(0, limit), excerpt: row.answer.length > limit }));
     return { source: specialistWork.canvasSource, team: { missionId, question: rows[0].goal, replies } };
   }

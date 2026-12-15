@@ -188,7 +188,7 @@ export async function discussFilmObservation({ store, project, revisionId, other
   assert.equal(follow.canvasQuestion.source.recheckMissionId, mission.id);
   assert.deepEqual(follow.canvasReference, mission.canvasReference);
   const inline = checkPanel.locator('[data-team-reply="' + follow.id + '"]');
-  await inline.locator('summary').click({ timeout: 12000 });
+  await inline.locator('summary').first().click({ timeout: 12000 });
   const review = await inline.innerText();
   if (!diagnostic) assert.ok(review.includes('The lead chose from Studio’s suggested experiments.'));
   assert.doesNotMatch(review, /guarantees|unfinished/iu);
@@ -200,6 +200,13 @@ export async function discussFilmObservation({ store, project, revisionId, other
   }
   assert.doesNotMatch(review, /Both versions led me|The echo leads to the other ending|The bell lands after/u);
   const revise = inline.locator('[data-replay-edit]');
+  const craft = inline.locator('[data-replay-craft]');
+  const contribution = JSON.parse(follow.tasks[3].lead_proposal).contribution;
+  assert.equal(contribution.author, 'Editor');
+  assert.equal(contribution.postId, follow.tasks[1].id);
+  assert.ok(follow.tasks[1].answer.includes(contribution.change));
+  assert.equal(await craft.locator('textarea').inputValue(), contribution.change);
+  assert.equal(await craft.locator('[name=contributorTask]').inputValue(), follow.tasks[1].id);
   const freshNote = await revise.locator('[name=requestId]').inputValue();
   await revise.locator('textarea').fill('Keep my chosen timing. Compare a quieter echo.');
   await revise.getByRole('button', { name: 'Save direction' }).click();
@@ -225,7 +232,7 @@ export async function discussFilmObservation({ store, project, revisionId, other
   if (interactive) await movie.getByRole('heading', { name: 'The end' }).waitFor();
   else assert.equal(await video.evaluate(player => Math.round(player.currentTime * 1000)), 490);
   await page.goto(origin + base + '/missions/' + mission.id);
-  const direction = page.locator('#direction-' + mission.tasks.at(-1).id + '-1');
+  const direction = page.locator('#direction-' + mission.tasks.at(-1).id + '-specialist');
   assert.ok(await direction.locator('[name=brief]').isVisible());
   const suggestion = await direction.locator('[name=brief]').inputValue();
   assert.ok(suggestion && !suggestion.includes('\n') && !suggestion.includes(mission.tasks[2].answer));
@@ -237,6 +244,9 @@ export async function discussFilmObservation({ store, project, revisionId, other
   const result = store.canvasNote(project, noteId);
   assert.equal(result.revision_id, otherCut);
   const next = store.releaseExperiment(project, noteId);
+  assert.equal(next.contributor, 'Editor');
+  assert.equal(next.change, suggestion);
+  assert.equal(suggestion, JSON.parse(mission.tasks[3].lead_proposal).contribution.change);
   assert.equal(next.comparisonId, id);
   assert.equal(next.question, 'Can I follow the echo on the first viewing?');
   assert.equal(next.direction, 'Keep the echo. Try a pause before the response.');

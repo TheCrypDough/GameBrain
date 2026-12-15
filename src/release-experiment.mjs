@@ -26,6 +26,16 @@ export const experimentEditSchema = `
   PRAGMA user_version = 84;
 `;
 
+// Older directions and new lead drafts use the saved lead proposal.
+// Record a separate origin only when the creator starts from a specialist.
+export const experimentContributionSchema = `
+  CREATE TABLE IF NOT EXISTS experiment_contribution (
+    brief_id TEXT PRIMARY KEY REFERENCES experiment_direction(brief_id),
+    task_id TEXT NOT NULL REFERENCES mission_task(id)
+  ) STRICT;
+  PRAGMA user_version = 85;
+`;
+
 function latestComparison(db, projectId, revisionId, noteId) {
   return db.prepare(`SELECT c.id, c.verdict, v.label FROM release_experiment_comparison e
     JOIN revision_comparison c ON c.id = e.comparison_id JOIN revision v ON v.id = c.candidate_id
@@ -47,8 +57,10 @@ function directionExperiment(db, projectId, noteId) {
   const row = db.prepare(`SELECT m.id, n.revision_id, n.position_ms, n.source, v.label, b.body,
       c.id AS comparison_id, c.criterion, f.brief_id AS path_note,
       j.input -> '$.canvasReplyPlan.source.canvasReference' AS reference,
-      j.result -> '$.leadProposal.options' AS options
+      j.result -> '$.leadProposal.options' AS options, picked.task_id,
+      j.input -> '$.canvasReplyPlan.team.replies[1]' AS contributor
     FROM experiment_direction d JOIN canvas_note n ON n.brief_id = d.brief_id
+    LEFT JOIN experiment_contribution picked ON picked.brief_id = d.brief_id
     JOIN project_brief b ON b.id = n.brief_id JOIN revision v ON v.id = n.revision_id
     JOIN mission m ON m.id = d.mission_id AND m.project_id = v.project_id
     JOIN mission_task t ON t.mission_id = m.id
@@ -62,13 +74,16 @@ function directionExperiment(db, projectId, noteId) {
   if (!row) return;
   const ref = JSON.parse(row.reference);
   const [keep, edit] = JSON.parse(row.options);
+  const member = row.task_id && JSON.parse(row.contributor);
+  if (row.task_id && (member?.postId !== row.task_id || !member.replayEdit?.change)) return;
   const check = keep.tasks[0];
   return { noteId, revisionId: row.revision_id, label: row.label, missionId: row.id,
     source: row.source, ms: row.position_ms, kind: ref.medium, lead: check.specialist,
     direction: row.body.split('\n').slice(row.path_note ? 3 : 1).join('\n'), comparisonId: row.comparison_id,
     // Only the proposal, never the creator's private wording, is background
     // for the next discussion. The question can change on the next comparison.
-    change: proposedEdit(edit, ref.repeat), question: row.criterion, path: Boolean(row.path_note),
+    change: member ? member.replayEdit.change : proposedEdit(edit, ref.repeat),
+    ...(member && { contributor: member.author }), question: row.criterion, path: Boolean(row.path_note),
     repeat: ref.repeat + ' ' + check.instructions, latest: latestComparison(db, projectId, row.revision_id, noteId) };
 }
 
