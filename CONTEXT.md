@@ -286,6 +286,8 @@ The unchanged check reopens the version and moment from that discussion. The cre
 
 An edit direction starts another experiment from the version the creator chose. The creator’s wording belongs to the edit. The next comparison keeps the specialist’s method and starts with the earlier question. For a marked screening, a timeline copy uses the inputs of the recorded render. For a playable movie, an outcome copy replaces one scene in a new private version of the screened movie. Every route into that scene uses the replacement. The current draft stays independent.
 
+Saved changes describe the two builds or the settings used to render the two screenings. A review mark identifies what the creator wanted to revisit. A sound cue identifies when a recording starts on a timeline. They can differ. The team's discussion gets a short description relative to its chosen version. Only the creator can say whether a change helped.
+
 ### Announcement campaign
 
 A named link to a public prelaunch announcement. Studio records the first tagged visit per browser each UTC day, and attributes a first-time project follow to the campaign link used when following.

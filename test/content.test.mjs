@@ -783,6 +783,23 @@ test('renders the approved timeline and publishes a verified captioned cut after
       assert.equal(store.comparisons.experimentLink(project, compared.id).brief_id, noteId);
       assert.equal(await page.locator('[data-film-moment="850"]').count(), 1);
       assert.equal(await page.locator('[data-film-moment="750"]').count(), 1);
+      const changes = page.locator('[data-saved-changes]');
+      assert.match(await changes.innerText({ timeout: 3000 }), /Sound effect starts 150 ms later · 0\.700 s → 0\.850 s/u);
+      assert.match(await changes.textContent(), /Same picture sources, order and trims/u);
+      assert.deepEqual(await page.locator('[data-cue-start]').evaluateAll(nodes => nodes.map(n => n.dataset.cueStart)), ['700', '850']);
+      const videos = page.locator('#comparison-versions video');
+      await videos.evaluateAll(nodes => nodes.forEach(video => {
+        video.addEventListener('play', () => { video.dataset.playedFrom = String(video.currentTime); }, { once: true });
+      }));
+      for (const start of [700, 850]) {
+        await page.locator('[data-cue-start="' + start + '"]').click({ timeout: 3000 });
+      }
+      await page.waitForFunction(() => [...document.querySelectorAll('#comparison-versions video')].every(video => video.dataset.playedFrom));
+      const played = await videos.evaluateAll(nodes => nodes.map(v => [Number(v.dataset.playedFrom), v.paused]));
+      assert.ok(played[0][1] && Math.abs(played[0][0] - .7) < .04 && Math.abs(played[1][0] - .85) < .04, JSON.stringify(played));
+      await page.locator('[data-film-moment="750"] [data-jump]').click();
+      assert.equal(await videos.first().evaluate(v => v.currentTime), .75);
+      assert.ok(await videos.last().evaluate(v => v.paused));
     }
     const corrected = join(storageDirectory, result.preview.id);
     assert.ok((await levels('0.78', '0.1', corrected))[880] < 0.005);

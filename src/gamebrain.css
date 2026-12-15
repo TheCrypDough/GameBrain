@@ -382,6 +382,18 @@ nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent
 .experiment-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 29ch), 1fr)); gap: 10px 24px; max-width: 80ch; margin-block: 16px; }
 .experiment-sides p { margin: 0; padding-left: 12px; border-left: 2px solid var(--rule); }
 .experiment-sides strong { color: var(--mint, var(--accent)); }
+.saved-changes { margin-block: 16px; border-top: 1px solid var(--rule); padding-top: 14px; overflow-wrap: anywhere; }
+.saved-changes > strong { color: var(--accent); font-size: .9rem; }
+.saved-changes p { margin: 6px 0; font-variant-numeric: tabular-nums; }
+.saved-changes p span { display: inline-block; color: #91e4c9; }
+.saved-changes mark { background: #91e4c9; color: #121311; }
+.saved-cues + h3 { margin-top: 12px; }
+.saved-changes .muted { font-size: .92rem; }
+.saved-changes summary { padding-block: 6px; width: fit-content; }
+.saved-changes code { display: block; white-space: pre-wrap; margin-top: 6px; font-size: .94rem; }
+.saved-cues[hidden] { display: none; }
+.saved-cues { margin-top: 10px; flex-wrap: wrap; }
+.saved-cues button { min-height: 44px; font-variant-numeric: tabular-nums; }
 .comparison-version .web-player { height: clamp(300px, 45vh, 440px); }
 .comparison-version .row, .comparison-verdict form { margin-top: 12px; }
 .panel.preferred { border-top: 2px solid var(--accent); overflow-wrap: anywhere; scroll-margin-top: 14px; }

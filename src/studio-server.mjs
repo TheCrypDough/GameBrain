@@ -2602,8 +2602,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }));
             filmReviewPair = { note, before, after };
           }
+          const changes = experiment && store.missions.comparisonChanges(projectId, saved, experiment, filmReviewPair);
           response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; frame-src 'self'; media-src 'self'` +
-            (guide ? "; img-src 'self'" : '') + (filmReviewPair || moment || guide || cuePair ? "; script-src 'self'" : ''));
+            (guide ? "; img-src 'self'" : '') + (filmReviewPair || moment || guide || cuePair || changes?.moves?.length ? "; script-src 'self'" : ''));
           const scope = store.missions.scope(projectId);
           const preferred = preferredRevision(saved);
           const selected = preferred && variants.find(item => item.id === preferred);
@@ -2611,6 +2612,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const discussion = saved.verdict && (experiment ? store.missions.comparisonDiscussion(projectId, saved) : guide);
           return page(response, comparisonPage(project, saved, variants, {
             next,
+            changes,
             discussion: discussion && { ...discussion, scope, configured: runner.localTextConfigured },
             cuePair: cuePair && { ...cuePair, reviews: store.missions.returnReviews(projectId, id),
               scope: canConsultSpecialists(scope) && canPlanCanvasReply(scope) &&
