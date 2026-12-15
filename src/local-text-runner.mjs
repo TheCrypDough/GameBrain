@@ -6,6 +6,7 @@ import { productionRequest } from './production-handoff.mjs';
 import { reviewConstraint } from './film-outcomes.mjs';
 import { delegationFormat, delegationReport } from './creative-guide.mjs';
 import { transitionAdvice } from './transition-cues.mjs';
+import { reportAdvice } from './report-investigation.mjs';
 import { checkCueReview, cueReviewGuidance, editorialAdvice } from './film-feedback.mjs';
 import { canvasAdvice } from './dispatch-task.mjs';
 import { adviceFormat, adviceGuidance, adviceHandoff } from './advice-check.mjs';
@@ -107,7 +108,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     const announcementReview = work?.announcementReview;
     const toolResearch = work?.toolResearch;
     const canvasSource = work?.canvasSource;
-    const cueAdvice = canvasSource?.transition && transitionAdvice(work);
+    const cueAdvice = canvasSource?.investigation ? reportAdvice(work) : canvasSource?.transition && transitionAdvice(work);
     const movingCue = work?.editorialReview?.movingCue;
     const editorial = work?.editorialReview && !work.crew && editorialAdvice(work.roleId, input.context.goal, movingCue);
     const canvasPlan = input.canvasReplyPlan;
@@ -312,7 +313,9 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     const request = { digest: input.digest, structured: Boolean(cueAdvice || work?.comparison || work?.crew || film || work?.checkAdvice || coordination || camera || promoBrief || directing || weather || qa || assignments || judging || nominees.length || launch?.channel || narration || toolResearch || plansToolSearches),
       consultation, specialistWork: Boolean(work), hasGuides: guides.length > 0, format,
       messages: [
-        { role: 'system', content: (cueAdvice ? `You are the ${role.name} in GameBrain. Choose the best available settings, assignments or test for the creator’s next action. Return the required JSON only. Use the preceding handoff as advice. Write any marker and caption for the player in at most five words.` :
+        { role: 'system', content: (canvasSource?.investigation || review?.experiment?.detail
+          ? `You are the ${role.name} in GameBrain. Use the creator’s action and detail. Treat handoffs as advice. Choose the most useful investigation focus for each assignment. The first check repeats the action, the second varies one condition. Use only the listed choices. Pick 1 for the original or 2 for the variation if asked to recommend. Return required JSON only.` :
+          cueAdvice ? `You are the ${role.name} in GameBrain. Choose the best available settings, assignments or test for the creator’s next action. Return the required JSON only. Use the preceding handoff as advice. Write any marker and caption for the player in at most five words.` :
           review?.experiment ? repeatGuidance : review?.audiencePlan ? audienceGuidance :
           review?.playable ? playableGuidance : system) + decisionGuidance + debriefGuidance +
           (movingCue ? ' ' + cueReviewGuidance : '') +

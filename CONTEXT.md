@@ -292,6 +292,10 @@ A public identity that connects a creator's work and links.
 
 A player's observations about a specific game or build, with visibility set by the applicable feedback flow.
 
+### First report
+
+An audience note about one release that starts its own report history. After saving a finding, the creator can ask the team how to investigate that note. The creator names the action and a detail to observe. The team proposes two checks on the reported version. A first report carries no assumption that the issue was reproduced or a previous test passed.
+
 ### Reporter’s result
 
 The original reporter can give one private answer for each release linked in a feedback thread. **Fixed for me** records what worked for that person. **Still happens** opens a linked repeat report on the release they tried. Both answers preserve the earlier finding, its checks and the creator’s release decision.

@@ -23,39 +23,49 @@ export function filmCheckReply(packet) {
   return { complete: true, message: { role: 'assistant', content: typeof content === 'string' ? content : JSON.stringify(content) } };
 }
 
-export async function runFilmCheck({ project, store, root, followup, post, step, interactive, page, origin }) {
+export async function runFilmCheck({ project, store, root, followup, post, step, interactive, page, origin, first = false, diagnostic }) {
   const id = followup.split('/').at(-1);
-  const { checkId, reference } = store.workbench.repeatReview(project, id);
+  const before = store.workbench.details(project, id).retests;
+  const { checkId, reference } = first ? store.workbench.firstReview(project, id) : store.workbench.repeatReview(project, id);
+  const ms = first ? 750 : 1125;
   const scopeId = store.missions.saveScope(project, { workspace: root, mode: 'mission',
     agentIds: [specialistConsultant.id, studioLead.id, ...(interactive ? [browserQaSpecialist.id] : [])],
     actions: interactive ? ['plan', 'test'] : ['plan'] });
   const actionToRepeat = interactive ? 'Choose the echo path.' : 'Play through the cut.';
-  const location = await post(followup + '/repeat-review', { scopeId, requestId: randomUUID(), checkId, actionToRepeat,
+  const location = await post(followup + (first ? '/first-review' : '/repeat-review'), { scopeId, requestId: randomUUID(),
+    ...(first ? { revisionId: reference.revisionId, detail: 'The final bell' } : { checkId }), actionToRepeat,
     observation: 'I want to hear where the sound ends.' });
   const mission = path => store.missions.details(project, path.split('/').at(-1));
   const draft = mission(location);
   assert.equal(draft.workbenchFinding.finding_id, id);
   assert.equal(draft.state, 'draft');
   assert.deepEqual(draft.canvasReference, reference);
-  assert.equal(draft.canvasReference.view?.ms, interactive ? undefined : 1125);
+  assert.equal(draft.canvasReference.view?.ms, interactive ? undefined : ms);
   assert.deepEqual(draft.tasks.map(task => task.specialist), ['Cinematics & Editorial Lead', 'Editor',
     interactive ? 'Playability Specialist' : 'Sound Effects Designer', 'Main Studio Agent']);
   await post(location + '/authorize', { mode: 'mission', reviewed: draft.reviewKey });
   for (let i = 0; i < draft.tasks.length * 2; i++) await step();
   const proposal = mission(location).tasks.at(-1);
   assert.equal(proposal.run_state, 'completed', proposal.answer);
+  if (diagnostic) for (const task of mission(location).tasks) {
+    assert.equal(task.model_provider, 'OpenBot transport / Ollama');
+    diagnostic(task.specialist + ' · ' + task.answer);
+  }
   const next = mission(await post(location + '/tasks/' + proposal.id + '/proposal', { option: '1' }));
   assert.equal(next.state, 'draft');
   for (const text of [next.goal, next.tasks[0].instructions]) {
-    assert.ok(text.includes(actionToRepeat) && text.includes('Use a lower volume.'));
+    assert.ok(text.includes(actionToRepeat) && (diagnostic
+      ? store.workbench.firstReview(project, id).changes.some(change => text.includes(change))
+      : text.includes('Use a lower volume.')));
   }
+  if (first) assert.ok(next.goal.includes('The final bell'));
   assert.equal(next.workbenchFinding.finding_id, id);
   assert.equal(next.tasks[0].specialist, draft.tasks[2].specialist);
   assert.deepEqual(next.canvasReference, reference);
   const base = '/studio/projects/' + project;
   const trial = base + '/canvas?check=' + next.id;
   const fields = { scopeId, requestId: randomUUID(), intent: 'observe',
-    observed: 'The sound carries through the cut.', changed: 'At a lower level I can still hear it.' };
+    observed: 'The sound carries through the cut.', changed: diagnostic ? 'I need another pass to judge the difference.' : 'At a lower level I can still hear it.' };
   if (page) {
     await page.goto(origin + base + '/missions/' + next.id);
     await page.getByRole('link', { name: 'Try this check on Canvas' }).click();
@@ -97,14 +107,15 @@ export async function runFilmCheck({ project, store, root, followup, post, step,
       await attach.check();
       fields.reportId = result.id;
     } else {
-      await page.waitForFunction(() => document.querySelector('video')?.currentTime === 1.125);
+      await page.waitForFunction(time => document.querySelector('video')?.currentTime === time, ms / 1000);
       await page.locator('video').evaluate(v => {
         v.addEventListener('seeking', () => { v.dataset.firstSeek = v.currentTime; }, { once: true });
       });
-      await page.getByRole('button', { name: 'Replay around 1.125 s' }).tap();
+      await page.getByRole('button', { name: 'Replay around ' + (ms / 1000).toFixed(3) + ' s' }).tap();
       await page.waitForFunction(() => document.querySelector('video').dataset.firstSeek);
       const start = await page.locator('video').evaluate(v => { v.pause(); return +v.dataset.firstSeek; });
-      assert.ok(start >= .125 && start < .3, String(start));
+      const target = Math.max(0, ms / 1000 - 1);
+      assert.ok(start >= target && start < target + .175, String(start));
     }
     const form = panel.locator('form').last();
     await form.locator('[name=observed]').fill(fields.observed);
@@ -120,11 +131,12 @@ export async function runFilmCheck({ project, store, root, followup, post, step,
   assert.deepEqual(returned.tasks.map(task => task.specialist), draft.tasks.map(task => task.specialist));
   assert.equal(returned.canvasReference.revisionId, reference.revisionId);
   assert.deepEqual(returned.canvasReference.tests.map(r => r.id), interactive ? [fields.reportId] : []);
-  assert.equal(returned.canvasReference.view.ms, interactive ? null : 1125);
+  assert.equal(returned.canvasReference.view.ms, interactive ? null : ms);
   assert.ok(returned.goal.includes(fields.observed) && returned.goal.includes(fields.changed));
   assert.ok(returned.canvasQuestion.source.body.includes(actionToRepeat));
   await post(review + '/authorize', { mode: 'mission', reviewed: returned.reviewKey });
   for (let i = 0; i < 8; i++) await step();
   assert.equal(mission(review).complete, true);
-  assert.equal(store.workbench.details(project, id).retests.length, 0);
+  assert.deepEqual(store.workbench.details(project, id).retests, before);
+  if (!first) assert.equal(before.length, 0);
 }

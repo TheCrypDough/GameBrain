@@ -335,14 +335,19 @@ test('the comparison needs two different experiments and cannot change the assig
   assert.ok(long.goal.includes('c'.repeat(109)) && long.tasks[0].instructions.includes('b'.repeat(79)));
 });
 
-test('a repeat report gets a private team comparison tied to the checked revision', { timeout: 600_000 }, async t => {
-  const model = process.env.GAMEBRAIN_TEST_REPEAT_OPENBOT;
-  const packets = [];
+function reportCrewFixture() {
   let comparisons = 0;
   const fixture = {
     provider: 'ollama', model: 'repeat-fixture', async installedDigest() { return 'a'.repeat(64); },
-    async complete({ messages }) {
+    async complete({ messages, format }) {
       const packet = JSON.parse(messages[1].content);
+      if (packet.canvasReference?.source === 'First report') {
+        const content = packet.crew ? { 'gameplay-designer': 'timing', 'playability-specialist': 'clarity' }
+          : packet.assignments ? { repeat: 'timing', vary: 'consistency', change: 'Pause between taps.', recommendation: 1,
+            rationale: format.properties.rationale.enum[0] }
+          : { focus: 'timing', ...(packet.delegatedTask.previous && { change: 'Pause between taps.' }) };
+        return { complete: true, message: { role: 'assistant', content: JSON.stringify(content) } };
+      }
       const answer = packet.assignments && !packet.experiment ? JSON.stringify({
         recommendation: 1, rationale: 'Keep the play session short.',
         options: ['Compare intervals', 'Ask a new player'].map((title, i) => ({ title, goal: 'Review the lamp cue.',
@@ -358,6 +363,129 @@ test('a repeat report gets a private team comparison tied to the checked revisio
       return { complete: true, message: { role: 'assistant', content: answer } };
     }
   };
+  return { fixture, attempts: () => comparisons };
+}
+
+test('a first audience report keeps the original game and private words separate from team checks', { timeout: 600_000 }, async t => {
+  const model = process.env.GAMEBRAIN_TEST_FIRST_REPORT_OPENBOT;
+  const packets = [];
+  const { store, runner, worker, send, post, origin, screen, mediaRoot, webBuilds } =
+    await crewStudio(t, { model, delegate: true, fixture: reportCrewFixture().fixture, packets });
+  const project = store.createProject({ media: 'game', title: 'Signal', creator: 'Studio', description: 'Tap to reset a radio signal.' });
+  const other = store.createProject({ media: 'film', title: 'Other', creator: 'Studio', description: 'A film.' });
+  const base = '/studio/projects/' + project;
+  const scopeId = store.missions.saveScope(project, { workspace: await realpath('.'), mode: 'yolo',
+    actions: ['plan', 'test'], agentIds: [studioLead.id, specialistConsultant.id] });
+  await mkdir(join(mediaRoot, 'radio'));
+  await writeFile(join(mediaRoot, 'radio', 'index.html'), `<!doctype html><button>Reset</button><output>Ready</output>
+    <script>document.querySelector('button').onclick=()=>document.querySelector('output').value='Lamp dark';</script>`);
+  const revisionId = await webBuilds.attach('radio', build => store.addRevision(project,
+    { label: 'First light', destination: 'browser', notes: 'A lamp.' }, null, null, build));
+  function publish(id) {
+    store.review(project, id, { decision: 'accepted', reviewer: 'QA', evidence: 'Private review.' });
+    return store.publish(project, id);
+  }
+  const feedback = store.addFeedback(publish(revisionId), { note: 'Private <viewer> message.', kind: 'friction',
+    steps: 'Private steps', expected: 'Private expectation' });
+  const id = store.workbench.addFeedbackFinding(project, feedback, {
+    title: 'Private title', observed: 'Private summary', expected: 'Private check'
+  });
+  const later = store.addRevision(project, { label: 'New', destination: 'external', url: 'https://example.test/', notes: 'Later.' });
+  publish(later);
+  const path = base + '/workbench/' + id;
+  const route = path + '/first-review';
+  const html = await (await send(path)).text();
+  assert.match(html, /Private &lt;viewer&gt; message/u);
+  assert.ok(html.includes('Private steps') && html.includes('Private summary'));
+  assert.doesNotMatch(html, /Reply privately|What did the check miss/u);
+  const updates = base + '/feedback/' + feedback + '/updates';
+  assert.equal((await send(updates)).status, 404);
+  assert.equal((await fetch(origin + path, { redirect: 'manual' })).headers.get('location'), '/studio/sign-in');
+  const fields = { revisionId, requestId: randomUUID(), scopeId, actionToRepeat: 'Tap reset twice.', detail: 'The lamp',
+    observation: 'The lamp stays dark. How can I check whether the second tap registered?' };
+  for (const change of [{ revisionId: later }, { scopeId: randomUUID() }, { checkId: randomUUID() }]) {
+    assert.equal((await send(route, { ...fields, ...change })).status, 409);
+  }
+  assert.equal((await send(route.replace(project, other), fields)).status, 409);
+  assert.equal((await send(route, { ...fields, detail: '' })).status, 400);
+  assert.equal(store.missions.list(project).length, 0);
+  if (screen) {
+    await screen.goto(origin + path);
+    const section = screen.locator('#first-review');
+    await section.getByText('Ask the team for two checks').tap();
+    await section.getByLabel('Detail to check').fill(fields.detail);
+    await section.getByLabel('Action to repeat').fill(fields.actionToRepeat);
+    await section.getByLabel('Your summary for the team').fill(fields.observation);
+    fields.requestId = await section.locator('[name=requestId]').inputValue();
+    await section.getByRole('button', { name: 'Draft team discussion' }).tap();
+    await screen.waitForURL('**/missions/*');
+  }
+  const location = await post(route, { ...fields, 'role-editor': 'yes' });
+  if (screen) assert.equal(screen.url(), origin + location);
+  assert.equal(await post(route, fields), location);
+  assert.equal((await send(route, { ...fields, observation: 'Changed' })).status, 409);
+  const mission = url => store.missions.details(project, url.split('/').at(-1));
+  const first = mission(location);
+  assert.equal(first.state, 'draft');
+  assert.equal(first.canvasReference.revisionId, revisionId);
+  assert.equal(first.canvasReference.source, 'First report');
+  assert.deepEqual(first.canvasReference.tests, []);
+  const plan = JSON.parse(first.tasks.at(-1).input).leadReview;
+  const checks = repeatComparison(plan.assignments, plan.experiment);
+  const choice = { repeat: 'timing', vary: 'order', change: 'Pause between taps.', recommendation: 1,
+    rationale: checks.format.properties.rationale.enum[0] };
+  for (const invalid of [{ vary: 'listen for a ping' }, { change: 'Add a sound.' }, { watchFor: 'Invent a signal.' }]) {
+    assert.throws(() => checks.proposal(JSON.stringify({ ...choice, ...invalid })), /only listed/u);
+  }
+  assert.equal(await worker.tick(), false);
+  assert.deepEqual(first.tasks.map(task => task.specialist), ['QA & Playtest Lead', 'Gameplay Designer',
+    'Playability Specialist', 'Main Studio Agent']);
+  await post(location + '/authorize', { mode: 'yolo', reviewed: first.reviewKey });
+  for (let i = 0; i < 8; i++) { await worker.tick(); await runner.stop(); }
+  const { complete, tasks } = mission(location);
+  assert.ok(complete, JSON.stringify(tasks.map(task => [task.run_state, task.answer?.slice(0, 90)])));
+  if (model) for (const task of tasks) {
+    assert.equal(task.model_provider, 'OpenBot transport / Ollama');
+    t.diagnostic(task.specialist + ' · ' + task.answer.slice(0, 200));
+  }
+  const chat = await (await send(base + '/canvas/feed')).json();
+  assert.ok(chat.posts.includes(path + '#first-review') && chat.posts.includes(fields.observation));
+  for (const task of tasks) {
+    assert.ok(task.answer.includes(fields.detail));
+    assert.doesNotMatch(task.answer, /\bping\b/iu);
+  }
+  for (const option of JSON.parse(tasks.at(-1).lead_proposal).options) assert.ok(option.goal.includes(fields.detail));
+  assert.doesNotMatch(JSON.stringify([packets, tasks, chat.posts]), /Private (title|summary|check|steps|expectation|review)|viewer&gt;|<viewer>/iu);
+  assert.equal(packets[2].delegatedTask.previous.text, tasks[1].answer.slice(0, 1600));
+  const proposal = location + '/tasks/' + tasks.at(-1).id + '/proposal';
+  const chosen = await post(proposal, { option: '1' });
+  const trial = base + '/canvas?check=' + mission(chosen).id;
+  const updated = await (await send(path)).text();
+  assert.ok(updated.includes(trial) && updated.includes(location + '#task-' + tasks[2].id));
+  if (screen) {
+    await screen.goto(origin + path);
+    await screen.getByText('Latest handoffs · First light').tap();
+    assert.ok((await screen.locator('#first-review').innerText()).includes('Gameplay Designer'));
+    assert.ok(await screen.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await screen.getByRole('link', { name: 'Try on First light' }).tap();
+    await screen.waitForURL(origin + trial);
+    const game = screen.frameLocator('iframe[title="Play First light"]');
+    await game.getByRole('button', { name: 'Reset' }).tap();
+    assert.equal(await game.locator('output').innerText(), 'Lamp dark');
+  }
+  const returned = await post(trial, { scopeId, requestId: randomUUID(), intent: 'observe',
+    observed: 'Lamp stays dark.', changed: 'Still dark after a pause.' });
+  assert.equal(mission(returned).state, 'draft');
+  assert.equal(mission(returned).canvasReference.revisionId, revisionId);
+  assert.ok((await (await send(path)).text()).includes(`href="${returned}">Review my observations`));
+  assert.equal((await send(updates, { id: randomUUID(), note: 'Unrequested reply.' })).status, 404);
+  assert.equal(store.workbench.details(project, id).retests.length, 0);
+});
+
+test('a repeat report gets a private team comparison tied to the checked revision', { timeout: 600_000 }, async t => {
+  const model = process.env.GAMEBRAIN_TEST_REPEAT_OPENBOT;
+  const packets = [];
+  const { fixture, attempts } = reportCrewFixture();
   const { store, runner, worker, send, post, origin, screen, mediaRoot, webBuilds } = await crewStudio(t, { model, delegate: true, fixture, packets });
   const session = await store.community.register({ handle: 'private-listener', password: 'A synthetic test passphrase.' }, origin);
   const account = store.community.viewer(origin, session.split(';')[0]).id;
@@ -466,7 +594,7 @@ test('a repeat report gets a private team comparison tied to the checked revisio
     t.diagnostic(task.specialist + ' · ' + task.answer.slice(0, 320));
   }
   const planner = tasks.at(-1);
-  if (!model) assert.equal(comparisons, 2);
+  if (!model) assert.equal(attempts(), 2);
   assert.doesNotMatch(planner.answer, /Keep the same device and$/u);
   const options = JSON.parse(planner.lead_proposal).options;
   for (const option of options) {
