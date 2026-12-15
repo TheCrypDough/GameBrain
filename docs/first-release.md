@@ -110,6 +110,21 @@ Check the audio choices. Separate sound effects stay with the original. You can 
 
 **Compare with original** starts with your note. Turn it into a question you can answer by trying both versions. Record your preference, choose whether to accept that revision, then prepare its campaign and preview the listing. Saving a release draft keeps it private. Publishing is a separate action.
 
+#### Invite a first-time viewer
+
+Suppose a whistle means the last train has already left. Someone watching for the first time might think it announces an arrival. Ask what happened before you explain what you meant.
+
+1. Open the saved preview in **Canvas → First screening**, or follow **First screening** on the revision preview. Use a finished timeline render or an imported MP4 or WebM. Imports require ffprobe on the Studio host. A game engine and a public listing are optional.
+2. Check the whole file, including its metadata and captions. **Create single-use link** lets the first person to start the screening access those materials for up to 15 minutes from creation. Give it privately to one viewer. A loopback link works on this computer in a separate browser profile. Another device needs access to the configured private HTTPS address. Keep your own Studio session signed in.
+3. The viewer chooses **Start screening**, plays the video and selects **Mark this moment**. **Replay with lead-in** keeps their draft and original mark. **Move mark here** updates the time and playback settings. **Share response** sends one note. **Leave without sharing** sends none. Ending the invitation, signing out of the issuing session or restarting Studio closes further access. A viewer may retain bytes already received.
+4. Open **Replay and review this moment**. The player starts at the mark with the reported mute and caption settings. Those settings describe the video player at that instant. They cannot tell you what someone heard on their device.
+5. Optionally add your intent and choose **Draft film team review**. Authorize the mission when ready. Under scoped YOLO, **Ask film team now** starts the review. Both require a configured local model with **Plan** for Local specialist conversations. The lead delegates a focus, the director identifies a possible misunderstanding, the editor suggests a single change and the sound designer chooses a question for a fresh viewer. They work from text and choose among bounded suggestions. You decide which edits fit the footage. **Return to the viewer’s mark** brings the advice back beside the response.
+6. **Save moment to Canvas** keeps the response once. For a mark in a saved timeline’s picture track, open **Revise this moment → Copy the screened timeline**. Edit the copy and render it. The new revision starts with an empty response list. Invite someone new and ask the same opening question. Imported files without a timeline support review and notes only.
+
+Schema 90 adds private screening responses. Back up Studio and its managed assets together before upgrading a populated host. To go back, use a matching earlier application and pre-upgrade backup. Invitations expire on restart.
+
+For the automated rehearsal, enable `GAMEBRAIN_TEST_FFMPEG=1` and set `GAMEBRAIN_TEST_CHROMIUM` to a Chromium executable. Run `node --test --test-name-pattern="first screening|a muted screening" test/creative-guide.test.mjs test/film-feedback.test.mjs`. Optionally set `GAMEBRAIN_TEST_SCREENING_OPENBOT` to an installed local Ollama model for a live OpenBot handoff. The default rehearsal uses scripted replies. With `GAMEBRAIN_TEST_OPENSSL` set to an OpenSSL executable, `node --test --test-name-pattern="first play on the private HTTPS" test/game-cinematics.test.mjs` checks both guest routes with a loopback relay.
+
 #### Ask the team what to look for
 
 On a revision comparison, give the team one question you can answer by playing or watching. Try “Does the button tell me where the boat will go?” or “Does the bell give me time to anticipate the doors opening?”

@@ -132,7 +132,7 @@ const replayMethods = {
 
 // A later start can still precede the picture cut. Studio supplies the
 // placement. Each specialist chooses how to investigate its creative effect.
-function timingChoices(choices, describe) {
+export function editorialChoices(choices, describe) {
   const fields = Object.keys(choices);
   return {
     format: { type: 'object', additionalProperties: false, required: fields, properties: Object.fromEntries(
@@ -220,11 +220,11 @@ function numbers(text) {
 }
 
 export function editorialAdvice(roleId, direction, movingCue = false, placement) {
-  if (movingCue && roleId === 'sound-effects-designer') return timingChoices({ listen: listeningQuestions, replay: replayMethods },
+  if (movingCue && roleId === 'sound-effects-designer') return editorialChoices({ listen: listeningQuestions, replay: replayMethods },
     (question, method) => 'Listen for — ' + question + '\nReplay check — ' + method);
-  if (placement && roleId === 'film-director') return timingChoices(directorChoices,
+  if (placement && roleId === 'film-director') return editorialChoices(directorChoices,
     (viewer, risk) => 'Audience — ' + viewer + '\nRisk — ' + risk);
-  if (placement && roleId === 'editor') return timingChoices(editorChoices,
+  if (placement && roleId === 'editor') return editorialChoices(editorChoices,
     (check, keep) => 'Edit — ' + placement + ' ' + check + '\nHold steady — ' + keep);
   const fields = perspectives[roleId];
   const keys = Object.keys(fields);

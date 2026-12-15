@@ -359,6 +359,14 @@ export function createContentStore(db, write, project, storyboards, library, can
       matches: sameSource && snapshot === proposal.result, current: sameSource && snapshot === proposal.snapshot };
   }
 
+  function viewerNote(projectId, noteId) {
+    return Boolean(db.prepare(`SELECT 1 FROM first_screening s
+      JOIN canvas_note n ON n.brief_id = s.id AND n.revision_id = s.revision_id
+        AND n.position_ms = s.position_ms AND n.source = 'preview'
+      JOIN revision v ON v.id = s.revision_id
+      WHERE v.project_id = ? AND s.id = ?`).get(projectId, noteId));
+  }
+
   function checkedTimeline(projectId, id) {
     const selected = cut(projectId, id);
     const copy = db.prepare('SELECT brief_id FROM screening_copy WHERE cut_id = ?').get(id);
@@ -623,7 +631,8 @@ export function createContentStore(db, write, project, storyboards, library, can
       if (!review.moment) throw new StudioError('Mark a time inside the cut’s picture track.', 409);
       const music = audioCues.find(cue => cue.id === musicId && cue.kind === 'music');
       if (musicId && !music) throw new StudioError('Select music from the screened version.', 409);
-      return { cut: { id: cutId, title, format }, clips, music, audioCues, narration, captions, review };
+      const viewer = viewerNote(projectId, noteId);
+      return { cut: { id: cutId, title, format }, clips, music, audioCues, narration, captions, review, ...(viewer && { viewer: true }) };
     },
     screeningCopy(projectId, noteId) {
       return db.prepare(`SELECT c.id FROM screening_copy x JOIN content_cut c ON c.id = x.cut_id
@@ -632,8 +641,8 @@ export function createContentStore(db, write, project, storyboards, library, can
     copyScreening(projectId, noteId, outcome) {
       return write(() => {
         const experiment = releaseExperiment(db, projectId, noteId);
-        if (!experiment || Boolean(experiment.path) !== Boolean(outcome)) {
-          throw new StudioError('Choose an experiment on a saved screening or outcome.', 409);
+        if ((!experiment && !viewerNote(projectId, noteId)) || Boolean(experiment?.path) !== Boolean(outcome)) {
+          throw new StudioError('Choose a saved viewer note or an experiment on a screening or outcome.', 409);
         }
         const existing = this.screeningCopy(projectId, noteId);
         if (existing) return existing;
@@ -652,9 +661,9 @@ export function createContentStore(db, write, project, storyboards, library, can
           }
           if (to.captions) track = JSON.stringify(recipe.captions);
         } else {
-          const source = this.screeningEdit(projectId, noteId);
-          recipe = { ...source, ...source.cut };
-          track = db.prepare('SELECT track FROM revision_caption WHERE revision_id = ?').get(experiment.revisionId)?.track;
+          const screening = this.screeningEdit(projectId, noteId);
+          recipe = { ...screening, ...screening.cut };
+          track = db.prepare('SELECT track FROM revision_caption WHERE revision_id = ?').get(screening.review.revisionId)?.track;
         }
         const id = copyTimeline(projectId, recipe, track);
         db.prepare('INSERT INTO screening_copy VALUES (?, ?)').run(noteId, id);

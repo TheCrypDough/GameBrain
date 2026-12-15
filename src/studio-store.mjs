@@ -54,6 +54,7 @@ import { createNpcStore, npcPreviewSchema } from './npc-preview.mjs';
 import { createSteamInstallStore, steamInstallSchema } from './steam-install-store.mjs';
 import { comparisonSchema, createComparisonStore } from './revision-comparison.mjs';
 import { firstPlaySchema } from './first-play.mjs';
+import { createScreeningStore, firstScreeningSchema } from './first-screening.mjs';
 import { comparisonDirectionSchema, experimentContributionSchema, experimentEditSchema, releaseExperiment, releaseExperimentSchema, reviewDirections } from './release-experiment.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 
@@ -275,7 +276,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 89) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 90) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -379,6 +380,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       `);
       if (version <= 87) db.exec(playableOriginSchema);
       if (version <= 88) db.exec(firstPlaySchema);
+      if (version <= 89) db.exec(firstScreeningSchema);
     });
   } catch (error) {
     db.close();
@@ -971,6 +973,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       return db.prepare('SELECT id, body FROM project_brief WHERE project_id = ? ORDER BY rowid DESC LIMIT 12').all(projectId);
     },
     comparisons,
+    firstScreenings: createScreeningStore(db, write),
     releaseExperiment(projectId, noteId) {
       return releaseExperiment(db, projectId, noteId);
     },
@@ -1208,7 +1211,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     productionDirection: canvas.productionDirection,
     canvasVersions,
     latestRevision: canvasVersions.latest,
-    postBrief(projectId, { id, brief }, view, filmOutcome, { teamCheck, directionMission, contributorTask, comparisonOption } = {}) {
+    postBrief(projectId, { id, brief }, view, filmOutcome, { teamCheck, directionMission, contributorTask, comparisonOption, viewerNote } = {}) {
       const text = required(brief, 'Project brief', view ? noteLimit : briefLimit);
       if (typeof id !== 'string' || !briefId.test(id)) throw new StudioError('Refresh the Canvas before posting.');
       return write(() => {
@@ -1271,7 +1274,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         else if (!result.changes && db.prepare('SELECT 1 FROM team_check_note WHERE brief_id = ?').get(id)) {
           throw new StudioError('Start a separate note for a different check.', 409);
         }
-        if (result.changes && !filmOutcome && !teamCheck) missions.prepareToolSearchForNewBrief(projectId, id);
+        if (result.changes && !filmOutcome && !teamCheck && !viewerNote) missions.prepareToolSearchForNewBrief(projectId, id);
         return id;
       });
     },

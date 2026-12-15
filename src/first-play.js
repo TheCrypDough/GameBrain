@@ -7,7 +7,7 @@ if (link) {
     const result = document.querySelector('[data-copied]');
     try {
       await navigator.clipboard.writeText(link.value);
-      result.textContent = 'Copied. Share privately with one player.';
+      result.textContent = 'Copied. Share privately with one ' + (link.value.includes('/first-screening#') ? 'viewer.' : 'player.');
     } catch {
       link.focus();
       link.select();
@@ -45,6 +45,9 @@ const guest = document.querySelector('[data-guest]');
 if (guest) {
   const find = name => guest.querySelector('[data-' + name + ']');
   const form = guest.querySelector('form');
+  const video = guest.querySelector('video');
+  const test = video ? 'screening' : 'playtest';
+  let mark;
   const message = find('message');
   let token = location.hash.slice(1), frame, target, trial, move, timer, closed = false, sending = false;
   history.replaceState(null, '', location.pathname);
@@ -52,6 +55,12 @@ if (guest) {
     closed = true;
     clearInterval(timer);
     frame?.remove();
+    if (video) {
+      video.pause();
+      video.replaceChildren();
+      video.removeAttribute('src');
+      video.load();
+    }
     token = '';
     for (const section of guest.querySelectorAll('section, [data-leave]')) section.hidden = true;
     message.textContent = text;
@@ -59,11 +68,11 @@ if (guest) {
   }
   async function request(action, fields) {
     try {
-      const result = await fetch('/first-play', { method: 'POST', credentials: 'omit',
+      const result = await fetch(location.pathname, { method: 'POST', credentials: 'omit',
         body: new URLSearchParams({ token, action, ...fields }) });
       if (closed || (action === 'active' && sending)) return;
       if (result.status === 410) {
-        close('This playtest has ended or the link was already used. Ask the creator for a fresh link.');
+        close('This ' + test + ' has ended or the link was already used. Ask the creator for a fresh link.');
         return;
       }
       const data = await result.json();
@@ -73,7 +82,41 @@ if (guest) {
       if (!closed && action !== 'active') message.textContent = 'Could not reach the creator’s Studio. Check the connection and retry.';
     }
   }
-  if (!/^[a-zA-Z0-9_-]{32}$/u.test(token)) close('Open a fresh playtest link from the creator.');
+  if (!/^[a-zA-Z0-9_-]{32}$/u.test(token)) close('Open a fresh ' + test + ' link from the creator.');
+  function screenFilm({ src, durationMs, track }) {
+    const button = find('mark');
+    const replay = find('return');
+    if (track) {
+      const captions = document.createElement('track');
+      captions.kind = 'captions';
+      captions.srclang = track.language;
+      captions.default = !track.burned;
+      captions.src = src + '/captions';
+      video.append(captions);
+    }
+    video.onloadeddata = () => { button.disabled = false; };
+    video.onerror = () => {
+      if (!closed) message.textContent = 'Playback failed. Check your connection or ask the creator for a compatible video.';
+    };
+    video.src = src + '/media';
+    video.focus();
+    button.onclick = () => {
+      video.pause();
+      const positionMs = Math.min(Math.floor(video.currentTime * 1000), durationMs - 1);
+      const muted = video.muted || video.volume === 0;
+      const captions = Boolean(track && (track.burned || video.textTracks[0]?.mode === 'showing'));
+      mark = { positionMs, muted, captions };
+      find('at').textContent = [(positionMs / 1000).toFixed(3) + ' s', muted ? 'Muted' : 'Sound on',
+        captions ? 'Captions on' : 'Captions off'].join(' · ');
+      find('reflect').hidden = replay.hidden = false;
+      button.textContent = 'Move mark here';
+      form.querySelector('textarea').focus({ preventScroll: true });
+    };
+    replay.onclick = () => {
+      video.currentTime = Math.max(0, mark.positionMs / 1000 - 1);
+      video.play().catch(() => { if (!closed) message.textContent = 'Use the video controls to start playback.'; });
+    };
+  }
   window.addEventListener('message', event => {
     if (!frame || event.source !== frame.contentWindow) return;
     const data = event.data;
@@ -99,6 +142,9 @@ if (guest) {
     target = start.event;
     find('intro').hidden = true;
     find('play').hidden = find('leave').hidden = false;
+    timer = setInterval(() => { if (!sending) request('active'); }, 10_000);
+    window.scrollTo(0, 0);
+    if (video) return screenFilm(start);
     frame = document.createElement('iframe');
     frame.setAttribute('sandbox', 'allow-scripts allow-pointer-lock');
     frame.setAttribute('allow', 'fullscreen *; gamepad *');
@@ -108,10 +154,8 @@ if (guest) {
     frame.src = start.src;
     find('player').append(frame);
     frame.focus();
-    window.scrollTo(0, 0);
-    timer = setInterval(() => { if (!sending) request('active'); }, 10_000);
   };
-  find('finish').onclick = () => {
+  if (!video) find('finish').onclick = () => {
     frame.remove();
     frame = null;
     find('play').hidden = true;
@@ -130,12 +174,14 @@ if (guest) {
     if (sending) return;
     sending = true;
     const result = await request(action, fields);
-    if (result) close(action === 'send' ? 'Response shared. Thanks for playing!' : 'Playtest ended. No feedback sent.');
+    if (result) close(action === 'send' ? (video ? 'Response shared. Thanks for watching!' : 'Response shared. Thanks for playing!')
+      : (video ? 'Screening' : 'Playtest') + ' ended. No feedback sent.');
     sending = false;
   }
   form.onsubmit = event => {
     event.preventDefault();
     const fields = Object.fromEntries(new FormData(form));
+    if (mark) Object.assign(fields, mark);
     if (trial) Object.assign(fields, { exit: trial.exit, muted: trial.muted });
     if (move && find('include').checked) fields.move = JSON.stringify(move);
     finish('send', fields);

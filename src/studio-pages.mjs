@@ -1441,7 +1441,7 @@ export function workingChoice(base, working, action, revisionId, label) {
     <button class="quiet">${e(label)}</button></form>`;
 }
 
-function momentPlayer(media, ms) {
+export function momentPlayer(media, ms) {
   return `<div data-film-moment="${ms}">${media}
     <div class="row"><button class="quiet" type="button" data-jump disabled>Go to ${(ms / 1000).toFixed(3)} s</button>
       <button class="action" type="button" data-replay disabled>Replay with lead-in</button></div>
@@ -2482,8 +2482,8 @@ export function councilPage(project, source, runs, scope, automatic) {
         : '<p class="muted">This version has no council reports yet.</p>'}</section></div>`, 'studio');
 }
 
-function captionTrack(track, path) {
-  return track ? `<track kind="captions" src="${path}" srclang="${e(track.language)}" label="${e(track.label)}"${track.burned ? '' : ' default'}>` : '';
+function captionTrack(track, path, enabled = true) {
+  return track ? `<track kind="captions" src="${path}" srclang="${e(track.language)}" label="${e(track.label)}"${track.burned || !enabled ? '' : ' default'}>` : '';
 }
 
 function captionDownload(track, path) {
@@ -2535,6 +2535,7 @@ export function previewPage(project, revisionId, label, media, captions) {
         Your browser does not support embedded video.
       </video>
       ${captionDownload(captions, `${preview}/captions`)}
+      <p><a href="${path}/revisions/${revisionId}/first-screening">First screening · Invite a viewer or read responses →</a></p>
       <details><summary>Preview file details</summary><p>${e(formatBytes.format(media.size))} bytes</p>
         <p>SHA-256 <code class="preview-hash">${e(media.sha256)}</code></p></details>
       <a class="quiet" href="${path}#${revision}">Return to revision review</a>
@@ -5824,6 +5825,11 @@ export function screeningEditPage(project, source, settings) {
   return layout('Revise this moment', `
     <div class="${settings.experiment ? 'experiment-heading' : 'hero'}"><a class="back" href="${base}/canvas?note=${e(review.noteId)}">← Canvas</a>
       <h1>Revise this moment</h1>${markedScreening(base, review, !settings.experiment?.direction)}</div>
+    ${source.viewer && !settings.experiment ? `<section class="panel">
+      <a href="${base}/revisions/${e(review.revisionId)}/first-screening?response=${e(review.noteId)}">Return to the viewer’s mark</a>
+      <h2>Try one change privately</h2>
+      ${copyScreeningAction(base, review, settings.copyId)}
+    </section>` : ''}
     ${settings.experiment ? `<section class="panel film-direction">${experimentSummary(base, settings.experiment, true)}
       <div><h2>Edit picture, sound or captions</h2>
       ${copyScreeningAction(base, settings.experiment, settings.copyId)}
@@ -8014,6 +8020,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
   const replay = mission.canvasQuestion?.source?.experimentNoteId && comparison;
   const editBrief = mission.directionBuild && mission.sourceReview;
   const cinematic = mission.canvasQuestion?.source.transition ? mission.canvasQuestion.source : source?.transition ? source : null;
+  const viewer = mission.canvasQuestion?.source.screeningId && mission.canvasQuestion.source;
   const cuePlan = mission.canvasQuestion?.source.transition && mission.tasks.find(task => task.lead_proposal);
   const reportSource = mission.canvasQuestion?.source.repeatFindingId ? mission.canvasQuestion.source : source?.repeatFindingId ? source : null;
   const reports = comparison?.reports ?? mission.comparisonCoach?.reports;
@@ -8046,6 +8053,8 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
         : `<p class="prose">${e(mission.goal)}</p>`}
       ${mission.canvasQuestion?.source.comparisonId && !comparison.recheckMissionId ? `<p><a href="${discussionUrl(projectPath(project.id), comparison.comparisonId, comparison.canvasReference.revisionId, mission.id)}">Continue the discussion on Canvas</a></p>` : ''}
       ${mission.directions ?? ''}
+      ${viewer ? `<p class="prose">${e(viewer.body)}</p>
+        <p><a href="${projectPath(project.id)}/revisions/${e(viewer.canvasReference.revisionId)}/first-screening?response=${e(viewer.screeningId)}">Return to the viewer’s mark</a></p>` : ''}
       ${mission.canvasQuestion?.cueEdit ? `<p>${e(mission.canvasQuestion.cueEdit.timing)}</p>
         <a class="action" href="${projectPath(project.id)}/content/cuts/${e(mission.canvasQuestion.cueEdit.cutId)}#cue-review">${mission.complete ? 'Review the timing on your copy' : 'Back to your copy'}</a>` : ''}
       ${mission.directionBuild ? `${experimentSummary(projectPath(project.id), mission.directionBuild, true)}

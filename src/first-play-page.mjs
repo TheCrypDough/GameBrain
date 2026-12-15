@@ -4,11 +4,25 @@ import { storyEvent } from './story-game.mjs';
 
 const script = '<script type="module" src="/first-play.js"></script>';
 
+export function invitation(active, film = false) {
+  const person = film ? 'viewer' : 'player';
+  const test = film ? 'Screening' : 'Playtest';
+  const local = active && active.origin.startsWith('http:');
+  return `<h2>${active.invite ? 'Ready for one ' + person : test + ' in progress'}</h2>
+        <p class="cue-change">${film ? '' : active.side === 'marker' ? 'Marker · ' : 'Sound · '}<span data-expires="${active.until}" data-id="${active.id}">15 minute link</span></p>
+        ${active.invite ? `<label>Private ${film ? 'screening' : 'play'} link<input data-link readonly autocomplete="off" value="${e(active.origin)}/first-${film ? 'screening' : 'play'}#${active.invite}"></label>
+          <button type="button" class="action" data-copy>Copy link</button>
+          <p role="status" data-copied></p>
+          <p>${local ? 'This link works on this computer only. Use a separate guest browser profile.' :
+            'Use a separate browser on a device that can reach this private Studio address.'} Keep Studio signed in on your own device.</p>` :
+          `<p>The ${person} decides whether to share a response. Give them time to try it on their own.</p>`}
+        <form method="post"><input type="hidden" name="close" value="${active.id}"><button class="quiet">End ${test.toLowerCase()}</button></form>`;
+}
+
 export function firstPlayDesk(project, saved, pair, kind, active, replies) {
   const path = projectPath(project.id) + '/comparisons/' + saved.id;
   const moment = storyEvent(kind, pair.event).label;
   const name = saved.baseline_label.replace(/ · Marker$/u, '');
-  const local = active && active.origin.startsWith('http:');
   return layout('First play', `<header class="cue-heading">
     <a class="back" href="${path}">← ${e(project.title)} · ${e(name)}</a>
     <h1>First play</h1>
@@ -16,15 +30,7 @@ export function firstPlayDesk(project, saved, pair, kind, active, replies) {
   </header>
   <div class="detail-grid studio-grid first-desk">
     <section class="panel">
-      ${active ? `<h2>${active.invite ? 'Ready for one player' : 'Playtest in progress'}</h2>
-        <p class="cue-change">${active.side === 'marker' ? 'Marker' : 'Sound'} · <span data-expires="${active.until}" data-id="${active.id}">15 minute link</span></p>
-        ${active.invite ? `<label>Private play link<input data-link readonly autocomplete="off" value="${e(active.origin)}/first-play#${active.invite}"></label>
-          <button type="button" class="action" data-copy>Copy link</button>
-          <p role="status" data-copied></p>
-          <p>${local ? 'This link works on this computer only. Use a separate guest browser profile.' :
-            'Use a separate browser on a device that can reach this private Studio address.'} Keep Studio signed in on your own device.</p>` :
-          '<p>The player decides whether to share a response. Let them try without coaching.</p>'}
-        <form method="post"><input type="hidden" name="close" value="${active.id}"><button class="quiet">End playtest</button></form>` :
+      ${active ? invitation(active) :
         `<h2>Which version will they play?</h2>
         <form method="post" class="first-invite">
           <label><input type="radio" name="side" value="marker" required checked>

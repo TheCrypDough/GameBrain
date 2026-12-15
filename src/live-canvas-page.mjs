@@ -523,6 +523,7 @@ export function liveCanvasPage(project, settings) {
               <select aria-label="Revision source" name="view">${variants.map(v =>
                 `<option value="${e(v.id)}"${v === view ? ' selected' : ''}>${e(v.label)}</option>`).join('')}</select><button class="quiet">Switch</button></form>` : ''}
             <a ${open} href="${base}#revision-${id}">Review</a>
+            ${view?.id === 'preview' ? `<a ${open} href="${target}/first-screening">First screening</a>` : ''}
             <a ${open} href="${target}/council">Review council</a>
             ${settings.cinema ? `<a ${open} href="${target}/cinematics">${settings.cinema.events ? 'Edit' : 'Add'} cinematics</a>` : ''}
             ${flight ? `<a ${open} href="${target}/flight">Test flight balance</a>` : ''}
