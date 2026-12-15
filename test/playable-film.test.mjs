@@ -41,7 +41,8 @@ const story = [
   { id: 's3', label: 'The echo carries', color: '0x4c3270', pitch: '490', caption: 'The echo reaches the ridge.' }
 ];
 
-test('renders, reviews, exports and publishes one captioned film with two playable paths', { timeout: 150_000 }, t => filmStudio(t));
+const checkModel = process.env.GAMEBRAIN_TEST_CHROMIUM && process.env.GAMEBRAIN_TEST_FILM_RECHECK_OPENBOT;
+test('renders, reviews, exports and publishes one captioned film with two playable paths', { timeout: checkModel ? 480_000 : 150_000 }, t => filmStudio(t));
 test('film team proposes two playable versions with no changes until save', { timeout: 360_000 }, t => filmStudio(t, { planning: true }));
 test('timed choices preserve both outcomes through the film team, rehearsal and browser screening',
   { timeout: 180_000 }, t => filmStudio(t, { timing: true }));
@@ -116,15 +117,18 @@ async function filmStudio(t, { planning = false, timing = false, outcomes = fals
   const filmPackets = [];
   const guidePackets = [];
   const outcomeModel = outcomes && process.env.GAMEBRAIN_TEST_OUTCOME_OPENBOT;
+  const discussion = checkModel && !outcomes && !timing && !planning && createOpenBotTextBackend({ scratchRoot: join(root, 'recheck'),
+    backend: createOllamaBackend({ model: checkModel }) });
   const live = outcomeModel && createOpenBotTextBackend({ scratchRoot: join(root, 'outcome-team'),
     backend: createOllamaBackend({ model: outcomeModel }) });
   const localText = createLocalTextRunner({ jobs: store.ollamaJobs, backend: model ? createOllamaBackend({ model }) : {
     provider: 'ollama', model: 'fixture-teaser-launch', async installedDigest() { return 'f'.repeat(64); },
     ...(live && { ...live }),
+    ...discussion,
     async complete(request) {
       const packet = JSON.parse(request.messages[1].content);
       if (packet.releaseObservation || packet.releaseBriefing) return filmObservationReply(packet);
-      if (packet.canvasReference?.source?.endsWith('· Revision comparison')) return revisionReply(packet, request.format);
+      if (packet.canvasReference?.source?.endsWith('· Revision comparison')) return revisionReply(packet, request, discussion);
       if (['Repeat report', 'Creator observation'].includes(packet.canvasReference?.source)) return filmCheckReply(packet);
       if ((timing || outcomes) && !packet.filmPaths) {
         guidePackets.push(packet);
@@ -705,6 +709,7 @@ async function filmStudio(t, { planning = false, timing = false, outcomes = fals
     const observationScope = store.missions.saveScope(project, { workspace: root, mode: 'yolo',
       agentIds: [specialistConsultant.id, studioLead.id], actions: ['plan'] });
     await discussFilmObservation({ store, project, revisionId: candidate, otherCut: revision.id, page, origin, post, send, interactive: true, scopeId: observationScope,
+      diagnostic: checkModel && (text => t.diagnostic(text)),
       async step() { assert.ok(await worker.tick()); await runner.stop(); clock += 4000; } });
     const choiceCopy = store.marketing.addCopy(project, { revisionId: candidate, title: 'Light or sound?',
       copy: 'Which path would you take?', channel: 'press' });
@@ -1297,6 +1302,16 @@ async function testOutcomeNote(t, { store, project, other, root, webStore, autho
       assert.ok(finished.canvasReference.evidence.includes(trigger === 'button' ? 'Choose “Listen”' : 'No input · Listen'));
       const options = JSON.parse(finished.tasks.at(-1).lead_proposal).options;
       assert.ok(options.every(option => option.goal.includes(trigger === 'button' ? 'Choose “Listen” again.' : 'Wait without choosing')));
+      const recheck = base + '/canvas?recheck=' + fromMission;
+      const check = missions.experimentRecheck(project, fromMission);
+      assert.equal(check.outcome.trigger, trigger);
+      assert.equal(check.reference.revisionId, revisionId);
+      const replay = await send(recheck);
+      assert.equal(replay.status, 200, await replay.clone().text());
+      const panel = (await replay.text()).split('aria-label="Check the unchanged version"')[1].split('</section>')[0];
+      assert.ok(panel.includes(trigger === 'button' ? 'Choose “Listen” again.' : 'Wait without choosing'));
+      assert.ok(!panel.includes(trigger === 'button' ? 'No input' : 'Choose “Listen” again.'));
+      assert.equal((await send(recheck + '&route=s1-s2')).status, 400);
       const direction = randomUUID();
       const postDirection = { requestId: direction, fromMission, fromTask: finished.tasks.at(-1).id, option: '1',
         brief: 'Keep the action. Check the echo.', route: 's1-s2', revisionId: candidate };
@@ -1304,7 +1319,7 @@ async function testOutcomeNote(t, { store, project, other, root, webStore, autho
       assert.equal(await post(saved + '/direction', postDirection), target);
       assert.equal(target, base + '/revisions/' + revisionId + '/outcomes?note=' + direction);
       assert.equal(store.canvasNote(project, direction).filmOutcome.trigger, trigger);
-      experiments.push({ id, comparisonId: data.requestId, trigger, verdict, direction, revisionId });
+      experiments.push({ id, comparisonId: data.requestId, trigger, verdict, direction, revisionId, fromMission });
     }
   }
   const backup = await mkdtemp(join(tmpdir(), 'gamebrain-outcome-restore-'));
@@ -1315,7 +1330,7 @@ async function testOutcomeNote(t, { store, project, other, root, webStore, autho
   const recovered = openStudio(join(state, 'studio.sqlite'));
   try {
     const files = createWebBuilds({ storageDirectory: join(state, 'web-builds') });
-    for (const { id, comparisonId, trigger, verdict, direction, revisionId } of experiments) {
+    for (const { id, comparisonId, trigger, verdict, direction, revisionId, fromMission } of experiments) {
       const plan = recovered.releaseExperiment(project, id);
       assert.equal(plan.latest.id, comparisonId);
       assert.equal(plan.latest.verdict, verdict);
@@ -1323,6 +1338,9 @@ async function testOutcomeNote(t, { store, project, other, root, webStore, autho
       assert.equal(recovered.comparisons.filmPair(project, comparisonId).candidate.trigger, trigger);
       assert.equal(recovered.canvasNote(project, direction).revision_id, revisionId);
       assert.equal(recovered.canvasNote(project, direction).filmOutcome.trigger, trigger);
+      const check = recovered.missions.experimentRecheck(project, fromMission);
+      assert.equal(check.outcome.trigger, trigger);
+      assert.equal(check.reference.revisionId, revisionId);
     }
     assert.deepEqual(recovered.canvasNote(project, note.requestId), before);
     assert.equal(recovered.comparisons.get(project, pair.requestId).verdict, 'candidate');

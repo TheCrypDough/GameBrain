@@ -200,7 +200,7 @@ export function comparisonPlanSource(pair, study, revisionId) {
       body: `${pair.criterion}\nEarlier suggestion (unverified) · ${evidence.suggestion}\nWork from the ${side.toLowerCase()} version. Preserve the selected action or timing. Describe one observable test for the creator.`,
       canvasReference: { revisionId, label: index ? pair.candidate_label : pair.baseline_label,
         source: side + ' · Revision comparison', tests: tested, evidence: summary, view: study.sides[index],
-        repeat: evidence.repeats[index], medium: evidence.medium,
+        repeat: evidence.repeats[index], medium: evidence.medium, selectedEvidence: evidence.labels[index],
         ...(study.playable && { playable: true }) } };
   }
   const ms = film ? (index ? evidence.candidateMs : evidence.originalMs) ?? null : null;

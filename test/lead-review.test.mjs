@@ -29,13 +29,14 @@ test('an experiment needs two distinct complete suggestions from the two plannin
   team.replies[2].body = checks.read(JSON.stringify({ check })).answer;
   const { proposal } = experimentRevision(assignments, team, reference);
   const reply = { recheck: { action: 'Play it twice.', watchFor: 'Does the sound linger?', tradeoff: 'One speaker.' },
-    revise: { change: 'Hold the last shot.', watchFor: 'Is the echo clearer?', tradeoff: 'A slower ending.' },
+    revise: { change: 'Hold the last shot.', watchFor: 'Count the milliseconds.', tradeoff: 'A slower ending.' },
     recommendation: 2, rationale: 'Check the pace.', tasks: [{ action: 'render' }] };
   for (const change of ['PLAY IT TWICE!', 'Test the nex', '', '...']) {
     assert.throws(() => proposal(JSON.stringify({ ...reply, revise: { ...reply.revise, change } })), /one change/u);
   }
   const report = proposal(JSON.stringify(reply));
   assert.equal(report.data.leadProposal.options[0].tasks[0].instructions, check);
+  assert.equal(report.data.leadProposal.options[1].tasks[0].instructions, 'Use the same check · ' + check);
   assert.deepEqual(report.data.leadProposal.options.map(option => option.tasks.map(task => [task.specialist, task.action])),
     [[['sound', 'plan']], [['editor', 'plan']]]);
 });

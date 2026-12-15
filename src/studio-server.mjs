@@ -1578,6 +1578,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const [, projectId, operation] = canvasTarget;
           const project = store.project(projectId);
           back = `/studio/projects/${projectId}`;
+          const recheckId = url.searchParams.get('recheck');
+          if (recheckId !== null && (operation || url.searchParams.size !== 1)) {
+            throw new StudioError('Open one saved experiment check at a time.');
+          }
           if (operation === 'working') {
             if (method !== 'POST') throw new StudioError('Choose a working version from Canvas.', 405);
             const { operation: action, revisionId, expected } = await formData(request);
@@ -1592,6 +1596,30 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const { build } = store.revisionWebBuild(projectId, revisionId ?? '');
             const { src } = prepareScreening(revisionId, build, origin, session, projectId);
             return canvasReply(response, { src });
+          }
+          let recheck;
+          if (recheckId !== null) {
+            recheck = store.missions.experimentRecheck(projectId, recheckId);
+            if (recheck.outcome) {
+              const { paths } = await outcomePaths(store, webBuilds, projectId, recheck.reference.revisionId);
+              recordedOutcome(paths, recheck.outcome);
+            }
+            if (method === 'POST') {
+              const fields = await formData(request);
+              if (fields.intent !== 'recheck' || Object.keys(fields).some(key => !['intent', 'requestId', 'message', 'scopeId'].includes(key))) {
+                throw new StudioError('Send only your observation from this check.');
+              }
+              const { roles, delegate, source, reference } = recheck;
+              const result = await askCanvas(runner, store, projectId, {
+                scopeId: fields.scopeId, teamPlan: 'yes', delegate,
+                focus: 'Use the creator’s new observation and the preceding check. Compare repeating the check with one change on a copy. Explain what the observation can and cannot establish.',
+                ...Object.fromEntries(roles.map(role => ['role-' + role, 'yes']))
+              }, { kind: 'direct', requestId: fields.requestId, question: fields.message,
+                comparison: { id: source.comparisonId, signature: source.comparisonSignature, revisionId: reference.revisionId,
+                  recheckMissionId: recheck.id } });
+              if (request.headers.accept === 'application/json') return canvasReply(response, { ...result, nextId: randomUUID() }, 201);
+              return redirect(response, back + '/missions/' + result.id);
+            }
           }
           const checkId = url.searchParams.get('check');
           const candidate = url.searchParams.get('candidate');
@@ -1751,7 +1779,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             note = { revision_id: item.revision_id, clip_id: item.clip_id, source: 'preview', position_ms: item.frame_ms,
               body: item.title + '\n' + item.observed };
           }
-          let trial;
+          let trial = recheck && { ...recheck, recheck: true, canDiscuss: chatScope && canPlanCanvasReply(scope),
+            mode: scope?.mode, scopeId: scope?.id };
           if (checkId !== null) {
             const checks = store.missions.teamChecks;
             const check = checks.open(projectId, checkId);
@@ -1776,7 +1805,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             throw new StudioError('Open one release check-in at a time.', 409);
           }
           const revisionId = checkIn?.revisionId ?? trial?.reference.revisionId ?? note?.revision_id ?? url.searchParams.get('revision') ?? working?.current.id;
-          const choice = trial?.reference.view.source ?? note?.clip_id ?? note?.source ?? url.searchParams.get('view');
+          const choice = trial?.reference.view.clipId ?? trial?.reference.view.source ?? note?.clip_id ?? note?.source ?? url.searchParams.get('view');
           const variants = [];
           let selected, view, screening, track, flight, rescue, illustrated, cinema, filmPaths;
           if (revisionId !== undefined) {
