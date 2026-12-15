@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { exec, execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
+import { browserBuildSpecialist, createBrowserBuildRunner } from '../src/browser-build-runner.mjs';
 import { browserQaSpecialist } from '../src/browser-qa-plan.mjs';
 import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
 import { comparisonPlanSource } from '../src/comparison-coaching.mjs';
@@ -24,6 +25,7 @@ import { backupStudio, restoreStudioBackup } from '../src/studio-recovery.mjs';
 import { createOllamaBackend, createOllamaRunner } from '../src/ollama-runner.mjs';
 import { createOpenBotTextBackend } from '../src/openbot-text-backend.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
+import { createPortableEngineRunner, portableSpecialist } from '../src/portable-engine.mjs';
 import { createReviewMedia } from '../src/review-media.mjs';
 import { specialistConsultant, specialistTeams, studioLeadership } from '../src/specialist-roster.mjs';
 import { StudioError } from '../src/studio-fields.mjs';
@@ -97,7 +99,11 @@ async function launchStudio(t, model, developer) {
   const clock = () => now;
   const { store, project, other, origin, root, base, request, build, page, runner, libraryFiles } = await fixture(t, (studio, directory, webBuilds, workbenchFiles) => {
     const browserQa = chrome && createBrowserQaRunner({ executable: chrome, webBuilds, workbenchFiles,
-      jobs: studio.browserQaJobs, getRevision: studio.revisionWebBuild });
+      jobs: studio.browserQaJobs, getRevision: studio.revisionWebBuild, getCandidate: studio.browserBuildJobs.candidate });
+    const portableEngine = chrome && createPortableEngineRunner({ jobs: studio.portableEngines, webBuilds,
+      outputRoot: join(directory, 'portable-output'), tools: new Map([['node', process.execPath]]), clock });
+    const browserBuild = chrome && createBrowserBuildRunner({ jobs: studio.browserBuildJobs, webBuilds,
+      studioState: directory, scratchRoot: join(directory, 'scratch') });
     const live = model && createOpenBotTextBackend({ scratchRoot: join(directory, 'writers'), backend: createOllamaBackend({ model }) });
     const localText = createLocalTextRunner({ jobs: studio.ollamaJobs, clock, backend: {
       provider: 'ollama', model: 'test-writers', async installedDigest() { return 'e'.repeat(64); }, ...live,
@@ -142,7 +148,7 @@ async function launchStudio(t, model, developer) {
     } });
     const modelTrial = developer && createModelTrial({ jobs: studio.modelTrialJobs, webBuilds, clock,
       backends: new Map([['studio', developer]]) });
-    return createProductionRunner({ localText, browserQa, modelTrial, openBot: { async listAgents() { return []; } } });
+    return createProductionRunner({ localText, browserQa, browserBuild, portableEngine, modelTrial, openBot: { async listAgents() { return []; } } });
   });
   t.after(() => runner.stop());
   const worker = createMissionWorker({ missions: store.missions, runner, clock });
@@ -151,8 +157,8 @@ async function launchStudio(t, model, developer) {
     assert.equal(response.status, 303, await response.text());
     return response.headers.get('location');
   }
-  async function complete(id, owner = project, afterReply) {
-    for (let i = 0; i < 2 * store.missions.details(owner, id).tasks.length; i++) {
+  async function complete(id, owner = project, afterReply, count = store.missions.details(owner, id).tasks.length) {
+    for (let i = 0; i < 2 * count; i++) {
       assert.ok(await worker.tick(), JSON.stringify(store.missions.details(owner, id).tasks.map(task => task.answer)));
       await runner.stop();
       now += 4000;
@@ -209,6 +215,160 @@ async function signalOnce(frame) {
   await frame.owner().scrollIntoViewIfNeeded();
   await signal.tap();
   await frame.locator('output').filter({ hasText: /^1$/u }).waitFor();
+}
+
+async function checkDirectionBuild({ store, project, other, root, base, origin, page, request, post, run, complete, worker,
+  details, path, chosenPlan, revisionId, packets }) {
+  const workspace = join(root, 'engine');
+  const platform = { win32: 'windows', linux: 'linux', darwin: 'macos' }[process.platform];
+  const source = join(workspace, 'scene.html');
+  const prepared = '<style>output{color:blue}</style>' + await readFile(join(root, 'game', 'index.html'), 'utf8');
+  await mkdir(workspace);
+  await writeFile(source, prepared);
+  await writeFile(join(workspace, 'export.mjs'), `import { copyFile } from 'node:fs/promises';
+    import { join } from 'node:path';
+    await copyFile('scene.html', join(process.argv[2], 'index.html'));`);
+  await writeFile(join(workspace, 'gamebrain-pipeline.json'), JSON.stringify({
+    engine: 'Signal Studio', version: process.versions.node, inputs: ['export.mjs', 'scene.html'],
+    profiles: { [platform]: { webExport: true, probe: { tool: 'node', args: ['--version'], line: process.version },
+      build: [{ tool: 'node', args: ['export.mjs', '{output}'] }] } }
+  }));
+  const scope = { workspace, agentIds: [portableSpecialist.id, browserQaSpecialist.id, specialistConsultant.id, studioLead.id],
+    actions: ['build', 'test', 'plan'] };
+  const scopeId = store.missions.saveScope(project, { ...scope, mode: 'mission' });
+  const tab = await page(375);
+  const url = origin + base + '/comparisons?experiment=' + chosenPlan.noteId;
+  const response = await tab.goto(url);
+  assert.equal(response.status(), 200, await tab.locator('body').innerText());
+  const panel = tab.locator('#direction-build');
+  await panel.getByText('Build and compare from your workspace').click();
+  const fields = await panel.locator('form').evaluate(form => Object.fromEntries(new FormData(form)));
+  assert.equal(fields.scopeId, scopeId);
+  assert.equal(fields.profile, 'phone');
+  assert.equal(fields.plan.replaceAll('\r', ''), 'tap button\ntap button\nexpect text output | 4');
+  assert.equal(fields.baseline, chosenPlan.revisionId);
+  assert.equal(fields.builder, portableSpecialist.id);
+  assert.ok((await panel.innerText()).includes(chosenPlan.repeat));
+  assert.ok(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  const action = path + '/build';
+  for (const change of [{ builder: studioLead.id }, { scopeId: randomUUID() }, { baseline: revisionId },
+    { experimentNoteId: randomUUID() }]) {
+    assert.equal((await request(action, { ...fields, ...change })).status, 409);
+  }
+  assert.equal((await request(action.replace(project, other), fields)).status, 409);
+  assert.equal((await request(action, { ...fields, plan: '' })).status, 400);
+  assert.equal((await request(action, { ...fields, plan: 'tap button' })).status, 400);
+  await panel.getByRole('button', { name: 'Draft build and comparison' }).click();
+  assert.match(tab.url(), /\/missions\//u, await tab.locator('body').innerText());
+  const mission = tab.url().split('/').at(-1);
+  assert.equal(await post(action, fields), base + '/missions/' + mission);
+  assert.equal((await request(action, { ...fields, plan: 'expect text output | 0' })).status, 409);
+  assert.equal(details(mission).state, 'draft');
+  assert.equal(details(mission).comparisonQa, undefined);
+  assert.equal(details(mission).directionBuild.direction, chosenPlan.direction);
+  assert.ok(!(await worker.tick()));
+  const tasks = await run(mission);
+  assert.deepEqual(tasks.map(task => task.action), ['test', 'build', 'test']);
+  assert.equal(await readFile(source, 'utf8'), prepared);
+  const comparisonId = details(mission).comparisonQa.comparisonId;
+  const pair = store.comparisons.get(project, comparisonId);
+  assert.equal(pair.baseline_id, chosenPlan.revisionId);
+  assert.equal(pair.criterion, chosenPlan.question);
+  assert.equal(pair.verdict, null);
+  assert.equal(store.comparisons.experimentLink(project, comparisonId).brief_id, chosenPlan.noteId);
+  const [check] = store.missions.comparisonPlaytests(project, comparisonId);
+  assert.deepEqual(check.results.map(test => [test.revisionId, test.outcome, test.deliveryId]), [
+    [pair.baseline_id, 'passed', tasks[0].delivery_id], [pair.candidate_id, 'passed', tasks[2].delivery_id]]);
+  const guide = store.missions.comparisonGuide(project, pair);
+  assert.ok(guide.evidence.sameSteps);
+  assert.deepEqual(guide.frames.filter(frame => frame.available).map(frame => frame.id),
+    check.results.map(test => test.deliveryId));
+  await tab.reload();
+  await tab.getByRole('link', { name: 'Compare checked builds' }).click();
+  assert.equal(tab.url(), origin + base + '/comparisons/' + comparisonId);
+  assert.ok((await tab.locator('body').innerText()).includes(chosenPlan.direction));
+  await tab.close();
+
+  const comparison = base + '/comparisons/' + comparisonId;
+  const privateVerdict = 'I counted two. The type needs a little more space.';
+  await post(comparison, { verdict: 'inconclusive', observations: privateVerdict });
+  const reviewed = store.comparisons.get(project, comparisonId);
+  const study = store.missions.comparisonDiscussion(project, reviewed);
+  const follow = await post(comparison + '/plan', { requestId: randomUUID(), scopeId, signature: study.signature,
+    revisionId: pair.candidate_id, message: 'What should I check on this version?' });
+  const start = packets.length;
+  const replies = await run(follow.split('/').at(-1));
+  assert.deepEqual(replies.map(task => task.specialist),
+    ['Game Systems Lead', 'Gameplay Designer', 'Playability Specialist', studioLead.name]);
+  const discussion = packets.slice(start);
+  assert.ok(discussion.length >= replies.length);
+  for (const packet of discussion) {
+    assert.equal(packet.canvasReference.tests[0].outcome, 'passed');
+    for (const excluded of [chosenPlan.direction, privateVerdict, 'tap button', 'expect text output', workspace]) {
+      assert.ok(!JSON.stringify(packet).includes(excluded), excluded);
+    }
+  }
+  assert.deepEqual(discussion.at(-1).canvasReference.priorIdea, { status: 'unverified', suggestion: chosenPlan.change });
+
+  await writeFile(source, game);
+  assert.equal((await request(action, fields)).status, 409);
+  const yolo = store.missions.saveScope(project, { ...scope, mode: 'yolo' });
+  const params = { ...fields, scopeId: yolo, requestId: randomUUID() };
+  const location = await post(action, params);
+  assert.equal(await post(action, params), location);
+  const second = location.split('/').at(-1);
+  await complete(second);
+  const failed = details(second).comparisonQa.comparisonId;
+  assert.ok(details(second).tasks[2].browser_finding_id);
+  assert.notEqual(failed, comparisonId);
+  assert.deepEqual(store.missions.comparisonPlaytests(project, failed)[0].results.map(test => test.outcome), ['passed', 'failed']);
+  assert.equal(store.comparisons.get(project, failed).verdict, null);
+  assert.deepEqual(store.comparisons.get(project, comparisonId), reviewed);
+
+  const stale = (await post(action, { ...params, requestId: randomUUID() })).split('/').at(-1);
+  await writeFile(source, prepared);
+  await complete(stale, project, undefined, 2);
+  assert.equal(details(stale).tasks[1].run_state, 'failed');
+  assert.ok(!details(stale).tasks[2].delivery_id);
+  assert.equal(details(stale).comparisonQa, undefined);
+  assert.equal(store.releaseExperiment(project, chosenPlan.noteId).latest.id, failed);
+  assert.ok(!(await worker.tick()));
+
+  // A mismatched first report must never become the evidence for a new pair.
+  const changed = (await post(action, { ...params, requestId: randomUUID() })).split('/').at(-1);
+  await complete(changed, project, position => {
+    if (position !== 1) return;
+    const db = new DatabaseSync(join(root, 'studio.sqlite'));
+    try {
+      db.prepare("UPDATE local_job SET result = json_set(result, '$.browserQa.manifestSha256', ?) WHERE id = ?")
+        .run('a'.repeat(64), details(changed).tasks[0].delivery_id);
+    } finally { db.close(); }
+  });
+  assert.equal(details(changed).tasks[2].run_state, 'failed');
+  assert.equal(details(changed).comparisonQa, undefined);
+  assert.equal(store.releaseExperiment(project, chosenPlan.noteId).latest.id, failed);
+  assert.ok(!(await worker.tick()));
+
+  if (process.env.GAMEBRAIN_TEST_VITE === '1') {
+    const vite = join(root, 'vite');
+    await mkdir(vite);
+    for (const file of ['package.json', 'package-lock.json']) {
+      await copyFile(new URL(`../fixtures/three/weather-signal/${file}`, import.meta.url), join(vite, file));
+    }
+    await promisify(exec)('npm ci --ignore-scripts --no-audit --no-fund', { cwd: vite, timeout: 120_000 });
+    await writeFile(join(vite, 'index.html'), prepared + `<script type="module">
+      import { Color } from 'three';
+      document.querySelector('output').style.color = new Color('green').getStyle();
+    </script>`);
+    const viteScope = store.missions.saveScope(project, { workspace: vite, mode: 'mission',
+      agentIds: [browserBuildSpecialist.id, browserQaSpecialist.id], actions: ['build', 'test'] });
+    const result = await post(action, { ...fields, builder: browserBuildSpecialist.id, scopeId: viteScope, requestId: randomUUID() });
+    const id = result.split('/').at(-1);
+    await run(id);
+    const checked = details(id).comparisonQa.comparisonId;
+    assert.deepEqual(store.missions.comparisonPlaytests(project, checked)[0].results.map(test => test.outcome), ['passed', 'passed']);
+    assert.equal(store.comparisons.get(project, checked).baseline_id, chosenPlan.revisionId);
+  }
 }
 
 test('the original team plans from a creator-selected build after an experiment without reading the private verdict',
@@ -667,6 +827,8 @@ test('the original team plans from a creator-selected build after an experiment 
       assert.ok(!JSON.stringify(context).includes(excluded), excluded);
     }
   }
+  if (chrome) await checkDirectionBuild({ store, project, other, root, base, origin, page, request, post, run, complete,
+    worker, details, path, chosenPlan, revisionId, packets });
   // A creator can still try the specialist's check with planning turned off.
   store.missions.saveScope(project, { workspace: root, mode: 'mission',
     agentIds: [specialistConsultant.id], actions: ['plan'] });

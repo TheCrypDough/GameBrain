@@ -810,6 +810,9 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     if (!plan?.candidate) return;
     const { projectId, revisionId, revisionLabel, buildId, manifestSha256, missionId = revisionId } = plan;
     const candidate = browserBuilds.candidate(projectId, revisionId);
+    if (plan.source === 'direction-build' && (candidate?.mission_id !== missionId || !matchesPreviewCheck(plan, data?.browserQa))) {
+      throw new StudioError('The direction needs a complete playtest of this mission’s export.', 409);
+    }
     if (plan.source === 'applied-preview') {
       const original = browserQa.get(projectId, plan.previewReportId);
       if (!matchesPreviewCheck(plan, data?.browserQa) || candidate?.mission_id !== missionId ||
@@ -827,6 +830,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     const heading = { roundtable: 'Production roundtable browser build.', 'applied-repair': 'Rebuilt browser export after applying the reviewed repair.',
       'applied-preview': 'Rebuilt the working project after applying a passing preview and repeated the preview checks.',
       'portable-pipeline': 'Built with the reviewed portable pipeline and played the exact browser export.',
+      'direction-build': 'Built the prepared source for a saved direction and repeated the original browser check.',
       'portable-retest': 'Rebuilt the portable browser export and replayed the original failed test.' }[plan.source];
     const notes = heading ? `${heading} QA ${data.browserQa.outcome} (${data.browserQa.passed} of ${data.browserQa.total} steps). Review the report before accepting this revision.`
       : 'Staged source proposal and replay of the original failed browser test. Review the result before accepting this revision.';

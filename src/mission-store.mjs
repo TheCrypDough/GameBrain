@@ -45,6 +45,7 @@ import { creativeGuides, guidedCrewLimit, transitionTeam } from './creative-guid
 import { createTeamChecks } from './team-check.mjs';
 import { productionHandoff, prototypePhonePlan, reviewMove, savedGame } from './production-handoff.mjs';
 import { comparisonCrew, comparisonDiscussion, comparisonPlanSource, comparisonReports, comparisonRoles, comparisonStudy } from './comparison-coaching.mjs';
+import { releaseExperiment } from './release-experiment.mjs';
 import { comparisonChanges } from './comparison-changes.mjs';
 import { cueVerdicts, preferredRevision } from './revision-comparison.mjs';
 import { weatherContext, weatherProposal, weatherTeam } from './weather-pass.mjs';
@@ -753,6 +754,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
 
   function checkEditableTasks(projectId, missionId) {
     checkDraft(projectId, missionId);
+    if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND input -> '$.directionBuild' IS NOT NULL").get(missionId)) {
+      throw new StudioError('Reopen the saved direction to change this build and its paired checks.', 409);
+    }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.clueReview') IS NOT NULL").get(missionId)) {
       throw new StudioError('Start a new clue review to change this mission.', 409);
     }
@@ -1214,6 +1218,54 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, findingId);
     if (current.mode === 'yolo') startReady(id, current);
     return id;
+  }
+
+  function gameDirection(projectId, noteId) {
+    const direction = releaseExperiment(db, projectId, noteId);
+    if (!direction?.direction || direction.kind !== 'game' || direction.source !== 'web' || direction.path ||
+        requireProject(projectId).media !== 'game') {
+      throw new StudioError('Open a saved game direction on its original browser version.', 409);
+    }
+    return direction;
+  }
+
+  function directionReport(projectId, id) {
+    try {
+      return browserReports.get(projectId, id);
+    } catch (error) {
+      if (!(error instanceof StudioError && error.status === 404)) throw error;
+    }
+  }
+
+  // This runs in the transaction that completes the candidate playtest.
+  // The original run and the checked export must both belong to this mission.
+  function finishDirectionBuild(claim, input) {
+    const projectId = claim.project_id;
+    const [before, build, after] = tasks(claim.mission_id);
+    const original = JSON.parse(before.input);
+    const { noteId, baseline } = original.directionBuild;
+    const direction = gameDirection(projectId, noteId);
+    const { comparisonId } = input.comparisonQa;
+    const candidate = input.browserQa.revisionId;
+    const exported = browserBuilds.candidate(projectId, candidate);
+    const checks = [before, after].map(task => directionReport(projectId, task.delivery_id));
+    const matches = checks.every((report, index) => {
+      const revisionId = index ? candidate : baseline;
+      const snapshot = browserQaSnapshot(projectId, revisionId, null, input.browserQa.profile);
+      return report?.mission_id === claim.mission_id && report.revisionId === revisionId &&
+        report.manifestSha256 === snapshot.manifestSha256 && matchesPreviewCheck(input.browserQa, report) &&
+        isDeepStrictEqual(report.steps, input.browserQa.steps);
+    });
+    if (!matches || after.id !== claim.id || direction.revisionId !== baseline ||
+        db.prepare('SELECT 1 FROM revision_comparison WHERE id = ?').get(comparisonId) ||
+        !isDeepStrictEqual(original.comparisonQa, input.comparisonQa) || exported?.mission_id !== claim.mission_id ||
+        exported?.id !== build.delivery_id || webBuildFingerprint(exported.build) !== checks[1].manifestSha256) {
+      db.prepare("UPDATE mission_run SET state = 'failed', last_error = ? WHERE task_id = ?")
+        .run('The two playtests could not be matched to the reviewed build. No comparison was made.', claim.id);
+      return;
+    }
+    comparisons.create(projectId, { id: comparisonId, baseline, candidate, criterion: direction.question, experimentNoteId: noteId });
+    finishCandidatePlaytest(claim);
   }
 
   function finishCandidatePlaytest(claim, roundtableRepair) {
@@ -4662,6 +4714,65 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return id;
       });
     },
+    directionBuildContext(projectId, noteId) {
+      const direction = gameDirection(projectId, noteId);
+      const { reference } = experimentRecheck(projectId, direction.missionId);
+      const test = reference.tests?.[0];
+      const runs = comparisonCheckMissions(projectId, noteId, 'directionBuild', 'noteId').map(run => {
+        const steps = tasks(run.id);
+        const stopped = steps.find(step => ['failed', 'interrupted', 'cancelled'].includes(step.run_state));
+        const state = stopped?.run_state ?? (steps.every(step => step.run_state === 'completed') ? 'completed' : run.state);
+        return { id: run.id, state };
+      });
+      if (!test || reference.revisionId !== direction.revisionId) return { runs };
+      const report = directionReport(projectId, test.id);
+      const original = browserQaSnapshot(projectId, direction.revisionId, null, test.profile);
+      if (report?.revisionId !== direction.revisionId || report.manifestSha256 !== original.manifestSha256 ||
+          report.profile !== test.profile) return { runs };
+      return { runs, steps: report.steps, profile: report.profile };
+    },
+    draftDirectionBuild(projectId, { scopeId, requestId, noteId, baseline, comparisonId, playtest, recipe }, validateTask) {
+      if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Refresh the saved direction before submitting.');
+      return write(() => {
+        const direction = gameDirection(projectId, noteId);
+        const current = scope(projectId);
+        const worker = [browserBuildSpecialist, godotSpecialist, portableSpecialist].find(item => item.id === recipe.agentId);
+        if (direction.comparisonId !== comparisonId || direction.revisionId !== baseline || !worker ||
+            !current || current.id !== scopeId || current.workspace !== recipe.input.workspace ||
+            !current.agents.includes(worker.id) || !current.actions.includes('build') || !canRunBrowserQa(current)) {
+          throw new StudioError('Reopen the direction with its original version and current Build and Test permissions.', 409);
+        }
+        const snapshot = browserQaSnapshot(projectId, baseline, null, playtest.profile);
+        const signature = createHash('sha256').update(JSON.stringify([scopeId, noteId, comparisonId, snapshot, playtest, recipe])).digest('hex');
+        const existing = db.prepare(`SELECT m.id, t.input ->> '$.directionBuild.signature' AS signature
+          FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+          WHERE m.project_id = ? AND t.input ->> '$.directionBuild.requestId' = ?`).get(projectId, requestId);
+        if (existing) {
+          if (existing.signature !== signature) throw new StudioError('Reopen the direction to change the source or playtest.', 409);
+          return existing.id;
+        }
+        const id = create(projectId, { title: 'Build and compare · ' + worker.name,
+          goal: 'Check the saved game, build the prepared workspace and repeat the same steps on its private export. Leave the comparison for creator review.' });
+        const revisionId = randomUUID();
+        const comparisonQa = { comparisonId: randomUUID(), scopeId };
+        const test = { specialist: browserQaSpecialist.name, agentId: browserQaSpecialist.id, action: 'test' };
+        const add = (position, task, input) => {
+          validateTask(task, input);
+          insertTask(id, position, task, input);
+        };
+        add(1, { ...test, instructions: 'Run the reviewed steps on the original game and keep the result and final frame.' },
+          { workspace: current.workspace, browserQa: { ...snapshot, ...playtest }, comparisonQa,
+            directionBuild: { noteId, baseline, requestId, signature } });
+        add(2, { specialist: worker.name, agentId: worker.id, action: 'build',
+          instructions: 'Build the reviewed source in a private copy. Keep the original revision intact.' },
+          { ...recipe.input, roundtableRevision: revisionId });
+        add(3, { ...test, instructions: 'Repeat the original steps on the new export and keep both results for comparison.' },
+          { workspace: current.workspace, comparisonQa, browserQa: { ...playtest, projectId, missionId: id, revisionId,
+            revisionLabel: 'Direction build · ' + revisionId.slice(0, 8), candidate: true, source: 'direction-build' } });
+        if (current.mode === 'yolo') startReady(id, current);
+        return id;
+      });
+    },
     draftComparisonPlaytest(projectId, comparisonId, { requestId, scopeId, profile, steps }) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Refresh the comparison playtest form before submitting.');
       return write(() => {
@@ -4690,7 +4801,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       });
     },
     comparisonPlaytests(projectId, comparisonId) {
-      return comparisonCheckMissions(projectId, comparisonId, 'comparisonQa').map(run => ({ ...run, results: tasks(run.id).map(task => ({
+      return comparisonCheckMissions(projectId, comparisonId, 'comparisonQa').map(run => ({ ...run, results: tasks(run.id)
+        .filter(task => task.agent_id === browserQaSpecialist.id).map(task => ({
         ...JSON.parse(task.input).browserQa, state: task.run_state, outcome: task.browser_qa_outcome, deliveryId: task.delivery_id
       })) }));
     },
@@ -5378,6 +5490,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const council = db.prepare('SELECT revision_id FROM revision_council WHERE mission_id = ?').get(missionId);
       const workbenchFinding = db.prepare('SELECT finding_id FROM workbench_mission WHERE mission_id = ?').get(missionId);
       const firstInput = steps[0]?.input && JSON.parse(steps[0].input);
+      const awaitingPair = firstInput?.directionBuild &&
+        comparisons.experimentLink(projectId, firstInput.comparisonQa.comparisonId)?.brief_id !== firstInput.directionBuild.noteId;
       const repair = firstInput?.repair;
       const prototypeRepair = firstInput?.prototype && JSON.parse(steps.at(-1).input)?.repair;
       const proposalBaseline = !repair && workbenchFinding && steps.some(task => task.source_change && task.run_state === 'completed') &&
@@ -5466,7 +5580,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         narratedCut: Boolean(firstInput?.narratedCut),
         playableTeaser: Boolean(firstInput?.playableTeaser),
         comparisonCoach: firstInput?.comparisonCoach,
-        comparisonQa: firstInput?.comparisonQa,
+        directionBuild: firstInput?.directionBuild && gameDirection(projectId, firstInput.directionBuild.noteId),
+        comparisonQa: awaitingPair ? undefined : firstInput?.comparisonQa,
         comparisonStartup: firstInput?.comparisonStartup,
         prototypeRepair: prototypeRepair && { ...prototypeRepair, status: repairStatus(steps, prototypeRepair),
           progress: prototypeProgress(projectId, steps) },
@@ -6027,6 +6142,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           input.browserQa.buildId = candidate.build.id;
           input.browserQa.manifestSha256 = webBuildFingerprint(candidate.build);
         }
+        else if (input.browserQa.source === 'direction-build') {
+          return { blockedReason: 'Wait for the verified export from this direction’s build.' };
+        }
         else if (input.portableCheckScopeId) {
           return { blockedReason: 'Browser playtest requires the verified export from this portable build.' };
         }
@@ -6173,6 +6291,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           const input = claim.agent_id === browserQaSpecialist.id && JSON.parse(claim.input);
           if (input?.previewCycle && input.browserQa?.source === 'source-preview') advancePreview(claim, input, at);
           else if (input?.prototype && input.browserQa) finishPrototypeTest(claim, input, at);
+          else if (input?.browserQa?.source === 'direction-build') finishDirectionBuild(claim, input);
           else if (['roundtable', 'portable-pipeline', 'film-screening', 'story-check', 'source-preview', 'applied-preview'].includes(input?.browserQa?.source)) finishCandidatePlaytest(claim, input.roundtableRepair);
           else advanceRepair(claim, at);
         }

@@ -2321,13 +2321,25 @@ If you ask again while editing, **Earlier direction** keeps the previous draft o
 
 ##### Make a copy and compare it
 
-**Game.** In **Revise this game**, check your note and the version, then build under the project’s normal permissions. On the new version choose **Compare with original**. If you started from version two, you’ll compare versions two and three. For an external engine or an imported build, edit a copy in that engine, add the new revision and use **Revise and compare** from the saved Canvas note.
+**Game.** In **Revise this game**, check your note and the version, then build under the project’s normal permissions. On the new version choose **Compare with original**. If you started from version two, you’ll compare versions two and three. For a browser game in an external engine, [build and compare from your workspace](#build-and-compare-from-your-workspace). You can also add a revision yourself and choose **Revise and compare** from the saved Canvas note.
 
 **Film or video.** Choose **Copy the screened timeline** for a supported marked cut. The copy uses the saved trims, sound cues, voice and captions from the screening, even if someone has changed the original timeline. Try moving one sound, then draft and approve a render. Open **Compare the new cut** and mark the same beat if you know where it moved. For example, compare a chime at 0.700 seconds with one at 0.850 seconds. Leave the new mark blank if you need to find it by watching.
 
 **Playable movie.** On a supported path choose **Copy the outcome timeline**. Edit and render that scene. Choose **Try the latest render in a private movie** to replace it in the saved movie. Every path into that scene will use the new clip. Other scenes, choices and timers stay as they were. This leaves the current working draft untouched. Choose the matching path and **Compare outcomes**. If a button and a timeout lead to the same shot, try them separately.
 
 Reopening the copy keeps your edits. If the original source renders or pinned media are unavailable, restore them before trying again. A new comparison starts without a verdict. Nothing here accepts a revision or publishes the project.
+
+##### Build and compare from your workspace
+
+Suppose the Gameplay Designer suggests making the second pulse easier to see. You decide to change its color. A browser test can check that two taps still give the same count. You and the Playability Specialist have a different question. Can you distinguish the two pulses at normal speed?
+
+1. Make the change in your engine and save it in the project workspace. Studio builds a private copy. It leaves the source alone.
+2. Open **Revise and compare** from the saved game direction. Expand **Build and compare from your workspace**. Check the folder and choose a local Vite, Godot Web or registered portable builder with a browser export. The project needs Build for that worker and Test for the Browser Playtest Specialist.
+3. Review the browser profile and steps. If the selected version has a matching playtest from that discussion, Studio fills them in. You can edit them. Include at least one expected result.
+4. Choose **Draft build and comparison** and approve the mission after reviewing the three tasks. **Build and compare · Scoped YOLO** starts them immediately. QA tests the saved original, the builder exports your prepared workspace, then QA repeats the steps on that export. If the source changes after review, start a fresh mission.
+5. Open **Compare checked builds** in the mission. Review both reports and final frames. A failed check on the new build also goes to Workbench. Play both versions yourself using the specialist’s check, then record your verdict. You can ask the same team to plan another change from either version.
+
+A failed build cannot produce a comparison. A passing test cannot tell you whether the color change worked for the player. Acceptance and release remain separate. [Browser and team rehearsal](../test/live-canvas.test.mjs)
 
 ##### Check what changed
 

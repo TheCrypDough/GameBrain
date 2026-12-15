@@ -1273,6 +1273,29 @@ export function experimentSummary(base, test, showQuestion = false) {
     </details></div>`;
 }
 
+function directionBuildPanel(base, experiment) {
+  const { scope, tools, steps, profile, runs } = experiment.build;
+  const builders = webBuilders(scope, tools);
+  const enabled = builders.length && tools.qa && canRunBrowserQa(scope) && scope.actions.includes('build');
+  const replay = steps?.length && { profile, plan: steps.map(step => browserQaStep(step)).join('\n') };
+  return `<details class="panel feedback" id="direction-build"><summary>Build and compare from your workspace</summary>
+    ${runs.length ? `<p>Recent missions</p><ul class="index">${runs.map(run =>
+      `<li><a href="${base}/missions/${e(run.id)}">Build ${e(run.id.slice(0, 8))} · ${e(run.state)}</a></li>`).join('')}</ul>` : ''}
+    ${enabled ? `<form method="post" action="${base}/comparisons/${e(experiment.comparisonId)}/build">
+      <input type="hidden" name="requestId" value="${randomUUID()}">
+      <input type="hidden" name="scopeId" value="${e(scope.id)}">
+      <input type="hidden" name="experimentNoteId" value="${e(experiment.noteId)}">
+      <input type="hidden" name="baseline" value="${e(experiment.revisionId)}">
+      <p>Make the change in your engine first. Studio builds a private copy of <code>${e(scope.workspace)}</code> and leaves your source untouched.</p>
+      ${builderFields(builders, 'Browser builder')}
+      <p>${replay ? 'Review the steps from the original playtest.' : 'Write a short check with an expected result.'} QA runs these steps on ${e(experiment.label)} and the new export.</p>
+      ${browserQaStepFields({ replay })}
+      <p><strong>Check by ${e(experiment.lead)}</strong> · ${e(experiment.repeat)}</p>
+      <button class="action">${scope.mode === 'yolo' ? 'Build and compare · Scoped YOLO' : 'Draft build and comparison'}</button>
+    </form>` : `<p><a href="${base}/missions?agents=1#scope">Set up the workspace</a> with Build for Vite, Godot Web or a portable browser export and Test for browser QA. You can also add a revision yourself.</p>`}
+  </details>`;
+}
+
 export function comparisonIndex(project, revisions, history, experiment) {
   const base = projectPath(project.id);
   const path = base + '/comparisons';
@@ -1285,6 +1308,7 @@ export function comparisonIndex(project, revisions, history, experiment) {
       <div class="row">${experiment.editor ? `<a class="action" href="${base}/${experiment.editor}${e(experiment.noteId)}">${experiment.editor === 'prototype/' ? 'Revise this game' : 'Revise this moment'}</a>` : ''}
         ${revisions.length > 1 ? '<a class="quiet" href="#choose-version">Choose a version ↓</a>' : ''}
         <a href="${base}#revisions">Add a revision</a></div></section>` : ''}
+    ${experiment?.build ? directionBuildPanel(base, experiment) : ''}
     <div class="detail-grid studio-grid"><section class="panel" id="choose-version"><h2>New comparison</h2>
       ${revisions.length >= 2 ? `<form method="post" action="${path}">
         <input type="hidden" name="id" value="${randomUUID()}">
@@ -2937,6 +2961,7 @@ function browserQaStepFields({ optional = false, stepsField = 'plan', previewLea
       <p class="muted">Studio runs the plan under this mission. You can pause dispatch between tasks.</p>
     </fieldset><p>Or leave the scenario blank and write your own steps.</p>` : ''}
     ${optional ? `<label>Playtest steps<textarea name="${stepsField}" maxlength="${browserQaPlanLimit}" rows="4"></textarea></label>` : area(stepsField, 'Playtest steps', browserQaPlanLimit, replay?.plan)}
+    ${replay ? '<details><summary>How to write playtest steps</summary>' : ''}
     <p class="muted">Write one step per line. Use a CSS selector or an accessible name such as <code>tap role=button[name="Charge"]</code> on the phone profile.
       Check exact visible text with <code>expect visible text="Signal restored"</code> or check that it is hidden with <code>expect hidden text="Signal restored"</code>.
       On a phone, <code>expect touch #action</code> checks that the control is on screen, at least 44 × 44 CSS pixels and reachable at its center.</p>
@@ -2945,7 +2970,7 @@ function browserQaStepFields({ optional = false, stepsField = 'plan', previewLea
         Add a value after <code> | </code>, as in <code>expect text #status | Signal restored.</code></p>
       <p>Send input to a canvas with <code>tap #canvas | 20,32</code> or <code>press #canvas | Enter</code>.
         Check a rendered CSS pixel with <code>expect pixel #canvas | 20,32,#22aa66</code>. Add a final number from 0 to 32 for color tolerance.
-        Use <code>expect log | Signal restored.</code> to match a game console message after the previous input or during startup.</p></details>`;
+        Use <code>expect log | Signal restored.</code> to match a game console message after the previous input or during startup.</p></details>${replay ? '</details>' : ''}`;
 }
 
 export const storyClipField = `<label class="idea-story story-clip">Footage to keep<select name="storyClip">
@@ -6930,15 +6955,23 @@ function filmScreeningEvidence(source, revisionId, project) {
   ${revisionId ? `<a class="quiet" href="${project}#revision-${e(revisionId)}">Open screening revision</a>` : ''}`;
 }
 
-function previewFields(scope, tools) {
-  const builders = [
+function webBuilders(scope, tools) {
+  return [
     [browserBuildSpecialist.id, 'Vite', tools?.vite],
     [portableSpecialist.id, 'Portable browser export', tools?.portable],
     [godotSpecialist.id, 'Godot Web', tools?.godot]
   ].filter(([id, , enabled]) => enabled && scope?.agents.includes(id));
+}
+
+function builderFields(builders, label) {
+  return `<label>${label}<select name="builder">${builders.map(([id, name]) => `<option value="${id}">${name}</option>`).join('')}</select></label>
+    ${builders.some(([id]) => id === godotSpecialist.id) ? '<label class="preview-preset">Godot Web preset<input name="preset" value="Web" maxlength="100"></label>' : ''}`;
+}
+
+function previewFields(scope, tools) {
+  const builders = webBuilders(scope, tools);
   if (!builders.length || !scope.actions.includes('build')) return '';
-  return `<label>Preview builder<select name="builder">${builders.map(([id, name]) => `<option value="${id}">${name}</option>`).join('')}</select></label>
-    ${builders.some(([id]) => id === godotSpecialist.id) ? '<label class="preview-preset">Godot Web preset<input name="preset" value="Web" maxlength="100"></label>' : ''}
+  return `${builderFields(builders, 'Preview builder')}
     <p class="portable-hint">Portable exports must declare the edited file and all files needed to build.</p>
     ${tools.qa && canRunBrowserQa(scope) ? `<details><summary>Check the preview automatically (optional)</summary>${browserQaStepFields({
       optional: true, previewLead: tools.coordinator && canPlanBrowserQa(scope, specialistConsultant.id) })}
@@ -7247,7 +7280,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
         ${task.browser_finding_id ? `<a class="quiet" href="${project}/workbench/${e(task.browser_finding_id)}">Open finding</a>` : ''}
         ${task.roundtable_repair_id ? `<a class="quiet" href="${project}/missions/${e(task.roundtable_repair_id)}">Open browser repair mission</a>` : ''}
         ${edit.previewCycle ? `<a class="quiet" href="${project}/canvas?revision=${e(edit.browserQa.revisionId)}">Play this attempt</a>` : ''}
-        ${edit.repair || ['roundtable', 'portable-retest', 'portable-pipeline'].includes(edit.browserQa.source) ? `<a class="quiet" href="${project}#revision-${e(edit.browserQa.revisionId)}">Open candidate revision</a>` : ''}` : ''}</div>` : ''}
+        ${edit.repair || ['roundtable', 'portable-retest', 'portable-pipeline', 'direction-build'].includes(edit.browserQa.source) ? `<a class="quiet" href="${project}#revision-${e(edit.browserQa.revisionId)}">Open candidate revision</a>` : ''}` : ''}</div>` : ''}
     ${edit?.promo && task.run_state === 'completed' && edit.format ? `<a href="${cutPath(mission.project_id, edit.promo.cutId)}/trailers/${e(edit.promo.renderId)}#promo-${e(task.delivery_id)}">Review ${e(promoFormats[edit.format])}</a>` : ''}
     ${edit?.playableTeaser ? `<div class="review"><h4>Opening-scene excerpt</h4>
       <p>${e(edit.playableTeaser.source.scene)} · ${clipSeconds(edit.playableTeaser.startMs)}–${clipSeconds(edit.playableTeaser.endMs)} seconds · ${e(teaserFormats[edit.format])}</p>
@@ -7537,6 +7570,9 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
   return layout(mission.title, `
     <div class="hero"><a class="back" href="${index}">← Missions</a><h1>${e(mission.title)}</h1>
       ${replay ? replayDecision(projectPath(project.id), { ...mission, source: comparison }, false) : `<p class="prose">${e(mission.goal)}</p>`}
+      ${mission.directionBuild ? `${experimentSummary(projectPath(project.id), mission.directionBuild, true)}
+        <p>${mission.comparisonQa ? `<a class="action" href="${projectPath(project.id)}/comparisons/${e(mission.comparisonQa.comparisonId)}">Compare checked builds</a>` :
+          `<a href="${projectPath(project.id)}/comparisons?experiment=${e(mission.directionBuild.noteId)}#direction-build">Back to saved direction</a>`}</p>` : ''}
       ${productionKind ? mission.complete ? `<p><a class="action" href="${projectPath(project.id)}${productionKind === 'game'
         ? '/prototype/' + e(mission.brief_id) + '?fromPlan=' + e(mission.id)
         : '/content/storyboards?fromPlan=' + e(mission.id) + '#new-sequence'}">${productionKind === 'game'
@@ -7758,7 +7794,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
       ${mission.comparisonCoach ? `<p><a href="${projectPath(project.id)}/comparisons/${e(mission.comparisonCoach.comparisonId)}#compare-coach">Return to the comparison</a></p>` : ''}
       ${reports ? `<p>Reports used in this discussion · ${reports.map(({ revisionId, id }, i) =>
         `<a href="${browserReportLink(projectPath(project.id), revisionId, id)}">${i ? 'Revision' : 'Original'}</a>`).join(' · ')}</p>` : ''}
-      ${mission.comparisonQa ? `<p><a href="${projectPath(project.id)}/comparisons/${e(mission.comparisonQa.comparisonId)}#comparison-playtests">Source comparison</a></p>` : ''}
+      ${mission.comparisonQa && !mission.directionBuild ? `<p><a href="${projectPath(project.id)}/comparisons/${e(mission.comparisonQa.comparisonId)}#comparison-playtests">Source comparison</a></p>` : ''}
       ${mission.comparisonStartup ? `<p><a href="${projectPath(project.id)}/comparisons/${e(mission.comparisonStartup.comparisonId)}#comparison-startup">Source comparison</a></p>` : ''}
       ${mission.state !== 'draft' && !mission.previewStatus?.live ? `<p><a class="quiet" href="${path}">Refresh progress</a></p>` : ''}
     </div>

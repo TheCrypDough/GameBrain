@@ -220,7 +220,7 @@ const androidApkRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uui
 const androidBundleRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/android-bundle$`);
 const revisionPackageRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/package$`);
 const councilRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/council$`);
-const comparisonRoute = new RegExp(`^/studio/projects/(${uuid})/comparisons(?:/(${uuid})(?:/(guide|plan|direction|return-team|playtest|desktop-startup|render|renders/([a-f0-9]{64})/library))?)?$`);
+const comparisonRoute = new RegExp(`^/studio/projects/(${uuid})/comparisons(?:/(${uuid})(?:/(guide|plan|direction|build|return-team|playtest|desktop-startup|render|renders/([a-f0-9]{64})/library))?)?$`);
 const editRoute = new RegExp(`^/studio/projects/(${uuid})/content/edits/(${uuid})(?:/(A|B|shots))?$`);
 const transcriptRoute = new RegExp(`^/studio/projects/(${uuid})/content/transcripts/(${uuid})(?:/(download|save))?$`);
 const editFrameRoute = new RegExp(`^/studio/projects/(${uuid})/content/edits/(${uuid})/frames/([1-9][0-9]?)$`);
@@ -2466,6 +2466,26 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               const measurement = target && !target.render && await reviewMedia?.measureVideo(target);
               return redirect(response, `${index}/${store.comparisons.create(projectId, fields, undefined, undefined, measurement)}`);
             }
+            if (operation === 'build') {
+              const { scopeId, requestId, experimentNoteId: noteId, baseline, builder, preset } = fields;
+              const scope = store.missions.scope(projectId);
+              const direction = store.releaseExperiment(projectId, noteId ?? '');
+              if (!webBuilds || project.media !== 'game' || !direction?.direction || direction.kind !== 'game' ||
+                  direction.source !== 'web' || direction.path || direction.comparisonId !== id || direction.revisionId !== baseline ||
+                  !scope || scope.id !== scopeId || !runner.browserQaConfigured || !canRunBrowserQa(scope) ||
+                  !scope.actions.includes('build') || !scope.agents.includes(builder) || !runner.freezeRoundtablePipeline ||
+                  ![browserBuildSpecialist.id, portableSpecialist.id, godotSpecialist.id].includes(builder)) {
+                throw new StudioError('Reopen the saved game direction with a browser builder and playtesting enabled.', 409);
+              }
+              const playtest = browserQaPlan(fields);
+              const workspace = await resolveWorkspace(scope.workspace);
+              if (workspace !== scope.workspace) throw new StudioError('Review the changed workspace before building.', 409);
+              const recipe = await previewRecipe(workspace, { builder, preset: builder === godotSpecialist.id ? preset : undefined });
+              const missionId = store.missions.draftDirectionBuild(projectId,
+                { scopeId, requestId, noteId, baseline, comparisonId: id, playtest, recipe },
+                (task, input) => runner.validateTask(task, input));
+              return redirect(response, `/studio/projects/${projectId}/missions/${missionId}`);
+            }
             if (operation === 'return-team') {
               const saved = store.comparisons.get(projectId, id);
               const pair = store.comparisons.cuePair(projectId, id);
@@ -2580,6 +2600,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             if (experiment) {
               const { source, revisionId, ms } = experiment;
+              if (experiment.direction && experiment.kind === 'game' && source === 'web' && project.media === 'game' && webBuilds) {
+                experiment.build = { scope: store.missions.scope(projectId), tools: previewTools(),
+                  ...store.missions.directionBuildContext(projectId, noteId) };
+              }
               if (source === 'preview' && ms !== null && ms < store.content.recutDuration(projectId, revisionId)) {
                 experiment.editor = 'content?note=';
               } else if (project.media === 'game' && webBuilds && ['web', 'clip'].includes(source) &&
