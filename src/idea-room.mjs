@@ -87,8 +87,8 @@ function proposalOptions(base, mission, task, proposal, production) {
     </details>`).join('')}`;
 }
 
-export function meetingReport(idea, mission, dispatch) {
-  const base = projectPath(idea.project_id);
+export function meetingReport(idea, mission, dispatch, refresh) {
+  const base = projectPath(mission.project_id);
   const path = `${base}/missions/${mission.id}`;
   const last = mission.tasks.at(-1);
   const proposal = last.lead_proposal && JSON.parse(last.lead_proposal);
@@ -101,17 +101,17 @@ export function meetingReport(idea, mission, dispatch) {
   const replies = mission.tasks.filter(task => task.answer && !task.lead_proposal);
   const latest = replies.at(-1);
   const excerpt = latest && [...latest.answer];
-  const work = live && crew(mission.id === idea.intro_mission ? {} : idea).find(([name]) => name === pending.specialist);
+  const work = live && idea && crew(mission.id === idea.intro_mission ? {} : idea).find(([name]) => name === pending.specialist);
   const handoff = latest && !proposal ? `<p class="idea-handoff"><strong>${e(latest.specialist)}</strong>
     ${e(excerpt.slice(0, 160).join('').trimEnd())}${excerpt.length > 160 ? '…' : ''}</p>` : '';
-  const html = `${proposal ? proposalOptions(base, mission, last, proposal, idea.plan_mission === mission.id)
+  const html = `${proposal ? proposalOptions(base, mission, last, proposal, idea?.plan_mission === mission.id)
     : `${handoff}<p role="status">${status}${work ? `<small>${e(work[1])}</small>` : ''}</p>`}
     <details data-history><summary>Discussion · ${replies.length} of ${mission.tasks.length - 1} replies</summary>
       <p class="prose"><strong>You</strong> · ${e(mission.goal)}</p>
       ${replies.map(task => `<p class="prose"><strong>${e(task.specialist)}</strong> · ${e(task.answer)}</p>`).join('')}
     </details>
     <div class="row"><a data-mission class="${draft ? 'action' : ''}" href="${path}">${draft ? 'Review and approve' : 'Full mission'}</a>
-      ${live ? `<a data-refresh href="${ideaPath(base, idea)}">Check for replies</a>` : ''}</div>`;
+      ${live ? `<a data-refresh href="${refresh ?? ideaPath(base, idea)}">Check for replies</a>` : ''}</div>`;
   return { html, live };
 }
 
@@ -136,7 +136,7 @@ function choiceForm(base, idea, project) {
     </form>`;
 }
 
-function pickedPlan(base, idea, plan) {
+export function pickedPlan(base, idea, plan) {
   const mission = base + '/missions/' + plan.id;
   const links = [];
   const add = (url, label) => links.push(`<a${links.length ? '' : ' class="action"'} href="${base}${url}">${label}</a>`);
@@ -237,13 +237,14 @@ export function ideaRoom(project, idea, options) {
   };
   const current = idea.direction ? plan : intro;
   const chosen = options.plans.length > 0;
-  const discussion = `<section><h2>${!idea.direction ? 'Ask the leads' : chosen ? 'Team discussion' : 'Plan the first moment'}</h2>
+  const discussion = `<section id="idea-discussion"><h2>${!idea.direction ? 'Ask the leads' : chosen ? 'Team discussion' : 'Plan the first moment'}</h2>
     ${idea.direction && intro ? `<details class="idea-earlier"><summary>From the first discussion</summary>${report(intro)}</details>` : ''}
     ${!current && options.configured && options.permitted ? borrow(options.other, idea) : ''}
     ${current ? report(current) : invite(base, idea, options)}</section>`;
-  const work = `<section>${idea.direction ? nextStep(base, idea, options.scope, options.plans) : choiceForm(base, idea, project)}</section>`;
+  const work = `<section id="idea-direction">${idea.direction ? nextStep(base, idea, options.scope, options.plans) : choiceForm(base, idea, project)}</section>`;
   return layout(idea.direction ? project.title : 'Explore an idea', `<div class="idea-room">
     <nav aria-label="Idea navigation"><a href="/studio">← Studio</a><a href="${base}">Project</a>
+      ${current ? `<a href="${base}?team=${idea.direction || 'leads'}#project-team">Project conversation</a>` : ''}
       <a href="${base}/canvas">Canvas</a><a href="${base}/team">Team</a></nav>
     <h1>${idea.direction ? e(project.title) : 'Watch, play or both?'}</h1>
     <blockquote class="prose">${e(idea.body)}</blockquote>

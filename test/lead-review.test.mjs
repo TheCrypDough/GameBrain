@@ -355,6 +355,12 @@ test('studio leads turn a Canvas brief into scoped proposals and a separate draf
   assert.ok(!intake.assignments.some(item => [studioLead.id, ffmpegSpecialist.id, portableSpecialist.id, 'unscoped'].includes(item.agentId)));
   assert.ok(!JSON.stringify(modelRequests).includes(workspace));
   assert.equal(modelRequests[2].tools, undefined);
+  const discussion = id => base + '/team-discussion?panel=brief.' + id + '&meeting=' + id;
+  const leads = await (await send(discussion(reviewId))).json();
+  assert.match(leads.result, /Main Studio Agent recommends/u);
+  assert.match(leads.form, /Use a one-room relay test.*Preserve the starlight mystery/su);
+  assert.doesNotMatch(leads.form, /Draft question for approval/u);
+  assert.equal((await send(discussion(reviewId).replace(project, other))).status, 404);
   assert.match(await (await send(base)).text(), /Compare mission options[\s\S]*Test the station relay/u);
 
   missions.saveScope(project, roundtableScope);
@@ -399,12 +405,28 @@ test('studio leads turn a Canvas brief into scoped proposals and a separate draf
   assert.match(fullCanvas, /Review from Engineering Lead\./u);
   assert.match(fullCanvas, /Compare mission options/u);
   const roundtableProposal = `${roundtablePath}/tasks/${roundtable.tasks.at(-1).id}/proposal`;
+  const crew = await (await send(discussion(roundtableId))).json();
+  assert.equal(crew.active, false);
+  assert.match(crew.form, /Question for Producer.*Question for Creative Director.*Question for Engineering Lead.*Question for Project Lead/su);
+  assert.match(crew.result, /Project Lead/u);
+  assert.ok((await (await send(base + '?team=brief.' + reviewId)).text()).includes('Studio lead review'));
+  const reply = { intent: 'follow-up', team: 'brief.' + roundtableId, requestId: randomUUID(), scopeId: missions.scope(project).id,
+    meetingId: roundtableId, replyId: roundtable.tasks[0].id, question: 'Which dependency would you check first?' };
+  assert.equal((await send(base + '/team-discussion', { ...reply, replyId: review.tasks[0].id })).status, 409);
+  const producerFollowUp = await post(base + '/team-discussion', reply);
+  const [follow] = missions.projectFollowUps(project, roundtableId);
+  assert.equal(follow.specialist, 'Producer / Coordinator');
+  assert.equal(follow.state, 'draft');
+  assert.ok((await (await send(producerFollowUp)).text()).includes('?team=brief.' + roundtableId + '#project-team'));
+  assert.equal(missions.projectFollowUps(project, reviewId).length, 0);
+  assert.equal((await (await send(discussion(reviewId))).json()).form.includes('Engineering Lead'), false);
   missions.saveScope(project, testScope);
   assert.equal((await send(roundtableProposal, { option: '1' })).status, 409);
   missions.saveScope(project, roundtableScope);
   const roundtableDraftPath = await post(roundtableProposal, { option: '1' });
   const roundtableDraftId = roundtableDraftPath.split('/').at(-1);
   const roundtableDraft = missions.details(project, roundtableDraftId);
+  assert.ok((await (await send(discussion(roundtableId))).json()).result.includes(roundtableDraftPath));
   assert.equal(roundtableDraft.gameDesignVersion, 1);
   assert.deepEqual(roundtableDraft.projectDecisions, savedDecisions);
   assert.equal(JSON.parse(roundtableDraft.tasks[1].input).specialistWork.gameDesign.version, 1);

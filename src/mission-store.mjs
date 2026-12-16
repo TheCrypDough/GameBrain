@@ -2493,7 +2493,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       return { kind, postId, briefId: row.brief_id, missionId: row.id, author: row.specialist, body: row.answer,
         playerRunId: run.id, playtest: playerEvidence(run), roleId: 'playability-specialist' };
     }
-    const roleId = row.role_id ?? input?.specialistWork?.roleId ?? input?.leadReview?.roleId ?? specialistNamed(row.specialist)?.id;
+    const roleId = row.role_id ?? input?.specialistWork?.roleId ?? input?.leadReview?.roleId ??
+      (input?.leadReview && leadReviewTeam.find(role => role !== studioLead && role.name === row.specialist)?.guideRoleId) ??
+      specialistNamed(row.specialist)?.id;
     return { kind, postId, briefId: row.brief_id, missionId: row.id, author: row.specialist, body: row.answer,
       canvasReference: input?.specialistWork?.canvasSource?.canvasReference ?? input?.leadReview?.canvasReference
         ?? input?.canvasReplyPlan?.source.canvasReference,
@@ -3649,6 +3651,39 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     },
     firstPlayDiscussion(projectId, responseId) {
       return comparisonCheckMissions(projectId, responseId, 'specialistWork.canvasSource', 'firstPlayId')[0]?.id;
+    },
+    // Include ordinary brief discussions only. Production roundtables and
+    // debriefs have separate execution, pause and evidence requirements.
+    briefMeeting(projectId, id = null) {
+      return db.prepare(`SELECT m.id, first.input ->> '$.leadReview.roundtable' AS roundtable,
+          first.input ->> '$.leadReview.brief' AS brief
+        FROM mission m JOIN mission_task first ON first.mission_id = m.id AND first.position = 1
+        JOIN mission_task last ON last.mission_id = m.id AND last.agent_id = ?
+        WHERE m.project_id = ? AND (? IS NULL OR m.id = ?) AND m.brief_id IS NOT NULL
+          AND first.agent_id = ? AND json_type(first.input, '$.leadReview.brief') = 'text'
+          AND json_type(last.input, '$.leadReview.assignments') = 'array'
+          AND json_type(last.input, '$.roundtableRecipes') IS NULL
+          AND json_type(first.input, '$.productionDebrief') IS NULL
+        ORDER BY m.rowid DESC LIMIT 1`).get(studioLead.id, projectId, id, id, leadReviewTeam[0].id);
+    },
+    // A follow-up belongs to the individual contribution, even when two
+    // crews use the same brief or the creator later chooses a different plan.
+    projectFollowUps(projectId, meetingId) {
+      return db.prepare(`SELECT m.id, m.goal, m.state, t.specialist, t.id AS task_id,
+          r.state AS delivery, r.last_error IS NOT NULL AS failed,
+          CASE WHEN r.state = 'completed' THEN r.answer END AS answer
+        FROM mission_task parent JOIN mission discussion ON discussion.id = parent.mission_id
+        JOIN mission_task t ON t.input ->> '$.specialistWork.canvasSource.postId' = parent.id
+        JOIN mission m ON m.id = t.mission_id AND m.project_id = discussion.project_id
+        LEFT JOIN mission_run r ON r.task_id = t.id
+        WHERE discussion.project_id = ? AND discussion.id = ? AND t.position = 1
+          AND t.input ->> '$.specialistWork.canvasSource.kind' = 'handoff'
+          AND t.input ->> '$.specialistWork.roleId' = coalesce(parent.input ->> '$.specialistWork.roleId',
+            parent.input ->> '$.leadReview.roleId', CASE parent.agent_id WHEN ? THEN ? WHEN ? THEN ? END)
+          AND json_array_length(t.input, '$.canvasQuestion.recipients') = 1
+          AND NOT EXISTS (SELECT 1 FROM specialist_message c WHERE c.mission_id = m.id)
+        ORDER BY m.rowid DESC LIMIT 5`).all(projectId, meetingId,
+          ...leadReviewTeam.slice(0, -1).flatMap(role => [role.id, role.guideRoleId]));
     },
     impressionDiscussion(projectId, reviewId) {
       return comparisonCheckMissions(projectId, reviewId, 'specialistWork.canvasSource', 'impressionId')[0]?.id;
