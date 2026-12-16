@@ -12,6 +12,9 @@ import { promisify } from 'node:util';
 import { guidedGame } from '../src/guided-game.mjs';
 import { cinematicReview, revisedScene } from '../src/game-cinematics.mjs';
 import { sourceReviewLimits } from '../src/source-files.mjs';
+import { browserQaSpecialist } from '../src/browser-qa-plan.mjs';
+import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
+import { createWorkbenchFiles } from '../src/workbench-files.mjs';
 import { buildGodotWeb, draftGodotWeb } from '../src/godot-web.mjs';
 import { studioLead, transitionComparison } from '../src/lead-review.mjs';
 import { transitionAdvice } from '../src/transition-cues.mjs';
@@ -44,7 +47,7 @@ const story = storyGame({ title: 'Crossing', theme: 'harbor', objective: 'Find t
   turns: [1, 2, 3].map(i => ({ scene: 'Bell ' + i, advance: 'Follow ' + i, mistake: 'Wait ' + i,
     setback: 'Try again.', ...(i === 2 && { sound: 'bell' }) })) });
 
-async function studio(t, playable = false, model, screeningClock) {
+async function studio(t, playable = false, model, screeningClock, withQa = false) {
   const root = await mkdtemp(join(tmpdir(), 'gb-cut-'));
   const builds = join(root, 'builds');
   const library = join(root, 'library');
@@ -54,15 +57,19 @@ async function studio(t, playable = false, model, screeningClock) {
   const key = 'private-cinematic-test';
   const backend = model && createOpenBotTextBackend({ backend: createOllamaBackend({ model }),
     scratchRoot: root, executable: process.env.GAMEBRAIN_TEST_CODEX_EXECUTABLE });
-  const runner = model ? createProductionRunner({ openBot: { async listAgents() { return []; } },
-    localText: createLocalTextRunner({ jobs: store.ollamaJobs, backend }) })
+  const workbenchFiles = withQa && createWorkbenchFiles(join(root, 'workbench'));
+  const runner = model || withQa ? createProductionRunner({ openBot: { async listAgents() { return []; } },
+    ...(withQa && { browserQa: createBrowserQaRunner({ jobs: store.browserQaJobs, webBuilds, workbenchFiles,
+      getRevision: store.revisionWebBuild, executable: chrome }) }),
+    ...(model && { localText: createLocalTextRunner({ jobs: store.ollamaJobs, backend }) }) })
     : { async listAgents() { return [studioLead, specialistConsultant]; }, validateTask() {} };
-  const worker = model && createMissionWorker({ missions: store.missions, runner, interval: 0 });
-  const server = createStudioServer({ store, webBuilds, libraryFiles, runner, accessKey: key, screeningClock }).listen(0, '127.0.0.1');
+  const worker = (model || withQa) && createMissionWorker({ missions: store.missions, runner, interval: 0 });
+  const server = createStudioServer({ store, webBuilds, libraryFiles, runner, accessKey: key, screeningClock,
+    ...(withQa && { workbenchFiles }) }).listen(0, '127.0.0.1');
   let browser;
   t.after(async () => {
     await browser?.close();
-    if (model) { await worker.stop(); await runner.stop(); }
+    if (worker) { await worker.stop(); await runner.stop(); }
     await new Promise(resolve => server.close(resolve));
     store.close();
     await rm(root, { recursive: true, force: true, maxRetries: 4 });
@@ -83,7 +90,7 @@ async function studio(t, playable = false, model, screeningClock) {
   const other = create('Unrelated');
   const base = '/studio/projects/' + project;
   const scopeId = store.missions.saveScope(project, { workspace: await realpath('.'), mode: 'mission',
-    agentIds: [specialistConsultant.id, studioLead.id], actions: ['plan'] });
+    agentIds: withQa ? [browserQaSpecialist.id] : [specialistConsultant.id, studioLead.id], actions: withQa ? ['test'] : ['plan'] });
   async function pin(filename, owner = project) {
     const { assetId, versionId } = await libraryFiles.attach(filename, file => store.library.save(null,
       { title: 'Hidden <name>', label: 'Personal cut', credit: 'Private credit' }, file));
@@ -1668,6 +1675,58 @@ test('an event picker only fills the chosen row from the current rehearsal and l
   assert.equal(await page.locator('[name=label]').inputValue(), 'Next crossing');
   assert.equal(webBuildFingerprint(get(id)), fields.fingerprint);
   assert.equal(await page.locator('dialog iframe').count(), 0);
+});
+
+test('the first move can pass after watching and fail after Skip on the same saved canvas', live, async t => {
+  const { game, get, project, base, post, send, store, worker, runner, scopeId, clip0 } = await studio(t, true, null, undefined, true);
+  const original = await game(`<!doctype html><head><title>Dock</title></head>
+    <button id="go">Dock</button><button id="wrong">Retry</button><canvas width="90" height="90" id="light"></canvas><script>
+    const light = document.querySelector('#light').getContext('2d');
+    let arrived;
+    function show(color) { light.fillStyle = color; light.fillRect(0,0,90,90); }
+    show('#121212');
+    document.querySelector('#go').onclick = async () => {
+      arrived = await window.GameBrainCinematics.play('ship.docked');
+    };
+    document.querySelector('#wrong').onclick = async () => {
+      const packaged = document.querySelector('script[src="gb-cinematics/player.js"]');
+      arrived = await window.GameBrainCinematics.play(packaged ? 'ship.retry' : 'ship.docked');
+    };
+    document.addEventListener('keydown', e => {
+      if (e.key === 'r') show(arrived === 'ended' ? '#22aa66' : '#bb2222');
+    });
+    </script>`);
+  const path = base + '/workbench/browser-qa';
+  async function run(fields) {
+    const mission = await post(path, fields);
+    const details = () => store.missions.details(project, mission.split('/').at(-1));
+    assert.equal(await worker.tick(), false);
+    await post(mission + '/authorize', { mode: 'mission', reviewed: details().reviewKey });
+    await worker.tick(); await runner.stop(); await worker.tick();
+    const [task] = details().tasks;
+    assert.equal(task.run_state, 'completed', task.last_error ?? task.answer);
+    return store.browserQaJobs.get(project, task.delivery_id);
+  }
+  const report = await run({ revisionId: original.id, profile: 'desktop', plan: 'click #go\nexpect event | ship.docked' });
+  assert.equal(report.outcome, 'passed');
+  const revisionId = await original.save({ when0: 'custom', event0: 'ship.docked', when1: 'custom', event1: 'ship.retry', clip1: clip0 });
+  assert.equal(get(revisionId).cinematic.cues[0].file, get(revisionId).cinematic.cues[1].file);
+  const replay = { intent: 'cinematic-return', revisionId, manifestSha256: webBuildFingerprint(get(revisionId)),
+    reportId: report.id, scopeId, requestId: randomUUID(), control: 'key', move: 'r', outcome: 'expect pixel #light | 10,10,#22aa66' };
+  assert.equal((await send(path, { ...replay, start: 'yes' })).status, 409);
+  const result = await run(replay);
+  assert.equal(result.outcome, 'failed');
+  assert.equal(result.passed, 1, JSON.stringify(result.cinematicReturn));
+  const [watch, skip] = result.cinematicReturn.trials;
+  assert.equal(watch.problem, undefined);
+  assert.match(skip.problem, /expected change did not appear/u);
+  assert.equal(watch.color, '#22aa66');
+  assert.equal(skip.color, '#bb2222');
+  assert.equal(result.cinematicReturn.frame, 'Skip');
+  const wrongRoute = await run({ revisionId: original.id, profile: 'desktop', plan: 'click #wrong\nexpect event | ship.docked' });
+  const misplaced = await run({ ...replay, reportId: wrongRoute.id, requestId: randomUUID() });
+  assert.equal(misplaced.passed, 0);
+  for (const trial of misplaced.cinematicReturn.trials) assert.match(trial.problem, /different game event/u);
 });
 
 test('an engine export can await one clip, recover from bad media and continue after a skip', live, async t => {

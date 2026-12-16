@@ -4,6 +4,7 @@ import { maxCues } from './game-cinematics.mjs';
 import { storyEvent } from './story-game.mjs';
 import { cueVerdicts, sceneChange } from './revision-comparison.mjs';
 import { returnAnchors, returnSounds } from './transition-cues.mjs';
+import { returnGoal, returnMove, returnSummary } from './cinematic-check.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 
 export function gamePinControls(games, render) {
@@ -127,22 +128,31 @@ function eventFinder() {
   </dialog>`;
 }
 
-function savedEvent(kind, event) {
-  return `<option value="${e(event)}">${e(storyEvent(kind, event).label)}</option>`;
+function savedEvent(kind, event, selected) {
+  return `<option value="${e(event)}"${selected === event ? ' selected' : ''}>${e(storyEvent(kind, event).label)}</option>`;
 }
 
-function team(base, { previous, current, scope }) {
+function team(base, { previous, current, scope, exitCheck }) {
   if (!previous) return '';
+  const move = exitCheck && returnMove(exitCheck.action);
+  const question = exitCheck
+    ? `QA looked for “${returnGoal(exitCheck.expected).slice(0, 100)}” after the move.\n${returnSummary(exitCheck)}\n${
+      exitCheck.trials.some(trial => trial.problem)
+        ? 'What should I check in the game before changing the cut or sound?'
+        : 'How can the cut and sound teach this move to someone playing for the first time?'}`
+    : 'How can the cut and sound tell me what to do next? Teach me how to check that skipping works just as well.';
   return `<section class="panel" id="return-to-play" tabindex="-1"><h2>Plan the return to play</h2>
     <p>Discuss a saved event in <strong>${e(current.label)}</strong>. The Cinematics &amp; Editorial Lead hands off to the Editor, Sound Effects Designer and Playability Specialist. The Main Studio Agent compares a visual landmark with a sound cue that also works on mute.</p>
     ${scope ? `<form method="post">
       <input type="hidden" name="intent" value="team"><input type="hidden" name="requestId" value="${randomUUID()}">
       <input type="hidden" name="scopeId" value="${e(scope.id)}">
-      <label>Saved event<select name="transition">${previous.cues.map(cue => savedEvent(previous.kind, cue.event)).join('')}</select></label>
+      ${exitCheck ? `<p>Review the test summary below. Your edits go to the crew only when you request a discussion.</p>
+        <label class="row"><input type="checkbox" name="exitReportId" value="${e(exitCheck.id)}" checked>Include the Watch and Skip pass or fail results</label>` : ''}
+      <label>Saved event<select name="transition">${previous.cues.map(cue => savedEvent(previous.kind, cue.event, exitCheck?.event)).join('')}</select></label>
       ${previous.kind === 'custom' ? `<label>What should the player do next? (optional)
-        <input name="nextAction" maxlength="120" placeholder="Steer toward the next yellow light">
+        <input name="nextAction" maxlength="120" placeholder="Steer toward the next yellow light"${move ? ` value="${e(move.slice(0, 120))}"` : ''}>
       </label><p class="meta">Give the team a goal and a control to work with. The event name alone may mean little outside your game.</p>` : ''}
-      <label>Ask the team<textarea name="question" rows="4" maxlength="600" required>How can the cut and sound tell me what to do next? Teach me how to check that skipping works just as well.</textarea></label>
+      <label>Ask the team<textarea name="question" rows="${exitCheck ? 8 : 4}" maxlength="600" required>${e(question)}</textarea></label>
       <details><summary>Keep a clue in both proposals</summary>
         <p>Use the same words on the marker and in the sound caption. Fill in both fields or leave both for the team.</p>
         <label>Words to keep<input name="clueWords" maxlength="60" placeholder="Follow the bells"></label>

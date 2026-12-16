@@ -109,6 +109,8 @@ export async function councilPacket(source, observations, { reviewMedia, webBuil
     }
     browser = (source.browserTests ?? []).filter(test => test.manifestSha256 === sha256).map(test => ({
       profile: test.profile, outcome: test.outcome, passed: test.passed, total: test.total, browserVersion: test.browserVersion,
+      ...(test.cinematicReturn && { returnToPlay: { watch: !test.cinematicReturn.trials[0].problem,
+        skip: !test.cinematicReturn.trials[1].problem, criterion: 'A new result appeared after one input. Creative clarity needs human review.' } }),
       verifiedAssertions: test.steps.slice(0, test.passed).filter(step => step.operation.startsWith('expect ')).slice(0, 4),
       ...(test.errors.length && { browserError: test.errors[0] }),
       ...(test.firstFailed && { firstFailed: test.firstFailed })

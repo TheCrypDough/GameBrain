@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { browserQaStep } from './browser-qa-plan.mjs';
 import { creativeGuides } from './creative-guide.mjs';
 import { voiceDraft } from './voice-draft.mjs';
 import { noteLimit } from './live-canvas.mjs';
@@ -495,6 +496,33 @@ function sceneHistory(projectId, target, { scenes, view }) {
   </section>`;
 }
 
+function checkBothExits(base, selected, { routes, scopeId, mode, manifestSha256 }) {
+  return `<details class="lc-return-check"><summary>Test the first move after Watch and Skip</summary>
+    <form method="post" action="${base}/workbench/browser-qa">
+      <input type="hidden" name="intent" value="cinematic-return">
+      <input type="hidden" name="revisionId" value="${e(selected.id)}">
+      <input type="hidden" name="manifestSha256" value="${e(manifestSha256)}">
+      <input type="hidden" name="scopeId" value="${e(scopeId)}">
+      <input type="hidden" name="requestId" value="${randomUUID()}">
+      <p>The Browser Playtest Specialist will repeat the checked moves in two fresh games. One plays the clip through. The other chooses Skip.</p>
+      <label>How to reach the scene<select name="reportId">${routes.map(({ reportId, profile, event }, i) =>
+        `<option value="${e(reportId)}">${i + 1} · ${e(event)} · ${profile === 'phone' ? 'Phone' : 'Desktop'}</option>`).join('')}</select></label>
+      <details><summary>Review the recorded moves</summary>${routes.map(({ route, event }, i) =>
+        `<p>${i + 1} · ${e(event)}</p><pre>${e(route.map(browserQaStep).join('\n') || 'At startup')}</pre>`).join('')}</details>
+      <label>Control<select name="control"><option value="button">Button label</option>
+        <option value="key">Keyboard key</option><option value="step">Manual playtest step</option></select></label>
+      <label>First move back<input name="move" required maxlength="200" placeholder="Reset station" autocomplete="off"></label>
+      <label>New text that should appear<input name="outcome" required maxlength="200" placeholder="Signal charge 0 / 3" autocomplete="off"></label>
+      <p>Use exact wording. Pick a result that appears only after the move.</p>
+      <details><summary>Keyboard and canvas games</summary>
+        <p>Try one key such as <code>ArrowLeft</code>. For a canvas, a manual step can be <code>tap #game | 40,80</code>.
+        Instead of text, check a changing pixel with <code>expect pixel #game | 40,80,#22aa66</code>. Keep the clip under a minute for this check.</p>
+      </details>
+      <button class="action">Draft both checks</button>
+      ${mode === 'yolo' ? '<button class="quiet" name="start" value="yes">Run both checks · Scoped YOLO</button>' : ''}
+    </form></details>`;
+}
+
 function productionPanel(base, { direction, view, cinema, selected }) {
   if (cinema?.events?.length) return `<section class="lc-check">
     <h2>${cinema.recut ? 'Retest the revised scene' : 'Try the return to play'}</h2>
@@ -502,6 +530,7 @@ function productionPanel(base, { direction, view, cinema, selected }) {
       <p><a class="action" ${open} href="${base}/revisions/${e(selected.id)}/cinematics/returns#retest">Repeat the earlier test ↗</a></p>` :
       '<p>Watch the scene through, then restart and skip it. Can you tell what to do next both times?</p>'}
     <p>Video events · ${cinema.events.map(e).join(' · ')}</p>
+    ${cinema.check ? checkBothExits(base, selected, cinema.check) : ''}
     ${cinema.pairId ? `<p><a ${open} href="${base}/comparisons/${e(cinema.pairId)}">Replay cue comparison ↗</a></p>` : ''}
     <a ${open} href="${base}/revisions/${e(selected.id)}/cinematics#return-to-play">Ask the transition team ↗</a>
     · <a ${open} href="${base}/revisions/${e(selected.id)}/cinematics/returns${cinema.recut ? '#choose-cues' : ''}">Compare gameplay cues ↗</a>

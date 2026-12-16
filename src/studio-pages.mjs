@@ -15,6 +15,7 @@ import { blenderSpecialist, maxBlenderFrames } from './blender-runner.mjs';
 import { browserBuildSpecialist } from './browser-build-runner.mjs';
 import { browserAssetDirectory, browserAssetPathLimit } from './browser-assets.mjs';
 import { availableRecordingPauses, browserQaPlanLimit, browserQaProfiles, browserQaSpecialist, browserQaStep, canPlanBrowserQa, canRunBrowserQa, previewResults, qaObjectiveLimit } from './browser-qa-plan.mjs';
+import { returnMove, returnGoal } from './cinematic-check.mjs';
 import { repairAttempts, repairMinutes } from './browser-repair.mjs';
 import { captionText, captionTextLimit } from './captions.mjs';
 import { audioCueKinds, blenderFormats, cutFormats, maxAudioCues } from './content-store.mjs';
@@ -3365,6 +3366,21 @@ export const storyClipField = `<label class="idea-story story-clip">Footage to k
   <option value="full">Whole game · reveal all answers</option>
 </select></label>`;
 
+function exitReport(base, revisionId, reportId, check) {
+  return `<section class="exit-report">
+    <h4>First move after ${e(check.event)}</h4>
+    <p>${e(returnMove(check.action))} → ${e(returnGoal(check.expected))}</p>
+    <div>${check.trials.map(trial => `<div><strong>${trial.skip ? 'Skip' : 'Watch'} · ${trial.problem ? 'Check failed' : 'Passed'}</strong>
+      <p>${e(trial.problem || (trial.skip ? 'Skipped the clip and reached the result.' : 'Played to the end and reached the result.'))}</p>
+      ${trial.color ? `<p>Observed pixel <code>${e(trial.color)}</code></p>` : ''}</div>`).join('')}</div>
+    <p>${check.trials.some(trial => trial.problem)
+      ? 'Repeat the move by hand before editing the scene. Check that the game returned control.'
+      : 'Both paths worked. Can a new player tell what to do without being told?'}</p>
+    <a href="${base}/canvas?revision=${e(revisionId)}">Play this game</a> ·
+    <a href="${base}/revisions/${e(revisionId)}/cinematics?returnReport=${e(reportId)}#return-to-play">Review with the transition team</a>
+  </section>`;
+}
+
 function playtestFootage(base, report, scope, canRecord, canPin) {
   const path = `${base}/workbench/browser-qa/${e(report.id)}`;
   const source = report.recorded_from ? `<p><a href="${browserReportLink(base, report.revisionId, report.recorded_from)}">Original playtest</a></p>` : '';
@@ -3557,7 +3573,8 @@ export function browserQaPage(project, { candidates, selected, finding, reproduc
           'Set GAMEBRAIN_BROWSER_EXECUTABLE to Chrome or Chromium on the Studio host.'}</p>`}
       </section>` : ''}
       ${reports.length ? `<h3>Playtest reports</h3><ul class="index">${reports.map(report => `<li class="panel revision" id="report-${e(report.id)}">
-        <h4>${storyRunTitle(report.storyRun ?? report.courierRun) || (report.film ? 'Playable film QA' : 'QA')} ${e(report.outcome)} · ${report.passed} of ${report.total} ${report.film ? 'scene and choice checks' : 'steps'}</h4>
+        <h4>${storyRunTitle(report.storyRun ?? report.courierRun) || (report.cinematicReturn ? 'Return to play' : report.film ? 'Playable film QA' : 'QA')} ${e(report.outcome)} · ${report.passed} of ${report.total} ${report.cinematicReturn ? 'exits' : report.film ? 'scene and choice checks' : 'steps'}</h4>
+        ${report.cinematicReturn ? exitReport(base, report.revisionId, report.id, report.cinematicReturn) : ''}
         <p class="muted">${e(browserQaProfiles[report.profile])} · Chromium ${e(report.browserVersion)}</p>
         ${report.playerModel ? `<p>Independent replay · <a href="${base}/missions/${e(report.mission_id)}">See ${e(report.playerModel.model)}’s choices</a></p>` : ''}
         ${playtestFootage(base, report, scope, canRecord && scoped, canPin)}
@@ -3579,9 +3596,9 @@ export function browserQaPage(project, { candidates, selected, finding, reproduc
         ${report.pixels?.length ? `<details><summary>Measured canvas pixels</summary><ul>
           ${report.pixels.map(pixel => `<li>Step ${e(pixel.step)} · <code>${e(pixel.color)}</code></li>`).join('')}
           </ul></details>` : ''}
-        <details><summary>Final frame</summary><img class="library-preview" loading="lazy" src="${path}/${e(report.id)}/screenshot" alt="Final frame from this browser playtest"></details>
+        <details><summary>Final frame${report.cinematicReturn ? ' · ' + e(report.cinematicReturn.frame) : ''}</summary><img class="library-preview" loading="lazy" src="${path}/${e(report.id)}/screenshot" alt="Final frame from this browser playtest"></details>
         <div class="row"><a href="${base}/missions/${e(report.mission_id)}">Open mission</a>
-          ${report.finding_id ? `<a href="${base}/workbench/${e(report.finding_id)}">Open finding</a>` : report.outcome === 'failed' ?
+          ${report.finding_id ? `<a href="${base}/workbench/${e(report.finding_id)}">Open finding</a>` : report.outcome === 'failed' && !report.cinematicReturn ?
             `<form method="post" action="${path}/${e(report.id)}/finding">
               ${report.reported_finding_id ? `<p>Does this match the <a href="${base}/workbench/${e(report.reported_finding_id)}">player's report</a>?
                 Saving sets this as the original check for future retests.</p>` : ''}
@@ -7979,6 +7996,14 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
       ${edit.playerRequest?.before ? playtestComparison(project, task, edit.playerRequest.before, edit.browserQa) : ''}
       ${task.player_trace && task.run_state === 'completed' ? `<p><a class="action" href="${project}/workbench/browser-qa/${e(task.delivery_id)}/improve">Improve from this run</a></p>` : ''}
       ${edit.browserQa.film ? '<p>Check scene playback, caption loading, choice destinations and ending restart controls.</p>' : ''}
+      ${edit.browserQa.cinematicReturn ? `${task.browser_qa_return
+        ? exitReport(project, edit.browserQa.revisionId, task.delivery_id, JSON.parse(task.browser_qa_return))
+        : `<p>Watch ${e(edit.browserQa.cinematicReturn.event)} once and skip it once. In both games, try
+          <strong>${e(returnMove(edit.browserQa.cinematicReturn.action))}</strong>. Look for a new result
+          <strong>${e(returnGoal(edit.browserQa.cinematicReturn.expected))}</strong>.</p>`}
+        <details><summary>Replay steps</summary><ol>${edit.browserQa.cinematicReturn.route.map(step => `<li><code>${e(browserQaStep(step))}</code></li>`).join('')}
+        <li>Watch / Skip</li><li><code>${e(browserQaStep(edit.browserQa.cinematicReturn.action))}</code></li>
+        <li><code>${e(browserQaStep(edit.browserQa.cinematicReturn.expected))}</code></li></ol></details>` : ''}
       ${edit.browserQa.originalFilmCheck ? `<p>Original film check</p><p class="prose">${e(edit.browserQa.originalFilmCheck)}</p>` : ''}
       ${task.browser_qa_manifest || edit.browserQa.manifestSha256 ? `<p>Build SHA-256 <code class="preview-hash">${e(task.browser_qa_manifest ?? edit.browserQa.manifestSha256)}</code></p>`
         : '<p>The playtest uses the verified export from the Build task.</p>'}

@@ -16,6 +16,7 @@ import { motionbricksSpecialist } from './motionbricks-runner.mjs';
 import { nedoSpecialist } from './nedo-runner.mjs';
 import { browserBuildSpecialist } from './browser-build-runner.mjs';
 import { browserAssetSelection } from './browser-assets.mjs';
+import { returnCheck } from './cinematic-check.mjs';
 import { availableRecordingPauses, browserQaPlan, browserQaProfiles, browserQaSpecialist, canPlanBrowserQa, canRunBrowserQa, matchesPreviewCheck, previewCheck, qaObjectiveLimit, qaPlanningRole } from './browser-qa-plan.mjs';
 import { browserRepairBuilder, browserRepairFile, canRepairBrowser, godotRepairFile, isTwoStepRepair, repairAttempts, repairFeedback, repairMinutes,
   repairStatus, repairTimeEnded, repairTimeout, validateGodotRepairPlan } from './browser-repair.mjs';
@@ -392,6 +393,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         json_extract(j.result, '$.browserBuild.modelTrial') AS model_trial_result,
         json_extract(j.result, '$.prototypeChange') AS prototype_change,
         json_extract(j.result, '$.browserQa.outcome') AS browser_qa_outcome,
+        json_extract(j.result, '$.browserQa.cinematicReturn') AS browser_qa_return,
         json_extract(j.result, '$.playerTrace') AS player_trace,
         json_extract(j.result, '$.browserQa.clip.media.id') AS browser_qa_clip,
         browser_finding.finding_id AS browser_finding_id,
@@ -514,7 +516,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     if (!canRunBrowserQa(current)) {
       throw new StudioError('Allow Test for the Browser Playtest Specialist in this project’s mission scope.', 409);
     }
-    const id = create(projectId, { title: `${plan.record ? 'Record' : 'Playtest'} ${plan.revisionLabel}`, goal: plan.record
+    const id = create(projectId, { title: `${plan.record ? 'Record' : 'Playtest'} ${plan.revisionLabel}`, goal: plan.cinematicReturn
+      ? 'Compare the first move after watching and skipping the same scene in two fresh games.' : plan.record
       ? 'Replay a passing test and save a private gameplay clip if it passes again.' : plan.film
       ? 'Verify the video, caption tracks, choices and restart controls of this saved playable film.'
       : 'Run the reviewed checks against this saved browser revision.' });
@@ -2409,7 +2412,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return ids.map(id => repairResult(missionId, id, 'ollama')?.cameraPart);
   }
 
-  function planningReference(projectId, briefId, view) {
+  function planningReference(projectId, briefId, view, checkedExit) {
     // Resolve once when drafting. A note on a particular build outranks the project's default.
     const note = briefId && canvas.note(projectId, briefId);
     const working = !view && !note && canvasVersions.state(projectId);
@@ -2420,12 +2423,21 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       WHERE v.project_id = ? AND v.id = ?`).get(projectId, revisionId);
     if (!item) throw new StudioError('The selected Canvas version is unavailable.', 409);
     const manifest = item.build && webBuildFingerprint(JSON.parse(item.build));
-    const tests = !manifest ? [] : browserReports.list(projectId, revisionId).filter(report =>
-      report.manifestSha256 === manifest).slice(0, 2).map(({ id, profile, storyRun, passed, outcome }) =>
+    if (checkedExit && (checkedExit.revisionId !== revisionId || checkedExit.manifestSha256 !== manifest)) {
+      throw new StudioError('Choose the return check from this saved game.', 409);
+    }
+    // A later return check can ask a completely different question. Only
+    // share those results when the creator selected that exact report.
+    const tests = checkedExit ? [{ id: checkedExit.id, profile: checkedExit.profile, passed: checkedExit.passed,
+      outcome: checkedExit.outcome, exits: checkedExit.cinematicReturn.trials.map(item =>
+        (item.skip ? 'Skip' : 'Watch') + (item.problem ? ' failed' : ' passed')) }] :
+      !manifest ? [] : browserReports.list(projectId, revisionId).filter(report =>
+      !report.cinematicReturn && report.manifestSha256 === manifest).slice(0, 2).map(({ id, profile, storyRun, passed, outcome }) =>
       ({ id, profile, ...(storyRun && { storyRun }), passed, outcome }));
     const evidence = !item.decision && !tests.length ? 'No review or browser checks supplied for this version.' :
       (item.decision ? 'Recorded review · ' + item.decision + '. ' : 'No review supplied. ') +
-      (tests.length ? 'Browser results · ' + tests.map(test => (test.storyRun ?? test.profile) + ' ' + test.outcome).join(', ') + '.' :
+      (checkedExit ? 'First move check · ' + tests[0].exits.join(', ') + '. This checks one visible change. The creator judges clarity.' :
+        tests.length ? 'Browser results · ' + tests.map(test => (test.storyRun ?? test.profile) + ' ' + test.outcome).join(', ') + '.' :
         'No browser checks supplied.');
     return { revisionId, label: item.label, source: view ? 'Live Canvas' : note ? 'Canvas note' : 'Working version',
       ...(!view && note?.filmOutcome && { filmOutcome: { ...note.filmOutcome, noteId: briefId } }),
@@ -3315,7 +3327,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     directQuestion(projectId, requestId) {
       return Boolean(questionRequest(projectId, requestId)?.direct);
     },
-    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds, teamPlan, focus, assignments, compareAction = '', view, checkAdvice, delegate, playableGuide, audienceGuide, productionGuide, outcomeReview, cueDelay, filmFindingId, screening, impressions, study, cueBrief, cueRequest, repeat, repeatAction, focusDetail, observation, comparison, transition, transitionClue, returnComparisonId, firstPlayId, ideaMeeting }, validateTask) {
+    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds, teamPlan, focus, assignments, compareAction = '', view, checkAdvice, delegate, playableGuide, audienceGuide, productionGuide, outcomeReview, cueDelay, filmFindingId, screening, impressions, study, cueBrief, cueRequest, repeat, repeatAction, focusDetail, observation, comparison, transition, transitionClue, exitReportId, returnComparisonId, firstPlayId, ideaMeeting }, validateTask) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the Canvas question before sending.');
       const goal = required(question, 'Canvas question', specialistMessageLimit);
       const roles = [...new Set(roleIds)].map(findSpecialist);
@@ -3431,6 +3443,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           ...(comparison?.ideaStatus ? ['prior-idea', comparison.ideaStatus] : []),
           ...(transition ? ['transition', transition] : []),
           ...(transitionClue ? ['keep-clue', transitionClue] : []),
+          ...(exitReportId ? ['exit-check', exitReportId] : []),
           ...(returnComparisonId ? ['cue-review', returnComparisonId] : []),
           ...(firstPlayId ? ['first-play', firstPlayId] : []),
           ...(direct ? [binding] : []),
@@ -3466,9 +3479,13 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           const cue = film?.cues.find(item => item.event === transition);
           if (!cue) throw new StudioError('Reopen the saved cinematic.', 409);
           const { handoff } = storyEvent(film.kind, transition);
+          const checkedExit = exitReportId && browserReports.get(projectId, exitReportId);
+          if (checkedExit && checkedExit.cinematicReturn?.event !== transition) {
+            throw new StudioError('Keep the checked event or clear the attached results.', 409);
+          }
           const timing = cue.scene ? `This cut lasts ${cue.scene.durationSeconds} seconds. ${cue.scene.captions ?
             'It includes timed captions. ' : 'It has no separate captions. '}` : '';
-          reviewed = { kind: 'direct', author: 'Game cinematic', transition, canvasReference: planningReference(projectId, null, binding),
+          reviewed = { kind: 'direct', author: 'Game cinematic', transition, canvasReference: planningReference(projectId, null, binding, checkedExit),
             body: `The saved ${film.kind} game plays a video on event “${transition}”. The player can finish it or skip it. ` +
               handoff + timing + 'A player who skips misses every frame and sound in the clip. Put a cue in gameplay when control returns on either path. ' +
               'You have the event binding only. Do not claim to have seen the picture, heard the sound or tested the controls.' };
@@ -5143,6 +5160,33 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return id;
       });
     },
+    draftCinematicReturn(projectId, fields) {
+      return write(() => {
+        const current = scope(projectId);
+        const { revisionId, scopeId, requestId, reportId, manifestSha256 } = fields;
+        if (!canRunBrowserQa(current) || current.id !== scopeId || !batchIdPattern.test(requestId ?? '')) {
+          throw new StudioError('Reopen Canvas and check the playtest scope.', 409);
+        }
+        const report = browserReports.get(projectId, reportId);
+        const target = browserQaSnapshot(projectId, revisionId, null, report.profile);
+        if (target.manifestSha256 !== manifestSha256) throw new StudioError('Reopen the saved game before testing.', 409);
+        const { build } = db.prepare('SELECT build FROM revision_web_build WHERE revision_id = ?').get(revisionId);
+        const start = fields.start === 'yes';
+        if (start && current.mode !== 'yolo') throw new StudioError('Approve this test as a mission under the current scope.', 409);
+        const cinematicReturn = { ...returnCheck(JSON.parse(build), report, fields), scopeId, requestId, start };
+        const existing = db.prepare(`SELECT m.id, json_extract(t.input, '$.browserQa') AS plan
+          FROM mission m JOIN mission_task t ON t.mission_id = m.id WHERE m.project_id = ?
+          AND json_extract(t.input, '$.browserQa.cinematicReturn.requestId') = ?`).get(projectId, requestId);
+        const plan = { ...target, cinematicReturn };
+        if (existing) {
+          if (!isDeepStrictEqual(plan, JSON.parse(existing.plan))) throw new StudioError('Reopen Canvas to change the test.', 409);
+          return existing.id;
+        }
+        const id = createBrowserQaDraft(projectId, current, plan);
+        if (start) startReady(id, current);
+        return id;
+      });
+    },
     draftBrowserQa(projectId, { revisionId, findingId, profile, steps, film, reproduce }) {
       return write(() => createBrowserQaDraft(projectId, scope(projectId),
         { ...browserQaSnapshot(projectId, revisionId, findingId, profile, film, reproduce), ...(steps && { steps }) }, findingId));
@@ -6341,6 +6385,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           if (input?.clueReview && (input.clueReview.scopeId !== current.id ||
               (!input.prototype && clueSource(projectId, input.clueReview.revisionId).manifestSha256 !== input.clueReview.manifestSha256))) {
             throw new StudioError('The review scope or saved game changed. Reopen the game.', 409);
+          }
+          if (input?.browserQa?.cinematicReturn && input.browserQa.cinematicReturn.scopeId !== current.id) {
+            throw new StudioError('The scope changed. Reopen Canvas to check both exits.', 409);
           }
           if (input?.browserQa?.recordScope && input.browserQa.recordScope !== current.id) {
             throw new StudioError('The scope changed. Reopen the browser report and request a new recording.', 409);

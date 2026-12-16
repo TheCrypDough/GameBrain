@@ -57,6 +57,16 @@ async function studio(t, specialist, teamModel, coordinate = false, sourceAddres
     async installedDigest() { return live ? live.installedDigest() : 'c'.repeat(64); },
     async complete(request) {
       const packet = JSON.parse(request.messages[1].content);
+      if (sourceAddress && packet.canvasReference?.tests?.some(item => item.exits)) {
+        models.push(packet);
+        const keys = request.format.properties;
+        const visual = { landmark: 'Reset the station', position: 'top-center' };
+        const audio = { sound: 'chime', caption: 'Chime · Reset the station' };
+        const answer = keys.visual ? { visual, audio, recommendation: 1, priority: 'first input' } :
+          keys.landmark ? visual : keys.sound ? audio : keys.check ? { check: 'input', first: 'Skip' } :
+          Object.fromEntries(Object.entries(keys).map(([key, field]) => [key, field.enum[0]]));
+        return { complete: true, message: { role: 'assistant', content: JSON.stringify(answer) } };
+      }
       if (packet.assignments || packet.shortlist || packet.expectedResult) models.push(packet);
       if (live) return live.complete(request);
       let content = 'Keep the relay playable and review the browser build.';
@@ -482,7 +492,8 @@ ${before}
   await page.fill('[name=label]', 'Signal returns');
   await page.getByText('Save and play').tap();
   await page.waitForURL('**/canvas?revision=*');
-  const cut = store.revisionWebBuild(project, new URL(page.url()).searchParams.get('revision')).build;
+  const savedGame = new URL(page.url()).searchParams.get('revision');
+  const cut = store.revisionWebBuild(project, savedGame).build;
   assert.equal(cut.cinematic.revisionId, report.revisionId);
   const game = page.frameLocator('iframe.web-player');
   const pulse = game.locator('#pulse');
@@ -504,9 +515,60 @@ ${before}
     assert.equal(await game.locator('#status').innerText(), 'Signal charge 0 / 3');
   }
   assert.deepEqual(errors, []);
+  const inspect = route => store.missions.details(project, route.split('/').at(-1));
+  const returnPath = base + '/workbench/browser-qa';
+  const check = page.locator('.lc-return-check');
+  await check.locator('summary').first().tap();
+  await check.locator('[name=move]').fill('Reset station');
+  await check.locator('[name=outcome]').fill('Signal charge 0 / 3');
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  const form = await check.locator('form').evaluate(node => Object.fromEntries(new FormData(node)));
+  assert.equal(form.reportId, report.id);
+  assert.equal(form.revisionId, savedGame);
+  for (const bad of [{ scopeId: randomUUID() }, { manifestSha256: 'changed' }, { revisionId: original,
+    manifestSha256: webBuildFingerprint(build) }, { outcome: 'Ready\ntap #pulse' }, { move: 'x"] | 23,25' }]) {
+    assert.ok([400, 409].includes((await send(returnPath, { ...form, ...bad })).status));
+  }
+  await check.getByText('Draft both checks').tap();
+  await page.waitForURL('**/missions/*');
+  const exitMission = new URL(page.url()).pathname;
+  assert.equal(inspect(exitMission).state, 'draft');
+  assert.equal(await post(returnPath, form), exitMission);
+  assert.equal((await send(returnPath, { ...form, move: 'Send a pulse' })).status, 409);
+  async function runCheck(route) {
+    if (inspect(route).state === 'draft') await post(route + '/authorize', { mode: 'yolo', reviewed: inspect(route).reviewKey });
+    await tick(); await tick();
+    const task = inspect(route).tasks[0];
+    assert.equal(task.run_state, 'completed', task.last_error ?? task.answer);
+    return store.browserQaJobs.get(project, task.delivery_id);
+  }
+  const result = await runCheck(exitMission);
+  assert.equal(result.outcome, 'passed', JSON.stringify(result.cinematicReturn));
+  assert.equal(result.passed, 2);
+  assert.equal(result.cinematicReturn.event, fields.eventName);
+  assert.deepEqual(result.cinematicReturn.trials, [{ skip: false }, { skip: true }]);
+  assert.equal(result.manifestSha256, webBuildFingerprint(cut));
+  assert.deepEqual(result.steps, []);
+  await page.reload();
+  const panel = page.locator('.exit-report');
+  assert.match(await panel.innerText(), /Watch · Passed.*Skip · Passed/su);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  const qaReport = base + '/workbench/browser-qa?revision=' + savedGame + '&report=' + result.id;
+  assert.match(await (await send(qaReport)).text(), /Return to play passed · 2 of 2 exits/u);
+  const discuss = await panel.getByText('Review with the transition team').getAttribute('href');
+  assert.equal((await send(editor + '?returnReport=' + result.id)).status, 409);
+  await page.goto(origin + discuss);
+  assert.equal(await page.inputValue('[name=transition]'), 'signal.restored');
+  assert.equal(await page.inputValue('[name=nextAction]'), 'Reset station');
+  assert.match(await page.inputValue('#return-to-play [name=question]'), /Watch · The expected change.*Skip · The expected change/su);
+  const auto = await post(returnPath, { ...form, requestId: randomUUID(), start: 'yes', outcome: 'Signal restored.' });
+  assert.equal(inspect(auto).state, 'ready');
+  const stale = await runCheck(auto);
+  assert.equal(stale.outcome, 'failed');
+  assert.equal(stale.passed, 0);
+  for (const trial of stale.cinematicReturn.trials) assert.match(trial.problem, /already visible/u);
   // Review first, then ask the builder to try the already inspected edit.
   const proposal = await post(review, fields);
-  const inspect = route => store.missions.details(project, route.split('/').at(-1));
   await post(proposal + '/authorize', { mode: 'yolo', reviewed: inspect(proposal).reviewKey });
   await tick(); await tick();
   const [chosen] = inspect(proposal).tasks;
@@ -524,6 +586,28 @@ ${before}
   assert.equal(replay.outcome, 'passed');
   assert.deepEqual(replay.steps, report.steps);
   assert.equal(forwarded.length, 2);
+  const brief = await page.locator('#return-to-play form').evaluate(node => Object.fromEntries(new FormData(node)));
+  const teamPath = await post(new URL(page.url()).pathname, brief);
+  const team = inspect(teamPath);
+  assert.equal(team.tasks.length, 5);
+  const source = JSON.parse(team.tasks[0].input).specialistWork.canvasSource;
+  assert.equal(source.canvasReference.revisionId, savedGame);
+  assert.match(team.goal, /Watch · The expected change.*Skip · The expected change.*Reset station/su);
+  assert.deepEqual(source.canvasReference.tests.map(item => item.id), [result.id]);
+  assert.deepEqual(source.canvasReference.tests[0].exits, ['Watch passed', 'Skip passed']);
+  assert.doesNotMatch(JSON.stringify(team.tasks[0].input), /station\.mjs|scene\.mp4|#pulse|private signal footage/iu);
+  const previous = models.length;
+  for (let i = 0; i < team.tasks.length; i++) {
+    await tick(); await tick();
+    const task = inspect(teamPath).tasks[i];
+    assert.equal(task.run_state, 'completed', task.last_error ?? task.answer);
+  }
+  const packets = models.slice(previous);
+  assert.equal(packets.length, 5);
+  assert.match(packets[0].missionGoal, /Watch · The expected change.*Skip · The expected change.*Reset station/su);
+  assert.doesNotMatch(JSON.stringify(packets), /station\.mjs|scene\.mp4|#pulse|private signal footage/iu);
+  const advice = JSON.parse(inspect(teamPath).tasks.at(-1).lead_proposal);
+  assert.deepEqual(advice.options.map(item => item.returnCue.label), ['Reset the station', 'Chime · Reset the station']);
   assert.equal(await readFile(file, 'utf8'), before);
   assert.deepEqual(store.revisionWebBuild(project, original).build, build);
   assert.deepEqual(store.catalog(), []);

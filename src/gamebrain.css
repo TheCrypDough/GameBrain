@@ -1125,6 +1125,10 @@ form:has([name=teamPlan][value=yes]:not(:checked)) .canvas-plan-focus { display:
 .preview-progress b[data-state=failed] { color: var(--danger); }
 .preview-progress b[data-state=waiting] { color: var(--muted); }
 .preview-progress [hidden] { display: none; }
+.exit-report { margin-block: 12px; overflow-wrap: anywhere; }
+.exit-report > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 12px; }
+.exit-report > div > div { padding: 10px 0; border-block: 1px solid var(--rule); }
+.exit-report > div p { margin: 6px 0 0; }
 .source-picker { min-width: 0; overflow-wrap: anywhere; }
 .cinematic-source .panel, .cinematic-source fieldset { min-width: 0; overflow-wrap: anywhere; }
 .cinematic-source textarea, .cinematic-source select { min-width: 0; }

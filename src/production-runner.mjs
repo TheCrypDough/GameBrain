@@ -158,7 +158,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     if (agentId === sourceSpecialist.id && action === 'plan') sourceReview.validate(input?.sourceReview);
     if (agentId === sourceSpecialist.id && action === 'improve') sourceReview.validateChange(input?.sourceChange);
     if (agentId === browserQaSpecialist.id && action === 'test' && !input?.browserQa?.steps?.length &&
-      !(browserQa?.canPlay && input?.browserQa?.player) &&
+      !(browserQa?.canPlay && input?.browserQa?.player) && !input?.browserQa?.cinematicReturn &&
       !Object.hasOwn(courierRuns, input?.browserQa?.courierRun) &&
       input?.browserQa?.inspect !== true && input?.browserQa?.film !== true && !Object.hasOwn(storyRuns, input?.browserQa?.storyRun)) {
       throw new StudioError('Draft the Browser Playtest Specialist’s task from a saved revision in Workbench.');
