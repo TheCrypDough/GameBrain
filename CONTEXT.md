@@ -96,6 +96,10 @@ Choosing a test from a version review creates a planning draft. The creator can 
 
 The creator can write a change against a specific attempt, even before sharing the result. The direction becomes a Canvas note on the tested version, including its playback mark or choice when present. The attempt keeps its own observation and judgment. A separate revision can be compared using the original specialist’s instructions. The comparison belongs to that direction, even if another attempt used the same frame.
 
+### Returning test team
+
+After a creator compares a directed revision and records a verdict, the original test specialists return in their saved order. The first specialist owns a proposed edit, the final specialist owns the repeat check, and any intervening specialists explain risks and how to isolate them. The Main Studio Agent recommends the next step. Agreement keeps the original specialist’s credit. The creator chooses what to try and what to share from a private attempt.
+
 ### Canvas note
 
 A project brief posted while reviewing one revision on the live Canvas. It identifies the player, preview, gameplay clip or review notes the creator had open. A creator can mark a playback position on video. The reference stays with that post when another revision arrives.

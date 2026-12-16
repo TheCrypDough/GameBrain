@@ -2062,8 +2062,10 @@ function revisionDiscussion(base, path, saved, guide) {
   const time = ms => !film || experiment || paths ? '' : ms === undefined ? ' · no matching time' : ' · ' + (ms / 1000).toFixed(3) + ' s';
   const preferred = ['baseline', 'candidate'].includes(saved.verdict);
   return `<details class="compare-consult${experiment || paths ? ' experiment-discussion' : ''}" id="revision-discussion"${plans.length || experiment || paths ? ' open' : ''}>
-    <summary>${paths ? 'Ask the team about this choice' : 'Plan another revision'}</summary>
-    <p>${paths ? 'The Editor can explain the cut. The Playability Specialist can suggest how to check whether viewers had time to decide.' :
+    <summary>${evidence.check ? 'Review with the test team' : paths ? 'Ask the team about this choice' : 'Plan another revision'}</summary>
+    ${evidence.check ? `<p class="prose"><strong>${e(evidence.check.author)} · Original check</strong><br>${e(evidence.check.instructions)}</p>` : ''}
+    <p>${evidence.check ? 'Choose the version you want to discuss. The team can suggest one edit and show you how to check whether you need it.' :
+      paths ? 'The Editor can explain the cut. The Playability Specialist can suggest how to check whether viewers had time to decide.' :
       'Choose a version to review with the team. You can play it and ask a question on the same screen.'}</p>
     <nav class="row" aria-label="Discuss on Canvas">
       <a class="quiet" href="${discussionUrl(base, saved.id, saved.baseline_id)}">Discuss original on Canvas</a>
@@ -2071,8 +2073,8 @@ function revisionDiscussion(base, path, saved, guide) {
     </nav>
     ${plans.map(({ id, revisionId, recheckId }, i) => `<p><a href="${base}/missions/${e(id)}">${i ? 'Earlier discussion ' + i : 'Open latest discussion'}</a>
       ${revisionId ? ` · <a href="${recheckId ? base + '/canvas?recheck=' + e(recheckId) : discussionUrl(base, saved.id, revisionId, id)}">${recheckId ? 'Open original check' : 'Resume on Canvas'}</a>` : ''}</p>`).join('')}
-    <p>${[crew[2], crew[0], crew[1], 'Main Studio Agent'].map(e).join(' → ')}</p>
-    ${experiment || paths ? `${paths ? '' : '<p>Get a check you can try now and one edit to try on a copy.</p>'}
+    <p>${[crew.at(-1), ...crew.slice(0, -1), 'Main Studio Agent'].map(e).join(' → ')}</p>
+    ${experiment || paths ? `${paths || evidence.check ? '' : '<p>Get a check you can try now and one edit to try on a copy.</p>'}
       <div class="experiment-sides">
         <p><strong>Original · ${e(saved.baseline_label)}</strong><br>${e(evidence.labels[0])}</p>
         <p><strong>Revision · ${e(saved.candidate_label)}</strong><br>${e(evidence.labels[1])}</p>
@@ -2093,7 +2095,7 @@ function revisionDiscussion(base, path, saved, guide) {
           area('message', experiment ? 'What should the team know about your test?' : film ? 'What did you notice when you watched or listened? What should change?' :
           'What happened when you played? What should feel different?', specialistMessageLimit)}
         <p class="muted">${paths ? 'The team reads your question and the two saved paths and timings. They cannot watch the film. Viewer reports and your verdict stay private.' : experiment
-          ? 'The team gets your message, criterion and saved evidence for this version, including available test steps or render settings. Only the Main Studio Agent gets the earlier idea after the team replies. Your verdict and notes stay private unless you include them in the message. Planning only.'
+          ? 'The team gets your message, criterion, check and saved evidence for this version, including available test steps or render settings. Only the Main Studio Agent gets the earlier idea after the team replies. Your verdict and notes stay private unless you include them in the message. Planning only.'
           : `The project conversation gets your message, the criterion, your starting point and ${film ? 'saved timing' : 'available test counts'}.
           Your verdict and private observations stay here. This step only plans.`}</p>
         <button class="action">${scope.mode === 'yolo' ? 'Start revision discussion · Scoped YOLO' : 'Draft revision discussion'}</button>
@@ -7420,7 +7422,7 @@ function replayDirection(base, comparisonId, missionId, taskId, reference, chang
   const label = ordinary ? 'Edit direction for option ' + (optionIndex + 1) :
     member ? 'Use or adjust this edit · ' + member.author : 'Use or adjust the lead’s edit';
   const anchor = `direction-${e(taskId)}-${member ? 'specialist' : '1'}`;
-  const target = inline ? 'target="_blank" rel="noopener" ' + (member ? 'data-replay-craft' :
+  const target = inline ? 'target="_blank" rel="noopener" ' + (member && !member.agreed ? 'data-replay-craft' :
     optionIndex === 1 ? 'data-replay-alternative' : 'data-replay-edit') : '';
   return `<details class="replay-edit${inline ? '' : ' compare-consult'}"${inline ? '' : ` id="${anchor}" open`}>
     <summary>${e(label)}</summary>
@@ -7445,6 +7447,46 @@ function compareContribution(member, change, tradeoff) {
     (member.tradeoff === tradeoff ? '' : `<p>${e(member.author)} · Another risk · ${e(member.tradeoff)}</p>`);
 }
 
+// A matching edit gets one form and retains the specialist's authorship.
+// Keep the decision close to the check. The full meeting stays expandable.
+function returningReview(base, { id, goal, tasks, source }, proposal, lesson, replies, requestId, craftId) {
+  const { comparisonId, canvasReference: ref } = source;
+  const lead = tasks.at(-1);
+  const [check, edit] = proposal.options;
+  const change = proposedEdit(edit, ref.repeat);
+  const member = proposal.contribution;
+  const agreed = member && change === member.change;
+  const first = proposal.recommendation === 1;
+  const handoff = tasks.slice(2, -2).map((task, i) => `<div class="craft-review" data-craft-review>
+      <strong>${e(task.specialist)} → ${e(tasks[i + 3].specialist)}</strong>
+      <p class="prose">${e(task.answer)}</p></div>`).join('');
+  const practice = `<dl><dt>${e(check.tasks[0].specialist)} · Check both versions</dt>
+      <dd>${e(check.tasks[0].instructions)}</dd></dl>
+    <a class="${first ? 'action' : 'quiet'}" target="_blank" rel="noopener" href="${base}/canvas?recheck=${e(id)}">Try this check on Canvas ↗</a>`;
+  const copy = `<dl><dt>${agreed ? e(member.author) + ' and ' + e(lead.specialist) + ' agree' : 'Proposed edit from ' + e(lead.specialist)}</dt>
+      <dd>${e(change)}</dd><dt>Possible downside</dt><dd>${e(edit.tradeoff)}</dd></dl>
+    ${proposal.prepared ? '<p class="muted">The lead chose from Studio’s suggestions.</p>' : ''}
+    ${replayDirection(base, comparisonId, id, lead.id, ref, change, requestId, true, agreed ? { ...member, agreed } : undefined)}
+    ${member ? compareContribution(member, change, edit.tradeoff) : ''}
+    ${member && !agreed ? replayDirection(base, comparisonId, id, lead.id, ref, member.change, craftId, true, member) : ''}`;
+  return `<section class="replay-decision returning-review" aria-label="Team review" data-team-reply="${e(id)}">
+    <p class="replay-source">${e(ref.label)}${ref.playable ? ' · ' + e(ref.repeat) : ''}${Number.isInteger(ref.view.ms) ? ' · ' + (ref.view.ms / 1000).toFixed(3) + ' s' : ''}</p>
+    <h3>${e(lead.specialist)} · ${first ? 'Check first' : 'Try one edit on a copy'}</h3>
+    ${first ? practice : copy}
+    ${handoff}
+    ${first ? copy : practice}
+    <p class="replay-source">The team worked from text. You judge the result.</p>
+    <details><summary>Team handoffs</summary>
+      <blockquote class="prose">${e(goal)}</blockquote>
+      <p>${e(ref.selectedEvidence ?? ref.repeat)}</p>
+      ${source.earlierSuggestion && source.ideaStatus !== 'absent' ? `<p>${source.ideaStatus === 'tried' ?
+        'You tried' : 'Earlier idea · unverified'} · ${e(source.earlierSuggestion)}</p>` : ''}
+      ${replies}<p><strong>${e(lead.specialist)}</strong></p><p>${e(lesson)}</p>
+      <a target="_blank" rel="noopener" href="${base}/missions/${e(id)}">Open team mission ↗</a>
+    </details>
+  </section>`;
+}
+
 // The report belongs to the creator. The facts belong to the frozen
 // version. Only the proposal and the choice of check come from the team.
 export function replayEvidence(base, reference) {
@@ -7464,7 +7506,7 @@ export function replayDecision(base, { id, goal, state, tasks, source }, inline 
   const proposal = !next && last?.lead_proposal && JSON.parse(last.lead_proposal);
   const progress = state === 'draft' ? 'Awaiting approval' : state === 'paused' ? 'Paused' :
     next ? (runLabels[next.run_state] ?? 'Next') + ' · ' + next.specialist : 'Open the mission to review the replies';
-  const replies = tasks.slice(0, 3).filter(task => task.run_state === 'completed' && task.answer).map(task =>
+  const replies = tasks.slice(0, -1).filter(task => task.run_state === 'completed' && task.answer).map(task =>
     `<p><strong>${e(task.specialist)}</strong></p><p class="prose">${e(task.answer)}</p>`).join('');
   const pending = `<p class="replay-progress" role="status">${done}/${tasks.length} replies · ${e(progress)}</p>${replies}`;
   if (!source.experimentNoteId) {
@@ -7481,6 +7523,9 @@ export function replayDecision(base, { id, goal, state, tasks, source }, inline 
   }
   const check = proposal && proposal.options[0].tasks[0].instructions;
   const lesson = proposal && replayLesson(reference, check, proposal.recommendation);
+  if (inline && lesson && reference.returningRoles) {
+    return returningReview(base, { id, goal, tasks, source }, proposal, lesson, replies, requestId, craftId);
+  }
   const mark = reference.view?.ms;
   const selected = Number.isInteger(mark) ? 'Your review mark · ' + (mark / 1000).toFixed(3) + ' s'
     : reference.selectedEvidence ?? reference.repeat;

@@ -166,6 +166,7 @@ function directionExperiment(db, projectId, noteId) {
   return { noteId, revisionId: row.revision_id, label: row.label, missionId: row.id,
     ...(method && { lesson: { compare: method.compare, hint: method.hint } }),
     source: row.source, ms: row.position_ms, kind: ref.medium, lead: check.specialist,
+    ...(ref.returningRoles && { returningRoles: ref.returningRoles, returningCheck: check.instructions }),
     direction: row.body.split('\n').slice(row.path_note ? 3 : 1).join('\n'), comparisonId: row.comparison_id,
     // Only the proposal, never the creator's private wording, is background
     // for the next discussion. The question can change on the next comparison.

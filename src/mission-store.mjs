@@ -314,8 +314,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const delegate = ['game', 'film', 'audience'].find(kind => creativeGuides[kind].lead === lead);
     const task = selected.tasks[0];
     if (!pair.verdict || link?.brief_id !== source.experimentNoteId ||
-        ![pair.baseline_id, pair.candidate_id].includes(reference.revisionId) || !delegate || roles.length !== 2 ||
-        selected.tasks.length !== 1 || task.roleId !== roles[1] || task.action !== 'plan' || task.instructions !== team.replies[2].body) {
+        ![pair.baseline_id, pair.candidate_id].includes(reference.revisionId) || !delegate ||
+        (reference.returningRoles ? !isDeepStrictEqual(roles, reference.returningRoles) : roles.length !== 2) ||
+        selected.tasks.length !== 1 || task.roleId !== roles.at(-1) || task.action !== 'plan' || task.instructions !== team.replies.at(-1).body) {
       throw new StudioError('The saved check does not match this discussion.', 409);
     }
     const { view, revisionId } = reference;
@@ -587,11 +588,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
 
   function discussionReply(row) {
     const steps = db.prepare(`SELECT t.id, t.specialist, r.state AS run_state, j.result -> '$.leadProposal' AS lead_proposal,
-        CASE WHEN t.position <= 3 AND j.answer = r.answer THEN r.answer END AS answer
+        CASE WHEN t.agent_id = ? AND j.answer = r.answer THEN r.answer END AS answer
       FROM mission_task t LEFT JOIN mission_run r ON r.task_id = t.id
       LEFT JOIN local_job j ON j.task_id = t.id AND j.id = r.delivery_id AND j.provider = 'ollama'
         AND j.status = 'completed' AND r.state = 'completed'
-      WHERE t.mission_id = ? ORDER BY t.position`).all(row.id);
+      WHERE t.mission_id = ? ORDER BY t.position`).all(specialistConsultant.id, row.id);
     return { id: row.id, goal: row.goal, state: row.state, source: JSON.parse(row.source), tasks: steps };
   }
 
@@ -3337,7 +3338,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const experiment = source.experimentNoteId && releaseExperiment(db, projectId, source.experimentNoteId);
       return { comparisonId, reference, reply, outcome, pathReview: Boolean(source.pathNoteId), criterion: pair.criterion, listening: guide.listening,
         signature: source.comparisonSignature, current: source.comparisonSignature === guide.signature,
-        crew: [guide.crew[2], ...guide.crew.slice(0, 2), studioLead.name],
+        crew: [guide.crew.at(-1), ...guide.crew.slice(0, -1), studioLead.name],
         ...(experiment && { method: { lead: experiment.lead, repeat: experiment.repeat, contributor: experiment.contributor } }) };
     },
     directQuestion(projectId, requestId) {
@@ -3593,7 +3594,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             previousQuestion: check.reference.repeat + ' ' + check.instructions };
         } else if (comparison) {
           const pair = comparisons.get(projectId, comparison.id);
-          const snapshot = comparisonDiscussion(db, browserReports, projectId, pair);
+          const snapshot = comparisonDiscussion(db, browserReports, projectId, pair, crewTests);
           if (!snapshot || snapshot.signature !== comparison.signature || snapshot.evidence.kind !== delegate ||
               !isDeepStrictEqual(roleIds, snapshot.roles ?? comparisonRoles(delegate))) {
             throw new StudioError('The comparison evidence changed. Review it again.', 409);
@@ -3645,13 +3646,15 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           } else if (delegate) {
             input.canvasQuestion.leadTask = taskIds[0];
             if (index > 1) input.canvasQuestion.previousTask = taskIds.at(-1);
+            if (source.canvasReference?.returningRoles && index > 2) input.canvasQuestion.editTask = taskIds[1];
           }
           const task = { specialist: role.name, agentId: specialistConsultant.id, action: 'plan',
             instructions: checkAdvice ? 'Check whether the proposed test can demonstrate the recommended design. Cite the original reply.' :
               source.pathNoteId && index === 1 ? 'Explain how the cut could affect the decision. Give the creator a replay check using the saved actions and timing.' :
               source.pathNoteId && index === 2 ? 'Build on the Editor’s suggestion. Teach how to distinguish choosing from running out of time. Keep the destinations fixed.' :
               source.experimentNoteId && index === 1 ? 'Propose one small change on a copy. Explain what it should help the creator notice.' :
-              source.experimentNoteId && index === 2 ? 'Check the previous suggestion against the unchanged version. Teach the creator what to look or listen for before editing.' :
+              source.experimentNoteId && index === roles.length - 1 ? 'Check the previous suggestion against the unchanged version. Teach the creator what to look or listen for before editing.' :
+              source.experimentNoteId && index > 1 ? `Review the ${roles[index - 1].name}’s suggestion from your craft. Pass a risk and a way to isolate it to the ${roles[index + 1].name}.` :
               delegate && !index ? `Give each person a specific planning assignment in order. Team: ${roles.slice(1).map(member => member.name).join(' → ')}.` :
               delegate ? `Use the assignment from the ${roles[0].name}.${index > 1 ? ' Build on the reply from the ' + roles[index - 1].name + '.' : ''} ${roles[index + 1] ? 'Pass a concrete decision to the ' + roles[index + 1].name + '.' : 'Explain how the creator can test the combined advice.'}` :
               'Answer the creator’s Canvas question directly from your role. Explain a practical next step and how the creator can judge it.' };
@@ -5477,7 +5480,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       }
     },
     comparisonDiscussion(projectId, saved) {
-      const snapshot = comparisonDiscussion(db, browserReports, projectId, saved);
+      const snapshot = comparisonDiscussion(db, browserReports, projectId, saved, crewTests);
       if (!snapshot) return;
       const plans = comparisonCheckMissions(projectId, saved.id, 'specialistWork.canvasSource');
       return { ...snapshot, plans, crew: snapshot.crew ?? comparisonCrew(snapshot.evidence.kind).map(([role]) => role) };
@@ -7049,6 +7052,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       if (input?.canvasQuestion?.leadTask || input?.launchLead) {
         const leadTask = input.launchLead ?? input.canvasQuestion.leadTask;
         const previousTask = input.canvasQuestion?.previousTask;
+        const editTask = input.canvasQuestion?.editTask;
         // Resolve the approved task IDs, never the newest replies from these roles.
         const completed = db.prepare(`
           SELECT t.specialist, r.answer, j.result FROM mission_task t
@@ -7060,10 +7064,15 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         const jobs = lead?.result && JSON.parse(lead.result).delegation;
         const job = jobs?.[claim.position - 2];
         const prior = previousTask && completed.get(claim.mission_id, previousTask, claim.position - 1, specialistConsultant.id);
+        const edit = editTask && completed.get(claim.mission_id, editTask, 2, specialistConsultant.id);
+        if (editTask && (!edit?.answer || !JSON.parse(edit.result)?.replayEdit)) {
+          return { blockedReason: 'The team needs the original proposed edit from this discussion.' };
+        }
         if (!job?.assignment || job.id !== input.specialistWork.roleId || (!input.launchLead && claim.position > 2 && !prior?.answer)) {
           return { blockedReason: 'This specialist needs the original lead assignment and preceding handoff from this discussion.' };
         }
         input.specialistWork.delegatedTask = { lead: lead.specialist, assignment: job.assignment,
+          ...(edit && { proposal: { author: edit.specialist, text: edit.answer } }),
           ...(input.specialistWork.canvasSource?.impressionId && job.impressionFocus && { impressionFocus: job.impressionFocus }),
           ...(prior && { previous: { author: prior.specialist, text: prior.answer.slice(0, specialistMessageLimit),
             excerpt: prior.answer.length > specialistMessageLimit } }) };
