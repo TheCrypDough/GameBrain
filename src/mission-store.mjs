@@ -60,6 +60,7 @@ import { comparisonCrew, comparisonDiscussion, comparisonPlanSource, comparisonR
 import { cueLabel, listeningCrew, retakeCrew, soundCrew, soundEvidence, timingOptions } from './sound-review.mjs';
 import { checkedIconOptions, iconCrew } from './icon-crew.mjs';
 import { createVoiceAuditions } from './voice-auditions.mjs';
+import { createShotDirections } from './shot-missions.mjs';
 import { iconSize } from './icon-workshop.mjs';
 import { cueTime } from './stage-sound.mjs';
 import { releaseExperiment } from './release-experiment.mjs';
@@ -934,7 +935,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       throw new StudioError('A first playable slice plan keeps its gameplay and playtest handoff together.', 409);
     }
     if (db.prepare(`SELECT 1 FROM mission_task WHERE mission_id = ? AND COALESCE(input -> '$.comparisonCoach',
-      input -> '$.soundReview', input -> '$.listeningReview', input -> '$.cueTrial', input -> '$.iconRequest', input -> '$.voiceAudition') IS NOT NULL`).get(missionId)) {
+      input -> '$.soundReview', input -> '$.listeningReview', input -> '$.cueTrial', input -> '$.iconRequest',
+      input -> '$.voiceAudition', input -> '$.shotStudy') IS NOT NULL`).get(missionId)) {
       throw new StudioError('The comparison keeps both specialists and the department lead together.', 409);
     }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.planStage') IS NOT NULL").get(missionId)) {
@@ -2689,6 +2691,23 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
 
   const auditions = createVoiceAuditions({ db, write, scope, mission, create, insertTask, startReady, tasks,
     experimentWork, repairResult, batchIdPattern, projectDecisions });
+  const shotDirections = createShotDirections({ db, write, content, scope, mission, tasks, insertTask,
+    startReady, create, batchIdPattern, experimentWork, repairResult });
+
+  function saveHiggsfieldDraft(projectId, current, higgsfieldShot, shotSource) {
+    if (!current?.agents.includes(higgsfieldSpecialist.id) || !current.actions.includes('render')) {
+      throw new StudioError('Allow Render for the Higgsfield specialist in this project’s mission scope.', 409);
+    }
+    const importing = Boolean(higgsfieldShot.existingId);
+    const title = (importing ? 'Import ' : 'Generate ') + higgsfieldShot.title;
+    const draft = create(projectId, { title, goal: 'Retain a verified Higgsfield MP4 for private review and use in a cut.' });
+    insertTask(draft, 1, { specialist: higgsfieldSpecialist.name, agentId: higgsfieldSpecialist.id, action: 'render',
+      instructions: importing ? 'Check the exact existing API request and verify its returned MP4.'
+        : 'Submit one approved request to Higgsfield. Verify the generated MP4.' },
+    { workspace: current.workspace, higgsfieldShot, ...(shotSource && { shotSource }) });
+    return draft;
+  }
+
   const consultations = createSpecialistConversations(db, write, { project: requireProject, scope, create, insertTask, startReady, library, projectDecisions });
 
   function createToolSearchPlan(projectId, briefId, current, plan, validateTask) {
@@ -2722,6 +2741,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
   return {
     scope,
     auditions,
+    shotDirections,
     teamChecks,
     revisionCrew,
     crewTests,
@@ -6792,19 +6812,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       });
     },
     draftHiggsfieldShot(projectId, higgsfieldShot) {
-      return write(() => {
-        const current = scope(projectId);
-        if (!current?.agents.includes(higgsfieldSpecialist.id) || !current.actions.includes('render')) {
-          throw new StudioError('Allow Render for the Higgsfield specialist in this project’s mission scope.', 409);
-        }
-        const importing = Boolean(higgsfieldShot.existingId);
-        const title = (importing ? 'Import ' : 'Generate ') + higgsfieldShot.title;
-        const draft = create(projectId, { title, goal: 'Retain a verified Higgsfield MP4 for private review and use in a cut.' });
-        insertTask(draft, 1, { specialist: higgsfieldSpecialist.name, agentId: higgsfieldSpecialist.id, action: 'render',
-          instructions: importing ? 'Check the exact existing API request and verify its returned MP4.'
-            : 'Submit one approved request to Higgsfield. Verify the generated MP4.' }, { workspace: current.workspace, higgsfieldShot });
-        return draft;
-      });
+      return write(() => saveHiggsfieldDraft(projectId, scope(projectId), higgsfieldShot));
+    },
+    draftDirectedShot(projectId, renderId, id, fields, shot) {
+      return shotDirections.sendDraft(projectId, renderId, id, fields, shot, saveHiggsfieldDraft);
     },
     draftTuning(projectId, missionId, taskId) {
       return write(() => {
@@ -6968,6 +6979,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         soundReview: firstInput?.soundReview,
         iconRequest: firstInput?.iconRequest,
         voiceAudition: firstInput?.voiceAudition,
+        shotStudy: firstInput?.shotStudy,
+        shotSource: firstInput?.shotSource,
         listeningReview: firstInput?.listeningReview,
         cueTrial: firstInput?.cueTrial,
         directionBuild: firstInput?.directionBuild && gameDirection(projectId, firstInput.directionBuild.noteId),
@@ -7205,6 +7218,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             throw new StudioError('Reopen the comparison under the current scope.', 409);
           }
           if (input?.voiceAudition?.card) auditions.checkCharacter(projectId, input.voiceAudition);
+          if (input?.shotStudy) {
+            if (input.shotStudy.scopeId !== current.id) throw new StudioError('Rehearse under the current project permissions.', 409);
+            shotDirections.lookup(projectId, input.shotStudy);
+          }
+          if (input?.shotSource) shotDirections.verifySource(projectId, input);
           if (input?.comparisonQa && input.comparisonQa.scopeId !== current.id) {
             throw new StudioError('Draft another comparison playtest under the current scope.', 409);
           }
@@ -7366,6 +7384,14 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       if (input?.researchTrial) {
         try { trials.verify(claim.project_id, claim.agent_id, claim.action, claim.position, input); }
         catch (error) { return { blockedReason: error.message }; }
+      }
+      if (input?.shotStudy || input?.shotSource) {
+        try {
+          if (input.shotStudy) shotDirections.prepare(claim, input);
+          else shotDirections.verifySource(claim.project_id, input);
+        } catch (error) {
+          return { blockedReason: error instanceof StudioError ? error.message : 'Check the original camera rehearsal before continuing.' };
+        }
       }
       if (input?.voiceAudition) {
         try { auditions.prepare(claim, input); }
@@ -7715,11 +7741,12 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const researchStage = input?.specialistWork?.engineStudy?.stage ?? input?.specialistWork?.engineEvidence?.stage;
       const researchReports = ['engine', 'review', 'lead'].includes(researchStage);
       const auditionLead = input?.voiceAudition && claim.position === 5;
-      const collate = auditionLead || researchReports || rehearsalLead || readerReview || releaseTeam || input?.leadReview || input?.council?.seat === 'improvement' || compareLead;
+      const shotTeam = input?.shotStudy && claim.position > 1;
+      const collate = shotTeam || auditionLead || researchReports || rehearsalLead || readerReview || releaseTeam || input?.leadReview || input?.council?.seat === 'improvement' || compareLead;
       const launch = input?.specialistWork?.launch;
       const useLaunchLead = Boolean(launch?.channel && !launch.followUp);
       const priorLimit = ['source', 'qa'].includes(researchStage) || input?.canvasQuestion || input?.launchLead || input?.filmPaths || input?.cameraCrew || input?.weatherPass || input?.editPlan || input?.editInspection ? 0 : input?.leadReview ? input.leadReview.priorReports ?? leadReviewTeam.length - 1
-        : auditionLead || researchReports || releaseTeam || readerReview ? claim.position - 1 : compareLead || rehearsalLead ? 2 : collate ? Object.keys(councilSeats).length - 1 : input?.council ? 0 : 1;
+        : shotTeam || auditionLead || researchReports || releaseTeam || readerReview ? claim.position - 1 : compareLead || rehearsalLead ? 2 : collate ? Object.keys(councilSeats).length - 1 : input?.council ? 0 : 1;
       // Both crafts and the department lead get the same Project Lead brief.
       // Only the two craft replies are alternatives for the final decision.
       const carryBrief = input?.rehearsalRequest?.comparisonId && claim.position > 2;

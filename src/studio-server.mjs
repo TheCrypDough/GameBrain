@@ -96,6 +96,8 @@ import { sceneRoles } from './scene-team.mjs';
 import { createGitHubToolSearch, toolQuery } from './tool-search.mjs';
 import { readLocalModelOptions } from './local-model-options.mjs';
 import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, creatorLeaderboardPage, cutPage, editComparisonPage, editorRegressionPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, moderationPage, playPage, playableFilmPage, playableTeaserPage, previewPage, productionDebriefPage, projectDecisionsPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, exitRetestPage, specialistConversationPage, specialistDirectory, spotlightPage, spotlightRoundPage, steamKitPage, studioHome, studioSpotlightPage, transcriptPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
+import { shotPageStyle } from './shot-page.mjs';
+import { directShot } from './shot-route.mjs';
 import { auditionPage, auditionStyle, offlineAudition } from './voice-audition-page.mjs';
 import { createVoiceRunner, voiceProviders, voiceScriptLimit, voiceSpecialist } from './voice-runner.mjs';
 import { readVoiceRecording, voiceSeconds } from './voice-recording.mjs';
@@ -188,7 +190,7 @@ import { threeStarters } from './three-starters.mjs';
 import { copyReviewPage, invitationPage, releaseStep } from './studio-pages.mjs';
 
 const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), 'utf8') + '\n' +
-  listeningStyle + '\n' + iconStyle + '\n' + auditionStyle + '\n' +
+  listeningStyle + '\n' + iconStyle + '\n' + auditionStyle + '\n' + shotPageStyle + '\n' +
   await readFile(new URL('./flight-report.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./rescue-report.css', import.meta.url), 'utf8');
 const canvasStyle = await readFile(new URL('./live-canvas.css', import.meta.url), 'utf8');
@@ -203,7 +205,7 @@ const filmProgressScript = await readFile(new URL('./film-progress.js', import.m
 const outcomeReplayScript = await readFile(new URL('./film-outcome-browser.js', import.meta.url), 'utf8');
 const filmMomentScript = await readFile(new URL('./film-moment.js', import.meta.url), 'utf8');
 const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'stage-player.js', 'replay-render.js', 'crew-comparison.js', 'rehearsal-crew.js', 'plan-stage-player.js',
-  'sound-audition.js', 'film-sound-editor.js', 'sound-room.js', 'listening-room.js', 'icon-workshop.js', 'voice-audition.js', 'research-excerpts.js', 'research-frames.js'].map(async file =>
+  'sound-audition.js', 'film-sound-editor.js', 'sound-room.js', 'listening-room.js', 'icon-workshop.js', 'voice-audition.js', 'shot-playback.js', 'research-excerpts.js', 'research-frames.js'].map(async file =>
   ['/' + file, await readFile(new URL('./' + file, import.meta.url), 'utf8')])));
 const comparisonGuideScript = await readFile(new URL('./comparison-guide.js', import.meta.url), 'utf8');
 const comparisonPracticeScript = await readFile(new URL('./comparison-practice.js', import.meta.url), 'utf8');
@@ -312,6 +314,7 @@ const geniePreviewRoute = new RegExp(`^/studio/projects/(${uuid})/content/projec
 const somaMotionRoute = new RegExp(`^/studio/projects/(${uuid})/content/motion$`);
 const motionGenerationRoute = new RegExp(`^/studio/projects/(${uuid})/content/motion/(generate|transition)(?:/([a-f0-9]{64})/(blend|bvh|library))?$`);
 const renderPreviewRoute = new RegExp(`^/studio/projects/(${uuid})/content/renders/([a-f0-9]{64})/(preview|captions)$`);
+const directionRoute = new RegExp(`^/studio/projects/(${uuid})/content/renders/([a-f0-9]{64})/direction(?:/(${uuid})(?:/(preview|higgsfield|pin))?)?$`);
 const blenderLibraryRoute = new RegExp(`^/studio/projects/(${uuid})/content/renders/([a-f0-9]{64})/library$`);
 const storyboardRenderRoute = new RegExp(`^/studio/projects/(${uuid})/content/renders/([a-f0-9]{64})/storyboard$`);
 const studioPlayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/play(?:/(export))?$`);
@@ -1209,6 +1212,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const gameDesignTarget = path.match(gameDesignRoute);
       const workbenchTarget = path.match(workbenchRoute);
       const browserQaTarget = path.match(browserQaRoute);
+      const shotDirection = path.match(directionRoute);
       const renderPreview = path.match(renderPreviewRoute);
       const auditionTarget = path.match(auditionRoute);
       const voiceTarget = path.match(voiceRoute);
@@ -1222,7 +1226,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const npcDialogue = path.match(npcDialogueRoute);
       const environmentTarget = path.match(environmentRoute);
       const iconTarget = path.match(iconRoute);
-      const privateMedia = iconTarget?.[2] || preview?.[3] || studioPlay?.[3] || materialsTarget?.[3] || androidApk || androidBundle || revisionPackage || blenderModelsTarget?.[3] === 'download' || assetMedia || renderPreview
+      const privateMedia = shotDirection?.[4] === 'preview' || iconTarget?.[2] || preview?.[3] || studioPlay?.[3] || materialsTarget?.[3] || androidApk || androidBundle || revisionPackage || blenderModelsTarget?.[3] === 'download' || assetMedia || renderPreview
         || environmentTarget?.[3] === 'course-map' || ['blend', 'bvh'].includes(motionGenerationTarget?.[4])
         || ['blend', 'cache'].includes(nedoTarget?.[4])
         || tripoModelsTarget?.[3] === 'download' || higgsfieldTarget?.[3] === 'preview' || geniePreviewTarget?.[3] === 'video' || generation?.[3] === 'preview'
@@ -4760,6 +4764,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const render = store.content.render(projectId, renderId, { includeTrial: true });
           return kind === 'captions' ? serveCaptions(response, method, render.captions)
             : await reviewMedia.serve(request, response, render.preview);
+        }
+        if (shotDirection) {
+          back = '/studio/projects/' + shotDirection[1] + '/content/shots';
+          return await directShot(shotDirection, { method, request, response, query: url.searchParams, formData, redirect,
+            page, store, runner, reviewMedia, pin: libraryFiles && pinRender, blenderProvenance,
+            signedIn: () => sessions.find(origin, request.headers.cookie)?.id === session.id });
         }
         const saveBlender = path.match(blenderLibraryRoute);
         if (method === 'POST' && saveBlender && libraryFiles && reviewMedia) {

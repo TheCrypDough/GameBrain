@@ -120,6 +120,10 @@ camera.data = scene.camera.data.copy()
 camera.name = "Story Camera"
 camera.data.lens = 42
 scene.collection.objects.link(camera)
+from mathutils import Vector
+camera.keyframe_insert(data_path="location", frame=2)
+camera.location += camera.rotation_euler.to_quaternion() @ Vector((1.5, 0, -0.5))
+camera.keyframe_insert(data_path="location", frame=5)
 bpy.ops.wm.save_as_mainfile(filepath=str(inbox / "shot.blend"))
 texture = bpy.data.images.load(str(inbox / "external.png"))
 texture.use_fake_user = True
@@ -222,6 +226,11 @@ bpy.ops.wm.save_as_mainfile(filepath=str(inbox / "unpacked.blend"))
     assert.deepEqual(render.storyboard, { id: boardId, version: 2, shotId: boardShot.id });
     assert.deepEqual([render.blender.scene, render.blender.camera, render.blender.frames], ['Fixture Set', 'Story Camera', 4]);
     assert.deepEqual(render.blender.cuts, [{ frame: 2, camera: 'Story Camera' }]);
+    assert.equal(render.blender.movement.length, 4);
+    assert.ok(render.blender.movement[0].every(n => Math.abs(n) < .001));
+    const [right, up, forward, turn] = render.blender.movement[3];
+    assert.ok(Math.abs(right - 1.5) < .001 && Math.abs(up) < .001 && Math.abs(forward - .5) < .001 && turn < .1);
+    assert.deepEqual(render.blender.lenses, [42, 42, 42, 42]);
     assert.match(render.blender.version, /^\d+\.\d+/u);
     assert.ok(Math.abs(render.durationSeconds - 4 / 24) < 0.04);
     assert.deepEqual(await readFile(join(inbox, 'shot.blend')), source);

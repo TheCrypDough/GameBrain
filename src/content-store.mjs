@@ -221,7 +221,8 @@ export function createContentStore(db, write, project, storyboards, library, can
     }
     // Fresh cuts can inherit a rate from pinned Studio renders. Leave
     // mixed or unmeasured sources at the standard preview setting.
-    const rates = db.prepare(`SELECT DISTINCT COALESCE(j.result ->> '$.frameRate', j.result ->> '$.blender.fps') AS rate
+    const rates = db.prepare(`SELECT DISTINCT COALESCE(j.result ->> '$.frameRate', j.result ->> '$.blender.fps',
+        j.result ->> '$.shotPreview.rate') AS rate
       FROM content_clip c LEFT JOIN library_render r ON r.version_id = c.version_id
       LEFT JOIN local_job j ON j.id = r.render_id AND j.status = 'completed'
       WHERE c.cut_id = ?`).all(id);
