@@ -4,6 +4,7 @@ import { canRunBrowserQa } from './browser-qa-plan.mjs';
 import { verifyCaptions, webVtt } from './captions.mjs';
 import { createLocalWorker } from './local-worker.mjs';
 import { required, StudioError } from './studio-fields.mjs';
+import { createCreatorChoices, openingId } from './creator-choice.mjs';
 
 export const playableFilmSchema = `
   CREATE TABLE content_playable_film (
@@ -161,7 +162,7 @@ export function validateFilm(graph) {
   }
 }
 
-export function createPlayableFilmStore(db, write, getProject, content) {
+export function createPlayableFilmStore(db, write, getProject, content, studioIdea) {
   const read = db.prepare('SELECT version, graph FROM content_playable_film WHERE project_id = ?');
   function current(projectId) {
     getProject(projectId);
@@ -186,12 +187,20 @@ export function createPlayableFilmStore(db, write, getProject, content) {
     return { graph, version: saved.version, renders: resolveRenders(projectId, graph) };
   }
   return {
+    choices: createCreatorChoices(db, write, studioIdea),
     // Called inside the transaction that saves the assembled web build.
     attachPlan(revisionId, { graph, version }) {
-      if (graph.direction) db.prepare('INSERT INTO playable_origin VALUES (?, ?, ?)')
+      if (graph.direction?.choiceId) db.prepare('INSERT INTO creator_choice_origin VALUES (?, ?, ?)')
+        .run(revisionId, graph.direction.choiceId, version);
+      else if (graph.direction) db.prepare('INSERT INTO playable_origin VALUES (?, ?, ?)')
         .run(revisionId, graph.direction.missionId, version);
     },
     origin(projectId, revisionId) {
+      const direct = db.prepare(`SELECT c.id, o.draft_version AS version, c.opening ->> '$.opening' AS title
+        FROM creator_choice_origin o JOIN revision v ON v.id = o.revision_id
+        JOIN creator_choice c ON c.id = o.choice_id AND c.project_id = v.project_id
+        WHERE v.project_id = ? AND v.id = ?`).get(projectId, revisionId);
+      if (direct) return { ...direct, fromIdea: true, creatorChoice: true };
       return db.prepare(`SELECT o.proposal_id AS id, o.draft_version AS version, m.title, t.specialist,
           CASE WHEN i.plan_mission = lead.mission_id THEN 1 ELSE 0 END AS fromIdea
         FROM playable_origin o JOIN revision v ON v.id = o.revision_id
@@ -204,10 +213,12 @@ export function createPlayableFilmStore(db, write, getProject, content) {
     },
     progress(projectId, proposalId) {
       const draft = this.draft(projectId);
-      const versions = db.prepare(`SELECT v.id, v.label, o.draft_version AS version, v.mission_id AS screening
-        FROM playable_origin o JOIN revision v ON v.id = o.revision_id
+      const versions = db.prepare(`SELECT v.id, v.label, o.draft_version AS version, v.mission_id AS screening FROM (
+          SELECT revision_id, proposal_id, draft_version FROM playable_origin UNION ALL
+          SELECT revision_id, choice_id, draft_version FROM creator_choice_origin
+        ) o JOIN revision v ON v.id = o.revision_id
         WHERE v.project_id = ? AND o.proposal_id = ? ORDER BY v.rowid DESC LIMIT 6`).all(projectId, proposalId);
-      if (draft?.direction?.missionId !== proposalId) return { versions, otherDraft: Boolean(draft) };
+      if (openingId(draft?.direction) !== proposalId) return { versions, otherDraft: Boolean(draft) };
       let ready = true;
       try { validateFilm(draft); } catch (err) {
         if (!(err instanceof StudioError)) throw err;
@@ -257,9 +268,12 @@ export function createPlayableFilmStore(db, write, getProject, content) {
       if (forReview) validateFilm(graph);
       return write(() => {
         const previous = sameVersion(projectId, fields.version);
-        // Only the server can supply a chosen proposal. A later direct edit
-        // keeps the original comparison, including after new team labels.
+        // A creator can try several openings before editing. An old rehearsal
+        // must never relabel the draft that they chose to keep.
         const prior = previous && JSON.parse(previous.graph).direction;
+        if (direction?.choiceId && previous && prior?.choiceId !== direction.choiceId) {
+          throw new StudioError('A different draft is open. Reopen the film editor.', 409);
+        }
         if (direction) graph.direction = direction;
         else if (prior && fields.detachPlan !== 'yes') graph.direction = prior;
         const renders = resolveRenders(projectId, graph);

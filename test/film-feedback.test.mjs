@@ -334,6 +334,33 @@ test('the sound role chooses an unspoiled listening check only for a timed cue c
   assert.match(general.read('{"listen":"Try softer footsteps.","replay":"Wait for a gap."}').answer, /softer footsteps/u);
 });
 
+test('schema 95 upgrades a playable idea and its edited draft without inventing an opening', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'gamebrain-choice-upgrade-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const file = join(root, 'studio.sqlite');
+  const store = openStudio(file);
+  const requestId = randomUUID(), brief = 'A private rehearsal';
+  const project = store.exploreIdea({ requestId, brief });
+  store.chooseIdea(project, { briefId: requestId, direction: 'interactive', title: 'Arrival', creator: 'Studio', description: 'An arrival.' });
+  store.playableFilms.save(project, { version: '0', title: 'First pass', opening: 's1', 'scene-s1-label': 'Keep me' });
+  const draft = store.playableFilms.draft(project);
+  store.close();
+  const old = new DatabaseSync(file);
+  old.exec('DROP TABLE creator_choice_origin; DROP TABLE creator_choice; PRAGMA user_version = 95;');
+  old.close();
+  const upgraded = openStudio(file);
+  try {
+    assert.equal(upgraded.studioIdea(project).body, brief);
+    assert.deepEqual(upgraded.playableFilms.draft(project), draft);
+    assert.deepEqual(upgraded.ideaPlans(project), []);
+  } finally { upgraded.close(); }
+  const check = new DatabaseSync(file);
+  try {
+    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 96);
+    assert.deepEqual(check.prepare('PRAGMA foreign_key_check').all(), []);
+  } finally { check.close(); }
+});
+
 test('an upgrade preserves an existing untimed audience note, finding and listing from schema 79', async t => {
   const root = await mkdtemp(join(tmpdir(), 'gamebrain-film-migration-'));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -360,7 +387,7 @@ test('an upgrade preserves an existing untimed audience note, finding and listin
     assert.deepEqual(upgraded.comparisons.forFinding(project, finding), []);
   } finally { upgraded.close(); }
   const check = new DatabaseSync(file, { readOnly: true });
-    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 95);
+    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 96);
   assert.deepEqual(check.prepare('PRAGMA foreign_key_check').all(), []);
   check.close();
 });

@@ -514,6 +514,64 @@ test('one idea can become a film without a local model, project permissions or a
   assert.match(await page(boards), /The lantern dims. The sea answers./u);
 });
 
+test('a creator choice works offline, stays in one project and cannot replace another draft', async t => {
+  const { store, post, page, send } = await studio(t, { offline: true });
+  const briefId = randomUUID(), brief = 'A key turns in the empty house.';
+  const room = await post('/studio/idea/explore', { requestId: briefId, brief });
+  const project = room.split('/')[3], film = '/studio/projects/' + project + '/content/playable-film';
+  const choose = { intent: 'choose', briefId, direction: 'interactive', title: 'Caller', creator: 'Studio', description: 'One door.' };
+  await post(room, choose);
+  const first = await page(film);
+  assert.ok(first.includes(brief));
+  assert.doesNotMatch(first, /Render a cut before|Use finished footage/);
+  const requestId = first.match(/name="requestId" value="([^"]+)"/u)[1];
+  const fields = { requestId, briefId, opening: 'A knock <twice>', action1: 'Answer', action2: 'Listen',
+    outcome1: 'The cat', outcome2: 'The wind', waitChoice: '0', mode: 'during' };
+  const start = film + '/opening';
+  assert.equal((await send(start, { ...fields, action2: ' ANSWER ' })).status, 400);
+  assert.equal((await send(start, { ...fields, outcome2: fields.opening })).status, 400);
+  assert.equal((await send(start, { ...fields, waitChoice: '3' })).status, 400);
+  assert.equal((await send(start, { ...fields, mode: 'later' })).status, 400);
+  assert.equal((await send(start, { ...fields, briefId: randomUUID() })).status, 409);
+  const path = await post(start, fields);
+  assert.equal(await post(start, fields), path);
+  assert.equal((await send(start, { ...fields, action2: 'Hide' })).status, 409);
+  const id = path.split('/').at(-1);
+  const stage = await page(path);
+  assert.match(stage, /A knock &lt;twice&gt;/);
+  assert.match(stage, /data-mode="after" data-wait="0"/);
+  assert.doesNotMatch(stage, /Allow planning and draft crew rehearsal|<twice>/);
+  assert.equal((await send(path, { intent: 'team', allow: 'plan', scopeId: '', requestId: randomUUID() })).status, 409);
+  assert.equal(store.ideaPlans(project).length, 1);
+  assert.ok((await page(room)).includes(path));
+  assert.ok((await page(film)).includes(path));
+
+  const otherId = randomUUID();
+  const other = await post('/studio/idea/explore', { requestId: otherId, brief });
+  const second = other.split('/')[3];
+  await post(other, { ...choose, briefId: otherId, direction: 'film' });
+  assert.equal((await send(path.replace(project, second))).status, 404);
+  assert.equal((await send(start.replace(project, second), { ...fields, briefId: otherId, requestId: randomUUID() })).status, 409);
+  const alternative = await post(start, { ...fields, opening: 'A bell', waitChoice: '1', mode: 'after', requestId: randomUUID() });
+  assert.match(await page(alternative), /data-mode="after" data-wait="1"/);
+  const stale = film + '?fromPlan=' + alternative.split('/').at(-1);
+  const draft = { version: '0', intent: 'save', title: 'Edited', opening: 's1', 'scene-s1-label': 'My door' };
+  await post(film + '?fromPlan=' + id, draft);
+  assert.ok((await page(film)).includes('My door'));
+  assert.match(await page(alternative), /Current film draft/);
+  assert.equal((await send(stale)).status, 409);
+  assert.equal((await send(stale, draft)).status, 409);
+  assert.equal((await send(stale, { ...draft, version: '1' })).status, 409);
+  assert.equal((await send(start, { ...fields, requestId: randomUUID() })).status, 409);
+  assert.equal(await post(start, fields), path);
+  const saved = store.playableFilms.draft(project);
+  assert.equal(saved.direction.choiceId, id);
+  assert.equal(saved.scenes[0].label, 'My door');
+  assert.equal(saved.version, 1);
+  assert.equal(store.missions.scope(project), undefined);
+  assert.equal(store.missions.list(project).length, 0);
+});
+
 test('a standalone video brief leads to a private storyboard or cut without a game or model', async t => {
   const { store, post, page, send, origin, cookie } = await studio(t, { offline: true });
   const video = '/studio/idea/video';

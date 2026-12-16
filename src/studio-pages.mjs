@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { proposedEdit } from './release-experiment.mjs';
+import { openingId } from './creator-choice.mjs';
 import { storyEvent, storySounds } from './story-game.mjs';
 import { outcomeLabel, outcomeTeams, outcomeTiming, reviewConstraint } from './film-outcomes.mjs';
 import { voiceDraft } from './voice-draft.mjs';
@@ -2765,7 +2766,8 @@ function practicePaths({ projectId, revisionId, plan }) {
   const cue = r => r.trigger === 'wait' ? 'Leave the controls untouched' : 'Choose “' + r.action + '”';
   const first = plan.paths[0];
   return `<section class="film-practice" aria-label="Try the paths" data-practice>
-    <div class="row"><a href="${base}/missions/${plan.id}">${e(plan.specialist)}</a> · Draft ${plan.version}
+    <div class="row">${plan.creatorChoice ? `<a href="${base}/content/playable-film/stage/${plan.id}">Your rehearsal</a>` :
+      `<a href="${base}/missions/${plan.id}">${e(plan.specialist)}</a>`} · Draft ${plan.version}
       ${plan.fromIdea ? `<a href="${base}/idea">Idea and team</a>` : ''}</div>
     <div class="practice-cue">
       <div role="status">
@@ -4486,12 +4488,13 @@ function filmDirection(project, direction, graph) {
       c.label === action && labels.get(c.next) === outcome && (timing?.next === c.next) === (direction.waitChoice === i + 1))) &&
     (!timing || timing.mode === direction.mode);
   return `<section class="panel film-direction">
-    <div><span class="eyebrow">Chosen plan · ${e(direction.title)}</span><h2>${e(direction.opening)}</h2>
+    <div><span class="eyebrow">${direction.choiceId ? 'Your opening' : 'Chosen plan · ' + e(direction.title)}</span><h2>${e(direction.opening)}</h2>
     ${direction.brief.length > 240 ? `<details><summary>Original brief${direction.excerpt ? ' (excerpt)' : ''}</summary><p class="prose">${e(direction.brief)}</p></details>`
       : `<p class="prose">${e(direction.brief)}${direction.excerpt ? ' … (excerpt)' : ''}</p>`}
-    <div class="row"><a href="${missions}/${e(direction.missionId)}">Chosen mission</a>
-      <a href="${project}/content/playable-film/stage/${e(direction.missionId)}">Rehearse without footage</a>
-      <a href="${missions}/${e(direction.fromMission)}#task-${e(direction.fromTask)}">Team discussion</a></div></div>
+    <div class="row">${direction.choiceId ? `<a href="${project}/idea">Idea and team</a>` :
+      `<a href="${missions}/${e(direction.missionId)}">Chosen mission</a>
+      <a href="${missions}/${e(direction.fromMission)}#task-${e(direction.fromTask)}">Team discussion</a>`}
+      <a href="${project}/content/playable-film/stage/${e(openingId(direction))}">Rehearse without footage</a></div></div>
     <div>${openingPaths(direction)}
     ${graph ? `<p>${matches ? 'The saved opening, choices and destination names match the plan.' :
       'The saved opening, paths or timing differ from the plan. Check your edits before screening.'}</p>` : ''}
@@ -4503,7 +4506,7 @@ function filmDirection(project, direction, graph) {
 export function playableFilmPage(project, draft, renders, available, finding, incomingRender, screeningScope, team, plan, fromPlan, outcome, checkNote, placements) {
   const path = projectPath(project.id) + '/content';
   const action = path + '/playable-film' + (checkNote ? '?checkNote=' + e(checkNote.brief_id) : outcome ? '?outcome=' + e(outcome.brief_id)
-    : fromPlan ? '?fromPlan=' + e(fromPlan.missionId) : finding ? '?finding=' + e(finding.id) : '');
+    : fromPlan ? '?fromPlan=' + e(openingId(fromPlan)) : finding ? '?finding=' + e(finding.id) : '');
   const direction = fromPlan ?? draft?.direction;
   const seed = id => ({ id, label: '', renderId: '', choices: [] });
   const scenes = draft ? draft.scenes.map(scene => ({ ...scene })) : ['s1', 's2', 's3'].map(seed);

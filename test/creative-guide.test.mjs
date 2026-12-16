@@ -333,6 +333,153 @@ async function crewStudio(t, { model, delegate, fixture, packets, recovery, tran
     firstPrompt: () => builderPrompt };
 }
 
+function stageTeamReply(request, train = false) {
+  const artist = request.format.properties.shot1.properties.scene;
+  const result = artist && train ? {
+    shot1: { scene: 'Midnight train', move: 'Push in' },
+    shot2: { scene: 'Doors open to daylight', move: 'Hold' },
+    shot3: { scene: 'Midnight train', move: 'Pull back' },
+    reason: 'Move closer as the voice calls. Pull away if the viewer stays outside.'
+  } : artist ? {
+    shot1: { scene: 'Inside the lift', move: 'Push in' },
+    shot2: { scene: 'Doors open to daylight', move: 'Hold' },
+    shot3: { scene: 'Doors open to the train', move: 'Pull back' },
+    reason: 'Use the same opening doors so we notice the destination.'
+  } : {
+    shot1: { seconds: '3 seconds', sound: 'Ticking', cue: 'At the start' },
+    shot2: { seconds: '2 seconds', sound: 'Bell and strings', cue: 'At the start' },
+    shot3: { seconds: '2 seconds', sound: 'Low rumble', cue: 'Halfway in' },
+    reason: 'Does the ticking give you time to choose?'
+  };
+  return { complete: true, message: { role: 'assistant', content: JSON.stringify(result) } };
+}
+
+test('one idea leads to a creator choice, a crew rehearsal and a private playable revision', {
+  skip: !renderEnabled || !process.env.GAMEBRAIN_TEST_CHROMIUM, timeout: 240_000
+}, async t => {
+  const packets = [], recovery = {}, errors = [];
+  const transport = process.env.GAMEBRAIN_TEST_PLAN_STAGE_TRANSPORT === '1';
+  const fixture = { provider: 'ollama', model: 'mock', async installedDigest() { return 'a'.repeat(64); },
+    async complete(request) { return stageTeamReply(request, true); } };
+  const { store, screen, origin, worker, runner, send } =
+    await crewStudio(t, { delegate: true, fixture, packets, recovery, transport });
+  screen.on('pageerror', error => errors.push(error.message));
+  const brief = 'The last train arrives empty and my voice is calling from inside.';
+  const fits = async () => assert.ok(await screen.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  const link = name => screen.getByRole('link', { name, exact: true });
+  for (const [direction, label] of [['game', 'Try a first build'], ['film', 'Plan shots'], ['interactive', 'Create a choice']]) {
+    await screen.goto(origin + '/studio');
+    await screen.locator('#idea-brief').fill(brief);
+    await screen.getByRole('button', { name: 'Explore this idea' }).tap();
+    await screen.locator('[name=direction][value=' + direction + ']').check();
+    await screen.locator('[name=title]').first().fill('Inside the last train');
+    await screen.getByRole('button', { name: 'Set project direction' }).tap();
+    await link(label).waitFor();
+    await Promise.all([screen.waitForNavigation(), link(label).tap()]);
+    assert.ok((await screen.locator('body').innerText()).includes(brief));
+    await fits();
+  }
+  const film = new URL(screen.url()).pathname;
+  const project = film.split('/')[3];
+  const fields = { opening: 'The midnight train', action1: 'Follow the voice', action2: 'Stay outside',
+    outcome1: 'I meet myself', outcome2: 'The voice fades' };
+  for (const [key, value] of Object.entries(fields)) await screen.locator('[name=' + key + ']').fill(value);
+  await screen.getByRole('button', { name: 'Save and rehearse' }).tap();
+  await screen.locator('[data-select="0"][aria-current]').waitFor();
+  const path = new URL(screen.url()).pathname;
+  const id = path.split('/').at(-1);
+  assert.equal(path, film + '/stage/' + id);
+  assert.equal(store.ideaPlans(project)[0].id, id);
+  assert.equal(store.missions.scope(project), undefined);
+  assert.equal(store.missions.list(project).length, 0);
+  await fits();
+  assert.equal(await screen.locator('[name=scene0]').inputValue(), 'rail');
+  await screen.locator('[name=seconds0]').selectOption('2');
+  const play = () => screen.locator('[data-play]').tap();
+  await play();
+  await screen.locator('[data-choice="1"]').tap();
+  await screen.locator('.fork-monitor[data-scene="1"]').waitFor();
+  await play();
+  await screen.locator('.fork-monitor[data-scene="2"]').waitFor();
+  assert.equal(store.content.renders(project).length, 0);
+
+  const approve = async count => {
+    await screen.waitForURL('**/missions/*');
+    const missionId = new URL(screen.url()).pathname.split('/').at(-1);
+    const details = () => store.missions.details(project, missionId);
+    assert.equal(details().state, 'draft');
+    assert.equal(details().tasks.length, count);
+    await Promise.all([screen.waitForNavigation(), screen.locator('form[action$="/authorize"] button').tap()]);
+    for (let i = 0; i < count * 2; i++) { await worker.tick(); await runner.stop(); }
+    const done = details();
+    assert.ok(done.complete, JSON.stringify(done.tasks.map(task => [task.run_state, task.last_error])));
+    await screen.reload();
+    await link('Return to rehearsal').tap();
+    await screen.locator('[data-select="0"][aria-current]').waitFor();
+    return done;
+  };
+  const allow = screen.getByRole('button', { name: 'Allow planning and draft crew rehearsal' });
+  const original = await allow.evaluate(button => Object.fromEntries(new FormData(button.form, button)));
+  assert.throws(() => store.missions.draftPlanStage(project, id, original, () => {
+    throw new Error('Crew unavailable');
+  }, undefined, process.cwd()), /Crew unavailable/);
+  assert.equal(store.missions.scope(project), undefined);
+  assert.equal(store.missions.list(project).length, 0);
+  await allow.tap();
+  const crew = await approve(2);
+  assert.deepEqual(crew.tasks.map(task => task.specialist), ['Storyboard Artist', 'Editor']);
+  if (transport) assert.equal(crew.tasks[1].model_provider, 'OpenBot transport / Ollama');
+  assert.ok(JSON.stringify(packets.at(-1).priorHandoff).includes('shot1'));
+  assert.ok(JSON.stringify(packets[0]).includes(fields.action1));
+  assert.deepEqual(store.missions.scope(project).actions, ['plan']);
+  assert.equal((await send(path, original)).status, 409);
+  const study = store.missions.planStage(project, id);
+  assert.equal(study.shots.length, 3);
+  assert.equal(await screen.locator('[data-lesson]').textContent(), 'Editor · ' + study.team.editor);
+  const checkCue = async () => {
+    const cue = await screen.locator('[data-lesson]').boundingBox();
+    const action = await screen.locator('[data-play]').boundingBox();
+    assert.ok(cue.y >= 0 && cue.y + cue.height <= action.y && action.y + action.height <= 812);
+  };
+  await checkCue();
+  await screen.setViewportSize({ width: 1280, height: 812 });
+  await checkCue();
+  await screen.setViewportSize({ width: 375, height: 812 });
+  await screen.locator('.production-access button[name=allow]').tap();
+  await screen.waitForURL(origin + path + '?mission=' + study.id);
+  await screen.locator('button[value=scenes]').tap();
+  await approve(3);
+  await link('Review in playable film editor').tap();
+  await screen.locator('[name=revision]').fill('Last train rehearsal');
+  assert.ok(!store.playableFilms.draft(project));
+  await screen.getByRole('button', { name: 'Create private revision' }).tap();
+  await screen.waitForURL('**/play');
+  const revision = store.latestRevision(project).id;
+  await screen.locator('[data-capture]').waitFor();
+  const frame = screen.frameLocator('iframe.web-player');
+  const player = await frame.locator('html').evaluate(element => element.outerHTML);
+  assert.ok(player.includes(fields.action2) && !player.includes(brief) && !player.includes(id) && !player.includes(study.team.editor));
+  await frame.locator('#start-film').tap();
+  await frame.getByRole('button', { name: fields.action1, exact: true }).tap();
+  await frame.locator('#screen[data-scene=s2]').waitFor();
+  await screen.locator('[data-note]').waitFor();
+  assert.equal(await link('Your rehearsal').getAttribute('href'), path);
+  await link('Idea and team').tap();
+  assert.equal(await link('Try the paths').getAttribute('href'), '/studio/projects/' + project + '/revisions/' + revision + '/play');
+  await fits();
+  assert.deepEqual(errors, []);
+  assert.equal(store.catalog().length, 0);
+  recovery.verify = async (restored, builds) => {
+    assert.equal(restored.studioIdea(project).body, brief);
+    assert.equal(restored.ideaPlans(project)[0].film.versions[0].id, revision);
+    assert.equal(restored.playableFilms.origin(project, revision).id, id);
+    assert.deepEqual(restored.missions.planStage(project, id, study.id).shots, study.shots);
+    const { build } = restored.revisionWebBuild(project, revision);
+    assert.ok(!JSON.stringify(build).includes(brief) && !JSON.stringify(build).includes(id));
+    await builds.verify(build);
+  };
+});
+
 test('one idea keeps the opening discussion and playable-film handoffs in one private project', { timeout: 900_000 }, async t => {
   const packets = [], recovery = {};
   const model = process.env.GAMEBRAIN_TEST_IDEA_OPENBOT;
@@ -4550,19 +4697,7 @@ test('one idea stages a playable choice and a standalone movie without supplied 
       return { complete: true, message: { role: 'assistant', content: JSON.stringify(result) } };
     }
     if (!request.format?.properties?.shot3) return guide.complete(request);
-    const artist = request.format.properties.shot1.properties.scene;
-    const result = artist ? {
-      shot1: { scene: 'Inside the lift', move: 'Push in' },
-      shot2: { scene: 'Doors open to daylight', move: 'Hold' },
-      shot3: { scene: 'Doors open to the train', move: 'Pull back' },
-      reason: 'Use the same opening doors so we notice the destination.'
-    } : {
-      shot1: { seconds: '3 seconds', sound: 'Ticking', cue: 'At the start' },
-      shot2: { seconds: '2 seconds', sound: 'Bell and strings', cue: 'At the start' },
-      shot3: { seconds: '2 seconds', sound: 'Low rumble', cue: 'Halfway in' },
-      reason: 'Does the ticking give you time to choose?'
-    };
-    return { complete: true, message: { role: 'assistant', content: JSON.stringify(result) } };
+    return stageTeamReply(request);
   } };
   const { store, post, send, worker, runner, origin, screen, mediaRoot, webBuilds } =
     await crewStudio(t, { model, delegate: true, fixture, packets, recovery, transport });
@@ -4966,6 +5101,9 @@ test('one idea stages a playable choice and a standalone movie without supplied 
   assert.deepEqual(directed.scenes[0].timing, changed.scenes[0].timing);
   assert.equal(store.catalog().length, 0);
   assert.deepEqual(errors, []);
+  // Render the teasers before queueing the retry checks. The transport and
+  // live-model runs intentionally leave those extra sound missions unsent.
+  const teasers = await makeSavedTeasers({ store, worker, runner, send, post, project, mediaRoot, session, playable: directedGame, screen, origin });
   const autoFields = { ...session.fields, requestId: randomUUID(), scopeId: automatic };
   const next = await (await send(session.path, autoFields)).json();
   assert.equal(next.state, 'ready');
@@ -5000,7 +5138,6 @@ test('one idea stages a playable choice and a standalone movie without supplied 
     notes: 'Keep the clock still for a moment.', filmRenderId: c.renderId });
   const movieC = store.latestRevision(project).id;
   await revisitSavedScenes({ session, project, screen, origin, movieB, movieC, playableB: newGame, playableC: directedGame });
-  const teasers = await makeSavedTeasers({ store, worker, runner, send, post, project, mediaRoot, session, playable: directedGame, screen, origin });
   for (const review of [direction, checked]) review.candidate.revisionId = movieC;
   recovery.verify = async (restored, builds, state) => {
     assert.deepEqual(restored.playableFilms.draft(project), directed);
