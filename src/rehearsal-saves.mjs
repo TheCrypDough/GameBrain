@@ -89,10 +89,17 @@ export function createRehearsalSaves(db, readReview) {
   }
 
   function destinations(projectId, missionId) {
-    return db.prepare(`SELECT s.selection, s.revision_id, r.label, s.storyboard_id, s.version
+    return db.prepare(`SELECT s.selection, s.revision_id, r.label, s.storyboard_id, s.version,
+        (SELECT json_group_array(json_object('id', id, 'profile', profile, 'verdict', verdict)) FROM (
+          SELECT c.id, j.result ->> '$.browserQa.profile' AS profile, c.verdict
+          FROM crew_comparison k JOIN revision_comparison c ON c.id = k.comparison_id
+          JOIN local_job j ON j.id = k.revised_job WHERE k.review_id = s.mission_id AND c.project_id = m.project_id AND
+            (c.candidate_id = s.revision_id OR (j.result ->> '$.animatic.id' = s.storyboard_id
+             AND j.result ->> '$.animatic.version' = s.version)) ORDER BY k.rowid DESC LIMIT 8)) AS comparisons
       FROM rehearsal_save s JOIN mission m ON m.id = s.mission_id
       LEFT JOIN revision r ON r.id = s.revision_id AND r.project_id = m.project_id
-      WHERE m.project_id = ? AND s.mission_id = ? ORDER BY s.rowid DESC LIMIT 8`).all(projectId, missionId);
+      WHERE m.project_id = ? AND s.mission_id = ? ORDER BY s.rowid DESC LIMIT 8`).all(projectId, missionId)
+      .map(({ comparisons, ...save }) => ({ ...save, comparisons: JSON.parse(comparisons) }));
   }
   return { record, get, destinations };
 }

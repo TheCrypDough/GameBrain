@@ -3960,6 +3960,13 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           }
           const previous = this.rehearsalReview(projectId, source, previousId);
           point.earlier = earlierProposal(previous, option, point.index);
+          if (previous.production) {
+            production = rehearsalResult(projectId, source, previous.production.job);
+            if (!production?.active || !isDeepStrictEqual(previous.production, production.result)) {
+              throw new StudioError('Reopen the original production review.', 409);
+            }
+            point.production = production.result.summary;
+          }
         }
         Object.assign(point, rehearsalConstraint(point, fields.keep));
         const prior = db.prepare(`SELECT m.id, t.input FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1

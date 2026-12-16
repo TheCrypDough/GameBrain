@@ -154,7 +154,7 @@ import { maxInspectionImageBytes } from './raster-image.mjs';
 import { liveCanvasPage, liveCanvasFeed, workingPanel, crewUpdate, crewReports } from './live-canvas-page.mjs';
 import { filmScene, playableScenes, gameScenes, gameScreeningPath } from './saved-scenes.mjs';
 import { rehearsalMoments } from './rehearsal-review.mjs';
-import { productionTrialPanel, rehearsalPanel, rehearsalThread } from './rehearsal-panel.mjs';
+import { crewComparisonPanel, productionTrialPanel, rehearsalPanel, rehearsalThread } from './rehearsal-panel.mjs';
 import { clueSummary, ideaPage, storyEditorPage, videoIdeaPage, writingSummary } from './idea-page.mjs';
 import { firstSequence, firstStory } from './idea-rehearsal.mjs';
 import { ideaAction, ideaDiscussion, ideaPath, ideaRoom, meetingReport, planReport } from './idea-room.mjs';
@@ -192,7 +192,7 @@ const cameraCrewScript = await readFile(new URL('./camera-crew-browser.js', impo
 const filmProgressScript = await readFile(new URL('./film-progress.js', import.meta.url), 'utf8');
 const outcomeReplayScript = await readFile(new URL('./film-outcome-browser.js', import.meta.url), 'utf8');
 const filmMomentScript = await readFile(new URL('./film-moment.js', import.meta.url), 'utf8');
-const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'stage-player.js', 'replay-render.js', 'rehearsal-crew.js', 'plan-stage-player.js',
+const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'stage-player.js', 'replay-render.js', 'crew-comparison.js', 'rehearsal-crew.js', 'plan-stage-player.js',
   'sound-audition.js', 'film-sound-editor.js', 'sound-room.js'].map(async file =>
   ['/' + file, await readFile(new URL('./' + file, import.meta.url), 'utf8')])));
 const comparisonGuideScript = await readFile(new URL('./comparison-guide.js', import.meta.url), 'utf8');
@@ -271,6 +271,7 @@ const androidApkRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uui
 const androidBundleRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/android-bundle$`);
 const revisionPackageRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/package$`);
 const councilRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/council$`);
+const crewComparisonRoute = new RegExp(`^/studio/projects/(${uuid})/crew-comparisons$`);
 const comparisonRoute = new RegExp(`^/studio/projects/(${uuid})/comparisons(?:/(${uuid})(?:/(guide|plan|direction|build|return-team|first-play|impressions|playtest|desktop-startup|render|renders/([a-f0-9]{64})/library))?)?$`);
 const editRoute = new RegExp(`^/studio/projects/(${uuid})/content/edits/(${uuid})(?:/(A|B|shots))?$`);
 const transcriptRoute = new RegExp(`^/studio/projects/(${uuid})/content/transcripts/(${uuid})(?:/(download|save))?$`);
@@ -3478,6 +3479,19 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return reply({ error: error.message }, error.status);
           }
         }
+        const crewComparison = path.match(crewComparisonRoute);
+        if (crewComparison) {
+          if (method !== 'POST') throw new StudioError('Use the results of a saved crew change.', 405);
+          const [, projectId] = crewComparison;
+          const fields = await formData(request, 4096, ['reviewId', 'job', 'revisionId']);
+          if (!/^[a-f0-9]{64}$/u.test(fields.job ?? '') || !fields.reviewId) {
+            throw new StudioError('Choose a saved result from the crew review.', 409);
+          }
+          const id = await store.crewComparisons.save(projectId, fields, { webBuilds, reviewMedia }, () => {
+            if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again to compare.', 401);
+          });
+          return redirect(response, `/studio/projects/${projectId}/comparisons/${id}`);
+        }
         const comparisonTarget = path.match(comparisonRoute);
         if (comparisonTarget) {
           const [, projectId, id, operation, renderId] = comparisonTarget;
@@ -3772,7 +3786,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               Object.keys(fields).some(key => !['verdict', 'observations', 'evidence'].includes(key)))) {
               throw new StudioError('Save only the verdict and observations for this comparison.', 400);
             }
-            store.comparisons.review(projectId, id, fields, fields.evidence === undefined ? undefined : saved => {
+            const linked = store.crewComparisons.link(projectId, id);
+            if (linked) {
+              const saved = store.comparisons.get(projectId, id);
+              await store.crewComparisons.reopen(projectId, saved, { webBuilds, reviewMedia });
+              if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again to compare.', 401);
+              if (fields.evidence !== linked.revised_job) throw new StudioError('Reopen this crew comparison before deciding.', 412);
+            }
+            store.comparisons.review(projectId, id, fields, linked || fields.evidence === undefined ? undefined : saved => {
               // Validate inside the write. A new paired test on another device
               // must not silently become the evidence in this team's discussion.
               const current = store.comparisons.filmPair(projectId, id) ? undefined : store.missions.comparisonGuide(projectId, saved);
@@ -3814,12 +3835,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const experiment = link && store.releaseExperiment(projectId, link.brief_id);
           if (link && !experiment) throw new StudioError('The saved experiment is unavailable.', 409);
           const cuePair = store.comparisons.cuePair(projectId, id);
-          const guide = pair || feedback || cuePair ? undefined : store.missions.comparisonGuide(projectId, saved);
+          const crewLink = store.crewComparisons.link(projectId, id);
+          const guide = pair || feedback || cuePair || crewLink ? undefined : store.missions.comparisonGuide(projectId, saved);
           const scope = store.missions.scope(projectId);
           const preferred = preferredRevision(saved);
           const discussion = saved.verdict && (experiment || pair ? store.missions.comparisonDiscussion(projectId, saved) : guide);
           const edit = store.comparisons.edits.origin(id);
-          const result = { edit, discussion: discussion && { ...discussion, scope, configured: runner.localTextConfigured } };
+          const result = { edit, crewLink, discussion: discussion && { ...discussion, scope, configured: runner.localTextConfigured } };
           const version = revisionId => {
             const variant = store.comparisonVariant(projectId, revisionId);
             return { ...variant, videoAvailable: Boolean(reviewMedia && variant.media), playable: Boolean(webBuilds && variant.build) };
@@ -3830,6 +3852,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const hold = pair && pair.candidate.mode === 'after' &&
               holdComparisonId(filmNote(store, projectId, pair.noteId, saved.baseline_id), pair.candidate.seconds) === saved.id;
             return canvasReply(response, comparisonReceipt(projectId, saved, { ...result, experiment, guide, filmReviewPair: { hold } }));
+          }
+          if (crewLink) {
+            const verified = await store.crewComparisons.reopen(projectId, saved, { webBuilds, reviewMedia });
+            result.crewPanel = crewComparisonPanel(projectId, saved, verified);
           }
           const playableVersion = revisionId => {
             const variant = preferred === revisionId ? result.next.variant : version(revisionId);
@@ -3866,8 +3892,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             experiment.sourceEdit = store.missions.comparisonSourceEdit(projectId, saved, experiment.noteId);
           }
           response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; frame-src 'self'; media-src 'self'` +
-            (guide ? "; img-src 'self'" : '') + (guide || experiment || edit || filmReviewPair ? "; connect-src 'self'" : '') +
-            (filmReviewPair || moment || guide || experiment || cuePair || edit || changes?.moves?.length ? "; script-src 'self'" : ''));
+            (guide ? "; img-src 'self'" : '') + (guide || experiment || edit || filmReviewPair || crewLink ? "; connect-src 'self'" : '') +
+            (filmReviewPair || moment || guide || experiment || cuePair || edit || crewLink || changes?.moves?.length ? "; script-src 'self'" : ''));
           return page(response, comparisonPage(project, saved, variants, {
             ...result,
             changes,

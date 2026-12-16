@@ -2296,15 +2296,15 @@ const holdVerdicts = { ...comparisonVerdicts, baseline: 'Prefer original', candi
 // The receipt is shared by regular and in-place saves. Download links
 // point to the selected revision without starting replacement players.
 
-export function comparisonReceipt(projectId, saved, { guide, experiment, next, discussion, edit, filmReviewPair }) {
+export function comparisonReceipt(projectId, saved, { guide, experiment, next, discussion, edit, filmReviewPair, crewLink }) {
   const base = projectPath(projectId);
   const path = base + '/comparisons/' + e(saved.id);
   return {
-    decision: `<p tabindex="-1" data-recorded><strong>${e((filmReviewPair?.hold ? holdVerdicts : comparisonChoices(guide || edit))[saved.verdict])}</strong></p>
-      ${experiment || edit ? `<p class="muted">Your private observations</p><p class="prose">${e(saved.observations)}</p>` : ''}
+    decision: `<p tabindex="-1" data-recorded><strong>${e((filmReviewPair?.hold ? holdVerdicts : comparisonChoices(guide || edit || crewLink))[saved.verdict])}</strong></p>
+      ${experiment || edit || crewLink ? `<p class="muted">Your private observations</p><p class="prose">${e(saved.observations)}</p>` : ''}
       ${next ? preferredExport(base, next.variant) : ''}
       ${next ? '<a href="#next-revision">Continue with preferred revision</a>'
-        : `${experiment || edit ? '' : '<p class="prose">' + e(saved.observations) + '</p>'}<p>No version was preferred. Check both revisions before choosing one for release.</p>`}
+        : `${experiment || edit || crewLink ? '' : '<p class="prose">' + e(saved.observations) + '</p>'}<p>No version was preferred. Check both revisions before choosing one for release.</p>`}
       ${discussion ? revisionDiscussion(base, path, saved, discussion) : ''}
       <div class="row"><a class="quiet" href="${base}/revisions/${e(saved.baseline_id)}/council">Baseline council</a>
       <a class="quiet" href="${base}/revisions/${e(saved.candidate_id)}/council">Candidate council</a></div>`,
@@ -2350,12 +2350,12 @@ function comparisonPractice(base, saved, { experiment, guide, changes, filmRevie
 }
 
 export function comparisonPage(project, saved, [baseline, candidate], exportOptions) {
-  const { moment, guide, cuePair, experiment, changes, edit } = exportOptions;
+  const { moment, guide, cuePair, experiment, changes, edit, crewLink, crewPanel } = exportOptions;
   const inlineGame = guide?.evidence.kind === 'game' && guide.canShowFrames && guide.frames?.every(f => f.available)
     && Boolean(baseline.src && candidate.src);
   const inlineFilm = guide?.evidence.kind === 'film' && baseline.videoAvailable && candidate.videoAvailable;
-  const verdicts = exportOptions.filmReviewPair?.hold ? holdVerdicts : comparisonChoices(guide || edit);
-  const guided = experiment || guide || edit || exportOptions.filmReviewPair;
+  const verdicts = exportOptions.filmReviewPair?.hold ? holdVerdicts : comparisonChoices(guide || edit || crewLink);
+  const guided = experiment || guide || edit || exportOptions.filmReviewPair || crewLink;
   const receipt = saved.verdict && comparisonReceipt(project.id, saved, exportOptions);
   const base = projectPath(project.id);
   const path = `${base}/comparisons/${e(saved.id)}`;
@@ -2368,14 +2368,14 @@ export function comparisonPage(project, saved, [baseline, candidate], exportOpti
       ${listeningReview(base, changes)}
       ${guided && !receipt ? comparisonPractice(base, saved, exportOptions, inlineGame) : ''}
       <div data-decision>${receipt ? receipt.decision : `<form method="post" action="${path}">
-          ${guided ? `<input type="hidden" name="evidence" value="${e(guide?.signature ?? 'none')}">` : ''}
+          ${guided ? `<input type="hidden" name="evidence" value="${e(crewLink?.revised_job ?? guide?.signature ?? 'none')}">` : ''}
           <label>Verdict<select name="verdict" required><option value="">Choose a verdict</option>${options(verdicts)}</select></label>
           ${area('observations', 'What did you observe?', comparisonLimits.observations)}
           <button class="action">Record verdict</button><p role="status"></p></form>`}</div>
       ${guided ? '<script defer src="/comparison-practice.js"></script>' : ''}
     </section>`;
   return layout(cuePair ? 'Compare gameplay cues' : 'Revision comparison', `
-    ${exportOptions.filmReviewPair?.hold ? '' : cuePair ? cueScreen(base, path, saved, cuePair, [baseline, candidate]) : experiment ?
+    ${crewPanel ? crewPanel + decision : exportOptions.filmReviewPair?.hold ? '' : cuePair ? cueScreen(base, path, saved, cuePair, [baseline, candidate]) : experiment ?
       `<div class="experiment-heading"><a class="back" href="${experiment.path ? outcomeUrl(base, baseline.id, experiment.noteId) : base + '/comparisons?experiment=' + e(experiment.noteId)}">← ${e(project.title)} · Experiment</a>
         <h1>Compare versions</h1></div>
       <section class="panel"><h2 class="prose">${e(saved.criterion)}</h2>
@@ -2396,10 +2396,11 @@ export function comparisonPage(project, saved, [baseline, candidate], exportOpti
       : `<div class="hero"><a class="back" href="${base}/comparisons">← Compare revisions</a><h1>Revision comparison</h1>
       <p>${e(project.title)}</p></div>
     <section class="panel"><h2>Shared criterion</h2><p class="prose">${e(saved.criterion)}</p></section>`}
-    ${!edit && !cuePair && baseline.videoAvailable && candidate.videoAvailable ? `<p>
+    ${!edit && !cuePair && !crewPanel && baseline.videoAvailable && candidate.videoAvailable ? `<p>
       <a class="quiet" href="${path}/impressions" target="_blank" rel="noopener">Compare first impressions ↗</a></p>` : ''}
     ${guide ? comparisonCoach(base, path, guide, [baseline, candidate], saved.verdict, inlineGame, changes) + decision : ''}
     ${exportOptions.filmReviewPair ? '' : receipt?.next || (guided ? '<div data-next-revision hidden></div>' : '')}
+    ${crewPanel ? '<details><summary>Full revisions and test results</summary>' : ''}
     ${exportOptions.filmReviewPair ? outcomeComparison(base, exportOptions.filmReviewPair, baseline, candidate, changes, experiment) +
       '<details><summary>Full revisions and test results</summary>' : ''}
     ${moment && !edit ? `<p>${moment.findingId ? `<a href="${base}/workbench/${e(moment.findingId)}#film-review">Return to the reported moment</a> · ` : ''}
@@ -2417,8 +2418,8 @@ export function comparisonPage(project, saved, [baseline, candidate], exportOpti
     ${baseline.build && candidate.build && (exportOptions.playtest?.configured || exportOptions.playtest?.runs.length)
       ? comparisonPlaytests(base, path, exportOptions.playtest) : ''}
     ${exportOptions.startup ? comparisonStartupChecks(base, path, [baseline, candidate], exportOptions.startup) : ''}
-    ${exportOptions.filmReviewPair ? '</details>' : ''}
-    ${exportOptions.guide || cuePair || edit ? '' : decision}
+    ${exportOptions.filmReviewPair || crewPanel ? '</details>' : ''}
+    ${exportOptions.guide || cuePair || edit || crewPanel ? '' : decision}
     ${exportOptions.filmReviewPair ? receipt?.next || '<div data-next-revision hidden></div>' : ''}
     ${exportOptions.configured || exportOptions.renders.length
       ? comparisonVideoExport(base, path, [baseline, candidate], exportOptions) : ''}`, 'studio');
