@@ -103,7 +103,7 @@ function writingNotes(report, field) {
   </aside>`;
 }
 
-export function storyEditorPage(project, revisionId, label, build, story, { report, writing, scope, canReview } = {}) {
+export function storyEditorPage(project, revisionId, label, build, story, { report, writing, scope, canReview, starter } = {}) {
   const picker = (name, caption, selected) => `<div class="row sound-picker" data-sound-picker>
     <label>${caption}<select name="${name}">${Object.entries(storySounds).map(([id, sound]) =>
       `<option value="${id}"${id === (selected || 'none') ? ' selected' : ''}>${sound}</option>`).join('')}</select></label>
@@ -113,16 +113,22 @@ export function storyEditorPage(project, revisionId, label, build, story, { repo
     <input name="${name}" maxlength="${limit}" value="${e(value)}" required></label>`;
   const area = (name, caption, value, limit) => `${writingNotes(writing, name)}<label>${caption}
     <textarea rows="3" name="${name}" maxlength="${limit}" required>${e(value)}</textarea></label>`;
-  return layout('Edit decisions', `<section class="idea">
-    <a class="back" href="${base}/canvas?revision=${revisionId}">← ${e(project.title)} · ${e(label)}</a>
+  const heading = starter ? 'Make a choice game' : 'Edit decisions';
+  return layout(heading, `<section class="idea">
+    ${starter ? `<a class="back" href="${base}/idea">← ${e(project.title)} · Your idea</a>
+    <h1>${heading}</h1>
+    <p>Try the <em>Night Mail</em> example. Can you find the dock with the sound off?</p>
+    <details><summary>Your private brief</summary><p class="prose">${e(starter.body)}</p></details>` :
+    `<a class="back" href="${base}/canvas?revision=${revisionId}">← ${e(project.title)} · ${e(label)}</a>
     <h1>Edit decisions</h1>
     <p class="muted">Players can turn on sound or replay each cue. Keep the clue in the text for players who play silently.</p>
     <p class="muted">Save a separate private revision. The original game and its test results stay intact.</p>
     <p><a href="${base}/revisions/${revisionId}/play">Export the saved game to Godot or story JSON</a></p>
     ${clueSummary(base, revisionId, build, report, scope, canReview)}
-    ${writingSummary(base, revisionId, build, writing, scope, canReview)}
-    <form method="post" class="idea-form story-edit" action="${base}/revisions/${revisionId}/story">
-      <input type="hidden" name="sha256" value="${e(build.files[0].sha256)}">
+    ${writingSummary(base, revisionId, build, writing, scope, canReview)}`}
+    <form method="post" class="idea-form story-edit" action="${starter ? base + '/idea/rehearse' : base + '/revisions/' + revisionId + '/story'}">
+      ${starter ? `<input type="hidden" name="briefId" value="${starter.brief_id}">` :
+        `<input type="hidden" name="sha256" value="${e(build.files[0].sha256)}">`}
       <div>${story.turns.map((turn, i) => `<section class="panel" id="decision-${i + 1}">
         <div class="clue-header"><h2>Decision ${i + 1}</h2>
           <button type="button" class="quiet" hidden data-try="${i}">Play from here</button></div>
@@ -142,13 +148,14 @@ export function storyEditorPage(project, revisionId, label, build, story, { repo
         ${area('objective', 'Objective', story.objective, 180)}
         <div id="ending">${cueNote(report?.ending)}${area('ending', 'Ending', story.ending, 240)}</div>
         ${picker('endingSound', 'Ending sound', story.endingSound)}
-        ${field('label', 'New revision name', 'Story edit · ' + randomUUID().slice(0, 8), 80)}
+        ${field('label', 'New revision name', (starter ? 'First play · ' : 'Story edit · ') + randomUUID().slice(0, 8), 80)}
+        ${starter ? '<p>Save a private browser game. You can keep editing, ask specialists to check your clues or export a Godot project.</p>' : ''}
         <button class="action">Save and play revision</button></section></div>
-      <div id="rehearsal" hidden>
+      <div id="rehearsal"${starter ? ' data-open data-first-play' : ''} hidden>
         <div class="clue-header"><h2>Try your draft</h2><a href="#ending">Save options</a></div>
-        <p class="muted">Edits restart this preview. Progress stays here.</p>
+        ${starter ? '' : '<p class="muted">Edits restart this preview. Progress stays here.</p>'}
         <iframe title="Playable draft" sandbox="allow-scripts"></iframe>
-        <div class="clue-header"><a data-return href="#decision-1">Edit decision 1</a><a href="#clues">Clue review ↑</a></div>
+        <div class="clue-header"><a data-return href="#decision-1">Edit decision 1</a>${starter ? '<a href="#ending">Change the ending</a>' : '<a href="#clues">Clue review ↑</a>'}</div>
       </div>
     </form></section><script type="module" src="/story-sound-editor.js"></script>`, 'studio');
 }
@@ -201,6 +208,8 @@ export function videoIdeaPage(voice) {
           <h2>On your Canvas</h2>
           <p>Ask the team for direction, plan a storyboard or start a cut with footage from your Library.</p>
           <button class="action">Save video brief</button>
+          <p>Nothing filmed yet? Change the timing and sound of an example.</p>
+          <button class="quiet" name="action" value="rehearse">Save and try a two-shot cut</button>
           <p class="muted">This creates a private project. You decide when to run a mission.</p>
         </section>
       </form>
@@ -213,7 +222,7 @@ function moveFields(move) {
     <label>Manual check<textarea name="manualCheck" rows="3" maxlength="180" required>${e(move.check)}</textarea></label>`;
 }
 
-export function ideaPage({ project, brief, source, plan, scope, models, permitted, team, phone, canRecord, canReviewClues, starter, missionDispatch, voice, setup, browserAvailable }) {
+export function ideaPage({ project, brief, source, plan, scope, models, permitted, team, phone, canRecord, canReviewClues, starter, missionDispatch, voice, setup, browserAvailable, manual }) {
   const review = source?.review;
   const scenery = (key, label, choices, preset) => `<label>${label}<select name="${key}">
     <option value="">Team chooses</option>${Object.entries(choices).map(([id, name]) =>
@@ -290,7 +299,10 @@ export function ideaPage({ project, brief, source, plan, scope, models, permitte
         <section class="panel">
           <h2>${source ? 'Edit settings' : 'Browser prototype'}</h2>
           ${!missionDispatch ? '<p class="notice">Mission dispatch is held on this host.</p>' : ''}
-          ${!models.length ? `<p>To build, start Studio with an installed local text model. Use <code>GAMEBRAIN_OLLAMA_MODEL</code>, <code>GAMEBRAIN_OMARCHY_MODEL</code> or <code>GAMEBRAIN_LM_STUDIO_MODEL</code>.</p>
+          ${manual && !build ? `<p>Play a three-decision example and rewrite the clues. No model needed.</p>
+            ${project ? `<a class="action" href="${base}/idea/rehearse">Make a choice game</a>` :
+            '<button class="action" name="action" value="rehearse">Save and make a choice game</button>'}` : ''}
+          ${!models.length ? `<p>To build with the team, start Studio with an installed local text model. Use <code>GAMEBRAIN_OLLAMA_MODEL</code>, <code>GAMEBRAIN_OMARCHY_MODEL</code> or <code>GAMEBRAIN_LM_STUDIO_MODEL</code>.</p>
             <p>Choose <strong>${source ? 'Revise this game' : 'Build prototype'}</strong> beside your message when ready.</p>` :
             !permitted ? `<p>Allow Build for Local model prototype trial in the <a href="${base}/missions">project scope</a>.</p>` : `
             ${source ? '' : `<label>Game style<select name="style"><option value="story">Illustrated choices</option>
@@ -350,7 +362,7 @@ export function ideaPage({ project, brief, source, plan, scope, models, permitte
               'Creates a local project scope for Build plus any selected Plan and Test work.'} No publishing or source edits.</p>`}
           <div class="idea-actions">
           ${build && scope?.mode !== 'yolo' ? '<button class="action" name="action" value="mission">Review mission</button>' : ''}
-          ${!project ? `<button class="${build ? 'quiet' : 'action'}" name="action" value="save">Save idea only</button>` : ''}
+          ${!project ? `<button class="${build || manual ? 'quiet' : 'action'}" name="action" value="save">Save idea only</button>` : ''}
           ${build && scope?.mode !== 'mission' ? `<details${scope ? ' open' : ''}><summary>Scoped YOLO</summary>
             <p>Queue this build immediately. Future missions within the project scope can also run automatically.</p>
             <button class="quiet" name="action" value="yolo">Run with Scoped YOLO</button></details>` : ''}

@@ -425,6 +425,11 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     return readIdea(db, projectId, view);
   }
 
+  function connectIdea(projectId, briefId, direction = null) {
+    db.prepare('INSERT INTO studio_idea (project_id, brief_id, intro_id, plan_id, direction) VALUES (?, ?, ?, ?, ?)')
+      .run(projectId, briefId, randomUUID(), randomUUID(), direction);
+  }
+
   function release(id) {
     const entry = db.prepare(`${readRelease} WHERE r.id = ? AND r.withdrawn_at IS NULL
       AND ${activeHold('v.id')} IS NULL`).get(id);
@@ -1178,6 +1183,12 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     },
     // Creator-authored openings belong to the original idea, never to a
     // separate team discussion opened on another brief.
+    ideaStory(projectId, briefId, label = null) {
+      return db.prepare(`SELECT v.id, v.label, b.build ->> '$.files[0].sha256' AS sha256
+        FROM revision v JOIN revision_web_build b ON b.revision_id = v.id
+        WHERE v.project_id = ? AND b.build ->> '$.storyEdit.briefId' = ? AND (? IS NULL OR v.label = ?)
+        ORDER BY v.rowid DESC LIMIT 1`).get(projectId, briefId, label, label);
+    },
     ideaPlans(projectId, view) {
       const idea = studioIdea(projectId, view);
       return idea ? plansForMeeting(projectId, { direction: idea.direction, briefId: idea.brief_id,
@@ -1202,8 +1213,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         const id = insertProject({ title: 'Untitled idea · ' + requestId.slice(0, 8), media: 'content',
           creator: 'Studio', description: 'A project in development.' });
         db.prepare('INSERT INTO project_brief VALUES (?, ?, ?, ?)').run(requestId, id, body, now());
-        db.prepare('INSERT INTO studio_idea (project_id, brief_id, intro_id, plan_id) VALUES (?, ?, ?, ?)')
-          .run(id, requestId, randomUUID(), randomUUID());
+        connectIdea(id, requestId);
         return id;
       });
     },
@@ -1231,7 +1241,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         db.prepare('UPDATE studio_idea SET direction = ? WHERE project_id = ?').run(direction, projectId);
       });
     },
-    startIdea({ requestId, title, creator, description, brief, media = 'game' }, build, validateTask) {
+    startIdea({ requestId, title, creator, description, brief, media = 'game', action }, build, validateTask) {
       if (!briefId.test(requestId ?? '')) throw new StudioError('Reopen the idea form.');
       if (media !== 'game' && (media !== 'film' || build)) throw new StudioError('Choose a valid project format for this idea.');
       const body = required(brief, media === 'film' ? 'Video brief' : 'Game idea', briefLimit);
@@ -1246,6 +1256,10 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         }
         const projectId = saved?.project_id ?? insertProject({ title, creator, description, media });
         if (!saved) db.prepare('INSERT INTO project_brief VALUES (?, ?, ?, ?)').run(requestId, projectId, body, now());
+        if (!build && action === 'rehearse') {
+          if (!saved) connectIdea(projectId, requestId, media);
+          else if (studioIdea(projectId)?.direction !== media) throw new StudioError('Reopen the saved project on Canvas.', 409);
+        }
         const missionId = build && missions.preparePrototype(projectId, requestId, { ...build, requestId }, validateTask);
         return { projectId, missionId };
       });

@@ -40,8 +40,8 @@ function crew(idea) {
   ];
 }
 
-export function ideaPath(base, idea) {
-  return base + '/idea' + (idea.secondary ? '?view=' + idea.direction : '');
+export function ideaPath(base, idea, suffix = '') {
+  return base + '/idea' + suffix + (idea.secondary ? '?view=' + idea.direction : '');
 }
 
 function invite(base, idea, { configured, scope, permitted }) {
@@ -268,6 +268,24 @@ export function pickedPlan(base, idea, plan, report) {
     ${resume ? navigation + work : work + navigation}</section>`;
 }
 
+function manualWork(base, idea, { manual, saved, plans }) {
+  if (!manual) return '';
+  const game = idea.direction === 'game';
+  const action = game ? 'Make a choice game' : 'Try a two-shot cut';
+  const start = ideaPath(base, idea, '/rehearse');
+  const create = `<a data-switch href="${start}"${plans.length || saved ? '' : ' class="action"'}>${action}</a>`;
+  if (saved) {
+    const href = game ? `${base}/canvas?revision=${saved.id}` :
+      `${base}/content/storyboards/${saved.id}/${saved.version}/rehearse`;
+    return `<div class="row"><a class="${plans.length ? 'quiet' : 'action'}" href="${href}">${game ?
+      'Play ' + e(saved.label) : 'Rehearse ' + e(saved.title) + ' · v' + saved.version}</a>
+      ${game ? `<a href="${base}/revisions/${saved.id}/story">Edit decisions</a>` : ''}
+      ${create}</div>`;
+  }
+  return `<div class="row">${create}</div><small>${game ? 'Play and rewrite three decisions' :
+    'Listen across a cut and change the timing'} with an editable example. No model or assets needed.</small>`;
+}
+
 function nextStep(base, idea, options) {
   const { scope, plans, meeting } = options;
   const { guide } = ideaDiscussion(idea);
@@ -284,8 +302,9 @@ function nextStep(base, idea, options) {
     }).join('')}
     ${plans.some(p => p.creatorChoice) && !plans.some(p => p.film?.draft || p.film?.otherDraft)
       ? `<p><a href="${base}${target}">Create another choice</a></p>` : ''}
+    ${manualWork(base, idea, options)}
     <div class="row">${plans.length && idea.direction === 'interactive' ? '' :
-      `<a${plans.length ? '' : ' class="action"'} href="${base}${target}">${plans.length ? 'Start separately' : directions[idea.direction][2]}</a>`}
+      `<a${plans.length || options.manual ? '' : ' class="action"'} href="${base}${target}">${plans.length ? 'Start separately' : directions[idea.direction][2]}</a>`}
       <a href="${base}/canvas">Open Canvas</a></div>
     ${needsBuild ? '<p>Review Build permissions before the team creates a private game.</p>' : ''}
     <details><summary>Choose a different team</summary><p><a href="${question}?guide=${guide}">Customize the brief and roles</a></p>
@@ -339,6 +358,6 @@ export function ideaRoom(project, idea, options) {
     <blockquote class="prose">${e(idea.body)}</blockquote>
     ${versions(base, idea)}
     ${!dispatch ? '<p class="notice">Mission dispatch is held. You can still plan by hand.</p>' : ''}
-    <div class="idea-columns">${chosen ? work + discussion : discussion + work}</div>
+    <div class="idea-columns">${chosen || options.saved || (!current && (!options.configured || !options.permitted || !dispatch)) ? work + discussion : discussion + work}</div>
     </div><script defer src="/idea-progress.js"></script>`, 'studio');
 }

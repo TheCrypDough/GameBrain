@@ -12,21 +12,24 @@ const pause = monitor.querySelector('[data-pause]');
 const status = monitor.querySelector('[data-status]');
 const rows = [...document.querySelectorAll('#stage-settings fieldset')];
 const settings = document.querySelector('#stage-settings');
+const draft = settings.hasAttribute('data-draft');
 const reset = settings.querySelector('[data-reset]');
 const change = monitor.querySelector('[data-change]');
 const save = monitor.querySelector('[data-save]');
 const next = monitor.querySelector('[data-next]');
 const proposal = monitor.querySelector('[data-trim]');
 const apply = proposal?.querySelector('[data-apply]');
+const playTeam = monitor.querySelector('[data-team-play]');
+const tryTeam = monitor.querySelector('[data-team-try]');
 const buttons = [...monitor.querySelectorAll('[data-jump]')];
-const controls = [...settings.querySelectorAll('select, input[type=number]')];
+const controls = [...settings.querySelectorAll('fieldset select, fieldset input[type=number]')];
 const storageKey = 'studio-rehearsal';
 const initial = control => control.tagName === 'SELECT' ?
   [...control.options].find(option => option.defaultSelected).value : control.defaultValue;
 const ms = value => Math.round(Number(value) * 1000);
 const clock = value => Number((value / 1000).toFixed(3));
 
-let audio, source, frame, sequence, label, undoTrim;
+let audio, source, frame, sequence, label, undoTrim, beforeTeam;
 let position = 0, duration = 0, generation = 0, running = false;
 
 function describeEdit() {
@@ -48,7 +51,7 @@ function describeEdit() {
       const note = row.querySelector('[data-duration]');
       if (note.dataset.src !== take.selectedOptions[0]?.dataset.src) note.textContent = '';
     }
-    const changed = [...row.querySelectorAll('select, input')].filter(control => {
+    const changed = [...row.querySelectorAll('select, input[type=number]')].filter(control => {
       if (control === take) return control.value !== initial(control);
       if (control.dataset.field) return !selected && control.value !== initial(control);
       return selected && (control.value === '' || ms(initial(control)) !== ms(control.value));
@@ -64,6 +67,11 @@ function describeEdit() {
     save.hidden = !footageChanged;
     next.hidden = footageChanged;
   }
+  if (tryTeam) {
+    if (beforeTeam?.some(([control]) => control.value !== control.dataset.team)) beforeTeam = undefined;
+    tryTeam.disabled = footageChanged;
+    tryTeam.textContent = beforeTeam ? 'Undo team settings' : 'Try team settings';
+  }
   reset.hidden = change.hidden = !changes.length;
   change.textContent = changes.length ? 'My edit · ' + changes[0] + (changes.length > 1 ? ' · +' + (changes.length - 1) + ' more' : '') : '';
 }
@@ -72,6 +80,7 @@ function describeEdit() {
 // opaque version IDs and times only. Never cache the media or the writing.
 function remember(path = location.pathname, fields = controls) {
   describeEdit();
+  if (draft) return;
   try {
     if (reset.hidden) sessionStorage.removeItem(storageKey);
     else sessionStorage.setItem(storageKey, JSON.stringify({ path,
@@ -80,7 +89,8 @@ function remember(path = location.pathname, fields = controls) {
 }
 
 function read(mode, only) {
-  const value = control => mode === 'edit' ? control.value : initial(control);
+  const value = control => mode === 'edit' ? control.value :
+    mode === 'suggestion' && control.dataset.team ? control.dataset.team : initial(control);
   const shots = [];
   let offset = 0;
   for (const [i, row] of rows.entries()) {
@@ -254,7 +264,14 @@ function present(at, play) {
 function load(mode, play = false, index, solo = false) {
   try {
     sequence = read(mode, solo ? index : undefined);
-    label = mode === 'team' ? 'Team trim' : mode === 'edit' ? 'My edit' : original.textContent;
+    if (draft) {
+      const tall = settings.elements.format.value === 'portrait';
+      canvas.parentElement.classList.toggle('tall', tall);
+      canvas.width = tall ? 720 : 1280;
+      canvas.height = tall ? 1280 : 720;
+    }
+    label = mode === 'team' ? 'Team trim' : mode === 'suggestion' ? 'Team timing' :
+      mode === 'edit' ? 'My edit' : original.textContent;
     duration = sequence.at(-1).offset + sequence.at(-1).length;
     seek.max = duration / 1000;
     for (const shot of sequence) buttons[shot.index].dataset.kind = shot.start === undefined ? 'stand-in' : 'clip';
@@ -291,7 +308,8 @@ for (const [i, row] of rows.entries()) {
   row.oninput = event => {
     if (event.target.type === 'number') remember();
   };
-  row.onchange = () => {
+  row.onchange = event => {
+    if (!controls.includes(event.target)) return;
     remember();
     load('edit', false, i);
   };
@@ -334,8 +352,26 @@ if (proposal) {
   };
 }
 
+if (playTeam) {
+  playTeam.hidden = tryTeam.hidden = false;
+  playTeam.onclick = () => load('suggestion', true);
+  tryTeam.onclick = () => {
+    if (beforeTeam) {
+      for (const [control, previous] of beforeTeam) control.value = previous;
+      beforeTeam = undefined;
+    } else {
+      beforeTeam = controls.filter(control => control.dataset.team).map(control => [control, control.value]);
+      for (const [control] of beforeTeam) control.value = control.dataset.team;
+    }
+    remember();
+    load('edit');
+  };
+}
+if (draft) settings.elements.format.onchange = () => load('edit');
 reset.onclick = () => {
-  settings.reset();
+  // Reset timing without losing private writing or changing the save request.
+  beforeTeam = undefined;
+  for (const control of controls) control.value = initial(control);
   remember();
   load('edit');
 };
@@ -383,7 +419,7 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('pagehide', stop);
 try {
   const saved = JSON.parse(sessionStorage.getItem(storageKey));
-  if (saved?.path === location.pathname) {
+  if (!draft && saved?.path === location.pathname) {
     for (const control of controls) {
       const value = saved.values[control.name];
       if (value === undefined) continue;
