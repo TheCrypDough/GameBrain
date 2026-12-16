@@ -46,15 +46,22 @@ function eventFinder(dialog) {
     select.replaceChildren();
     choices.hidden = true;
   }
+  // The browser queues the close event. End gameplay and audio before
+  // handing focus back to the editor, even on a fast close and reopen.
+  function close() {
+    stop();
+    dialog.close();
+  }
   dialog.addEventListener('close', () => { if (!dialog.open) stop(); });
-  dialog.querySelector('[data-close]').onclick = () => dialog.close();
+  dialog.addEventListener('cancel', event => { event.preventDefault(); close(); });
+  dialog.querySelector('[data-close]').onclick = close;
   select.onchange = () => { use.disabled = !names.has(select.value); };
   use.onclick = () => {
     if (!names.has(select.value)) return;
     const input = field;
     input.value = select.value;
     input.dispatchEvent(new Event('input', { bubbles: true }));
-    dialog.close();
+    close();
     input.focus();
   };
   window.addEventListener('message', ({ source, origin, data }) => {

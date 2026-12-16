@@ -43,6 +43,7 @@ import { councilPacket, councilSpecialist, simulationReview } from '../src/revie
 import { checkFlightRuntime, checkRescueRuntime, flightRuleSha256, rescueRuleSha256, simulatorSha256 } from '../src/flight-runtime.mjs';
 import { seaInputs } from '../src/flight-source.mjs';
 import { rehearseRescue } from '../src/rescue-rehearsal.mjs';
+import { previousEditors } from '../src/engine-releases.mjs';
 
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
@@ -954,8 +955,22 @@ test('design a course, fly it offline and count only finished flights on Discove
     await page.context().addCookies([{ name, value, url: origin }]);
     await page.goto(origin + regular);
     const projects = page.getByRole('region', { name: 'Editable flight projects' });
-    assert.deepEqual(await projects.getByRole('link').evaluateAll(links => links.map(link => link.getAttribute('href'))),
-      formats.map(format => regular + '/export?format=' + format));
+    const targets = () => projects.getByRole('link').evaluateAll(links => links.map(link => link.getAttribute('href')));
+    const link = format => regular + '/export?format=' + format;
+    const defaults = [link('godot'), link('unity&version=' + unityEnvironmentVersion),
+      link('unreal&version=' + unrealEnvironmentStable + '&channel=stable')];
+    assert.deepEqual(await targets(), defaults);
+    const otherTargets = projects.getByText('Editor versions and earlier targets', { exact: true });
+    assert.ok((await otherTargets.boundingBox()).height >= 44);
+    await otherTargets.scrollIntoViewIfNeeded();
+    await otherTargets.tap();
+    const previewTarget = projects.getByRole('link', { name: 'Download Unreal 5.9 Preview flight project' });
+    await previewTarget.waitFor();
+    assert.deepEqual(await targets(), [...defaults, link('unity&version=' + previousEditors.unity),
+      link('unreal&version=' + previousEditors.unreal + '&channel=stable'),
+      link('unreal-preview&version=' + unrealEnvironmentPreview + '&channel=preview'), link('godot&version=' + previousEditors.godot)]);
+    await otherTargets.tap();
+    await previewTarget.waitFor({ state: 'hidden' });
     const privateGame = page.frameLocator('iframe');
     await privateGame.locator('#trial-go').waitFor();
     assert.equal(await privateGame.locator('#trial-title').textContent(), fields.courseTitle);

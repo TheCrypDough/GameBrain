@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Weather Signal · North Sound</title>
+  <link rel="stylesheet" href="./station.css">
+</head>
+<body>
+  <main class="watch">
+    <div id="scene" role="img" aria-label="Weather station on the coast of North Sound">
+      <p id="renderer-status" hidden>The view is unavailable. The radio and film still work.</p>
+      <div class="watch-strip" aria-hidden="true">
+        <span class="watch-lamp"></span><span id="arrival">Offshore</span>
+        <span>North Sound</span>
+      </div>
+    </div>
+    <section class="panel" aria-labelledby="title">
+      <p class="station-id"><svg aria-hidden="true" viewBox="0 0 30 26" width="30" height="26">
+        <path d="M11 20l4-13 4 13m-7-4h6m-3-9V3M9 13a7 7 0 0 1 0-9m12 9a7 7 0 0 0 0-9M5 16a12 12 0 0 1 0-15m20 15a12 12 0 0 0 0-15M1 23q3.5 3 7 0t7 0t7 0t7 0" fill="none" stroke="currentColor" stroke-width="1.6"/>
+      </svg>Weather Signal</p>
+      <h1 id="title">A call from sea</h1>
+      <p id="goal" class="goal"></p>
+      <div class="watch-actions">
+        <button type="button" id="watch">Play transmission</button>
+        <button type="button" id="read">Read it instead</button>
+      </div>
+      <details id="description" hidden>
+        <summary>Read the transmission</summary>
+        <p id="clue" dir="auto"></p>
+        <p id="dialogue" dir="auto"></p>
+      </details>
+      <section id="choices" hidden aria-label="Radio channels">
+        <p id="question" tabindex="-1"></p>
+        <div class="channels" role="group" aria-labelledby="question"></div>
+      </section>
+      <section id="beacon" aria-label="Beacon" hidden>
+        <div class="meter" aria-hidden="true"><i></i><i></i><i></i></div>
+        <button id="pulse" type="button">Send a pulse</button>
+      </section>
+      <div id="answer" role="status" aria-atomic="true">
+        <strong id="result"></strong>
+        <p id="reply"></p>
+      </div>
+      <button id="tones" aria-pressed="false" type="button" hidden>Pulse sounds</button>
+      <button id="reset" type="button" hidden>Reset station</button>
+      <noscript>Enable JavaScript to play this episode.</noscript>
+    </section>
+  </main>
+  <script type="module" src="./scene.mjs"></script>
+</body>
+</html>

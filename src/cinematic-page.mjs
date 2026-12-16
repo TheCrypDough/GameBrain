@@ -21,7 +21,7 @@ function sourceFields(render) {
     <input type="hidden" name="track" value="${e(render.captions?.sha256 ?? '')}">`;
 }
 
-function cutPreview(base, render, preload = 'none') {
+export function cutPreview(base, render, preload = 'none') {
   const video = base + '/content/renders/' + render.id;
   return `<video class="review-video" aria-label="Finished cut" playsinline controls preload="${preload}" src="${video}/preview">
     ${render.captions ? `<track default kind="captions" label="${e(render.captions.label)}" srclang="${e(render.captions.language)}" src="${video}/captions">` : ''}
@@ -57,6 +57,10 @@ export function gameScenePage(project, cutId, render, games, match) {
           ${render.captions ? 'Captions · ' + e(render.captions.label) : 'No separate captions'}</p>
         <p><a class="quiet" href="${path}/cinematic?render=${e(render.id)}&amp;trial=1" target="_blank" rel="noopener">Play this cut in Signal Keeper ↗</a></p>
         <p class="muted">Try the opening in a sample game. Nothing is saved.</p>
+        ${render.preview?.type === 'video/mp4' && render.preview.size <= 64 * 1024 * 1024 ?
+          `<div class="feedback"><h3>Build a radio game</h3>
+          <p>Hide a clue in this scene. Give the player three channels, a radio reply for each and a fleet to bring home.</p>
+          <a class="action" href="${path}/radio?render=${e(render.id)}">Make a playable clue</a></div>` : ''}
       </section>
       <section class="panel">
       ${match ? `<form class="cue-resume" method="post" action="${path}/cinematic">

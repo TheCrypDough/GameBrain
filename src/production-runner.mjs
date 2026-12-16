@@ -142,7 +142,8 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
           && input?.playableTeaser?.source?.file))) {
       throw new StudioError('Draft the FFmpeg task from a saved cut, comparison or playable film.');
     }
-    if (agentId === filmAssemblySpecialist.id && action === 'build' && !input?.filmScreening?.graph?.scenes?.length) {
+    if (agentId === filmAssemblySpecialist.id && action === 'build' && !input?.filmScreening?.graph?.scenes?.length &&
+        !(input?.radioFilm?.scene?.preview?.sha256 && input.radioFilm.story?.routes?.length === 3)) {
       throw new StudioError('Draft Film Assembly from a saved playable film.');
     }
     if (agentId === blenderSpecialist.id && action === 'render' && !input?.blenderShot?.source?.version_id) {
@@ -280,6 +281,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     playableTeaserConfigured: Boolean(ffmpeg?.canRenderPlayableTeaser),
     filmTeaserConfigured: Boolean(ffmpeg?.canRenderFilmTeaser),
     filmScreeningConfigured: Boolean(filmAssembly && browserQa),
+    radioFilmConfigured: Boolean(filmAssembly),
     shotPreviewConfigured: Boolean(ffmpeg?.canRehearseShot),
     comparisonVideoConfigured: Boolean(ffmpeg?.comparisonReady),
     async promoReady() { return await ffmpeg?.promoReady?.() ?? false; },

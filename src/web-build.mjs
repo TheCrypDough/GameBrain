@@ -60,13 +60,14 @@ async function* cameraCopy(chunks, sequence) {
 export async function downloadWebBuild(response, build, webBuilds, format = null, sequence = null) {
   if (format === 'html') {
     const [asset] = build.files;
-    if (build.provenance?.offlineHtml !== true || build.provenance.source !== 'environment' ||
+    const episode = build.provenance?.source === 'radio-film' && !sequence;
+    if (build.provenance?.offlineHtml !== true || (!episode && build.provenance.source !== 'environment') ||
         build.provenance.engine !== 'three' || build.files.length !== 1 || asset.path !== topPage) {
       throw new StudioError('This revision has no single-file world.', 404);
     }
     await webBuilds.verify(build);
     response.setHeader('Content-Type', 'application/octet-stream');
-    response.setHeader('Content-Disposition', `attachment; filename="gamebrain-${sequence ? 'sequence' : 'world'}-${build.id}.html"`);
+    response.setHeader('Content-Disposition', `attachment; filename="gamebrain-${sequence ? 'sequence' : episode ? 'radio' : 'world'}-${build.id}.html"`);
     response.setHeader('Content-Security-Policy', "sandbox; default-src 'none'");
     response.setHeader('X-Content-Type-Options', 'nosniff');
     const chunks = webBuilds.archiveChunks(build, asset);

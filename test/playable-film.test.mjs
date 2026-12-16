@@ -748,8 +748,18 @@ async function filmStudio(t, { planning = false, timing = false, outcomes = fals
     const candidate = new URL(page.url()).searchParams.get('candidate');
     assert.equal(page.url(), origin + trial + '&candidate=' + candidate + '&observation=' + observation);
     const screen = page.frameLocator('iframe[title="Play Separate signals"]');
-    await screen.getByRole('button', { name: 'Start film', exact: true }).click();
-    await screen.getByRole('button', { name: 'Light the beacon' }).waitFor();
+    // Check that the freshly navigated phone frame has actually painted a
+    // touch target before the first tap. Keep playback and choice failures distinct.
+    const start = screen.getByRole('button', { name: 'Start film', exact: true });
+    await start.waitFor();
+    assert.ok(await start.evaluate(async button => {
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const { x, y, width, height } = button.getBoundingClientRect();
+      return height >= 44 && document.elementFromPoint(x + width / 2, y + height / 2) === button;
+    }));
+    await start.tap();
+    await screen.getByRole('heading', { name: story[0].label, exact: true }).waitFor();
+    await screen.getByRole('button', { name: 'Light the beacon', exact: true }).waitFor();
     for (let i = 0; i < 2; i++) {
       if (i) await screen.getByRole('button', { name: 'Start over' }).click();
       await screen.getByRole('button', { name: 'Follow the echo' }).click();

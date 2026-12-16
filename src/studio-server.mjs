@@ -98,6 +98,8 @@ import { readLocalModelOptions } from './local-model-options.mjs';
 import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, creatorLeaderboardPage, cutPage, editComparisonPage, editorRegressionPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, moderationPage, playPage, playableFilmPage, playableTeaserPage, previewPage, productionDebriefPage, projectDecisionsPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, exitRetestPage, specialistConversationPage, specialistDirectory, spotlightPage, spotlightRoundPage, steamKitPage, studioHome, studioSpotlightPage, transcriptPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
 import { shotPageStyle } from './shot-page.mjs';
 import { directShot } from './shot-route.mjs';
+import { radioPage } from './radio-film/page.mjs';
+import { radioScene } from './radio-film/scene.mjs';
 import { auditionPage, auditionStyle, offlineAudition } from './voice-audition-page.mjs';
 import { createVoiceRunner, voiceProviders, voiceScriptLimit, voiceSpecialist } from './voice-runner.mjs';
 import { readVoiceRecording, voiceSeconds } from './voice-recording.mjs';
@@ -289,7 +291,7 @@ const comparisonRoute = new RegExp(`^/studio/projects/(${uuid})/comparisons(?:/(
 const editRoute = new RegExp(`^/studio/projects/(${uuid})/content/edits/(${uuid})(?:/(A|B|shots))?$`);
 const transcriptRoute = new RegExp(`^/studio/projects/(${uuid})/content/transcripts/(${uuid})(?:/(download|save))?$`);
 const editFrameRoute = new RegExp(`^/studio/projects/(${uuid})/content/edits/(${uuid})/frames/([1-9][0-9]?)$`);
-const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?:/(${uuid})(?:/(clips|render|direct|transcribe|narrated-render|narration|captions|audio-cues|cue-review|listen|cinematic|trailer)(?:/(${uuid})/(trim|up|down|remove|save))?)?)?)?$`);
+const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?:/(${uuid})(?:/(clips|render|direct|transcribe|narrated-render|narration|captions|audio-cues|cue-review|listen|cinematic|radio|trailer)(?:/(${uuid})/(trim|up|down|remove|save))?)?)?)?$`);
 const storyboardRoute = new RegExp(`^/studio/projects/(${uuid})/content/storyboards(?:/(${uuid})(?:/(sequence|shots)(?:/(${uuid})/(save|up|down|remove))?|/([1-9][0-9]{0,14})(?:/(rough-cut|review|rehearse|stage-team|takes))?)?)?$`);
 const auditionRoute = new RegExp(`^/studio/projects/(${uuid})/content/voice/auditions(?:/(${uuid})(?:/(reuse|direction|download))?)?$`);
 const voiceRoute = new RegExp(`^/studio/projects/(${uuid})/content/voice(?:/([a-f0-9]{64})/(preview|library))?$`);
@@ -6204,6 +6206,30 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const id = missions.draftListeningReview(projectId, cutId, fields,
               (task, input) => runner.validateTask(task, input));
             return redirect(response, `${projectPath}/missions/${id}`);
+          }
+          if (cutId && operation === 'radio' && !clipId) {
+            if (!webBuilds || !reviewMedia) throw new StudioError('Studio video or game storage is unavailable.', 409);
+            const { missions } = store;
+            if (method === 'GET') {
+              const render = content.cutRender(projectId, cutId, url.searchParams.get('render') ?? '');
+              const from = url.searchParams.get('from');
+              const saved = from && missions.radioFilms.saved(projectId, cutId, render.id, from);
+              const teamId = saved?.teamId || (!saved && url.searchParams.get('team'));
+              const team = teamId && missions.radioFilms.read(projectId, cutId, render.id, teamId);
+              response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; media-src 'self'");
+              return page(response, radioPage({ projectId, cutId, render, scene: radioScene(render),
+                team, proposals: missions.radioFilms.proposals(projectId, cutId, render.id),
+                scope: missions.scope(projectId), runner, saved, history: missions.radioFilms.history(projectId, cutId, render.id) }));
+            }
+            if (method !== 'POST') throw new StudioError('Use the radio game editor.', 405);
+            const fields = await formData(request, 24576);
+            if (fields.intent !== undefined && fields.intent !== 'team') throw new StudioError('Choose a radio team or game draft.');
+            const render = content.cutRender(projectId, cutId, fields.renderId ?? '');
+            await reviewMedia.verify(radioScene(render).preview);
+            if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again to build this scene.', 401);
+            const create = fields.intent === 'team' ? missions.radioFilms.consult : missions.radioFilms.draft;
+            const id = create(projectId, cutId, fields, (task, input) => runner.validateTask(task, input));
+            return redirect(response, projectPath + '/missions/' + id);
           }
           if (cutId && operation === 'cinematic' && !clipId) {
             if (!webBuilds || !reviewMedia || !libraryFiles) throw new StudioError('Studio media storage is unavailable.', 409);
