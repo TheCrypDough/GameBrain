@@ -42,7 +42,7 @@ test('Unity desktop missions produce a checked revision package from the approve
     import { dirname, join } from 'node:path';
     const [mode, ...args] = process.argv.slice(2);
     if (args[0] === '-version') {
-      console.log(mode === 'wrong-version' ? 'Unity 6000.6.11f1' : 'Unity 6000.6.12f1');
+      console.log(mode === 'environment' ? 'Unity 6000.7.0f1' : mode === 'wrong-version' ? 'Unity 6000.6.11f1' : 'Unity 6000.6.12f1');
     } else {
       const windows = process.platform === 'win32';
       const project = args[args.indexOf('-projectPath') + 1];
@@ -246,6 +246,8 @@ test('Unity desktop missions produce a checked revision package from the approve
     const uri = base + '/content/environment/' + timeline + '/unity';
     const blocked = await send(uri, undefined, false);
     assert.ok(blocked.status === 401 || blocked.headers.get('location') === '/studio/sign-in');
+    assert.equal((await send(uri + '?version=7000.0.0b1')).status, 400);
+    assert.equal((await send(uri + '?version=6000.7.0f1&channel=preview')).status, 400);
     const downloaded = await send(uri);
     assert.equal(downloaded.status, 200, downloaded.ok ? undefined : await downloaded.text());
     const archive = await yauzl.fromBufferPromise(Buffer.from(await downloaded.arrayBuffer()), { strictFileNames: true });
@@ -261,7 +263,8 @@ test('Unity desktop missions produce a checked revision package from the approve
     }
     const receipt = JSON.parse(await readFile(join(exported, 'environment-unity.json'), 'utf8'));
     assert.equal(receipt.environmentVersion, timeline);
-    assert.equal(receipt.version, '6000.6.12f1');
+    assert.equal(receipt.version, '6000.7.0f1');
+    assert.equal(await readFile(join(exported, 'ProjectSettings/ProjectVersion.txt'), 'utf8'), 'm_EditorVersion: 6000.7.0f1\n');
     assert.equal(receipt.gltfVersion, '6.21.0');
     assert.deepEqual(JSON.parse(await readFile(join(exported, 'gamebrain-unity.json'), 'utf8')),
       { testSuite: 'GameBrain.EnvironmentKit.Tests.EnvironmentChecks', testPlatform: 'EditMode' });
@@ -272,6 +275,9 @@ test('Unity desktop missions produce a checked revision package from the approve
     await writeFile(marker, '{"schema":1,"recipe":"gamebrain-environment","method":"Other.Run"}');
     assert.equal((await send(draft, {})).status, 400);
     await writeFile(marker, valid);
+    const outdated = await run(await post(draft));
+    assert.equal(outdated.run_state, 'failed');
+    assert.match(outdated.answer, /6000\.7\.0f1/u);
     mode = 'environment';
     const mission = await post(draft);
     assert.match(await (await send(mission)).text(), /GameBrain\.EnvironmentKit\.Editor\.EnvironmentProject\.BuildDesktop/u);

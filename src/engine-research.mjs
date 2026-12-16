@@ -1,4 +1,5 @@
 import { engineReference, findSpecialist } from './specialist-roster.mjs';
+import { releaseReference } from './engine-releases.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 import { providerJson } from './provider-http.mjs';
 import { changes, runLabel } from './research-evidence.mjs';
@@ -73,7 +74,12 @@ export function engineStudy(role, fields) {
   if (!Object.keys(sources).length) throw new StudioError('Include one source with the detail you want checked.');
   const engine = role.id === 'custom-engine-specialist' ? required(fields.engineName, 'Engine', 80)
     : engineReference(role).product ?? role.name.replace(/ Specialist$/u, '');
-  return { roleId: role.id, engine, version: required(fields.version, 'Version', 80),
+  const release = role.id !== 'custom-engine-specialist' && releaseReference(engine);
+  if (fields.editorChannel && (role.id !== 'unreal-specialist' || !['stable', 'preview'].includes(fields.editorChannel))) {
+    throw new StudioError('Choose a supported Unreal target channel.');
+  }
+  return { roleId: role.id, engine, version: required(fields.version, 'Version', 80), ...(release && { release }),
+    ...(fields.editorChannel && { editorChannel: fields.editorChannel }),
     target: required(fields.target, 'Target platform', 100), problem: required(fields.problem, 'Question', 600), sources };
 }
 

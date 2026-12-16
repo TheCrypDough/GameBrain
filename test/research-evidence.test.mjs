@@ -82,6 +82,20 @@ test('a measured failure stays a failure and a build never counts as a passing p
   assert.ok(!JSON.stringify(failed).includes('private'));
   assert.equal(sample('unity', 'test', { editorCheck: { ...editorCheck, outcome: 'passed' } }), undefined);
   assert.equal(sample('unreal', 'test', { editorCheck }), undefined);
+  const unreal = { ...editorCheck, engine: 'unreal', version: '5.9.0' };
+  const stable = sample('unreal', 'test', { editorCheck: { ...unreal, editorChannel: 'stable' } });
+  const preview = sample('unreal', 'test', { editorCheck: { ...unreal, editorChannel: 'preview' } });
+  const unmarked = sample('unreal', 'test', { editorCheck: unreal });
+  const question = { roleId: stable.roleId, engine: 'Unreal', version: '5.9.0', target: 'Windows', editorChannel: 'stable' };
+  assert.ok(matchesStudy(question, stable));
+  assert.ok(!matchesStudy(question, preview));
+  assert.ok(!matchesStudy(question, unmarked));
+  assert.match(runLabel(preview), /preview target/u);
+  assert.equal(changes(preview, stable).version, 'different');
+  const unrealBuild = sample('network-build', 'build', { portableEngine: { kind: 'portable-engine', action: 'build', engine: 'Unreal',
+    version: '5.9.0', platform: 'windows', unrealDesktop: { editorChannel: 'preview' } } });
+  assert.ok(!matchesStudy(question, unrealBuild));
+  assert.equal(unrealBuild.editorChannel, 'preview');
   const godotPackage = { outcome: 'failed', version: '4.8.stable.official.6b1d9928d', platform: 'android' };
   const result = sample('godot', 'build', { godotPackage });
   assert.equal(result.outcome, 'failed');

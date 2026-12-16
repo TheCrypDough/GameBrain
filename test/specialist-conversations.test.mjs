@@ -15,7 +15,7 @@ import { createOllamaBackend } from '../src/ollama-runner.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { engineReference, specialistConsultant, specialistTeams, studioLeadership } from '../src/specialist-roster.mjs';
 import { releasePlatforms } from '../src/release-details.mjs';
-import { independentReview } from '../src/engine-research.mjs';
+import { engineStudy, independentReview } from '../src/engine-research.mjs';
 
 test('the independent reviewer can only prioritize supplied evidence and a next check', () => {
   const review = independentReview({ sources: { repository: 'The README mentions Godot 3.' },
@@ -34,6 +34,12 @@ test('every specialist has distinct instructions and every release platform has 
   assert.equal(new Set(crafts.map(role => role.focus)).size, crafts.length);
   for (const role of crafts) assert.ok(role.focus && role.guidance.includes(role.focus), role.name);
   const engines = crafts.filter(engineReference);
+  const target = { version: '5.9.0', target: 'Linux', problem: 'Check the build', docs: 'Assembly notes' };
+  const unreal = engines.find(role => role.id === 'unreal-specialist');
+  assert.throws(() => engineStudy(unreal, { ...target, editorChannel: 'nightly' }));
+  assert.equal(engineStudy(unreal, { ...target, editorChannel: 'preview' }).editorChannel, 'preview');
+  const custom = engines.find(role => role.id === 'custom-engine-specialist');
+  assert.equal(engineStudy(custom, { ...target, engineName: 'Unity' }).release, undefined);
   assert.ok(engines.length >= 22);
   for (const role of engines) {
     const { docs } = engineReference(role);
@@ -415,6 +421,8 @@ test('specialist conversations are scoped, persist across reopen and share only 
       await page.goto(origin + engine);
       await page.locator('#research > summary').tap();
       const form = page.locator('#research form');
+      assert.equal(await form.locator('input[name=version]').inputValue(), '');
+      assert.equal(await form.locator('#release-versions option').getAttribute('value'), '4.8');
       for (const [source, thread] of Object.entries({
         reddit: [{ kind: 'Listing', data: { children: [{ kind: 't1', data: { author: 'private', body: study.reddit } }] } }],
         forum: { post_stream: { posts: [{ username: 'private', raw: study.forum }] } }
@@ -445,6 +453,7 @@ test('specialist conversations are scoped, persist across reopen and share only 
   assert.equal(await post(research, study), studyPath);
   assert.equal((await send(research, { ...study, target: 'Android' })).status, 409);
   const review = await (await send(studyPath)).text();
+  assert.match(review, /Godot 4\.8 stable/u);
   assert.doesNotMatch(review, /Add specialist task|Remove task|<script>ignored/u);
   assert.match(review, /Forum case 42/u);
   const studyId = studyPath.split('/').at(-1);
@@ -457,6 +466,11 @@ test('specialist conversations are scoped, persist across reopen and share only 
   for (const task of detail.tasks) await finishTask();
   const reports = calls.slice(firstCall).map(call => JSON.parse(call.messages[1].content));
   assert.equal(reports.length, 7);
+  for (const report of reports) {
+    assert.equal(report.engineStudy.version, study.version);
+    assert.equal(report.engineStudy.release.version, '4.8');
+    assert.equal(report.engineStudy.release.source, 'https://godotengine.org/download/archive/4.8-stable/');
+  }
   for (const [i, key] of ['docs', 'reddit', 'forum', 'repository'].entries()) {
     assert.deepEqual(Object.values(reports[i].engineStudy.sources), [study[key]]);
     assert.ok(!reports[i].priorHandoff && !reports[i].specialistReports);

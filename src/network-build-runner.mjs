@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { unrealBuildIdentity } from './unreal-desktop.mjs';
 import { createWriteStream } from 'node:fs';
 import { chmod, lstat, mkdir, mkdtemp, realpath, rename, rm } from 'node:fs/promises';
 import { dirname, join, posix } from 'node:path';
@@ -35,7 +36,7 @@ function reviewedGodotLauncher(plan, desktop) {
 
 function reviewedEditorTest(plan, recipe) {
   if (!recipe || !['windows', 'linux'].includes(plan.platform) || !buildDigestPattern.test(recipe.settingsSha256 ?? '') ||
-      plan.version !== recipe.version || typeof recipe.suite !== 'string') return false;
+      plan.version !== recipe.version || typeof recipe.suite !== 'string' || recipe.editorChannel !== plan.unrealDesktop?.editorChannel) return false;
   if (recipe.engine === 'unity') return plan.engine === 'Unity' && plan.unityDesktop === true && !plan.unrealDesktop &&
     recipe.editor === plan.selectedTools?.unity?.path && ['EditMode', 'PlayMode'].includes(recipe.mode) &&
     /^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*$/u.test(recipe.suite);
@@ -59,6 +60,7 @@ function checkPlan(plan, actions, fingerprint) {
   const godotSourceTest = Boolean(godot || desktop || godotIOS || android);
   if (!(platforms.has(plan?.platform) || (plan?.platform === 'ios' && ios) || (plan?.platform === 'android' && android)) ||
     typeof plan.engine !== 'string' || typeof plan.version !== 'string' ||
+    (plan.unrealDesktop?.editorChannel !== undefined && !['stable', 'preview'].includes(plan.unrealDesktop.editorChannel)) ||
     !buildDigestPattern.test(plan.inputs?.sha256 ?? '') || !Array.isArray(plan.inputPaths) ||
     !commands || !isDeepStrictEqual(Object.keys(commands), actions) ||
     !actions.every(action => Array.isArray(commands[action]) &&
@@ -134,7 +136,7 @@ function checkEvidence(evidence, plan) {
       ['platform', 'engine', 'version', 'configSha256', 'inputs'].some(key => !isDeepStrictEqual(evidence[key], plan[key]))) {
     throw new StudioError('The worker result differs from the approved build plan.', 409);
   }
-  const unreal = plan.unrealDesktop && { project: plan.unrealDesktop.project, versionSha256: plan.unrealDesktop.versionSha256 };
+  const unreal = plan.unrealDesktop && unrealBuildIdentity(plan.unrealDesktop);
   const unity = plan.unityDesktop ? { launcher: unityDesktopTargets[plan.platform]?.launcher, architecture: 'x64' } : undefined;
   if (!isDeepStrictEqual(evidence.unityDesktop, unity) || !isDeepStrictEqual(evidence.unrealDesktop, unreal) ||
       !isDeepStrictEqual(evidence.runtimeStartup, plan.runtimeStartup) ||
@@ -201,7 +203,7 @@ function checkTestEvidence(evidence, plan) {
   const { kind, action, engine, version, platform, configSha256, inputs, probe, checks } = evidence;
   if (plan.editorTest) {
     const report = evidence.editorTest;
-    if (!report || !['engine', 'suite', 'mode'].every(key => report[key] === plan.editorTest[key]) ||
+    if (!report || !['engine', 'suite', 'mode', 'editorChannel'].every(key => report[key] === plan.editorTest[key]) ||
         !Number.isSafeInteger(report.passed) || report.passed < 1 || !Number.isSafeInteger(report.warnings) ||
         report.warnings < 0 || report.warnings > report.passed || !buildDigestPattern.test(report.reportSha256 ?? '') ||
         !buildDigestPattern.test(report.testsSha256 ?? '')) {
@@ -209,7 +211,8 @@ function checkTestEvidence(evidence, plan) {
     }
     const { engine: testedEngine, suite, mode, passed, warnings, reportSha256, testsSha256 } = report;
     return { kind, action, engine, version, platform, configSha256, inputs, artifacts: [],
-      editorTest: { engine: testedEngine, suite, mode, passed, warnings, reportSha256, testsSha256 } };
+      editorTest: { engine: testedEngine, suite, mode, passed, warnings, reportSha256, testsSha256,
+        ...(report.editorChannel && { editorChannel: report.editorChannel }) } };
   }
   if (!matches(evidence.probe, plan.probe) ||
       !Array.isArray(evidence.checks) || evidence.checks.length !== plan.commands.test.length ||

@@ -47,7 +47,7 @@ function stageGame(options, use, name) {
     const project = { ...runtime };
     for (const name of Object.keys(files)) project[name] = join(directory, name);
     const output = join(scratch, name + '.zip');
-    await packageLibraryKit(output, project, name + '-build.json', receipt);
+    await packageLibraryKit(output, project, name + '-build.json', { ...receipt, version: options.version });
     return await use(output);
   });
 }

@@ -1,6 +1,6 @@
 # GameBrain Unity environment
 
-Open the extracted project in Unity 6.6 `6000.6.12f1` with the Built-in Render Pipeline. Unity Package Manager installs the pinned glTFast importer and Test Framework on first open. Choose **GameBrain → Assemble or Open Environment** to create an editable scene from the pinned terrain, city and foliage. Running that menu again opens the existing scene and keeps your edits.
+Open the extracted project in the Unity version in `ProjectSettings/ProjectVersion.txt` with the Built-in Render Pipeline. Unity Package Manager installs the pinned glTFast importer and Test Framework on first open. Choose **GameBrain → Assemble or Open Environment** to create an editable scene from the pinned terrain, city and foliage. Running that menu again opens the existing scene and keeps your edits.
 
 If the project includes a flight course, press Play and choose **Start flight**. Steer with WASD, the arrows or the pad. The timer starts when you move. Reach the gold beacons in order before time runs out. Press **P** to pause, **R** to retry or **T** to switch between racing and exploring. Choosing **Use alternate** on the menu starts a fresh run in the second weather take when one is included. Each take has its own session best. Explore to open the credits.
 

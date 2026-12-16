@@ -6,6 +6,7 @@ import { readUnrealProject, unrealSourceFolders } from './editor-tests.mjs';
 export { unrealInvocation } from './unreal-command.mjs';
 import { unrealAssemblyReceipt, unrealAssemblyScript, unrealEnvironmentMap, unrealEnvironmentMarker,
   unrealEnvironmentPreview, unrealEnvironmentProject, unrealEnvironmentStable } from './environment-unreal.mjs';
+import { previousEditors } from './engine-releases.mjs';
 import { unrealFittingEditorTarget, unrealFittingMap, unrealFittingMarker, unrealFittingProject, unrealFittingReceipt,
   unrealFittingScript } from './unreal-fitting-project.mjs';
 import { inspectDesktopLauncher } from './godot-release.mjs';
@@ -44,6 +45,13 @@ async function readRecipe(workspace, recipe) {
   return isDeepStrictEqual(marker, base) ? marker : null;
 }
 
+export function unrealBuildIdentity({ project, versionSha256, editorChannel }) {
+  if (editorChannel !== undefined && !['stable', 'preview'].includes(editorChannel)) {
+    throw new StudioError('Choose a supported Unreal channel.', 409);
+  }
+  return { project, versionSha256, ...(editorChannel && { editorChannel }) };
+}
+
 async function stagedAssembly(workspace, version, windows) {
   const present = await Promise.all(assemblyRecipes.map(recipe => lstat(join(workspace, recipe.marker)).then(() => recipe, error => {
     if (error.code === 'ENOENT') return null;
@@ -55,7 +63,7 @@ async function stagedAssembly(workspace, version, windows) {
   const recipe = selected[0];
   const marker = await readRecipe(workspace, recipe);
   if (!marker ||
-      version.descriptor !== recipe.project || ![unrealEnvironmentStable, unrealEnvironmentPreview].includes(version.version)) {
+      version.descriptor !== recipe.project || ![previousEditors.unreal, unrealEnvironmentStable, unrealEnvironmentPreview].includes(version.version)) {
     throw new StudioError(`Use the supported GameBrain Unreal ${recipe.kind} build recipe.`, 409);
   }
   for (const path of [recipe.script, `Source/${recipe.editor}.Target.cs`]) {
@@ -134,6 +142,7 @@ export async function unrealDesktopPlan(workspace, platform, configuredEditor) {
   return {
     engine: 'Unreal', version: version.version, inputs, probe: null,
     unrealDesktop: { project: version.descriptor, versionFile: version.versionFile, versionSha256: version.versionSha256,
+      ...(version.editorChannel && { editorChannel: version.editorChannel }),
       ...assemble.flags },
     executable,
     commands: { build: [...assemble.commands, { tool: 'unreal', args: ['BuildCookRun', '-project={project}/' + version.descriptor,

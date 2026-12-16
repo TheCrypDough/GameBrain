@@ -19,7 +19,7 @@ const supported = windows || process.platform === 'linux';
 const suite = 'Relay.Gameplay';
 const settings = {
   unity: { testSuite: suite, testPlatform: 'EditMode' },
-  unreal: { project: 'Relay.uproject', editorVersion: '5.9.0', testSuite: suite }
+  unreal: { project: 'Relay.uproject', editorVersion: '5.9.0', editorChannel: 'stable', testSuite: suite }
 };
 const editorVersion = '6000.6.12f1';
 
@@ -108,7 +108,7 @@ for (const engine of ['unity', 'unreal']) {
     async function start(name, directory) {
       const worker = await startBuildWorker({ directory: join(root, name + '-state'), accessKey: key,
         projects: new Map([['relay', { directory, pipeline: engine }]]),
-        [engine + 'Editor']: editor, clock: () => clock,
+        [engine + 'Editor']: editor,
         async engineExecute(_tool, args, { cwd }) {
           const result = { stdout: '', stderr: '' };
           if (args[0] === '-version') return { ...result, stdout: 'Unity ' + editorVersion };
@@ -120,6 +120,12 @@ for (const engine of ['unity', 'unreal']) {
           const testRun = args.includes('-runTests') || args.some(arg => arg.startsWith('-ExecCmds='));
           executed.push([name, testRun ? 'test' : 'build']);
           if (testRun) {
+            if (engine === 'unity' && name === 'first' && failedWorker === 'second') {
+              // Keep this job in flight while the coordinator advances past
+              // a full lease. The worker's heartbeat runs on wall time.
+              const start = clock;
+              await t.waitFor(() => assert.ok(clock - start > 120_000), { interval: 10, timeout: 6000 });
+            }
             const failed = failedWorker === name;
             if (engine === 'unity') {
               assert.equal(args[args.indexOf('-testPlatform') + 1], 'EditMode');
@@ -172,7 +178,8 @@ for (const engine of ['unity', 'unreal']) {
           const receipt = await response.json();
           if (receipt.evidence) {
             if (other) receipt.evidence.platform = windows ? 'linux' : 'windows';
-            if (tamper) receipt.evidence.editorTest.suite = 'Other.Suite';
+            if (tamper === 'channel') receipt.evidence.editorTest.editorChannel = 'preview';
+            else if (tamper) receipt.evidence.editorTest.suite = 'Other.Suite';
           }
           return Response.json(receipt);
         }
@@ -219,7 +226,8 @@ for (const engine of ['unity', 'unreal']) {
     assert.equal(firstPlan.inputs.contentSha256, secondPlan.inputs.contentSha256);
     assert.equal(firstPlan.editorTest.suite, suite);
     await authorize(matrix);
-    await until(() => details(matrix).tasks[1].run_state === 'failed');
+    await until(() => details(matrix).tasks.slice(0, 2).some(task => task.run_state === 'failed'));
+    assert.equal(details(matrix).tasks[0].run_state, 'completed', details(matrix).tasks[0].answer);
     assert.match(details(matrix).tasks[1].answer, /reported 1 failed test/u);
     assert.deepEqual(executed, [['first', 'test'], ['second', 'test']]);
     assert.equal(details(matrix).tasks[2].delivery_id, null);
@@ -230,6 +238,13 @@ for (const engine of ['unity', 'unreal']) {
     await authorize(altered);
     await until(() => details(altered).tasks[0].run_state === 'failed');
     assert.match(details(altered).tasks[0].answer, /editor report differs/u);
+    if (engine === 'unreal') {
+      const switched = await single('test');
+      tamper = 'channel';
+      await authorize(switched);
+      await until(() => details(switched).tasks[0].run_state === 'failed');
+      assert.match(details(switched).tasks[0].answer, /editor report differs/u);
+    }
     tamper = false;
 
     const stale = await single('test-build');
@@ -246,6 +261,7 @@ for (const engine of ['unity', 'unreal']) {
     await until(() => details(passed).complete);
     const [check, packageTask] = details(passed).tasks;
     const receipt = JSON.parse(check.network_editor_test);
+    assert.equal(receipt.editorChannel, settings[engine].editorChannel);
     assert.equal(receipt.suite, suite);
     assert.equal(receipt.passed, 1);
     assert.match(receipt.reportSha256, /^[a-f0-9]{64}$/u);

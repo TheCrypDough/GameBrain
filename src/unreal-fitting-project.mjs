@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { axisProbe, unrealEnvironmentPreview, unrealEnvironmentStable } from './environment-unreal.mjs';
-import { StudioError } from './studio-fields.mjs';
+import { axisProbe } from './environment-unreal.mjs';
 import { unrealFittingBytes, unrealGarmentFiles } from './unreal-garment-source.mjs';
 
 export const unrealFittingProject = 'GameBrainFitting.uproject';
@@ -17,10 +16,8 @@ const input = 'Build/GameBrain/Input/';
 const data = 'Content/GameBrainData/';
 const json = value => Buffer.from(JSON.stringify(value, null, 2) + '\n');
 
-export async function unrealFittingFiles({ version, fitting, tree, document, garment, binary, receipt }) {
-  if (![unrealEnvironmentStable, unrealEnvironmentPreview].includes(version)) {
-    throw new StudioError(`Choose Unreal Engine ${unrealEnvironmentStable} or the 5.9 Preview project.`, 400);
-  }
+export async function unrealFittingFiles({ fitting, tree, document, garment, binary, receipt }) {
+  const { version, channel } = receipt;
   const render = unrealGarmentFiles(document, garment, fitting.positions);
   const model = unrealFittingBytes(fitting, tree);
   const template = { [unrealFittingScript]: 'AssembleFitting.py', 'README.md': 'README.md',
@@ -41,7 +38,7 @@ export async function unrealFittingFiles({ version, fitting, tree, document, gar
   files[unrealFittingProject] = json({ FileVersion: 3, EngineAssociation: version.slice(0, 3), Category: 'Game',
     Description: 'GameBrain live garment fitting', Modules: [{ Name: 'GameBrainFitting', Type: 'Runtime', LoadingPhase: 'Default' }],
     Plugins: ['PythonScriptPlugin', 'EditorScriptingUtilities', 'InterchangeEditor', 'ProceduralMeshComponent'].map(Name => ({ Name, Enabled: true })) });
-  files['gamebrain-unreal.json'] = json({ project: unrealFittingProject, editorVersion: version, editorTarget: unrealFittingEditorTarget,
+  files['gamebrain-unreal.json'] = json({ project: unrealFittingProject, editorVersion: version, editorChannel: channel, editorTarget: unrealFittingEditorTarget,
     testSuite: 'GameBrain.Fitting' });
   files[unrealFittingMarker] = json({ schema: 1, recipe: 'gamebrain-garment-fitting' });
   files['Config/DefaultEngine.ini'] = Buffer.from(`[/Script/EngineSettings.GameMapsSettings]

@@ -17,6 +17,7 @@ import { createProductionRunner } from '../src/production-runner.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { unrealInvocation } from '../src/unreal-desktop.mjs';
+import { readUnrealProject } from '../src/editor-tests.mjs';
 
 const windows = process.platform === 'win32';
 const platform = windows ? 'windows' : 'linux';
@@ -243,6 +244,10 @@ test('an Unreal Shipping package links a verified build mission to revision revi
     const anonymous = await send(downloads, undefined, false);
     assert.ok(anonymous.status === 401 || anonymous.headers.get('location') === '/studio/sign-in');
     assert.equal((await send(downloads + '?version=6.0')).status, 400);
+    assert.equal((await send(downloads + '?version=5.8.4&channel=preview')).status, 400);
+    assert.equal((await send(downloads + '?version=5.9.0&version=5.8.4')).status, 400);
+    assert.equal((await send(downloads + '?channel=unknown')).status, 400);
+    assert.match(await (await send(saved)).text(), /unreal\?version=5\.9\.0&amp;channel=stable">Download Unreal 5\.9\.0 project/u);
     assert.match(await (await send(saved)).text(), /Download Unreal 5\.8\.4 project[\s\S]*Download Unreal 5\.9 Preview project/u);
 
     async function extract(route, workspace) {
@@ -262,14 +267,24 @@ test('an Unreal Shipping package links a verified build mission to revision revi
       } finally { archive.close(); }
     }
 
-    const stable = join(root, 'Unreal stable');
+    const stable = join(root, 'Unreal earlier');
+    const preview = join(root, 'Unreal preview');
     const workspace = join(root, 'Unreal environment');
-    await extract(downloads, stable);
+    await extract(downloads + '?version=5.8.4', stable);
     assert.equal(JSON.parse(await readFile(join(stable, 'gamebrain-unreal.json'), 'utf8')).editorVersion, '5.8.4');
-    await extract(downloads + '?version=5.9.0', workspace);
+    await extract(downloads + '?version=5.9.0', preview);
+    assert.equal(JSON.parse(await readFile(join(preview, 'gamebrain-unreal.json'), 'utf8')).editorChannel, 'preview');
+    assert.equal(JSON.parse(await readFile(join(preview, 'environment-unreal.json'), 'utf8')).preview, true);
+    await extract(downloads, workspace);
     const pinned = store.library.pinnedEnvironment(project, timeline);
     const receipt = JSON.parse(await readFile(join(workspace, 'environment-unreal.json'), 'utf8'));
-    assert.equal(receipt.preview, true);
+    assert.equal(receipt.preview, false);
+    assert.equal(receipt.version, '5.9.0');
+    assert.equal(receipt.channel, 'stable');
+    await writeFile(version, JSON.stringify({ ...JSON.parse(versionInfo), BranchName: '++UE5+Release-5.9-Preview2' }));
+    await assert.rejects(readUnrealProject(workspace, editor), /reports a preview/u);
+    assert.equal((await readUnrealProject(preview, editor)).version, '5.9.0');
+    await writeFile(version, versionInfo);
     assert.equal(receipt.profileSha256, pinned.profile.sha256);
     assert.equal(receipt.kitSha256, pinned.kit.sha256);
     assert.deepEqual(JSON.parse(await readFile(join(workspace, 'Content', 'GameBrainData', 'environment.json'), 'utf8')), weather);
@@ -298,6 +313,7 @@ test('an Unreal Shipping package links a verified build mission to revision revi
     await assert.rejects(readFile(join(workspace, 'Content', 'GameBrain', 'PinnedEnvironment.umap')), { code: 'ENOENT' });
     assert.deepEqual(await readdir(scratchRoot), []);
     const packaged = store.portableEngines.list(project).find(build => build.evidence.unrealDesktop.project === 'GameBrainEnvironment.uproject');
+    assert.equal(packaged.evidence.unrealDesktop.editorChannel, 'stable');
     assert.equal(packaged.evidence.desktopLauncher.architecture, 'x64');
   });
 });

@@ -3965,6 +3965,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           throw new StudioError('Open the mission that produced this result.', 409);
         }
         const study = research?.study ?? { roleId, engine, version, target: platform, sources: {},
+          ...(selected.run.editorChannel && { editorChannel: selected.run.editorChannel }),
           problem: required(fields.problem, 'Question', 600) };
         const crew = evidenceCrew(study, selected, research && steps.at(-2).answer, research && steps.at(-1).answer);
         return startResearch(projectId, fields, validateTask, study, crew, { sourceId: missionId, ...selected });

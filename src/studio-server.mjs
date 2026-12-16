@@ -133,7 +133,8 @@ import { cameraExport, cameraScene, flightInputs, hasFlightCourse, hasRescue, ha
 import { stageGodotFlight, stageGodotLaunch } from './godot-flight.mjs';
 import { downloadStoryProject, storyProject } from './story-project.mjs';
 import { stageUnityEnvironment } from './environment-unity.mjs';
-import { stageUnrealEnvironment, unrealEnvironmentStable, unrealEnvironmentPreview } from './environment-unreal.mjs';
+import { stageUnrealEnvironment } from './environment-unreal.mjs';
+import { downloadTarget } from './engine-releases.mjs';
 import { maxLandscapeTiles } from './environment-landscape.mjs';
 import { createSomaIntake } from './soma-motion.mjs';
 import { createGameplayIntake } from './gameplay-footage.mjs';
@@ -305,10 +306,10 @@ const studioPlayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uui
 const flightReportRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/flight$`);
 const rescueReportRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/rescue$`);
 const flightExports = new Map([
-  ['godot', { stage: stageGodotFlight }],
-  ['unity', { stage: stageUnityEnvironment }],
-  ['unreal', { stage: stageUnrealEnvironment, version: unrealEnvironmentStable }],
-  ['unreal-preview', { stage: stageUnrealEnvironment, version: unrealEnvironmentPreview }]
+  ['godot', stageGodotFlight],
+  ['unity', stageUnityEnvironment],
+  ['unreal', stageUnrealEnvironment],
+  ['unreal-preview', stageUnrealEnvironment]
 ]);
 const playableTeaserRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/teaser(?:/([a-f0-9]{64})/press)?$`);
 const rehearsalRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/rehearsal(?:/(clip))?$`);
@@ -3014,10 +3015,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const launch = hasSeaLaunch(build) && (format === 'godot' || hasRescue(build));
             if (!launch && !hasFlightCourse(build)) throw new StudioError('Choose a Three.js flight course or rescue revision.', 404);
             if (!flightProjects && !launchProject) throw new StudioError('Configure the Library to export this project.', 409);
-            const { stage, version } = launch && format === 'godot' ? { stage: stageGodotLaunch } : flightExports.get(format);
+            const stage = launch && format === 'godot' ? stageGodotLaunch : flightExports.get(format);
+            const target = downloadTarget(format, url.searchParams);
             const timeline = build.provenance.environmentVersion;
             const selection = store.library.pinnedEnvironment(projectId, timeline);
-            return await stage({ build, webBuilds, selection, libraryFiles, version, scratchRoot: environmentScratchRoot }, async file => {
+            return await stage({ build, webBuilds, selection, libraryFiles, ...target, scratchRoot: environmentScratchRoot }, async file => {
               if (sessions.find(origin, request.headers.cookie)?.id !== session.id) {
                 throw new StudioError('Sign in again before downloading the project.', 401);
               }
@@ -5352,14 +5354,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               if (method !== 'GET') throw new StudioError(`Download the ${engine} project from its saved fitting.`, 405);
               if (!libraryFiles || !environmentScratchRoot) throw new StudioError(`${engine} fitting downloads are unavailable on this host.`, 409);
               const source = store.library.nedoLiveSource(projectId, sceneVersion);
-              const version = url.searchParams.get('version') ?? unrealEnvironmentStable;
-              return await stage({ source, libraryFiles, scratchRoot: environmentScratchRoot, version }, async file => {
+              const target = downloadTarget(reuse, url.searchParams);
+              return await stage({ source, libraryFiles, scratchRoot: environmentScratchRoot, ...target }, async file => {
                 if (sessions.find(origin, request.headers.cookie)?.id !== session.id) {
                   throw new StudioError(`Sign in again before downloading the ${engine} project.`, 401);
                 }
                 const current = store.library.nedoLiveSource(projectId, sceneVersion);
                 if (current.kit.id !== source.kit.id || current.kit.sha256 !== source.kit.sha256) {
-                  throw new StudioError('The pinned fitting changed while the Godot project was assembled.', 409);
+                  throw new StudioError(`The pinned fitting changed while the ${engine} project was assembled.`, 409);
                 }
                 response.setHeader('Content-Type', 'application/zip');
                 response.setHeader('Content-Disposition', `attachment; filename="${reuse}-garment-fitting.zip"`);
@@ -5465,9 +5467,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (method !== 'GET') throw new StudioError(`Download the ${name} project from its saved environment.`, 405);
             if (!configured) throw new StudioError('Environment project downloads are unavailable on this host.', 409);
             const selection = store.library.pinnedEnvironment(projectId, versionId);
-            const version = url.searchParams.get('version') ?? unrealEnvironmentStable;
+            const target = downloadTarget(engine, url.searchParams);
             const stage = engine === 'unity' ? stageUnityEnvironment : stageUnrealEnvironment;
-            return await stage({ selection, libraryFiles, scratchRoot: environmentScratchRoot, version }, async file => {
+            return await stage({ selection, libraryFiles, scratchRoot: environmentScratchRoot, ...target }, async file => {
               if (sessions.find(origin, request.headers.cookie)?.id !== session.id) {
                 throw new StudioError(`Sign in again before downloading the ${name} project.`, 401);
               }
@@ -6619,7 +6621,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           if (method === 'POST' && settings === 'research') {
             const fields = await formData(request, 48 * 1024, role.id === 'custom-engine-specialist' ?
-              [...researchFields, 'engineName'] : researchFields);
+              [...researchFields, 'engineName'] : role.id === 'unreal-specialist' ? [...researchFields, 'editorChannel'] : researchFields);
             if (!enabled || !runner.validateTask || !await runner.localTextReady?.()) {
               throw new StudioError('Check local specialist planning access and the text model.', 409);
             }

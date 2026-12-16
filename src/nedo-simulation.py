@@ -2,7 +2,12 @@
 from pathlib import Path
 import sys
 
-import yaml
+try:
+    import yaml
+except ModuleNotFoundError as error:
+    if error.name != "yaml":
+        raise
+    raise SystemExit("GameBrain NeDO recipe: Install PyYAML in the configured NeDO Python environment before running a cloth recipe.") from None
 
 
 def validate_recipe(recipe):

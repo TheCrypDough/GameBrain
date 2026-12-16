@@ -20,7 +20,7 @@ import { freshTestProfile, nativeArtifactLimits, sourceFilesDigest, stageSourceR
 import { required, StudioError } from './studio-fields.mjs';
 import { assertPortablePaths, inside, managedJobOutput, readChunks, regularFile } from './studio-files.mjs';
 import { checkUnityDesktopPackage, removeUnityDebugBackups, unityBuildSpecialist, unityDesktopPlan, unityDesktopTargets, unityVersion } from './unity-desktop.mjs';
-import { checkUnrealDesktopAssembly, checkUnrealDesktopPackage, unrealBuildSpecialist, unrealDesktopPlan, unrealInvocation } from './unreal-desktop.mjs';
+import { checkUnrealDesktopAssembly, checkUnrealDesktopPackage, unrealBuildIdentity, unrealBuildSpecialist, unrealDesktopPlan, unrealInvocation } from './unreal-desktop.mjs';
 
 const runFile = promisify(execFile);
 function godotSourcePipeline(plan, actions) {
@@ -426,7 +426,8 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
   async function draftDesktop(workspace, plan, engine, actions, sharedSource) {
     if (actions.includes('test')) {
       const recipe = await editorTests(engine, outputRoot).draft(workspace);
-      if (recipe.version !== plan.version || recipe.versionSha256 !== plan.unrealDesktop?.versionSha256) {
+      if (recipe.version !== plan.version || recipe.versionSha256 !== plan.unrealDesktop?.versionSha256 ||
+          recipe.editorChannel !== plan.unrealDesktop?.editorChannel) {
         throw new StudioError('The configured editor changed while reviewing the test and build plan.', 409);
       }
       plan = { ...plan, editorTest: Object.fromEntries(Object.entries(recipe).filter(([, value]) => value !== undefined)),
@@ -764,7 +765,8 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
           if (outcome !== 'passed') throw new Error(`${approved.engine} reported ${failed} failed test(s) in ${recipe.suite}.`);
           await confirm();
           const { engine, version, platform, configSha256 } = approved;
-          const editorTest = { engine: recipe.engine, suite: recipe.suite, mode: recipe.mode, passed, warnings, reportSha256, testsSha256 };
+          const editorTest = { engine: recipe.engine, suite: recipe.suite, mode: recipe.mode, passed, warnings, reportSha256, testsSha256,
+            ...(report.editorChannel && { editorChannel: report.editorChannel }) };
           return { status: 'completed', answer: `${engine} ${version} passed ${passed} test(s) in ${recipe.suite}.`,
             data: { portableEngine: { kind: 'portable-engine', action: 'test', engine, version, platform, configSha256,
               inputs, editorTest, artifacts: [] } } };
@@ -832,7 +834,7 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
         ...(runtimeStartup && { runtimeStartup }),
         ...(testedEditor && { testedEditor: testedEditor.reference }),
         ...(testedEditor?.batch && { testedEditorBatch: [testedEditor.reference, ...testedEditor.batch.map(member => member.reference)] }),
-        ...(approved.unrealDesktop && { unrealDesktop: { project: approved.unrealDesktop.project, versionSha256: approved.unrealDesktop.versionSha256 } }),
+        ...(approved.unrealDesktop && { unrealDesktop: unrealBuildIdentity(approved.unrealDesktop) }),
         ...(approved.unityDesktop && { unityDesktop: { launcher: unityDesktopTargets[platform].launcher, architecture: 'x64' } }) };
       let outputDirectory;
       if (artifacts.length) {
