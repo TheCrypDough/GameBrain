@@ -88,7 +88,17 @@ Write what happened, judge whether it matched your expectation and choose **Save
 
 Choose **Draft result discussion** for approval or **Ask the team · Scoped YOLO** for automatic planning. The original team receives the selected result, chosen test and version context. Other attempts stay out of the discussion. The team can explain what remains uncertain and propose another test. You still decide whether to change the work or approve a release.
 
-Schema 102 adds private results. Before upgrading a populated Studio, keep a stopped backup of the database and managed assets with the previous app. To roll back, restore that set together. [Upgrade check](../test/studio.test.mjs) · [Team, playback and recovery checks](../test/creative-guide.test.mjs)
+### Direct a revision from a test
+
+Open the attempt you want and choose **Direct a revision**. Write one change and one thing to preserve. **Save direction on Canvas** posts those words and the tested moment in the project conversation. The observation and judgment stay private unless you separately discuss that attempt with the team. Saving a direction leaves the original and any open player untouched.
+
+- **Game** — For example, change “Turn” to “Turn to pier” and keep the same move. Choose **Revise this game** on a supported Studio build. For a game you build elsewhere, add the revised build to the project, then return to this direction and choose **Compare a revision**.
+- **Film** — From a marked screening with a saved timeline, choose **Copy the screened timeline**. Try removing a quarter second from the opening shot. Render the copy and compare the same beat in both versions. A mark at 1.250 seconds in the original may now fall at 1.000 seconds.
+- **Playable movie** — Choose **Review saved path**. On a timed choice, try a longer hold on a private copy. If you originally waited, wait again in the copy. Then try choosing to check that the other route still makes sense.
+
+Return to **Saved directions** on that attempt to reopen work in progress or the comparison. Repeat the specialist’s check before you record a verdict. Publishing remains a separate decision.
+
+Schema 102 added private results. Schema 103 links new directions to those results. Before upgrading a populated Studio, keep a stopped backup of the database and managed assets with the previous app. To roll back, restore that set together. [Upgrade check](../test/studio.test.mjs) · [Team, playback and recovery checks](../test/creative-guide.test.mjs)
 
 ### Start with one sentence
 

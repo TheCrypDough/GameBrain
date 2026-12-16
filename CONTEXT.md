@@ -92,6 +92,10 @@ A private planning discussion tied to one saved revision. If the revision carrie
 
 Choosing a test from a version review creates a planning draft. The creator can try it on the exact saved version without running the draft. Each attempt stores a private observation and the creator’s judgment of whether the experience matched expectations. Sharing one result returns that attempt to the same crew. Other attempts stay private. A creator result is independent of automated QA, revision acceptance and publication.
 
+### Direction from a test
+
+The creator can write a change against a specific attempt, even before sharing the result. The direction becomes a Canvas note on the tested version, including its playback mark or choice when present. The attempt keeps its own observation and judgment. A separate revision can be compared using the original specialist’s instructions. The comparison belongs to that direction, even if another attempt used the same frame.
+
 ### Canvas note
 
 A project brief posted while reviewing one revision on the live Canvas. It identifies the player, preview, gameplay clip or review notes the creator had open. A creator can mark a playback position on video. The reference stays with that post when another revision arrives.

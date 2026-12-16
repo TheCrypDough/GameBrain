@@ -557,14 +557,27 @@ function checkBothExits(base, selected, { routes, scopeId, mode, manifestSha256 
     </form></details>`;
 }
 
-export function crewReports(base, test, { report, recent, older }, chat, dispatch, reply) {
+export function crewReports(base, test, { report, recent, older, directions }, chat, dispatch, reply) {
   if (!report) return '';
   const path = base + '/canvas?try=' + e(test.id);
   const others = recent.filter(item => item.id !== report.id);
-  return `<section class="lc-saved-test" data-crew-review="${test.crew.key}" data-crew-result="${e(report.id)}">
+  return `<section class="lc-saved-test" data-crew-review="${test.crew.key}" data-crew-result="${e(report.id)}" data-crew-test="${e(test.id)}">
     <h3 tabindex="-1">${e(testVerdicts[report.verdict])}</h3>
     <p class="prose">${e(report.observed)}</p>
     <p><a ${open} href="${path}&amp;result=${e(report.id)}">Saved ${e(formatPostTime.format(new Date(report.created)))} ↗</a></p>
+    <details class="lc-direct"><summary>Direct a revision</summary>
+      <form method="post" action="${path}" data-crew-change>
+        <input type="hidden" name="intent" value="change">
+        <input type="hidden" name="requestId" value="${randomUUID()}">
+        <input type="hidden" name="resultId" value="${e(report.id)}">
+        <input type="hidden" name="testKey" value="${test.key}">
+        <label>What should change and what should stay the same?
+          <textarea name="brief" rows="3" maxlength="900" required></textarea></label>
+        <small>Only this direction and the tested moment go into project chat. You choose when to build a copy and repeat the check.</small>
+        <button type="submit" class="action">Save direction on Canvas</button><p role="status"></p>
+      </form>
+    </details>
+    <div data-crew-directions>${directions ?? ''}</div>
     <div data-crew-update>${crewUpdate(base, reply, true)}</div>
     ${reply ? '' : chat ? `<form method="post" action="${path}" data-share-test>
       <input type="hidden" name="intent" value="discuss">

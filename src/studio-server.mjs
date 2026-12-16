@@ -755,8 +755,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
     throw new Error('The Studio access key must be 20–256 characters.');
   }
   const expectedKey = digest(accessKey);
-  async function savedEdits(project, missionId, inline = true, scene) {
-    const notes = store.reviewDirections(project.id, missionId, inline ? 4 : -1);
+  async function savedEdits(project, missionId, inline = true, scene, crewResult) {
+    const notes = store.reviewDirections(project.id, missionId, inline ? 4 : -1, crewResult);
     if (!notes.length) return '';
     // Each discussion works from one view. Resolve its tools once, even
     // when the creator saved several different versions of an option.
@@ -764,7 +764,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
     const build = webBuilds && ['web', 'clip'].includes(source)
       && store.revisionWebBuild(project.id, revisionId, { optional: true })?.build;
     const prototype = project.media === 'game' && build && editablePrototype(build);
-    const workspace = project.media === 'game' && source === 'web' && build && !outcome;
+    const workspace = !crewResult && project.media === 'game' && source === 'web' && build && !outcome;
     const recut = source === 'preview' && ms !== null && store.content.recutDuration(project.id, revisionId) > ms;
     let copy = recut;
     if (outcome && build?.playableFilm && notes.some(note => !note.copyId)) {
@@ -778,7 +778,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         // Keep the mission readable when the original media is unavailable.
       }
     }
-    return savedDirectionPanel(project.id, missionId, notes, { inline, copy, recut, prototype, workspace });
+    return savedDirectionPanel(project.id, missionId, notes, { inline, copy, recut, prototype, workspace, crewResult });
   }
 
   function previewTools() {
@@ -2082,7 +2082,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               };
               checkSession();
               const save = fields.intent === 'save';
+              const change = fields.intent === 'change';
               const allowed = save ? ['intent', 'testKey', 'requestId', 'observed', 'verdict'] :
+                change ? ['intent', 'testKey', 'requestId', 'resultId', 'brief'] :
                 ['intent', 'testKey', 'resultId', 'scopeId'];
               if (fields.testKey !== key || Object.keys(fields).some(name => !allowed.includes(name))) {
                 throw new StudioError('Reopen the test you tried before saving or sharing.', 409);
@@ -2097,14 +2099,27 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 return canvasReply(response, { id, url, nextId: randomUUID(),
                   reports: crewReports(back, chosenTest, tests.history(chosenTest, id), canAsk && scope, missionDispatch) }, 201);
               }
-              if (fields.intent !== 'discuss' || !studioId.test(fields.resultId)) throw new StudioError('Choose a saved result.');
+              if (!studioId.test(fields.resultId)) throw new StudioError('Choose a saved result.');
+              const view = { revisionId: reference.revisionId, source: reference.view.source,
+                positionMs: reference.view.ms?.toString() };
+              if (change) {
+                const text = required(fields.brief, 'Your direction', 900);
+                const brief = reference.filmOutcome ? outcomeBrief(reference.filmOutcome, text) : text;
+                const id = store.postBrief(projectId, { id: fields.requestId, brief }, view, reference.filmOutcome,
+                  { crewDirection: { testId: tryId, testKey: key, resultId: fields.resultId } });
+                const url = back + '/canvas?try=' + tryId + '&result=' + fields.resultId + '#saved-directions';
+                if (request.headers.accept !== 'application/json') return redirect(response, url);
+                return canvasReply(response, { id, nextId: randomUUID(), url,
+                  directions: await savedEdits(project, tryId, false, undefined, fields.resultId) }, 201);
+              }
+              if (fields.intent !== 'discuss') throw new StudioError('Choose a saved result.');
               const { question } = tests.discussion(projectId, tryId, fields.resultId);
               const reply = await askCanvas(runner, store, projectId, {
                 scopeId: fields.scopeId, delegate: crew.delegate, teamPlan: 'yes',
                 focus: 'Compare two ways to test the creator’s next question. Teach what this observation supports and what remains uncertain. Keep this version unchanged. Offer one planning assignment and an observable pass condition per option.',
                 ...Object.fromEntries(crew.roles.map(role => ['role-' + role, 'yes']))
               }, { kind: 'direct', requestId: fields.resultId, question, checkSession,
-                view: { revisionId: reference.revisionId, source: reference.view.source, positionMs: reference.view.ms?.toString() },
+                view,
                 crewReview: { key: crew.key, outcome: reference.filmOutcome, testId: tryId, testKey: key } });
               if (request.headers.accept === 'application/json') return canvasReply(response, reply, 201);
               return redirect(response, back + '/missions/' + reply.id);
@@ -2327,6 +2342,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const selectedId = request.headers['x-canvas-revision'];
             const crewKey = request.headers['x-canvas-crew'];
             const crewResult = request.headers['x-canvas-result'];
+            const crewTest = request.headers['x-canvas-test'];
             const follow = request.headers['x-canvas-followup'];
             const parent = request.headers['x-canvas-recheck'];
             const comparison = request.headers['x-canvas-comparison'];
@@ -2336,6 +2352,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const value = { ...feed, latest, versionKey: working?.key, working: workingPanel(projectId, working, selectedId),
               ...(crewKey && selectedId && { crewUpdate: crewUpdate(back,
                 store.missions.revisionCrew.latest(projectId, selectedId, crewKey, crewResult), Boolean(crewResult)) }),
+              ...(crewTest && crewResult && { crewDirections: await savedEdits(project, crewTest, false, undefined, crewResult) }),
               ...(replay && { replay: replayDecision(back, replay), directions: await savedEdits(project, replay.id) }),
               releaseStep: stepFor(selectedId) };
             const tag = '"' + createHash('sha256').update(JSON.stringify(value)).digest('hex') + '"';
@@ -2368,6 +2385,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             mode: scope?.mode, scopeId: scope?.id };
           if (chosenTest) {
             const history = store.missions.crewTests.history(chosenTest, resultId);
+            if (history.report) history.directions = await savedEdits(project, tryId, false, undefined, history.report.id);
             const reply = history.report && store.missions.revisionCrew.latest(projectId, chosenTest.reference.revisionId,
               chosenTest.crew.key, history.report.id);
             trial = { ...chosenTest, crewTest: true, history, reply, chat: chatScope && canPlanCanvasReply(scope) && scope, missionDispatch };
@@ -3628,7 +3646,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             if (experiment) {
               const { source, revisionId, ms } = experiment;
-              if (experiment.direction && experiment.kind === 'game' && source === 'web' && project.media === 'game' && webBuilds) {
+              if (experiment.comparisonId && experiment.direction && experiment.kind === 'game' && source === 'web' && project.media === 'game' && webBuilds) {
                 experiment.build = { scope: store.missions.scope(projectId), tools: previewTools(), open: url.searchParams.get('build') === '1',
                   ...store.missions.directionBuildContext(projectId, noteId) };
                 if (runner.sourceReviewConfigured) {
@@ -3700,7 +3718,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               latest: store.choiceResponses.latestReaction(projectId, saved.candidate_id, after.reference) } };
           }
           const changes = experiment && store.missions.comparisonChanges(projectId, saved, experiment, filmReviewPair);
-          if (experiment?.direction && experiment.source === 'web') {
+          if (experiment?.comparisonId && experiment.direction && experiment.source === 'web') {
             experiment.sourceEdit = store.missions.comparisonSourceEdit(projectId, saved, experiment.noteId);
           }
           response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; frame-src 'self'; media-src 'self'` +

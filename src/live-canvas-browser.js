@@ -139,6 +139,24 @@ function updatePosts(html, own) {
   }
 }
 
+function showDirections(panel, html) {
+  const focused = panel.contains(document.activeElement) && document.activeElement;
+  const note = focused && focused.closest('[data-saved-note]')?.dataset.savedNote;
+  const open = new Set(Array.from(panel.querySelectorAll('[data-more-edits][open]'),
+    details => details.closest('[data-saved-note]').dataset.savedNote));
+  panel.innerHTML = html;
+  for (const details of panel.querySelectorAll('[data-more-edits]')) {
+    details.open = open.has(details.closest('[data-saved-note]').dataset.savedNote);
+  }
+  if (focused) {
+    const item = Array.from(panel.querySelectorAll('[data-saved-note]')).find(row => row.dataset.savedNote === note);
+    const action = Array.from(item?.querySelectorAll('a,button,summary') ?? [])
+      .find(el => el.tagName === focused.tagName && el.href === focused.href);
+    if (action?.closest('[data-more-edits]')) action.closest('[data-more-edits]').open = true;
+    (action || item || panel.querySelector('h3'))?.focus({ preventScroll: true });
+  }
+}
+
 let previous, tag, running, timer;
 async function refresh(own = false) {
   clearTimeout(timer);
@@ -157,7 +175,7 @@ async function refresh(own = false) {
         ...(follow && { [comparison ? 'X-Canvas-Comparison' : 'X-Canvas-Recheck']: comparison || replay.dataset.parent, 'X-Canvas-Followup': follow }),
         ...(root.dataset.revision && { 'X-Canvas-Revision': root.dataset.revision }),
         ...(crew && { 'X-Canvas-Crew': crew.dataset.crewReview }),
-        ...(crew?.dataset.crewResult && { 'X-Canvas-Result': crew.dataset.crewResult }),
+        ...(crew?.dataset.crewResult && { 'X-Canvas-Result': crew.dataset.crewResult, 'X-Canvas-Test': crew.dataset.crewTest }),
         ...(src && { 'X-Canvas-Screening': src.split('/')[2] }) },
       redirect: 'error', signal: AbortSignal.timeout(12000)
     });
@@ -169,14 +187,10 @@ async function refresh(own = false) {
       const feed = await response.json();
       const currentReply = follow && follow === replay.dataset.replayReply;
       if (currentReply && savedDirections && feed.directions !== undefined && feed.directions !== previous?.directions) {
-        const focused = savedDirections.contains(document.activeElement) && document.activeElement;
-        const note = focused && focused.closest('[data-saved-note]')?.dataset.savedNote;
-        savedDirections.innerHTML = feed.directions;
-        if (focused) {
-          const item = Array.from(savedDirections.querySelectorAll('[data-saved-note]')).find(row => row.dataset.savedNote === note);
-          const action = Array.from(item?.querySelectorAll('a,button') ?? []).find(el => el.href === focused.href);
-          (action || item || savedDirections.querySelector('h3'))?.focus({ preventScroll: true });
-        }
+        showDirections(savedDirections, feed.directions);
+      }
+      if (crew?.isConnected && feed.crewDirections !== undefined && feed.crewDirections !== previous?.crewDirections) {
+        showDirections(crew.querySelector('[data-crew-directions]'), feed.crewDirections);
       }
       if (currentReply && feed.replay && !replay.querySelector('[data-replay-edit]') && feed.replay !== previous?.replay) {
         const template = document.createElement('template');
@@ -521,14 +535,23 @@ root.addEventListener('submit', async event => {
   const trial = form.matches('[data-trial]');
   const reviewCrew = form.matches('[data-crew-form]');
   const saveTest = form.matches('[data-save-test]');
+  const change = form.matches('[data-crew-change]');
   const shareTest = form.matches('[data-share-test]');
   const prepareTest = form.matches('[data-prepare-test]');
   const direction = form.matches('[data-replay-edit], [data-replay-craft], [data-replay-alternative]');
-  const local = trial || checking || direction || reviewCrew || saveTest || shareTest || prepareTest;
+  const local = trial || checking || direction || reviewCrew || saveTest || change || shareTest || prepareTest;
   if (!finding && !brief && !version && !proposal && !local && !form.matches('[data-leads]')) return;
   event.preventDefault();
   if (form.getAttribute('aria-busy') === 'true') return;
   const output = local ? form.querySelector('[role="status"]') : version ? find('[data-working-status]') : finding ? feedback : result;
+  const draft = saveTest && find('[data-crew-change] textarea');
+  if (draft && (draft.value.trim() || draft.disabled)) {
+    notice(output, 'Save or clear your direction for the previous attempt first.');
+    draft.closest('details').open = true;
+    draft.focus();
+    return;
+  }
+  if (draft) draft.readOnly = true;
   if (finding && find('[data-capture]')?.disabled) {
     notice(output, 'Wait for the requested frame before saving.');
     return;
@@ -597,6 +620,17 @@ root.addEventListener('submit', async event => {
       form.querySelector('[type=submit]').hidden = true;
       notice(output, 'Direction saved.', data.url.slice(base.length), 'Continue with this edit ↗');
       output.querySelector('a').focus({ preventScroll: true });
+    } else if (change) {
+      form.reset();
+      form.elements.requestId.value = data.nextId;
+      if (running) await running;
+      const panel = form.closest('[data-crew-result]').querySelector('[data-crew-directions]');
+      showDirections(panel, data.directions);
+      notice(output, 'Direction saved in project chat. The original stays intact.');
+      if (form.contains(document.activeElement) || document.activeElement === document.body) {
+        form.closest('details').open = false;
+        panel.querySelector(`[data-saved-note="${data.id}"]`)?.focus();
+      }
     } else if (saveTest) {
       const saved = find('[data-test-reports]');
       saved.innerHTML = data.reports;
@@ -686,11 +720,12 @@ root.addEventListener('submit', async event => {
         ready ? 'Open mission ↗' : 'Review mission ↗');
     }
     if (direction && running) await running;
-    refresh(brief || checking || trial || saveTest || shareTest || prepareTest);
+    refresh(brief || checking || trial || saveTest || change || shareTest || prepareTest);
   } catch {
     notice(output, 'Save unconfirmed. Check your connection and project history before retrying.');
   } finally {
     controls.forEach(el => { el.disabled = false; });
+    if (draft) draft.readOnly = false;
     form.removeAttribute('aria-busy');
     if (brief) compose.elements.brief.focus({ preventScroll: true });
   }

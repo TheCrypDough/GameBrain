@@ -1278,17 +1278,22 @@ function experimentAction(base, test, open = '', label = 'Try this experiment') 
     ${last ? `<a ${open} href="${base}/comparisons/${e(last.id)}">${e(last.label)} · ${e(comparisonVerdicts[last.verdict] ?? 'Awaiting your verdict')}</a>` : ''}`;
 }
 
+export function originalCheck(base, test) {
+  return base + '/canvas?' + (test.crewTest ? 'try=' + e(test.missionId) + '&amp;result=' + e(test.crewTest.resultId)
+    : 'recheck=' + e(test.missionId));
+}
+
 export function experimentSummary(base, test, showQuestion = false) {
   if (test.direction) return `<div class="experiment" data-experiment>
     <p class="experiment-by">${e(test.label)} · Check by ${e(test.lead)}</p>
     ${showQuestion ? `<p><strong>${e(test.question)}</strong></p>` : ''}
-    <p><strong>Your direction</strong> · Started from ${e(test.contributor ?? 'Main Studio Agent')}</p>
+    <p><strong>Your direction</strong>${test.crewTest ? '' : ' · Started from ' + e(test.contributor ?? 'Main Studio Agent')}</p>
     <p class="prose">${e(test.direction)}</p>
     ${test.change !== test.direction ? `<details><summary>Original suggestion</summary><p class="prose">${e(test.change)}</p></details>` : ''}
     <p><strong>Check both versions</strong> · ${e(test.repeat)}</p>
-    <div class="row"><a href="${base}/canvas?recheck=${e(test.missionId)}" target="_blank" rel="noopener">Try the original ↗</a>
-      <a href="${base}/comparisons/${e(test.comparisonId)}">Previous comparison</a>
-      <a href="${base}/missions/${e(test.missionId)}">Team discussion</a></div></div>`;
+    <div class="row"><a href="${originalCheck(base, test)}" target="_blank" rel="noopener">Try the original ↗</a>
+      ${test.comparisonId ? `<a href="${base}/comparisons/${e(test.comparisonId)}">Previous comparison</a>` : ''}
+      <a href="${base}/missions/${e(test.missionId)}">${test.crewTest ? 'Team test' : 'Team discussion'}</a></div></div>`;
   const [change, ...explanation] = test.kind === 'game' ? test.change.split(/(?<=\.) /u) : [test.change];
   return `<div class="experiment" data-experiment>
     <p class="experiment-by">${e(test.lead)} · ${e(test.label)}${test.ms === null ? '' : ' · ' + (test.ms / 1000).toFixed(3) + ' s'}</p>
@@ -1653,7 +1658,7 @@ function outcomeVideo(src, scene, title) {
 
 const observation = note => note.body.split('\n').slice(3).join('\n');
 
-function holdComparison(base, { note, before, after, hold }, baseline, candidate) {
+function holdComparison(base, { note, before, after, hold }, baseline, candidate, experiment) {
   const ref = before.reference;
   const version = (title, variant, path) => {
     const timing = path.reference.mode === 'after' ? 'hold ' + path.reference.seconds + 's' : 'until cut';
@@ -1664,6 +1669,7 @@ function holdComparison(base, { note, before, after, hold }, baseline, candidate
     <a href="${outcomeUrl(base, note.revision_id, note.brief_id)}">← Original direction and team</a>
     <h1>How long should the shot hold?</h1>
     <p class="prose">${e(observation(note))}</p>
+    ${experiment?.crewTest ? `<a href="${originalCheck(base, experiment)}" target="_blank" rel="noopener">Return to your attempt ↗</a>` : ''}
     <p>In “${e(ref.from)}”, try <strong>${e(ref.action)}</strong>. Play again without choosing.
       Can you read the options in time? Listen for a pause that feels too long.</p>
     <div data-hold-player class="row">
@@ -1681,8 +1687,8 @@ function holdComparison(base, { note, before, after, hold }, baseline, candidate
   </section>`;
 }
 
-function outcomeComparison(base, { note, before, after, hold }, baseline, candidate, changes) {
-  if (hold) return holdComparison(base, { note, before, after, hold }, baseline, candidate);
+function outcomeComparison(base, { note, before, after, hold }, baseline, candidate, changes, experiment) {
+  if (hold) return holdComparison(base, { note, before, after, hold }, baseline, candidate, experiment);
   const version = (title, variant, path) => `<article class="panel" data-outcome-clip><span class="eyebrow">${title} · ${e(variant.label)}</span>
     ${outcomeVideo(variant.src, path.to, title + ' outcome')}
     ${cuePlayback(changes, variant === baseline ? 0 : 1)}
@@ -1704,10 +1710,10 @@ function outcomeComparison(base, { note, before, after, hold }, baseline, candid
       Play each film to check the transition in context.</p></section>`;
 }
 
-export function savedDirectionPanel(projectId, missionId, notes, { inline, copy, recut, prototype, workspace }) {
+export function savedDirectionPanel(projectId, missionId, notes, { inline, copy, recut, prototype, workspace, crewResult }) {
   const base = projectPath(projectId);
   const link = (url, label) => `<a href="${url}" target="_blank" rel="noopener">${e(label)} ↗</a>`;
-  const row = ({ noteId, revisionId, direction, contributor, optionIndex, result, latest, outcome, copyId, work }) => {
+  const row = ({ noteId, revisionId, direction, contributor, optionIndex, result, latest, outcome, copyId, work, check, ms }) => {
     const note = e(noteId);
     const experiment = optionIndex === null;
     const path = outcome && outcomeUrl(base, revisionId, noteId);
@@ -1718,7 +1724,7 @@ export function savedDirectionPanel(projectId, missionId, notes, { inline, copy,
         : work.state === 'paused' ? 'Paused' : runLabels[work.next.status] ?? 'Next';
       actions.push(link(base + '/missions/' + e(work.id), state + (work.next ? ' · ' + work.next.specialist : '')));
     }
-    if (latest) actions.push(link(base + '/comparisons/' + e(latest.id),
+    if (latest && !check) actions.push(link(base + '/comparisons/' + e(latest.id),
       (latest.verdict ? 'Review verdict · ' : 'Compare · ') + latest.label));
     if (result?.movieId) actions.push(link(path + '&amp;candidate=' + e(result.movieId), 'Compare playable versions'));
     else if (result && outcome) actions.push(link(base + '/content/renders/' + e(result.renderId) + '/preview', 'Watch rendered scene'));
@@ -1729,16 +1735,22 @@ export function savedDirectionPanel(projectId, missionId, notes, { inline, copy,
     if (outcome) actions.push(link(path, 'Review saved path'));
     else if (recut && !copyId) actions.push(link(base + '/content?note=' + note, 'Direct two cuts'));
     else if (!prototype && !copyId) actions.push(link(base + '/canvas?note=' + note, 'Open saved note'));
-    if (experiment && !workspace && !outcome && !copyId && !recut) {
+    if (crewResult && !prototype && !recut && !outcome) actions.push(link(base + '#revisions', 'Add a revision'));
+    if (experiment && !workspace && !outcome && (crewResult || !copyId && !recut)) {
       actions.push(link(base + '/comparisons?experiment=' + note, 'Compare a revision'));
     }
+    const tools = `${experiment && copy && !copyId ? copyScreeningAction(base, { noteId, path: outcome }, null, true) : ''}
+      ${outcome && result && !result.movieId ? '<p>Reopen the copy to try this scene in a new private movie.</p>' : ''}
+      <div class="row">${actions.join(' ')}</div>`;
     return `<article tabindex="-1" data-saved-note="${note}">
-      <p><strong>Started from ${e(start)}${experiment ? '' : ' · Option ' + (optionIndex + 1)}</strong></p>
+      <p><strong>${check ? 'Your direction' + (ms === null ? '' : ' · ' + (ms / 1000).toFixed(3) + ' s') :
+        'Started from ' + e(start)}${experiment ? '' : ' · Option ' + (optionIndex + 1)}</strong></p>
       <p class="prose">${e(direction)}</p>
       ${outcome ? `<p class="muted">${e(outcomeLabel(outcome))}</p>` : ''}
-      ${experiment && copy && !copyId ? copyScreeningAction(base, { noteId, path: outcome }, null, true) : ''}
-      ${outcome && result && !result.movieId ? '<p>Reopen the copy to try this scene in a new private movie.</p>' : ''}
-      <div class="row">${actions.join(' ')}</div>
+      ${check && latest ? `<p class="lc-repeat"><strong>${e(check.lead)}</strong> · ${e(check.instructions)}</p>
+        <a class="action" target="_blank" rel="noopener" href="${base}/comparisons/${e(latest.id)}">
+          ${latest.verdict ? 'Review verdict' : 'Compare'} · ${e(latest.label)} ↗</a>
+        <details data-more-edits><summary>Versions and edits</summary>${tools}</details>` : tools}
     </article>`;
   };
   return `<section class="saved-directions" id="saved-directions" aria-label="Saved directions">
@@ -1780,7 +1792,7 @@ export function filmOutcomePage(project, { original, selected, src, note, viewer
   const field = (name, value) => `<input type="hidden" name="${name}" value="${e(value)}">`;
   const request = intent => field('intent', intent) + field('requestId', randomUUID());
   const suggestedHold = ref.mode !== 'after' ? 3 : ref.seconds === filmWaitLimit ? ref.seconds - 1 : ref.seconds + 1;
-  const hold = note && ref.mode && !candidate && !experiment ? `<details class="try-hold">
+  const hold = note && ref.mode && !candidate && (!experiment || experiment.crewTest) ? `<details class="try-hold">
     <summary>Try a hold on a private copy</summary>
     <p>${e(ref.from)} · ${e(outcomeTiming(ref))}</p>
     <p>Show choices when the shot ends. Selecting one cuts immediately. Waiting keeps the same ending.</p>
@@ -2375,7 +2387,7 @@ export function comparisonPage(project, saved, [baseline, candidate], exportOpti
       <a class="quiet" href="${path}/impressions" target="_blank" rel="noopener">Compare first impressions ↗</a></p>` : ''}
     ${guide ? comparisonCoach(base, path, guide, [baseline, candidate], saved.verdict, inlineGame, changes) + decision : ''}
     ${exportOptions.filmReviewPair ? '' : receipt?.next || (guided ? '<div data-next-revision hidden></div>' : '')}
-    ${exportOptions.filmReviewPair ? outcomeComparison(base, exportOptions.filmReviewPair, baseline, candidate, changes) +
+    ${exportOptions.filmReviewPair ? outcomeComparison(base, exportOptions.filmReviewPair, baseline, candidate, changes, experiment) +
       '<details><summary>Full revisions and test results</summary>' : ''}
     ${moment && !edit ? `<p>${moment.findingId ? `<a href="${base}/workbench/${e(moment.findingId)}#film-review">Return to the reported moment</a> · ` : ''}
       ${moment.candidateMs === undefined ? 'Only the original has a mark. Find the matching moment in the other cut.' :
