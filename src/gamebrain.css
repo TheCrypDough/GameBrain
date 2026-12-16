@@ -389,11 +389,11 @@ nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent
 .idea-handoff strong { display: block; color: #80e5c5; }
 .idea-room .idea-pair { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; margin-bottom: 18px; }
 .idea-room .idea-pair button { margin: 0; }
-body:has(.listening, .icon-workshop, .voice-audition) .header-inner { flex-wrap: wrap; row-gap: 0; overflow-wrap: anywhere; }
+body:has(.listening, .icon-workshop, .voice-audition, .shot-room) .header-inner { flex-wrap: wrap; row-gap: 0; overflow-wrap: anywhere; }
 @media (max-width: 760px) {
-  body:has(.listening, .icon-workshop, .voice-audition) .header-inner { min-height: 56px; gap: 0 8px; font-size: .875rem; }
-  body:has(.listening, .icon-workshop, .voice-audition) .header-inner nav { gap: 0 10px; }
-  body:has(.listening, .icon-workshop, .voice-audition) .header-inner a { min-height: 44px; }
+  body:has(.listening, .icon-workshop, .voice-audition, .shot-room) .header-inner { min-height: 56px; gap: 0 8px; font-size: .875rem; }
+  body:has(.listening, .icon-workshop, .voice-audition, .shot-room) .header-inner nav { gap: 0 10px; }
+  body:has(.listening, .icon-workshop, .voice-audition, .shot-room) .header-inner a { min-height: 44px; }
   body:has(.idea-room, .story-edit, .studio-home, .practice-stage, .stage-layout, .game-cinematics, .cinematic-source, .cue-heading, .sound-room) .header-inner { min-height: 56px; gap: 8px; font-size: .85rem; }
   body:has(.idea-room, .story-edit, .studio-home, .practice-stage, .stage-layout, .game-cinematics, .cinematic-source, .cue-heading, .sound-room) .header-inner nav { gap: 10px; }
   .stage-heading { padding-block: 9px; }

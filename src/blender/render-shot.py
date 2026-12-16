@@ -106,18 +106,37 @@ def render_shot():
     cuts = []
     lenses = []
     evaluated = {}
+    poses = {}
+    movement = []
+    first = None
 
     def remember_lens(active, graph):
         # The original datablock can keep its pre-render value throughout
         # an animation. Only read the evaluated render graph at whole frames.
         if graph and graph.mode == "RENDER" and active.frame_subframe == 0 and active.camera:
-            data = active.camera.evaluated_get(graph).data
-            evaluated[(active.frame_current, active.camera.name)] = data.lens if data.type == "PERSP" else None
+            obj = active.camera.evaluated_get(graph)
+            key = (active.frame_current, active.camera.name)
+            evaluated[key] = obj.data.lens if obj.data.type == "PERSP" else None
+            if not film:
+                poses[key] = obj.matrix_world.decompose()[:2]
 
     def remember_camera(active, *_):
-        lenses.append(evaluated.get((active.frame_current, active.camera.name)))
+        nonlocal first
+        key = (active.frame_current, active.camera.name)
+        lenses.append(evaluated.get(key))
         if not cuts or cuts[-1]["camera"] != active.camera.name:
             cuts.append({"frame": active.frame_current, "camera": active.camera.name})
+            first = poses.get(key)
+        if first and key in poses:
+            # Each cut has its own origin. Record motion relative to the opening
+            # camera, without exporting world coordinates or object names.
+            origin, facing = first
+            position, rotation = poses[key]
+            x, y, z = facing.inverted() @ (position - origin)
+            angle = math.degrees(facing.rotation_difference(rotation).angle)
+            values = [x, y, -z, min(angle, 360 - angle)]
+            if all(map(math.isfinite, values)):
+                movement.append([round(n, 6) for n in values])
 
     # Blender updates its marker binding during the render, after render_pre.
     bpy.app.handlers.frame_change_post.append(remember_lens)
@@ -143,6 +162,7 @@ def render_shot():
     (work / "shot.json").write_text(json.dumps({
         "scene": scene.name, "camera": "Timeline cameras" if spec.get("timelineCameras") else camera.name,
         **({"lenses": lenses} if not film and not spec.get("timelineCameras") and all(lenses) else {}),
+        **({"movement": movement} if not film and len(movement) == len(lenses) else {}),
         **({"lensTrial": {**trial, "original": original}} if trial else {}),
         "fps": fps, "version": bpy.app.version_string, "cuts": cuts
     }), encoding="utf-8")

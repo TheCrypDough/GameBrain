@@ -131,7 +131,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     if (agentId === godotSpecialist.id && action === 'build' && input?.godotWeb && !godot.canBuildWeb) {
       throw new StudioError('Configure browser export storage on the local Godot worker.', 409);
     }
-    if (agentId === ffmpegSpecialist.id && action === 'render' &&
+    if (agentId === ffmpegSpecialist.id && action === 'render' && !(ffmpeg.canRehearseShot && input?.shotPreview?.plan) &&
       !((ffmpeg.canStage && (input?.animatic?.shots?.length || (input?.planStage && input.stageShots?.length))) || input?.comparisonVideo?.sources?.length === 2 ||
         ((input?.cutId || input?.editScan) && input.clips?.length) || input?.editRender ||
         (ffmpeg.promoReady && input?.promo?.preview?.sha256 && input.promo.formats?.includes(input.format)) ||
@@ -280,6 +280,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     playableTeaserConfigured: Boolean(ffmpeg?.canRenderPlayableTeaser),
     filmTeaserConfigured: Boolean(ffmpeg?.canRenderFilmTeaser),
     filmScreeningConfigured: Boolean(filmAssembly && browserQa),
+    shotPreviewConfigured: Boolean(ffmpeg?.canRehearseShot),
     comparisonVideoConfigured: Boolean(ffmpeg?.comparisonReady),
     async promoReady() { return await ffmpeg?.promoReady?.() ?? false; },
     async comparisonVideoReady() { return await ffmpeg?.comparisonReady?.() ?? false; },

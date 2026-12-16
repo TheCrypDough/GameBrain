@@ -15,6 +15,7 @@ import { localSpeechModel, transcribeRender } from './speech-captions.mjs';
 import { timeNarration } from './narration-edit.mjs';
 import { framePromo, renderPromo } from './promo-renderer.mjs';
 import { renderStage, retimeStage } from './animatic-render.mjs';
+import { renderShotPreview } from './shot-preview.mjs';
 
 const execute = promisify(execFile);
 const formats = { landscape: [1280, 720], portrait: [720, 1280] };
@@ -104,6 +105,7 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
   }
 
   async function render(job) {
+    if (job.input.shotPreview) return renderShotPreview(job.input.shotPreview, { ffmpeg, probe, scratchRoot, reviewMedia });
     if (job.input.promo) return renderPromo(job.input.promo, job.input.format, { ffmpeg, probe, scratchRoot, reviewMedia });
     if (job.input.editTiming) return timeNarration(job.input.editTiming, { speech, ffmpeg, probe, scratchRoot, libraryFiles });
     if (job.input.transcription) return transcribeRender(job.input.transcription, { scratchRoot, reviewMedia, speech, ffmpeg });
@@ -298,6 +300,7 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
   return {
     ...createLocalWorker({ jobs, perform: render }),
     canStage: Boolean(browser && reviewMedia),
+    canRehearseShot: Boolean(reviewMedia),
     canRenderPlayableTeaser: Boolean(webBuilds && getWebRevision),
     canRenderFilmTeaser: Boolean(reviewMedia && getRevisionPreview),
     canSampleFrames: Boolean(workbenchFiles),
