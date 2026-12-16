@@ -67,9 +67,13 @@ export function independentReview(study) {
 
 export function engineStudy(role, fields) {
   if (!engineReference(role)) throw new StudioError('Choose an engine specialist for this research.', 409);
+  // Browsers serialize textarea line endings as CRLF. Match the length
+  // shown in the editor and preserve the same study on a form retry.
+  const notes = value => typeof value === 'string' ? value.replace(/\r\n?/gu, '\n') : '';
   const sources = {};
   for (const key of Object.keys(researchSources)) {
-    if (fields[key]?.trim()) sources[key] = required(fields[key], researchSources[key][0], 800);
+    const excerpt = notes(fields[key]);
+    if (excerpt.trim()) sources[key] = required(excerpt, researchSources[key][0], 800);
   }
   if (!Object.keys(sources).length) throw new StudioError('Include one source with the detail you want checked.');
   const engine = role.id === 'custom-engine-specialist' ? required(fields.engineName, 'Engine', 80)
@@ -80,7 +84,7 @@ export function engineStudy(role, fields) {
   }
   return { roleId: role.id, engine, version: required(fields.version, 'Version', 80), ...(release && { release }),
     ...(fields.editorChannel && { editorChannel: fields.editorChannel }),
-    target: required(fields.target, 'Target platform', 100), problem: required(fields.problem, 'Question', 600), sources };
+    target: required(fields.target, 'Target platform', 100), problem: required(notes(fields.problem), 'Question', 600), sources };
 }
 
 export function researchCrew(study) {

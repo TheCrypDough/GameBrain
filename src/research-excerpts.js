@@ -1,3 +1,53 @@
+// Check a fixed publisher feed only when asked. Keep the creator's target and
+// source notes intact. Plain text enters a study only after a second choice.
+for (const search of document.querySelectorAll('[data-release-check]')) {
+  const block = search.closest('[data-public-release]');
+  const notice = block.querySelector('[role=status]');
+  const link = block.querySelector('[data-release-link]');
+  const add = block.querySelector('[data-add-release]');
+  const form = search.form;
+  const docs = form.elements.namedItem('docs');
+  let citation = '';
+  search.onclick = async () => {
+    search.disabled = true;
+    add.hidden = link.hidden = true;
+    link.removeAttribute('href');
+    citation = '';
+    notice.textContent = 'Checking the publisher’s release list…';
+    try {
+      const response = await fetch(search.dataset.releaseCheck, { method: 'POST', redirect: 'error',
+        body: new URLSearchParams({ scopeId: form.elements.namedItem('scopeId').value }) });
+      if (!response.ok) throw new Error();
+      const { label, source, published } = await response.json();
+      const date = 'published ' + published;
+      link.href = source;
+      link.textContent = label + ' ↗';
+      citation = label + ' · ' + date + '\n' + source;
+      add.hidden = link.hidden = false;
+      notice.textContent = 'Release ' + date + '. Confirm your project version separately.';
+    } catch {
+      notice.textContent = 'Couldn’t check this release. Open the release page or paste your own notes.';
+    } finally {
+      search.disabled = false;
+    }
+  };
+  add.onclick = () => {
+    if (!citation) return;
+    if (docs.value.includes(citation)) {
+      notice.textContent = 'That release is already in your notes.';
+      return;
+    }
+    const next = [docs.value, citation].filter(Boolean).join('\n');
+    if (next.length > docs.maxLength) {
+      notice.textContent = 'Shorten your existing notes to fit the release. All your text is intact.';
+      return;
+    }
+    docs.value = next;
+    notice.textContent = 'Source added. Include details about the issue so the team can check the behavior.';
+    docs.focus();
+  };
+}
+
 // Extract public thread text on this device. The file input has no name.
 // The creator chooses and can edit the excerpt before sending it to a mission.
 function threadText(data, reddit) {
