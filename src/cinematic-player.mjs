@@ -17,6 +17,8 @@ export function installCinematics(cues, returns) {
     const previous = document.activeElement;
     const dialog = document.createElement('dialog');
     dialog.id = 'gb-cinematic';
+    // Two different moves may intentionally play the same packaged shot.
+    dialog.dataset.gbEvent = name;
     dialog.setAttribute('aria-label', 'Game cinematic');
     dialog.innerHTML = `<style>
       #gb-cinematic {position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;border:0;

@@ -40,7 +40,8 @@ export function createBrowserQaStore(db) {
       const active = db.prepare(`SELECT 1 FROM local_job j JOIN mission_task t ON t.id = j.task_id
         JOIN mission m ON t.mission_id = m.id JOIN execution_scope s ON s.id = m.scope_id AND s.project_id = m.project_id
         WHERE j.id = ? AND j.token = ? AND j.status = 'running' AND j.lease_until > ?
-          AND m.state = 'ready' AND s.active = 1 AND s.id = json_extract(t.input, '$.playerRequest.scopeId')`)
+          AND m.state = 'ready' AND s.active = 1 AND s.id = COALESCE(json_extract(t.input, '$.playerRequest.scopeId'),
+            json_extract(t.input, '$.browserQa.cinematicReturn.scopeId'))`)
         .get(job.id, job.token, Date.now());
       if (!active) throw new Error('The player mission paused, its scope changed or its lease expired. Start a new playtest.');
     },
@@ -59,6 +60,12 @@ export function createBrowserQaStore(db) {
           AND json_extract(j.input, '$.browserQa.baselineReport') = ?
           AND json_type(j.result, '$.browserQa.film.originalCheck') = 'text'))
         LIMIT 1`).get(projectId, revisionId, revisionId, manifestSha256, manifestSha256, baselineReport, baselineReport, baselineReport));
+    },
+    eventChecks(projectId, revisionId) {
+      return db.prepare(`${reports} AND json_extract(j.result, '$.browserQa.revisionId') = ?
+        AND json_extract(j.result, '$.browserQa.outcome') = 'passed'
+        AND json_extract(j.input, '$.browserQa.steps[#-1].operation') = 'expect event'
+        ORDER BY j.created_at DESC, j.rowid DESC LIMIT 20`).all(projectId, revisionId).map(record);
     },
     list(projectId, revisionId) {
       return db.prepare(`${reports} AND json_extract(j.result, '$.browserQa.revisionId') = ?

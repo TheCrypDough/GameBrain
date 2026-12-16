@@ -96,6 +96,7 @@ export function canRunBrowserQa(scope) {
 
 const counts = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen'];
 const keys = /^(?:[a-zA-Z0-9]|Enter|Space|Tab|Backspace|Arrow(?:Up|Down|Left|Right)|Escape|Home|End)$/u;
+export const isQaKey = key => keys.test(key);
 
 // Allocate one control choice per line. The worker cannot invent additional
 // inputs, change an explicit action or decide how many times it runs.

@@ -423,6 +423,21 @@ The browser checks the first report of that exact name after the last input in a
 
 To repeat the [Weather Signal test](../test/roundtable-web.test.mjs), set `GAMEBRAIN_TEST_VITE=1`, `GAMEBRAIN_TEST_FFMPEG=1` and set `GAMEBRAIN_TEST_CODEX_EXECUTABLE` and `GAMEBRAIN_TEST_CHROMIUM` to the local executables. Run `node --test --test-name-pattern="a missing cinematic event" test/roundtable-web.test.mjs`. The local model replies are scripted. The Codex transport, Vite build, browser and video playback run locally.
 
+##### Test the first move after Watch and Skip
+
+Suppose a cut ends at a radio station. Can the player reset it immediately, even after skipping the shot? Start with a saved game where you have already [checked the event](#ask-the-team-to-connect-a-missing-event) on the original export. The new test plays the **saved game with its clip** twice.
+
+1. In **Canvas**, open **Test the first move after Watch and Skip**. Select the event and check **Review the recorded moves**. The Browser Playtest Specialist uses the same phone or desktop profile and inputs as the original test. It runs each path in a fresh browser.
+2. In Weather Signal, choose **Button label**, enter `Reset station` and look for `Signal charge 0 / 3`. Pick a result that first appears *after* the move. A status that was already visible cannot confirm the move worked.
+3. Choose **Draft both checks** and review the steps. **Run both checks · Scoped YOLO** is also available under that scope. The report lists Watch and Skip separately. Open the final frame to inspect the first failure. If both pass, the frame shows the Skip run.
+4. Choose **Review with the transition team**. Check the event, next action and editable summary. The checked box attaches the two pass or fail results from this exact report, even if you have run another test since. To leave them out, clear the box and edit the brief. Request the discussion when ready. You still judge whether a new player will understand the cue and whether the cut feels right.
+
+For a keyboard game, try a single key such as `r`. With a canvas, use **Manual playtest step** for an input like `tap #game | 40,80`. A result such as `expect pixel #game | 40,80,#22aa66` checks for a new color at that point. Pick a stable feature of the game, away from animation. A match confirms the observed change. It cannot establish the cause or prove all game state is identical.
+
+The form looks for recent passing event checks on the matching original browser build and requires **Test** access. You can use one clip for several events. The player identifies the event when the clip starts. If an older player cannot distinguish repeated shots, save a new cinematic revision. Keep clips under a minute. If the form is absent, check the scope and run a fresh event check on the original. The two runs are private. They leave the saved game, creative verdict and release decision alone.
+
+The [canvas regression](../test/game-cinematics.test.mjs) deliberately turns a light green after Watch and red after Skip. Set `GAMEBRAIN_TEST_FFMPEG=1` and `GAMEBRAIN_TEST_CHROMIUM` to the Chromium executable, then run `node --test --test-name-pattern="the first move can pass" test/game-cinematics.test.mjs`. The Weather Signal test above covers the two successful paths, an unchanged result and the handoff to the crew.
+
 ##### Connect another browser engine
 
 For another engine’s **browser export**, add a call in the game’s own async event handler before exporting. In this example the event name in Studio is `gate.open`. The pause and resume functions stand for your engine’s own input, simulation and audio controls.

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { browserQaPlan, browserQaSpecialist, browserQaStep } from '../src/browser-qa-plan.mjs';
 import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
+import { eventRoute, returnCheck, returnGoal, returnMove } from '../src/cinematic-check.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
@@ -22,6 +23,33 @@ test('a cinematic check keeps the exact event name and must finish the playtest'
   for (const suffix of ['../a', 'a b', 'x'.repeat(65), 'x\nclick #pulse', "call('x')"]) {
     assert.throws(() => read('expect event | ' + suffix), /cinematic event/u);
   }
+});
+
+test('only a matching event rehearsal can supply the moves for a saved scene', () => {
+  const cue = { event: 'Gate.2', file: 'clip-2.mp4', sha256: 'clip' };
+  const build = { files: [{ path: 'gb-cinematics/clip-2.mp4', sha256: cue.sha256 }],
+    cinematic: { revisionId: 'original', fingerprint: 'source', kind: 'custom', cues: [cue] } };
+  const report = { id: 'run', revisionId: 'original', manifestSha256: 'source', profile: 'phone',
+    outcome: 'passed', passed: 2, total: 2, steps: browserQaPlan({ profile: 'phone', plan: 'tap #go\nexpect event | Gate.2' }).steps };
+  const fields = { control: 'button', move: 'Return to shore', outcome: 'Home' };
+  const plan = returnCheck(build, report, fields);
+  assert.deepEqual(plan.route, [report.steps[0]]);
+  assert.equal(returnMove(plan.action), fields.move);
+  assert.equal(plan.action.operation, 'tap');
+  assert.equal(returnGoal(plan.expected), fields.outcome);
+  assert.equal(returnCheck(build, { ...report, profile: 'desktop' }, fields).action.operation, 'click');
+  for (const change of [{ outcome: 'failed' }, { total: 4 }, { revisionId: 'newer' }, { manifestSha256: 'other' },
+    { steps: [report.steps[0], { operation: 'expect event', value: 'gate.2' }] }]) {
+    assert.equal(eventRoute(build, { ...report, ...change }), undefined);
+  }
+  for (const change of [{ control: 'step', move: 'expect visible #go' }, { control: 'key', move: 'Control+R' },
+    { move: 'Go\ntap #go' }, { outcome: 'expect pixel #spot | -1,10,#000000' }]) {
+    assert.throws(() => returnCheck(build, report, { ...fields, ...change }));
+  }
+  assert.equal(eventRoute({ ...build, files: [] }, report), undefined);
+  assert.equal(eventRoute(build, report).sharedFile, false);
+  build.cinematic.cues.push({ ...cue, event: 'Gate.1' });
+  assert.equal(eventRoute(build, report).sharedFile, true);
 });
 
 test('canvas assertions have bounded colors, coordinates and literal console messages', () => {

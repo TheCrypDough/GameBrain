@@ -82,6 +82,7 @@ import { recoveryRecord } from './studio-recovery.mjs';
 import { openStudio, StudioError } from './studio-store.mjs';
 import { choice, required } from './studio-fields.mjs';
 import { isGameEvent } from './cinematic-player.mjs';
+import { eventRoute } from './cinematic-check.mjs';
 import { localSpeechModel } from './speech-captions.mjs';
 import { createDictation } from './voice-draft.mjs';
 import { releaseGenres, releasePlatforms } from './release-details.mjs';
@@ -451,7 +452,7 @@ function askTransitionTeam(runner, store, projectId, fields, revisionId, event, 
       : 'Compare two ways to cue the next action in the game itself. Both ideas must work even if the player skips the entire clip. For each, teach one test after watching and one after skipping. Treat both ideas as untested.',
     ...Object.fromEntries(transitionTeam.map(role => ['role-' + role, 'yes']))
   }, { kind: 'direct', requestId: fields.requestId, transition: event, returnComparisonId, transitionClue,
-    firstPlayId: returnComparisonId && fields.firstPlayId,
+    firstPlayId: returnComparisonId && fields.firstPlayId, exitReportId: !returnComparisonId && fields.exitReportId,
     question: required(question, 'Transition question and action', 600), view: { revisionId, source: 'web' } });
 }
 
@@ -926,7 +927,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       listing: store.listingPreview(projectId, id, []),
       draft: store.listingDraft(projectId, id),
       report: build && store.browserQaJobs.list(projectId, id)
-        .find(report => report.manifestSha256 === webBuildFingerprint(build) && (!build.playableFilm || report.film)),
+        .find(report => !report.cinematicReturn && report.manifestSha256 === webBuildFingerprint(build) && (!build.playableFilm || report.film)),
       launch: store.marketing.launchProgress(projectId, id, source)
     };
   }
@@ -1715,6 +1716,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method === 'GET') {
             const eventReport = url.searchParams.get('eventReport');
             const checkedEvent = eventReport && checkedGameEvent(store.browserQaJobs.get(projectId, eventReport), currentId, source);
+            const checkId = url.searchParams.get('returnReport');
+            const check = checkId && store.browserQaJobs.get(projectId, checkId);
+            if (check && (!check.cinematicReturn || check.revisionId !== currentId ||
+                check.manifestSha256 !== webBuildFingerprint(current.build) ||
+                !previous?.cues.some(cue => cue.event === check.cinematicReturn.event))) {
+              throw new StudioError('Open a Watch and Skip report from this saved game.', 409);
+            }
             const reviewed = incoming && previous?.pair?.id === url.searchParams.get('review') &&
               previous.cues.find(item => item.event === previous.pair.event);
             const replace = reviewed && reviewed.versionId !== incoming && scenes.has(reviewed.versionId) && reviewed.event;
@@ -1724,6 +1732,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const rehearsal = source.kind === 'custom' ? `; frame-src ${origin}/screen-assets/; connect-src 'self'` : '';
             response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'; media-src 'self'" + rehearsal);
             return page(response, cinematicPage(project, { revisionId, label, currentId, current, previous, source, checkedEvent, eventReport,
+              exitCheck: check && { ...check.cinematicReturn, id: check.id },
               cuts: !incoming && reviewMedia && libraryFiles ? store.content.recentGameCuts(projectId) : [],
               clips: store.library.videoSources(projectId), scope: canPlan && scope, incoming, scenes, replace }));
           }
@@ -2273,6 +2282,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               cinema = !trial && project.media === 'game' && libraryFiles && !screening.characters &&
                 !build.playableFilm && { events: build.cinematic?.cues.map(cue => cue.event), pairId: build.cinematic?.pair?.id,
                   recut: build.cinematic?.recut };
+              if (cinema && build.cinematic?.kind === 'custom' && runner.browserQaConfigured && canRunBrowserQa(scope)) {
+                const routes = store.browserQaJobs.eventChecks(projectId, build.cinematic.revisionId)
+                  .map(report => eventRoute(build, report)).filter(Boolean);
+                if (routes.length) cinema.check = { routes, scopeId: scope.id, mode: scope.mode, manifestSha256: webBuildFingerprint(build) };
+              }
             }
             if (view.id === 'preview') {
               track = store.revisionPreview(projectId, revisionId).captions;
@@ -3767,6 +3781,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (!reportId && method === 'POST') {
             if (!runner.browserQaConfigured) throw new StudioError('Browser playtesting is unavailable on this host.', 409);
             const fields = await formData(request);
+            if (fields.intent === 'cinematic-return') {
+              if (project.media !== 'game' || !webBuilds || store.npcCards.revision(fields.revisionId)) {
+                throw new StudioError('Choose a saved game without live character bindings.', 409);
+              }
+              const id = store.missions.draftCinematicReturn(projectId, fields);
+              return redirect(response, `${base}/missions/${id}`);
+            }
             if (fields.intent === 'player') {
               const record = fields.record === 'yes';
               const vision = fields.model === '@vision';

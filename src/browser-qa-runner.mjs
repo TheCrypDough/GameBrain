@@ -16,6 +16,7 @@ import { storyChecks } from './story-playtest.mjs';
 import { courierChecks, courierVersion } from './sky-courier.mjs';
 import { serveRehearsal, webBuildFingerprint } from './web-build.mjs';
 import { rehearsalEntry } from './game-cinematics.mjs';
+import { eventRoute, returnSummary } from './cinematic-check.mjs';
 
 const profiles = {
   desktop: { viewport: { width: 1280, height: 720 } },
@@ -67,14 +68,18 @@ async function servePlaytest(webBuilds, build, eventName) {
     } };
 }
 
+function stepTarget(frame, step) {
+  const target = browserQaAccessibleTarget(step.selector);
+  return target?.role ? frame.getByRole(target.role, { name: target.name, exact: true })
+    : target?.text ? frame.getByText(target.text, { exact: true }) : frame.locator(`css=${step.selector}`);
+}
+
 async function runStep(frame, step, guard) {
   if (step.playerCheck) {
     await checkPlayerStep(frame, step, guard);
     if (step.operation === 'expect text') return;
   }
-  const target = browserQaAccessibleTarget(step.selector);
-  const locator = target?.role ? frame.getByRole(target.role, { name: target.name, exact: true })
-    : target?.text ? frame.getByText(target.text, { exact: true }) : frame.locator(`css=${step.selector}`);
+  const locator = stepTarget(frame, step);
   const options = { timeout };
   switch (step.operation) {
     case 'click':
@@ -116,18 +121,36 @@ async function usePlaytest(chromium, executable, origin, profile, use, observeLo
     const page = await context.newPage();
     // Mark the actual input, not the start of Playwright's wait for the
     // control. The frame posts these markers and its calls in dispatch order.
-    if (origin.eventName) await page.addInitScript(name => {
+    if (origin.eventName || origin.sceneUrl) await page.addInitScript(({ name, sceneUrl }) => {
       if (window !== top) {
         if (window.parent !== top) return;
+        // The saved player owns the exit reason. Observe an actual playback
+        // event from its packaged file, without replacing any game methods.
+        if (sceneUrl) {
+          const scene = window.qaScene = { inputs: 0 };
+          window.addEventListener('playing', event => {
+            const video = event.target;
+            if (!event.isTrusted || scene.started || !video.matches?.('#gb-cinematic[open] video')) return;
+            scene.started = true;
+            scene.input = scene.inputs;
+            scene.event = video.closest('#gb-cinematic').dataset.gbEvent;
+            if (video.currentSrc !== sceneUrl || !window.GameBrainCinematics?.active) return;
+            scene.matched = true;
+            video.addEventListener('ended', end => { if (end.isTrusted) scene.ended = true; }, true);
+            window.GameBrainCinematics.finished.then(reason => { scene.exit = reason; });
+          }, true);
+        }
         for (const type of ['pointerdown', 'keydown', 'input']) {
           window.addEventListener(type, event => {
             if (window.pendingQaInput !== type || (!event.isTrusted && type !== 'input')) return;
             window.pendingQaInput = null;
-            parent.postMessage({ type: 'gamebrain:input' }, location.origin);
+            if (sceneUrl) window.qaScene.inputs++;
+            else parent.postMessage({ type: 'gamebrain:input' }, location.origin);
           }, true);
         }
         return;
       }
+      if (!name) return;
       window.gameInput = 0;
       window.addEventListener('message', event => {
         if (event.origin !== 'null' || event.source !== document.querySelector('iframe')?.contentWindow) return;
@@ -136,7 +159,7 @@ async function usePlaytest(chromium, executable, origin, profile, use, observeLo
           window.firstEventInput ??= window.gameInput;
         }
       });
-    }, origin.eventName);
+    }, { name: origin.eventName, sceneUrl: origin.sceneUrl });
     const errors = [];
     page.on('pageerror', error => { if (errors.length < 4) errors.push(error.message.slice(0, 200)); });
     if (observeLog) page.on('console', observeLog);
@@ -256,7 +279,7 @@ async function waitForLog(logs, expected) {
   return false;
 }
 
-async function checkCanvasPixel(frame, page, step) {
+async function checkCanvasPixel(frame, page, step, sampleOnce = false) {
   const point = browserQaPixel(step.value);
   const canvas = frame.locator(`css=${step.selector}`).and(frame.locator('canvas'));
   const viewport = page.viewportSize();
@@ -288,6 +311,7 @@ async function checkCanvasPixel(frame, page, step) {
         }
       }
     }
+    if (sampleOnce) break;
     await wait(100);
   } while (performance.now() < until);
   return { matched: false, color };
@@ -324,6 +348,40 @@ async function touchProblem(frame, page, selector) {
   return reachable ? undefined : { message: 'The center of the touch target is covered or does not receive input.' };
 }
 
+async function checkExit(frame, inputs, { skip, profile, event, sharedFile }, guard) {
+  await frame.waitForFunction(() => window.qaScene?.started, undefined, { timeout: 6000 });
+  const reported = await frame.evaluate(() => window.qaScene.event);
+  if (reported === undefined && sharedFile) return 'This older player cannot identify repeated shots. Save a new cinematic revision.';
+  if (reported !== undefined && reported !== event) return 'The video started at a different game event. Check the trigger in the saved build.';
+  if (!await frame.evaluate(count => window.qaScene.matched && window.qaScene.input === count, inputs)) {
+    return 'The wrong scene played or it started before the last move.';
+  }
+  guard();
+  if (skip) await frame.locator('#gb-cinematic[open] #gb-skip')[profile === 'phone' ? 'tap' : 'click']({ timeout });
+  await frame.waitForFunction(() => !!window.qaScene.exit, undefined, { timeout: skip ? timeout : 65_000 });
+  const exit = await frame.evaluate(() => {
+    const { exit, ended } = window.qaScene;
+    if (window.GameBrainCinematics.active || document.getElementById('gb-cinematic')) return;
+    return exit === 'ended' && ended ? 'watch' : exit === 'skipped' && !ended ? 'skip' : undefined;
+  });
+  if (exit !== (skip ? 'skip' : 'watch')) return 'The player did not confirm this exit. Check media playback and the Skip control.';
+}
+
+// Sample after the control becomes available. Focus changes and delayed
+// updates during the return to play should not earn a pass for the first move.
+async function beforeMove(frame, page, { action, expected }) {
+  const control = stepTarget(frame, action);
+  if (action.operation === 'press') await control.focus({ timeout });
+  else if (action.operation === 'select') await control.waitFor({ state: 'visible', timeout });
+  else await control[action.operation]({ trial: true, timeout });
+  if (expected.operation === 'expect pixel') {
+    const sample = await checkCanvasPixel(frame, page, expected, true);
+    if (!sample.color) return 'The check point was outside the visible canvas after playback.';
+    if (!sample.matched) return;
+  } else if (!await stepTarget(frame, expected).isVisible()) return;
+  return 'The expected result was already visible. Choose a change caused by the first move.';
+}
+
 async function playtest(chromium, executable, origin, plan, footage, guard) {
   const expectedLogs = new Set(plan.steps.filter(step => step.operation === 'expect log').map(step => step.value));
   const logs = [];
@@ -331,12 +389,15 @@ async function playtest(chromium, executable, origin, plan, footage, guard) {
     let passed = 0;
     let stopRecording = plan.record && await footage?.capture(page).catch(() => null);
     let capture, inputs = 0;
-    let observedText, observedOption, layoutProblem, layoutIssue;
+    let observedText, observedOption, layoutProblem, layoutIssue, sceneProblem;
     const pixels = [];
     for (const step of plan.steps) {
       guard?.();
       try {
-        if (step.operation === 'expect touch') {
+        if (step.operation === 'expect exit') {
+          sceneProblem = await checkExit(frame, inputs, plan.cinematicReturn, guard);
+          if (sceneProblem) break;
+        } else if (step.operation === 'expect touch') {
           const problem = await touchProblem(frame, page, step.selector);
           layoutProblem = problem?.message;
           layoutIssue = problem?.kind;
@@ -353,6 +414,10 @@ async function playtest(chromium, executable, origin, plan, footage, guard) {
           if (!result.matched) break;
         } else {
           if (!step.operation.startsWith('expect ')) {
+            if (step === plan.cinematicReturn?.action) {
+              sceneProblem = await beforeMove(frame, page, plan.cinematicReturn);
+              if (sceneProblem) break;
+            }
             if (plan.record && (!plan.opening || inputs < 2)) await wait(plan.pauseMs ?? 700);
             if (plan.opening && inputs === 1 && stopRecording) {
               // Stop before the second move, then finish testing the remaining decisions off camera.
@@ -360,13 +425,17 @@ async function playtest(chromium, executable, origin, plan, footage, guard) {
               stopRecording = null;
             }
             inputs++;
-            if (origin.eventName) await frame.evaluate(operation => {
+            if (origin.eventName || origin.sceneUrl) await frame.evaluate(operation => {
               window.pendingQaInput = operation === 'press' ? 'keydown' : operation === 'select' ? 'input' : 'pointerdown';
             }, step.operation);
             logs.length = 0;
           }
           if (step.canvasCheck) await verifyCanvasInput({ frame, page }, step, guard);
           await runStep(frame, step, guard);
+          if (step === plan.cinematicReturn?.action && await frame.evaluate(() => window.qaScene.inputs) !== inputs) {
+            sceneProblem = 'The game did not receive the expected input after playback.';
+            break;
+          }
         }
       } catch {
         guard?.();
@@ -391,11 +460,40 @@ async function playtest(chromium, executable, origin, plan, footage, guard) {
     if (stopRecording) capture = await stopRecording().catch(() => null);
     const screenshot = await page.screenshot({ type: 'png', timeout: 5000 });
     return { outcome: passed === plan.steps.length && !errors.length ? 'passed' : 'failed', passed,
-      capture,
+      capture, ...(sceneProblem && { sceneProblem }),
       total: plan.steps.length, errors, browserVersion, screenshot, ...(pixels.length && { pixels }),
       ...(observedText !== undefined && { observedText }), ...(observedOption && { observedOption }), ...(layoutProblem && { layoutProblem }),
       ...(layoutIssue && { layoutIssue }) };
   }, observeGameLogs(origin, expectedLogs, logs));
+}
+
+async function compareExits(chromium, executable, server, plan, guard) {
+  const { route, file, event, action, expected, reportId } = plan.cinematicReturn;
+  const origin = { ...server, sceneUrl: server.assets + 'gb-cinematics/' + file };
+  const steps = [...route, { operation: 'expect exit' }, action, expected];
+  const trials = [];
+  const errors = [];
+  let frame;
+  for (const skip of [false, true]) {
+    guard();
+    const result = await playtest(chromium, executable, origin,
+      { profile: plan.profile, steps, cinematicReturn: { ...plan.cinematicReturn, skip } }, null, guard);
+    guard();
+    const problem = result.outcome === 'passed' ? undefined : result.sceneProblem ||
+      (result.errors.length ? 'A browser error interrupted the test.' :
+        result.passed < route.length ? `The game stopped on approach step ${result.passed + 1}.` :
+        result.passed === route.length ? 'The clip or its exit could not be confirmed. Check playback, duration and Skip.' :
+        result.passed === route.length + 1 ? 'The first control was unavailable. Check its label, focus and position.' :
+        'The expected change did not appear after the move. Check the game state and controls.');
+    const color = result.pixels?.find(pixel => pixel.step === steps.length)?.color;
+    trials.push({ skip, problem, ...(color && { color }) });
+    errors.push(...result.errors);
+    if (!frame || frame.outcome === 'passed') frame = result;
+  }
+  const passed = trials.filter(item => !item.problem).length;
+  return { outcome: passed === 2 ? 'passed' : 'failed', total: 2, passed, errors,
+    browserVersion: frame.browserVersion, screenshot: frame.screenshot,
+    cinematicReturn: { event, action, expected, reportId, trials, frame: trials[0].problem ? 'Watch' : 'Skip' } };
 }
 
 export function createBrowserQaRunner({ jobs, webBuilds, workbenchFiles, getRevision, getCandidate, executable, footage, backends, visionBackend }) {
@@ -437,6 +535,13 @@ export function createBrowserQaRunner({ jobs, webBuilds, workbenchFiles, getRevi
       plan = { ...plan, steps, ...(plan.record && { pauseMs: !plan.opening && game.turns.length === 6 ? 1800 : 3500 }) };
     }
     const { chromium } = await import('playwright-core');
+    if (plan.cinematicReturn) {
+      const { action, expected, requestId, scopeId, start, ...route } = plan.cinematicReturn;
+      if (plan.steps || plan.record || plan.profile !== route.profile ||
+          !isDeepStrictEqual(eventRoute(build, jobs.get(plan.projectId, route.reportId)), route)) {
+        throw new Error('The event rehearsal changed. Reopen Canvas to test both exits.');
+      }
+    }
     const eventName = plan.steps?.find(step => step.operation === 'expect event')?.value;
     const server = await servePlaytest(webBuilds, build, eventName);
     let result, playerTrace, playerSheet;
@@ -444,7 +549,7 @@ export function createBrowserQaRunner({ jobs, webBuilds, workbenchFiles, getRevi
       if (playerSheet) playerTrace.sheet = await workbenchFiles.save(
         new File([playerSheet], 'moves.jpg', { type: 'image/jpeg' }), saved => saved);
     }
-    const guard = plan.player && (() => jobs.checkPlayer(job));
+    const guard = (plan.player || plan.cinematicReturn) && (() => jobs.checkPlayer(job));
     try {
       if (plan.player) {
         guard();
@@ -474,6 +579,7 @@ export function createBrowserQaRunner({ jobs, webBuilds, workbenchFiles, getRevi
         return controls;
       }, observeGameLogs(server, expected, startupLogs)) : plan.film
         ? await usePlaytest(chromium, executable, server, plan.profile, session => checkPlayableFilm(session, server.assets, plan.profile, baseline?.film))
+        : plan.cinematicReturn ? await compareExits(chromium, executable, server, plan, guard)
         : await playtest(chromium, executable, server, plan, footage, guard);
     }
     finally { await server.stop(); }
@@ -512,9 +618,10 @@ export function createBrowserQaRunner({ jobs, webBuilds, workbenchFiles, getRevi
       if (!evidence.clip) evidence.recordingError = capture?.error ?? 'No clip saved. Check Chromium, FFmpeg, ffprobe and available storage.';
     }
     const firstFailed = plan.steps?.[evidence.passed];
-    const checkName = eventName ? 'Event rehearsal without a clip' : plan.film ? 'Playable film QA' : playerTrace ? 'Independent replay' : 'Browser QA';
-    const unit = plan.film ? 'scene and choice checks' : 'steps';
+    const checkName = plan.cinematicReturn ? 'Return to play' : eventName ? 'Event rehearsal without a clip' : plan.film ? 'Playable film QA' : playerTrace ? 'Independent replay' : 'Browser QA';
+    const unit = plan.cinematicReturn ? 'exits' : plan.film ? 'scene and choice checks' : 'steps';
     const answer = `${checkName} ${evidence.outcome}. ${evidence.passed} of ${evidence.total} ${unit} passed.` +
+      (evidence.cinematicReturn ? '\n' + returnSummary(evidence.cinematicReturn) : '') +
       (evidence.film?.failure ? `\nFirst unfinished check: ${evidence.film.failure}` : '') +
       (firstFailed ? `\nFirst unfinished step: ${browserQaStep(firstFailed)}` : '') +
       (evidence.layoutProblem ? `\n${evidence.layoutProblem}` : '') +
