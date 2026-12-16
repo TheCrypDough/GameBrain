@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { createFirstPlays } from '../src/first-play.mjs';
+import { choiceSubject, createFirstPlays } from '../src/first-play.mjs';
+import { webBuildFingerprint } from '../src/web-build.mjs';
 import { teaserAdvice, teaserOptions, teaserTeam } from '../src/teaser-advice.mjs';
 import { kitAdvice, kitTeam } from '../src/kit-conversation.mjs';
 import { teaserSubject } from '../src/teaser-responses.mjs';
@@ -15,6 +16,93 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { checkCueReview, checkFilmTime, cueStudy, editorialAdvice } from '../src/film-feedback.mjs';
 import { openStudio } from '../src/studio-store.mjs';
+
+test('a first choice invitation belongs to one host, closes with its assets and saves only on send', () => {
+  const session = { id: randomUUID(), origin: 'https://studio.example' };
+  let now = 0, hosts = [session];
+  const screenings = new Map(), submissions = [];
+  const links = createFirstPlays({ sessions: { list: () => hosts }, clock: () => now, screenings,
+    reserveScreening() {}, choiceResponses: { save(...args) { submissions.push(args); } } });
+  const origin = session.origin;
+  const key = 's1-s2-wait';
+  const paths = new Map([[key, { reference: { key, from: 'Train', to: 'Silence', action: 'Stay', trigger: 'wait',
+    manifest: 'private', sha256: 'private' } }]]);
+  for (const end of ['leave', 'revoke', 'expire', 'logout', 'send']) {
+    hosts = [session];
+    links.inviteChoice(session, 'project', 'revision', {}, paths);
+    const subject = choiceSubject('revision');
+    const active = links.current(session, subject);
+    assert.throws(() => links.inviteChoice(session, 'project', 'revision', {}, paths), /current link/);
+    const input = { action: 'start', token: active.invite };
+    assert.throws(() => links.respond('https://another.example', input, false, true), /closed/);
+    assert.throws(() => links.respond(origin, input, true), /closed/);
+    assert.throws(() => links.respond(origin, input), /closed/);
+    const start = links.respond(origin, input, false, true);
+    assert.equal(screenings.get(start.src.split('/')[2]).until, now + 15 * 60_000);
+    assert.deepEqual(start.paths, [{ key, from: 'Train', action: 'Stay', to: 'Silence', trigger: 'wait' }]);
+    const respond = action => links.respond(origin, { token: start.token, action }, false, true);
+    assert.deepEqual(respond('active'), { active: true });
+    if (end === 'expire') now += 15 * 60_000;
+    else if (end === 'revoke') links.cancel(session, subject, active.id);
+    else if (end === 'logout') hosts = [];
+    else respond(end);
+    assert.throws(() => respond('send'), /closed/);
+    assert.equal(screenings.size, 0);
+    assert.equal(submissions.length, end === 'send' ? 1 : 0);
+  }
+});
+
+test('first choice responses stay on the original revision after schema 96 and never imply an unshared path', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'gamebrain-viewer-upgrade-'));
+  let store;
+  t.after(async () => {
+    store?.close();
+    await rm(root, { recursive: true, force: true });
+  });
+  const file = join(root, 'studio.sqlite');
+  const initial = openStudio(file);
+  const create = title => initial.createProject({ title, creator: 'Studio', media: 'film', description: 'Test.' });
+  const project = create('Rail'), other = create('Sky');
+  const brief = { id: randomUUID(), brief: 'My direction' };
+  const build = { id: randomUUID(), files: [{ path: 'index.html', bytes: 1, sha256: 'd'.repeat(64) }],
+    playableFilm: { title: 'Train', scenes: 3, sourceRenders: [] } };
+  const add = label => initial.addRevision(project, { label, destination: 'browser', notes: 'Private.' }, null, null, build);
+  const revision = add('First'), latest = add('Second');
+  initial.close();
+  const prior = new DatabaseSync(file);
+  prior.exec('DROP TABLE choice_response; PRAGMA user_version = 96;');
+  prior.close();
+  store = openStudio(file);
+  const responses = store.choiceResponses;
+  assert.deepEqual(responses.list(project, revision), []);
+  const manifest = webBuildFingerprint(build);
+  const reference = { manifest, key: 's1-s2-wait', fromId: 's1', from: 'Train', action: 'Stay', trigger: 'wait',
+    to: 'Silence', toId: 's2', sha256: 'a'.repeat(64) };
+  const screening = { manifest, paths: new Map([[reference.key, { reference }]]) };
+  const input = { observation: 'Still reading.', reaction: 'guessed' };
+  const save = fields => responses.save(project, revision, screening, { ...input, ...fields });
+  assert.throws(() => save({ route: 's1-s3' }), /path/);
+  assert.throws(() => save({ reaction: 'unknown' }), /response/);
+  assert.throws(() => save({ observation: ' ' }), /note/);
+  assert.throws(() => responses.save(other, revision, screening, input), /changed/);
+  assert.throws(() => responses.save(project, revision, { ...screening, manifest: 'old' }, input), /changed/);
+  save({ route: '' });
+  const [noPath] = responses.list(project, revision);
+  assert.equal(noPath.outcome, null);
+  const post = (revisionId, choiceResponse, ref) => store.postBrief(project, brief,
+    { revisionId, source: 'web' }, ref, { choiceResponse });
+  assert.throws(() => post(revision, noPath.id, reference), /response/);
+  save({ route: reference.key });
+  const [reply] = responses.list(project, revision);
+  assert.throws(() => responses.read(other, revision, reply.id), /response/);
+  assert.throws(() => post(latest, reply.id, reference), /response/);
+  assert.throws(() => post(revision, reply.id, { ...reference, trigger: 'button' }), /response/);
+  assert.equal(store.filmOutcomeNotes(project, revision).length, 0);
+  assert.equal(post(revision, reply.id, reference), brief.id);
+  assert.equal(responses.forNote(project, revision, brief.id).id, reply.id);
+  assert.deepEqual(responses.list(project, latest), []);
+  assert.ok(!store.canvasNote(project, brief.id).body.includes(input.observation));
+});
 
 test('teaser reactions expire with their original host and never become film notes', () => {
   let now = 0;
@@ -346,7 +434,7 @@ test('schema 95 upgrades a playable idea and its edited draft without inventing 
   const draft = store.playableFilms.draft(project);
   store.close();
   const old = new DatabaseSync(file);
-  old.exec('DROP TABLE creator_choice_origin; DROP TABLE creator_choice; PRAGMA user_version = 95;');
+  old.exec('DROP TABLE choice_response; DROP TABLE creator_choice_origin; DROP TABLE creator_choice; PRAGMA user_version = 95;');
   old.close();
   const upgraded = openStudio(file);
   try {
@@ -356,7 +444,7 @@ test('schema 95 upgrades a playable idea and its edited draft without inventing 
   } finally { upgraded.close(); }
   const check = new DatabaseSync(file);
   try {
-    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 96);
+    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 97);
     assert.deepEqual(check.prepare('PRAGMA foreign_key_check').all(), []);
   } finally { check.close(); }
 });
@@ -387,7 +475,7 @@ test('an upgrade preserves an existing untimed audience note, finding and listin
     assert.deepEqual(upgraded.comparisons.forFinding(project, finding), []);
   } finally { upgraded.close(); }
   const check = new DatabaseSync(file, { readOnly: true });
-    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 96);
+    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 97);
   assert.deepEqual(check.prepare('PRAGMA foreign_key_check').all(), []);
   check.close();
 });

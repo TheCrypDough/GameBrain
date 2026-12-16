@@ -48,6 +48,7 @@ import { activeHold, createModerationStore, moderationSchema } from './moderatio
 import { createSpotlightStore, spotlightSchema } from './spotlight-store.mjs';
 import { createPlayableFilmStore, playableFilmSchema, playableOriginSchema } from './playable-film.mjs';
 import { creatorChoiceSchema } from './creator-choice.mjs';
+import { choiceResponseSchema, createChoiceResponses } from './choice-responses.mjs';
 import { filmOutcomeSchema } from './film-outcomes.mjs';
 import { checkFilmTime, filmFeedbackSchema, filmPreview } from './film-feedback.mjs';
 import { createPortableResultStore } from './portable-engine.mjs';
@@ -282,7 +283,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 96) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 97) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -393,6 +394,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 93) db.exec(teaserResponseSchema);
       if (version <= 94) db.exec(teaserKitSchema);
       if (version <= 95) db.exec(creatorChoiceSchema);
+      if (version <= 96) db.exec(choiceResponseSchema);
     });
   } catch (error) {
     db.close();
@@ -682,6 +684,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const content = createContentStore(db, write, project, storyboards, library, canvas);
   const announcements = createProjectAnnouncementStore(db, write, project, library, content);
   const playableFilms = createPlayableFilmStore(db, write, project, content, studioIdea);
+  const choiceResponses = createChoiceResponses(db, write, webBuild);
   const teaserKits = createTeaserKits(db, write, content);
   const releaseGuide = createReleaseGuide(db, listingPreview, listingDraft, workbench, teaserKits);
   const missions = createMissionStore(db, write, project, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
@@ -989,6 +992,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     },
     comparisons,
     firstScreenings: createScreeningStore(db, write),
+    choiceResponses,
     releaseExperiment(projectId, noteId) {
       return releaseExperiment(db, projectId, noteId);
     },
@@ -1229,7 +1233,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     productionDirection: canvas.productionDirection,
     canvasVersions,
     latestRevision: canvasVersions.latest,
-    postBrief(projectId, { id, brief }, view, filmOutcome, { teamCheck, directionMission, contributorTask, comparisonOption, viewerNote } = {}) {
+    postBrief(projectId, { id, brief }, view, filmOutcome, { teamCheck, directionMission, contributorTask, comparisonOption, viewerNote, choiceResponse } = {}) {
       const text = required(brief, 'Project brief', view ? noteLimit : briefLimit);
       if (typeof id !== 'string' || !briefId.test(id)) throw new StudioError('Refresh the Canvas before posting.');
       return write(() => {
@@ -1251,6 +1255,10 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
           throw new StudioError('That post was already saved. Start a new post to send different text.', 409);
         }
         canvas.attach(projectId, id, binding, result.changes, filmOutcome);
+        if (choiceResponse) choiceResponses.attach(projectId, binding?.revisionId, choiceResponse, id, filmOutcome, result.changes);
+        else if (!result.changes && db.prepare('SELECT 1 FROM choice_response WHERE brief_id = ?').get(id)) {
+          throw new StudioError('Reopen the saved viewer response before retrying.', 409);
+        }
         if (contributorTask !== undefined && !directionMission) {
           throw new StudioError('Choose a specialist from the original discussion.', 409);
         }

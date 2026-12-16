@@ -2848,10 +2848,18 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return id;
       });
     },
-    filmDiscussions(projectId, noteId) {
-      return db.prepare(`SELECT m.id, m.goal FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+    filmDiscussions(projectId, noteId, includeLatest = false) {
+      const discussions = db.prepare(`SELECT m.id, m.goal FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
         WHERE m.project_id = ? AND m.brief_id = ? AND json_extract(t.input, '$.specialistWork.canvasSource.canvasReference.filmOutcome.noteId') = ?
         ORDER BY m.rowid DESC LIMIT 5`).all(projectId, noteId, noteId);
+      if (includeLatest && discussions.length) {
+        const steps = tasks(discussions[0].id);
+        if (steps.every(step => step.run_state === 'completed' && step.answer)) {
+          discussions[0].replies = steps.slice(1).map(({ specialist, answer, lead_proposal }) =>
+            ({ specialist, answer, proposals: lead_proposal && JSON.parse(lead_proposal) }));
+        }
+      }
+      return discussions;
     },
     playableProposal(projectId, missionId) {
       const authored = playableFilms.choices.get(projectId, missionId);

@@ -79,7 +79,8 @@ export function createFirstPlayStore(db, write, get, cuePair) {
 // to send a single response are distinct and expire with the host session.
 const key = () => randomBytes(24).toString('base64url');
 export const retestSubject = (id, side) => 'retest:' + id + ':' + side;
-export function createFirstPlays({ sessions, clock, comparisons, firstScreenings, teaserResponses, screenings, reserveScreening }) {
+export const choiceSubject = revisionId => 'choice:' + revisionId;
+export function createFirstPlays({ sessions, clock, comparisons, firstScreenings, choiceResponses, teaserResponses, screenings, reserveScreening }) {
   const invites = new Map();
   function end(item) {
     if (item.screen) screenings.delete(item.screen);
@@ -118,6 +119,10 @@ export function createFirstPlays({ sessions, clock, comparisons, firstScreenings
         revisionId: side === 'marker' ? saved.baseline_id : saved.candidate_id,
         build, event: pair.event, side });
     },
+    inviteChoice(session, projectId, revisionId, build, paths) {
+      const manifest = paths.values().next().value.reference.manifest;
+      open(session, projectId, choiceSubject(revisionId), { revisionId, build, choice: { paths, manifest } });
+    },
     inviteFilm(session, projectId, revisionId, film, trial) {
       open(session, projectId, trial ? retestSubject(trial.id, trial.side) : 'film:' + revisionId,
         { revisionId, film, trial, comparisonId: trial?.comparisonId });
@@ -137,11 +142,12 @@ export function createFirstPlays({ sessions, clock, comparisons, firstScreenings
       if (!item || item.id !== id) throw new StudioError('This invitation has ended.', 409);
       end(item);
     },
-    respond(origin, input, film = false) {
+    respond(origin, input, film = false, interactive = false) {
       prune();
       const { action, token } = input;
       const item = token && [...invites.values()].find(entry =>
-        entry.origin === origin && Boolean(entry.film) === film && (action === 'start' ? entry.invite : entry.reply) === token);
+        entry.origin === origin && Boolean(entry.film) === film && Boolean(entry.choice) === interactive &&
+        (action === 'start' ? entry.invite : entry.reply) === token);
       if (!item) throw new StudioError(film ? 'This screening is closed or already in use.' : 'This playtest is closed or already in use.', 410);
       if (action === 'start') {
         if (!film) reserveScreening();
@@ -158,10 +164,16 @@ export function createFirstPlays({ sessions, clock, comparisons, firstScreenings
         item.screen = randomBytes(16).toString('base64url');
         const { sessionId, revisionId, until, build, event } = item;
         screenings.set(item.screen, { origin, sessionId, revisionId, until, build, firstPlay: true });
+        // Only the public labels already in the player go to the guest.
+        if (item.choice) plan.paths = [...item.choice.paths.values()].map(({ reference }) => {
+          const { key, from, action, to, trigger } = reference;
+          return { key, from, action, to, trigger };
+        });
         return { src: '/screen-assets/' + item.screen + '/', event, token: item.reply, ...plan };
       }
       if (action === 'active') return { active: true };
-      if (action === 'send' && item.teaserId) teaserResponses.save(item.projectId, item.revisionId, item.teaserId, item.film, input);
+      if (action === 'send' && item.choice) choiceResponses.save(item.projectId, item.revisionId, item.choice, input);
+      else if (action === 'send' && item.teaserId) teaserResponses.save(item.projectId, item.revisionId, item.teaserId, item.film, input);
       else if (action === 'send' && film) firstScreenings.save(item.projectId, item.revisionId, item.film, input, item.trial);
       else if (action === 'send') comparisons.firstPlays.save(item.projectId, item.comparisonId, item.revisionId, input, item.trial);
       else if (action !== 'leave') throw new StudioError('Choose whether to send a note.');

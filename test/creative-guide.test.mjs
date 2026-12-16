@@ -354,14 +354,161 @@ function stageTeamReply(request, train = false) {
   return { complete: true, message: { role: 'assistant', content: JSON.stringify(result) } };
 }
 
+async function inviteFirstChoice({ screen, browser, store, project, revision, origin, brief, send, packets, worker, runner }) {
+  const path = '/studio/projects/' + project + '/revisions/' + revision;
+  const desk = path + '/first-choice';
+  const link = name => screen.getByRole('link', { name, exact: true });
+  const viewer = await browser.newPage({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
+  viewer.setDefaultTimeout(10000);
+  const errors = [];
+  viewer.on('pageerror', err => errors.push(err.message));
+  const button = (page, name) => page.getByRole('button', { name, exact: true });
+  const answer = (action, token, extra = {}, endpoint = '/first-choice') =>
+    fetch(origin + endpoint, { method: 'POST', headers: { Origin: origin }, body: new URLSearchParams({ action, token, ...extra }) });
+  const fits = async page => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  const observation = 'I was reading the second option when the train pulled away.';
+  const direction = 'Give the audience an extra beat to read. Keep the departure if they wait.';
+  const reports = () => store.choiceResponses.list(project, revision);
+  await link('First viewer').tap();
+  await screen.waitForURL(origin + desk);
+  await button(screen, 'Create single-use link').tap();
+  const url = await screen.locator('[data-link]').inputValue();
+  const token = url.split('#')[1];
+  assert.equal((await answer('start', token, {}, '/first-play')).status, 410);
+  assert.equal((await answer('start', token, {}, '/first-screening')).status, 410);
+  await viewer.goto(url);
+  assert.equal(viewer.url(), origin + '/first-choice');
+  const claimed = viewer.waitForResponse(r => r.url() === origin + '/first-choice' && r.request().method() === 'POST');
+  await button(viewer, 'Start screening').tap();
+  const start = await (await claimed).json();
+  for (const secret of [project, revision, brief, 'manifest', 'sha256', token, 'crew']) {
+    assert.ok(!JSON.stringify(start).includes(secret));
+  }
+  assert.equal((await answer('start', token)).status, 410);
+  assert.equal((await answer('send', start.token, { route: 's1-s2-wait', reaction: 'clear', observation })).status, 409);
+  const player = viewer.frameLocator('iframe.web-player');
+  await player.locator('#start-film').tap();
+  await player.locator('#screen[data-scene="s3"]').waitFor();
+  await player.getByRole('heading', { name: 'The end' }).waitFor();
+  await button(viewer, 'Finish viewing').tap();
+  assert.equal(await viewer.locator('[name=route]').count(), 2);
+  assert.ok(await viewer.locator('[name=route][value=""]').isChecked());
+  await viewer.getByLabel('I guessed').check();
+  await viewer.getByLabel('What happened next?').fill(observation);
+  await viewer.getByLabel(/I waited/).check();
+  await fits(viewer);
+  assert.equal(reports().length, 0);
+  await button(viewer, 'Share response').tap();
+  await viewer.getByText('Response shared. Thanks for watching!').waitFor();
+  assert.equal((await answer('send', start.token, { reaction: 'clear', observation })).status, 410);
+  assert.equal((await fetch(origin + start.src)).status, 404);
+  assert.deepEqual(errors, []);
+  assert.equal(reports().length, 1);
+  const [reply] = reports();
+  assert.equal(reply.outcome.trigger, 'wait');
+  assert.equal(reply.observation, observation);
+  assert.equal(store.filmOutcomeNotes(project, revision).length, 0);
+  await screen.reload();
+  await link('Review this choice →').tap();
+  await screen.waitForURL(origin + path + '/outcomes?response=' + reply.id);
+  await fits(screen);
+  assert.ok((await screen.locator('.viewer-reaction').innerText()).includes(observation));
+  const input = screen.locator('[name=observation]');
+  assert.equal(await input.inputValue(), '');
+  await input.fill(direction);
+  const form = await input.evaluate(el => Object.fromEntries(new FormData(el.form)));
+  const review = path + '/outcomes?response=' + reply.id;
+  assert.equal((await send(review + '&route=s1-s3')).status, 409);
+  assert.equal((await send(review, { ...form, route: 's1-s3' })).status, 409);
+  assert.equal(store.filmOutcomeNotes(project, revision).length, 0);
+  await button(screen, 'Save my direction').tap();
+  await screen.waitForURL(origin + path + '/outcomes?note=' + form.requestId);
+  assert.equal((await send(review, form)).status, 303);
+  assert.equal((await send(review, { ...form, requestId: randomUUID() })).status, 409);
+  assert.equal(store.filmOutcomeNotes(project, revision).length, 1);
+  const saved = store.canvasNote(project, form.requestId);
+  assert.deepEqual(saved.filmOutcome, reply.outcome);
+  assert.ok(saved.body.includes(direction) && !saved.body.includes(observation));
+  await screen.getByLabel(/Choice and timing/).check();
+  await button(screen, 'Draft review mission').tap();
+  await screen.waitForURL('**/missions/*');
+  const mission = new URL(screen.url()).pathname;
+  const details = () => store.missions.details(project, mission.split('/').at(-1));
+  assert.equal(details().state, 'draft');
+  assert.deepEqual(details().tasks.map(t => t.specialist),
+    ['Cinematics & Editorial Lead', 'Gameplay Designer', 'Playability Specialist', 'Main Studio Agent']);
+  const prior = packets.length;
+  await Promise.all([screen.waitForNavigation(), screen.locator('form[action$="/authorize"] button').tap()]);
+  for (let i = 0; i < 8; i++) { await worker.tick(); await runner.stop(); }
+  assert.ok(details().complete, JSON.stringify(details().tasks.map(task => [task.run_state, task.last_error, task.answer])));
+  assert.equal(packets.length, prior + 4);
+  for (const task of packets.slice(prior)) {
+    assert.equal(task.canvasReference.filmOutcome.trigger, 'wait');
+    assert.equal(task.canvasReference.filmOutcome.noteId, form.requestId);
+    assert.equal(task.canvasReference.filmOutcome.action, 'Stay outside');
+    for (const secret of [observation, brief, reply.id, start.token, token]) assert.ok(!JSON.stringify(task).includes(secret));
+  }
+  assert.ok(JSON.stringify(packets.at(-1)).includes(direction));
+  await screen.goto(origin + desk);
+  await link('Reopen your direction →').tap();
+  await screen.waitForURL(origin + path + '/outcomes?note=' + form.requestId);
+  assert.equal(await link('Review both proposals →').getAttribute('href'), mission);
+  const response = screen.getByRole('region', { name: 'Team response' });
+  assert.ok((await response.innerText()).includes('Hold the last frame'));
+  await response.getByText('Specialist replies').tap();
+  assert.match(await response.innerText(), /Gameplay Designer[\s\S]*Playability Specialist/);
+  await fits(screen);
+  const [reportsAfterSave] = reports();
+  // An explicit button can reach the same footage. Its path must remain distinct.
+  await screen.goto(origin + desk);
+  await button(screen, 'Create single-use link').tap();
+  await viewer.goto(await screen.locator('[data-link]').inputValue());
+  await button(viewer, 'Start screening').tap();
+  await player.locator('#start-film').tap();
+  await player.getByRole('button', { name: 'Stay outside', exact: true }).tap();
+  await player.getByRole('heading', { name: 'The end' }).waitFor();
+  await button(viewer, 'Finish viewing').tap();
+  await viewer.getByLabel('I knew what to do').check();
+  await viewer.getByLabel('What happened next?').fill('The rumble faded when I stayed.');
+  await viewer.getByLabel(/I chose “Stay outside”/).check();
+  await button(viewer, 'Share response').tap();
+  await viewer.getByText('Response shared. Thanks for watching!').waitFor();
+  const [chosen] = reports();
+  assert.equal(chosen.outcome.trigger, 'button');
+  assert.equal(chosen.outcome.sha256, reply.outcome.sha256);
+  assert.equal(chosen.brief_id, null);
+  assert.deepEqual(errors, []);
+  await viewer.close();
+  return restored => {
+    assert.deepEqual(restored.choiceResponses.forNote(project, revision, form.requestId), reportsAfterSave);
+    assert.deepEqual(restored.choiceResponses.read(project, revision, chosen.id), chosen);
+    assert.equal(restored.missions.filmDiscussions(project, form.requestId, true)[0].replies.at(-1).proposals.recommendation, 1);
+    assert.deepEqual(restored.canvasNote(project, form.requestId).filmOutcome, reply.outcome);
+  };
+}
+
 test('one idea leads to a creator choice, a crew rehearsal and a private playable revision', {
   skip: !renderEnabled || !process.env.GAMEBRAIN_TEST_CHROMIUM, timeout: 240_000
 }, async t => {
   const packets = [], recovery = {}, errors = [];
   const transport = process.env.GAMEBRAIN_TEST_PLAN_STAGE_TRANSPORT === '1';
   const fixture = { provider: 'ollama', model: 'mock', async installedDigest() { return 'a'.repeat(64); },
-    async complete(request) { return stageTeamReply(request, true); } };
-  const { store, screen, origin, worker, runner, send } =
+    async complete(request) {
+      if (request.format?.properties?.shot3) return stageTeamReply(request, true);
+      const packet = JSON.parse(request.messages[1].content);
+      let content = packet.delegatedTask?.previous ? 'Check whether both options are readable before the train departs.'
+        : 'Hold the final frame for a beat, then let the train leave.';
+      if (packet.crew) content = JSON.stringify(Object.fromEntries(packet.crew.map(({ id }) => [id, 'Check the wait as ' + id])));
+      if (packet.assignments) content = JSON.stringify({ recommendation: 1, rationale: 'Give readers a beat before departure.',
+        options: ['gameplay-designer', 'playability-specialist'].map((id, i) => ({
+          title: i ? 'Shorten the labels' : 'Hold the last frame',
+          goal: 'Keep the option to wait for the train to leave.', tradeoff: i ? 'Less detail.' : 'Slower opening.',
+          tasks: [{ assignment: packet.assignments.find(a => a.roleId === id).number, action: 'plan',
+            instructions: 'Check that waiting still leads to the departure without a tap.' }]
+        })) });
+      return { complete: true, message: { role: 'assistant', content } };
+    } };
+  const { store, screen, origin, worker, runner, send, browser } =
     await crewStudio(t, { delegate: true, fixture, packets, recovery, transport });
   screen.on('pageerror', error => errors.push(error.message));
   const brief = 'The last train arrives empty and my voice is calling from inside.';
@@ -467,9 +614,12 @@ test('one idea leads to a creator choice, a crew rehearsal and a private playabl
   await link('Idea and team').tap();
   assert.equal(await link('Try the paths').getAttribute('href'), '/studio/projects/' + project + '/revisions/' + revision + '/play');
   await fits();
+  await link('Try the paths').tap();
+  const verifyViewer = await inviteFirstChoice({ screen, browser, store, project, revision, origin, brief, send, packets, worker, runner });
   assert.deepEqual(errors, []);
   assert.equal(store.catalog().length, 0);
   recovery.verify = async (restored, builds) => {
+    verifyViewer(restored);
     assert.equal(restored.studioIdea(project).body, brief);
     assert.equal(restored.ideaPlans(project)[0].film.versions[0].id, revision);
     assert.equal(restored.playableFilms.origin(project, revision).id, id);

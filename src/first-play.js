@@ -22,7 +22,7 @@ for (const expiry of document.querySelectorAll('[data-expires]')) {
     const result = panel.querySelector('[data-copied]');
     try {
       await navigator.clipboard.writeText(link.value);
-      result.textContent = 'Copied. Share privately with one ' + (link.value.includes('/first-screening#') ? 'viewer.' : 'player.');
+      result.textContent = 'Copied. Share privately with one ' + (link.value.includes('/first-play#') ? 'player.' : 'viewer.');
     } catch {
       link.focus();
       link.select();
@@ -63,11 +63,20 @@ if (guest) {
   const find = name => guest.querySelector('[data-' + name + ']');
   const form = guest.querySelector('form');
   const video = guest.querySelector('video');
-  const test = video ? 'screening' : 'playtest';
+  const interactive = guest.dataset.guest === 'choice';
+  const viewing = video || interactive;
+  const test = viewing ? 'screening' : 'playtest';
+  const played = new Set();
+  let routes;
   let mark;
   const message = find('message');
   let token = location.hash.slice(1), frame, target, trial, move, timer, closed = false, sending = false;
   history.replaceState(null, '', location.pathname);
+  // Pasting a fresh invitation into a finished tab changes only the fragment.
+  // Restart the guest page without replacing a response still being written.
+  window.addEventListener('hashchange', () => {
+    if (closed && /^#[a-zA-Z0-9_-]{32}$/u.test(location.hash)) location.reload();
+  });
   function close(text) {
     closed = true;
     clearInterval(timer);
@@ -137,6 +146,10 @@ if (guest) {
   window.addEventListener('message', event => {
     if (!frame || event.source !== frame.contentWindow) return;
     const data = event.data;
+    if (interactive) {
+      if (event.origin === 'null' && data?.type === 'gamebrain:film-path' && routes.has(data.key)) played.add(data.key);
+      return;
+    }
     if (data?.type === 'gamebrain:cue-ready') {
       event.source.postMessage({ type: 'gamebrain:compare-cue', event: target }, '*');
       return;
@@ -157,6 +170,7 @@ if (guest) {
     message.textContent = '';
     token = start.token;
     target = start.event;
+    if (interactive) routes = new Map(start.paths.map(path => [path.key, path]));
     if (start.question) {
       find('instruction').textContent = start.instruction;
       find('instruction').hidden = false;
@@ -171,10 +185,10 @@ if (guest) {
     window.scrollTo(0, 0);
     if (video) return screenFilm(start);
     frame = document.createElement('iframe');
-    frame.setAttribute('sandbox', 'allow-scripts allow-pointer-lock');
+    frame.setAttribute('sandbox', interactive ? 'allow-scripts' : 'allow-scripts allow-pointer-lock');
     frame.setAttribute('allow', 'fullscreen *; gamepad *');
     frame.referrerPolicy = 'no-referrer';
-    frame.title = 'Play the game';
+    frame.title = interactive ? 'Play the film' : 'Play the game';
     frame.className = 'web-player';
     frame.src = start.src;
     find('player').append(frame);
@@ -185,6 +199,25 @@ if (guest) {
     frame = null;
     find('play').hidden = true;
     find('reflect').hidden = false;
+    if (interactive) {
+      const list = find('routes');
+      list.hidden = !played.size;
+      for (const key of played) {
+        const { from, action, to, trigger } = routes.get(key);
+        const label = document.createElement('label');
+        const field = document.createElement('input');
+        field.type = 'radio';
+        field.name = 'route';
+        field.value = key;
+        const how = trigger === 'wait' ? 'I waited' : 'I chose “' + action + '”';
+        label.append(field, from + ' → ' + how + ' → ' + to);
+        list.append(label);
+      }
+      if (!played.size) find('exit').textContent = 'No path recorded. You can still describe what happened.';
+      window.scrollTo(0, 0);
+      form.querySelector('input').focus({ preventScroll: true });
+      return;
+    }
     find('exit').textContent = trial ? 'Game reported · ' + (trial.exit === 'skipped' ? 'Skip' : 'Full playback') +
       (trial.muted ? ' · Muted' : '') : 'No scene exit reported. You can still describe what happened.';
     if (move) {
@@ -199,8 +232,8 @@ if (guest) {
     if (sending) return;
     sending = true;
     const result = await request(action, fields);
-    if (result) close(action === 'send' ? (video ? 'Response shared. Thanks for watching!' : 'Response shared. Thanks for playing!')
-      : (video ? 'Screening' : 'Playtest') + ' ended. No feedback sent.');
+    if (result) close(action === 'send' ? (viewing ? 'Response shared. Thanks for watching!' : 'Response shared. Thanks for playing!')
+      : (viewing ? 'Screening' : 'Playtest') + ' ended. No feedback sent.');
     sending = false;
   }
   form.onsubmit = event => {

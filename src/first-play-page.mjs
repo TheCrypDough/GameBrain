@@ -10,7 +10,7 @@ export function invitation(active, film = false, fields = '') {
   const local = active && active.origin.startsWith('http:');
   return `<h2>${active.invite ? 'Ready for one ' + person : test + ' in progress'}</h2>
         <p class="cue-change">${film ? '' : active.side === 'marker' ? 'Marker · ' : 'Sound · '}<span data-expires="${active.until}" data-id="${active.id}">15 minute link</span></p>
-        ${active.invite ? `<label>Private ${film ? 'screening' : 'play'} link<input data-link readonly autocomplete="off" value="${e(active.origin)}/first-${film ? 'screening' : 'play'}#${active.invite}"></label>
+        ${active.invite ? `<label>Private ${film ? 'screening' : 'play'} link<input data-link readonly autocomplete="off" value="${e(active.origin)}/first-${active.choice ? 'choice' : film ? 'screening' : 'play'}#${active.invite}"></label>
           <button type="button" class="action" data-copy>Copy link</button>
           <p role="status" data-copied></p>
           <p>${local ? 'This link works on this computer only. Use a separate guest browser profile.' :

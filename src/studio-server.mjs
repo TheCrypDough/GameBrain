@@ -71,8 +71,10 @@ import { canConsultSpecialists, departments, findSpecialist, specialistConsultan
 import { createSourceReviewRunner, sourceSpecialist } from './source-review.mjs';
 import { listSourceFolder, readSelected, suggestSourceFiles } from './source-files.mjs';
 import { createStudioSessions } from './studio-sessions.mjs';
-import { createFirstPlays, retestSubject } from './first-play.mjs';
+import { choiceSubject, createFirstPlays, retestSubject } from './first-play.mjs';
 import { firstPlayDesk, firstPlayPage } from './first-play-page.mjs';
+import { firstChoiceDesk, firstChoiceGuest } from './first-choice-page.mjs';
+
 import { firstScreeningDesk, firstScreeningPage } from './first-screening-page.mjs';
 import { impressionPage, retestDesk } from './first-impressions-page.mjs';
 import { recoveryRecord } from './studio-recovery.mjs';
@@ -246,6 +248,7 @@ const artDirectionRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction(
 const artGenerationRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction/generate(?:/([a-f0-9]{64})/(preview|library))?$`);
 const previewRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/preview(?:/(media|captions))?$`);
 const screeningRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/first-screening$`);
+const choiceGuestRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/first-choice$`);
 const androidApkRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/android-apk$`);
 const androidBundleRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/android-bundle$`);
 const revisionPackageRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/package$`);
@@ -790,7 +793,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
   const streamApk = createPrivateStreamer();
   const screenings = new Map();
   const firstPlays = createFirstPlays({ sessions, clock: screeningClock, comparisons: store.comparisons,
-    firstScreenings: store.firstScreenings, teaserResponses: store.teaserResponses, screenings, reserveScreening });
+    firstScreenings: store.firstScreenings, choiceResponses: store.choiceResponses,
+    teaserResponses: store.teaserResponses, screenings, reserveScreening });
 
   async function inviteViewer(session, projectId, revisionId, checkHost, trial) {
     if (!reviewMedia) throw new StudioError('The private preview is unavailable.', 404);
@@ -1130,15 +1134,16 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         return await reviewMedia.serve(request, response, media);
       }
       const filmGuest = path === '/first-screening';
-      if ((path === '/first-play' && webBuilds) || (filmGuest && reviewMedia)) {
+      const choiceGuest = path === '/first-choice';
+      if (((path === '/first-play' || choiceGuest) && webBuilds) || (filmGuest && reviewMedia)) {
         response.setHeader('Referrer-Policy', 'no-referrer');
         if (method === 'GET') {
           response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') +
             "; script-src 'self'; connect-src 'self'; " + (filmGuest ? "media-src 'self'" : "frame-src 'self'"));
-          return page(response, filmGuest ? firstScreeningPage() : firstPlayPage());
+          return page(response, choiceGuest ? firstChoiceGuest() : filmGuest ? firstScreeningPage() : firstPlayPage());
         }
         try {
-          return canvasReply(response, firstPlays.respond(origin, await formData(request, 8192), filmGuest));
+          return canvasReply(response, firstPlays.respond(origin, await formData(request, 8192), filmGuest, choiceGuest));
         } catch (error) {
           if (!(error instanceof StudioError)) throw error;
           return canvasReply(response, { error: error.message }, error.status);
@@ -1383,7 +1388,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         if (!screening) {
           throw new StudioError('Open a new preview from the revision in Studio.', 404);
         }
-        if (screening.build.playableFilm) screening.until = screeningClock() + screening.duration;
+        // Guest access expires at the original invitation deadline, even during playback.
+        if (screening.build.playableFilm && !screening.firstPlay) screening.until = screeningClock() + screening.duration;
         return await webBuilds.serve(request, response, screening.build, file, origin, `/screen-assets/${id}/`);
       }
 
@@ -2651,6 +2657,40 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               filmNote(store, projectId, url.searchParams.get('outcome')) },
             gameplay: gameplay && `/studio/projects/${projectId}/revisions/${revisionId}/gameplay` });
         }
+        const choiceDesk = path.match(choiceGuestRoute);
+        if (choiceDesk) {
+          const [, projectId, revisionId] = choiceDesk;
+          const subject = choiceSubject(revisionId);
+          back = path;
+          if (method === 'GET' && url.searchParams.has('status')) {
+            const current = firstPlays.current(session, subject);
+            return canvasReply(response, { id: current?.id, waiting: Boolean(current?.invite) });
+          }
+          if (method === 'POST') {
+            const fields = await formData(request);
+            const checkHost = () => {
+              if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.', 401);
+            };
+            checkHost();
+            if (fields.close) {
+              if (firstPlays.current(session, subject)?.projectId !== projectId) throw new StudioError('Reopen this screening.', 409);
+              firstPlays.cancel(session, subject, fields.close);
+            } else if (fields.intent === 'invite') {
+              const { build, paths } = await outcomePaths(store, webBuilds, projectId, revisionId);
+              await webBuilds.verify(build);
+              checkHost();
+              if (store.npcCards.revision(revisionId)) throw new StudioError('Choose a film without live character bindings.', 409);
+              firstPlays.inviteChoice(session, projectId, revisionId, build, paths);
+            } else throw new StudioError('Use the invitation controls.');
+            return redirect(response, path);
+          }
+          if (method !== 'GET') throw new StudioError('Open the screening or manage its link.', 405);
+          const original = await outcomePaths(store, webBuilds, projectId, revisionId);
+          response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') +
+            "; script-src 'self'; connect-src 'self'");
+          return page(response, firstChoiceDesk(store.project(projectId), original,
+            firstPlays.current(session, subject), store.choiceResponses.list(projectId, revisionId)));
+        }
         const filmReview = path.match(filmOutcomeRoute);
         if (filmReview) {
           if (!['GET', 'POST'].includes(method)) throw new StudioError('Open a film or save a review.', 405);
@@ -2660,7 +2700,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const query = url.searchParams;
           const note = query.has('note') && filmNote(store, projectId, query.get('note'), revisionId);
           const original = await outcomePaths(store, webBuilds, projectId, revisionId);
-          const saved = note && recordedOutcome(original.paths, note.filmOutcome);
+          const fromViewer = query.has('response');
+          if (fromViewer && (query.size !== 1 || !query.get('response'))) throw new StudioError('Open one viewer response.', 409);
+          const viewer = fromViewer ? store.choiceResponses.read(projectId, revisionId, query.get('response')) :
+            note && store.choiceResponses.forNote(projectId, revisionId, note.brief_id);
+          if (fromViewer && !viewer.outcome) throw new StudioError('This viewer shared no path.', 409);
+          if (fromViewer && viewer.brief_id && method === 'GET') return redirect(response, path + '?note=' + viewer.brief_id);
+          const saved = note ? recordedOutcome(original.paths, note.filmOutcome) :
+            viewer && recordedOutcome(original.paths, viewer.outcome);
           if (note && query.has('route')) throw new StudioError('Open one saved note or choose a path.');
           const selected = saved || (query.has('route') ? original.paths.get(query.get('route')) : original.paths.values().next().value);
           if (!selected) throw new StudioError('Choose a path in this film.', 404);
@@ -2676,7 +2723,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (!note && fields.intent === 'note') {
               const { reference } = selectedOutcome(original.paths, fields.route, fields.manifest);
               const brief = outcomeBrief(reference, fields.observation);
-              const id = store.postBrief(projectId, { id: fields.requestId, brief }, { revisionId, source: 'web' }, reference);
+              if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.', 401);
+              const id = store.postBrief(projectId, { id: fields.requestId, brief }, { revisionId, source: 'web' }, reference,
+                { choiceResponse: viewer?.id });
               return redirect(response, path + '?note=' + id);
             }
             if (note && fields.intent === 'ask' && Object.hasOwn(outcomeTeams, fields.team)) {
@@ -2718,13 +2767,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const { src } = prepareScreening(revisionId, original.build, origin, session);
           response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; media-src 'self'");
           return page(response, filmOutcomePage(store.project(projectId), {
-            original, selected, src, note, candidate, scope, configured: runner.localTextConfigured && typeof runner.validateTask === 'function',
+            original, selected, src, note, viewer, candidate, scope, configured: runner.localTextConfigured && typeof runner.validateTask === 'function',
             experiment: note && store.releaseExperiment(projectId, note.brief_id),
             copyId: note && store.content.screeningCopy(projectId, note.brief_id),
             sourceCut: store.content.outcomeCut(projectId, selected.to, original.build.playableFilm.sourceRenders),
             recent: store.filmOutcomeNotes(projectId, revisionId),
             pairs: note && store.comparisons.forFilmNote(projectId, note.brief_id),
-            discussions: note && store.missions.filmDiscussions(projectId, note.brief_id),
+            discussions: note && store.missions.filmDiscussions(projectId, note.brief_id, Boolean(viewer)),
             alternatives: note && store.browserQaRevisions(projectId, null, true).filter(item => item.id !== revisionId)
           }));
         }
