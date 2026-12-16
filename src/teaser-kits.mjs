@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { activeHold } from './moderation-store.mjs';
+import { currentRelease } from './release-targets.mjs';
 import { StudioError } from './studio-fields.mjs';
 
 // Approved copy and Library versions are immutable. Keep the approval IDs as
@@ -26,7 +27,8 @@ export function createTeaserKits(db, write, content) {
     const row = db.prepare(`SELECT
         EXISTS(SELECT 1 FROM release r WHERE r.revision_id = v.id) AS previously_released,
         (SELECT r.id FROM release r JOIN listing l ON l.project_id = r.project_id
-          WHERE r.revision_id = v.id AND r.withdrawn_at IS NULL ORDER BY r.rowid DESC LIMIT 1) AS release_id
+          WHERE r.revision_id = v.id AND r.withdrawn_at IS NULL
+          ORDER BY ${currentRelease} DESC, r.rowid DESC LIMIT 1) AS release_id
       FROM revision v WHERE v.project_id = ? AND v.id = ? AND ${activeHold('v.id')} IS NULL`).get(projectId, revisionId);
     if (!row || (row.previously_released && !row.release_id)) return null;
     return row.release_id || 'prelaunch';

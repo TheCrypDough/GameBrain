@@ -214,6 +214,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         { publicDetail, publiclyAvailable: launch.revision.publiclyAvailable } : launch.revision,
         ...(launch.channel && { channel: marketingChannels[launch.channel] }) }),
       ...(followUp && { priorPlacement: { channel: marketingChannels[followUp.channel], sentCopy: followUp.sentCopy,
+        ...(followUp.teaser && { teaser: followUp.teaser }),
         deliveredAt: followUp.deliveredAt, capturedAt: followUp.capturedAt, visits: followUp.visits, opens: followUp.opens,
         clicks: followUp.clicks, destinations: followUp.destinations,
         ...(followUp.starts > 0 && { hostedStarts: followUp.starts, hostedCompletions: followUp.completions }),

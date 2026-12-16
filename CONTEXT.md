@@ -216,6 +216,10 @@ A launch team mission for one scene teaser. The creator supplies a sentence suit
 
 One approved MP4 and one approved message from a launch mission for that exact teaser. A saved kit remembers its two approval records and its release or prelaunch status. Studio can reopen the private review behind a proposed trim. The ZIP contains the clip, text and manifest.
 
+### Teaser placement
+
+A campaign placement prepared from a published teaser kit. It keeps the exact publication, approved wording, Library video, cut times and tracking link together for one destination. Preparation creates a private handoff. The creator records delivery separately. The campaign team can discuss the evidence and propose new copy. An editing placement still identifies a moment in a sequence.
+
 ### Opening-scene teaser
 
 A promotional excerpt from the opening scene of one playable film revision. The creator can approve it as a press asset for that revision.

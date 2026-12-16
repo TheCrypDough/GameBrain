@@ -263,7 +263,19 @@ export function createMarketingStore(db, write, project, revision, browserQa, re
         WHERE m.project_id = ? AND json_extract(first.input, '$.copyReviewRequest.assetId') = ? AND (? IS NULL OR m.id = ?)
         ORDER BY m.rowid DESC LIMIT 1`).get(projectId, id, missionId, missionId);
       if (missionId !== null && !review) throw new StudioError('This mission does not review the selected copy.', 404);
-      return { asset, siblings, review };
+      const previous = asset.source_task_id && db.prepare(`SELECT
+          writer.input ->> '$.specialistWork.launch.followUp.placementId' AS placement_id,
+          writer.input ->> '$.specialistWork.launch.followUp.sentCopy.title' AS title,
+          writer.input ->> '$.specialistWork.launch.followUp.sentCopy.copy' AS copy,
+          lead.specialist, r.answer
+        FROM mission_task writer JOIN mission m ON m.id = writer.mission_id
+        JOIN mission_task lead ON lead.mission_id = m.id AND lead.position = 2
+        JOIN mission_run r ON r.task_id = lead.id AND r.state = 'completed'
+        WHERE writer.id = ? AND m.project_id = ? AND writer.position = 3
+          AND writer.input ->> '$.specialistWork.launch.followUp.revisionId' = ?
+          AND writer.input ->> '$.specialistWork.launch.followUp.placementId' IS NOT NULL`)
+        .get(asset.source_task_id, projectId, asset.revision_id);
+      return { asset, siblings, review, previous };
     },
     teaserCampaign(projectId, revisionId) {
       const pitches = db.prepare(`SELECT m.id, first.input ->> '$.launchRequest.teaser.id' AS teaser,
