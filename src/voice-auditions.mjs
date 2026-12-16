@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { required, StudioError } from './studio-fields.mjs';
 import { characterReading } from './npc-preview.mjs';
 import { canConsultSpecialists, specialistConsultant, specialistNamed } from './specialist-roster.mjs';
-import { voiceSpecialist } from './voice-runner.mjs';
+import { isLocalVoice, voiceProviders, voiceSpecialist } from './voice-runner.mjs';
 import { createReadings } from './cast/readings.mjs';
 import { auditionLine, checkDirections, deliveryLabel, scriptHash, seconds, voiceCrew } from './voice-direction.mjs';
 
@@ -21,8 +21,9 @@ function performance(fields, voiceTake) {
     throw new StudioError('Give the line 0.5 to 60 seconds, with up to two decimal places.');
   }
   const targetMs = Math.round(Number(fields.seconds) * 1000);
-  if (voiceTake.provider !== 'espeak' || voiceTake.script !== line || voiceTake.scriptSource || voiceTake.scriptHandoff ||
-      !['en-gb', 'en-us'].includes(voiceTake.id)) throw new StudioError('Choose a local voice and enter the line in the audition.', 409);
+  if (!isLocalVoice(voiceTake) || voiceTake.script !== line || voiceTake.scriptSource || voiceTake.scriptHandoff) {
+    throw new StudioError('Choose a local voice and enter the line in the audition.', 409);
+  }
   const { provider, id, name, model } = voiceTake;
   return { requestId, scopeId, character, intent, line, targetMs, voice: { provider, id, name, model } };
 }
@@ -78,7 +79,8 @@ export function createVoiceAuditions({ db, write, scope, mission, create, insert
         const input = letter ? { workspace: current.workspace, voiceTake: takeFor(request, letter) }
           : experimentWork(projectId, specialistNamed(specialist), current);
         input.voiceAudition = request;
-        if (!letter) input.specialistWork.comparison = { kind: 'voice', character, intent, targetMs, line: request.line };
+        if (!letter) input.specialistWork.comparison = { kind: 'voice', character, intent, targetMs, line: request.line,
+          ...(request.voice.provider === 'kokoro' && { provider: 'kokoro' }) };
         const task = { specialist, instructions, agentId: letter ? voiceSpecialist.id : specialistConsultant.id, action: letter ? 'render' : 'plan' };
         validateTask(task, input);
         insertTask(id, i + 1, task, input);
@@ -119,7 +121,7 @@ export function createVoiceAuditions({ db, write, scope, mission, create, insert
         const key = ['A', 'B'][i] ?? 'advice';
         result[key] = key === 'advice' ? saved?.voiceAdvice : saved?.delivery;
         if (!result[key]) throw changed();
-        try { checkDirections(result); } catch { throw changed(); }
+        try { checkDirections(result, request.voice.provider); } catch { throw changed(); }
         result.replies.push({ name: row.specialist, answer: row.answer });
       }
     }
@@ -186,7 +188,7 @@ export function createVoiceAuditions({ db, write, scope, mission, create, insert
     const { request, delivery, source } = selection(projectId, id, fields);
     return projectDecisions.record(projectId, {
       id: fields.decisionId, title: 'Voice · ' + request.character, outcome: 'accepted',
-      direction: `${request.voice.name} in eSpeak NG · ${deliveryLabel(delivery)}. Take ${source.pick} from audition ${id}.`,
+      direction: `${request.voice.name} in ${voiceProviders[request.voice.provider]} · ${deliveryLabel(delivery)}. Take ${source.pick} from audition ${id}.`,
       rationale: fields.reason
     });
   }

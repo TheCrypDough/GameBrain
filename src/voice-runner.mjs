@@ -8,11 +8,14 @@ import { createLocalWorker } from './local-worker.mjs';
 import { StudioError, required } from './studio-fields.mjs';
 import { readProviderKey } from './studio-files.mjs';
 import { auditionLine, deliveryLabel, deliverySettings, scriptHash } from './voice-direction.mjs';
+import { createKokoro, kokoroVoices, mouthCues } from './kokoro.mjs';
 
 export const voiceSpecialist = { id: 'gamebrain-voice', name: 'Voice and Narration Specialist', actions: ['render'] };
 export const voiceScriptLimit = 3000;
 export const voiceByteLimit = 8 * 1024 * 1024;
-export const voiceProviders = { espeak: 'eSpeak NG', elevenlabs: 'ElevenLabs' };
+export const voiceProviders = { espeak: 'eSpeak NG', kokoro: 'Kokoro', elevenlabs: 'ElevenLabs' };
+export const isLocalVoice = voice => voice?.provider === 'espeak' && ['en-us', 'en-gb'].includes(voice.id) ||
+  voice?.provider === 'kokoro' && kokoroVoices.some(option => option.id === voice.id);
 const elevenModel = 'eleven_multilingual_v2';
 const execute = promisify(execFile);
 const voiceId = /^[a-zA-Z0-9]{10,64}$/u;
@@ -77,6 +80,7 @@ async function providerSpeech({ request, key, take }) {
 }
 
 export function createVoiceRunner({ jobs, scratchRoot, reviewMedia, loadReference, espeak, keyFile, allowedVoices, request = fetch,
+  kokoroPython, kokoroModelDir,
   ffmpeg = process.env.GAMEBRAIN_FFMPEG ?? 'ffmpeg', probe = process.env.GAMEBRAIN_FFPROBE ?? 'ffprobe' }) {
   if (espeak && espeak !== 'espeak-ng' && !isAbsolute(espeak)) throw new Error('Set GAMEBRAIN_ESPEAK to espeak-ng on PATH or an absolute executable path.');
   if (Boolean(keyFile) !== Boolean(allowedVoices) || (keyFile && !isAbsolute(keyFile))) {
@@ -85,17 +89,20 @@ export function createVoiceRunner({ jobs, scratchRoot, reviewMedia, loadReferenc
   const localVoices = espeak ? [['en-us', 'English (US)'], ['en-gb', 'English (UK)']]
     .map(([id, name]) => ({ id, name, provider: 'espeak', model: 'espeak-ng' })) : [];
   const cloudVoices = keyFile ? providerVoices(allowedVoices) : [];
+  const kokoro = createKokoro(kokoroPython, kokoroModelDir);
   const voiceKey = voice => `${voice.provider}:${voice.id}`;
-  const configured = [...localVoices, ...cloudVoices];
+  const configured = [...localVoices, ...(kokoro ? kokoroVoices : []), ...cloudVoices];
 
   async function options() {
     const tools = await Promise.all([run(probe, ['-version'], 5000), run(ffmpeg, ['-encoders'], 5000)]).catch(() => null);
     if (!tools) return [];
-    const [local, cloud] = await Promise.all([
-      espeak && /\blibmp3lame\b/u.test(tools[1].stdout) ? run(espeak, ['--version'], 5000).then(() => localVoices).catch(() => []) : [],
+    const encode = /\blibmp3lame\b/u.test(tools[1].stdout);
+    const [local, neural, cloud] = await Promise.all([
+      espeak && encode ? run(espeak, ['--version'], 5000).then(() => localVoices).catch(() => []) : [],
+      kokoro && encode ? kokoro.ready().then(ok => ok ? kokoroVoices : []) : [],
       keyFile ? readProviderKey(keyFile, 'ElevenLabs').then(() => cloudVoices).catch(() => []) : []
     ]);
-    return [...local, ...cloud];
+    return [...local, ...neural, ...cloud];
   }
 
   function validate(take) {
@@ -104,10 +111,10 @@ export function createVoiceRunner({ jobs, scratchRoot, reviewMedia, loadReferenc
       throw new StudioError('Draft a voice take with an available voice and a script in Content Studio.', 409);
     }
     if (take.delivery !== undefined) {
-      if (take.provider !== 'espeak' || take.scriptHandoff || take.scriptSource || auditionLine(take.script) !== take.script) {
+      if (!isLocalVoice(take) || take.scriptHandoff || take.scriptSource || auditionLine(take.script) !== take.script) {
         throw new StudioError('Use a local voice and the exact audition line.', 409);
       }
-      deliverySettings(take.delivery);
+      deliverySettings(take.delivery, take.provider);
     }
   }
 
@@ -117,7 +124,7 @@ export function createVoiceRunner({ jobs, scratchRoot, reviewMedia, loadReferenc
     if (take.scriptSource && (!loadReference || await loadReference(take.scriptSource) !== take.script)) {
       throw new Error('The pinned Library script no longer matches the reviewed take.');
     }
-    if (take.scriptHandoff && (take.provider !== 'espeak' ||
+    if (take.scriptHandoff && (!isLocalVoice(take) ||
         createHash('sha256').update(take.script).digest('hex') !== take.scriptHandoff.sha256)) {
       throw new Error('The take requires the exact Screenwriter handoff and a local voice.');
     }
@@ -127,16 +134,21 @@ export function createVoiceRunner({ jobs, scratchRoot, reviewMedia, loadReferenc
     const scratch = await mkdtemp(join(scratchRoot, 'voice-'));
     try {
       const output = join(scratch, 'take.mp3');
-      if (take.provider === 'espeak') {
+      let speech;
+      if (isLocalVoice(take)) {
         const script = join(scratch, 'script.txt');
         const wave = join(scratch, 'take.wav');
         await writeFile(script, take.script, { mode: 0o600 });
-        const settings = take.delivery && deliverySettings(take.delivery);
-        const performance = settings ? ['-s', String(settings.speed), '-p', String(settings.pitch), '-g', String(settings.gap)] : [];
-        await run(espeak, ['-b', '1', '-v', take.id, ...performance, '-f', script, '-w', wave], 30_000);
+        const settings = take.delivery && deliverySettings(take.delivery, take.provider);
+        if (take.provider === 'kokoro') {
+          speech = await kokoro.record(scratch, take.id, settings?.speed ?? 1);
+        } else {
+          const performance = settings ? ['-s', String(settings.speed), '-p', String(settings.pitch), '-g', String(settings.gap)] : [];
+          await run(espeak, ['-b', '1', '-v', take.id, ...performance, '-f', script, '-w', wave], 30_000);
+        }
         await run(ffmpeg, ['-hide_banner', '-nostdin', '-loglevel', 'error', '-protocol_whitelist', 'file', '-f', 'wav', '-i', wave,
           '-map_metadata', '-1', '-c:a', 'libmp3lame', '-ar', '44100', '-b:a', '128k', output], 30_000);
-      } else {
+      } else if (take.provider === 'elevenlabs') {
         const key = await readProviderKey(keyFile, 'ElevenLabs');
         await writeFile(output, await providerSpeech({ request, key, take }), { mode: 0o600 });
       }
@@ -144,14 +156,16 @@ export function createVoiceRunner({ jobs, scratchRoot, reviewMedia, loadReferenc
         .catch(() => { throw new Error('The generated file could not be verified as MP3 audio.'); });
       if (streams.length !== 1 || streams[0].codec !== 'mp3' || streams[0].sampleRate !== 44100 ||
         !durationSeconds || durationSeconds > 300) throw new Error('The rendered take failed its MP3 or duration check.');
-      const decoded = await verifyDecode(ffmpeg, output, take.delivery)
+      const decoded = await verifyDecode(ffmpeg, output, take.delivery || speech)
         .catch(() => { throw new Error('The finished MP3 failed the audio decode check.'); });
+      const articulation = speech && mouthCues(speech, decoded.playbackMs);
       const audio = await reviewMedia.retainAudio(output, voiceByteLimit);
       const { title, provider, name, model, id } = take;
       const answer = take.delivery ? `${title} · ${deliveryLabel(take.delivery)} · ${decoded.playbackMs} ms of decoded speech.`
         : `Verified ${durationSeconds.toFixed(2)} seconds of ${name} speech in a private MP3.`;
       return { status: 'completed', answer,
         data: { audio, title, durationSeconds, voice: { provider, name, model, id },
+          ...(articulation && { articulation, playbackMs: decoded.playbackMs }),
           ...(take.delivery && { ...decoded, delivery: take.delivery, scriptSha256: scriptHash(take.script) }),
           ...(take.scriptSource && { scriptSource: take.scriptSource }), ...(take.scriptHandoff && { scriptHandoff: take.scriptHandoff }) } };
     } finally {
@@ -162,8 +176,8 @@ export function createVoiceRunner({ jobs, scratchRoot, reviewMedia, loadReferenc
   return {
     ...createLocalWorker({ jobs, perform }), options, validate,
     async draftLocalNarrator(input) {
-      const voice = (await options()).find(candidate => candidate.provider === 'espeak' && voiceKey(candidate) === input.voice);
-      if (!voice) throw new StudioError('Choose an available eSpeak NG voice to record the Screenwriter handoff.', 409);
+      const voice = (await options()).find(candidate => isLocalVoice(candidate) && voiceKey(candidate) === input.voice);
+      if (!voice) throw new StudioError('Choose an available local voice to record the Screenwriter handoff.', 409);
       return { ...voice, title: required(input.title, 'Take title', 100) };
     },
     async draft(input, scriptSource) {

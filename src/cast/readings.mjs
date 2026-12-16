@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { StudioError } from '../studio-fields.mjs';
 import { auditionLine, deliveryLabel, scriptHash } from '../voice-direction.mjs';
-import { voiceSpecialist } from '../voice-runner.mjs';
+import { isLocalVoice, voiceSpecialist } from '../voice-runner.mjs';
 import { spokenParts } from './dialogue.mjs';
 
 const changed = () => new StudioError('Reopen the saved performance and check the card, model and original audition.', 409);
@@ -25,7 +25,7 @@ export function createReadings({ db, write, designs, mission, tasks, select, aut
     const current = script(projectId, target.cardId, target.take);
     const chosen = select(projectId, source.id, source);
     if (!isDeepStrictEqual(current.target, target) || !isDeepStrictEqual(chosen.source, source) ||
-        ![true, false].includes(greeting) || chosen.request.voice.provider !== 'espeak') throw changed();
+        ![true, false].includes(greeting) || !isLocalVoice(chosen.request.voice)) throw changed();
     return Object.keys(spokenParts).filter(key => key !== 'greeting' || greeting).map(key => ({
       key, voiceTake: { ...chosen.request.voice, delivery: chosen.delivery, title: target.name + ' · ' + spokenParts[key],
         script: auditionLine(current.lines[key]) }
