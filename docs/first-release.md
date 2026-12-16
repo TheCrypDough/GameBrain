@@ -166,6 +166,17 @@ The second specialist reads the first proposal. The lead compares both. Expand *
 
 Keep the change with **Save and play revision** or **Save timing as a new version**. The discussion stays on its original version. Reopen it from **Missions → Return to crew review**. Rendering, export and release are separate choices.
 
+#### Revise a trial with its author
+
+While comparing a game decision or film shot, choose **Back to both options → Tell the crew what happened**. Select the trial you want to refine. Describe what you noticed and what should change. You can keep editing other fields while the team works.
+
+- For a game, try “I still need the sound to tell me when to respond.” Enter **a raised lantern** under **Words to keep exactly** to require that phrase in the revised text. Leave out the winning move.
+- For a film, try “Give me time to read the sign on the doors.” Choose an **Exact setting** to require a particular shot length, sound or onset. Available settings exclude the saved value and the trial you’re revising. Leave the choice to the specialist if you prefer.
+
+The Project Lead briefs the original specialist using your observation, earlier trial, initial goal and the prior replay question. The department lead compares the revision with that trial. **Try earlier**, **Try revised** and **Undo trial** work on your current draft. Only saving creates a new game or storyboard version. A suggestion that fails the wording or setting checks cannot be applied.
+
+**Project conversation** opens the private handoff in another tab. Return from there to the exact comparison. **Previous review** opens the source suggestions. An older storyboard version keeps the discussion for reference. A follow-up is a request to try an edit. Saving, approving production and publishing remain separate decisions.
+
 #### Try the same scene as a film and a playable film
 
 Choose **Try a playable film** from a film idea, or **Try a standalone film** from a playable idea. This opens a second plan in the same project. Switch versions above the plan. Both keep the opening discussion, brief, project permissions and Library. Each crew keeps its own discussion and selected plans. Creating the second version starts no mission and makes no changes to footage, listings or releases.

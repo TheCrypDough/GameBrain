@@ -171,7 +171,7 @@ main { padding-bottom: 72px; }
 #crew :is(p, ol, details, .row, label) { margin-block: 10px; }
 #crew [data-response] { font-size: .95rem; }
 #crew [data-response] > a { font-size: .88rem; }
-#crew :is(textarea, select) { display: block; min-width: 0; width: 100%; }
+#crew :is(textarea, select, input:not([type=hidden])) { display: block; min-width: 0; width: 100%; }
 #crew button { min-height: 44px; }
 #crew [aria-pressed="true"] { outline: 2px solid var(--ink); outline-offset: 2px; }
 #crew [role=status]:empty { display: none; }

@@ -9,6 +9,7 @@ import { pathToFileURL } from 'node:url';
 import test from 'node:test';
 import { promisify } from 'node:util';
 import { createFilmRunner, ffmpegSpecialist } from '../src/film-runner.mjs';
+import { createLmStudioModel } from '../src/lm-studio-model.mjs';
 import { renderStage } from '../src/animatic-render.mjs';
 import { productionReview } from '../src/production-review.mjs';
 import { courierGame, courierVersion } from '../src/sky-courier.mjs';
@@ -555,6 +556,39 @@ test('two crew options use the actual editor settings and keep each proposal in 
     .read(JSON.stringify({ pick: 'C', check: 'Test both.' })));
 });
 
+test('a revised clue keeps exact words once, without copying placeholders or the winning move', () => {
+  const moment = { kind: 'game', advance: 'Ring back', scene: 'The ferry rings.', words: 'a raised lantern',
+    earlier: { name: 'Narrative Continuity Specialist', advice: { field: 'scene', value: 'The ferryman cups his ear.' } } };
+  const read = rewrittenSentence => rehearsalRequest({ roleId: 'narrative-continuity-specialist', rehearsalReview: moment })
+    .read(JSON.stringify({ rewrittenSentence, reason: 'A visual clue.' })).data.rehearsalAdvice.value;
+  for (const value of ['a raised lantern', 'The ferry has a raised Lantern.', 'Look for a raised lantern or a raised lantern.',
+    'Ring back under a raised lantern.', 'The light glows faintly.']) assert.throws(() => read(value));
+  const sentence = 'The ferryman holds a raised lantern in the fog.';
+  assert.equal(read(sentence), sentence);
+  const consequence = rehearsalRequest({ roleId: 'gameplay-designer', rehearsalReview: { kind: 'game', advance: 'Ring back' } });
+  for (const value of ['consequence', 'Ring back']) assert.throws(() => consequence.read(JSON.stringify({ value, reason: 'Test.' })));
+});
+
+async function savedRehearsal(kind, post, store) {
+  const game = kind === 'game', briefId = randomUUID();
+  const room = await post('/studio/idea/explore', { requestId: briefId, brief: 'Hide this secret brief.' });
+  const project = room.split('/')[3], base = room.slice(0, -5);
+  await post(room, { intent: 'choose', direction: kind, briefId, title: 'Signal', creator: 'Studio', description: 'secret description' });
+  const saved = game ? { briefId, title: 'Letters', theme: 'harbor', objective: 'Catch the ferry', ending: 'secret ending', label: 'First play' }
+    : { briefId, requestId: randomUUID(), title: 'Signal', format: 'landscape', intent: 'End on a train.',
+      title0: 'Listen', picture0: 'Watch the doors.', scene0: 'lift', sound0: 'train', seconds0: '4', move0: 'still', cue0: 'late',
+      title1: 'Leave', picture1: 'A secret train.', scene1: 'rail', seconds1: '3', move1: 'push', cue1: 'start', sound1: 'silence' };
+  if (game) for (const i of [0, 1, 2]) Object.assign(saved, {
+    ['scene' + i]: i === 1 ? 'The ferry rings.' : 'secret ' + i,
+    ['advance' + i]: 'Ring back', ['mistake' + i]: 'Hide', ['setback' + i]: 'They miss you.'
+  });
+  const location = await post(room + '/rehearse', saved);
+  const revision = game && store.latestRevision(project).id;
+  const path = game ? base + '/revisions/' + revision + '/story' : location;
+  const action = path + '?crewReview=1';
+  return { game, project, base, path, saved, revision, action };
+}
+
 test('two crew options stay on one saved moment and replay without replacing the draft', { timeout: 180_000 }, async t => {
   const packets = [], recovery = {}, errors = [];
   const fixture = { provider: 'ollama', model: 'rehearsal', async installedDigest() { return 'a'.repeat(64); },
@@ -571,22 +605,7 @@ test('two crew options stay on one saved moment and replay without replacing the
   screen?.on('pageerror', error => errors.push(error.message));
   const records = [];
   for (const kind of ['game', 'film']) {
-    const game = kind === 'game', briefId = randomUUID();
-    const room = await post('/studio/idea/explore', { requestId: briefId, brief: 'Hide this secret brief.' });
-    const project = room.split('/')[3], base = room.slice(0, -5);
-    await post(room, { intent: 'choose', direction: kind, briefId, title: 'Signal', creator: 'Studio', description: 'secret description' });
-    const saved = game ? { briefId, title: 'Letters', theme: 'harbor', objective: 'Catch the ferry', ending: 'secret ending', label: 'First play' }
-      : { briefId, requestId: randomUUID(), title: 'Signal', format: 'landscape', intent: 'End on a train.',
-        title0: 'Listen', picture0: 'Watch the doors.', scene0: 'lift', sound0: 'train', seconds0: '4', move0: 'still', cue0: 'late',
-        title1: 'Leave', picture1: 'A secret train.', scene1: 'rail', seconds1: '3', move1: 'push', cue1: 'start', sound1: 'silence' };
-    if (game) for (const i of [0, 1, 2]) Object.assign(saved, {
-      ['scene' + i]: i === 1 ? 'The ferry rings.' : 'secret ' + i,
-      ['advance' + i]: 'Ring back', ['mistake' + i]: 'Hide', ['setback' + i]: 'They miss you.'
-    });
-    const location = await post(room + '/rehearse', saved);
-    const revision = game && store.latestRevision(project).id;
-    const path = game ? base + '/revisions/' + revision + '/story' : location;
-    const action = path + '?crewReview=1';
+    const { game, project, base, path, saved, revision, action } = await savedRehearsal(kind, post, store);
     const index = game ? '1' : '0', observation = 'I missed the signal. <test>';
     const request = { requestId: randomUUID(), mode: game ? 'mission' : 'yolo', scopeId: '', index, observation };
     assert.equal((await send(action, { ...request, index: '99' })).status, 400);
@@ -734,6 +753,185 @@ test('two crew options stay on one saved moment and replay without replacing the
       }
     }
   };
+});
+
+test('a trial observation returns to its author through the Project Lead and project conversation', { timeout: 180_000 }, async t => {
+  const packets = [], recovery = {}, errors = [], records = [];
+  const fixture = { provider: 'ollama', model: 'replay', async installedDigest() { return 'b'.repeat(64); },
+    async complete(request) {
+      const { rehearsal, alternatives, priorHandoff } = JSON.parse(request.messages[1].content);
+      const game = rehearsal.kind === 'game';
+      const first = game ? 'The ferryman cups his ear.' : 'Halfway in';
+      const next = game ? { rewrittenSentence: 'The ferryman waits with a raised lantern above the rail.' } : { value: 'At the start' };
+      const option = game ? (priorHandoff ? 'The boat sails past.' : first) : (priorHandoff ? first : '3 seconds');
+      const result = alternatives ? { pick: 'B', check: rehearsal.earlier ? 'When do you first expect a reply?' : 'Is the signal clear?' } :
+        rehearsal.earlier && !priorHandoff ? { direction: 'Keep the signal and bring the invitation forward.' } :
+          { ...(rehearsal.earlier ? next : { value: option }), reason: 'Give the audience time to respond.' };
+      return { complete: true, message: { role: 'assistant', content: JSON.stringify(result) } };
+    } };
+  const transport = process.env.GAMEBRAIN_TEST_PLAN_STAGE_TRANSPORT === '1';
+  const { store, runner, worker, origin, screen, post, send } = await crewStudio(t, { fixture, packets, transport, delegate: true, recovery });
+  screen?.on('pageerror', error => errors.push(error.message));
+  const idOf = url => new URL(url, origin).searchParams.get('crew');
+  async function finish(project, id) {
+    for (let step = 0; step < 6; step++) { await worker.tick(); await runner.stop(); }
+    const mission = store.missions.details(project, id);
+    assert.ok(mission.complete, JSON.stringify(mission.tasks.map(task => task.last_error)));
+    if (transport) assert.ok(mission.tasks.every(task => task.model_provider === 'OpenBot transport / Ollama'));
+  }
+  for (const kind of ['game', 'film']) {
+    const { game, project, base, path, action, saved } = await savedRehearsal(kind, post, store);
+    const index = game ? '1' : '0', option = game ? 'A' : 'B', mode = game ? 'mission' : 'yolo';
+    const original = await post(action, { requestId: randomUUID(), mode, scopeId: '', index });
+    const previousId = idOf(original);
+    const scopeId = store.missions.scope(project).id;
+    const observation = game ? 'The ear works. Make the invitation subtler.' : 'I need to hear it even earlier. <note>';
+    const keep = game ? 'a raised lantern' : 'At the start';
+    const request = { scopeId, index, previousId, option, observation, requestId: randomUUID(), keep };
+    assert.equal((await send(action, request)).status, 409);
+    if (game) await post(action, { id: previousId, intent: 'approve', reviewed: store.missions.details(project, previousId).reviewKey });
+    await finish(project, previousId);
+    assert.equal((await send(base + '?crewNote=' + previousId)).status, 404);
+    assert.equal((await send(action, { ...request, index: game ? '0' : '1' })).status, 409);
+    assert.equal((await send(action, { ...request, option: 'C' })).status, 400);
+    assert.equal((await send(action, { ...request, keep: game ? 'RING back' : 'Halfway in' })).status, 400);
+    assert.equal((await send(action, { ...request, keep: game ? 'x'.repeat(71) : '3 seconds' })).status, 400);
+    assert.equal((await send(action, { ...request, observation: ' ' })).status, 400);
+    if (!game) {
+      assert.equal((await send(action, { ...request, previousId: records[0].previousId })).status, 404);
+      assert.equal((await send(base + '?crewNote=' + records[0].id)).status, 404);
+    }
+    packets.length = 0;
+    const field = game ? 'scene1' : 'cue0';
+    const other = game ? 'setback2' : 'seconds1';
+    const manual = game ? 'Unsaved private ending' : '6';
+    const value = key => screen.locator('[name="' + key + '"]').inputValue();
+    const back = () => screen.getByRole('link', { name: 'Back to both options' }).tap();
+    if (screen) {
+      await screen.goto(origin + original);
+      await screen.locator('[data-option=' + option + ']').tap();
+      await back();
+      await screen.locator('[data-revise] summary').tap();
+      const report = screen.locator('[data-follow]');
+      assert.equal(await report.locator('[name=option]').inputValue(), option);
+      request.requestId = await report.locator('[name=requestId]').inputValue();
+      await report.locator('textarea').fill(observation);
+      if (game) await report.locator('[name=keep]').fill(keep);
+      else await report.locator('[name=keep]').selectOption(keep);
+      await report.locator('button').tap();
+      await screen.locator('#crew a[href*="crewNote="]').waitFor({ timeout: 5000 });
+      if (game) await screen.locator('[name=' + other + ']').fill(manual);
+      else await screen.locator('[name=' + other + ']').selectOption(manual);
+    }
+    const updated = await post(action, request), id = idOf(updated);
+    assert.notEqual(id, previousId);
+    assert.equal((await send(action, { ...request, keep: '', option: game ? 'B' : 'A' })).status, 409);
+    const pending = store.missions.details(project, id);
+    const owner = game ? 'Narrative Continuity Specialist' : 'Sound Effects Designer';
+    assert.deepEqual(pending.tasks.map(task => task.specialist), ['Project Lead', owner, game ? 'Game Systems Lead' : 'Cinematics & Editorial Lead']);
+    if (game) {
+      assert.equal(pending.state, 'draft');
+      if (screen) {
+        await screen.getByRole('button', { name: 'Approve crew review' }).tap();
+        await screen.locator('#crew[data-live]').waitFor();
+      } else await post(action, { id, intent: 'approve', reviewed: pending.reviewKey });
+    }
+    await finish(project, id);
+    const earlier = packets[0].rehearsal.earlier;
+    assert.equal(earlier.name, owner);
+    assert.equal(earlier.advice.value, game ? 'The ferryman cups his ear.' : 'middle');
+    assert.equal(earlier.check, 'Is the signal clear?');
+    assert.equal(packets[0].rehearsal.observation, observation);
+    assert.match(packets[1].priorHandoff, /Keep the signal/u);
+    assert.deepEqual(packets[2].alternatives.map(item => item.specialist), ['Project Lead', owner]);
+    assert.doesNotMatch(JSON.stringify(packets), /secret|Unsaved private ending/u);
+    const thread = await (await send(base + '?crewNote=' + id)).text();
+    assert.ok(thread.includes(updated));
+    assert.ok(thread.includes('Keep the signal') && thread.includes('When do you first expect a reply?'));
+    assert.ok(!thread.includes('<note>'));
+    const html = await (await send(updated)).text();
+    assert.ok(html.includes(original));
+    assert.match(html, /Try the revision first/u);
+    if (screen) {
+      await screen.locator('#crew [data-option=B]').waitFor({ timeout: 9000 });
+      assert.equal(await value(field), earlier.advice.value);
+      assert.equal(await value(other), manual);
+      assert.equal(await screen.locator('[data-option=A]').getAttribute('aria-pressed'), 'true');
+      await screen.getByRole('button', { name: 'Try revised' }).tap();
+      const revisedClue = 'The ferryman waits with a raised lantern above the rail.';
+      assert.equal(await value(field), game ? revisedClue : 'start');
+      if (game) await screen.frameLocator('#rehearsal iframe').getByText(revisedClue, { exact: true }).waitFor();
+      await back();
+      await screen.getByRole('button', { name: 'Try earlier' }).tap();
+      assert.equal(await value(field), earlier.advice.value);
+      await back();
+      await screen.getByRole('button', { name: 'Undo trial' }).tap();
+      assert.equal(await value(field), saved[field]);
+      assert.equal(await value(other), manual);
+      await screen.goto(origin + base + '?crewNote=' + id + '#rehearsal-thread');
+      const link = screen.locator('#rehearsal-thread a');
+      assert.equal(await link.getAttribute('href'), updated);
+      assert.ok(await screen.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await link.tap();
+      await screen.waitForURL(origin + updated);
+    }
+    records.push({ project, id, previousId, observation });
+  }
+  assert.deepEqual(errors, []);
+  recovery.verify = async restored => {
+    for (const { project, id, previousId, observation } of records) {
+      const review = restored.missions.rehearsalDiscussion(project, id);
+      assert.equal(review.previousId, previousId);
+      assert.equal(review.point.observation, observation);
+      assert.equal(review.steps[2].advice.pick, 'B');
+    }
+  };
+});
+
+const rehearsalModel = process.env.GAMEBRAIN_TEST_REHEARSAL_LM_STUDIO;
+test('OpenBot and a loaded LM Studio model revise the selected game and film trials', {
+  skip: !rehearsalModel, timeout: 600_000
+}, async t => {
+  const packets = [];
+  const token = process.env.GAMEBRAIN_LM_STUDIO_TOKEN_FILE;
+  const fixture = createLmStudioModel({ model: rehearsalModel, address: process.env.GAMEBRAIN_LM_STUDIO_ORIGIN,
+    key: token ? (await readFile(token, 'utf8')).trim() : undefined });
+  const { store, runner, worker, post } = await crewStudio(t, { fixture, packets, transport: true, delegate: true });
+  for (const kind of ['game', 'film']) {
+    const { game, project, action } = await savedRehearsal(kind, post, store);
+    const index = game ? '1' : '0';
+    async function run(fields) {
+      const location = await post(action, { ...fields, index, requestId: randomUUID() });
+      const id = new URL(location, 'http://localhost').searchParams.get('crew');
+      for (let step = 0; step < 6; step++) { await worker.tick(); await runner.stop(); }
+      const mission = store.missions.details(project, id);
+      assert.ok(mission.complete, JSON.stringify(mission.tasks.map(task => [task.run_state, task.last_error, task.answer])));
+      assert.ok(mission.tasks.every(task => task.model_provider === 'OpenBot transport / LM Studio'));
+      const review = store.missions.rehearsalReview(project, mission.rehearsalSource, id);
+      t.diagnostic(kind + ' · ' + JSON.stringify(review.steps.map(step => step.advice)));
+      return review;
+    }
+    const first = await run({ scopeId: '', mode: 'yolo', observation: game ?
+      'I play without sound. Help me infer that the ferryman expects a reply.' : 'I missed the doors before we cut away.' });
+    const trial = first.steps[0].advice;
+    const seconds = trial.value === '5' ? '6' : '5';
+    const observation = game ? 'I still needed sound. Show a raised lantern in the clue. Leave the move for me to work out.' :
+      'I want time to read the sign on the doors. Try exactly ' + seconds + ' seconds and keep the sound as it is.';
+    const revised = await run({ previousId: first.id, option: 'A', observation, keep: game ? 'a raised lantern' : seconds + ' seconds',
+      scopeId: store.missions.scope(project).id });
+    assert.deepEqual(revised.point.earlier.advice, trial);
+    const proposal = revised.steps[1].advice;
+    assert.equal(proposal.field, trial.field);
+    assert.notEqual(proposal.value, trial.value);
+    assert.equal(revised.steps[1].name, first.steps[0].name);
+    assert.equal(packets.at(-1).alternatives.length, 2);
+    assert.ok(!JSON.stringify(packets).includes('secret'));
+    if (game) {
+      assert.ok(proposal.value.includes('a raised lantern'));
+      assert.match(proposal.value, /ferryman|ferry|dock|boat|pier/iu);
+      assert.doesNotMatch(proposal.value, /ring back/iu);
+    } else assert.equal(proposal.value, seconds);
+  }
 });
 
 test('saved first cut and team timings play independently and hand the draft back intact', { timeout: 180_000 }, async t => {
