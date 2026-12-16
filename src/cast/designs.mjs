@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
+import { characterProfile } from '../npc-preview.mjs';
+import { castText } from './crew.mjs';
 import { choice, required, StudioError } from '../studio-fields.mjs';
-import { readLook } from './look.mjs';
+import { looks, readLook } from './look.mjs';
 import { acting } from './model.mjs';
 
 // Only a project character can own a screen test. Never attach working
@@ -25,6 +27,22 @@ export const characterDesignSchema = `
 `;
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const altered = () => new StudioError('Reopen this character and check the card version and voice source.', 409);
+
+const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+
+function conversation(fields, origin, greeting) {
+  const scene = { origin, greeting };
+  for (const key of ['A', 'B']) {
+    scene['choice' + key] = castText(fields['choice' + key], 64);
+    scene['reply' + key] = castText(fields['reply' + key], 160);
+    scene['pose' + key] = choice(fields['pose' + key], acting, 'reaction');
+    scene['expression' + key] = choice(fields['expression' + key], looks.expression, 'reaction expression');
+  }
+  if (scene.choiceA.normalize('NFKC').toLowerCase() === scene.choiceB.normalize('NFKC').toLowerCase()) {
+    throw new StudioError('Give the player two different choices.');
+  }
+  return scene;
+}
 
 export function characterDesigns(db, write, { library, npcCards, content }) {
   const source = `SELECT d.*, m.asset_id AS modelAsset, m.sha256 AS modelHash, b.asset_id AS sceneAsset,
@@ -52,8 +70,22 @@ export function characterDesigns(db, write, { library, npcCards, content }) {
   function history(projectId, cardId) {
     return db.prepare(source + ' ORDER BY d.created_at DESC, d.rowid DESC').all(projectId, cardId).map(entry);
   }
-  function prepare(projectId, cardId, fields) {
-    const actor = card(projectId, cardId);
+  function prepare(projectId, cardId, fields, casting) {
+    const fresh = casting && !casting.request.cardId;
+    const profile = fresh ? characterProfile({ ...fields, id: cardId }) : null;
+    const actor = profile ? { id: profile.id, version: 1, name: profile.card.name } : card(projectId, cardId);
+    let dialogue;
+    if (casting) {
+      if (!casting.suggestion || !fresh && (casting.request.cardId !== cardId ||
+          casting.request.cardVersion !== actor.version || casting.request.greeting !== fields.greeting)) throw altered();
+      dialogue = conversation(fields, { id: casting.id, digest: hash(casting.suggestion) },
+        profile ? profile.card.greeting : casting.request.greeting);
+    } else if (fields.conversationId) {
+      const saved = get(projectId, cardId, fields.conversationId);
+      const scene = saved.settings.conversation;
+      if (!scene || saved.card_version !== actor.version || fields.greeting !== scene.greeting) throw altered();
+      dialogue = conversation(fields, scene.origin, scene.greeting);
+    }
     if (!uuid.test(fields.requestId ?? '') || fields.cardVersion !== String(actor.version)) throw altered();
     const take = voice(projectId, fields.voiceId);
     const name = required(fields.design, 'Design name', 64);
@@ -62,24 +94,29 @@ export function characterDesigns(db, write, { library, npcCards, content }) {
     const pose = choice(fields.pose, acting, 'gesture');
     const blender = choice(fields.output, { model: true, scene: true }, 'design output') === 'scene';
     const plan = { actor, name, look, pose, blender,
-      ...(take && { voice: { id: take.version_id, sha256: take.sha256 } }) };
-    const fingerprint = createHash('sha256').update(JSON.stringify(plan)).digest('hex');
+      ...(take && { voice: { id: take.version_id, sha256: take.sha256 } }),
+      ...(dialogue && { conversation: dialogue }) };
+    const fingerprint = profile ? hash([plan, profile.card]) : hash(plan);
     const reused = db.prepare('SELECT project_id, fingerprint FROM character_design WHERE id = ?').get(fields.requestId);
     if (reused && (reused.project_id !== projectId || reused.fingerprint !== fingerprint)) {
       throw new StudioError('This request already saved a different design. Reopen the character.', 409);
     }
     const previous = db.prepare(source + ' AND d.fingerprint = ?').get(projectId, cardId, fingerprint);
+    if (fresh && !previous && npcCards.list(projectId).some(item => item.id === cardId)) {
+      throw new StudioError('That character ID already exists. Choose another ID for this card.', 409);
+    }
     return { requestId: fields.requestId, plan, fingerprint, take, previous: previous && entry(previous) };
   }
-  function retain(projectId, cardId, fields, original, result) {
+  function retain(projectId, cardId, fields, original, result, casting) {
     return write(() => {
-      const { requestId, plan, fingerprint, previous } = prepare(projectId, cardId, fields);
+      const { requestId, plan, fingerprint, previous } = prepare(projectId, cardId, fields, casting);
       if (fingerprint !== original.fingerprint) throw altered();
       if (previous) {
         library.pinCharacterVersions(projectId, previous.model_id, previous.scene_id);
         return { id: previous.id, versionId: previous.model_id };
       }
       if (!result?.model || Boolean(result.scene) !== plan.blender || Boolean(result.levels) !== Boolean(plan.voice)) throw altered();
+      if (casting && !casting.request.cardId) npcCards.save(projectId, { ...fields, id: cardId, version: '0' });
       const { versionId, sceneId } = library.saveCharacterVersions(projectId, plan, result);
       const settings = { ...plan, counts: result.counts, levels: result.levels, blenderVersion: result.blenderVersion };
       db.prepare(`INSERT INTO character_design

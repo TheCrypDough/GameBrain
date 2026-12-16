@@ -82,3 +82,42 @@
   .cast-header .row a { font-size:.88rem; }
   .cast-files .cast-fields { grid-template-columns:1fr; }
 }
+.cast-room .cast-call, .cast-roster { display:grid; gap:14px; }
+.cast-room .cast-intro { margin-bottom:16px; }
+.cast-room .cast-roster { gap:4px; }
+.cast-roster ol { margin-top:0; padding-left:1.5rem; }
+.cast-roster a { text-decoration-color:var(--rule); text-underline-offset:3px; }
+.cast-roster a:hover { color:var(--accent); }
+.cast-tools.cast-performing { grid-template-columns:auto minmax(86px,1fr); }
+.cast-frame-buttons { margin-top:8px; }
+.cast-roster li::marker { color:var(--muted); }
+.cast-proposal summary { padding-top:10px; }
+.cast-proposal details { padding-bottom:0; }
+@media (min-width:881px) {
+  .cast-work:has(.cast-lines) { grid-template-columns:minmax(0,1.1fr) minmax(365px,1fr); }
+  .cast-viewport:has(.cast-lines) .cast-stage canvas { max-width:clamp(260px,calc(100svh - 475px),520px); }
+}
+.cast-roster li + li, .cast-proposal li + li { margin-top:10px; }
+.cast-room :is(.cast-call, .cast-card, .cast-proposal, .cast-lines) :is(p, blockquote) { margin:0; }
+.cast-room blockquote { border-left:2px solid var(--accent); padding-left:14px; }
+.cast-call .action { justify-self:start; }
+.cast-proposal { display:grid; gap:10px; border-block:1px solid var(--rule); padding:16px 0; margin-bottom:16px; }
+.cast-proposal h2 { font-size:clamp(1.15rem,2.3vw,1.44rem); margin:0; line-height:1.32; }
+.cast-proposal li p { white-space:pre-line; }
+.cast-proposal .row { margin:0; }
+.cast-lines { padding-block:12px; border-bottom:1px solid var(--rule); display:grid; gap:8px; }
+.cast-lines [data-line] { font-size:1.1rem; line-height:1.4; }
+.cast-lines [hidden] { display:none; }
+.cast-responses { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:8px; }
+.cast-responses .quiet { white-space:normal; font:inherit; line-height:1.35; text-align:left; padding:10px; }
+.cast-responses .quiet[aria-pressed=true] { color:var(--accent); box-shadow:inset 0 0 0 2px; }
+.cast-lines [data-replay] { justify-self:start; font-size:.92rem; }
+.cast-controls [data-scene-choices] fieldset { min-width:0; padding:8px 0; margin-block:10px; border:0; border-top:1px solid var(--rule); }
+.cast-controls [data-scene-choices] legend { color:var(--accent); padding-right:8px; }
+.cast-room .cast-card[open] { display:grid; gap:12px; }
+@media (max-width:880px) and (min-height:670px) {
+  .cast-lines button, .cast-frame-buttons button { scroll-margin-top:calc(34svh + 100px); }
+}
+@media (max-width:415px) {
+  .cast-card .cast-fields, .cast-responses { grid-template-columns:1fr; }
+}

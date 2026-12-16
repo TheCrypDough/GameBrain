@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { blenderSpecialist } from '../blender-runner.mjs';
 import { e, layout, projectPath } from '../studio-pages.mjs';
 import { looks, defaultLook } from './look.mjs';
+import { castCard, castReview, dialogueFields, dialoguePanel } from './audition.mjs';
 import { acting } from './model.mjs';
 
 export const wardrobeCss = await readFile(new URL('./stage.css', import.meta.url), 'utf8');
@@ -49,11 +50,20 @@ function savedFiles(base, saved, allowed, scope) {
   </section>`;
 }
 
-export function characterStudio({ projectId, card, history, saved, voices, runner, scope, design }) {
+export function characterStudio({ projectId, card, history, saved, voices, runner, scope, design, casting, reference }) {
   const base = projectPath(projectId);
-  const path = base + '/characters/' + card.id + '/studio';
+  const path = casting ? base + '/casting/' + casting.id : base + '/characters/' + card.id + '/studio';
   const settings = saved?.settings;
-  const appearance = design?.look ?? settings?.look ?? defaultLook;
+  const scene = design?.scene ?? settings?.conversation;
+  const stale = settings && card.version !== settings.actor.version;
+  const showScene = scene && !stale;
+  const keep = casting && !casting.request.cardId ? 'Create card and pin design' : 'Save and pin design';
+  const appearance = { ...(design?.look ?? settings?.look ?? defaultLook) };
+  if (reference) {
+    for (const key of ['face', 'skin', 'hair', 'cut', 'eyes', 'beard']) appearance[key] = reference.look[key];
+  }
+  const costume = ['wardrobe', 'dye', 'hat', 'accent', 'detail', 'makeup'];
+  const outfit = look => e(JSON.stringify(Object.fromEntries(costume.map(key => [key, look[key]]))));
   const gesture = design?.pose ?? settings?.pose ?? 'listen';
   const voiceId = settings?.voice?.id;
   const voice = voices.find(item => item.version_id === voiceId);
@@ -62,10 +72,15 @@ export function characterStudio({ projectId, card, history, saved, voices, runne
   const native = allowed && runner.portraitScene;
   const fields = keys => `<div class="cast-fields">${keys.map(key => select(key, looks[key], appearance[key])).join('')}</div>`;
   const files = savedFiles(base, saved, allowed && runner.portraitScene, scope);
+  const framing = `<button type="button" class="quiet" data-home disabled>Center</button>
+    <button type="button" class="quiet" data-png disabled>Transparent PNG</button>`;
   return layout('Character studio · ' + card.name, `<div class="cast-room">
     <a class="back" href="${base}/characters">← Live characters</a>
-    <div class="cast-header"><div><div class="cast-byline">Character studio · Card v${card.version}</div><h1>${e(card.name)}</h1></div>
-      <div class="row"><a href="${base}/content/voice/auditions?cardId=${e(card.id)}&amp;cardVersion=${card.version}&amp;cardLine=greeting">Audition greeting</a>
+    <div class="cast-header"><div><div class="cast-byline">${casting ? 'Casting room · Rehearsal' : 'Character studio · Card v' + card.version}</div><h1>${e(card.name)}</h1></div>
+      <div class="row">
+        ${casting ? '' :
+          `<a href="${base}/casting?card=${e(card.id)}${saved && !stale ? '&amp;take=' + e(saved.id) : ''}">Direct a conversation</a>
+          <a href="${base}/content/voice/auditions?cardId=${e(card.id)}&amp;cardVersion=${card.version}&amp;cardLine=greeting">Audition greeting</a>`}
         ${history.length ? `<a href="#looks">Saved designs (${history.length})</a>` : ''}</div>
     </div>
     <div class="cast-work">
@@ -76,27 +91,38 @@ export function characterStudio({ projectId, card, history, saved, voices, runne
           <div class="cast-monitor" aria-hidden="true"><span data-pose>${acting[gesture][0]}</span><span data-frame>01 / 96</span></div>
           <p role="status" data-render-info>Loading the 3D preview…</p>
         </div>
-        <div class="cast-tools">
+        <div class="cast-tools${showScene ? ' cast-performing' : ''}">
           <button type="button" class="action" data-gesture disabled>Play take</button>
           <label>Turn<input data-turn type="range" min="-180" max="180" step="1" value="-13"></label>
-          <button type="button" class="quiet" data-home disabled>Center</button>
-          <button type="button" class="quiet" data-png disabled>Transparent PNG</button>
+          ${showScene ? '' : framing}
         </div>
         </div>
+        ${showScene ? dialoguePanel(scene) : ''}
+        ${showScene ? `<div class="row cast-frame-buttons">${framing}</div>` : ''}
         <div class="cast-strip"><label>Lighting<select data-light><option value="dusk">Harbor dusk</option><option value="sun">Daylight</option>
           <option value="stage">Studio</option></select></label>
           <label>Frame<input data-scrub type="range" min="1" max="96" value="1"></label></div>
         <p class="muted">Four seconds at 24 fps. Turn the model to check the fit. Lighting and view affect the preview and PNG.</p>
       </section>
       <section class="cast-controls" aria-label="Appearance and export">
-        ${settings && card.version !== settings.actor.version ?
-          `<p class="cast-notice">This look belongs to v${settings.actor.version}. Saving a copy uses the current v${card.version} card.</p>` : ''}
+        ${casting ? castReview(base, casting) : ''}
+        ${settings?.conversation ? `<p><a href="${base}/missions/${e(scene.origin.id)}">Original casting team</a></p>` : ''}
+        ${stale ?
+          `<p class="cast-notice">This look belongs to v${settings.actor.version}. Saving a copy uses the current v${card.version} card.${scene ? ' The old conversation stays with the earlier design.' : ''}</p>` : ''}
         ${files}
         <form method="post" action="${path}" id="cast-form">
           <input type="hidden" name="cardVersion" value="${card.version}">
           <input type="hidden" name="requestId" value="${randomUUID()}">
+          ${casting ? castCard(casting, card) : ''}
+          ${showScene && saved ? `<input type="hidden" name="conversationId" value="${e(saved.id)}">` : ''}
+          ${showScene ? dialogueFields(scene, !casting || Boolean(casting.request.cardId)) : ''}
           <details open><summary>Costume and makeup</summary>
-            ${fields(['wardrobe','dye','hat','accent','detail','makeup'])}
+            ${reference ? `<p class="muted">Face and hair from ${e(reference.name)}. Compare the wardrobe before saving.</p>
+              <div class="row">
+                <button type="button" class="quiet" data-outfit="${outfit(reference.look)}">Original costume</button>
+                <button type="button" class="quiet" data-outfit="${outfit(design.look)}">Team costume</button>
+              </div>` : ''}
+            ${fields(costume)}
           </details>
           <details><summary>Face and hair</summary>
             ${fields(['skin','face','eyes','hair','cut','beard'])}
@@ -113,12 +139,12 @@ export function characterStudio({ projectId, card, history, saved, voices, runne
             <audio data-take preload="none" data-levels="${voiceReady ? e(JSON.stringify(settings.levels)) : ''}"></audio>
             <p class="muted" role="status" data-take-info></p>
           </details>
-          <label>Design name<input required name="design" maxlength="64" placeholder="Night watch" dir="auto"></label>
+          <label>Design name<input required name="design" maxlength="64" placeholder="Night watch" value="${e(design?.design)}" dir="auto"></label>
           <label>Save to Library<select name="output"><option value="model">Animated GLB</option>
             ${native ? '<option value="scene">GLB and editable Blender scene</option>' : ''}</select></label>
           ${native ? `<input type="hidden" name="scopeId" value="${e(scope.id)}">` :
             `<p class="muted">For an editable scene, configure Blender and <a href="${base}/missions?agents=1#scope">allow Render for Blender Camera and Shots</a>.</p>`}
-          <button type="submit" class="action" data-save>Save and pin design</button>
+          <button type="submit" class="action" data-save>${e(keep)}</button>
           <p class="muted">Exports keep the model and movement. Your dialogue, recording and character notes stay in Studio.</p>
         </form>
       </section>

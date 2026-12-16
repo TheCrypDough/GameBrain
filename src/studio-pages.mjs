@@ -21,6 +21,7 @@ import { repairAttempts, repairMinutes } from './browser-repair.mjs';
 import { captionText, captionTextLimit } from './captions.mjs';
 import { audioCueKinds, blenderFormats, cutFormats, maxAudioCues } from './content-store.mjs';
 import { shotRoles } from './shot-direction.mjs';
+import { castCrew } from './cast/crew.mjs';
 import { filmDimensions, filmQualities } from './blender-film.mjs';
 import { promoFormats, promoFraming } from './promo.mjs';
 import { creatorProfileLimits } from './creator-store.mjs';
@@ -4499,6 +4500,7 @@ export function contentPage(project, cuts, canRecord) {
         <a class="quiet" href="${path}/content/motion">Motion capture</a>
         <a class="quiet" href="${path}/content/voice/auditions">Voice auditions</a>
         <a class="quiet" href="${path}/characters">Live characters and 3D designs</a>
+        <a class="quiet" href="${path}/casting">Casting room</a>
         <a class="quiet" href="${path}/content/voice">Voice takes</a>
         ${canRecord ? `<a class="quiet" href="${path}/content/record-voice">Record voice</a>` : ''}
         <a class="quiet" href="${path}/content/sounds">Sound effects</a>
@@ -7575,12 +7577,14 @@ export function charactersPage(project, cards, available) {
     <button class="action">${card ? 'Save character' : 'Create character'}</button></form>`;
   return layout('Live characters', `<div class="hero"><a class="back" href="${base}/team">← Team</a><h1>Live characters</h1>
     <p>Define who the character is, what they know, and what they say when the local model is unavailable.</p>
+    <p><a class="action" href="${base}/casting">Cast a character</a> · Bring a scene idea to the team and try two ways to play it.</p>
     ${available ? `<a class="quiet" href="${base}#revisions">Choose characters for a revision</a>` :
       '<p class="muted">Enable a local text model and live dialogue on the Studio host to playtest these cards.</p>'}</div>
     <div class="detail-grid studio-grid">
       <section><h2>Project characters</h2>
         ${cards.length ? cards.map(card => `<details class="panel"><summary>${e(card.name)} · v${card.version} · <code>${e(card.id)}</code></summary>
           <p><a class="quiet" href="${path}/${e(card.id)}/studio">Character studio</a> · Design a look and try a four-second performance.</p>
+          <p><a class="quiet" href="${base}/casting?card=${e(card.id)}">Direct a conversation</a> · Keep the saved name and opening line.</p>
           ${editor(card)}
           <p class="muted">Rehearse a saved line from version ${card.version} with the voice team.</p>
           <div class="row">${['greeting', 'fallback'].map(line => `<a class="quiet"
@@ -7762,6 +7766,7 @@ export function specialistConversationPage(project, role, history, scope, guides
       ${voiceRole ? `<a class="quiet" href="${base}/content/voice">Voice takes</a>` : ''}
       ${[toolResearchRoleId, 'open-source-scout'].includes(role.id) ? `<a class="quiet" href="${base}/tools">Project tools</a>` : ''}
       ${shotRoles.includes(role.id) ? `<a class="quiet" href="${base}/content/shots">Direct a Blender shot</a>` : ''}
+      ${castCrew.some(seat => seat.member.id === role.id) ? `<a class="quiet" href="${base}/casting">Casting room</a>` : ''}
       ${['casting-director', 'character-development-specialist', 'fashion-and-costume-designer', 'makeup-designer',
         'npc-writer', 'npc-behavior-engineer', 'animator', 'rigging-specialist', 'lip-sync-timing-specialist',
         'lip-sync-implementation-specialist'].includes(role.id) ? `<a class="quiet" href="${base}/characters">Character studio</a>` : ''}
@@ -8221,6 +8226,22 @@ function mappedEditorReceipt({ passed, warnings, reportSha256, testsSha256 }) {
     <p>${e(passed)} passed · ${e(warnings)} with warnings</p>
     <p>Report SHA-256 <code class="preview-hash">${e(reportSha256)}</code></p>
     <p>Executed test set SHA-256 <code class="preview-hash">${e(testsSha256)}</code></p></details>`;
+}
+
+function castingSummary(projectId, mission) {
+  const { brief, name, cardId, cardVersion, greeting } = mission.casting;
+  const path = projectPath(projectId) + '/casting';
+  return `<section class="panel feedback">
+    <h2>Casting call${name ? ' · ' + e(name) : ''}${cardId ? ' · v' + cardVersion : ''}</h2>
+    <p dir="auto">${e(brief)}</p>
+    ${greeting ? `<p>Opening line to keep</p><blockquote dir="auto">${e(greeting)}</blockquote>` : ''}
+    <p>The team reads the brief, supplied name and opening line, any assigned specialist guides and each earlier handoff.
+      Your private card notes and recordings stay outside the conversation.</p>
+    <div class="row">
+    ${mission.complete ? `<a class="action" href="${path}/${e(mission.id)}">Rehearse the conversation</a>` :
+      '<p class="muted">Rehearse both replies and choose whether to save a design once the team finishes.</p>'}
+    <a href="${path}?again=${e(mission.id)}">Change the casting brief</a></div>
+  </section>`;
 }
 
 function radioTeamSummary(projectId, mission) {
@@ -8766,7 +8787,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
       ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
     ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">
       <button class="quiet">Close after checking OpenBot</button></form>` : ''}
-    ${mission.state === 'draft' && !mission.cameraCrew && !mission.filmPaths && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.teaserReview && !mission.invitationReview && !mission.copyReview && !mission.releaseCheckIn && !mission.releaseObservation && !mission.announcementReview && !mission.engineStudy && !mission.researchTrial && !mission.cameraLesson && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.comparisonCoach && !mission.soundReview && !mission.listeningReview && !mission.cueTrial && !mission.iconRequest && !mission.voiceAudition && !mission.shotStudy && !mission.radioFilm && !mission.radioTeam && !mission.storyboardReview && !mission.planStage && !mission.animatic && !mission.storyboardBlenderShot && !mission.blenderFilm && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.soundCue && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
+    ${mission.state === 'draft' && !mission.cameraCrew && !mission.filmPaths && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.teaserReview && !mission.invitationReview && !mission.copyReview && !mission.releaseCheckIn && !mission.releaseObservation && !mission.announcementReview && !mission.engineStudy && !mission.researchTrial && !mission.cameraLesson && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.comparisonCoach && !mission.soundReview && !mission.listeningReview && !mission.cueTrial && !mission.iconRequest && !mission.voiceAudition && !mission.shotStudy && !mission.radioFilm && !mission.radioTeam && !mission.casting && !mission.storyboardReview && !mission.planStage && !mission.animatic && !mission.storyboardBlenderShot && !mission.blenderFilm && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.soundCue && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
   </li>`;
 }
 
@@ -9413,6 +9434,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
         <a href="${projectPath(project.id)}/marketing?revision=${e(mission.launch.revision.id)}#release-copy">Open release copy</a></details>` : ''}
       ${mission.comparisonCoach ? `<p><a href="${projectPath(project.id)}/comparisons/${e(mission.comparisonCoach.comparisonId)}#compare-coach">Return to the comparison</a></p>` : ''}
       ${mission.soundReview ? `<p><a href="${projectPath(project.id)}/content/playable-film/sound/${e(mission.soundReview.renderId)}/room/${e(mission.soundReview.takeId)}?discussion=${e(mission.id)}">Watch or play with the team</a></p>` : ''}
+      ${mission.casting ? castingSummary(project.id, mission) : ''}
       ${mission.radioTeam ? radioTeamSummary(project.id, mission) : ''}
       ${mission.radioFilm ? radioBuildSummary(project.id, mission) : ''}
       ${mission.shotStudy || mission.shotSource ? `<p><a class="action" href="${projectPath(project.id)}/content/renders/${e((mission.shotStudy ?? mission.shotSource).renderId)}/direction/${e(mission.shotSource?.id ?? mission.id)}${mission.shotSource && mission.complete ? '?take=' + e(mission.tasks[0].delivery_id) : ''}">${mission.shotSource && mission.complete ? 'Compare with rehearsal' : 'Open shot direction'}</a></p>` : ''}
@@ -9431,7 +9453,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope,
         { canSaveDocuments, documents, previewTools, canRetestProposal, canRetestMappedGodot, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines, testedBuildEngines })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
-      ${mission.state === 'draft' && !mission.cameraCrew && !mission.filmPaths && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.teaserReview && !mission.invitationReview && !mission.copyReview && !mission.releaseCheckIn && !mission.releaseObservation && !mission.announcementReview && !mission.engineStudy && !mission.researchTrial && !mission.cameraLesson && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.comparisonCoach && !mission.soundReview && !mission.listeningReview && !mission.cueTrial && !mission.iconRequest && !mission.voiceAudition && !mission.shotStudy && !mission.radioFilm && !mission.radioTeam && !mission.storyboardReview && !mission.planStage && !mission.animatic && !mission.storyboardBlenderShot && !mission.blenderFilm && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.soundCue && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
+      ${mission.state === 'draft' && !mission.cameraCrew && !mission.filmPaths && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.teaserReview && !mission.invitationReview && !mission.copyReview && !mission.releaseCheckIn && !mission.releaseObservation && !mission.announcementReview && !mission.engineStudy && !mission.researchTrial && !mission.cameraLesson && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.comparisonCoach && !mission.soundReview && !mission.listeningReview && !mission.cueTrial && !mission.iconRequest && !mission.voiceAudition && !mission.shotStudy && !mission.radioFilm && !mission.radioTeam && !mission.casting && !mission.storyboardReview && !mission.planStage && !mission.animatic && !mission.storyboardBlenderShot && !mission.blenderFilm && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.soundCue && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
           ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent =>
             [agent, agent === specialistConsultant.id ? 'Local named specialist' : agent])))}</select></label>`

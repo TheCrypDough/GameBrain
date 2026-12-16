@@ -53,6 +53,19 @@ export function characterReading(db, projectId, { cardId, cardVersion, cardLine 
   return { card: { cardId, cardVersion, cardLine }, name: row.name, line: row.line };
 }
 
+export function characterProfile(fields, existingId) {
+  const id = existingId ?? required(fields.id, 'Character ID', 32);
+  if (!slug.test(id)) throw new StudioError('Use lowercase letters, numbers and hyphens in the character ID. Start with a letter.');
+  const card = {
+    name: profileText(fields.name, 'Character name', 80),
+    persona: profileText(fields.persona, 'Persona', 960, true),
+    canon: profileText(fields.canon, 'Known facts', 1500, true),
+    greeting: profileText(fields.greeting, 'Greeting', replyLimit),
+    fallback: profileText(fields.fallback, 'Fallback line', replyLimit)
+  };
+  return { id, card };
+}
+
 export function createNpcStore(db, write, project) {
   const find = db.prepare('SELECT id, version, profile FROM project_character WHERE project_id = ? AND id = ?');
   const findRevision = db.prepare('SELECT snapshot FROM revision_characters WHERE revision_id = ?');
@@ -63,16 +76,8 @@ export function createNpcStore(db, write, project) {
       return db.prepare('SELECT id, version, profile FROM project_character WHERE project_id = ? ORDER BY id').all(projectId).map(parse);
     },
     save(projectId, fields, existingId) {
-      const id = existingId ?? required(fields.id, 'Character ID', 32);
-      if (!slug.test(id)) throw new StudioError('Use lowercase letters, numbers and hyphens in the character ID. Start with a letter.');
-      const card = {
-        name: profileText(fields.name, 'Character name', 80),
-        persona: profileText(fields.persona, 'Persona', 960, true),
-        canon: profileText(fields.canon, 'Known facts', 1500, true),
-        greeting: profileText(fields.greeting, 'Greeting', replyLimit),
-        fallback: profileText(fields.fallback, 'Fallback line', replyLimit)
-      };
-      return write(() => {
+      const { id, card } = characterProfile(fields, existingId);
+      const commit = () => {
         project(projectId);
         const current = find.get(projectId, id);
         if (existingId && !current) throw new StudioError('Character not found in this project.', 404);
@@ -86,7 +91,9 @@ export function createNpcStore(db, write, project) {
         db.prepare(`INSERT INTO project_character VALUES (?, ?, ?, ?)
           ON CONFLICT(project_id, id) DO UPDATE SET version = excluded.version, profile = excluded.profile`)
           .run(projectId, id, (current?.version ?? 0) + 1, JSON.stringify(card));
-      });
+      };
+      // Casting saves the new profile and both Library pins atomically.
+      return db.isTransaction ? commit() : write(commit);
     },
     attach(projectId, revisionId, { modelRef, selected }) {
       const characters = selected.map(({ id, version }) => {

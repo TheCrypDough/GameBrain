@@ -10,14 +10,20 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { blenderSpecialist, createBlenderRunner } from '../src/blender-runner.mjs';
+import { castAdvice, castCrew, castPacket, castStep } from '../src/cast/crew.mjs';
 import { defaultLook, looks, readLook } from '../src/cast/look.mjs';
 import { acting } from '../src/cast/model.mjs';
 import { buildPortrait, exportPortrait, voiceLevels } from '../src/cast/render.mjs';
 import { createFilmRunner } from '../src/film-runner.mjs';
 import { readGlbDocument } from '../src/glb-model.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
+import { createLmStudioModel } from '../src/lm-studio-model.mjs';
+import { createLocalTextRunner } from '../src/local-text-runner.mjs';
+import { createMissionWorker } from '../src/mission-worker.mjs';
+import { createOpenBotTextBackend } from '../src/openbot-text-backend.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { createReviewMedia } from '../src/review-media.mjs';
+import { specialistConsultant } from '../src/specialist-roster.mjs';
 import { backupStudio, restoreStudioBackup } from '../src/studio-recovery.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
@@ -123,12 +129,17 @@ async function fixture(t, { configureModel, useBlender, withVoice } = {}) {
   const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, ffmpeg, blender, localText });
   const accessKey = randomUUID();
   const server = createStudioServer({ store, runner, accessKey, libraryFiles, reviewMedia });
-  let browser;
-  t.after(async () => {
+  let browser, stopped;
+  async function stop() {
+    if (stopped) return;
     await browser?.close();
     if (server.listening) await new Promise(resolve => server.close(resolve));
     await runner.stop();
     store.close();
+    stopped = true;
+  }
+  t.after(async () => {
+    await stop();
     await rm(root, { recursive: true, force: true });
   });
   server.listen(0, '127.0.0.1');
@@ -177,7 +188,7 @@ async function fixture(t, { configureModel, useBlender, withVoice } = {}) {
     await page.waitForURL(origin + '/studio');
     return page;
   }
-  return { store, root, storageDirectory, runner, send, post, project, origin, base, path, voice, open };
+  return { store, root, storageDirectory, runner, send, post, project, origin, base, path, voice, open, stop };
 }
 
 test('save an exact card and look once, reject stale updates and reopen with intact creator choices', async t => {
@@ -369,3 +380,342 @@ test('desktop and phone creators can turn, change, play, scrub, save and revisit
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     assert.deepEqual(errors, []);
   });
+
+const castingModel = process.env.GAMEBRAIN_TEST_CAST_LM_STUDIO;
+const dock = 'A ferry mechanic hears a loose part before the last crossing. A passenger begs to sail tonight.';
+const performanceNotes = [
+  { name: 'Ari', habit: 'Counts under her breath.', motive: 'Needs to stop the sailing. Keeps counting the engine knocks.', fact: 'A missing bolt is in the bilge.' },
+  { greeting: 'Hear that? Every seventh turn.', fallback: 'Wait for the engine to go quiet.' },
+  { choiceA: 'Show me.', replyA: 'Look in the bilge. There’s the missing bolt.',
+    choiceB: 'Cast off anyway.', replyB: 'Count the passengers first.' },
+  { check: 'cause', keep: 'replyB' },
+  { expression: 'frown', note: 'Hold for one beat after seventh.' },
+  { wardrobe: 'flight', dye: 'plum', hat: 'visor', accent: 'lemon', detail: 'none', reason: 'The cuff keeps oil off the hand.' },
+  { makeup: 'wind', continuity: 'angle' },
+  { pose: 'listen', beat: 'turn' },
+  { gestures: 'search-agree', expressionA: 'alert', expressionB: 'frown', why: 'Find the missing part or nod toward the passengers.' },
+  { test: 'silence', reason: 'Look for the turn toward the engine.', title: 'The seventh knock' }
+];
+
+function castingFixture(t, { model, withVoice, invalid } = {}) {
+  const packets = [];
+  const configureModel = ({ store, scratchRoot }) => {
+    const live = model && createOpenBotTextBackend({ scratchRoot, executable: process.env.GAMEBRAIN_TEST_CODEX_EXECUTABLE,
+      backend: createLmStudioModel({ model, address: process.env.GAMEBRAIN_LM_STUDIO_ORIGIN }) });
+    return createLocalTextRunner({ jobs: store.ollamaJobs, backend: {
+      provider: live?.provider ?? 'ollama', model: live?.model ?? 'fixture-casting',
+      async installedDigest() { return live ? live.installedDigest() : 'b'.repeat(64); },
+      async complete(request) {
+        const packet = JSON.parse(request.messages[1].content);
+        const index = Object.keys(packet.comparison.handoffs).length;
+        packets.push(packet);
+        assert.match(request.messages[0].content, /cannot see a character or hear a performance/u);
+        if (live) return live.complete(request);
+        const handoff = Object.fromEntries(request.format.required.map(key => [key, performanceNotes[index][key]]));
+        assert.equal(Object.values(handoff).includes(undefined), false);
+        if (index === invalid) handoff.gestures = 'search-search';
+        return { complete: true, message: { role: 'assistant', content: JSON.stringify(handoff) } };
+      }
+    } });
+  };
+  return fixture(t, { configureModel, withVoice }).then(context => {
+    const { store: { missions }, root, project, runner, base, post } = context;
+    const scope = mode => missions.saveScope(project, { mode, workspace: root, agentIds: [specialistConsultant.id], actions: ['plan'] });
+    let clock = Date.now();
+    const worker = createMissionWorker({ missions, runner, clock: () => clock });
+    const tick = async () => {
+      const progress = await worker.tick();
+      await runner.stop();
+      clock += 4000;
+      return progress;
+    };
+    const finish = async path => {
+      const id = path.split('/').at(-1);
+      const info = () => missions.details(project, id);
+      if (info().state === 'draft') {
+        assert.equal(await tick(), false);
+        await post(path + '/authorize', { mode: 'mission', reviewed: info().reviewKey });
+      }
+      for (let i = 0; i < castCrew.length * 2; i++) {
+        assert.ok(await tick(), JSON.stringify(info().tasks.map(row => [row.specialist, row.run_state, row.answer])));
+      }
+      const report = info();
+      assert.ok(report.complete, JSON.stringify(report.tasks.map(row => [row.specialist, row.run_state, row.answer])));
+      return missions.casting.read(project, id);
+    };
+    return { ...context, missions, call: base + '/casting', scope, finish, tick, packets };
+  });
+}
+
+test('casting requires each earlier handoff and keeps the creator’s own words out of the model response schema', () => {
+  assert.equal(new Set(castCrew.map(row => row.member.id)).size, 10);
+  const name = 'a'.repeat(80);
+  const greeting = 'b'.repeat(420);
+  const request = { name, greeting, brief: dock };
+  const packet = castPacket(request);
+  assert.throws(() => castAdvice(castCrew.at(-1).member.id, packet));
+  const author = castAdvice(castCrew[0].member.id, packet);
+  assert.deepEqual(author.format.required, ['motive', 'habit', 'fact']);
+  assert.throws(() => author.read(JSON.stringify(performanceNotes[0])));
+  packet.handoffs.character = author.read(JSON.stringify({ motive: 'Listen.', habit: 'Hums.', fact: 'One bolt is loose.' })).data.castStep;
+  const writer = castAdvice(castCrew[1].member.id, packet);
+  assert.deepEqual(writer.format.required, ['fallback']);
+  assert.equal(writer.read(JSON.stringify({ fallback: 'Enough.' })).data.castStep.greeting, greeting);
+  assert.throws(() => castStep(castCrew[1], performanceNotes[1], request));
+  assert.throws(() => castStep(castCrew[2], { ...performanceNotes[2], choiceB: 'SHOW ME.' }, {}));
+  assert.throws(() => castStep(castCrew[8], { ...performanceNotes[8], gestures: '__proto__' }, {}));
+  assert.throws(() => castStep(castCrew[6], { ...performanceNotes[6], continuity: 'First\nsecond' }, {}));
+});
+
+test('casting turns a new character idea into two editable reactions and one private, recoverable design', {
+  timeout: 600000
+}, async t => {
+  const { call, base, root, project, scope, send, post, store, missions, finish, packets, stop } = await castingFixture(t, { model: castingModel });
+  const fields = { brief: dock, requestId: randomUUID(), scopeId: scope('mission') };
+  assert.equal((await send(call, fields, false)).status, 401);
+  assert.equal((await send(call, { ...fields, scopeId: randomUUID() })).status, 409);
+  assert.match(await (await send(call)).text(), /Review casting mission/u);
+  const path = await post(call, fields);
+  const id = path.split('/').at(-1);
+  assert.equal(await post(call, fields), path);
+  assert.equal((await send(call, { ...fields, brief: 'Different direction.' })).status, 409);
+  const draft = missions.details(project, id);
+  assert.equal(draft.state, 'draft');
+  assert.deepEqual(draft.tasks.map(row => row.specialist), castCrew.map(seat => seat.role));
+  assert.throws(() => missions.removeTask(project, id, draft.tasks[0].id));
+  assert.equal(missions.casting.read(project, id).suggestion, null);
+  assert.doesNotMatch(await (await send(path)).text(), /Remove task|Add specialist task|Rehearse the conversation/u);
+  const rehearsal = call + '/' + id;
+  assert.equal((await send(rehearsal)).headers.get('location'), path);
+  assert.equal((await send(rehearsal, {})).status, 409);
+  const team = await finish(path);
+  const suggestion = team.suggestion;
+  if (castingModel) t.diagnostic(JSON.stringify(team.handoffs));
+  assert.match(await (await send(path)).text(), /Rehearse the conversation/u);
+  assert.equal(store.npcCards.list(project).length, 1);
+  for (const packet of packets) {
+    const { handoffs } = packet.comparison;
+    const length = Object.keys(handoffs).length;
+    assert.deepEqual(handoffs, Object.fromEntries(Object.entries(team.handoffs).slice(0, length)));
+    assert.equal(packet.comparison.brief, dock);
+    assert.doesNotMatch(JSON.stringify(packet), /PRIVATE|studio\.sqlite|Waits before|Three boats|Count again|At watch/u);
+  }
+  assert.equal(new Set(packets.map(p => Object.keys(p.comparison.handoffs).length)).size, 10);
+  assert.equal(packets.at(-1).specialistReports.length, 9);
+  const other = store.createProject({ ...projectDetails, title: 'Another film' });
+  assert.equal((await send(rehearsal.replace(project, other))).status, 404);
+  const html = await (await send(rehearsal)).text();
+  assert.match(html, /Create card and pin design/u);
+  assert.match(html, /What each specialist proposed \(10\)/u);
+  const { look, scene, name, persona, canon, fallback, pose } = suggestion;
+  assert.notEqual(scene.poseA, scene.poseB);
+  const profile = design({ ...look, ...scene, name, persona, canon, fallback, pose,
+    cardId: 'mechanic', design: suggestion.design, replyB: 'Will you take the wheel if I can’t?' });
+  assert.equal((await send(rehearsal, { ...profile, cardId: character.id })).status, 409);
+  assert.equal((await send(rehearsal, { ...profile, choiceB: profile.choiceA })).status, 400);
+  assert.equal((await send(rehearsal, { ...profile, cardId: '../other' })).status, 400);
+  assert.equal(store.npcCards.list(project).length, 1);
+  const keep = await post(rehearsal, profile);
+  assert.equal(await post(rehearsal, profile), keep);
+  assert.equal((await send(rehearsal, { ...profile, persona: 'different' })).status, 409);
+  assert.equal(keep, base + '/characters/mechanic/studio?take=' + profile.requestId);
+  assert.equal(store.npcCards.list(project).length, 2);
+  const [saved] = store.designs.history(project, profile.cardId);
+  assert.equal(saved.settings.conversation.replyB, profile.replyB);
+  assert.equal(saved.settings.conversation.origin.id, id);
+  assert.equal(store.designs.history(project, profile.cardId).length, 1);
+  assert.equal(store.catalog().length, 0);
+  const original = await readFile(join(root, 'library', saved.model_id));
+  assert.equal(original.includes(Buffer.from(profile.replyB)), false);
+  assert.match(await (await send(keep)).text(), /Will you take the wheel/u);
+  await stop();
+  const archive = await mkdtemp(join(tmpdir(), 'gb-casting-restore-'));
+  t.after(() => rm(archive, { recursive: true, force: true }));
+  const target = join(archive, 'target');
+  await backupStudio(root, join(archive, 'backup'));
+  await restoreStudioBackup(join(archive, 'backup'), target);
+  const reopened = openStudio(join(target, 'studio.sqlite'));
+  try {
+    const copy = reopened.designs.get(project, 'mechanic', saved.id);
+    assert.deepEqual(copy.settings.conversation, saved.settings.conversation);
+    assert.deepEqual(reopened.missions.casting.read(project, id).suggestion, suggestion);
+    assert.deepEqual(await readFile(join(target, 'library', copy.model_id)), original);
+    assert.equal(reopened.npcCards.list(project).find(row => row.id === 'mechanic').greeting, profile.greeting);
+    assert.equal(reopened.catalog().length, 0);
+  } finally { reopened.close(); }
+});
+
+test('casting with a saved card honors automatic scope, version checks, appearance continuity and edits', async t => {
+  const { call, base, project, scope, send, post, store, missions, finish, packets, path } = await castingFixture(t);
+  const request = { brief: dock, requestId: randomUUID(), scopeId: scope('mission'), cardId: character.id, cardVersion: '1' };
+  const card = store.npcCards.list(project)[0];
+  const version = await post(path, design({ hair: 'wheat', cut: 'bob', eyes: 'ice', skin: 'ochre' }));
+  const referenceId = version.split('?take=')[1];
+  assert.match(await (await send(version)).text(), /amp;take=/u);
+  assert.ok((await (await send(call + '?card=' + character.id)).text()).includes(referenceId));
+  assert.equal((await send(call, { ...request, referenceId: randomUUID() })).status, 409);
+  assert.equal((await send(call, { ...request, cardVersion: '2' })).status, 409);
+  const manual = await post(call, request);
+  const digest = missions.details(project, manual.split('/').at(-1)).reviewKey;
+  const scopeId = scope('yolo');
+  assert.equal((await send(manual + '/authorize', { mode: 'mission', reviewed: digest })).status, 409);
+  const automatic = await post(call, { ...request, requestId: randomUUID(), scopeId, referenceId });
+  assert.notEqual(missions.details(project, automatic.split('/').at(-1)).state, 'draft');
+  const saved = await finish(automatic);
+  assert.equal(saved.request.referenceId, referenceId);
+  const rehearsal = call + '/' + saved.id;
+  const html = await (await send(rehearsal)).text();
+  assert.match(html, /Face and hair from Night watch/u);
+  assert.match(html, /option value="bob" selected/u);
+  assert.match(html, /option value="ice" selected/u);
+  assert.match(html, /option value="plum" selected/u);
+  assert.equal(saved.suggestion.greeting, card.greeting);
+  assert.equal(saved.suggestion.name, card.name);
+  assert.doesNotMatch(JSON.stringify(packets), /PRIVATE|Waits before|Listen for three pulses|Night watch|wheat|ochre/u);
+  assert.ok(!packets.some(packet => JSON.stringify(packet).includes(referenceId)));
+  const fields = design({ ...saved.suggestion.scene, name: 'Another', cardId: 'bogus', expressionA: 'soft',
+    choiceB: 'Show me a different way.', replyB: 'Watch the lamp.' });
+  assert.equal((await send(rehearsal, { ...fields, greeting: 'Changed.' })).status, 409);
+  assert.equal((await send(rehearsal, { ...fields, expressionA: 'invisible' })).status, 400);
+  const kept = await post(rehearsal, fields);
+  assert.equal(kept, path + '?take=' + fields.requestId);
+  assert.deepEqual(store.npcCards.list(project), [card]);
+  const revise = { ...fields, requestId: randomUUID(), conversationId: fields.requestId, replyB: 'Check the rope.' };
+  const next = await post(path, revise);
+  const latest = store.designs.get(project, character.id, revise.requestId);
+  assert.equal(latest.settings.conversation.replyB, revise.replyB);
+  assert.equal(latest.settings.conversation.expressionA, 'soft');
+  assert.equal(store.designs.get(project, character.id, fields.requestId).settings.conversation.replyB, fields.replyB);
+  assert.equal(store.designs.history(project, character.id).length, 3);
+  store.npcCards.save(project, { ...character, version: '1', greeting: 'A new opening' }, character.id);
+  assert.equal((await send(rehearsal)).status, 409);
+  assert.equal((await send(rehearsal, fields)).status, 409);
+  assert.equal((await send(path, { ...revise, cardVersion: '2', requestId: randomUUID() })).status, 409);
+  assert.doesNotMatch(await (await send(next)).text(), /data-answer=|Check the rope/u);
+  assert.match(await (await send(call + '?again=' + saved.id)).text(), /A new opening/u);
+  assert.equal(store.catalog().length, 0);
+  assert.equal((await send(base + '/team/casting-director')).status, 200);
+});
+
+test('a card changed during casting stops the handoff and never sends a newer card to the team', async t => {
+  const { call, project, scope, store, missions, post, packets, tick } = await castingFixture(t);
+  const location = await post(call, { scopeId: scope('yolo'), brief: dock, requestId: randomUUID(),
+    cardId: character.id, cardVersion: '1' });
+  const id = location.split('/').at(-1);
+  await tick();
+  await tick();
+  assert.equal(missions.details(project, id).tasks[0].run_state, 'completed');
+  store.npcCards.save(project, { ...character, version: '1', greeting: 'Hidden update.' }, character.id);
+  await tick();
+  assert.equal(packets.length, 1);
+  assert.equal(missions.casting.read(project, id).suggestion, null);
+  const second = missions.details(project, id).tasks[1];
+  assert.equal(second.run_state, 'failed');
+  assert.match(second.last_error, /Check the approved card/u);
+  assert.equal(store.designs.history(project, character.id).length, 0);
+});
+
+test('casting rejects invalid reaction pairs after one retry without making a character or inventing a lead decision', async t => {
+  const { call, project, scope, store, missions, post, packets, tick } = await castingFixture(t, { invalid: 8 });
+  const location = await post(call, { scopeId: scope('yolo'), brief: dock, requestId: randomUUID() });
+  const id = location.split('/').at(-1);
+  for (let n = 0; n < 18; n++) assert.ok(await tick());
+  const cast = missions.casting.read(project, id);
+  assert.equal(packets.length, 10);
+  assert.equal(Object.keys(cast.handoffs).length, 8);
+  assert.equal(cast.suggestion, null);
+  assert.equal(store.npcCards.list(project).length, 1);
+  assert.equal(missions.details(project, id).complete, false);
+});
+
+test('casting on phone and desktop switches between the two reactions, edits safely and saves the creator’s take', {
+  skip: !chrome, timeout: 150000
+}, async t => {
+  const { scope, call, base, project, send, store, finish, open, origin, path, post, voice } = await castingFixture(t,
+    { withVoice: Boolean(process.env.GAMEBRAIN_TEST_FFMPEG) });
+  const look = await post(path, design({ cut: 'bob', skin: 'sienna' }));
+  scope('mission');
+  const page = await open();
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const screen = async width => {
+    await page.setViewportSize({ width, height: 835 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  };
+  const active = async () => page.locator('[data-gesture]:enabled').waitFor();
+  await page.goto(origin + look);
+  await active();
+  await page.getByRole('link', { name: 'Direct a conversation' }).click();
+  assert.equal(new URL(page.url()).pathname, call);
+  assert.equal(await page.locator('select[name=referenceId]').inputValue(), look.split('?take=')[1]);
+  assert.match(await (await send(base + '/team/npc-behavior-engineer')).text(), /Casting room/u);
+  for (const width of [1280, 375, 320]) await screen(width);
+  await page.locator('[name=brief]').fill(dock);
+  await page.getByRole('button', { name: 'Review casting mission' }).click();
+  await page.waitForURL('**/missions/*');
+  const { id } = await finish(new URL(page.url()).pathname);
+  await page.reload();
+  await page.getByRole('link', { name: 'Rehearse the conversation' }).click();
+  await active();
+  const take = page.locator('[data-gesture]');
+  const answer = key => page.locator('[data-answer=' + key + ']');
+  const reply = page.locator('[data-line]');
+  for (const width of [1280, 375, 320]) {
+    await screen(width);
+    await page.evaluate(() => scrollTo(0, 0));
+    const { bottom, height } = await answer('B').evaluate(el => ({
+      bottom: el.getBoundingClientRect().bottom, height: innerHeight
+    }));
+    assert.ok(bottom <= height, `${width}px wide, reply ends at ${bottom} in a ${height}px viewport`);
+    assert.equal(await reply.textContent(), character.greeting);
+    await answer('A').click();
+    assert.equal(await reply.textContent(), performanceNotes[2].replyA);
+    assert.equal(await page.locator('[data-pose]').textContent(), 'Look around');
+    await answer('B').press('Enter');
+    assert.equal(await reply.textContent(), performanceNotes[2].replyB);
+    assert.equal(await page.locator('[data-pose]').textContent(), 'Nod');
+    await page.getByRole('button', { name: 'Back to the greeting' }).click();
+    assert.ok(await answer('A').evaluate(el => el === document.activeElement));
+  }
+  await page.getByRole('button', { name: 'Original costume' }).click();
+  assert.equal(await page.locator('select[name=dye]').inputValue(), defaultLook.dye);
+  await page.getByRole('button', { name: 'Team costume' }).click();
+  assert.equal(await page.locator('select[name=dye]').inputValue(), 'plum');
+  assert.equal(await page.locator('select[name=cut]').inputValue(), 'bob');
+  await page.getByText('Edit the conversation', { exact: true }).click();
+  const line = 'Ask <img onerror=alert(1)> for a second try.';
+  await page.locator('[name=choiceA]').fill(line);
+  await page.locator('[name=replyA]').fill('Only if you stay for the crossing.');
+  await page.locator('[name=poseA]').selectOption('listen');
+  await page.locator('[name=expressionA]').selectOption('soft');
+  assert.ok(await page.locator('[name=greeting]').evaluate(el => el.readOnly));
+  assert.equal(await answer('A').textContent(), line);
+  assert.equal(await answer('A').locator('img').count(), 0);
+  if (voice) {
+    await page.locator('[name=voiceId]').selectOption(voice.versionId);
+    await page.locator('[data-take-info]').filter({ hasText: 'Voice timing ready' }).waitFor();
+    await take.click();
+    await page.waitForFunction(() => document.querySelector('[data-take]').currentTime > 0);
+  }
+  await answer('A').click();
+  assert.equal(await page.locator('[data-pose]').textContent(), 'Listen');
+  assert.equal(await page.locator('[data-take]').evaluate(el => el.paused), true);
+  await page.locator('[data-save]').click();
+  await page.waitForURL(url => url.pathname === path && url.searchParams.has('take'));
+  const saved = store.designs.get(project, character.id, new URL(page.url()).searchParams.get('take'));
+  assert.equal(saved.settings.conversation.origin.id, id);
+  assert.equal(saved.settings.conversation.choiceA, line);
+  assert.equal(saved.settings.conversation.replyA, 'Only if you stay for the crossing.');
+  assert.equal(saved.settings.look.skin, 'sienna');
+  assert.equal(saved.settings.look.dye, 'plum');
+  assert.equal(saved.settings.pose, 'listen');
+  assert.equal(saved.settings.look.expression, 'frown');
+  assert.equal(saved.settings.voice?.id, voice?.versionId);
+  await active();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await answer('B').click();
+  assert.equal(await take.textContent(), 'Play take');
+  assert.equal(await reply.textContent(), performanceNotes[2].replyB);
+  assert.equal(await answer('A').locator('img').count(), 0);
+  assert.deepEqual(errors, []);
+});

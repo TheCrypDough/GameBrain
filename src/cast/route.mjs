@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { blenderSpecialist } from '../blender-runner.mjs';
 import { choice, StudioError } from '../studio-fields.mjs';
 import { buildPortrait } from './render.mjs';
+import { castingRoom } from './audition.mjs';
 import { characterStudio } from './page.mjs';
 
 const modules = new Map([
@@ -17,6 +18,15 @@ export function castModule(path) {
   return module && readFile(module);
 }
 
+async function checkTiming({ projectId, fields, store: { designs }, runner, authorize }) {
+  const voice = designs.voice(projectId, fields.voiceId);
+  if (!voice || !runner.measureVoice) throw new StudioError('Choose a pinned voice with FFmpeg configured.', 409);
+  const levels = await runner.measureVoice(voice);
+  authorize();
+  designs.voice(projectId, fields.voiceId);
+  return { levels };
+}
+
 export async function openPortrait({ projectId, cardId, operation, fields, query, store, runner, libraryFiles, authorize }) {
   const { designs, missions, content } = store;
   const card = designs.card(projectId, cardId);
@@ -27,14 +37,7 @@ export async function openPortrait({ projectId, cardId, operation, fields, query
     return { page: characterStudio({ projectId, card, history, saved, voices: content.filmScores(projectId),
       scope: missions.scope(projectId), runner }) };
   }
-  if (operation === 'timing') {
-    const voice = designs.voice(projectId, fields.voiceId);
-    if (!voice || !runner.measureVoice) throw new StudioError('Choose a pinned voice with FFmpeg configured.', 409);
-    const levels = await runner.measureVoice(voice);
-    authorize();
-    designs.voice(projectId, fields.voiceId);
-    return { levels };
-  }
+  if (operation === 'timing') return checkTiming({ projectId, fields, store, runner, authorize });
   if (operation === 'screen') {
     authorize();
     const { take, camera, format, requestId, scopeId } = fields;
@@ -47,7 +50,12 @@ export async function openPortrait({ projectId, cardId, operation, fields, query
     runner.validateTask({ agentId: blenderSpecialist.id, action: 'render' }, { blenderShot: shot });
     return { mission: missions.draftBlenderShot(projectId, shot) };
   }
-  const original = designs.prepare(projectId, cardId, fields);
+  return saveDesign({ projectId, cardId, fields, store, runner, libraryFiles, authorize });
+}
+
+async function saveDesign({ projectId, cardId, fields, store, runner, libraryFiles, authorize, casting }) {
+  const { designs, missions } = store;
+  const original = designs.prepare(projectId, cardId, fields, casting);
   function verify() {
     authorize();
     if (!original.plan.blender) return;
@@ -59,8 +67,51 @@ export async function openPortrait({ projectId, cardId, operation, fields, query
   }
   function retain(result) {
     verify();
-    return designs.retain(projectId, cardId, fields, original, result);
+    return designs.retain(projectId, cardId, fields, original, result, casting);
   }
   verify();
   return original.previous ? retain() : buildPortrait(original, { runner, libraryFiles }, retain);
+}
+
+export async function openCasting({ projectId, id, operation, fields, query, store, runner, libraryFiles, authorize }) {
+  const { missions, content } = store;
+  const { casting } = missions;
+  const scope = missions.scope(projectId);
+  if (!id) {
+    if (fields) {
+      authorize();
+      if (!runner.localTextConfigured || !runner.validateTask) throw new StudioError('Configure a local text model before casting.', 409);
+      return { mission: casting.consult(projectId, fields, (task, input) => runner.validateTask(task, input)) };
+    }
+    const earlier = query.has('again') && casting.read(projectId, query.get('again'));
+    const sourceId = earlier ? earlier.request.cardId : query.get('card');
+    const source = sourceId && casting.source(projectId, sourceId);
+    const designs = source ? store.designs.history(projectId, source.id).filter(row => row.card_version === source.version) : [];
+    return { page: castingRoom({ projectId, scope, runner, recent: casting.recent(projectId), source, earlier,
+      designs, selected: earlier ? earlier.request.referenceId ?? '' : query.get('take') ?? designs[0]?.id }) };
+  }
+  const team = casting.read(projectId, id);
+  if (!team.suggestion) {
+    if (fields) throw new StudioError('Finish the casting call before you save a new character.', 409);
+    return { mission: id };
+  }
+  const { cardId, cardVersion } = team.request;
+  const card = cardId ? casting.source(projectId, cardId) : { name: team.suggestion.name, version: 1 };
+  if (cardId && card.version !== cardVersion) {
+    throw new StudioError('The character has changed since this call. Start a new casting call with the current version.', 409);
+  }
+  if (operation) {
+    if (!fields || operation !== 'timing') throw new StudioError('Choose a recording from the casting room.', 405);
+    return checkTiming({ projectId, fields, store, runner, authorize });
+  }
+  if (!fields) {
+    const reference = team.request.referenceId && store.designs.get(projectId, cardId, team.request.referenceId);
+    if (reference && reference.card_version !== cardVersion) throw new StudioError('Choose a design from this card version.', 409);
+    return { page: characterStudio({ projectId, card, history: [], voices: content.filmScores(projectId),
+      runner, scope, design: team.suggestion, casting: team, reference: reference?.settings }) };
+  }
+  const target = cardId || fields.cardId?.trim();
+  if (!target) throw new StudioError('Choose a new character ID.');
+  const saved = await saveDesign({ projectId, cardId: target, fields, store, runner, libraryFiles, authorize, casting: team });
+  return { ...saved, cardId: target };
 }
