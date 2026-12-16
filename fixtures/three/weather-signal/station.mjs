@@ -43,6 +43,30 @@ function createStationPreview(container) {
   }
 
   let beaconAnimation;
+  if (suppliedAssets.includes('gamebrain-assets/station/color.png')) {
+    const loader = new THREE.TextureLoader();
+    const maps = [['color', 'map'], ['roughness', 'roughnessMap'], ['normal', 'normalMap'], ['metalness', 'metalnessMap']];
+    const surface = new THREE.MeshStandardMaterial({ roughness: 0.74 });
+    const assigned = maps.filter(([name]) => suppliedAssets.includes('gamebrain-assets/station/' + name + '.png'));
+    Promise.allSettled(assigned.map(async ([name, slot]) => {
+      const texture = await loader.loadAsync(import.meta.env.BASE_URL + 'gamebrain-assets/station/' + name + '.png');
+      if (slot === 'map') texture.colorSpace = THREE.SRGBColorSpace;
+      if (slot === 'roughnessMap') surface.roughness = 1;
+      if (slot === 'metalnessMap') surface.metalness = 1;
+      surface[slot] = texture;
+    })).then(results => {
+      if (results.some(result => result.status === 'rejected')) {
+        for (const [, slot] of assigned) surface[slot]?.dispose();
+        surface.dispose();
+        container.dataset.surface = 'fallback';
+        return;
+      }
+      hull.material.dispose();
+      hull.material = surface;
+      render();
+      container.dataset.surface = 'loaded';
+    });
+  }
   let stationCharge = 0;
   function poseBeacon() {
     if (beaconAnimation) beaconAnimation.action.time = beaconAnimation.duration * stationCharge / 3 * 0.98;

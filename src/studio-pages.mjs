@@ -4483,6 +4483,7 @@ export function contentPage(project, cuts, canRecord) {
       <p>Assemble pinned Library clips into a film, trailer, or social cut.</p>
       <div class="row"><a class="quiet" href="${storyboardPath(project.id)}">Storyboards</a>
         <a class="quiet" href="${path}/content/shots">Blender shots</a>
+        <a class="quiet" href="${path}/content/materials">Poly Haven materials</a>
         <a class="quiet" href="${path}/content/models">Blender models</a>
         <a class="quiet" href="${path}/content/motion">Motion capture</a>
         <a class="quiet" href="${path}/content/voice">Voice takes</a>
@@ -6140,6 +6141,62 @@ export function higgsfieldShotsPage(project, ready, shots, scope) {
     </section>`, 'studio');
 }
 
+export function materialsPage(project, pinned, { results, plan } = {}) {
+  const base = projectPath(project.id);
+  const path = base + '/content/materials';
+  const thumb = asset => asset.preview
+    ? `<img loading="lazy" alt="${e(asset.name)} material preview" width="192" height="192" src="${path}/preview/${e(asset.id)}">`
+    : '<span class="muted">Open the source for a preview</span>';
+  const credit = asset => `<span class="muted">${e(asset.credit)}</span>
+    <a href="${e(asset.source)}" target="_blank" rel="noreferrer">Poly Haven ↗</a>`;
+  const search = (query, number, text) => `<form method="post" action="${path}/search#textures">
+    <input type="hidden" name="query" value="${e(query)}"><input type="hidden" name="page" value="${number}">
+    <button class="quiet">${e(text)}</button></form>`;
+  const mapChoice = map => `<label><input type="checkbox" name="map-${e(map.key)}" value="yes"${map.key === 'Diffuse' ? ' checked' : ''}>
+    <span><strong>${e(map.title)}</strong><span class="muted">${e(map.space)} · ${(map.size / 1048576).toFixed(2)} MiB</span></span></label>`;
+  return layout('Poly Haven materials', `<section class="stage-heading">
+    <a class="back" href="${base}/content">← Content Studio</a><h1>Poly Haven materials</h1>
+    <p>Find a surface for ${e(project.title)}. Search terms stay on your Studio host. Poly Haven receives catalog, preview and file requests.</p>
+    <form class="material-search" method="post" action="${path}/search#textures">
+      <label>Find textures<input name="query" type="search" value="${e(results?.query ?? '')}" maxlength="90" placeholder="Weathered concrete, brass, wood…"></label>
+      <input type="hidden" name="page" value="1"><button class="action">Search Poly Haven</button>
+    </form>
+    <div class="row">${search('concrete floor', 1, 'Concrete floors')}${search('wood planks', 1, 'Wood planks')}${search('corrugated', 1, 'Corrugated metal')}</div>
+    </section>
+    ${results ? `<section id="textures"><h2>${results.total} matching texture${results.total === 1 ? '' : 's'}</h2>
+      ${results.items.length ? `<ul class="material-shelf">${results.items.map(asset => `<li>
+        ${thumb(asset)}<h3>${e(asset.name)}</h3>${credit(asset)}
+        <form method="post" action="${path}/inspect#choose"><input type="hidden" name="id" value="${e(asset.id)}">
+          <button class="quiet" aria-label="Review maps for ${e(asset.name)}">Review maps</button></form>
+        </li>`).join('')}</ul>` : '<p class="empty">Try one material or surface, such as stone.</p>'}
+      <nav class="row" aria-label="Material results">${results.page > 1 ? search(results.query, results.page - 1, 'Previous') : ''}
+        ${results.more ? search(results.query, results.page + 1, 'Next') : ''}</nav></section>` : ''}
+    ${plan ? `<section class="panel material-plan" id="choose">
+      <div>${thumb(plan.asset)}<h2>${e(plan.asset.name)}</h2>${credit(plan.asset)}
+        ${plan.asset.dimensions ? `<p>Surface size · ${plan.asset.dimensions.map(mm => mm / 1000).join(' × ')} m</p>` : ''}</div>
+      <form method="post" action="${path}/import">
+        <input type="hidden" name="id" value="${e(plan.asset.id)}"><input type="hidden" name="digest" value="${e(plan.digest)}">
+        <fieldset><legend>1K PNG maps</legend>
+          <p>Start with base color. Roughness controls reflections. A normal map adds relief without adding geometry. Choose the normal format your renderer expects.</p>
+          <div class="material-options">${plan.maps.map(mapChoice).join('')}</div></fieldset>
+        <p class="muted">Use sRGB for color and non-color data for the other maps. Up to 24 MiB per import.</p>
+        <button class="action">Pin selected maps to Library</button>
+      </form></section>` : ''}
+    <section class="material-pins"><h2>Recent materials in this project</h2>
+    ${pinned.length ? `<ul class="mission-steps">${pinned.map(map => `<li id="map-${e(map.id)}" class="panel">
+      <a href="${assetPath(map.asset_id)}#version-${e(map.id)}">${e(map.title)}</a>
+      <span class="muted">${e(map.label)} · ${e(map.credit)}</span>
+      <div class="row"><a href="${assetPath(map.asset_id)}/versions/${e(map.id)}/download">Download PNG</a>
+        ${project.media === 'game' ? `<a href="${base}/missions/browser-assets?asset=${e(map.id)}">Use in browser build</a>` : ''}
+        ${project.media === 'game' && map.filename.endsWith('_diff_1k.png')
+          ? `<a href="${base}/missions/browser-assets?asset=${e(map.id)}&amp;surface=station">Try on Weather Signal</a>` : ''}</div>
+      </li>`).join('')}</ul>` : '<p>No Poly Haven maps pinned yet.</p>'}
+    <div class="row"><a href="${base}/team/free-asset-scout">Ask the Free Asset Scout</a>
+      <a href="${base}/team/texture-and-materials-artist">Talk to the Texture and Materials Artist</a></div>
+    <p class="muted">Powered by <a href="https://polyhaven.com/our-api" target="_blank" rel="noreferrer">Poly Haven</a> ·
+      <a href="https://polyhaven.com/license" target="_blank" rel="noreferrer">CC0 assets and usage terms ↗</a></p></section>`, 'studio');
+}
+
 const exampleSounds = {
   bell: { title: 'Last Train · platform bell', prompt: 'a small brass bell', durationMs: 2500, seed: 21 },
   rain: { title: 'Under the canopy', prompt: 'rain on a tin roof', durationMs: 4000, seed: 8 },
@@ -7411,16 +7468,17 @@ export function missionIndex(project, missions, scope, discovered = null, brief 
     </section>`, 'studio');
 }
 
-export function browserAssetsPage(project, assets, scope, selected) {
+export function browserAssetsPage(project, assets, scope, selected, surface) {
   const base = `${projectPath(project.id)}/missions`;
   const enabled = scope?.agents.includes(browserBuildSpecialist.id) && scope.actions.includes('build');
   const labels = Object.fromEntries(assets.map(asset => [asset.version_id, `${asset.title} · ${asset.label} · ${asset.filename}`]));
   const selectedAsset = assets.find(asset => asset.version_id === selected);
   const weatherCue = selectedAsset?.filename === 'earshot-cue.wav';
   const suggestedPath = selectedAsset?.filename === 'deformation.glb' ? 'models/deformation.glb' : weatherCue ? 'signal.wav' : '';
+  const rows = surface ?? [{ version: selected, path: suggestedPath }];
   const row = index => `<fieldset><legend>Library asset</legend>
-    <label>Pinned asset version<select name="asset-${index}" required><option value="">Choose a version</option>${options(labels, index === 0 ? selected : undefined)}</select></label>
-    <label>Path inside ${browserAssetDirectory}<input name="path-${index}" maxlength="${browserAssetPathLimit}" value="${index === 0 ? suggestedPath : ''}" placeholder="models/beacon.glb" required></label>
+    <label>Pinned asset version<select name="asset-${index}" required><option value="">Choose a version</option>${options(labels, rows[index]?.version)}</select></label>
+    <label>Path inside ${browserAssetDirectory}<input name="path-${index}" maxlength="${browserAssetPathLimit}" value="${e(rows[index]?.path)}" placeholder="models/beacon.glb" required></label>
     ${index === 0 ? '' : '<button class="quiet" type="button" data-remove-asset>Remove this asset</button>'}</fieldset>`;
   return layout('Browser build assets', `<div class="hero"><a class="back" href="${base}">← Missions</a><h1>Browser build assets</h1>
     <p>Use exact Library versions in the browser build for ${e(project.title)}.</p></div>
@@ -7429,8 +7487,9 @@ export function browserAssetsPage(project, assets, scope, selected) {
         : !assets.length ? '<p><a href="/studio/library">Pin a supported model, image, audio, video, or font from Library.</a></p>'
           : `<form method="post" action="${base}/browser-assets">
             ${weatherCue ? '<p>Weather Signal plays <code>signal.wav</code> when the station comes back online. For your own game, use its expected filename.</p>' : ''}
+            ${surface ? '<p>Weather Signal uses these maps on the station platform. Only unambiguous companion maps from the same material are preselected. Review each version before building.</p>' : ''}
             <p>Use the path your game expects. The files become part of the build and can be downloaded after publication.</p>
-            <div data-asset-rows>${row(0)}</div>
+            <div data-asset-rows>${rows.map((_, index) => row(index)).join('')}</div>
             <template data-asset-template>${row('new')}</template>
             <div class="row"><button class="quiet" type="button" data-add-asset hidden>Add another asset</button>
               <button class="action">Draft browser build</button></div></form><script src="/browser-asset-form.js" defer></script>`}
@@ -7638,7 +7697,8 @@ export function specialistConversationPage(project, role, history, scope, guides
       <p>${e(role.team)} · ${e(project.title)}</p><p>${e(role.focus)}</p><div class="row"><a class="quiet" href="${base}#conversation">Project conversation</a>
       ${voiceRole ? `<a class="quiet" href="${base}/content/voice">Voice takes</a>` : ''}
       ${[toolResearchRoleId, 'open-source-scout'].includes(role.id) ? `<a class="quiet" href="${base}/tools">Project tools</a>` : ''}
-      ${['free-asset-scout', 'texture-and-materials-artist'].includes(role.id) ? '<a href="https://polyhaven.com/textures" target="_blank" rel="noreferrer">Poly Haven textures ↗</a>' : ''}
+      ${['free-asset-scout', 'texture-and-materials-artist'].includes(role.id) ? `<a class="quiet" href="${base}/content/materials">Poly Haven materials</a>
+        <a href="https://polyhaven.com/textures" target="_blank" rel="noreferrer">Poly Haven textures ↗</a>` : ''}
       ${role.id === 'sound-effects-designer' ? '<a href="https://github.com/Leonxlnx/earshot/tree/main/skills/earshot" target="_blank" rel="noreferrer">Earshot guide ↗</a>' : ''}
       ${['sound-effects-designer', 'audio-performance-lead'].includes(role.id) ? `<a class="quiet" href="${base}/content/sounds">Sound effects</a>` : ''}
       ${musicRole ? `<a class="quiet" href="${base}/content/music">Generate music</a>` : ''}
