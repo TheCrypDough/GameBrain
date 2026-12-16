@@ -663,7 +663,10 @@ test('casting on phone and desktop switches between the two reactions, edits saf
   for (const width of [1280, 375, 320]) {
     await screen(width);
     await page.evaluate(() => scrollTo(0, 0));
-    assert.ok(await answer('B').evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
+    const { bottom, height } = await answer('B').evaluate(el => ({
+      bottom: el.getBoundingClientRect().bottom, height: innerHeight
+    }));
+    assert.ok(bottom <= height, `${width}px wide, reply ends at ${bottom} in a ${height}px viewport`);
     assert.equal(await reply.textContent(), character.greeting);
     await answer('A').click();
     assert.equal(await reply.textContent(), performanceNotes[2].replyA);

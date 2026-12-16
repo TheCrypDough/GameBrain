@@ -67,7 +67,8 @@ export function castReview(base, cast) {
         <li><strong>${e(seat.role)}</strong><p>${e(seat.report(handoffs[seat.id], handoffs))}</p></li>`).join('')}</ol>
     </details>
     <div class="row"><a href="${base}/missions/${e(id)}">Open the mission</a>
-      <a href="${base}/casting?again=${e(id)}">Try a different brief</a></div>
+      <a href="${base}/casting?again=${e(id)}">Try a different brief</a>
+      <a href="${base}/casting">New casting call</a></div>
   </section>`;
 }
 

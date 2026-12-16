@@ -72,11 +72,13 @@ export function characterStudio({ projectId, card, history, saved, voices, runne
   const native = allowed && runner.portraitScene;
   const fields = keys => `<div class="cast-fields">${keys.map(key => select(key, looks[key], appearance[key])).join('')}</div>`;
   const files = savedFiles(base, saved, allowed && runner.portraitScene, scope);
+  const framing = `<button type="button" class="quiet" data-home disabled>Center</button>
+    <button type="button" class="quiet" data-png disabled>Transparent PNG</button>`;
   return layout('Character studio · ' + card.name, `<div class="cast-room">
     <a class="back" href="${base}/characters">← Live characters</a>
     <div class="cast-header"><div><div class="cast-byline">${casting ? 'Casting room · Rehearsal' : 'Character studio · Card v' + card.version}</div><h1>${e(card.name)}</h1></div>
       <div class="row">
-        ${casting ? `<a href="${base}/casting">New casting call</a>` :
+        ${casting ? '' :
           `<a href="${base}/casting?card=${e(card.id)}${saved && !stale ? '&amp;take=' + e(saved.id) : ''}">Direct a conversation</a>
           <a href="${base}/content/voice/auditions?cardId=${e(card.id)}&amp;cardVersion=${card.version}&amp;cardLine=greeting">Audition greeting</a>`}
         ${history.length ? `<a href="#looks">Saved designs (${history.length})</a>` : ''}</div>
@@ -89,14 +91,14 @@ export function characterStudio({ projectId, card, history, saved, voices, runne
           <div class="cast-monitor" aria-hidden="true"><span data-pose>${acting[gesture][0]}</span><span data-frame>01 / 96</span></div>
           <p role="status" data-render-info>Loading the 3D preview…</p>
         </div>
-        <div class="cast-tools">
+        <div class="cast-tools${showScene ? ' cast-performing' : ''}">
           <button type="button" class="action" data-gesture disabled>Play take</button>
           <label>Turn<input data-turn type="range" min="-180" max="180" step="1" value="-13"></label>
-          <button type="button" class="quiet" data-home disabled>Center</button>
-          <button type="button" class="quiet" data-png disabled>Transparent PNG</button>
+          ${showScene ? '' : framing}
         </div>
         </div>
         ${showScene ? dialoguePanel(scene) : ''}
+        ${showScene ? `<div class="row cast-frame-buttons">${framing}</div>` : ''}
         <div class="cast-strip"><label>Lighting<select data-light><option value="dusk">Harbor dusk</option><option value="sun">Daylight</option>
           <option value="stage">Studio</option></select></label>
           <label>Frame<input data-scrub type="range" min="1" max="96" value="1"></label></div>

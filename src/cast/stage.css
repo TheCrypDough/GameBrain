@@ -88,6 +88,8 @@
 .cast-roster ol { margin-top:0; padding-left:1.5rem; }
 .cast-roster a { text-decoration-color:var(--rule); text-underline-offset:3px; }
 .cast-roster a:hover { color:var(--accent); }
+.cast-tools.cast-performing { grid-template-columns:auto minmax(86px,1fr); }
+.cast-frame-buttons { margin-top:8px; }
 .cast-roster li::marker { color:var(--muted); }
 .cast-proposal summary { padding-top:10px; }
 .cast-proposal details { padding-bottom:0; }
@@ -114,7 +116,7 @@
 .cast-controls [data-scene-choices] legend { color:var(--accent); padding-right:8px; }
 .cast-room .cast-card[open] { display:grid; gap:12px; }
 @media (max-width:880px) and (min-height:670px) {
-  .cast-lines button { scroll-margin-top:calc(34svh + 152px); }
+  .cast-lines button, .cast-frame-buttons button { scroll-margin-top:calc(34svh + 100px); }
 }
 @media (max-width:415px) {
   .cast-card .cast-fields, .cast-responses { grid-template-columns:1fr; }
