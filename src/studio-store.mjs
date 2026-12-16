@@ -1012,6 +1012,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     motionbricksJobs: createLocalJobStore(db, write, 'motionbricks'),
     nedoJobs: createLocalJobStore(db, write, 'nedo'),
     voiceJobs: createLocalJobStore(db, write, 'voice'),
+    soundJobs: createLocalJobStore(db, write, 'earshot'),
     musicJobs: createLocalJobStore(db, write, 'lyria'),
     tripoJobs: createLocalJobStore(db, write, 'tripo', { resumePending: true }),
     sorceressJobs: createLocalJobStore(db, write, 'sorceress', { resumePending: true }),

@@ -107,6 +107,30 @@ let showCharge = () => {};
 const frequency = document.querySelector('#frequency');
 const startingChannel = frequency.value;
 const status = document.querySelector('#status');
+const soundPath = 'gamebrain-assets/signal.wav';
+let restoredSound;
+if (suppliedAssets.includes(soundPath)) {
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.textContent = 'Restoration sound';
+  toggle.setAttribute('aria-pressed', 'true');
+  restoredSound = new Audio(import.meta.env.BASE_URL + soundPath);
+  restoredSound.volume = 0.55;
+  restoredSound.hidden = true;
+  restoredSound.preload = 'auto';
+  document.querySelector('.controls').append(toggle, restoredSound);
+  toggle.addEventListener('click', () => {
+    restoredSound.muted = !restoredSound.muted;
+    if (restoredSound.muted) restoredSound.pause();
+    toggle.setAttribute('aria-pressed', String(!restoredSound.muted));
+  });
+  function unavailable() {
+    toggle.disabled = true;
+    toggle.textContent = 'Sound unavailable';
+    toggle.setAttribute('aria-pressed', 'false');
+  }
+  restoredSound.addEventListener('error', unavailable);
+}
 try {
   showCharge = createStationPreview(document.querySelector('#scene'));
 } catch (error) {
@@ -130,10 +154,16 @@ frequency.addEventListener('change', () => {
 
 document.querySelector('#pulse').addEventListener('click', () => {
   const ready = Number(frequency.value) === 7;
+  const previous = charge;
   charge = ready ? Math.min(charge + 1, 3) : 0;
   update(ready ? undefined : 'Pulse lost. Tune to channel 7 and try again. Signal charge 0 / 3.');
+  if (restoredSound && !restoredSound.muted && previous < 3 && charge === 3) {
+    restoredSound.currentTime = 0;
+    restoredSound.play().catch(() => {}); // The visible result also works with blocked audio.
+  }
 });
 document.querySelector('#reset').addEventListener('click', () => {
+  restoredSound?.pause();
   frequency.value = startingChannel;
   charge = 0;
   update();

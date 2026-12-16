@@ -15,6 +15,9 @@
     .controls { display:flex; align-items:center; flex-wrap:wrap; gap:.75rem; }
     button,select { color:#f5fbf8; background:#293d32; border:1px solid #97b3a4; min-height:2.75rem; padding:.45rem .7rem; font:inherit; }
     button { background:#9dfab7; color:#12241b; cursor:pointer; }
+    button[aria-pressed] { background:#293d32; color:#f5fbf8; }
+    button[aria-pressed="true"]::after { content:" · On"; color:#9dfab7; }
+    button[aria-pressed="false"]:enabled::after { content:" · Off"; }
     :focus-visible { outline:3px solid #9dfab7; outline-offset:4px; }
     #status { margin:1.1rem 0 0; color:#d6efdf; }
     #renderer-status { padding:1rem; z-index:1; }

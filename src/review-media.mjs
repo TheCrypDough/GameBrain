@@ -1,5 +1,5 @@
-import { randomUUID } from 'node:crypto';
-import { mkdir, realpath, unlink } from 'node:fs/promises';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdir, realpath, unlink, writeFile } from 'node:fs/promises';
 import { extname, isAbsolute, join } from 'node:path';
 import { createPrivateStreamer, saveSnapshot } from './private-media.mjs';
 import { inspectMedia } from './inspect-media.mjs';
@@ -17,7 +17,7 @@ export function createReviewMedia({ sourceDirectory, storageDirectory }) {
   const stream = createPrivateStreamer();
 
   function storedMedia(media) {
-    if (!media || !mediaId.test(media.id) || !['video/mp4', 'video/webm', 'audio/mpeg'].includes(media.type)) {
+    if (!media || !mediaId.test(media.id) || !['video/mp4', 'video/webm', 'audio/mpeg', 'audio/wav'].includes(media.type)) {
       throw new StudioError('This private preview is unavailable.', 404);
     }
     return { path: join(storageDirectory, media.id), size: media.size, digest: media.sha256, type: media.type };
@@ -63,6 +63,17 @@ export function createReviewMedia({ sourceDirectory, storageDirectory }) {
       } finally {
         await handle.close();
       }
+    },
+    async retainWave(bytes) {
+      if (!Buffer.isBuffer(bytes) || bytes.length <= 44 || bytes.length > 4 * 1024 * 1024) {
+        throw new StudioError('Use a short verified WAV.');
+      }
+      await mkdir(storageDirectory, { recursive: true, mode: 0o700 });
+      const id = randomUUID();
+      const path = join(storageDirectory, id);
+      const sha256 = createHash('sha256').update(bytes).digest('hex');
+      await writeFile(path, bytes, { flag: 'wx', mode: 0o600 });
+      return { id, type: 'audio/wav', size: bytes.length, sha256 };
     },
     async retainAudio(path, limit) {
       const { handle, info } = await regularFile(path);

@@ -106,6 +106,10 @@ const completedVoice = `
   SELECT j.id, j.created_at, j.result, m.id AS mission_id ${completedTask}
   ${finishedInProject} AND j.provider = 'voice' AND json_extract(j.result, '$.audio') IS NOT NULL
 `;
+const completedSound = `
+  SELECT j.id, j.created_at, j.result, m.id AS mission_id ${completedTask}
+  ${finishedInProject} AND j.provider = 'earshot' AND json_extract(j.result, '$.audio.type') = 'audio/wav'
+`;
 const completedMusic = `
   SELECT j.id, j.created_at, j.result, m.id AS mission_id ${completedTask}
   ${finishedInProject} AND j.provider = 'lyria' AND json_extract(j.result, '$.audio') IS NOT NULL
@@ -488,6 +492,14 @@ export function createContentStore(db, write, project, storyboards, library, can
     voiceTake(projectId, jobId) {
       const row = db.prepare(`${completedVoice} AND j.id = ?`).get(projectId, jobId);
       if (!row) throw new StudioError('Voice take not found in this project.', 404);
+      return renderRecord(row);
+    },
+    soundTakes(projectId) {
+      return db.prepare(`${completedSound} ORDER BY j.created_at DESC, j.rowid DESC LIMIT 48`).all(projectId).map(renderRecord);
+    },
+    soundTake(projectId, jobId) {
+      const row = db.prepare(`${completedSound} AND j.id = ?`).get(projectId, jobId);
+      if (!row) throw new StudioError('Sound effect not found in this project.', 404);
       return renderRecord(row);
     },
     musicCues(projectId) {
