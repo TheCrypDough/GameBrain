@@ -96,6 +96,7 @@ import { sceneRoles } from './scene-team.mjs';
 import { createGitHubToolSearch, toolQuery } from './tool-search.mjs';
 import { readLocalModelOptions } from './local-model-options.mjs';
 import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, creatorLeaderboardPage, cutPage, editComparisonPage, editorRegressionPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, moderationPage, playPage, playableFilmPage, playableTeaserPage, previewPage, productionDebriefPage, projectDecisionsPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, exitRetestPage, specialistConversationPage, specialistDirectory, spotlightPage, spotlightRoundPage, steamKitPage, studioHome, studioSpotlightPage, transcriptPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
+import { auditionPage, auditionStyle, offlineAudition } from './voice-audition-page.mjs';
 import { createVoiceRunner, voiceProviders, voiceScriptLimit, voiceSpecialist } from './voice-runner.mjs';
 import { readVoiceRecording, voiceSeconds } from './voice-recording.mjs';
 import { recordingPage } from './recording-page.mjs';
@@ -187,7 +188,7 @@ import { threeStarters } from './three-starters.mjs';
 import { copyReviewPage, invitationPage, releaseStep } from './studio-pages.mjs';
 
 const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), 'utf8') + '\n' +
-  listeningStyle + '\n' + iconStyle + '\n' +
+  listeningStyle + '\n' + iconStyle + '\n' + auditionStyle + '\n' +
   await readFile(new URL('./flight-report.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./rescue-report.css', import.meta.url), 'utf8');
 const canvasStyle = await readFile(new URL('./live-canvas.css', import.meta.url), 'utf8');
@@ -202,7 +203,7 @@ const filmProgressScript = await readFile(new URL('./film-progress.js', import.m
 const outcomeReplayScript = await readFile(new URL('./film-outcome-browser.js', import.meta.url), 'utf8');
 const filmMomentScript = await readFile(new URL('./film-moment.js', import.meta.url), 'utf8');
 const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'stage-player.js', 'replay-render.js', 'crew-comparison.js', 'rehearsal-crew.js', 'plan-stage-player.js',
-  'sound-audition.js', 'film-sound-editor.js', 'sound-room.js', 'listening-room.js', 'icon-workshop.js', 'research-excerpts.js', 'research-frames.js'].map(async file =>
+  'sound-audition.js', 'film-sound-editor.js', 'sound-room.js', 'listening-room.js', 'icon-workshop.js', 'voice-audition.js', 'research-excerpts.js', 'research-frames.js'].map(async file =>
   ['/' + file, await readFile(new URL('./' + file, import.meta.url), 'utf8')])));
 const comparisonGuideScript = await readFile(new URL('./comparison-guide.js', import.meta.url), 'utf8');
 const comparisonPracticeScript = await readFile(new URL('./comparison-practice.js', import.meta.url), 'utf8');
@@ -288,6 +289,7 @@ const transcriptRoute = new RegExp(`^/studio/projects/(${uuid})/content/transcri
 const editFrameRoute = new RegExp(`^/studio/projects/(${uuid})/content/edits/(${uuid})/frames/([1-9][0-9]?)$`);
 const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?:/(${uuid})(?:/(clips|render|direct|transcribe|narrated-render|narration|captions|audio-cues|cue-review|listen|cinematic|trailer)(?:/(${uuid})/(trim|up|down|remove|save))?)?)?)?$`);
 const storyboardRoute = new RegExp(`^/studio/projects/(${uuid})/content/storyboards(?:/(${uuid})(?:/(sequence|shots)(?:/(${uuid})/(save|up|down|remove))?|/([1-9][0-9]{0,14})(?:/(rough-cut|review|rehearse|stage-team|takes))?)?)?$`);
+const auditionRoute = new RegExp(`^/studio/projects/(${uuid})/content/voice/auditions(?:/(${uuid})(?:/(reuse|direction|download))?)?$`);
 const voiceRoute = new RegExp(`^/studio/projects/(${uuid})/content/voice(?:/([a-f0-9]{64})/(preview|library))?$`);
 const recordingRoute = new RegExp(`^/studio/projects/(${uuid})/content/(?:cuts/(${uuid})/)?record-voice$`);
 const promoRoute = new RegExp(`^/studio/projects/(${uuid})/content/cuts/(${uuid})/trailers/([a-f0-9]{64})$`);
@@ -1208,6 +1210,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const workbenchTarget = path.match(workbenchRoute);
       const browserQaTarget = path.match(browserQaRoute);
       const renderPreview = path.match(renderPreviewRoute);
+      const auditionTarget = path.match(auditionRoute);
       const voiceTarget = path.match(voiceRoute);
       const materialsTarget = path.match(materialsRoute);
       const soundTarget = path.match(soundRoute);
@@ -4841,6 +4844,56 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return canvasReply(response, { ...saved, duration: recording.duration,
               sourceHash: cutId && pictureHash(store.content.details(projectId, cutId)) });
           }
+        }
+        if (auditionTarget) {
+          const [, projectId, id, action] = auditionTarget;
+          const project = store.project(projectId);
+          const base = `/studio/projects/${projectId}`;
+          back = base + '/content/voice/auditions';
+          const auditions = store.missions.auditions;
+          if (method === 'GET' && !action) {
+            const review = id && auditions.read(projectId, id);
+            const character = !id && auditions.selectedLine(projectId, Object.fromEntries(url.searchParams));
+            const voices = (await runner.voiceOptions?.() ?? []).filter(voice => voice.provider === 'espeak');
+            response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; media-src 'self'; script-src 'self'");
+            return page(response, auditionPage(project, { review, voices, character, recent: auditions.recent(projectId),
+              scope: store.missions.scope(projectId), canPin: Boolean(libraryFiles && reviewMedia),
+              localText: runner.localTextConfigured, canRender: Boolean(reviewMedia) }));
+          }
+          if (method !== 'POST' || (id && !action)) throw new StudioError('Use the voice audition controls.', 405);
+          const fields = await formData(request, 8192);
+          const checkSession = () => {
+            if (sessions.find(origin, request.headers.cookie)?.id !== session.id) {
+              throw new StudioError('Sign in again before working on this audition.', 401);
+            }
+          };
+          checkSession();
+          if (action === 'direction') {
+            const decision = auditions.decide(projectId, id, fields);
+            return redirect(response, `${base}/decisions#decision-${decision}`);
+          }
+          if (action === 'download') {
+            const html = await offlineAudition(auditions.read(projectId, id),
+              jobId => store.content.voiceTake(projectId, jobId).audio, reviewMedia);
+            checkSession();
+            response.setHeader('Content-Type', 'text/html; charset=utf-8');
+            response.setHeader('Content-Disposition', 'attachment; filename="gamebrain-voice-audition.html"');
+            return response.end(html);
+          }
+          const validate = (task, input) => runner.validateTask(task, input);
+          if (action === 'reuse') {
+            if (!reviewMedia || !runner.draftVoice) throw new StudioError('Local speech is unavailable.', 409);
+            const next = auditions.reuse(projectId, id, fields, validate);
+            return redirect(response, `${base}/missions/${next}`);
+          }
+          if (!runner.localTextConfigured) throw new StudioError('Connect local specialist conversations first.', 409);
+          if (!['espeak:en-gb', 'espeak:en-us'].includes(fields.voice) || fields.referenceId) {
+            throw new StudioError('Choose a local audition voice and enter the character line.');
+          }
+          const take = await draftVoice(projectId, { voice: fields.voice, script: fields.script, title: 'Audition' });
+          checkSession();
+          const draft = auditions.draft(projectId, fields, take, validate);
+          return redirect(response, `${base}/missions/${draft}`);
         }
         if (voiceTarget) {
           const [, projectId, renderId, action] = voiceTarget;

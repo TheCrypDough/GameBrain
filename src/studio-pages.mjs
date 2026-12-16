@@ -4496,6 +4496,7 @@ export function contentPage(project, cuts, canRecord) {
         <a class="quiet" href="${path}/art-direction/icons">Icon workshop</a>
         <a class="quiet" href="${path}/content/models">Blender models</a>
         <a class="quiet" href="${path}/content/motion">Motion capture</a>
+        <a class="quiet" href="${path}/content/voice/auditions">Voice auditions</a>
         <a class="quiet" href="${path}/content/voice">Voice takes</a>
         ${canRecord ? `<a class="quiet" href="${path}/content/record-voice">Record voice</a>` : ''}
         <a class="quiet" href="${path}/content/sounds">Sound effects</a>
@@ -5065,6 +5066,7 @@ export function voiceTakesPage(project, voices, takes, scope, references = [], c
   return layout('Voice takes', `
     <div class="hero"><a class="back" href="${base}/content">← Content Studio</a><h1>Voice takes</h1>
       <p>Review spoken lines and pin the takes you want to use in a cut.</p>
+      <a class="quiet" href="${path}/auditions">Voice auditions</a>
       ${canRecord ? `<a class="action" href="${base}/content/record-voice">Record voice</a>` : ''}</div>
     <section class="panel"><h2>Draft a take</h2>
       ${!voices.length ? '<p>Enable eSpeak NG or configure ElevenLabs on the Studio host to render a take.</p>'
@@ -7574,7 +7576,11 @@ export function charactersPage(project, cards, available) {
     <div class="detail-grid studio-grid">
       <section><h2>Project characters</h2>
         ${cards.length ? cards.map(card => `<details class="panel"><summary>${e(card.name)} · v${card.version} · <code>${e(card.id)}</code></summary>
-          ${editor(card)}</details>`).join('') : '<p class="empty">No saved characters.</p>'}
+          ${editor(card)}
+          <p class="muted">Rehearse a saved line from version ${card.version} with the voice team.</p>
+          <div class="row">${['greeting', 'fallback'].map(line => `<a class="quiet"
+            href="${base}/content/voice/auditions?cardId=${e(card.id)}&amp;cardVersion=${card.version}&amp;cardLine=${line}">Audition ${line}</a>`).join('')}</div>
+        </details>`).join('') : '<p class="empty">No saved characters.</p>'}
       </section><section class="panel"><h2>New character</h2>${editor(null)}</section>
     </div>`, 'studio');
 }
@@ -7750,6 +7756,7 @@ export function specialistConversationPage(project, role, history, scope, guides
       <p>${e(role.team)} · ${e(project.title)}</p><p>${e(role.focus)}</p><div class="row"><a class="quiet" href="${base}#conversation">Project conversation</a>
       ${voiceRole ? `<a class="quiet" href="${base}/content/voice">Voice takes</a>` : ''}
       ${[toolResearchRoleId, 'open-source-scout'].includes(role.id) ? `<a class="quiet" href="${base}/tools">Project tools</a>` : ''}
+      ${['voice-specialist', 'dialogue-performance-director', 'audio-performance-lead', 'casting-director'].includes(role.id) ? `<a class="quiet" href="${base}/content/voice/auditions">Voice auditions</a>` : ''}
       ${['icon-artist', 'menu-and-hud-specialist', 'art-assets-lead'].includes(role.id) ? `<a class="quiet" href="${base}/art-direction/icons">Icon workshop</a>` : ''}
       ${['free-asset-scout', 'texture-and-materials-artist'].includes(role.id) ? `<a class="quiet" href="${base}/content/materials">Poly Haven materials</a>
         <a href="https://polyhaven.com/textures" target="_blank" rel="noreferrer">Poly Haven textures ↗</a>` : ''}
@@ -8714,7 +8721,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
       ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
     ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">
       <button class="quiet">Close after checking OpenBot</button></form>` : ''}
-    ${mission.state === 'draft' && !mission.cameraCrew && !mission.filmPaths && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.teaserReview && !mission.invitationReview && !mission.copyReview && !mission.releaseCheckIn && !mission.releaseObservation && !mission.announcementReview && !mission.engineStudy && !mission.researchTrial && !mission.cameraLesson && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.comparisonCoach && !mission.soundReview && !mission.listeningReview && !mission.cueTrial && !mission.iconRequest && !mission.storyboardReview && !mission.planStage && !mission.animatic && !mission.storyboardBlenderShot && !mission.blenderFilm && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.soundCue && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
+    ${mission.state === 'draft' && !mission.cameraCrew && !mission.filmPaths && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.teaserReview && !mission.invitationReview && !mission.copyReview && !mission.releaseCheckIn && !mission.releaseObservation && !mission.announcementReview && !mission.engineStudy && !mission.researchTrial && !mission.cameraLesson && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.comparisonCoach && !mission.soundReview && !mission.listeningReview && !mission.cueTrial && !mission.iconRequest && !mission.voiceAudition && !mission.storyboardReview && !mission.planStage && !mission.animatic && !mission.storyboardBlenderShot && !mission.blenderFilm && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.soundCue && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
   </li>`;
 }
 
@@ -9361,6 +9368,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
         <a href="${projectPath(project.id)}/marketing?revision=${e(mission.launch.revision.id)}#release-copy">Open release copy</a></details>` : ''}
       ${mission.comparisonCoach ? `<p><a href="${projectPath(project.id)}/comparisons/${e(mission.comparisonCoach.comparisonId)}#compare-coach">Return to the comparison</a></p>` : ''}
       ${mission.soundReview ? `<p><a href="${projectPath(project.id)}/content/playable-film/sound/${e(mission.soundReview.renderId)}/room/${e(mission.soundReview.takeId)}?discussion=${e(mission.id)}">Watch or play with the team</a></p>` : ''}
+      ${mission.voiceAudition ? `<p><a class="action" href="${projectPath(project.id)}/content/voice/auditions/${e(mission.voiceAudition.source?.id ?? mission.id)}">${mission.voiceAudition.source ? 'Original audition' : mission.complete ? 'Compare the readings' : 'Open voice audition'}</a></p>` : ''}
       ${mission.iconRequest ? `<p><a class="action" href="${projectPath(project.id)}/art-direction/icons?mission=${e(mission.id)}">${mission.complete ? 'Compare both icons' : 'Open icon workshop'}</a></p>` : ''}
       ${mission.listeningReview ? `<p>Take ${e(mission.listeningReview.take)} · ${clipSeconds(mission.listeningReview.position)} s ·
         Preference · ${e(mission.listeningReview.favorite)}</p>
@@ -9375,7 +9383,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope,
         { canSaveDocuments, documents, previewTools, canRetestProposal, canRetestMappedGodot, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines, testedBuildEngines })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
-      ${mission.state === 'draft' && !mission.cameraCrew && !mission.filmPaths && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.teaserReview && !mission.invitationReview && !mission.copyReview && !mission.releaseCheckIn && !mission.releaseObservation && !mission.announcementReview && !mission.engineStudy && !mission.researchTrial && !mission.cameraLesson && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.comparisonCoach && !mission.soundReview && !mission.listeningReview && !mission.cueTrial && !mission.iconRequest && !mission.storyboardReview && !mission.planStage && !mission.animatic && !mission.storyboardBlenderShot && !mission.blenderFilm && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.soundCue && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
+      ${mission.state === 'draft' && !mission.cameraCrew && !mission.filmPaths && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.teaserReview && !mission.invitationReview && !mission.copyReview && !mission.releaseCheckIn && !mission.releaseObservation && !mission.announcementReview && !mission.engineStudy && !mission.researchTrial && !mission.cameraLesson && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.comparisonCoach && !mission.soundReview && !mission.listeningReview && !mission.cueTrial && !mission.iconRequest && !mission.voiceAudition && !mission.storyboardReview && !mission.planStage && !mission.animatic && !mission.storyboardBlenderShot && !mission.blenderFilm && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.soundCue && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
           ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent =>
             [agent, agent === specialistConsultant.id ? 'Local named specialist' : agent])))}</select></label>`

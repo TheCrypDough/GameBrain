@@ -40,6 +40,19 @@ export function npcSelection(fields) {
   return selected;
 }
 
+// Rehearsal is opt-in per line. A voice mission never needs a whole character card.
+export function characterReading(db, projectId, { cardId, cardVersion, cardLine }) {
+  if (typeof cardId !== 'string' || !slug.test(cardId) || !['greeting', 'fallback'].includes(cardLine)) {
+    throw new StudioError('Choose a greeting or fallback line in Live characters.');
+  }
+  const row = db.prepare(`SELECT version, profile ->> '$.name' AS name, json_extract(profile, ?) AS line
+    FROM project_character WHERE project_id = ? AND id = ?`).get('$.' + cardLine, projectId, cardId);
+  if (!row || String(row.version) !== cardVersion) {
+    throw new StudioError('This character changed or is unavailable. Choose a current line from Live characters.', 409);
+  }
+  return { card: { cardId, cardVersion, cardLine }, name: row.name, line: row.line };
+}
+
 export function createNpcStore(db, write, project) {
   const find = db.prepare('SELECT id, version, profile FROM project_character WHERE project_id = ? AND id = ?');
   const findRevision = db.prepare('SELECT snapshot FROM revision_characters WHERE revision_id = ?');
