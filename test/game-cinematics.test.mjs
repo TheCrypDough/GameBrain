@@ -1720,6 +1720,11 @@ test('an event picker only fills the chosen row from the current rehearsal and l
   assert.equal(await input.inputValue(), 'Keep.this');
   await start.last().tap();
   await frame.getByText('Try').waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('dialog iframe').waitFor({ state: 'detached' });
+  assert.equal(await input.inputValue(), 'Keep.this');
+  await start.last().tap();
+  await frame.getByText('Try').waitFor();
   assert.equal(await select.locator('option').count(), 0);
   await frame.getByText('Try').tap();
   await select.selectOption('bell.2');

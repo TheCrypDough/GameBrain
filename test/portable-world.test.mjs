@@ -961,11 +961,16 @@ test('design a course, fly it offline and count only finished flights on Discove
       link('unreal&version=' + unrealEnvironmentStable + '&channel=stable')];
     assert.deepEqual(await targets(), defaults);
     const otherTargets = projects.getByText('Editor versions and earlier targets', { exact: true });
-    await otherTargets.click();
+    assert.ok((await otherTargets.boundingBox()).height >= 44);
+    await otherTargets.scrollIntoViewIfNeeded();
+    await otherTargets.tap();
+    const previewTarget = projects.getByRole('link', { name: 'Download Unreal 5.9 Preview flight project' });
+    await previewTarget.waitFor();
     assert.deepEqual(await targets(), [...defaults, link('unity&version=' + previousEditors.unity),
       link('unreal&version=' + previousEditors.unreal + '&channel=stable'),
       link('unreal-preview&version=' + unrealEnvironmentPreview + '&channel=preview'), link('godot&version=' + previousEditors.godot)]);
-    await otherTargets.click();
+    await otherTargets.tap();
+    await previewTarget.waitFor({ state: 'hidden' });
     const privateGame = page.frameLocator('iframe');
     await privateGame.locator('#trial-go').waitFor();
     assert.equal(await privateGame.locator('#trial-title').textContent(), fields.courseTitle);

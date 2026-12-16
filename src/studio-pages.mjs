@@ -2940,7 +2940,7 @@ function editorDownloads(path, kind = '') {
   const current = engine => editorTarget(engine).version;
   return `${link('unity', 'Unity', current('unity'))}
     ${link('unreal', 'Unreal ' + current('unreal'), current('unreal'))}
-    <details><summary>Editor versions and earlier targets</summary>
+    <details class="engine-targets"><summary>Editor versions and earlier targets</summary>
       <p>Current targets include Unity ${current('unity')} and Unreal ${current('unreal')} stable. Open a copy in the matching editor to test it.</p>
       <div class="row">${link('unity', 'Unity ' + previousEditors.unity, previousEditors.unity)}
         ${link('unreal', 'Unreal ' + previousEditors.unreal, previousEditors.unreal)}

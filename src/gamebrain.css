@@ -1331,6 +1331,11 @@ section#render-copy { margin-top: 24px; border-top: 1px solid var(--rule); paddi
 [data-frame-controls] .quiet { padding: 6px 10px; min-width: 44px; }
 [data-frame-controls] button:disabled { opacity: .48; cursor: default; }
 details p { margin-top: 7px; color: var(--muted); }
+.engine-targets { width:100%; min-width:0; }
+.engine-targets summary { min-height:44px; padding:10px 0; cursor:pointer; touch-action:manipulation; }
+.engine-targets .row { margin-bottom:12px; }
+.engine-targets a.quiet { min-height:44px; }
+section[aria-label^="Editable "] { margin-block:16px; }
 .scope-actions { display: flex; gap: 6px 16px; flex-wrap: wrap; border: 1px solid var(--rule); margin: 0 0 14px; padding: 9px; }
 .scope-actions label { display: inline-flex; gap: 5px; align-items: center; margin: 0; }
 .scope-actions input { min-height: 0; width: auto; accent-color: var(--accent); }
