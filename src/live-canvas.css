@@ -19,6 +19,14 @@
 .lc-check { padding: 16px; border-top: 2px solid var(--mint); border-bottom: 1px solid var(--rule); }
 .lc-check h2, .lc-check a:where(:not(.action)), .lc-check summary { color: var(--mint); }
 .lc-check form, .lc-observations { display: grid; gap: 12px; min-width: 0; }
+details.lc-crew { padding-block: 0 4px; }
+.lc-crew summary { min-height: 44px; font-weight: 650; }
+.lc-crew p { margin: 0 0 12px; line-height: 1.45; }
+.lc-crew p:empty { display: none; }
+.lc-crew :is(textarea, select) { width: 100%; min-width: 0; margin-top: 6px; font-size: 1rem; }
+.lc-crew button { min-height: 44px; justify-self: start; }
+.lc-crew-reply { border-left: 2px solid var(--mint); padding-left: 12px; margin-block: 16px; }
+.lc-crew-reply .lc-mark { color: var(--muted); font-size: .875rem; margin-bottom: 6px; }
 .lc-check form { margin-block: 14px; font-size: .92rem; }
 .lc-check form p, .lc-check label { margin: 0; }
 .lc-check summary { cursor: pointer; padding-block: 10px; }

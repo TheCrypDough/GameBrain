@@ -84,6 +84,10 @@ Before a first revision exists, Canvas follows the latest standalone brief. It s
 
 The revision that a project opens on its private Canvas across devices. By default Canvas follows the latest revision. The creator can keep one version, return to a previous one or resume following new work. A choice leaves the source workspace, revision review and public release unchanged.
 
+### Review with the team
+
+A private planning discussion tied to one saved revision. If the revision carries a selected team proposal, the people credited with the review come from the original discussion. Otherwise Canvas identifies the suggested crew before the creator asks. A film time mark locates the observation. A playable film also records the selected path and whether the viewer chose or waited. The creator decides what to test and how to judge the result.
+
 ### Canvas note
 
 A project brief posted while reviewing one revision on the live Canvas. It identifies the player, preview, gameplay clip or review notes the creator had open. A creator can mark a playback position on video. The reference stays with that post when another revision arrives.

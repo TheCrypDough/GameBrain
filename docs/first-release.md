@@ -62,6 +62,20 @@ Choose the plan you want. For example, the team might suggest turning a ferry to
 - Expand **Your idea** or **Latest brief and other options** to reread the brief. A new standalone brief replaces the earlier one on Canvas. Return to an older discussion through its original mission.
 - Posting a question, approving a mission and starting production are separate actions. Opening Canvas runs no work. A new revision appears as a link so you can decide when to open it.
 
+### Review a version with the team
+
+Open the saved version on [Live Canvas](#live-canvas). Under the preview, expand **Review with the original team**. Check the goal and names. For an imported game, film or creator-authored opening without a team plan, Canvas offers **Review with a suggested team**. The specialists use your description, the linked plan when available and any recorded checks on this version. They cannot watch, hear or play it in this discussion.
+
+- **Game** — Describe what you tried and what changed. For a downloaded build, play it on the target device and describe the result on Canvas.
+- **Film** — Pause at the moment you want to discuss. Choose **Use playback time** to attach that position to the question. For example, “I expected the doors to open as soon as the bell rang. How can I tell whether the sound or the picture gave it away?”
+- **Playable film** — Select the path you tried. Waiting and making a choice can reach the same scene. Choose **No input** if you let the timer run out.
+
+Choose **Draft team review** to approve a planning mission first. **Ask the team · Scoped YOLO** queues the discussion when you send. If permissions change, your unsent report stays in the tab until you accept the new mode or leave. Your regular chat draft stays separate.
+
+The latest team reply appears beside the work. When the Main Studio Agent recommends a test, expand **Alternative** or open **Compare both tests** to review the assignments. Picking an option drafts a separate plan. You decide whether to run it. The saved version and its release status stay unchanged.
+
+[Game, film, timing, permissions and recovery checks](../test/creative-guide.test.mjs)
+
 ### Start with one sentence
 
 In **Studio**, describe what you want someone to experience. Type or [dictate](#speak-a-draft) up to 1,600 characters and choose **Explore this idea**. Studio saves a private project and its first brief. You can leave and search for a phrase in the open idea later. Saving the sentence needs no model, engine, team permissions or public listing.

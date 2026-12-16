@@ -2395,6 +2395,21 @@ function guideFixture(guideId, game, delegate, packets) {
           ideas.options[1].check = 'action';
         }
         content = JSON.stringify(ideas);
+      } else if (packet.assignments && packet.canvasReply?.focus?.startsWith('Compare two ways to test the creator')) {
+        const [why, tests] = guideId === 'interactive' ? ['See whether waiting feels intentional.', [
+          ['Wait for the doors', 'Leave the controls untouched. Ask which destination the viewer expected before the doors opened.'],
+          ['Choose before the cut', 'Repeat with a button press. Ask what told the viewer the choice had registered.']
+        ]] : game ? ['Check whether a new player can spot the landing signal.', [
+          ['Try one turn', 'Ask a player to tap once and point to the landing. Can they identify it without another tap?'],
+          ['Cover the instructions', 'Hide the text. Ask the player where the ferry will stop.']
+        ]] : ['Find out whether the picture or the bell gives the doors away.', [
+          ['Watch without sound', 'Mute the cut. Stop when you first expect the doors to move. Is it before the marked moment?'],
+          ['Listen without picture', 'Look away. Raise a hand when the bell makes you expect the doors to open.']
+        ]];
+        const assignment = packet.assignments.find(a => a.roleId === (guideId === 'film' ? 'editor' : 'playability-specialist')).number;
+        content = JSON.stringify({ recommendation: 1, rationale: why,
+          options: tests.map(([title, instructions]) => ({ title, goal: why, tradeoff: 'A second viewing may change the response.',
+            tasks: [{ assignment, action: 'plan', instructions }] })) });
       } else if (packet.assignments && guideId === 'interactive') {
         content = JSON.stringify(openingPlan(packet.assignments.find(a => a.roleId === 'gameplay-designer').number));
       } else if (packet.assignments && guideId === 'game') {
@@ -5065,8 +5080,9 @@ for (const direction of ['game', 'film']) {
     const packets = [], recovery = {};
     const fixture = guideFixture(direction, game, true, packets);
     const model = process.env.GAMEBRAIN_TEST_PRODUCTION_OPENBOT;
+    const transport = process.env.GAMEBRAIN_TEST_REVIEW_TRANSPORT === '1';
     const { store, post, send, worker, runner, mediaRoot, origin, screen } =
-      await crewStudio(t, { model, delegate: true, fixture, packets, recovery });
+      await crewStudio(t, { model, delegate: true, fixture, packets, recovery, transport });
     const briefId = randomUUID();
     const brief = game ? 'Turn a ferry to face the pier.' : 'An elevator stops. A bell rings.';
     const room = await post('/studio/idea/explore', { requestId: briefId, brief });
@@ -5191,9 +5207,27 @@ for (const direction of ['game', 'film']) {
         revision = store.latestRevision(project).id;
       }
     }
+    let reviewKey, reviewId;
     if (revision) {
       const target = base + '/canvas?revision=' + revision;
+      const source = game ? 'web' : 'preview';
       store.addRevision(project, { label: 'Something newer', notes: 'Private.', destination: 'watch', url: 'https://example.com/other' });
+      const newer = store.latestRevision(project).id;
+      const crew = store.missions.revisionCrew.resolve(project, revision, source);
+      assert.equal(crew.planId, id);
+      assert.equal(crew.original, true);
+      assert.equal(crew.goal, plan.goal);
+      assert.deepEqual(crew.members, store.missions.details(project, discussion).tasks.slice(0, -1).map(item => item.specialist));
+      if (!game) assert.equal(crew.version, 3);
+      reviewKey = crew.key;
+      const review = { crewKey: crew.key, revisionId: revision, source, scopeId: store.missions.scope(project).id,
+        requestId: randomUUID(), question: game ? 'I pressed once. How can I test the landing signal?' :
+          'I noticed the bell before the doors. How do I test the timing?', ...(!game && { positionMs: '1250' }) };
+      for (const altered of [{ revisionId: newer, source: 'revision' }, { source: 'revision' }, { scopeId: randomUUID() },
+        { 'role-editor': 'yes' }, { manifest: 'unrelated' }, { positionMs: '9999999' }]) {
+        assert.equal((await send(base + '/canvas', { ...review, ...altered })).status, 409, JSON.stringify(altered));
+      }
+      const saved = store.missions.list(project).length;
       assert.ok((await (await send(room)).text()).includes(target));
       assert.ok((await projectPage()).includes(target));
       if (screen) {
@@ -5208,7 +5242,58 @@ for (const direction of ['game', 'film']) {
         } else {
           await screen.locator('video').first().evaluate(player => { player.muted = true; return player.play(); });
           await screen.waitForFunction(() => document.querySelector('video').currentTime > 1);
+          await screen.locator('video').first().evaluate(v => { v.pause(); v.currentTime = 1.25; });
         }
+        const panel = screen.locator('[data-crew-review]');
+        await panel.locator('summary').tap();
+        const form = panel.locator('form');
+        await screen.locator('#lc-text').fill('Keep this separate in chat.');
+        if (!game) await form.locator('[data-crew-time]').tap();
+        await form.locator('textarea').fill(review.question);
+        review.requestId = await form.locator('[name=requestId]').inputValue();
+        await form.locator('button[type=submit]').tap();
+        await form.getByText(/Approve the draft/u).waitFor();
+        assert.equal(await screen.evaluate(() => document.documentElement.scrollWidth), 375);
+      }
+      const path = await post(base + '/canvas', review);
+      assert.equal(await post(base + '/canvas', review), path);
+      assert.equal((await send(base + '/canvas', { ...review, question: 'Different question.' })).status, 409);
+      assert.equal(store.missions.list(project).length, saved + 1);
+      reviewId = path.split('/').at(-1);
+      const queued = store.missions.details(project, reviewId);
+      assert.equal(queued.state, 'draft');
+      assert.deepEqual(queued.tasks.map(task => task.specialist), [...crew.members, studioLead.name]);
+      const prior = packets.length;
+      const planner = await approve(reviewId);
+      assert.ok(planner.lead_proposal);
+      if (transport) assert.equal(planner.model_provider, 'OpenBot transport / Ollama');
+      const packet = packets[prior];
+      assert.equal(packet.canvasReference.revisionId, revision);
+      assert.equal(packet.canvasReference.view.ms, game ? null : 1250);
+      assert.ok(packet.sourcePost.text.includes(plan.goal) && !packet.sourcePost.text.includes('Something newer'));
+      assert.ok(!JSON.stringify(packets.slice(prior)).includes('Keep this separate in chat.'));
+      assert.equal(store.missions.revisionCrew.latest(project, newer, crew.key), undefined);
+      const alternative = String(2 - JSON.parse(planner.lead_proposal).recommendation);
+      const proposalPath = path + '/tasks/' + planner.id + '/proposal';
+      const draft = await post(proposalPath, { option: alternative });
+      assert.equal(await post(proposalPath, { option: alternative }), draft);
+      const next = store.missions.details(project, draft.split('/').at(-1));
+      assert.equal(next.state, 'draft');
+      assert.ok(next.tasks.every(task => task.action === 'plan'));
+      assert.equal(next.canvasReplyPlan.source.canvasReference.revisionId, revision);
+      assert.equal(next.canvasReplyPlan.source.canvasReference.view.ms, game ? null : 1250);
+      assert.equal(next.canvasReplyPlan.source.revisionReview.key, reviewKey);
+      assert.equal(store.latestRevision(project).id, newer);
+      if (screen) {
+        const update = screen.locator('[data-crew-update]');
+        await update.getByText(/Compare both tests/u).waitFor({ timeout: 12000 });
+        assert.equal(await screen.locator('[data-crew-form] [role=status]').innerText(), '');
+        assert.equal(await update.locator('a').getAttribute('href'), path);
+        await update.locator('summary').tap();
+        assert.ok(await update.locator('details p').first().isVisible());
+        assert.equal(await screen.locator('#lc-text').inputValue(), 'Keep this separate in chat.');
+        if (game) assert.equal(await screen.frameLocator('iframe.web-player').locator('#moves').innerText(), '1');
+        else assert.equal(await screen.locator('video').first().evaluate(v => v.currentTime), 1.25);
       }
     }
     const expected = store.ideaPlans(project);
@@ -5216,6 +5301,10 @@ for (const direction of ['game', 'film']) {
     recovery.verify = async (restored, files, relocated) => {
       const plans = restored.ideaPlans(project);
       assert.deepEqual(plans, expected);
+      if (revision) {
+        assert.equal(restored.missions.revisionCrew.resolve(project, revision, game ? 'web' : 'preview').key, reviewKey);
+        assert.equal(restored.missions.revisionCrew.latest(project, revision, reviewKey).id, reviewId);
+      }
       if (game) {
         await files.verify(restored.revisionWebBuild(project, plans[0].build.revision).build);
       } else if (renderEnabled) {
@@ -5230,6 +5319,66 @@ for (const direction of ['game', 'film']) {
     };
   });
 }
+
+test('an imported game suggests a crew and keeps the report private until a changed mode is accepted', async t => {
+  const packets = [];
+  const fixture = guideFixture('game', true, true, packets);
+  const { store, send, post, worker, runner, origin, screen } = await crewStudio(t, { fixture, delegate: true, packets });
+  const create = () => store.createProject({ media: 'game', title: 'Night crossing', creator: 'Studio', description: 'A ferry.' });
+  const project = create(), other = create();
+  const base = '/studio/projects/' + project;
+  const add = project => store.addRevision(project, { label: 'Windows build', destination: 'download',
+    notes: 'Never send this unsaved idea to the crew.', url: 'https://example.test/private' });
+  const revisionId = add(project);
+  const source = 'revision';
+  const crew = store.missions.revisionCrew.resolve(project, revisionId, source);
+  assert.ok(!crew.original && !crew.planId);
+  assert.deepEqual(crew.roles, ['gameplay-designer', 'playability-specialist']);
+  const setMode = mode => store.missions.saveScope(project, { workspace: process.cwd(),
+    agentIds: [specialistConsultant.id, studioLead.id], actions: ['plan'], mode });
+  const scopeId = setMode('mission');
+  const fields = { revisionId, source, question: 'I missed the beacon. How do I check the landing?',
+    scopeId, crewKey: crew.key, requestId: randomUUID() };
+  const canvas = base + '/canvas';
+  assert.equal((await send(canvas, { ...fields, revisionId: add(other) })).status, 409);
+  const first = await (await send(canvas)).text();
+  assert.ok(first.includes('Review with a suggested team') && !first.includes('Review with the original team'));
+  const panel = screen?.locator('[data-crew-review]');
+  if (screen) {
+    await screen.goto(origin + canvas);
+    await panel.locator('summary').tap();
+    await panel.locator('textarea').fill(fields.question);
+    fields.requestId = await panel.locator('[name=requestId]').inputValue();
+  }
+  const automatic = setMode('yolo');
+  if (screen) {
+    await panel.locator('[type=submit]').tap();
+    await panel.getByText(/Planning permissions changed/u).waitFor();
+    assert.equal(await panel.locator('textarea').inputValue(), fields.question);
+    assert.equal(await panel.locator('[name=scopeId]').inputValue(), scopeId);
+  }
+  assert.equal((await send(canvas, fields)).status, 409);
+  assert.equal(store.missions.list(project).length, 0);
+  if (screen) {
+    await panel.locator('[data-recheck-scope]').tap();
+    await panel.locator('[type=submit]').tap();
+    await panel.getByText(/Review queued/u).waitFor();
+  }
+  const path = await post(canvas, { ...fields, scopeId: automatic });
+  const id = path.split('/').at(-1);
+  assert.equal(store.missions.list(project).length, 1);
+  const details = () => store.missions.details(project, id);
+  assert.equal(details().state, 'ready');
+  assert.ok(details().tasks.every(task => task.action === 'plan'));
+  for (let i = 0; i < details().tasks.length * 2; i++) { await worker.tick(); await runner.stop(); }
+  assert.equal(details().complete, true);
+  assert.equal(packets[0].canvasReference.revisionId, revisionId);
+  assert.equal(packets[0].sourcePost.author, 'Saved revision');
+  assert.doesNotMatch(JSON.stringify(packets), /Never send|example\.test/u);
+  assert.equal(store.missions.revisionCrew.latest(other, revisionId, crew.key), undefined);
+  assert.equal(store.latestRevision(project).id, revisionId);
+  assert.equal(store.catalog().length, 0);
+});
 
 test('project conversation follows a live team through one scoped question without replacing an unsent draft', { timeout: 180_000 }, async t => {
   const packets = [];
@@ -6719,6 +6868,43 @@ test('one idea follows the selected playable plan through a real choice, silence
     }
     assert.equal(store.filmOutcomeNotes(project, paths[0]).length, 0);
     assert.equal(store.filmOutcomeNotes(project, paths[1]).length, screen ? 1 : 0);
+    const [earlier, latest] = paths.map(key => store.missions.revisionCrew.resolve(project, key, 'web'));
+    assert.equal(earlier.planId, id);
+    assert.equal(earlier.original, true);
+    assert.equal(earlier.format, 'interactive');
+    const wait = 's1-s' + (timed + 2) + '-wait';
+    const question = { scopeId: store.missions.scope(project).id, crewKey: earlier.key, revisionId: paths[0],
+      source: 'web', requestId: randomUUID(), route: wait, manifest: earlier.manifest,
+      question: 'Without touching anything I missed the change. What should I compare?' };
+    for (const change of [{ route: '' }, { manifest: latest.manifest }, { crewKey: latest.key }, { revisionId: paths[1] }]) {
+      assert.equal((await send(base + '/canvas', { ...question, ...change })).status, 409, JSON.stringify(change));
+    }
+    if (screen) {
+      await screen.goto(origin + base + '/canvas?revision=' + paths[0]);
+      const panel = screen.locator('[data-crew-review]');
+      await panel.locator('summary').tap();
+      await panel.locator('select').selectOption(wait);
+      await panel.locator('textarea').fill(question.question);
+      question.requestId = await panel.locator('[name=requestId]').inputValue();
+      await panel.locator('button[type=submit]').tap();
+      await panel.getByText(/Approve the draft/u).waitFor();
+    }
+    const review = await post(base + '/canvas', question);
+    assert.equal((await send(base + '/canvas', { ...question, route: wait.replace('-wait', '') })).status, 409);
+    const packetIndex = packets.length;
+    const final = await approve(review);
+    assert.ok(final.lead_proposal);
+    const reviewPacket = packets[packetIndex];
+    assert.equal(reviewPacket.canvasReference.revisionId, paths[0]);
+    assert.equal(reviewPacket.canvasReference.filmOutcome.trigger, 'wait');
+    assert.ok(reviewPacket.sourcePost.text.includes('No input ·') && !reviewPacket.sourcePost.text.includes('My newer action'));
+    assert.equal(store.missions.revisionCrew.latest(project, paths[1], earlier.key), undefined);
+    if (screen) {
+      const result = screen.locator('[data-crew-update]');
+      await result.getByText(/recommends/u).waitFor({ timeout: 12000 });
+      assert.match(await result.innerText(), /No input ·/u);
+      assert.equal(await screen.evaluate(() => document.documentElement.scrollWidth), 375);
+    }
   } else fields.version = '1';
   await post(editor, { ...fields, detachPlan: 'yes' });
   const alternate = await choose('1');
