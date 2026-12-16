@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { ffmpegSpecialist } from '../src/film-runner.mjs';
-import { departmentAdvice, experimentCheck, experimentDelegation, experimentRevision, experimentSpecialist, leadProposal, leadReviewTeam, roundtableTeam, studioLead } from '../src/lead-review.mjs';
+import { departmentAdvice, experimentCheck, experimentDelegation, experimentHandoff, experimentRevision, experimentSpecialist, leadProposal, leadReviewTeam, roundtableTeam, studioLead } from '../src/lead-review.mjs';
 import { createLibraryFiles, libraryReferenceLoader } from '../src/library-files.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createOllamaRunner } from '../src/ollama-runner.mjs';
@@ -88,6 +88,48 @@ test('the department selects game edits that keep the player’s input rhythm fi
   const feedback = answer('Increase the duration of the response after each tap.');
   assert.ok(maker.read(feedback).answer);
   assert.ok(lead.proposal(feedback).answer);
+});
+
+test('a returning film crew keeps each assignment, the first edit and the last independent check', () => {
+  const roles = ['film-director', 'editor', 'gameplay-designer', 'playability-specialist'];
+  const reference = { returningRoles: roles, medium: 'branching', repeat: 'Wait without choosing.', view: { ms: null } };
+  const lead = experimentDelegation(roles, reference.medium);
+  const plan = lead.read(JSON.stringify({ focus: lead.format.properties.focus.enum[0] }));
+  assert.deepEqual(plan.data.delegation.map(job => job.id), roles);
+  assert.match(plan.data.delegation[1].assignment, /Editor.*Gameplay Designer/u);
+  assert.match(plan.data.delegation[2].assignment, /Gameplay Designer.*Playability Specialist/u);
+  assert.throws(() => experimentDelegation([...roles, roles[0]], reference.medium));
+  const handoff = experimentHandoff(reference);
+  const risk = 'The change might make waiting look like an error.';
+  const isolate = handoff.format.properties.isolate.enum[0];
+  assert.match(isolate, /saved path/u);
+  assert.throws(() => handoff.read(JSON.stringify({ risk, isolate: 'Wait once, then choose at the last moment on a second pass.' })), /same path/);
+  const explicit = experimentHandoff({ ...reference, repeat: 'Choose “Go” again.' });
+  assert.throws(() => explicit.read(JSON.stringify({ risk, isolate: 'Let the timer run out instead.' })), /same path/);
+  const reply = handoff.read(JSON.stringify({ risk, isolate }));
+  assert.equal(reply.answer, risk + '\n' + isolate);
+  for (const bad of [{ risk: 'I saw how it might play out.' }, { risk: 'This will fix the choice.' },
+    { isolate: risk }, { isolate: 'I watched that scene.' }, { author: 'Producer' }, { isolate: 'unfinished' }]) {
+    assert.throws(() => handoff.read(JSON.stringify({ risk, isolate, ...bad })));
+  }
+  const game = experimentHandoff({ medium: 'game', view: { ms: null } });
+  assert.throws(() => game.read(JSON.stringify({ risk, isolate: 'Tap faster on the next run.' })));
+  const marked = experimentHandoff({ medium: 'film', view: { ms: 1250 } });
+  assert.throws(() => marked.read(JSON.stringify({ risk, isolate: 'Listen at 1.250 s.' })));
+  const assignments = roles.map((roleId, number) => ({ roleId, number, name: roleId, actions: ['plan'] })).reverse();
+  const answers = roles.map(roleId => ({ roleId, body: reply.answer }));
+  const revise = { change: 'Hold the last image.', tradeoff: 'The pause could slow the ending.' };
+  answers[0].replayEdit = revise;
+  answers.at(-1).body = experimentCheck('branching', reference).format.properties.check.enum[0];
+  const team = { replies: [{ roleId: 'cinematics-editorial-lead' }, ...answers] };
+  const proposal = experimentRevision(assignments, team, reference).proposal(JSON.stringify({ revise, recommendation: 2 }));
+  const [keep, edit] = proposal.data.leadProposal.options;
+  assert.equal(edit.tasks[0].roleId, roles[0]);
+  assert.equal(keep.tasks[0].roleId, roles.at(-1));
+  assert.equal(keep.tasks[0].instructions, answers.at(-1).body);
+  assert.throws(() => experimentRevision(assignments.slice(1), team, reference));
+  assert.throws(() => experimentRevision(assignments, team, { ...reference, returningRoles: roles.toReversed() }));
+  assert.throws(() => experimentRevision(assignments, { replies: team.replies.toSpliced(2, 1) }, reference));
 });
 
 test('the department selects a focus and the first specialist owns a proposal, never a claim of proof', () => {

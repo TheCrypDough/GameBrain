@@ -393,7 +393,8 @@ function comparisonPanel(base, trial) {
       <input type="hidden" name="signature" value="${e(trial.signature)}">
       <p class="lc-crew">${trial.crew.map(e).join(' → ')}</p>
       <label>What should we try next?<textarea name="message" rows="2" maxlength="${specialistMessageLimit}" required></textarea></label>
-      <p class="muted">${trial.pathReview ? 'The team reads this message and both saved paths and timings. Viewer reports stay private.' :
+      <p class="muted">${reference.teamCheck ? 'The team gets your message, the original check and evidence for this version. The Main Studio Agent also sees your earlier direction.' :
+        trial.pathReview ? 'The team reads this message and both saved paths and timings. Viewer reports stay private.' :
         'The team gets this message, the question and saved evidence.'} Your verdict and private observations stay in the comparison.</p>
       <button type="submit" class="action">${trial.mode === 'yolo' ? 'Ask the team · Scoped YOLO' : 'Draft team discussion'}</button>
       <p role="status"></p><button type="button" data-recheck-scope class="quiet" hidden></button>

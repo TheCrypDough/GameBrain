@@ -129,5 +129,19 @@ export function createCrewTests(db, write, canvasOption, revisionCrew) {
     }
   }
 
-  return { open, history, save, discussion, attach };
+  // Recover the people who proposed the test. A result can be linked to a
+  // direction without the creator ever sharing the observation itself.
+  function reviewers(projectId, direction) {
+    const test = open(projectId, direction.missionId);
+    const saved = db.prepare(`SELECT 1 FROM crew_test_direction d JOIN crew_test_result r ON r.id = d.result_id
+      WHERE d.brief_id = ? AND d.result_id = ? AND r.mission_id = ? AND r.test_key = ?`)
+      .get(direction.noteId, direction.crewTest.resultId, test.id, test.key);
+    if (!saved || test.reference.revisionId !== direction.revisionId || test.reference.view.source !== direction.source ||
+        test.reference.view.ms !== direction.ms || test.task.specialist !== direction.lead || test.task.instructions !== direction.repeat) {
+      throw new StudioError('Reopen the direction with its original team and test.', 409);
+    }
+    return test.crew.roles;
+  }
+
+  return { open, history, save, discussion, attach, reviewers };
 }

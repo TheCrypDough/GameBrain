@@ -1,6 +1,6 @@
 import { browserQaProposal, browserQaProposalFormat, qaPlanningRole } from './browser-qa-plan.mjs';
 import { readGodotTuning, tuningFormat, tuningProposal } from './godot-tuning.mjs';
-import { audienceComparison, audienceGuidance, canvasComparison, creativeDirector, cueComparison, departmentAdvice, departmentAdviceFormat, experimentCheck, experimentDelegation, experimentRevision, experimentSpecialist, leadProposal, leadProposalFormat, playableComparison, playableGuidance, repeatComparison, repeatGuidance, roundtableSeat, studioLead, transitionComparison } from './lead-review.mjs';
+import { audienceComparison, audienceGuidance, canvasComparison, creativeDirector, cueComparison, departmentAdvice, departmentAdviceFormat, experimentCheck, experimentDelegation, experimentHandoff, experimentRevision, experimentSpecialist, leadProposal, leadProposalFormat, playableComparison, playableGuidance, repeatComparison, repeatGuidance, roundtableSeat, studioLead, transitionComparison } from './lead-review.mjs';
 import { createLocalWorker } from './local-worker.mjs';
 import { productionRequest } from './production-handoff.mjs';
 import { stageRequest } from './animatic.mjs';
@@ -120,8 +120,10 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     const replay = canvasSource?.experimentNoteId && canvasSource.canvasReference;
     const focus = replay && work.crew && experimentDelegation(work.crew, replay.medium);
     const maker = replay && work.delegatedTask && !work.delegatedTask.previous && experimentSpecialist(replay);
-    const recheck = replay && work.delegatedTask?.previous && experimentCheck(replay.medium, replay);
-    const cueAdvice = focus || maker || recheck || (canvasSource?.investigation ? reportAdvice(work) : canvasSource?.transition && transitionAdvice(work));
+    const following = replay && work.delegatedTask?.previous;
+    const handoff = following && replay.returningRoles && replay.returningRoles.at(-1) !== work.roleId && experimentHandoff(replay);
+    const recheck = following && !handoff && experimentCheck(replay.medium, replay);
+    const cueAdvice = focus || maker || handoff || recheck || (canvasSource?.investigation ? reportAdvice(work) : canvasSource?.transition && transitionAdvice(work));
     const movingCue = work?.editorialReview?.movingCue;
     const placement = work?.editorialReview?.placement;
     const firstScreening = work?.editorialReview?.firstScreening;
@@ -348,7 +350,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       if (marked && post?.precedingQuestion?.startsWith(repeat + ' ')) {
         post.precedingQuestion = instruction + post.precedingQuestion.slice(repeat.length);
       }
-      // The first three voices work independently of an unconfirmed idea.
+      // The crew works independently of an unconfirmed idea.
       // A creator's explicit report applies to this question alone.
       const priorIdea = origin.earlierSuggestion && (origin.ideaStatus === 'absent' ? { status: 'creator-says-absent' }
         : origin.ideaStatus === 'tried' ? { status: 'creator-tried', suggestion: origin.earlierSuggestion }
@@ -356,6 +358,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       packet.canvasReference = { label, source, evidence: marked ? instruction : selectedEvidence ?? repeat,
         evidenceLimit: replayLimit(referenceVersion),
         repeat: instruction, view: { source: view.source, marked },
+        ...(referenceVersion.teamCheck && { originalCheck: referenceVersion.teamCheck }),
         ...(recordedChanges && { recordedChanges }),
         ...(priorIdea && { priorIdea }),
         ...(referenceVersion.render && { renderSettings: referenceVersion.render.summary }),
@@ -374,6 +377,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       ' When asked about verification, use the supplied evidence statement. Never infer a feature, implementation or placeholder from the brief. ' +
       'Respect the specified test conditions. Name an observable pass condition using only available senses. ' +
       (experiment ? 'Answer the creator’s new question. Do not infer a verdict. Keep the chosen version’s action and timing. No input means wait without choosing. ' +
+        (referenceVersion.teamCheck ? 'Use originalCheck as the earlier test instructions. It is not a report of what happened. Keep the same test conditions when possible. ' : '') +
         (packet.canvasReference?.priorIdea ? 'Respect priorIdea.status. An unverified idea is only an option. A creator report is not independent verification. ' : '') +
         (referenceVersion.render ? 'Render settings list planned layers only. They do not establish what is visible or audible. ' : '') +
         (referenceVersion.medium === 'game' ? 'Keep the same player inputs at the same pace. Change feedback in the game itself, never the timing or number of taps, clicks or key presses. ' : '') +
@@ -381,8 +385,11 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         (revisionPlan || maker ? (revisionPlan ? 'The last specialist chose the check for both versions. Offer an alternative to the first specialist’s suggestion or keep it if it fits best. Recommend 1 to check without editing or 2 to try the edit. ' : '') +
           'In change, propose one edit on a copy. Start with an action verb. Preserve the intended number of responses per input. Never assume any existing controls, events or characters. In tradeoff, give only a possible drawback using could or might. Never promise a benefit. Write one short sentence per field ending with a period.' :
           canvasPlan ? 'Only plan the selected option. Use its goal and observable check. Explain how to try it without claiming a result.' :
-          focus ? 'Choose the focus that best addresses the creator’s question. Studio will assign an edit and an independent check.' :
-          recheck ? 'Choose a check that addresses the creator’s question and the gap in evidenceLimit. Use the unchanged version to decide whether the previous specialist’s proposed edit is needed.' :
+          focus ? 'Choose the focus that best addresses the creator’s question. Studio will assign an edit, any intermediate reviews and an independent check.' :
+          handoff ? 'Respond to the previous suggestion from your craft. In risk, name one specific way the suggestion might confuse a viewer or player. Use might, could or may. Omit names, markup, timestamps and claims of observation. ' +
+            (replay.medium === 'branching' ? 'In isolate, select one listed check that stays on the saved path.' :
+              'In isolate, give one way to test that risk without editing. Use two short sentences with final punctuation.') :
+          recheck ? 'Consider the prior handoff and any proposed edit. Choose a check that addresses the creator’s question and the gap in evidenceLimit. Use the unchanged version to decide whether an edit is needed.' :
           'Propose one small edit to try on a copy. Explain what difference the creator could count, see or hear.') :
         repeat ? 'Keep the reported cue visible or audible throughout. Keep the original controls and equipment. Never assume extra feedback or features.' :
         movingCue ? 'Ask the creator to watch and listen with sound on at the same volume. Compare how the sound relates to the picture.' :

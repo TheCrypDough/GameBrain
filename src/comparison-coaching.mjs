@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { prototypeReport, savedGame } from './production-handoff.mjs';
-import { specialistNamed } from './specialist-roster.mjs';
+import { findSpecialist, specialistNamed } from './specialist-roster.mjs';
 import { StudioError } from './studio-fields.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 import { outcomeLabel, outcomeTiming } from './film-outcomes.mjs';
@@ -161,7 +161,7 @@ function pathDiscussion(db, projectId, pair) {
 // A post-verdict discussion can start without a paired automated test or
 // a guided build. Keep this separate from comparisonStudy: a creator's
 // observations cannot establish an automated pass or a timeline match.
-export function comparisonDiscussion(db, reports, projectId, pair) {
+export function comparisonDiscussion(db, reports, projectId, pair, crewTests) {
   if (!pair.verdict) return;
   const link = db.prepare(`SELECT e.brief_id, e.candidate_ms, f.outcome, p.candidate
     FROM release_experiment_comparison e JOIN revision_comparison c ON c.id = e.comparison_id
@@ -173,11 +173,16 @@ export function comparisonDiscussion(db, reports, projectId, pair) {
   const test = releaseExperiment(db, projectId, link.brief_id);
   if (!test || test.revisionId !== pair.baseline_id) throw new StudioError('Reopen the original experiment.', 409);
   const kind = test.kind === 'other' ? 'audience' : test.kind === 'game' ? 'game' : 'film';
-  const crew = kind === 'audience' ? ['Audience Researcher', test.lead, 'Marketing & Audience Lead']
+  const returning = test.crewTest ? crewTests.reviewers(projectId, test) : test.returningRoles;
+  const standard = kind === 'audience' ? ['Audience Researcher', test.lead, 'Marketing & Audience Lead']
     : comparisonCrew(kind).map(([name]) => name);
-  // The original lead may already be the person delegating the next check.
-  if (!crew.includes(test.lead)) crew[1] = test.lead;
-  const roles = crew.slice(0, 2).map(name => specialistNamed(name).id);
+  // Older comparisons keep their original two-craft contract and signature.
+  if (!standard.includes(test.lead)) standard[1] = test.lead;
+  const roles = returning ?? standard.slice(0, 2).map(name => specialistNamed(name).id);
+  const crew = returning ? [...roles.map(id => findSpecialist(id)?.name), standard.at(-1)] : standard;
+  if (returning && (roles.length < 2 || crew.includes(undefined) || new Set(crew).size !== crew.length)) {
+    throw new StudioError('Reopen the original team for this test.', 409);
+  }
   const source = db.prepare(`SELECT EXISTS(SELECT 1 FROM revision_web_build WHERE revision_id = v.id) AS web,
       EXISTS(SELECT 1 FROM revision_preview WHERE revision_id = v.id) AS preview
     FROM revision v WHERE project_id = ? AND id = ?`).get(projectId, pair.candidate_id);
@@ -205,6 +210,7 @@ export function comparisonDiscussion(db, reports, projectId, pair) {
     return 'Repeat the same steps on the same device.';
   });
   const evidence = { kind, medium: test.kind, labels, repeats, suggestion: test.change };
+  if (returning) evidence.check = { author: test.lead, instructions: test.returningCheck ?? test.repeat };
   const changes = comparisonChanges(db, projectId, pair, test, paths);
   if (changes) evidence.recordedChanges = sides.map((_, i) => selectedChanges(changes, i));
   if (changes?.renders) evidence.renders = changes.renders;
@@ -272,6 +278,7 @@ export function comparisonPlanSource(pair, study, revisionId) {
       body: `${pair.criterion}\nWork from the ${side.toLowerCase()} version. Preserve the selected action or timing. Describe one observable test for the creator.`,
       canvasReference: { revisionId, label: index ? pair.candidate_label : pair.baseline_label,
         source: side + ' · Revision comparison', tests: tested, evidence: summary, view: study.sides[index],
+        ...(evidence.check && { returningRoles: study.roles, teamCheck: evidence.check }),
         repeat: evidence.repeats[index], medium: evidence.medium, selectedEvidence: evidence.labels[index],
         ...(evidence.recordedChanges && { recordedChanges: evidence.recordedChanges[index] }),
         ...(gameCheck && { gameCheck }),

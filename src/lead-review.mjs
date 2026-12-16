@@ -144,8 +144,8 @@ function repeatsMark(text, ms) {
   return false;
 }
 
-// A department head selects the question the two crafts should tackle.
-// Neither assignment gets to invent an existing button, shot or event.
+// The first craft proposes an edit. The final craft chooses a repeatable
+// check. Every specialist between them has an independent reason to weigh in.
 const replayFocus = {
   game: ['matching responses to player inputs', 'discovering what to do next', 'repeating the same inputs'],
   film: ['the timing of sound against picture', 'where the eye goes first', 'what changes in this moment'],
@@ -155,16 +155,20 @@ const replayFocus = {
 
 export function experimentDelegation(crew, medium) {
   const choices = replayFocus[medium];
-  if (!choices || crew.length !== 2) throw new Error('Reopen the original experiment team.');
+  if (!choices || crew.length < 2 || new Set(crew).size !== crew.length || crew.some(id => !findSpecialist(id))) {
+    throw new Error('Reopen the original experiment team.');
+  }
   return {
     format: object({ focus: { type: 'string', enum: choices } }),
     read(answer) {
       const { focus } = JSON.parse(answer);
       if (!choices.includes(focus)) throw new Error('Choose a listed focus for the team.');
-      return delegationReport(crew, JSON.stringify({
-        [crew[0]]: 'Propose one edit on a copy for ' + focus + '. Name the risk.',
-        [crew[1]]: 'Review that idea against the unchanged version. Choose a check for ' + focus + '.'
-      }));
+      const jobs = crew.map((id, index) => [id, !index
+        ? 'Propose one edit on a copy for ' + focus + '. Name the risk.'
+        : index === crew.length - 1
+          ? 'Review that idea against the unchanged version. Choose a check for ' + focus + '.'
+          : `As ${findSpecialist(id).name}, identify a risk for ${focus} and one way to isolate it for the ${findSpecialist(crew[index + 1]).name}.`]);
+      return delegationReport(crew, JSON.stringify(Object.fromEntries(jobs)));
     }
   };
 }
@@ -246,7 +250,37 @@ function replayDraft(reference) {
       }
     };
   }
-  return { read, retry };
+  return { read, retry, advice };
+}
+
+// The recipient and preceding speaker come from completed mission tasks.
+// The model can describe a concern and a check, never rewrite another reply.
+export function experimentHandoff(reference) {
+  const { advice } = replayDraft(reference);
+  // A different choice would test another scene. Keep both a timed wait
+  // and an explicit choice on the route the creator actually selected.
+  const cues = reference.medium === 'branching' ? [
+    'Watch the choices on the saved path. When do they stop looking available?',
+    'Follow the same path. What tells you the decision is final?',
+    'Repeat the same path. Which detail connects the choice to the next scene?'
+  ] : undefined;
+  return {
+    format: object({ risk: text(180), isolate: cues ? { type: 'string', enum: cues } : text(200) }),
+    read(answer) {
+      try {
+        const value = JSON.parse(answer);
+        if (Object.keys(value).length !== 2) throw new Error();
+        const risk = advice(value.risk, 160);
+        const isolate = advice(value.isolate, 180);
+        if (risk === isolate || !/\b(?:might|could|may)\b/iu.test(risk) ||
+            (cues && !cues.includes(isolate)) || (reference.medium === 'game' && changesInputPace(isolate))) throw new Error();
+        return { status: 'completed', answer: risk + '\n' + isolate };
+      } catch {
+        if (cues) throw new Error('Name one possible risk using might, could or may. Choose a listed check that preserves the same path.');
+        throw new Error('Name a possible risk using might, could or may. Then give one different check. Keep the original timing and inputs. Omit timestamps, commands to edit, and claims of observation. End both sentences with punctuation.');
+      }
+    }
+  };
 }
 
 export function experimentSpecialist(reference) {
@@ -264,10 +298,13 @@ export function experimentRevision(assignments, team, reference) {
   const { repeat } = reference;
   const crew = team.replies.slice(1).map(({ roleId }) =>
     assignments.find(item => item.roleId === roleId && item.actions.includes('plan')));
-  if (crew.length !== 2 || !crew[0] || !crew[1] || crew[0] === crew[1]) {
-    throw new Error('Restore both planning specialists to discuss this experiment.');
+  if (crew.length < 2 || crew.some(item => !item) || new Set(crew).size !== crew.length ||
+      (reference.returningRoles ? crew.length !== reference.returningRoles.length ||
+        crew.some((item, i) => item.roleId !== reference.returningRoles[i]) : crew.length !== 2)) {
+    throw new Error(reference.returningRoles ? 'Restore the original planning team to discuss this experiment.' :
+      'Restore both planning specialists to discuss this experiment.');
   }
-  const check = team.replies[2].body;
+  const check = team.replies.at(-1).body;
   if (!replayLesson(reference, check, 1)) throw new Error('Reopen the specialist’s original check.');
   const draft = replayDraft(reference);
   function proposal(answer, prepared = false) {
@@ -277,7 +314,7 @@ export function experimentRevision(assignments, team, reference) {
       const options = [{
         title: 'Check the current version', goal: 'Without editing · ' + repeat,
         tradeoff: 'You can check what happens now. You still need a separate revision to judge the edit.',
-        tasks: [{ assignment: crew[1].number, action: 'plan', instructions: check }]
+        tasks: [{ assignment: crew.at(-1).number, action: 'plan', instructions: check }]
       }, {
         title: 'Try one change', goal: 'In a separate revision · ' + change + '\n' + repeat,
         tradeoff,

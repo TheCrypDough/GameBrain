@@ -98,6 +98,16 @@ Open the attempt you want and choose **Direct a revision**. Write one change and
 
 Return to **Saved directions** on that attempt to reopen work in progress or the comparison. Repeat the specialist’s check before you record a verdict. Publishing remains a separate decision.
 
+### Review with the test team
+
+After recording a verdict, choose **Discuss original on Canvas** or **Discuss revision on Canvas**. Both routes keep the chosen test. Check the version, the time or path, and the names of the people who will reply. Ask a question such as “How can I tell if the silence helps the viewer anticipate the doors opening?”
+
+The department lead assigns the work. The first specialist proposes an edit on a copy. Each specialist in between identifies a risk and suggests a way to check it. The last specialist chooses a check you can run on the unchanged version. For example, the Film Director might suggest a pause, the Editor might worry that the doors will seem stuck, and the Sound Effects Designer might ask you to compare the muted picture with the sound alone.
+
+The Main Studio Agent recommends which to try first. **Try this check on Canvas** reopens that exact version. If two people suggest the same change, one form keeps the original specialist’s credit. If they disagree, you can adjust either proposal. Expand **Team handoffs** to see how they reached the recommendation.
+
+The team receives your question, the test instructions and saved evidence for the selected version. The Main Studio Agent sees the earlier direction as a suggestion. A follow-up lets you say whether you tried it and share it with the other specialists. Private attempt text and verdict notes stay out of these requests unless you put them in your message. Text-only specialists can suggest what to look or listen for. You decide what actually happened.
+
 Schema 102 added private results. Schema 103 links new directions to those results. Before upgrading a populated Studio, keep a stopped backup of the database and managed assets with the previous app. To roll back, restore that set together. [Upgrade check](../test/studio.test.mjs) · [Team, playback and recovery checks](../test/creative-guide.test.mjs)
 
 ### Start with one sentence
