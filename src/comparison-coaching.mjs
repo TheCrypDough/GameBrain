@@ -221,7 +221,8 @@ export function comparisonReports(pair, study) {
 const operationNames = new Map(Object.entries({
   click: 'Click', tap: 'Tap', press: 'Key press', select: 'Select',
   'expect text': 'Text check', 'expect value': 'Value check', 'expect visible': 'Visibility check',
-  'expect hidden': 'Hidden check', 'expect pixel': 'Pixel check', 'expect touch': 'Touch check', 'expect log': 'Log check'
+  'expect hidden': 'Hidden check', 'expect pixel': 'Pixel check', 'expect touch': 'Touch check', 'expect log': 'Log check',
+  'expect event': 'Cinematic event check'
 }));
 
 export function browserSequence({ profile, total, passed, outcome, completedOperations, firstUnfinished }) {

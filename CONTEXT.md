@@ -116,6 +116,8 @@ A video that plays at a particular moment in a browser game. An event ties one s
 
 An event rehearsal runs the original browser export in isolation. Its game code can report names as the creator plays. Choosing one fills a draft. Only saving the revision binds that name to a clip. The name tells the team where a cut belongs. The creator can describe the intended next action separately.
 
+When the game lacks a call, the source specialist can propose an edit. The builder tries it in a private copy. An event check records whether that exact name first arrived after the requested input, without playing a clip. A pass can fill a draft only for the checked revision and matching build. Test playback, Skip and the next move on the saved result.
+
 ### Return to play
 
 The moment gameplay resumes after a cinematic. Try watching to the end and skipping. Both should leave the player in the same state with a clear next action. The transition team can suggest cues and tests for a saved event. The creator judges the picture, sound and controls.

@@ -403,9 +403,25 @@ Start with an [uploaded browser game](#browser-export-uploads) that already call
 
 The rehearsal shows the first 24 distinct valid names reported by the game. It keeps capitalization and ignores repeated calls. It plays without Studio clips and returns `unbound` to the game. A game can report the wrong name, so check the saved result. The list disappears when you close the window. Unchosen names, footage and raw input stay out of the team brief. The saved event name travels with the game. Keep names free of private information.
 
-If a moment never appears, try the action that changes the game state. You can type a known name manually. Games without a call at that moment need the [engine connection](#connect-another-browser-engine) below. Studio cannot infer the meaning of a button or a keypress.
+If a moment never appears, try the action that changes the game state. You can type a known name manually. If the game has no call there, [ask the team](#ask-the-team-to-connect-a-missing-event) or [add it yourself](#connect-another-browser-engine).
 
 [Private rehearsal checks](../test/game-cinematics.test.mjs) · [Three.js import, team discussion, cue comparison and restore](../test/creative-guide.test.mjs)
+
+##### Ask the team to connect a missing event
+
+Suppose the player tunes a radio and sends three pulses. The third successful pulse should start a scene. A missed pulse or a fourth press should leave the player in control.
+
+Start with a custom browser game and its **editable source**. An exported game alone may lack the original project. Confirm that **Project folder** contains the source for this game. Configure [local source review](#embedded-source-review) with native Codex, an installed Ollama model in `GAMEBRAIN_CODEX_REVIEW_MODEL` and **Plan** for the Project Source Review Specialist.
+
+1. In **Canvas → Add cinematics**, choose **Ask the source specialist to connect a missing event**. The request opens separately so you can return to your draft.
+2. For [Weather Signal](../fixtures/three/weather-signal), enter “The third pulse restores the signal on channel 7.” Name it `signal.restored`. Choose **Browse project files** and select `station.mjs`. Pick the file that decides whether the player succeeded. The specialist receives the selected source and request. Your film stays out of the request.
+3. Choose **Draft event proposal**. Authorize it, inspect the edit and choose **Preview without applying**. For trusted projects you can also [propose and build in one mission](#preview-a-source-change). Build tools can run generated code with the host account’s permissions. Choose Vite for this example. Other projects need their own supported builder and engine-specific connection.
+4. For a [QA Lead check](#plan-a-preview-in-plain-language), use **Phone**. Enter `Select channel 7` and `Tap Send a pulse 3 times` on separate lines. Studio supplies the proposed event as the expected result. Leave the steps empty for a build alone.
+5. After a pass, choose **Add a clip at signal.restored**. Confirm the event, choose a pinned clip or a recent cut and **Save and play**. Try a wrong channel, then send three pulses on 7. Watch the scene and try a fourth pulse. Restart and repeat with Skip. Both paths should leave the signal restored without replaying the scene.
+
+The browser checks the first report of that exact name after the last input in an isolated rehearsal without a clip. The game supplies the name, so play the saved version to check timing, audio and the first move back. An [independent browser test](#browser-qa-missions) can end with `expect event | signal.restored`. Use the original game or staged build before inserting clips. Rehearsal keeps the first 24 distinct names. Applying source changes and releasing a version are separate decisions.
+
+To repeat the [Weather Signal test](../test/roundtable-web.test.mjs), set `GAMEBRAIN_TEST_VITE=1`, `GAMEBRAIN_TEST_FFMPEG=1` and set `GAMEBRAIN_TEST_CODEX_EXECUTABLE` and `GAMEBRAIN_TEST_CHROMIUM` to the local executables. Run `node --test --test-name-pattern="a missing cinematic event" test/roundtable-web.test.mjs`. The local model replies are scripted. The Codex transport, Vite build, browser and video playback run locally.
 
 ##### Connect another browser engine
 
@@ -2280,7 +2296,7 @@ Choose channel 7
 Tap Pulse three times
 ```
 
-Choose **Visible text** and enter the exact final message, including punctuation. You can also check a control value or a console message. A game with a slow startup can supply a ready message in **Wait for game startup**. Studio waits for that message during both inspection and playback.
+Choose **Visible text** and enter the exact final message, including punctuation. You can also check a control value, a console message or the [first call to a cinematic event](#ask-the-team-to-connect-a-missing-event). A game with a slow startup can supply a ready message in **Wait for game startup**. Studio waits for that message during both inspection and playback.
 
 Use **Tap**, **Click**, **Press**, **Select** or **Choose** to specify the action type. End the line with “twice” or a count such as “4 times” to repeat. Studio accepts up to 14 inputs. The QA Lead receives the objective and the [controls Studio recognized](#qa-lead-playtest-planning). It can select the wrong control or option. Review the executed steps with the report. For intermediate assertions, coordinates, controls that appear later or a specific sequence of selectors, leave the scenario empty and write **Playtest steps** instead.
 

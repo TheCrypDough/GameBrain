@@ -1,5 +1,6 @@
 <!doctype html>
 <html lang="en">
+<head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Weather Signal</title>
@@ -25,6 +26,8 @@
     .radio ol { max-height:13rem; overflow:auto; padding-inline-start:1.5rem; overflow-wrap:anywhere; }
     @media(max-width:44rem) { main { grid-template-columns:1fr; } #scene { min-height:260px; } }
   </style>
+</head>
+<body>
   <main>
     <div id="scene" aria-label="3D station preview">
       <p id="renderer-status" hidden></p>
@@ -54,4 +57,5 @@
     </section>
   </main>
   <script type="module" src="/station.mjs"></script>
+</body>
 </html>

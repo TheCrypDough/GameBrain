@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { readFile } from 'node:fs/promises';
-import { installCinematics, returnPlayer } from './cinematic-player.mjs';
+import { installCinematics, isGameEvent, returnPlayer } from './cinematic-player.mjs';
 import { createStoryAudio } from './story-audio.js';
 import { isStoryBuild, readStory } from './story-game.mjs';
 import { cueLine, returnAnchors, returnSounds } from './transition-cues.mjs';
@@ -25,7 +25,7 @@ export const maxCues = 12;
 
 // Runs only inside the isolated copy of the original game. Keep the unbound
 // player contract, even if a game tries to send an unusable name or a move.
-function listenForEvents() {
+function listenForEvents(valid) {
   const seen = new Set();
   function send(name) {
     if (parent !== window) parent.postMessage({ type: 'gamebrain:rehearsal', name }, location.origin);
@@ -33,8 +33,7 @@ function listenForEvents() {
   window.GameBrainCinematics = Object.freeze({
     active: false, finished: undefined, reportMove() {},
     async play(name) {
-      if (typeof name === 'string' && name.length <= 64 && seen.size < 24 &&
-          /^[a-z][a-z0-9_.-]*$/iu.test(name) && !seen.has(name)) {
+      if (seen.size < 24 && valid(name) && !seen.has(name)) {
         seen.add(name);
         send(name);
       }
@@ -47,7 +46,30 @@ function listenForEvents() {
 export async function rehearsalEntry(webBuilds, build) {
   const source = await cinematicSource(webBuilds, build, 'custom');
   if (source.kind !== 'custom') throw new StudioError('Use the event list for this game.', 409);
-  return source.content.replace(loader, () => `<script>(${listenForEvents.toString()})();</script>`);
+  return source.content.replace(loader, () => `<script>(${listenForEvents.toString()})(${isGameEvent.toString()});</script>`);
+}
+
+// Hand the local reviewer the creator's goal, never the game export, its
+// Library pins or the rest of the rehearsal. The source picker sets file scope.
+export function cinematicReview(fields) {
+  const name = required(fields.eventName, 'Cinematic event', 64);
+  if (!isGameEvent(name)) throw new StudioError('Start the event with a letter. Use letters, numbers, dots, hyphens or underscores.');
+  const goal = required(fields.moment, 'Game moment', 220);
+  const question = `Play a scene here. ${goal}\n` +
+    `At the accepted state change call window.GameBrainCinematics?.play('${name}') once. Use the engine’s browser bridge if needed. ` +
+    'Guard input and pause gameplay and sound while active. Resume on completion, skip or error. Keep normal play without a clip. ' +
+    'Preserve existing hooks. Explain the edit and how to test the next move. If the file lacks this transition, explain what is missing.';
+  return { ...fields, question, proposeChange: 'yes', eventCheck: name };
+}
+
+export function checkedGameEvent(report, id, source) {
+  const step = report.steps.at(-1);
+  if (source.kind !== 'custom' || report.outcome !== 'passed' || report.revisionId !== id ||
+      report.manifestSha256 !== source.fingerprint || report.passed !== report.steps.length || report.total !== report.passed ||
+      step?.operation !== 'expect event' || !isGameEvent(step.value)) {
+    throw new StudioError('Open a passing event check on this exact game revision.', 409);
+  }
+  return step.value;
 }
 
 const keeper = (await readFile(new URL('./signal-keeper.html', import.meta.url), 'utf8')).replaceAll('\r\n', '\n');
@@ -288,7 +310,7 @@ function eventName(fields, i, events) {
   }
   if (type === 'custom') {
     const name = fields['event' + i] ?? '';
-    if (!/^[a-z][a-z0-9_.-]{0,63}$/iu.test(name)) throw new StudioError('Start the event with a letter. Use up to 64 letters, numbers, dots, hyphens or underscores.');
+    if (!isGameEvent(name)) throw new StudioError('Start the event with a letter. Use up to 64 letters, numbers, dots, hyphens or underscores.');
     return name;
   }
   return type;
