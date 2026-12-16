@@ -49,6 +49,17 @@ Schema 87 records the original brief, direction and linked discussions for these
 
 Run `node --test --test-name-pattern="one idea" test/creative-guide.test.mjs test/idea.test.mjs` with optional `GAMEBRAIN_TEST_CHROMIUM` for phone-width interaction or `GAMEBRAIN_TEST_IDEA_OPENBOT` for an installed local Ollama model through OpenBot. [Team and restore checks](../test/creative-guide.test.mjs) · [No-model check](../test/idea.test.mjs) · [Upgrade checks](../test/live-canvas.test.mjs)
 
+#### Create a choice before filming
+
+After **Playable film → Set project direction**, open **Create a choice**. Your private sentence appears above a train example. Change the opening, the two actions and what happens next. Give the viewer a reason to choose. Try **Step aboard** to hear an answer or **Wait outside** to let the train leave.
+
+1. Decide what happens if no one acts. Pause for a choice or follow one path at the cut or five seconds later. **Save and rehearse** works without a model, project permissions or footage.
+2. Choose **Play the choice**. Try acting once and waiting once. Could you read both actions before the train left? Change the shot length or try **No timer**. These are animated stand-ins. Pick your own sets, movement and sounds.
+3. To invite the crew on a host with local planning configured, choose **Allow planning and draft crew rehearsal**. This first invitation grants Plan for the Main Studio Agent and local specialists in this project. Approve the two tasks and **Return to rehearsal**. The Storyboard Artist suggests framing. The Editor reads that handoff and gives you a listening check above Play. Existing project permissions and approval mode still apply.
+4. [Render a film or three scenes](#rehearse-a-playable-idea-without-footage) when ready. Rendering has its own permission. **Idea and team** keeps each opening and links back to its private revisions. Before saving a film draft, you can try another opening. Once you save, the editor returns to that draft. Earlier rehearsals stay available. Nothing publishes here.
+
+Schema 96 adds private openings and links them to revisions. Stop Studio before upgrading and back up its database and managed files together. For rollback, preserve later edits and restore the pre-upgrade backup in a separate directory with its matching app. [Offline checks](../test/idea.test.mjs) · [Browser and restored revision](../test/creative-guide.test.mjs) · [Upgrade checks](../test/film-feedback.test.mjs)
+
 #### Rehearse a playable idea without footage
 
 Try “The lift stops between floors. Ring the bell to see sunrise. Wait without input for a moonlit platform.” Choose **Playable film**, ask the team for two plans and choose one. In **Idea and team** or the chosen mission, open **Rehearse without footage**.

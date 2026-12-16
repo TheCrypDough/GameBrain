@@ -47,6 +47,7 @@ import { createMissionStore, missionSchema } from './mission-store.mjs';
 import { activeHold, createModerationStore, moderationSchema } from './moderation-store.mjs';
 import { createSpotlightStore, spotlightSchema } from './spotlight-store.mjs';
 import { createPlayableFilmStore, playableFilmSchema, playableOriginSchema } from './playable-film.mjs';
+import { creatorChoiceSchema } from './creator-choice.mjs';
 import { filmOutcomeSchema } from './film-outcomes.mjs';
 import { checkFilmTime, filmFeedbackSchema, filmPreview } from './film-feedback.mjs';
 import { createPortableResultStore } from './portable-engine.mjs';
@@ -281,7 +282,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 95) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 96) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -391,6 +392,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 92) db.exec(impressionEditSchema);
       if (version <= 93) db.exec(teaserResponseSchema);
       if (version <= 94) db.exec(teaserKitSchema);
+      if (version <= 95) db.exec(creatorChoiceSchema);
     });
   } catch (error) {
     db.close();
@@ -679,7 +681,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     (projectId, revisionId) => marketing.kitVersions(projectId, revisionId, releaseCovers.get(revisionId)), audience);
   const content = createContentStore(db, write, project, storyboards, library, canvas);
   const announcements = createProjectAnnouncementStore(db, write, project, library, content);
-  const playableFilms = createPlayableFilmStore(db, write, project, content);
+  const playableFilms = createPlayableFilmStore(db, write, project, content, studioIdea);
   const teaserKits = createTeaserKits(db, write, content);
   const releaseGuide = createReleaseGuide(db, listingPreview, listingDraft, workbench, teaserKits);
   const missions = createMissionStore(db, write, project, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
@@ -1109,17 +1111,20 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       return write(() => insertProject(input));
     },
     studioIdea,
-    // Follow only the proposals selected from this idea's production discussion.
+    // Follow this idea's own rehearsals and selected production proposals.
     // A later brief, pin, render or build elsewhere in the project is unrelated.
     ideaPlans(projectId) {
       const idea = studioIdea(projectId);
-      if (!idea?.plan_mission) return [];
+      if (!idea) return [];
       const plans = db.prepare(`SELECT m.id, m.title, m.state, t.specialist, r.state AS delivery
         FROM mission_task lead JOIN mission_proposal_draft d ON d.source_task_id = lead.id
         JOIN mission m ON m.id = d.mission_id JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
         LEFT JOIN mission_run r ON r.task_id = t.id
         WHERE lead.mission_id = ? AND m.project_id = ? AND m.brief_id = ?
         ORDER BY d.option_index`).all(idea.plan_mission, projectId, idea.brief_id);
+      if (idea.direction === 'interactive') {
+        plans.unshift(...playableFilms.choices.list(projectId).map(item => ({ ...item, creatorChoice: true })));
+      }
       for (const plan of plans) {
         if (idea.direction === 'interactive') plan.film = playableFilms.progress(projectId, plan.id);
         if (plan.delivery !== 'completed') continue;

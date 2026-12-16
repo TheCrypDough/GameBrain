@@ -130,8 +130,12 @@ function pickedPlan(base, idea, plan) {
       if (missing) cue += `<p>Choose footage for ${missing === 1 ? 'one more scene' : missing + ' more scenes'}.</p>`;
       if (ready && draft !== saved?.version) add(editor + '/rehearse?version=' + draft, 'Rehearse draft ' + draft);
       add(editor, 'Edit draft ' + draft);
-    } else {
-      add(editor + '?fromPlan=' + plan.id, otherDraft ? 'Compare with current draft' : 'Stage these choices');
+    } else if (plan.creatorChoice && otherDraft) add(editor, 'Open current draft');
+    else add(editor + '?fromPlan=' + plan.id, otherDraft ? 'Compare with current draft' : 'Stage these choices');
+    if (plan.creatorChoice) {
+      if ((draft && !missing) || saved) add(editor + '/stage/' + plan.id, 'Original rehearsal');
+      return `<section class="picked-plan"><p class="type">Your opening</p><h3>${e(plan.title)}</h3>
+        ${cue}<div class="row">${links.join('')}</div>${previous}</section>`;
     }
   }
   if (idea.direction === 'content') add('/marketing?fromPlan=' + plan.id + '#campaign-brief', 'Review this pitch');
@@ -163,6 +167,8 @@ function nextStep(base, idea, scope, plans) {
   const needsBuild = guide === 'game' && scope && !scope.actions.includes('build');
   return `<p class="type">${directions[idea.direction][0]}</p><h2>${title}</h2><p>${lesson}</p>
     ${plans.map(plan => pickedPlan(base, idea, plan)).join('')}
+    ${plans.some(p => p.creatorChoice) && !plans.some(p => p.film?.draft || p.film?.otherDraft)
+      ? `<p><a href="${base}${target}">Create another choice</a></p>` : ''}
     <div class="row">${plans.length && idea.direction === 'interactive' ? '' :
       `<a${plans.length ? '' : ' class="action"'} href="${base}${target}">${plans.length ? 'Start separately' : directions[idea.direction][2]}</a>`}
       <a href="${base}/canvas">Open Canvas</a></div>

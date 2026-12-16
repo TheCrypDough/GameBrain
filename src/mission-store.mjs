@@ -2854,6 +2854,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         ORDER BY m.rowid DESC LIMIT 5`).all(projectId, noteId, noteId);
     },
     playableProposal(projectId, missionId) {
+      const authored = playableFilms.choices.get(projectId, missionId);
+      if (authored) return authored;
       mission(projectId, missionId);
       const source = db.prepare(`SELECT t.mission_id AS fromMission, t.id AS fromTask, p.option_index AS selected
         FROM mission_proposal_draft p JOIN mission_task t ON t.id = p.source_task_id
@@ -3090,10 +3092,19 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         ORDER BY m.rowid DESC LIMIT 6`).all(projectId, renderId);
       return rows.map(row => this.stageSoundTake(projectId, renderId, row.id));
     },
-    draftPlanStage(projectId, planId, fields, validateTask, renderId) {
+    draftPlanStage(projectId, planId, fields, validateTask, renderId, planningWorkspace) {
       return write(() => {
         const plan = this.playableProposal(projectId, planId);
-        const current = scope(projectId);
+        let current = scope(projectId);
+        if (planningWorkspace) {
+          if (current || !plan.choiceId || fields.intent !== 'team' || fields.allow !== 'plan' || fields.scopeId !== '') {
+            throw new StudioError('Project permissions changed. Reopen the rehearsal.', 409);
+          }
+          const scopeId = insertScope(projectId, required(planningWorkspace, 'Planning workspace', 1024),
+            'mission', [specialistConsultant.id, studioLead.id].sort(), ['plan']);
+          current = scope(projectId);
+          fields = { ...fields, scopeId };
+        }
         const original = renderId && this.stageSoundSource(projectId, renderId);
         const planStage = planStageRequest(planId, fields, original);
         const { intent, scopeId, requestId } = planStage;
@@ -3114,7 +3125,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (planStage.teamId && !stageCrew(projectId, planId, planStage.teamId)) {
           throw new StudioError('Choose a completed crew rehearsal for this plan.', 409);
         }
-        const briefId = mission(projectId, planId).brief_id;
+        const briefId = plan.briefId ?? mission(projectId, planId).brief_id;
         const draft = create(projectId, { briefId, title: stageActions[intent] + ' · ' + plan.opening,
           goal: planning ? 'Suggest pictures, movement and sound for the opening and two alternative endings. Teach the creator one check.'
             : intent === 'scenes' ? 'Make three private stand-ins. Keep each ending separate and leave the film draft unchanged.'

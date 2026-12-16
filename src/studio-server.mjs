@@ -145,7 +145,7 @@ import { liveCanvasPage, liveCanvasFeed, workingPanel } from './live-canvas-page
 import { filmScene, playableScenes, gameScenes, gameScreeningPath } from './saved-scenes.mjs';
 import { ideaPage, storyEditorPage, videoIdeaPage } from './idea-page.mjs';
 import { ideaDiscussion, ideaRoom, meetingReport } from './idea-room.mjs';
-import { planStagePage } from './plan-stage-page.mjs';
+import { firstChoicePage, planStagePage } from './plan-stage-page.mjs';
 import { stagePlacements } from './plan-stage.mjs';
 import { soundComparison, verifiedRecording } from './sound-comparison.mjs';
 import { soundRoomPage } from './sound-room-page.mjs';
@@ -290,7 +290,7 @@ const playableTeaserRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/($
 const sceneTeaserRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/teasers/(cut|s[0-9]{1,2}|event-[a-zA-Z0-9_.-]{1,64})(?:/(media)|/([a-f0-9]{64})/(press|brief|mission|kit)|/compare/([a-f0-9]{64})/([a-f0-9]{64}))?$`);
 const filmOutcomeRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/outcomes$`);
 const gameplayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/gameplay(/cut)?$`);
-const playableFilmRoute = new RegExp(`^/studio/projects/(${uuid})/content/playable-film(?:/(rehearse|screen|paths))?$`);
+const playableFilmRoute = new RegExp(`^/studio/projects/(${uuid})/content/playable-film(?:/(rehearse|screen|paths|opening))?$`);
 const planStageRoute = new RegExp(`^/studio/projects/(${uuid})/content/playable-film/stage/(${uuid})$`);
 const soundTakeRoute = new RegExp(`^/studio/projects/(${uuid})/content/playable-film/sound/([a-f0-9]{64})$`);
 const soundRoomRoute = new RegExp(`^/studio/projects/(${uuid})/content/playable-film/sound/([a-f0-9]{64})/room/(${uuid})$`);
@@ -4369,8 +4369,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method === 'GET') {
             const study = store.missions.planStage(projectId, planId, url.searchParams.get('mission'));
             let placement = false;
+            const draft = store.playableFilms.draft(projectId);
             if (study.request?.intent === 'scenes' && study.renders) {
-              const draft = store.playableFilms.draft(projectId);
               try {
                 stagePlacements(study.plan, draft, study.renders);
                 placement = !draft || draft.scenes.some(scene => !scene.renderId);
@@ -4379,6 +4379,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'; media-src 'self'");
             return page(response, planStagePage(store.project(projectId), study, {
               configured, placement, scope, canPlan: runner.localTextConfigured && canConsultSpecialists(scope),
+              otherDraft: study.plan.choiceId && draft && draft.direction?.choiceId !== planId,
+              offerPlan: Boolean(study.plan.choiceId && !scope && prototypeWorkspace && runner.localTextConfigured &&
+                typeof runner.validateTask === 'function'),
               canRender: canRenderCut(scope), setup: (scope || prototypeWorkspace) && store.missions.productionSetup(projectId, 'film')
             }));
           }
@@ -4395,7 +4398,19 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             await allowProduction(request, session, projectId, 'film', fields);
             return redirect(response, path + (selected ? '?mission=' + selected : ''));
           }
-          const id = store.missions.draftPlanStage(projectId, planId, fields, (task, input) => runner.validateTask(task, input));
+          let planningWorkspace;
+          if (planning && fields.allow === 'plan') {
+            if (scope || fields.scopeId !== '' || !prototypeWorkspace || typeof runner.validateTask !== 'function' ||
+                !store.playableFilms.choices.get(projectId, planId)) {
+              throw new StudioError('Reopen your rehearsal and review the project permissions.', 409);
+            }
+            const directory = join(prototypeWorkspace, projectId);
+            await mkdir(directory, { recursive: true, mode: 0o700 });
+            planningWorkspace = await resolveWorkspace(directory);
+            if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.', 401);
+          }
+          const id = store.missions.draftPlanStage(projectId, planId, fields,
+            (task, input) => runner.validateTask(task, input), undefined, planningWorkspace);
           return redirect(response, '/studio/projects/' + projectId + '/missions/' + id);
         }
         const playableFilm = path.match(playableFilmRoute);
@@ -4404,6 +4419,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const projectBase = `/studio/projects/${projectId}`;
           back = `${projectBase}/content/playable-film`;
           const query = url.searchParams;
+          if (operation === 'opening') {
+            if (method !== 'POST' || query.size) throw new StudioError('Use the private opening form.', 405);
+            const fields = await formData(request, 8192);
+            if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.', 401);
+            const id = store.playableFilms.choices.start(projectId, fields);
+            return redirect(response, back + '/stage/' + id);
+          }
           let plan;
           let checkNote;
           if (query.has('checkNote')) {
@@ -4489,6 +4511,15 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') +
               "; script-src 'self'; connect-src 'self'; media-src 'self'");
             const draft = plan?.graph ?? store.playableFilms.draft(projectId);
+            if (direction?.choiceId && draft && draft.direction?.choiceId !== direction.choiceId) {
+              throw new StudioError('A different draft is open. Return to the film editor to keep your changes.', 409);
+            }
+            const renders = store.content.renders(projectId);
+            if (!draft && !query.size) {
+              const idea = store.studioIdea(projectId);
+              if (idea?.direction === 'interactive') return page(response, firstChoicePage(store.project(projectId),
+                idea, store.playableFilms.choices.list(projectId), renders.length > 0));
+            }
             let placements;
             if (query.has('stage')) {
               const study = store.missions.planStage(projectId, fromPlan, query.get('stage'));
@@ -4497,7 +4528,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const team = !plan && !direction && draft && !incoming && !finding && { scope: store.missions.scope(projectId),
               configured: runner.localTextConfigured, recent: store.missions.recentFilmPaths(projectId, draft.version) };
             return page(response, playableFilmPage(store.project(projectId), draft,
-              store.content.renders(projectId), Boolean(reviewMedia && webBuilds), finding, incoming,
+              renders, Boolean(reviewMedia && webBuilds), finding, incoming,
               runner.filmScreeningConfigured ? store.missions.scope(projectId) ?? null : undefined, team, plan, direction, outcome, checkNote, placements));
           }
           const fields = await formData(request);

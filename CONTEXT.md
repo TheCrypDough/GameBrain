@@ -170,7 +170,11 @@ A film with an opening scene, choices that lead to other scenes, and endings. A 
 
 A proposal chosen from a Canvas discussion. It pairs two viewer actions with their intended outcomes and identifies whether one happens without input. Both proposals use the same paths so the creator can compare timing. The plan can accompany a private draft and its screening as a reference. The creator chooses the footage and verifies what it shows.
 
-The project has one editable playable film draft. Each private revision made from a linked draft keeps its own proposal and draft version. Changing the draft’s plan leaves those earlier links intact.
+The project has one editable playable film draft. Each private revision made from a linked draft keeps its original proposal or creator choice and draft version. Changing the draft’s plan leaves those earlier links intact.
+
+### Creator choice
+
+An opening the creator writes directly from a playable film idea. It pairs two actions with two different endings and says what happens if the viewer waits. The creator can rehearse several openings before saving the film draft. Each keeps its own identity, even when the names match. A Storyboard Artist and Editor can stage it without taking authorship of the choice.
 
 ### Tried path
 

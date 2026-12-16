@@ -1,6 +1,7 @@
 import { stageOptions, stageSettings } from './animatic.mjs';
 import { choice, StudioError } from './studio-fields.mjs';
 import { cueTime } from './stage-sound.mjs';
+import { openingId } from './creator-choice.mjs';
 
 // Order is part of the proposal. The two endings are alternatives, never
 // adjacent shots in a film. Labels are display text, not lookup keys.
@@ -66,7 +67,7 @@ export function stagePlacements(plan, draft, renders) {
   if (!draft) return renders.map(item => item.id);
   const byId = new Map(draft.scenes.map(scene => [scene.id, scene]));
   const opening = byId.get('s1');
-  const matches = draft.direction?.missionId === plan.missionId && draft.opening === 's1' && draft.scenes.length === 3 &&
+  const matches = openingId(plan) && openingId(draft.direction) === openingId(plan) && draft.opening === 's1' && draft.scenes.length === 3 &&
     opening?.label === plan.opening && opening.choices.length === 2 && plan.choices.every(({ action, outcome }, i) => {
       const id = 's' + (i + 2), end = byId.get(id);
       return opening.choices[i].label === action && opening.choices[i].next === id && end?.label === outcome && !end.choices.length;
