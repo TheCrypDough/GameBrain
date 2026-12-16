@@ -60,6 +60,7 @@ import { firstPlaySchema } from './first-play.mjs';
 import { createReturnFeedback, returnFeedbackSchema } from './return-feedback.mjs';
 import { createGuestReview, guestReviewSchema } from './guest-review.mjs';
 import { invitationResponseSchema } from './invitation-responses.mjs';
+import { createRehearsalSaves, rehearsalSaveSchema } from './rehearsal-saves.mjs';
 import { invitationSchema } from './launch-invitation.mjs';
 import { crewDirectionSchema, crewTestSchema } from './crew-tests.mjs';
 import { createScreeningStore, firstScreeningSchema } from './first-screening.mjs';
@@ -289,7 +290,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 105) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 106) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -409,6 +410,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 102) db.exec(crewDirectionSchema);
       if (version <= 103) db.exec(invitationSchema);
       if (version <= 104) db.exec(invitationResponseSchema);
+      if (version <= 105) db.exec(rehearsalSaveSchema);
     });
   } catch (error) {
     db.close();
@@ -687,7 +689,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const gameDesign = createGameDesignStore(db, write, project);
   const projectDecisions = createProjectDecisions(db, write, project);
   const toolSearch = createToolSearchStore(db, write, project);
-  const storyboards = createStoryboardStore(db, write, project, projectBrief);
+  const rehearsalSaves = createRehearsalSaves(db, (...args) => missions.rehearsalReview(...args));
+  const storyboards = createStoryboardStore(db, write, project, projectBrief, rehearsalSaves);
   const library = createLibraryStore(db, write, project, revision, artDirection);
   const portableResults = createPortableResultStore(db, stateDirectory);
   const editorTests = createEditorTestStore(db, stateDirectory);
@@ -704,7 +707,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const choiceResponses = createChoiceResponses(db, write, webBuild);
   const releaseGuide = createReleaseGuide(db, listingPreview, listingDraft, workbench, teaserKits);
   const missions = createMissionStore(db, write, project, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
-    marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserQa, canvasVersions, content, canvas, playableFilms, releaseGuide);
+    marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserQa, canvasVersions, content, canvas, playableFilms, releaseGuide, rehearsalSaves);
   const teamRetests = createTeamRetests(db, write, missions.teamChecks);
   const feedbackFollowups = createFeedbackFollowupStore(db, write, workbench, insertFeedback);
 
@@ -951,6 +954,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       WHERE p.creator = profile.name AND a.published IS NOT NULL)`);
   return {
     missions,
+    keptTrial: rehearsalSaves.get,
     publication,
     publicationTargets,
     listingPreview,
@@ -1530,6 +1534,17 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     },
     addRevision(...args) {
       return write(() => insertRevision(...args));
+    },
+    saveStoryEdit(projectId, fields, build, story) {
+      return write(() => {
+        const parent = build.storyEdit.revisionId;
+        const previous = revision(projectId, parent);
+        const source = { kind: 'game', id: parent, version: webBuildFingerprint(webBuild(parent)) };
+        const id = insertRevision(projectId, { label: fields.label, destination: 'browser',
+          notes: `Illustrated game edited from ${previous.label}. Playtest this version separately.` }, null, null, build);
+        rehearsalSaves.record(projectId, source, fields, id, story);
+        return id;
+      });
     },
     outcomeRevision(projectId, renderId) {
       return db.prepare(`SELECT v.id FROM screening_assembly s JOIN revision v ON v.id = s.revision_id

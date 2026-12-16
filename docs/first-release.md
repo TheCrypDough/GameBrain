@@ -110,7 +110,7 @@ The team receives your question, the test instructions and saved evidence for th
 
 Prefer one version? Choose **Continue with preferred revision → Rehearse this release** to [bring the test team into the launch rehearsal](#rehearse-a-preferred-version-with-the-test-team).
 
-Schema 102 added private results. Schema 103 links new directions to those results. Schema 104 adds private invitation comparisons. Schema 105 stores consenting guests’ responses to those messages. Before upgrading a populated Studio, keep a stopped backup of the database and managed assets with the previous app. To roll back, restore that set together. [Upgrade check](../test/studio.test.mjs) · [Team, playback and recovery checks](../test/creative-guide.test.mjs)
+Schema 102 added private results. Schema 103 links new directions to those results. Schema 104 adds private invitation comparisons. Schema 105 stores consenting guests’ responses to those messages. Schema 106 links new private saves to the crew trial the creator kept. Existing versions keep their history without inferred credits. Before upgrading a populated Studio, keep a stopped backup of the database and managed assets with the previous app. To roll back, restore that set together. [Upgrade check](../test/studio.test.mjs) · [Team, playback and recovery checks](../test/creative-guide.test.mjs)
 
 ### Start with one sentence
 
@@ -176,6 +176,17 @@ While comparing a game decision or film shot, choose **Back to both options → 
 The Project Lead briefs the original specialist using your observation, earlier trial, initial goal and the prior replay question. The department lead compares the revision with that trial. **Try earlier**, **Try revised** and **Undo trial** work on your current draft. Only saving creates a new game or storyboard version. A suggestion that fails the wording or setting checks cannot be applied.
 
 **Project conversation** opens the private handoff in another tab. Return from there to the exact comparison. **Previous review** opens the source suggestions. An older storyboard version keeps the discussion for reference. A follow-up is a request to try an edit. Saving, approving production and publishing remain separate decisions.
+
+#### Replay a saved crew change
+
+1. Try a crew option. In a game choose **Save and play revision**. In a stand-in film choose **Save timing as a new version**. The new version remembers the trial while its suggested field still matches. You can change other fields. Undoing the trial or writing over the suggestion ends the link, even if you type the same words back.
+2. In game Canvas, follow **Replay the saved change**. The film opens the new rehearsal directly. **What you kept** shows the author, change and lead’s question. **Original comparison** opens both proposals. **Project conversation** links back to the saved work.
+3. Replay the saved decision or shot. Your unsaved draft stays in the editor. Try the scene with sound off or check when the train becomes audible. Choose **Reply to the lead** beside the replay and describe what happened.
+4. The next review uses that saved moment, the previous question and your answer. The local specialists still rely on your observations. Approve the new mission or let scoped YOLO run it. The crew can suggest another change. You decide what to save.
+
+A private link needs a finished comparison under the same planning permissions. After a permission change, the old link remains readable. Start a fresh comparison under the current permissions. Saving a trial grants no rendering or release permission.
+
+For film, open **Why these changes?** to see what the specialist wants you to check and the times calculated by the player. On a five-second shot, **Last 0.75 s** starts the sound at 4.25 seconds. Switching to **Halfway in** starts it at 2.5 seconds. Muting the shot ends a sound timing trial.
 
 #### Try the same scene as a film and a playable film
 
@@ -2058,7 +2069,7 @@ Suppose A asks “Can you stop the lift?” and B says “Wait for the bell.” 
 4. **Refresh responses** and pick one response on each side. The project’s **Private responses** inbox can also reopen an earlier reply. Use the pairing to find a question worth testing. The same person could have used both links.
 5. **Draft team review** lets you review the evidence and assignments before you authorize them. **Run team review** starts immediately under scoped YOLO. Marketing passes a question to the specialist for this type of work. The Main Studio Agent reads both handoffs and proposes a next test. Open **Review audience responses** in the conversation to revisit the exact pair. The team works from text. Nothing is posted or edited.
 
-Before opening a populated Studio on schema 105, stop the Studio and back up the database and managed assets together. Keep the previous app with that backup. For rollback, keep any later work separately and restore the pre-upgrade backup to a fresh location with the previous app.
+Before opening a populated Studio on schema 106, stop the Studio and back up the database and managed assets together. Keep the previous app with that backup. For rollback, keep any later work separately and restore the pre-upgrade backup to a fresh location with the previous app.
 
 [Rehearsal and recovery tests](../test/creative-guide.test.mjs) · [Approval and hold tests](../test/live-canvas.test.mjs) · [Team selection tests](../test/film-feedback.test.mjs)
 

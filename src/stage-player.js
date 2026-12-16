@@ -264,6 +264,7 @@ function present(at, play) {
 }
 
 function load(mode, play = false, index, solo = false) {
+  if (mode !== 'original') monitor.dispatchEvent(new Event('leave-saved-replay'));
   try {
     sequence = read(mode, solo ? index : undefined);
     if (draft) {
@@ -290,6 +291,7 @@ function load(mode, play = false, index, solo = false) {
 original.onclick = () => load('original', true);
 edit.onclick = () => load('edit', true);
 monitor.addEventListener('rehearse-shot', event => load('edit', true, event.detail));
+monitor.addEventListener('replay-kept', event => load('original', true, event.detail));
 pause.onclick = () => {
   if (!running) return present(position, true);
   stop();

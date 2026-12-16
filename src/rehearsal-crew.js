@@ -10,8 +10,38 @@ note.hidden = true;
 preview.querySelector(game ? 'iframe' : '.stage-note').before(note);
 let trial;
 
+function replaySaved(panel, index) {
+  const kept = panel.querySelector('[data-kept]');
+  const link = document.createElement('a');
+  link.href = '#crew';
+  link.textContent = kept.querySelector('[data-reply]') ? 'Reply to the lead' : 'Back to saved change';
+  link.onclick = event => {
+    event.preventDefault();
+    const current = document.querySelector('#crew [data-kept]');
+    if (!current) return;
+    const reply = current.querySelector('[data-reply] textarea');
+    const target = reply ?? current.querySelector('[data-replay-kept]');
+    for (let parent = target.parentElement; parent; parent = parent.parentElement) {
+      if (parent.tagName === 'DETAILS') parent.open = true;
+    }
+    current.scrollIntoView({ block: 'start' });
+    target.focus({ preventScroll: true });
+  };
+  const lead = kept.querySelector('[data-saved-check]').parentElement;
+  note.replaceChildren(lead.querySelector('strong').cloneNode(true), ' · ',
+    kept.querySelector('[data-saved-check]').textContent + ' ', link);
+  note.hidden = false;
+  preview.dispatchEvent(new CustomEvent('replay-kept', { detail: index }));
+  if (!game) preview.querySelector('.stage-screen').scrollIntoView({ block: 'start' });
+}
+preview.addEventListener('leave-saved-replay', () => { if (!trial) note.hidden = true; });
+
+function trialMatches() {
+  return trial && trial.field.value === trial.value &&
+    (game || trial.field.name !== 'cue' + trial.index || editor.elements['sound' + trial.index].value !== 'silence');
+}
 function releaseTrial() {
-  if (!trial || trial.field.value === trial.value) return;
+  if (!trial || trialMatches()) return;
   trial = null;
   const panel = document.querySelector('#crew');
   note.hidden = true;
@@ -21,6 +51,11 @@ function releaseTrial() {
   panel.querySelector('[role=status]').textContent = 'Trial ended. Your edits are intact.';
 }
 editor.addEventListener(game ? 'input' : 'change', releaseTrial);
+editor.addEventListener('formdata', event => {
+  if (!trialMatches() || trial.archived) return;
+  event.formData.set('trialMission', trial.mission);
+  event.formData.set('trialOption', trial.option);
+});
 if (!game) document.addEventListener('click', event => {
   if (event.target.closest('[data-reset], [data-team-try]')) releaseTrial();
 });
@@ -42,6 +77,10 @@ function audition(panel, button) {
     status.textContent = 'This trial uses the saved stand-in. Your footage choice is still in place.';
     return;
   }
+  if (field && !game && field.name === 'cue' + index && editor.elements['sound' + index].value === 'silence') {
+    status.textContent = 'Your draft is silent here. Choose a sound before trying its timing.';
+    return;
+  }
   if (field && field !== trial?.field && field.value !== original) {
     status.textContent = 'You’ve edited this field. Save or restore your draft before trying this change.';
     return;
@@ -51,7 +90,8 @@ function audition(panel, button) {
   if (previous && previous.field.value === previous.value) change(previous.field, previous.original);
   if (field) {
     change(field, button.dataset.value);
-    trial = { field, original, index, value: field.value };
+    trial = { field, original, index, value: field.value, mission: panel.dataset.mission, option: button.dataset.option,
+      archived: Boolean(button.closest('[data-archive]')) };
     if (report && !report.elements.observation.value && !report.elements.keep.value) {
       report.elements.option.value = button.dataset.option;
       report.elements.option.dispatchEvent(new Event('change'));
@@ -63,7 +103,9 @@ function audition(panel, button) {
   }
   note.hidden = undo.hidden = !trial;
   panel.querySelectorAll('[data-option]').forEach(other => other.setAttribute('aria-pressed', String(other === button)));
-  status.textContent = trial ? button.textContent + ' · Save to keep it.' : 'Trial undone. Your other edits are intact.';
+  status.textContent = !trial ? 'Trial undone. Your other edits are intact.' :
+    trial.archived ? 'The planning permissions changed. Saving will keep the edit without a crew link.' :
+      button.textContent + ' · Save to keep the change and link its private review.';
   if (game) editor.querySelector('[data-try="' + index + '"]').click();
   else {
     preview.dispatchEvent(new CustomEvent('rehearse-shot', { detail: Number(index) }));
@@ -103,6 +145,15 @@ function watch(panel) {
     ask.querySelector('button').textContent = ask.elements.mode.value === 'mission' ? 'Draft crew review' : 'Ask the crew now';
   };
   panel.onclick = event => {
+    const replay = event.target.closest('[data-replay-kept]');
+    if (replay) {
+      if (trial) {
+        status.textContent = 'Save or undo the current trial before replaying the saved version.';
+        return;
+      }
+      replaySaved(panel, Number(replay.dataset.replayKept));
+      return;
+    }
     const button = event.target.closest('[data-option], [data-undo]');
     if (button) audition(panel, button);
   };
@@ -170,7 +221,7 @@ function watch(panel) {
   }
   panel.onsubmit = event => {
     event.preventDefault();
-    if (trial && event.target === ask) {
+    if (trial && (event.target === ask || event.target.hasAttribute('data-reply'))) {
       status.textContent = 'Save or undo this trial before asking about another moment.';
       return;
     }

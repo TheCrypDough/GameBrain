@@ -6,13 +6,14 @@ const reviewedFields = [...form.querySelectorAll('textarea,select,input:not([typ
 const panel = document.getElementById('rehearsal');
 const frame = panel.querySelector('iframe');
 const sections = [...form.querySelectorAll('[id^=decision-]')];
-let port, theme, start = 0;
+const savedFields = new Map(reviewedFields.map(([field, original]) => [field.name, original]));
+let port, theme, start = 0, savedReplay = false;
 function rehearse() {
   if (!panel.hasAttribute('data-open') && matchMedia('(max-width: 820px)').matches) return;
   const back = panel.querySelector('[data-return]');
   back.href = start === sections.length ? '#ending' : '#decision-' + (start + 1);
   back.textContent = start === sections.length ? 'Edit ending' : 'Edit decision ' + (start + 1);
-  const field = name => form.elements[name].value.trim();
+  const field = name => (savedReplay ? savedFields.get(name) : form.elements[name].value).trim();
   const cue = name => field(name) === 'none' ? undefined : field(name);
   const game = { title: field('title'), objective: field('objective'), theme: field('theme'),
     ending: field('ending'), endingSound: cue('endingSound'),
@@ -34,16 +35,21 @@ window.addEventListener('message', event => {
 });
 panel.hidden = false;
 matchMedia('(max-width: 820px)').addEventListener('change', rehearse);
+function playFrom(index, saved) {
+  start = index;
+  if (savedReplay && !saved) panel.dispatchEvent(new Event('leave-saved-replay'));
+  savedReplay = saved;
+  panel.querySelector('h2').textContent = saved ? 'Saved revision' : 'Try your draft';
+  player?.stop();
+  panel.dataset.open = '';
+  rehearse();
+  if (matchMedia('(max-width: 820px)').matches) panel.scrollIntoView({ block: 'start' });
+  frame.focus({ preventScroll: true });
+}
+panel.addEventListener('replay-kept', event => playFrom(event.detail, true));
 form.querySelectorAll('[data-try]').forEach(button => {
   button.hidden = false;
-  button.onclick = () => {
-    start = Number(button.dataset.try);
-    player?.stop();
-    panel.dataset.open = '';
-    rehearse();
-    if (matchMedia('(max-width: 820px)').matches) panel.scrollIntoView({ block: 'start' });
-    frame.focus({ preventScroll: true });
-  };
+  button.onclick = () => playFrom(Number(button.dataset.try), false);
 });
 for (const link of document.querySelectorAll('#clues a[href^="#decision-"]')) {
   link.onclick = () => { start = Number(link.hash.split('-')[1]) - 1; rehearse(); };
@@ -53,7 +59,14 @@ form.addEventListener('input', event => {
   const selected = sections.indexOf(event.target.closest('section'));
   if (selected !== -1) start = selected;
   else if (event.target.name.startsWith('ending')) start = sections.length;
-  if (event.target.name !== 'label') rehearse();
+  if (event.target.name !== 'label') {
+    if (savedReplay) {
+      panel.dispatchEvent(new Event('leave-saved-replay'));
+      panel.querySelector('h2').textContent = 'Try your draft';
+    }
+    savedReplay = false;
+    rehearse();
+  }
   refreshReviews();
 });
 document.addEventListener('review-access', refreshReviews);

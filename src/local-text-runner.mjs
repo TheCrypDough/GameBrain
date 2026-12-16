@@ -511,7 +511,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       catch (error) {
         const [system, context] = request.messages;
         const repair = maker ? maker.retry(answer) : revisionPlan && comparison.retry(answer);
-        const retry = await complete({ ...request, format: repair?.format ?? request.format,
+        const retry = await complete({ ...request, format: repair?.format ?? production?.retryFormat?.(answer) ?? request.format,
           messages: [{ ...system, content: repair?.guidance ?? system.content + ' ' + error.message },
             repair ? { ...context, content: JSON.stringify({ ...JSON.parse(context.content), edits: repair.edits }) } : context] });
         await checkLead();
