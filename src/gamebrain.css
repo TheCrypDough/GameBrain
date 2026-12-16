@@ -165,6 +165,20 @@ main { padding-bottom: 72px; }
   .fork-inspector .stage-strip button { min-height: 44px; }
 }
 .stage-monitor { --screen-height: 37vh; }
+#crew { margin-block: 14px; padding: 12px 14px; border-left: 3px solid var(--accent); background: #202623; overflow-wrap: anywhere; }
+#crew summary { cursor: pointer; }
+#crew > summary { color: var(--accent); font-weight: 650; }
+#crew :is(p, ol, details, .row, label) { margin-block: 10px; }
+#crew [data-response] { font-size: .95rem; }
+#crew [data-response] > a { font-size: .88rem; }
+#crew :is(textarea, select) { display: block; min-width: 0; width: 100%; }
+#crew button { min-height: 44px; }
+#crew [aria-pressed="true"] { outline: 2px solid var(--ink); outline-offset: 2px; }
+#crew [role=status]:empty { display: none; }
+.crew-trial { font-size: .94rem; margin-bottom: 10px; overflow-wrap: anywhere; }
+.crew-trial strong { color: var(--accent); }
+.crew-trial:not([hidden]) + .stage-note, #rehearsal:has(.crew-trial:not([hidden])) > p { display: none; }
+#rehearsal:has(.crew-trial:not([hidden])) iframe { height: min(70svh, 720px); }
 .stage-screen { background: #090a0b; }
 .stage-screen :is(canvas, video) { width: min(100%, calc(var(--screen-height) * 16 / 9)); height: auto; margin-inline: auto;
   aspect-ratio: 16/9; object-fit: contain; display: block; }

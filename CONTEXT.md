@@ -164,6 +164,10 @@ A creator invites one person to try one version of a gameplay cue comparison or 
 
 The creator can try a chosen opening and two alternative endings before supplying footage. The Storyboard Artist proposes stand-ins and camera moves. The Editor reads that handoff, times each shot and suggests what to listen for. The creator can change the staging, play through a choice or watch one path as a film. A render keeps its own settings and a link to the crew’s take when used. A standalone film follows one ending. A playable revision keeps both.
 
+### Crew review
+
+A creator can ask about one decision in a saved choice game or one timed shot in a private stand-in rehearsal. Two specialists offer separate edits. Their department lead reads both and recommends what to check first. Each option changes one field in the creator’s draft for replay. The creator can undo the trial, keep editing, or save a new version. The review belongs to the original decision or shot. The specialist discussion is advice from written context and the creator’s observation.
+
 ### Sound comparison
 
 The creator hears two timings of one recorded rehearsal scene. A keeps the current start. B moves the same sound. One second of a neighbouring shot can put the cut in context. A private recording of B copies the encoded picture. Choosing it changes only the selected use of the scene in the open editor. The creator saves the draft or makes a revision separately. An offline listener can compare the two recordings before revealing the change.
