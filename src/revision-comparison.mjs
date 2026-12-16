@@ -165,10 +165,15 @@ export function createComparisonStore(db, write, project, revision, insertRevisi
     saveHold(projectId, note, trial, build, target) {
       return write(() => {
         if (this.hasHold(projectId, note, trial)) throw new StudioError('This hold is already saved. Reopen the note.', 409);
-        const label = `Hold for ${trial.seconds}s · ${target.from}`.slice(0, 80);
+        // A different attempt may already have tried this duration on the same scene.
+        const title = `Hold for ${trial.seconds}s · ${target.from}`.slice(0, 80);
+        const label = db.prepare('SELECT 1 FROM revision WHERE project_id = ? AND label = ?').get(projectId, title)
+          ? title.slice(0, 69) + ' · ' + trial.id.slice(0, 8) : title;
+        const check = releaseExperiment(db, projectId, note.brief_id);
         const candidate = insertRevision(projectId, { label, destination: 'browser',
           notes: 'Private timing copy. Only the decision timer on ' + target.fromId + ' changed.' }, null, null, build);
         return this.create(projectId, { id: trial.id, baseline: note.revision_id, candidate,
+          experimentNoteId: check?.crewTest ? note.brief_id : undefined,
           criterion: 'Can you read both choices before the cut? Try choosing, then let time run out. Does the pause feel too long?' },
           { noteId: note.brief_id, candidate: target });
       });
@@ -245,9 +250,13 @@ export function createComparisonStore(db, write, project, revision, insertRevisi
           db.prepare('INSERT INTO film_feedback_comparison VALUES (?, ?, ?)').run(id, note.id, ms);
         } else if (result.changes && outcomePair) {
           const { noteId, candidate: target } = outcomePair;
-          const note = db.prepare(`SELECT 1 FROM canvas_note n JOIN film_outcome_note f ON n.brief_id = f.brief_id
+          const note = db.prepare(`SELECT f.outcome, d.brief_id AS direction FROM canvas_note n JOIN film_outcome_note f ON n.brief_id = f.brief_id
+            LEFT JOIN crew_test_direction d ON d.brief_id = n.brief_id
             WHERE n.brief_id = ? AND n.revision_id = ?`).get(noteId, first.id);
           if (!note) throw new StudioError('Compare the original film note with a different revision.', 409);
+          if (note.direction && (experimentNoteId !== noteId || JSON.parse(note.outcome).trigger !== target.trigger)) {
+            throw new StudioError('Repeat the same kind of choice or wait from the saved test.', 409);
+          }
           db.prepare('INSERT INTO film_outcome_comparison VALUES (?, ?, ?)').run(id, noteId, JSON.stringify(target));
         } else if (!result.changes) {
           const saved = get(projectId, id);

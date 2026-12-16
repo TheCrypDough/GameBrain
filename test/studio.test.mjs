@@ -29,7 +29,7 @@ test('schema 101 acquires private test results without changing an existing revi
   const revision = store.addRevision(id, first);
   store.close();
   const old = new DatabaseSync(file);
-  try { old.exec('DROP TABLE crew_test_result; PRAGMA user_version = 101;'); } finally { old.close(); }
+  try { old.exec('DROP TABLE crew_test_direction; DROP TABLE crew_test_result; PRAGMA user_version = 101;'); } finally { old.close(); }
   const upgraded = openStudio(file);
   try {
     assert.equal(upgraded.latestRevision(id).id, revision);
@@ -37,8 +37,9 @@ test('schema 101 acquires private test results without changing an existing revi
   } finally { upgraded.close(); }
   const check = new DatabaseSync(file, { readOnly: true });
   try {
-    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 102);
+    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 103);
     assert.equal(check.prepare('SELECT COUNT(*) AS n FROM crew_test_result').get().n, 0);
+    assert.equal(check.prepare('SELECT COUNT(*) AS n FROM crew_test_direction').get().n, 0);
     assert.deepEqual(check.prepare('PRAGMA foreign_key_check').all(), []);
   } finally { check.close(); }
 });

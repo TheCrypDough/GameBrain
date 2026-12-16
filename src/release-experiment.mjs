@@ -60,24 +60,28 @@ function latestComparison(db, projectId, revisionId, noteId) {
 
 // Only follow work explicitly started from this direction. Another note on
 // the same version (or even the same frame) can have entirely different edits.
-export function reviewDirections(db, projectId, missionId, limit) {
-  const notes = db.prepare(`WITH choices AS (
+export function reviewDirections(db, projectId, missionId, limit, crewResult) {
+  const choices = crewResult ? `
+      SELECT d.brief_id, r.mission_id, NULL AS option_index FROM crew_test_direction d
+      JOIN crew_test_result r ON r.id = d.result_id WHERE r.mission_id = ? AND d.result_id = ?` : `
       SELECT brief_id, mission_id, NULL AS option_index FROM experiment_direction WHERE mission_id = ?
       UNION ALL
-      SELECT brief_id, mission_id, option_index FROM comparison_option_note WHERE mission_id = ?
-    )
+      SELECT brief_id, mission_id, option_index FROM comparison_option_note WHERE mission_id = ?`;
+  const notes = db.prepare(`WITH choices AS (${choices})
     SELECT b.id AS noteId, b.body, n.revision_id AS revisionId, n.source, n.position_ms AS ms,
-      v.label, d.option_index AS optionIndex, t.specialist AS contributor, f.outcome, x.cut_id AS copyId
+      v.label, d.option_index AS optionIndex, t.specialist AS contributor, f.outcome, x.cut_id AS copyId,
+      checkup.lead, checkup.instructions
     FROM choices d JOIN mission m ON m.id = d.mission_id
     JOIN canvas_note n ON n.brief_id = d.brief_id
     JOIN project_brief b ON b.id = n.brief_id AND b.project_id = m.project_id
     JOIN revision v ON v.id = n.revision_id AND v.project_id = m.project_id
     LEFT JOIN film_outcome_note f ON f.brief_id = b.id
     LEFT JOIN screening_copy x ON x.brief_id = b.id
+    LEFT JOIN crew_test_direction checkup ON checkup.brief_id = b.id
     LEFT JOIN experiment_contribution c ON c.brief_id = b.id
     LEFT JOIN mission_task t ON t.id = c.task_id AND t.mission_id = m.id
     WHERE m.project_id = ? AND (c.task_id IS NULL OR t.id IS NOT NULL)
-    ORDER BY b.rowid DESC LIMIT ?`).all(missionId, missionId, projectId, limit);
+    ORDER BY b.rowid DESC LIMIT ?`).all(missionId, crewResult || missionId, projectId, limit);
   if (!notes.length) return [];
   // A new mission can still need approval while a previous version remains
   // playable. Keep work in progress separate from the last verified output.
@@ -111,10 +115,11 @@ export function reviewDirections(db, projectId, missionId, limit) {
       AND j.result ->> '$.preview.id' IS NOT NULL
       AND (? OR (v.id IS NOT NULL AND t.input ->> '$.screeningNoteId' = ?))
     ORDER BY j.rowid DESC LIMIT 1`);
-  return notes.map(({ body, outcome, ...note }) => {
+  return notes.map(({ body, outcome, lead, instructions, ...note }) => {
     const { noteId, revisionId, copyId, source } = note;
     const mission = activity.get(projectId, noteId, revisionId, noteId, revisionId, noteId, revisionId, copyId);
     return { ...note, direction: body.split('\n').slice(outcome ? 3 : 1).join('\n'),
+      ...(lead && { check: { lead, instructions } }),
       outcome: outcome && JSON.parse(outcome),
       work: mission && { ...mission, next: nextTask.get(mission.id) },
       latest: latestComparison(db, projectId, revisionId, noteId),
@@ -169,6 +174,23 @@ function directionExperiment(db, projectId, noteId) {
     repeat: ref.repeat + ' ' + check.instructions, latest: latestComparison(db, projectId, row.revision_id, noteId) };
 }
 
+function crewExperiment(db, projectId, noteId) {
+  const row = db.prepare(`SELECT n.revision_id AS revisionId, n.source, n.position_ms AS ms, v.label,
+      b.body, d.lead, d.question, d.instructions AS repeat, d.kind, d.result_id AS resultId,
+      r.mission_id AS missionId, f.brief_id AS path
+    FROM crew_test_direction d JOIN crew_test_result r ON r.id = d.result_id
+    JOIN canvas_note n ON n.brief_id = d.brief_id JOIN project_brief b ON b.id = n.brief_id
+    JOIN revision v ON v.id = n.revision_id AND v.project_id = b.project_id
+    JOIN mission m ON m.id = r.mission_id AND m.project_id = v.project_id
+    LEFT JOIN film_outcome_note f ON f.brief_id = d.brief_id
+    WHERE d.brief_id = ? AND v.project_id = ?`).get(noteId, projectId);
+  if (!row) return;
+  const { body, path, resultId, ...test } = row;
+  const direction = body.split('\n').slice(path ? 3 : 1).join('\n');
+  return { ...test, noteId, path: Boolean(path), crewTest: { resultId }, direction, change: direction,
+    latest: latestComparison(db, projectId, row.revisionId, noteId) };
+}
+
 // Reuse the completed exchange, never regenerate a suggestion from today's
 // release state. Older discussions have the same fixed answer format but no
 // structured result. Decline to guess if either handoff is missing or unfamiliar.
@@ -186,7 +208,7 @@ export function releaseExperiment(db, projectId, noteId) {
     LEFT JOIN film_outcome_note f ON f.brief_id = n.brief_id
     WHERE v.project_id = ? AND n.brief_id = ? AND a.input ->> '$.releaseObservation.briefId' = n.brief_id
       AND a.input ->> '$.releaseObservation.revisionId' = n.revision_id`).get(projectId, noteId);
-  if (!saved?.advice || !saved.answer) return directionExperiment(db, projectId, noteId);
+  if (!saved?.advice || !saved.answer) return directionExperiment(db, projectId, noteId) ?? crewExperiment(db, projectId, noteId);
   const { lead, kind, stage, observation, path, timing } = JSON.parse(saved.input).specialistWork.releaseObservation;
   if (!['review', 'changes', 'retest', 'screening'].includes(stage) || Boolean(path) !== Boolean(saved.path_note)) return;
   let experiment;

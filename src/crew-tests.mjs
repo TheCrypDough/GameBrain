@@ -19,6 +19,21 @@ export const crewTestSchema = `
   PRAGMA user_version = 102;
 `;
 
+// Keep the repeat instructions with the direction. Downstream editors can
+// reconstruct the check without reading the creator's private result.
+export const crewDirectionSchema = `
+  CREATE TABLE IF NOT EXISTS crew_test_direction (
+    brief_id TEXT PRIMARY KEY REFERENCES canvas_note(brief_id),
+    result_id TEXT NOT NULL REFERENCES crew_test_result(id),
+    kind TEXT NOT NULL,
+    lead TEXT NOT NULL,
+    question TEXT NOT NULL,
+    instructions TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS crew_directions_by_result ON crew_test_direction(result_id);
+  PRAGMA user_version = 103;
+`;
+
 export const testVerdicts = { met: 'As expected', missed: 'Different from expected', unclear: 'Still unclear' };
 
 export function createCrewTests(db, write, canvasOption, revisionCrew) {
@@ -95,5 +110,24 @@ export function createCrewTests(db, write, canvasOption, revisionCrew) {
     return { test, question };
   }
 
-  return { open, history, save, discussion };
+  // The brief, its Canvas mark and this origin share the same transaction.
+  function attach(projectId, briefId, { testId, testKey, resultId }, binding, outcome, created) {
+    const test = open(projectId, testId);
+    const { reference, task, crew } = test;
+    if (!binding || test.key !== testKey || binding.revisionId !== reference.revisionId ||
+        !isDeepStrictEqual(reference.view, { source: binding.source, clipId: binding.clipId, ms: binding.ms }) ||
+        !isDeepStrictEqual(reference.filmOutcome ?? undefined, outcome)) {
+      throw new StudioError('Return to the exact version and moment you tested.', 409);
+    }
+    if (!db.prepare('SELECT 1 FROM crew_test_result WHERE id = ? AND mission_id = ? AND test_key = ?')
+      .get(resultId, testId, testKey)) throw new StudioError('Open a saved result from this test.', 404);
+    if (created) {
+      db.prepare('INSERT INTO crew_test_direction VALUES (?, ?, ?, ?, ?, ?)').run(briefId, resultId,
+        crew.format === 'interactive' ? 'branching' : crew.format, task.specialist, test.goal.slice(0, 600), task.instructions);
+    } else if (db.prepare('SELECT result_id FROM crew_test_direction WHERE brief_id = ?').get(briefId)?.result_id !== resultId) {
+      throw new StudioError('Start a separate direction for another attempt.', 409);
+    }
+  }
+
+  return { open, history, save, discussion, attach };
 }

@@ -59,7 +59,7 @@ import { comparisonSchema, createComparisonStore } from './revision-comparison.m
 import { firstPlaySchema } from './first-play.mjs';
 import { createReturnFeedback, returnFeedbackSchema } from './return-feedback.mjs';
 import { createGuestReview, guestReviewSchema } from './guest-review.mjs';
-import { crewTestSchema } from './crew-tests.mjs';
+import { crewDirectionSchema, crewTestSchema } from './crew-tests.mjs';
 import { createScreeningStore, firstScreeningSchema } from './first-screening.mjs';
 import { impressionSchema } from './first-impressions.mjs';
 import { retestSchema } from './impression-retests.mjs';
@@ -287,7 +287,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 102) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 103) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -404,6 +404,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 99) db.exec(returnFeedbackSchema);
       if (version <= 100) db.exec(guestReviewSchema);
       if (version <= 101) db.exec(crewTestSchema);
+      if (version <= 102) db.exec(crewDirectionSchema);
     });
   } catch (error) {
     db.close();
@@ -1042,8 +1043,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     releaseExperiment(projectId, noteId) {
       return releaseExperiment(db, projectId, noteId);
     },
-    reviewDirections(projectId, missionId, limit = -1) {
-      return reviewDirections(db, projectId, missionId, limit);
+    reviewDirections(projectId, missionId, limit = -1, crewResult) {
+      return reviewDirections(db, projectId, missionId, limit, crewResult);
     },
     comparisonRevisions(projectId) {
       return db.prepare('SELECT id, label FROM revision WHERE project_id = ? ORDER BY created_at DESC, rowid DESC').all(projectId);
@@ -1259,7 +1260,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     productionDirection: canvas.productionDirection,
     canvasVersions,
     latestRevision: canvasVersions.latest,
-    postBrief(projectId, { id, brief }, view, filmOutcome, { teamCheck, directionMission, contributorTask, comparisonOption, viewerNote, choiceResponse } = {}) {
+    postBrief(projectId, { id, brief }, view, filmOutcome, { teamCheck, directionMission, contributorTask, comparisonOption, viewerNote, choiceResponse, crewDirection } = {}) {
       const text = required(brief, 'Project brief', view ? noteLimit : briefLimit);
       if (typeof id !== 'string' || !briefId.test(id)) throw new StudioError('Refresh the Canvas before posting.');
       return write(() => {
@@ -1281,6 +1282,14 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
           throw new StudioError('That post was already saved. Start a new post to send different text.', 409);
         }
         canvas.attach(projectId, id, binding, result.changes, filmOutcome);
+        if (crewDirection) {
+          if (teamCheck || directionMission || comparisonOption || viewerNote || choiceResponse) {
+            throw new StudioError('Choose one source for this direction.', 409);
+          }
+          missions.crewTests.attach(projectId, id, crewDirection, binding, filmOutcome, result.changes);
+        } else if (!result.changes && db.prepare('SELECT 1 FROM crew_test_direction WHERE brief_id = ?').get(id)) {
+          throw new StudioError('Return to the saved attempt before retrying.', 409);
+        }
         if (choiceResponse) choiceResponses.attach(projectId, binding?.revisionId, choiceResponse, id, filmOutcome, result.changes);
         else if (!result.changes && db.prepare('SELECT 1 FROM choice_response WHERE brief_id = ?').get(id)) {
           throw new StudioError('Reopen the saved viewer response before retrying.', 409);
@@ -1336,7 +1345,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         else if (!result.changes && db.prepare('SELECT 1 FROM team_check_note WHERE brief_id = ?').get(id)) {
           throw new StudioError('Start a separate note for a different check.', 409);
         }
-        if (result.changes && !filmOutcome && !teamCheck && !viewerNote) missions.prepareToolSearchForNewBrief(projectId, id);
+        if (result.changes && !filmOutcome && !teamCheck && !viewerNote && !crewDirection) missions.prepareToolSearchForNewBrief(projectId, id);
         return id;
       });
     },
