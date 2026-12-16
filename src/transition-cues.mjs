@@ -38,7 +38,8 @@ export const cueLine = (value, name) => required(value, name, 60).replace(/\s+/g
 // catalog as the player so an invented setting cannot become a handoff.
 export function transitionAdvice({ roleId, crew, canvasSource }) {
   const words = canvasSource?.returnLabels;
-  const tests = canvasSource?.firstPlayId ? guestChecks : checks;
+  const guest = canvasSource?.firstPlayId || canvasSource?.exitReplyId;
+  const tests = guest ? guestChecks : checks;
   const properties = crew ? Object.fromEntries(crew.map(id => [id, oneOf(assignments[id])]))
     : roleId === 'editor' ? { landmark: words ? oneOf([words.landmark]) : label, position: oneOf(returnAnchors) }
     : roleId === 'sound-effects-designer' ? { sound: oneOf(words?.sound ? [words.sound] : Object.keys(returnSounds)), caption: words ? oneOf([words.caption]) : label }
@@ -57,10 +58,10 @@ export function transitionAdvice({ roleId, crew, canvasSource }) {
         ? `Try “${cueLine(values.landmark, 'Marker')}” at the ${values.position.replace('-', ' ')}. Check that the marker leaves the next action visible.`
         : roleId === 'sound-effects-designer'
         ? `Try ${returnSounds[values.sound]} with “${cueLine(values.caption, 'Caption')}”. Listen after Skip and full playback. On mute, check the caption alone.`
-        : canvasSource?.firstPlayId
+        : guest
         ? `With a new player, let them choose how to play. ${tests[values.check]} Then test ${values.first} yourself.`
         : `Start with ${values.first}, then try ${values.first === 'Skip' ? 'full playback' : 'Skip'} for each cue. ${tests[values.check]} Repeat on mute using the caption alone for the sound version.`;
-      const checksToTry = roleId === 'playability-specialist' && canvasSource?.returnComparisonId
+      const checksToTry = roleId === 'playability-specialist' && (canvasSource?.returnComparisonId || canvasSource?.exitReplyId)
         ? [canvasSource.playerCheck, canvasSource.firstMoveCheck, canvasSource.recutCheck] : [];
       return { status: 'completed', answer: [...checksToTry, answer].filter(Boolean).join('\n') };
     } catch {

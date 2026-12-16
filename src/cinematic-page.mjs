@@ -133,7 +133,7 @@ function savedEvent(kind, event, selected) {
   return `<option value="${e(event)}"${selected === event ? ' selected' : ''}>${e(storyEvent(kind, event).label)}</option>`;
 }
 
-function team(base, { previous, current, scope, exitCheck }) {
+function team(base, { previous, current, scope, exitCheck, guest }) {
   if (!previous) return '';
   const move = exitCheck && returnMove(exitCheck.action);
   const question = exitCheck
@@ -149,6 +149,14 @@ function team(base, { previous, current, scope, exitCheck }) {
       <input type="hidden" name="scopeId" value="${e(scope.id)}">
       ${exitCheck ? `<p>Review the test summary below. Your edits go to the crew only when you request a discussion.</p>
         <label class="row"><input type="checkbox" name="exitReportId" value="${e(exitCheck.id)}" checked>Include the Watch and Skip pass or fail results</label>` : ''}
+      ${guest ? `<article class="first-response">
+        <h3>One player’s response</h3>
+        <p>${e(guest.qa)} · Game reported · ${e(guest.exit)}</p>
+        <p><strong>${e(guest.reaction)}</strong> · “${e(guest.observation)}”</p>
+        <p class="meta">${guest.move ? 'Game reported · ' + e(guest.move) : 'No first move shared'}</p>
+        <label class="first-move"><input type="checkbox" autocomplete="off" name="exitReplyId" value="${e(guest.id)}">
+          <span>Include this response with the matching QA results in the private team discussion</span></label>
+      </article>` : ''}
       <label>Saved event<select name="transition">${previous.cues.map(cue => savedEvent(previous.kind, cue.event, exitCheck?.event)).join('')}</select></label>
       ${previous.kind === 'custom' ? `<label>What should the player do next? (optional)
         <input name="nextAction" maxlength="120" placeholder="Steer toward the next yellow light"${move ? ` value="${e(move.slice(0, 120))}"` : ''}>

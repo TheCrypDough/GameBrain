@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { readFile } from 'node:fs/promises';
-import { installCinematics, isGameEvent, returnPlayer } from './cinematic-player.mjs';
+import { installCinematics, isGameEvent, observeReturns, returnPlayer } from './cinematic-player.mjs';
 import { createStoryAudio } from './story-audio.js';
 import { isStoryBuild, readStory } from './story-game.mjs';
 import { cueLine, returnAnchors, returnSounds } from './transition-cues.mjs';
@@ -119,7 +119,8 @@ function playerScript(cues) {
   });
   const returns = cues.filter(cue => cue.returnCue).map(({ event, returnCue }) => [event, returnCue]);
   const effects = returns.length ? `, (${returnPlayer.toString()})(${JSON.stringify(returns)}, ${createStoryAudio.toString()})` : '';
-  const script = `(${installCinematics.toString()})(${JSON.stringify(runtime)}${effects});`;
+  const observer = `(${observeReturns.toString()})(${JSON.stringify(cues.map(cue => cue.event))}${effects})`;
+  const script = `(${installCinematics.toString()})(${JSON.stringify(runtime)}, ${observer});`;
   return Buffer.from(script.replaceAll('\r\n', '\n'));
 }
 

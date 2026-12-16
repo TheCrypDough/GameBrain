@@ -1279,11 +1279,17 @@ textarea { resize: vertical; }
 .first-sheet textarea { font-size: 1rem; }
 .first-invite { margin: 18px 0; }
 .first-response { padding: 8px 0 16px; border-top: 1px solid var(--rule); overflow-wrap: anywhere; }
-.first-response a, .first-desk a:not(.action) { color: var(--accent); }
+.first-response a:not(.action), .first-desk a:not(.action) { color: var(--accent); }
 .first-desk .cue-check { border-left: 2px solid var(--accent); padding-left: 12px; }
 .first-desk { overflow-wrap: anywhere; }
 .first-desk .panel + .panel { margin-top: 0; }
 .first-desk .row { justify-content: space-between; }
+.return-desk article .cue-change { color: var(--accent); font-size: .94rem; }
+.return-desk article .meta { color: var(--muted); }
+.return-desk .first-response summary { padding-block: 8px; }
+@media (max-width: 780px) {
+  .return-desk:has([data-expires]) #invite { order: -1; }
+}
 .film-heading.cue-heading { margin: 16px 0; }
 .film-heading h1 { margin: 10px 0 0; }
 .film-desk blockquote { margin: 10px 0 16px; font-size: 1.25rem; line-height: 1.4; text-wrap: pretty; }

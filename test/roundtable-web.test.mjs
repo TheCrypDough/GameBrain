@@ -27,6 +27,7 @@ import { readSelected } from '../src/source-files.mjs';
 import { applyReviewedSource, createSourceReviewRunner, sourceSpecialist } from '../src/source-review.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
+import { backupStudio, restoreStudioBackup } from '../src/studio-recovery.mjs';
 import { createWebBuilds, webBuildFingerprint } from '../src/web-build.mjs';
 import { createWorkbenchFiles } from '../src/workbench-files.mjs';
 
@@ -60,10 +61,11 @@ async function studio(t, specialist, teamModel, coordinate = false, sourceAddres
       if (sourceAddress && packet.canvasReference?.tests?.some(item => item.exits)) {
         models.push(packet);
         const keys = request.format.properties;
-        const visual = { landmark: 'Reset the station', position: 'top-center' };
-        const audio = { sound: 'chime', caption: 'Chime · Reset the station' };
+        const landmark = JSON.stringify(packet).includes('Call rescue') ? 'Call rescue' : 'Reset the station';
+        const visual = { landmark, position: 'top-center' };
+        const audio = { sound: 'chime', caption: 'Chime · ' + landmark };
         const answer = keys.visual ? { visual, audio, recommendation: 1, priority: 'first input' } :
-          keys.landmark ? visual : keys.sound ? audio : keys.check ? { check: 'input', first: 'Skip' } :
+          keys.landmark ? visual : keys.sound ? audio : keys.check ? { check: keys.check.enum[0], first: 'Skip' } :
           Object.fromEntries(Object.entries(keys).map(([key, field]) => [key, field.enum[0]]));
         return { complete: true, message: { role: 'assistant', content: JSON.stringify(answer) } };
       }
@@ -415,7 +417,10 @@ ${before}
   if (previous < 3 && charge === 3) window.GameBrainCinematics?.play('signal.restored')?.then(exit => {
     const radio = document.createElement('button');
     radio.textContent = 'Call rescue';
-    radio.onclick = () => { ${fixing ? '' : "if (exit === 'ended') "}radio.textContent = 'Rescue online.'; };
+    radio.onclick = () => {
+      ${fixing ? '' : "if (exit === 'ended') "}radio.textContent = 'Rescue online.';
+      window.GameBrainCinematics?.reportMove?.('Call rescue', radio.textContent);
+    };
     document.body.append(radio);
   });`;
     return reply({ done: true, done_reason: 'stop', message: { role: 'assistant', content: JSON.stringify({
@@ -686,12 +691,166 @@ ${before}
   await page.reload();
   assert.match(await panel.innerText(), /Game source.*Watch · Still passes.*Skip · Fixed/su);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await firstTimePlayer({ app, page, browser, fixed, fault, returnPath, panel, inspect });
   assert.deepEqual(errors, []);
   assert.deepEqual(store.revisionWebBuild(project, savedGame).build, cut);
   assert.equal(await readFile(file, 'utf8'), before);
   assert.deepEqual(store.revisionWebBuild(project, original).build, build);
   assert.deepEqual(store.catalog(), []);
 });
+
+async function firstTimePlayer({ app, page, browser, fixed, fault, returnPath, panel, inspect }) {
+  const { origin, send, post, models, tick, project, store } = app;
+  const desk = returnPath + '/' + fixed.id + '/first-play';
+  const earlier = returnPath + '/' + fault.id + '/first-play';
+  const invite = report => ({ revisionId: report.revisionId, manifestSha256: report.manifestSha256 });
+  const request = (action, token, fields = {}) => send('/first-play', { action, token, ...fields }, false);
+  const feedback = store.returnFeedback;
+  async function access(path, report) {
+    assert.equal(await post(path, invite(report)), path);
+    const text = await (await send(path)).text();
+    const key = text.match(/\/first-play#([\w-]{32})/u)[1];
+    const start = await (await request('start', key)).json();
+    assert.equal(start.event, 'signal.restored');
+    assert.doesNotMatch(JSON.stringify(start), /Rescue|station\.mjs|signal footage|cinematicReturn|reportId|manifestSha256|#pulse|expected/i);
+    return start;
+  }
+  assert.equal((await send(desk, invite(fault))).status, 409);
+  assert.ok([302, 303, 401, 403].includes((await send(desk, invite(fixed), false)).status));
+  const old = await access(earlier, fault);
+  const reply = { reaction: 'stuck', observation: 'I kept trying the call button.', exit: 'skipped', muted: 'false' };
+  assert.equal((await request('send', old.token, { ...reply, reportId: fixed.id })).status, 200);
+  assert.equal((await request('send', old.token, reply)).status, 410);
+  const [past] = feedback.list(fault);
+  assert.equal(past.qa, 'QA · Skip failed');
+  assert.equal(feedback.list(fixed).length, 0);
+  const left = await access(desk, fixed);
+  assert.equal((await request('leave', left.token)).status, 200);
+  assert.equal(feedback.list(fixed).length, 0);
+  await panel.getByText('Invite a first-time player').tap();
+  await page.waitForURL(origin + desk);
+  await page.getByText('Create single-use link').tap();
+  const link = await page.locator('[data-link]').inputValue();
+  const guest = await browser.newPage({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
+  guest.setDefaultTimeout(8000);
+  await guest.goto(link);
+  assert.equal(new URL(guest.url()).hash, '');
+  await guest.locator('[data-start]').tap();
+  const game = guest.frameLocator('iframe');
+  await game.locator('#frequency').selectOption('7');
+  assert.equal((await request('start', new URL(link).hash.slice(1))).status, 410);
+  const asset = await guest.locator('iframe').getAttribute('src');
+  assert.doesNotMatch(await guest.locator('body').innerText(), /Call rescue|QA|Rescue online|station\.mjs|I kept trying|Signal returns/u);
+  for (let i = 0; i < 3; i++) await game.locator('#pulse').tap();
+  await game.locator('#gb-skip').tap();
+  await game.getByRole('button', { name: 'Call rescue' }).tap();
+  await game.getByText('Rescue online.').waitFor();
+  await guest.locator('[data-finish]').tap();
+  assert.match(await guest.locator('[data-exit]').innerText(), /Skip/u);
+  const include = guest.locator('[data-include]');
+  assert.equal(await include.isChecked(), false);
+  await include.check();
+  await guest.getByLabel('I guessed').check();
+  const note = 'I guessed because the rescue control looked like a message.';
+  await guest.locator('textarea').fill(note);
+  assert.ok(await guest.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await guest.getByRole('button', { name: 'Share response' }).tap();
+  await guest.getByText(/Response shared/u).waitFor();
+  await guest.close();
+  assert.ok([404, 410].includes((await send(asset, undefined, false)).status));
+  const [first] = feedback.list(fixed);
+  assert.match(first.move, /^Call rescue → Rescue online\./u);
+  assert.equal(first.qa, 'QA · Skip passed');
+  await page.reload();
+  const responses = page.locator('#responses');
+  await responses.getByText('I guessed', { exact: true }).waitFor();
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await responses.locator('summary').tap();
+  assert.match(await responses.innerText(), /QA · Skip passed.*I guessed.*QA · Skip failed.*I kept trying/su);
+  await responses.getByText('Review with the transition team').tap();
+  await page.waitForURL('**/cinematics?*#return-to-play');
+  const form = page.locator('#return-to-play form');
+  const selected = form.locator('[name=exitReplyId]');
+  assert.equal(await selected.isChecked(), false);
+  const endpoint = new URL(page.url()).pathname;
+  const draft = await form.evaluate(node => Object.fromEntries(new FormData(node)));
+  assert.equal(draft.exitReportId, fixed.id);
+  assert.equal(draft.exitReplyId, undefined);
+  const without = await post(endpoint, draft);
+  assert.doesNotMatch(JSON.stringify(inspect(without)), /I guessed because|I kept trying/u);
+  const unshared = models.length;
+  for (let i = 0; i < 10; i++) await tick();
+  assert.equal(models.length - unshared, 5);
+  assert.doesNotMatch(JSON.stringify(models.slice(unshared)), /I guessed because|I kept trying/u);
+  await selected.check();
+  const share = await form.evaluate(node => Object.fromEntries(new FormData(node)));
+  assert.equal(share.exitReplyId, first.id);
+  assert.equal((await send(endpoint, share)).status, 409);
+  share.requestId = randomUUID();
+  for (const bad of [{ exitReplyId: past.id }, { exitReportId: '' }, { exitReportId: fault.id }]) {
+    assert.equal((await send(endpoint, { ...share, ...bad })).status, 409);
+  }
+  const next = await access(desk, fixed);
+  assert.equal((await request('send', next.token, { reaction: 'stuck', observation: 'I missed the channel.' })).status, 200);
+  assert.equal(feedback.list(fixed)[0].qa, 'No matching path');
+  const sent = await post(endpoint, share);
+  const mission = inspect(sent);
+  assert.equal(mission.tasks.length, 5);
+  const source = JSON.parse(mission.tasks[0].input).specialistWork.canvasSource;
+  assert.equal(source.exitReplyId, first.id);
+  assert.equal(source.canvasReference.revisionId, fixed.revisionId);
+  const before = models.length;
+  for (let i = 0; i < 5; i++) {
+    await tick(); await tick();
+    const task = inspect(sent).tasks[i];
+    assert.equal(task.run_state, 'completed', task.last_error ?? task.answer);
+  }
+  const packets = models.slice(before);
+  assert.equal(packets.length, 5);
+  assert.ok(packets[0].sourcePost.text.includes(note));
+  assert.match(packets[0].sourcePost.text, /QA · Skip passed.*Game reported.*Call rescue → Rescue online/su);
+  assert.doesNotMatch(JSON.stringify(packets), /I kept trying|I missed the channel|scene\.mp4|#pulse|station\.mjs/u);
+  assert.match(inspect(sent).tasks[3].answer, /what the player thought.*What did you expect/su);
+  assert.ok(!JSON.stringify(packets).includes(new URL(link).hash.slice(1)));
+  assert.equal(store.browserQaJobs.get(project, fixed.id).passed, 2);
+  await page.goto(origin + desk);
+  const selectedNote = responses.locator('article').filter({ hasText: note });
+  assert.equal(await selectedNote.getByText('Team discussion · Cues proposed').getAttribute('href'), sent);
+  assert.equal(await responses.getByText('Try both cues in the game').count(), 1);
+  assert.doesNotMatch(await (await send(earlier)).text(), /Try both cues in the game|I guessed because/u);
+  const compare = selectedNote.getByText('Try both cues in the game');
+  assert.ok(await compare.evaluate(node => getComputedStyle(node).color !== getComputedStyle(node).backgroundColor));
+  await compare.tap();
+  await page.waitForURL('**/cinematics/returns?*');
+  const setup = page.locator('#choose-cues');
+  assert.equal(await setup.locator('[name=event]').inputValue(), 'signal.restored');
+  assert.equal(await setup.locator('[name=fromMission]').inputValue(), mission.id);
+  assert.equal(await setup.locator('[name=landmark]').inputValue(), 'Call rescue');
+  await setup.locator('[name=name]').fill('Find the radio');
+  await setup.getByText('Create playable comparison').tap();
+  await page.waitForURL('**/comparisons/*');
+  const pairId = new URL(page.url()).pathname.split('/').at(-1);
+  const pair = store.comparisons.cuePair(project, pairId);
+  assert.equal(pair.revisionId, fixed.revisionId);
+  assert.equal(pair.event, 'signal.restored');
+  assert.equal(pair.visual.label, 'Call rescue');
+  assert.equal(pair.audio.label, 'Chime · Call rescue');
+  assert.equal(store.comparisons.get(project, pairId).verdict, null);
+  assert.equal(store.comparisons.firstPlays.list(project, pairId).length, 0);
+  const archive = join(app.root, 'backup');
+  const relocated = join(app.root, 'restored');
+  await backupStudio(app.state, archive);
+  const manifest = await restoreStudioBackup(archive, relocated);
+  assert.equal(manifest.schema, 100);
+  const restored = openStudio(join(relocated, 'studio.sqlite'), { stateDirectory: relocated });
+  try {
+    const report = restored.browserQaJobs.get(project, fixed.id);
+    assert.deepEqual(restored.returnFeedback.get(report, first.id), first);
+    assert.deepEqual(restored.returnFeedback.list(restored.browserQaJobs.get(project, fault.id)), [past]);
+    const builds = createWebBuilds({ storageDirectory: join(relocated, 'web-builds') });
+    await builds.verify(restored.revisionWebBuild(project, fixed.revisionId).build);
+  } finally { restored.close(); }
+}
 
 test('a plain language preview assigns the team and the QA Lead checks the result without manual steps',
   { skip: !chrome, timeout: 500_000 }, async t => {

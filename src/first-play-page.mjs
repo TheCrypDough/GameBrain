@@ -1,6 +1,7 @@
 import { e, layout, projectPath } from './studio-pages.mjs';
 import { reactions } from './first-play.mjs';
 import { storyEvent } from './story-game.mjs';
+import { returnGoal, returnMove } from './cinematic-check.mjs';
 
 const script = '<script type="module" src="/first-play.js"></script>';
 
@@ -9,7 +10,7 @@ export function invitation(active, film = false, fields = '') {
   const test = film ? 'Screening' : 'Playtest';
   const local = active && active.origin.startsWith('http:');
   return `<h2>${active.invite ? 'Ready for one ' + person : test + ' in progress'}</h2>
-        <p class="cue-change">${film ? '' : active.side === 'marker' ? 'Marker · ' : 'Sound · '}<span data-expires="${active.until}" data-id="${active.id}">15 minute link</span></p>
+        <p class="cue-change">${film || !active.side ? '' : active.side === 'marker' ? 'Marker · ' : 'Sound · '}<span data-expires="${active.until}" data-id="${active.id}">15 minute link</span></p>
         ${active.invite ? `<label>Private ${film ? 'screening' : 'play'} link<input data-link readonly autocomplete="off" value="${e(active.origin)}/first-${active.choice ? 'choice' : film ? 'screening' : 'play'}#${active.invite}"></label>
           <button type="button" class="action" data-copy>Copy link</button>
           <p role="status" data-copied></p>
@@ -55,6 +56,62 @@ export function firstPlayDesk(project, saved, pair, kind, active, replies) {
         ${saved.verdict ? `<a href="${path}?response=${r.id}#team-review">Review this note with the team →</a>` :
           `<a href="${path}#comparison-verdict">Record your own verdict before asking the team →</a>`}
       </article>`).join('')}
+    </section>
+  </div>${script}`, 'studio');
+}
+
+export function returnDesk(project, { original, check, report }, active, replies, prior, discussions) {
+  const base = projectPath(project.id);
+  const qa = base + '/workbench/browser-qa';
+  const path = qa + '/' + report.id;
+  const page = path + '/first-play';
+  const discuss = base + '/revisions/' + original.id + '/cinematics?returnReport=' + report.id;
+  const changed = check.baseline;
+  function handoff(reply) {
+    const mission = discussions.get(reply.id);
+    const review = `${discuss}&amp;response=${e(reply.id)}#return-to-play`;
+    if (!mission) return `<a href="${review}">Review with the transition team →</a>`;
+    const setup = `${base}/revisions/${original.id}/cinematics/returns?fromMission=${e(mission.id)}&amp;fromTask=${e(mission.planner)}`;
+    return `<p><a href="${base}/missions/${e(mission.id)}">Team discussion${mission.planner ? ' · Cues proposed' : ''}</a> ·
+      <a href="${review}">Ask again</a></p>
+      ${mission.planner ? `<a class="action" href="${setup}">Try both cues in the game</a>` : ''}`;
+  }
+  return layout('First play', `<header class="cue-heading edit-heading">
+    <a class="back" href="${qa}?revision=${original.id}&amp;report=${report.id}#report-${report.id}">← ${e(project.title)} · ${e(original.label)}</a>
+    <h1>Can they find the next move?</h1>
+    <p>After <strong>${e(check.event)}</strong>, QA tried <strong>${e(returnMove(check.action))}</strong>
+      and looked for <strong>${e(returnGoal(check.expected))}</strong>.</p>
+    <p class="cue-change">${check.trials.map(t => (t.skip ? 'Skip' : 'Watch') + (t.problem ? ' failed' : ' passed')).join(' · ')}</p>
+  </header>
+  <div class="detail-grid studio-grid first-desk return-desk">
+    <section class="panel" id="responses">
+      <div class="row"><h2>First impressions</h2><a href="${page}#responses">Refresh</a></div>
+      ${replies.length ? `<p>${replies.length === 30 ? 'Latest 30 responses. ' : ''}Choose a note to discuss privately with your team.</p>`
+        : '<p>No responses yet. Let the player explore without naming the control. They can leave without sending a note.</p>'}
+      ${replies.map(r => `<article class="first-response">
+        <p class="cue-change">${e(r.qa)}<br>Game reported · ${e(r.exit)}</p>
+        <h3>${e(r.reaction)}</h3>
+        <p>“${e(r.observation)}”</p>
+        <p class="meta">${r.move ? 'Game reported · ' + e(r.move) : 'No first move shared'}</p>
+        <p class="cue-check">${e(r.check)}</p>
+        ${handoff(r)}
+      </article>`).join('')}
+      ${changed ? `<details class="first-response"><summary>Before · ${e(changed.label)}</summary>
+        <p>Changed · ${e(changed.change)}. Anonymous replies may come from different people.</p>
+        ${prior.slice(0, 3).map(r => `<p>${e(r.qa)} · ${e(r.exit)}<br><strong>${e(r.reaction)}</strong> · “${e(r.observation)}”</p>`).join('') || '<p>No earlier responses.</p>'}
+        <a href="${qa}/${e(changed.id)}/first-play">Open the earlier playtest</a></details>` : ''}
+      <p><a href="${path}/retest">Improve and retest</a> · <a href="#invite">Invite a player</a></p>
+    </section>
+    <section class="panel" id="invite">
+      ${active ? invitation(active) : `<h2>Invite one new player</h2>
+        <p>The link opens <strong>${e(original.label)}</strong> for up to 15 minutes. The player sees the entire game and its media. They won’t see this test, your notes or Studio tools.</p>
+        <p>Only share a build they may play. A link works once and ends when you sign out.</p>
+        <form method="post">
+          <input type="hidden" name="revisionId" value="${e(original.id)}">
+          <input type="hidden" name="manifestSha256" value="${e(report.manifestSha256)}">
+          <button class="action">Create single-use link</button>
+        </form>`}
+      <p class="meta">The player can share a note and optionally a first move. A reported move or time alone can’t tell you what they understood.</p>
     </section>
   </div>${script}`, 'studio');
 }

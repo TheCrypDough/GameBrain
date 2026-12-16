@@ -127,25 +127,20 @@ export function installCinematics(cues, returns) {
   }
   window.GameBrainCinematics = Object.freeze({
     play, get active() { return Boolean(active); }, get finished() { return active?.promise; },
-    reportMove(action, result) { if (!active) returns?.reportMove(action, result); }
+    reportMove(action, result) { if (!active) returns?.reportMove?.(action, result); }
   });
 }
 
-// Kept self-contained for the exported player. Unlock audio on the game
-// gesture. If autoplay is unavailable the written cue still reaches the player.
-export function returnPlayer(entries, synth) {
-  const cues = new Map(entries);
-  let context, player, hint, timer;
-  // Only a private comparison requests first moves. The game reports an accepted
-  // action, never the raw key, tap or contents of an input. Hint expiry is separate.
+// A private screening can ask about a single event even before the editor
+// adds a hint. Preserve the exact game and never observe raw controls.
+export function observeReturns(events, hints) {
+  if (window.parent === window || !location.pathname.startsWith('/screen-assets/') || !/^https?:$/u.test(location.protocol)) return hints;
   let compare, pending, attempt = 0;
-  if (window.parent !== window && location.pathname.startsWith('/screen-assets/') && /^https?:$/u.test(location.protocol)) {
-    window.addEventListener('message', event => {
-      if (event.source === window.parent && event.origin === location.origin &&
-          event.data?.type === 'gamebrain:compare-cue' && cues.has(event.data.event)) compare = event.data.event;
-    });
-    window.parent.postMessage({ type: 'gamebrain:cue-ready' }, location.origin);
-  }
+  window.addEventListener('message', event => {
+    if (event.source === window.parent && event.origin === location.origin &&
+        event.data?.type === 'gamebrain:compare-cue' && events.includes(event.data.event)) compare = event.data.event;
+  });
+  window.parent.postMessage({ type: 'gamebrain:cue-ready' }, location.origin);
   function reportMove(action, result) {
     if (!pending) return;
     const { event, started } = pending;
@@ -154,6 +149,23 @@ export function returnPlayer(entries, synth) {
     const ms = Math.round(performance.now() - started);
     window.parent.postMessage({ type: 'gamebrain:first-move', event, attempt, ms, action, result }, location.origin);
   }
+  return {
+    begin(name) { pending = undefined; hints?.begin(name); },
+    show(name, reason, muted) {
+      hints?.show(name, reason, muted);
+      if (name !== compare) return;
+      pending = { event: name, started: performance.now() };
+      window.parent.postMessage({ type: 'gamebrain:cue', event: name, reason, muted, attempt: ++attempt }, location.origin);
+    },
+    reportMove
+  };
+}
+
+// Kept self-contained for the exported player. Unlock audio on the game
+// gesture. If autoplay is unavailable the written cue still reaches the player.
+export function returnPlayer(entries, synth) {
+  const cues = new Map(entries);
+  let context, player, hint, timer;
   function fit() {
     if (!hint) return;
     const label = hint.firstElementChild;
@@ -197,7 +209,6 @@ export function returnPlayer(entries, synth) {
     player?.stop();
   }
   function begin(name) {
-    pending = undefined;
     clear();
     if (cues.get(name)?.kind !== 'sound') return;
     try {
@@ -240,15 +251,9 @@ export function returnPlayer(entries, synth) {
     fit();
     window.addEventListener('resize', fit);
     timer = setTimeout(clear, 5200);
-    // This is a convenience signal for the comparison screen. A game can
-    // send its own messages, so no verdict or playtest relies on this.
-    if (name === compare) {
-      pending = { event: name, started: performance.now() };
-      window.parent.postMessage({ type: 'gamebrain:cue', event: name, reason, muted, attempt: ++attempt }, location.origin);
-    }
   }
   for (const type of ['pointerdown', 'keydown', 'pagehide']) {
     window.addEventListener(type, event => { if (!event.repeat && hint) clear(); }, true);
   }
-  return { begin, show, reportMove };
+  return { begin, show };
 }

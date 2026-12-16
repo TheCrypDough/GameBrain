@@ -451,6 +451,19 @@ Choose **Draft same check** or use the scoped YOLO option. Inspect each path and
 
 In the [Weather Signal test](../test/roundtable-web.test.mjs), calling rescue works after Watch but fails after Skip. The staged correction passes both. The local model replies are scripted. The [docking test](../test/game-cinematics.test.mjs) replaces a shared video at just one event. The light stays red after Skip, so the report keeps the failure.
 
+##### Can a new player find the move?
+
+QA already knows which control to press. Someone playing for the first time may tap it by accident. Test one saved version before you spend time designing another hint.
+
+1. From a completed Watch and Skip report, choose **Invite a first-time player**. Confirm the revision and check the whole build, including media and metadata. **Create single-use link** lets the first person to start access the game for up to 15 minutes from creation. Share only with someone who may see that material. They may retain bytes already received.
+2. Send the link privately. On this computer use a separate guest browser profile. A second device needs access to the private HTTPS address. Keep Studio signed in. Ending the invitation, signing out or restarting Studio closes further access.
+3. Let the player explore without coaching. They can choose **Finish playing** to describe what they tried or **Leave without sharing**. New cinematic builds can report the first exit for the selected event even without a hint. For an optional first move, the game calls `window.GameBrainCinematics?.reportMove?.('Call rescue', 'Rescue online.')` on an accepted action. Use short public labels. The guest decides whether to include that move. Older builds may show no exit. Missing data cannot tell you how far they got.
+4. Read the note alongside QA for that path. In Weather Signal a player can guess correctly after Skip. Ask what they expected to happen. A game-reported delay alone cannot tell you where they looked. **Before** on a correction shows up to three earlier replies, with a link to the earlier playtest.
+5. **Review with the transition team** opens a private brief. Check the box to attach that one response and keep its matching QA report. The Editor, Sound Effects Designer and Playability Specialist can propose a cue and a way to test it with another player. The note never changes the QA outcome or publishes the game.
+6. Return to **First impressions**. The selected note links to its own discussion. Once the Main Studio Agent proposes both cues, choose **Try both cues in the game**. Edit the suggestions and choose **Create playable comparison** to save two private versions. Both start with an empty guest history.
+
+Schema 100 adds private responses for individual Watch and Skip reports. Keep the previous application, database and managed assets together before upgrading. Restore that set together for rollback. The [Weather Signal test](../test/roundtable-web.test.mjs) exercises a guest in an isolated browser profile, opt-in discussion and a relocated backup.
+
 ##### Connect another browser engine
 
 For another engine’s **browser export**, add a call in the game’s own async event handler before exporting. In this example the event name in Studio is `gate.open`. The pause and resume functions stand for your engine’s own input, simulation and audio controls.

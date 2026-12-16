@@ -22,6 +22,22 @@ export const firstPlaySchema = `
 
 export const reactions = { clear: 'I knew what to do', guessed: 'I guessed', stuck: 'I got stuck' };
 
+export function readGuestResponse(input) {
+  const reaction = choice(input.reaction, reactions, 'response');
+  const observation = required(input.observation, 'Your note', 320).replace(/\s+/gu, ' ');
+  const exit = input.exit ? choice(input.exit, { ended: true, skipped: true }, 'exit') : null;
+  if (exit ? !['true', 'false'].includes(input.muted) : input.muted || input.move) {
+    throw new StudioError('Check the scene details before sharing.');
+  }
+  const muted = exit ? Number(input.muted === 'true') : null;
+  let move;
+  if (input.move) {
+    try { move = readMove(JSON.parse(input.move)); } catch { /* Validate the parsed suggestion below. */ }
+    if (!move || Number(move.muted) !== muted) throw new StudioError('Uncheck the move and try again.');
+  }
+  return { reaction, observation, exit, muted, move: move ? JSON.stringify(move) : null };
+}
+
 export function firstPlayReport(saved, row) {
   const marker = row.revision_id === saved.baseline_id;
   const exit = row.exit === 'ended' ? 'Full playback' : row.exit === 'skipped' ? 'Skip' : 'No scene exit reported';
@@ -42,22 +58,11 @@ export function createFirstPlayStore(db, write, get, cuePair) {
         if (![saved.baseline_id, saved.candidate_id].includes(revisionId) || !cuePair(projectId, comparisonId)) {
           throw new StudioError('Reopen the cue comparison.', 409);
         }
-        const reaction = choice(input.reaction, reactions, 'response');
-        const observation = required(input.observation, 'Your note', 320).replace(/\s+/gu, ' ');
-        const exit = input.exit ? choice(input.exit, { ended: true, skipped: true }, 'exit') : null;
-        if (exit ? !['true', 'false'].includes(input.muted) : input.muted || input.move) {
-          throw new StudioError('Check the scene details before sharing.');
-        }
-        const muted = exit ? Number(input.muted === 'true') : null;
-        let move;
-        if (input.move) {
-          try { move = readMove(JSON.parse(input.move)); } catch { /* Validate the parsed suggestion below. */ }
-          if (!move || Number(move.muted) !== muted) throw new StudioError('Uncheck the move and try again.');
-        }
+        const { reaction, observation, exit, muted, move } = readGuestResponse(input);
         const id = randomUUID();
         db.prepare(`INSERT INTO first_play (id, comparison_id, revision_id, reaction, observation, exit, muted, move, submitted_at)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, comparisonId, revisionId, reaction, observation, exit,
-            muted, move ? JSON.stringify(move) : null, new Date().toISOString());
+            muted, move, new Date().toISOString());
         bindRetest(db, trial, projectId, revisionId, id, comparisonId);
       });
     },
@@ -80,7 +85,8 @@ export function createFirstPlayStore(db, write, get, cuePair) {
 const key = () => randomBytes(24).toString('base64url');
 export const retestSubject = (id, side) => 'retest:' + id + ':' + side;
 export const choiceSubject = revisionId => 'choice:' + revisionId;
-export function createFirstPlays({ sessions, clock, comparisons, firstScreenings, choiceResponses, teaserResponses, screenings, reserveScreening }) {
+export const returnSubject = reportId => 'return:' + reportId;
+export function createFirstPlays({ sessions, clock, comparisons, firstScreenings, choiceResponses, teaserResponses, returnFeedback, screenings, reserveScreening }) {
   const invites = new Map();
   function end(item) {
     if (item.screen) screenings.delete(item.screen);
@@ -114,6 +120,10 @@ export function createFirstPlays({ sessions, clock, comparisons, firstScreenings
   }
   return {
     current,
+    inviteReturn(session, projectId, { original, check, report }) {
+      open(session, projectId, returnSubject(report.id), { reportId: report.id, revisionId: original.id,
+        build: original.build, event: check.event });
+    },
     invite(session, projectId, saved, pair, side, build, trial) {
       open(session, projectId, trial ? retestSubject(trial.id, trial.side) : saved.id, { trial, comparisonId: saved.id,
         revisionId: side === 'marker' ? saved.baseline_id : saved.candidate_id,
@@ -153,7 +163,9 @@ export function createFirstPlays({ sessions, clock, comparisons, firstScreenings
         if (!film) reserveScreening();
         item.invite = undefined;
         item.reply = key();
-        const plan = item.teaserId ? { question: teaserQuestion, muted: false,
+        const plan = item.reportId ? { instruction: 'Play at your own pace. Finish when you have tried the game or get stuck.',
+          question: 'What did you try after the scene? If you got stuck earlier, where did that happen?' }
+          : item.teaserId ? { question: teaserQuestion, muted: false,
           instruction: 'Watch the clip once. Then mark the moment that shaped your expectation.' } : item.trial ? guestInstructions(item.trial) : {};
         if (film) {
           item.mediaKey = key();
@@ -172,7 +184,8 @@ export function createFirstPlays({ sessions, clock, comparisons, firstScreenings
         return { src: '/screen-assets/' + item.screen + '/', event, token: item.reply, ...plan };
       }
       if (action === 'active') return { active: true };
-      if (action === 'send' && item.choice) choiceResponses.save(item.projectId, item.revisionId, item.choice, input);
+      if (action === 'send' && item.reportId) returnFeedback.save(item.projectId, item.reportId, item.revisionId, input);
+      else if (action === 'send' && item.choice) choiceResponses.save(item.projectId, item.revisionId, item.choice, input);
       else if (action === 'send' && item.teaserId) teaserResponses.save(item.projectId, item.revisionId, item.teaserId, item.film, input);
       else if (action === 'send' && film) firstScreenings.save(item.projectId, item.revisionId, item.film, input, item.trial);
       else if (action === 'send') comparisons.firstPlays.save(item.projectId, item.comparisonId, item.revisionId, input, item.trial);
