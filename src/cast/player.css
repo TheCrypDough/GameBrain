@@ -46,7 +46,7 @@ details p { font-size:1rem; white-space:pre-line; }
 #fallback { font-size:.92rem; text-align:center; padding:24px; }
 @media (max-width:820px), (max-aspect-ratio:5/6) {
   main { display:block; }
-  .picture { position:relative; height:clamp(210px,41svh,460px); }
+  .picture { position:relative; height:clamp(210px, min(48svh, 108vw, 100svh - 348px), 520px); }
   .picture::after { background:linear-gradient(0deg,var(--surface),transparent 18%); }
   .picture .secondary { bottom:6px; left:max(env(safe-area-inset-left),12px); min-height:44px; padding:5px 10px; }
   article { padding:16px max(20px,env(safe-area-inset-right)) max(22px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left)); margin:auto; }

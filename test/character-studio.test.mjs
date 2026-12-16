@@ -13,7 +13,7 @@ import { blenderSpecialist, createBlenderRunner } from '../src/blender-runner.mj
 import { castAdvice, castCrew, castPacket, castStep } from '../src/cast/crew.mjs';
 import { defaultLook, looks, readLook } from '../src/cast/look.mjs';
 import { acting } from '../src/cast/model.mjs';
-import { buildPortrait, exportPortrait, voiceLevels } from '../src/cast/render.mjs';
+import { buildPortrait, dialogueWave, exportPortrait, voiceLevels } from '../src/cast/render.mjs';
 import { browserQaSpecialist } from '../src/browser-qa-plan.mjs';
 import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
 import { createFilmRunner, ffmpegSpecialist } from '../src/film-runner.mjs';
@@ -979,6 +979,25 @@ test('a playable scene cannot become a revision after the creator unpins the mod
   assert.ok(['blocked', 'failed'].includes(report.tasks[0].run_state), report.tasks[0].run_state);
   assert.equal(store.catalog().length, 0);
 });
+
+test('spoken lines keep the end of a 12 second reading and reject longer, silent and undecodable takes',
+  { skip: process.env.GAMEBRAIN_TEST_FFMPEG !== '1', timeout: 40000 }, async () => {
+    const make = expression => dialogueWave({ filename: 'take.wav' }, {
+      async stageAudio(_, path) {
+        if (!expression) return writeFile(path, 'Invalid');
+        await promisify(execFile)('ffmpeg', ['-nostdin', '-loglevel', 'error', '-f', 'lavfi', '-i', expression,
+          '-ac', '1', '-ar', '24000', '-f', 'wav', path]);
+      }
+    }, 'ffmpeg');
+    const { bytes, levels } = await make('sine=frequency=440:duration=12');
+    assert.equal(readVoiceWave(bytes), 12);
+    assert.equal(levels.length, 288);
+    assert.ok(levels.at(-1) > 0);
+    await assert.rejects(make('sine=frequency=440:duration=12.01'), /12 seconds/u);
+    await assert.rejects(make('sine=frequency=440:duration=0.05'), /0.1/u);
+    await assert.rejects(make('anullsrc=duration=0.5'), /audible/u);
+    await assert.rejects(make(), /Could not read/u);
+  });
 
 test('creators can hear and approve one line at a time without exporting Library names or source tags',
   { skip: process.env.GAMEBRAIN_TEST_FFMPEG !== '1', timeout: 100000 }, async t => {
