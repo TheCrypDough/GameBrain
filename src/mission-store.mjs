@@ -72,6 +72,7 @@ import { checkCorrection, matchesSourcePlan, previewHashes, validateAssignments,
 import { assignedReview, validateShortlist } from './source-coordinator.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 import { voiceScriptLimit, voiceSpecialist } from './voice-runner.mjs';
+import { soundSpecialist } from './earshot-runner.mjs';
 import { musicSpecialist } from './lyria-runner.mjs';
 import { tripoSpecialist } from './tripo-runner.mjs';
 import { sorceressSpecialist } from './sorceress-runner.mjs';
@@ -1002,6 +1003,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.playableTeaser') IS NOT NULL").get(missionId)) {
       throw new StudioError('Draft a new teaser to change the source revision or trim.', 409);
+    }
+    if (db.prepare('SELECT 1 FROM mission_task WHERE mission_id = ? AND agent_id = ?').get(missionId, soundSpecialist.id)) {
+      throw new StudioError('Draft another sound to change the cue or seed.', 409);
     }
     if (db.prepare('SELECT 1 FROM mission_task WHERE mission_id = ? AND agent_id = ?').get(missionId, musicSpecialist.id)) {
       throw new StudioError('Draft a new music mission to change its prompt.', 409);
@@ -6500,6 +6504,32 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return draft;
       });
     },
+    draftSoundCue(projectId, soundCue, { scopeId, requestId }) {
+      return write(() => {
+        const current = scope(projectId);
+        if (!current?.agents.includes(soundSpecialist.id) || !current.actions.includes('render') ||
+            scopeId !== current.id || !batchIdPattern.test(requestId ?? '')) {
+          throw new StudioError('Reopen Sound effects and allow Render for the Sound Effects Designer in this project.', 409);
+        }
+        const prior = db.prepare(`SELECT m.id, t.input FROM mission m JOIN mission_task t ON t.mission_id = m.id
+          WHERE m.project_id = ? AND t.agent_id = ? AND t.input ->> '$.soundRequest.requestId' = ?`)
+          .get(projectId, soundSpecialist.id, requestId);
+        const soundRequest = { requestId, scopeId };
+        if (prior) {
+          const saved = JSON.parse(prior.input);
+          if (saved.soundRequest.scopeId !== scopeId || !isDeepStrictEqual(saved.soundCue, soundCue)) {
+            throw new StudioError('Reopen Sound effects before making a different take.', 409);
+          }
+          return prior.id;
+        }
+        const draft = create(projectId, { title: `Make ${soundCue.title}`, goal: 'Create a private sound effect and check its WAV before audition.' });
+        insertTask(draft, 1, { specialist: soundSpecialist.name, agentId: soundSpecialist.id, action: 'render',
+          instructions: 'Make one local Earshot take. Report the match, actual length and sample peak. Leave the choice to the creator.' },
+        { workspace: current.workspace, soundCue, soundRequest });
+        if (current.mode === 'yolo') startReady(draft, current);
+        return draft;
+      });
+    },
     draftMusicCue(projectId, musicCue) {
       return write(() => {
         const current = scope(projectId);
@@ -6769,6 +6799,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         editorBatchBuild: editorRetests && steps.find(task => task.action === 'build'),
         browserQa: steps.some(task => task.agent_id === browserQaSpecialist.id),
         voiceCredits: requiresVoiceCredits(steps),
+        soundCue: steps.some(task => task.agent_id === soundSpecialist.id),
         musicCredits: requiresMusicCredits(steps),
         tripoCredits: requiresTripoCredits(steps),
         sorceressCredits: requiresSorceressCredits(steps),

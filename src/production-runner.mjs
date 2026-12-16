@@ -21,6 +21,7 @@ import { sourceSpecialist } from './source-review.mjs';
 import { findSpecialist, specialistConsultant } from './specialist-roster.mjs';
 import { StudioError } from './studio-fields.mjs';
 import { voiceSpecialist } from './voice-runner.mjs';
+import { soundSpecialist } from './earshot-runner.mjs';
 import { musicSpecialist } from './lyria-runner.mjs';
 import { tripoSpecialist } from './tripo-runner.mjs';
 import { sorceressSpecialist } from './sorceress-runner.mjs';
@@ -33,7 +34,7 @@ import { unrealBuildSpecialist } from './unreal-desktop.mjs';
 import { buildWorkerPrefix } from './build-network.mjs';
 import { modelTrialSpecialist } from './model-trial.mjs';
 
-export function createProductionRunner({ openBot, godot, localText, unity, unreal, ffmpeg, filmAssembly, blender, blenderModel, kimodo, motionbricks, nedoRunner, voice, music, tripo, higgsfield, sorceress, googleImage, genieWorld,
+export function createProductionRunner({ openBot, godot, localText, unity, unreal, ffmpeg, filmAssembly, blender, blenderModel, kimodo, motionbricks, nedoRunner, voice, sound, music, tripo, higgsfield, sorceress, googleImage, genieWorld,
   sourceReview, browserBuild, browserQa, portableEngine, networkBuild, modelTrial, desktopStartup, androidStartup }) {
   const local = new Map([
     [godotSpecialist.id, { specialist: godotSpecialist, runner: godot }],
@@ -47,6 +48,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     [motionbricksSpecialist.id, { specialist: motionbricksSpecialist, runner: motionbricks }],
     [nedoSpecialist.id, { specialist: nedoSpecialist, runner: nedoRunner }],
     [voiceSpecialist.id, { specialist: voiceSpecialist, runner: voice }],
+    [soundSpecialist.id, { specialist: soundSpecialist, runner: sound }],
     [musicSpecialist.id, { specialist: musicSpecialist, runner: music }],
     [tripoSpecialist.id, { specialist: tripoSpecialist, runner: tripo }],
     [sorceressSpecialist.id, { specialist: sorceressSpecialist, runner: sorceress }],
@@ -153,6 +155,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     if (agentId === kimodoSpecialist.id && action === 'build') kimodo.validate(input?.kimodoMotion);
     if (agentId === motionbricksSpecialist.id && action === 'build') motionbricks.validate(input?.motionbricksTransition);
     if (agentId === nedoSpecialist.id && action === 'build') nedoRunner.validate(input?.nedoSimulation);
+    if (agentId === soundSpecialist.id && action === 'render') sound.validate(input?.soundCue);
     if (agentId === musicSpecialist.id && action === 'render') music.validate(input?.musicCue);
     if (agentId === tripoSpecialist.id && action === 'build') tripo.validate(input?.tripoModel);
     if (agentId === sorceressSpecialist.id && action === 'build') sorceress.validate(input?.sorceressImage);
@@ -214,11 +217,11 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     kimodoConfigured: Boolean(kimodo),
     motionbricksReady: () => motionbricks?.ready() ?? false,
     async listAgents() {
-      const [remote, localModel, unityReady, unrealReady, ffmpegReady, blenderReady, modelReady, voices, musicReady, tripoReady, higgsfieldReady,
+      const [remote, localModel, unityReady, unrealReady, ffmpegReady, blenderReady, modelReady, voices, soundReady, musicReady, tripoReady, higgsfieldReady,
         sourceReady, browserQaReady, sorceressReady, googleImageReady, kimodoReady, genieReady, motionbricksReady] = await Promise.all([
         openBot.listAgents().catch(() => []), localText?.ready().catch(() => false),
         unity?.ready().catch(() => false), unreal?.ready().catch(() => false), ffmpeg?.ready().catch(() => false),
-        blender?.ready().catch(() => false), blenderModel?.ready().catch(() => false), voice?.options(), music?.ready(), tripo?.ready(),
+        blender?.ready().catch(() => false), blenderModel?.ready().catch(() => false), voice?.options(), sound?.ready(), music?.ready(), tripo?.ready(),
         higgsfield?.ready(), sourceReview?.ready().catch(() => false), browserQa?.ready().catch(() => false), sorceress?.ready(), googleImage?.ready(),
         kimodo?.ready().catch(() => false), genieWorld?.ready(), motionbricks?.ready()
       ]);
@@ -228,6 +231,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
         ...(portableEngine?.canBuildUnreal ? [unrealBuildSpecialist] : []),
         ...(unrealReady ? [editorSpecialists.unreal] : []), ...(ffmpegReady ? [ffmpegSpecialist] : []),
         ...(blenderReady ? [blenderSpecialist] : []), ...(modelReady ? [blenderModelSpecialist] : []),
+        ...(soundReady ? [soundSpecialist] : []),
         ...(voices?.length ? [voiceSpecialist] : []), ...(musicReady ? [musicSpecialist] : []), ...(tripoReady ? [tripoSpecialist] : []),
         ...(higgsfieldReady ? [higgsfieldSpecialist] : []), ...(sourceReady ? [sourceSpecialist] : []),
         ...(sorceressReady ? [sorceressSpecialist] : []),
@@ -366,6 +370,11 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
       if (!voice) throw new StudioError('Voice rendering is unavailable on this host.', 409);
       return voice.draftLocalNarrator(input);
     },
+    soundReady() { return sound?.ready() ?? false; },
+    async draftSound(input) {
+      if (!await sound?.ready()) throw new StudioError('Check the local Earshot installation on this host.', 409);
+      return sound.draft(input);
+    },
     musicReady() { return music?.ready() ?? false; },
     async draftMusic(input) {
       if (!await music?.ready()) throw new StudioError('Music generation is unavailable on this host.', 409);
@@ -402,7 +411,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
       return local.has(agentId) ? { prompts: [], approvals: [], browserTakeovers: [] } : openBot.pending(agentId);
     },
     async stop() {
-      await Promise.all([godot?.stop(), localText?.stop(), unity?.stop(), unreal?.stop(), ffmpeg?.stop(), filmAssembly?.stop(), blender?.stop(), blenderModel?.stop(), voice?.stop(), music?.stop(), tripo?.stop(),
+      await Promise.all([godot?.stop(), localText?.stop(), unity?.stop(), unreal?.stop(), ffmpeg?.stop(), filmAssembly?.stop(), blender?.stop(), blenderModel?.stop(), voice?.stop(), sound?.stop(), music?.stop(), tripo?.stop(),
         higgsfield?.stop(), sorceress?.stop(), googleImage?.stop(), sourceReview?.stop(), browserBuild?.stop(), browserQa?.stop(), portableEngine?.stop(), networkBuild?.stop(),
         modelTrial?.stop(), desktopStartup?.stop(), androidStartup?.stop(), kimodo?.stop(), motionbricks?.stop(), nedoRunner?.stop(), genieWorld?.stop()]);
     }

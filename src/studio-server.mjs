@@ -107,6 +107,7 @@ import { teaserSubject } from './teaser-responses.mjs';
 import { teaserOptions } from './teaser-advice.mjs';
 import { sceneTeaserPage } from './scene-teaser-page.mjs';
 import { buildMoments, filmMoment, momentPath, sceneToken } from './scene-teaser.mjs';
+import { createEarshotRunner } from './earshot-runner.mjs';
 import { createLyriaRunner } from './lyria-runner.mjs';
 import { createTripoRunner } from './tripo-runner.mjs';
 import { createHiggsfieldRunner } from './higgsfield-runner.mjs';
@@ -147,7 +148,7 @@ import { canRunAndroidStartup, createAndroidStartupRunner } from './android-star
 import { createAppleDistribution } from './apple-distribution.mjs';
 import { createGooglePlayDistribution } from './google-play-distribution.mjs';
 import { announcementEditPage, announcementPage, artDirectionPage, artGenerationPage, artReviewPage, candidateReviewPage, cityPage, comparisonIndex, comparisonPage, creatorEditPage, earthCamerasPage, flowMediaPage, gameDesignPage, geniePlaythroughPage,
-  feedbackInboxPage, feedbackThreadPage, filmPathsPage, filmRehearsalPage, gameplayPage, higgsfieldShotsPage, launchPlanPage, listingPreviewPage, modelTrialPage, musicPage,
+  feedbackInboxPage, feedbackThreadPage, filmPathsPage, filmRehearsalPage, gameplayPage, higgsfieldShotsPage, launchPlanPage, listingPreviewPage, modelTrialPage, musicPage, soundEffectsPage,
   canvasQuestionPage, canvasReplyPlanPage, environmentPage, kimodoGenerationPage, motionbricksTransitionPage, nedoPage, releaseHistoryPage, somaMotionPage, storyboardListPage, productionPermissions, rehearsalPage, stageTeamForm, storyboardPage, storyboardRenderPage, terrainPage, toolSearchPage, tripoModelsPage } from './studio-pages.mjs';
 import { createWebBuilds, downloadWebBuild, serveRehearsal, webBuildFingerprint } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
@@ -284,6 +285,7 @@ const storyboardRoute = new RegExp(`^/studio/projects/(${uuid})/content/storyboa
 const voiceRoute = new RegExp(`^/studio/projects/(${uuid})/content/voice(?:/([a-f0-9]{64})/(preview|library))?$`);
 const recordingRoute = new RegExp(`^/studio/projects/(${uuid})/content/(?:cuts/(${uuid})/)?record-voice$`);
 const promoRoute = new RegExp(`^/studio/projects/(${uuid})/content/cuts/(${uuid})/trailers/([a-f0-9]{64})$`);
+const soundRoute = new RegExp(`^/studio/projects/(${uuid})/content/sounds(?:/([a-f0-9]{64})/(preview|library))?$`);
 const musicRoute = new RegExp(`^/studio/projects/(${uuid})/content/music(?:/([a-f0-9]{64})/(preview|library))?$`);
 const blenderShotsRoute = new RegExp(`^/studio/projects/(${uuid})/content/shots$`);
 const cameraLessonRoute = new RegExp(`^/studio/projects/(${uuid})/content/shots/practice$`);
@@ -1198,6 +1200,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const browserQaTarget = path.match(browserQaRoute);
       const renderPreview = path.match(renderPreviewRoute);
       const voiceTarget = path.match(voiceRoute);
+      const soundTarget = path.match(soundRoute);
       const musicTarget = path.match(musicRoute);
       const assetTarget = path.match(libraryAssetRoute);
       const assetMedia = ['preview', 'download'].includes(assetTarget?.[4]);
@@ -1209,7 +1212,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         || environmentTarget?.[3] === 'course-map' || ['blend', 'bvh'].includes(motionGenerationTarget?.[4])
         || ['blend', 'cache'].includes(nedoTarget?.[4])
         || tripoModelsTarget?.[3] === 'download' || higgsfieldTarget?.[3] === 'preview' || geniePreviewTarget?.[3] === 'video' || generation?.[3] === 'preview'
-        || workbenchTarget?.[3] === 'image' || voiceTarget?.[3] === 'preview' || musicTarget?.[3] === 'preview'
+        || workbenchTarget?.[3] === 'image' || voiceTarget?.[3] === 'preview' || musicTarget?.[3] === 'preview' || soundTarget?.[3] === 'preview'
         || ['screenshot', 'inspection'].includes(browserQaTarget?.[3]) || gameDesignTarget?.[3] === 'download';
       const publicMedia = ['cover', 'watch/media', 'watch/captions'].includes(release?.[2]) || announcement?.[3];
       if (method !== 'GET' && method !== 'POST' &&
@@ -4789,6 +4792,35 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return redirect(response, `/studio/library/assets/${saved.assetId}#version-${saved.versionId}`);
           }
         }
+        if (soundTarget) {
+          const [, projectId, renderId, action] = soundTarget;
+          const base = '/studio/projects/' + projectId;
+          back = base + '/content/sounds';
+          if (method === 'GET' && !renderId) {
+            const project = store.project(projectId);
+            const cue = key => url.searchParams.has(key) ? store.content.soundTake(projectId, url.searchParams.get(key)) : undefined;
+            response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; media-src 'self'");
+            return page(response, soundEffectsPage(project, Boolean(reviewMedia && await runner.soundReady?.()),
+              store.content.soundTakes(projectId), store.missions.scope(projectId),
+              { example: url.searchParams.get('example'), source: cue('from'), selected: cue('take'), missionDispatch }));
+          }
+          if (method === 'POST' && !renderId) {
+            if (!runner.draftSound || !reviewMedia) throw new StudioError('Earshot is unavailable on this host.', 409);
+            store.project(projectId);
+            const fields = await formData(request, 4096, ['title', 'prompt', 'seconds', 'seed', 'scopeId', 'requestId']);
+            const draft = store.missions.draftSoundCue(projectId, await runner.draftSound(fields), fields);
+            return redirect(response, base + '/missions/' + draft);
+          }
+          if (reviewMedia && action === 'preview' && (method === 'GET' || method === 'HEAD')) {
+            return await reviewMedia.serve(request, response, store.content.soundTake(projectId, renderId).audio);
+          }
+          if (reviewMedia && libraryFiles && action === 'library' && method === 'POST') {
+            const cue = store.content.soundTake(projectId, renderId);
+            const saved = await pinRender(projectId, cue.id, cue.audio, { title: cue.title,
+              label: 'Sound effect · seed ' + cue.seed, tool: 'Earshot 1.0.0 · ' + cue.sound }, 'earshot-cue.wav');
+            return redirect(response, '/studio/library/assets/' + saved.assetId + '#version-' + saved.versionId);
+          }
+        }
         if (musicTarget) {
           const [, projectId, renderId, action] = musicTarget;
           const base = '/studio/projects/' + projectId;
@@ -7933,6 +7965,8 @@ async function start() {
   const { GAMEBRAIN_ESPEAK: espeak, GAMEBRAIN_ELEVENLABS_KEY_FILE: keyFileForVoice, GAMEBRAIN_ELEVENLABS_VOICES: allowedVoices } = process.env;
   const voice = espeak || keyFileForVoice || allowedVoices ? createVoiceRunner({ jobs: store.voiceJobs, scratchRoot: join(directory, 'render-work'),
     reviewMedia, loadReference, espeak, keyFile: keyFileForVoice, allowedVoices }) : undefined;
+  const sound = process.env.GAMEBRAIN_EARSHOT ? createEarshotRunner({ jobs: store.soundJobs, scratchRoot: join(directory, 'render-work'),
+    reviewMedia, executable: process.env.GAMEBRAIN_EARSHOT }) : undefined;
   const music = process.env.GAMEBRAIN_LYRIA_KEY_FILE ? createLyriaRunner({ jobs: store.musicJobs, scratchRoot: join(directory, 'render-work'),
     reviewMedia, keyFile: process.env.GAMEBRAIN_LYRIA_KEY_FILE }) : undefined;
   const tripo = process.env.GAMEBRAIN_TRIPO_KEY_FILE ? createTripoRunner({ jobs: store.tripoJobs, scratchRoot: join(directory, 'render-work'),
@@ -7982,7 +8016,7 @@ async function start() {
     weights: nedoWeights, recipesRoot: nedoRecipes, scratchRoot: join(directory, 'render-work')
   }) : undefined;
   const runner = createProductionRunner({ openBot: createOpenBotClient(), godot, localText, unity, unreal, ffmpeg, filmAssembly, blender, blenderModel, kimodo, motionbricks, nedoRunner, desktopStartup, androidStartup,
-    voice, music, tripo, higgsfield, sorceress, googleImage, genieWorld, sourceReview, browserBuild, browserQa, portableEngine, networkBuild, modelTrial });
+    voice, sound, music, tripo, higgsfield, sorceress, googleImage, genieWorld, sourceReview, browserBuild, browserQa, portableEngine, networkBuild, modelTrial });
   const worker = createMissionWorker({ missions: store.missions, runner,
     reviewNewRevision: createAutomaticRevisionReview({ store, runner, reviewMedia, webBuilds, androidApks, androidBundles }) });
   const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles,

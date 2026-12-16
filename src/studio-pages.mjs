@@ -84,6 +84,7 @@ import { researchSources } from './engine-research.mjs';
 import { changes, runLabel } from './research-evidence.mjs';
 import { creativeGuides, guidedCrewLimit } from './creative-guide.mjs';
 import { voiceProviders, voiceScriptLimit, voiceSpecialist } from './voice-runner.mjs';
+import { soundPromptLimit, soundSpecialist } from './earshot-runner.mjs';
 import { musicPromptLimit, musicSpecialist } from './lyria-runner.mjs';
 import { tripoFaceLimits, tripoPromptLimit, tripoSpecialist } from './tripo-runner.mjs';
 import { higgsfieldSpecialist, shotPromptLimit, shotRatios, shotResolutions } from './higgsfield-runner.mjs';
@@ -1105,7 +1106,7 @@ function assetVersion(asset, version, projects, pins) {
     <p><a class="quiet" href="${path}/download">Download this version</a></p>
     ${version.art_project_id ? `<p><a href="${projectPath(version.art_project_id)}/art-direction/${e(version.id)}">Open Art Direction comparison</a></p>` : ''}
     ${version.task_id ? `<p><a href="${projectPath(version.project_id)}/missions/${e(version.mission_id)}#task-${e(version.task_id)}">${
-      ({ handoff: 'Source specialist handoff', voice: 'Source voice mission', lyria: 'Source music mission',
+      ({ handoff: 'Source specialist handoff', voice: 'Source voice mission', lyria: 'Source music mission', earshot: 'Source sound mission',
         'blender-model': 'Source Blender model mission', tripo: 'Source Tripo mission', higgsfield: 'Source Higgsfield mission',
         sorceress: 'Source Sorceress mission', 'google-image': 'Source Google image mission', kimodo: 'Source Kimodo mission',
         genie: 'Source Genie mission', motionbricks: 'Source MotionBricks mission' })[version.source_kind]
@@ -1137,6 +1138,12 @@ function assetVersion(asset, version, projects, pins) {
       <dt>SHA-256</dt><dd><code>${e(version.sha256)}</code></dd>
     </dl>
     ${linked.length ? `<p>Used in ${linked.map(pin => `<a href="${projectPath(pin.id)}#project-assets">${e(pin.title)}</a>`).join(', ')}</p>` : ''}
+    ${version.source_kind === 'earshot' ? linked.map(pin => {
+      const base = projectPath(pin.id);
+      const game = projects.find(project => project.id === pin.id)?.media === 'game';
+      return `<p>${e(pin.title)} · <a href="${base}/content">Add to a cut as a sound effect</a>
+        ${game ? ` · <a href="${base}/missions/browser-assets?asset=${e(version.id)}">Use in browser build</a>` : ''}</p>`;
+    }).join('') : ''}
     ${choices.length ? `<form method="post" action="${path}/pin">
       <label>Project<select name="projectId">${options(Object.fromEntries(choices.map(project => [project.id, project.title])))}</select></label>
       <button class="quiet">Pin this version</button>
@@ -4480,6 +4487,7 @@ export function contentPage(project, cuts, canRecord) {
         <a class="quiet" href="${path}/content/motion">Motion capture</a>
         <a class="quiet" href="${path}/content/voice">Voice takes</a>
         ${canRecord ? `<a class="quiet" href="${path}/content/record-voice">Record voice</a>` : ''}
+        <a class="quiet" href="${path}/content/sounds">Sound effects</a>
         <a class="quiet" href="${path}/content/music">Generate music</a>
         <a class="quiet" href="${path}/content/tripo">Generate a 3D model</a>
         <a class="quiet" href="${path}/content/higgsfield">Higgsfield shots</a>
@@ -6132,6 +6140,57 @@ export function higgsfieldShotsPage(project, ready, shots, scope) {
     </section>`, 'studio');
 }
 
+const exampleSounds = {
+  bell: { title: 'Last Train · platform bell', prompt: 'a small brass bell', durationMs: 2500, seed: 21 },
+  rain: { title: 'Under the canopy', prompt: 'rain on a tin roof', durationMs: 4000, seed: 8 },
+  switch: { title: 'Power restored', prompt: 'a small mechanical toggle switch', durationMs: 350, seed: 17 }
+};
+
+export function soundEffectsPage(project, ready, cues, scope, { example, source, selected, missionDispatch }) {
+  const base = projectPath(project.id);
+  const path = base + '/content/sounds';
+  const enabled = scope?.agents.includes(soundSpecialist.id) && scope.actions.includes('render');
+  const initial = source ?? (Object.hasOwn(exampleSounds, example) ? exampleSounds[example] : undefined);
+  const seed = source ? (source.seed + 1) % 1000000 : initial?.seed ?? 21;
+  const heard = selected ? [selected, ...cues.filter(cue => cue.id !== selected.id)] : cues;
+  return layout('Sound effects', `<div class="hero"><a class="back" href="${base}/content">← Content Studio</a>
+    <h1>Sound effects</h1><p>Describe one sound. The Sound Effects Designer makes a private WAV with Earshot on this computer.</p>
+    <a href="${base}/team/sound-effects-designer">Talk with the Sound Effects Designer</a></div>
+    <div class="detail-grid studio-grid"><section class="panel" id="brief"><h2>${source ? 'Try another take' : 'Direct a sound'}</h2>
+      ${!ready ? `<p>Set <code>GAMEBRAIN_EARSHOT</code> to the local Earshot 1.0.0 executable on the Studio host.</p>
+          <a href="https://github.com/Leonxlnx/earshot/tree/7a7f7c5c70d4a763a1eca4b3666af7c77e313f97" target="_blank" rel="noreferrer">Earshot setup ↗</a>`
+        : !enabled ? `<p><a href="${base}/missions?agents=1#scope">Allow Render for the Sound Effects Designer</a> in this project.</p>`
+        : `<p class="muted">Start with a sound or write your own.</p>
+          <nav class="row" aria-label="Example sounds"><a class="quiet" href="${path}?example=bell#brief">Platform bell</a>
+            <a class="quiet" href="${path}?example=rain#brief">Roof rain</a><a class="quiet" href="${path}?example=switch#brief">Switch</a></nav>
+          <form method="post" action="${path}">
+            <input type="hidden" name="scopeId" value="${e(scope.id)}">
+            <input type="hidden" name="requestId" value="${randomUUID()}">
+            <label>Cue name<input name="title" maxlength="90" value="${e(initial?.title)}" required></label>
+            <label>What makes the sound?<input name="prompt" maxlength="${soundPromptLimit}" placeholder="A brass bell rings once" value="${e(initial?.prompt)}" required></label>
+            <div class="row"><label>Length in seconds<input name="seconds" type="number" min="0.1" max="10" step="0.001" required value="${(initial?.durationMs ?? 1500) / 1000}"></label>
+            <label>Seed<input name="seed" type="number" min="0" max="999999" step="1" value="${seed}" required></label></div>
+            <p class="muted">Change the seed to try a variation. A single strike can finish early or ring past the requested length.</p>
+            <button class="action">${scope.mode === 'mission' ? 'Review sound mission' : missionDispatch ? 'Make sound locally' : 'Queue sound for later'}</button>
+          </form>`}</section>
+    <section><h2>Listen to the takes</h2>
+      ${heard.length ? `<ul class="mission-steps">${heard.map(cue => `<li class="panel" id="take-${e(cue.id)}">
+        <h3>${e(cue.title)}</h3><p>${e(cue.prompt)}</p>
+        <audio class="library-audio" controls preload="none" src="${path}/${e(cue.id)}/preview" aria-label="${e(cue.title)} · seed ${cue.seed}"></audio>
+        <p>${cue.approximate ? 'Closest guess' : 'Earshot match'} · <code>${e(cue.sound)}</code> · seed ${cue.seed}</p>
+        ${cue.missing.length ? `<p>Unmatched words · ${e(cue.missing.join(', '))}</p>` : ''}
+        ${cue.checksPassed ? '' : '<p>Earshot flagged this take. Listen for clicks or rough edges before using it.</p>'}
+        <p class="muted">${cue.durationSeconds.toFixed(3)} s${cue.durationIgnored || Math.abs(cue.durationSeconds * 1000 - cue.durationMs) > 1
+          ? ` · requested ${cue.durationMs / 1000} s` : ''} · peak ${cue.peakDbfs} dBFS at ${cue.peakSeconds.toFixed(3)} s</p>
+        <div class="row"><form method="post" action="${path}/${e(cue.id)}/library"><button class="action">Pin WAV to Library</button></form>
+          ${ready && enabled ? `<a class="quiet" href="${path}?from=${e(cue.id)}#brief">Try another take</a>` : ''}
+          <a href="${base}/missions/${e(cue.mission_id)}">Sound mission</a></div>
+      </li>`).join('')}</ul>` : '<p class="empty">Your first take will stay here for review. Pin it to use it in a cut or game.</p>'}
+      <p class="muted">${project.media === 'game' ? 'Play the action twice, once muted. Does the image still tell you what changed?'
+        : 'Try the same cue just before the cut and right on it. Does the sound make you anticipate the next shot?'}</p>
+    </section></div>`, 'studio');
+}
+
 export function musicPage(project, ready, cues, scope) {
   const base = projectPath(project.id);
   const path = base + '/content/music';
@@ -6516,6 +6575,7 @@ export function cutPage(project, { cut, feedback, experiment, cueReview, storybo
         </form></details>` : ''}
     </section>
     <section class="panel feedback" id="audio-cues"><h2>Music and sound effects</h2>
+      <p><a href="${base}/content/sounds">Make a sound effect</a></p>
       <p><a href="${base}/content/music">Generate music</a></p>
       ${audioCues.length ? `<ol class="mission-steps">${audioCues.map(cue => `<li>
         ${audioCueEvidence(cue)}<details><summary>Edit cue</summary>
@@ -7356,7 +7416,8 @@ export function browserAssetsPage(project, assets, scope, selected) {
   const enabled = scope?.agents.includes(browserBuildSpecialist.id) && scope.actions.includes('build');
   const labels = Object.fromEntries(assets.map(asset => [asset.version_id, `${asset.title} · ${asset.label} · ${asset.filename}`]));
   const selectedAsset = assets.find(asset => asset.version_id === selected);
-  const suggestedPath = selectedAsset?.filename === 'deformation.glb' ? 'models/deformation.glb' : '';
+  const weatherCue = selectedAsset?.filename === 'earshot-cue.wav';
+  const suggestedPath = selectedAsset?.filename === 'deformation.glb' ? 'models/deformation.glb' : weatherCue ? 'signal.wav' : '';
   const row = index => `<fieldset><legend>Library asset</legend>
     <label>Pinned asset version<select name="asset-${index}" required><option value="">Choose a version</option>${options(labels, index === 0 ? selected : undefined)}</select></label>
     <label>Path inside ${browserAssetDirectory}<input name="path-${index}" maxlength="${browserAssetPathLimit}" value="${index === 0 ? suggestedPath : ''}" placeholder="models/beacon.glb" required></label>
@@ -7367,6 +7428,7 @@ export function browserAssetsPage(project, assets, scope, selected) {
       ${!enabled ? `<p><a href="${base}?agents=1#scope">Allow Build for the Vite Browser Build Specialist</a>.</p>`
         : !assets.length ? '<p><a href="/studio/library">Pin a supported model, image, audio, video, or font from Library.</a></p>'
           : `<form method="post" action="${base}/browser-assets">
+            ${weatherCue ? '<p>Weather Signal plays <code>signal.wav</code> when the station comes back online. For your own game, use its expected filename.</p>' : ''}
             <p>Use the path your game expects. The files become part of the build and can be downloaded after publication.</p>
             <div data-asset-rows>${row(0)}</div>
             <template data-asset-template>${row('new')}</template>
@@ -7578,6 +7640,7 @@ export function specialistConversationPage(project, role, history, scope, guides
       ${[toolResearchRoleId, 'open-source-scout'].includes(role.id) ? `<a class="quiet" href="${base}/tools">Project tools</a>` : ''}
       ${['free-asset-scout', 'texture-and-materials-artist'].includes(role.id) ? '<a href="https://polyhaven.com/textures" target="_blank" rel="noreferrer">Poly Haven textures ↗</a>' : ''}
       ${role.id === 'sound-effects-designer' ? '<a href="https://github.com/Leonxlnx/earshot/tree/main/skills/earshot" target="_blank" rel="noreferrer">Earshot guide ↗</a>' : ''}
+      ${['sound-effects-designer', 'audio-performance-lead'].includes(role.id) ? `<a class="quiet" href="${base}/content/sounds">Sound effects</a>` : ''}
       ${musicRole ? `<a class="quiet" href="${base}/content/music">Generate music</a>` : ''}
       ${['3d-modeler', 'art-assets-lead'].includes(role.id) ? `<a class="quiet" href="${base}/content/tripo">Generate a 3D model</a>` : ''}</div></div>
     ${researchPanel(base, role, scope)}
@@ -8433,6 +8496,12 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
         <form method="post" action="${projectPath(mission.project_id)}/content/voice/${e(task.delivery_id)}/library"><button class="quiet">Pin take to Library</button></form>
       </div>` : ''}
       <a href="${projectPath(mission.project_id)}/content/voice">Open voice takes</a></div>` : ''}
+    ${edit?.soundCue ? `<div class="review"><h4>Sound effect</h4>
+      <p>${e(edit.soundCue.title)} · ${e(edit.soundCue.tool)} · seed ${edit.soundCue.seed} · requested ${edit.soundCue.durationMs / 1000} s</p>
+      <p class="prose">${e(edit.soundCue.prompt)}</p>
+      ${task.run_state === 'completed' && task.delivery_id
+        ? `<a href="${project}/content/sounds?take=${e(task.delivery_id)}#take-${e(task.delivery_id)}">Listen and pin to Library</a>`
+        : `<a href="${project}/content/sounds">Open sound effects</a>`}</div>` : ''}
     ${edit?.musicCue ? `<div class="review"><h4>Music generation</h4>
       <p>Google · <code>${e(edit.musicCue.model)}</code></p><p class="prose">${e(edit.musicCue.prompt)}</p>
       <a href="${project}/content/music">${task.run_state === 'completed' ? 'Listen and pin to Library' : 'Open music requests'}</a></div>` : ''}
@@ -8527,7 +8596,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
       ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
     ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">
       <button class="quiet">Close after checking OpenBot</button></form>` : ''}
-    ${mission.state === 'draft' && !mission.cameraCrew && !mission.filmPaths && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.teaserReview && !mission.invitationReview && !mission.copyReview && !mission.releaseCheckIn && !mission.releaseObservation && !mission.announcementReview && !mission.engineStudy && !mission.researchTrial && !mission.cameraLesson && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.comparisonCoach && !mission.soundReview && !mission.storyboardReview && !mission.planStage && !mission.animatic && !mission.storyboardBlenderShot && !mission.blenderFilm && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
+    ${mission.state === 'draft' && !mission.cameraCrew && !mission.filmPaths && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.teaserReview && !mission.invitationReview && !mission.copyReview && !mission.releaseCheckIn && !mission.releaseObservation && !mission.announcementReview && !mission.engineStudy && !mission.researchTrial && !mission.cameraLesson && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.comparisonCoach && !mission.soundReview && !mission.storyboardReview && !mission.planStage && !mission.animatic && !mission.storyboardBlenderShot && !mission.blenderFilm && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.soundCue && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
   </li>`;
 }
 
@@ -9184,7 +9253,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope,
         { canSaveDocuments, documents, previewTools, canRetestProposal, canRetestMappedGodot, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines, testedBuildEngines })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
-      ${mission.state === 'draft' && !mission.cameraCrew && !mission.filmPaths && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.teaserReview && !mission.invitationReview && !mission.copyReview && !mission.releaseCheckIn && !mission.releaseObservation && !mission.announcementReview && !mission.engineStudy && !mission.researchTrial && !mission.cameraLesson && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.comparisonCoach && !mission.soundReview && !mission.storyboardReview && !mission.planStage && !mission.animatic && !mission.storyboardBlenderShot && !mission.blenderFilm && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
+      ${mission.state === 'draft' && !mission.cameraCrew && !mission.filmPaths && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.teaserReview && !mission.invitationReview && !mission.copyReview && !mission.releaseCheckIn && !mission.releaseObservation && !mission.announcementReview && !mission.engineStudy && !mission.researchTrial && !mission.cameraLesson && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.comparisonCoach && !mission.soundReview && !mission.storyboardReview && !mission.planStage && !mission.animatic && !mission.storyboardBlenderShot && !mission.blenderFilm && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.soundCue && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
           ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent =>
             [agent, agent === specialistConsultant.id ? 'Local named specialist' : agent])))}</select></label>`
