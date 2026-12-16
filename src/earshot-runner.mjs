@@ -38,7 +38,7 @@ function draft(input) {
 
 // Accept the single stereo PCM layout written by the reviewed CLI. Derive
 // duration and levels from the same buffer that becomes the private preview.
-function measure(bytes) {
+function measureEarshotCue(bytes) {
   if (bytes.length <= 44 || bytes.length > waveLimit || (bytes.length - 44) % 6 ||
       bytes.toString('latin1', 0, 4) !== 'RIFF' || bytes.readUInt32LE(4) !== bytes.length - 8 ||
       bytes.toString('latin1', 8, 16) !== 'WAVEfmt ' || bytes.readUInt32LE(16) !== 16 ||
@@ -88,6 +88,22 @@ function workerEnvironment() {
   return { ...env, PYTHONUTF8: '1', PYTHONNOUSERSITE: '1', OMP_NUM_THREADS: '1', OPENBLAS_NUM_THREADS: '1' };
 }
 
+export async function readEarshotWave(path) {
+  let bytes;
+  try {
+    const { handle, info } = await regularFile(path);
+    try {
+      if (info.size <= 44 || info.size > waveLimit || info.nlink !== 1) throw new Error();
+      const chunks = [];
+      for await (const chunk of readChunks(handle, 0, info.size - 1)) chunks.push(chunk);
+      bytes = Buffer.concat(chunks);
+    } finally { await handle.close(); }
+  } catch {
+    throw new Error('Earshot could not return one short WAV and its report. Try a simpler sound or check the local installation.');
+  }
+  return { bytes, levels: measureEarshotCue(bytes) };
+}
+
 export function createEarshotRunner({ jobs, scratchRoot, reviewMedia, executable, execute = promisify(execFile) }) {
   if (!isAbsolute(executable)) throw new Error('Set GAMEBRAIN_EARSHOT to an absolute executable path.');
   const options = { windowsHide: true, maxBuffer: 65536, env: workerEnvironment() };
@@ -105,7 +121,7 @@ export function createEarshotRunner({ jobs, scratchRoot, reviewMedia, executable
     await mkdir(scratchRoot, { recursive: true, mode: 0o700 });
     const cwd = await mkdtemp(join(scratchRoot, 'earshot-'));
     try {
-      let result, bytes;
+      let result;
       try {
         const { stdout } = await execute(executable, ['make', '-o', filename, '--seed', String(cue.seed),
           '--dur', String(cue.durationMs / 1000), '--threads', '1', '--json', '--', cue.prompt],
@@ -113,17 +129,11 @@ export function createEarshotRunner({ jobs, scratchRoot, reviewMedia, executable
         result = JSON.parse(stdout);
         const files = await readdir(cwd);
         if (files.length !== 1 || files[0] !== filename) throw new Error();
-        const { handle, info } = await regularFile(join(cwd, filename));
-        try {
-          if (info.size <= 44 || info.size > waveLimit || info.nlink !== 1) throw new Error();
-          const chunks = [];
-          for await (const chunk of readChunks(handle, 0, info.size - 1)) chunks.push(chunk);
-          bytes = Buffer.concat(chunks);
-        } finally { await handle.close(); }
       } catch {
         throw new Error('Earshot could not return one short WAV and its report. Try a simpler sound or check the local installation.');
       }
-      const details = describe(result, cue, measure(bytes));
+      const { bytes, levels } = await readEarshotWave(join(cwd, filename));
+      const details = describe(result, cue, levels);
       const audio = await reviewMedia.retainWave(bytes);
       return { status: 'completed', data: { ...cue, ...details, audio },
         answer: `Rendered ${details.sound} locally · ${details.durationSeconds.toFixed(3)} s · ${details.peakDbfs} dBFS. Listen before pinning.${details.approximate || details.missing.length ? ' Check the match against your brief.' : ''}` };

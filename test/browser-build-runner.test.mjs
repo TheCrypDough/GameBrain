@@ -34,6 +34,7 @@ const realVite = process.env.GAMEBRAIN_TEST_VITE === '1';
 const testChromium = process.env.GAMEBRAIN_TEST_CHROMIUM;
 const testModel = process.env.GAMEBRAIN_TEST_QA_OPENBOT || process.env.GAMEBRAIN_TEST_QA_OLLAMA;
 const viteFixture = new URL('../fixtures/three/weather-signal/', import.meta.url);
+const stationFiles = ['index.html', 'station.css', 'station.mjs', 'station-view.mjs', 'radio.mjs', 'coast.mjs', 'package.json', 'package-lock.json'];
 const version = '1.0.0';
 const mockTool = `
   import assert from 'node:assert/strict';
@@ -120,7 +121,7 @@ async function setup(t, native) {
   });
 
   if (native) {
-    for (const name of ['index.html', 'station.mjs', 'radio.mjs', 'package.json', 'package-lock.json']) {
+    for (const name of stationFiles) {
       await cp(fileURLToPath(new URL(name, viteFixture)), join(workspace, name));
     }
     await runShell('npm ci --ignore-scripts --no-audit --no-fund', { cwd: workspace, timeout: 120_000 });
@@ -820,7 +821,7 @@ async function setup(t, native) {
   const receipt = store.browserBuildJobs.get(project, summary.id);
   assert.match(receipt.build.provenance.sourceSha256, /^[a-f0-9]{64}$/u);
   assert.equal(receipt.build.provenance.version, native ? '8.4.1' : version);
-  assert.equal(receipt.build.provenance.sourceFiles, native ? 5 : 3);
+  assert.equal(receipt.build.provenance.sourceFiles, native ? stationFiles.length : 3);
   assert.ok(receipt.build.files.some(file => file.path.startsWith('assets/') && file.path.endsWith('.js')));
   assert.deepEqual(await readdir(scratchRoot), []);
   assert.equal(await readFile(join(workspace, 'index.html'), 'utf8'), html);

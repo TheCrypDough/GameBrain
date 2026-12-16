@@ -13,7 +13,8 @@ import { feedbackResults, feedbackUpdateLimit } from './feedback-followup-store.
 import { blenderModelSpecialist } from './blender-model-runner.mjs';
 import { blenderSpecialist, maxBlenderFrames } from './blender-runner.mjs';
 import { browserBuildSpecialist } from './browser-build-runner.mjs';
-import { browserAssetDirectory, browserAssetPathLimit } from './browser-assets.mjs';
+import { browserAssetDirectory, browserAssetPathLimit, stationControls, stationControlPath } from './browser-assets.mjs';
+import { StudioError } from './studio-fields.mjs';
 import { availableRecordingPauses, browserQaPlanLimit, browserQaProfiles, browserQaSpecialist, browserQaStep, canPlanBrowserQa, canRunBrowserQa, previewResults, qaObjectiveLimit } from './browser-qa-plan.mjs';
 import { returnMove, returnGoal } from './cinematic-check.mjs';
 import { repairAttempts, repairMinutes } from './browser-repair.mjs';
@@ -1014,11 +1015,18 @@ export function artReviewPage(project, { asset, history, original, replacements 
   const artRoles = options(Object.fromEntries(artReviewSpecialists.map(role => [role.id, role.name])), 'concept-artist');
   const eligible = canInspectLibraryImage(asset);
   const completeReviews = inspections.filter(item => item.outcome === 'completed');
+  const suggestedControl = asset.filename.startsWith('speech-') ? 'radio' : asset.filename.startsWith('star-') ? 'restored' : 'pulse';
   const preview = item => assetPreview(asset, item, `${assetPath(item.asset_id)}/versions/${e(item.id)}`);
   return layout(asset.title, `
     <div class="hero"><a class="back" href="${index}">← Art Direction</a>
       <h1>${e(asset.title)}</h1><p>${e(asset.label)} · ${e(artDecisions[asset.decision] ?? 'Awaiting review')}${asset.pinned ? '' : ' · Unpinned'}</p>
       <a href="${library}#version-${e(asset.id)}">Open this Library version</a>
+      ${ready && project.media === 'game' && asset.preview === 'image/png' && /\.png$/iu.test(asset.filename)
+        ? `<form class="row station-control" action="${projectUrl}/missions/browser-assets">
+          <input type="hidden" name="asset" value="${e(asset.id)}">
+          <label>Station control<select name="control">${options(stationControls, suggestedControl)}</select></label>
+          <button class="quiet">Try in Weather Signal</button>
+        </form>` : ''}
     </div>
     ${original ? `<section class="panel"><h2>Compare original and replacement</h2>
       ${canInspect ? `<div class="detail-grid comparison-grid">
@@ -7503,16 +7511,21 @@ export function missionIndex(project, missions, scope, discovered = null, brief 
     </section>`, 'studio');
 }
 
-export function browserAssetsPage(project, assets, scope, selected, surface) {
+export function browserAssetsPage(project, assets, scope, selected, surface, control) {
   const base = `${projectPath(project.id)}/missions`;
   const enabled = scope?.agents.includes(browserBuildSpecialist.id) && scope.actions.includes('build');
   const labels = Object.fromEntries(assets.map(asset => [asset.version_id, `${asset.title} · ${asset.label} · ${asset.filename}`]));
   const selectedAsset = assets.find(asset => asset.version_id === selected);
+  const stationIcon = control != null ? stationControlPath(control, selectedAsset) : undefined;
+  if (stationIcon && (surface || project.media !== 'game')) throw new StudioError('Choose a game and one control.');
   const weatherCue = selectedAsset?.filename === 'earshot-cue.wav';
   const suggestedPath = selectedAsset?.filename === 'deformation.glb' ? 'models/deformation.glb' : weatherCue ? 'signal.wav' : '';
-  const rows = surface ?? [{ version: selected, path: suggestedPath }];
+  const rows = surface ?? [{ version: selected, path: stationIcon ?? suggestedPath }];
+  const shortcuts = Object.fromEntries(Object.entries(stationControls).map(([slot, name]) => ['controls/' + slot + '.png', name]));
   const row = index => `<fieldset><legend>Library asset</legend>
     <label>Pinned asset version<select name="asset-${index}" required><option value="">Choose a version</option>${options(labels, rows[index]?.version)}</select></label>
+    ${stationIcon ? `<label data-control-slot hidden>Weather Signal control
+      <select><option value="">Custom path</option>${options(shortcuts, rows[index]?.path)}</select></label>` : ''}
     <label>Path inside ${browserAssetDirectory}<input name="path-${index}" maxlength="${browserAssetPathLimit}" value="${e(rows[index]?.path)}" placeholder="models/beacon.glb" required></label>
     ${index === 0 ? '' : '<button class="quiet" type="button" data-remove-asset>Remove this asset</button>'}</fieldset>`;
   return layout('Browser build assets', `<div class="hero"><a class="back" href="${base}">← Missions</a><h1>Browser build assets</h1>
@@ -7520,7 +7533,12 @@ export function browserAssetsPage(project, assets, scope, selected, surface) {
     <section class="panel feedback">
       ${!enabled ? `<p><a href="${base}?agents=1#scope">Allow Build for the Vite Browser Build Specialist</a>.</p>`
         : !assets.length ? '<p><a href="/studio/library">Pin a supported model, image, audio, video, or font from Library.</a></p>'
-          : `<form method="post" action="${base}/browser-assets">
+          : `<form method="post" action="${base}/browser-assets" class="browser-asset-bindings">
+            <input type="hidden" name="scopeId" value="${e(scope.id)}">
+            ${stationIcon ? `<p>Weather Signal shows each PNG at 24 px beside its label. Check the shape at phone size. Try sending three pulses on channel 7, then reset the station.</p>
+              <p>The control paths work with the current Weather Signal example. For another game, enter the paths it uses.</p>
+              <details><summary>Control paths</summary><ul>${Object.entries(shortcuts).map(([path, name]) =>
+                `<li>${e(name)} · <code>${e(path)}</code></li>`).join('')}</ul></details>` : ''}
             ${weatherCue ? '<p>Weather Signal plays <code>signal.wav</code> when the station comes back online. For your own game, use its expected filename.</p>' : ''}
             ${surface ? '<p>Weather Signal uses these maps on the station platform. Only unambiguous companion maps from the same material are preselected. Review each version before building.</p>' : ''}
             <p>Use the path your game expects. The files become part of the build and can be downloaded after publication.</p>

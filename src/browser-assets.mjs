@@ -1,8 +1,16 @@
 import { extname } from 'node:path';
-import { required, StudioError } from './studio-fields.mjs';
+import { choice, required, StudioError } from './studio-fields.mjs';
 
 export const browserAssetDirectory = 'gamebrain-assets';
 export const browserAssetPathLimit = 200;
+export const stationControls = {
+  pulse: 'Send a pulse', reset: 'Reset station', radio: 'Station radio', restored: 'Signal restored'
+};
+
+export function stationControlPath(slot, asset) {
+  if (!/\.png$/iu.test(asset?.filename)) throw new StudioError('Choose a pinned PNG for a station control.');
+  return 'controls/' + choice(slot, stationControls, 'station control') + '.png';
+}
 const types = new Set(['.glb', '.ktx2', '.png', '.jpg', '.jpeg', '.webp', '.avif', '.gif', '.mp3', '.wav', '.ogg', '.mp4', '.webm', '.woff', '.woff2', '.ttf']);
 const ordinaryName = /^[a-z0-9_-][a-z0-9_.-]*$/iu;
 const deviceName = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/iu;

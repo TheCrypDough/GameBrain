@@ -7215,7 +7215,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               if (selected && !assets.some(asset => asset.version_id === selected)) throw new StudioError('This build asset is unavailable in the project.', 404);
               const surface = url.searchParams.get('surface') === 'station'
                 ? stationMaterial(store.library.materialMaps(projectId, { focus: selected, companions: true }), selected) : undefined;
-              return page(response, browserAssetsPage(project, assets, missions.scope(projectId), selected, surface));
+              return page(response, browserAssetsPage(project, assets, missions.scope(projectId), selected, surface, url.searchParams.get('control')));
             }
             if (!libraryFiles || !runner.validateTask) throw new StudioError('Configure the Library and local Vite worker on this host.', 409);
             runner.validateTask({ agentId: browserBuildSpecialist.id, action: 'build' });

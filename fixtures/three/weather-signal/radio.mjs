@@ -58,5 +58,5 @@ async function connectRadio() {
 }
 
 radio.addEventListener('toggle', () => {
-  if (radio.open) void connectRadio().catch(() => {});
+  if (radio.open && !import.meta.env.GAMEBRAIN_OFFLINE) void connectRadio().catch(() => {});
 }, { once: true });
