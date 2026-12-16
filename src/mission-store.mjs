@@ -2506,11 +2506,12 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     }
     const brief = source.briefId && projectBrief(projectId, source.briefId);
     const { title, media, description } = requireProject(projectId);
-    const gameDesignVersion = !source.experimentNoteId && gameDesign.latest(projectId);
-    const decisions = source.experimentNoteId ? [] : projectDecisions.context(projectId);
+    const privateReview = source.experimentNoteId || source.pathNoteId;
+    const gameDesignVersion = !privateReview && gameDesign.latest(projectId);
+    const decisions = privateReview ? [] : projectDecisions.context(projectId);
     const input = { workspace: current.workspace, ...consultations.taskSettings(projectId, studioLead.guideRoleId),
       ...(decisions.length && { projectDecisions: decisions }), ...metadata,
-      leadReview: { project: source.experimentNoteId ? { title, media } : { title, media, description }, brief: brief?.body ?? '', assignments, priorReports: 0,
+      leadReview: { project: privateReview ? { title, media } : { title, media, description }, brief: brief?.body ?? '', assignments, priorReports: 0,
         ...(singlePlan && { maxTasks: 1 }),
         ...(metadata.canvasTeamReview?.experiment && { experiment: metadata.canvasTeamReview.experiment }),
         ...(metadata.canvasTeamReview && source.transition && { returnEvent: source.transition }),
@@ -3292,11 +3293,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const reference = source.canvasReference;
       const paths = comparisons.filmPair(projectId, comparisonId);
       const outcome = paths && (revisionId === pair.baseline_id ? canvas.note(projectId, paths.noteId)?.filmOutcome : paths.candidate);
-      if (Boolean(reference.playable) !== Boolean(outcome) || (paths && paths.noteId !== source.experimentNoteId)) {
+      if (Boolean(reference.playable) !== Boolean(outcome) || (paths && paths.noteId !== (source.experimentNoteId ?? source.pathNoteId))) {
         throw new StudioError('Open this discussion on its original viewer path.', 409);
       }
       const experiment = source.experimentNoteId && releaseExperiment(db, projectId, source.experimentNoteId);
-      return { comparisonId, reference, reply, outcome, criterion: pair.criterion, listening: guide.listening,
+      return { comparisonId, reference, reply, outcome, pathReview: Boolean(source.pathNoteId), criterion: pair.criterion, listening: guide.listening,
         signature: source.comparisonSignature, current: source.comparisonSignature === guide.signature,
         crew: [guide.crew[2], ...guide.crew.slice(0, 2), studioLead.name],
         ...(experiment && { method: { lead: experiment.lead, repeat: experiment.repeat, contributor: experiment.contributor } }) };
@@ -3538,7 +3539,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (moment || review) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, review?.findingId ?? moment.id);
         const taskIds = [];
         for (const [index, role] of roles.entries()) {
-          const input = source.experimentNoteId || cueEdit ? experimentWork(projectId, role, current)
+          const input = source.experimentNoteId || source.pathNoteId || cueEdit ? experimentWork(projectId, role, current)
             : specialistWork(projectId, source.briefId, role, current);
           if (moment || cueEdit || viewer) input.specialistWork.editorialReview = { movingCue: Boolean(study || cueEdit),
             ...(viewer && { firstScreening: { muted: viewer.muted, captions: viewer.captions } }),
@@ -3561,6 +3562,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           }
           const task = { specialist: role.name, agentId: specialistConsultant.id, action: 'plan',
             instructions: checkAdvice ? 'Check whether the proposed test can demonstrate the recommended design. Cite the original reply.' :
+              source.pathNoteId && index === 1 ? 'Explain how the cut could affect the decision. Give the creator a replay check using the saved actions and timing.' :
+              source.pathNoteId && index === 2 ? 'Build on the Editor’s suggestion. Teach how to distinguish choosing from running out of time. Keep the destinations fixed.' :
               source.experimentNoteId && index === 1 ? 'Propose one small change on a copy. Explain what it should help the creator notice.' :
               source.experimentNoteId && index === 2 ? 'Check the previous suggestion against the unchanged version. Teach the creator what to look or listen for before editing.' :
               delegate && !index ? `Give each person a specific planning assignment in order. Team: ${roles.slice(1).map(member => member.name).join(' → ')}.` :
@@ -5781,7 +5784,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           throw new StudioError('The project scope changed while preparing the proposal. Open the option again.', 409);
         }
         const inputs = selected.tasks.map((task, position) => {
-          const metadata = task.roleId && canvasReplyPlan?.source?.experimentNoteId
+          const metadata = task.roleId && (canvasReplyPlan?.source?.experimentNoteId || canvasReplyPlan?.source?.pathNoteId)
             ? experimentWork(projectId, findSpecialist(task.roleId), current) : task.roleId
             ? specialistWork(projectId, briefId, findSpecialist(task.roleId), current, undefined, reviewedDesign, reviewedDecisions)
             : frozenInputs?.[position] ?? prepared?.inputs[position] ?? { workspace: current.workspace };

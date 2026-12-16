@@ -1285,9 +1285,19 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
           const { fromMission, option, canvasReplyPlan: { source, team } } = missions.canvasOption(projectId, comparisonOption);
           const ref = source.canvasReference;
           if (!source.comparisonId || source.experimentNoteId || team?.missionId !== fromMission ||
-              directionMission || teamCheck || filmOutcome || !binding || ref?.revisionId !== binding.revisionId ||
+              directionMission || teamCheck || !binding || ref?.revisionId !== binding.revisionId ||
               !isDeepStrictEqual(ref.view, { source: binding.source, clipId: binding.clipId, ms: binding.ms })) {
             throw new StudioError('Choose an option from this comparison and version.', 409);
+          }
+          if (source.pathNoteId || filmOutcome) {
+            const pair = comparisons.filmPair(projectId, source.comparisonId);
+            const saved = comparisons.get(projectId, source.comparisonId);
+            const expected = pair && (binding.revisionId === saved.baseline_id
+              ? canvas.note(projectId, pair.noteId)?.filmOutcome
+              : binding.revisionId === saved.candidate_id && pair.candidate);
+            if (!expected || source.pathNoteId !== pair.noteId || !isDeepStrictEqual(expected, filmOutcome)) {
+              throw new StudioError('Return to the exact choice discussed with the team.', 409);
+            }
           }
           db.prepare('INSERT INTO comparison_option_note VALUES (?, ?, ?)').run(id, fromMission, option);
         } else if (!result.changes) {

@@ -1514,6 +1514,16 @@ The team might suggest holding the last frame so a viewer can finish reading. Tr
 
 [Browser rehearsal and relocated recovery](../test/creative-guide.test.mjs) · [Direct review and timing checks](../test/playable-film.test.mjs)
 
+#### Learn from a comparison and export your choice
+
+1. Replay the original and the revision. On a playable film, try pressing a button once and then wait without touching anything. Even if both reach the same shot, ask yourself whether you had time to read the choices. Keep the two observations separate. A five-second window during a three-second shot gives you at most three seconds. A hold starts when the shot ends.
+2. Record your verdict. If you prefer one version, check its label and short ID beside the download. Studio offers the files that version has available. A tie or an inconclusive result leaves the choice open.
+3. For a browser game or playable film, extract the ZIP with its folders intact. The film includes every ending. For a standalone film, keep the video and any VTT captions together. A packaged engine build may also offer its own download. Downloading leaves the review and release decisions unchanged.
+4. For a saved film path, open **Ask the team about this choice**. Pick either version and edit the question. The Editor considers the cut and the Playability Specialist suggests how to test the decision time. The team reads your message and the saved path and timing descriptions. It cannot watch the footage. The comparison question, private verdict and viewer reports stay out of this discussion unless you include them yourself.
+5. With local planning configured, draft the discussion and approve the mission, or use your existing scoped YOLO settings. Follow the handoffs on Canvas. Edit a suggested direction and save it as a note on the version and action you discussed. You can return to that note after reopening the project. Saving a note leaves the cut intact.
+
+[Browser and download tests](../test/creative-guide.test.mjs) · [Choice and export checks](../test/film-feedback.test.mjs)
+
 #### Make waiting a choice
 
 A button labeled “Wait” still requires a click. To give silence a consequence, open **Content Studio → Playable film**, add the choices and set each destination. Under **If the viewer does nothing**, select the choice that should happen automatically. Set the decision time to 2–30 whole seconds. Leave **Wait for a decision** selected for ordinary branching.

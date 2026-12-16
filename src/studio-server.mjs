@@ -3220,7 +3220,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               const delegate = guide.evidence.kind;
               const question = await askCanvas(runner, store, projectId, {
                 scopeId: fields.scopeId, teamPlan: 'yes', delegate,
-                focus: guide.experimentNoteId
+                focus: guide.pathNoteId
+                  ? 'Explain how the timing could affect the choice. Compare two playback checks. Keep the recorded actions and endings. The creator judges how each version feels.'
+                  : guide.experimentNoteId
                   ? 'Compare checking the chosen version unchanged with trying one edit in a separate version. Explain how to test each idea and what the creator could learn.'
                   : 'Propose two ways to revise the chosen version. Explain the tradeoff and teach the creator one practical test for each. Only the creator can judge what they saw or heard.',
                 ...Object.fromEntries((guide.roles ?? comparisonRoles(delegate)).map(role => ['role-' + role, 'yes']))
@@ -3366,7 +3368,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const guide = pair || feedback || cuePair ? undefined : store.missions.comparisonGuide(projectId, saved);
           const scope = store.missions.scope(projectId);
           const preferred = preferredRevision(saved);
-          const discussion = saved.verdict && (experiment ? store.missions.comparisonDiscussion(projectId, saved) : guide);
+          const discussion = saved.verdict && (experiment || pair ? store.missions.comparisonDiscussion(projectId, saved) : guide);
           const edit = store.comparisons.edits.origin(id);
           const result = { edit, discussion: discussion && { ...discussion, scope, configured: runner.localTextConfigured } };
           const version = revisionId => {
@@ -3375,7 +3377,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           };
           if (preferred) result.next = releaseReview(projectId, version(preferred), { comparisonId: id }, scope);
           // Saving a verdict must not mint replacement player sessions or touch the current playhead.
-          if (method === 'POST') return canvasReply(response, comparisonReceipt(projectId, saved, { ...result, experiment, guide }));
+          if (method === 'POST') {
+            const hold = pair && pair.candidate.mode === 'after' &&
+              holdComparisonId(filmNote(store, projectId, pair.noteId, saved.baseline_id), pair.candidate.seconds) === saved.id;
+            return canvasReply(response, comparisonReceipt(projectId, saved, { ...result, experiment, guide, filmReviewPair: { hold } }));
+          }
           const playableVersion = revisionId => {
             const variant = preferred === revisionId ? result.next.variant : version(revisionId);
             return variant.playable ? { ...variant, ...prepareScreening(revisionId, variant.build, origin, session) } : variant;
@@ -3411,7 +3417,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             experiment.sourceEdit = store.missions.comparisonSourceEdit(projectId, saved, experiment.noteId);
           }
           response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; frame-src 'self'; media-src 'self'` +
-            (guide ? "; img-src 'self'" : '') + (guide || experiment || edit ? "; connect-src 'self'" : '') +
+            (guide ? "; img-src 'self'" : '') + (guide || experiment || edit || filmReviewPair ? "; connect-src 'self'" : '') +
             (filmReviewPair || moment || guide || experiment || cuePair || edit || changes?.moves?.length ? "; script-src 'self'" : ''));
           return page(response, comparisonPage(project, saved, variants, {
             ...result,
