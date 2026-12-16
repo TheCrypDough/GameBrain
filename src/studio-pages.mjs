@@ -2022,7 +2022,7 @@ function comparisonCoach(base, path, guide, variants, verdict, inlineGame, chang
 }
 
 function discussionUrl(base, comparison, revision, mission) {
-  return `${base}/canvas?comparison=${e(comparison)}&amp;revision=${e(revision)}${mission ? '&amp;discussion=' + e(mission) : ''}`;
+  return `${base}/canvas?comparison=${e(comparison)}&amp;revision=${e(revision)}${mission ? '&amp;discussion=' + e(mission) + '#lc-chat' : ''}`;
 }
 
 function revisionDiscussion(base, path, saved, guide) {
