@@ -1,10 +1,16 @@
 const rows = document.querySelector('[data-asset-rows]');
 const template = document.querySelector('[data-asset-template]');
 const add = document.querySelector('[data-add-asset]');
-let next = 1;
 
 if (rows && template && add) {
+  let next = rows.querySelectorAll('fieldset').length;
   add.hidden = false;
+  rows.addEventListener('click', event => {
+    const remove = event.target.closest('[data-remove-asset]');
+    if (!remove) return;
+    remove.closest('fieldset').remove();
+    add.focus();
+  });
   add.addEventListener('click', () => {
     const fragment = template.content.cloneNode(true);
     const select = fragment.querySelector('select');
@@ -12,11 +18,6 @@ if (rows && template && add) {
     select.name = `asset-${next}`;
     path.name = `path-${next}`;
     next += 1;
-    const row = fragment.querySelector('fieldset');
-    fragment.querySelector('[data-remove-asset]').addEventListener('click', () => {
-      row.remove();
-      add.focus();
-    });
     rows.append(fragment);
     select.focus();
   });

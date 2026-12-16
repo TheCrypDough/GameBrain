@@ -560,6 +560,40 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
     save(assetId, input, snapshot) {
       return write(() => saveVersion(assetId, input, snapshot));
     },
+    materialMaps(projectId, { focus = null, companions = false } = {}) {
+      // The recent shelf is bounded. A build must consider every matching
+      // version, including older pins that could make a choice ambiguous.
+      const filter = companions
+        ? 'AND v.source = (SELECT source FROM library_version WHERE id = ?)'
+        : 'ORDER BY (v.id = ?) DESC, p.created_at DESC, p.rowid DESC LIMIT 48';
+      return db.prepare(`SELECT v.*, a.title FROM project_library_version p
+        JOIN library_version v ON v.id = p.version_id JOIN library_asset a ON a.id = v.asset_id
+        WHERE p.project_id = ? AND v.tool = 'Poly Haven' AND v.preview = 'image/png'
+        ${filter}`).all(projectId, focus);
+    },
+    findMaterialMap(asset, map) {
+      return db.prepare(`SELECT * FROM library_version WHERE source = ? AND filename = ? AND sha256 = ?
+        AND credit = ? AND rights = ? AND tool = 'Poly Haven' AND preview = 'image/png' LIMIT 1`)
+        .get(asset.source, map.filename, map.sha256, asset.credit, 'CC0 1.0 · https://polyhaven.com/license');
+    },
+    saveMaterialMaps(projectId, { asset, files }, snapshots, verified) {
+      return write(() => {
+        project(projectId);
+        return snapshots.map((snapshot, i) => {
+          const map = files[i];
+          const existing = this.findMaterialMap(asset, snapshot);
+          if (existing && !verified.has(existing.id)) {
+            throw new StudioError('This map was imported in another window. Reopen the material.', 409);
+          }
+          const saved = existing ? { assetId: existing.asset_id, versionId: existing.id }
+            : saveVersion(null, { title: `${asset.name} · ${map.title}`.slice(0, 120),
+              label: `${map.title} · 1K · ${map.space}`, source: asset.source, credit: asset.credit,
+              tool: 'Poly Haven', rights: 'CC0 1.0 · https://polyhaven.com/license' }, snapshot);
+          pinVersion(projectId, saved.versionId);
+          return saved;
+        });
+      });
+    },
     saveArtReplacement(projectId, sourceId, fields, snapshot) {
       return write(() => {
         const source = artDirection.revisionRequest(projectId, sourceId, fields.decisionId);

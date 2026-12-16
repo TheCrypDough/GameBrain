@@ -107,6 +107,7 @@ import { teaserSubject } from './teaser-responses.mjs';
 import { teaserOptions } from './teaser-advice.mjs';
 import { sceneTeaserPage } from './scene-teaser-page.mjs';
 import { buildMoments, filmMoment, momentPath, sceneToken } from './scene-teaser.mjs';
+import { createPolyHaven, stationMaterial } from './poly-haven.mjs';
 import { createEarshotRunner } from './earshot-runner.mjs';
 import { createLyriaRunner } from './lyria-runner.mjs';
 import { createTripoRunner } from './tripo-runner.mjs';
@@ -148,7 +149,7 @@ import { canRunAndroidStartup, createAndroidStartupRunner } from './android-star
 import { createAppleDistribution } from './apple-distribution.mjs';
 import { createGooglePlayDistribution } from './google-play-distribution.mjs';
 import { announcementEditPage, announcementPage, artDirectionPage, artGenerationPage, artReviewPage, candidateReviewPage, cityPage, comparisonIndex, comparisonPage, creatorEditPage, earthCamerasPage, flowMediaPage, gameDesignPage, geniePlaythroughPage,
-  feedbackInboxPage, feedbackThreadPage, filmPathsPage, filmRehearsalPage, gameplayPage, higgsfieldShotsPage, launchPlanPage, listingPreviewPage, modelTrialPage, musicPage, soundEffectsPage,
+  feedbackInboxPage, feedbackThreadPage, filmPathsPage, filmRehearsalPage, gameplayPage, higgsfieldShotsPage, launchPlanPage, listingPreviewPage, modelTrialPage, musicPage, soundEffectsPage, materialsPage,
   canvasQuestionPage, canvasReplyPlanPage, environmentPage, kimodoGenerationPage, motionbricksTransitionPage, nedoPage, releaseHistoryPage, somaMotionPage, storyboardListPage, productionPermissions, rehearsalPage, stageTeamForm, storyboardPage, storyboardRenderPage, terrainPage, toolSearchPage, tripoModelsPage } from './studio-pages.mjs';
 import { createWebBuilds, downloadWebBuild, serveRehearsal, webBuildFingerprint } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
@@ -285,6 +286,7 @@ const storyboardRoute = new RegExp(`^/studio/projects/(${uuid})/content/storyboa
 const voiceRoute = new RegExp(`^/studio/projects/(${uuid})/content/voice(?:/([a-f0-9]{64})/(preview|library))?$`);
 const recordingRoute = new RegExp(`^/studio/projects/(${uuid})/content/(?:cuts/(${uuid})/)?record-voice$`);
 const promoRoute = new RegExp(`^/studio/projects/(${uuid})/content/cuts/(${uuid})/trailers/([a-f0-9]{64})$`);
+const materialsRoute = new RegExp(`^/studio/projects/(${uuid})/content/materials(?:/(search|inspect|import)|/preview/([a-zA-Z0-9_-]{1,96}))?$`);
 const soundRoute = new RegExp(`^/studio/projects/(${uuid})/content/sounds(?:/([a-f0-9]{64})/(preview|library))?$`);
 const musicRoute = new RegExp(`^/studio/projects/(${uuid})/content/music(?:/([a-f0-9]{64})/(preview|library))?$`);
 const blenderShotsRoute = new RegExp(`^/studio/projects/(${uuid})/content/shots$`);
@@ -766,7 +768,8 @@ function canConveneDesktopStartup(runner, scope) {
 
 export function createStudioServer({ store, accessKey, runner = createOpenBotClient(), privateOrigin, publicPlayerOrigin, reviewMedia, webBuilds, prototypeWorkspace,
   libraryFiles, workbenchFiles, npcPreview, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, earth, terrain, city, nedo, nedoRunner, genie, motion, gameplay, environmentScratchRoot, blenderSequence,
-  githubToolSearch = createGitHubToolSearch(), forumRequest, releaseRequest, missionDispatch = true, publicNpcs = false, screeningClock = Date.now, dictationModel }) {
+  githubToolSearch = createGitHubToolSearch(), forumRequest, releaseRequest, polyHaven = createPolyHaven(),
+  missionDispatch = true, publicNpcs = false, screeningClock = Date.now, dictationModel }) {
   if (typeof accessKey !== 'string' || accessKey.length < 20 || accessKey.length > 256) {
     throw new Error('The Studio access key must be 20–256 characters.');
   }
@@ -1200,6 +1203,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const browserQaTarget = path.match(browserQaRoute);
       const renderPreview = path.match(renderPreviewRoute);
       const voiceTarget = path.match(voiceRoute);
+      const materialsTarget = path.match(materialsRoute);
       const soundTarget = path.match(soundRoute);
       const musicTarget = path.match(musicRoute);
       const assetTarget = path.match(libraryAssetRoute);
@@ -1208,7 +1212,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const privateAssets = path.match(privateAssetsRoute);
       const npcDialogue = path.match(npcDialogueRoute);
       const environmentTarget = path.match(environmentRoute);
-      const privateMedia = preview?.[3] || studioPlay?.[3] || androidApk || androidBundle || revisionPackage || blenderModelsTarget?.[3] === 'download' || assetMedia || renderPreview
+      const privateMedia = preview?.[3] || studioPlay?.[3] || materialsTarget?.[3] || androidApk || androidBundle || revisionPackage || blenderModelsTarget?.[3] === 'download' || assetMedia || renderPreview
         || environmentTarget?.[3] === 'course-map' || ['blend', 'bvh'].includes(motionGenerationTarget?.[4])
         || ['blend', 'cache'].includes(nedoTarget?.[4])
         || tripoModelsTarget?.[3] === 'download' || higgsfieldTarget?.[3] === 'preview' || geniePreviewTarget?.[3] === 'video' || generation?.[3] === 'preview'
@@ -4792,6 +4796,60 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return redirect(response, `/studio/library/assets/${saved.assetId}#version-${saved.versionId}`);
           }
         }
+        if (materialsTarget) {
+          const [, projectId, action, previewId] = materialsTarget;
+          const project = store.project(projectId);
+          back = '/studio/projects/' + projectId + '/content/materials';
+          const checkSession = () => {
+            if (sessions.find(origin, request.headers.cookie)?.id !== session.id) {
+              throw new StudioError('Sign in again before working with materials.', 401);
+            }
+          };
+          const show = settings => {
+            checkSession();
+            response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; img-src 'self'");
+            const pinned = store.library.materialMaps(projectId, { focus: url.searchParams.get('map') });
+            return page(response, materialsPage(project, pinned, settings));
+          };
+          if (method === 'GET' && !action && !previewId) return show();
+          if (method === 'GET' && previewId) {
+            const bytes = await polyHaven.thumbnail(previewId);
+            checkSession();
+            response.setHeader('Content-Type', 'image/webp');
+            return response.end(bytes);
+          }
+          if (method === 'POST' && action === 'search') {
+            const { query, page: number } = await formData(request, 2048, ['query', 'page']);
+            return show({ results: await polyHaven.search(query, Number(number)) });
+          }
+          if (method === 'POST' && action === 'inspect') {
+            const { id } = await formData(request, 128, ['id']);
+            return show({ plan: await polyHaven.inspect(id) });
+          }
+          if (method === 'POST' && action === 'import') {
+            if (!libraryFiles) throw new StudioError('The Library is unavailable on this host.', 409);
+            const { id, digest, ...fields } = await formData(request, 2048);
+            const selection = Object.keys(fields).map(key => {
+              if (!key.startsWith('map-') || fields[key] !== 'yes') throw new StudioError('Choose listed maps only.');
+              return key.slice(4);
+            });
+            const bundle = await polyHaven.download(id, digest, selection);
+            checkSession();
+            const verified = new Set();
+            for (const file of bundle.files) {
+              const prior = store.library.findMaterialMap(bundle.asset, file);
+              if (prior) {
+                await libraryFiles.verify(prior);
+                verified.add(prior.id);
+              }
+            }
+            const saved = await libraryFiles.retainMaterialMaps(bundle.files, snapshots => {
+              checkSession();
+              return store.library.saveMaterialMaps(projectId, bundle, snapshots, verified);
+            });
+            return redirect(response, back + '?map=' + saved[0].versionId + '#map-' + saved[0].versionId);
+          }
+        }
         if (soundTarget) {
           const [, projectId, renderId, action] = soundTarget;
           const base = '/studio/projects/' + projectId;
@@ -7018,7 +7076,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               const assets = store.library.browserAssets(projectId);
               const selected = url.searchParams.get('asset');
               if (selected && !assets.some(asset => asset.version_id === selected)) throw new StudioError('This build asset is unavailable in the project.', 404);
-              return page(response, browserAssetsPage(project, assets, missions.scope(projectId), selected));
+              const surface = url.searchParams.get('surface') === 'station'
+                ? stationMaterial(store.library.materialMaps(projectId, { focus: selected, companions: true }), selected) : undefined;
+              return page(response, browserAssetsPage(project, assets, missions.scope(projectId), selected, surface));
             }
             if (!libraryFiles || !runner.validateTask) throw new StudioError('Configure the Library and local Vite worker on this host.', 409);
             runner.validateTask({ agentId: browserBuildSpecialist.id, action: 'build' });
