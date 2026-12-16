@@ -3454,6 +3454,11 @@ for (const kind of ['film', 'game event', 'playable film']) test('teaser reactio
     store.missions.saveScope(project, { ...scope, agentIds: scope.agents, mode: 'yolo' });
     await visit(released);
     assert.equal(await section.getByText('Plan a placement').getAttribute('href'), marketing + '/launch?copy=' + message.id + '#plan-copy');
+    await section.getByText('Plan a placement').tap();
+    assert.equal(await screen.locator('#plan-copy .prose').innerText(), message.copy);
+    assert.equal((await fields('#plan-copy form')).assetId, message.id);
+    assert.ok((await screen.locator('#plan-copy').innerText()).includes(revisionId.slice(0, 8)));
+    await visit(released);
     const liveCheck = await fields('#team-check form');
     assert.equal((await send(checkRoute, { ...liveCheck, scopeId: scope.id })).status, 409);
     await click('Ask the team now');

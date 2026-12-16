@@ -945,6 +945,20 @@ section#render-copy { margin-top: 24px; border-top: 1px solid var(--rule); paddi
 .sign-in { max-width: 480px; }
 .sign-in form, .feedback form, .review, .revision details, .revision form, .departments { margin-top: 14px; }
 .feedback { max-width: 760px; }
+.launch-heading { margin-block: 24px; }
+.launch-heading > div { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; }
+.launch-heading h1 { font-size: clamp(2rem, 4vw, 3rem); }
+.launch-plan { display: grid; gap: 24px; align-items: start; margin-bottom: 24px; }
+.launch-plan > section { min-width: 0; margin: 0; scroll-margin-top: 12px; overflow-wrap: anywhere; }
+.launch-plan h2, .launch-plan form p, .launch-plan section > p, .launch-plan article > p { margin-bottom: 12px; }
+.launch-plan .meta { font-size: .9rem; color: var(--muted); }
+.launch-plan .reply-actions { gap: 0 18px; border-block: 1px solid var(--rule); margin-bottom: 16px; color: var(--accent); }
+.launch-plan summary { cursor: pointer; padding-block: 10px; color: var(--accent); }
+.launch-plan .revision > .row, .launch-plan details { margin-bottom: 12px; }
+.launch-plan .revision > .row a { display: inline-flex; align-items: center; min-height: 44px; }
+@media (min-width: 900px) {
+  .launch-plan { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+}
 .checked-replies { margin-block: 12px; }
 .checked-replies li { padding-block: 12px 4px; }
 .checked-replies .quiet, .reply-actions { margin-top: 8px; }
