@@ -2875,6 +2875,12 @@ async function teaserStudio(t, { packets, recovery, game = false, branching = fa
   const fixture = { provider: 'ollama', model: 'teaser', async installedDigest() { return 'a'.repeat(64); },
     async complete({ format }) {
       const packet = packets.at(-1);
+      if (packet.priorPlacement) {
+        const content = packet.channel ? JSON.stringify({ title: 'Night watch', copy: 'When the lift stops, listen for the clock.' })
+          : packet.priorHandoff ? 'Keep the clip and channel fixed. Test one opening line for seven days.'
+            : 'One visit cannot explain the first impression. Ask what viewers expected next.';
+        return { complete: true, message: { role: 'assistant', content } };
+      }
       if (packet.releaseObservation) {
         const content = Object.fromEntries(format.required.map(key => [key, format.properties[key].enum?.[0] ?? ({
           hypothesis: 'A cut may remove the setup.', alternative: 'The wording may imply a different outcome.',
@@ -3062,6 +3068,111 @@ test('a scene teaser takes one public sentence through the launch team without s
     check(restored, true);
     const media = restored.content.render(project, teaserId).preview;
     await createReviewMedia({ storageDirectory: join(state, 'review-media') }).verify(media);
+  };
+});
+
+for (const branching of [false, true]) test('prepares one tracked teaser for a ' + (branching ? 'playable film' : 'standalone film'), {
+  skip: !renderEnabled || !process.env.GAMEBRAIN_TEST_CHROMIUM, timeout: 240_000
+}, async t => {
+  const packets = [], recovery = {};
+  const { store, send, post, screen, project, base, run, revisionId, scene, visit, origin } =
+    await teaserStudio(t, { packets, recovery, branching });
+  const readForm = selector => screen.locator(selector).evaluate(el => Object.fromEntries(new FormData(el)));
+  await visit(scene);
+  const job = await run(await post(scene, { ...await readForm('[data-trim]'), requestId: randomUUID(),
+    start: '1.25', end: '3.75', title: 'The clock', framing: 'fit', format: 'landscape', focus: '50' }));
+  const render = job.tasks[0].delivery_id;
+  const clip = scene + '/' + render;
+  const card = '#teaser-' + render;
+  await visit(scene);
+  await post(clip + '/brief', { ...await readForm(card + ' form[action$="/brief"]'), audience: 'Festival guests',
+    positioning: 'Suspense', goal: 'Check the first invitation.' });
+  await visit(scene);
+  await run(await post(clip + '/mission', { ...await readForm(card + ' form[action$="/mission"]'),
+    publicDetail: 'The clock starts ticking.' }));
+  const desk = clip + '/kit';
+  await post(desk, { intent: 'pin' });
+  const { media, copy } = store.teaserKits.desk(project, revisionId, render);
+  const words = copy.find(item => item.channel === 'social');
+  await post(desk, { intent: 'approve', mediaId: media.id });
+  await post(desk, { intent: 'copy', copyId: words.id, version: '1' });
+  if (branching) {
+    const scope = store.missions.scope(project);
+    store.missions.saveScope(project, { ...scope, actions: ['plan', 'test'], agentIds: [...scope.agents, browserQaSpecialist.id] });
+    await run(await post(base + '/workbench/browser-qa', { intent: 'film', revisionId, profile: 'phone' }));
+  }
+  store.review(project, revisionId, { decision: 'accepted', reviewer: 'Fixture', evidence: 'Reviewed cut.' });
+  const release = store.publish(project, revisionId);
+  const link = await post(desk, { intent: 'save', mediaId: media.id, copyId: words.id, version: '1', target: release });
+  const kitId = new URL(link, origin).searchParams.get('saved');
+  await visit(base + '/revisions/' + revisionId + '/rehearsal?kit=' + kitId);
+  const path = await screen.getByRole('link', { name: 'Plan a placement' }).getAttribute('href');
+  await visit(path);
+  const video = screen.getByLabel('Approved campaign teaser');
+  await video.evaluate(player => player.play());
+  await screen.waitForFunction(() => document.querySelector('#plan-copy video').currentTime > 0);
+  const form = { ...await readForm('#plan-copy form'), destination: 'Shorts', day: '2027-02-13' };
+  await post(path, form);
+  const route = base + '/marketing/launch/' + form.requestId;
+  const { campaign_id: campaign } = store.launchPlan.pressHandoff(project, form.requestId);
+  const zip = zipEntries(Buffer.from(await (await send(route + '/press')).arrayBuffer()));
+  const summary = JSON.parse(zip.get('press-kit.json'));
+  assert.equal(summary.releaseUrl, origin + '/releases/' + release + '?campaign=' + campaign);
+  assert.equal(summary.media[0].sha256, store.content.render(project, render).preview.sha256);
+  assert.equal(summary.copy[0].copy, words.copy);
+  await post(route + '/deliver', { receipt: 'Private fixture receipt' });
+  assert.equal((await send('/releases/' + release + '/activity', { campaign, kind: 'visit', browser: randomUUID() })).status, 204);
+  const request = { scopeId: store.missions.scope(project).id, requestId: randomUUID() };
+  const mission = await post(route + '/follow-up', request);
+  await visit(path);
+  const panel = screen.locator('.placement-team');
+  assert.equal(await panel.getByText('Review team assignment').getAttribute('href'), mission);
+  const team = await run(mission);
+  assert.equal(team.tasks.length, 3);
+  const replies = packets.filter(packet => packet.priorPlacement);
+  assert.equal(replies.length, 3);
+  for (const packet of replies) {
+    assert.deepEqual(packet.priorPlacement.teaser, { startMs: 1250, endMs: 3750 });
+    assert.equal(packet.priorPlacement.visits, 1);
+    assert.equal(packet.priorPlacement.sentCopy.copy, words.copy);
+    assert.ok(!JSON.stringify(packet).includes(kitId));
+    assert.doesNotMatch(JSON.stringify(packet), /Private fixture receipt|Secret timing notes|Secret branch/u);
+  }
+  assert.match(replies[0].instructions, /Do not claim to have watched/u);
+  assert.match(replies[1].priorHandoff, /One visit/u);
+  assert.match(replies[2].priorHandoff, /seven days/u);
+  await visit(path);
+  assert.equal(await panel.getByText('Open team handoffs').getAttribute('href'), mission);
+  assert.match(await panel.innerText(), /Marketing & Audience Lead[\s\S]*seven days/u);
+  const draftLink = await panel.getByRole('link', { name: /Review draft · Social Media Specialist/ }).getAttribute('href');
+  await visit(draftLink);
+  const prior = screen.locator('#wording .copy-detail');
+  assert.equal(await prior.getByText('Previous placement').getAttribute('href'), base + '/marketing/launch#placement-' + form.requestId);
+  assert.equal(await prior.locator('.prose').first().textContent(), words.copy);
+  assert.equal(await prior.locator('.prose').last().textContent(), replies[2].priorHandoff);
+  assert.equal(await screen.locator('#copy-editor [name=title]').inputValue(), 'Night watch');
+  assert.equal(await screen.locator('#copy-editor [name=copy]').inputValue(), 'When the lift stops, listen for the clock.');
+  const next = await post(route + '/follow-up', { ...request, requestId: randomUUID() });
+  await visit(path);
+  assert.equal(await panel.getByText('Review team assignment').getAttribute('href'), next);
+  assert.doesNotMatch(await panel.innerText(), /seven days|Review draft/u);
+  await visit(draftLink);
+  assert.equal(await prior.locator('.prose').last().textContent(), replies[2].priorHandoff);
+  const storeAssetId = store.launchPlan.pressHandoff(project, form.requestId).versions[0].asset_id;
+  recovery.verify = restored => {
+    const delivery = () => restored.launchPlan.pressHandoff(project, form.requestId);
+    assert.equal(delivery().kit_id, kitId);
+    assert.equal(delivery().versions[0].sha256, summary.media[0].sha256);
+    assert.equal(delivery().campaign_id, campaign);
+    restored.library.unpin(project, media.version_id);
+    assert.throws(delivery, { status: 409 });
+    restored.library.pin(project, storeAssetId, media.version_id);
+    assert.equal(delivery().release_id, release);
+    restored.marketing.retireMedia(project, media.id);
+    const replacement = restored.marketing.draftMedia(project, { revisionId, versionId: media.version_id });
+    restored.marketing.approveMedia(project, replacement);
+    assert.throws(delivery, { status: 409 });
+    assert.equal(restored.launchPlan.details(project).placements[0].kit_available, 0);
   };
 });
 
@@ -3283,6 +3394,9 @@ for (const kind of ['film', 'game event', 'playable film']) test('teaser reactio
   const rehearsal = base + '/revisions/' + revisionId + '/rehearsal';
   const selectedRehearsal = rehearsal + '?kit=' + kitId;
   const approvedClip = rehearsal + '/clip?kit=' + kitId;
+  const launchPath = marketing + '/launch';
+  const placementRoute = launchPath + '/kit/';
+  assert.equal((await send(placementRoute + kitId)).status, 409);
   assert.equal(await screen.getByText('Rehearse this release').getAttribute('href'), selectedRehearsal);
   assert.equal((await send(selectedRehearsal.replace(revisionId, newer))).status, 409);
   assert.equal((await send(approvedClip.replace(revisionId, newer))).status, 409);
@@ -3453,11 +3567,77 @@ for (const kind of ['film', 'game event', 'playable film']) test('teaser reactio
     const scope = store.missions.scope(project);
     store.missions.saveScope(project, { ...scope, agentIds: scope.agents, mode: 'yolo' });
     await visit(released);
-    assert.equal(await section.getByText('Plan a placement').getAttribute('href'), marketing + '/launch?copy=' + message.id + '#plan-copy');
+    const placementPath = placementRoute + releasedId;
+    assert.equal(await section.getByText('Plan a placement').getAttribute('href'), placementPath);
     await section.getByText('Plan a placement').tap();
     assert.equal(await screen.locator('#plan-copy .prose').innerText(), message.copy);
     assert.equal((await fields('#plan-copy form')).assetId, message.id);
+    await screen.getByText('Release details', { exact: true }).tap();
     assert.ok((await screen.locator('#plan-copy').innerText()).includes(revisionId.slice(0, 8)));
+    assert.equal(await screen.locator('select, input[type=checkbox]').count(), 0);
+    assert.equal(await screen.locator('video').getAttribute('src'), rehearsal + '/clip?kit=' + releasedId);
+    assert.equal((await fetch(origin + placementPath, { redirect: 'manual' })).status, 303);
+    assert.equal((await send(placementPath + '?copy=' + otherCopy)).status, 400);
+    const form = screen.locator('#plan-copy form');
+    await form.getByLabel('Channel or destination').fill('Lift premiere');
+    await form.getByLabel('Target date').fill('2027-02-12');
+    const chosenPlan = await fields('#plan-copy form');
+    for (const [change, status] of [[{ review: 'old' }, 409], [{ assetId: otherCopy }, 409], [{ releaseId: release }, 400],
+      [{ ['press-' + otherMedia]: 'yes' }, 400], [{ day: '2027-02-30' }, 400]]) {
+      assert.equal((await send(placementPath, { ...chosenPlan, ...change })).status, status);
+    }
+    assert.equal(store.launchPlan.details(project).placements.length, 0);
+    assert.deepEqual(store.audience.campaignLinks(project), []);
+    await click('Prepare this placement', form);
+    const placementId = chosenPlan.requestId;
+    const deliveryPath = launchPath + '/' + placementId;
+    assert.equal(screen.url(), origin + placementPath + '#placement-' + placementId);
+    assert.equal(await post(placementPath, chosenPlan), placementPath + '#placement-' + placementId);
+    assert.equal((await send(launchPath, chosenPlan)).status, 409);
+    assert.equal(store.audience.campaignLinks(project).length, 1);
+    const placement = store.launchPlan.pressHandoff(project, placementId);
+    assert.deepEqual([placement.release_id, placement.kit_id, placement.asset_id, placement.delivered_at],
+      [release, releasedId, message.id, null]);
+    const tracked = origin + '/releases/' + release + '?campaign=' + placement.campaign_id;
+    const checkDelivery = async () => {
+      const result = await send(deliveryPath + '/press');
+      assert.equal(result.status, 200);
+      const zip = zipEntries(Buffer.from(await result.arrayBuffer()));
+      const receipt = JSON.parse(zip.get('press-kit.json'));
+      assert.equal(receipt.releaseUrl, tracked);
+      assert.deepEqual(receipt.copy, manifest.copy);
+      assert.equal(receipt.media.length, 1);
+      assert.deepEqual(zip.get(receipt.media[0].path), files.get(manifest.media[0].path));
+      assert.equal(zip.size, 3);
+      for (const secret of [team.id, project, revisionId, releasedId, placementId, ...notes, 'Unselected']) {
+        assert.ok(!(JSON.stringify(receipt) + zip.get('release-copy.txt')).includes(secret));
+      }
+    };
+    await checkDelivery();
+    await post(deliveryPath + '/deliver', { receipt: 'Synthetic channel' });
+    const evidence = store.launchPlan.followUpEvidence(project, placementId);
+    assert.deepEqual(evidence.teaser, { startMs: 2750, endMs: 4850 });
+    store.review(project, newer, { decision: 'accepted', reviewer: 'QA', evidence: 'Synthetic replacement.' });
+    store.publish(project, newer);
+    const republication = store.publish(project, revisionId);
+    assert.notEqual(republication, release);
+    const replacementKit = await post(desk, { ...selection, target: republication });
+    const replacementPath = placementRoute + new URL(replacementKit, origin).searchParams.get('saved');
+    assert.equal((await send(placementPath, { ...chosenPlan, requestId: randomUUID() })).status, 409);
+    await visit(replacementPath);
+    assert.equal(await screen.getByText('Lift premiere').count(), 0);
+    const alternate = await fields('#plan-copy form');
+    assert.equal((await send(replacementPath, { ...chosenPlan, requestId: randomUUID() })).status, 409);
+    await checkDelivery();
+    store.restoreRelease(project, { releaseId: release, expectedReleaseId: republication, expectedRestoreId: '',
+      reason: 'Original cut is back in Discover.' }, new Map());
+    assert.equal((await send(replacementPath, { ...chosenPlan, ...alternate })).status, 409);
+    await visit(placementPath);
+    await screen.getByText('Release details', { exact: true }).tap();
+    assert.ok((await screen.locator('#plan-copy').innerText()).includes(release.slice(0, 8)));
+    assert.equal(await screen.getByLabel('Tracked release URL').inputValue(), tracked);
+    assert.equal(store.audience.campaignLinks(project).length, 1);
+    await checkDelivery();
     await visit(released);
     const liveCheck = await fields('#team-check form');
     assert.equal((await send(checkRoute, { ...liveCheck, scopeId: scope.id })).status, 409);
@@ -3475,6 +3655,8 @@ for (const kind of ['film', 'game event', 'playable film']) test('teaser reactio
     store.moderation.fileReport(release, viewer.id, { category: 'rights', details: 'Review permission.' });
     const [report] = store.moderation.dashboard().pending.rows;
     store.moderation.decide(report.id, { action: 'hold', note: 'Rights review.' });
+    assert.equal((await send(placementPath)).status, 409);
+    assert.equal((await send(deliveryPath + '/press')).status, 409);
     assert.equal((await send(rehearsal + '?kit=' + releasedId)).status, 409);
     assert.equal((await send(rehearsal + '/clip?kit=' + releasedId)).status, 409);
     assert.equal((await send(released + '&download=1')).status, 409);
@@ -3494,6 +3676,7 @@ for (const kind of ['film', 'game event', 'playable film']) test('teaser reactio
     const resumed = await send(released + '&download=1');
     assert.equal(resumed.status, 200);
     await resumed.arrayBuffer();
+    await checkDelivery();
     store.withdraw(project, release);
     assert.equal((await send(released + '&download=1')).status, 409);
     assert.equal((await send(download)).status, 409);
@@ -3516,7 +3699,11 @@ for (const kind of ['film', 'game event', 'playable film']) test('teaser reactio
     if (game) {
       assert.throws(selected, { status: 409 });
       assert.throws(reopen, { status: 409 });
-      assert.equal(restored.teaserKits.list(project, revisionId, c).length, 2);
+      assert.equal(restored.teaserKits.list(project, revisionId, c).length, 3);
+      const [bound] = restored.launchPlan.details(project).placements;
+      assert.equal(bound.receipt, 'Synthetic channel');
+      assert.equal(bound.kit_id, restored.teaserKits.list(project, revisionId, c).find(row => row.release_id === bound.release_id).id);
+      assert.throws(() => restored.launchPlan.pressHandoff(project, bound.id), { status: 409 });
       return;
     }
     assert.deepEqual(selected().copy, manifest.copy);

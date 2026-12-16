@@ -6337,7 +6337,7 @@ function copyFields(asset = {}) {
     ${area('copy', 'Marketing copy', marketingCopyLimit, asset.copy)}`;
 }
 
-export function copyReviewPage(project, { asset, siblings, review }, variant, scope, configured) {
+export function copyReviewPage(project, { asset, siblings, review, previous }, variant, scope, configured) {
   const base = projectPath(project.id);
   const path = base + '/marketing';
   const route = id => `${path}/assets/${e(id)}/review`;
@@ -6373,6 +6373,11 @@ export function copyReviewPage(project, { asset, siblings, review }, variant, sc
         <p class="muted">${e(team.check)}</p>
       </section>
       <section id="wording" class="panel" aria-label="Review wording">
+        ${previous ? `<div class="copy-detail" aria-label="Previous message">
+          <a href="${path}/launch#placement-${e(previous.placement_id)}">Previous placement</a>
+          <h3>${e(previous.title)}</h3><p class="prose">${e(previous.copy)}</p>
+          <h3>${e(previous.specialist)}</h3><p class="prose">${e(previous.answer)}</p>
+        </div>` : ''}
         <span class="eyebrow">${status} v${e(asset.version)}${asset.specialist ? ' · ' + e(asset.specialist) : ''}</span>
         <h2>${e(heading)}</h2>
         ${review ? `<div class="copy-advice">
@@ -6699,9 +6704,28 @@ function steamCampaignResults(base, link, archived) {
   }).join('');
 }
 
+function placementTeam(item, base, path, scope) {
+  const team = item.followUp;
+  const request = item.release_available && canConsultSpecialists(scope) ? `<form method="post" action="${path}/follow-up">
+    <input type="hidden" name="requestId" value="${randomUUID()}">
+    <input type="hidden" name="scopeId" value="${e(scope.id)}">
+    <button class="action">${scope.mode === 'yolo' ? 'Run follow-up team' : 'Draft follow-up copy'}</button></form>` : '';
+  if (!team) return request;
+  return `<section class="placement-team">
+    <h4>Latest follow-up</h4>
+    <p class="meta">${formatUtc.format(new Date(team.captured))} UTC · ${releaseActivityCounts(team.visits, team.clicks)}</p>
+    ${team.advice ? `<p><strong>${e(team.specialist)}</strong></p><p class="prose">${e(team.advice)}</p>` : ''}
+    <div class="reply-actions">
+      ${team.copy_id ? `<a href="${base}/assets/${e(team.copy_id)}/review">${team.approved_at ? 'Read approved follow-up' : 'Review draft'} · ${e(team.writer)}</a>` : ''}
+      <a href="${projectPath(item.project_id)}/missions/${e(team.id)}">${team.state === 'draft' ? 'Review team assignment' : 'Open team handoffs'}</a>
+    </div>
+    ${request ? `<details><summary>Ask again with current results</summary>${request}</details>` : ''}
+  </section>`;
+}
+
 function launchPlacement(item, releases, base, origin, activity, scope, previousPlan) {
   const path = `${base}/launch/${e(item.id)}`;
-  const available = item.release_available && !item.retired_at && !item.cancelled_at;
+  const available = item.release_available && !item.retired_at && !item.cancelled_at && (!item.kit_id || item.kit_available);
   const closed = item.delivered_at || item.cancelled_at;
   const choices = item.campaign_id || item.retired_at ? [] : releases.filter(release => release.revision_id === item.revision_id &&
     (!item.follow_up_release_id || release.id === item.follow_up_release_id));
@@ -6716,6 +6740,8 @@ function launchPlacement(item, releases, base, origin, activity, scope, previous
   return `<article class="revision panel" id="placement-${e(item.id)}">
     <header><h3>${e(item.destination)}</h3><span class="type">${status}</span></header>
     <p>Target date <time datetime="${e(item.target_day)}">${e(item.target_day)}</time> · ${e(item.revision)} · ${e(marketingChannels[item.channel])}</p>
+    ${item.kit_id ? `<p class="meta">Teaser · ${item.start_ms / 1000}–${item.end_ms / 1000} s · Kit ${e(item.kit_id.slice(0, 8))}</p>
+      ${!item.kit_available ? '<p>Check the original video approval and Library pin before sharing.</p>' : ''}` : ''}
     ${item.previous_placement_id ? `<p><a href="${previousPlan}#placement-${e(item.previous_placement_id)}">Previous placement</a></p>` : ''}
     <details><summary>Review ${e(item.title)}</summary><p class="prose">${e(item.copy)}</p>
       <p><a href="${base}#asset-${e(item.asset_id)}">Open approved copy</a></p></details>
@@ -6738,10 +6764,7 @@ function launchPlacement(item, releases, base, origin, activity, scope, previous
     ${activity ? hostedExperienceCounts(activity) : ''}
     ${item.delivered_at ? `<p>Recorded <time datetime="${e(item.delivered_at)}">${formatUtc.format(new Date(item.delivered_at))} UTC</time></p>
       <p class="prose">${e(item.receipt)}</p>
-      ${item.release_available && canConsultSpecialists(scope) ? `<form method="post" action="${path}/follow-up">
-        <input type="hidden" name="requestId" value="${randomUUID()}">
-        <input type="hidden" name="scopeId" value="${e(scope.id)}">
-        <button class="action">${scope.mode === 'yolo' ? 'Run follow-up team' : 'Draft follow-up copy'}</button></form>` : ''}
+      ${placementTeam(item, base, path, scope)}
       <form method="post" action="${base}/audience/analysis">
         <input type="hidden" name="releaseId" value="${e(item.release_id)}">
         <input type="hidden" name="campaignId" value="${e(item.campaign_id)}">
@@ -6761,7 +6784,23 @@ function launchPlacement(item, releases, base, origin, activity, scope, previous
     </article>`;
 }
 
-export function launchPlanPage({ project, placements, approvedCopy, releases, copyId }, origin, activityByCampaign, scope) {
+function launchTeaser({ release, delivery, rehearsal, startMs, endMs, kit, clipUrl }, selected) {
+  const destination = release.hasHostedVideo ? 'Watch film' : release.hasWebBuild ? 'Play in browser' :
+    delivery.destination.platform || delivery.destination.type;
+  const targets = [...(delivery.downloads ?? []), ...(delivery.storefronts ?? [])];
+  return `<video class="review-video" aria-label="Approved campaign teaser" controls playsinline preload="metadata"
+      src="${e(clipUrl)}"></video>
+    <p class="meta">${startMs / 1000}–${endMs / 1000} s · ${e(selected.revision)}</p>
+    <h3>${e(release.title)} · ${e(destination)}</h3>
+    <p class="meta">Published ${formatUtc.format(new Date(release.created_at))} UTC
+      ${targets.map(item => `<br>${e(item.platform)} · ${e(item.revision)}`).join('')}</p>
+    <details><summary>Release details</summary>
+      <p>Release ${e(release.id.slice(0, 8))} · Revision ${e(selected.revision_id.slice(0, 8))}</p>
+      <p>Kit ${e(kit.id.slice(0, 8))} · Message ${e(selected.id.slice(0, 8))}</p></details>
+    <div class="reply-actions"><a href="${e(rehearsal)}">Compare with the original</a></div>`;
+}
+
+export function launchPlanPage({ project, placements, approvedCopy, releases, copyId, teaser }, origin, activityByCampaign, scope) {
   const base = `${projectPath(project.id)}/marketing`;
   const selected = approvedCopy.find(item => item.id === copyId);
   if (copyId !== null && !selected) {
@@ -6776,13 +6815,16 @@ export function launchPlanPage({ project, placements, approvedCopy, releases, co
     <div class="launch-heading"><a class="back" href="${base}">← Marketing</a>
       <div><h1>Launch plan</h1><a class="quiet" href="${base}/audience">Audience activity</a></div></div>
     <div class="launch-plan">
-    <section class="panel" id="plan-copy"><h2>Plan a placement</h2>
-      ${selected ? `<p class="meta">${e(selected.revision)} · Revision ${e(selected.revision_id.slice(0, 8))} · ${e(marketingChannels[selected.channel])} · Message ${e(selected.id.slice(0, 8))}</p>
+    <section class="panel" id="plan-copy"><h2>${teaser ? 'Check your teaser' : 'Plan a placement'}</h2>
+      ${teaser && placements.length ? '<a class="back" href="#placements">See placements for this kit ↓</a>' : ''}
+      ${teaser ? launchTeaser(teaser, selected) : ''}
+      ${selected ? `<p class="meta">${teaser ? '' : `${e(selected.revision)} · Revision ${e(selected.revision_id.slice(0, 8))} · Message ${e(selected.id.slice(0, 8))} · `}${e(marketingChannels[selected.channel])}</p>
         <h3>${e(selected.title)}</h3><p class="prose">${e(selected.copy)}</p>
-        <div class="reply-actions">${placements.length ? '<a href="#placements">See placements for this message</a>' : ''}
+        <div class="reply-actions">${!teaser && placements.length ? '<a href="#placements">See placements for this message</a>' : ''}
           <a href="${plan}">Open full launch plan</a></div>` : ''}
-      ${approvedCopy.length ? `<form method="post" action="${base}/launch">
+      ${approvedCopy.length ? `<form method="post" action="${base}/launch${teaser ? '/kit/' + e(teaser.kit.id) : ''}">
         <input type="hidden" name="requestId" value="${randomUUID()}">
+        ${teaser ? `<input type="hidden" name="review" value="${teaser.review}">` : ''}
         ${selected ? `<input type="hidden" name="assetId" value="${e(selected.id)}">`
           : `<label>Approved copy<select name="assetId" required>
             ${approvedCopy.length > 1 ? '<option value="">Choose a message</option>' : ''}
@@ -6790,13 +6832,16 @@ export function launchPlanPage({ project, placements, approvedCopy, releases, co
               [item.id, `${item.revision} · ${marketingChannels[item.channel]} · ${item.title} · ${item.id.slice(0, 8)}`])))}</select></label>`}
         ${input('destination', 'Channel or destination', launchPlacementLimits.destination)}
         ${input('day', 'Target date', 10, 'date')}
-        <p>Prepare the handoff when its revision is published. Post through your chosen channel, then record the delivery here.</p>
-        <button class="action">Add placement</button></form>`
+        ${teaser ? `<p>Prepare one MP4, the approved words and a tracked link to this release. You decide when to post.</p>
+          <button class="action">Prepare this placement</button>`
+          : `<p>Prepare the handoff when its revision is published. Post through your chosen channel, then record the delivery here.</p>
+            <button class="action">Add placement</button>`}</form>`
         : `<p><a href="${base}#release-copy">Approve release copy</a> to plan a placement.</p>`}</section>
-    <section class="feedback" id="placements"><h2>${selected ? 'Placements for this message' : 'Placements'}</h2>
-      ${selected && placements.some(item => item.delivered_at) ? '<p>Check the release code before comparing results. Visits count browsers per day. A click alone cannot tell you whether someone played or watched.</p>' : ''}
+    <section class="feedback" id="placements"><h2>${teaser ? 'Placements for this kit' : selected ? 'Placements for this message' : 'Placements'}</h2>
+      ${selected && placements.some(item => item.delivered_at) ? '<p>Visits count browsers per day. A click alone cannot tell you whether someone played or watched.</p>' : ''}
       ${placements.length ? placements.map(item => launchPlacement(item, releases, base, origin, activityByCampaign.get(item.campaign_id), scope, plan)).join('')
-        : '<p>No placements planned yet.</p>'}</section></div>`, 'studio');
+        : teaser ? '<p>After you prepare a placement, download the ZIP and check it before posting. Return here to record the delivery and review the response with your team.</p>'
+          : '<p>No placements planned yet.</p>'}</section></div>`, 'studio');
 }
 
 export function audiencePage({ project, releases, links }, origin, announcement, scope) {
@@ -8433,6 +8478,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
       ${mission.consultation ? `<p><a href="${projectPath(project.id)}/team/${e(mission.consultation.role_id)}#message-${e(mission.consultation.id)}">Specialist conversation</a></p>` : ''}
       ${mission.workbenchFinding && !reportSource ? `<p><a href="${projectPath(project.id)}/workbench/${e(mission.workbenchFinding.finding_id)}">Source Workbench finding</a></p>` : ''}
       ${mission.launch?.followUp ? `<section aria-labelledby="saved-placement-evidence"><h2 id="saved-placement-evidence">Saved placement results</h2>
+        ${mission.launch.followUp.teaser ? `<p>Teaser · ${mission.launch.followUp.teaser.startMs / 1000}–${mission.launch.followUp.teaser.endMs / 1000} s · Timing only</p>` : ''}
         <p><a href="${projectPath(project.id)}/marketing/launch#placement-${e(mission.launch.followUp.placementId)}">Previous placement</a>
           · ${e(marketingChannels[mission.launch.followUp.channel])}
           · ${releaseActivityCounts(mission.launch.followUp.visits, mission.launch.followUp.clicks)}

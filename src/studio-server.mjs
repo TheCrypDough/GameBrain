@@ -320,6 +320,7 @@ const pressMediaRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/media(
 const audienceRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/audience(?:/(analysis|announcement|announcement-review|steam-report))?$`);
 const announcementRoute = new RegExp(`^/projects/(${uuid})(?:/(follow|activity)|/trailer/(${uuid})(?:/(captions))?)?$`);
 const announcementEditRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/announcement(?:/(save|publish|withdraw))?$`);
+const teaserPlacementRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/launch/kit/(${uuid})$`);
 const launchPlanRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/launch(?:/(${uuid})/(prepare|reschedule|copy|press|deliver|cancel|follow-up))?$`);
 const steamKitRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/steam(?:/(install))?$`);
 const revokeSessionRoute = new RegExp(`^/studio/sessions/(${uuid})/revoke$`);
@@ -343,7 +344,7 @@ function cityCompanionVersions(city, selected) {
   return source;
 }
 
-async function formData(request, limit = 64 * 1024) {
+async function formData(request, limit = 64 * 1024, expected) {
   if (request.headers['content-type']?.split(';')[0] !== 'application/x-www-form-urlencoded') {
     throw new StudioError('Form submissions must be URL-encoded.', 415);
   }
@@ -355,7 +356,11 @@ async function formData(request, limit = 64 * 1024) {
     if (size > limit) throw new StudioError('Form is too large.', 413);
     chunks.push(chunk);
   }
-  return Object.fromEntries(new URLSearchParams(Buffer.concat(chunks).toString('utf8')));
+  const fields = new URLSearchParams(Buffer.concat(chunks).toString('utf8'));
+  if (expected && (fields.size !== expected.length || !expected.every(key => fields.has(key)))) {
+    throw new StudioError('Review the selected fields again.', 400);
+  }
+  return Object.fromEntries(fields);
 }
 
 async function artReplacementForm(request) {
@@ -605,6 +610,25 @@ function marketingCopyText({ title, creator, revision, copy }, ...details) {
   ].join('\n') + '\n';
 }
 
+function placementPreview(store, projectId, kitId, origin) {
+  const saved = store.teaserKits.list(projectId, null, null, kitId)[0];
+  if (!saved?.release_id) throw new StudioError('Choose a release kit from this project after publication.', 409);
+  const revisionId = saved.revision_id;
+  const source = rehearsalSource(store, projectId, revisionId, kitId);
+  const { kit, clip } = source;
+  const step = store.releaseGuide(projectId, revisionId, undefined, kitId);
+  const release = store.release(kit.release_id);
+  if (step.stage !== 'placement' || !release.current || release.project_id !== projectId || release.revision_id !== revisionId) {
+    throw new StudioError('Reopen the current release and check the next step before sharing.', 409);
+  }
+  const delivery = releaseDelivery(store, release, origin);
+  const review = digest(JSON.stringify([step.key, release.id, delivery, clip.id, clip.sha256])).toString('hex');
+  const path = `/studio/projects/${projectId}/revisions/${revisionId}/rehearsal`;
+  const { startMs, endMs } = step.kit;
+  return { source, kit, clip, startMs, endMs, release, delivery, review,
+    rehearsal: path + '?kit=' + kitId, clipUrl: path + '/clip?kit=' + kitId };
+}
+
 async function downloadShareKit(response, store, projectId, releaseId, origin, { format, campaignId, placement }, libraryFiles) {
   const release = store.release(releaseId);
   if (release.project_id !== projectId) throw new StudioError('This share kit is unavailable.', 404);
@@ -621,7 +645,10 @@ async function downloadShareKit(response, store, projectId, releaseId, origin, {
     const mediaVersions = placement?.versions ?? store.marketing.kitVersions(projectId, release.revision_id,
       store.releaseCovers.get(release.revision_id));
     if (!mediaVersions.length && !copy.length) throw new StudioError('This release has no approved press assets or marketing copy.', 404);
-    return downloadPressKit(response, release, summary, copyText, mediaVersions, libraryFiles, { placementId: placement?.id });
+    return downloadPressKit(response, release, summary, copyText, mediaVersions, libraryFiles, {
+      placementId: placement?.id,
+      recheck: placement && (() => store.launchPlan.pressHandoff(projectId, placement.id))
+    });
   }
   if (!copy.length) throw new StudioError('This release has no approved marketing copy.', 404);
   response.setHeader('Content-Disposition', `attachment; filename="gamebrain-share-${releaseId}.${format === 'json' ? 'json' : 'txt'}"`);
@@ -5538,6 +5565,37 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             store.announcements.publish(projectId, fields.version);
           }
           return redirect(response, back);
+        }
+        const teaserPlacement = path.match(teaserPlacementRoute);
+        if (teaserPlacement) {
+          const [, projectId, kitId] = teaserPlacement;
+          const base = `/studio/projects/${projectId}/marketing/launch`;
+          back = base;
+          if (!['GET', 'POST'].includes(method)) throw new StudioError('Open this teaser from Marketing.', 405);
+          if (url.searchParams.size) throw new StudioError('Open one approved teaser at a time.', 400);
+          const fields = method === 'POST' && await formData(request, 4096, ['requestId', 'review', 'assetId', 'destination', 'day']);
+          const read = () => placementPreview(store, projectId, kitId, origin);
+          const preview = read();
+          back = preview.rehearsal;
+          if (!libraryFiles) throw new StudioError('Restore the Library to check the approved clip.', 409);
+          await rehearsalMedia({ store, webBuilds, libraryFiles, reviewMedia }, projectId, preview.source);
+          const recheck = () => {
+            const current = read();
+            if (current.review !== preview.review || (fields && fields.review !== current.review)) {
+              throw new StudioError('The release or teaser changed. Reopen the rehearsal.', 409);
+            }
+            return current;
+          };
+          if (fields) {
+            const id = store.launchPlan.add(projectId, fields, recheck);
+            return redirect(response, `${base}/kit/${kitId}#placement-${id}`);
+          }
+          const teaser = recheck();
+          const details = store.launchPlan.details(projectId, teaser.kit.copy_id, kitId);
+          const campaigns = details.placements.length ? store.audience.campaignTotals(projectId) : [];
+          response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; media-src 'self'");
+          return page(response, launchPlanPage({ ...details, teaser }, origin, new Map(campaigns.map(row => [row.id, row])),
+            store.missions.scope(projectId)));
         }
         const launchTarget = path.match(launchPlanRoute);
         if (launchTarget) {

@@ -78,6 +78,7 @@ function wording(item, info, marketing) {
 }
 
 export function teamCheck({ base, kit, step, scope, discussion, discussions }) {
+  const next = step?.stage === 'placement' && kit.release_id ? base + '/marketing/launch/kit/' + kit.id : step?.href;
   const earlier = discussions.filter(item => item.id !== step?.missionId);
   const history = earlier.length ? `<details><summary>Earlier discussions · ${earlier.length}</summary>
     ${earlier.map(item => `<p><a href="${base}/missions/${item.id}">${e(item.why)}</a>
@@ -108,7 +109,7 @@ export function teamCheck({ base, kit, step, scope, discussion, discussions }) {
     <p class="meta">${e(scene)} · Review ${e(review)}${step.kind === 'branching' ? ' · Screening ' + e(screening) : ''}
       ${retest === 'unrecorded' ? '' : ' · Retest ' + e(retest)}</p>
     <p>${e(step.why)}</p>
-    <div class="row"><a href="${e(step.href)}">${e(step.label)}</a>
+    <div class="row"><a href="${e(next)}">${e(step.label)}</a>
       <a href="${base}/canvas?revision=${step.revisionId}#lc-chat">Open team chat</a></div>
     ${check()}${history}
   </section>`;

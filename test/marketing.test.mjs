@@ -1031,6 +1031,25 @@ test('plans a channel handoff before launch and attributes activity to the exact
   assert.match(await (await send(anchor.split('#')[0])).text(), /Delivery recorded[\s\S]*fixture-signal-room/u);
   assert.equal(store.launchPlan.details(project).placements.find(item => item.id === id).release_id, releaseId);
   await checkPlacementKit();
+  // A pre-upgrade placement already has an exact press snapshot. Keep it and
+  // never infer a teaser approval from a matching release, message or file.
+  const prior = join(root, 'schema-97.sqlite');
+  const live = new DatabaseSync(filename);
+  try { live.prepare('VACUUM INTO ?').run(prior); } finally { live.close(); }
+  const previous = new DatabaseSync(prior);
+  try { previous.exec('DROP TABLE teaser_placement; PRAGMA user_version = 97;'); } finally { previous.close(); }
+  const upgraded = openStudio(prior);
+  try {
+    const original = upgraded.launchPlan.pressHandoff(project, id);
+    assert.deepEqual([original.kit_id, original.release_id, original.campaign_id, original.receipt], [null, releaseId, campaignId, receipt]);
+    assert.equal(original.press_versions, placement.press_versions);
+    assert.deepEqual(original.versions.map(file => file.id), [selected.versionId]);
+  } finally { upgraded.close(); }
+  const check = new DatabaseSync(prior, { readOnly: true });
+  try {
+    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 98);
+    assert.deepEqual(check.prepare('PRAGMA foreign_key_check').all(), []);
+  } finally { check.close(); }
   store.marketing.retireMedia(project, selected.id);
   assert.equal((await send(path + '/press')).status, 409);
   assert.equal((await send(path + '/copy')).status, 200);

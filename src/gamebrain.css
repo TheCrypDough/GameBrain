@@ -956,6 +956,10 @@ section#render-copy { margin-top: 24px; border-top: 1px solid var(--rule); paddi
 .launch-plan summary { cursor: pointer; padding-block: 10px; color: var(--accent); }
 .launch-plan .revision > .row, .launch-plan details { margin-bottom: 12px; }
 .launch-plan .revision > .row a { display: inline-flex; align-items: center; min-height: 44px; }
+.launch-plan .placement-team { padding-top: 16px; margin-top: 16px; border-top: 1px solid var(--rule); }
+.placement-team p { margin-block: 8px; }
+.placement-team .reply-actions { margin: 12px 0 0; }
+.launch-plan #plan-copy > .back { display: inline-flex; align-items: center; min-height: 44px; margin-bottom: 8px; }
 @media (min-width: 900px) {
   .launch-plan { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
 }
