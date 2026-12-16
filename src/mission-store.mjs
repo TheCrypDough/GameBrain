@@ -2700,7 +2700,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
   }
 
   const auditions = createVoiceAuditions({ db, write, scope, mission, create, insertTask, startReady, tasks,
-    experimentWork, repairResult, batchIdPattern, projectDecisions });
+    experimentWork, repairResult, batchIdPattern, projectDecisions, designs });
   const shotDirections = createShotDirections({ db, write, content, scope, mission, tasks, insertTask,
     startReady, create, batchIdPattern, experimentWork, repairResult });
   const episodes = createEpisodes({ db, now, create, insertTask, startReady, repairResult, browserQaSnapshot });
@@ -7247,6 +7247,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             throw new StudioError('Reopen the comparison under the current scope.', 409);
           }
           if (input?.voiceAudition?.card) auditions.checkCharacter(projectId, input.voiceAudition);
+          if (input?.voiceAudition?.target) auditions.readings.plan(projectId, input.voiceAudition);
           if (input?.shotStudy) {
             if (input.shotStudy.scopeId !== current.id) throw new StudioError('Rehearse under the current project permissions.', 409);
             shotDirections.lookup(projectId, input.shotStudy);

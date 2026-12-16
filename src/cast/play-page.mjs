@@ -7,6 +7,7 @@ import { e, layout, projectPath } from '../studio-pages.mjs';
 import { episodeLimit, radioScene } from '../radio-film/scene.mjs';
 import { sets, sceneKey } from './episode.mjs';
 import { spokenParts } from './dialogue.mjs';
+import { pickedRecordings } from './readings-page.mjs';
 import { looks } from './look.mjs';
 import { acting } from './model.mjs';
 
@@ -23,19 +24,20 @@ const both = (story, voice = () => '') => `<div class="cast-script">
 
 const preview = take => `/studio/library/assets/${e(take.asset_id)}/versions/${e(take.version_id)}/preview`;
 
-function script({ path, original, runner, scope, voices }) {
+function script({ path, original, runner, scope, voices, selected }) {
   if (!canAssembleScene(scope) || !runner.filmAssemblyConfigured) return both(original.lines);
   const add = `<a href="${path.base}/content/voice">Record a take</a> or <a href="${path.base}/content/voice/auditions">audition a voice</a>.`;
   if (!runner.sceneVoicesConfigured || !voices.length) {
     return both(original.lines) + `<p class="muted">${runner.sceneVoicesConfigured ?
       'Pin a WAV or MP3 to give the character a voice. ' + add : 'Enable local FFmpeg to use recordings.'}</p>`;
   }
-  const options = voices.map(take => `<option value="${e(take.version_id)}" data-file="${preview(take)}">${e(take.title)} · ${e(take.label)}</option>`).join('');
+  const options = key => voices.map(take => `<option value="${e(take.version_id)}" data-file="${preview(take)}"
+    ${selected[key] === take.version_id ? 'selected' : ''}>${e(take.title)} · ${e(take.label)}</option>`).join('');
   return `<p class="muted">Pick a recording for any line. Keep each to 12 seconds or less.
     Mouth movement follows the volume. Check the words and listen for background noise. ${add}</p>
     ${both(original.lines, key => `<div class="cast-spoken">
       <label>${spokenParts[key]} recording<select form="cast-game" name="speech-${key}">
-        <option value="">Text only</option>${options}</select></label>
+        <option value="">Text only</option>${options(key)}</select></label>
       <audio aria-label="${spokenParts[key]} preview" preload="none" controls hidden></audio>
     </div>`)}
     <script type="module" src="/cast/recordings.mjs"></script>`;
@@ -117,13 +119,15 @@ export async function openScene({ projectId, cardId, query, fields, store, runne
   const path = { base, cut, build: back + '/play' };
   const recent = characterScenes.recent(projectId, take);
   const scope = missions.scope(projectId);
+  const selected = pickedRecordings(store, projectId, cardId, take, query);
   return { page: layout('Playable conversation', `<div class="cast-room">
     <a class="back" href="${back}?take=${e(take)}">← Character studio</a>
     <div class="cast-header"><div><div class="cast-byline">One scene · Two replies</div><h1>Playable conversation</h1></div></div>
     <div class="cast-work"><div>
       ${clips(path,original,content.recentGameCuts(projectId))}
       <h2>Saved lines and reactions</h2>
-      ${script({ path, original, runner, scope, voices: content.filmScores(projectId) })}
+      ${script({ path, original, runner, scope, selected, voices: content.filmScores(projectId) })}
+      <a href="${back}/voice?take=${e(take)}">Voice the scene</a> ·
       <a href="${back}?take=${e(take)}">Edit the performance</a>
     </div>${build({ path, scope, original, runner })}</div>
     ${recent.length ? `<section class="cast-history"><h2>Builds of this performance</h2>
