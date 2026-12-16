@@ -9,15 +9,25 @@ import { webBuildFingerprint } from './web-build.mjs';
 export const teaserFormats = { portrait: 'Portrait · 720 × 1280', landscape: 'Landscape · 1280 × 720' };
 
 export async function readPlayableFilm(build, webBuilds) {
+  return (await readFilmDocument(build, webBuilds)).film;
+}
+
+// Keep the original player markup around the serialized scene graph.
+export async function readFilmDocument(build, webBuilds) {
   if (!build?.playableFilm) throw new StudioError('Choose a saved playable film revision.', 409);
   const entry = build.files.find(file => file.path === 'index.html' && file.bytes <= 64 * 1024);
   if (!entry) throw new StudioError('The saved film has no readable scene graph.', 409);
   const chunks = [];
   for await (const chunk of webBuilds.archiveChunks(build, entry)) chunks.push(chunk);
-  const data = /<script type="application\/json" id="film">([^<]+)<\/script>/u.exec(Buffer.concat(chunks).toString('utf8'))?.[1];
+  const html = Buffer.concat(chunks).toString('utf8');
+  const script = /(<script type="application\/json" id="film">)([^<]+)(<\/script>)/u;
+  const data = script.exec(html)?.[2];
   try {
     const film = JSON.parse(data);
-    if (Array.isArray(film?.scenes) && film.scenes.some(scene => scene?.id === film.opening)) return film;
+    if (Array.isArray(film?.scenes) && film.scenes.some(scene => scene?.id === film.opening)) {
+      return { film, serialize: () => Buffer.from(html.replace(script, (_, open, data, close) =>
+        open + JSON.stringify(film).replaceAll('<', '\\u003c') + close)) };
+    }
   } catch {
     // Invalid saved players must not be interpreted as a different revision.
   }

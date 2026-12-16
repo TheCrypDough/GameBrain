@@ -50,7 +50,8 @@ import { createOpenBotTextBackend } from './openbot-text-backend.mjs';
 import { downloadPressKit } from './press-kit.mjs';
 import { assemblePlayableFilm, createFilmAssemblyRunner, playableFilmPlayer, playedMedia } from './playable-film.mjs';
 import { draftPlayableTeaser, playableTeaserSource } from './playable-film-teaser.mjs';
-import { filmNote, filmOutcomes, filmPractice, outcomeBrief, outcomeEdit, outcomeLabel, outcomePaths, outcomeQuestion, outcomeTeams, recordedOutcome, savedFilmPaths, selectedOutcome } from './film-outcomes.mjs';
+import { assembleHold, filmNote, filmOutcomes, filmPractice, holdComparisonId, holdRequest, outcomeBrief, outcomeEdit, outcomeLabel,
+  outcomePaths, outcomeQuestion, outcomeTeams, recordedOutcome, savedFilmPaths, selectedOutcome } from './film-outcomes.mjs';
 import { comparisonReceipt, filmOutcomePage, replayDecision, savedDirectionPanel, screeningEditPage } from './studio-pages.mjs';
 import { createPrivateStreamer } from './private-media.mjs';
 import { createPortableEngineRunner, portablePlans, portableSpecialist, readPortableTools, verifyPortableResult } from './portable-engine.mjs';
@@ -2661,7 +2662,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         if (choiceDesk) {
           const [, projectId, revisionId] = choiceDesk;
           const subject = choiceSubject(revisionId);
-          back = path;
+          const comparison = url.searchParams.has('comparison') && store.comparisons.get(projectId, url.searchParams.get('comparison'));
+          if (comparison && ![comparison.baseline_id, comparison.candidate_id].includes(revisionId)) {
+            throw new StudioError('Reopen the invitation from the correct comparison.', 409);
+          }
+          back = path + (comparison ? '?comparison=' + comparison.id : '');
           if (method === 'GET' && url.searchParams.has('status')) {
             const current = firstPlays.current(session, subject);
             return canvasReply(response, { id: current?.id, waiting: Boolean(current?.invite) });
@@ -2682,14 +2687,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               if (store.npcCards.revision(revisionId)) throw new StudioError('Choose a film without live character bindings.', 409);
               firstPlays.inviteChoice(session, projectId, revisionId, build, paths);
             } else throw new StudioError('Use the invitation controls.');
-            return redirect(response, path);
+            return redirect(response, back);
           }
           if (method !== 'GET') throw new StudioError('Open the screening or manage its link.', 405);
           const original = await outcomePaths(store, webBuilds, projectId, revisionId);
           response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') +
             "; script-src 'self'; connect-src 'self'");
           return page(response, firstChoiceDesk(store.project(projectId), original,
-            firstPlays.current(session, subject), store.choiceResponses.list(projectId, revisionId)));
+            firstPlays.current(session, subject), store.choiceResponses.list(projectId, revisionId), comparison));
         }
         const filmReview = path.match(filmOutcomeRoute);
         if (filmReview) {
@@ -2737,6 +2742,21 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 ...Object.fromEntries(team.roles.map(role => ['role-' + role, 'yes']))
               }, { kind: 'brief', postId: note.brief_id, requestId: fields.requestId, question, outcomeReview: true, cueDelay });
               return redirect(response, base + '/missions/' + id);
+            }
+            if (note && fields.intent === 'hold' && query.size === 1) {
+              const trial = holdRequest(note, fields);
+              if (store.npcCards.revision(revisionId)) throw new StudioError('Choose a film without live character bindings.', 409);
+              const checkHost = () => {
+                if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.', 401);
+              };
+              checkHost();
+              if (!store.comparisons.hasHold(projectId, note, trial)) {
+                await assembleHold(original, webBuilds, note.filmOutcome, trial.seconds, (copy, target) => {
+                  checkHost();
+                  return store.comparisons.saveHold(projectId, note, trial, copy, target);
+                });
+              }
+              return redirect(response, base + '/comparisons/' + trial.id);
             }
             if (note && fields.intent === 'replace' && query.size === 1) {
               if (!reviewMedia || !fields.renderId || Object.keys(fields).some(key => !['intent', 'renderId'].includes(key))) {
@@ -3381,7 +3401,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               const paths = await filmOutcomes(variant.build, webBuilds);
               return recordedOutcome(paths, index ? pair.candidate : note.filmOutcome);
             }));
-            filmReviewPair = { note, before, after };
+            const hold = after.reference.mode === 'after' && holdComparisonId(note, after.reference.seconds) === saved.id;
+            filmReviewPair = { note, before, after, hold: hold && { id: saved.id,
+              original: store.choiceResponses.forNote(projectId, saved.baseline_id, note.brief_id)?.reaction,
+              latest: store.choiceResponses.latestReaction(projectId, saved.candidate_id, after.reference) } };
           }
           const changes = experiment && store.missions.comparisonChanges(projectId, saved, experiment, filmReviewPair);
           if (experiment?.direction && experiment.source === 'web') {

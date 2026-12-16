@@ -354,6 +354,71 @@ function stageTeamReply(request, train = false) {
   return { complete: true, message: { role: 'assistant', content: JSON.stringify(result) } };
 }
 
+async function tryChoiceHold({ screen, store, project, revision, origin, send, note, direction, observation }) {
+  const original = store.revisionWebBuild(project, revision).build;
+  const draft = store.playableFilms.draft(project);
+  const review = new URL(screen.url());
+  const submit = fields => send(review.pathname + review.search, fields);
+  await screen.locator('.try-hold summary').tap();
+  const seconds = screen.getByLabel('Hold in seconds');
+  assert.equal(await seconds.inputValue(), '3');
+  const trial = await seconds.evaluate(el => Object.fromEntries(new FormData(el.form)));
+  assert.equal((await submit({ ...trial, seconds: '31' })).status, 400);
+  assert.equal((await submit({ ...trial, seconds: '2.5' })).status, 400);
+  assert.equal((await submit({ ...trial, noteId: randomUUID() })).status, 409);
+  assert.equal((await submit({ ...trial, route: 's1-s3' })).status, 409);
+  assert.equal((await submit({ ...trial, manifest: '0'.repeat(64) })).status, 409);
+  assert.equal((await submit({ ...trial, next: 's2' })).status, 409);
+  assert.equal(store.comparisons.forFilmNote(project, note.brief_id).length, 0);
+  await screen.getByRole('button', { name: 'Compare timing' }).tap();
+  await screen.waitForURL('**/comparisons/*');
+  const url = new URL(screen.url());
+  const [pair] = store.comparisons.forFilmNote(project, note.brief_id);
+  assert.equal(url.pathname, '/studio/projects/' + project + '/comparisons/' + pair.id);
+  assert.equal(pair.baseline_id, revision);
+  assert.equal(pair.verdict, null);
+  const copy = store.revisionWebBuild(project, pair.candidate_id).build;
+  const unchanged = build => build.files.filter(file => file.path !== 'index.html');
+  assert.deepEqual(unchanged(copy), unchanged(original));
+  assert.notEqual(webBuildFingerprint(copy), webBuildFingerprint(original));
+  assert.equal((await submit(trial)).headers.get('location'), url.pathname);
+  assert.equal(store.latestRevision(project).id, pair.candidate_id);
+  assert.deepEqual(store.playableFilms.draft(project), draft);
+  assert.deepEqual(store.revisionWebBuild(project, revision).build, original);
+  assert.equal(await screen.locator('iframe.web-player').count(), 1);
+  const compare = screen.getByRole('region', { name: 'Compare choice timing' });
+  assert.ok((await compare.innerText()).includes(direction));
+  assert.ok(!(await compare.innerText()).includes(observation));
+  assert.ok(await screen.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  const film = compare.frameLocator('iframe');
+  const readFilm = () => film.locator('#film').evaluate(el => JSON.parse(el.textContent));
+  const graph = await readFilm();
+  const opening = graph.scenes.find(item => item.id === graph.opening);
+  assert.deepEqual(opening.timing, { mode: 'during', seconds: 5, next: 's3' });
+  await film.locator('#start-film').tap();
+  await film.locator('#screen[data-scene=s3]').waitFor({ timeout: 12000 });
+  const chooseCopy = compare.getByRole('button', { name: /Copy · hold 3s/ });
+  await chooseCopy.tap();
+  await screen.locator('iframe[title^="Copy"]').waitFor();
+  assert.ok(await chooseCopy.evaluate(el => getComputedStyle(el).color !== getComputedStyle(el).backgroundColor));
+  Object.assign(opening.timing, { mode: 'after', seconds: 3 });
+  assert.deepEqual(await readFilm(), graph);
+  await film.locator('#start-film').tap();
+  await film.locator('#choice-timer').waitFor();
+  assert.ok(await film.locator('video').evaluate(el => el.ended));
+  await film.getByRole('button', { name: 'Stay outside', exact: true }).tap();
+  await film.locator('#screen[data-scene=s3]').waitFor();
+  await film.getByRole('heading', { name: 'The end' }).waitFor();
+  await compare.getByRole('button', { name: /Original ·/ }).tap();
+  await screen.locator('iframe[title^="Original"]').waitFor();
+  assert.equal((await readFilm()).scenes[0].timing.mode, 'during');
+  await compare.getByRole('link', { name: 'Invite a viewer to the copy →' }).tap();
+  await screen.waitForURL(origin + '/studio/projects/' + project + '/revisions/' + pair.candidate_id + '/first-choice?comparison=' + pair.id);
+  await screen.getByRole('button', { name: 'Create single-use link' }).tap();
+  const invite = await screen.locator('[data-link]').inputValue();
+  return { pair, invite, copy };
+}
+
 async function inviteFirstChoice({ screen, browser, store, project, revision, origin, brief, send, packets, worker, runner }) {
   const path = '/studio/projects/' + project + '/revisions/' + revision;
   const desk = path + '/first-choice';
@@ -459,6 +524,35 @@ async function inviteFirstChoice({ screen, browser, store, project, revision, or
   assert.match(await response.innerText(), /Gameplay Designer[\s\S]*Playability Specialist/);
   await fits(screen);
   const [reportsAfterSave] = reports();
+  const { pair, invite, copy } = await tryChoiceHold({ screen, store, project, revision, origin, send, note: saved, direction, observation });
+  await viewer.goto(invite);
+  await button(viewer, 'Start screening').tap();
+  await player.locator('#start-film').tap();
+  await player.locator('#screen[data-scene=s3]').waitFor({ timeout: 12000 });
+  await button(viewer, 'Finish viewing').tap();
+  await viewer.getByLabel('I knew what to do').check();
+  await viewer.getByLabel('What happened next?').fill('I could read both signs before the train left.');
+  await viewer.getByLabel(/I waited/).check();
+  await button(viewer, 'Share response').tap();
+  await viewer.getByText('Response shared. Thanks for watching!').waitFor();
+  const [later] = store.choiceResponses.list(project, pair.candidate_id);
+  assert.equal(later.outcome.seconds, 3);
+  assert.equal(later.outcome.trigger, 'wait');
+  assert.equal(later.outcome.sha256, reply.outcome.sha256);
+  assert.deepEqual(store.comparisons.filmPair(project, pair.id).candidate, later.outcome);
+  assert.deepEqual(reports(), [reportsAfterSave]);
+  assert.equal(store.choiceResponses.latestReaction(project, revision, reply.outcome), reply.reaction);
+  assert.equal(store.choiceResponses.latestReaction(project, pair.candidate_id, reply.outcome), undefined);
+  await screen.reload();
+  await link('← Return to comparison').tap();
+  await screen.locator('.hold-responses').getByText('Copy · I knew what to do (latest)').waitFor();
+  assert.match(await screen.locator('.hold-responses').innerText(), /Original · I guessed/);
+  assert.ok(!(await screen.locator('.hold-comparison').innerText()).includes(later.observation));
+  await screen.locator('#comparison-verdict [name=verdict]').selectOption({ label: 'Prefer copy' });
+  await screen.getByLabel('What did you observe?').fill('The hold gave me time to read without losing the departure.');
+  await button(screen, 'Record verdict').tap();
+  await screen.locator('[data-recorded]').getByText('Prefer copy').waitFor();
+  assert.equal(store.comparisons.get(project, pair.id).verdict, 'candidate');
   // An explicit button can reach the same footage. Its path must remain distinct.
   await screen.goto(origin + desk);
   await button(screen, 'Create single-use link').tap();
@@ -479,7 +573,15 @@ async function inviteFirstChoice({ screen, browser, store, project, revision, or
   assert.equal(chosen.brief_id, null);
   assert.deepEqual(errors, []);
   await viewer.close();
-  return restored => {
+  return async (restored, builds) => {
+    assert.deepEqual(restored.choiceResponses.list(project, pair.candidate_id), [later]);
+    const [comparison] = restored.comparisons.forFilmNote(project, form.requestId);
+    assert.equal(comparison.id, pair.id);
+    assert.equal(comparison.verdict, 'candidate');
+    assert.equal(restored.choiceResponses.latestReaction(project, revision, reply.outcome), 'guessed');
+    const rebuilt = restored.revisionWebBuild(project, pair.candidate_id).build;
+    assert.deepEqual(rebuilt, copy);
+    await builds.verify(rebuilt);
     assert.deepEqual(restored.choiceResponses.forNote(project, revision, form.requestId), reportsAfterSave);
     assert.deepEqual(restored.choiceResponses.read(project, revision, chosen.id), chosen);
     assert.equal(restored.missions.filmDiscussions(project, form.requestId, true)[0].replies.at(-1).proposals.recommendation, 1);
@@ -619,7 +721,7 @@ test('one idea leads to a creator choice, a crew rehearsal and a private playabl
   assert.deepEqual(errors, []);
   assert.equal(store.catalog().length, 0);
   recovery.verify = async (restored, builds) => {
-    verifyViewer(restored);
+    await verifyViewer(restored, builds);
     assert.equal(restored.studioIdea(project).body, brief);
     assert.equal(restored.ideaPlans(project)[0].film.versions[0].id, revision);
     assert.equal(restored.playableFilms.origin(project, revision).id, id);
