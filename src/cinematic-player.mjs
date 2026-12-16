@@ -101,13 +101,13 @@ export function installCinematics(cues, returns) {
       skip.focus({ preventScroll: true });
       const clip = clips.get(name);
       // Studio serves the game in a sandbox with an opaque origin.
-      if (clip.captions && !local) video.crossOrigin = 'anonymous';
+      if (clip.captions && !local && !clip.captions.timings) video.crossOrigin = 'anonymous';
       video.src = new URL(clip.file ?? clip, folder).href;
-      if (clip.captions && local) {
+      if (clip.captions && (local || clip.captions.timings)) {
         const track = video.addTextTrack('captions', clip.captions.label, clip.captions.language);
         track.mode = 'showing';
-        const timings = JSON.parse(document.getElementById('gb-cinematic-tracks').textContent);
-        for (const [start, end, text] of timings[clip.captions.file]) {
+        const timings = clip.captions.timings ?? JSON.parse(document.getElementById('gb-cinematic-tracks').textContent)[clip.captions.file];
+        for (const [start, end, text] of timings) {
           const plain = text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
           track.addCue(new VTTCue(start / 1000, end / 1000, plain));
         }

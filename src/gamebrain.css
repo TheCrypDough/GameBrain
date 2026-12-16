@@ -28,6 +28,40 @@ main { padding-bottom: 72px; }
 .stage-heading h1 { font-size: clamp(1.65rem, 3.8vw, 2.65rem); margin-top: 8px; letter-spacing: -.04em; }
 .stage-layout { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(320px, 1fr); gap: 32px; align-items: start; }
 .stage-layout > * { min-width: 0; }
+.radio-room, .radio-summary { overflow-wrap:anywhere; }
+.radio-layout { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(340px,1fr); gap:clamp(24px,4vw,60px); align-items:start; }
+.radio-room :is(form, input, textarea, select, label, fieldset, section, details) { min-width:0; max-width:100%; }
+.radio-room :is(input, textarea, select, button, summary) { font-size:1rem; min-height:44px; }
+.radio-room :is(input, textarea, select) { font-weight:400; }
+.radio-layout p, .radio-summary p { margin:8px 0 12px; }
+.radio-editor { min-width:0; }
+.radio-team { border-bottom:1px solid var(--rule); margin:0 0 20px; padding:0 0 16px; }
+.radio-team h3 { font-size:1rem; margin:18px 0 0; color:var(--accent); }
+.radio-team .row { gap:10px 18px; }
+.radio-team .row a, .radio-history a { display:inline-flex; align-items:center; min-height:44px; }
+.radio-room .radio-meta { font:.9rem var(--mono); color:#b7dfd7; margin:10px 0 20px; }
+.radio-source .review-video { display:block; margin:0; width:100%; max-height:49svh; background:#090a0a; }
+.radio-room .muted { font-size:.91rem; }
+.radio-room fieldset { padding:0; margin:1.3rem 0; border:0; }
+.radio-room legend { font-size:1.1rem; font-weight:600; padding:0; }
+.radio-option { margin-top:12px; padding:15px 17px; background:var(--panel); border-left:3px solid var(--rule); }
+.radio-option label:last-child { margin-bottom:0; }
+.radio-option:has(:checked) { background:#192421; border-color:#84baab; }
+.radio-option .radio-choice { display:flex; gap:10px; margin:-5px 0 7px; align-items:center; min-height:44px; color:var(--accent); cursor:pointer; }
+.radio-option input[type=radio] { min-height:0; width:20px; height:20px; margin:0; flex-shrink:0; accent-color:var(--accent); }
+.radio-history, .radio-summary { margin-top:18px; border-top:1px solid var(--rule); padding-top:16px; }
+.radio-history div { display:flex; flex-wrap:wrap; gap:8px 14px; margin-top:9px; }
+.radio-history div a:first-child { flex:1 1 50%; }
+.radio-summary summary, .radio-room summary { min-height:44px; padding:10px 0; font-weight:600; }
+.radio-summary dt { color:var(--accent); font-weight:550; }
+.radio-summary dd { margin:.25em 0 .8em; }
+@media (min-width:841px) and (min-height:720px) {
+  .radio-source:not(:has(.radio-history[open])) { position:sticky; top:20px; }
+}
+@media (max-width:840px) {
+  .radio-layout { grid-template-columns:minmax(0,1fr); }
+  .radio-source .review-video { max-height:36svh; }
+}
 .sound-room { display:grid; grid-template-columns:minmax(0,1.8fr) minmax(320px,1fr); gap:clamp(20px,3vw,44px); align-items:start; }
 .sound-room [hidden] { display:none; }
 .sound-room > section, .sound-room form, .sound-room label { min-width:0; overflow-wrap:anywhere; }
@@ -389,11 +423,11 @@ nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent
 .idea-handoff strong { display: block; color: #80e5c5; }
 .idea-room .idea-pair { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; margin-bottom: 18px; }
 .idea-room .idea-pair button { margin: 0; }
-body:has(.listening, .icon-workshop, .voice-audition, .shot-room) .header-inner { flex-wrap: wrap; row-gap: 0; overflow-wrap: anywhere; }
+body:has(.listening, .icon-workshop, .voice-audition, .shot-room, .radio-room) .header-inner { flex-wrap: wrap; row-gap: 0; overflow-wrap: anywhere; }
 @media (max-width: 760px) {
-  body:has(.listening, .icon-workshop, .voice-audition, .shot-room) .header-inner { min-height: 56px; gap: 0 8px; font-size: .875rem; }
-  body:has(.listening, .icon-workshop, .voice-audition, .shot-room) .header-inner nav { gap: 0 10px; }
-  body:has(.listening, .icon-workshop, .voice-audition, .shot-room) .header-inner a { min-height: 44px; }
+  body:has(.listening, .icon-workshop, .voice-audition, .shot-room, .radio-room) .header-inner { min-height: 56px; gap: 0 8px; font-size: .875rem; }
+  body:has(.listening, .icon-workshop, .voice-audition, .shot-room, .radio-room) .header-inner nav { gap: 0 10px; }
+  body:has(.listening, .icon-workshop, .voice-audition, .shot-room, .radio-room) .header-inner a { min-height: 44px; }
   body:has(.idea-room, .story-edit, .studio-home, .practice-stage, .stage-layout, .game-cinematics, .cinematic-source, .cue-heading, .sound-room) .header-inner { min-height: 56px; gap: 8px; font-size: .85rem; }
   body:has(.idea-room, .story-edit, .studio-home, .practice-stage, .stage-layout, .game-cinematics, .cinematic-source, .cue-heading, .sound-room) .header-inner nav { gap: 10px; }
   .stage-heading { padding-block: 9px; }

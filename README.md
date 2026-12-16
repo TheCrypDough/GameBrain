@@ -638,6 +638,8 @@ For the same export and emulator checks from a terminal on the configured Linux 
 npm run build:godot-android -- fixtures/godot/weather-signal smoke.gd ../weather-signal-android 'Weather Signal station panel ready.'
 ```
 
+Turn a scene into a playable radio puzzle in **Content Studio → Use in game → Make a playable clue**. Describe what the player can notice, name the right answer, and let four local specialists draft and critique the puzzle. You can also write it yourself. Review the replies, playtest a private revision, then download a single HTML game that plays without a connection. [Build the radio game](docs/first-release.md#make-a-playable-clue) · [Shoot the scene in Blender](fixtures/film/north-sound/README.md)
+
 Play the coastal station offline with `node fixtures/three/pack-weather-signal.mjs "North Sound.html"` from the repository root. Open that file and send three pulses on channel 7 to guide the fishing boats home. [Try control art and an Earshot bell in Weather Signal](docs/first-release.md#try-control-artwork-in-weather-signal)
 
 The Three.js fixture exercises the same tuning rules in a browser. In `fixtures/three/weather-signal`, run `npm ci`, `npm run build`, and `npm run preview`. Play from the local URL printed by Vite. The production files are in `dist/`.

@@ -61,6 +61,7 @@ import { cueLabel, listeningCrew, retakeCrew, soundCrew, soundEvidence, timingOp
 import { checkedIconOptions, iconCrew } from './icon-crew.mjs';
 import { createVoiceAuditions } from './voice-auditions.mjs';
 import { createShotDirections } from './shot-missions.mjs';
+import { createRadioFilms } from './radio-film/missions.mjs';
 import { iconSize } from './icon-workshop.mjs';
 import { cueTime } from './stage-sound.mjs';
 import { releaseExperiment } from './release-experiment.mjs';
@@ -896,6 +897,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
 
   function checkEditableTasks(projectId, missionId) {
     checkDraft(projectId, missionId);
+    if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND coalesce(input -> '$.radioFilm', input -> '$.radioTeam') IS NOT NULL").get(missionId)) {
+      throw new StudioError('Reopen the radio game to change the episode or its playtest.', 409);
+    }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND input -> '$.directionBuild' IS NOT NULL").get(missionId)) {
       throw new StudioError('Reopen the saved direction to change this build and its paired checks.', 409);
     }
@@ -2693,6 +2697,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     experimentWork, repairResult, batchIdPattern, projectDecisions });
   const shotDirections = createShotDirections({ db, write, content, scope, mission, tasks, insertTask,
     startReady, create, batchIdPattern, experimentWork, repairResult });
+  const radioFilms = createRadioFilms({ db, write, scope, content, create, insertTask, startReady, batchIdPattern, repairResult,
+    now, browserQaSnapshot, mission, tasks, experimentWork });
 
   function saveHiggsfieldDraft(projectId, current, higgsfieldShot, shotSource) {
     if (!current?.agents.includes(higgsfieldSpecialist.id) || !current.actions.includes('render')) {
@@ -2742,6 +2748,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     scope,
     auditions,
     shotDirections,
+    radioFilms,
     teamChecks,
     revisionCrew,
     crewTests,
@@ -6980,6 +6987,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         iconRequest: firstInput?.iconRequest,
         voiceAudition: firstInput?.voiceAudition,
         shotStudy: firstInput?.shotStudy,
+        radioTeam: firstInput?.radioTeam,
+        radioFilm: firstInput?.radioFilm && { ...firstInput.radioFilm, saved: Boolean(db.prepare(
+          'SELECT 1 FROM revision WHERE project_id = ? AND mission_id = ? AND id = ?').get(projectId, missionId, firstInput.radioFilm.revisionId)) },
         shotSource: firstInput?.shotSource,
         listeningReview: firstInput?.listeningReview,
         cueTrial: firstInput?.cueTrial,
@@ -7223,6 +7233,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             shotDirections.lookup(projectId, input.shotStudy);
           }
           if (input?.shotSource) shotDirections.verifySource(projectId, input);
+          if (input?.radioFilm) radioFilms.verify(projectId, input.radioFilm);
+          if (input?.radioTeam) radioFilms.verify(projectId, input.radioTeam);
           if (input?.comparisonQa && input.comparisonQa.scopeId !== current.id) {
             throw new StudioError('Draft another comparison playtest under the current scope.', 409);
           }
@@ -7384,6 +7396,13 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       if (input?.researchTrial) {
         try { trials.verify(claim.project_id, claim.agent_id, claim.action, claim.position, input); }
         catch (error) { return { blockedReason: error.message }; }
+      }
+      if (input?.radioFilm || input?.radioTeam || input?.browserQa?.source === 'radio-film') {
+        try {
+          if (input.radioFilm) radioFilms.verify(claim.project_id, input.radioFilm);
+          else if (input.radioTeam) radioFilms.prepare(claim, input);
+          else radioFilms.prepareTest(claim, input.browserQa);
+        } catch { return { blockedReason: 'Check the approved episode and private game revision before continuing.' }; }
       }
       if (input?.shotStudy || input?.shotSource) {
         try {
@@ -7741,7 +7760,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const researchStage = input?.specialistWork?.engineStudy?.stage ?? input?.specialistWork?.engineEvidence?.stage;
       const researchReports = ['engine', 'review', 'lead'].includes(researchStage);
       const auditionLead = input?.voiceAudition && claim.position === 5;
-      const shotTeam = input?.shotStudy && claim.position > 1;
+      const shotTeam = (input?.shotStudy || input?.radioTeam) && claim.position > 1;
       const collate = shotTeam || auditionLead || researchReports || rehearsalLead || readerReview || releaseTeam || input?.leadReview || input?.council?.seat === 'improvement' || compareLead;
       const launch = input?.specialistWork?.launch;
       const useLaunchLead = Boolean(launch?.channel && !launch.followUp);
@@ -7806,7 +7825,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const consultation = claim.agent_id === specialistConsultant.id && claim.input && JSON.parse(claim.input);
       const launch = consultation?.specialistWork?.launch;
       if (state !== 'completed' || (!roundtable?.roundtableRecipes && !desktop?.roundtableDesktop && !apkCheck && !film?.roundtableFilmRevision &&
-        !screening && !prototype?.prototype && !launch?.channel && !preview?.sourcePreview && !consultation?.qaPlanning?.previewGoal &&
+        !screening && !preview?.radioFilm && !prototype?.prototype && !launch?.channel && !preview?.sourcePreview && !consultation?.qaPlanning?.previewGoal &&
         ![browserQaSpecialist.id, godotSpecialist.id,
         editorSpecialists.unity.id, editorSpecialists.unreal.id].includes(claim.agent_id))) return save();
       return write(() => {
@@ -7827,6 +7846,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         else if (android?.roundtableAndroidRevision) finishRoundtableAndroid(claim, android);
         else if (film?.roundtableFilmRevision) saveFilmRevision(claim, film);
         else if (screening) saveFilmScreening(claim, screening);
+        else if (preview?.radioFilm) radioFilms.completed(claim, preview.radioFilm);
         else if (prototype?.prototype) savePrototype(claim, prototype);
         else if (launch?.channel) {
           const copy = repairResult(claim.mission_id, claim.id, 'ollama')?.launchCopy;
@@ -7840,7 +7860,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           else if (input?.prototype && input.browserQa) finishPrototypeTest(claim, input, at);
           else if (input?.browserQa?.source === 'direction-build' ||
             (input?.comparisonQa && input.browserQa?.source === 'source-preview')) finishDirectionBuild(claim, input);
-          else if (['roundtable', 'portable-pipeline', 'film-screening', 'story-check', 'source-preview', 'applied-preview'].includes(input?.browserQa?.source)) finishCandidatePlaytest(claim, input.roundtableRepair);
+          else if (['roundtable', 'portable-pipeline', 'film-screening', 'radio-film', 'story-check', 'source-preview', 'applied-preview'].includes(input?.browserQa?.source)) finishCandidatePlaytest(claim, input.roundtableRepair);
           else advanceRepair(claim, at);
         }
         return saved;

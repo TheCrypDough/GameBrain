@@ -5,6 +5,7 @@ import { verifyCaptions, webVtt } from './captions.mjs';
 import { createLocalWorker } from './local-worker.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 import { createCreatorChoices, openingId } from './creator-choice.mjs';
+import { packRadioFilm } from './radio-film/package.mjs';
 
 export const playableFilmSchema = `
   CREATE TABLE content_playable_film (
@@ -387,6 +388,11 @@ export async function assemblePlayableFilm(draft, { webBuilds, reviewMedia }, sa
 
 export function createFilmAssemblyRunner({ jobs, webBuilds, reviewMedia }) {
   return createLocalWorker({ jobs, async perform(job) {
+    if (job.input.radioFilm) {
+      const browserBuild = await packRadioFilm(job.input.radioFilm, { webBuilds, reviewMedia });
+      return { status: 'completed', data: { browserBuild },
+        answer: 'Built a private, offline Weather Signal game with this transmission, three channels and a text alternative.' };
+    }
     const source = job.input.filmScreening;
     const { graph, renders } = source;
     validateFilm(graph);
