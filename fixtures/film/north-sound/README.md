@@ -35,3 +35,18 @@ Try the same harbor as a conversation. Mina and her brother used to answer each 
 2. Let the player ask, “How many times did it ring?” Mina listens. “Three. My brother and I always stopped at two.” Now try “I’ll ring once more.” She looks around. “Elias, don’t. That bell is under water.”
 3. Save the design. For the optional opening film, cut from three seconds of her close-up to three seconds of the harbor. Put her greeting over the close-up. Leave rain under the cut and ring the bell twice in quick succession. Wait just long enough for the listener to think the signal is over. Ring it once more. Caption all three sounds.
 4. Choose [Make this conversation playable](../../../docs/first-release.md#playable-conversation). Set the harbor at dusk. Try the opening once with sound and once using the caption text. Can someone who reads the opening still tell why the last ring matters?
+
+### Recreate the bell cue
+
+In [Sound effects](../../../docs/first-release.md#local-sound-effects-with-earshot), try **Distant signal** with seed 72, then **The water answers** with seed 127. The local Earshot 1.0.0 takes ran for 3.035 and 3.023 seconds, longer than the 2.4 seconds requested. Pin both and use just the start of each. In the six-second cut, keep the bright note louder for the first two rings. Reverse that balance on the third. Compare the result with an even rhythm.
+
+| Sound | Start on timeline (s) | Length (s) | Level | Fade out (s) |
+| --- | ---: | ---: | ---: | ---: |
+| Distant signal | 2.950 | 0.720 | 44% | 0.232 |
+| The water answers | 2.960 | 0.745 | 17% | 0.295 |
+| Distant signal | 3.540 | 0.860 | 51% | 0.275 |
+| The water answers | 3.550 | 0.875 | 20% | 0.342 |
+| Distant signal | 4.710 | 1.170 | 28% | 0.460 |
+| The water answers | 4.720 | 1.280 | 55% | 0.500 |
+
+Caption the first pair together from 2.950 to 4.220 seconds. Leave a gap before the answer at 4.710 seconds. The remaining two cue slots can carry rain with a short crossfade under the edit.

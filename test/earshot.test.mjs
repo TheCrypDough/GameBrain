@@ -121,6 +121,21 @@ test('a cue accepts one literal request and measures the returned samples', asyn
   wave = sample();
   payload.takes[0].dur_s = 2.4;
   await reject();
+  payload = report();
+  for (const invalid of [null, 'dur', {}, [42]]) {
+    payload.takes[0].ignored = invalid;
+    await reject();
+  }
+  payload.sound = payload.takes[0].id = 'note/church_bell';
+  delete payload.takes[0].ignored;
+  payload.takes[0].dur_s = 1.25;
+  await reject();
+  payload.takes[0].dur_s = .5;
+  const note = await render();
+  assert.equal(note.status, 'completed', note.answer);
+  assert.equal(note.data.durationIgnored, false);
+  assert.equal(note.data.durationSeconds, .5);
+  assert.equal(note.data.sound, 'note/church_bell');
 });
 
 for (const live of [false, true]) {
@@ -202,6 +217,14 @@ for (const live of [false, true]) {
     assert.match(await (await send(base + '/team/sound-effects-designer')).text(), /content\/sounds/u);
     const initial = await (await send(pagePath + '?example=bell')).text();
     assert.match(initial, /Review sound mission/u);
+    assert.match(initial, /example=signal#brief/u);
+    assert.match(initial, /example=answer#brief/u);
+    const answer = await (await send(pagePath + '?example=answer')).text();
+    assert.match(answer, /single deep bronze church bell in D/u);
+    assert.match(answer, /name="seed"[^>]*value="127"/u);
+    const distant = await (await send(pagePath + '?example=signal')).text();
+    assert.match(distant, /one strong strike with a long hum/u);
+    assert.match(distant, /name="seed"[^>]*value="72"/u);
     input.requestId = /name="requestId" value="([0-9a-f-]{36})"/u.exec(initial)[1];
     const mission = await post(pagePath, input);
     assert.equal(await post(pagePath, input), mission);
@@ -339,6 +362,22 @@ for (const live of [false, true]) {
       assert.match(takePage, /Closest guess/u);
       assert.match(takePage, /Unmatched words · platform/u);
       assert.doesNotMatch(takePage, /private-tool-data/u);
+    }
+    if (live) {
+      const bronze = await post(gamePath, { ...retry, title: 'The water answers', requestId: randomUUID(),
+        prompt: 'a single deep bronze church bell in D, dark and distant, one strike', seed: '127', seconds: '2.4' });
+      const service = await finish(bronze, game);
+      const note = store.content.soundTake(game, service.delivery_id);
+      assert.equal(note.sound, 'note/church_bell');
+      assert.equal(note.seed, 127);
+      assert.equal(note.durationMs, 2400);
+      assert.equal(note.durationIgnored, false);
+      assert.ok(note.durationSeconds > 2.4);
+      const downloaded = Buffer.from(await (await send(gamePath + '/' + note.id + '/preview')).arrayBuffer());
+      assert.equal(note.durationSeconds, (downloaded.length - 44) / 288000);
+      assert.equal(digest(downloaded), note.audio.sha256);
+      assert.match(await (await send(gamePath)).text(), /requested 2\.4 s/u);
+      t.diagnostic(note.sound + ' · ' + note.durationSeconds + ' s · ' + note.audio.sha256);
     }
     const original = await readFile(join(storageDirectory, second.audio.id));
     original[48] ^= 1;
