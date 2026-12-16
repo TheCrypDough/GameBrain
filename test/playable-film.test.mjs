@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { discussFilmObservation, filmCheckReply, filmObservationReply, replayTiming, reviewTiming, runFilmCheck, timingReply } from '../fixtures/film/repeat-review.mjs';
+import { discussFilmObservation, filmCheckReply, filmObservationReply, replayTiming, reviewTiming, runFilmCheck, startPhoneFilm, timingReply } from '../fixtures/film/repeat-review.mjs';
 import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -467,7 +467,7 @@ async function filmStudio(t, { planning = false, timing = false, outcomes = fals
   if (page) {
     assert.equal(await page.getByRole('link', { name: 'Download playable film ZIP' }).getAttribute('href'), privatePlay + '/export');
     const screening = page.frameLocator('iframe');
-    await screening.getByRole('button', { name: 'Start film', exact: true }).click();
+    await startPhoneFilm(screening, story[0].label);
     await screening.getByRole('button', { name: 'Restore the beacon' }).click();
     await screening.getByRole('heading', { name: story[1].label, exact: true }).waitFor();
     await screening.getByRole('heading', { name: 'The end' }).waitFor();
@@ -517,7 +517,7 @@ async function filmStudio(t, { planning = false, timing = false, outcomes = fals
     await video.evaluate(media => {
       media.addEventListener('playing', () => { media.currentTime = media.duration - 0.1; }, { once: true });
     });
-    await Promise.all([report('start'), film.getByRole('button', { name: 'Start film', exact: true }).click()]);
+    await Promise.all([report('start'), startPhoneFilm(film, story[0].label)]);
     await film.getByRole('button', { name: 'Restore the beacon' }).waitFor();
     assert.deepEqual([activity().starts, activity().completions], [1, 0]);
     assert.equal(await video.evaluate(media => Array.from({ length: media.played.length }, (_, index) =>
@@ -1018,7 +1018,7 @@ async function filmStudio(t, { planning = false, timing = false, outcomes = fals
     await visitor.goto(origin + '/releases/' + correctedRelease.id + '/play');
     const film = visitor.frameLocator('iframe');
     try {
-      await film.getByRole('button', { name: 'Start film' }).tap();
+      await startPhoneFilm(film, story[0].label);
       await film.getByRole('button', { name: 'Restore the beacon' }).tap({ timeout: 8000 });
     } catch (error) {
       const state = await film.locator('video').evaluate(media => ({ time: media.currentTime, duration: media.duration,
@@ -1153,20 +1153,6 @@ async function filmStudio(t, { planning = false, timing = false, outcomes = fals
     assert.equal(manifest.media[0].sha256, render.preview.sha256);
     assert.deepEqual(archive.get(manifest.media[0].path), teaserBytes);
   });
-}
-
-async function startPhoneFilm(frame, opening) {
-  // A newly navigated frame can expose its button before Chromium sends
-  // pointer events into it. Check the painted target before the first tap.
-  const start = frame.getByRole('button', { name: 'Start film', exact: true });
-  await start.scrollIntoViewIfNeeded();
-  assert.ok(await start.evaluate(async button => {
-    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    const { x, y, width, height } = button.getBoundingClientRect();
-    return height >= 44 && document.elementFromPoint(x + width / 2, y + height / 2) === button;
-  }));
-  await start.tap();
-  await frame.getByRole('heading', { name: opening, exact: true }).waitFor();
 }
 
 async function testOutcomeNote(t, { store, project, other, root, webStore, author, renders, origin, cookie, send, post, guidePackets, chrome, step, live, sound }) {
