@@ -11,6 +11,7 @@ import { promisify } from 'node:util';
 import { createFilmRunner, ffmpegSpecialist } from '../src/film-runner.mjs';
 import { renderStage } from '../src/animatic-render.mjs';
 import { courierGame, courierVersion } from '../src/sky-courier.mjs';
+import { beaconRun } from '../fixtures/three/beacon-run/build.mjs';
 import { stageRequest, timingExperiment } from '../src/animatic.mjs';
 import { stagePlacements } from '../src/plan-stage.mjs';
 import { retakeAdvice, soundEvidence, soundExercises, timingOptions } from '../src/sound-review.mjs';
@@ -315,7 +316,7 @@ async function crewStudio(t, { model, delegate, fixture, packets, recovery, tran
   const origin = 'http://127.0.0.1:' + server.address().port;
   let cookie = '';
   const send = (path, fields) => fetch(origin + path, { redirect: 'manual', headers: { Cookie: cookie, Origin: origin },
-    ...(fields && { method: 'POST', body: new URLSearchParams(fields) }) });
+    ...(fields && { method: 'POST', body: fields instanceof FormData ? fields : new URLSearchParams(fields) }) });
   const post = async (path, fields) => {
     const res = await send(path, fields);
     assert.equal(res.status, 303, (await res.text()).slice(-500));
@@ -4209,14 +4210,10 @@ test('first screening brings a private viewer mark to the film crew and the edit
   };
 });
 
-test('a Sky Courier creator rehearses a captioned cut from the same project and saves the crew cues through restore', {
-  skip: !renderEnabled || !process.env.GAMEBRAIN_TEST_CHROMIUM, timeout: 180_000
-}, async t => {
+async function transitionStudio(t, title, visual, audio) {
   const packets = [], recovery = {};
   const transport = process.env.GAMEBRAIN_TEST_PLAN_STAGE_TRANSPORT === '1';
-  const visual = { landmark: 'Line up with the next gold ring', position: 'top-center' };
-  const audio = { sound: 'chime', caption: 'Chime · Find the gold ring' };
-  const fixture = { provider: 'ollama', model: 'flight-team', async installedDigest() { return 'a'.repeat(64); },
+  const fixture = { provider: 'ollama', model: 'transition-team', async installedDigest() { return 'a'.repeat(64); },
     async complete({ format }) {
       const keys = format.properties;
       const value = keys.visual ? { visual, audio, recommendation: 1, priority: 'first input' } :
@@ -4225,9 +4222,9 @@ test('a Sky Courier creator rehearses a captioned cut from the same project and 
       return { complete: true, message: { role: 'assistant', content: JSON.stringify(value) } };
     }
   };
-  const { store, runner, worker, send, post, mediaRoot, origin, screen, webBuilds } =
-    await crewStudio(t, { fixture, delegate: true, packets, recovery, transport });
-  const project = store.createProject({ title: 'Dawn Post', creator: 'Studio', description: 'Light the island.', media: 'game' });
+  const studio = await crewStudio(t, { fixture, delegate: true, packets, recovery, transport });
+  const { store, runner, worker, post, mediaRoot } = studio;
+  const project = store.createProject({ title, creator: 'Studio', description: 'Light the island.', media: 'game' });
   const base = '/studio/projects/' + project;
   const scopeId = store.missions.saveScope(project, { workspace: await realpath(mediaRoot), mode: 'mission',
     agentIds: [ffmpegSpecialist.id, studioLead.id, specialistConsultant.id], actions: ['plan', 'render'] });
@@ -4240,6 +4237,126 @@ test('a Sky Courier creator rehearses a captioned cut from the same project and 
     assert.ok(details().complete, JSON.stringify(details().tasks.map(task => task.last_error)));
     return details().tasks;
   };
+  return { ...studio, project, base, scopeId, run, transport, recovery, packets };
+}
+
+test('an imported Three.js game connects a rehearsed event to a private cut, the transition team and both playable cues', {
+  skip: !renderEnabled || !process.env.GAMEBRAIN_TEST_CHROMIUM, timeout: 180_000
+}, async t => {
+  const visual = { landmark: 'Steer toward yellow', position: 'top-center' };
+  const audio = { sound: 'chime', caption: 'Chime · Follow yellow' };
+  const { store, post, mediaRoot, origin, screen, project, base, run, transport, packets, recovery } =
+    await transitionStudio(t, 'Gull Passage', visual, audio);
+  const errors = [];
+  screen.on('pageerror', error => errors.push(error.message));
+  const game = await beaconRun();
+  const form = new FormData();
+  form.append('build', new Blob([game]), 'Beacon.html');
+  form.append('label', 'Imported at dusk');
+  form.append('notes', 'Find safe passage.');
+  const original = (await post(base + '/web-import', form)).split('#revision-')[1];
+  const saved = id => store.revisionWebBuild(project, id).build;
+  const editor = id => base + '/revisions/' + id + '/cinematics';
+  await renderStage([{ scene: 'beacon', move: 'push', seconds: 3, sound: 'bell', cue: 'middle' }], 'landscape', mediaRoot,
+    { executablePath: process.env.GAMEBRAIN_TEST_CHROMIUM, filename: 'light' });
+  const [asset, version] = (await post('/studio/library/assets', { title: 'Private lighthouse', file: 'light.mp4', label: 'Keeper' })).split('#version-');
+  await post(asset + '/versions/' + version + '/pin', { projectId: project });
+  await screen.goto(origin + editor(original));
+  await screen.selectOption('[name=clip0]', version);
+  await screen.fill('[name=label]', 'First light');
+  await screen.locator('[data-find-event]').tap();
+  const dialog = screen.locator('.event-finder');
+  const gameFrame = dialog.locator('iframe').contentFrame();
+  const steer = async (frame, key, state) => {
+    await frame.locator('canvas').press(key);
+    await frame.getByText(state, { exact: true }).waitFor();
+  };
+  await steer(gameFrame, '3', 'Second light');
+  await steer(gameFrame, '1', 'Last light');
+  await steer(gameFrame, '2', 'Safely moored');
+  await gameFrame.getByText('Restart').tap();
+  await steer(gameFrame, '1', 'On the reef');
+  await dialog.locator('option[value=Reef]').waitFor({ state: 'attached' });
+  assert.deepEqual(await dialog.locator('option:enabled').allTextContents(), ['Light.1', 'Light.2', 'Harbor.arrival', 'Reef']);
+  assert.ok(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth && node.scrollHeight <= node.clientHeight + 1));
+  assert.equal(await screen.inputValue('[name=event0]'), '');
+  await dialog.locator('select').selectOption('Light.1');
+  await dialog.getByText('Use event').tap();
+  assert.equal(await screen.inputValue('[name=event0]'), 'Light.1');
+  await screen.getByText('Save and play').tap();
+  await screen.waitForURL('**/canvas?revision=*');
+  const id = new URL(screen.url()).searchParams.get('revision');
+  const build = saved(id);
+  assert.equal(build.cinematic.kind, 'custom');
+  assert.deepEqual(build.cinematic.cues.map(cue => [cue.event, cue.versionId]), [['Light.1', version]]);
+  const source = revision => join(mediaRoot, 'studio', 'web-builds', revision.id, 'index.html');
+  assert.equal(await readFile(source(saved(original)), 'utf8'), game);
+  assert.doesNotMatch(await readFile(source(build), 'utf8'), /gamebrain:rehearsal/u);
+  await screen.goto(origin + editor(id));
+  const next = 'Tap the next yellow beacon to steer the boat.';
+  await screen.fill('[name=nextAction]', next);
+  await screen.getByText('Draft team discussion').tap();
+  await screen.waitForURL('**/missions/*');
+  const path = new URL(screen.url()).pathname;
+  const tasks = await run(path);
+  assert.equal(tasks.length, 5);
+  if (transport) assert.ok(tasks.every(task => task.model_provider === 'OpenBot transport / Ollama'));
+  assert.ok(JSON.stringify(packets).includes(next));
+  assert.doesNotMatch(JSON.stringify(packets), /Private lighthouse|Harbor\.arrival|Light\.2|Reef|light\.mp4/u);
+  for (const task of tasks.slice(0, 4)) {
+    const context = JSON.parse(task.input).specialistWork.canvasSource;
+    assert.equal(context.canvasReference.revisionId, id);
+    assert.equal(context.transition, 'Light.1');
+    assert.match(context.body, /Do not infer controls/u);
+  }
+  const proposal = JSON.parse(tasks.at(-1).lead_proposal);
+  assert.deepEqual(proposal.options.map(option => option.returnCue.label), [visual.landmark, audio.caption]);
+  const pairPath = await post(editor(id) + '/returns', { id: randomUUID(), fingerprint: webBuildFingerprint(build),
+    fromMission: path.split('/').at(-1), fromTask: tasks.at(-1).id, event: 'Light.1', name: 'Next crossing',
+    landmark: visual.landmark, anchor: visual.position, sound: audio.sound, caption: audio.caption });
+  await screen.goto(origin + pairPath);
+  const frame = screen.frameLocator('[data-cue-game] iframe');
+  for (const [index, label] of [visual.landmark, audio.caption].entries()) {
+    if (index) await screen.locator('[data-variant="1"]').tap();
+    for (const skip of [false, true]) {
+      if (skip) await screen.locator('[data-restart-cue]').tap();
+      await frame.locator('canvas').press('3');
+      const clip = frame.locator('#gb-cinematic video');
+      await clip.waitFor();
+      await screen.keyboard.press('1');
+      assert.equal(await frame.locator('#status').textContent(), 'Second light');
+      if (skip) {
+        await frame.locator('#gb-mute').tap();
+        await frame.locator('#gb-skip').tap();
+      }
+      await clip.waitFor({ state: 'detached', timeout: 12_000 });
+      const hint = frame.locator('#gb-return-cue');
+      assert.equal(await hint.textContent(), label);
+      assert.equal(await hint.getAttribute('data-exit'), skip ? 'skipped' : 'ended');
+      await steer(frame, '1', 'Last light');
+      await screen.locator('[data-keep-move]').tap();
+      assert.match(await screen.locator('[data-cue-status]').innerText(), /Steer left → Last light/u);
+      await steer(frame, '2', 'Safely moored');
+    }
+  }
+  assert.deepEqual(errors, []);
+  const pair = store.comparisons.get(project, pairPath.split('/').at(-1));
+  recovery.verify = async (restored, files) => {
+    for (const revision of [original, id, pair.baseline_id, pair.candidate_id]) {
+      const game = restored.revisionWebBuild(project, revision).build;
+      await files.verify(game);
+      if (revision !== original) assert.equal(game.cinematic.cues[0].event, 'Light.1');
+    }
+  };
+});
+
+test('a Sky Courier creator rehearses a captioned cut from the same project and saves the crew cues through restore', {
+  skip: !renderEnabled || !process.env.GAMEBRAIN_TEST_CHROMIUM, timeout: 180_000
+}, async t => {
+  const visual = { landmark: 'Line up with the next gold ring', position: 'top-center' };
+  const audio = { sound: 'chime', caption: 'Chime · Find the gold ring' };
+  const { store, send, post, mediaRoot, origin, screen, webBuilds, project, base, scopeId, run, transport, packets, recovery } =
+    await transitionStudio(t, 'Dawn Post', visual, audio);
   const course = { title: 'Dawn Post', world: 'islands', sky: 'polar', delivery: 'Bring daylight to the last lighthouse.',
     gates: ['center', 'left', 'center', 'right', 'right', 'left'], ending: 'The lamp goes dark. The sun takes over.' };
   const flight = await courierGame(course);

@@ -29,6 +29,7 @@ export function storyEvent(kind, event) {
     if (event === 'won') return { label: 'a win', handoff: 'The story is complete. The player can restart. ' };
     if (event === 'lost') return { label: 'a loss', handoff: 'The player has no chances left and can restart. ' };
   }
+  if (kind === 'custom') return { label: event, handoff: 'The event name is a code label. Use the creator’s description for the next action. Do not infer controls or a destination from the label. ' };
   return { label: event, handoff: '' };
 }
 

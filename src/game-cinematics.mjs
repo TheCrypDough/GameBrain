@@ -23,6 +23,33 @@ export function savedCinematic(build, event) {
 const loader = `<script src="${directory}/player.js"></script>`;
 export const maxCues = 12;
 
+// Runs only inside the isolated copy of the original game. Keep the unbound
+// player contract, even if a game tries to send an unusable name or a move.
+function listenForEvents() {
+  const seen = new Set();
+  function send(name) {
+    if (parent !== window) parent.postMessage({ type: 'gamebrain:rehearsal', name }, location.origin);
+  }
+  window.GameBrainCinematics = Object.freeze({
+    active: false, finished: undefined, reportMove() {},
+    async play(name) {
+      if (typeof name === 'string' && name.length <= 64 && seen.size < 24 &&
+          /^[a-z][a-z0-9_.-]*$/iu.test(name) && !seen.has(name)) {
+        seen.add(name);
+        send(name);
+      }
+      return 'unbound';
+    }
+  });
+  send(null);
+}
+
+export async function rehearsalEntry(webBuilds, build) {
+  const source = await cinematicSource(webBuilds, build, 'custom');
+  if (source.kind !== 'custom') throw new StudioError('Use the event list for this game.', 409);
+  return source.content.replace(loader, () => `<script>(${listenForEvents.toString()})();</script>`);
+}
+
 const keeper = (await readFile(new URL('./signal-keeper.html', import.meta.url), 'utf8')).replaceAll('\r\n', '\n');
 
 // Only the embedded rehearsal records the first move in the parent tab.
