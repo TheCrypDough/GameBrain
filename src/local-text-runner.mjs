@@ -3,6 +3,7 @@ import { readGodotTuning, tuningFormat, tuningProposal } from './godot-tuning.mj
 import { audienceComparison, audienceGuidance, canvasComparison, creativeDirector, cueComparison, departmentAdvice, departmentAdviceFormat, experimentCheck, experimentDelegation, experimentHandoff, experimentRevision, experimentSpecialist, leadProposal, leadProposalFormat, playableComparison, playableGuidance, repeatComparison, repeatGuidance, roundtableSeat, studioLead, transitionComparison } from './lead-review.mjs';
 import { createLocalWorker } from './local-worker.mjs';
 import { productionRequest } from './production-handoff.mjs';
+import { rehearsalRequest } from './rehearsal-review.mjs';
 import { stageRequest } from './animatic.mjs';
 import { replayLimit } from './replay-coach.mjs';
 import { reviewConstraint } from './film-outcomes.mjs';
@@ -132,7 +133,8 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       : firstScreening ? firstScreeningAdvice(work.roleId, firstScreening, work.crew)
       : work?.editorialReview && !work.crew && editorialAdvice(work.roleId, input.context.goal, movingCue, placement);
     const canvasPlan = input.canvasReplyPlan;
-    const production = work?.storyboard?.staging ? stageRequest(work)
+    const production = work?.rehearsalReview ? rehearsalRequest(work)
+      : work?.storyboard?.staging ? stageRequest(work)
       : work && canvasPlan?.productionKind && productionRequest(canvasPlan.productionKind);
     const plansToolSearches = Boolean(work?.toolSearchPlan);
     const narration = work?.narration;
@@ -188,6 +190,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     const workContext = work && { ...(directing && { directing }), ...(weather && { weather }), project: work.project, ...guideContext, canvasBrief: work.brief,
       ...(promoBrief && { promoBrief }),
       ...(marketingAdvice && { [work.invitationReview ? 'invitationReview' : work.teaserReview ? 'teaserReview' : work.releaseObservation ? 'releaseObservation' : work.releaseBriefing ? 'releaseBriefing' : 'copyReview']: marketingAdvice.packet }),
+      ...(work.rehearsalReview && { rehearsal: work.rehearsalReview, alternatives: input.context.reports }),
       ...(camera && { cameraCrew: camera }),
       ...(film && { filmPaths: filmPacket(film) }),
       // Keep the creator's question and source after any suggestions so that

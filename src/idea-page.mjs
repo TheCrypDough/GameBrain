@@ -18,7 +18,7 @@ const starters = {
   signal: ['Last frequency', 'Find a lost radio station on a mountain ridge. Tune up or down one step at a time. Make the signal bars glow as you approach the hidden frequency. Rescue the caller in six moves.']
 };
 
-function clueSummary(base, revisionId, build, report, scope, canReview) {
+export function clueSummary(base, revisionId, build, report, scope, canReview) {
   return `<section id="clues" aria-label="Clue review">
     <div class="clue-header"><div>
       <p class="type">Playability Specialist${report ? ' · ' + e(report.model) : ''}</p>
@@ -60,7 +60,7 @@ function clueDetails(item) {
   </details>`;
 }
 
-function writingSummary(base, revisionId, build, report, scope, canReview) {
+export function writingSummary(base, revisionId, build, report, scope, canReview) {
   const fields = new Set(report ? [...report.repeats, ...report.settings, ...report.suggestions].map(item => item.field) : []);
   const label = field => field === 'objective' ? 'Objective' : field === 'ending' ? 'Ending' :
     'Decision ' + (Number(field.match(/\d+$/u)[0]) + 1) + (field.startsWith('scene') ? ' · clue' : ' · consequence');
@@ -103,7 +103,7 @@ function writingNotes(report, field) {
   </aside>`;
 }
 
-export function storyEditorPage(project, revisionId, label, build, story, { report, writing, scope, canReview, starter } = {}) {
+export function storyEditorPage(project, revisionId, label, build, story, { report, writing, scope, canReview, starter, crew = '' } = {}) {
   const picker = (name, caption, selected) => `<div class="row sound-picker" data-sound-picker>
     <label>${caption}<select name="${name}">${Object.entries(storySounds).map(([id, sound]) =>
       `<option value="${id}"${id === (selected || 'none') ? ' selected' : ''}>${sound}</option>`).join('')}</select></label>
@@ -124,6 +124,7 @@ export function storyEditorPage(project, revisionId, label, build, story, { repo
     <p class="muted">Players can turn on sound or replay each cue. Keep the clue in the text for players who play silently.</p>
     <p class="muted">Save a separate private revision. The original game and its test results stay intact.</p>
     <p><a href="${base}/revisions/${revisionId}/play">Export the saved game to Godot or story JSON</a></p>
+    ${crew}
     ${clueSummary(base, revisionId, build, report, scope, canReview)}
     ${writingSummary(base, revisionId, build, writing, scope, canReview)}`}
     <form method="post" class="idea-form story-edit" action="${starter ? base + '/idea/rehearse' : base + '/revisions/' + revisionId + '/story'}">
@@ -157,7 +158,8 @@ export function storyEditorPage(project, revisionId, label, build, story, { repo
         <iframe title="Playable draft" sandbox="allow-scripts"></iframe>
         <div class="clue-header"><a data-return href="#decision-1">Edit decision 1</a>${starter ? '<a href="#ending">Change the ending</a>' : '<a href="#clues">Clue review ↑</a>'}</div>
       </div>
-    </form></section><script type="module" src="/story-sound-editor.js"></script>`, 'studio');
+    </form></section><script type="module" src="/story-sound-editor.js"></script>
+    ${crew ? '<script type="module" src="/rehearsal-crew.js"></script>' : ''}`, 'studio');
 }
 
 function currentPart(story, id) {

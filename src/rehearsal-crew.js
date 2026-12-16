@@ -1,0 +1,148 @@
+const game = document.querySelector('#crew').dataset.kind === 'game';
+const editor = document.querySelector(game ? '.story-edit' : '#stage-settings');
+const preview = document.querySelector(game ? '#rehearsal' : '.stage-monitor');
+const back = document.createElement('a');
+back.href = '#crew';
+back.textContent = 'Back to both options';
+const note = document.createElement('div');
+note.className = 'crew-trial';
+note.hidden = true;
+preview.querySelector(game ? 'iframe' : '.stage-note').before(note);
+let trial;
+
+function releaseTrial() {
+  if (!trial || trial.field.value === trial.value) return;
+  trial = null;
+  const panel = document.querySelector('#crew');
+  note.hidden = panel.querySelector('[data-undo]').hidden = true;
+  panel.querySelectorAll('[data-option]').forEach(button => button.setAttribute('aria-pressed', 'false'));
+  panel.querySelector('[role=status]').textContent = 'Trial ended. Your edits are intact.';
+}
+editor.addEventListener(game ? 'input' : 'change', releaseTrial);
+if (!game) document.addEventListener('click', event => {
+  if (event.target.closest('[data-reset], [data-team-try]')) releaseTrial();
+});
+
+function change(field, value) {
+  field.value = value;
+  field.dispatchEvent(new Event(game ? 'input' : 'change', { bubbles: true }));
+}
+
+function audition(panel, button) {
+  const status = panel.querySelector('[role=status]');
+  const undo = panel.querySelector('[data-undo]');
+  const index = button.dataset.index ?? trial?.index;
+  const field = button === undo ? null : editor.elements.namedItem(button.dataset.control);
+  const original = field?.options ? [...field.options].find(option => option.defaultSelected)?.value ?? field.options[0].value
+    : field?.defaultValue;
+  if (field && !game && editor.elements['take' + index]?.value) {
+    status.textContent = 'This trial uses the saved stand-in. Your footage choice is still in place.';
+    return;
+  }
+  if (field && field !== trial?.field && field.value !== original) {
+    status.textContent = 'You’ve edited this field. Save or restore your draft before trying this change.';
+    return;
+  }
+  const previous = trial;
+  trial = null;
+  if (previous && previous.field.value === previous.value) change(previous.field, previous.original);
+  if (field) {
+    change(field, button.dataset.value);
+    trial = { field, original, index, value: field.value };
+    const summary = panel.querySelector('[data-summary="' + button.dataset.option + '"]');
+    const contributor = summary.querySelector('strong').cloneNode(true);
+    const changeLabel = game ? '' : ' · ' + summary.querySelector('span').textContent;
+    note.replaceChildren(contributor, changeLabel, document.createElement('br'), panel.querySelector('[data-check]').textContent + ' ', back);
+  }
+  note.hidden = undo.hidden = !trial;
+  panel.querySelectorAll('[data-option]').forEach(other => other.setAttribute('aria-pressed', String(other === button)));
+  status.textContent = trial ? 'Trying ' + button.dataset.option + ' in your draft. Save to keep it.' : 'Trial undone. Your other edits are intact.';
+  if (game) editor.querySelector('[data-try="' + index + '"]').click();
+  else {
+    preview.dispatchEvent(new CustomEvent('rehearse-shot', { detail: Number(index) }));
+    preview.querySelector('.stage-screen').scrollIntoView({ block: 'start' });
+  }
+}
+
+function watch(panel) {
+  const status = panel.querySelector('[role=status]');
+  const ask = panel.querySelector('[data-ask]');
+  if (ask?.elements.mode) ask.elements.mode.onchange = () => {
+    ask.querySelector('button').textContent = ask.elements.mode.value === 'mission' ? 'Draft crew review' : 'Ask the crew now';
+  };
+  panel.onclick = event => {
+    const button = event.target.closest('[data-option], [data-undo]');
+    if (button) audition(panel, button);
+  };
+  let timer, pending;
+  function schedule(delay = 1300) {
+    if (panel.hasAttribute('data-live')) timer = setTimeout(() => update(), delay);
+  }
+  async function update(form) {
+    clearTimeout(timer);
+    pending?.abort();
+    const operation = pending = new AbortController();
+    const button = form?.querySelector('button');
+    if (button) button.disabled = true;
+    try {
+      const url = new URL(location.href);
+      url.searchParams.set('crewReview', '1');
+      // A second tab can ask about another shot on the same board.
+      if (panel.dataset.mission) url.searchParams.set('crew', panel.dataset.mission);
+      const reply = await fetch(url, { signal: operation.signal, headers: { Accept: 'application/json' },
+        ...(form && { method: 'POST', body: new URLSearchParams(new FormData(form)) }) });
+      const result = await reply.json();
+      if (operation.signal.aborted) return;
+      if (!reply.ok || !result.html) {
+        status.textContent = result.error || 'Reopen this rehearsal to check the crew.';
+        return;
+      }
+      const template = document.createElement('template');
+      template.innerHTML = result.html;
+      const next = template.content.firstElementChild;
+      if (!form && panel.querySelector('[data-response]').innerHTML === next.querySelector('[data-response]').innerHTML) {
+        status.textContent = '';
+        return schedule();
+      }
+      // A first planning grant changes the controls outside this panel. Keep
+      // the editors, playback, private writing and any prior findings intact.
+      if (result.reviews) {
+        template.innerHTML = result.reviews;
+        document.querySelector('#clues .clue-header > a')?.replaceWith(template.content.querySelector('#clues form'));
+        const writing = document.querySelector('#writing');
+        if (!writing.querySelector('form')) writing.append(template.content.querySelector('#writing form'));
+        document.dispatchEvent(new Event('review-access'));
+      }
+      if (result.team) {
+        const setup = document.querySelector('[data-team-access]');
+        if (setup) setup.outerHTML = result.team;
+      }
+      if (result.renderAccess) preview.querySelector('[data-next]').innerHTML = result.renderAccess;
+      const focused = panel.contains(document.activeElement);
+      next.open = panel.open;
+      panel.replaceWith(next);
+      if (focused) next.querySelector('summary').focus({ preventScroll: true });
+      url.searchParams.delete('crewReview');
+      url.searchParams.set('crew', result.id);
+      history.replaceState(history.state, '', url);
+      watch(next);
+    } catch {
+      if (!operation.signal.aborted) {
+        status.textContent = 'Couldn’t reach the crew. Your draft is still here.';
+        schedule(5000);
+      }
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+  panel.onsubmit = event => {
+    event.preventDefault();
+    if (trial && event.target === ask) {
+      status.textContent = 'Save or undo this trial before asking about another moment.';
+      return;
+    }
+    update(event.target);
+  };
+  schedule();
+}
+watch(document.querySelector('#crew'));

@@ -1,6 +1,5 @@
 import { createStoryAudio } from './story-audio.js';
 let context, player;
-const reviews = document.querySelectorAll('#clues form, #writing form');
 const form = document.querySelector('.story-edit');
 const reviewedFields = [...form.querySelectorAll('textarea,select,input:not([type=hidden],[name=label])')].map(field =>
   [field, field.tagName === 'SELECT' ? ([...field.options].find(option => option.defaultSelected) ?? field.options[0]).value : field.defaultValue]);
@@ -55,12 +54,16 @@ form.addEventListener('input', event => {
   if (selected !== -1) start = selected;
   else if (event.target.name.startsWith('ending')) start = sections.length;
   if (event.target.name !== 'label') rehearse();
+  refreshReviews();
+});
+document.addEventListener('review-access', refreshReviews);
+function refreshReviews() {
   const changed = reviewedFields.some(([field, original]) => field.value !== original);
-  for (const review of reviews) {
+  for (const review of document.querySelectorAll('#clues form, #writing form')) {
     review.querySelector('button').disabled = changed;
     review.querySelector('[role=status]').hidden = !changed;
   }
-});
+}
 form.querySelectorAll('[data-rewrite]').forEach(button => {
   const field = form.elements.namedItem(button.dataset.rewrite);
   const suggestion = button.parentElement.querySelector('[data-wording]').textContent;

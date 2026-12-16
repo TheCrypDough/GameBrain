@@ -4558,7 +4558,13 @@ function rehearsalFootage(index, video, footage) {
     </div><p data-duration></p>`;
 }
 
-export function rehearsalPage(project, board, { team, renders, latest, scope, configured, setup, textConfigured, cut, footage = [], starter }) {
+export function stageTeamForm(saved, complete) {
+  return `<form method="post" action="${saved}/stage-team">
+    <button class="quiet">${complete ? 'Ask the team for a shorter cut' : 'Draft artist and editor suggestions'}</button>
+    <p class="muted">They read the saved shot descriptions and notes. They can’t see or hear the clips.</p></form>`;
+}
+
+export function rehearsalPage(project, board, { crew = '', team, renders, latest, scope, configured, setup, textConfigured, cut, footage = [], starter }) {
   const base = projectPath(project.id);
   const saved = storyboardPath(project.id, board.id, board.version);
   const path = starter?.path ?? saved + '/rehearse';
@@ -4654,10 +4660,9 @@ export function rehearsalPage(project, board, { team, renders, latest, scope, co
         <p>Choose stand-ins to try your timing. Write the pictures you want to film below each one. Save the shots and sound cues together. You can add footage later.</p>` :
         `<p>${complete ? 'Compare another take or adjust a trim in context.' : 'Try one of six animated scenes wherever footage is missing.'}
         The rehearsal plays your trims with sound. Check precise timing in the rendered cut.</p>`}
-      ${!current || !canSuggest ? '' : textConfigured && canConsultSpecialists(scope) ? `<form method="post" action="${saved}/stage-team">
-        <button class="quiet">${complete ? 'Ask the team for a shorter cut' : 'Draft artist and editor suggestions'}</button>
-        <p class="muted">They read the saved shot descriptions and notes. They can’t see or hear the clips.</p></form>`
-        : `<details><summary>Work with the Storyboard Artist and Editor</summary>
+      ${crew}
+      ${!current || !canSuggest ? '' : textConfigured && canConsultSpecialists(scope) ? stageTeamForm(saved, complete)
+        : `<details data-team-access><summary>Work with the Storyboard Artist and Editor</summary>
           <p>${textConfigured ? '' : 'Configure a local text model. '}<a href="${base}/missions?agents=1#scope">Allow Plan for Local specialist conversations</a>
           to get timing suggestions.</p></details>`}
       <form id="stage-settings" method="post" action="${path}"${starter ? ' data-draft' : ` data-version="${board.version}"`}>
@@ -4666,7 +4671,8 @@ export function rehearsalPage(project, board, { team, renders, latest, scope, co
         <button class="quiet" type="button" data-reset hidden>Restore ${complete || hasTiming ? 'saved' : team ? 'team' : 'original'} settings</button>
         ${settings}${starter ? `<input type="hidden" name="briefId" value="${starter.idea.brief_id}">
           ${storyboardSequenceFields(board)}<button class="action">Save private storyboard</button>` : ''}</form></section></div>
-    <script type="module" src="/stage-player.js"></script>`, 'studio');
+    <script type="module" src="/stage-player.js"></script>
+    ${crew ? '<script type="module" src="/rehearsal-crew.js"></script>' : ''}`, 'studio');
 }
 
 export function storyboardPage(project, { selected, versions, cut, stills, footage, sourceBrief }, { editing, canPlan, canPreview, reviews = [] }) {
@@ -8785,6 +8791,9 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
         <p><a href="${projectPath(project.id)}/tools/${e(mission.toolResearch.id)}">Saved search · ${e(mission.toolResearch.query)}</a></p>
         <ul>${mission.toolResearch.candidates.map(repo => `<li><a href="${e(repo.url)}" rel="noreferrer" target="_blank">${e(repo.name)}</a></li>`).join('')}</ul></details>` : ''}
       ${mission.planStage ? `<p><a class="action" href="${projectPath(project.id)}/content/playable-film/stage/${mission.planStage.planId}?mission=${mission.id}${mission.complete && mission.planStage.intent !== 'team' ? '#screening' : ''}">Return to rehearsal</a></p>` : ''}
+      ${mission.rehearsalSource ? `<p><a href="${mission.rehearsalSource.kind === 'game'
+        ? projectPath(project.id) + '/revisions/' + e(mission.rehearsalSource.id) + '/story'
+        : storyboardPath(project.id, mission.rehearsalSource.id, mission.rehearsalSource.version) + '/rehearse'}?crew=${mission.id}#crew">Return to crew review</a></p>` : ''}
       ${mission.staging || mission.animatic ? `<p><a href="${storyboardPath(project.id, mission.storyboard.id, mission.storyboard.version)}/rehearse">Open the rehearsal</a></p>` : ''}
       ${mission.storyboard ? `<p><a href="${storyboardPath(project.id, mission.storyboard.id, mission.storyboard.version)}${mission.storyboard.shotId ? `#shot-${e(mission.storyboard.shotId)}` : mission.storyboardReview ? '#storyboard-review' : ''}">Source storyboard · Version ${mission.storyboard.version}</a></p>` : ''}
       ${mission.sliceTrial ? `<p><a href="${index}/${e(mission.sliceTrial.missionId)}">Source slice plan</a></p>

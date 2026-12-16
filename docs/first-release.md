@@ -151,6 +151,21 @@ Choose **Explore this idea**, give your project a title and set its direction. I
 
 Use **Idea and team** to resume work. The game link follows the latest saved choice game or manual edit from this idea. The film link opens the latest version of the most recently saved practice storyboard in this project. A separate team plan keeps its own links.
 
+#### Compare two changes with the crew
+
+Open **Edit decisions** on a saved choice game or **Rehearse the timing** on a saved storyboard made entirely of timed stand-ins. Expand **Compare two changes with the crew**. Pick one decision or shot. Tell the crew what you noticed, such as “I heard the train before I understood where the doors would open.”
+
+With a local text model available, choose project planning permissions if needed. **Draft crew review** lets you approve the three assignments together. Under scoped YOLO, **Ask the crew now** starts this planning mission immediately. The specialists read the saved moment and your observation. Your unsaved changes stay in the editor. The specialists receive no gameplay recording, footage or audio.
+
+| In the editor | Try A | Try B | Who recommends what to check? |
+| --- | --- | --- | --- |
+| Game | The Narrative Continuity Specialist rewrites the clue. | The Gameplay Designer changes what happens after a mistake. | Game Systems Lead |
+| Film | The Editor changes the shot length. | The Sound Effects Designer moves the cue or adds a sound to a silent shot. | Cinematics & Editorial Lead |
+
+The second specialist reads the first proposal. The lead compares both. Expand **Why these changes?** to see the reasons. **Try A** and **Try B** replay from the chosen moment. On a phone, use **Back to both options** to switch. To test a consequence, take the wrong turn. **Undo trial** removes the suggestion. If you already edited the target field, save or restore your version before trying a proposal there.
+
+Keep the change with **Save and play revision** or **Save timing as a new version**. The discussion stays on its original version. Reopen it from **Missions → Return to crew review**. Rendering, export and release are separate choices.
+
 #### Try the same scene as a film and a playable film
 
 Choose **Try a playable film** from a film idea, or **Try a standalone film** from a playable idea. This opens a second plan in the same project. Switch versions above the plan. Both keep the opening discussion, brief, project permissions and Library. Each crew keeps its own discussion and selected plans. Creating the second version starts no mission and makes no changes to footage, listings or releases.

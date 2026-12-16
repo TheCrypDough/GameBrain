@@ -147,13 +147,15 @@ import { createAppleDistribution } from './apple-distribution.mjs';
 import { createGooglePlayDistribution } from './google-play-distribution.mjs';
 import { announcementEditPage, announcementPage, artDirectionPage, artGenerationPage, artReviewPage, candidateReviewPage, cityPage, comparisonIndex, comparisonPage, creatorEditPage, earthCamerasPage, flowMediaPage, gameDesignPage, geniePlaythroughPage,
   feedbackInboxPage, feedbackThreadPage, filmPathsPage, filmRehearsalPage, gameplayPage, higgsfieldShotsPage, launchPlanPage, listingPreviewPage, modelTrialPage, musicPage,
-  canvasQuestionPage, canvasReplyPlanPage, environmentPage, kimodoGenerationPage, motionbricksTransitionPage, nedoPage, releaseHistoryPage, somaMotionPage, storyboardListPage, rehearsalPage, storyboardPage, storyboardRenderPage, terrainPage, toolSearchPage, tripoModelsPage } from './studio-pages.mjs';
+  canvasQuestionPage, canvasReplyPlanPage, environmentPage, kimodoGenerationPage, motionbricksTransitionPage, nedoPage, releaseHistoryPage, somaMotionPage, storyboardListPage, productionPermissions, rehearsalPage, stageTeamForm, storyboardPage, storyboardRenderPage, terrainPage, toolSearchPage, tripoModelsPage } from './studio-pages.mjs';
 import { createWebBuilds, downloadWebBuild, serveRehearsal, webBuildFingerprint } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 import { maxInspectionImageBytes } from './raster-image.mjs';
 import { liveCanvasPage, liveCanvasFeed, workingPanel, crewUpdate, crewReports } from './live-canvas-page.mjs';
 import { filmScene, playableScenes, gameScenes, gameScreeningPath } from './saved-scenes.mjs';
-import { ideaPage, storyEditorPage, videoIdeaPage } from './idea-page.mjs';
+import { rehearsalMoments } from './rehearsal-review.mjs';
+import { rehearsalPanel } from './rehearsal-panel.mjs';
+import { clueSummary, ideaPage, storyEditorPage, videoIdeaPage, writingSummary } from './idea-page.mjs';
 import { firstSequence, firstStory } from './idea-rehearsal.mjs';
 import { ideaAction, ideaDiscussion, ideaPath, ideaRoom, meetingReport, planReport } from './idea-room.mjs';
 import { canvasTeamDecisions, projectDiscussion, projectTeam } from './project-team.mjs';
@@ -190,7 +192,7 @@ const cameraCrewScript = await readFile(new URL('./camera-crew-browser.js', impo
 const filmProgressScript = await readFile(new URL('./film-progress.js', import.meta.url), 'utf8');
 const outcomeReplayScript = await readFile(new URL('./film-outcome-browser.js', import.meta.url), 'utf8');
 const filmMomentScript = await readFile(new URL('./film-moment.js', import.meta.url), 'utf8');
-const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'stage-player.js', 'plan-stage-player.js',
+const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'stage-player.js', 'rehearsal-crew.js', 'plan-stage-player.js',
   'sound-audition.js', 'film-sound-editor.js', 'sound-room.js'].map(async file =>
   ['/' + file, await readFile(new URL('./' + file, import.meta.url), 'utf8')])));
 const comparisonGuideScript = await readFile(new URL('./comparison-guide.js', import.meta.url), 'utf8');
@@ -1804,6 +1806,48 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (retry) return redirect(response, `${base}/workbench/browser-qa/${retry.id}/retest#game-${id}`);
           return redirect(response, `${base}/canvas?revision=${id}`);
         }
+        async function rehearsalCrewPanel(projectId, source, content, current, access) {
+          const moments = rehearsalMoments(content);
+          const configured = runner.localTextConfigured && typeof runner.validateTask === 'function';
+          const inline = url.searchParams.has('crewReview');
+          let id = url.searchParams.get('crew'), firstScope = false;
+          if (inline && method === 'POST') {
+            if (!current || !moments.length) throw new StudioError('Open a current, saved rehearsal.', 409);
+            const fields = await formData(request);
+            const checkSession = () => {
+              if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.', 401);
+            };
+            checkSession();
+            if (fields.intent) {
+              id = required(fields.id, 'Review mission', 36);
+              const review = store.missions.rehearsalReview(projectId, source, id);
+              if (review.stale || review.complete) throw new StudioError('Reopen the rehearsal to check this review.', 409);
+              const intent = choice(fields.intent, { approve: 1, pause: 1, resume: 1 }, 'review action');
+              if (intent === 'approve') store.missions.authorize(projectId, id, 'mission', fields.reviewed);
+              else store.missions.setPaused(projectId, id, intent === 'pause');
+            } else {
+              if (!configured || !await runner.localTextReady?.()) throw new StudioError('Check the local text model before asking the crew.', 409);
+              let initial;
+              if (!store.missions.scope(projectId) && prototypeWorkspace && fields.scopeId === '') {
+                choice(fields.mode, { mission: 1, yolo: 1 }, 'planning mode');
+                const directory = join(prototypeWorkspace, projectId);
+                await mkdir(directory, { recursive: true, mode: 0o700 });
+                initial = { workspace: await resolveWorkspace(directory) };
+              }
+              checkSession();
+              firstScope = fields.scopeId === '';
+              id = store.missions.draftRehearsalReview(projectId, source, moments, fields, initial, (task, input) => runner.validateTask(task, input));
+            }
+            if (request.headers.accept !== 'application/json') return redirect(response, path + '?crew=' + id + '#crew');
+          }
+          const review = store.missions.rehearsalReview(projectId, source, id);
+          const scope = store.missions.scope(projectId);
+          const html = rehearsalPanel(projectId, moments, review, { scope, configured,
+            current, dispatch: missionDispatch, initial: Boolean(prototypeWorkspace) });
+          if (inline) return canvasReply(response, { html, id: review?.id,
+            ...(current && review && !review.stale && access(scope, firstScope)) });
+          return html;
+        }
         const storyEditor = path.match(storyEditorRoute);
         if (storyEditor && webBuilds) {
           const [, projectId, revisionId] = storyEditor;
@@ -1811,10 +1855,18 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const { label, build } = store.revisionWebBuild(projectId, revisionId);
           const story = await readStory(webBuilds, build);
           const scope = store.missions.scope(projectId);
+          const crewPanel = () => rehearsalCrewPanel(projectId,
+            { kind: 'game', id: revisionId, version: webBuildFingerprint(build) }, story, true, (active, firstScope) => {
+              if (!firstScope || !runner.canReviewClues) return;
+              const base = `/studio/projects/${projectId}`;
+              return { reviews: clueSummary(base, revisionId, build, null, active, true) + writingSummary(base, revisionId, build, null, active, true) };
+            });
+          if (url.searchParams.has('crewReview')) return await crewPanel();
           const canReview = async () => runner.canReviewClues && canConsultSpecialists(scope) && await runner.localTextReady?.();
           if (method === 'GET') {
-            response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'; frame-src 'self'");
+            response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'; frame-src 'self'; connect-src 'self'");
             return page(response, storyEditorPage(project, revisionId, label, build, story, {
+              crew: await crewPanel(),
               report: store.missions.clueReport(projectId, revisionId, url.searchParams.get('review')),
               writing: store.missions.clueReport(projectId, revisionId, url.searchParams.get('writing'), 'writing'),
               scope, canReview: await canReview() }));
@@ -5544,12 +5596,19 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const board = store.storyboards.get(projectId, boardId, selected);
             const latest = store.storyboards.get(projectId, boardId).version;
             const configured = Boolean(runner.stageConfigured && libraryFiles && reviewMedia);
+            const crewPanel = () => rehearsalCrewPanel(projectId, { kind: 'film', id: boardId, version: selected }, board, latest === selected,
+              (active, firstScope) => ({
+                ...(firstScope && { team: stageTeamForm(`${list}/${boardId}/${selected}`, false) }),
+                ...(configured && !canRenderCut(active) && { renderAccess: productionPermissions(base, path + '?access=1',
+                  store.missions.productionSetup(projectId, 'film'), { stage: true }) })
+              }));
+            if (url.searchParams.has('crewReview')) return await crewPanel();
             const scope = store.missions.scope(projectId);
             if (method === 'GET') {
               response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; script-src 'self'; media-src 'self'; connect-src 'self'`);
               const { footage, cut } = store.storyboards.page(projectId, boardId, selected);
               return page(response, rehearsalPage(project, board, {
-                latest, configured, scope, cut, footage: libraryFiles ? footage : [], textConfigured: runner.localTextConfigured,
+                crew: await crewPanel(), latest, configured, scope, cut, footage: libraryFiles ? footage : [], textConfigured: runner.localTextConfigured,
                 setup: (scope || prototypeWorkspace) && store.missions.productionSetup(projectId, 'film'),
                 team: store.missions.stageTeam(projectId, board), renders: store.content.animatics(projectId, board)
               }));

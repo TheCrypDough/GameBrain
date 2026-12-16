@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { readIdea } from './idea-paths.mjs';
+import { rehearsalCrew } from './rehearsal-review.mjs';
 import { stageRecipe, stageSummary } from './animatic.mjs';
 import { planStageRequest, stageActions, stageBoard, stageOutputs, stageTeamShots } from './plan-stage.mjs';
 import { filmFinding } from './film-feedback.mjs';
@@ -522,6 +523,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     }
   }
 
+  function checkRehearsalSource(projectId, { kind, id, version }) {
+    const current = kind === 'film' ? storyboards.get(projectId, id).version : clueSource(projectId, id).manifestSha256;
+    if (current !== version) throw new StudioError('Open the latest rehearsal to ask the team.', 409);
+  }
+
   function clueSource(projectId, revisionId) {
     const row = db.prepare(`SELECT v.label, v.mission_id, b.build FROM revision v
       JOIN revision_web_build b ON b.revision_id = v.id WHERE v.project_id = ? AND v.id = ?`).get(projectId, revisionId);
@@ -892,6 +898,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.animatic') IS NOT NULL").get(missionId)) {
       throw new StudioError('Return to the storyboard to change the stand-ins.', 409);
+    }
+    if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.rehearsalRequest') IS NOT NULL").get(missionId)) {
+      throw new StudioError('Keep the two options and lead together. Ask again from the rehearsal.', 409);
     }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.storyboardReview') IS NOT NULL").get(missionId)) {
       throw new StudioError('A storyboard review keeps the artist and editor handoffs together.', 409);
@@ -3894,6 +3903,69 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           AND artist.input ->> '$.storyboardReview.version' = ?
         ORDER BY m.rowid DESC LIMIT 5`).all(projectId, sourceBriefId ?? null, id, version);
     },
+    draftRehearsalReview(projectId, source, moments, fields, initial, validateTask) {
+      return write(() => {
+        const { requestId, scopeId, index } = fields;
+        const selected = moments.find(point => String(point.index) === index);
+        if (!selected || selected.kind !== source.kind || !batchIdPattern.test(requestId ?? '')) {
+          throw new StudioError('Choose a saved decision or shot.');
+        }
+        const observation = fields.observation?.trim() ? required(fields.observation, 'Observation', 400) : '';
+        const point = { ...selected, observation };
+        const prior = db.prepare(`SELECT m.id, t.input FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+          WHERE m.project_id = ? AND t.input ->> '$.rehearsalRequest.requestId' = ?`).get(projectId, requestId);
+        let current = scope(projectId);
+        if (prior) {
+          const { rehearsalRequest: request, specialistWork } = JSON.parse(prior.input);
+          if (request.scopeId !== current?.id || request.originalScope !== scopeId || request.mode !== fields.mode ||
+              !isDeepStrictEqual(request.source, source) || JSON.stringify(point) !== JSON.stringify(specialistWork.rehearsalReview)) {
+            throw new StudioError('This request has changed. Reopen the rehearsal.', 409);
+          }
+          return prior.id;
+        }
+        if (initial && !current && scopeId === '') {
+          insertScope(projectId, required(initial.workspace, 'Planning workspace', 1024),
+            choice(fields.mode, { mission: 1, yolo: 1 }, 'planning mode'), [specialistConsultant.id, studioLead.id].sort(), ['plan']);
+          current = scope(projectId);
+        } else if (initial || fields.mode !== undefined || !current || current.id !== scopeId) {
+          throw new StudioError('The planning permissions changed. Reopen the rehearsal.', 409);
+        }
+        checkRehearsalSource(projectId, source);
+        const id = create(projectId, { title: 'Compare two changes · ' + point.label,
+          goal: 'Suggest two independent edits to ' + point.label + ' and one thing to check in a private replay.' +
+            (observation ? '\nCreator observation · ' + observation : '') });
+        const instructions = ['Suggest one change to ' + (point.kind === 'game' ? 'the scene and clue.' : 'the shot length.'),
+          'Read A and offer a separate change to ' + (point.kind === 'game' ? 'the consequence.' : 'the sound.'),
+          'Compare both proposals and recommend a first test. Let the creator decide.'];
+        rehearsalCrew(point.kind).forEach((role, i) => {
+          const task = { specialist: role.name, agentId: specialistConsultant.id, action: 'plan', instructions: instructions[i] };
+          const input = experimentWork(projectId, role, current);
+          input.rehearsalRequest = { source, requestId, scopeId: current.id, originalScope: scopeId, mode: fields.mode };
+          input.specialistWork.rehearsalReview = point;
+          validateTask(task, input);
+          insertTask(id, i + 1, task, input);
+        });
+        if (current.mode === 'yolo') startReady(id, current);
+        return id;
+      });
+    },
+    rehearsalReview(projectId, source, missionId) {
+      const match = db.prepare(`SELECT m.id, t.input FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+        WHERE m.project_id = ? AND t.input ->> '$.rehearsalRequest.source.kind' = ?
+          AND t.input ->> '$.rehearsalRequest.source.id' = ? AND t.input ->> '$.rehearsalRequest.source.version' = ?
+          AND (? IS NULL OR m.id = ?) ORDER BY m.rowid DESC LIMIT 1`)
+        .get(projectId, source.kind, source.id, source.version, missionId ?? null, missionId ?? null);
+      if (!match && missionId != null) throw new StudioError('Return to the original rehearsal.', 404);
+      if (!match) return;
+      const { rehearsalRequest, specialistWork } = JSON.parse(match.input);
+      const detail = this.details(projectId, match.id);
+      const current = scope(projectId);
+      const stale = current?.id !== rehearsalRequest.scopeId;
+      const steps = detail.tasks.map(task => ({ name: task.specialist, state: task.run_state,
+        advice: repairResult(detail.id, task.id, 'ollama')?.rehearsalAdvice }));
+      return { id: detail.id, state: detail.state, complete: detail.complete, steps, stale, point: specialistWork.rehearsalReview,
+        ...(!stale && detail.state === 'draft' && current.mode === 'mission' && { reviewKey: detail.reviewKey }) };
+    },
     stageTeam(projectId, board) {
       const row = db.prepare(`SELECT m.id, x.result -> '$.staging' AS artist, y.result -> '$.staging' AS editor
         FROM mission m JOIN mission_task a ON a.mission_id = m.id AND a.position = 1
@@ -6439,6 +6511,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           (firstInput?.specialistWork ?? firstInput?.leadReview)?.gameDesign?.version,
         slicePlan: Boolean(firstInput?.slicePlan),
         storyboard: firstInput?.storyboardReview ?? firstInput?.storyboard ?? firstInput?.blenderShot?.storyboard ?? firstInput?.animatic,
+        rehearsalSource: firstInput?.rehearsalRequest?.source,
         planStage: firstInput?.planStage,
         staging: Boolean(!firstInput?.planStage && firstInput?.specialistWork?.storyboard?.staging),
         animatic: Boolean(firstInput?.animatic),
@@ -6579,6 +6652,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
               marketing.invitationResponses.snapshot(projectId, assetId, a, b))) {
               throw new StudioError('Check the current project scope and select the responses again.', 409);
             }
+          }
+          if (input?.rehearsalRequest) {
+            if (input.rehearsalRequest.scopeId !== current.id) throw new StudioError('Permissions changed. Ask again from the rehearsal.', 409);
+            checkRehearsalSource(projectId, input.rehearsalRequest.source);
           }
           if (input?.teaserReviewRequest && input.teaserReviewRequest.scopeId !== current.id) {
             throw new StudioError('The scope changed. Return to the teaser comparison to ask the team again.', 409);
@@ -7188,11 +7265,12 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           return { blockedReason: error.message };
         }
       }
-      const collate = readerReview || releaseTeam || input?.leadReview || input?.council?.seat === 'improvement' || compareLead;
+      const rehearsalLead = input?.rehearsalRequest && claim.position === 3;
+      const collate = rehearsalLead || readerReview || releaseTeam || input?.leadReview || input?.council?.seat === 'improvement' || compareLead;
       const launch = input?.specialistWork?.launch;
       const useLaunchLead = Boolean(launch?.channel && !launch.followUp);
       const priorLimit = input?.canvasQuestion || input?.launchLead || input?.filmPaths || input?.cameraCrew || input?.weatherPass || input?.editPlan || input?.editInspection ? 0 : input?.leadReview ? input.leadReview.priorReports ?? leadReviewTeam.length - 1
-        : releaseTeam || readerReview ? claim.position - 1 : compareLead ? 2 : collate ? Object.keys(councilSeats).length - 1 : input?.council ? 0 : 1;
+        : releaseTeam || readerReview ? claim.position - 1 : compareLead || rehearsalLead ? 2 : collate ? Object.keys(councilSeats).length - 1 : input?.council ? 0 : 1;
       const prior = db.prepare(`
         SELECT t.specialist, r.answer, json_extract(t.input, '$.leadReview.roleId') AS department,
           json_extract(j.result, '$.departmentAdvice.nominee') AS nominee

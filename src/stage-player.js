@@ -289,6 +289,7 @@ function load(mode, play = false, index, solo = false) {
 
 original.onclick = () => load('original', true);
 edit.onclick = () => load('edit', true);
+monitor.addEventListener('rehearse-shot', event => load('edit', true, event.detail));
 pause.onclick = () => {
   if (!running) return present(position, true);
   stop();
