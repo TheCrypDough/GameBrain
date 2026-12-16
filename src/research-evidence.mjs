@@ -35,7 +35,8 @@ function measurement(provider, action, data, source) {
   const web = data.browserBuild?.provenance;
   const blender = data.blender;
   if (provider === 'godot' && action === 'test' && data.godotSmoke) {
-    return { engine: 'Godot', ...target(data.godotSmoke), kind: 'Headless smoke test', outcome: 'passed' };
+    return { engine: 'Godot', ...target(data.godotSmoke), kind: 'Headless smoke test', outcome: 'passed',
+      source: data.godotSmoke.replay?.sourceSha256 };
   }
   if (provider === 'godot' && action === 'build' && packaged && ['passed', 'failed'].includes(packaged.outcome)) {
     return { engine: 'Godot', ...target(packaged), kind: 'Package startup check', outcome: packaged.outcome,
@@ -135,6 +136,31 @@ export function researchRecords(db) {
     throw new StudioError('Choose a saved result from this project, specialist, version and platform.', 409);
   }
 
+  function trialResults(projectId, run, before, frame) {
+    const attempts = db.prepare(`SELECT r.delivery_id, t.input ->> '$.researchTrial.action' AS action,
+      parent.input ->> '$.engineResearch.review.run.key' AS original,
+      coalesce(parent.input ->> '$.engineResearch.review.frame', parent.input ->> '$.engineResearch.review.run.start') AS frame,
+      j.result -> '$.blender' AS camera FROM mission m JOIN mission_task t ON t.mission_id = m.id
+      JOIN mission previous ON previous.id = t.input ->> '$.researchTrial.reviewId' AND previous.project_id = m.project_id
+      JOIN mission_task parent ON parent.mission_id = previous.id AND parent.position = 1
+      LEFT JOIN mission_run r ON r.task_id = t.id LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id
+      WHERE m.project_id = ? AND m.id = ? ORDER BY t.position`).all(projectId, run.missionId);
+    const replay = attempts[0]?.action === 'repeat';
+    const all = records(projectId, undefined, run.missionId);
+    if (!before || attempts.length !== (replay ? 3 : 1) || attempts.at(-1).delivery_id !== run.id ||
+        attempts.some(a => a.action !== attempts[0].action || a.original !== before.key || (a.frame ?? undefined) !== frame) ||
+        all.length !== attempts.length || all.some(item => item.source !== before.source || item.suite !== before.suite ||
+          item.kind !== before.kind || item.version !== before.version || item.roleId !== before.roleId ||
+          item.platform !== before.platform || item.engine !== before.engine)) {
+      throw new StudioError('Bring the whole finished trial and its original result back to the crew.', 409);
+    }
+    if (replay) return { repeats: attempts.map(a => all.find(item => item.id === a.delivery_id)) };
+    const camera = JSON.parse(attempts[0].camera);
+    const offset = frame - run.start;
+    return { lens: { originalMm: camera.lensTrial.original[offset], trialMm: camera.lenses[offset],
+      percent: camera.lensTrial.percent } };
+  }
+
   function selection(projectId, study, fields) {
     const run = get(projectId, fields.run, study);
     const before = fields.before && get(projectId, fields.before, study ?? { ...run, target: run.platform });
@@ -147,6 +173,7 @@ export function researchRecords(db) {
       throw new StudioError('Mark a frame within the selected render.', 409);
     }
     return { run, ...(before && { before }), ...(frame !== undefined && { frame }),
+      ...(fields.trial && { trial: trialResults(projectId, run, before, frame) }),
       observation: required(fields.observation, 'What you noticed', 500) };
   }
 

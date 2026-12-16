@@ -94,6 +94,7 @@ import { canDebrief, debriefQuestionLimit, defaultDebriefQuestion, productionDeb
 import { toolQuestionLimit, toolResearchRoleId, toolSearchPlanLimit } from './tool-search.mjs';
 import { engineStudy, evidenceCrew, researchCrew } from './engine-research.mjs';
 import { researchRecords } from './research-evidence.mjs';
+import { researchTrials } from './research-trials.mjs';
 
 const requiresVoiceCredits = steps => steps.some(task => task.agent_id === voiceSpecialist.id && task.input &&
   JSON.parse(task.input).voiceTake?.provider === 'elevenlabs');
@@ -212,6 +213,23 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
   const revisionCrew = createRevisionCrew(db, canvas, playableFilms, canvasOption);
   const crewTests = createCrewTests(db, write, canvasOption, revisionCrew);
   const measurements = researchRecords(db);
+  const trials = researchTrials({ db, scope, measurements, content, create, insertTask, startReady });
+
+  function cameraLesson(projectId) {
+    return db.prepare(`SELECT m.id, t.input ->> '$.blenderShot.source.version_id' AS versionId
+      FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+      JOIN project_library_version p ON p.project_id = m.project_id AND p.version_id = t.input ->> '$.blenderShot.source.version_id'
+      WHERE m.project_id = ? AND t.input ->> '$.blenderShot.lesson' = 'last-train-v1' ORDER BY m.rowid DESC LIMIT 1`).get(projectId);
+  }
+
+  function cameraLessonScope(projectId, scopeId) {
+    requireProject(projectId);
+    const current = scope(projectId);
+    if (!current || current.id !== scopeId || !current.actions.includes('render') || !current.agents.includes(blenderSpecialist.id)) {
+      throw new StudioError('Reopen Blender shots with Render allowed for the camera specialist.', 409);
+    }
+    return current;
+  }
 
   // Only the selected side's instructions can travel to the launch team.
   // Keep verdicts, attempts, directions and comparison questions out of it.
@@ -894,6 +912,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.cameraCrew') IS NOT NULL").get(missionId)) {
       throw new StudioError('Start a new camera sequence to change the crew or brief.', 409);
     }
+    if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.blenderShot.lesson') IS NOT NULL").get(missionId)) {
+      throw new StudioError('Keep the practice shot together. Use Blender shots for a different camera or range.', 409);
+    }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.weatherPass') IS NOT NULL").get(missionId)) {
       throw new StudioError('Start a new weather pass to change its direction or source.', 409);
     }
@@ -902,7 +923,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     }
     if (db.prepare(`SELECT 1 FROM mission_task WHERE mission_id = ?
       AND coalesce(json_extract(input, '$.specialistWork.toolResearch'), json_extract(input, '$.specialistWork.toolSearchPlan'),
-        json_extract(input, '$.engineResearch')) IS NOT NULL`).get(missionId)) {
+        json_extract(input, '$.engineResearch'), json_extract(input, '$.researchTrial')) IS NOT NULL`).get(missionId)) {
       throw new StudioError('Start another tool mission to change the brief, candidates or assignments.', 409);
     }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.slicePlan') IS NOT NULL").get(missionId)) {
@@ -3910,28 +3931,35 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     researchOptions(projectId, missionId) {
       mission(projectId, missionId);
       const steps = tasks(missionId);
-      const research = steps[0]?.input && JSON.parse(steps[0].input).engineResearch;
-      if (research?.review) return { review: research.review };
+      const first = steps[0]?.input && JSON.parse(steps[0].input);
+      const research = first?.engineResearch;
+      if (research?.review) return { review: research.review, offer: trials.offer(projectId, missionId) };
       if (research && !steps.every(step => step.run_state === 'completed')) return;
       const records = measurements.records(projectId, research?.study, research ? undefined : missionId);
-      if (!records.length && !research) return;
+      const trial = first?.researchTrial && trials.comparison(projectId, missionId, first.researchTrial, steps);
+      if (!records.length && !research && !trial) return;
       const discussions = db.prepare(`SELECT m.id, m.goal, t.input ->> '$.engineResearch.review.run.id' AS run,
         CASE WHEN NOT EXISTS (SELECT 1 FROM mission_task mt LEFT JOIN mission_run r ON r.task_id = mt.id
           WHERE mt.mission_id = m.id AND r.state IS NOT 'completed') THEN 'completed' ELSE m.state END AS state
         FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
         WHERE m.project_id = ? AND t.input ->> '$.engineResearch.review.sourceId' = ?
         ORDER BY m.rowid DESC LIMIT 8`).all(projectId, missionId);
-      return { records, discussions };
+      return { records, discussions, ...(trial && { trial }) };
+    },
+    draftResearchTrial(projectId, missionId, fields, validateTask) {
+      mission(projectId, missionId);
+      return write(() => trials.draft(projectId, missionId, fields, validateTask));
     },
     draftEvidenceReview(projectId, missionId, fields, validateTask) {
       return write(() => {
         mission(projectId, missionId);
         const steps = tasks(missionId);
-        const research = steps[0]?.input && JSON.parse(steps[0].input).engineResearch;
+        const first = steps[0]?.input && JSON.parse(steps[0].input);
+        const research = first?.engineResearch;
         if (research && (research.review || !steps.every(step => step.run_state === 'completed') || fields.problem)) {
           throw new StudioError('Return to the finished investigation to review its results.', 409);
         }
-        const selected = measurements.selection(projectId, research?.study, fields);
+        const selected = measurements.selection(projectId, research?.study, { ...fields, trial: Boolean(first?.researchTrial) });
         const { roleId, engine, platform, version } = selected.run;
         if (!research && selected.run.missionId !== missionId) {
           throw new StudioError('Open the mission that produced this result.', 409);
@@ -6367,6 +6395,25 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return draft;
       });
     },
+    cameraLesson,
+    cameraLessonScope,
+    startCameraLesson(projectId, scopeId, version, snapshot, validate) {
+      return library.saveCameraLesson(projectId, version, snapshot, versionId => {
+        const current = cameraLessonScope(projectId, scopeId);
+        if (cameraLesson(projectId)) throw new StudioError('Reopen the existing practice scene under Blender shots.', 409);
+        const shot = content.blenderShot(projectId, { versionId, title: 'Last Train · The platform',
+          scene: 'Scene', camera: 'Platform camera', format: 'landscape', startFrame: '2', endFrame: '5' });
+        shot.lesson = 'last-train-v1';
+        const task = { specialist: blenderSpecialist.name, agentId: blenderSpecialist.id, action: 'render',
+          instructions: 'Render frames 2 through 5 for a comparison at frame 4. Keep the original scene unchanged.' };
+        const input = { workspace: current.workspace, blenderShot: shot };
+        validate(task, input);
+        const id = create(projectId, { title: shot.title, goal: 'Can we reveal the time without losing the suitcase?' });
+        insertTask(id, 1, task, input);
+        if (current.mode === 'yolo') startReady(id, current);
+        return id;
+      });
+    },
     draftBlenderShot(projectId, shot) {
       return write(() => {
         const current = scope(projectId);
@@ -6696,6 +6743,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         automaticToolSearchScopeId: firstInput?.specialistWork?.toolSearchPlan?.automaticScopeId,
         toolResearch: firstInput?.specialistWork?.toolResearch,
         engineStudy: firstInput?.engineResearch?.study,
+        researchTrial: Boolean(firstInput?.researchTrial),
+        cameraLesson: firstInput?.blenderShot?.lesson === 'last-train-v1',
         storyboardBlenderShot: Boolean(firstInput?.blenderShot?.storyboard),
         blenderFilm: Boolean(firstInput?.blenderShot?.film),
         sliceTrial: firstInput?.modelTrial?.slice && { ...firstInput.modelTrial.slice, prompt: firstInput.modelTrial.messages[1].content },
@@ -6830,6 +6879,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
               throw new StudioError('Check the current project scope and select the responses again.', 409);
             }
           }
+          if (input?.researchTrial) trials.verify(projectId, task.agent_id, task.action, task.position, input);
           if (input?.engineResearch && input.engineResearch.scopeId !== current.id) {
             throw new StudioError('Permissions changed. Reopen the engine specialist.', 409);
           }
@@ -7133,6 +7183,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     },
     dispatchInput(claim) {
       const input = claim.input ? JSON.parse(claim.input) : undefined;
+      if (input?.researchTrial) {
+        try { trials.verify(claim.project_id, claim.agent_id, claim.action, claim.position, input); }
+        catch (error) { return { blockedReason: error.message }; }
+      }
       if (input?.soundReview && input.soundReview.scopeId !== scope(claim.project_id)?.id) {
         return { blockedReason: 'Reopen the screening room to confirm the current project permissions.' };
       }

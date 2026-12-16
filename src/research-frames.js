@@ -13,6 +13,9 @@ for (const panel of players) {
   const mark = panel.querySelector('[data-mark]');
   const revisit = panel.querySelector('[data-revisit]');
   const controls = panel.querySelector('[data-frame-controls]');
+  const pair = panel.querySelector('.lens-pair');
+  const play = panel.querySelector('[data-play]');
+  let target;
   const at = () => Math.min(end, start + Math.floor(movie.currentTime * rate + 0.00001));
 
   const refresh = () => {
@@ -30,11 +33,36 @@ for (const panel of players) {
   const ready = () => {
     if (!Number.isFinite(movie.duration) || (end - start + 0.5) / rate > movie.duration) return;
     controls.hidden = false;
-    if (revisit) seek(Number(revisit.dataset.revisit));
+    // Native controls on a short paused clip can hide the subject and
+    // round the duration down to 0:00. Keep the picture clear for framing.
+    if (movie.duration < 2) {
+      movie.controls = false;
+      play.hidden = false;
+    }
+    if (pair) pair.hidden = false;
+    if (target !== undefined) seek(target);
+    else if (revisit) seek(Number(revisit.dataset.revisit));
     else refresh();
+    target = undefined;
   };
 
+  for (const choice of panel.querySelectorAll('[data-lens]')) {
+    choice.addEventListener('click', () => {
+      if (choice.getAttribute('aria-pressed') === 'true') return;
+      target ??= at();
+      movie.pause();
+      controls.hidden = true;
+      for (const other of pair.querySelectorAll('button')) other.setAttribute('aria-pressed', String(choice === other));
+      movie.src = choice.dataset.lens;
+    });
+  }
   previous.addEventListener('click', () => seek(at() - 1));
+  play.addEventListener('click', () => {
+    if (!movie.paused) return movie.pause();
+    movie.currentTime = 0;
+    movie.play().catch(() => { movie.controls = true; });
+  });
+  movie.addEventListener('pause', () => { play.textContent = 'Play shot'; });
   next.addEventListener('click', () => seek(at() + 1));
   mark?.addEventListener('click', () => {
     movie.pause();
@@ -48,6 +76,7 @@ for (const panel of players) {
   movie.addEventListener('timeupdate', refresh);
   movie.addEventListener('seeked', refresh);
   movie.addEventListener('play', () => {
+    play.textContent = 'Pause';
     for (const other of players) if (panel !== other) other.querySelector('video').pause();
   });
   movie.addEventListener('error', () => { controls.hidden = true; });

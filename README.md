@@ -15,6 +15,8 @@ The studio, evidence and release workflow should be usable with projects from an
 
 To pick the specialists yourself, open **Canvas → [Plan with the team](docs/first-release.md#plan-with-the-team)** on a saved game or video brief. For a project that began with one sentence, open **Idea and team → Choose a different team**.
 
+From a game check or Blender render, [review the result with the crew](docs/first-release.md#review-a-measured-result). [Try three fresh starts or a different lens](docs/first-release.md#try-the-crews-advice) and bring your observation back to the same specialists.
+
 Return to **Idea and team** to [follow a plan into production](docs/first-release.md#take-a-chosen-plan-into-production). Open the specialist’s draft, try the first move in a private game or stage two shots and screen the cut. Each selected plan links back to its own work, even after someone adds another project revision.
 
 ## Project records

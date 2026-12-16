@@ -2679,6 +2679,26 @@ Eligible records include Godot smoke tests, Web exports and package checks, Unit
 
 Local Godot smoke scripts and registered portable test commands can optionally print up to eight named numeric readings to standard output. Use one line per reading, such as `GAMEBRAIN_METRIC return_cues 2 count`. Use short lowercase names starting with a letter, followed by letters, digits or underscores. Keep names within 36 characters. Units are `count`, `frames`, `fps`, `ms`, `px` or `percent`. Use whole numbers for counts and frames. Duplicate names, malformed readings or excess entries leave the set out. Studio compares only like names and units. Readings are reports from the test script. Verifying the player's actual experience is a separate step.
 
+#### Practice framing with Last Train
+
+Open **Content Studio → Blender shots → Practice framing with Last Train** on a host with native Blender and FFmpeg. Allow **Render** for the Blender Camera and Shots Specialist and **Plan** for local specialist conversations. Choose **Create scene and draft render**, then approve it. Under scoped YOLO the button creates the scene and starts the render. The project keeps the editable 72-frame station scene in Library. Return through **Resume Last Train**.
+
+The first render uses frames 2–5 at 24 fps. Step to frame 4 and mark it. Can you read the clock? Is your eye still drawn to the suitcase? Describe the trade-off in your own words. Approve the review and read the camera specialist, QA lead and Project Lead replies. Try the wider lens, compare both at frame 4 and tell the crew which you prefer. You can also use the pinned scene to draft a longer shot as the train leaves.
+
+#### Try the crew’s advice
+
+Open a finished result review. When the host has a reproducible recipe, Studio offers a separate trial next to the Project Lead’s recommendation. You can test an alternative even if the lead chose an in-person QA check. In approval mode, inspect the draft and start it from Missions. Scoped YOLO starts the selected trial when you press its button. Reading a suggestion never runs a tool.
+
+**For games**, choose **Draft three checks** or **Run three checks now**. Test permission is required for the original worker. Each start gets a fresh copy of the recorded inputs. The results stay in order, including missing measurements and editor failures. Check the same moment yourself. If the timing test still passes while the second visit sounds wrong, tell the team what the test missed.
+
+- The local Godot worker records the source fingerprint on a new smoke test when staged checks are configured. It can replay that script without an export preset. An older or oversized workspace without a recorded fingerprint needs a new reproducible test.
+- A local portable pipeline stages only its declared inputs. Declare all dependencies the command needs in the copy. Commands still run as the host user. A staging folder does not isolate an untrusted executable.
+- A staged Unity or Unreal editor test reuses the recorded version and test suite. The project and selected cases must match. A failure in any of the three checks prevents that trial from qualifying a build. Published builds, remote jobs and proposed source changes cannot be started through this form.
+
+**For films**, choose **Draft lens trial** or **Render a lens trial now**. Use a newly rendered single perspective camera in Blender. Choose a focal length 15% shorter for a wider view or 15% longer for a tighter one. Studio samples the animated lens at each frame of the original range and checks the new values against the original render. Lens drivers and layered animation need a baked camera first. This requires Render permission for the camera worker and the original Blender version. The Library scene, storyboard and earlier movie stay intact.
+
+Switch between **Original** and the new lens while parked on the shot. The control keeps the same source frame. Use **Go to frame** to return to the mark. For both media, describe what you experienced and choose **Draft crew follow-up** or **Ask the crew now**. Plan permission lets the specialists compare the three starts or the measured focal lengths with your note. A review is private and makes no release decision.
+
 #### Verification history
 
 On 2026-12-05, an authenticated Studio run on Ubuntu under WSL used the installed `qwen2.5:7b` model for distinct NPC Writer and NPC Behavior Engineer roles. A second question queued before the Writer’s first answer correctly recalled the earlier character name. The Engineer answered separately, and the chosen Writer reply appeared on Canvas with its role and original thread link. Windows Chrome at a 390-pixel viewport searched the department directory, opened the Writer conversation, sent a fixture question, and shared its reply. The directory and populated conversation fit without horizontal scrolling. Automated checks cover project and role isolation, approval, replay, and reopening the saved thread. These checks qualify local advisory conversations. Independent councils and tool-backed assignments from these threads remain open.

@@ -284,6 +284,7 @@ const recordingRoute = new RegExp(`^/studio/projects/(${uuid})/content/(?:cuts/(
 const promoRoute = new RegExp(`^/studio/projects/(${uuid})/content/cuts/(${uuid})/trailers/([a-f0-9]{64})$`);
 const musicRoute = new RegExp(`^/studio/projects/(${uuid})/content/music(?:/([a-f0-9]{64})/(preview|library))?$`);
 const blenderShotsRoute = new RegExp(`^/studio/projects/(${uuid})/content/shots$`);
+const cameraLessonRoute = new RegExp(`^/studio/projects/(${uuid})/content/shots/practice$`);
 const blenderModelsRoute = new RegExp(`^/studio/projects/(${uuid})/content/models(?:/([a-f0-9]{64})/(download|library))?$`);
 const tripoModelsRoute = new RegExp(`^/studio/projects/(${uuid})/content/tripo(?:/([a-f0-9]{64})/(download|library))?$`);
 const higgsfieldRoute = new RegExp(`^/studio/projects/(${uuid})/content/higgsfield(?:/([a-f0-9]{64})/(preview|library))?$`);
@@ -330,7 +331,7 @@ const privateAssetsRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/(.*)$/u;
 const npcDialogueRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/\.gamebrain\/characters(?:\/([a-z][a-z0-9-]{0,31}))?$/u;
 const publicNpcAssetsRoute = /^\/live-play\/([A-Za-z0-9_-]{22})\/(.*)$/u;
 const characterEndpoint = /^\.gamebrain\/characters(?:\/([a-z][a-z0-9-]{0,31}))?$/u;
-const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-web|godot-scene|godot-desktop-check|godot-android-check|editor-check|portable-engine|unity-desktop|unreal-desktop|network-build|network-matrix|browser-assets|model-trial|(${uuid})(?:/(authorize|pause|resume|tasks|evidence|debrief|release-candidate|screening)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|undo-source|apply-browser-repair|apply-preview|browser-build|source-preview|browser-candidate|desktop-finding|desktop-repair|android-repair|editor-repair|editor-build|qa-playtest|library))?)?))?$`);
+const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-web|godot-scene|godot-desktop-check|godot-android-check|editor-check|portable-engine|unity-desktop|unreal-desktop|network-build|network-matrix|browser-assets|model-trial|(${uuid})(?:/(authorize|pause|resume|tasks|evidence|trial|debrief|release-candidate|screening)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|undo-source|apply-browser-repair|apply-preview|browser-build|source-preview|browser-candidate|desktop-finding|desktop-repair|android-repair|editor-repair|editor-build|qa-playtest|library))?)?))?$`);
 const readersRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/assets/(${uuid})/readers$`);
 const invitationRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/invitations/(${uuid})$`);
 const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(brief|mission|assets)|/assets/(${uuid})/(save|approve|retire|review)|/releases/(${uuid})/export)?$`);
@@ -4892,6 +4893,23 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return redirect(response, '/studio/library/assets/' + saved.assetId + '#version-' + saved.versionId);
           }
         }
+        const lessonTarget = path.match(cameraLessonRoute);
+        if (lessonTarget && method === 'POST') {
+          const [, projectId] = lessonTarget;
+          back = path.slice(0, -'/practice'.length);
+          const { scopeId } = await formData(request, 512, ['scopeId']);
+          const { missions } = store;
+          missions.cameraLessonScope(projectId, scopeId);
+          const toMission = id => `/studio/projects/${projectId}/missions/${id}`;
+          const prior = missions.cameraLesson(projectId);
+          if (prior) return redirect(response, toMission(prior.id));
+          if (!runner.prepareCameraLesson || !runner.validateTask) throw new StudioError('Configure Blender on the Studio host first.', 409);
+          const saved = await runner.prepareCameraLesson((version, snapshot) => {
+            if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.', 401);
+            return missions.startCameraLesson(projectId, scopeId, version, snapshot, (task, input) => runner.validateTask(task, input));
+          });
+          return redirect(response, toMission(saved.missionId));
+        }
         const blenderTarget = path.match(blenderShotsRoute);
         if (blenderTarget) {
           const [, projectId] = blenderTarget;
@@ -4903,7 +4921,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return page(response, blenderShotsPage(store.project(projectId), store.content.blenderSources(projectId),
               store.content.blenderRenders(projectId), store.missions.scope(projectId), followup,
               !followup && fields.sequence ? store.library.cameraSequencePreview(projectId, fields.sequence) : null,
-              !followup && fields.sequence ? store.content.filmScores(projectId) : []));
+              !followup && fields.sequence ? store.content.filmScores(projectId) : [],
+              !followup && !fields.sequence && { available: Boolean(runner.prepareCameraLesson),
+                mission: store.missions.cameraLesson(projectId)?.id }));
           }
           if (followup && fields.renderFilm) throw new StudioError('Choose a storyboard preview or a complete film.');
           const shot = fields.renderFilm === 'yes' ? store.content.blenderFilm(projectId, fields)
@@ -6709,10 +6729,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               return canvasReply(response, { state: task.run_state, total,
                 completed: task.run_state === 'completed' ? total : task.film_frames ?? 0 });
             }
-            if (details.engineStudy || details.tasks.some(t => t.run_state === 'completed' && ['build', 'test', 'render'].includes(t.action))) {
+            if (details.engineStudy || details.researchTrial || details.tasks.some(t => t.run_state === 'completed' && ['build', 'test', 'render'].includes(t.action))) {
               details.research = missions.researchOptions(projectId, missionId);
             }
-            const framing = details.research?.review?.run.kind === 'Camera render' ||
+            const framing = details.research?.review?.run.kind === 'Camera render' || details.research?.trial?.original.kind === 'Camera render' ||
               details.research?.records?.some(run => run.kind === 'Camera render');
             if (filmTasks.length || details.previewStatus?.live || details.production || framing) response.setHeader('Content-Security-Policy',
               response.getHeader('Content-Security-Policy') + "; script-src 'self'; connect-src 'self'");
@@ -6786,6 +6806,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               return redirect(response, `/studio/projects/${projectId}/revisions/${revisionId}/listing-preview?${params}`);
             }
             if (method === 'GET') return page(response, candidateReviewPage(project, review));
+          }
+          if (missionId && operation === 'trial' && !taskId && method === 'POST') {
+            const fields = await formData(request, 2048, ['scopeId', 'requestId', 'key', 'action']);
+            if (!runner.validateTask) throw new StudioError('Connect the production worker first.', 409);
+            if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.', 401);
+            const id = missions.draftResearchTrial(projectId, missionId, fields, (task, input) => runner.validateTask(task, input));
+            return redirect(response, index + '/' + id);
           }
           if (missionId && operation === 'evidence' && !taskId && method === 'POST') {
             const fields = await formData(request, 16 * 1024, ['scopeId', 'requestId', 'run', 'before', 'observation', 'problem', 'frame']);

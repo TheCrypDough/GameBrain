@@ -10,6 +10,8 @@ import { test } from 'node:test';
 import { createDesktopStartupRunner, desktopStartupSpecialist } from '../src/desktop-startup.mjs';
 import { createEditorTestRunner, evaluateUnityReport, evaluateUnrealReport } from '../src/editor-tests.mjs';
 import { createLocalWorker } from '../src/local-worker.mjs';
+import { createLocalTextRunner } from '../src/local-text-runner.mjs';
+import { specialistConsultant } from '../src/specialist-roster.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createPortableEngineRunner } from '../src/portable-engine.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
@@ -233,13 +235,14 @@ test('Unity and Unreal repairs replay the pinned suite and package the passing s
   const stagedCompiles = new Set();
   const alteredSuites = new Set();
   const editorRuns = [];
+  const simulatedStarts = [];
   const fixture = join(root, 'report.mjs');
   await writeFile(fixture, `
     import { readFile, writeFile } from 'node:fs/promises';
     import { join } from 'node:path';
     const [engine, source, folder, selectedSuite, changed] = process.argv.slice(2);
     const expected = selectedSuite === 'Studio.Replay' ? 'backup = 5' : 'pulses = 4';
-    const passed = (await readFile(source, 'utf8')).includes(expected);
+    const passed = process.argv[7] === 'pass' || (await readFile(source, 'utf8')).includes(expected);
     const name = selectedSuite + '.' + (changed === 'yes' ? 'Other' : 'Smoke');
     if (engine === 'unity') {
       const status = passed ? 'Passed' : 'Failed';
@@ -278,7 +281,7 @@ test('Unity and Unreal repairs replay the pinned suite and package the passing s
           : args.find(arg => arg.startsWith('-ExecCmds=Automation RunTest ')).slice('-ExecCmds=Automation RunTest '.length).split(';', 1)[0];
         editorRuns.push(engine);
         return run(process.execPath, [fixture, engine, join(options.cwd, sourceNames[engine]), folder, selectedSuite,
-          alteredSuites.has(engine) ? 'yes' : 'no'], options);
+          alteredSuites.has(engine) ? 'yes' : 'no', simulatedStarts.shift() ?? 'normal'], options);
       } })
   ]));
   const sourceReview = {
@@ -318,7 +321,13 @@ test('Unity and Unreal repairs replay the pinned suite and package the passing s
       }
       return { code: 0, consoleText: '' };
     } });
-  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, ...runners, sourceReview, portableEngine, desktopStartup });
+  const localText = createLocalTextRunner({ jobs: store.ollamaJobs, backend: {
+    provider: 'ollama', model: 'editor-check', async installedDigest() { return 'a'.repeat(64); },
+    async complete(request) {
+      return { complete: true, message: { role: 'assistant', content: JSON.stringify({ pick: request.format.properties.pick.enum[0] }) } };
+    }
+  } });
+  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, ...runners, sourceReview, portableEngine, desktopStartup, localText });
   const worker = createMissionWorker({ missions: store.missions, runner, interval: 0 });
   const key = 'editor-repair-fixture-key';
   const server = createStudioServer({ store, runner, accessKey: key }).listen(0, '127.0.0.1');
@@ -364,7 +373,7 @@ test('Unity and Unreal repairs replay the pinned suite and package the passing s
     const route = `/studio/projects/${project}`;
     const details = path => store.missions.details(project, path.split('/').at(-1));
     const approve = path => post(path + '/authorize', { mode: 'mission', reviewed: details(path).reviewKey });
-    const scopeId = store.missions.saveScope(project, { workspace, mode: 'mission', agentIds: [`gamebrain-${engine}`, sourceSpecialist.id],
+    const scopeId = store.missions.saveScope(project, { workspace, mode: 'mission', agentIds: [`gamebrain-${engine}`, sourceSpecialist.id, specialistConsultant.id],
       actions: ['test', 'plan', 'improve'] });
     assert.match(await (await send(route + '/missions')).text(), /editor check/u);
     if (engine === 'unreal') {
@@ -385,6 +394,22 @@ test('Unity and Unreal repairs replay the pinned suite and package the passing s
     assert.equal(measurement.outcome, 'failed');
     assert.ok(measurement.failed > 0);
     assert.ok(!JSON.stringify(measurement).includes('Expected 4 pulses'));
+    const consult = await post(baseline + '/evidence', { requestId: randomUUID(), scopeId, run: measurement.key,
+      before: '', frame: '', problem: 'Does it fail consistently?', observation: 'Pulses seem to vary.' });
+    await approve(consult);
+    for (let i = 0; i < 3; i++) await runTask();
+    const { offer } = store.missions.researchOptions(project, details(consult).id);
+    const trial = await post(consult + '/trial', { requestId: randomUUID(), scopeId, key: offer.key, action: 'repeat' });
+    await approve(trial);
+    simulatedStarts.push('pass', 'normal', 'pass');
+    for (let i = 0; i < 3; i++) await runTask();
+    const replay = details(trial);
+    assert.deepEqual(replay.tasks.map(task => task.editor_outcome), ['passed', 'failed', 'passed']);
+    assert.throws(() => store.editorTests.buildSource(project, replay.id, replay.tasks[0].id), /passing editor check/u);
+    const reviewHtml = await (await send(trial)).text();
+    assert.doesNotMatch(reviewHtml, /Use editor report in a revision|Draft desktop build from tested source/u);
+    assert.match(reviewHtml, /did not all match/u);
+    assert.equal(store.editorTests.failures(project).length, 1);
     assert.deepEqual(store.editorTests.list(project), []);
     assert.match(await (await send(baseline)).text(), /Expected 4 pulses/u);
     assert.equal(store.projectDetails(project).revisions.length, 0);

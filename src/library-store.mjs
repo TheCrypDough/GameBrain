@@ -479,6 +479,15 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
       return scene;
     },
     cameraSequenceVersion,
+    saveCameraLesson(projectId, version, snapshot, createMission) {
+      return write(() => {
+        project(projectId);
+        const saved = saveVersion(null, { title: 'Last Train · Station', label: 'Practice scene · 72 frames',
+          tool: 'GameBrain · Blender ' + version, credit: 'GameBrain', rights: 'Original GameBrain practice scene.' }, snapshot);
+        pinVersion(projectId, saved.versionId);
+        return { ...saved, missionId: createMission(saved.versionId) };
+      });
+    },
     pinCameraSequence(projectId, revisionId, { fingerprint, version, frame, cuts, frames, credit, rights }, snapshot) {
       return write(() => {
         const { label } = revision(projectId, revisionId);

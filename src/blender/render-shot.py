@@ -1,4 +1,5 @@
 import json
+import math
 from pathlib import Path
 import sys
 
@@ -7,6 +8,32 @@ import bpy
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from packed_source import open_packed_source
+
+
+def change_lens(scene, camera, trial):
+    """Sample the pinned animation before changing this in-memory copy."""
+    percent = trial["percent"]
+    if percent not in (85, 115) or bpy.app.version_string != trial["version"]:
+        raise RuntimeError("The lens test requires the reviewed Blender version and focal length change.")
+    lens = camera.data
+    animation = lens.animation_data
+    if animation and (animation.nla_tracks or any(d.data_path == "lens" for d in animation.drivers)):
+        raise RuntimeError("Bake the camera lens animation before trying a different lens.")
+    samples = []
+    for frame in range(scene.frame_start, scene.frame_end + 1):
+        scene.frame_set(frame)
+        if lens.type != "PERSP" or not 1 <= lens.lens * percent / 100 <= 5000:
+            raise RuntimeError("Choose a perspective camera with room to adjust the focal length.")
+        samples.append(lens.lens)
+    camera.data = lens.copy()
+    if animation and animation.action:
+        camera.data.animation_data.action = animation.action.copy()
+    for frame, value in enumerate(samples, scene.frame_start):
+        camera.data.lens = value * percent / 100
+        if not camera.data.keyframe_insert(data_path="lens", frame=frame):
+            raise RuntimeError("Unable to set a verified lens key on the staged camera.")
+    scene.frame_set(scene.frame_start)
+    return samples
 
 
 def render_shot():
@@ -46,6 +73,11 @@ def render_shot():
     fps = scene.render.fps / scene.render.fps_base
     if not 12 <= fps <= 60:
         raise RuntimeError("Set the saved scene frame rate from 12 through 60 frames per second.")
+    trial = spec.get("lensTrial")
+    if trial:
+        if film or spec.get("timelineCameras") or not math.isclose(fps, trial["fps"]):
+            raise RuntimeError("Use one reviewed camera and its original frame rate.")
+        original = change_lens(scene, camera, trial)
 
     render = scene.render
     render.engine = "CYCLES"
@@ -72,16 +104,28 @@ def render_shot():
     render.image_settings.color_depth = "8"
 
     cuts = []
+    lenses = []
+    evaluated = {}
+
+    def remember_lens(active, graph):
+        # The original datablock can keep its pre-render value throughout
+        # an animation. Only read the evaluated render graph at whole frames.
+        if graph and graph.mode == "RENDER" and active.frame_subframe == 0 and active.camera:
+            data = active.camera.evaluated_get(graph).data
+            evaluated[(active.frame_current, active.camera.name)] = data.lens if data.type == "PERSP" else None
 
     def remember_camera(active, *_):
+        lenses.append(evaluated.get((active.frame_current, active.camera.name)))
         if not cuts or cuts[-1]["camera"] != active.camera.name:
             cuts.append({"frame": active.frame_current, "camera": active.camera.name})
 
     # Blender updates its marker binding during the render, after render_pre.
+    bpy.app.handlers.frame_change_post.append(remember_lens)
     bpy.app.handlers.render_write.append(remember_camera)
     try:
         outcome = bpy.ops.render.render(animation=True, scene=scene.name)
     finally:
+        bpy.app.handlers.frame_change_post.remove(remember_lens)
         bpy.app.handlers.render_write.remove(remember_camera)
     if "FINISHED" not in outcome:
         raise RuntimeError("Blender did not finish rendering the selected shot.")
@@ -92,8 +136,14 @@ def render_shot():
                 expected.append({"frame": marker.frame, "camera": marker.camera.name})
     if cuts != expected:
         raise RuntimeError("The cameras used by Blender differed from the selected shot.")
+    if trial and (len(lenses) != len(original) or any(
+            after is None or not math.isclose(before * trial["percent"] / 100, after, abs_tol=0.0005)
+            for before, after in zip(original, lenses))):
+        raise RuntimeError("The rendered focal lengths differ from the requested trial.")
     (work / "shot.json").write_text(json.dumps({
         "scene": scene.name, "camera": "Timeline cameras" if spec.get("timelineCameras") else camera.name,
+        **({"lenses": lenses} if not film and not spec.get("timelineCameras") and all(lenses) else {}),
+        **({"lensTrial": {**trial, "original": original}} if trial else {}),
         "fps": fps, "version": bpy.app.version_string, "cuts": cuts
     }), encoding="utf-8")
 
