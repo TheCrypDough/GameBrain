@@ -553,7 +553,11 @@ async function filmStudio(t, { planning = false, timing = false, outcomes = fals
   assert.equal((await send(media, undefined, { auth: false })).status, 404);
   await writeFile(sourceClip, after);
 
-  await t.test('checks the saved film branches, records a wrong ending and retests a later revision', { skip: !chrome }, async () => {
+  await t.test('checks the saved film branches, records a wrong ending and retests a later revision', { skip: !chrome }, async check => {
+    // The next screening needs the original draft even if this retest fails.
+    check.after(async () => {
+      await post(author, { ...form, intent: 'save', version: store.playableFilms.draft(project).version });
+    });
     const route = `${base}/workbench/browser-qa`;
     const request = { intent: 'film', revisionId: revision.id, profile: 'phone' };
     assert.equal((await send(route, request, { auth: false })).status, 401);
@@ -699,6 +703,11 @@ async function filmStudio(t, { planning = false, timing = false, outcomes = fals
       decision: 'accepted', evidence: 'Checked both routes and the original failed choice.' });
     await post(base + '/revisions/' + repairedRevision + '/publish', {});
     const replacement = store.projectDetails(project).listing.release_id;
+    check.after(async () => {
+      store.withdraw(project, replacement);
+      assert.ok(!(await (await viewer(privateThread)).text()).includes('/releases/' + replacement + '/play'));
+      assert.equal(store.catalog().length, 0);
+    });
     assert.equal((await send(feedback + '/updates', { id: randomUUID(), note: 'Wrong report.', releaseId: replacement,
       checkId: retested.id })).status, 409);
     await post(feedback + '/updates', { id: randomUUID(), note: 'Please choose Follow the echo again.',
@@ -748,17 +757,7 @@ async function filmStudio(t, { planning = false, timing = false, outcomes = fals
     const candidate = new URL(page.url()).searchParams.get('candidate');
     assert.equal(page.url(), origin + trial + '&candidate=' + candidate + '&observation=' + observation);
     const screen = page.frameLocator('iframe[title="Play Separate signals"]');
-    // Check that the freshly navigated phone frame has actually painted a
-    // touch target before the first tap. Keep playback and choice failures distinct.
-    const start = screen.getByRole('button', { name: 'Start film', exact: true });
-    await start.waitFor();
-    assert.ok(await start.evaluate(async button => {
-      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      const { x, y, width, height } = button.getBoundingClientRect();
-      return height >= 44 && document.elementFromPoint(x + width / 2, y + height / 2) === button;
-    }));
-    await start.tap();
-    await screen.getByRole('heading', { name: story[0].label, exact: true }).waitFor();
+    await startPhoneFilm(screen, story[0].label);
     await screen.getByRole('button', { name: 'Light the beacon', exact: true }).waitFor();
     for (let i = 0; i < 2; i++) {
       if (i) await screen.getByRole('button', { name: 'Start over' }).click();
@@ -792,8 +791,14 @@ async function filmStudio(t, { planning = false, timing = false, outcomes = fals
     await page.goto(origin + base + '/marketing/assets/' + choiceCopy + '/review');
     await page.getByText(/Playable Film Assembly Specialist flags wording/u).waitFor();
     const playback = page.frameLocator('iframe[title="Play release Separate signals"]');
-    await playback.getByRole('button', { name: 'Start film', exact: true }).click();
-    await playback.getByRole('button', { name: 'Follow the echo' }).click();
+    await startPhoneFilm(playback, story[0].label);
+    const echo = playback.getByRole('button', { name: 'Follow the echo' });
+    await echo.waitFor();
+    assert.ok(await echo.evaluate(button => {
+      const video = document.querySelector('video').getBoundingClientRect();
+      return video.top >= 0 && video.height >= 128 && button.getBoundingClientRect().bottom <= innerHeight;
+    }), 'Show the whole video and both choices together at phone width');
+    await echo.tap();
     await playback.getByRole('heading', { name: story[2].label, exact: true }).waitFor();
     assert.equal(await page.getByLabel('Audience copy').inputValue(), 'Which path would you take?');
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -806,13 +811,8 @@ async function filmStudio(t, { planning = false, timing = false, outcomes = fals
     const changed = store.revisionWebBuild(project, candidate).build;
     assert.notDeepEqual(changed.files, build.files);
     assert.deepEqual(store.revisionWebBuild(project, repairedRevision).build.files, build.files);
-    // The next screening independently reproduces the original build byte for byte.
-    await post(author, { ...form, intent: 'save', version: store.playableFilms.draft(project).version });
     assert.equal(store.workbench.baseline(project, followup.split('/').at(-1)), null);
     assert.equal(store.workbench.baseline(project, audienceFinding.split('/').at(-1)).id, fromViewer.id);
-    store.withdraw(project, replacement);
-    assert.ok(!(await (await viewer(privateThread)).text()).includes('/releases/' + replacement + '/play'));
-    assert.equal(store.catalog().length, 0);
   });
 
   await t.test('screens the frozen film under one approval before publishing it', { skip: !chrome }, async () => {
@@ -1153,6 +1153,20 @@ async function filmStudio(t, { planning = false, timing = false, outcomes = fals
     assert.equal(manifest.media[0].sha256, render.preview.sha256);
     assert.deepEqual(archive.get(manifest.media[0].path), teaserBytes);
   });
+}
+
+async function startPhoneFilm(frame, opening) {
+  // A newly navigated frame can expose its button before Chromium sends
+  // pointer events into it. Check the painted target before the first tap.
+  const start = frame.getByRole('button', { name: 'Start film', exact: true });
+  await start.scrollIntoViewIfNeeded();
+  assert.ok(await start.evaluate(async button => {
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const { x, y, width, height } = button.getBoundingClientRect();
+    return height >= 44 && document.elementFromPoint(x + width / 2, y + height / 2) === button;
+  }));
+  await start.tap();
+  await frame.getByRole('heading', { name: opening, exact: true }).waitFor();
 }
 
 async function testOutcomeNote(t, { store, project, other, root, webStore, author, renders, origin, cookie, send, post, guidePackets, chrome, step, live, sound }) {
