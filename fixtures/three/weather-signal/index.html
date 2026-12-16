@@ -4,49 +4,31 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Weather Signal</title>
-  <style>
-    :root { color-scheme:dark; font:16px/1.5 system-ui,sans-serif; color:#f5fbf8; background:#142420; }
-    * { box-sizing:border-box; }
-    main { margin:3vh auto; width:min(66rem, calc(100% - 2rem)); display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); border:1px solid #647c70; }
-    h1 { font:700 clamp(2.1rem,5vw,3.7rem)/1.05 Georgia,serif; margin:.3rem 0 1rem; }
-    .panel { padding:clamp(1.2rem,4vw,2.8rem); align-content:center; }
-    #scene { background:#0b1512; min-height:320px; position:relative; display:grid; place-items:center; }
-    #scene canvas { display:block; position:absolute; inset:0; }
-    .controls { display:flex; align-items:center; flex-wrap:wrap; gap:.75rem; }
-    button,select { color:#f5fbf8; background:#293d32; border:1px solid #97b3a4; min-height:2.75rem; padding:.45rem .7rem; font:inherit; }
-    button { background:#9dfab7; color:#12241b; cursor:pointer; }
-    button[aria-pressed] { background:#293d32; color:#f5fbf8; }
-    button[aria-pressed="true"]::after { content:" · On"; color:#9dfab7; }
-    button[aria-pressed="false"]:enabled::after { content:" · Off"; }
-    :focus-visible { outline:3px solid #9dfab7; outline-offset:4px; }
-    #status { margin:1.1rem 0 0; color:#d6efdf; }
-    #renderer-status { padding:1rem; z-index:1; }
-    .radio { margin:1.5rem 0 0; padding:1rem 0 0; border-top:1px solid #647c70; }
-    .radio summary { cursor:pointer; }
-    .radio label { display:block; }
-    .radio input { width:100%; min-height:2.75rem; margin:.25rem 0 .65rem; padding:.45rem .7rem;
-      color:inherit; background:#293d32; border:1px solid #97b3a4; font:inherit; }
-    .radio ol { max-height:13rem; overflow:auto; padding-inline-start:1.5rem; overflow-wrap:anywhere; }
-    @media(max-width:44rem) { main { grid-template-columns:1fr; } #scene { min-height:260px; } }
-  </style>
+  <link rel="stylesheet" href="./station.css">
 </head>
 <body>
   <main>
-    <div id="scene" aria-label="3D station preview">
+    <div id="scene" role="group" aria-label="3D station preview">
       <p id="renderer-status" hidden></p>
     </div>
     <section class="panel">
+      <p class="station-id"><svg aria-hidden="true" viewBox="0 0 30 26" width="30" height="26">
+        <path d="M11 20l4-13 4 13m-7-4h6m-3-9V3M9 13a7 7 0 0 1 0-9m12 9a7 7 0 0 0 0-9M5 16a12 12 0 0 1 0-15m20 15a12 12 0 0 0 0-15M1 23q3.5 3 7 0t7 0t7 0t7 0" fill="none" stroke="currentColor" stroke-width="1.6"/>
+      </svg>North Sound</p>
       <h1>Weather Signal</h1>
-      <p>Tune to channel 7 and send three consecutive pulses to bring the station back online.</p>
+      <p class="goal">The fleet is coming home. Tune to channel 7 and send three consecutive pulses to guide them in.</p>
       <div class="controls">
-        <label for="frequency">Channel</label>
+        <div class="dial"><label for="frequency">Channel</label>
         <select id="frequency" autocomplete="off">
           <option value="3">3</option><option value="5">5</option><option value="7">7</option><option value="9">9</option>
-        </select>
+        </select></div>
         <button id="pulse" type="button">Send a pulse</button>
-        <button id="reset" type="button">Reset station</button>
       </div>
-      <p id="status" role="status">Signal charge 0 / 3</p>
+      <div class="readout">
+        <div class="meter" aria-hidden="true"><i></i><i></i><i></i></div>
+        <p id="status" role="status">Signal charge 0 / 3</p>
+      </div>
+      <button id="reset" type="button">Reset station</button>
       <details class="radio" id="radio">
         <summary>Station radio</summary>
         <p id="radio-status" role="status">Recorded message from the relay keeper. Tune to channel 7 and send three pulses.</p>

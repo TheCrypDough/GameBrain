@@ -5674,6 +5674,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     draftBrowserAssetBuild(projectId, fields) {
       return write(() => {
         const current = scope(projectId);
+        if (fields.scopeId !== undefined && current?.id !== fields.scopeId) {
+          throw new StudioError('The workspace or permissions changed. Reopen the build assets before drafting.', 409);
+        }
         if (!current?.agents.includes(browserBuildSpecialist.id) || !current.actions.includes('build')) {
           throw new StudioError('Allow Build for the Vite Browser Build Specialist in this project’s mission scope.', 409);
         }

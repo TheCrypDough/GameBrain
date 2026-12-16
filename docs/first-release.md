@@ -2226,6 +2226,29 @@ Search filters run on the Studio host over a 15-minute in-memory catalog. The [P
 Run `node --test test/poly-haven.test.mjs` for the offline fixtures. Set `GAMEBRAIN_TEST_POLYHAVEN=1` to repeat against the public catalog. Set `GAMEBRAIN_TEST_CHROMIUM` to Chrome's executable path and `GAMEBRAIN_TEST_VITE=1` to include a narrow-screen browser, a fresh dependency install in a temporary workspace and a playable build. On Windows the live check used Rob Tuytel's color and roughness PNGs on the Three.js station and completed the game on a 375-pixel viewport.
 
 
+### Try control artwork in Weather Signal
+
+The [Three.js station](../fixtures/three/weather-signal) gives a crew a playable scene for testing a control, a sound and a scripted event. Restore the beacon by sending three consecutive pulses on channel 7. The tower and meter light one step at a time. Three fishing boats follow the moving water into port. With reduced motion, they appear at their destinations immediately. The controls and status text also work when the 3D view is unavailable.
+
+1. Use a game project with the current example as its Vite workspace. Give the Vite Browser Build Specialist Build permission. Pin a PNG in the [Icon workshop](#transparent-icons). For a first test, choose Conversation and try it on the station radio.
+2. **Art Direction → Station control → Try in Weather Signal** opens the browser build with the exact pin and a suggested path. Check the file and its destination. Use **Add another asset** to include a second control, [platform maps](#poly-haven-materials), a beacon or an [Earshot cue](#local-sound-effects-with-earshot). Only the selected files go into this build.
+3. Draft the build and review the mission. On completion, use the export in a private browser revision. Play it at phone size. Look away from the menu and listen for the third pulse, then try again on mute. Confirm that reset clears the meter. An art decision, a release decision and permission to publish remain separate.
+
+| On-screen use | Path inside `gamebrain-assets` |
+| --- | --- |
+| Send a pulse | `controls/pulse.png` |
+| Reset station | `controls/reset.png` |
+| Station radio | `controls/radio.png` |
+| Signal restored | `controls/restored.png` |
+
+Each control displays the PNG at 24 CSS pixels beside its existing label. A missing image leaves the text in place. A different engine or custom game uses its own paths.
+
+#### Play the station offline
+
+From the repository root with the locked root dependencies installed, run `node fixtures/three/pack-weather-signal.mjs "North Sound.html"`. Add a downloaded Earshot WAV as the last argument to include a restoration sound. The file must be a new destination. Open the HTML in a browser. This original example bundles three control images, Three.js, its notices and the optional cue. It uses the recorded radio message and runs without a Studio host or model. Downloaded media will be available to anyone you give the file to. [Studio and offline checks](../test/station-controls.test.mjs)
+
+To add a movie after the third pulse in Studio, use [the source specialist exercise](#ask-the-team-to-connect-a-missing-event). The offline example leaves that event for you to direct.
+
 ### Library assets in browser builds
 
 Windows Blender 4.4.3 exported the textured *Beacon Kit* model. After pinning that GLB, a 390-pixel Chrome session drafted a Vite 8.4.1 build with two asset paths. The approved build recorded the original version and matched its SHA-256 on both the private preview and the locally published *Weather Signal* release. Three.js loaded the beacon in the sandboxed game, and touch controls restored the signal. The test checked that requests outside the game directory were blocked, the workspace files remained unchanged, and a later build rejected an asset unpinned after approval while the existing release retained its bytes. Public internet deployment and native Omarchy acceptance remain open. [Browser build asset test](../test/blender-model.test.mjs) · [Vite static assets](https://vite.dev/guide/assets.html#the-public-directory)

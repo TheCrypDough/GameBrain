@@ -303,7 +303,7 @@ async function prepareVite(workspace) {
   const html = join(workspace, 'index.html');
   const cli = join(workspace, 'node_modules/vite/bin/vite.js');
   if (nativeVite) {
-    for (const file of ['index.html', 'station.mjs', 'radio.mjs', 'package.json', 'package-lock.json']) {
+    for (const file of ['index.html', 'station.css', 'station.mjs', 'station-view.mjs', 'radio.mjs', 'coast.mjs', 'package.json', 'package-lock.json']) {
       await cp(new URL(`../fixtures/three/weather-signal/${file}`, import.meta.url), join(workspace, file));
     }
     await promisify(exec)('npm ci --ignore-scripts --no-audit --no-fund', { cwd: workspace, timeout: 120_000 });
@@ -408,11 +408,10 @@ test('a missing cinematic event goes through source review, staged Vite, the QA 
     if (req.url !== '/api/chat') return res.writeHead(404).end();
     const request = JSON.parse(Buffer.concat(data));
     forwarded.push(JSON.parse(request.messages[1].content));
-    const before = "  charge = ready ? Math.min(charge + 1, 3) : 0;\n  update(ready ? undefined : 'Pulse lost. Tune to channel 7 and try again. Signal charge 0 / 3.');";
+    const before = "  const previous = charge;\n  charge = ready ? Math.min(charge + 1, 3) : 0;\n  update(ready ? undefined : 'Pulse lost. Tune to channel 7 and try again. Signal charge 0 / 3.');";
     // The first edit leaves the radio silent only after Skip.
     const fixing = forwarded.at(-1).question.startsWith('Repair the return');
     const after = `  if (window.GameBrainCinematics?.active) return;
-  const previous = charge;
 ${before}
   if (previous < 3 && charge === 3) window.GameBrainCinematics?.play('signal.restored')?.then(exit => {
     const radio = document.createElement('button');

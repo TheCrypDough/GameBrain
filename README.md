@@ -634,6 +634,8 @@ For the same export and emulator checks from a terminal on the configured Linux 
 npm run build:godot-android -- fixtures/godot/weather-signal smoke.gd ../weather-signal-android 'Weather Signal station panel ready.'
 ```
 
+Play the coastal station offline with `node fixtures/three/pack-weather-signal.mjs "North Sound.html"` from the repository root. Open that file and send three pulses on channel 7 to guide the fishing boats home. [Try control art and an Earshot bell in Weather Signal](docs/first-release.md#try-control-artwork-in-weather-signal)
+
 The Three.js fixture exercises the same tuning rules in a browser. In `fixtures/three/weather-signal`, run `npm ci`, `npm run build`, and `npm run preview`. Play from the local URL printed by Vite. The production files are in `dist/`.
 
 In **Content Studio → Playable film**, select a finished render for each scene and set the opening. Add choices that link to other scenes, and leave the choices empty on endings. Save the draft to keep editing, or create a private revision to play and review the exact film. A film can contain up to 16 scenes and three choices per scene. Every scene needs a path from the opening and a path to an ending.
