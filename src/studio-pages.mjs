@@ -53,7 +53,7 @@ import { unrealBuildSpecialist } from './unreal-desktop.mjs';
 import { editorTarget, legacyUnrealPreview, previousEditors, releaseReference } from './engine-releases.mjs';
 import { releaseSource } from './engine-release-reader.mjs';
 import { canScreenFilm, filmChoiceLimit, filmPlayerBody, filmSceneLimit, filmScreeningIdentity, filmWaitLimit } from './playable-film.mjs';
-import { canRenderCut } from './film-runner.mjs';
+import { canRenderCut, cutFrameCount, cutFrameRates } from './film-runner.mjs';
 import { stageOptions, stageSummary, timingExperiment } from './animatic.mjs';
 import { teaserFormats } from './playable-film-teaser.mjs';
 import { momentPath } from './scene-teaser.mjs';
@@ -6529,7 +6529,7 @@ export function productionPermissions(base, path, setup, { game = false, browser
   </form>`;
 }
 
-export function cutPage(project, { cut, feedback, experiment, cueReview, storyboard, clips, sources, audioSources, narration, audioCues, captions }, renders,
+export function cutPage(project, { cut, feedback, experiment, cueReview, storyboard, clips, sources, audioSources, narration, audioCues, captions, sourceFrameRate }, renders,
   { voices = [], references = [], briefs = [], scopeId, canPinTrailer, edits = [], sourceHash, automatic, canInspectShots, renderAccess,
     transcripts = [], canTranscribe, canRecord, canUseInGame } = {}) {
   const path = cutPath(project.id, cut.id);
@@ -6588,7 +6588,11 @@ export function cutPage(project, { cut, feedback, experiment, cueReview, storybo
         ${renderAccess ? `<section id="render-copy">${renderAccess.configured
           ? productionPermissions(base, path + '/render?access=1', renderAccess.setup)
           : '<p>Enable the local FFmpeg worker and Studio media storage to render a private preview.</p>'}</section>` :
-          `<form method="post" id="render-copy" action="${path}/render"><button class="action">Draft render mission</button></form>`}`
+          `<form method="post" id="render-copy" action="${path}/render">
+            <label>Output frame rate<select name="frameRate">${options(cutFrameRates, String(latest?.frameRate ?? sourceFrameRate ?? 30))}</select></label>
+            ${sourceFrameRate ? `<p>Source timing · ${e(sourceFrameRate)} fps</p>` : ''}
+            <p class="muted">Match your source for a frame-by-frame review. Cuts land on the nearest picture frame. Sound cues keep their times.</p>
+            <button class="action">Draft render mission</button></form>`}`
         : '<p class="empty">Add your first video clip.</p>'}
     </section><section class="panel"><h2>Add a clip</h2>
       ${sources.length ? `<form method="post" action="${path}/clips">
@@ -6658,7 +6662,8 @@ export function cutPage(project, { cut, feedback, experiment, cueReview, storybo
       <video class="review-video" controls playsinline preload="metadata" src="${base}/content/renders/${e(latest.id)}/preview">
         ${captionTrack(latest.captions, `${base}/content/renders/${e(latest.id)}/captions`)}</video>
       ${captionDownload(latest.captions, `${base}/content/renders/${e(latest.id)}/captions`)}
-      <p>${latest.width} × ${latest.height} · ${latest.durationSeconds.toFixed(2)} seconds · ${latest.clipCount} clips</p>
+      <p>${latest.width} × ${latest.height} · ${latest.durationSeconds.toFixed(2)} seconds · ${latest.clipCount} clip${latest.clipCount === 1 ? '' : 's'}
+        ${latest.frameCount ? ` · ${e(latest.frameCount)} frames at ${e(latest.frameRate)} fps` : ''}</p>
       ${latest.narration ? `<p class="muted">Narration · ${e(latest.narration.title)} · ${e(latest.narration.label)}</p>` : ''}
       ${latest.generatedNarration ? `<p><a href="${base}/missions/${e(latest.mission_id)}#task-${e(latest.generatedNarration.taskId)}">Open narration task</a></p>` : ''}
       ${latest.audioCues?.length ? `<p class="muted">Music and sound effects · ${latest.audioCues.length} cues</p>` : ''}
@@ -6674,6 +6679,7 @@ export function cutPage(project, { cut, feedback, experiment, cueReview, storybo
         <p>You can still enter timed text under Captions.</p></details>` : ''}
       ${earlier.length ? `<details><summary>Earlier renders</summary><ul class="index">${earlier.map(render =>
         `<li><a href="${base}/content/renders/${e(render.id)}/preview">${e(formatPostTime.format(render.created_at))}</a>
+          ${render.frameCount ? ` · ${e(render.frameCount)} frames at ${e(render.frameRate)} fps` : ''}
           ${useInGame(render)}${speechForm(render)}${trailerForm(render)}</li>`).join('')}</ul></details>` : ''}
     </section>` : ''}`, 'studio');
 }
@@ -8535,6 +8541,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
         : project + '/revisions/' + e(edit.playableTeaser.revisionId) + '/teaser'}${task.run_state === 'completed' ? '#teaser-' + e(task.delivery_id) : ''}">
         ${task.run_state === 'completed' ? 'Review rendered teaser' : 'Open teaser source'}</a></div>` : ''}
     ${edit?.cutId ? `<div class="review"><h4>Render recipe</h4><p>${e(cutFormats[edit.format])}</p>
+      ${edit.frameRate ? `<p>${cutFrameCount(edit.clips.reduce((sum, c) => sum + c.end_ms - c.start_ms, 0), edit.frameRate)} frames at ${e(edit.frameRate)} fps</p>` : ''}
       <ol>${edit.clips.map(clip => `<li>${e(clip.title)} · ${e(clip.label)} · ${clipSeconds(clip.start_ms)}–${clipSeconds(clip.end_ms)} seconds</li>`).join('')}</ol>
       ${edit.narration ? `<p>Narration · <a href="${assetPath(edit.narration.asset_id)}#version-${e(edit.narration.version_id)}">${e(edit.narration.title)} · ${e(edit.narration.label)}</a></p>` : ''}
       ${edit.narratedCut ? `<p><a href="#task-${e(edit.narratedCut.voiceTaskId)}">Narration from the preceding voice task</a></p>` : ''}

@@ -30,7 +30,7 @@ import { storyRuns } from './story-playtest.mjs';
 import { courierRuns, courierSettings, sceneryDirection } from './sky-courier.mjs';
 import { playerSettings } from './agent-playtest.mjs';
 import { playerEvidence, previousPlaytest } from './playtest-learning.mjs';
-import { canRenderCut, ffmpegSpecialist } from './film-runner.mjs';
+import { canRenderCut, cutFrameCount, ffmpegSpecialist } from './film-runner.mjs';
 import { checkTranscript } from './speech-captions.mjs';
 import { dialogueWindows, timingDuration, timingRequest } from './narration-edit.mjs';
 import { promoCopy, promoFormats, promoPlan } from './promo.mjs';
@@ -1554,6 +1554,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     if (preview?.type !== 'video/mp4' || !preview.id || !Number.isSafeInteger(preview.size) || preview.size <= 0 ||
         !/^[a-f0-9]{64}$/u.test(preview.sha256) || report.title !== recipe.title || report.format !== recipe.format ||
         report.clipCount !== recipe.clips.length || !(report.durationSeconds > 0) || !isDeepStrictEqual(report.captions, recipe.captions) ||
+        (recipe.frameRate && (report.frameRate !== recipe.frameRate ||
+          report.frameCount !== cutFrameCount(recipe.clips.reduce((sum, c) => sum + c.end_ms - c.start_ms, 0), recipe.frameRate))) ||
         (recipe.narratedCut && (!narration || !isDeepStrictEqual(report.generatedNarration, narration)))) {
       db.prepare('UPDATE mission_run SET last_error = ? WHERE task_id = ?')
         .run('The verified film render could not be linked to the saved cut recipe.', claim.id);

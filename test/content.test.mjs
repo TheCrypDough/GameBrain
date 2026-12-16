@@ -11,7 +11,7 @@ import { test } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import yauzl from 'yauzl';
-import { createFilmRunner, ffmpegSpecialist } from '../src/film-runner.mjs';
+import { createFilmRunner, cutFrameCount, ffmpegSpecialist } from '../src/film-runner.mjs';
 import { roundtableTeam, studioLead } from '../src/lead-review.mjs';
 import { revisionReply } from '../fixtures/revision-discussion.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
@@ -34,6 +34,20 @@ const executable = process.env.GAMEBRAIN_FFMPEG ?? 'ffmpeg';
 const probe = process.env.GAMEBRAIN_FFPROBE ?? 'ffprobe';
 const ffmpeg = (args, options) => execute(executable, ['-nostdin', '-v', 'error', ...args], { timeout: 15000, ...options });
 const testChromium = process.env.GAMEBRAIN_TEST_CHROMIUM;
+
+test('the picture clock follows shared cut boundaries and covers the last timed cue', () => {
+  for (const fps of [24, 30]) {
+    for (let frame = 1; frame <= 3600; frame++) {
+      const milliseconds = Math.round(1000 * frame / fps);
+      assert.equal(cutFrameCount(milliseconds, fps), frame);
+      assert.equal(cutFrameCount(milliseconds, fps, false), frame);
+    }
+  }
+  assert.equal(cutFrameCount(417, 24), 10);
+  assert.equal(cutFrameCount(418, 24, false), 10);
+  assert.equal(cutFrameCount(418, 24), 11);
+  assert.equal(cutFrameCount(2573, 24), 62);
+});
 
 test('renders the approved timeline and publishes a verified captioned cut after acceptance', async t => {
   const encoders = await Promise.all([execute(executable, ['-encoders']), execute(probe, ['-version'])])
@@ -212,10 +226,12 @@ test('renders the approved timeline and publishes a verified captioned cut after
   await post(cut + '/narration', { versionId: narration.versionId });
   const approvedMix = store.content.details(project, cutId).audioCues.map(cue => ({ ...cue }));
   assert.deepEqual(approvedMix.map(cue => [cue.kind, cue.at_ms]), [['music', 450], ['effect', 700]]);
-  const missionPath = await post(`${cut}/render`, {});
+  assert.equal((await send(`${cut}/render`, { fields: { frameRate: '25' } })).status, 400);
+  const missionPath = await post(`${cut}/render`, { frameRate: '24' });
   const missionId = missionPath.split('/').at(-1);
   const details = store.missions.details(project, missionId);
   assert.match(await (await send(missionPath)).text(), /Render recipe[\s\S]*Red scene[\s\S]*Blue scene/u);
+  assert.match(await (await send(missionPath)).text(), /41 frames at 24 fps/u);
   assert.match(await (await send(missionPath)).text(), /Review caption track · English captions[\s\S]*Red &amp; &lt;hot&gt;/u);
   assert.match(await (await send(missionPath)).text(), /Music and sound effects[\s\S]*Relay score[\s\S]*Level 65%[\s\S]*SHA-256[\s\S]*Relay chime/u);
   await post(editMusic, { ...music, level: '10' });
@@ -240,6 +256,16 @@ test('renders the approved timeline and publishes a verified captioned cut after
   assert.ok(Math.abs(render.durationSeconds - 1.7) < 0.15);
   assert.deepEqual(await readdir(scratchRoot), []);
   const renderedFile = join(storageDirectory, render.preview.id);
+  assert.deepEqual([render.frameRate, render.frameCount], [24, 41]);
+  const tracks = (await inspectMedia(renderedFile)).streams;
+  assert.deepEqual(tracks.map(track => track.startSeconds), [0, 0]);
+  assert.deepEqual([tracks[0].frameRate, tracks[0].frameCount], ['24/1', 41]);
+  assert.ok(Math.abs(tracks[1].durationSeconds - 1.7) < 0.002);
+  const { stdout: stamps } = await execute(probe, ['-v', 'error', '-select_streams', 'v',
+    '-show_entries', 'frame=best_effort_timestamp_time', '-of', 'json', renderedFile]);
+  const times = JSON.parse(stamps).frames.map(frame => Number(frame.best_effort_timestamp_time));
+  assert.equal(times.length, 41);
+  assert.ok(times.every((time, i) => Math.abs(time - i / 24) < 0.00001));
   for (const [time, channel] of [['0.3', 0], ['1.2', 2]]) {
     const { stdout: pixel } = await ffmpeg(['-ss', time, '-i', renderedFile, '-vf', 'crop=2:2,format=rgb24',
       '-frames:v', '1', '-threads', '1', '-f', 'rawvideo', '-'], { encoding: 'buffer' });
@@ -737,6 +763,8 @@ test('renders the approved timeline and publishes a verified captioned cut after
     if (page) assert.equal(new URL(page.url()).pathname, copy);
     const copyId = copy.split('/').at(-1);
     const revised = () => store.content.details(project, copyId);
+    assert.equal(revised().sourceFrameRate, 24);
+    assert.match(await (await send(copy)).text(), /value="24" selected/u);
     assert.equal(revised().captions.language, 'en');
     assert.equal(revised().narration.version_id, narration.versionId);
     assert.deepEqual(revised().audioCues.map(({ kind, at_ms, level }) => [kind, at_ms, level]),
@@ -748,6 +776,7 @@ test('renders the approved timeline and publishes a verified captioned cut after
     assert.equal(store.content.details(project, cutId).audioCues.length, 1);
     const rework = await run(await post(copy + '/render', {}), 1);
     const [result] = store.content.renders(project, copyId);
+    assert.equal(result.frameRate, 24);
     assert.ok(result.revision_id && result.mission_id === rework.id);
     const firstStep = store.releaseGuide(project, result.revision_id);
     assert.equal(firstStep.lead, 'Cinematics & Editorial Lead');
