@@ -254,10 +254,12 @@ bpy.ops.wm.save_as_mainfile(filepath=str(inbox / "unpacked.blend"))
     assert.equal((await readdir(join(root, 'library'))).length, 3);
     const cutId = cut.split('/').at(-1);
     assert.deepEqual(store.content.details(project, cutId).clips.map(clip => clip.sha256), [render.preview.sha256]);
+    assert.match(await (await send(cut)).text(), /value="24" selected/u);
     const rough = await executeRender(await post(`${cut}/render`, {}));
     assert.equal(rough.complete, true, rough.tasks[0].answer);
     const [renderedCut] = store.content.renders(project, cutId);
     assert.equal(renderedCut.clipCount, 1);
+    assert.deepEqual([renderedCut.frameRate, renderedCut.frameCount], [24, 4]);
     assert.deepEqual(rough.storyboard, { id: boardId, version: 6 });
     await post(`${base}/revisions`, { label: 'Rough shot', destination: 'watch', notes: 'Camera review.', filmRenderId: render.id });
     const [revision] = store.projectDetails(project).revisions;

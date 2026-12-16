@@ -24,6 +24,14 @@ const timeout = 120_000;
 const maxOutputBytes = 512 * 1024 * 1024;
 export const ffmpegSpecialist = { id: 'gamebrain-local-ffmpeg', name: 'Local FFmpeg worker', actions: ['render'] };
 export const canRenderCut = scope => Boolean(scope?.agents.includes(ffmpegSpecialist.id) && scope.actions.includes('render'));
+export const cutFrameRates = { 24: '24 fps · Blender and Director', 30: '30 fps · Standard preview' };
+
+// Round the shared edit boundaries, never each shot independently. Hold
+// the last frame through the final cue. An endpoint entered to the nearest
+// millisecond (e.g. 417 ms for 10 frames) is already on the frame boundary.
+export function cutFrameCount(milliseconds, rate, end = true) {
+  return end ? Math.ceil((milliseconds - 0.5) * rate / 1000) : Math.round(milliseconds * rate / 1000);
+}
 
 export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia, workbenchFiles, webBuilds, getWebRevision, getRevisionPreview, speech = localSpeechModel(),
   browser = process.env.GAMEBRAIN_BROWSER_EXECUTABLE,
@@ -102,13 +110,16 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
     if (job.input.comparisonVideo) {
       return renderComparisonVideo(job.input.comparisonVideo, { ffmpeg, probe, scratchRoot, libraryFiles, reviewMedia });
     }
-    const { title, format, playableTeaser, narration, generatedNarration, audioCues = [], captions } = job.input;
+    const { title, format, playableTeaser, narration, generatedNarration, audioCues = [], captions, frameRate } = job.input;
+    if (frameRate !== undefined && (!Number.isInteger(frameRate) || !Object.hasOwn(cutFrameRates, frameRate) || !job.input.cutId)) {
+      throw new Error('Select a supported frame rate for this cut.');
+    }
     const clips = playableTeaser ? [{ filename: playableTeaser.source.moment ? 'Selected scene.mp4' : 'Opening scene.mp4', version_id: playableTeaser.source.file.sha256,
       start_ms: playableTeaser.startMs, end_ms: playableTeaser.endMs }] : job.input.clips;
     const voice = generatedNarration ?? narration;
     const [width, height] = formats[format];
-    const filter = playableTeaser?.framing ? 'fps=30,' + framePromo(playableTeaser, width, height)
-      : `scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30`;
+    const scale = `scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1`;
+    const filter = playableTeaser?.framing ? 'fps=30,' + framePromo(playableTeaser, width, height) : scale + ',fps=30';
     await mkdir(scratchRoot, { recursive: true, mode: 0o700 });
     const scratch = await mkdtemp(join(scratchRoot, 'cut-'));
     try {
@@ -127,9 +138,10 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
       const outputs = [];
       // Encoding AAC for every shot adds priming samples at each transition.
       // Keep the intermediate audio lossless and encode one continuous track.
-      const continuousAudio = Boolean(captions) || clips.length > 1;
+      const continuousAudio = Boolean(captions) || clips.length > 1 || Boolean(frameRate && (voice || audioCues.length));
       const measurements = [];
       let expectedDuration = 0;
+      let expectedFrames = 0;
       let encodedBytes = 0;
       for (const clip of clips) {
         if (!sources.has(clip.version_id)) {
@@ -171,18 +183,32 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
         const audio = source.streams.some(track => track.type === 'audio');
         const output = `clip-${outputs.length}.mp4`;
         const outputPath = join(scratch, output);
+        // Give concat a video time base of one frame so millisecond audio
+        // boundaries cannot turn a constant-rate movie into variable rate.
+        // Trim before padding to avoid showing a frame beyond the chosen shot.
+        const boundary = frameRate ? cutFrameCount(expectedDuration, frameRate, outputs.length + 1 === clips.length) : 0;
+        const frames = boundary - expectedFrames;
+        expectedFrames = boundary;
+        const samples = duration * 48;
+        const timing = frameRate ? [
+          '-vf', `trim=duration=${seconds(duration)},fps=${frameRate}:start_time=0:eof_action=pass,` +
+            `tpad=stop_mode=clone:stop=2,trim=end_frame=${frames},${scale}`,
+          '-video_track_timescale', String(frameRate),
+          '-af', `aresample=48000:first_pts=0,apad=whole_len=${samples},atrim=end_sample=${samples}`
+        ] : ['-t', seconds(duration), '-vf', filter, ...(audio ? ['-af', 'apad'] : [])];
         await ffmpeg(['-protocol_whitelist', 'file', '-format_whitelist', sourceFormats,
           '-ss', seconds(clip.start_ms), '-threads', '2', '-i', source.path,
           ...(audio ? [] : ['-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo']),
           '-map', '0:v:0', '-map', audio ? '0:a:0' : '1:a:0', '-map_metadata', '-1', '-map_chapters', '-1',
-          '-t', seconds(duration), '-filter_threads', '1', '-vf', filter, ...(audio ? ['-af', 'apad'] : []),
+          '-filter_threads', '1', ...timing,
           '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-threads', '2', '-maxrate', '3M', '-bufsize', '6M',
           '-c:a', continuousAudio ? 'alac' : 'aac', '-ar', '48000', '-ac', '2', '-fs', String(maxOutputBytes - encodedBytes), outputPath]);
         encodedBytes += (await stat(outputPath)).size;
         if (encodedBytes >= maxOutputBytes) throw new Error('The encoded cut exceeds 512 MiB.');
         const normalized = await inspectMedia(outputPath, { executable: probe, formatWhitelist: 'mov' });
         const normalizedPicture = normalized.streams.find(track => track.type === 'video');
-        if (normalizedPicture?.durationSeconds == null || Math.abs(normalizedPicture.durationSeconds - duration / 1000) > 0.07) {
+        if (normalizedPicture?.durationSeconds == null || Math.abs(normalizedPicture.durationSeconds - duration / 1000) > 0.07 ||
+            (frameRate && normalizedPicture.frameCount !== frames)) {
           throw new Error(`${clip.filename} could not supply picture for the full selected trim.`);
         }
         outputs.push(output);
@@ -212,10 +238,11 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
       const needsMix = voice || audioCues.length || continuousAudio;
       const joined = needsMix ? join(scratch, 'joined.mp4') : final;
       // Passing a single AAC clip through concat shifts its first frame by
-      // the encoder delay. A teaser has just one movie and no transitions.
-      if (!playableTeaser) await writeFile(list, outputs.map((output, i) => `file '${output}'\n` +
-        (continuousAudio ? `duration ${seconds(clips[i].end_ms - clips[i].start_ms)}\n` : '')).join(''));
-      await ffmpeg(['-protocol_whitelist', 'file', ...(playableTeaser
+      // the encoder delay. Only join when there are actual transitions.
+      const single = outputs.length === 1;
+      if (!single) await writeFile(list, outputs.map((output, i) => `file '${output}'\n` +
+        `duration ${seconds(clips[i].end_ms - clips[i].start_ms)}\n`).join(''));
+      await ffmpeg(['-protocol_whitelist', 'file', ...(single
         ? ['-f', 'mov', '-i', join(scratch, outputs[0])] : ['-f', 'concat', '-safe', '1', '-i', list]),
         '-c', 'copy', '-movflags', '+faststart', '-fs', String(maxOutputBytes), joined]);
       if (needsMix) await mixAudio(joined, final, scratch, voice, audioCues, expectedDuration);
@@ -230,10 +257,16 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
         throw new Error('The finished preview failed its picture, audio or duration check.');
       }
       if (captions) verifyCaptions(captions, Math.round(result.durationSeconds * 1000));
+      if (frameRate && (video.frameRate !== frameRate + '/1' || video.frameCount !== expectedFrames ||
+          video.startSeconds !== 0 || audio.startSeconds !== 0)) {
+        throw new Error('The finished preview did not match the approved frame count, rate or start time.');
+      }
       const preview = await reviewMedia.retainRender(final);
       const tracks = [voice && 'the selected narration', audioCues.length && `${audioCues.length} timed audio cues`, 'stereo audio'].filter(Boolean);
-      return { status: 'completed', answer: `Verified ${clips.length} clips in a ${width} × ${height} MP4. Mixed ${tracks.join(', ')}.`,
+      const timing = frameRate ? ` ${video.frameCount} frames at ${frameRate} fps.` : '';
+      return { status: 'completed', answer: `Verified ${clips.length} clip${clips.length === 1 ? '' : 's'} in a ${width} × ${height} MP4.${timing} Mixed ${tracks.join(', ')}.`,
         data: { preview, title, format, width, height, durationSeconds: result.durationSeconds, clipCount: clips.length,
+          ...(frameRate && { frameRate, frameCount: video.frameCount }),
           ...(narration && { narration }), ...(generatedNarration && { generatedNarration }),
           ...(audioCues.length && { audioCues }), ...(captions && { captions }), ...(playableTeaser && { playableTeaser }) } };
     } finally {

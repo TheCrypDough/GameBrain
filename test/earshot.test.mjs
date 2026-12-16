@@ -10,6 +10,7 @@ import { promisify } from 'node:util';
 import { browserBuildSpecialist, createBrowserBuildRunner } from '../src/browser-build-runner.mjs';
 import { createEarshotRunner, soundSpecialist } from '../src/earshot-runner.mjs';
 import { createFilmRunner, ffmpegSpecialist } from '../src/film-runner.mjs';
+import { inspectMedia } from '../src/inspect-media.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
@@ -285,10 +286,25 @@ for (const live of [false, true]) {
       await post(cut + '/clips', { versionId: id, start: '0', end: '1' });
       await post(cut + '/audio-cues', { versionId, kind: 'effect', at: '0.25', start: '0', end: '0.45',
         level: '75', fadeIn: '0', fadeOut: '0.05' });
-      const render = await post(cut + '/render', {});
+      let render;
+      if (chrome) {
+        const page = browser.contexts()[0].pages()[0];
+        await page.goto(origin + cut);
+        const rate = page.getByLabel('Output frame rate');
+        assert.equal(await rate.inputValue(), '30');
+        await rate.selectOption('24');
+        await page.getByRole('button', { name: 'Draft render mission', exact: true }).click();
+        await page.getByText('24 frames at 24 fps', { exact: true }).waitFor();
+        render = page.url().slice(origin.length);
+      } else render = await post(cut + '/render', { frameRate: '24' });
       await authorize(render);
       await finish(render);
       const [mixed] = store.content.renders(project);
+      assert.deepEqual([mixed.frameRate, mixed.frameCount], [24, 24]);
+      assert.match(await (await send(cut)).text(), /value="24" selected[\s\S]*24 frames at 24 fps/u);
+      const tracks = (await inspectMedia(join(storageDirectory, mixed.preview.id))).streams;
+      assert.deepEqual(tracks.map(track => track.startSeconds), [0, 0]);
+      assert.deepEqual([tracks[0].frameRate, tracks[0].frameCount], ['24/1', 24]);
       assert.deepEqual(mixed.audioCues.map(item => [item.kind, item.version_id, item.sha256]), [['effect', versionId, digest(bytes)]]);
       const decoded = await run(process.env.GAMEBRAIN_FFMPEG ?? 'ffmpeg', ['-nostdin', '-v', 'error', '-i',
         join(storageDirectory, mixed.preview.id), '-map', '0:a:0', '-ac', '1', '-ar', '48000', '-f', 's16le', '-'], { encoding: 'buffer' });
@@ -299,6 +315,14 @@ for (const live of [false, true]) {
       assert.equal(audible(0, 205), false);
       assert.equal(audible(245, 550), true);
       assert.equal(audible(760, 950), false);
+      if (!live) {
+        const second = await post(cut + '/render', { frameRate: '30' });
+        await authorize(second);
+        await finish(second);
+        const [standard, first] = store.content.renders(project);
+        assert.deepEqual([standard.frameRate, standard.frameCount], [30, 30]);
+        assert.equal(first.preview.sha256, mixed.preview.sha256);
+      }
     }
     const auto = scope(game, 'yolo');
     const retry = { ...input, title: 'Power restored', prompt: live ? 'a soft UI tap' : 'a platform bell', scopeId: auto, seed: '29' };

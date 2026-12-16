@@ -28,7 +28,7 @@ import { productionActions } from './dispatch-task.mjs';
 import { createEditorTestRunner, editorRepairFile, editorSpecialists, editorTestReference, verifyEditorReport } from './editor-tests.mjs';
 import { canRunDesktopStartup, createDesktopStartupRunner, desktopRecipeStartupAssignment, desktopStartupMarker, desktopStartupSpecialist,
   desktopStartupTarget, draftDesktopStartup, verifyDesktopStartupPackage } from './desktop-startup.mjs';
-import { canRenderCut, createFilmRunner, ffmpegSpecialist } from './film-runner.mjs';
+import { canRenderCut, createFilmRunner, cutFrameRates, ffmpegSpecialist } from './film-runner.mjs';
 import { finishedCut, productionReview } from './production-review.mjs';
 import { pictureHash } from './director-cuts.mjs';
 import { canRunGodotPackagedCheck, createGodotRunner, godotSpecialist } from './godot-runner.mjs';
@@ -6137,7 +6137,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               await allowProduction(request, session, projectId, 'film', fields);
               return redirect(response, `${projectPath}/content/cuts/${cutId}#render-copy`);
             }
+            const fields = await formData(request, 128);
             const recipe = content.recipe(projectId, cutId);
+            recipe.frameRate = Number(choice(fields.frameRate ?? String(content.sourceFrameRate(projectId, cutId) ?? 30),
+              cutFrameRates, 'output frame rate'));
             runner.validateTask?.({ agentId: ffmpegSpecialist.id, action: 'render' }, recipe);
             const missionId = store.missions.draftRender(projectId, recipe);
             return redirect(response, `${projectPath}/missions/${missionId}`);

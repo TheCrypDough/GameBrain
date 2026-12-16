@@ -1032,6 +1032,15 @@ On December 6, 2026, Windows Chrome at 390 CSS pixels uploaded a distinct PNG, d
 
 On 2026-12-05, the Windows and Ubuntu WSL tests used native FFmpeg to render an approved portrait cut from a pinned MP4 with audio and a silent WebM. Edits made after drafting left the approved order and timing intact. Tests decoded both rendered shots to check order, verified anonymous playback rejection and byte ranges, and confirmed that the same checked MP4 attached to the private revision without a second copy. Publication remained gated. This qualifies local clip assembly, trims and review. External creator distribution and native Omarchy desktop acceptance remain open. [FFmpeg concat demuxer](https://ffmpeg.org/ffmpeg-formats.html#concat)
 
+#### Keep the picture and sound in time
+
+Use **Timeline → Output frame rate** on an editable cut. Choose **24 fps** to keep a 24 fps Blender shot on Director’s frame grid, or **30 fps** for a standard preview. The initial choice follows a matching set of measured Studio sources or the movie that prompted a viewer’s edit. Otherwise it starts at 30 fps. The latest render on this timeline supplies the next suggestion. The choice applies to this render. Direct exports from a different tool, such as a trailer or a generated animatic, retain their own settings.
+
+The mission shows the expected picture count and rate. Interior cuts land on the nearest output frame, measured from the start of the movie. If a cue extends between frames, the last picture holds through the end. The audio stays on the original millisecond timeline. The worker checks both tracks start at zero and verifies the resulting frame count and rate before keeping the MP4. Existing previews keep their original bytes.
+
+On December 16, a four-frame Blender shot survived the storyboard and rough cut at 24 fps. The two *Last Train* mixes both kept the same 72 decoded frames in 3.000 seconds. Matching the original Earshot bell waveform against each decoded mix placed it at samples 12,000 and 48,000 at 48 kHz. Those are frames 6 and 24 when counting from zero. On a two-clip cut with captions, narration and effects, the test checked all 41 presentation timestamps against the 24 fps clock and the 1.700-second audio track separately. [Content test](../test/content.test.mjs) · [Earshot test](../test/earshot.test.mjs) · [Blender test](../test/blender-runner.test.mjs)
+
+
 #### Direct two cuts
 
 Open a saved timeline in **Content Studio** with one or more pinned MP4 or WebM clips. This includes a camera take opened as an editable cut. Configure a local text model and FFmpeg, then enable **Plan** for **Local specialist conversations** and **Render** for the **Local FFmpeg worker** in the project’s mission scope.

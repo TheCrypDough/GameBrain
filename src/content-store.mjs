@@ -203,6 +203,27 @@ export function createContentStore(db, write, project, storyboards, library, can
     return row;
   }
 
+  // Start a revision from the exact movie that prompted the note. The
+  // creator may have changed or re-rendered its editable timeline since.
+  function sourceFrameRate(projectId, id) {
+    const origin = db.prepare(`SELECT w.revision_id FROM film_feedback_edit f
+      JOIN workbench_finding w ON w.id = f.finding_id WHERE f.cut_id = ?
+      UNION ALL SELECT n.revision_id FROM screening_copy s JOIN canvas_note n ON n.brief_id = s.brief_id
+      WHERE s.cut_id = ? AND n.source = 'preview'`).get(id, id);
+    if (origin) {
+      const { render } = filmPreview(db, projectId, origin.revision_id);
+      const saved = render && db.prepare("SELECT result ->> '$.frameRate' AS rate FROM local_job WHERE id = ?").get(render.id);
+      return saved?.rate === 24 ? 24 : 30;
+    }
+    // Fresh cuts can inherit a rate from pinned Studio renders. Leave
+    // mixed or unmeasured sources at the standard preview setting.
+    const rates = db.prepare(`SELECT DISTINCT COALESCE(j.result ->> '$.frameRate', j.result ->> '$.blender.fps') AS rate
+      FROM content_clip c LEFT JOIN library_render r ON r.version_id = c.version_id
+      LEFT JOIN local_job j ON j.id = r.render_id AND j.status = 'completed'
+      WHERE c.cut_id = ?`).all(id);
+    if (rates.length === 1 && [24, 30].includes(rates[0].rate)) return rates[0].rate;
+  }
+
   function create(projectId, input, id = randomUUID()) {
     project(projectId);
     db.prepare('INSERT INTO content_cut VALUES (?, ?, ?, ?, ?)').run(id, projectId,
@@ -745,7 +766,7 @@ export function createContentStore(db, write, project, storyboards, library, can
       const copy = db.prepare('SELECT brief_id FROM screening_copy WHERE cut_id = ?').get(id);
       const experiment = copy && releaseExperiment(db, projectId, copy.brief_id);
       const timeline = { clips: clips(id), narration: narration(id), captions: captions(id), audioCues: audioCues(id) };
-      return { cut: selected, ...(feedback && { feedback }), ...(experiment && { experiment,
+      return { cut: selected, sourceFrameRate: sourceFrameRate(projectId, id), ...(feedback && { feedback }), ...(experiment && { experiment,
         cueReview: cueReview(projectId, id, experiment, { format: selected.format, ...timeline }) }),
         storyboard: cutStoryboard(id), sources, ...timeline,
         audioSources: db.prepare(`${audioSources} ORDER BY a.title, v.created_at DESC`).all(projectId) };
@@ -872,6 +893,7 @@ export function createContentStore(db, write, project, storyboards, library, can
         return editId;
       });
     },
+    sourceFrameRate,
     recipe(projectId, id, { includeNarration = true, pictureOnly = false, musicId } = {}) {
       const selected = cut(projectId, id);
       const shots = clips(id);
