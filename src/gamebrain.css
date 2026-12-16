@@ -332,6 +332,14 @@ nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent
 .release-step .row, .release-step form { margin: 10px 0 0; }
 .release-step form p { color: var(--muted); font-size: .9rem; margin: 0 0 8px; }
 .release-handoff { margin-top: 6px; font-size: .86rem; }
+.invitation-start { max-width: 44rem; margin-inline: auto; }
+.invitation-start form { display: grid; gap: 14px; }
+.invitation-compare { padding-block: 14px; border-bottom: 1px solid var(--rule); }
+.invitation-compare [role=group]:not([hidden]) { display: flex; gap: 6px; margin-bottom: 12px; }
+.invitation-compare [data-version] { background: transparent; color: var(--muted); padding: 8px 12px; border: 1px solid var(--rule); border-radius: 6px; }
+.invitation-compare button[aria-pressed=true] { border-color: var(--accent); color: var(--accent); }
+.invitation-compare .muted { margin-block: 12px; }
+.copy-review :is([data-back-to-draft], [data-preview-draft]) { display: none; }
 .copy-review .back { margin-bottom: 0; }
 .copy-review [hidden] { display: none; }
 .copy-review h1 { font-size: clamp(1.65rem, 4vw, 2.6rem); margin: 14px 0 20px; line-height: 1.08; }
@@ -358,6 +366,7 @@ nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent
   .copy-pair > section:first-child { position: static; }
   .copy-review nav { font-size: .89rem; }
   .copy-review button { min-height: 44px; }
+  .copy-review :is([data-back-to-draft], [data-preview-draft]):not([hidden]) { display: inline-flex; }
 }
 .back { display: inline-block; margin-bottom: 19px; color: var(--accent); text-decoration: none; font-size: .9rem; }
 .catalog-tools { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px 22px; margin-bottom: 15px; }

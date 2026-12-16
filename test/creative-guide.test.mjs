@@ -2370,9 +2370,17 @@ function guideFixture(guideId, game, delegate, packets) {
       if (packet.crew) content = JSON.stringify(Object.fromEntries(packet.crew.map(({ id }) => [id, 'Plan one cue for ' + id])));
       if (packet.releaseObservation) {
         content = JSON.stringify(observationFixture(format));
+      } else if (packet.releaseEvidence) {
+        const lines = ['How long would you wait?', 'What can you hear?', 'What will the next sound mean?', 'Who is waiting?'];
+        content = JSON.stringify(format.properties.questionFirst ? { title: 'Night shift',
+          question: lines[packets.filter(item => item.releaseEvidence && item.delegatedTask).length - 1], questionFirst: packets.length % 2 === 0 }
+          : Object.fromEntries(format.required.map(key => [key, format.properties[key].enum[0]])));
+      } else if (packet.copyReview) {
+        content = JSON.stringify(format.properties.excerpt ? { excerpt: '1', risk: format.properties.risk.enum[0] }
+          : { title: 'Night shift', question: game ? 'Which pier would you choose?' : 'When do you expect the bell?', questionFirst: true });
       } else if (packet.releaseBriefing?.test) {
         const options = format.properties.choice.enum;
-        const pick = packet.releaseBriefing.kind === 'game' ? options[0] : options.at(-1);
+        const pick = packet.releaseBriefing.kit || packet.releaseBriefing.kind === 'game' ? options[0] : options.at(-1);
         content = JSON.stringify(format.properties.reason ? { choice: pick, reason: 'clarity' } : { choice: options[0] });
       } else if (packet.canvasReference?.originalCheck) {
         const fields = format.properties;
@@ -2459,6 +2467,172 @@ function guideFixture(guideId, game, delegate, packets) {
       return { complete: true, message: { role: 'assistant', content } };
     }
   };
+}
+
+async function compareInvitations({ store, project, send, post, approve, packets, origin, tab, hidden, follow, kit }) {
+  const base = '/studio/projects/' + project;
+  const observation = store.missions.details(project, follow.split('/').at(-1)).releaseObservation;
+  const note = observation.briefId;
+  const start = base + '/marketing/invitations/' + note;
+  const original = kit ? kit.copy : 'Can you steer the ferry?';
+  const detail = kit ? 'Listen for the bell.' : 'Turn the ferry towards the pier.';
+  const fields = { publicDetail: detail, ...(!kit && { title: 'Night shift', copy: original, channel: 'social' }) };
+  assert.equal(store.releaseExperiment(project, note), undefined);
+  assert.throws(() => store.marketing.invitations.source(randomUUID(), note), /completed Marketing/u);
+  assert.equal((await send(start, { ...fields, kitId: randomUUID() })).status, 409);
+  await tab.goto(origin + follow);
+  assert.equal(await tab.getByText('Try new wording').getAttribute('href'), start);
+  await tab.getByText('Try new wording').tap();
+  await tab.waitForURL(origin + start);
+  const form = tab.locator('.invitation-start form');
+  if (kit) {
+    assert.ok((await form.innerText()).includes(original));
+    assert.equal(await form.locator('[name=publicDetail]').inputValue(), detail);
+  } else {
+    for (const [field, value] of Object.entries(fields)) {
+      if (field !== 'channel') await form.locator('[name=' + field + ']').fill(value);
+    }
+  }
+  await form.getByText('Create private draft').tap();
+  await tab.waitForURL('**/marketing/assets/*/review');
+  const route = new URL(tab.url()).pathname;
+  const id = route.split('/').at(-2);
+  const current = () => store.marketing.copyReview(project, id).asset;
+  assert.equal(current().revision_id, observation.revisionId);
+  assert.equal(current().copy, original);
+  assert.equal(current().approved_at, null);
+  assert.equal(await post(start, fields), route);
+  assert.equal((await send(start, { ...fields, publicDetail: 'Different detail.' })).status, 409);
+  const read = () => tab.locator('#copy-editor').evaluate(el => Object.fromEntries(new FormData(el)));
+  const first = await read();
+  assert.equal((await send(route, { ...first, intent: 'approve' })).status, 409);
+  assert.equal((await send(route, { ...first, intent: 'save', channel: 'store' })).status, 409);
+  assert.equal((await send(route, { intent: 'pair', version: '1' })).status, 409);
+  const before = packets.length;
+  await tab.getByText('Draft copy review').tap();
+  await tab.waitForURL('**/missions/*');
+  const review = new URL(tab.url()).pathname;
+  await approve(review);
+  const team = store.missions.details(project, review.split('/').at(-1)).tasks;
+  assert.deepEqual(team.map(t => t.specialist), [kit ? 'Cinematics & Editorial Lead' : 'Playability Specialist', 'Social Media Specialist']);
+  const sent = packets.slice(before);
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1].priorHandoff, team[0].answer);
+  for (const packet of sent) {
+    assert.equal(packet.copyReview.focus, 'promise');
+    assert.equal(packet.copyReview.publicDetail, detail);
+    for (const secret of [...hidden, observation.observation, note]) assert.ok(!JSON.stringify(packet).includes(secret));
+  }
+  await tab.getByText('Return to copy review').tap();
+  await tab.waitForURL('**/review?mission=*#wording');
+  const player = tab.locator(kit ? '.copy-pair video' : '.copy-pair iframe');
+  await player.evaluate(el => { el.dataset.alive = 'yes'; });
+  if (kit) {
+    assert.ok((await player.getAttribute('src')).endsWith('/rehearsal/clip?kit=' + kit.id));
+    await tab.waitForFunction(() => document.querySelector('.copy-pair video').readyState >= 1);
+    await player.evaluate(el => { el.currentTime = 0.5; });
+  }
+  await tab.locator('[data-version=a]').tap();
+  await tab.getByText('Try this wording').tap();
+  await tab.getByText('Compare above ↑').tap();
+  assert.equal(await tab.locator('[data-version=b]').evaluate(el => el === document.activeElement), true);
+  const suggested = (await read()).copy;
+  assert.ok(suggested.includes(detail) && suggested !== original);
+  assert.equal(await tab.locator('[data-invitation-b] p').textContent(), suggested);
+  assert.equal(await tab.locator('[data-version=b]').getAttribute('aria-pressed'), 'true');
+  await tab.locator('[data-version=a]').tap();
+  assert.equal(await tab.locator('[data-invitation-a] p').textContent(), original);
+  assert.equal((await read()).copy, suggested);
+  assert.equal(await player.getAttribute('data-alive'), 'yes');
+  if (kit) assert.equal(await player.evaluate(el => el.currentTime), 0.5);
+  await tab.getByText('Back to edits ↓').tap();
+  assert.equal(await tab.locator('#copy-editor [name=copy]').evaluate(el => el === document.activeElement), true);
+  assert.equal((await read()).copy, suggested);
+  assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth), 375);
+  await tab.getByText('Undo edits').tap();
+  await tab.waitForFunction(text => document.querySelector('[data-invitation-b] p').textContent === text, original);
+  await tab.getByText('Try this wording').tap();
+  await tab.getByText('Save draft', { exact: true }).tap();
+  await tab.waitForURL(origin + route + '#wording');
+  assert.equal((await send(route, { ...first, intent: 'approve' })).status, 409);
+  assert.equal(await post(start, fields), route);
+  assert.equal(current().copy, suggested);
+  assert.equal(current().approved_at, null);
+  const final = await read();
+  await tab.getByText('Approve saved copy').tap();
+  await tab.locator('#copy-editor').waitFor({ state: 'detached' });
+  assert.ok(current().approved_at);
+  assert.equal((await send(route, { ...final, intent: 'save' })).status, 409);
+  assert.equal((await send(start)).headers.get('location'), route);
+  assert.equal(store.catalog().length, 0);
+  return { note, id, route, suggested, original };
+}
+
+async function compareTeaserInvitations({ tab, store, base, project, revisionId, pair, origin, send, post, approve, packets,
+  target, fields, url, hidden, names, test }) {
+  const scene = base + '/revisions/' + revisionId + '/teasers/cut';
+  const read = selector => tab.locator(selector).evaluate(el => Object.fromEntries(new FormData(el)));
+  await tab.goto(origin + scene);
+  const job = await approve(await post(scene, { ...await read('[data-trim]'), requestId: randomUUID(),
+    start: '0', end: '1', title: 'The pause', format: 'landscape', framing: 'fit', focus: '50' }));
+  const render = job.delivery_id;
+  const clip = scene + '/' + render;
+  const card = '#teaser-' + render;
+  await tab.goto(origin + scene);
+  await post(clip + '/brief', { ...await read(card + ' form[action$="/brief"]'),
+    audience: 'Festival guests', positioning: 'The waiting game', goal: 'Check the invitation.' });
+  await tab.goto(origin + scene);
+  await approve(await post(clip + '/mission', { ...await read(card + ' form[action$="/mission"]'), publicDetail: 'Listen for the bell.' }));
+  const desk = clip + '/kit';
+  await post(desk, { intent: 'pin' });
+  const { media, copy } = store.teaserKits.desk(project, revisionId, render);
+  const words = copy.find(x => x.channel === 'social');
+  await post(desk, { intent: 'approve', mediaId: media.id });
+  await post(desk, { intent: 'copy', copyId: words.id, version: '1' });
+  const link = await post(desk, { intent: 'save', mediaId: media.id, copyId: words.id, version: '1', target: 'prelaunch' });
+  const kitId = new URL(link, origin).searchParams.get('saved');
+  const kit = store.teaserKits.saved(project, revisionId, render, kitId);
+  const first = store.teaserKits.export(project, revisionId, render, kitId);
+  await tab.goto(origin + target);
+  assert.equal((await send(url, fields)).status, 409);
+  await tab.locator('.rehearse-pick select').selectOption(kitId);
+  await tab.getByText('Use this kit').tap();
+  await tab.waitForURL(origin + target + '&kit=' + kitId);
+  const approved = await read('[data-meeting] form');
+  assert.equal(approved.kitId, kitId);
+  assert.equal(approved.comparisonId, pair.id);
+  assert.equal(approved.revisionId, revisionId);
+  assert.equal((await send(url, { ...approved, key: fields.key })).status, 409);
+  assert.equal((await send(url, { ...approved, kitId: randomUUID() })).status, 409);
+  const before = packets.length;
+  const last = await approve(await post(url, approved));
+  const combined = packets.slice(before);
+  assert.equal(combined.length, names.length);
+  for (const packet of combined) {
+    assert.equal(packet.releaseBriefing.kit.copy, words.copy);
+    assert.equal(packet.releaseBriefing.test.moment, test.moment);
+    for (const secret of hidden) assert.ok(!JSON.stringify(packet).includes(secret));
+  }
+  assert.equal(store.completedCheckIn(project, last.id).rehearsal, target + '&kit=' + kitId);
+  const follow = await post(base + '/canvas', { id: randomUUID(), checkInTask: last.id, scopeId: fields.scopeId, revisionId,
+    source: 'preview', positionMs: '1000', brief: 'I expected a different sound.' });
+  await approve(follow);
+  const invitation = await compareInvitations({ store, project, send, post, approve, packets, origin, tab, hidden, follow, kit });
+  const form = { intent: 'pair', version: '2' };
+  assert.equal((await send(invitation.route, { ...form, version: '1' })).status, 409);
+  assert.equal((await send(invitation.route, { ...form, mediaId: randomUUID() })).status, 409);
+  await tab.getByText('Rehearse with this wording').tap();
+  await tab.waitForURL(origin + target + '&kit=*');
+  const nextId = new URL(tab.url()).searchParams.get('kit');
+  assert.notEqual(nextId, kitId);
+  assert.equal(await post(invitation.route, form), target + '&kit=' + nextId);
+  assert.equal(store.teaserKits.list(project, revisionId).length, 2);
+  assert.deepEqual(store.teaserKits.export(project, revisionId, render, kitId), first);
+  const next = store.teaserKits.export(project, revisionId, render, nextId);
+  assert.deepEqual(next.versions, first.versions);
+  assert.equal(next.copy[0].copy, invitation.suggested);
+  assert.equal(store.catalog().length, 0);
+  return { ...invitation, render, kitId, nextId };
 }
 
 async function rehearseDirection({ store, project, pair, chosen, send, post, approve, packets, origin, screen, secrets }) {
@@ -2552,6 +2726,7 @@ async function rehearseDirection({ store, project, pair, chosen, send, post, app
   assert.equal(saved.revisionId, revisionId);
   assert.equal(saved.rehearsal, target);
   assert.equal(store.missions.rehearsalGuide(project, revisionId, scopeId, undefined, pair.id).missionId, id);
+  let invitation;
   if (tab) {
     await tab.bringToFront();
     await tab.evaluate(() => window.dispatchEvent(new Event('focus')));
@@ -2588,9 +2763,13 @@ async function rehearseDirection({ store, project, pair, chosen, send, post, app
     if (anchor.route) assert.match(result.releaseObservation.path, /No input · Wait/u);
     assert.equal(packets.at(-1).priorHandoff, result.tasks[0].answer);
     for (const secret of hidden) assert.ok(!JSON.stringify(packets.slice(-2)).includes(secret));
+    if (pick === 1) invitation = await compareInvitations({ store, project, send, post, approve, packets, origin, tab: answer, hidden, follow });
     await answer.close();
+    if (step.kind === 'film') invitation = await compareTeaserInvitations({ tab, store, base, project, revisionId, pair, origin,
+      send, post, approve, packets, target, fields, url, hidden, names, test });
     await tab.close();
   }
+  return { id, invitation };
 }
 
 async function reviewDirectedWork({ store, project, pairId, chosen, send, post, approve, packets, origin, screen, secrets, automatic }) {
@@ -2712,8 +2891,8 @@ async function reviewDirectedWork({ store, project, pairId, chosen, send, post, 
   await approve(next);
   assert.equal(packets.at(-1).canvasReference.priorIdea.status, 'creator-says-absent');
   assert.deepEqual(store.missions.experimentRecheck(project, next.split('/').at(-1)).roles, chosen.crew.roles);
-  await rehearseDirection({ store, project, pair, chosen, send, post, approve, packets, origin, screen, secrets });
-  return id;
+  const launch = await rehearseDirection({ store, project, pair, chosen, send, post, approve, packets, origin, screen, secrets });
+  return { id, launch };
 }
 
 test('a rehearsal starts without footage and keeps the artist, editor and creator timing distinct', { timeout: 360_000 }, async t => {
@@ -5765,13 +5944,35 @@ for (const direction of ['game', 'film']) {
         assert.equal(history.recent.length, 2);
         assert.deepEqual(restored.reviewDirections(project, tried, -1, resultId), [directed]);
         if (retested) {
-          const check = restored.missions.experimentRecheck(project, retested);
+          const check = restored.missions.experimentRecheck(project, retested.id);
           assert.deepEqual(check.roles, chosen.crew.roles);
           assert.equal(check.reference.revisionId, directed.result.id);
           const launch = restored.missions.rehearsalGuide(project, directed.result.id,
             restored.missions.scope(project).id, undefined, check.source.comparisonId);
-          const last = restored.missions.details(project, launch.missionId).tasks.at(-1);
+          const { invitation } = retested.launch;
+          assert.equal(launch.missionId, invitation ? undefined : retested.launch.id);
+          const last = restored.missions.details(project, retested.launch.id).tasks.at(-1);
           assert.equal(restored.completedCheckIn(project, last.id).anchor.ms, game ? null : 1000);
+          if (invitation) {
+            const item = restored.marketing.invitations.source(project, invitation.note);
+            assert.equal(item.assetId, invitation.id);
+            assert.equal(item.copy, invitation.original);
+            assert.equal(restored.marketing.copyReview(project, item.assetId).asset.copy, invitation.suggested);
+            if (invitation.kitId) {
+              const kit = id => restored.teaserKits.export(project, directed.result.id, invitation.render, id);
+              const first = kit(invitation.kitId);
+              const revised = kit(invitation.nextId);
+              assert.equal(first.copy[0].copy, invitation.original);
+              assert.equal(revised.copy[0].copy, invitation.suggested);
+              assert.deepEqual(revised.versions, first.versions);
+              restored.marketing.retireCopy(project, item.kit.copy_id);
+              assert.throws(() => kit(invitation.kitId), /no longer available/u);
+              assert.throws(() => restored.marketing.invitations.pair(project, item.assetId, '2'), /original approvals/u);
+              assert.deepEqual(kit(invitation.nextId), revised);
+              restored.marketing.retireCopy(project, item.assetId);
+              assert.throws(() => kit(invitation.nextId), /no longer available/u);
+            }
+          }
         }
         if (directed.result) {
           if (game) await files.verify(restored.revisionWebBuild(project, directed.result.id).build);
@@ -7594,7 +7795,7 @@ test('one idea follows the selected playable plan through a real choice, silence
       assert.equal(saved.reviewDirections(project, tried, -1, resultId)[1].latest.id, holdPair);
       const copy = saved.comparisons.get(project, holdPair).candidate_id;
       if (reviewedWait) {
-        const check = saved.missions.experimentRecheck(project, reviewedWait);
+        const check = saved.missions.experimentRecheck(project, reviewedWait.id);
         assert.equal(check.reference.revisionId, copy);
         assert.equal(check.outcome.trigger, 'wait');
         assert.deepEqual(check.roles, test.crew.roles);

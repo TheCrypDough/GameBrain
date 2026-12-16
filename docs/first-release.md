@@ -110,7 +110,7 @@ The team receives your question, the test instructions and saved evidence for th
 
 Prefer one version? Choose **Continue with preferred revision → Rehearse this release** to [bring the test team into the launch rehearsal](#rehearse-a-preferred-version-with-the-test-team).
 
-Schema 102 added private results. Schema 103 links new directions to those results. Before upgrading a populated Studio, keep a stopped backup of the database and managed assets with the previous app. To roll back, restore that set together. [Upgrade check](../test/studio.test.mjs) · [Team, playback and recovery checks](../test/creative-guide.test.mjs)
+Schema 102 added private results. Schema 103 links new directions to those results. Schema 104 adds private invitation comparisons. Before upgrading a populated Studio, keep a stopped backup of the database and managed assets with the previous app. To roll back, restore that set together. [Upgrade check](../test/studio.test.mjs) · [Team, playback and recovery checks](../test/creative-guide.test.mjs)
 
 ### Start with one sentence
 
@@ -1990,7 +1990,19 @@ From the comparison for a change you directed from a team test, choose the versi
 4. **Compare their advice.** Return to the rehearsal. Use **Team replies** beside the open player to jump to the recommendation. Expand **Team handoffs** to see whose suggestion the Main Studio Agent chose. The player stays open as replies arrive.
 5. **Report what I noticed** opens the selected version on Canvas. Check the time or path before sending. The chosen specialist and Main Studio Agent receive this new observation for follow-up. It also appears as a note in the project conversation. Use **Launch rehearsal** there to revisit the test. Acceptance, publication and posting are separate decisions.
 
-[Rehearsal and recovery tests](../test/creative-guide.test.mjs) · [Team selection tests](../test/film-feedback.test.mjs)
+#### Try a different invitation
+
+If a player expects a feature you never meant to promise, try changing how you describe it before changing your game. For a film, ask what the viewer expects to happen after seeing the teaser.
+
+1. After Marketing and the Main Studio Agent respond to your observation, choose **Try new wording** in the conversation or mission. The same link reopens the draft if you return later.
+2. For an approved teaser, check the original invitation and confirm one sentence you know is true. Otherwise choose a channel and enter your starting words. Leave the starting invitation blank to use just the confirmed sentence. **Create private draft** keeps the revision fixed.
+3. Edit B or ask for a copy review. The reviewer checks a phrase, then the channel writer proposes a question. They work from text and the type of change Marketing recommended. The private observation stays out of their brief. **Try this wording** puts the suggestion in your editor. **Undo edits** goes back to your last save.
+4. Switch between **A · Original** and **B · Draft**. Play the same part each time and notice which invitation sets a more accurate expectation. The player stays open. On a phone, use **Compare above** and **Back to edits** to keep your place.
+5. **Save draft** before deciding whether to **Approve saved copy**. Approval adds the new wording to the revision’s share kit. For a teaser, **Rehearse with this wording** saves a second kit using the same approved clip. Both versions remain available. Neither action posts anywhere.
+
+Before opening a populated Studio on schema 104, stop the Studio and back up the database and managed assets together. Keep the previous app with that backup. For rollback, keep any later work separately and restore the pre-upgrade backup to a fresh location with the previous app.
+
+[Rehearsal and recovery tests](../test/creative-guide.test.mjs) · [Approval and hold tests](../test/live-canvas.test.mjs) · [Team selection tests](../test/film-feedback.test.mjs)
 
 ### Candidate release review
 

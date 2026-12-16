@@ -54,7 +54,20 @@ export function createTeaserKits(db, write, content) {
         AND lead.input ->> '$.launchRequest.teaser.id' = ?
         AND lead.input ->> '$.launchRequest.teaser.moment' = ?
       ORDER BY m.rowid DESC, writer.position, a.rowid DESC`).all(projectId, revisionId, renderId, plan.source.moment);
-    return { render, media, copy, stage: stage(projectId, revisionId) };
+    const target = stage(projectId, revisionId);
+    // A revised invitation can only travel with the exact original clip, media
+    // approval and release. An already saved pair has its own copy approval.
+    if (media && target) copy.push(...db.prepare(`SELECT a.id, a.version, a.title, a.channel, a.copy, a.approved_at, m.id AS mission_id
+      FROM invitation_draft d JOIN marketing_asset a ON a.id = d.asset_id
+      JOIN teaser_kit k ON k.id = d.kit_id JOIN marketing_asset original ON original.id = k.copy_id
+      JOIN mission m ON m.brief_id = d.note_id AND m.project_id = a.project_id
+      JOIN mission_task t ON t.mission_id = m.id AND t.position = 1 AND t.input ->> '$.releaseObservation.briefId' = d.note_id
+      WHERE a.project_id = ? AND a.revision_id = ? AND a.retired_at IS NULL AND a.approved_at IS NOT NULL
+        AND a.channel = original.channel AND k.project_id = a.project_id AND k.revision_id = a.revision_id
+        AND k.render_id = ? AND k.media_id = ? AND coalesce(k.release_id, 'prelaunch') = ?
+        AND (original.retired_at IS NULL OR EXISTS (SELECT 1 FROM teaser_kit saved WHERE saved.copy_id = a.id))`)
+      .all(projectId, revisionId, renderId, media.id, target));
+    return { render, media, copy, stage: target };
   }
 
   function list(projectId, revisionId = null, renderId = null, id = null) {
