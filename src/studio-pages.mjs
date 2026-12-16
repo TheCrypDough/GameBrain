@@ -3112,7 +3112,7 @@ export function editorRegressionPage(project, { failures, original, retests, sco
       : '<p>No retests yet.</p>'}</section></div>`, 'studio');
 }
 
-function browserReportLink(base, revisionId, reportId) {
+export function browserReportLink(base, revisionId, reportId) {
   const query = new URLSearchParams({ revision: revisionId, report: reportId });
   return `${base}/workbench/browser-qa?${e(query)}#report-${e(reportId)}`;
 }
@@ -7995,7 +7995,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
     (mappedGodot ? canRetestMappedGodot && scope.actions.includes('build') && scope.agents.includes(mappedGodot)
       : canRetestProposal && allowBrowserBuild);
   const project = projectPath(mission.project_id);
-  const awaitingReport = mission.previewStatus?.live && (task.run_state !== 'completed' || (edit?.previewCycle && sourceChange && !passingRepair));
+  const awaitingReport = (mission.previewStatus?.live || mission.production?.live) && (task.run_state !== 'completed' || (edit?.previewCycle && sourceChange && !passingRepair));
   const feedback = edit?.sourceReview?.correction?.feedback;
   const previewBuilder = edit?.browserQa?.source === 'source-preview' && task.run_state === 'completed' && task.browser_qa_outcome === 'passed' &&
     mission.tasks.find(step => step.action === 'build' && JSON.parse(step.input)?.sourcePreview?.revisionId === edit.browserQa.revisionId)?.agent_id;
@@ -8574,7 +8574,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
   const toolPlanScopeChanged = mission.automaticToolSearchScopeId && mission.automaticToolSearchScopeId !== scope?.id;
   const canControlRoundtable = mission.isProductionRoundtable && mission.state !== 'draft' && (!mission.stale || mission.complete);
   return layout(mission.title, `
-    <div class="hero"><a class="back" href="${index}">← Missions</a>
+    <div class="hero${mission.production ? ' production-mission' : ''}"><a class="back" href="${index}">← Missions</a>
       ${mission.projectTeam ? `<a class="back" href="${projectPath(project.id)}?team=${e(mission.projectTeam)}#project-team">Return to the team discussion</a>` : ''}
       ${mission.fromIdea ? `<a class="back" href="${projectPath(project.id)}/idea${mission.ideaView ? '?view=' + mission.ideaView : ''}">Back to your idea</a>` : ''}
       <h1>${e(mission.title)}</h1>
@@ -8613,7 +8613,10 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
       ${trialId ? `<p><a class="action" href="${projectPath(project.id)}/canvas?check=${e(trialId)}">${trialId === mission.id
         ? 'Try this check on Canvas' : 'Return to the check on Canvas'}</a></p>
         <p class="muted">Use the original version. You can try the check yourself before starting any team work.</p>` : ''}
-      ${mission.previewStatus ? previewProgressPanel(mission.previewStatus, path, projectPath(project.id), mission.tasks)
+      ${mission.production ? `<section class="preview-progress production-review" data-production${mission.production.live ? ' data-live' : ''} data-monitor="${path}?productionProgress=1"
+        aria-label="Production progress">${mission.production.html}</section>
+        <script type="module" src="/preview-progress.js"></script>`
+        : mission.previewStatus ? previewProgressPanel(mission.previewStatus, path, projectPath(project.id), mission.tasks)
         : `<p>Status · ${e(mission.complete ? 'Completed'
           : heldByRoundtable && mission.state === 'ready' ? 'Held by roundtable' : mission.state)}</p>`}
       ${mission.promo ? `<section class="review"><h2>Private trailer exports</h2>
@@ -8757,7 +8760,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
         <details><summary>Shared build prompt</summary><p class="prose">${e(mission.sliceTrial.prompt)}</p></details>` : ''}
       ${mission.prototypeRepair ? prototypeHistory(project, mission.prototypeRepair, canContinueRepair) : ''}
       ${mission.prototype ? `<div class="row">
-        <a ${mission.prototypeRepair ? '' : 'class="action" '}href="${projectPath(project.id)}/canvas${mission.prototype.saved ? '?revision=' + e(mission.prototype.revisionId) : ''}">${mission.prototypeRepair ? 'Play original' : mission.prototype.saved ? 'Play on Canvas' : 'Open live Canvas'}</a>
+        ${mission.production ? '' : `<a ${mission.prototypeRepair ? '' : 'class="action" '}href="${projectPath(project.id)}/canvas${mission.prototype.saved ? '?revision=' + e(mission.prototype.revisionId) : ''}">${mission.prototypeRepair ? 'Play original' : mission.prototype.saved ? 'Play on Canvas' : 'Open live Canvas'}</a>`}
         ${mission.prototype.sourceId ? `<a href="${projectPath(project.id)}/canvas?revision=${e(mission.prototype.sourceId)}">Play original game</a>` : ''}
         ${mission.prototype.playerRunId ? `<a href="${projectPath(project.id)}/workbench/browser-qa/${e(mission.prototype.playerRunId)}/improve">Original player evidence</a>` :
           `<a href="${projectPath(project.id)}/prototype/${e(mission.brief_id)}">${mission.prototype.sourceId ? 'Try this note again' : 'Build another version'}</a>`}</div>` : ''}
@@ -8845,9 +8848,9 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
         `<a href="${browserReportLink(projectPath(project.id), revisionId, id)}">${i ? 'Revision' : 'Original'}</a>`).join(' · ')}</p>` : ''}
       ${mission.comparisonQa && !mission.directionBuild ? `<p><a href="${projectPath(project.id)}/comparisons/${e(mission.comparisonQa.comparisonId)}#comparison-playtests">Source comparison</a></p>` : ''}
       ${mission.comparisonStartup ? `<p><a href="${projectPath(project.id)}/comparisons/${e(mission.comparisonStartup.comparisonId)}#comparison-startup">Source comparison</a></p>` : ''}
-      ${mission.state !== 'draft' && !mission.previewStatus?.live ? `<p><a class="quiet" href="${path}">Refresh progress</a></p>` : ''}
+      ${mission.state !== 'draft' && !mission.previewStatus?.live && !mission.production ? `<p><a class="quiet" href="${path}">Refresh progress</a></p>` : ''}
     </div>
-    <div class="detail-grid studio-grid"><section><h2>Specialist sequence</h2>
+    <div class="detail-grid studio-grid"><section id="mission-reports"><h2>Specialist sequence</h2>
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope,
         { canSaveDocuments, documents, previewTools, canRetestProposal, canRetestMappedGodot, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines, testedBuildEngines })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
@@ -8867,7 +8870,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
           <button class="quiet">Add task</button>
         </form></section>` : ''}
     </section>
-    <section class="panel"${mission.previewStatus ? ' data-preview-authority' : ''}><h2>Mission authority</h2>
+    <section id="mission-authority" class="panel"${mission.previewStatus || mission.production ? ' data-preview-authority' : ''}><h2>Mission authority</h2>
       ${mission.previewStatus?.applied && mission.tasks[0].run_state === 'completed' &&
         mission.tasks.slice(1).some(task => task.browser_qa_outcome === 'failed' || ['cancelled', 'failed', 'interrupted'].includes(task.run_state))
         ? `<p>The edit remains in your project. Inspect the report or <a href="#task-${e(mission.tasks[0].id)}">return to the edit to draft an undo</a>.</p>` : ''}

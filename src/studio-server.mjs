@@ -29,6 +29,7 @@ import { createEditorTestRunner, editorRepairFile, editorSpecialists, editorTest
 import { canRunDesktopStartup, createDesktopStartupRunner, desktopRecipeStartupAssignment, desktopStartupMarker, desktopStartupSpecialist,
   desktopStartupTarget, draftDesktopStartup, verifyDesktopStartupPackage } from './desktop-startup.mjs';
 import { canRenderCut, createFilmRunner, ffmpegSpecialist } from './film-runner.mjs';
+import { finishedCut, productionReview } from './production-review.mjs';
 import { pictureHash } from './director-cuts.mjs';
 import { canRunGodotPackagedCheck, createGodotRunner, godotSpecialist } from './godot-runner.mjs';
 import { draftGodotScenePlacement } from './godot-scene-placement.mjs';
@@ -324,7 +325,7 @@ const privateAssetsRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/(.*)$/u;
 const npcDialogueRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/\.gamebrain\/characters(?:\/([a-z][a-z0-9-]{0,31}))?$/u;
 const publicNpcAssetsRoute = /^\/live-play\/([A-Za-z0-9_-]{22})\/(.*)$/u;
 const characterEndpoint = /^\.gamebrain\/characters(?:\/([a-z][a-z0-9-]{0,31}))?$/u;
-const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-web|godot-scene|godot-desktop-check|godot-android-check|editor-check|portable-engine|unity-desktop|unreal-desktop|network-build|network-matrix|browser-assets|model-trial|(${uuid})(?:/(authorize|pause|resume|tasks|debrief|release-candidate)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|undo-source|apply-browser-repair|apply-preview|browser-build|source-preview|browser-candidate|desktop-finding|desktop-repair|android-repair|editor-repair|editor-build|qa-playtest|library))?)?))?$`);
+const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-web|godot-scene|godot-desktop-check|godot-android-check|editor-check|portable-engine|unity-desktop|unreal-desktop|network-build|network-matrix|browser-assets|model-trial|(${uuid})(?:/(authorize|pause|resume|tasks|debrief|release-candidate|screening)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|undo-source|apply-browser-repair|apply-preview|browser-build|source-preview|browser-candidate|desktop-finding|desktop-repair|android-repair|editor-repair|editor-build|qa-playtest|library))?)?))?$`);
 const readersRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/assets/(${uuid})/readers$`);
 const invitationRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/invitations/(${uuid})$`);
 const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(brief|mission|assets)|/assets/(${uuid})/(save|approve|retire|review)|/releases/(${uuid})/export)?$`);
@@ -6460,6 +6461,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               return canvasReply(response, status);
             }
             const details = missions.details(projectId, missionId);
+            details.production = productionReview(store, details, missionDispatch, Boolean(reviewMedia));
+            if (url.searchParams.has('productionProgress')) {
+              if (!details.production) throw new StudioError('Open this mission to check the current work.', 404);
+              return canvasReply(response, details.production);
+            }
             const idea = store.studioIdea(projectId);
             const fromPlan = id => id && (id === missionId || details.proposal?.mission_id === id);
             const firstInput = JSON.parse(details.tasks[0]?.input ?? 'null');
@@ -6486,8 +6492,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               return canvasReply(response, { state: task.run_state, total,
                 completed: task.run_state === 'completed' ? total : task.film_frames ?? 0 });
             }
-            if (filmTasks.length || details.previewStatus?.live) response.setHeader('Content-Security-Policy',
+            if (filmTasks.length || details.previewStatus?.live || details.production) response.setHeader('Content-Security-Policy',
               response.getHeader('Content-Security-Policy') + "; script-src 'self'; connect-src 'self'");
+            if (details.production) response.setHeader('Content-Security-Policy',
+              response.getHeader('Content-Security-Policy') + "; media-src 'self'");
             if (details.prototypeRepair || details.tasks.some(task => task.player_trace)) response.setHeader('Content-Security-Policy',
               response.getHeader('Content-Security-Policy') + "; img-src 'self'");
             if (details.canvasQuestion?.source.comparisonId) details.directions = await savedEdits(project, details.id, false);
@@ -6509,6 +6517,22 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               documents: libraryFiles ? store.library.handoffDocuments(projectId) : [],
               references: libraryFiles && details.state === 'draft' ? store.library.references(projectId) : []
             }));
+          }
+          if (missionId && operation === 'screening' && !taskId) {
+            if (method !== 'POST') throw new StudioError('Save the screening from the finished mission.', 405);
+            const { renderId, sha256, label } = await formData(request, 4096, ['renderId', 'sha256', 'label']);
+            const render = finishedCut(store, missions.details(projectId, missionId));
+            if (!reviewMedia || !render || render.id !== renderId || render.preview.sha256 !== sha256) {
+              throw new StudioError('Open the finished cut and check the exact preview before saving.', 409);
+            }
+            await reviewMedia.verify(render.preview);
+            if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again to save the screening.', 401);
+            // A second tab may have saved the same preview while the host checked its bytes.
+            const saved = store.content.render(projectId, renderId);
+            const revisionId = saved.revision_id ?? store.addRevision(projectId, {
+              missionId, label, destination: 'watch', notes: 'Private screening of ' + render.title + '.'
+            }, null, render.preview, null, null, { hostVideo: true, captionTrack: render.captions });
+            return redirect(response, `/studio/projects/${projectId}/canvas?revision=${revisionId}`);
           }
           if (missionId && operation === 'release-candidate' && !taskId) {
             back += '/release-candidate';

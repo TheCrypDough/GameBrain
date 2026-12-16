@@ -10,6 +10,7 @@ import test from 'node:test';
 import { promisify } from 'node:util';
 import { createFilmRunner, ffmpegSpecialist } from '../src/film-runner.mjs';
 import { renderStage } from '../src/animatic-render.mjs';
+import { productionReview } from '../src/production-review.mjs';
 import { courierGame, courierVersion } from '../src/sky-courier.mjs';
 import { beaconRun } from '../fixtures/three/beacon-run/build.mjs';
 import { stageRequest, timingExperiment } from '../src/animatic.mjs';
@@ -2159,6 +2160,44 @@ async function pinTestClip(post, mediaRoot, project, title, i) {
   await post(asset + '/versions/' + version + '/pin', { projectId: project });
   return version;
 }
+
+test('production review uses the recorded storyboard, suppresses mismatched cues and respects held work', () => {
+  const storyboard = { id: randomUUID(), version: 2 };
+  const recipe = { storyboard, cutId: randomUUID(), clips: [
+    { version_id: 'opening', start_ms: 100, end_ms: 1250 },
+    { version_id: 'ending', start_ms: 0, end_ms: 2000 }
+  ] };
+  const task = { agent_id: ffmpegSpecialist.id, action: 'render', specialist: 'Local worker', input: JSON.stringify(recipe) };
+  const mission = { id: randomUUID(), project_id: randomUUID(), tasks: [task], state: 'ready' };
+  const run = (dispatch = true) => productionReview(store, mission, dispatch, true);
+  const store = {
+    storyboards: { get(project, id, version) {
+      assert.deepEqual([project, id, version], [mission.project_id, storyboard.id, 2]);
+      return { version, intent: 'Wait <briefly>.', shots: [
+        { title: 'Opening', picture: 'Pier', notes: 'Do not transfer this cue', video: { id: 'opening', start: 0, end: 1250 } },
+        { title: 'Ending', picture: 'Ferry', notes: 'Bell <once>', video: { id: 'ending', start: 0, end: 2000 } }
+      ] };
+    } },
+    content: { render: (project, id) => ({ title: 'Test clip', id, mission_id: mission.id, preview: { sha256: '1'.repeat(64) } }) }
+  };
+  assert.equal(run().live, true);
+  assert.equal(run(false).live, false);
+  assert.doesNotMatch(run(false).html, /<video|Save private screening/u);
+  mission.state = 'paused';
+  assert.equal(run().live, false);
+  mission.state = 'ready';
+  task.run_state = 'failed';
+  assert.equal(run().live, false);
+  task.run_state = 'completed';
+  task.delivery_id = '2'.repeat(64);
+  mission.complete = true;
+  const result = run();
+  assert.equal(result.live, false);
+  assert.match(result.html, /Edited clip[\s\S]*data-review-at="1150"[\s\S]*Bell &lt;once&gt;/u);
+  assert.doesNotMatch(result.html, /Do not transfer this cue|<briefly>/u);
+  task.input = JSON.stringify({ ...recipe, promo: true });
+  assert.equal(run(), undefined);
+});
 
 async function pinTwoShots({ post, project, path, board, mediaRoot }) {
   // Pin two original test clips to this project, then cut that version. A
@@ -5698,6 +5737,7 @@ for (const direction of ['game', 'film']) {
     assert.match(await projectPage(), /Waiting for your approval/u);
     const scopeId = initial.id;
     const simple = base + '/prototype/' + briefId;
+    let production;
     const approve = async (id, inRoom = false) => {
       const mission = () => store.missions.details(project, id);
       assert.equal(mission().state, 'draft');
@@ -5724,7 +5764,21 @@ for (const direction of ['game', 'film']) {
         assert.equal(await post(room, gate), room + (id === discussion ? '#idea-discussion' : '#plan-' + id));
       } else {
         assert.equal((await send(room, gate)).status, 404);
-        await post(base + '/missions/' + id + '/authorize', { mode: 'mission', reviewed: gate.reviewed });
+        const path = base + '/missions/' + id;
+        if (path === production && screen) {
+          await screen.goto(origin + path);
+          const panel = screen.locator('[data-production]');
+          assert.equal(await panel.locator('video, form, a[href*="canvas?revision="]').count(), 0);
+          await panel.getByRole('link', { name: 'Review permissions' }).tap();
+          await screen.getByRole('button', { name: 'Approve mission and queue work' }).tap();
+          await screen.locator('[data-production][data-live]').waitFor();
+          assert.equal(mission().state, 'ready');
+        } else await post(path + '/authorize', { mode: 'mission', reviewed: gate.reviewed });
+        if (path === production) {
+          const progress = await (await send(path + '?productionProgress=1')).json();
+          assert.equal(progress.live, true);
+          assert.doesNotMatch(JSON.stringify(progress), /workspace|reviewKey|planDigest|sha256|filmRenderId/iu);
+        }
       }
       if (game && id === discussion) {
         assert.match(await (await send(simple)).text(), /could interrupt work/u);
@@ -5835,8 +5889,15 @@ for (const direction of ['game', 'film']) {
         action: 'mission', crew: 'solo', model: 'studio', style: 'custom',
         move: plan.handoff.move, response: plan.handoff.response, manualCheck: plan.handoff.check });
       assert.ok((await (await send(room)).text()).includes(build));
+      production = build;
       await approve(build.split('/').at(-1));
       revision = store.latestRevision(project).id;
+      if (screen) {
+        const link = screen.locator('[data-production]').getByRole('link', { name: 'Play on Canvas' });
+        await link.waitFor();
+        assert.equal(await link.getAttribute('href'), base + '/canvas?revision=' + revision);
+        assert.ok(await link.evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
+      }
     } else {
       const fields = { requestId, planDigest: plan.digest, sourceBriefId: briefId, title: plan.title, intent: plan.goal, format: 'landscape' };
       for (const [i, shot] of plan.handoff.shots.entries()) {
@@ -5853,11 +5914,47 @@ for (const direction of ['game', 'film']) {
         assert.match(step, /Edit storyboard v4/u);
         await post(rough + '/render?access=1', { allow: 'film', scopeId, mode: 'mission' });
         const render = await post(rough + '/render', {});
+        production = render;
         await approve(render.split('/').at(-1));
         const [video] = store.content.renders(project, rough.split('/').at(-1));
         assert.ok((await (await send(room)).text()).includes('/renders/' + video.id + '/preview'));
-        await post(base + '/revisions', { label: 'Screening', notes: 'Private.', destination: 'watch', filmRenderId: video.id, hostVideo: 'yes' });
+        const screening = render + '/screening';
+        const save = { label: 'Screening', renderId: video.id, sha256: video.preview.sha256 };
+        assert.equal((await send(screening, { ...save, renderId: 'f'.repeat(64) })).status, 409);
+        assert.equal((await send(screening, { ...save, sha256: 'f'.repeat(64) })).status, 409);
+        assert.equal((await send(chosen + '/screening', save)).status, 409);
+        assert.equal((await send(screening, { ...save, publish: 'yes' })).status, 400);
+        assert.equal(store.projectDetails(project).revisions.length, 0);
+        if (screen) {
+          const panel = screen.locator('[data-production]');
+          const player = panel.locator('video');
+          await player.waitFor();
+          assert.equal(await player.getAttribute('src'), base + '/content/renders/' + video.id + '/preview');
+          await panel.getByText('Check the shot and sound cues').tap();
+          assert.ok((await panel.innerText()).includes(board.shots[1].notes));
+          assert.doesNotMatch(await panel.innerText(), /Replace the bell|New ending/u);
+          await player.evaluate(v => {
+            v.muted = true;
+            v.addEventListener('seeking', () => { v.dataset.from = String(v.currentTime); }, { once: true });
+          });
+          await panel.getByRole('button', { name: 'Replay into shot 2' }).tap();
+          await screen.waitForFunction(() => {
+            const v = document.querySelector('[data-production] video');
+            return v.currentTime >= 0.65 && !v.paused;
+          });
+          assert.equal(await player.getAttribute('data-from'), '0.5');
+          await player.evaluate(v => v.pause());
+          await panel.getByLabel('Revision name').fill(save.label);
+          await panel.getByRole('button', { name: 'Save private screening' }).tap();
+          await screen.waitForURL('**/canvas?revision=*');
+        }
+        const destination = await post(screening, save);
         revision = store.latestRevision(project).id;
+        assert.equal(destination, base + '/canvas?revision=' + revision);
+        if (screen) assert.equal(screen.url(), origin + destination);
+        assert.equal(store.projectDetails(project).revisions.length, 1);
+        assert.equal(store.content.render(project, video.id).revision_id, revision);
+        assert.equal(store.projects()[0].release_id, null);
       }
     }
     let reviewKey, reviewId, tried, resultId, directed, retested;
@@ -5866,6 +5963,15 @@ for (const direction of ['game', 'film']) {
       const source = game ? 'web' : 'preview';
       store.addRevision(project, { label: 'Something newer', notes: 'Private.', destination: 'watch', url: 'https://example.com/other' });
       const newer = store.latestRevision(project).id;
+      const ready = await (await send(production + '?productionProgress=1')).json();
+      assert.ok(!ready.live && ready.html.includes(target) && !ready.html.includes(newer));
+      assert.doesNotMatch(ready.html, /Refresh progress|Save private screening/u);
+      if (screen) {
+        if (!game) await screen.goto(origin + production);
+        const panel = screen.locator('[data-production]');
+        await panel.getByRole('link', { name: game ? 'Play on Canvas' : 'Watch on Canvas' }).tap();
+        await screen.waitForURL(origin + target);
+      }
       const crew = store.missions.revisionCrew.resolve(project, revision, source);
       assert.equal(crew.planId, id);
       assert.equal(crew.original, true);

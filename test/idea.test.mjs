@@ -728,6 +728,9 @@ async function play(t, model) {
       assert.equal(store.browserQaJobs.get(project, done.tasks.at(-2).delivery_id).outcome, 'passed');
     } else assert.equal(report.passed, 7);
     assert.equal(report.manifestSha256, webBuildFingerprint(saved));
+    const result = await page(mission);
+    assert.match(result, /Browser checks passed/u);
+    assert.ok(result.includes('#report-' + report.id));
   }
   if (model) {
     t.diagnostic('Builder ' + saved.modelTrial.model + ' · ' + saved.files[0].sha256);
@@ -1931,6 +1934,9 @@ test('Failed phone QA records a finding and keeps the exact private build availa
   const report = store.browserQaJobs.get(project, done.tasks[1].delivery_id);
   assert.equal(report.outcome, 'failed');
   assert.equal(report.passed, 6);
+  const ready = await page(path);
+  assert.match(ready, /A browser check failed/u);
+  assert.ok(ready.includes('#report-' + report.id) && ready.includes('canvas?revision=' + report.revisionId));
   assert.match(await page('/studio/projects/' + project + '/canvas'), /Phone check failed/u);
   assert.equal(report.revisionId, done.prototype.revisionId);
   assert.equal(store.workbench.finding(project, report.finding_id).revision_id, report.revisionId);
@@ -2389,6 +2395,9 @@ test('Approved custom game keeps the first failure, reviews each patch and repla
     const first = details();
     assert.equal(first.tasks.length, 6);
     assert.equal(first.prototypeRepair.attempt, 1);
+    const progress = async () => (await send(path + '?productionProgress=1')).json();
+    const working = await progress();
+    assert.ok(working.live && working.steps.length === 6 && working.advice.includes('Playability Specialist'));
     const finding = first.workbenchFinding.finding_id;
     const baseline = store.workbench.baseline(project, finding);
     assert.equal(baseline.observedText, '2');
@@ -2408,6 +2417,11 @@ test('Approved custom game keeps the first failure, reviews each patch and repla
     const qa = done.tasks.filter(task => task.action === 'test').map(task => store.browserQaJobs.get(project, task.delivery_id));
     assert.deepEqual(qa.map(report => report.outcome), ['failed', 'failed', 'passed']);
     assert.deepEqual(qa.map(report => report.observedText), ['2', '3', undefined]);
+    const ready = await progress();
+    assert.equal(ready.live, false);
+    assert.ok(ready.html.includes('?revision=' + qa[2].revisionId + '">Play on Canvas'));
+    assert.ok(ready.html.includes('?revision=' + qa[0].revisionId + '">Play original'));
+    assert.ok(ready.html.includes('#report-' + qa[2].id) && !ready.html.includes('#report-' + qa[0].id));
     const original = store.revisionWebBuild(project, first.prototype.revisionId).build;
     assert.equal(await readFile(join(builds, original.id, 'index.html'), 'utf8'), badReset);
     for (const [i, report] of qa.entries()) {
