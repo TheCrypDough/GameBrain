@@ -1,6 +1,7 @@
 import { e, layout, projectPath, captionTrack, listingActions, releaseStep } from './studio-pages.mjs';
 import { marketingChannels } from './marketing-store.mjs';
 import { teamCheck } from './teaser-kit-page.mjs';
+import { rehearsalTeam } from './kit-conversation.mjs';
 import { isPrivateIOSPackage } from './revision-package.mjs';
 import { buildMoments, filmMoment, momentPath, sceneToken } from './scene-teaser.mjs';
 import { verifyCaptions } from './captions.mjs';
@@ -71,9 +72,10 @@ const prompts = {
   other: 'Try the main destination on its intended device. Can you get started from the listing alone?'
 };
 
-function kitPicker(path, kits, kit) {
+function kitPicker(path, kits, kit, comparisonId) {
   if (!kits.length) return '';
   return `<form class="rehearse-pick" method="get" action="${path}">
+    ${comparisonId ? `<input type="hidden" name="comparison" value="${e(comparisonId)}">` : ''}
     <label>Saved teaser kit<select name="kit" required>
       <option value="">Choose a clip and message</option>
       ${kits.map(item => `<option value="${item.id}"${item.id === kit?.id ? ' selected' : ''}>
@@ -82,10 +84,15 @@ function kitPicker(path, kits, kit) {
   </form>`;
 }
 
-function experience(target, src, video, kind) {
+function experience(target, src, video, kind, anchor) {
   if (!src && !video) return '';
+  const mark = !src && anchor?.source === 'preview' && Number.isInteger(anchor.ms) ? anchor.ms / 1000 : null;
+  const label = !src ? (mark === null ? 'Watch the full cut here' : 'Open cut at ' + mark.toFixed(3) + ' s')
+    : anchor?.route ? 'Open the playable film' : kind === 'branching' ? 'Try the choices here' : 'Try the game here';
   return `<section class="rehearse-play" aria-label="Try this version">
-    <button type="button" class="quiet" hidden data-start>${src ? kind === 'branching' ? 'Try the choices here' : 'Try the game here' : 'Watch the full cut here'}</button>
+    <button type="button" class="quiet" hidden data-start>${label}</button>
+    ${mark === null ? '' : `<button class="quiet" type="button" hidden data-return-mark="${mark}">Return to ${mark.toFixed(3)} s</button>`}
+    ${anchor ? '<a class="rehearse-jump" data-skip-player href="#check-replies" hidden>Team replies ↓</a>' : ''}
     <template>${src ? `<iframe class="web-player" title="Private release player" src="${e(src)}" sandbox="allow-scripts allow-pointer-lock"
       allow="fullscreen *; gamepad *" allowfullscreen referrerpolicy="no-referrer"></iframe>`
       : `<video class="review-video" aria-label="Full cut" controls playsinline preload="metadata" src="${target}/preview/media">
@@ -114,6 +121,56 @@ function sourcePlayer(base, id, kit, scene, video) {
   </section>`;
 }
 
+export function rehearsalDiscussion(base, { step, scope, discussion }) {
+  const { comparisonId, test } = step.rehearsal;
+  const last = discussion?.tasks.at(-1);
+  const path = discussion && base + '/missions/' + discussion.id;
+  const members = rehearsalTeam(test).map(name => name === 'Main studio agent' ? 'Main Studio Agent' : name);
+  if (discussion?.complete) {
+    return `<div class="rehearse-choice"><strong>Main Studio Agent</strong>
+      <p class="prose">${e(last.answer)}</p>
+      <a class="action" target="_blank" rel="noopener" href="${base}/canvas?respond=${e(last.id)}#lc-chat">Report what I noticed ↗</a>
+      <details><summary>Team handoffs</summary>
+        ${discussion.tasks.slice(0, -1).map(task => `<p><strong>${e(task.specialist)}</strong><br>${e(task.answer)}</p>`).join('')}
+        <a target="_blank" rel="noopener" href="${path}">Open mission ↗</a>
+      </details></div>`;
+  }
+  if (discussion) {
+    const done = discussion.tasks.filter(task => task.run_state === 'completed').length;
+    const draft = discussion.state === 'draft';
+    return `<p role="status" data-waiting>${draft ? 'Awaiting approval' : e(discussion.state) + ' · ' + done + '/' + members.length + ' replies'} · ${e(members[done])}</p>
+      <a class="quiet" target="_blank" rel="noopener" href="${path}">${draft ? 'Review draft' : 'Open mission'} ↗</a>`;
+  }
+  if (!scope) return `<a href="${base}/missions?agents=1#scope">Enable local planning to ask the team</a>`;
+  return `<form method="post" action="${base}/conversation/release-check" target="_blank" rel="noopener">
+      ${Object.entries({ revisionId: step.revisionId, comparisonId, scopeId: scope.id, key: step.key,
+        ...(step.kit && { kitId: step.kitId }) }).map(([name, value]) =>
+          `<input type="hidden" name="${name}" value="${e(value)}">`).join('')}
+      <p class="meta">${members.map(e).join(' → ')}</p>
+      <button class="action">${scope.mode === 'yolo' ? 'Run team check' : 'Draft a team check'} ↗</button>
+      <p class="meta">The team gets the test, timing, path and release status${step.kit ? ', plus the selected teaser’s approved words and timing' : ''}. Your observations stay private.</p>
+    </form>`;
+}
+
+function testPanel(base, context, player) {
+  const { step } = context;
+  const { anchor, test } = step.rehearsal;
+  const cue = anchor.source === 'preview' && Number.isInteger(anchor.ms);
+  return `<section class="rehearse-test" aria-label="Rehearse the team test" id="team-advice">
+    <div>
+      <p class="eyebrow">${e(test.author)} · ${e(test.moment)}</p>
+      <p class="prose">${e(test.instructions)}</p>
+      ${cue ? '' : `<p class="meta">${e(test.repeat)}</p>`}
+      ${player || `<a href="${base}/canvas?revision=${step.revisionId}&amp;view=${e(anchor.clipId ?? anchor.source)}">Open this version on Canvas</a>`}
+    </div>
+    <div id="check-replies" tabindex="-1"><h2>Does the invitation fit?</h2>
+      <a href="#audience-listing">Read the listing ↓</a>
+      <div data-meeting="${e(step.key)}" data-scope="${e(context.scope?.id ?? '')}">${rehearsalDiscussion(base, context)}</div>
+      <p role="status" data-meeting-status></p>
+    </div>
+  </section>`;
+}
+
 export function releaseRehearsalPage({ projectId, variant, listing, draft, kits, kit, step, scope, discussion, discussions,
   src, video, moments }) {
   const base = projectPath(projectId);
@@ -126,19 +183,22 @@ export function releaseRehearsalPage({ projectId, variant, listing, draft, kits,
   const { about, destinations, primary } = listingActions(projectId, id, listing);
   const stage = draft ? 'Saved draft' : listing.isCurrent ? 'Current listing' : 'Listing preview';
   const scene = step.kit;
-  const picker = kitPicker(path, kits, kit);
+  const comparisonId = step.rehearsal?.comparisonId;
+  const picker = kitPicker(path, kits, kit, comparisonId);
+  const player = experience(target, src, video, step.kind, step.rehearsal?.anchor);
   const status = listing.decision === 'changes' ? 'Changes requested' :
     listing.decision === 'accepted' ? 'Revision accepted' : 'Awaiting review';
   return layout('Release rehearsal', `<div class="rehearsal">
     <nav class="row" aria-label="Release rehearsal">
-      <a href="${base}#revision-${id}">← Revision evidence</a>
+      ${comparisonId ? `<a href="${base}/comparisons/${e(comparisonId)}#next-revision">← Comparison</a>` :
+        `<a href="${base}#revision-${id}">← Revision evidence</a>`}
       <a href="${preview}">Review listing</a>
       <a href="${campaign}">Marketing</a>
     </nav>
     <p class="eyebrow">Private release rehearsal · ${e(id.slice(0, 8))}</p>
     <div class="rehearse-heading"><h1>${e(variant.label)}</h1>
-      <a href="#team-advice">${discussion?.complete ? 'Read team advice' : 'Check with the team'} ↓</a></div>
-    <p class="rehearse-prompt">${prompts[step.kind] ?? prompts.other}</p>
+      ${comparisonId ? '' : `<a href="#team-advice">${discussion?.complete ? 'Read team advice' : 'Check with the team'} ↓</a>`}</div>
+    ${comparisonId ? testPanel(base, { step, scope, discussion }, player) : `<p class="rehearse-prompt">${prompts[step.kind] ?? prompts.other}</p>`}
     <div class="detail-grid">
       <section class="panel" aria-label="Promotion">
         <p class="eyebrow">01 · ${scene ? 'Approved teaser' : 'Promotion'}</p>
@@ -161,12 +221,13 @@ export function releaseRehearsalPage({ projectId, variant, listing, draft, kits,
         <h2>${e(entry.title)}</h2><p class="meta">${e(entry.creator)} · ${e(entry.revision)}</p>
         ${about}
         ${primary ? '' : '<p>Add a destination before release.</p>'}
-        ${experience(target, src, video, step.kind)}
+        ${comparisonId ? '<a href="#team-advice">Return to the test ↑</a>' : player}
         ${destinations}
       </section>
-      <section class="panel" id="team-advice" aria-label="Private team review">
+      <section class="panel" id="${comparisonId ? 'release-status' : 'team-advice'}" aria-label="Private team review">
         <p class="eyebrow">Studio only · ${status}</p>
-        ${kit ? teamCheck({ base, kit, step, scope, discussion, discussions }) : `
+        ${comparisonId ? `<h2>${e(step.label)}</h2><p>${e(step.why)}</p><a href="${e(step.href)}">${e(step.label)}</a>` :
+          kit ? teamCheck({ base, kit, step, scope, discussion, discussions }) : `
           <h2>What to check next</h2>${releaseStep(base, step, scope)}
           ${!scope && !step.missionId ? `<a href="${base}/missions?agents=1#scope">Set up local planning for team advice</a>` : ''}`}
         <p class="meta">Rehearsing leaves publication and posting to you.${listing.target?.kind === 'store' || listing.targets.some(t => t.kind === 'store') ? ' Store links open the real storefront.' : ''}</p>

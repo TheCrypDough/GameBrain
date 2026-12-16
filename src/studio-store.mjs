@@ -1359,7 +1359,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
           linked.id AS launch_revision, linked.label AS launch_label,
           json_extract(first.input, '$.releaseCheckIn.key') AS release_key,
           json_extract(first.input, '$.releaseCheckIn.kitPath') AS kit_path,
-          CASE WHEN json_type(first.input, '$.releaseCheckIn.kitId') IS NOT NULL THEN posts.kit_lead
+          json_extract(first.input, '$.releaseCheckIn.rehearsal') AS rehearsal_path,
+          CASE WHEN json_type(first.input, '$.releaseCheckIn.lastPosition') IS NOT NULL THEN posts.kit_lead
             WHEN first.id <> posts.id THEN json_extract(first.input, '$.specialistWork.releaseBriefing.lead') END AS check_lead,
           json_extract(first.input, '$.releaseObservation.briefId') AS observation_note,
           json_extract(first.input, '$.releaseObservation.missionId') AS original_check,
@@ -1397,7 +1398,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
             'previous', json_extract(j.input, '$.specialistWork.delegatedTask.previous.author'),
             'previousId', json_extract(t.input, '$.canvasQuestion.previousTask'),
             'leadId', json_extract(t.input, '$.canvasQuestion.leadTask')) END,
-          json_extract(t.input, '$.canvasTeamReview.comparisonId'), json_extract(j.result, '$.kitLead')
+          json_extract(t.input, '$.canvasTeamReview.comparisonId'), coalesce(j.result ->> '$.rehearsalLead', j.result ->> '$.kitLead')
         FROM mission m JOIN mission_task t ON t.mission_id = m.id JOIN mission_run r ON r.task_id = t.id
         LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.provider = 'ollama'
         LEFT JOIN specialist_message c ON c.mission_id = m.id

@@ -98,7 +98,7 @@ import { readVoiceRecording, voiceSeconds } from './voice-recording.mjs';
 import { recordingPage } from './recording-page.mjs';
 import { promoPage } from './promo-page.mjs';
 import { prepareTeaserKit, teaserKitPage } from './teaser-kit-page.mjs';
-import { releaseRehearsalPage, rehearsalMedia, rehearsalSource } from './release-rehearsal.mjs';
+import { releaseRehearsalPage, rehearsalDiscussion, rehearsalMedia, rehearsalSource } from './release-rehearsal.mjs';
 import { teaserComparisonPage } from './teaser-comparison-page.mjs';
 import { teaserSubject } from './teaser-responses.mjs';
 import { teaserOptions } from './teaser-advice.mjs';
@@ -2422,7 +2422,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             throw new StudioError('Open one release check-in at a time.', 409);
           }
           const revisionId = checkIn?.revisionId ?? trial?.reference.revisionId ?? note?.revision_id ?? url.searchParams.get('revision') ?? working?.current.id;
-          const choice = trial?.reference.view.clipId ?? trial?.reference.view.source ?? note?.clip_id ?? note?.source ?? url.searchParams.get('view');
+          const choice = checkIn?.anchor?.clipId ?? checkIn?.anchor?.source ?? trial?.reference.view.clipId ?? trial?.reference.view.source ?? note?.clip_id ?? note?.source ?? url.searchParams.get('view');
           const variants = [];
           let selected, view, screening, track, flight, rescue, illustrated, cinema, filmPaths, scenes, teaserMoment;
           if (revisionId !== undefined) {
@@ -3073,10 +3073,25 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           back = base + '#revision-' + revisionId;
           if (method !== 'GET') throw new StudioError('Open the private rehearsal to review this release.', 405);
           const kitId = url.searchParams.get('kit');
-          if (url.searchParams.size !== Number(kitId !== null) || (stream && !kitId)) {
+          const comparisonId = url.searchParams.get('comparison') ?? undefined;
+          if (url.searchParams.size !== Number(kitId !== null) + Number(comparisonId !== undefined) ||
+              (stream && (!kitId || comparisonId !== undefined))) {
             throw new StudioError('Choose one saved kit for the rehearsal.', 400);
           }
           const selected = () => rehearsalSource(store, projectId, revisionId, kitId);
+          const team = () => {
+            const scope = store.missions.scope(projectId);
+            const step = store.missions.rehearsalGuide(projectId, revisionId, scope?.id, kitId ?? undefined, comparisonId);
+            return { step, scope: runner.localTextConfigured && canConsultSpecialists(scope) && scope,
+              discussion: step.missionId && store.missions.details(projectId, step.missionId) };
+          };
+          if (comparisonId !== undefined && !stream && request.headers.accept === 'application/json') {
+            // Follow the discussion without loading media or issuing another player.
+            selected();
+            const current = team();
+            return canvasReply(response, { key: current.step.key, scope: current.scope?.id ?? '',
+              html: rehearsalDiscussion(base, current) });
+          }
           const source = selected();
           const { clip, listing, draft } = source;
           if (clip && !libraryFiles) throw new StudioError('Restore the Library to preview the approved clip.', 409);
@@ -3088,15 +3103,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (current.listing.reviewKey !== listing.reviewKey || current.draft?.id !== draft?.id) {
             throw new StudioError('The listing changed. Reopen the rehearsal.', 409);
           }
-          const scope = store.missions.scope(projectId);
-          const step = store.releaseGuide(projectId, revisionId, scope?.id, kitId ?? undefined);
+          const meeting = team();
           const src = build && webBuilds && !store.npcCards.revision(revisionId)
             ? prepareScreening(revisionId, build, origin, session).src : null;
           response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') +
-            "; script-src 'self'; img-src 'self'; media-src 'self'; frame-src 'self'");
-          return page(response, releaseRehearsalPage({ ...current, projectId, step, moments, src, video,
-            scope: runner.localTextConfigured && canConsultSpecialists(scope) && scope,
-            discussion: step.missionId && store.missions.details(projectId, step.missionId),
+            "; script-src 'self'; img-src 'self'; media-src 'self'; frame-src 'self'" + (comparisonId ? "; connect-src 'self'" : ''));
+          return page(response, releaseRehearsalPage({ ...current, projectId, ...meeting, moments, src, video,
             discussions: kitId && store.teaserKits.discussions(projectId, kitId) }));
         }
         const momentTarget = path.match(sceneTeaserRoute);

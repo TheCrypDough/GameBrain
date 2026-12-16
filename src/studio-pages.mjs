@@ -1442,9 +1442,10 @@ export function releaseHandoff(base, post, open = '') {
   const copy = post.review_copy || post.launch_copy;
   const discussion = post.review_copy ? '?mission=' + e(post.mission_id) + '#wording' : '';
   return `<div class="row release-handoff">
-    ${post.kit_path ? `<a ${open} href="${e(post.kit_path)}#team-check">Teaser check · ${e(post.launch_label)}</a>` :
+    ${post.rehearsal_path ? `<a ${open} href="${e(post.rehearsal_path)}#team-advice">Launch rehearsal · ${e(post.launch_label)}</a>`
+      : post.kit_path ? `<a ${open} href="${e(post.kit_path)}#team-check">Teaser check · ${e(post.launch_label)}</a>` :
       `<a ${open} href="${base}/canvas?revision=${id}#lc-chat">${post.release_key ? 'Check current step' : 'Open version'} · ${e(post.launch_label)}</a>`}
-    ${!open && post.check_lead ? `<a href="${base}/canvas?respond=${e(post.id)}#lc-chat">Answer in Canvas</a>` : ''}
+    ${(!open || post.rehearsal_path) && post.check_lead ? `<a${open ? ' ' + open : ''} href="${base}/canvas?respond=${e(post.id)}#lc-chat">Answer in Canvas</a>` : ''}
     ${copy ? `<a ${open} href="${base}/marketing/assets/${e(copy)}/review${discussion}">Review wording</a>` : ''}
     </div>`;
 }
@@ -1923,7 +1924,7 @@ export function retestReleasePage(project, item, retest, source, next) {
     ${nextRevision(base, null, { ...next, retest: { ...source, evidence } })}`, 'studio');
 }
 
-function nextRevision(base, saved, { variant, listing, report, launch, draft, scope, configured, retest }, showObservations = true) {
+function nextRevision(base, saved, { variant, listing, report, launch, draft, scope, configured, retest }, showObservations = true, teamTest) {
   const id = e(variant.id);
   const target = base + '/revisions/' + id;
   const campaign = base + '/marketing';
@@ -1968,7 +1969,8 @@ function nextRevision(base, saved, { variant, listing, report, launch, draft, sc
           : `<p>${retest ? '' : 'Your preference leaves acceptance open. '}A recorded review is final for this revision.</p>${reviewForm(target, source)}`}
       </div>
       <div><h3>Prepare the launch</h3>
-        ${held || isPrivateIOSPackage(variant.nativeBuild) ? '' : `<p><a class="quiet" href="${target}/rehearsal">Rehearse this release</a></p>`}
+        ${held || isPrivateIOSPackage(variant.nativeBuild) ? '' : `<p><a class="quiet" href="${target}/rehearsal${teamTest ? '?comparison=' + e(saved.id) : ''}">Rehearse this release</a></p>`}
+        ${teamTest && !held && !isPrivateIOSPackage(variant.nativeBuild) ? `<p>Bring Marketing and the original team back to the ${e(teamTest.author)}’s check. Your notes stay private.</p>` : ''}
         ${mission ? `<p><a href="${base}/missions/${e(mission.id)}">Latest team mission · brief v${e(mission.version)}</a></p>` : ''}
         <a href="${marketing}#${launch.drafts || launch.approved ? 'release-copy' : 'draft-copy'}">Release copy · ${launch.drafts} ${launch.drafts === 1 ? 'draft' : 'drafts'} · ${launch.approved} approved</a>
         <details><summary>${brief ? (mission ? 'Brief the team again' : 'Brief the launch team') : 'Write the campaign brief'}</summary>
@@ -2297,7 +2299,7 @@ export function comparisonReceipt(projectId, saved, { guide, experiment, next, d
       ${discussion ? revisionDiscussion(base, path, saved, discussion) : ''}
       <div class="row"><a class="quiet" href="${base}/revisions/${e(saved.baseline_id)}/council">Baseline council</a>
       <a class="quiet" href="${base}/revisions/${e(saved.candidate_id)}/council">Candidate council</a></div>`,
-    next: next ? nextRevision(base, saved, next, !experiment) : ''
+    next: next ? nextRevision(base, saved, next, !experiment, discussion?.evidence?.check) : ''
   };
 }
 
@@ -8734,6 +8736,9 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
         ${mission.releaseCheckIn.kit ? `<p>${e(mission.releaseCheckIn.kit.scene)} · ${e(mission.releaseCheckIn.kit.title)}</p>
           <p class="prose">${e(mission.releaseCheckIn.kit.copy)}</p>
           <a href="${e(mission.releaseCheckIn.kitPath)}#team-check">Check this kit’s current evidence</a>` : ''}
+        ${mission.releaseCheckIn.test ? `<p>${e(mission.releaseCheckIn.test.moment)} · ${e(mission.releaseCheckIn.test.repeat)}</p>
+          <p>${e(mission.releaseCheckIn.test.author)} · ${e(mission.releaseCheckIn.test.instructions)}</p>
+          <a href="${e(mission.releaseCheckIn.rehearsal)}#team-advice">Return to launch rehearsal</a>` : ''}
         <p>When requested · ${e(mission.releaseCheckIn.why)}</p>
         <p>The specialists read the saved release status. You test the work and make the decision.</p>
         ${mission.complete && mission.tasks.length === (mission.releaseCheckIn.lastPosition ?? 2) ? `<a class="action" href="${projectPath(project.id)}/canvas?respond=${e(mission.tasks.at(-1).id)}#lc-chat">Answer in Canvas</a>` : ''}

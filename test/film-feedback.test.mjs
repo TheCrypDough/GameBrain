@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { choiceSubject, createFirstPlays } from '../src/first-play.mjs';
 import { webBuildFingerprint } from '../src/web-build.mjs';
 import { teaserAdvice, teaserOptions, teaserTeam } from '../src/teaser-advice.mjs';
-import { kitAdvice, kitTeam } from '../src/kit-conversation.mjs';
+import { kitAdvice, kitTeam, rehearsalTeam } from '../src/kit-conversation.mjs';
 import { teaserSubject } from '../src/teaser-responses.mjs';
 import { firstScreeningAdvice } from '../src/first-screening.mjs';
 import { guestReviewPanel } from '../src/guest-review-page.mjs';
@@ -203,6 +203,35 @@ test('teaser reactions constrain both specialists to one reversible test around 
   const lead = teaserAdvice(report, teaserTeam[1][0], hold.answer);
   assert.throws(() => lead.read('{"question":"winner"}'), /requested key/);
   assert.equal(lead.read('{"question":"moment"}').data.teaserQuestion, 'moment');
+});
+
+test('launch rehearsal lets the studio lead choose a returned check or a marketing check with an approved clip', () => {
+  const test = { author: 'Playability Specialist', instructions: 'Wait without choosing. Can you tell when the choice closes?',
+    members: ['Film Director', 'Gameplay Designer', 'Playability Specialist'] };
+  const team = rehearsalTeam(test);
+  assert.deepEqual(team, ['Project Lead', 'Marketing & Audience Lead', ...test.members, 'Main studio agent']);
+  for (const kit of [undefined, { phase: 'prelaunch', copy: 'Publish the other cut.' }]) {
+    const facts = { kind: 'branching', test, kit };
+    const reports = [];
+    for (const [turn, choice] of ['newcomer', kit ? 'timing' : 'invitation', 'reveal', 'cue', 'original'].entries()) {
+      const request = kitAdvice({ ...facts, turn }, team[turn], reports);
+      const { answer } = request.read(JSON.stringify({ choice }));
+      assert.ok(!answer.includes('Publish the other cut.'));
+      reports.push({ specialist: team[turn], report: answer });
+    }
+    assert.match(reports[1].report, kit ? /already available/u : /different ending/u);
+    assert.equal(reports.at(-1).report, test.instructions);
+    const close = list => kitAdvice({ ...facts, turn: 5 }, team.at(-1), list);
+    assert.throws(() => close(reports.toReversed()), /order/);
+    const lead = close(reports);
+    assert.throws(() => lead.read('{"choice":"check5","reason":"clarity"}'));
+    const craft = lead.read('{"choice":"check4","reason":"experience"}');
+    assert.equal(craft.data.rehearsalLead, test.author);
+    assert.ok(craft.answer.endsWith(test.instructions));
+    const marketing = lead.read('{"choice":"check1","reason":"clarity"}');
+    assert.equal(marketing.data.rehearsalLead, team[1]);
+    assert.ok(marketing.answer.endsWith(reports[1].report));
+  }
 });
 
 test('the project lead can only prioritize a real handoff from the selected kit team', () => {

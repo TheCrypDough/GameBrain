@@ -368,6 +368,8 @@ A saved, private Discover preview for one main revision and its selected additio
 
 A private run through one revision’s audience listing and delivery options. The creator can pair it with a saved teaser kit, replay the original scene at the cut and ask the team whether the promotion matches the experience. The rehearsal follows the saved destination selection. It creates no public release or post.
 
+When the creator prefers one side of a comparison made from a team test, the rehearsal follows that comparison and revision. The Project Lead brings Marketing and the original specialists together around the test instructions. The Main Studio Agent chooses a check from their replies. A report goes back to the specialist who proposed that check. The private attempt, verdict notes and earlier direction stay out of the rehearsal brief.
+
 ### Additional release destination
 
 An accepted desktop package or storefront offered from a listing alongside the main release. It has its own revision and feedback page, so observations stay with the build the player used.

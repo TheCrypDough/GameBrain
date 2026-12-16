@@ -43,7 +43,7 @@ function postRow(base, post, { leads, roundtable, scopeId, mode, prototypes, fil
       ? proposalCard(JSON.parse(post.lead_proposal), base + '/missions', post.mission_id, post.id, post.proposal_missions, true,
         post.canvas_option, post.comparison_id, post.canvas_reference && JSON.parse(post.canvas_reference)) : ''}
     <div class="lc-tools">
-      ${chat && post.check_lead && post.launch_revision ? `<button type="button" hidden data-observe="${id}"
+      ${chat && post.check_lead && post.launch_revision && !post.rehearsal_path ? `<button type="button" hidden data-observe="${id}"
         data-revision="${e(post.launch_revision)}" data-lead="${e(post.check_lead)}"
         data-scope="${e(scopeId)}" data-mode="${e(mode)}">Report what I noticed</button>` : ''}
       ${post.film_note ? `<a ${open} href="${base}/revisions/${e(post.note_revision)}/outcomes?note=${id}">Review outcome</a>` : ''}
@@ -736,7 +736,7 @@ function productionPanel(base, { direction, view, cinema, selected }) {
     <a ${open} href="${base}/missions/${e(board.sourcePlanId)}">Original plan ↗</a></section>`;
 }
 
-function preview(base, { selected, screening, view, track, note, feed, trial }) {
+function preview(base, { selected, screening, view, track, note, feed, trial, checkIn }) {
   if (!selected) return `<div class="lc-wait"><div data-empty tabindex="-1">${feed.firstSteps}</div>
     <a class="action" data-first hidden href="${base}/canvas">Open first revision</a></div>`;
   const path = `${base}/revisions/${e(selected.id)}`;
@@ -745,7 +745,7 @@ function preview(base, { selected, screening, view, track, note, feed, trial }) 
   if (view.id === 'preview' || view.assetId) {
     const src = view.assetId ? `/studio/library/assets/${e(view.assetId)}/versions/${e(view.id)}/preview` : path + '/preview/media';
     return `<video class="review-video" aria-label="Watch ${e(selected.label)}" controls playsinline preload="metadata"
-      data-seek="${e(trial?.reference.view.ms ?? note?.position_ms)}" src="${src}">${captionTrack(track, path + '/preview/captions')}</video>`;
+      data-seek="${e(checkIn?.anchor?.ms ?? trial?.reference.view.ms ?? note?.position_ms)}" src="${src}">${captionTrack(track, path + '/preview/captions')}</video>`;
   }
   return `<div class="lc-wait"><h2>${e(selected.label)}</h2><p class="prose">${e(selected.notes)}</p>
     ${selected.url ? `<a class="quiet" target="_blank" rel="noreferrer" href="${e(selected.url)}">Open external destination ↗</a>` : ''}
@@ -845,6 +845,7 @@ export function liveCanvasPage(project, settings) {
               ${settings.checkIn.report.kit ? `<p>${e(settings.checkIn.report.kit.scene)} · ${e(settings.checkIn.report.kit.title)}</p>
                 <p class="prose">${e(settings.checkIn.report.kit.copy)}</p>` : `<p class="prose">${e(settings.checkIn.report.specialistCheck)}</p>`}
               <p class="prose">${e(settings.checkIn.report.coaching)}</p>
+              ${settings.checkIn.rehearsal ? `<a ${open} href="${e(settings.checkIn.rehearsal)}#team-advice">Reopen rehearsal</a>` : ''}
               <a ${open} href="${base}/missions/${e(settings.checkIn.missionId)}">Original check-in</a>
               ${feed.chat ? '' : '<p>Enable local specialist planning to send a follow-up.</p>'}</details>
               ${feed.chat ? '<button type="button" data-resume-check hidden>Resume check-in</button>' : ''}` : ''}
@@ -853,7 +854,7 @@ export function liveCanvasPage(project, settings) {
               <button type="button" data-clear-team>Clear</button></div>
             ${settings.filmPaths ? `<label data-observation-path hidden>Which path did you try?
               <select data-manifest="${e(settings.filmPaths[0].manifest)}"><option value="">Whole film</option>
-                ${settings.filmPaths.map(path => `<option value="${e(path.key)}">${e(path.label)}</option>`).join('')}
+                ${settings.filmPaths.map(path => `<option value="${e(path.key)}"${path.key === settings.checkIn?.anchor?.route ? ' selected' : ''}>${e(path.label)}</option>`).join('')}
               </select></label>` : ''}
             <textarea id="lc-text" rows="2" name="brief" maxlength="${selected ? noteLimit : briefLimit}" required placeholder="What should the team try next?"></textarea>
             <div class="lc-send">
