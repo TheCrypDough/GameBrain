@@ -55,7 +55,7 @@ function teamPanel({ base, scope, runner, render, scene, path, saved, team }) {
 
 function controls({ base, scope, runner, render, scene, path, saved, team }) {
   const story = saved?.story ?? team?.proposal?.story;
-  const enabled = runner.radioFilmConfigured && canAssembleRadio(scope);
+  const enabled = runner.filmAssemblyConfigured && canAssembleRadio(scope);
   const test = runner.browserQaConfigured && canRunBrowserQa(scope);
   const profile = saved ? saved.check?.profile ?? 'manual' : 'phone';
   const examples = ['Teal boat on the left', 'Red boat in the middle', 'Gold boat on the right'];

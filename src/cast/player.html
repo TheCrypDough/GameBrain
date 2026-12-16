@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <title>Conversation</title>
+  <link rel="stylesheet" href="player.css">
+</head>
+<body>
+  <main>
+    <div class="picture">
+      <canvas id="portrait" role="img"></canvas>
+      <button id="motion" class="secondary" type="button" hidden>Pause motion</button>
+      <p id="fallback" hidden>Text performance · 3D view unavailable</p>
+    </div>
+    <article>
+      <p id="speaker" class="speaker" dir="auto"></p>
+      <h1 id="title" dir="auto"></h1>
+      <section id="opening">
+        <p id="intro" dir="auto"></p>
+        <p id="reading" dir="auto" tabindex="-1" hidden></p>
+        <div class="actions">
+          <button id="watch" type="button" hidden>Watch opening</button>
+          <button id="begin" type="button">Begin</button>
+          <button id="continue" type="button" hidden>Continue</button>
+        </div>
+      </section>
+      <section id="talk" hidden>
+        <p id="your-line" class="aside" dir="auto" hidden></p>
+        <div id="words" role="status" aria-live="polite" aria-atomic="true">
+          <p id="greeting" dir="auto"></p>
+          <p id="response-A" dir="auto" hidden></p>
+          <p id="response-B" dir="auto" hidden></p>
+        </div>
+        <div id="choices" role="group" aria-label="Choose your reply">
+          <button type="button" id="say-A"><span>A</span><b dir="auto"></b></button>
+          <button type="button" id="say-B"><span>B</span><b dir="auto"></b></button>
+        </div>
+        <button id="again" type="button" hidden>Try another reply</button>
+        <div class="nav">
+          <button id="reset" type="button" class="secondary">Start over</button>
+          <details id="transcript" hidden><summary>Film transcript</summary><p dir="auto"></p></details>
+        </div>
+      </section>
+    </article>
+  </main>
+  <script type="module" src="./scene.mjs"></script>
+</body>
+</html>

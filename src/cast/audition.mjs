@@ -86,7 +86,7 @@ export function castCard(cast, card) {
   </details>`;
 }
 
-export function dialogueFields(scene, locked) {
+export function dialogueFields(scene, locked, writing = false) {
   if (!scene) return '';
   const select = (key, label, items) => `<label>${label}<select name="${key}">${Object.entries(items).map(([id, [title]]) =>
     `<option value="${id}"${id === scene[key] ? ' selected' : ''}>${e(title)}</option>`).join('')}</select></label>`;
@@ -96,7 +96,9 @@ export function dialogueFields(scene, locked) {
     <div class="cast-fields">${select('pose' + key, 'Movement ' + key, acting)}
       ${select('expression' + key, 'Expression ' + key, looks.expression)}</div>
   </fieldset>`;
-  return `<details data-scene-choices><summary>Edit the conversation</summary>
+  return `<details data-scene-choices${writing ? ' open' : ''}><summary>${writing ? 'Write the conversation' : 'Edit the conversation'}</summary>
+    ${writing ? `<p class="muted">Keep the card’s greeting. Give the player two choices that change how the character responds.
+      Try each reply in the preview before saving.</p>` : ''}
     <label>Greeting<input name="greeting" value="${e(scene.greeting)}" required dir="auto" maxlength="420"${locked ? ' readonly' : ''}></label>
     ${pair('A')}${pair('B')}
     <p class="muted">The replies play as text with the chosen movement. Voice timing applies to the opening take only.</p></details>`;
@@ -108,7 +110,7 @@ export function dialoguePanel(scene) {
     <p class="cast-byline" data-speaker>Opening line</p>
     <p role="status" aria-live="polite" data-line dir="auto">${e(scene.greeting)}</p>
     <div class="cast-responses">${['A', 'B'].map(key =>
-      `<button class="quiet" type="button" data-answer="${key}" dir="auto">${e(scene['choice' + key])}</button>`).join('')}</div>
+      `<button class="quiet" type="button" data-answer="${key}" dir="auto">${e(scene['choice' + key] || 'Choice ' + key)}</button>`).join('')}</div>
     <button type="button" class="quiet" hidden data-replay>Back to the greeting</button>
   </section>`;
 }

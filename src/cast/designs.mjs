@@ -80,6 +80,10 @@ export function characterDesigns(db, write, { library, npcCards, content }) {
           casting.request.cardVersion !== actor.version || casting.request.greeting !== fields.greeting)) throw altered();
       dialogue = conversation(fields, { id: casting.id, digest: hash(casting.suggestion) },
         profile ? profile.card.greeting : casting.request.greeting);
+    } else if (fields.write === '1') {
+      const current = npcCards.list(projectId).find(item => item.id === cardId);
+      if (fields.conversationId || !current || current.greeting !== fields.greeting) throw altered();
+      dialogue = conversation(fields, { kind: 'creator' }, current.greeting);
     } else if (fields.conversationId) {
       const saved = get(projectId, cardId, fields.conversationId);
       const scene = saved.settings.conversation;

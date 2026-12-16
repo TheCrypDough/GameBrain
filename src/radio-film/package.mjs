@@ -21,6 +21,7 @@ export async function packRadioFilm({ story, scene }, { reviewMedia, webBuilds }
     const modules = ['station-view.mjs'];
     await stageThreeFiles(scratch, [
       [here('player.html'), 'index.html'], [here('player.mjs'), 'scene.mjs'],
+      [here('../portable-data.mjs'), 'portable-data.mjs'],
       [here('../cinematic-player.mjs'), 'cinematic-player.mjs'], [weather('coast.mjs'), 'coast.mjs']
     ], modules);
     const view = (await readFile(weather('station-view.mjs'), 'utf8'))

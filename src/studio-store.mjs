@@ -711,8 +711,9 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const choiceResponses = createChoiceResponses(db, write, webBuild);
   const releaseGuide = createReleaseGuide(db, listingPreview, listingDraft, workbench, teaserKits);
   const npcCards = createNpcStore(db, write, project);
+  const designs = characterDesigns(db, write, { library, npcCards, content });
   const missions = createMissionStore(db, write, project, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
-    marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserQa, canvasVersions, content, canvas, playableFilms, releaseGuide, rehearsalSaves, npcCards);
+    marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserQa, canvasVersions, content, canvas, playableFilms, releaseGuide, rehearsalSaves, npcCards, designs);
   const teamRetests = createTeamRetests(db, write, missions.teamChecks);
   const feedbackFollowups = createFeedbackFollowupStore(db, write, workbench, insertFeedback);
 
@@ -740,7 +741,6 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     if (fields.updates === 'yes') feedbackFollowups.enroll(id, accountId);
     return id;
   }
-  const designs = characterDesigns(db, write, { library, npcCards, content });
 
   function candidateReview(projectId, missionId) {
     const mission = missions.details(projectId, missionId);
