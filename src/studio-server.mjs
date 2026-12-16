@@ -91,7 +91,7 @@ import { createModelTrial, modelTrialSpecialist, readTrialModels } from './model
 import { sceneRoles } from './scene-team.mjs';
 import { createGitHubToolSearch, toolQuery } from './tool-search.mjs';
 import { readLocalModelOptions } from './local-model-options.mjs';
-import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, creatorLeaderboardPage, cutPage, editComparisonPage, editorRegressionPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, moderationPage, playPage, playableFilmPage, playableTeaserPage, previewPage, productionDebriefPage, projectDecisionsPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, specialistConversationPage, specialistDirectory, spotlightPage, spotlightRoundPage, steamKitPage, studioHome, studioSpotlightPage, transcriptPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
+import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, creatorLeaderboardPage, cutPage, editComparisonPage, editorRegressionPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, moderationPage, playPage, playableFilmPage, playableTeaserPage, previewPage, productionDebriefPage, projectDecisionsPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, exitRetestPage, specialistConversationPage, specialistDirectory, spotlightPage, spotlightRoundPage, steamKitPage, studioHome, studioSpotlightPage, transcriptPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
 import { createVoiceRunner, voiceProviders, voiceScriptLimit, voiceSpecialist } from './voice-runner.mjs';
 import { readVoiceRecording, voiceSeconds } from './voice-recording.mjs';
 import { recordingPage } from './recording-page.mjs';
@@ -155,6 +155,7 @@ import { firstChoicePage, planStagePage } from './plan-stage-page.mjs';
 import { stagePlacements } from './plan-stage.mjs';
 import { soundComparison, verifiedRecording } from './sound-comparison.mjs';
 import { soundRoomPage } from './sound-room-page.mjs';
+import { exitChange, matchingPreview, originalExit, repairContext, restoreScenes } from './return-retest.mjs';
 import { cinematicSource, cinematicScenes, cinematicReview, checkedGameEvent, rehearsalEntry, sceneRehearsal, assembleCinematics, assembleReturnPair, assembleReturnCue, returnPlan, returnProposal, revisedScene } from './game-cinematics.mjs';
 import { cueLine, returnSounds } from './transition-cues.mjs';
 import { cinematicPage, gameScenePage, returnSetupPage } from './cinematic-page.mjs';
@@ -309,7 +310,7 @@ const editorRegressionRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/
 const feedbackFindingRoute = new RegExp(`^/studio/projects/(${uuid})/feedback/(${uuid})/finding$`);
 const feedbackUpdateRoute = new RegExp(`^/studio/projects/(${uuid})/feedback/(${uuid})/updates$`);
 const sourceReviewRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/source-review(/files)?$`);
-const browserQaRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/browser-qa(?:/([a-f0-9]{64})/(screenshot|inspection|finding|record|clip|pin|cut|improve))?$`);
+const browserQaRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/browser-qa(?:/([a-f0-9]{64})/(screenshot|inspection|finding|record|clip|pin|cut|improve|retest))?$`);
 const publicAssetsRoute = new RegExp(`^/play-assets/(${uuid})/(.*)$`);
 const privateAssetsRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/(.*)$/u;
 const npcDialogueRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/\.gamebrain\/characters(?:\/([a-z][a-z0-9-]{0,31}))?$/u;
@@ -778,17 +779,26 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       portable: runner.portableEngineConfigured, qa: runner.browserQaConfigured, canRepair: runner.sourceReviewConfigured };
   }
 
-  async function cinematicProject(project, revisionId) {
+  function retryScene(projectId, currentId, id) {
+    if (!id) return;
+    const before = originalExit(store.browserQaJobs, projectId, id);
+    if (before.report.revisionId !== currentId) throw new StudioError('Choose the game from this Watch and Skip check.', 409);
+    return { id, event: before.check.event };
+  }
+
+  async function cinematicProject(project, revisionId, repairId) {
     if (project.media !== 'game' || !webBuilds || !libraryFiles || store.npcCards.revision(revisionId)) {
       throw new StudioError('Choose an original browser game without live character bindings.', 409);
     }
     const { build, label } = store.revisionWebBuild(project.id, revisionId);
     const source = await cinematicSource(webBuilds, build);
     if (source.kind !== 'custom') throw new StudioError('Use the existing event list for this game.', 409);
-    return { revisionId, label, fingerprint: source.fingerprint };
+    const before = repairId && originalExit(store.browserQaJobs, project.id, repairId);
+    if (before && before.trigger.revisionId !== revisionId) throw new StudioError('Choose the original game from this check.', 409);
+    return { revisionId, label, fingerprint: source.fingerprint, ...(before && { repair: repairContext(before) }) };
   }
 
-  function previewSettings({ scopeId, requestId, builder, preset, previewRetries, previewMinutes, eventCheck, ...fields }) {
+  function previewSettings({ scopeId, requestId, builder, preset, previewRetries, previewMinutes, eventCheck, ...fields }, repair) {
     if (!runner.freezeRoundtablePipeline) throw new StudioError('Enable a local browser build worker.', 409);
     if (eventCheck !== undefined) {
       if (!isGameEvent(eventCheck)) throw new StudioError('Check the proposed cinematic event name.');
@@ -799,7 +809,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         fields.plan = fields.plan.trim() + '\nexpect event | ' + eventCheck;
       }
     }
-    const playtest = previewPlaytest(fields);
+    if (repair && (previewRetries || ['profile', 'plan', 'previewObjective', 'previewReady', 'previewExpected', 'previewOutcome'].some(key => fields[key] !== undefined))) {
+      throw new StudioError('Use the saved event check for this correction.', 409);
+    }
+    const playtest = repair?.playtest ?? previewPlaytest(fields);
     if (playtest?.previewGoal && !runner.localTextConfigured) throw new StudioError('Enable local specialist planning for the QA Lead.', 409);
     if (playtest && !runner.browserQaConfigured) throw new StudioError('Enable browser playtesting on this host.', 409);
     if (previewRetries && !playtest) throw new StudioError('Describe a QA scenario or enter steps before allowing preview repairs.');
@@ -807,6 +820,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
     const cycle = previewRetries && { index: 0, retries: Number(choice(previewRetries, repairAttempts, 'preview repair limit')),
       minutes: Number(choice(previewMinutes, repairMinutes, 'preview repair time')) };
     return { scopeId, requestId, builder, preset: builder === godotSpecialist.id ? preset : undefined, playtest,
+      ...(repair && { repairId: repair.id }),
       ...(cycle && { cycle }) };
   }
 
@@ -986,6 +1000,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       throw new StudioError('Reopen the original game before adding a scene.', 409);
     }
     const source = await cinematicSource(webBuilds, original, previous?.kind);
+    retryScene(game.projectId, game.id, fields.retryExit);
     if (fields.eventReport) checkedGameEvent(store.browserQaJobs.get(game.projectId, fields.eventReport), game.id, source);
     const pinned = await pinRender(game.projectId, render.id, render.preview, {
       title: render.title, label: `Game scene · ${render.id.slice(0, 8)}`, tool: 'GameBrain Content Studio · FFmpeg'
@@ -998,6 +1013,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
     });
     return redirect(response, `/studio/projects/${game.projectId}/revisions/${game.id}/cinematics?scene=${pinned.versionId}` +
       (render.captions ? '&track=' + render.captions.sha256 : '') + (fields.review ? '&review=' + fields.review : '') +
+      (fields.retryExit ? '&retryExit=' + encodeURIComponent(fields.retryExit) : '') +
       (fields.eventReport ? '&eventReport=' + encodeURIComponent(fields.eventReport) : ''));
   }
 
@@ -1725,13 +1741,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             const reviewed = incoming && previous?.pair?.id === url.searchParams.get('review') &&
               previous.cues.find(item => item.event === previous.pair.event);
-            const replace = reviewed && reviewed.versionId !== incoming && scenes.has(reviewed.versionId) && reviewed.event;
+            const retryExit = retryScene(projectId, currentId, url.searchParams.get('retryExit'));
+            const replace = incoming && retryExit ? retryExit.event : reviewed && reviewed.versionId !== incoming && scenes.has(reviewed.versionId) && reviewed.event;
             const scope = store.missions.scope(projectId);
             const canPlan = previous && canConsultSpecialists(scope) && canPlanCanvasReply(scope) &&
               runner.localTextConfigured !== false && typeof runner.validateTask === 'function';
             const rehearsal = source.kind === 'custom' ? `; frame-src ${origin}/screen-assets/; connect-src 'self'` : '';
             response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'; media-src 'self'" + rehearsal);
-            return page(response, cinematicPage(project, { revisionId, label, currentId, current, previous, source, checkedEvent, eventReport,
+            return page(response, cinematicPage(project, { revisionId, label, currentId, current, previous, source, checkedEvent, eventReport, retryExit,
               exitCheck: check && { ...check.cinematicReturn, id: check.id },
               cuts: !incoming && reviewMedia && libraryFiles ? store.content.recentGameCuts(projectId) : [],
               clips: store.library.videoSources(projectId), scope: canPlan && scope, incoming, scenes, replace }));
@@ -1745,17 +1762,22 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const { id } = await askTransitionTeam(runner, store, projectId, fields, currentId, cue.event);
             return redirect(response, `${base}/missions/${id}`);
           }
+          const retry = retryScene(projectId, currentId, fields.retryExit);
           const id = await assembleCinematics({ projectId, revisionId, build, source, fields, store, webBuilds, libraryFiles, previous, scenes },
             (name, candidate) => {
               if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before saving.', 401);
               const events = candidate.cinematic.cues.map(cue => cue.event).join(', ');
               const change = fields.clearCues !== 'yes' && revisedScene(previous, candidate.cinematic);
+              if (retry && change?.event !== retry.event) {
+                throw new StudioError(`Change only the video or captions at ${retry.event} and keep all return cues.`, 409);
+              }
               const review = change && store.comparisons.reviewedCue(projectId, currentId, change.event);
               if (review) candidate.cinematic.recut = { ...change, id: review };
               return store.addRevision(projectId, { destination: 'browser', label: name,
                 notes: `Cinematics on ${label}. Video events in this game are ${events}. Test each event to the end and again with Skip.`
               }, null, null, candidate);
             });
+          if (retry) return redirect(response, `${base}/workbench/browser-qa/${retry.id}/retest#game-${id}`);
           return redirect(response, `${base}/canvas?revision=${id}`);
         }
         const storyEditor = path.match(storyEditorRoute);
@@ -3647,6 +3669,34 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const project = store.project(projectId);
           const base = `/studio/projects/${projectId}`;
           back = `${base}/workbench/browser-qa`;
+          if (reportAction === 'retest' && (method === 'GET' || method === 'POST')) {
+            if (project.media !== 'game' || !webBuilds || !libraryFiles) throw new StudioError('Open a saved browser game.', 409);
+            const reports = store.browserQaJobs;
+            const before = originalExit(reports, projectId, reportId);
+            const scope = store.missions.scope(projectId);
+            const fields = method === 'POST' && await formData(request);
+            const previewId = fields ? fields.previewId : url.searchParams.get('preview');
+            const preview = previewId && matchingPreview(reports, projectId, before, previewId);
+            const saved = preview && reports.restoredGame(projectId, reportId, previewId);
+            if (fields) {
+              const verify = () => {
+                if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before saving.', 401);
+                const current = store.missions.scope(projectId);
+                if (!preview || !canRunBrowserQa(current) || current.id !== fields.scopeId ||
+                    fields.manifestSha256 !== preview.preview.manifestSha256) {
+                  throw new StudioError('Reopen the passing preview and check the current playtest scope.', 409);
+                }
+              };
+              verify();
+              const id = saved || await restoreScenes({ store, webBuilds, libraryFiles, projectId, before, preview, label: fields.label }, verify);
+              return redirect(response, `${path}#game-${id}`);
+            }
+            const later = reports.laterCuts(projectId, before).map(item => ({
+              id: item.id, label: item.label, change: exitChange(before, item), manifestSha256: webBuildFingerprint(item.build)
+            })).filter(item => item.change);
+            return page(response, exitRetestPage(project, { before, later, scope, preview: !saved && preview,
+              configured: runner.browserQaConfigured }));
+          }
           if (reportAction === 'improve' && (method === 'GET' || method === 'POST')) {
             const run = store.browserQaJobs.playerRun(projectId, reportId);
             const { revisionId, player, manifestSha256, profile } = run.plan;
@@ -3860,7 +3910,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (scoped && runner.sourceReviewConfigured) {
               response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'; connect-src 'self'");
             }
-            const cinema = url.searchParams.has('cinematic') && await cinematicProject(project, url.searchParams.get('cinematic'));
+            const cinema = url.searchParams.has('cinematic') && await cinematicProject(project, url.searchParams.get('cinematic'), url.searchParams.get('repairExit'));
             if (cinema && (finding || plan)) throw new StudioError('Open one source review at a time.', 409);
             return page(response, sourceReviewPage(project, scoped, runner.sourceReviewConfigured, finding, plan, scope, previewTools(), cinema));
           }
@@ -3879,12 +3929,18 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (store.missions.scope(projectId)?.id !== scope.id) throw new StudioError('Reopen source review under the new scope.', 409);
             return canvasReply(response, listing);
           }
-          const cinema = input.cinematic && await cinematicProject(project, input.cinematic);
+          const cinema = input.cinematic && await cinematicProject(project, input.cinematic, input.repairExit);
+          if (input.repairExit && !cinema) throw new StudioError('Choose the game from this check.', 409);
           if (cinema) {
             if (input.scopeId !== scope.id || input.fingerprint !== cinema.fingerprint || input.findingId || input.fromMission) {
               throw new StudioError('Reopen the original game and check the current source workspace.', 409);
             }
-            input = cinematicReview(input);
+            if (cinema.repair && (input.sourceLead === 'yes' || input.sourceTeam === 'yes')) {
+              throw new StudioError('Select one gameplay file for this correction.', 409);
+            }
+            input = cinema.repair
+              ? { ...input, question: cinema.repair.question, proposeChange: 'yes', eventCheck: cinema.repair.event }
+              : cinematicReview(input);
           }
           if (input.findingId) store.workbench.finding(projectId, input.findingId);
           const origin = input.fromMission && store.missions.canvasOption(projectId, input);
@@ -3896,7 +3952,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           let settings;
           if (input.previewAction !== undefined) {
             if (!['draft', 'start'].includes(input.previewAction)) throw new StudioError('Choose a preview action.');
-            settings = { ...previewSettings(input), start: input.previewAction === 'start' };
+            settings = { ...previewSettings(input, cinema?.repair), start: input.previewAction === 'start' };
             store.missions.previewWorker(scope, workspace, settings);
           }
           const review = await runner.draftSourceReview(workspace, origin || settings ? { ...input, proposeChange: 'yes' } : input);
@@ -6493,7 +6549,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               return redirect(response, `${index}/${draftId}`);
             }
             if (operation === 'tasks' && taskAction === 'source-preview') {
-              const settings = previewSettings(await formData(request));
+              const fields = await formData(request);
+              const repair = fields.repairExit && repairContext(originalExit(store.browserQaJobs, projectId, fields.repairExit));
+              const settings = previewSettings(fields, repair);
               const { current, existing, change } = missions.sourcePreviewContext(projectId, missionId, taskId, settings);
               if (existing) return redirect(response, `${index}/${existing}`);
               const workspace = await resolveWorkspace(current.workspace);

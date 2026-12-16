@@ -1129,6 +1129,14 @@ form:has([name=teamPlan][value=yes]:not(:checked)) .canvas-plan-focus { display:
 .exit-report > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 12px; }
 .exit-report > div > div { padding: 10px 0; border-block: 1px solid var(--rule); }
 .exit-report > div p { margin: 6px 0 0; }
+.exit-retest { overflow-wrap: anywhere; }
+.exit-retest .stage-heading { max-width: 72ch; }
+.exit-retest .stage-heading > p, .exit-retest form { margin-block: 12px; }
+.exit-retest .failed-exit { color: var(--danger); }
+.exit-retest .repair-choice, .exit-retest .panel > section { border-top: 1px solid var(--rule); padding-top: 12px; margin-top: 14px; }
+.exit-retest .repair-choice a { font-weight: 650; color: var(--accent); padding-block: 8px; }
+.exit-retest .repair-choice p { margin: 4px 0 0; color: var(--muted); }
+.exit-retest .panel > section:target { border-color: var(--accent); }
 .source-picker { min-width: 0; overflow-wrap: anywhere; }
 .cinematic-source .panel, .cinematic-source fieldset { min-width: 0; overflow-wrap: anywhere; }
 .cinematic-source textarea, .cinematic-source select { min-width: 0; }

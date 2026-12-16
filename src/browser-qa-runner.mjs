@@ -17,6 +17,7 @@ import { courierChecks, courierVersion } from './sky-courier.mjs';
 import { serveRehearsal, webBuildFingerprint } from './web-build.mjs';
 import { rehearsalEntry } from './game-cinematics.mjs';
 import { eventRoute, returnSummary } from './cinematic-check.mjs';
+import { retestPlan } from './return-retest.mjs';
 
 const profiles = {
   desktop: { viewport: { width: 1280, height: 720 } },
@@ -493,7 +494,8 @@ async function compareExits(chromium, executable, server, plan, guard) {
   const passed = trials.filter(item => !item.problem).length;
   return { outcome: passed === 2 ? 'passed' : 'failed', total: 2, passed, errors,
     browserVersion: frame.browserVersion, screenshot: frame.screenshot,
-    cinematicReturn: { event, action, expected, reportId, trials, frame: trials[0].problem ? 'Watch' : 'Skip' } };
+    cinematicReturn: { event, action, expected, reportId, trials, frame: trials[0].problem ? 'Watch' : 'Skip',
+      ...(plan.cinematicReturn.baseline && { baseline: plan.cinematicReturn.baseline }) } };
 }
 
 export function createBrowserQaRunner({ jobs, webBuilds, workbenchFiles, getRevision, getCandidate, executable, footage, backends, visionBackend }) {
@@ -536,9 +538,12 @@ export function createBrowserQaRunner({ jobs, webBuilds, workbenchFiles, getRevi
     }
     const { chromium } = await import('playwright-core');
     if (plan.cinematicReturn) {
-      const { action, expected, requestId, scopeId, start, ...route } = plan.cinematicReturn;
-      if (plan.steps || plan.record || plan.profile !== route.profile ||
-          !isDeepStrictEqual(eventRoute(build, jobs.get(plan.projectId, route.reportId)), route)) {
+      const { requestId, scopeId, start, ...check } = plan.cinematicReturn;
+      const { action, expected, ...route } = check;
+      const matches = check.baseline
+        ? isDeepStrictEqual(retestPlan(jobs, plan.projectId, check.baseline.id, plan.revisionId), check)
+        : isDeepStrictEqual(eventRoute(build, jobs.get(plan.projectId, route.reportId)), route);
+      if (plan.steps || plan.record || plan.profile !== route.profile || !matches) {
         throw new Error('The event rehearsal changed. Reopen Canvas to test both exits.');
       }
     }

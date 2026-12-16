@@ -3366,19 +3366,85 @@ export const storyClipField = `<label class="idea-story story-clip">Footage to k
   <option value="full">Whole game · reveal all answers</option>
 </select></label>`;
 
+function exitVerdict(trial, prior) {
+  if (!prior) return trial.problem ? 'Check failed' : 'Passed';
+  if (prior.problem) return trial.problem ? 'Still failing' : 'Fixed';
+  return trial.problem ? 'Regressed' : 'Still passes';
+}
+
 function exitReport(base, revisionId, reportId, check) {
+  const prior = check.baseline;
   return `<section class="exit-report">
     <h4>First move after ${e(check.event)}</h4>
+    ${prior ? `<p>Changed · ${e(prior.change)}<br>Compared with <a href="${browserReportLink(base, prior.revisionId, prior.id)}">${e(prior.label)} · earlier check</a></p>` : ''}
     <p>${e(returnMove(check.action))} → ${e(returnGoal(check.expected))}</p>
-    <div>${check.trials.map(trial => `<div><strong>${trial.skip ? 'Skip' : 'Watch'} · ${trial.problem ? 'Check failed' : 'Passed'}</strong>
+    <div>${check.trials.map((trial, i) => `<div><strong>${trial.skip ? 'Skip' : 'Watch'} · ${exitVerdict(trial, prior?.trials[i])}</strong>
+      ${prior ? `<p class="meta">Before · ${e(prior.trials[i].problem || 'Passed')} ${e(prior.trials[i].color || '')}</p>` : ''}
       <p>${e(trial.problem || (trial.skip ? 'Skipped the clip and reached the result.' : 'Played to the end and reached the result.'))}</p>
       ${trial.color ? `<p>Observed pixel <code>${e(trial.color)}</code></p>` : ''}</div>`).join('')}</div>
     <p>${check.trials.some(trial => trial.problem)
       ? 'Repeat the move by hand before editing the scene. Check that the game returned control.'
       : 'Both paths worked. Can a new player tell what to do without being told?'}</p>
     <a href="${base}/canvas?revision=${e(revisionId)}">Play this game</a> ·
-    <a href="${base}/revisions/${e(revisionId)}/cinematics?returnReport=${e(reportId)}#return-to-play">Review with the transition team</a>
+    <a href="${base}/revisions/${e(revisionId)}/cinematics?returnReport=${e(reportId)}#return-to-play">Review with the transition team</a> ·
+    <a href="${base}/workbench/browser-qa/${e(reportId)}/retest">Improve and retest</a>
   </section>`;
+}
+
+export function exitRetestPage(project, { before, later, scope, configured, preview }) {
+  const base = projectPath(project.id);
+  const { check, route, original, report, trigger } = before;
+  const qa = base + '/workbench/browser-qa';
+  const ready = configured && canRunBrowserQa(scope);
+  const scopeLink = configured ? `<a href="${base}/missions?agents=1#scope">Allow browser playtesting</a>`
+    : 'Enable browser playtesting on this host.';
+  const regressed = check.trials.find(trial => trial.problem);
+  const advice = !regressed ? 'Both paths worked. Try a new cut to see if they still do.'
+    : regressed.problem.includes('already visible') ? 'Pick a result that appears only after the move. A new check on Canvas can rule out a misleading test.'
+    : check.trials.every(trial => trial.problem) ? 'Replay the original first. Check when the scene starts and what the next move changes.'
+    : `Only ${regressed.skip ? 'Skip' : 'Watch'} failed. Try the move by hand on both paths. Does the game give control back at the same point?`;
+  return layout('Improve and retest', `<div class="exit-retest"><section class="stage-heading">
+    <a class="back" href="${browserReportLink(base, original.id, report.id)}">← ${e(original.label)} · earlier check</a>
+    <h1>Improve and retest</h1>
+    <p>At <strong>${e(check.event)}</strong> watch or skip, then try <strong>${e(returnMove(check.action))}</strong>.
+      Look for <strong>${e(returnGoal(check.expected))}</strong>.</p>
+    <p>${check.trials.map(trial => `<strong${trial.problem ? ' class="failed-exit"' : ''}>${trial.skip ? 'Skip' : 'Watch'}</strong> · ${e(trial.problem || 'Passed')}`).join('<br>')}</p>
+    <details><summary>Same inputs · ${e(browserQaProfiles[route.profile])}</summary><ol>
+      ${trigger.steps.map(step => `<li><code>${e(browserQaStep(step))}</code></li>`).join('')}
+    </ol></details>
+  </section><div class="detail-grid studio-grid">
+    <section class="panel">
+      ${preview ? `<h2>Bring back the scenes</h2>
+        <p><a href="${browserReportLink(base, preview.id, preview.preview.id)}">${e(preview.label)}</a> reached this event with the original inputs.
+        Save a private version with all ${original.build.cinematic.cues.length} original scene assignments, captions and cues. Then test both exits.</p>
+        ${ready ? `<form method="post" action="${qa}/${e(report.id)}/retest">
+          <input type="hidden" name="previewId" value="${e(preview.preview.id)}">
+          <input type="hidden" name="manifestSha256" value="${e(preview.preview.manifestSha256)}">
+          <input type="hidden" name="scopeId" value="${e(scope.id)}">
+          <label>New game revision<input required maxlength="80" name="label" value="${e(original.label.slice(0, 53).toWellFormed())} · Repair ${e(preview.id.slice(0, 7))}"></label>
+          <button class="action">Save with original scenes</button>
+        </form>` : scopeLink}` : `<h2>Choose what to change</h2>
+        <p>${advice} <a href="${base}/canvas?revision=${e(original.id)}">Open original on Canvas</a></p>
+        <div class="repair-choice"><a href="${base}/workbench/source-review?cinematic=${e(trigger.revisionId)}&amp;repairExit=${e(report.id)}">Ask the source specialist</a>
+          <p>Check for frozen controls or lost progress.</p></div>
+        <div class="repair-choice"><a href="${base}/revisions/${e(original.id)}/cinematics?retryExit=${e(report.id)}">Try another cut</a>
+          <p>Adjust the shot length or captions.</p></div>`}
+    </section>
+    <section class="panel"><h2>Replay both paths</h2>
+      ${!later.length ? '<p>Your next cut or corrected game will appear here. Keep the other scenes unchanged for a fair comparison.</p>' :
+        later.map(item => `<section id="game-${e(item.id)}"><h3>${e(item.label)}</h3>
+        <p>Changed · ${e(item.change)} · <a href="${base}/canvas?revision=${e(item.id)}">Play first</a></p>
+        ${ready ? `<form class="row" method="post" action="${qa}">
+          <input type="hidden" name="intent" value="cinematic-return">
+          <input type="hidden" name="baselineId" value="${e(report.id)}">
+          <input type="hidden" name="revisionId" value="${e(item.id)}">
+          <input type="hidden" name="manifestSha256" value="${e(item.manifestSha256)}">
+          <input type="hidden" name="scopeId" value="${e(scope.id)}">
+          <input type="hidden" name="requestId" value="${randomUUID()}">
+          <button class="action">Draft same check</button>
+          ${scope.mode === 'yolo' ? '<button name="start" value="yes">Start check · Scoped YOLO</button>' : ''}
+        </form>` : scopeLink}</section>`).join('')}
+    </section></div></div>`, 'studio');
 }
 
 function playtestFootage(base, report, scope, canRecord, canPin) {
@@ -3702,10 +3768,11 @@ export function sourceReviewPage(project, scoped, configured, finding, plan, sco
   const scopeId = scope?.id;
   const base = projectPath(project.id);
   const workbench = `${base}/workbench`;
-  if (cinema) return layout('Connect a game event', `<section class="stage-heading">
+  if (cinema) return layout(cinema.repair ? 'Repair the return to play' : 'Connect a game event', `<section class="stage-heading">
     <a class="back" href="${base}/revisions/${e(cinema.revisionId)}/cinematics">← ${e(cinema.label)} · Game cinematics</a>
-    <h1>Connect a game event</h1>
-    <p>Describe what earns the scene. The source specialist will look for the moment the game changes state and propose an edit.</p>
+    ${cinema.repair ? `<h1>Repair the return to play</h1>
+    <p>${e(cinema.repair.attempts)} · <a href="${workbench}/browser-qa/${e(cinema.repair.id)}/retest">Earlier check</a></p>` : `<h1>Connect a game event</h1>
+    <p>Describe what earns the scene. The source specialist will look for the moment the game changes state and propose an edit.</p>`}
     </section>
     ${!configured ? '<p>Set up native Codex and a local Ollama model with <code>GAMEBRAIN_CODEX_REVIEW_MODEL</code> on the Studio host. You can also connect an event by hand in Game cinematics.</p>'
       : !scoped ? `<a href="${base}/missions?agents=1#scope">Allow Plan for the Project Source Review Specialist in the game’s source workspace</a>`
@@ -3715,13 +3782,18 @@ export function sourceReviewPage(project, scoped, configured, finding, plan, sco
           <input type="hidden" name="fingerprint" value="${e(cinema.fingerprint)}">
           <input type="hidden" name="scopeId" value="${e(scopeId)}">
           <input type="hidden" name="requestId" value="${randomUUID()}">
-          <h2>When should the scene play?</h2>
+          ${cinema.repair ? `<input type="hidden" name="repairExit" value="${e(cinema.repair.id)}">
+          <h2>Brief for the source specialist</h2>
+          <p>${e(cinema.repair.question)}</p>` : `<h2>When should the scene play?</h2>
           <label>Moment in the game<textarea name="moment" required rows="3" maxlength="220"
             placeholder="When the third pulse restores the signal on channel 7. A missed pulse should never start the scene."></textarea></label>
           <label>New event name<input name="eventName" value="scene.start" required maxlength="64" autocapitalize="off" spellcheck="false"></label>
-          <p class="meta">This name travels with the game. Use a short label like <code>signal.restored</code>. Leave out private details.</p>
+          <p class="meta">This name travels with the game. Use a short label like <code>signal.restored</code>. Leave out private details.</p>`}
           <h2>Where is the rule?</h2>
-          <p>Choose the file that updates the score, objective or scene. Confirm the project folder belongs to this game.</p>
+          ${cinema.repair ? `<p>Choose the file that restores control. Compare it with the
+          <a href="${base}/missions/${e(cinema.repair.missionId)}">earlier event mission</a>.
+          The specialist reads your selected workspace file. It may lack edits that were only tried in a preview.</p>` :
+          '<p>Choose the file that updates the score, objective or scene. Confirm the project folder belongs to this game.</p>'}
           <details><summary>Project folder</summary><code>${e(scope.workspace)}</code></details>
           <label>Gameplay file<textarea name="paths" data-single required rows="2" maxlength="${sourceReviewLimits.pathList}" placeholder="src/game.js"></textarea></label>
           ${sourcePicker(scope, tools)}
@@ -3730,8 +3802,8 @@ export function sourceReviewPage(project, scoped, configured, finding, plan, sco
         <section class="panel"><h2>Test the handoff</h2>
           <p>The game should hold controls and sound during the clip and resume after watching or skipping. Without a clip it should keep playing.</p>
           <p>Review the proposal first, or include a build below. Both routes leave the working source and the original revision in place.</p>
-          <button class="action">Draft event proposal</button>
-          ${combinedPreview(scope, tools, true)}
+          <button class="action">${cinema.repair ? 'Draft repair proposal' : 'Draft event proposal'}</button>
+          ${combinedPreview(scope, tools, cinema)}
           <p>When the event check passes, attach a pinned cut to the new build. Test the first move after both exits before deciding whether to apply the source edit.</p>
         </section></form>`}`, 'studio');
   if (plan) return layout('Propose a code change', `<div class="hero"><a class="back" href="${base}/canvas">← Live Canvas</a>
@@ -7716,6 +7788,13 @@ function builderFields(builders, label) {
 function previewFields(scope, tools, cinema) {
   const builders = webBuilders(scope, tools);
   if (!builders.length || !scope.actions.includes('build')) return '';
+  if (cinema?.repair) {
+    const { playtest } = cinema.repair;
+    if (!tools.qa || !canRunBrowserQa(scope)) return '';
+    return `${builderFields(builders, 'Preview builder')}
+      <p>QA will repeat the original event check on ${e(browserQaProfiles[playtest.profile])} before you bring back the scenes.</p>
+      <ol>${playtest.steps.map(step => `<li><code>${e(browserQaStep(step))}</code></li>`).join('')}</ol>`;
+  }
   return `${builderFields(builders, 'Preview builder')}
     <p class="portable-hint">Portable exports must declare the edited file and all files needed to build.</p>
     ${tools.qa && canRunBrowserQa(scope) ? `<details${cinema ? ' open' : ''}><summary>Check the preview automatically (optional)</summary>
@@ -7744,13 +7823,15 @@ function combinedPreview(scope, tools, cinema) {
 }
 
 function sourcePreviewForm(path, task, scope, tools) {
-  const fields = previewFields(scope, tools, JSON.parse(task.input).sourceReview?.cinematic);
+  const cinema = JSON.parse(task.input).sourceReview?.cinematic;
+  const fields = previewFields(scope, tools, cinema);
   if (!fields || scope.workspace !== task.proposal_workspace) {
     return `<p>To try the change on a staged copy, allow Build for a local Vite, portable web or Godot Web worker in the original workspace.</p>`;
   }
   return `<details class="review source-preview"><summary>Preview without applying</summary>
     <form method="post" action="${path}/tasks/${e(task.id)}/source-preview">
       <input type="hidden" name="scopeId" value="${e(scope.id)}"><input type="hidden" name="requestId" value="${randomUUID()}">
+      ${cinema?.repair ? `<input type="hidden" name="repairExit" value="${e(cinema.repair.id)}">` : ''}
       <p>Review the exact edit and build configuration before starting. Project tools run locally on staged source.</p>
       ${fields}
       <button class="action">Draft playable preview</button>
@@ -7998,7 +8079,8 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
       ${edit.browserQa.film ? '<p>Check scene playback, caption loading, choice destinations and ending restart controls.</p>' : ''}
       ${edit.browserQa.cinematicReturn ? `${task.browser_qa_return
         ? exitReport(project, edit.browserQa.revisionId, task.delivery_id, JSON.parse(task.browser_qa_return))
-        : `<p>Watch ${e(edit.browserQa.cinematicReturn.event)} once and skip it once. In both games, try
+        : `${edit.browserQa.cinematicReturn.baseline ? `<p>Repeat the check from ${e(edit.browserQa.cinematicReturn.baseline.label)} · Changed ${e(edit.browserQa.cinematicReturn.baseline.change)}</p>` : ''}
+          <p>Watch ${e(edit.browserQa.cinematicReturn.event)} once and skip it once. In both games, try
           <strong>${e(returnMove(edit.browserQa.cinematicReturn.action))}</strong>. Look for a new result
           <strong>${e(returnGoal(edit.browserQa.cinematicReturn.expected))}</strong>.</p>`}
         <details><summary>Replay steps</summary><ol>${edit.browserQa.cinematicReturn.route.map(step => `<li><code>${e(browserQaStep(step))}</code></li>`).join('')}
@@ -8291,6 +8373,7 @@ function checkedEventLink(project, task, revisionId) {
   if (task?.browser_qa_outcome !== 'passed' || !task.delivery_id) return '';
   const qa = JSON.parse(task.input).browserQa;
   if (!qa || (revisionId && qa.revisionId !== revisionId)) return '';
+  if (qa.exitRepair) return `<a class="action" data-add-scene href="${project}/workbench/browser-qa/${e(qa.exitRepair)}/retest?preview=${e(task.delivery_id)}">Reuse scenes and retest</a>`;
   const step = qa.steps?.at(-1);
   return step?.operation === 'expect event' ?
     `<a class="action" data-add-scene href="${project}/revisions/${e(qa.revisionId)}/cinematics?eventReport=${e(task.delivery_id)}">Add a clip at ${e(step.value)}</a>` : '';

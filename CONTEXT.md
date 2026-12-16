@@ -124,6 +124,8 @@ The moment gameplay resumes after a cinematic. Try watching to the end and skipp
 
 An automated check can repeat the original approach in two fresh games with the saved clip. It verifies each exit and looks for a new visible result after one requested input. The two observations can inform a brief for the transition team. They leave judgment of pacing, sound and player understanding to the creator.
 
+To compare a correction, keep the earlier event, approach, browser profile, first move and expected result. Change the video or captions at that event, or test a new game export with the original scenes and cues. The latter must first pass the earlier event check in the source repair mission. Keep the original report and show what happened on each path separately. A different input or goal starts a new check.
+
 ### Gameplay cue comparison
 
 Two private browser game revisions share the same saved game, clip and event. One shows a marker when control returns. The other plays a sound and shows a caption. The creator records what happened after skipping and watching each version. The transition team can use all four observations to propose another test. A preference keeps the review tied to that revision. A tie or an inconclusive result keeps it tied to the original.

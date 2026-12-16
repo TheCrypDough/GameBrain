@@ -438,6 +438,19 @@ The form looks for recent passing event checks on the matching original browser 
 
 The [canvas regression](../test/game-cinematics.test.mjs) deliberately turns a light green after Watch and red after Skip. Set `GAMEBRAIN_TEST_FFMPEG=1` and `GAMEBRAIN_TEST_CHROMIUM` to the Chromium executable, then run `node --test --test-name-pattern="the first move can pass" test/game-cinematics.test.mjs`. The Weather Signal test above covers the two successful paths, an unchanged result and the handoff to the crew.
 
+##### Improve the film or the game and repeat the check
+
+Open **Improve and retest** on a completed Watch and Skip report. Start with what the player saw. If the result was visible before the move, choose a new result on Canvas. That starts a separate check. For a fair comparison, Studio keeps the earlier event, approach, device profile, first move and expected result.
+
+* **Try another cut** if a shot ends too soon or a caption covers the next action. Replace the video or captions at the tested event. Keep all other scenes and gameplay cues. Choose **Save for comparison**.
+* **Ask the source specialist** if controls or progress differ after Skip. Read the brief, check the earlier mission and choose the file that resumes gameplay. The specialist reads the selected workspace file. A staged edit may exist only in the earlier preview. Review the proposal first or include a private build under the current scope. Only run project tools you trust.
+
+For a source change, the Browser Playtest Specialist first repeats the original event check on the new export. After a pass, choose **Reuse scenes and retest** and **Save with original scenes**. The original videos and caption tracks need to be available. This creates a private revision and leaves the working source and published game alone.
+
+Choose **Draft same check** or use the scoped YOLO option. Inspect each path and follow **earlier check** to the original frame. A video change can leave a gameplay bug untouched. A **Fixed** result means the specified move produced the expected change this time. Play it yourself to judge how the transition feels.
+
+In the [Weather Signal test](../test/roundtable-web.test.mjs), calling rescue works after Watch but fails after Skip. The staged correction passes both. The local model replies are scripted. The [docking test](../test/game-cinematics.test.mjs) replaces a shared video at just one event. The light stays red after Skip, so the report keeps the failure.
+
 ##### Connect another browser engine
 
 For another engine’s **browser export**, add a call in the game’s own async event handler before exporting. In this example the event name in Studio is `gate.open`. The pause and resume functions stand for your engine’s own input, simulation and audio controls.

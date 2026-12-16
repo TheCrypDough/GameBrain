@@ -407,10 +407,17 @@ test('a missing cinematic event goes through source review, staged Vite, the QA 
     const request = JSON.parse(Buffer.concat(data));
     forwarded.push(JSON.parse(request.messages[1].content));
     const before = "  charge = ready ? Math.min(charge + 1, 3) : 0;\n  update(ready ? undefined : 'Pulse lost. Tune to channel 7 and try again. Signal charge 0 / 3.');";
+    // The first edit leaves the radio silent only after Skip.
+    const fixing = forwarded.at(-1).question.startsWith('Repair the return');
     const after = `  if (window.GameBrainCinematics?.active) return;
   const previous = charge;
 ${before}
-  if (previous < 3 && charge === 3) window.GameBrainCinematics?.play('signal.restored');`;
+  if (previous < 3 && charge === 3) window.GameBrainCinematics?.play('signal.restored')?.then(exit => {
+    const radio = document.createElement('button');
+    radio.textContent = 'Call rescue';
+    radio.onclick = () => { ${fixing ? '' : "if (exit === 'ended') "}radio.textContent = 'Rescue online.'; };
+    document.body.append(radio);
+  });`;
     return reply({ done: true, done_reason: 'stop', message: { role: 'assistant', content: JSON.stringify({
       summary: 'Play only on crossing to three. The game waits for input. The modal holds controls until the clip ends or is skipped.',
       before, after, check: 'Tune to 7, send three pulses, then try a fourth without restarting the clip.' }) } });
@@ -608,6 +615,79 @@ ${before}
   assert.doesNotMatch(JSON.stringify(packets), /station\.mjs|scene\.mp4|#pulse|private signal footage/iu);
   const advice = JSON.parse(inspect(teamPath).tasks.at(-1).lead_proposal);
   assert.deepEqual(advice.options.map(item => item.returnCue.label), ['Reset the station', 'Chime · Reset the station']);
+  const fault = await runCheck(await post(returnPath, { ...form, requestId: randomUUID(), move: 'Call rescue', outcome: 'Rescue online.' }));
+  assert.equal(fault.passed, 1, JSON.stringify(fault.cinematicReturn));
+  assert.ok(fault.cinematicReturn.trials[1].problem);
+  const retest = returnPath + '/' + fault.id + '/retest';
+  assert.equal((await send(retest + '?preview=' + replay.id)).status, 409);
+  await page.goto(origin + retest);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.getByText('Ask the source specialist').tap();
+  await page.waitForURL('**/source-review?*');
+  assert.match(await page.locator('.cinematic-source').innerText(), /Watch passed, Skip failed.*Call rescue.*Rescue online/su);
+  await page.fill('[name=paths]', fields.paths);
+  await page.getByText('Propose and build in one mission').tap();
+  assert.equal(await page.locator('[name=plan]').count(), 0);
+  const repairFields = await page.locator('.cinematic-source').evaluate(node => Object.fromEntries(new FormData(node)));
+  assert.equal((await send(review, { ...repairFields, previewAction: 'draft', plan: 'tap #reset' })).status, 409);
+  assert.equal((await send(review, { ...repairFields, cinematic: original, fingerprint: fields.fingerprint })).status, 409);
+  await page.getByText('Draft edit and preview').tap();
+  await page.waitForURL('**/missions/*');
+  const fixing = new URL(page.url()).pathname;
+  assert.equal(inspect(fixing).tasks.length, 3);
+  await post(fixing + '/authorize', { mode: 'yolo', reviewed: inspect(fixing).reviewKey });
+  for (let i = 0; i < 3; i++) {
+    await tick(); await tick();
+    const task = inspect(fixing).tasks[i];
+    assert.equal(task.run_state, 'completed', task.last_error ?? task.answer);
+  }
+  assert.match(forwarded.at(-1).question, /Watch passed, Skip failed/u);
+  assert.ok(forwarded.at(-1).question.includes(fault.cinematicReturn.trials[1].problem));
+  assert.deepEqual(Object.keys(forwarded.at(-1)).sort(), ['files', 'proposeChange', 'question']);
+  assert.deepEqual(forwarded.at(-1).files, forwarded[0].files);
+  assert.doesNotMatch(forwarded.at(-1).question, /scene\.mp4|#pulse|Private signal footage|radio-dialogue/u);
+  const repaired = store.browserQaJobs.get(project, inspect(fixing).tasks.at(-1).delivery_id);
+  assert.equal(repaired.exit_repair, fault.id);
+  assert.equal(repaired.outcome, 'passed');
+  assert.deepEqual(repaired.steps, report.steps);
+  assert.equal((await send(returnPath + '/' + result.id + '/retest?preview=' + repaired.id)).status, 409);
+  // A separate preview of the reviewed proposal also has to keep this exact check.
+  const separate = fixing + '/tasks/' + inspect(fixing).tasks[0].id + '/source-preview';
+  const frozen = { builder: browserBuildSpecialist.id, requestId: randomUUID(), scopeId: fields.scopeId };
+  assert.equal((await send(separate, frozen)).status, 409);
+  assert.equal((await send(separate, { ...frozen, repairExit: result.id })).status, 409);
+  const queued = inspect(await post(separate, { ...frozen, repairExit: fault.id }));
+  assert.equal(queued.state, 'draft');
+  const locked = JSON.parse(queued.tasks.at(-1).input).browserQa;
+  assert.equal(locked.exitRepair, fault.id);
+  assert.deepEqual(locked.steps, report.steps);
+  await page.reload();
+  await page.getByText('Reuse scenes and retest').first().tap();
+  await page.waitForURL('**/retest?preview=*');
+  const restore = await page.locator('form:has([name=previewId])').evaluate(node => Object.fromEntries(new FormData(node)));
+  assert.equal((await send(retest, { ...restore, manifestSha256: 'stale' })).status, 409);
+  await page.getByText('Save with original scenes').tap();
+  await page.waitForURL('**/retest#game-*');
+  const restored = new URL(page.url()).hash.slice(6);
+  assert.equal(await post(retest, restore), retest + '#game-' + restored);
+  const later = store.revisionWebBuild(project, restored).build;
+  assert.deepEqual(later.cinematic.cues, cut.cinematic.cues);
+  assert.equal(later.cinematic.revisionId, repaired.revisionId);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.getByText('Draft same check').tap();
+  await page.waitForURL('**/missions/*');
+  const corrected = new URL(page.url()).pathname;
+  const fixed = await runCheck(corrected);
+  assert.equal(fixed.passed, 2, JSON.stringify(fixed.cinematicReturn));
+  assert.deepEqual(fixed.cinematicReturn.baseline.trials, fault.cinematicReturn.trials);
+  assert.equal(fixed.cinematicReturn.baseline.id, fault.id);
+  assert.equal(fixed.cinematicReturn.reportId, repaired.id);
+  assert.equal(fixed.profile, 'phone');
+  await page.reload();
+  assert.match(await panel.innerText(), /Game source.*Watch · Still passes.*Skip · Fixed/su);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  assert.deepEqual(errors, []);
+  assert.deepEqual(store.revisionWebBuild(project, savedGame).build, cut);
   assert.equal(await readFile(file, 'utf8'), before);
   assert.deepEqual(store.revisionWebBuild(project, original).build, build);
   assert.deepEqual(store.catalog(), []);
