@@ -1712,6 +1712,10 @@ Each build belongs to the selected card version, pinned model and exact film. An
 
 Give a character one look you can recognize in a dialogue box, an engine and a close-up.
 
+**Check lip sync.** Choose a pinned recording, then open **Check lip sync** below the preview. The bars show how far the lips open. Choose a mark and turn on **Close-up**. **Replay 1 second** plays the surrounding sound and movement, then returns to your frame. Use **−1** and **+1** to step through it. Frame 1 starts at zero.
+
+With a timed Kokoro recording, try **Closed** and watch the transition into the next vowel. With an imported track, compare **Open** and **Rest** when available. These marks help you check the take. They do not change it. In a conversation, return to the greeting to see the opening take again.
+
 1. Open **Team → Live characters**, or **Content Studio → Live characters and 3D designs**. Save a card. Open the card and choose **Character studio**. No model or voice service is required for a silent take.
 2. Pick a jacket, headwear and accessory. Try a marigold storm jacket against blue water. Now switch it to midnight. Which version can you recognize on a phone? Open **Face and hair** for the features you want. Drag the character or use **Turn** to inspect the silhouette.
 3. Play a listening turn, a nod or a search. Scrub the 96 frames and try three lights. **Transparent PNG** captures that view at 1024 × 1024 for a portrait or icon. The light and angle on this monitor affect the still. The game model comes with its own four-second gesture, independent of the preview angle.

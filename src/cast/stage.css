@@ -41,6 +41,29 @@
 .cast-tools label { display:grid; grid-template-columns:max-content minmax(0,1fr); align-items:center; gap:9px; }
 .cast-room details { border-top:1px solid var(--rule); padding:0 0 8px; }
 .cast-room summary { font-weight:650; padding:10px 0; margin-bottom:6px; font-size:1.07rem; }
+.cast-cues { margin-top:8px; }
+.cast-cues summary { color:var(--accent); }
+.cast-cues[open] summary { margin-bottom:0; }
+.cast-cue-readout { display:flex; gap:8px; flex-wrap:wrap; justify-content:space-between; align-items:center; }
+.cast-cue-readout span { font:500 .86rem var(--mono); }
+.cast-cue-readout label { display:inline-flex; align-items:center; gap:7px; min-height:44px; margin:0; }
+.cast-cue-readout input[type=checkbox] { width:18px; min-height:18px; height:18px; margin:0; }
+.cast-cues svg { display:block; width:100%; height:30px; margin:0 0 10px; }
+.cast-cues path { stroke:#a4c9c2; stroke-width:6; }
+.cast-cues [data-cue-current] { stroke:var(--accent); stroke-width:9; }
+.cast-marks { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,4rem),1fr)); gap:6px; }
+.cast-marks button.quiet { display:grid; gap:2px; padding:6px 2px; font-size:.91rem; }
+.cast-marks button span { font:500 .9rem var(--mono); }
+.cast-marks .quiet[aria-pressed=true] { background:#332a1f; border-color:var(--accent); color:var(--accent); }
+.cast-cues p { line-height:1.4; margin:10px 0; min-height:2.8em; }
+.cast-cue-play { display:grid; grid-template-columns:48px minmax(0,1fr) 48px; gap:8px; }
+.cast-cue-play button:is(.quiet,.action) { padding:6px; }
+@media (max-width:880px) and (min-height:670px) {
+  .cast-cues :is(summary,button,input) { scroll-margin-top:calc(34svh + 108px); }
+}
+@media (min-width:881px) {
+  .cast-viewport:has(.cast-cues[open]) .cast-stage canvas { max-width:clamp(240px,calc(100svh - 416px),500px); }
+}
 .cast-controls label { color:#e4e1d9; }
 .cast-controls button[data-save] { width:100%; }
 .cast-notice { padding:10px 14px; border-left:3px solid var(--accent); margin:0 0 1em; color:#efc889; }

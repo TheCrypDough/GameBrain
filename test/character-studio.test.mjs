@@ -13,6 +13,7 @@ import { blenderSpecialist, createBlenderRunner } from '../src/blender-runner.mj
 import { castAdvice, castCrew, castPacket, castStep } from '../src/cast/crew.mjs';
 import { defaultLook, looks, readLook } from '../src/cast/look.mjs';
 import { acting } from '../src/cast/model.mjs';
+import { mouthMarks, cueWindow } from '../src/cast/cues.mjs';
 import { buildPortrait, dialogueWave, exportPortrait, speechMotion, voiceLevels } from '../src/cast/render.mjs';
 import { browserQaSpecialist } from '../src/browser-qa-plan.mjs';
 import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
@@ -378,6 +379,86 @@ test('Blender builds a three-camera scene alongside the GLB with a separately ap
     assert.notEqual(store.missions.details(project, auto.split('/').at(-1)).state, 'draft');
     store.library.unpin(project, saved.scene_id);
     assert.equal((await send(screen, { ...request, scopeId: autoScope, requestId: randomUUID() })).status, 409);
+  });
+
+test('speech marks distinguish sound cues from volume and keep one second inside the take', () => {
+  const sounds = '....eeeepouuoona.';
+  const levels = Array(96).fill(75);
+  assert.deepEqual(mouthMarks(undefined), []);
+  assert.deepEqual(mouthMarks(Array(96).fill(0)), []);
+  const marks = mouthMarks(speechMotion(levels, sounds), sounds);
+  const at = key => marks.find(x => x.key === key)?.frame;
+  assert.equal(at('meet'), 9);
+  assert.ok(at('wide') < 9 && at('round') > 9);
+  const burst = levels.map((_,i) => i === 25 ? 90 : i === 24 ? 42 : 0);
+  assert.deepEqual(mouthMarks(burst).map(x => x.key), ['start','peak','rest']);
+  for (let frame = 1; frame <= 96; frame++) {
+    const range = cueWindow(frame);
+    assert.ok(range.start >= 1 && range.start <= frame && range.stop <= 4);
+    assert.equal(range.stop * 24 - range.start + 1, 24);
+    assert.ok(frame <= range.stop * 24);
+  }
+});
+
+test('lip sync close-up, cue replay and speech marks follow the selected recording on a phone',
+  { skip: !chrome || !process.env.GAMEBRAIN_TEST_FFMPEG, timeout: 60000 }, async t => {
+    const { store, open, path, origin, voice } = await fixture(t, { withVoice:true });
+    const mock = t.mock.method(store.content, 'voiceArticulation', () => '....eeeepouuuoaa....');
+    const page = await open();
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.setViewportSize({ width:375, height:812 });
+    await page.goto(origin + path);
+    const frame = page.locator('[data-scrub]');
+    const panel = page.locator('[data-lip-check]');
+    const button = name => panel.getByRole('button', { name });
+    const select = page.locator('[name=voiceId]');
+    await page.waitForFunction(() => !document.querySelector('[data-gesture]').disabled);
+    assert.ok(await panel.isHidden());
+    await select.selectOption(voice.versionId);
+    await panel.locator('summary').click();
+    await button(/Closed · frame 9/u).click();
+    assert.equal(await frame.inputValue(), '9');
+    assert.match(await panel.innerText(), /M, B or P/u);
+    const drawing = () => page.locator('#portrait').evaluate(canvas => canvas.toDataURL().length);
+    const normal = await drawing();
+    await panel.getByLabel('Close-up').check();
+    assert.notEqual(await drawing(), normal);
+    for (const width of [320, 375, 1160]) {
+      await page.setViewportSize({ width, height:812 });
+      assert.ok(await panel.evaluate(el => document.documentElement.scrollWidth <= innerWidth &&
+        [...el.querySelectorAll('button')].every(x => x.offsetHeight >= 44 && x.offsetWidth >= 44)));
+    }
+    await button('Next frame').focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await frame.inputValue(), '10');
+    await button('Previous frame').focus();
+    await page.keyboard.press('Space');
+    await button('Replay 1 second').click();
+    await page.waitForFunction(() => document.querySelector('[data-take]').currentTime > .05);
+    await button('Replay 1 second').waitFor();
+    assert.equal(await frame.inputValue(), '9');
+    assert.ok(await page.locator('[data-take]').evaluate(el => el.paused && el.currentTime < 1.6));
+    await frame.press('End');
+    await button('Replay 1 second').click();
+    await button('Stop replay').click();
+    assert.equal(await frame.inputValue(), '96');
+    assert.ok(await page.locator('[data-take]').evaluate(el => el.paused));
+    await page.getByLabel('Design name').fill('The greeting');
+    await page.locator('[data-save]').click();
+    await page.waitForURL(url => url.pathname === path && url.searchParams.has('take'));
+    await panel.locator('summary').click();
+    await button(/Closed · frame 9/u).click();
+    assert.equal(await frame.inputValue(), '9');
+    await select.selectOption('');
+    assert.ok(await panel.isHidden());
+    mock.mock.restore();
+    await select.selectOption(voice.versionId);
+    await panel.locator('summary').click();
+    assert.equal(await button(/Closed/u).count(), 0);
+    await button(/Open · frame 10/u).click();
+    assert.equal(await frame.inputValue(), '10');
+    assert.deepEqual(errors, []);
   });
 
 test('desktop and phone creators can turn, change, play, scrub, save and revisit a take',
