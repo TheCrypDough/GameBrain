@@ -154,7 +154,7 @@ import { maxInspectionImageBytes } from './raster-image.mjs';
 import { liveCanvasPage, liveCanvasFeed, workingPanel, crewUpdate, crewReports } from './live-canvas-page.mjs';
 import { filmScene, playableScenes, gameScenes, gameScreeningPath } from './saved-scenes.mjs';
 import { rehearsalMoments } from './rehearsal-review.mjs';
-import { rehearsalPanel } from './rehearsal-panel.mjs';
+import { rehearsalPanel, rehearsalThread } from './rehearsal-panel.mjs';
 import { clueSummary, ideaPage, storyEditorPage, videoIdeaPage, writingSummary } from './idea-page.mjs';
 import { firstSequence, firstStory } from './idea-rehearsal.mjs';
 import { ideaAction, ideaDiscussion, ideaPath, ideaRoom, meetingReport, planReport } from './idea-room.mjs';
@@ -7266,6 +7266,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method === 'GET' && !resource) {
             const details = store.projectDetails(projectId);
             const conversation = store.conversation(projectId, Number(url.searchParams.get('chat') ?? 1));
+            const crewNote = url.searchParams.get('crewNote');
+            conversation.rehearsal = rehearsalThread(projectId, store.missions.rehearsalDiscussion(projectId, crewNote), crewNote !== null);
             conversation.guestReview = guestReviewPanel(store, projectId, url.searchParams);
             const scope = store.missions.scope(projectId);
             const guideScope = runner.localTextConfigured && canConsultSpecialists(scope) && typeof runner.validateTask === 'function' ? scope : null;

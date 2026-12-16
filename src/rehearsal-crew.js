@@ -14,7 +14,9 @@ function releaseTrial() {
   if (!trial || trial.field.value === trial.value) return;
   trial = null;
   const panel = document.querySelector('#crew');
-  note.hidden = panel.querySelector('[data-undo]').hidden = true;
+  note.hidden = true;
+  const undo = panel.querySelector('[data-undo]');
+  if (undo) undo.hidden = true;
   panel.querySelectorAll('[data-option]').forEach(button => button.setAttribute('aria-pressed', 'false'));
   panel.querySelector('[role=status]').textContent = 'Trial ended. Your edits are intact.';
 }
@@ -30,6 +32,7 @@ function change(field, value) {
 
 function audition(panel, button) {
   const status = panel.querySelector('[role=status]');
+  const report = panel.querySelector('[data-follow]');
   const undo = panel.querySelector('[data-undo]');
   const index = button.dataset.index ?? trial?.index;
   const field = button === undo ? null : editor.elements.namedItem(button.dataset.control);
@@ -49,6 +52,10 @@ function audition(panel, button) {
   if (field) {
     change(field, button.dataset.value);
     trial = { field, original, index, value: field.value };
+    if (report && !report.elements.observation.value && !report.elements.keep.value) {
+      report.elements.option.value = button.dataset.option;
+      report.elements.option.dispatchEvent(new Event('change'));
+    }
     const summary = panel.querySelector('[data-summary="' + button.dataset.option + '"]');
     const contributor = summary.querySelector('strong').cloneNode(true);
     const changeLabel = game ? '' : ' · ' + summary.querySelector('span').textContent;
@@ -56,7 +63,7 @@ function audition(panel, button) {
   }
   note.hidden = undo.hidden = !trial;
   panel.querySelectorAll('[data-option]').forEach(other => other.setAttribute('aria-pressed', String(other === button)));
-  status.textContent = trial ? 'Trying ' + button.dataset.option + ' in your draft. Save to keep it.' : 'Trial undone. Your other edits are intact.';
+  status.textContent = trial ? button.textContent + ' · Save to keep it.' : 'Trial undone. Your other edits are intact.';
   if (game) editor.querySelector('[data-try="' + index + '"]').click();
   else {
     preview.dispatchEvent(new CustomEvent('rehearse-shot', { detail: Number(index) }));
@@ -67,6 +74,31 @@ function audition(panel, button) {
 function watch(panel) {
   const status = panel.querySelector('[role=status]');
   const ask = panel.querySelector('[data-ask]');
+  if (trial) {
+    // The previous trial stays editable during approval, pause and dispatch.
+    const undo = panel.querySelector('[data-undo]');
+    if (undo) undo.hidden = false;
+    const selected = [...panel.querySelectorAll('[data-option]')].find(button =>
+      button.dataset.control === trial.field.name && button.dataset.value === trial.value);
+    if (selected) {
+      selected.setAttribute('aria-pressed', 'true');
+      const report = panel.querySelector('[data-follow]');
+      if (report) report.elements.option.value = selected.dataset.option;
+    }
+    status.textContent = selected ? 'The earlier trial is still in your draft.' : 'Your trial is still in your draft.';
+  }
+  const form = panel.querySelector('[data-follow]');
+  if (form && !game) {
+    const { option, keep } = form.elements;
+    option.onchange = () => {
+      keep.value = '';
+      keep.disabled = !option.value;
+      for (const group of keep.querySelectorAll('optgroup')) {
+        group.hidden = group.disabled = group.dataset.for !== option.value;
+      }
+    };
+    option.onchange();
+  }
   if (ask?.elements.mode) ask.elements.mode.onchange = () => {
     ask.querySelector('button').textContent = ask.elements.mode.value === 'mission' ? 'Draft crew review' : 'Ask the crew now';
   };
@@ -100,8 +132,9 @@ function watch(panel) {
       const template = document.createElement('template');
       template.innerHTML = result.html;
       const next = template.content.firstElementChild;
-      if (!form && panel.querySelector('[data-response]').innerHTML === next.querySelector('[data-response]').innerHTML) {
-        status.textContent = '';
+      if (!form && next.hasAttribute('data-live') &&
+          panel.querySelector('[data-response] ol')?.textContent === next.querySelector('[data-response] ol')?.textContent) {
+        if (!trial) status.textContent = '';
         return schedule();
       }
       // A first planning grant changes the controls outside this panel. Keep

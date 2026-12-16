@@ -4097,6 +4097,7 @@ function projectCanvas(path, conversation, missions, revision, { workingHistory,
   return `<section id="canvas"><h2>Canvas</h2><div class="detail-grid studio-grid">
     <section class="panel" aria-labelledby="conversation"><h3 id="conversation">Project conversation</h3>
       ${conversation.team?.panel ?? ''}
+      ${conversation.rehearsal ?? ''}
       ${conversation.guestReview?.panel ?? ''}
       ${conversation.releaseStep ?? ''}
       <p class="canvas-team"><a href="${path}/team">Open the studio team directory</a></p>
