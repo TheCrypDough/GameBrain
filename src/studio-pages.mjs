@@ -6218,6 +6218,10 @@ export function materialsPage(project, pinned, { results, plan } = {}) {
 
 const exampleSounds = {
   bell: { title: 'Last Train · platform bell', prompt: 'a small brass bell', durationMs: 2500, seed: 21 },
+  signal: { title: 'Distant signal', prompt: 'a bright large bronze bell tolling, one strong strike with a long hum',
+    durationMs: 2400, seed: 72 },
+  answer: { title: 'The water answers', prompt: 'a single deep bronze church bell in D, dark and distant, one strike',
+    durationMs: 2400, seed: 127 },
   rain: { title: 'Under the canopy', prompt: 'rain on a tin roof', durationMs: 4000, seed: 8 },
   switch: { title: 'Power restored', prompt: 'a small mechanical toggle switch', durationMs: 350, seed: 17 }
 };
@@ -6238,7 +6242,11 @@ export function soundEffectsPage(project, ready, cues, scope, { example, source,
         : !enabled ? `<p><a href="${base}/missions?agents=1#scope">Allow Render for the Sound Effects Designer</a> in this project.</p>`
         : `<p class="muted">Start with a sound or write your own.</p>
           <nav class="row" aria-label="Example sounds"><a class="quiet" href="${path}?example=bell#brief">Platform bell</a>
-            <a class="quiet" href="${path}?example=rain#brief">Roof rain</a><a class="quiet" href="${path}?example=switch#brief">Switch</a></nav>
+            <a class="quiet" href="${path}?example=rain#brief">Roof rain</a><a class="quiet" href="${path}?example=switch#brief">Switch</a>
+            <a class="quiet" href="${path}?example=signal#brief">Distant signal</a>
+            <a class="quiet" href="${path}?example=answer#brief">The water answers</a></nav>
+          ${['signal','answer'].includes(example) && !source ?
+            '<p class="muted">Try two short strikes of Distant signal. Leave a beat, then bring in The water answers. What does the longer pause tell you?</p>' : ''}
           <form method="post" action="${path}">
             <input type="hidden" name="scopeId" value="${e(scope.id)}">
             <input type="hidden" name="requestId" value="${randomUUID()}">

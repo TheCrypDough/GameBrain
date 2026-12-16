@@ -64,12 +64,15 @@ function measureEarshotCue(bytes) {
 
 function describe(result, cue, measured) {
   const take = result?.takes?.[0];
+  // Earshot 1.0.0 omits this member when no options are listed as ignored.
+  // A note can still ring longer than requested. Always use the WAV duration.
+  const ignored = take?.ignored === undefined ? [] : take.ignored;
   if (!Array.isArray(result?.takes) || result.takes.length !== 1 || !Array.isArray(result.files) ||
       result.files.length !== 1 || result.files[0] !== filename || take?.file !== filename ||
       !Number.isFinite(take.dur_s) || Math.abs(take.dur_s - measured.durationSeconds) > 0.001 ||
       take.seed !== cue.seed || typeof result.sound !== 'string' || !design.test(result.sound) || take.id !== result.sound ||
       !Array.isArray(result.why) || !Array.isArray(result.unknown) || !Array.isArray(result.not_in_sound) ||
-      !Array.isArray(take.ignored) || typeof take.checks?.ok !== 'boolean') {
+      !Array.isArray(ignored) || !ignored.every(key => typeof key === 'string') || typeof take.checks?.ok !== 'boolean') {
     throw new Error('The Earshot report did not match the requested take and WAV.');
   }
   // Forward only words from the creator's brief. Never echo raw stdout,
@@ -78,7 +81,7 @@ function describe(result, cue, measured) {
   const missing = [...new Set([...result.unknown, ...result.not_in_sound].filter(word =>
     typeof word === 'string' && word.trim() && phrase.includes(word.toLowerCase())))].slice(0, 12);
   return { sound: result.sound, approximate: !result.why.length, missing, checksPassed: take.checks.ok,
-    durationIgnored: take.ignored.includes('dur'), ...measured };
+    durationIgnored: ignored.includes('dur'), ...measured };
 }
 
 function workerEnvironment() {
