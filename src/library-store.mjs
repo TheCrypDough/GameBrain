@@ -594,6 +594,19 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
         });
       });
     },
+    saveIcon(projectId, { title, label }, snapshot) {
+      return write(() => {
+        project(projectId);
+        const tool = 'GameBrain · Icon Artist';
+        const existing = db.prepare(`${pinnedAssets} AND v.tool = ? AND v.sha256 = ? AND v.filename = ?
+          AND v.preview = 'image/png' AND v.label = ? AND a.title = ? LIMIT 1`)
+          .get(projectId, tool, snapshot.sha256, snapshot.filename, label, title);
+        if (existing) return { assetId: existing.asset_id, versionId: existing.version_id };
+        const saved = saveVersion(null, { title, label, tool, credit: 'GameBrain icon workshop' }, snapshot);
+        pinVersion(projectId, saved.versionId);
+        return saved;
+      });
+    },
     saveArtReplacement(projectId, sourceId, fields, snapshot) {
       return write(() => {
         const source = artDirection.revisionRequest(projectId, sourceId, fields.decisionId);

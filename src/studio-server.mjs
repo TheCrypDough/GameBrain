@@ -107,6 +107,9 @@ import { teaserSubject } from './teaser-responses.mjs';
 import { teaserOptions } from './teaser-advice.mjs';
 import { sceneTeaserPage } from './scene-teaser-page.mjs';
 import { buildMoments, filmMoment, momentPath, sceneToken } from './scene-teaser.mjs';
+import { iconDesign, iconSize, iconLabel, renderIcon, symbols } from './icon-workshop.mjs';
+import { iconPage, iconStyle } from './icon-page.mjs';
+import { iconPack } from './icon-pack.mjs';
 import { createPolyHaven, stationMaterial } from './poly-haven.mjs';
 import { createEarshotRunner } from './earshot-runner.mjs';
 import { createLyriaRunner } from './lyria-runner.mjs';
@@ -184,7 +187,7 @@ import { threeStarters } from './three-starters.mjs';
 import { copyReviewPage, invitationPage, releaseStep } from './studio-pages.mjs';
 
 const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), 'utf8') + '\n' +
-  listeningStyle + '\n' +
+  listeningStyle + '\n' + iconStyle + '\n' +
   await readFile(new URL('./flight-report.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./rescue-report.css', import.meta.url), 'utf8');
 const canvasStyle = await readFile(new URL('./live-canvas.css', import.meta.url), 'utf8');
@@ -199,7 +202,7 @@ const filmProgressScript = await readFile(new URL('./film-progress.js', import.m
 const outcomeReplayScript = await readFile(new URL('./film-outcome-browser.js', import.meta.url), 'utf8');
 const filmMomentScript = await readFile(new URL('./film-moment.js', import.meta.url), 'utf8');
 const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'stage-player.js', 'replay-render.js', 'crew-comparison.js', 'rehearsal-crew.js', 'plan-stage-player.js',
-  'sound-audition.js', 'film-sound-editor.js', 'sound-room.js', 'listening-room.js', 'research-excerpts.js', 'research-frames.js'].map(async file =>
+  'sound-audition.js', 'film-sound-editor.js', 'sound-room.js', 'listening-room.js', 'icon-workshop.js', 'research-excerpts.js', 'research-frames.js'].map(async file =>
   ['/' + file, await readFile(new URL('./' + file, import.meta.url), 'utf8')])));
 const comparisonGuideScript = await readFile(new URL('./comparison-guide.js', import.meta.url), 'utf8');
 const comparisonPracticeScript = await readFile(new URL('./comparison-practice.js', import.meta.url), 'utf8');
@@ -268,6 +271,7 @@ const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,1
 const projectToolsRoute = new RegExp(`^/studio/projects/(${uuid})/tools(?:/(?:(suggest)|(${uuid})(?:/(review))?))?$`);
 const charactersRoute = new RegExp(`^/studio/projects/(${uuid})/characters(?:/([a-z][a-z0-9-]{0,31}))?$`);
 const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(versions)(?:/(${uuid})/(preview|download|pin))?)?$`);
+const iconRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction/icons(?:/(image))?$`);
 const artDirectionRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction(?:/(${uuid})(?:/(draft|inspect|replace))?)?$`);
 const artGenerationRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction/generate(?:/([a-f0-9]{64})/(preview|library))?$`);
 const previewRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/preview(?:/(media|captions))?$`);
@@ -774,6 +778,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
   if (typeof accessKey !== 'string' || accessKey.length < 20 || accessKey.length > 256) {
     throw new Error('The Studio access key must be 20–256 characters.');
   }
+  let packingIcons = false;
   const expectedKey = digest(accessKey);
   async function savedEdits(project, missionId, inline = true, scene, crewResult) {
     const notes = store.reviewDirections(project.id, missionId, inline ? 4 : -1, crewResult);
@@ -1213,7 +1218,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const privateAssets = path.match(privateAssetsRoute);
       const npcDialogue = path.match(npcDialogueRoute);
       const environmentTarget = path.match(environmentRoute);
-      const privateMedia = preview?.[3] || studioPlay?.[3] || materialsTarget?.[3] || androidApk || androidBundle || revisionPackage || blenderModelsTarget?.[3] === 'download' || assetMedia || renderPreview
+      const iconTarget = path.match(iconRoute);
+      const privateMedia = iconTarget?.[2] || preview?.[3] || studioPlay?.[3] || materialsTarget?.[3] || androidApk || androidBundle || revisionPackage || blenderModelsTarget?.[3] === 'download' || assetMedia || renderPreview
         || environmentTarget?.[3] === 'course-map' || ['blend', 'bvh'].includes(motionGenerationTarget?.[4])
         || ['blend', 'cache'].includes(nedoTarget?.[4])
         || tripoModelsTarget?.[3] === 'download' || higgsfieldTarget?.[3] === 'preview' || geniePreviewTarget?.[3] === 'video' || generation?.[3] === 'preview'
@@ -2789,6 +2795,70 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               { title: image.title, label: 'Generated artwork', tool: `${image.provider === 'google-image' ? 'Google Gemini' : 'Sorceress'} · ${image.model}` }, image.snapshot);
             return redirect(response, `${projectUrl}/art-direction/${saved.versionId}`);
           }
+        }
+        if (iconTarget) {
+          const [, projectId, asset] = iconTarget;
+          const project = store.project(projectId);
+          const index = `/studio/projects/${projectId}/art-direction/icons`;
+          back = index;
+          const missions = store.missions;
+          const check = () => {
+            if (sessions.find(origin, request.headers.cookie)?.id !== session.id) {
+              throw new StudioError('Sign in again to use the icon workshop.', 401);
+            }
+          };
+          if (method === 'GET' && !asset) {
+            const scope = missions.scope(projectId);
+            const picked = url.searchParams.get('mission');
+            const discussion = picked && missions.iconDiscussion(projectId, picked);
+            response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; img-src 'self'; script-src 'self'; connect-src 'self'");
+            return page(response, iconPage(project, { query: url.searchParams, discussion, history: missions.iconMissions(projectId),
+              scope: runner.localTextConfigured && canConsultSpecialists(scope) ? scope : null, canSave: Boolean(libraryFiles) }));
+          }
+          if (method === 'GET' && asset === 'image') {
+            const fields = Object.fromEntries(url.searchParams);
+            const output = renderIcon(iconDesign(fields), iconSize(fields.size));
+            response.setHeader('Content-Type', 'image/png');
+            response.setHeader('Content-Length', output.bytes.length);
+            if (fields.download) response.setHeader('Content-Disposition', `attachment; filename="${output.file}"`);
+            return response.end(output.bytes);
+          }
+          if (method !== 'POST' || asset) throw new StudioError('Use the icon workshop controls.', 405);
+          const fields = await formData(request, 4096);
+          check();
+          if (fields.intent === 'ask') {
+            if (!runner.localTextConfigured) throw new StudioError('Connect local specialist conversations first.', 409);
+            const id = missions.draftIconCrew(projectId, fields, (task, input) => runner.validateTask(task, input));
+            return redirect(response, `/studio/projects/${projectId}/missions/${id}`);
+          }
+          const design = iconDesign(fields);
+          if (renderIcon(design, 64).pixelHash !== fields.fingerprint) {
+            throw new StudioError('Preview this design before exporting or saving it.', 409);
+          }
+          if (fields.intent === 'kit') {
+            if (packingIcons) throw new StudioError('An icon set is being prepared. Try again shortly.', 409);
+            packingIcons = true;
+            try {
+              const output = await iconPack(design, () => {
+                if (response.destroyed) throw new StudioError('The icon export was closed.', 409);
+                check();
+              });
+              check();
+              response.setHeader('Content-Type', 'application/zip');
+              response.setHeader('Content-Disposition', `attachment; filename="${output.file}"`);
+              return response.end(output.bytes);
+            } finally { packingIcons = false; }
+          }
+          if (fields.intent !== 'pin' || !libraryFiles) throw new StudioError('Configure Library storage before saving icons.', 409);
+          const size = iconSize(fields.size);
+          const output = renderIcon(design, size);
+          const saved = await libraryFiles.retainIcon(output, snapshot => {
+            check();
+            return store.library.saveIcon(projectId, { title: symbols[design.symbol] + ' icon',
+              label: iconLabel(design) + ' · ' + size + ' px' }, snapshot);
+          });
+          await libraryFiles.verify(store.library.version(saved.assetId, saved.versionId));
+          return redirect(response, `/studio/projects/${projectId}/art-direction/${saved.versionId}`);
         }
         const artTarget = path.match(artDirectionRoute);
         if (artTarget) {

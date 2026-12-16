@@ -26,3 +26,9 @@ Open **Listening room → Try a different cue time**. Choose the bell and enter 
 Ask the crew and try the lead’s check. Then watch on mute. If you can still pick out the same moment, the image itself may be doing some of the work. An earlier sound can direct attention. A later one can confirm what the viewer has already noticed.
 
 Use the timing you prefer, return to the cut and render it. To try it in a game, choose **Use in game** on the finished movie. The private comparison keeps both choices available. [Listening room guide](../../../docs/first-release.md#compare-sound-timing) · [Timing and handoff tests](../../../test/listening-room.test.mjs)
+
+## Turn a film prop into a control
+
+Open the [Icon workshop](../../../docs/first-release.md#transparent-icons). Ask for “A brass suitcase to open inventory at a dark station.” At 24 px, compare the Bold and Detailed versions. Have someone who hasn't seen the film try **Open inventory**. Ask what made them choose a symbol. Next, select the map pin and repeat for **Mark a location**.
+
+A familiar prop can remind a viewer of the story. The control still needs to communicate an action to a player who missed the clue. Keep the text label and test the PNG against the actual scene.

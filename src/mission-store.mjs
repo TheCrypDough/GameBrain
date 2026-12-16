@@ -58,6 +58,8 @@ import { createTeamChecks } from './team-check.mjs';
 import { productionHandoff, prototypePhonePlan, reviewMove, savedGame } from './production-handoff.mjs';
 import { comparisonCrew, comparisonDiscussion, comparisonPlanSource, comparisonReports, comparisonRoles, comparisonStudy } from './comparison-coaching.mjs';
 import { cueLabel, listeningCrew, retakeCrew, soundCrew, soundEvidence, timingOptions } from './sound-review.mjs';
+import { checkedIconOptions, iconCrew } from './icon-crew.mjs';
+import { iconSize } from './icon-workshop.mjs';
 import { cueTime } from './stage-sound.mjs';
 import { releaseExperiment } from './release-experiment.mjs';
 import { comparisonChanges } from './comparison-changes.mjs';
@@ -931,7 +933,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       throw new StudioError('A first playable slice plan keeps its gameplay and playtest handoff together.', 409);
     }
     if (db.prepare(`SELECT 1 FROM mission_task WHERE mission_id = ? AND COALESCE(input -> '$.comparisonCoach',
-      input -> '$.soundReview', input -> '$.listeningReview', input -> '$.cueTrial') IS NOT NULL`).get(missionId)) {
+      input -> '$.soundReview', input -> '$.listeningReview', input -> '$.cueTrial', input -> '$.iconRequest') IS NOT NULL`).get(missionId)) {
       throw new StudioError('The comparison keeps both specialists and the department lead together.', 409);
     }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.planStage') IS NOT NULL").get(missionId)) {
@@ -3168,6 +3170,62 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         ...(candidateId && { candidate: this.soundCandidate(projectId, renderId, takeId, candidateId) }),
         state: detail.tasks.some(task => task.run_state === 'failed') ? 'failed' : detail.state,
         ...(detail.state === 'draft' && current?.id === source.scopeId && current.mode === 'mission' && { reviewKey: detail.reviewKey }) };
+    },
+    iconMissions(projectId) {
+      return db.prepare(`SELECT m.id, m.goal, m.state FROM mission m
+        JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+        WHERE m.project_id = ? AND t.input -> '$.iconRequest' IS NOT NULL
+        ORDER BY m.rowid DESC LIMIT 8`).all(projectId);
+    },
+    iconDiscussion(projectId, missionId) {
+      const detail = this.details(projectId, missionId);
+      const input = detail.iconRequest;
+      if (!input || detail.tasks.length !== iconCrew.length) throw new StudioError('Open a saved icon mission.', 404);
+      const replies = [];
+      const steps = [];
+      for (const [i, task] of detail.tasks.entries()) {
+        if (task.specialist !== iconCrew[i][0]) throw new StudioError('Reopen the original icon mission.', 409);
+        if (task.run_state !== 'completed') break;
+        const proposal = repairResult(missionId, task.id, 'ollama')?.iconProposal;
+        if (!proposal) throw new StudioError('The team needs to repeat this icon proposal.', 409);
+        steps.push(proposal);
+        replies.push({ name: task.specialist, answer: task.answer });
+      }
+      let options;
+      try { options = checkedIconOptions(steps, input.size); }
+      catch { throw new StudioError('The icon designs changed. Run the brief again to compare them.', 409); }
+      return { id: missionId, size: input.size, brief: detail.goal, options, replies,
+        recommendation: steps[2], failed: detail.tasks.some(row => row.run_state === 'failed'), state: detail.state };
+    },
+    draftIconCrew(projectId, { scopeId, requestId, goal, size }, validateTask) {
+      return write(() => {
+        const current = scope(projectId);
+        if (!batchIdPattern.test(requestId ?? '') || !canConsultSpecialists(current) || current.id !== scopeId) {
+          throw new StudioError('Reopen the icon workshop with current Plan permissions.', 409);
+        }
+        const brief = required(goal, 'Icon brief', 400);
+        const iconRequest = { requestId, scopeId, size: iconSize(size) };
+        if (iconRequest.size > 64) throw new StudioError('Choose a review size up to 64 px.');
+        const prior = db.prepare(`SELECT m.id, m.goal, t.input -> '$.iconRequest' AS request
+          FROM mission m JOIN mission_task t ON t.mission_id = m.id WHERE m.project_id = ?
+          AND t.position = 1 AND t.input ->> '$.iconRequest.requestId' = ?`).get(projectId, requestId);
+        if (prior) {
+          if (prior.goal !== brief || !isDeepStrictEqual(JSON.parse(prior.request), iconRequest)) {
+            throw new StudioError('Reopen the icon workshop before changing this brief.', 409);
+          }
+          return prior.id;
+        }
+        const id = create(projectId, { title: 'Choose an icon · ' + iconRequest.size + ' px', goal: brief });
+        for (const [i, [name, instructions]] of iconCrew.entries()) {
+          const input = { ...experimentWork(projectId, specialistNamed(name), current), iconRequest };
+          input.specialistWork.comparison = { kind: 'icons', size: iconRequest.size };
+          const task = { specialist: name, agentId: specialistConsultant.id, action: 'plan', instructions };
+          validateTask(task, input);
+          insertTask(id, i + 1, task, input);
+        }
+        if (current.mode === 'yolo') startReady(id, current);
+        return id;
+      });
     },
     listeningDiscussion(projectId, cutId, candidateId, id) {
       if (!id) id = comparisonCheckMissions(projectId, candidateId, 'listeningReview', 'candidateId')[0]?.id;
@@ -6901,6 +6959,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         playableTeaser: Boolean(firstInput?.playableTeaser),
         comparisonCoach: firstInput?.comparisonCoach,
         soundReview: firstInput?.soundReview,
+        iconRequest: firstInput?.iconRequest,
         listeningReview: firstInput?.listeningReview,
         cueTrial: firstInput?.cueTrial,
         directionBuild: firstInput?.directionBuild && gameDirection(projectId, firstInput.directionBuild.noteId),
@@ -7133,7 +7192,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           if (releaseCandidate && releaseCandidate.scopeId !== current.id) {
             throw new StudioError('Draft another release candidate roundtable under the current scope.', 409);
           }
-          const discussion = input?.comparisonCoach ?? input?.soundReview ?? input?.listeningReview ?? input?.trialRequest;
+          const discussion = input?.comparisonCoach ?? input?.soundReview ?? input?.listeningReview ?? input?.trialRequest ?? input?.iconRequest;
           if (discussion && discussion.scopeId !== current.id) {
             throw new StudioError('Reopen the comparison under the current scope.', 409);
           }
@@ -7298,6 +7357,19 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       if (input?.researchTrial) {
         try { trials.verify(claim.project_id, claim.agent_id, claim.action, claim.position, input); }
         catch (error) { return { blockedReason: error.message }; }
+      }
+      if (input?.iconRequest && input.iconRequest.scopeId !== scope(claim.project_id)?.id) {
+        return { blockedReason: 'Open the icon workshop to confirm the current project permissions.' };
+      }
+      if (input?.iconRequest) {
+        try {
+          const steps = tasks(claim.mission_id).slice(0, claim.position - 1)
+            .map(step => repairResult(claim.mission_id, step.id, 'ollama')?.iconProposal);
+          if (steps.length !== claim.position - 1 || steps.some(value => !value)) throw new Error();
+          input.specialistWork.comparison.options = checkedIconOptions(steps, input.iconRequest.size);
+        } catch {
+          return { blockedReason: 'Reopen the icon workshop. Check the earlier icon proposal before continuing.' };
+        }
       }
       const screening = input?.soundReview ?? input?.listeningReview ?? input?.trialRequest;
       if (screening && screening.scopeId !== scope(claim.project_id)?.id) {
@@ -7596,7 +7668,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (!group) return { blockedReason: 'The Main Studio Agent needs every specialist reply. Plan from a completed reply or ask the team again.' };
         input.canvasReplyPlan = { focus: input.canvasTeamReview.focus, ...group };
       }
-      const compareLead = (input?.comparisonCoach || input?.soundReview || input?.listeningReview) && claim.position === 3;
+      const compareLead = (input?.comparisonCoach || input?.soundReview || input?.listeningReview || input?.iconRequest) && claim.position === 3;
       const briefing = input?.specialistWork?.releaseBriefing;
       const releaseTeam = briefing?.kit || briefing?.test;
       if (releaseTeam) {

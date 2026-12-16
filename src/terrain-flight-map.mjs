@@ -1,26 +1,7 @@
-import { crc32, deflateSync } from 'node:zlib';
+import { encodePng } from './png.mjs';
 import { streetBoxes } from './city-streets.mjs';
 
 export const flightMapFile = 'flight-map.png';
-
-function chunk(name, bytes) {
-  const data = Buffer.alloc(12 + bytes.length);
-  data.writeUInt32BE(bytes.length);
-  data.write(name, 4, 'ascii');
-  bytes.copy(data, 8);
-  data.writeUInt32BE(crc32(data.subarray(4, -4)), data.length - 4);
-  return data;
-}
-
-function encodePng(width, height, pixels) {
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(width);
-  header.writeUInt32BE(height, 4);
-  header[8] = 8;
-  header[9] = 2; // RGB, one unfiltered scanline per row.
-  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
-    chunk('IHDR', header), chunk('IDAT', deflateSync(pixels)), chunk('IEND', Buffer.alloc(0))]);
-}
 
 // Clip each row against the three projected roof edges. The triangles already
 // preserve openings, so a courtyard stays visible even inside a large building.

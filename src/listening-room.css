@@ -49,12 +49,6 @@
 @media (forced-colors:active) {
   .listening button[aria-pressed=true] { border-block-end:4px solid Highlight; }
 }
-body:has(.listening) .header-inner { flex-wrap:wrap; row-gap:0; overflow-wrap:anywhere; }
-@media (max-width:760px) {
-  body:has(.listening) .header-inner { min-height:56px; gap:0 8px; font-size:.875rem; }
-  body:has(.listening) .header-inner nav { gap:0 10px; }
-  body:has(.listening) .header-inner a { min-height:44px; }
-}
 @media (width > 52rem) {
   .listening:has(.listen-actions) { grid-template-rows:auto 1fr; row-gap:1rem; }
   .listening:has(.listen-actions) .listening-notes { grid-column:2; grid-row:1 / span 2; }
