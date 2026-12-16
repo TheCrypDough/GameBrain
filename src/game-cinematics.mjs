@@ -6,6 +6,7 @@ import { createStoryAudio } from './story-audio.js';
 import { isStoryBuild, readStory } from './story-game.mjs';
 import { cueLine, returnAnchors, returnSounds } from './transition-cues.mjs';
 import { isThreeGame } from './three-game.mjs';
+import { courierGame, courierOf } from './sky-courier.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 import { copyAsset, webBuildFingerprint } from './web-build.mjs';
 import { webVtt } from './captions.mjs';
@@ -81,9 +82,55 @@ function insertOnce(source, match, replacement) {
   return source.replace(match, () => replacement);
 }
 
+// Existing Sky Courier builds include their route and scenery seed. Recognize
+// an exported flight without Studio metadata only if the entire player matches.
+async function isFlight(build, html) {
+  const course = courierOf(build);
+  if (course) {
+    if (html === await courierGame(course, build.modelTrial.courierSeed)) return true;
+    throw new StudioError('The saved flight differs from its course. Reopen the original game.', 409);
+  }
+  const data = html.match(/<script type="application\/json" id="route">([^<]{1,4096})<\/script>/u);
+  if (!data) return false;
+  try {
+    const route = JSON.parse(data[1]);
+    return html === await courierGame(route, route.seed);
+  } catch { return false; }
+}
+
+function flightPlayer(html) {
+  // Transform only the verified game script. The creator may have typed
+  // something that looks like source code in a title or delivery.
+  const offset = html.indexOf('<script>/* Three.js');
+  if (offset < 0) throw new StudioError('Choose a compatible flight before adding a cinematic.', 409);
+  let game = html.slice(offset);
+  const after = (mark, code) => { game = insertOnce(game, mark, mark + '\n' + code); };
+  after('function steer(index) {', '    if (window.GameBrainCinematics?.active) return;');
+  after('target = index;', `    window.GameBrainCinematics?.reportMove?.('Steer ' + lanes[index],
+      'Gate ' + (gate + 1) + ' · ' + score + ' points · Shields ' + shields);`);
+  after('gate = score = combo = 0; shields = 2; current = target = 1;',
+    `    window.GameBrainCinematics?.reportMove?.('Restart', race ? 'Race · Gate 1' : 'Flight · Gate 1');`);
+  after('function frame(time) {', '    if (window.GameBrainCinematics?.active) { lastTime = time; return; }');
+  // Score exactly once, before opening the scene. A bound crossing replaces
+  // the short gate tone. An unbound one keeps normal continuous Race timing.
+  game = insertOnce(game, 'cue(392 * 2 ** (combo / 6));', '');
+  game = insertOnce(game, 'combo = 0; cue(95);', 'combo = 0;');
+  after('current = target; startTime = time;', `    const film = window.GameBrainCinematics;
+    const viewing = film?.play(finished ? (shields ? 'delivered' : 'grounded') : 'gate-' + gate);
+    if (film?.active) {
+      active = false;
+      viewing.then(() => {
+        if (race && !finished) drawHud('Steer to resume race');
+        (finished ? el('again') : controls[current]).focus({ preventScroll: true });
+      });
+    } else cue(hit ? 392 * 2 ** (combo / 6) : 95);`);
+  return html.slice(0, offset) + game;
+}
+
 // Hook the actual state transition in a copy. Guessing from labels, button
 // coordinates or elapsed time would also fire for ignored inputs.
 function builtIn(source, kind) {
+  if (kind === 'courier') return flightPlayer(source);
   const player = 'window.GameBrainCinematics';
   const report = player + '?.reportMove?.';
   const restart = `${report}('Restart', 'Back at start');`;
@@ -148,7 +195,7 @@ function builtIn(source, kind) {
   return source;
 }
 
-export async function cinematicSource(webBuilds, build) {
+export async function cinematicSource(webBuilds, build, previousKind) {
   if (build.playableFilm || build.cinematic) throw new StudioError('Choose the original browser game.', 409);
   if (build.files.some(file => file.path.split('/')[0].toLowerCase() === directory)) {
     throw new StudioError('This export already contains the reserved gb-cinematics folder.', 409);
@@ -183,6 +230,11 @@ export async function cinematicSource(webBuilds, build) {
     events.set('setback', 'Lose a chance and try again');
   } else if (isThreeGame(build)) {
     kind = 'three';
+  } else if (previousKind !== 'custom' && await isFlight(build, html)) {
+    kind = 'courier';
+    for (let gate = 1; gate <= 5; gate++) events.set('gate-' + gate, `Gate ${gate} · Before gate ${gate + 1}`);
+    events.set('delivered', 'Delivery complete');
+    events.set('grounded', 'Grounded · Both shields lost');
   } else if (html.includes('get("status").textContent=play(turn,art.getElementById("scene"));') &&
       html.includes('get("action").onclick=()=>{turn++;render()};')) {
     kind = 'guided';

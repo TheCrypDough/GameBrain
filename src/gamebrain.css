@@ -1192,6 +1192,11 @@ textarea { resize: vertical; }
 .game-cinematics .review-video { aspect-ratio: 16 / 9; max-height: 36vh; }
 .game-cinematics [hidden] { display: none; }
 .game-cinematics [name=clearCues] { width: auto; min-height: 0; }
+.project-cuts { margin: 10px 0 18px; }
+.project-cuts summary { padding-block: 12px; color: #addcc7; font-weight: 600; }
+.project-cuts details { border-top: 1px solid var(--rule); }
+.project-cuts small { display: block; color: var(--muted); font-weight: 400; }
+.project-cuts .row { margin: 12px 0; }
 .cue-heading { margin-block: 28px 20px; overflow-wrap: anywhere; }
 .first-player { width: min(100% - 32px, 1000px); margin-inline: auto; padding-bottom: 24px; }
 .first-player [hidden] { display: none; }

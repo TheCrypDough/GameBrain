@@ -960,7 +960,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
     if (previous && (previous.fingerprint !== webBuildFingerprint(original) || store.npcCards.revision(previous.revisionId))) {
       throw new StudioError('Reopen the original game before adding a scene.', 409);
     }
-    await cinematicSource(webBuilds, original);
+    await cinematicSource(webBuilds, original, previous?.kind);
     const pinned = await pinRender(game.projectId, render.id, render.preview, {
       title: render.title, label: `Game scene · ${render.id.slice(0, 8)}`, tool: 'GameBrain Content Studio · FFmpeg'
     }, 'game-scene.mp4', (saved, restored) => {
@@ -1671,7 +1671,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (!captions || url.searchParams.get('hash') !== captions.sha256) throw new StudioError('Check the pinned caption track.', 409);
             return serveCaptions(response, method, captions);
           }
-          const source = await cinematicSource(webBuilds, build);
+          const source = await cinematicSource(webBuilds, build, previous?.kind);
           if (previous && previous.fingerprint !== source.fingerprint) throw new StudioError('The original game changed.', 409);
           const incoming = url.searchParams.get('scene');
           const scenes = cinematicScenes(store, projectId, previous, incoming, url.searchParams.get('track'));
@@ -1684,6 +1684,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               runner.localTextConfigured !== false && typeof runner.validateTask === 'function';
             response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'; media-src 'self'");
             return page(response, cinematicPage(project, { revisionId, label, currentId, current, previous, source,
+              cuts: !incoming && reviewMedia && libraryFiles ? store.content.recentGameCuts(projectId) : [],
               clips: store.library.videoSources(projectId), scope: canPlan && scope, incoming, scenes, replace }));
           }
           if (method !== 'POST') throw new StudioError('Method not allowed.', 405);

@@ -29,9 +29,12 @@ import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { threeGame, threeVersion } from '../src/three-game.mjs';
 import { threeStarters } from '../src/three-starters.mjs';
+import { courierGame, courierVersion } from '../src/sky-courier.mjs';
 import { createWebBuilds, webBuildFingerprint } from '../src/web-build.mjs';
 
 const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
+const flight = { title: 'Dawn post', world: 'islands', sky: 'polar', delivery: 'Carry sunrise to the last island.',
+  gates: ['center', 'left', 'center', 'right', 'center', 'left'], ending: 'The lanterns go out one by one.' };
 const live = { skip: !(chrome && process.env.GAMEBRAIN_TEST_FFMPEG), timeout: 90_000 };
 const guided = guidedGame({ complete: true, message: { role: 'assistant', content: JSON.stringify({
   title: 'Beacon', goal: 'Raise the lamp.', action: 'Raise', css: '#scene{color:gold}', play: 'return "Light " + turn;'
@@ -308,6 +311,42 @@ test('cinematics preserve the export and original game, reuse verified video, an
   assert.equal(recut.cinematic.cues[0].file, 'clip-1.webm');
   assert.equal(await readFile(join(builds, cut.id, 'gb-cinematics/clip-1.mp4'), 'utf8'), 'test video');
   assert.equal((await readFile(join(builds, recut.id, 'index.html'), 'utf8')).split('gb-cinematics/player.js').length, 2);
+});
+
+test('Sky Courier recognizes the original flight, preserves its seed and briefs the crew on the saved crossing', async t => {
+  const { game, send, post, scopeId, store, project, route, builds, get, clip0 } = await studio(t);
+  const courier = { ...flight, delivery: 'target = index;' };
+  const original = await courierGame(courier, 456);
+  const meta = { modelTrial: { courierVersion, courier, courierSeed: 456 } };
+  const source = await game(original, meta);
+  const view = await (await send(source.path)).text();
+  assert.match(view, /Fly the same gate twice/u);
+  assert.match(view, /Gate 5 · Before gate 6/u);
+  assert.doesNotMatch(view, /Event name in your game/u);
+  for (const when0 of ['move', 'gate-0', 'gate-6', 'won', 'custom']) {
+    assert.equal((await send(source.path, { ...source.fields, when0 })).status, 400);
+  }
+  const id = await source.save({ when0: 'gate-3', clip1: clip0, when1: 'grounded', clip2: clip0, when2: 'delivered' });
+  const saved = get(id);
+  assert.equal(saved.cinematic.kind, 'courier');
+  assert.equal(saved.cinematic.revisionId, source.id);
+  assert.deepEqual(saved.cinematic.cues.map(c => c.event), ['gate-3', 'grounded', 'delivered']);
+  assert.equal(await readFile(join(builds, get(source.id).id, 'index.html'), 'utf8'), original);
+  const bytes = await readFile(join(builds, saved.id, 'index.html'), 'utf8');
+  assert.ok(bytes.includes('"seed":456') && bytes.includes('"delivery":"target = index;"'));
+  const path = await post(route(id), { intent: 'team', requestId: randomUUID(), scopeId,
+    transition: 'gate-3', question: 'How can I tell which way to turn?' });
+  const tasks = store.missions.details(project, path.split('/').at(-1)).tasks;
+  assert.equal(tasks.length, 5);
+  const advice = JSON.parse(tasks[0].input).specialistWork.canvasSource;
+  assert.equal(advice.canvasReference.revisionId, id);
+  assert.match(advice.body, /toward gate 4.*Race.*without guessing/u);
+  assert.doesNotMatch(advice.body, /target = index|Secret lane/u);
+  const imported = await game(original);
+  assert.equal(get(await imported.save({ when0: 'gate-1', label: 'Imported' })).cinematic.kind, 'courier');
+  const altered = original.replace('Pick a lane to fly', 'Choose now');
+  assert.match(await (await send((await game(altered)).path)).text(), /Event name in your game/u);
+  assert.equal((await send((await game(altered, meta)).path)).status, 409);
 });
 
 test('bad events, changed media, other projects and conflicting exports cannot produce a partial cut', async t => {
@@ -1428,6 +1467,75 @@ test('decisions, setbacks and both endings ignore underlying shortcuts and retur
   await frame.getByRole('button', { name: 'Follow 2' }).click();
   await choose('Follow 3', 3);
   assert.equal(await frame.locator('#turn').textContent(), 'Complete');
+});
+
+test('Sky Courier preserves race progress on watch, skip and error, honors endings and reports the next steering input', live, async t => {
+  const { game, clip0, bad, open, route, get, post } = await studio(t, true);
+  const { save } = await game(await courierGame(flight));
+  const id = await save({ when0: 'gate-1', clip1: bad, when1: 'gate-2', clip2: clip0, when2: 'delivered',
+    clip3: clip0, when3: 'grounded' });
+  const { page, frame } = await open(id, true);
+  const errors = [];
+  page.on('pageerror', err => errors.push(err.message));
+  const tap = key => frame.locator('#' + key).tap();
+  const status = frame.locator('#status');
+  const state = async () => frame.locator('body').evaluate(node => ['status', 'score', 'shields', 'cue'].map(
+    id => node.querySelector('#' + id).textContent));
+  const end = () => frame.locator('#gb-cinematic').waitFor({ state: 'detached', timeout: 15000 });
+  await tap('race');
+  for (const exit of ['watch', 'skip']) {
+    await tap('center');
+    await ready(frame);
+    await tap('gb-pause');
+    await page.keyboard.press('r');
+    await page.keyboard.press('ArrowLeft');
+    assert.deepEqual((await state()).slice(0, 3), ['Gate 2 of 6', '100', '2']);
+    if (exit === 'watch') await tap('gb-pause');
+    else await tap('gb-skip');
+    await end();
+    await page.waitForTimeout(1650);
+    assert.deepEqual(await state(), ['Gate 2 of 6', '100', '2', 'Steer to resume race  ·  Gold ring left']);
+    assert.equal(await status.getAttribute('aria-busy'), 'false');
+    assert.ok(await frame.locator('#center').evaluate(n => n === document.activeElement));
+    await tap('left');
+    await frame.getByText('Video unavailable. Returning to game.').waitFor();
+    assert.deepEqual((await state()).slice(0, 3), ['Gate 3 of 6', '300', '2']);
+    await tap('reset');
+  }
+  await tap('race');
+  await tap('left');
+  await ready(frame);
+  await tap('gb-skip');
+  assert.deepEqual((await state()).slice(0, 3), ['Gate 2 of 6', '0', '1']);
+  await tap('center');
+  await ready(frame);
+  assert.equal(await status.textContent(), 'Grounded');
+  await tap('gb-skip');
+  assert.ok(await frame.locator('#again').evaluate(n => n === document.activeElement));
+  await tap('again');
+  for (const [i, lane] of flight.gates.entries()) {
+    await tap(lane);
+    if (!i || i === 5) {
+      await ready(frame);
+      await tap('gb-skip');
+    } else {
+      await frame.getByText('Gate ' + (i + 2) + ' of 6', { exact: true }).waitFor();
+      await end();
+    }
+  }
+  assert.deepEqual((await state()).slice(0, 3), ['Delivered', '2100', '2']);
+  const path = await post(route(id) + '/returns', { ...cueFields(get(id), 'gate-1'), name: 'Find the ring' });
+  await page.goto(new URL(path, page.url()).href);
+  const player = page.locator('[data-cue-game] iframe');
+  await player.scrollIntoViewIfNeeded();
+  const testFlight = player.contentFrame();
+  await testFlight.locator('#center').tap();
+  await ready(testFlight);
+  await testFlight.locator('#gb-skip').tap();
+  await testFlight.locator('#left').tap();
+  await page.locator('[data-keep-move]').tap();
+  assert.match(await page.locator('[data-cue-status]').innerText(), /Steer left → Gate 2 · 100 points · Shields 2/u);
+  assert.deepEqual(errors, []);
 });
 
 test('Three.js stops the clock, releases held keys and gives terminal events priority over moves', live, async t => {

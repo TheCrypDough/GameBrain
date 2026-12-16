@@ -9,6 +9,14 @@ const audioControls = readFileSync(new URL('./story-audio-player.js', import.met
 // Explain only the route implied by the binding. The crew has no access to
 // the Godot pack, the answers or a recording of the player's screen.
 export function storyEvent(kind, event) {
+  if (kind === 'courier') {
+    if (/^gate-[1-5]$/u.test(event)) {
+      const n = Number(event.at(-1));
+      return { label: 'gate ' + n, handoff: `Gate ${n} has been scored. The next input steers left, center or right toward gate ${n + 1}. Even in Race, time waits for steering. Help the player find the gold ring without guessing its lane or the score. ` };
+    }
+    if (event === 'delivered') return { label: 'delivery', handoff: 'The sixth gate is scored and the delivery is complete. The player can fly again. ' };
+    if (event === 'grounded') return { label: 'a grounded flight', handoff: 'Both shields are gone. The player can fly again with two shields. ' };
+  }
   if ((kind === 'guided' || kind === 'three') && /^move-\d+$/u.test(event)) {
     return { label: 'move ' + event.slice(5), handoff: '' };
   }

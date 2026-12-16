@@ -901,6 +901,13 @@ export function createContentStore(db, write, project, storyboards, library, can
         ORDER BY j.created_at DESC, j.rowid DESC`).all(projectId, cutId).map(renderRecord);
       return db.prepare(`${completedRender} ORDER BY j.created_at DESC, j.rowid DESC`).all(projectId).map(renderRecord);
     },
+    recentGameCuts(projectId) {
+      // Match cutRender, including opened Director timelines. Teasers and
+      // single shots have different sources and do not belong in this list.
+      return db.prepare(`SELECT j.id, j.created_at, j.result, ${renderedCut} AS cut_id ${completedTask}
+        ${finishedInProject} AND j.provider = 'ffmpeg' AND json_extract(j.result, '$.preview') IS NOT NULL
+        AND ${renderedCut} IS NOT NULL ORDER BY j.created_at DESC, j.rowid DESC LIMIT 6`).all(projectId).map(renderRecord);
+    },
     cutRender(projectId, cutId, renderId) {
       const row = db.prepare(`${completedRender} AND j.provider = 'ffmpeg' AND j.id = ?
         AND ${renderedCut} = ?`).get(projectId, renderId, cutId);
