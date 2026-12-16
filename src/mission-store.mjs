@@ -3652,19 +3652,51 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     firstPlayDiscussion(projectId, responseId) {
       return comparisonCheckMissions(projectId, responseId, 'specialistWork.canvasSource', 'firstPlayId')[0]?.id;
     },
-    // Include ordinary brief discussions only. Production roundtables and
-    // debriefs have separate execution, pause and evidence requirements.
-    briefMeeting(projectId, id = null) {
-      return db.prepare(`SELECT m.id, first.input ->> '$.leadReview.roundtable' AS roundtable,
-          first.input ->> '$.leadReview.brief' AS brief
+    // Accept lead reviews and shared team questions on the brief itself.
+    // Never upgrade a direct message, a note or a production roundtable to a
+    // team discussion. The opening idea and both format crews have their own links.
+    briefMeeting(projectId, id = null, briefId = null) {
+      return db.prepare(`SELECT m.id, m.brief_id, first.input ->> '$.leadReview.roundtable' AS roundtable,
+          b.body AS brief, first.input ->> '$.canvasQuestion.teamPlan' AS team_plan,
+          CASE WHEN last.input ->> '$.canvasTeamReview.playable' THEN 'interactive'
+               WHEN last.input ->> '$.canvasTeamReview.audiencePlan' THEN 'content'
+               ELSE last.input ->> '$.canvasTeamReview.productionKind' END AS direction
         FROM mission m JOIN mission_task first ON first.mission_id = m.id AND first.position = 1
+        JOIN project_brief b ON b.id = m.brief_id AND b.project_id = m.project_id
         JOIN mission_task last ON last.mission_id = m.id AND last.agent_id = ?
-        WHERE m.project_id = ? AND (? IS NULL OR m.id = ?) AND m.brief_id IS NOT NULL
-          AND first.agent_id = ? AND json_type(first.input, '$.leadReview.brief') = 'text'
+        WHERE m.project_id = ? AND (? IS NULL OR m.id = ?)
+          AND (? IS NULL OR m.brief_id = ?)
           AND json_type(last.input, '$.leadReview.assignments') = 'array'
           AND json_type(last.input, '$.roundtableRecipes') IS NULL
           AND json_type(first.input, '$.productionDebrief') IS NULL
-        ORDER BY m.rowid DESC LIMIT 1`).get(studioLead.id, projectId, id, id, leadReviewTeam[0].id);
+          AND ((first.agent_id = ? AND json_type(first.input, '$.leadReview.brief') = 'text')
+            OR (first.agent_id = ? AND first.input ->> '$.canvasQuestion.teamPlan' = 1
+              AND first.input ->> '$.specialistWork.canvasSource.kind' = 'brief'
+              AND first.input ->> '$.specialistWork.canvasSource.postId' = b.id
+              AND json_type(last.input, '$.canvasTeamReview') = 'object'
+              AND NOT EXISTS (SELECT 1 FROM canvas_note WHERE brief_id = b.id)
+              AND NOT EXISTS (SELECT 1 FROM specialist_message WHERE mission_id = m.id)
+              AND NOT EXISTS (SELECT 1 FROM studio_idea i LEFT JOIN paired_idea p ON p.project_id = i.project_id
+                WHERE i.project_id = m.project_id AND m.id IN (i.intro_mission, i.plan_mission, p.plan_mission))))
+        ORDER BY m.rowid DESC LIMIT 1`).get(studioLead.id, projectId, id, id, briefId, briefId,
+          leadReviewTeam[0].id, specialistConsultant.id);
+    },
+    // Canvas polls this while a crew is working. Only read the shared part of
+    // a project discussion, never the job inputs or unrelated mission history.
+    planningUpdate(projectId, briefId, meetingId, scopeId) {
+      const row = db.prepare(`SELECT id, state, scope_id FROM mission
+        WHERE project_id = ? AND brief_id = ? AND id = ?`).get(projectId, briefId, meetingId);
+      if (!row) return;
+      const steps = db.prepare(`SELECT t.specialist, r.state AS run_state, r.last_error,
+          CASE WHEN r.state = 'completed' THEN r.answer END AS answer,
+          j.result -> '$.leadProposal' AS lead_proposal,
+          (SELECT json_group_object(d.option_index, d.mission_id) FROM mission_proposal_draft d
+           WHERE d.source_task_id = t.id) AS proposal_missions
+        FROM mission_task t LEFT JOIN mission_run r ON r.task_id = t.id
+        LEFT JOIN local_job j ON j.task_id = t.id AND j.id = r.delivery_id AND j.provider = 'ollama'
+          AND j.status = 'completed' AND r.state = 'completed'
+        WHERE t.mission_id = ? ORDER BY t.position`).all(row.id);
+      if (steps.length) return { ...row, tasks: steps, stale: Boolean(row.scope_id && row.scope_id !== scopeId) };
     },
     // A follow-up belongs to the individual contribution, even when two
     // crews use the same brief or the creator later chooses a different plan.

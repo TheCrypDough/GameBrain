@@ -70,8 +70,40 @@ function postRow(base, post, { leads, roundtable, scopeId, mode, prototypes, fil
   </li>`;
 }
 
+function canvasDecision({ key, label, work, action, team, title, reason, heading, contribution, answer }) {
+  const link = (item, primary) => `<a ${open}${primary ? ' class="action"' : ''} href="${e(item.href)}">${e(item.label)}</a>`;
+  const reply = answer?.answer ? answer : contribution;
+  const words = [...(reply?.answer || '')];
+  const question = answer?.answer ? [...answer.goal] : [];
+  const quote = words.length ? `${question.length ? `<p>You asked · ${e(question.slice(0, 120).join(''))}${question.length > 120 ? '…' : ''}</p>` : ''}
+    <p class="lc-contributor"><strong>${e(reply.specialist)}${answer?.answer ? ' replied' : ''}</strong>
+    ${e(words.slice(0, 160).join('').trimEnd())}${words.length > 160 ? '…' : ''}</p>` : '';
+  function decision({ title, heading, action, goal }, last) {
+    return `<div class="lc-work">
+      <p class="lc-guide-label">${e(label)}${heading ? ' · ' + e(heading) : ''}</p>
+      <h2>${e(title)}</h2>${goal ? `<p>${e(goal)}</p>` : ''}
+      ${last ? quote : ''}
+      <div class="lc-start-links">${action ? link(action, true) : ''}${last ? link(team, !action) : ''}</div>
+    </div>`;
+  }
+  return `<section data-crew="${e(key)}" aria-label="${e(label)}">
+    ${work.length ? work.map((item, i) => decision(item, i === work.length - 1)).join('') :
+      decision({ title, heading, action, goal: reason }, true)}
+  </section>`;
+}
+
 function firstSteps(base, brief, permissions) {
-  if (permissions.idea && (!permissions.idea.direction || permissions.idea.brief_id === brief?.id)) {
+  if (!permissions.decisions?.length) return startingPoints(base, brief, permissions);
+  const otherStarts = !permissions.idea && (permissions.prototypes || permissions.filmProject);
+  return `${permissions.decisions.map(canvasDecision).join('')}
+    <details data-current-brief="${e(brief.id)}"><summary>${permissions.idea ? 'Your idea' : 'Latest brief and other options'}</summary>
+      ${otherStarts ? startingPoints(base, brief, permissions) : `<p class="lc-excerpt">${e(brief.body)}</p>`}</details>
+    ${otherStarts ? '' : `<div class="lc-start-links">${permissions.idea ? `<a ${open} href="${base}/idea">Idea and team</a>` : ''}
+      <a ${open} href="${base}#revisions">Add a revision</a></div>`}`;
+}
+
+function startingPoints(base, brief, permissions) {
+  if (permissions.idea) {
     const { direction, body } = permissions.idea;
     return `<p class="lc-guide-label">Your idea</p><p class="lc-excerpt">${e(body)}</p>
       <h2>${direction ? creativeGuides[direction === 'content' ? 'audience' : direction].title : 'Watch, play or both?'}</h2>
@@ -558,7 +590,7 @@ function productionPanel(base, { direction, view, cinema, selected }) {
 }
 
 function preview(base, { selected, screening, view, track, note, feed, trial }) {
-  if (!selected) return `<div class="lc-wait"><div data-empty>${feed.firstSteps}</div>
+  if (!selected) return `<div class="lc-wait"><div data-empty tabindex="-1">${feed.firstSteps}</div>
     <a class="action" data-first hidden href="${base}/canvas">Open first revision</a></div>`;
   const path = `${base}/revisions/${e(selected.id)}`;
   if (screening) return `<iframe title="Play ${e(selected.label)}" class="web-player" src="${e(screening.src)}"

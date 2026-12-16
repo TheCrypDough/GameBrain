@@ -117,6 +117,18 @@
   white-space: pre-wrap; margin: 0 0 25px; padding: 0 0 0 15px; border-left: 2px solid var(--mint); }
 .lc-start-links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-top: 20px; }
 .lc-start-links a { display: inline-flex; align-items: center; margin: 0; min-height: 44px; font-size: .9rem; }
+.lc-wait [data-crew] { line-height: 1.5; }
+.lc-wait [data-crew] + [data-crew] { margin-top: 22px; padding-top: 22px; border-top: 1px solid var(--rule); }
+.lc-wait [data-crew] h2 { line-height: 1.18; margin-bottom: 8px; text-wrap: balance; }
+.lc-wait [data-crew] p { margin: 0 0 10px; }
+.lc-wait [data-crew] .lc-contributor { padding-left: 12px; border-left: 2px solid var(--mint); color: inherit; }
+.lc-contributor strong { display: block; color: var(--mint); }
+.lc-work + .lc-work { margin-top: 16px; }
+.lc-work a { margin-top: 0; max-width: 100%; min-height: 44px; }
+.lc-wait [data-crew] .lc-start-links, .lc-wait [data-current-brief] + .lc-start-links { margin-top: 4px; }
+.lc-wait [data-current-brief] { margin-top: 16px; border-top: 1px solid var(--rule); }
+.lc-wait [data-current-brief] summary { padding-block: 12px; }
+.lc-wait [data-current-brief] .lc-excerpt { margin-bottom: 8px; font-size: 1rem; }
 .lc-options a, .lc-thread header a, .lc-queue header a, .lc-tools a { color: var(--muted); text-decoration: none; }
 .lc a:hover, .lc-tools button:hover { color: var(--accent); text-decoration: underline; }
 .lc-finding { border-top: 1px solid var(--rule); padding: 12px 14px; }

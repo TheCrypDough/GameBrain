@@ -78,6 +78,8 @@ A project-specific thread with one roster role. The thread keeps its own questio
 
 The project workspace where the brief, references, proposed work, current preview and review evidence can be seen together.
 
+Before a first revision exists, Canvas follows the latest standalone brief. It shows the team’s progress, the creator’s chosen work and a route back to that discussion. A paired film keeps the two crews separate. Posting a new brief keeps the earlier plan with its original discussion.
+
 ### Working version
 
 The revision that a project opens on its private Canvas across devices. By default Canvas follows the latest revision. The creator can keep one version, return to a previous one or resume following new work. A choice leaves the source workspace, revision review and public release unchanged.
