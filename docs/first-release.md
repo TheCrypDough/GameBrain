@@ -1676,6 +1676,23 @@ The MotionBricks Transition Specialist generates a short SOMA motion between the
 
 On Windows, TensorRT 10.8 and Warp 1.17 ran the official SOMA N1 FP16 model on an RTX 4070 Ti SUPER. A scoped Studio mission used NVIDIA’s walking evaluation sample, generated a 26-frame transition and verified 1.174 meters of horizontal root travel in native Blender 4.4.3. Phone-width Chrome drafted and pinned the motion, and Studio rejected dispatch after the source BVH pin was removed. NVIDIA’s evaluation sample and generated motion stayed local. Live generation on Omarchy and playback of this transition in the target engines remain to be verified. [NVIDIA runtime](https://github.com/NVlabs/motionbricks/blob/54fc563aeaaf819a753d72cc9fdc6713989cdd43/docs/runtime_api.md) · [Studio verification](../test/motionbricks.test.mjs)
 
+### Character studio
+
+Give a character one look you can recognize in a dialogue box, an engine and a close-up.
+
+1. Open **Team → Live characters**, or **Content Studio → Live characters and 3D designs**. Save a card. Open the card and choose **Character studio**. No model or voice service is required for a silent take.
+2. Pick a jacket, headwear and accessory. Try a marigold storm jacket against blue water. Now switch it to midnight. Which version can you recognize on a phone? Open **Face and hair** for the features you want. Drag the character or use **Turn** to inspect the silhouette.
+3. Play a listening turn, a nod or a search. Scrub the 96 frames and try three lights. **Transparent PNG** captures that view at 1024 × 1024 for a portrait or icon. The light and angle on this monitor affect the still. The game model comes with its own four-second gesture, independent of the preview angle.
+4. If you want speech, [audition a line](#character-voice-auditions) and pin your preferred MP3 or WAV. Choose it under **Performance**. FFmpeg reads the first four seconds on the host. The mouth follows the recording’s volume at 24 fps. Use isolated dialogue. Background sound will also open the mouth. This pass does not identify consonants or vowels.
+5. Name the design and choose **Save and pin design**. Studio adds an animated upper body to the private Library. The GLB includes the mesh, materials and animation tracks. Keep the recording separately. Add the file to an engine that reads animated glTF, or download the PNG for a 2D portrait. The model has no full-body skeleton.
+6. For an editable set, configure local Blender and allow **Render** for **Blender Camera and Shots** in Missions. Choose **GLB and editable Blender scene**. Switch from **Close** to **Portrait** to see what the jacket reveals about the role. **Profile** gives the actor room to look toward someone off screen. Draft the screen test or run it under scoped YOLO. The result is a silent 96-frame shot. Use a 24 fps cut and add the original recording at zero for a talking close-up.
+
+Saved designs retain their card version. A new card edit stays separate. Opening a saved design and changing a control creates a working copy. A save with the same inputs reuses that design. When an old recording is unpinned the GLB retains its movement, and the editor warns before you make a silent copy. A new design does not change a released game, a live character or a movie.
+
+Generated Blender scenes clear the factory file browser’s initial folder and turn off the filename stamp. Check any files you edit or import before sharing, including their metadata.
+
+Schema 108 adds private character designs. Before opening an existing Studio, keep a stopped backup of the database and managed assets with the previous app. For rollback restore that backup into a fresh directory with that app. Set aside any work made after the backup. [Migration, recovery and engine checks](../test/character-studio.test.mjs) · [North Sound exercise](../fixtures/film/north-sound/README.md)
+
 ### Voice takes and narration
 
 #### Character voice auditions
@@ -2171,7 +2188,7 @@ Suppose A asks “Can you stop the lift?” and B says “Wait for the bell.” 
 4. **Refresh responses** and pick one response on each side. The project’s **Private responses** inbox can also reopen an earlier reply. Use the pairing to find a question worth testing. The same person could have used both links.
 5. **Draft team review** lets you review the evidence and assignments before you authorize them. **Run team review** starts immediately under scoped YOLO. Marketing passes a question to the specialist for this type of work. The Main Studio Agent reads both handoffs and proposes a next test. Open **Review audience responses** in the conversation to revisit the exact pair. The team works from text. Nothing is posted or edited.
 
-Before opening a populated Studio on schema 107, stop the Studio and back up the database and managed assets together. Keep the previous app with that backup. For rollback, keep any later work separately and restore the pre-upgrade backup to a fresh location with the previous app.
+Before opening a populated Studio on schema 108, stop the Studio and back up the database and managed assets together. Keep the previous app with that backup. For rollback, keep any later work separately and restore the pre-upgrade backup to a fresh location with the previous app.
 
 [Rehearsal and recovery tests](../test/creative-guide.test.mjs) · [Approval and hold tests](../test/live-canvas.test.mjs) · [Team selection tests](../test/film-feedback.test.mjs)
 

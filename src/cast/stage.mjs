@@ -1,0 +1,204 @@
+import * as T from './three.module.js';
+import { acting, makeCharacter, performance as animate } from './model.mjs';
+
+const find = name => document.querySelector('[data-' + name + ']');
+const form = document.querySelector('#cast-form');
+const canvas = document.querySelector('#portrait');
+const notice = find('render-info');
+const audio = find('take');
+const voice = form.elements.voiceId;
+const report = find('take-info');
+const pose = form.elements.pose;
+const scrub = find('scrub');
+const play = find('gesture');
+const turn = find('turn');
+const light = find('light');
+
+function portrait() {
+  const scene = new T.Scene();
+  const camera = new T.OrthographicCamera(-1.85, 1.85, 3.6, -.1, .1, 60);
+  camera.position.set(0, 0, 9);
+  const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
+  renderer.setSize(1024, 1024, false);
+  renderer.toneMapping = T.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.21;
+  const sky = new T.HemisphereLight('#ffe4dd', '#4c548a', 1.04);
+  scene.add(sky);
+  function directional(color, power, x, y, z) {
+    const source = new T.DirectionalLight(color, power);
+    source.position.set(x, y, z);
+    scene.add(source);
+    return source;
+  }
+  const key = directional('#ffe6bf', 2.65, -3.5, 4, 4);
+  const rim = directional('#ffc454', 3.6, -3.4, 2, -3.2);
+  const fill = directional('#90dbff', 3.2, 3.4, 1, -2);
+  const setups = {
+    dusk: ['#ffe4dd', '#4c548a', 1.04, '#ffe6bf', '#ffc454', '#90dbff'],
+    sun: ['#e2f6ff', '#ffe5bf', 1.53, '#fff4da', '#faffff', '#9ee1ff'],
+    stage: ['#fcf5e4', '#656680', 1.15, '#ffebe5', '#db8bbf', '#f9cb9f']
+  };
+  function lights() {
+    const [top, floor, intensity, main, left, right] = setups[light.value];
+    sky.color.set(top);
+    sky.groundColor.set(floor);
+    sky.intensity = intensity;
+    key.color.set(main);
+    rim.color.set(left);
+    fill.color.set(right);
+    canvas.parentNode.dataset.castBackground = light.value;
+  }
+  let rig, mixer;
+  function reset() {
+    if (!rig) return;
+    mixer.stopAllAction();
+    mixer.uncacheRoot(rig.base);
+    scene.remove(rig.base);
+    const materials = new Set();
+    rig.base.traverse(obj => {
+      if (!obj.isMesh) return;
+      obj.geometry.dispose();
+      materials.add(obj.material);
+    });
+    materials.forEach(mat => mat.dispose());
+  }
+  function build(levels) {
+    reset();
+    rig = makeCharacter(T, Object.fromEntries(new FormData(form)));
+    scene.add(rig.base);
+    mixer = new T.AnimationMixer(rig.base);
+    mixer.clipAction(animate(T, rig, pose.value, levels)).play();
+    find('pose').textContent = acting[pose.value][0];
+  }
+  function render() {
+    const frame = Number(scrub.value);
+    find('frame').textContent = String(frame).padStart(2, '0') + ' / 96';
+    mixer.setTime((frame - 1) / 24);
+    rig.base.rotation.y = Number(turn.value) * Math.PI / 180;
+    renderer.render(scene, camera);
+  }
+  lights();
+  return { build, render, lights, close() { reset(); renderer.dispose(); } };
+}
+
+function start() {
+  const stage = portrait();
+  let levels = audio.dataset.levels ? JSON.parse(audio.dataset.levels) : null;
+  let startTime, pending, cursor, animation, playing;
+  function pause() {
+    playing = false;
+    cancelAnimationFrame(animation);
+    audio.pause();
+    play.textContent = 'Play take';
+  }
+  function tick() {
+    if (!playing) return;
+    let seconds = (performance.now() - startTime) / 1000;
+    if (levels && !audio.ended && !audio.paused) {
+      seconds = audio.currentTime;
+      startTime = performance.now() - seconds * 1000;
+    }
+    const frame = Math.min(96, Math.floor(seconds * 24) + 1);
+    if (frame !== Number(scrub.value)) {
+      scrub.value = frame;
+      stage.render();
+    }
+    if (seconds >= 4) return pause();
+    animation = requestAnimationFrame(tick);
+  }
+  play.addEventListener('click', () => {
+    if (playing) return pause();
+    if (scrub.value === '96') scrub.value = '1';
+    playing = true;
+    play.textContent = 'Pause';
+    const offset = (Number(scrub.value) - 1) / 24;
+    startTime = performance.now() - offset * 1000;
+    if (levels && !(offset >= audio.duration)) {
+      audio.currentTime = offset;
+      void audio.play().catch(() => {
+        if (playing) report.textContent = 'Audio playback failed. Showing the saved movement silently.';
+      });
+    }
+    tick();
+  });
+  const rebuild = () => {
+    pause();
+    stage.build(levels);
+    stage.render();
+  };
+  function selectVoice() {
+    if (!voice?.value) return audio.removeAttribute('src');
+    audio.src = voice.selectedOptions[0].dataset.source;
+  }
+  async function timing() {
+    pause();
+    levels = null;
+    selectVoice();
+    const version = voice.value;
+    const key = ++pending;
+    report.textContent = version ? 'Checking speech level…' : '';
+    play.disabled = find('save').disabled = Boolean(version);
+    rebuild();
+    if (!version) return;
+    try {
+      const response = await fetch(form.action + '/timing', {
+        method: 'POST', headers: { Accept: 'application/json' }, body: new URLSearchParams({ voiceId: version })
+      });
+      const data = await response.json();
+      if (key !== pending) return;
+      if (!response.ok || !data.levels) throw new Error(data.error);
+      levels = data.levels;
+      report.textContent = 'Voice timing ready. Play the take to check it.';
+      play.disabled = find('save').disabled = false;
+      rebuild();
+    } catch (error) {
+      if (key !== pending) return;
+      report.textContent = (error.message || 'Could not check timing.') + ' Choose another take or no voice.';
+    }
+  }
+  pending = 0;
+  selectVoice();
+  rebuild();
+  form.addEventListener('change', event => {
+    if (event.target === voice) void timing();
+    else if (event.target.matches('select:not([name="output"])')) rebuild();
+  });
+  scrub.addEventListener('input', () => { pause(); stage.render(); });
+  turn.addEventListener('input', stage.render);
+  find('home').addEventListener('click', () => { turn.value = '0'; stage.render(); });
+  light.addEventListener('change', () => { stage.lights(); stage.render(); });
+  canvas.addEventListener('pointerdown', event => {
+    if (!event.isPrimary || event.button !== 0) return;
+    cursor = { x: event.clientX, turn: Number(turn.value) };
+    canvas.setPointerCapture(event.pointerId);
+  });
+  canvas.addEventListener('lostpointercapture', () => { cursor = null; });
+  canvas.addEventListener('pointermove', event => {
+    if (!cursor || !canvas.hasPointerCapture(event.pointerId)) return;
+    turn.value = cursor.turn + 240 * (event.clientX - cursor.x) / canvas.clientWidth;
+    stage.render();
+  });
+  find('png').addEventListener('click', () => {
+    pause();
+    stage.render();
+    canvas.toBlob(blob => {
+      if (!blob) { notice.textContent = 'PNG unavailable. Check the preview.'; return; }
+      const anchor = document.createElement('a');
+      anchor.href = URL.createObjectURL(blob);
+      anchor.download = 'portrait-' + scrub.value.padStart(2, '0') + '.png';
+      anchor.click();
+      setTimeout(() => URL.revokeObjectURL(anchor.href), 20000);
+    }, 'image/png');
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+  window.addEventListener('pagehide', event => { pause(); if (!event.persisted) stage.close(); });
+  form.addEventListener('submit', () => { pause(); find('save').textContent = 'Saving…'; });
+  window.addEventListener('pageshow', () => { find('save').textContent = 'Save and pin design'; });
+  play.disabled = find('home').disabled = find('png').disabled = false;
+  notice.textContent = '';
+}
+
+try { start(); }
+catch {
+  notice.textContent = 'The 3D preview needs WebGL 2. You can still choose a design and save the model.';
+}

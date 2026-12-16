@@ -62,6 +62,7 @@ import { createGuestReview, guestReviewSchema } from './guest-review.mjs';
 import { invitationResponseSchema } from './invitation-responses.mjs';
 import { createRehearsalSaves, rehearsalSaveSchema } from './rehearsal-saves.mjs';
 import { createCrewComparisons, crewComparisonSchema } from './crew-comparison.mjs';
+import { characterDesigns, characterDesignSchema } from './cast/designs.mjs';
 import { invitationSchema } from './launch-invitation.mjs';
 import { crewDirectionSchema, crewTestSchema } from './crew-tests.mjs';
 import { createScreeningStore, firstScreeningSchema } from './first-screening.mjs';
@@ -291,7 +292,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 107) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 108) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -413,6 +414,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 104) db.exec(invitationResponseSchema);
       if (version <= 105) db.exec(rehearsalSaveSchema);
       if (version <= 106) db.exec(crewComparisonSchema);
+      if (version <= 107) db.exec(characterDesignSchema);
     });
   } catch (error) {
     db.close();
@@ -738,6 +740,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     return id;
   }
   const npcCards = createNpcStore(db, write, project);
+  const designs = characterDesigns(db, write, { library, npcCards, content });
 
   function candidateReview(projectId, missionId) {
     const mission = missions.details(projectId, missionId);
@@ -1029,6 +1032,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     teaserResponses: createTeaserResponses(db, write, content),
     playableFilms,
     npcCards,
+    designs,
     portableEngines: { ...createLocalJobStore(db, write, 'portable-engine'), ...portableResults },
     desktopStartupJobs: createLocalJobStore(db, write, 'desktop-startup'),
     androidStartupJobs: createLocalJobStore(db, write, 'android-startup'),

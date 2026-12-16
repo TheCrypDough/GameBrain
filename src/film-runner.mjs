@@ -1,3 +1,4 @@
+import { measureVoice } from './cast/render.mjs';
 import { execFile } from 'node:child_process';
 import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
@@ -300,6 +301,7 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
   return {
     ...createLocalWorker({ jobs, perform: render }),
     canStage: Boolean(browser && reviewMedia),
+    measureVoice: take => measureVoice(take, libraryFiles, executable),
     canRehearseShot: Boolean(reviewMedia),
     canRenderPlayableTeaser: Boolean(webBuilds && getWebRevision),
     canRenderFilmTeaser: Boolean(reviewMedia && getRevisionPreview),

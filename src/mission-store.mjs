@@ -6595,12 +6595,14 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (!current?.agents.includes(blenderSpecialist.id) || !current.actions.includes('render')) {
           throw new StudioError('Allow Render for the Blender Camera and Shots Specialist in this project’s mission scope.', 409);
         }
-        if (shot.film) {
-          if (shot.film.scopeId !== current.id || !batchIdPattern.test(shot.film.requestId ?? '')) {
+        const request = shot.film ?? shot.screenTest;
+        if (request) {
+          if (request.scopeId !== current.id || !batchIdPattern.test(request.requestId ?? '')) {
             throw new StudioError('Reopen the film settings to review the current render scope.', 409);
           }
           const previous = db.prepare(`SELECT m.id, t.input FROM mission m JOIN mission_task t ON t.mission_id = m.id
-            WHERE m.project_id = ? AND json_extract(t.input, '$.blenderShot.film.requestId') = ?`).get(projectId, shot.film.requestId);
+            WHERE m.project_id = ? AND COALESCE(json_extract(t.input, '$.blenderShot.film.requestId'),
+              json_extract(t.input, '$.blenderShot.screenTest.requestId')) = ?`).get(projectId, request.requestId);
           if (previous) {
             if (!isDeepStrictEqual(JSON.parse(previous.input).blenderShot, shot)) throw new StudioError('Reopen the film settings to change the render.', 409);
             return previous.id;
@@ -6612,7 +6614,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         insertTask(draft, 1, { specialist: blenderSpecialist.name, agentId: blenderSpecialist.id, action: 'render',
           instructions: 'Render the reviewed shot and open the resulting preview for review.' },
         { workspace: current.workspace, blenderShot: shot });
-        if (shot.film && current.mode === 'yolo') startReady(draft, current);
+        if (request && current.mode === 'yolo') startReady(draft, current);
         return draft;
       });
     },

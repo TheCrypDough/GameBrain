@@ -96,6 +96,7 @@ export function createBlenderRunner({ jobs, scratchRoot, libraryFiles, reviewMed
 
   return {
     ...createLocalWorker({ jobs, perform }),
+    portraitScene: blenderSceneWriter(executable, fileURLToPath(new URL('./blender/portrait.py', import.meta.url))),
     async prepareCameraLesson(save) {
       if (preparing) throw new StudioError('A practice scene is already being prepared. Return to Blender shots shortly.', 409);
       preparing = true;

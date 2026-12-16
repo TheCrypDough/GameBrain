@@ -451,7 +451,7 @@ export function createContentStore(db, write, project, storyboards, library, can
       if (timelineCameras && camera) throw new StudioError('Choose either timeline cuts or a named camera.');
       return {
         title: required(input.title, 'Shot title', 100), format: choice(input.format, blenderFormats, 'frame format'),
-        startFrame, endFrame, source, scene: optionalName(input.scene, 'Scene name'), camera,
+        startFrame, endFrame, source: { ...source }, scene: optionalName(input.scene, 'Scene name'), camera,
         ...(timelineCameras && { timelineCameras })
       };
     },

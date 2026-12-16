@@ -1,0 +1,105 @@
+import { Worker } from 'node:worker_threads';
+import { execFile } from 'node:child_process';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+import { inspectGlb, readGlbDocument } from '../glb-model.mjs';
+import { StudioError } from '../studio-fields.mjs';
+import { acting } from './model.mjs';
+
+const run = promisify(execFile);
+const busy = new Set();
+
+async function withScratch(kind, work) {
+  if (busy.has(kind)) throw new StudioError('Another character ' + kind + ' is running. Try again shortly.', 409);
+  busy.add(kind);
+  let directory;
+  try {
+    directory = await mkdtemp(join(tmpdir(), 'gb-character-'));
+    return await work(directory);
+  } finally {
+    busy.delete(kind);
+    if (directory) await rm(directory, { recursive: true, force: true, maxRetries: 3 });
+  }
+}
+
+// Read only the first four seconds, in 1/24 second bins. Track the voice
+// envelope rather than interpreting the words or inferring phonemes.
+export function voiceLevels(samples) {
+  const rms = Array.from({ length: 96 }, (_, frame) => {
+    const start = frame * 1000 * 2;
+    let sum = 0;
+    for (let i = start; i < Math.min(start + 2000, samples.length - 1); i += 2) {
+      sum += (samples.readInt16LE(i) / 32768) ** 2;
+    }
+    return Math.sqrt(sum / 1000);
+  });
+  const peak = Math.max(...rms);
+  if (peak < .001) throw new StudioError('Choose a voice recording with audible speech in its first four seconds.');
+  const reference = Math.max(peak * .38, rms.slice().sort((a,b) => b-a)[5]);
+  const raw = rms.map(level => Math.min(1, Math.max(0, level / reference - .037) ** .62));
+  return raw.map((level, i) => Math.round(100 * Math.max(level, (raw[i+1] ?? 0)*.46, (raw[i-1] ?? 0)*.37)));
+}
+
+export async function measureVoice(take, libraryFiles, executable) {
+  return withScratch('voice check', async directory => {
+    const path = join(directory, 'voice.bin');
+    await libraryFiles.stageAudio(take, path);
+    try {
+      const { stdout } = await run(executable, ['-nostdin', '-v', 'error', '-protocol_whitelist', 'file',
+        '-f', take.filename.toLowerCase().endsWith('.wav') ? 'wav' : 'mp3', '-i', path, '-map', '0:a:0',
+        '-vn', '-ac', '1', '-ar', '24000', '-t', '4', '-f', 's16le', '-'],
+      { encoding: 'buffer', cwd: directory, maxBuffer: 256 * 1024, windowsHide: true, timeout: 20000 });
+      return voiceLevels(stdout);
+    } catch (error) {
+      if (error instanceof StudioError) throw error;
+      throw new StudioError('Could not read this voice recording. Check the pinned audio and FFmpeg.', 409);
+    }
+  });
+}
+
+export async function exportPortrait(look, pose, voice) {
+  const bytes = await new Promise((resolve, reject) => {
+    const worker = new Worker(new URL('./export.mjs', import.meta.url), { workerData: { look, pose, voice }, execArgv: [] });
+    const timer = setTimeout(() => { void worker.terminate(); }, 30000);
+    let output;
+    worker.once('message', value => { output = value; });
+    worker.once('error', reject);
+    worker.once('exit', status => {
+      clearTimeout(timer);
+      if (status || !output) reject(new Error('Character export failed.'));
+      else resolve(Buffer.from(output));
+    });
+  });
+  const counts = await inspectGlb(bytes, bytes.length);
+  const glb = await readGlbDocument(bytes, bytes.length);
+  const animation = glb.animations?.[0];
+  const expected = voice ? 7 : 4;
+  if (counts.animations !== 1 || animation.name !== acting[pose][0] || animation.channels.length !== expected ||
+      animation.samplers.some(({ input }) => glb.accessors[input].max[0] !== 4)) {
+    throw new Error('Character animation does not match the take.');
+  }
+  return { counts, bytes };
+}
+
+export async function buildPortrait({ plan, take }, { libraryFiles, runner }, retain) {
+  return withScratch('export', async directory => {
+    const { look, pose, blender } = plan;
+    if (blender && !runner.portraitScene) throw new StudioError('Set up local Blender to include the scene.', 409);
+    if (take && !runner.measureVoice) throw new StudioError('Set up FFmpeg to use voice timing.', 409);
+    const levels = take ? await runner.measureVoice(take) : null;
+    try {
+      const { counts, bytes } = await exportPortrait(look, pose, levels);
+      const primary = { path: join(directory, 'actor.glb'), filename: 'actor.glb' };
+      await writeFile(primary.path, bytes, { mode: 0o600, flag: 'wx' });
+      const companion = blender ? { path: join(directory, 'screen-test.blend'), filename: 'screen-test.blend' } : null;
+      const blenderVersion = blender ? await runner.portraitScene(directory, companion.path, [primary.path, companion.path]) : null;
+      return await libraryFiles.retainFilePair(primary, companion,
+        (model, scene) => retain({ model, scene, blenderVersion, counts, levels }));
+    } catch (error) {
+      if (error instanceof StudioError) throw error;
+      throw new StudioError('The model or screen test could not be saved. Check the local tools and Library.', 409);
+    }
+  });
+}

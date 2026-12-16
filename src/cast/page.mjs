@@ -1,0 +1,133 @@
+import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { blenderSpecialist } from '../blender-runner.mjs';
+import { e, layout, projectPath } from '../studio-pages.mjs';
+import { looks, defaultLook } from './look.mjs';
+import { acting } from './model.mjs';
+
+export const wardrobeCss = await readFile(new URL('./stage.css', import.meta.url), 'utf8');
+const jobs = {
+  wardrobe: 'Jacket', dye: 'Fabric', hat: 'Headwear', accent: 'Trim', detail: 'Accessory', makeup: 'Makeup',
+  face: 'Face shape', skin: 'Skin tone', hair: 'Hair color', cut: 'Hair style', eyes: 'Eyes', beard: 'Facial hair',
+  expression: 'Expression', pose: 'Gesture'
+};
+
+function select(key, values, picked) {
+  return `<label>${jobs[key]}<select name="${key}">
+    ${Object.entries(values).map(([id,[title]]) =>
+      `<option value="${id}"${id === picked ? ' selected' : ''}>${e(title)}</option>`).join('')}
+  </select></label>`;
+}
+
+function castLabel(settings) {
+  return settings.actor.name + ' · v' + settings.actor.version + ' · ' + settings.name;
+}
+
+function savedFiles(base, saved, allowed, scope) {
+  if (!saved) return '';
+  const { settings } = saved;
+  const version = (asset, id) => '/studio/library/assets/' + e(asset) + '/versions/' + e(id) + '/download';
+  return `<section class="cast-files" id="pinned">
+    <h2>${e(castLabel(settings))}</h2>
+    <p>${settings.counts.triangles.toLocaleString('en-US')} triangles · ${acting[settings.pose][0]} · ${settings.voice ? 'Voice timing' : 'Silent'}${saved.scene_id ?
+      ' · Blender ' + e(settings.blenderVersion) : ''}</p>
+    <div class="row">
+      <a class="quiet" href="${version(saved.modelAsset, saved.model_id)}">Game model .glb</a>
+      ${saved.scene_id ? `<a class="quiet" href="${version(saved.sceneAsset, saved.scene_id)}">Blender scene .blend</a>` : ''}
+      <a href="/studio/library/assets/${e(saved.modelAsset)}#version-${e(saved.model_id)}">Open in Library</a>
+    </div>
+    <p class="muted">These downloads keep the saved performance. Changes in the preview need a new save.</p>
+    ${saved.hasScene && allowed ? `<form method="post" action="${base}/characters/${e(saved.character_id)}/studio/screen">
+      <input type="hidden" name="take" value="${e(saved.id)}">
+      <input type="hidden" name="scopeId" value="${e(scope.id)}">
+      <input type="hidden" name="requestId" value="${randomUUID()}">
+      <div class="cast-fields"><label>Camera<select name="camera"><option>Close</option><option>Portrait</option><option>Profile</option></select></label>
+        <label>Frame<select name="format"><option value="landscape">Landscape</option><option value="square">Square</option><option value="portrait">Portrait</option></select></label></div>
+      <button class="quiet">${scope.mode === 'yolo' ? 'Render four seconds' : 'Draft screen test'}</button>
+      <p class="muted">The 96 frames render silently. Add your recording as narration in a cut at 24 fps.</p>
+    </form>` : saved.scene_id ? `<p>Pin the scene and allow Blender to render in Missions for a four-second screen test.</p>` : ''}
+  </section>`;
+}
+
+export function characterStudio({ projectId, card, history, saved, voices, runner, scope, design }) {
+  const base = projectPath(projectId);
+  const path = base + '/characters/' + card.id + '/studio';
+  const settings = saved?.settings;
+  const appearance = design?.look ?? settings?.look ?? defaultLook;
+  const gesture = design?.pose ?? settings?.pose ?? 'listen';
+  const voiceId = settings?.voice?.id;
+  const voice = voices.find(item => item.version_id === voiceId);
+  const voiceReady = Boolean(voice && runner.measureVoice);
+  const allowed = Boolean(scope?.agents.includes(blenderSpecialist.id) && scope.actions.includes('render'));
+  const native = allowed && runner.portraitScene;
+  const fields = keys => `<div class="cast-fields">${keys.map(key => select(key, looks[key], appearance[key])).join('')}</div>`;
+  const files = savedFiles(base, saved, allowed && runner.portraitScene, scope);
+  return layout('Character studio · ' + card.name, `<div class="cast-room">
+    <a class="back" href="${base}/characters">← Live characters</a>
+    <div class="cast-header"><div><div class="cast-byline">Character studio · Card v${card.version}</div><h1>${e(card.name)}</h1></div>
+      <div class="row"><a href="${base}/content/voice/auditions?cardId=${e(card.id)}&amp;cardVersion=${card.version}&amp;cardLine=greeting">Audition greeting</a>
+        ${history.length ? `<a href="#looks">Saved designs (${history.length})</a>` : ''}</div>
+    </div>
+    <div class="cast-work">
+      <section class="cast-viewport" aria-label="Screen test" id="screen-test">
+        <div class="cast-live">
+        <div class="cast-stage" data-cast-background="dusk">
+          <canvas id="portrait" aria-label="Upper body character preview" width="620" height="620"></canvas>
+          <div class="cast-monitor" aria-hidden="true"><span data-pose>${acting[gesture][0]}</span><span data-frame>01 / 96</span></div>
+          <p role="status" data-render-info>Loading the 3D preview…</p>
+        </div>
+        <div class="cast-tools">
+          <button type="button" class="action" data-gesture disabled>Play take</button>
+          <label>Turn<input data-turn type="range" min="-180" max="180" step="1" value="-13"></label>
+          <button type="button" class="quiet" data-home disabled>Center</button>
+          <button type="button" class="quiet" data-png disabled>Transparent PNG</button>
+        </div>
+        </div>
+        <div class="cast-strip"><label>Lighting<select data-light><option value="dusk">Harbor dusk</option><option value="sun">Daylight</option>
+          <option value="stage">Studio</option></select></label>
+          <label>Frame<input data-scrub type="range" min="1" max="96" value="1"></label></div>
+        <p class="muted">Four seconds at 24 fps. Turn the model to check the fit. Lighting and view affect the preview and PNG.</p>
+      </section>
+      <section class="cast-controls" aria-label="Appearance and export">
+        ${settings && card.version !== settings.actor.version ?
+          `<p class="cast-notice">This look belongs to v${settings.actor.version}. Saving a copy uses the current v${card.version} card.</p>` : ''}
+        ${files}
+        <form method="post" action="${path}" id="cast-form">
+          <input type="hidden" name="cardVersion" value="${card.version}">
+          <input type="hidden" name="requestId" value="${randomUUID()}">
+          <details open><summary>Costume and makeup</summary>
+            ${fields(['wardrobe','dye','hat','accent','detail','makeup'])}
+          </details>
+          <details><summary>Face and hair</summary>
+            ${fields(['skin','face','eyes','hair','cut','beard'])}
+          </details>
+          <details open><summary>Performance</summary>
+            <div class="cast-fields">${select('expression', looks.expression, appearance.expression)}${select('pose', acting, gesture)}</div>
+            ${runner.measureVoice && voices.length ? `<label>Pinned recording<select name="voiceId">
+              <option value="">No voice</option>
+              ${voices.map(take => `<option value="${e(take.version_id)}" data-source="/studio/library/assets/${e(take.asset_id)}/versions/${e(take.version_id)}/preview"${take === voice ? ' selected' : ''}>${e(take.title)} · ${e(take.label)}</option>`).join('')}
+            </select></label>
+            <p class="muted">Use a clear voice without music. Mouth movement follows speech level in the first four seconds. It doesn’t distinguish individual sounds.</p>` :
+              `<p class="muted">Pin an MP3 or WAV and configure FFmpeg on the host to add mouth movement.</p>`}
+            ${voiceId && !voiceReady ? '<p class="cast-notice">The saved voice is unavailable. This preview and new copies start silent.</p>' : ''}
+            <audio data-take preload="none" data-levels="${voiceReady ? e(JSON.stringify(settings.levels)) : ''}"></audio>
+            <p class="muted" role="status" data-take-info></p>
+          </details>
+          <label>Design name<input required name="design" maxlength="64" placeholder="Night watch" dir="auto"></label>
+          <label>Save to Library<select name="output"><option value="model">Animated GLB</option>
+            ${native ? '<option value="scene">GLB and editable Blender scene</option>' : ''}</select></label>
+          ${native ? `<input type="hidden" name="scopeId" value="${e(scope.id)}">` :
+            `<p class="muted">For an editable scene, configure Blender and <a href="${base}/missions?agents=1#scope">allow Render for Blender Camera and Shots</a>.</p>`}
+          <button type="submit" class="action" data-save>Save and pin design</button>
+          <p class="muted">Exports keep the model and movement. Your dialogue, recording and character notes stay in Studio.</p>
+        </form>
+      </section>
+    </div>
+    ${history.length ? `<section id="looks" class="cast-history"><h2>Saved designs</h2>
+     ${history.map(item => `<a href="${path}?take=${e(item.id)}"${saved?.id === item.id ? ' aria-current="true"' : ''}>
+       <strong>${e(castLabel(item.settings))}</strong>
+       <span>${acting[item.settings.pose][0]} · ${item.settings.counts.triangles.toLocaleString('en-US')} triangles · GLB${item.scene_id ? ' + Blender' : ''}</span>
+     </a>`).join('')}</section>` : ''}
+    <script type="module" src="/cast/stage.mjs"></script>
+  </div>`, 'studio');
+}
