@@ -188,6 +188,15 @@ A private link needs a finished comparison under the same planning permissions. 
 
 For film, open **Why these changes?** to see what the specialist wants you to check and the times calculated by the player. On a five-second shot, **Last 0.75 s** starts the sound at 4.25 seconds. Switching to **Halfway in** starts it at 2.5 seconds. Muting the shot ends a sound timing trial.
 
+#### Ask the crew about a playtest or a rendered shot
+
+1. In a saved choice game, choose **Test both endings**. If your project only has Plan enabled, **Allow Test for this project** adds browser testing and leaves Build off. Run the two playtests together. Open either report and follow **Review this decision with the crew**. The result tells you whether the browser reached the check for that exact clue or consequence and matched the words. Replay the decision to judge whether the clue helped.
+2. For a film, render the saved stand-ins with the timing unchanged. Open the MP4 for review and choose **Replay shot**. The player jumps to that shot and stops at the cut. A four-second shot starting at 4 seconds with sound halfway in has a cue at 6 seconds in the file. Listen for it. If any shot settings differ, save the intended timing and render that version before reviewing the change.
+3. Answer the lead’s question in **What did you notice?**. For example, “I heard the rumble but needed another second to spot the train.” Choose **Draft crew review** and approve the mission, or **Ask the crew now** in scoped YOLO. The crew gets a written summary, the selected moment, the previous question and your answer. It cannot hear the MP4 or tell what a player understood.
+4. Compare the two suggestions. **Project conversation** links back to both reports or the rendered shot. Starting a review leaves the saved work, Library and releases alone.
+
+Keep Plan and Test together for games, or Plan and Render for film. After a permission change, rerun the checks or render under the new permissions to start a new review. Existing results stay readable.
+
 #### Try the same scene as a film and a playable film
 
 Choose **Try a playable film** from a film idea, or **Try a standalone film** from a playable idea. This opens a second plan in the same project. Switch versions above the plan. Both keep the opening discussion, brief, project permissions and Library. Each crew keeps its own discussion and selected plans. Creating the second version starts no mission and makes no changes to footage, listings or releases.

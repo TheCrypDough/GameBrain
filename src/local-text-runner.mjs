@@ -133,7 +133,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       : firstScreening ? firstScreeningAdvice(work.roleId, firstScreening, work.crew)
       : work?.editorialReview && !work.crew && editorialAdvice(work.roleId, input.context.goal, movingCue, placement);
     const canvasPlan = input.canvasReplyPlan;
-    const production = work?.rehearsalReview ? rehearsalRequest(work)
+    const production = work?.rehearsalReview ? rehearsalRequest(work, input.context.previousReport)
       : work?.storyboard?.staging ? stageRequest(work)
       : work && canvasPlan?.productionKind && productionRequest(canvasPlan.productionKind);
     const plansToolSearches = Boolean(work?.toolSearchPlan);

@@ -87,6 +87,23 @@ export function createBrowserQaStore(db) {
         AND json_extract(j.input, '$.browserQa.steps[#-1].operation') = 'expect event'
         ORDER BY j.created_at DESC, j.rowid DESC LIMIT 20`).all(projectId, revisionId).map(record);
     },
+    storyResults(projectId, revisionId, manifest, reportId) {
+      // Only pair the two runs of ONE explicit "Test both endings" mission.
+      // A recording or a new attempt at the same revision is a separate result.
+      const eligible = `${reports}
+        AND t.input ->> '$.storyCheck.requestId' IS NOT NULL
+        AND t.input ->> '$.browserQa.source' = 'story-check'
+        AND t.input ->> '$.browserQa.revisionId' = ?
+        AND t.input ->> '$.browserQa.manifestSha256' = ?
+        AND j.result ->> '$.browserQa.revisionId' = t.input ->> '$.browserQa.revisionId'
+        AND j.result ->> '$.browserQa.manifestSha256' = t.input ->> '$.browserQa.manifestSha256'
+        AND j.result ->> '$.browserQa.storyRun' = t.input ->> '$.browserQa.storyRun'`;
+      const args = [projectId, revisionId, manifest];
+      const focus = db.prepare(`${eligible} AND (? IS NULL OR j.id = ?) ORDER BY m.rowid DESC, t.position DESC LIMIT 1`)
+        .get(...args, reportId ?? null, reportId ?? null);
+      if (!focus) return [];
+      return db.prepare(`${eligible} AND m.id = ? ORDER BY t.position`).all(...args, focus.mission_id).map(record);
+    },
     list(projectId, revisionId) {
       return db.prepare(`${reports} AND json_extract(j.result, '$.browserQa.revisionId') = ?
         ORDER BY j.created_at DESC, j.rowid DESC LIMIT 20`).all(projectId, revisionId).map(record);

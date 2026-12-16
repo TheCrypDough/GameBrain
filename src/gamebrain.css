@@ -175,6 +175,14 @@ main { padding-bottom: 72px; }
 #crew button { min-height: 44px; }
 #crew [aria-pressed="true"] { outline: 2px solid var(--ink); outline-offset: 2px; }
 #crew [role=status]:empty { display: none; }
+.production-trial { padding: 12px 14px; margin-block: 12px 20px; background: #202623; border-left: 3px solid var(--accent); overflow-wrap: anywhere; }
+.production-trial h3 { margin: 0; color: var(--accent); font-size: 1rem; }
+.production-trial p, .production-trial .row { margin-block: 10px; font-size: .94rem; }
+.production-trial textarea { width: 100%; display: block; margin-top: 6px; min-width: 0; }
+.production-trial button { min-height: 44px; }
+.production-trial [role=status]:empty { display:none; }
+.production-trial [data-result] { color: var(--ink); }
+.stage-layout:has(.production-trial) > video { max-height: 52svh; margin: 0; }
 .crew-trial { font-size: .94rem; margin-bottom: 10px; overflow-wrap: anywhere; }
 .crew-trial strong { color: var(--accent); }
 .crew-trial:not([hidden]) + .stage-note, #rehearsal:has(.crew-trial:not([hidden])) > p { display: none; }

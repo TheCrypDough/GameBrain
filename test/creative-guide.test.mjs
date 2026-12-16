@@ -15,6 +15,7 @@ import { productionReview } from '../src/production-review.mjs';
 import { courierGame, courierVersion } from '../src/sky-courier.mjs';
 import { beaconRun } from '../fixtures/three/beacon-run/build.mjs';
 import { rehearsalRequest } from '../src/rehearsal-review.mjs';
+import { renderedTrial, testedTrial } from '../src/rehearsal-saves.mjs';
 import { stageRequest, timingExperiment } from '../src/animatic.mjs';
 import { stagePlacements } from '../src/plan-stage.mjs';
 import { retakeAdvice, soundEvidence, soundExercises, timingOptions } from '../src/sound-review.mjs';
@@ -560,12 +561,22 @@ test('two crew options use the actual editor settings and keep each proposal in 
   assert.throws(() => rehearsalRequest({ roleId: 'cinematics-editorial-lead', rehearsalReview: { ...late, kept: { check: 'What changed?' } } })
     .read(JSON.stringify({ pick: 'A', check: 'What changed?' })), /already answered/u);
   assert.throws(() => reply('gameplay-designer', 'a'.repeat(221), { kind: 'game' }));
+  const consequence = rehearsalRequest({ roleId: 'gameplay-designer', rehearsalReview: {
+    kind: 'game', scene: 'The bell swings.', mistake: 'Hide', advance: 'Ring back'
+  } }, 'A · Scene and clue · The ferryman waits.\nShow his intent.');
+  for (const value of ['THE FERRYMAN WAITS!', 'The bell swings']) {
+    assert.throws(() => consequence.read(JSON.stringify({ value, reason: 'Try it.' })), /repeats the clue/u);
+  }
+  for (const [value, reason] of [['No second chance.', 'Raise the stakes.'], ['The ferry drifts.', 'No recovery possible.']]) {
+    assert.throws(() => consequence.read(JSON.stringify({ value, reason })), /try this decision again/u);
+  }
   assert.throws(() => reply('editor', '5 seconds', { kind: 'game' }));
   assert.throws(() => rehearsalRequest({ roleId: 'game-systems-lead', rehearsalReview: { kind: 'game' } })
     .read(JSON.stringify({ pick: 'C', check: 'Test both.' })));
   const lead = rehearsalRequest({ roleId: 'game-systems-lead', rehearsalReview: { kind: 'game', advance: 'Ring back',
     kept: { check: 'With sound off, which version leaves room to work out the clue?' } } });
   assert.throws(() => lead.read(JSON.stringify({ pick: 'B', check: 'Why did you not ring back?' })), /winning move/u);
+  assert.throws(() => lead.read(JSON.stringify({ pick: 'A', check: 'Does the bell stop when hiding or when touching the railing?' })), /possible answers/u);
   const retry = lead.retryFormat('{"pick":"A","check":"Untrusted text"}');
   assert.deepEqual(retry.properties.pick.enum, ['A']);
   assert.equal(retry.properties.check.enum.length, 2);
@@ -787,7 +798,8 @@ function replayFixture() {
       const game = rehearsal.kind === 'game';
       const first = game ? 'The ferryman cups his ear.' : 'Halfway in';
       const next = game ? { rewrittenSentence: 'The ferryman waits with a raised lantern above the rail.' } : { value: 'At the start' };
-      const option = game ? (priorHandoff ? 'The boat sails past.' : first) : (priorHandoff ? first : rehearsal.kept ? '5 seconds' : '3 seconds');
+      const option = game ? (priorHandoff ? (rehearsal.production ? 'A wave swallows the reply.' : 'The boat sails past.') : first) :
+        (priorHandoff ? (rehearsal.production ? 'At the start' : first) : rehearsal.kept ? '5 seconds' : '3 seconds');
       const result = alternatives ? { pick: 'B', check: rehearsal.kept ?
         (game ? 'Does the next beat still feel rushed?' : request.format.properties.check.enum?.[0] ?? rehearsal.kept.check) :
         rehearsal.earlier ? 'When do you first expect a reply?' : 'Is the signal clear?' } :
@@ -1069,14 +1081,182 @@ test('a saved crew trial replays the exact version and hands the answer to a fre
   };
 });
 
+test('production results distinguish repeated decisions, incomplete checks and shifted shot ranges', () => {
+  const kept = { review: { point: { index: 1, label: 'Decision 2' } }, advice: { field: 'setback', value: 'Again' } };
+  const step = { operation: 'expect text', selector: '#feedback', value: 'Again' };
+  const setbacks = { id: 'recovery', mission_id: 'first', revisionId: 'game', profile: 'phone', manifestSha256: 'build',
+    storyRun: 'setbacks', steps: [step, { ...step, value: '' }, step], outcome: 'failed', total: 3, passed: 1 };
+  const victory = { ...setbacks, id: 'end', storyRun: 'victory', outcome: 'passed', passed: 3 };
+  assert.equal(testedTrial(kept, [setbacks]), undefined);
+  for (const other of [{ mission_id: 'second' }, { manifestSha256: 'old' }, { profile: 'desktop' }, { revisionId: 'other' }]) {
+    assert.equal(testedTrial(kept, [setbacks, { ...victory, ...other }]), undefined);
+  }
+  assert.match(testedTrial(kept, [setbacks, victory]).summary, /not confirmed/u);
+  assert.equal(testedTrial(kept, [{ ...setbacks, passed: 3, outcome: 'passed' }, victory]).verified, true);
+  const shots = [{ id: 'a', seconds: 4, sound: 'silence' }, { id: 'b', seconds: 5, sound: 'train', cue: 'middle' }];
+  const board = { id: 'film', version: 2, format: 'landscape', shots: shots.map(({ id, ...standIn }) => ({ id, standIn })) };
+  const render = { animatic: { id: board.id, version: 2, shots }, durationSeconds: 9, format: board.format, preview: {} };
+  assert.match(renderedTrial(kept, board, render).summary, /6\.5 s/u);
+  for (const edit of [{ version: 1 }, { shots: [...shots].reverse() }, { shots: [{ ...shots[0], seconds: 3 }, shots[1]] },
+    { shots: [shots[0], { ...shots[1], cue: 'late' }] }]) {
+    assert.equal(renderedTrial(kept, board, { ...render, animatic: { ...render.animatic, ...edit } }), undefined);
+  }
+});
+
 const rehearsalModel = process.env.GAMEBRAIN_TEST_REHEARSAL_LM_STUDIO;
+async function rehearsalBackend() {
+  const token = process.env.GAMEBRAIN_LM_STUDIO_TOKEN_FILE;
+  return createLmStudioModel({ model: rehearsalModel, address: process.env.GAMEBRAIN_LM_STUDIO_ORIGIN,
+    key: token ? (await readFile(token, 'utf8')).trim() : undefined });
+}
+
+test('the crew can review real browser checks and the rendered shot under fresh production permissions', {
+  skip: !renderEnabled || !process.env.GAMEBRAIN_TEST_CHROMIUM, timeout: rehearsalModel ? 600_000 : 240_000
+}, async t => {
+  const packets = [], errors = [], recovery = {}, records = [];
+  const transport = Boolean(rehearsalModel) || process.env.GAMEBRAIN_TEST_PLAN_STAGE_TRANSPORT === '1';
+  const { store, worker, runner, post, send, origin, screen, mediaRoot } = await crewStudio(t, {
+    fixture: rehearsalModel ? await rehearsalBackend() : replayFixture(), packets, transport, delegate: true, recovery
+  });
+  screen.on('pageerror', error => errors.push(error.message));
+  const locate = selector => screen.locator(selector);
+  const fields = selector => locate(selector).evaluate(form => Object.fromEntries(new FormData(form)));
+  const idOf = location => new URL(location, origin).searchParams.get('crew');
+  for (const kind of ['game', 'film']) {
+    const { project, base, game, saved, revision, path } = await savedRehearsal(kind, post, store);
+    const mode = game ? 'mission' : 'yolo';
+    async function finish(id) {
+      const detail = () => store.missions.details(project, id);
+      const { state, reviewKey, tasks } = detail();
+      if (game) {
+        assert.equal(state, 'draft');
+        await post(base + '/missions/' + id + '/authorize', { mode, reviewed: reviewKey });
+      } else assert.equal(state, 'ready');
+      for (let i = 0; i < tasks.length * 2; i++) { await worker.tick(); await runner.stop(); }
+      assert.ok(detail().complete, JSON.stringify(detail().tasks.map(task => [task.run_state, task.answer, task.last_error])));
+      if (transport && detail().rehearsalSource) assert.ok(detail().tasks.every(task =>
+        task.model_provider === 'OpenBot transport / ' + (rehearsalModel ? 'LM Studio' : 'Ollama')));
+      return detail();
+    }
+    // Place another shot after the chosen one so a normal end of playback cannot pass the replay test.
+    const timing = { ...saved, seconds1: '4', sound1: 'train', cue1: 'late', intent: 'timing',
+      scene2: 'sunrise', seconds2: '2', move2: 'still', sound2: 'silence', cue2: 'start' };
+    if (!game) store.storyboards.update(project, saved.requestId, 'add', randomUUID(), {
+      expected: '1', title: 'Dawn', picture: 'The city wakes up.'
+    });
+    const original = game ? path : await post(path.replace('/1/rehearse', '/2/rehearse'), timing);
+    const review = await finish(idOf(await post(original + '?crewReview=1', { index: '1', requestId: randomUUID(),
+      mode, observation: game ? 'Private earlier note. Help me see why hiding costs me the ferry.' :
+        'Private earlier note. Bring the rumble halfway into this shot.', scopeId: '' })));
+    const trial = { trialMission: review.id, trialOption: 'B' };
+    const selected = store.missions.rehearsalReview(project, review.rehearsalSource, review.id).steps[1].advice.value;
+    if (game) await post(path, { ...saved, label: 'Kept crossing', setback1: selected, ...trial,
+      sha256: store.revisionWebBuild(project, revision).build.files[0].sha256 });
+    const gameId = game && store.latestRevision(project).id;
+    const editor = game ? base + '/revisions/' + gameId + '/story' : await post(original, { ...timing, cue1: selected, ...trial });
+    const source = game ? { kind, id: gameId, version: webBuildFingerprint(store.revisionWebBuild(project, gameId).build) } :
+      { ...review.rehearsalSource, version: 4 };
+    const qa = base + '/workbench/browser-qa?revision=' + gameId;
+    const action = editor + '?crewReview=1';
+    await screen.goto(origin + (game ? qa + '#story-checks' : editor));
+    const grant = locate(game ? '#story-checks .production-access' : '[data-next] .production-access');
+    const before = store.missions.scope(project);
+    if (game) {
+      const setup = await fields('#story-checks .production-access');
+      assert.equal((await send(qa, { ...setup, allow: 'storyTest', phone: 'yes' })).status, 409);
+      assert.equal((await send(qa, { ...setup, allow: 'storyTest', manifestSha256: 'old' })).status, 409);
+    } else await grant.locator('[name=automatic]').check();
+    await grant.locator('button').tap();
+    const submit = game ? '#story-checks button[value=story]' : '[data-next] button[form=stage-settings]';
+    await locate(submit).waitFor();
+    const scope = store.missions.scope(project);
+    assert.notEqual(scope.id, before.id);
+    assert.deepEqual(scope.actions, ['plan', game ? 'test' : 'render']);
+    assert.equal(store.missions.list(project).length, 1);
+    const renderFields = !game && await fields('#stage-settings');
+    await locate(submit).tap();
+    await screen.waitForURL('**/missions/*');
+    const production = await finish(new URL(screen.url()).pathname.split('/').at(-1));
+    const jobId = production.tasks[0].delivery_id;
+    const proof = store.missions.rehearsalResult(project, source, jobId);
+    assert.ok(proof?.active, JSON.stringify(proof?.result));
+    const result = proof.result;
+    const output = game ? qa + '&report=' + jobId : base + '/content/renders/' + jobId + '/storyboard';
+    await screen.goto(origin + output + '#kept-check');
+    assert.equal(await locate('#kept-check [data-result]').textContent(), result.summary);
+    assert.ok(await screen.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    if (game) {
+      assert.match(result.summary, /Decision 2 consequence matched the saved text.+recovery passed.+Victory passed/u);
+      assert.equal(result.reports.length, 2);
+      for (const id of result.reports) assert.equal(await locate('#report-' + id + ' a[href="#kept-check"]').count(), 1);
+    } else {
+      assert.match(result.summary, /MP4 · 10 s.+Shot 2 runs from 4 to 8 s/u);
+      assert.ok(result.summary.includes('Sound scheduled at ' + (selected === 'middle' ? 6 : 4) + ' s'));
+      await locate('[data-replay-render]').tap();
+      await screen.waitForFunction(() => {
+        const video = document.querySelector('video');
+        return !video.paused && video.currentTime > 4.05 && video.currentTime < 6;
+      });
+      await locate('video').evaluate(async video => { video.pause(); await video.play(); });
+      await screen.waitForFunction(() => document.querySelector('[data-replay-render] + [role=status]').textContent === 'Shot finished.');
+      assert.ok(await locate('video').evaluate(video => video.paused && video.currentTime > 7.9 && video.currentTime < 8 && video.duration > 9));
+      const changed = await post(editor, { ...renderFields, requestId: randomUUID(), seconds0: '3' });
+      const mismatch = (await finish(changed.split('/').at(-1))).tasks[0].delivery_id;
+      const html = await (await send(base + '/content/renders/' + mismatch + '/storyboard')).text();
+      assert.match(html, /different settings/u);
+      assert.doesNotMatch(html, /data-production-reply/u);
+      assert.equal((await send(action, { ...await fields('[data-production-reply]'), productionId: mismatch, observation: 'Wrong timeline' })).status, 409);
+    }
+    packets.length = 0;
+    const form = locate('[data-production-reply]');
+    await form.locator('textarea').fill(game ? 'I lost the ferry. Show me what the ferryman expects without giving away the answer.' :
+      'I heard the rumble. Give me another second to notice the train before the cut.');
+    const request = await fields('[data-production-reply]');
+    assert.equal((await send(action, { ...request, scopeId: before.id })).status, 409);
+    assert.equal((await send(action, { ...request, index: '0' })).status, 409);
+    assert.equal((await send(action, { ...request, productionId: 'invalid' })).status, 409);
+    assert.equal((await send(action, { ...request, productionId: '' })).status, 409);
+    await form.locator('button').tap();
+    await screen.waitForURL('**?crew=*#crew');
+    const reply = idOf(screen.url());
+    assert.equal(idOf(await post(action, request)), reply);
+    assert.equal((await send(action, { ...request, observation: 'Changed after dispatch.' })).status, 409);
+    await finish(reply);
+    if (rehearsalModel) t.diagnostic(kind + ' · ' + JSON.stringify(store.missions.rehearsalReview(project, source, reply).steps.map(step => step.advice)));
+    assert.ok(packets.length >= 3);
+    for (const packet of packets) {
+      assert.equal(packet.rehearsal.production, result.summary);
+      assert.equal(packet.rehearsal.observation, request.observation);
+      assert.ok(!JSON.stringify(packet).includes(jobId));
+      assert.doesNotMatch(JSON.stringify(packet), /Private earlier note|secret ending|secret description/u);
+    }
+    const thread = await (await send(base + '?crewNote=' + reply)).text();
+    assert.ok(thread.includes(jobId) && thread.includes(result.summary));
+    const next = store.missions.saveScope(project, { workspace: await realpath(mediaRoot), agentIds: [specialistConsultant.id],
+      actions: ['plan'], mode: 'mission' });
+    assert.equal((await send(action, { ...request, scopeId: next, requestId: randomUUID() })).status, 409);
+    assert.doesNotMatch(await (await send(output)).text(), /data-production-reply/u);
+    assert.equal(store.library.projectAssets(project).length, 0);
+    records.push({ project, source, reply, result });
+  }
+  assert.deepEqual(errors, []);
+  recovery.verify = async (restored, files, relocated) => {
+    for (const { project, source, reply, result } of records) {
+      const review = restored.missions.rehearsalDiscussion(project, reply);
+      assert.deepEqual(review.production, result);
+      assert.deepEqual(restored.missions.rehearsalResult(project, source, result.job).result, result);
+      if (source.kind === 'film') await createReviewMedia({ storageDirectory: join(relocated, 'review-media') })
+        .verify(restored.content.render(project, result.job).preview);
+      else await files.verify(restored.revisionWebBuild(project, source.id).build);
+    }
+  };
+});
+
 test('OpenBot and a loaded LM Studio model revise the selected game and film trials', {
   skip: !rehearsalModel, timeout: 600_000
 }, async t => {
   const packets = [];
-  const token = process.env.GAMEBRAIN_LM_STUDIO_TOKEN_FILE;
-  const fixture = createLmStudioModel({ model: rehearsalModel, address: process.env.GAMEBRAIN_LM_STUDIO_ORIGIN,
-    key: token ? (await readFile(token, 'utf8')).trim() : undefined });
+  const fixture = await rehearsalBackend();
   const { store, runner, worker, post } = await crewStudio(t, { fixture, packets, transport: true, delegate: true });
   for (const kind of ['game', 'film']) {
     const { game, project, action, path, saved, revision, base } = await savedRehearsal(kind, post, store);
