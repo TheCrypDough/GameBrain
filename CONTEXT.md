@@ -172,6 +172,8 @@ The creator can report what happened in one trial. The Project Lead passes a rev
 
 A saved trial links the specific proposal the creator tried to the new private game revision or timed storyboard version. Editing the suggested field by hand ends the trial. Other edits can be saved alongside it. The creator can replay the saved decision or shot while keeping a separate draft. Replying to the lead starts a new review of that saved moment with the previous question and the creator’s answer. The link stays in Studio, outside playable files, storyboard content and release evidence.
 
+The creator can also answer from the saved work’s playtest reports or rendered stand-ins. The two browser runs must come from one mission on the same build. A text check belongs to a numbered decision. A rendered shot uses the saved sequence’s full timing so an earlier change cannot silently move its cue. The next crew receives a written result and the creator’s observation. The project conversation links back to the private evidence. Each new review uses the current project permissions.
+
 ### Sound comparison
 
 The creator hears two timings of one recorded rehearsal scene. A keeps the current start. B moves the same sound. One second of a neighbouring shot can put the cut in context. A private recording of B copies the encoded picture. Choosing it changes only the selected use of the scene in the open editor. The creator saves the draft or makes a revision separately. An offline listener can compare the two recordings before revealing the change.

@@ -37,10 +37,62 @@ function requestedDetail(point) {
   return '';
 }
 
-function reviewLink(base, source, id) {
+function editorPath(base, source) {
   const path = source.kind === 'game' ? '/revisions/' + source.id + '/story' :
     '/content/storyboards/' + source.id + '/' + source.version + '/rehearse';
-  return base + path + '?crew=' + id + '#crew';
+  return base + path;
+}
+
+function reviewLink(base, source, id) {
+  return editorPath(base, source) + '?crew=' + id + '#crew';
+}
+
+function evidenceLink(base, { production, source }) {
+  if (!production) return '';
+  const game = source.kind === 'game';
+  const path = game ? '/workbench/browser-qa?revision=' + source.id + '&amp;report=' + production.job :
+    '/content/renders/' + production.job + '/storyboard';
+  return `<p class="production-source"><a href="${base + path}#kept-check" target="_blank" rel="noopener">${game ? 'Both playtests' : 'Rendered shot'}</a>
+    · ${e(production.summary)}</p>`;
+}
+
+export function productionTrialPanel(projectId, info, scope, configured) {
+  if (!info) return '';
+  const { source, kept, result, active } = info;
+  const { review, name, advice } = kept;
+  const { point } = review;
+  const game = source.kind === 'game';
+  const base = projectPath(projectId);
+  const editor = editorPath(base, source);
+  if (!game && !result) return `<p class="review">This preview uses different settings from the saved storyboard.
+    <a href="${editor}#crew">Review the saved timing</a> before asking the crew about that version.</p>`;
+  const lead = review.steps[2];
+  const replay = game ? `<a href="${editor}#crew" target="_blank" rel="noopener">Replay the decision</a>` :
+    `<button type="button" class="quiet" data-replay-render data-start="${result.start}" data-end="${result.end}" hidden>Replay shot ${point.index + 1}</button>
+    <span role="status"></span>`;
+  const form = active && configured ? `<form method="post" data-production-reply action="${editor}?crewReview=1">
+    <input type="hidden" name="requestId" value="${randomUUID()}">
+    <input type="hidden" name="scopeId" value="${scope.id}">
+    <input type="hidden" name="answerTrial" value="${review.id}">
+    <input type="hidden" name="index" value="${point.index}">
+    <input type="hidden" name="productionId" value="${result.job}">
+    <label>What did you notice?<textarea name="observation" rows="2" maxlength="400" required
+      placeholder="${game ? 'I saw the signal but still guessed what to do.' : 'I heard the train before I could read the sign.'}"></textarea></label>
+    <p>The crew reads the saved ${game ? 'decision' : 'shot settings and notes'}, question, result and your answer.
+      You judge ${game ? 'how it plays' : 'picture and sound'}.</p>
+    <button class="action">${scope.mode === 'yolo' ? 'Ask the crew now' : 'Draft crew review'}</button></form>` : '';
+  return `<section id="kept-check" class="production-trial">
+    <h3>${point.label} · ${e(name)}</h3>
+    <p>${rehearsalFields[advice.field]} · ${e(advice.label)}</p>
+    ${result ? `<p data-result>${e(result.summary)}</p>` : '<p>Run both endings together to check this saved change.</p>'}
+    <p><strong>${e(lead.name)}</strong> · ${e(lead.advice.check)}</p>
+    <div class="row">${replay}
+      ${result?.reports ? result.reports.map((id, i) => `<a href="#report-${id}">${i ? 'Victory' : 'Recovery'} report</a>`).join('') : ''}
+    </div>
+    ${form || (!result ? '' : !active ?
+      `<p>For a new crew review, use the current version with Plan and ${game ? 'Test' : 'Render'} enabled together. Run the ${game ? 'checks' : 'render'} under those permissions.</p>` :
+      '<p>Configure a local text model for crew review.</p>')}
+  </section>`;
 }
 
 function trialLabel(review, selection) {
@@ -69,6 +121,7 @@ function keptPanel(base, { kept, configured, current, scope }) {
         <button class="action">${scope.mode === 'yolo' ? 'Ask the crew now' : 'Draft crew review'}</button>
       </form></details>` : ''}
     <a href="${reviewLink(base, review.source, id)}" target="_blank" rel="noopener">Original comparison</a>
+    ${game ? ` · <a href="${base}/workbench/browser-qa?revision=${kept.target.id}#story-checks">Test both endings</a>` : ''}
   </div>`;
 }
 
@@ -84,6 +137,7 @@ export function rehearsalThread(projectId, review, open) {
   const proposals = rehearsalProposals(review);
   return `<details class="project-team" id="rehearsal-thread"${open ? ' open' : ''}>
     <summary>Rehearsal · ${e(title)} · ${e(point.label)}</summary>
+    ${evidenceLink(base, review)}
     ${replayQuestion(point)}${point.observation ? `<p><strong>You</strong> · ${e(point.observation)}</p>${requestedDetail(point)}` : ''}
     ${point.earlier && planner.advice ? `<p><strong>${e(planner.name)} → ${e(steps[1].name)}</strong> · ${e(planner.advice.direction)}</p>` : ''}
     ${proposals.map(({ name, advice }, index) => advice ? `<p><strong>${e(name)}</strong> · ${trialLabel(review, 'AB'[index])} · ${rehearsalFields[advice.field]}<br>${e(advice.label)}<br>${e(advice.reason)}</p>` : '').join('')}
@@ -170,6 +224,6 @@ export function rehearsalPanel(projectId, moments, review, options) {
       `<p>${options.dispatch ? 'Open the mission to check this handoff.' : 'Studio dispatch is on hold.'}</p>`}`;
   const links = revising || point.kept ? `<p><a href="${base}?crewNote=${id}#rehearsal-thread" target="_blank" rel="noopener">Project conversation</a>
     ${revising ? `· <a href="${reviewLink(base, review.source, review.previousId)}" target="_blank" rel="noopener">Previous review</a>` : ''}</p>` : '';
-  return panel(`${proposals}${links}<a href="${base}/missions/${id}" target="_blank" rel="noopener">Open mission in a new tab</a>
+  return panel(`${evidenceLink(base, review)}${proposals}${links}<a href="${base}/missions/${id}" target="_blank" rel="noopener">Open mission in a new tab</a>
     ${!live && options.current && (ready || stale || stopped || reviewKey) ? `<details><summary>Ask about another moment</summary>${ask()}</details>` : ''}`, live);
 }

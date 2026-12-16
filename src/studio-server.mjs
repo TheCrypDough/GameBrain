@@ -154,7 +154,7 @@ import { maxInspectionImageBytes } from './raster-image.mjs';
 import { liveCanvasPage, liveCanvasFeed, workingPanel, crewUpdate, crewReports } from './live-canvas-page.mjs';
 import { filmScene, playableScenes, gameScenes, gameScreeningPath } from './saved-scenes.mjs';
 import { rehearsalMoments } from './rehearsal-review.mjs';
-import { rehearsalPanel, rehearsalThread } from './rehearsal-panel.mjs';
+import { productionTrialPanel, rehearsalPanel, rehearsalThread } from './rehearsal-panel.mjs';
 import { clueSummary, ideaPage, storyEditorPage, videoIdeaPage, writingSummary } from './idea-page.mjs';
 import { firstSequence, firstStory } from './idea-rehearsal.mjs';
 import { ideaAction, ideaDiscussion, ideaPath, ideaRoom, meetingReport, planReport } from './idea-room.mjs';
@@ -192,7 +192,7 @@ const cameraCrewScript = await readFile(new URL('./camera-crew-browser.js', impo
 const filmProgressScript = await readFile(new URL('./film-progress.js', import.meta.url), 'utf8');
 const outcomeReplayScript = await readFile(new URL('./film-outcome-browser.js', import.meta.url), 'utf8');
 const filmMomentScript = await readFile(new URL('./film-moment.js', import.meta.url), 'utf8');
-const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'stage-player.js', 'rehearsal-crew.js', 'plan-stage-player.js',
+const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'stage-player.js', 'replay-render.js', 'rehearsal-crew.js', 'plan-stage-player.js',
   'sound-audition.js', 'film-sound-editor.js', 'sound-room.js'].map(async file =>
   ['/' + file, await readFile(new URL('./' + file, import.meta.url), 'utf8')])));
 const comparisonGuideScript = await readFile(new URL('./comparison-guide.js', import.meta.url), 'utf8');
@@ -1818,6 +1818,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.', 401);
             };
             checkSession();
+            if (fields.productionId !== undefined && (fields.intent || !/^[a-f0-9]{64}$/u.test(fields.productionId))) {
+              throw new StudioError('Choose the saved playtest or render for a new crew review.', 409);
+            }
             if (fields.intent) {
               id = required(fields.id, 'Review mission', 36);
               const review = store.missions.rehearsalReview(projectId, source, id);
@@ -1827,6 +1830,16 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               else store.missions.setPaused(projectId, id, intent === 'pause');
             } else {
               if (!configured || !await runner.localTextReady?.()) throw new StudioError('Check the local text model before asking the crew.', 409);
+              if (fields.productionId !== undefined) {
+                if (source.kind === 'film') {
+                  if (!reviewMedia) throw new StudioError('The private preview store is unavailable.', 409);
+                  const render = store.content.render(projectId, fields.productionId);
+                  if (render.animatic?.id !== source.id || render.animatic.version !== source.version) {
+                    throw new StudioError('Choose the preview for this storyboard version.', 409);
+                  }
+                  await reviewMedia.verify(render.preview);
+                } else await webBuilds.verify(store.revisionWebBuild(projectId, source.id).build);
+              }
               let initial;
               if (!store.missions.scope(projectId) && prototypeWorkspace && fields.scopeId === '') {
                 choice(fields.mode, { mission: 1, yolo: 1 }, 'planning mode');
@@ -4130,12 +4143,20 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; img-src 'self'; media-src 'self'`);
             const retestFindings = selected && !finding ? store.workbench.browserRetestFindings(projectId, selected.id) : [];
             const game = selected && !finding && webBuilds && store.revisionWebBuild(projectId, selected.id).build;
+            const storyFingerprint = game && isStoryBuild(game) && webBuildFingerprint(game);
+            const production = storyFingerprint && store.missions.rehearsalResult(projectId,
+              { kind: 'game', id: selected.id, version: storyFingerprint }, reportId);
+            const trialReports = production?.result?.reports ?? [];
+            for (const id of trialReports) {
+              if (!reports.some(row => row.id === id)) reports.unshift(store.browserQaJobs.get(projectId, id));
+            }
             return page(response, browserQaPage(project, { candidates, selected, finding, reproduce,
               previousReplay: original && store.workbench.previousReplay(projectId, finding.feedback_id, original),
               reports: reproduce ? reports.filter(row => row.reported_finding_id === finding.id) : reports,
               courier: Boolean(courierOf(game)),
               three: isThreeGame(game),
-              storyFingerprint: game && isStoryBuild(game) && webBuildFingerprint(game),
+              storyFingerprint, trialReports, trialPanel: productionTrialPanel(projectId, production, store.missions.scope(projectId), runner.localTextConfigured),
+              testSetup: production && store.missions.productionSetup(projectId, 'storyTest'),
               playerFingerprint: game && project.media === 'game' && webBuildFingerprint(game),
               playerModels: runner.playerConfigured ? runner.modelTrialOptions : [],
               visionPlayer: runner.visionPlayer,
@@ -4146,6 +4167,15 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (!reportId && method === 'POST') {
             if (!runner.browserQaConfigured) throw new StudioError('Browser playtesting is unavailable on this host.', 409);
             const fields = await formData(request);
+            if (fields.allow === 'storyTest') {
+              const { build } = store.revisionWebBuild(projectId, fields.revisionId);
+              if (!isStoryBuild(build) || webBuildFingerprint(build) !== fields.manifestSha256 ||
+                  !store.keptTrial(projectId, { kind: 'game', id: fields.revisionId })) {
+                throw new StudioError('Return to the saved game before changing test permissions.', 409);
+              }
+              await allowProduction(request, session, projectId, 'storyTest', fields);
+              return redirect(response, `${base}/workbench/browser-qa?revision=${fields.revisionId}#story-checks`);
+            }
             if (fields.intent === 'cinematic-return') {
               if (project.media !== 'game' || !webBuilds || store.npcCards.revision(fields.revisionId)) {
                 throw new StudioError('Choose a saved game without live character bindings.', 409);
@@ -4630,8 +4660,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const target = render.animatic ? store.storyboards.stageTarget(projectId, render, existing?.versionId)
             : store.storyboards.renderTarget(projectId, render.storyboard, existing?.versionId);
           if (method === 'GET') {
-            response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; media-src 'self'`);
-            return page(response, storyboardRenderPage(store.project(projectId), render, target));
+            const production = render.animatic && store.missions.rehearsalResult(projectId,
+              { kind: 'film', id: target.source.id, version: target.source.version }, render.id);
+            if (production?.result) await reviewMedia.verify(render.preview);
+            response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; media-src 'self'` +
+              (production?.result ? "; script-src 'self'" : ''));
+            return page(response, storyboardRenderPage(store.project(projectId), render, { ...target,
+              trialPanel: productionTrialPanel(projectId, production, store.missions.scope(projectId), runner.localTextConfigured),
+              replay: Boolean(production?.result) }));
           }
           const { expected } = await formData(request);
           if (!target.attached && (!target.unchanged || expected !== String(target.board.version) || render.durationSeconds < 0.1)) {

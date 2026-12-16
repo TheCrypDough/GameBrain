@@ -1,4 +1,45 @@
+import { isDeepStrictEqual } from 'node:util';
+import { browserQaProfiles } from './browser-qa-plan.mjs';
+import { cueTime } from './stage-sound.mjs';
 import { rehearsalProposals } from './rehearsal-review.mjs';
+
+// Match the numbered check, not just its text. Several decisions can have
+// the same wording. A passed comparison says nothing about player intent.
+export function testedTrial({ review, advice }, reports) {
+  const [setbacks, victory] = reports;
+  if (reports.length !== 2 || setbacks.storyRun !== 'setbacks' || victory.storyRun !== 'victory' ||
+      setbacks.mission_id !== victory.mission_id || setbacks.profile !== victory.profile ||
+      setbacks.revisionId !== victory.revisionId || setbacks.manifestSha256 !== victory.manifestSha256) return;
+  const scene = advice.field === 'scene';
+  const run = scene ? victory : setbacks;
+  const selector = scene ? '#scene' : '#feedback';
+  const position = run.steps.flatMap((step, i) =>
+    step.operation === 'expect text' && step.selector === selector && step.value ? [i] : [])[review.point.index];
+  if (position === undefined || run.steps[position].value !== advice.value) return;
+  const verified = run.passed > position;
+  const status = verified ? 'matched the saved text' : 'was not confirmed';
+  const summary = `${browserQaProfiles[run.profile]} · ${review.point.label} ${scene ? 'clue' : 'consequence'} ${status}. ` +
+    `Mistakes and recovery ${setbacks.outcome} (${setbacks.passed}/${setbacks.total}). Victory ${victory.outcome} (${victory.passed}/${victory.total}).`;
+  return { summary, verified, job: run.id, missionId: run.mission_id, reports: reports.map(report => report.id) };
+}
+
+export function renderedTrial({ review }, board, render) {
+  // A draft can be rendered against this board without saving its edits.
+  // Compare the whole recipe so earlier changes cannot shift this shot.
+  const { animatic } = render;
+  if (!animatic || animatic.id !== board.id || animatic.version !== board.version ||
+      board.format !== render.format || board.shots.some(shot => shot.video || !shot.standIn) ||
+      !isDeepStrictEqual(animatic.shots, board.shots.map(({ id, standIn }) => ({ id, ...standIn }))) ||
+      animatic.shots.reduce((sum, shot) => sum + shot.seconds, 0) !== render.durationSeconds) return;
+  const index = review.point.index;
+  const shot = animatic.shots[index];
+  const start = animatic.shots.slice(0, index).reduce((sum, item) => sum + item.seconds, 0);
+  const end = start + shot.seconds;
+  const onset = shot.sound === 'silence' ? 'Silent stand-in.' :
+    `Sound scheduled at ${Number((start + cueTime(shot)).toFixed(3))} s in the preview.`;
+  const summary = `MP4 · ${render.durationSeconds} s · 24 fps · audio track checked. ${review.point.label} runs from ${start} to ${end} s. ${onset}`;
+  return { summary, start, end, job: render.id, missionId: render.mission_id, sha256: render.preview.sha256 };
+}
 
 // A trial is private editing history. Keep its references out of the exported
 // build, storyboard content, revision evidence and approved project decisions.
@@ -44,7 +85,7 @@ export function createRehearsalSaves(db, readReview) {
     if (!row) return;
     const review = readReview(projectId, JSON.parse(row.source), row.mission_id);
     const proposal = rehearsalProposals(review)[row.selection === 'A' ? 0 : 1];
-    return { review, selection: row.selection, ...proposal };
+    return { review, target, selection: row.selection, ...proposal };
   }
 
   function destinations(projectId, missionId) {

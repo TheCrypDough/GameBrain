@@ -3606,7 +3606,7 @@ function playerAttempt(player, trace, image) {
     ${trace ? `<h4>${trace.first ? 'Second attempt · ' : ''}${e(trace.reason)} ${trace.moves.length} of ${player.moves} moves</h4>${history(trace.moves)}` : ''}`;
 }
 
-export function browserQaPage(project, { candidates, selected, finding, reproduce, previousReplay, filmRetest, reports, configured, canvasConfigured, scope, canRecord, canPin, storyFingerprint, courier, three, playerFingerprint, playerModels = [], visionPlayer, retestFindings = [] }) {
+export function browserQaPage(project, { candidates, selected, finding, reproduce, previousReplay, filmRetest, reports, configured, canvasConfigured, scope, canRecord, canPin, storyFingerprint, trialReports = [], trialPanel, testSetup, courier, three, playerFingerprint, playerModels = [], visionPlayer, retestFindings = [] }) {
   const models = !storyFingerprint && visionPlayer ? [...playerModels, { id: '@vision', label: 'Vision · ' + visionPlayer }] : playerModels;
   const base = projectPath(project.id);
   const path = `${base}/workbench/browser-qa`;
@@ -3655,6 +3655,7 @@ export function browserQaPage(project, { candidates, selected, finding, reproduc
       </section>` : ''}
       ${storyFingerprint ? `<section id="story-checks" class="review">
         <h3>Test both endings</h3>
+        ${trialPanel ?? ''}
         <p>Lose both chances and restart. Recover from a mistake at each decision. A fresh run checks every clue, both buttons and the victory text.</p>
         ${configured && scoped ? `<form method="post" action="${path}">
           <input type="hidden" name="requestId" value="${randomUUID()}">
@@ -3664,11 +3665,14 @@ export function browserQaPage(project, { candidates, selected, finding, reproduc
           <label>Playtest on<select name="profile">${options(browserQaProfiles, 'phone')}</select></label>
           ${canRecord ? `<label class="idea-check"><input type="checkbox" name="record" value="yes">Save a private clip on a win</label>${storyClipField}` : ''}
           <button class="action" name="intent" value="story">${scope.mode === 'yolo' ? 'Queue both playtests' : 'Review both playtests'}</button>
-        </form>` : `<p>${configured ? `Allow Test for Browser Playtest in <a href="${base}/missions">project scope</a>.` :
+        </form>` : configured && testSetup ? productionPermissions(base, path, testSetup, {
+          storyTest: { revisionId: selected.id, manifest: storyFingerprint }
+        }) : `<p>${configured ? `Allow Test for Browser Playtest in <a href="${base}/missions">project scope</a>.` :
           'Set GAMEBRAIN_BROWSER_EXECUTABLE to Chrome or Chromium on the Studio host.'}</p>`}
       </section>` : ''}
       ${reports.length ? `<h3>Playtest reports</h3><ul class="index">${reports.map(report => `<li class="panel revision" id="report-${e(report.id)}">
         <h4>${storyRunTitle(report.storyRun ?? report.courierRun) || (report.cinematicReturn ? 'Return to play' : report.film ? 'Playable film QA' : 'QA')} ${e(report.outcome)} · ${report.passed} of ${report.total} ${report.cinematicReturn ? 'exits' : report.film ? 'scene and choice checks' : 'steps'}</h4>
+        ${trialReports.includes(report.id) ? '<a href="#kept-check">Review this decision with the crew</a>' : ''}
         ${report.cinematicReturn ? exitReport(base, report.revisionId, report.id, report.cinematicReturn) : ''}
         <p class="muted">${e(browserQaProfiles[report.profile])} · Chromium ${e(report.browserVersion)}</p>
         ${report.playerModel ? `<p>Independent replay · <a href="${base}/missions/${e(report.mission_id)}">See ${e(report.playerModel.model)}’s choices</a></p>` : ''}
@@ -5046,14 +5050,15 @@ export function voiceTakesPage(project, voices, takes, scope, references = [], c
       </article>`).join('')}</section>` : ''}`, 'studio');
 }
 
-export function storyboardRenderPage(project, render, { source, board, unchanged, attached, trims }) {
+export function storyboardRenderPage(project, render, { source, board, unchanged, attached, trims, trialPanel, replay }) {
   const base = `${projectPath(project.id)}/content`;
   if (render.animatic) {
     const destination = storyboardPath(project.id, board.id, board.version) + '#sequence-actions';
     return layout('Review stand-ins', `<div class="stage-heading"><a class="back" href="${storyboardPath(project.id, source.id, source.version)}/rehearse">← Rehearsal · v${source.version}</a>
       <h1>${e(source.title)}</h1></div>
       <div class="stage-layout"><video class="review-video" controls playsinline preload="metadata" src="${base}/renders/${e(render.id)}/preview"></video>
-        <section class="panel"><h2>Stand-ins · ${render.durationSeconds} seconds</h2>
+        <section class="panel">${trialPanel ?? ''}${replay ? '<script type="module" src="/replay-render.js"></script>' : ''}
+        <h2>Stand-ins · ${render.durationSeconds} seconds</h2>
         ${trims.map(({ start, end, title }, i) => `<p><strong>${clipSeconds(start)}–${clipSeconds(end)} s · ${e(title)}</strong><br>${e(stageSummary(render.animatic.shots[i]))}</p>`).join('')}
         ${attached ? `<p><a class="action" href="${destination}">Open the updated sequence</a></p>` :
           !unchanged ? `<p>The storyboard changed. <a href="${destination}">Review the current sequence</a> before making new footage.</p>` :
@@ -6352,18 +6357,21 @@ function directionCueReview(base, path, review, experiment, clips, cues, scopeId
   </section>`;
 }
 
-export function productionPermissions(base, path, setup, { game = false, browserAvailable, plan, stage = false } = {}) {
+export function productionPermissions(base, path, setup, { game = false, browserAvailable, plan, stage = false, storyTest } = {}) {
   const settings = `<a href="${base}/missions?agents=1#scope">Review project permissions</a>`;
-  const action = game ? 'Build' : 'Render';
-  const worker = game ? 'Local model prototype trial' : 'Local FFmpeg worker';
+  const action = storyTest ? 'Test' : game ? 'Build' : 'Render';
+  const worker = storyTest ? 'Browser Playtest Specialist' : game ? 'Local model prototype trial' : 'Local FFmpeg worker';
   if (!setup) return `<p>Allow ${action} for ${worker} in Missions.</p>${settings}`;
   if (setup.pending) return `<p>Finish <a href="${base}/missions/${e(setup.pending.id)}">${e(setup.pending.title)}</a> before changing the project’s permissions here. A change could interrupt work or invalidate a draft.</p>${settings}`;
   return `<form class="production-access" method="post" action="${path}">
     <input type="hidden" name="scopeId" value="${e(setup.scopeId)}">
     <input type="hidden" name="mode" value="${setup.mode}">
     ${plan ? `<input type="hidden" name="planDigest" value="${e(plan.digest)}">` : ''}
-    <h2>${game ? 'Ready to try the first move?' : stage ? 'Ready to make footage?' : 'Ready to watch the cut?'}</h2>
-    <p>Allow ${action} for <strong>${worker}</strong> in this project. ${game
+    ${storyTest ? `<input type="hidden" name="revisionId" value="${e(storyTest.revisionId)}">
+      <input type="hidden" name="manifestSha256" value="${e(storyTest.manifest)}">` : ''}
+    <h2>${storyTest ? 'Ready to test the saved game?' : game ? 'Ready to try the first move?' : stage ? 'Ready to make footage?' : 'Ready to watch the cut?'}</h2>
+    <p>Allow ${action} for <strong>${worker}</strong> in this project. ${storyTest ?
+      'The worker can run local browser checks on saved games. Build stays off.' : game
       ? 'The developer can build private browser games from your direction.'
       : 'The worker can turn animated stand-ins, clips, trims and audio into private MP4 previews.'}</p>
     ${game && browserAvailable ? `<label class="idea-check"><input type="checkbox" name="phone" value="yes">
@@ -6373,7 +6381,7 @@ export function productionPermissions(base, path, setup, { game = false, browser
     ${setup.mode === 'yolo' ? `<label class="idea-check"><input type="checkbox" required name="automatic" value="yes">
       <span>Keep Scoped YOLO. Future missions using these permissions can run automatically.</span></label>` :
       '<p>Review each mission before it runs.</p>'}
-    <div class="row"><button class="action" name="allow" value="${game ? 'game' : 'film'}">Allow ${action} for this project</button>${settings}</div>
+    <div class="row"><button class="action" name="allow" value="${storyTest ? 'storyTest' : game ? 'game' : 'film'}">Allow ${action} for this project</button>${settings}</div>
   </form>`;
 }
 
