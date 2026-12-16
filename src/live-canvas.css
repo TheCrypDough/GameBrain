@@ -27,6 +27,22 @@ details.lc-crew { padding-block: 0 4px; }
 .lc-crew button { min-height: 44px; justify-self: start; }
 .lc-crew-reply { border-left: 2px solid var(--mint); padding-left: 12px; margin-block: 16px; }
 .lc-crew-reply .lc-mark { color: var(--muted); font-size: .875rem; margin-bottom: 6px; }
+.lc-test h2 { font-size: 1.25rem; }
+.lc-test h3 { margin: 0 0 8px; font-size: 1rem; }
+.lc-test p { margin: 8px 0; line-height: 1.5; }
+.lc-test .lc-mark { margin-top: 0; color: var(--muted); font-size: .88rem; }
+.lc-test [role=status]:empty { display: none; }
+.lc-test :is(textarea, select) { width: 100%; font-size: 1rem; margin-top: 6px; }
+.lc-test-controls { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; margin: 14px 0 6px; max-width: 32rem; }
+.lc-test-controls button { width: 100%; min-height: 44px; display: grid; justify-items: center; align-content: center;
+  gap: 5px; background: var(--canvas); color: var(--ink); border: 1px solid var(--rule); padding: 10px 6px;
+  font: inherit; font-size: .875rem; line-height: 1.25; text-wrap: balance; white-space: normal; cursor: pointer; }
+.lc-test-controls button:is(:hover, :focus-visible) { border-color: var(--mint); }
+.lc-test-controls svg { color: var(--mint); }
+.lc-test button[type=submit] { min-height: 44px; }
+.lc-saved-test, .lc-test [data-save-test] { border-top: 1px solid var(--rule); padding-top: 14px; }
+.lc-screen:has([data-restore-picture]) { position: relative; }
+.lc-screen [data-restore-picture] { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #090c0c; color: var(--mint); }
 .lc-check form { margin-block: 14px; font-size: .92rem; }
 .lc-check form p, .lc-check label { margin: 0; }
 .lc-check summary { cursor: pointer; padding-block: 10px; }

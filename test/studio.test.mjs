@@ -20,6 +20,29 @@ const first = { label: '0.1', destination: 'browser', url: 'https://example.com/
 const approval = { reviewer: 'QA lead', decision: 'accepted', evidence: 'Checked the identified build.' };
 const loginKey = 'test-local-key-for-studio-only';
 
+test('schema 101 acquires private test results without changing an existing revision or publishing it', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'gb-crew-test-'));
+  const file = join(root, 'studio.sqlite');
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const store = openStudio(file);
+  const id = store.createProject(project);
+  const revision = store.addRevision(id, first);
+  store.close();
+  const old = new DatabaseSync(file);
+  try { old.exec('DROP TABLE crew_test_result; PRAGMA user_version = 101;'); } finally { old.close(); }
+  const upgraded = openStudio(file);
+  try {
+    assert.equal(upgraded.latestRevision(id).id, revision);
+    assert.equal(upgraded.catalog().length, 0);
+  } finally { upgraded.close(); }
+  const check = new DatabaseSync(file, { readOnly: true });
+  try {
+    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 102);
+    assert.equal(check.prepare('SELECT COUNT(*) AS n FROM crew_test_result').get().n, 0);
+    assert.deepEqual(check.prepare('PRAGMA foreign_key_check').all(), []);
+  } finally { check.close(); }
+});
+
 test('schema 100 keeps a busy private screening tied to the old cut across projects, pagination and restart', async t => {
   const root = await mkdtemp(join(tmpdir(), 'gb-guest-'));
   const file = join(root, 'studio.sqlite');

@@ -1470,7 +1470,7 @@ test('a release observation saves the open version and asks the original team wi
     } finally { restored.close(); }
     const check = new DatabaseSync(db);
     try {
-      assert.equal(check.prepare('PRAGMA user_version').get().user_version, 101);
+      assert.equal(check.prepare('PRAGMA user_version').get().user_version, 102);
       for (const table of ['teaser_kit', 'teaser_response', 'impression_edit', 'retest_response', 'impression_retest', 'impression_review', 'first_screening', 'first_play', 'playable_origin', 'studio_idea', 'comparison_option_note', 'experiment_contribution', 'experiment_direction', 'screening_copy', 'screening_assembly']) {
         assert.equal(check.prepare('SELECT count(*) AS n FROM ' + table).get().n, 0);
       }

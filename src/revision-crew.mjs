@@ -67,20 +67,25 @@ export function createRevisionCrew(db, canvas, playableFilms, canvasOption) {
     return crew;
   }
 
-  function latest(projectId, revisionId, key) {
+  function latest(projectId, revisionId, key, resultId) {
     if (!/^[0-9a-f]{64}$/u.test(key ?? '')) return;
-    return db.prepare(`SELECT m.id, m.state, m.goal, r.state AS delivery, t.specialist,
+    return db.prepare(`SELECT m.id, m.state, m.goal, r.state AS delivery, t.specialist, t.id AS taskId,
+        (SELECT json_group_object(option_index, mission_id) FROM mission_proposal_draft
+          WHERE source_task_id = t.id) AS drafts,
         CASE WHEN r.state = 'completed' THEN r.answer END AS answer,
         CASE WHEN r.state = 'completed' THEN j.result -> '$.leadProposal' END AS proposal,
-        first.input ->> '$.specialistWork.canvasSource.revisionReview.mark' AS mark
+        first.input ->> '$.specialistWork.canvasSource.revisionReview.mark' AS mark,
+        first.input ->> '$.specialistWork.canvasSource.revisionReview.testId' AS testId,
+        first.input ->> '$.specialistWork.canvasSource.revisionReview.resultId' AS resultId
       FROM mission m JOIN mission_task first ON first.mission_id = m.id AND first.position = 1
       JOIN mission_task t ON t.mission_id = m.id
       LEFT JOIN mission_run r ON r.task_id = t.id
       LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.status = 'completed'
       WHERE m.project_id = ? AND first.input ->> '$.specialistWork.canvasSource.revisionReview.key' = ?
         AND first.input ->> '$.specialistWork.canvasSource.canvasReference.revisionId' = ?
+        AND (? IS NULL OR first.input ->> '$.specialistWork.canvasSource.revisionReview.resultId' = ?)
       ORDER BY m.rowid DESC, r.state = 'completed' DESC, t.position DESC LIMIT 1`)
-      .get(projectId, key, revisionId);
+      .get(projectId, key, revisionId, resultId ?? null, resultId ?? null);
   }
   return { resolve, latest };
 }
