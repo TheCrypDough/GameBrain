@@ -303,6 +303,13 @@ nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent
 .idea-room .row, .idea-room form button { margin-top: 14px; }
 .idea-room small { display: block; color: var(--muted); }
 .idea-room .row { gap: 12px 20px; margin-bottom: 12px; }
+.idea-assignments { padding-left: 1.4em; font-size: .94rem; color: var(--muted); }
+.idea-assignments li { margin: 8px 0; }
+.idea-assignments li::marker { color: #addcc7; }
+.idea-assignments strong { color: var(--ink); }
+.idea-room [data-control] { margin-top: 14px; }
+.idea-room [data-control] button { margin: 0; }
+.idea-room [data-plan], #idea-discussion { scroll-margin-top: 16px; }
 .idea-crew { padding-left: 1.35em; }
 .idea-crew li { margin: 9px 0; color: var(--muted); }
 .idea-crew strong { display: block; color: var(--ink); }
