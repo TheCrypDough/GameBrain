@@ -22,6 +22,22 @@ The private relay check connects to the same HTTPS origin a phone will use. In t
 
 Studio groups work that needs creator attention and recorded active deliveries across the project library. It links directly to the relevant mission, task or revision. Search and format filters apply to the project library and both work lists. The focused checks drive an OpenBot contract fixture from queued delivery to a specialist request and completion, then verify that saving and reviewing a revision updates the overview. A phone-width browser test exercises filtering and paging. [Mission verification](../test/missions.test.mjs) · [Studio verification](../test/studio.test.mjs)
 
+### Review private responses
+
+Open **Studio → Needs attention → Review private responses** for a project. You can also choose **Private responses** on its project page. The count covers submitted guest notes across versions. Opening one shows the original version, the guest’s words and a next step in **Project conversation**. Use **Browse** to reach earlier responses, including those beyond the most recent 30 on the invitation page.
+
+| What the guest tried | What to check next |
+| --- | --- |
+| Film screening | Replay their mark with their sound and caption settings. Describe your intent before asking the film team for an edit. |
+| Return to play | Compare their experience with the matching Watch or Skip check. A working control can still leave a player guessing. If the team proposed two cues, try both or reopen the comparison you already made. |
+| Gameplay cues | Record your verdict on the marker and sound versions. Choose whether to include the player’s note in the discussion. |
+| Playable film | Replay the shared choice or wait, or reopen your saved direction. If the viewer shared no path, play the original revision without assuming a choice. |
+| Teaser | Revisit the exact teaser and marked time with the guest’s audio setting. Check what the clip led them to expect. |
+
+Opening a response makes no assignment. After a linked discussion finishes, the Editor’s and Sound Effects Designer’s suggestions appear beside the next action when both are available. **Set aside** removes a note from the open count. **Reopen** puts it back. Both leave the original evidence, team history, creator verdict and release unchanged.
+
+Schema 101 records only which responses you set aside. Before upgrading, keep a stopped backup of Studio’s database and managed assets together with the previous application. Restore that set together to roll back. [Upgrade and paging](../test/studio.test.mjs) · [Film, game and teaser review](../test/creative-guide.test.mjs) · [Return to play and recovery](../test/roundtable-web.test.mjs)
+
 ### Start with one sentence
 
 In **Studio**, describe what you want someone to experience. Type or [dictate](#speak-a-draft) up to 1,600 characters and choose **Explore this idea**. Studio saves a private project and its first brief. You can leave and search for a phrase in the open idea later. Saving the sentence needs no model, engine, team permissions or public listing.

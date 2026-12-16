@@ -591,6 +591,10 @@ async function inviteFirstChoice({ screen, browser, store, project, revision, or
   const [reply] = reports();
   assert.equal(reply.outcome.trigger, 'wait');
   assert.equal(reply.observation, observation);
+  const guestPath = '/studio/projects/' + project + '?guest=choice.' + reply.id;
+  const routeReview = await (await send(guestPath)).text();
+  assert.ok(routeReview.includes('Watch without touching a control.'));
+  assert.ok(routeReview.includes(path + '/outcomes?response=' + reply.id));
   assert.equal(store.filmOutcomeNotes(project, revision).length, 0);
   await screen.reload();
   await link('Review this choice →').tap();
@@ -610,6 +614,7 @@ async function inviteFirstChoice({ screen, browser, store, project, revision, or
   assert.equal((await send(review, form)).status, 303);
   assert.equal((await send(review, { ...form, requestId: randomUUID() })).status, 409);
   assert.equal(store.filmOutcomeNotes(project, revision).length, 1);
+  assert.ok((await (await send(guestPath)).text()).includes(path + '/outcomes?note=' + form.requestId));
   const saved = store.canvasNote(project, form.requestId);
   assert.deepEqual(saved.filmOutcome, reply.outcome);
   assert.ok(saved.body.includes(direction) && !saved.body.includes(observation));
@@ -3264,6 +3269,22 @@ for (const kind of ['film', 'game event', 'playable film']) test('teaser reactio
     assert.equal((await send(media)).status, 410);
     assert.equal((await start(link)).status, 410);
   }
+  for (const [i, renderId] of [a, b].entries()) {
+    const [response] = store.teaserResponses.list(store.content.render(project, renderId));
+    await visit(base + '?guest=teaser.' + response.id + '#guest-review');
+    const focused = screen.locator('#guest-review');
+    assert.ok((await focused.innerText()).includes(notes[i]));
+    assert.ok(!(await focused.innerText()).includes(mark.observation));
+    await focused.getByText(/Replay at/u).tap();
+    await screen.waitForURL(origin + scene + '?response=' + response.id + '#teaser-' + renderId);
+    const clip = screen.locator('#teaser-' + renderId);
+    assert.ok((await clip.innerText()).includes(notes[i]));
+    assert.ok(!(await screen.content()).includes(notes[1 - i]));
+    await screen.waitForFunction(({ id, ms, muted }) => {
+      const video = document.querySelector('#teaser-' + id + ' video');
+      return video?.readyState && Math.abs(video.currentTime * 1000 - ms) < 20 && video.muted === muted;
+    }, { id: renderId, ms: response.ms, muted: Boolean(i) });
+  }
   await visit(pair);
   await screen.locator('#cut-b [data-reaction]').tap();
   await screen.waitForFunction(() => document.querySelector('#cut-b video').currentTime > 0);
@@ -3850,7 +3871,15 @@ test('first screening brings a private viewer mark to the film crew and the edit
   const [reply] = store.firstScreenings.list(project, revision);
   assert.deepEqual(reply, { id: reply.id, observation, ms: 1250, playback: 'Sound on · Captions on', muted: false, captions: true });
   await screen.goto(origin + desk);
-  await screen.getByRole('link', { name: /Replay and review/u }).tap();
+  const replay = await screen.getByRole('link', { name: /Replay and review/u }).getAttribute('href');
+  const guestPath = base + '?guest=screening.' + reply.id + '#guest-review';
+  await screen.goto(origin + guestPath);
+  const inbox = screen.locator('#guest-review');
+  assert.ok((await inbox.innerText()).includes(reply.playback));
+  assert.ok((await inbox.innerText()).includes(observation));
+  await mobile(screen);
+  assert.equal(await inbox.getByText('Replay at 1.250 s').getAttribute('href'), replay);
+  await inbox.getByText('Replay at 1.250 s').tap();
   await screen.waitForFunction(() => document.querySelector('video')?.currentTime === 1.25);
   await mobile(screen);
   await screen.locator('[data-replay]').tap();
@@ -3878,6 +3907,9 @@ test('first screening brings a private viewer mark to the film crew and the edit
   }
   assert.ok(packets[2].delegatedTask.previous.text.includes('Audience'));
   assert.ok(packets[3].delegatedTask.previous.text.includes('Edit'));
+  const reviewed = await (await send(guestPath)).text();
+  assert.ok(reviewed.includes(`href="${mission}">Open team discussion`));
+  assert.match(reviewed, /class="guest-advice".*Editor<\/strong> Edit —.*Sound Effects Designer<\/strong> Replay check —/su);
   if (model) for (const task of store.missions.details(project, mission.split('/').at(-1)).tasks) t.diagnostic(task.answer);
   await screen.reload();
   await screen.getByRole('link', { name: 'Return to the viewer’s mark' }).tap();
@@ -4745,6 +4777,8 @@ test('a finished film cut crosses into a game with captions, preserves the retur
   const [guestResponse] = store.comparisons.firstPlays.list(target, retestId);
   assert.equal(guestResponse.observation, guestNote);
   assert.equal(guestResponse.cue, 'Sound');
+  const cueInbox = game + '?guest=play.' + guestResponse.id;
+  assert.ok((await (await send(cueInbox)).text()).includes(game + '/comparisons/' + retestId + '?response=' + guestResponse.id + '#team-review'));
   assert.deepEqual(store.comparisons.get(target, retestId), retested);
   assert.deepEqual(store.comparisons.firstPlays.list(target, priorReview), []);
   await screen.getByRole('link', { name: /Review this note/u }).tap();
@@ -4757,6 +4791,7 @@ test('a finished film cut crosses into a game with captions, preserves the retur
   const brief = JSON.parse(store.missions.details(target, advice.split('/').at(-1)).tasks[0].input).specialistWork.canvasSource;
   assert.ok(brief.body.includes(guestNote));
   assert.equal(brief.firstPlayId, guestResponse.id);
+  assert.ok((await (await send(cueInbox)).text()).includes(`href="${advice}">Open team discussion`));
   assert.match(brief.body, /Earlier verdict · Prefer the marker/u);
   assert.ok(brief.body.includes(retested.observations));
   assert.doesNotMatch(JSON.stringify(brief), /I found the light after skipping|Night service to platform four|Train &lt;|Train <arrives>/u);

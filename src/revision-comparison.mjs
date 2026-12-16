@@ -142,6 +142,14 @@ export function createComparisonStore(db, write, project, revision, insertRevisi
     experimentLink,
     feedbackPair,
     cuePair,
+    forCueProposal(projectId, mission, task) {
+      const row = db.prepare(`SELECT c.id FROM revision_comparison c
+        JOIN revision_web_build b ON b.revision_id = c.baseline_id
+        WHERE c.project_id = ? AND b.build ->> '$.cinematic.pair.fromMission' = ?
+          AND b.build ->> '$.cinematic.pair.fromTask' = ?
+        ORDER BY c.rowid DESC LIMIT 1`).get(projectId, mission, task);
+      if (row && cuePair(projectId, row.id)) return row.id;
+    },
     reviewedCue,
     firstPlays: createFirstPlayStore(db, write, get, cuePair),
     impressions,

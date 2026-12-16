@@ -40,6 +40,12 @@ export function createTeaserResponses(db, write, content) {
   }
   return {
     pair,
+    report(projectId, revisionId, id) {
+      const note = db.prepare(`SELECT observation, position_ms AS ms, muted, render_id FROM teaser_response WHERE id = ?`).get(id);
+      if (!note) throw new StudioError('Choose a saved teaser response.', 404);
+      const render = get(projectId, revisionId, note.render_id);
+      return { ...note, moment: render.playableTeaser.source.moment };
+    },
     save(projectId, revisionId, renderId, film, input) {
       write(() => {
         const render = get(projectId, revisionId, renderId);

@@ -6,6 +6,7 @@ import { teaserAdvice, teaserOptions, teaserTeam } from '../src/teaser-advice.mj
 import { kitAdvice, kitTeam } from '../src/kit-conversation.mjs';
 import { teaserSubject } from '../src/teaser-responses.mjs';
 import { firstScreeningAdvice } from '../src/first-screening.mjs';
+import { guestReviewPanel } from '../src/guest-review-page.mjs';
 import { impressionAdvice } from '../src/impression-advice.mjs';
 import { checkRetest } from '../src/impression-retests.mjs';
 import { parseCaptions, shiftCaption, verifyCaptions } from '../src/captions.mjs';
@@ -87,9 +88,12 @@ test('first choice responses stay on the original revision after schema 96 and n
   assert.throws(() => save({ observation: ' ' }), /note/);
   assert.throws(() => responses.save(other, revision, screening, input), /changed/);
   assert.throws(() => responses.save(project, revision, { ...screening, manifest: 'old' }, input), /changed/);
-  save({ route: '' });
+  save({ route: '', observation: 'I was <still> reading.' });
   const [noPath] = responses.list(project, revision);
   assert.equal(noPath.outcome, null);
+  const { panel } = guestReviewPanel(store, project, new URLSearchParams({ guest: 'choice.' + noPath.id }));
+  assert.match(panel, /No path shared.*I was &lt;still&gt; reading.*\/play"/su);
+  assert.doesNotMatch(panel, /<still>|outcomes\?|Replay this path/u);
   const post = (revisionId, choiceResponse, ref) => store.postBrief(project, brief,
     { revisionId, source: 'web' }, ref, { choiceResponse });
   assert.throws(() => post(revision, noPath.id, reference), /response/);
@@ -498,7 +502,7 @@ test('schema 95 upgrades a playable idea and its edited draft without inventing 
   } finally { upgraded.close(); }
   const check = new DatabaseSync(file);
   try {
-    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 100);
+    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 101);
     assert.deepEqual(check.prepare('PRAGMA foreign_key_check').all(), []);
   } finally { check.close(); }
 });
@@ -529,7 +533,7 @@ test('an upgrade preserves an existing untimed audience note, finding and listin
     assert.deepEqual(upgraded.comparisons.forFinding(project, finding), []);
   } finally { upgraded.close(); }
   const check = new DatabaseSync(file, { readOnly: true });
-    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 100);
+    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 101);
   assert.deepEqual(check.prepare('PRAGMA foreign_key_check').all(), []);
   check.close();
 });

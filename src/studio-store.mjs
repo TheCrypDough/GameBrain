@@ -58,6 +58,7 @@ import { createSteamInstallStore, steamInstallSchema } from './steam-install-sto
 import { comparisonSchema, createComparisonStore } from './revision-comparison.mjs';
 import { firstPlaySchema } from './first-play.mjs';
 import { createReturnFeedback, returnFeedbackSchema } from './return-feedback.mjs';
+import { createGuestReview, guestReviewSchema } from './guest-review.mjs';
 import { createScreeningStore, firstScreeningSchema } from './first-screening.mjs';
 import { impressionSchema } from './first-impressions.mjs';
 import { retestSchema } from './impression-retests.mjs';
@@ -285,7 +286,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 100) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 101) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -400,6 +401,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 97) db.exec(teaserPlacementSchema);
       if (version <= 98) db.exec(pairedIdeaSchema);
       if (version <= 99) db.exec(returnFeedbackSchema);
+      if (version <= 100) db.exec(guestReviewSchema);
     });
   } catch (error) {
     db.close();
@@ -995,6 +997,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     comparisons,
     firstScreenings: createScreeningStore(db, write),
     returnFeedback: createReturnFeedback(db, write, browserQa),
+    guestReview: createGuestReview(db, write),
     choiceResponses,
     releaseExperiment(projectId, noteId) {
       return releaseExperiment(db, projectId, noteId);

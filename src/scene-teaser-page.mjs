@@ -79,9 +79,12 @@ export function sceneTeaserPage(data) {
       const { id, playableTeaser: plan } = render;
       const asset = path + '/' + id;
       const src = base + '/content/renders/' + id + '/preview';
+      const mark = data.mark?.render_id === id && data.mark;
       return `<article class="detail-grid panel feedback" id="teaser-${id}">
         <div><h3>${e(render.title)}</h3><p>${plan.startMs / 1000}–${plan.endMs / 1000} s · ${e(teaserFormats[render.format])}</p>
-        <video class="review-video" controls playsinline preload="metadata" src="${src}"></video>
+        <video class="review-video" controls playsinline preload="metadata"${mark.muted ? ' muted' : ''} src="${src}${mark ? '#t=' + mark.ms / 1000 : ''}"></video>
+        ${mark ? `<p>Viewer at ${(mark.ms / 1000).toFixed(3)} s · ${mark.muted ? 'Muted' : 'Sound on'}</p>
+          <p>“${e(mark.observation)}”</p>` : ''}
         <div class="row"><a href="${src}" download="scene-teaser.mp4">Download MP4</a>
           <a href="${base}/missions/${render.mission_id}">Render mission</a></div>
         <p><a class="action" href="${asset}/kit">Review one teaser kit</a></p>

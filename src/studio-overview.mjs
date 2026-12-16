@@ -1,4 +1,5 @@
 import { choice, StudioError } from './studio-fields.mjs';
+import { guestIndex } from './guest-review.mjs';
 
 const views = { overview: true, attention: true, active: true };
 const pageSize = 20;
@@ -29,7 +30,7 @@ export function readStudioOverview(db, { query = '', format = '', view = 'overvi
     ORDER BY p.created_at DESC, p.id LIMIT ? OFFSET ?
   `).all({ $query: query, $format: format }, pageSize + 1, offset) : [];
   const work = db.prepare(`
-    WITH matching AS (${matching}), delivery AS (
+    WITH matching AS (${matching}), guests AS (${guestIndex}), delivery AS (
       SELECT p.id AS project_id, p.title AS project, m.id AS item_id, m.title, t.id AS task_id, t.specialist,
         r.updated_at AS at, r.state AS delivery_state, CASE
           WHEN r.state = 'uncertain' THEN 'unconfirmed'
@@ -48,6 +49,11 @@ export function readStudioOverview(db, { query = '', format = '', view = 'overvi
         CASE WHEN kind = 'delivery' THEN 'active' ELSE 'attention' END AS bucket,
         CASE WHEN kind = 'retry' THEN 1 ELSE 0 END AS priority
       FROM ranked_deliveries WHERE mission_rank = 1
+      UNION ALL
+      SELECT p.id, p.title, p.id, CASE count(*) WHEN 1 THEN 'Review one private response'
+        ELSE 'Review ' || count(*) || ' private responses' END, NULL, NULL,
+        unixepoch(max(g.submitted_at), 'subsec') * 1000, NULL, 'guests', 'attention', 2
+      FROM matching p JOIN guests g ON g.project_id = p.id AND g.aside = 0 GROUP BY p.id, p.title
       UNION ALL
       SELECT p.id, p.title, v.id, v.label, NULL, NULL, unixepoch(v.created_at, 'subsec') * 1000,
         NULL, 'revision', 'attention', 2
