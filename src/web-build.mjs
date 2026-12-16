@@ -32,6 +32,11 @@ const fileIdentity = info => [info.dev, info.ino, info.size, info.mtimeMs, info.
 
 export const webBuildFingerprint = build => createHash('sha256').update(JSON.stringify(build.files)).digest('hex');
 
+export function copyAsset(webBuilds, build, file) {
+  return { path: file.path, source: { ...file, size: file.bytes },
+    openVerified: (_, use) => webBuilds.withVerifiedAsset(build, file, use) };
+}
+
 // Private export only. Put the validated route in the template's inert header
 // without buffering a whole landscape or altering the stored revision.
 async function* cameraCopy(chunks, sequence) {

@@ -1,8 +1,9 @@
+import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { readPlayableFilm } from './playable-film-teaser.mjs';
-import { validateFilm } from './playable-film.mjs';
+import { readFilmDocument, readPlayableFilm } from './playable-film-teaser.mjs';
+import { filmWaitLimit, validateFilm } from './playable-film.mjs';
 import { required, StudioError } from './studio-fields.mjs';
-import { webBuildFingerprint } from './web-build.mjs';
+import { copyAsset, webBuildFingerprint } from './web-build.mjs';
 
 export const filmOutcomeSchema = `
   CREATE TABLE film_outcome_note (
@@ -143,6 +144,51 @@ export function recordedOutcome(paths, reference) {
     throw new StudioError('This path differs from the recorded film outcome.', 409);
   }
   return saved;
+}
+
+// The same note and hold always reopen one comparison, even after a refresh.
+// This identity stays in Studio and never becomes part of the playable files.
+export function holdComparisonId(note, seconds) {
+  const { manifest, key } = note.filmOutcome;
+  const signature = ['film-hold-v1', note.brief_id, note.revision_id, manifest, key, seconds];
+  return createHash('sha256').update(JSON.stringify(signature)).digest('hex').slice(0, 32)
+    .replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/u, '$1-$2-$3-$4-$5');
+}
+
+export function holdRequest(note, fields) {
+  const ref = note.filmOutcome;
+  if (!ref.mode || fields.route !== ref.key || fields.manifest !== ref.manifest ||
+      fields.noteId !== note.brief_id || Object.keys(fields).some(key =>
+        !['intent', 'route', 'manifest', 'noteId', 'seconds'].includes(key))) {
+    throw new StudioError('Reopen the saved note on the timed choice.', 409);
+  }
+  const seconds = Number(fields.seconds);
+  if (!/^[1-9]\d?$/u.test(fields.seconds ?? '') || seconds < 2 || seconds > filmWaitLimit) {
+    throw new StudioError(`Choose a hold from 2 to ${filmWaitLimit} whole seconds.`);
+  }
+  if (ref.mode === 'after' && seconds === ref.seconds) throw new StudioError('Choose a different hold for the copy.');
+  return { id: holdComparisonId(note, seconds), seconds };
+}
+
+// Copy the verified screening itself. Never rebuild from the mutable draft,
+// replace the player script or forward private notes or old assembly receipts.
+export async function assembleHold(original, webBuilds, ref, seconds, save) {
+  const { build } = original;
+  const { film, serialize } = await readFilmDocument(build, webBuilds);
+  recordedOutcome(pathsFromFilm(build, film), ref);
+  const scene = film.scenes.find(item => item.id === ref.fromId);
+  if (!scene?.timing) throw new StudioError('Choose a scene with a countdown.', 409);
+  scene.timing = { ...scene.timing, mode: 'after', seconds };
+  validateFilm({ ...film, scenes: film.scenes.map(item => ({ ...item, renderId: item.clip })) });
+  const files = build.files.map(file => file.path === 'index.html'
+    ? { path: file.path, content: serialize() } : copyAsset(webBuilds, build, file));
+  const { title, scenes, sourceRenders } = build.playableFilm;
+  return webBuilds.assemble(files, async assembled => {
+    const copy = { ...assembled, playableFilm: { title, scenes, sourceRenders } };
+    const { reference } = recordedOutcome(await filmOutcomes(copy, webBuilds),
+      { ...ref, manifest: webBuildFingerprint(copy), mode: 'after', seconds });
+    return save(copy, reference);
+  });
 }
 
 // Start from the actual player. The current draft may have changed, and

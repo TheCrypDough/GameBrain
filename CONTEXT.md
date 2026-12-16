@@ -192,6 +192,10 @@ An existing playable film choice that also takes effect when the viewer gives no
 
 A private Canvas observation on one transition in a saved playable film revision. It identifies the starting scene, the action or lack of input, the destination and the exact footage. A comparison links the note to a creator-selected path in a second revision. The verdict records a preference. Release acceptance remains a separate decision.
 
+### Timing copy
+
+A private playable revision made from the reviewed film. It holds the last frame of one timed scene for a creator-selected duration. The picture, sound, captions, choices and destinations stay the same. The original note and duration identify the comparison. Viewer reactions match only when they refer to the same transition and trigger on the corresponding version.
+
 ### Film screening mission
 
 One mission that assembles a saved playable film draft into a private revision and checks the scenes, captions, choices and endings of that revision before release. From a Workbench finding, it replays the original failed check and records the result in that finding’s retest history.

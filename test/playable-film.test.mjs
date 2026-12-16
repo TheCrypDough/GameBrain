@@ -14,7 +14,8 @@ import { browserQaSpecialist } from '../src/browser-qa-plan.mjs';
 import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
 import { creativeGuides } from '../src/creative-guide.mjs';
 import { createFilmRunner, ffmpegSpecialist } from '../src/film-runner.mjs';
-import { filmOutcomes, outcomeQuestion, recordedOutcome } from '../src/film-outcomes.mjs';
+import { filmOutcomes, holdRequest, outcomeQuestion, recordedOutcome } from '../src/film-outcomes.mjs';
+import { filmOutcomePage } from '../src/studio-pages.mjs';
 import { cueComparison, studioLead } from '../src/lead-review.mjs';
 import { revisionReply } from '../fixtures/revision-discussion.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
@@ -84,6 +85,30 @@ test('Between Floors plays both arrivals and respects untimed choices offline',
     await tap('Stay silent');
     await ending('The midnight train');
   });
+
+test('a creator can open a path before any viewer or team has responded', () => {
+  const reference = { key: 's1-s2', fromId: 's1', toId: 's2', from: 'Lobby', to: 'Roof',
+    manifest: 'a'.repeat(64), action: 'Go up', trigger: 'button' };
+  const selected = { reference, from: { clip: 'before.mp4' }, to: { clip: 'after.mp4' } };
+  const original = { label: 'First cut', revisionId: randomUUID(), paths: new Map([[reference.key, selected]]) };
+  const page = filmOutcomePage({ id: randomUUID(), title: 'The lift' },
+    { original, selected, src: '/preview/', note: false, viewer: false, recent: [], discussions: false });
+  assert.match(page, /Choose a path ·/);
+  assert.match(page, /Save outcome note/);
+  assert.doesNotMatch(page, /Try a hold|Team response/);
+});
+
+test('hold comparisons belong to a timed choice and one duration per note', () => {
+  const ref = { key: 's1-s2', manifest: 'a'.repeat(64), mode: 'after', seconds: 2 };
+  const note = { brief_id: randomUUID(), revision_id: randomUUID(), filmOutcome: ref };
+  const input = { noteId: note.brief_id, route: ref.key, manifest: ref.manifest, seconds: '3' };
+  const trial = holdRequest(note, input);
+  assert.deepEqual(holdRequest(note, input), trial);
+  assert.notEqual(holdRequest(note, { ...input, seconds: '30' }).id, trial.id);
+  assert.throws(() => holdRequest(note, { ...input, seconds: '2' }), /different hold/);
+  assert.throws(() => holdRequest({ ...note, filmOutcome: { ...ref, mode: undefined } }, input), /timed choice/);
+  assert.throws(() => holdRequest(note, { ...input, route: 's1-s2-wait' }), /timed choice/);
+});
 
 test('film sound proposals preserve a custom delay and an active choice even with conflicting model fields', () => {
   const ref = { trigger: 'button', action: 'Ring', to: 'Sunrise' };

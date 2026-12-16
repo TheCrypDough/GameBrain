@@ -4,9 +4,9 @@ import { reactions } from './first-play.mjs';
 
 const script = '<script type="module" src="/first-play.js"></script>';
 
-export function firstChoiceDesk(project, original, active, responses) {
+export function firstChoiceDesk(project, original, active, responses, comparison) {
   const revision = projectPath(project.id) + '/revisions/' + original.revisionId;
-  const path = revision + '/first-choice';
+  const path = revision + '/first-choice' + (comparison ? '?comparison=' + e(comparison.id) : '');
   const report = reply => {
     const ref = reply.outcome;
     const action = ref && (ref.trigger === 'wait' ? 'Waited' : 'Chose “' + ref.action + '”');
@@ -21,7 +21,8 @@ export function firstChoiceDesk(project, original, active, responses) {
     </article>`;
   };
   return layout('First viewer', `<header class="cue-heading film-heading">
-    <a href="${revision}/play">← Back to the film</a>
+    ${comparison ? `<a href="${projectPath(project.id)}/comparisons/${e(comparison.id)}">← Return to comparison</a>` :
+      `<a href="${revision}/play">← Back to the film</a>`}
     <h1>First viewer</h1><p>${e(project.title)} · ${e(original.label)} · Private playable film</p>
   </header>
   <div class="detail-grid studio-grid first-desk film-desk${responses.length && !active ? ' film-replies' : ''}">

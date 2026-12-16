@@ -7,7 +7,7 @@ import { isStoryBuild, readStory } from './story-game.mjs';
 import { cueLine, returnAnchors, returnSounds } from './transition-cues.mjs';
 import { isThreeGame } from './three-game.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
-import { webBuildFingerprint } from './web-build.mjs';
+import { copyAsset, webBuildFingerprint } from './web-build.mjs';
 import { webVtt } from './captions.mjs';
 
 const directory = 'gb-cinematics';
@@ -73,10 +73,6 @@ function playerScript(cues) {
   return Buffer.from(script.replaceAll('\r\n', '\n'));
 }
 
-function copyAsset(webBuilds, build, file) {
-  return { path: file.path, source: { ...file, size: file.bytes },
-    openVerified: (_, use) => webBuilds.withVerifiedAsset(build, file, use) };
-}
 
 function insertOnce(source, match, replacement) {
   if (!source.includes(match) || source.indexOf(match) !== source.lastIndexOf(match)) {

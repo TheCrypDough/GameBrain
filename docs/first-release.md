@@ -1502,6 +1502,18 @@ An invitation identifies a session. A response records what a viewer reported. N
 
 Schema 97 adds private response records with links to the original revision and any direction you save. Stop Studio and back up the database with managed assets before upgrading. For rollback preserve later work and restore the earlier backup with its matching app in a separate location. [Invite lifetime and upgrade checks](../test/film-feedback.test.mjs) · [Two screenings, specialist handoffs and relocated restore](../test/creative-guide.test.mjs)
 
+#### Try a hold on a private copy
+
+The team might suggest holding the last frame so a viewer can finish reading. Try that idea before committing to a new edit.
+
+1. Open the saved outcome note on a timed choice. Expand **Try a hold on a private copy** and choose **2 to 30 whole seconds**. For a moving shot, Studio suggests three seconds after the shot ends. If there is already a hold, pick a different duration.
+2. Choose **Compare timing**. Studio copies the screened revision, including media and the original player, and changes only that scene’s countdown. Budget space for a second copy of the film. The current draft stays intact. Repeating the same duration on that note reopens the saved comparison.
+3. Switch between **Original** and **Copy**. Each starts at the beginning. Try the same action, then let the timer run out on each version. Keep unlimited time off for the timed check. Listen to the silence while the frame holds. Does the extra reading time help enough to justify the pause?
+4. Choose **Invite a viewer to the copy** to open its private screening. After a response, choose **Return to comparison**. If the original report was about waiting, the comparison shows the latest reaction to waiting on this path in the copy. Button choices, other paths and notes without a path remain in their own review. Each viewer’s words stay there.
+5. Record your observation and verdict. The comparison saves your preference. Release review is separate. You can still return to either film.
+
+[Browser rehearsal and relocated recovery](../test/creative-guide.test.mjs) · [Direct review and timing checks](../test/playable-film.test.mjs)
+
 #### Make waiting a choice
 
 A button labeled “Wait” still requires a click. To give silence a consequence, open **Content Studio → Playable film**, add the choices and set each destination. Under **If the viewer does nothing**, select the choice that should happen automatically. Set the decision time to 2–30 whole seconds. Leave **Wait for a decision** selected for ordinary branching.

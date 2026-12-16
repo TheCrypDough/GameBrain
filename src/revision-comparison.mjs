@@ -145,6 +145,26 @@ export function createComparisonStore(db, write, project, revision, insertRevisi
     reviewedCue,
     firstPlays: createFirstPlayStore(db, write, get, cuePair),
     impressions,
+    hasHold(projectId, note, { id, seconds }) {
+      if (!db.prepare('SELECT 1 FROM revision_comparison WHERE id = ?').get(id)) return false;
+      const pair = filmPair(projectId, id);
+      if (pair?.noteId !== note.brief_id || pair.candidate.mode !== 'after' || pair.candidate.seconds !== seconds ||
+          pair.candidate.key !== note.filmOutcome.key || get(projectId, id).baseline_id !== note.revision_id) {
+        throw new StudioError('Reopen the original timing comparison.', 409);
+      }
+      return true;
+    },
+    saveHold(projectId, note, trial, build, target) {
+      return write(() => {
+        if (this.hasHold(projectId, note, trial)) throw new StudioError('This hold is already saved. Reopen the note.', 409);
+        const label = `Hold for ${trial.seconds}s · ${target.from}`.slice(0, 80);
+        const candidate = insertRevision(projectId, { label, destination: 'browser',
+          notes: 'Private timing copy. Only the decision timer on ' + target.fromId + ' changed.' }, null, null, build);
+        return this.create(projectId, { id: trial.id, baseline: note.revision_id, candidate,
+          criterion: 'Can you read both choices before the cut? Try choosing, then let time run out. Does the pause feel too long?' },
+          { noteId: note.brief_id, candidate: target });
+      });
+    },
     existingCuePair(projectId, { id, signature }) {
       if (!comparisonId.test(id ?? '')) throw new StudioError('Reopen the cue comparison form.');
       if (!db.prepare('SELECT 1 FROM revision_comparison WHERE id = ?').get(id)) return false;

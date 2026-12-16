@@ -56,6 +56,12 @@ export function createChoiceResponses(db, write, webBuild) {
       return db.prepare('SELECT c.* ' + from + ' ORDER BY c.submitted_at DESC, c.rowid DESC LIMIT 30')
         .all(projectId, revisionId).map(unpack);
     },
+    latestReaction(projectId, revisionId, reference) {
+      return db.prepare('SELECT c.reaction ' + from + `
+        AND c.manifest = ? AND c.outcome ->> '$.key' = ?
+        ORDER BY c.submitted_at DESC, c.rowid DESC LIMIT 1`)
+        .get(projectId, revisionId, reference.manifest, reference.key)?.reaction;
+    },
     forNote(projectId, revisionId, briefId) {
       const row = db.prepare('SELECT c.* ' + from + ' AND c.brief_id = ?').get(projectId, revisionId, briefId);
       return row && unpack(row);

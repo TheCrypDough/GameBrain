@@ -1637,7 +1637,36 @@ function outcomeVideo(src, scene, title) {
 
 const observation = note => note.body.split('\n').slice(3).join('\n');
 
-function outcomeComparison(base, { note, before, after }, baseline, candidate, changes) {
+function holdComparison(base, { note, before, after, hold }, baseline, candidate) {
+  const ref = before.reference;
+  const version = (title, variant, path) => {
+    const timing = path.reference.mode === 'after' ? 'hold ' + path.reference.seconds + 's' : 'until cut';
+    const cue = path.reference.mode === 'during' ? 'Choose while the shot plays. The next shot starts at the cut.' : outcomeTiming(path.reference);
+    return `<button type="button" class="quiet" data-src="${e(variant.src)}" data-timing="${e(cue)}">${title} · ${timing}</button>`;
+  };
+  return `<section id="compare-outcomes" class="outcome-review hold-comparison" aria-label="Compare choice timing">
+    <a href="${outcomeUrl(base, note.revision_id, note.brief_id)}">← Original direction and team</a>
+    <h1>How long should the shot hold?</h1>
+    <p class="prose">${e(observation(note))}</p>
+    <p>In “${e(ref.from)}”, try <strong>${e(ref.action)}</strong>. Play again without choosing.
+      Can you read the options in time? Listen for a pause that feels too long.</p>
+    <div data-hold-player class="row">
+      ${version('Original', baseline, before)}${version('Copy', candidate, after)}
+    </div>
+    <p role="status" data-hold-timing></p>
+    <div data-hold-screen></div>
+    ${hold.original || hold.latest ? `<div class="hold-responses"><strong>Reported on this path · ${ref.trigger === 'wait' ? 'Waited' : 'Chose “' + e(ref.action) + '”'}</strong>
+      <p>Original · ${reactions[hold.original] ?? 'No linked response'}</p>
+      <p>Copy · ${hold.latest ? reactions[hold.latest] + ' (latest)' : 'No matching response yet'}</p></div>` : ''}
+    <div class="row"><a href="${base}/revisions/${e(baseline.id)}/first-choice?comparison=${e(hold.id)}">Original viewers</a>
+      <a href="${base}/revisions/${e(candidate.id)}/first-choice?comparison=${e(hold.id)}">${hold.latest ? 'View copy responses' : 'Invite a viewer to the copy'} →</a></div>
+    <p class="muted">The picture, sound and destinations match. Switching versions restarts the film. Your verdict stays private.</p>
+    <script defer src="/film-outcome.js"></script>
+  </section>`;
+}
+
+function outcomeComparison(base, { note, before, after, hold }, baseline, candidate, changes) {
+  if (hold) return holdComparison(base, { note, before, after, hold }, baseline, candidate);
   const version = (title, variant, path) => `<article class="panel" data-outcome-clip><span class="eyebrow">${title} · ${e(variant.label)}</span>
     ${outcomeVideo(variant.src, path.to, title + ' outcome')}
     ${cuePlayback(changes, variant === baseline ? 0 : 1)}
@@ -1716,7 +1745,7 @@ export function filmOutcomePage(project, { original, selected, src, note, viewer
   const base = projectPath(project.id);
   const url = outcomeUrl(base, original.revisionId);
   const current = outcomeUrl(base, original.revisionId, note?.brief_id);
-  const replies = viewer && discussions?.[0]?.replies;
+  const replies = viewer ? discussions?.[0]?.replies : undefined;
   const last = replies?.at(-1);
   const optionsFromLead = last?.proposals;
   const recommended = optionsFromLead && optionsFromLead.options[optionsFromLead.recommendation - 1];
@@ -1734,6 +1763,19 @@ export function filmOutcomePage(project, { original, selected, src, note, viewer
   const ref = selected.reference;
   const field = (name, value) => `<input type="hidden" name="${name}" value="${e(value)}">`;
   const request = intent => field('intent', intent) + field('requestId', randomUUID());
+  const suggestedHold = ref.mode !== 'after' ? 3 : ref.seconds === filmWaitLimit ? ref.seconds - 1 : ref.seconds + 1;
+  const hold = note && ref.mode && !candidate && !experiment ? `<details class="try-hold">
+    <summary>Try a hold on a private copy</summary>
+    <p>${e(ref.from)} · ${e(outcomeTiming(ref))}</p>
+    <p>Show choices when the shot ends. Selecting one cuts immediately. Waiting keeps the same ending.</p>
+    <form method="post" action="${current}">
+      ${field('intent', 'hold')}${field('noteId', note.brief_id)}${field('route', ref.key)}${field('manifest', ref.manifest)}
+      <label>Hold in seconds<input name="seconds" type="number" required min="2" max="${filmWaitLimit}" step="1"
+        value="${suggestedHold}"></label>
+      <button class="action">Compare timing</button>
+    </form>
+    <p class="muted">Uses “${e(original.label)}”. Your draft and original stay untouched. The same hold reopens its comparison.</p>
+  </details>` : '';
   const review = note && `<section class="panel">
     <h2>Ask the team</h2>
     ${!configured ? '<p>Configure a local text model to ask the team. You can still edit and compare the film.</p>' :
@@ -1755,6 +1797,7 @@ export function filmOutcomePage(project, { original, selected, src, note, viewer
     </section>`;
   const compare = note && `<section class="panel">
     <h2>Revise and compare</h2>
+    ${viewer ? '' : hold}
     ${experiment && (copyId || sourceCut?.canCopy) ? `${copyScreeningAction(base, experiment, copyId)}
       <p>Render the copy to try it in a new playable version. The saved draft stays as it is.</p>`
       : sourceCut ? `<p><a href="${cutPath(project.id, sourceCut.id)}#audio-cues" target="_blank" rel="noopener">Edit sound in ${e(sourceCut.title)} ↗</a></p>
@@ -1787,7 +1830,7 @@ export function filmOutcomePage(project, { original, selected, src, note, viewer
         <p>${ref.trigger === 'wait' ? 'They reported waiting. Replay without touching the controls. Could you read both options before the cut?' :
           'They reported choosing an action. Replay it. What in the next shot tells you what changed?'}</p>
         ${note ? `<p class="prose"><b>Your direction</b> · ${e(observation(note))}</p>` : ''}
-      </section>${handoff || ''}</div>` : ''}
+      </section>${handoff || ''}</div>${hold}` : ''}
       ${note || viewer ? `<div class="row"><h2>${e(outcomeLabel(ref))}</h2><a href="${url}">Review another path</a></div>` :
         `<details class="panel outcome-picker"><summary>Choose a path · ${e(outcomeLabel(ref))}</summary>
           <nav aria-label="Paths in the film">${[...original.paths].map(([key, item]) =>
@@ -2172,11 +2215,13 @@ function comparisonChoices(guide) {
 
 // The same receipt is used for a regular page load and an in-place decision.
 // It contains no players or media URLs that would restart either version.
-export function comparisonReceipt(projectId, saved, { guide, experiment, next, discussion, edit }) {
+const holdVerdicts = { ...comparisonVerdicts, baseline: 'Prefer original', candidate: 'Prefer copy' };
+
+export function comparisonReceipt(projectId, saved, { guide, experiment, next, discussion, edit, filmReviewPair }) {
   const base = projectPath(projectId);
   const path = base + '/comparisons/' + e(saved.id);
   return {
-    decision: `<p tabindex="-1" data-recorded><strong>${e(comparisonChoices(guide || edit)[saved.verdict])}</strong></p>
+    decision: `<p tabindex="-1" data-recorded><strong>${e((filmReviewPair?.hold ? holdVerdicts : comparisonChoices(guide || edit))[saved.verdict])}</strong></p>
       ${experiment || edit ? `<p class="muted">Your private observations</p><p class="prose">${e(saved.observations)}</p>` : ''}
       ${discussion ? revisionDiscussion(base, path, saved, discussion) : ''}
       ${next ? '<a href="#next-revision">Continue with preferred revision</a>'
@@ -2229,7 +2274,7 @@ export function comparisonPage(project, saved, [baseline, candidate], exportOpti
   const inlineGame = guide?.evidence.kind === 'game' && guide.canShowFrames && guide.frames?.every(f => f.available)
     && Boolean(baseline.src && candidate.src);
   const inlineFilm = guide?.evidence.kind === 'film' && baseline.videoAvailable && candidate.videoAvailable;
-  const verdicts = comparisonChoices(guide || edit);
+  const verdicts = exportOptions.filmReviewPair?.hold ? holdVerdicts : comparisonChoices(guide || edit);
   const guided = experiment || guide || edit;
   const receipt = saved.verdict && comparisonReceipt(project.id, saved, exportOptions);
   const base = projectPath(project.id);
@@ -2250,7 +2295,7 @@ export function comparisonPage(project, saved, [baseline, candidate], exportOpti
       ${guided ? '<script defer src="/comparison-practice.js"></script>' : ''}
     </section>`;
   return layout(cuePair ? 'Compare gameplay cues' : 'Revision comparison', `
-    ${cuePair ? cueScreen(base, path, saved, cuePair, [baseline, candidate]) : experiment ?
+    ${exportOptions.filmReviewPair?.hold ? '' : cuePair ? cueScreen(base, path, saved, cuePair, [baseline, candidate]) : experiment ?
       `<div class="experiment-heading"><a class="back" href="${experiment.path ? outcomeUrl(base, baseline.id, experiment.noteId) : base + '/comparisons?experiment=' + e(experiment.noteId)}">← ${e(project.title)} · Experiment</a>
         <h1>Compare versions</h1></div>
       <section class="panel"><h2 class="prose">${e(saved.criterion)}</h2>
@@ -2283,7 +2328,7 @@ export function comparisonPage(project, saved, [baseline, candidate], exportOpti
     ${moment || changes?.moves?.length ? '<script src="/film-moment.js" defer></script>' : ''}
     <div class="detail-grid comparison-grid${edit ? ' edit-versions' : ''}" id="comparison-versions">${[baseline, candidate].map((v, i) =>
       comparisonVariant(base, v, edit ? (i ? 'Revision' : 'Original') : (i ? 'Candidate' : 'Baseline'), exportOptions.working,
-        i ? moment?.candidateMs : moment?.originalMs, inlineFilm || inlineGame || cuePair,
+        i ? moment?.candidateMs : moment?.originalMs, inlineFilm || inlineGame || cuePair || exportOptions.filmReviewPair?.hold,
         exportOptions.filmReviewPair ? '' : cuePlayback(changes, i), edit && (i ? edit.revision : edit.original))).join('')}</div>
     ${edit && baseline.videoAvailable && candidate.videoAvailable ? `<p>Replay starts up to a second before each line. Starting one pauses the other.
       <a href="${path}/impressions" target="_blank" rel="noopener">Compare first impressions ↗</a></p>` : ''}

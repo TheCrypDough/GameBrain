@@ -479,9 +479,24 @@ nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent
 .outcome-review .check input { width: 20px; min-height: 20px; flex: none; accent-color: var(--accent); }
 .outcome-review [hidden] { display: none; }
 .outcome-review [data-outcome-replay] button { padding-inline: 12px; min-height: 44px; }
-.outcome-review [aria-pressed=true] { color: #121311; background: var(--accent); }
+.outcome-review button[aria-pressed=true] { color: #121311; background: var(--accent); }
 .outcome-review [data-outcome-clip] { margin: 0; }
 .outcome-review [data-outcome-clip] video { max-height: 48vh; }
+.try-hold { padding: 12px 16px; background: var(--panel); border: 1px solid var(--rule); }
+.try-hold summary { cursor: pointer; color: var(--accent); font-weight: 650; }
+.try-hold form { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-top: 12px; }
+.try-hold input { max-width: 10rem; }
+.hold-comparison { max-width: 860px; margin-inline: auto; gap: 12px; padding-top: 14px; }
+.hold-comparison :is(h1, p) { margin: 0; }
+.hold-comparison h1 { font-size: clamp(1.6rem, 4vw, 2.3rem); }
+.hold-comparison .web-player:not(:fullscreen) { height: clamp(405px, 54vh, 580px); }
+.hold-comparison [data-hold-player] { justify-content: start; gap: 8px; scroll-margin-top: 20px; }
+.hold-comparison button { min-height: 44px; padding-inline: 10px; }
+.hold-responses { padding: 10px 14px; border-left: 2px solid #80e5c5; background: var(--panel); }
+.hold-responses p { margin-top: 4px; }
+@media (max-width: 520px) {
+  .hold-comparison [data-hold-player] button { flex: 1; font-size: .9rem; }
+}
 
 [data-film-feedback] [hidden], [data-film-feedback][hidden] { display: none; }
 [data-film-feedback] { margin-block: 1rem; }
