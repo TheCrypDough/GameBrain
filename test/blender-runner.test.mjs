@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
-import { blenderSpecialist, createBlenderRunner } from '../src/blender-runner.mjs';
+import { blenderSpecialist, createBlenderRunner, shotTimeout } from '../src/blender-runner.mjs';
 import { createFilmRunner, ffmpegSpecialist } from '../src/film-runner.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
@@ -18,6 +18,13 @@ import { openStudio } from '../src/studio-store.mjs';
 
 const execute = promisify(execFile);
 const executable = process.env.GAMEBRAIN_TEST_BLENDER;
+
+test('Blender shot time covers the measured station render and stays bounded', () => {
+  assert.equal(shotTimeout(2, 5), 480_000);
+  assert.equal(shotTimeout(1, 72), 2_220_000);
+  assert.equal(shotTimeout(220, 315), 2_940_000);
+  for (const range of [[0, 1], [4, 3], [1, 1.5], [1, 97]]) assert.throws(() => shotTimeout(...range));
+});
 
 test('Blender shot drafts require a Blender version pinned in the selected project and a Render scope', () => {
   const store = openStudio(':memory:');

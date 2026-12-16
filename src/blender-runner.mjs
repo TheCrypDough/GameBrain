@@ -15,6 +15,17 @@ const formats = { landscape: [1280, 720], portrait: [720, 1280], square: [960, 9
 export const blenderSpecialist = { id: 'gamebrain-local-blender', name: 'Blender Camera and Shots Specialist', actions: ['render'] };
 export const maxBlenderFrames = 96;
 
+// A two-thread 720p Cycles shot of Last Train takes about 14 s per frame.
+// Keep the old eight-minute allowance for short shots. Longer ranges get
+// startup time plus a bounded per-frame allowance, up to 49 minutes.
+export function shotTimeout(start, end) {
+  const frames = end - start + 1;
+  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 1 || frames < 1 || frames > maxBlenderFrames) {
+    throw new Error('Choose a valid Blender shot range.');
+  }
+  return Math.max(480_000, 60_000 + 30_000 * frames);
+}
+
 export function createBlenderRunner({ jobs, scratchRoot, libraryFiles, reviewMedia, executable,
   ffmpeg = process.env.GAMEBRAIN_FFMPEG ?? 'ffmpeg', probe = process.env.GAMEBRAIN_FFPROBE ?? 'ffprobe' }) {
   if (executable !== 'blender' && !isAbsolute(executable)) {
@@ -35,7 +46,7 @@ export function createBlenderRunner({ jobs, scratchRoot, libraryFiles, reviewMed
       async function render(spec) {
         await writeFile(request, JSON.stringify(spec), { mode: 0o600 });
         await run(executable, ['--background', '--factory-startup', '--disable-autoexec', '--python-exit-code', '1',
-          '--python', helper, '--', request], spec.film ? 3_600_000 : 480_000, scratch);
+          '--python', helper, '--', request], spec.film ? 3_600_000 : shotTimeout(spec.startFrame, spec.endFrame), scratch);
       }
       if (job.input.blenderShot.film) {
         return await renderBlenderFilm({ job, jobs, scratch, scratchRoot, run, render, ffmpeg, probe, libraryFiles, reviewMedia });

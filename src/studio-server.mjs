@@ -166,7 +166,7 @@ import { ideaAction, ideaDiscussion, ideaPath, ideaRoom, meetingReport, planRepo
 import { canvasTeamDecisions, projectDiscussion, projectTeam } from './project-team.mjs';
 import { firstChoicePage, planStagePage } from './plan-stage-page.mjs';
 import { stagePlacements } from './plan-stage.mjs';
-import { soundComparison, verifiedRecording } from './sound-comparison.mjs';
+import { cutListeningPage, listeningStyle, offlineListening, soundComparison, verifiedRecording } from './sound-comparison.mjs';
 import { soundRoomPage } from './sound-room-page.mjs';
 import { exitChange, matchingPreview, originalExit, repairContext, restoreScenes } from './return-retest.mjs';
 import { cinematicSource, cinematicScenes, cinematicReview, checkedGameEvent, rehearsalEntry, sceneRehearsal, assembleCinematics, assembleReturnPair, assembleReturnCue, returnPlan, returnProposal, revisedScene } from './game-cinematics.mjs';
@@ -174,7 +174,7 @@ import { cueLine, returnSounds } from './transition-cues.mjs';
 import { cinematicPage, gameScenePage, returnSetupPage } from './cinematic-page.mjs';
 import { creativeGuides, transitionTeam } from './creative-guide.mjs';
 import { observationQuestion } from './team-check.mjs';
-import { checkFilmTime, editorialQuestion, filmComparisonTime } from './film-feedback.mjs';
+import { checkFilmTime, editorialQuestion, filmComparisonTime, timelineKey } from './film-feedback.mjs';
 import { canRepairPrototype, repairablePrototype } from './prototype-repair.mjs';
 import { editablePrototype } from './prototype-edit.mjs';
 import { editStory, isStoryBuild, readStory, storyVersion, storyRehearsal } from './story-game.mjs';
@@ -184,6 +184,7 @@ import { threeStarters } from './three-starters.mjs';
 import { copyReviewPage, invitationPage, releaseStep } from './studio-pages.mjs';
 
 const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), 'utf8') + '\n' +
+  listeningStyle + '\n' +
   await readFile(new URL('./flight-report.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./rescue-report.css', import.meta.url), 'utf8');
 const canvasStyle = await readFile(new URL('./live-canvas.css', import.meta.url), 'utf8');
@@ -198,7 +199,7 @@ const filmProgressScript = await readFile(new URL('./film-progress.js', import.m
 const outcomeReplayScript = await readFile(new URL('./film-outcome-browser.js', import.meta.url), 'utf8');
 const filmMomentScript = await readFile(new URL('./film-moment.js', import.meta.url), 'utf8');
 const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'stage-player.js', 'replay-render.js', 'crew-comparison.js', 'rehearsal-crew.js', 'plan-stage-player.js',
-  'sound-audition.js', 'film-sound-editor.js', 'sound-room.js', 'research-excerpts.js', 'research-frames.js'].map(async file =>
+  'sound-audition.js', 'film-sound-editor.js', 'sound-room.js', 'listening-room.js', 'research-excerpts.js', 'research-frames.js'].map(async file =>
   ['/' + file, await readFile(new URL('./' + file, import.meta.url), 'utf8')])));
 const comparisonGuideScript = await readFile(new URL('./comparison-guide.js', import.meta.url), 'utf8');
 const comparisonPracticeScript = await readFile(new URL('./comparison-practice.js', import.meta.url), 'utf8');
@@ -281,7 +282,7 @@ const comparisonRoute = new RegExp(`^/studio/projects/(${uuid})/comparisons(?:/(
 const editRoute = new RegExp(`^/studio/projects/(${uuid})/content/edits/(${uuid})(?:/(A|B|shots))?$`);
 const transcriptRoute = new RegExp(`^/studio/projects/(${uuid})/content/transcripts/(${uuid})(?:/(download|save))?$`);
 const editFrameRoute = new RegExp(`^/studio/projects/(${uuid})/content/edits/(${uuid})/frames/([1-9][0-9]?)$`);
-const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?:/(${uuid})(?:/(clips|render|direct|transcribe|narrated-render|narration|captions|audio-cues|cue-review|cinematic|trailer)(?:/(${uuid})/(trim|up|down|remove|save))?)?)?)?$`);
+const contentRoute = new RegExp(`^/studio/projects/(${uuid})/content(?:/(cuts)(?:/(${uuid})(?:/(clips|render|direct|transcribe|narrated-render|narration|captions|audio-cues|cue-review|listen|cinematic|trailer)(?:/(${uuid})/(trim|up|down|remove|save))?)?)?)?$`);
 const storyboardRoute = new RegExp(`^/studio/projects/(${uuid})/content/storyboards(?:/(${uuid})(?:/(sequence|shots)(?:/(${uuid})/(save|up|down|remove))?|/([1-9][0-9]{0,14})(?:/(rough-cut|review|rehearse|stage-team|takes))?)?)?$`);
 const voiceRoute = new RegExp(`^/studio/projects/(${uuid})/content/voice(?:/([a-f0-9]{64})/(preview|library))?$`);
 const recordingRoute = new RegExp(`^/studio/projects/(${uuid})/content/(?:cuts/(${uuid})/)?record-voice$`);
@@ -4683,7 +4684,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         if (renderPreview && reviewMedia && (method === 'GET' || method === 'HEAD')) {
           const [, projectId, renderId, kind] = renderPreview;
           back = `/studio/projects/${projectId}/content`;
-          const render = store.content.render(projectId, renderId);
+          const render = store.content.render(projectId, renderId, { includeTrial: true });
           return kind === 'captions' ? serveCaptions(response, method, render.captions)
             : await reviewMedia.serve(request, response, render.preview);
         }
@@ -6013,6 +6014,64 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return redirect(response, `${back}/cuts/${id}`);
           }
           if (cutId) back += `/cuts/${cutId}`;
+          if (cutId && operation === 'listen' && !clipId) {
+            if (!reviewMedia) throw new StudioError('Configure Studio preview storage first.', 409);
+            const missions = store.missions;
+            const sessionCheck = () => {
+              if (sessions.find(origin, request.headers.cookie)?.id !== session.id) {
+                throw new StudioError('Sign in again to compare the recordings.', 401);
+              }
+            };
+            if (method === 'GET') {
+              const pair = content.listeningPair(projectId, cutId, url.searchParams.get('render'));
+              const { a, b, trial } = pair;
+              if (url.searchParams.has('offline')) {
+                const html = await offlineListening([{ start: trial.from / 1000, preview: a.preview },
+                  { start: trial.to / 1000, preview: b.preview }], reviewMedia,
+                { seconds: b.durationSeconds, rate: b.frameRate, frames: b.frameCount, format: b.format,
+                  exercise: { question: 'Which timing fits the action?' } });
+                sessionCheck();
+                response.setHeader('Content-Type', 'text/html; charset=utf-8');
+                response.setHeader('Content-Disposition', 'attachment; filename="gamebrain-listening-room.html"');
+                return response.end(html);
+              }
+              const discussion = missions.listeningDiscussion(projectId, cutId, b.id, url.searchParams.get('discussion'));
+              const scope = missions.scope(projectId);
+              response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') +
+                "; script-src 'self'; media-src 'self'");
+              return page(response, cutListeningPage(store.project(projectId), cutId, pair, discussion,
+                runner.localTextConfigured && canConsultSpecialists(scope) ? scope : null));
+            }
+            if (method !== 'POST') throw new StudioError('Use the listening room controls.', 405);
+            const fields = await formData(request, 8192);
+            sessionCheck();
+            if (fields.intent === 'render') {
+              if (!runner.filmRenderConfigured || !libraryFiles) throw new StudioError('Configure the local film worker first.', 409);
+              const source = content.cutRender(projectId, cutId, fields.renderId ?? '');
+              await reviewMedia.verify(source.preview);
+              sessionCheck();
+              const recipe = content.trialMix(projectId, cutId, fields);
+              runner.validateTask?.({ agentId: ffmpegSpecialist.id, action: 'render' }, recipe);
+              const id = missions.draftRender(projectId, recipe, fields);
+              return redirect(response, `${projectPath}/missions/${id}`);
+            }
+            if (fields.intent === 'apply' || fields.intent === 'review') {
+              const { a, b } = content.listeningPair(projectId, cutId, fields.candidateId);
+              await reviewMedia.verify(a.preview);
+              await reviewMedia.verify(b.preview);
+              sessionCheck();
+            }
+            if (fields.intent === 'apply') {
+              content.useMix(projectId, cutId, fields);
+              return redirect(response, back + '/listen?render=' + encodeURIComponent(fields.candidateId));
+            }
+            if (fields.intent !== 'review' || !runner.localTextConfigured) {
+              throw new StudioError('Connect the local team before drafting a review.', 409);
+            }
+            const id = missions.draftListeningReview(projectId, cutId, fields,
+              (task, input) => runner.validateTask(task, input));
+            return redirect(response, `${projectPath}/missions/${id}`);
+          }
           if (cutId && operation === 'cinematic' && !clipId) {
             if (!webBuilds || !reviewMedia || !libraryFiles) throw new StudioError('Studio media storage is unavailable.', 409);
             if (!['GET', 'POST'].includes(method)) throw new StudioError('Choose a game in Content Studio.', 405);
@@ -6048,6 +6107,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const briefs = canConsultSpecialists(scope) && voices.some(voice => voice.provider === 'espeak') &&
               await runner.localTextReady?.() ? store.recentBriefs(projectId) : [];
             const renders = content.renders(projectId, cutId);
+            details.cueTrials = content.cueTrials(projectId, cutId);
+            const timeline = timelineKey({ ...details, format: details.cut.format });
+            details.canCompare = renders[0]?.pictureSha256 && content.matchesTimeline(renders[0].id, timeline);
+            details.changedTiming = !details.canCompare && details.cueTrials.some(({ cueTrial }) =>
+              [cueTrial.before, cueTrial.after].includes(timeline));
             if (details.cueReview) {
               details.cueReview.canAsk = runner.localTextConfigured && canConsultSpecialists(scope);
               details.cueReview.rendered = renders.length > 0 && content.matchesTimeline(renders[0].id, details.cueReview.snapshot);

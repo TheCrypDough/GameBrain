@@ -93,11 +93,15 @@ export function clipTimes(input) {
 const completedTask = `FROM local_job j JOIN mission_task t ON t.id = j.task_id JOIN mission m ON m.id = t.mission_id
   JOIN mission_run r ON r.task_id = t.id AND r.delivery_id = j.id AND r.state = 'completed'`;
 const finishedInProject = `WHERE m.project_id = ? AND j.action = 'render' AND j.status = 'completed'`;
-const completedRender = `
+const completedRecording = `
   SELECT j.id, j.created_at, j.result, m.id AS mission_id, p.revision_id ${completedTask}
   LEFT JOIN revision_preview p ON p.id = json_extract(j.result, '$.preview.id')
   ${finishedInProject} AND j.provider IN ('ffmpeg', 'blender') AND json_extract(j.result, '$.preview') IS NOT NULL
 `;
+// Trial mixes are private comparisons. Never suggest one as the latest
+// finished cut or accept it as source footage for another production.
+const mainMix = `j.result -> '$.cueTrial' IS NULL`;
+const completedRender = `${completedRecording} AND ${mainMix}`;
 // A Director or Editor preview belongs to the reserved timeline once the
 // creator actually opens it. Reuse those bytes for transcription and review.
 const renderedCut = `COALESCE(json_extract(j.input, '$.cutId'),
@@ -731,6 +735,53 @@ export function createContentStore(db, write, project, storyboards, library, can
       const recipe = JSON.parse(row.input);
       return !recipe.narratedCut && timelineKey(recipe) === snapshot;
     },
+    trialMix(projectId, cutId, { renderId, sha256, cue, start }) {
+      const original = this.cutRender(projectId, cutId, renderId ?? '');
+      const recipe = this.recipe(projectId, cutId);
+      const before = timelineKey(recipe);
+      if (!original.pictureSha256 || original.preview.sha256 !== sha256 || !this.matchesTimeline(renderId, before)) {
+        throw new StudioError('The timeline has changed. Render this version first, then compare a cue.', 409);
+      }
+      const sound = recipe.audioCues?.find(item => item.id === cue);
+      if (!sound) throw new StudioError('Choose a sound from this mix.', 409);
+      const { to } = cueStudy(recipe, sound.at_ms, cue, start);
+      const from = sound.at_ms;
+      sound.at_ms = to;
+      delete recipe.timingMissionId;
+      return { ...recipe, frameRate: original.frameRate, cueTrial: { renderId, sha256, picture: original.pictureSha256,
+        before, after: timelineKey(recipe), cueId: cue, from, to } };
+    },
+    listeningPair(projectId, cutId, candidateId) {
+      const b = this.cutRender(projectId, cutId, candidateId ?? '', { includeTrial: true });
+      const trial = b.cueTrial;
+      if (!trial?.picture) throw new StudioError('Choose a completed cue comparison.', 409);
+      const a = this.cutRender(projectId, cutId, trial.renderId);
+      const cue = a.audioCues?.find(item => item.id === trial.cueId);
+      const changed = b.audioCues?.find(item => item.id === trial.cueId);
+      if (a.preview.sha256 !== trial.sha256 || a.pictureSha256 !== trial.picture || b.pictureSha256 !== trial.picture ||
+          a.frameRate !== b.frameRate || a.frameCount !== b.frameCount || cue?.at_ms !== trial.from || changed?.at_ms !== trial.to ||
+          !this.matchesTimeline(a.id, trial.before) || !this.matchesTimeline(b.id, trial.after)) {
+        throw new StudioError('Reopen a verified pair from this cut.', 409);
+      }
+      const snapshot = timelineKey({ format: cut(projectId, cutId).format, clips: clips(cutId), narration: narration(cutId),
+        captions: captions(cutId), audioCues: audioCues(cutId) });
+      return { a, b, cue, trial, active: snapshot === trial.before ? 'A' : snapshot === trial.after ? 'B' : null };
+    },
+    useMix(projectId, cutId, { candidateId, active, take, sha256 }) {
+      return write(() => {
+        const pair = this.listeningPair(projectId, cutId, candidateId);
+        if (!pair.active || pair.b.preview.sha256 !== sha256 || !['A', 'B'].includes(take)) {
+          throw new StudioError('Reopen the comparison. Your current timeline has been kept.', 409);
+        }
+        if (pair.active === take) return;
+        if (pair.active !== active) throw new StudioError('Review the current timing before changing it.', 409);
+        const { from, to, cueId } = pair.trial;
+        if (!db.prepare('UPDATE content_audio_cue SET at_ms = ? WHERE cut_id = ? AND id = ? AND at_ms = ?')
+          .run(take === 'A' ? from : to, cutId, cueId, active === 'A' ? from : to).changes) {
+          throw new StudioError('Reopen the comparison before changing the cue.', 409);
+        }
+      });
+    },
     proposeCue(projectId, id, { snapshot, cue, start }) {
       const { experiment, timeline, review } = checkedTimeline(projectId, id);
       const sound = timeline.audioCues.find(item => item.id === cue);
@@ -935,15 +986,19 @@ export function createContentStore(db, write, project, storyboards, library, can
         ORDER BY j.created_at DESC, j.rowid DESC`).all(projectId, cutId).map(renderRecord);
       return db.prepare(`${completedRender} ORDER BY j.created_at DESC, j.rowid DESC`).all(projectId).map(renderRecord);
     },
+    cueTrials(projectId, cutId) {
+      return db.prepare(`${completedRecording} AND NOT (${mainMix}) AND ${renderedCut} = ?
+        ORDER BY j.created_at DESC, j.rowid DESC`).all(projectId, cutId).map(renderRecord);
+    },
     recentGameCuts(projectId) {
       // Match cutRender, including opened Director timelines. Teasers and
       // single shots have different sources and do not belong in this list.
       return db.prepare(`SELECT j.id, j.created_at, j.result, ${renderedCut} AS cut_id ${completedTask}
         ${finishedInProject} AND j.provider = 'ffmpeg' AND json_extract(j.result, '$.preview') IS NOT NULL
-        AND ${renderedCut} IS NOT NULL ORDER BY j.created_at DESC, j.rowid DESC LIMIT 6`).all(projectId).map(renderRecord);
+        AND ${mainMix} AND ${renderedCut} IS NOT NULL ORDER BY j.created_at DESC, j.rowid DESC LIMIT 6`).all(projectId).map(renderRecord);
     },
-    cutRender(projectId, cutId, renderId) {
-      const row = db.prepare(`${completedRender} AND j.provider = 'ffmpeg' AND j.id = ?
+    cutRender(projectId, cutId, renderId, { includeTrial = false } = {}) {
+      const row = db.prepare(`${includeTrial ? completedRecording : completedRender} AND j.provider = 'ffmpeg' AND j.id = ?
         AND ${renderedCut} = ?`).get(projectId, renderId, cutId);
       if (!row) throw new StudioError('Choose a finished render from this cut.', 404);
       return renderRecord(row);
@@ -1052,8 +1107,8 @@ export function createContentStore(db, write, project, storyboards, library, can
       return db.prepare(`${completedRender} AND j.result ->> '$.animatic.id' = ? AND j.result ->> '$.animatic.version' = ?
         ORDER BY j.rowid DESC LIMIT 8`).all(projectId, id, version).map(renderRecord);
     },
-    render(projectId, jobId) {
-      const row = db.prepare(`${completedRender} AND j.id = ?`).get(projectId, jobId);
+    render(projectId, jobId, { includeTrial = false } = {}) {
+      const row = db.prepare(`${includeTrial ? completedRecording : completedRender} AND j.id = ?`).get(projectId, jobId);
       if (!row) throw new StudioError('Finished render not found in this project.', 404);
       return renderRecord(row);
     }
