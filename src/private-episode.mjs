@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { browserQaSpecialist, canRunBrowserQa } from './browser-qa-plan.mjs';
 import { filmAssemblySpecialist } from './playable-film.mjs';
 import { StudioError } from './studio-fields.mjs';
-import { hash } from './radio-film/scene.mjs';
+import { episodeDigest } from './radio-film/scene.mjs';
 
 export const canAssembleScene = scope => Boolean(scope?.agents.includes(filmAssemblySpecialist.id) && scope.actions.includes('build'));
 
@@ -58,9 +58,9 @@ export function createEpisodes({ db, now, create, insertTask, startReady, repair
   function completed(claim, key, plan, verify) {
     const spec = formats[key];
     const build = repairResult(claim.mission_id, claim.id, 'playable-film')?.browserBuild;
-    const { story, scene, revisionId, label } = plan;
+    const { scene, revisionId, label } = plan;
     let issue;
-    if (build?.provenance?.source !== spec.source || build.provenance.episode !== hash({ scene, story }) ||
+    if (build?.provenance?.source !== spec.source || build.provenance.episode !== episodeDigest(plan) ||
         !build.provenance.offlineHtml || build.provenance.engine !== 'three' || build.files?.length !== 1 ||
         build.files[0].path !== 'index.html' || !(build.files[0].bytes > (scene?.preview?.size ?? 0))) {
       issue = 'The packaged game does not match the approved scene and choices.';
@@ -88,7 +88,7 @@ export function createEpisodes({ db, now, create, insertTask, startReady, repair
     const plan = record?.source && JSON.parse(record.source);
     const info = plan && JSON.parse(record.build).provenance;
     if (!plan || plan.revisionId !== revisionId || info?.source !== formats[key].source || input.source !== info.source ||
-        info.episode !== hash({ scene: plan.scene, story: plan.story }) ||
+        info.episode !== episodeDigest(plan) ||
         !isDeepStrictEqual(plan.check, { profile, steps: input.steps })) throw changed();
     verify(claim.project_id, plan);
     Object.assign(input, browserQaSnapshot(claim.project_id, revisionId, null, profile));

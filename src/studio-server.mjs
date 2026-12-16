@@ -8315,7 +8315,8 @@ async function start() {
     footage: gameplay && createPlaytestFootage({ scratchRoot: join(directory, 'gameplay-work'), reviewMedia }),
     executable: process.env.GAMEBRAIN_BROWSER_EXECUTABLE, getRevision: store.revisionWebBuild,
     getCandidate: store.browserBuildJobs.candidate, webBuilds, workbenchFiles }) : undefined;
-  const filmAssembly = createFilmAssemblyRunner({ jobs: store.filmAssemblyJobs, webBuilds, reviewMedia });
+  const filmAssembly = createFilmAssemblyRunner({ jobs: store.filmAssemblyJobs, webBuilds, reviewMedia,
+    dialogueWave: ffmpeg?.dialogueWave });
   const portableTools = process.env.GAMEBRAIN_PORTABLE_TOOLS && readPortableTools(process.env.GAMEBRAIN_PORTABLE_TOOLS);
   const unityEditor = process.env.GAMEBRAIN_UNITY_EDITOR;
   const unrealEditor = process.env.GAMEBRAIN_UNREAL_EDITOR;

@@ -6,6 +6,7 @@ import { castingRoom } from './audition.mjs';
 import { characterStudio } from './page.mjs';
 
 const modules = new Map([
+  ['/cast/recordings.mjs', new URL('./recordings.mjs', import.meta.url)],
   ['/cast/stage.mjs', new URL('./stage.mjs', import.meta.url)],
   ['/cast/model.mjs', new URL('./model.mjs', import.meta.url)],
   ['/cast/look.mjs', new URL('./look.mjs', import.meta.url)],

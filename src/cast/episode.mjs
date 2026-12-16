@@ -5,6 +5,7 @@ import { hash, radioLine, radioScene } from '../radio-film/scene.mjs';
 import { canAssembleScene } from '../private-episode.mjs';
 import { readLook } from './look.mjs';
 import { acting } from './model.mjs';
+import { selectedRecordings } from './dialogue.mjs';
 
 const changed = () => new StudioError('Reopen the current design, pin the game model and review the exact film and replies.', 409);
 export const sets = { harbor: 'Harbor at dusk', daylight: 'Morning', stage: 'Soundstage' };
@@ -54,6 +55,8 @@ export function createCharacterScenes({ db, write, scope, content, designs, epis
     const { cardId, take, cutId, renderId, story } = plan;
     const current = scope(projectId);
     const original = source(projectId, cardId, take, cutId, renderId);
+    const pinned = selectedRecordings(designs, projectId, key => plan.recordings?.[key]?.version_id);
+    if (!isDeepStrictEqual(pinned, plan.recordings)) throw changed();
     const { title, actor, setting, intro, ...lines } = story;
     if (!canAssembleScene(current) || plan.scopeId !== current.id || original.fingerprint !== plan.fingerprint ||
         !isDeepStrictEqual(original.scene, plan.scene) || !isDeepStrictEqual(lines, original.lines)) throw changed();
@@ -87,6 +90,8 @@ export function createCharacterScenes({ db, write, scope, content, designs, epis
       const label = radioLine(fields.label, 'Revision label', 80);
       const check = fields.profile === 'manual' ? null : characterPlaytest(fields.profile, scene);
       const plan = { requestId, scopeId, cardId, take, fingerprint, cutId, renderId, scene, story, label, check };
+      const voices = selectedRecordings(designs, projectId, key => fields['speech-' + key]);
+      if (voices) plan.recordings = voices;
       return episodes.draft(projectId, current, 'characterScene', plan, {
         title: 'Conversation · ' + label, goal: story.title + '\n' + story.intro,
         assembly: 'Build a private 3D conversation with the reviewed opening and two animated responses.',

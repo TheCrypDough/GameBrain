@@ -286,7 +286,9 @@ test('pin a crew scene, edit the sequence and render across the cut with the app
       const [name, value] = cookie.split('=');
       await page.context().addCookies([{ name, value, url: origin }]);
       await page.goto(origin + review);
-      const [tab] = await Promise.all([page.context().waitForEvent('page'), page.getByText('Pin crew’s Blender scene').tap()]);
+      const pin = page.getByRole('button', { name: 'Pin crew’s Blender scene' });
+      await center(pin);
+      const [tab] = await Promise.all([page.context().waitForEvent('page'), pin.tap()]);
       await tab.waitForURL(origin + preview);
       await tab.getByText('Download editable .blend').waitFor();
       assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth), 390);

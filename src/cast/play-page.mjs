@@ -6,17 +6,46 @@ import { StudioError } from '../studio-fields.mjs';
 import { e, layout, projectPath } from '../studio-pages.mjs';
 import { episodeLimit, radioScene } from '../radio-film/scene.mjs';
 import { sets, sceneKey } from './episode.mjs';
+import { spokenParts } from './dialogue.mjs';
 import { looks } from './look.mjs';
 import { acting } from './model.mjs';
 
 const studio = (base, id) => base + '/characters/' + e(id) + '/studio';
 const field = (name, value) => `<input type="hidden" name="${name}" value="${e(value)}">`;
-const both = story => `<div class="cast-script">
+const both = (story, voice = () => '') => `<div class="cast-script">
   <p dir="auto">${e(story.greeting)}</p>
-  <ol>${story.routes.map(r => `<li><strong dir="auto">${e(r.line)}</strong>
+  ${voice('greeting')}
+  <ol type="A">${story.routes.map((r,i) => `<li><strong dir="auto">${e(r.line)}</strong>
     <p dir="auto">${e(r.reply)}</p>
-    <small>${e(acting[r.pose][0])} · ${e(looks.expression[r.expression][0])}</small></li>`).join('')}</ol>
+    <small>${e(acting[r.pose][0])} · ${e(looks.expression[r.expression][0])}</small>
+    ${voice(i ? 'B' : 'A')}</li>`).join('')}</ol>
 </div>`;
+
+const preview = take => `/studio/library/assets/${e(take.asset_id)}/versions/${e(take.version_id)}/preview`;
+
+function script({ path, original, runner, scope, voices }) {
+  if (!canAssembleScene(scope) || !runner.filmAssemblyConfigured) return both(original.lines);
+  const add = `<a href="${path.base}/content/voice">Record a take</a> or <a href="${path.base}/content/voice/auditions">audition a voice</a>.`;
+  if (!runner.sceneVoicesConfigured || !voices.length) {
+    return both(original.lines) + `<p class="muted">${runner.sceneVoicesConfigured ?
+      'Pin a WAV or MP3 to give the character a voice. ' + add : 'Enable local FFmpeg to use recordings.'}</p>`;
+  }
+  const options = voices.map(take => `<option value="${e(take.version_id)}" data-file="${preview(take)}">${e(take.title)} · ${e(take.label)}</option>`).join('');
+  return `<p class="muted">Pick a recording for any line. Keep each to 12 seconds or less.
+    Mouth movement follows the volume. Check the words and listen for background noise. ${add}</p>
+    ${both(original.lines, key => `<div class="cast-spoken">
+      <label>${spokenParts[key]} recording<select form="cast-game" name="speech-${key}">
+        <option value="">Text only</option>${options}</select></label>
+      <audio aria-label="${spokenParts[key]} preview" preload="none" controls hidden></audio>
+    </div>`)}
+    <script type="module" src="/cast/recordings.mjs"></script>`;
+}
+
+function listen(recordings, key) {
+  const source = recordings?.[key];
+  return source ? `<div class="cast-spoken"><audio aria-label="${spokenParts[key]} recording" preload="none" controls
+    src="${preview(source)}"></audio><small>Recording · ${e(source.sha256.slice(0,12))}</small></div>` : '';
+}
 
 function clips(path, original, cuts) {
   const { render, saved, lines } = original;
@@ -57,8 +86,8 @@ function build({ path, scope, original, runner }) {
       placeholder="A second bell answers from the lighthouse. No one has lived there since last winter."></textarea></label>
     <label>Setting<select name="setting">${Object.entries(sets).map(([id,label]) =>
       `<option value="${id}">${e(label)}</option>`).join('')}</select></label>
-    <p class="muted">The private game includes the visible script, appearance, movements and any selected film and captions.
-      The card notes, crew discussion and separate opening recording stay in Studio.</p>
+    <p class="muted">The private game includes this script, appearance, movements, the film and captions you choose
+      and every recording you select here. Card notes, crew discussions and unselected recordings stay in Studio.</p>
     <label>Private revision label<input name="label" maxlength="80" dir="auto" required></label>
     <label>Playtest<select name="profile">${Object.entries({ ...(test && browserQaProfiles), manual: 'I’ll play both replies' })
       .map(([id, label]) => `<option value="${id}"${id === 'phone' ? ' selected' : ''}>${e(label)}</option>`).join('')}</select></label>
@@ -94,7 +123,7 @@ export async function openScene({ projectId, cardId, query, fields, store, runne
     <div class="cast-work"><div>
       ${clips(path,original,content.recentGameCuts(projectId))}
       <h2>Saved lines and reactions</h2>
-      ${both(original.lines)}
+      ${script({ path, original, runner, scope, voices: content.filmScores(projectId) })}
       <a href="${back}?take=${e(take)}">Edit the performance</a>
     </div>${build({ path, scope, original, runner })}</div>
     ${recent.length ? `<section class="cast-history"><h2>Builds of this performance</h2>
@@ -112,7 +141,7 @@ export function sceneSummary(projectId, plan) {
     <h2>${e(story.title)}</h2>
     <p>${e(story.actor)} · ${e(sets[story.setting])} · Private revision ${e(label)}</p>
     <p dir="auto">${e(story.intro)}</p>
-    ${both(story)}
+    ${both(story, key => listen(plan.recordings, key))}
     ${scene ? `<details><summary>Opening film · ${scene.durationSeconds.toFixed(2)} s</summary>
       ${cutPreview(base, { id: renderId, captions: scene.captions })}
       <code class="preview-hash">${e(scene.preview.sha256)}</code></details>` : ''}

@@ -7,6 +7,8 @@ export const channels = [3, 7, 9];
 export const episodeLimit = 64 * 1024 * 1024;
 export const sourceChanged = () => new StudioError('Reopen the chosen cut and check its picture and captions.', 409);
 export const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+// JSON omits undefined recordings so existing films keep their identities.
+export const episodeDigest = ({ scene, story, recordings }) => hash({ scene, story, recordings });
 
 export function radioLine(input, label, max) {
   const value = required(input, label, max);

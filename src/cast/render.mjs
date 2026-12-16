@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { inspectGlb, readGlbDocument } from '../glb-model.mjs';
 import { StudioError } from '../studio-fields.mjs';
+import { readVoiceWave } from '../voice-recording.mjs';
 import { acting } from './model.mjs';
 
 const run = promisify(execFile);
@@ -24,10 +25,10 @@ async function withScratch(kind, work) {
   }
 }
 
-// Read only the first four seconds, in 1/24 second bins. Track the voice
-// envelope rather than interpreting the words or inferring phonemes.
-export function voiceLevels(samples) {
-  const rms = Array.from({ length: 96 }, (_, frame) => {
+// Track the voice envelope in 1/24 second bins. The four-second model loop
+// stays fixed. In the player, a line follows its own audio clock.
+export function voiceLevels(samples, frames = 96) {
+  const rms = Array.from({ length: frames }, (_, frame) => {
     const start = frame * 1000 * 2;
     let sum = 0;
     for (let i = start; i < Math.min(start + 2000, samples.length - 1); i += 2) {
@@ -36,27 +37,49 @@ export function voiceLevels(samples) {
     return Math.sqrt(sum / 1000);
   });
   const peak = Math.max(...rms);
-  if (peak < .001) throw new StudioError('Choose a voice recording with audible speech in its first four seconds.');
-  const reference = Math.max(peak * .38, rms.slice().sort((a,b) => b-a)[5]);
+  if (peak < .001) throw new StudioError('Choose a voice recording with audible speech.');
+  const reference = Math.max(peak * .38, rms.slice().sort((a,b) => b-a)[5] ?? peak);
   const raw = rms.map(level => Math.min(1, Math.max(0, level / reference - .037) ** .62));
   return raw.map((level, i) => Math.round(100 * Math.max(level, (raw[i+1] ?? 0)*.46, (raw[i-1] ?? 0)*.37)));
 }
 
-export async function measureVoice(take, libraryFiles, executable) {
-  return withScratch('voice check', async directory => {
+async function decode(take, libraryFiles, executable, dialogue) {
+  return withScratch(dialogue ? 'dialogue export' : 'voice check', async directory => {
     const path = join(directory, 'voice.bin');
     await libraryFiles.stageAudio(take, path);
     try {
       const { stdout } = await run(executable, ['-nostdin', '-v', 'error', '-protocol_whitelist', 'file',
         '-f', take.filename.toLowerCase().endsWith('.wav') ? 'wav' : 'mp3', '-i', path, '-map', '0:a:0',
-        '-vn', '-ac', '1', '-ar', '24000', '-t', '4', '-f', 's16le', '-'],
-      { encoding: 'buffer', cwd: directory, maxBuffer: 256 * 1024, windowsHide: true, timeout: 20000 });
-      return voiceLevels(stdout);
+        '-vn', '-ac', '1', '-ar', '24000', '-t', dialogue ? '12.1' : '4', '-f', 's16le', '-'],
+      { encoding: 'buffer', cwd: directory, maxBuffer: 600 * 1024, windowsHide: true, timeout: 20000 });
+      return stdout;
     } catch (error) {
       if (error instanceof StudioError) throw error;
       throw new StudioError('Could not read this voice recording. Check the pinned audio and FFmpeg.', 409);
     }
   });
+}
+
+export async function measureVoice(take, libraryFiles, executable) {
+  return voiceLevels(await decode(take, libraryFiles, executable, false));
+}
+
+// Never carry a source container, tags, cover art or extra streams into the
+// player. Decode slightly past the limit to reject, not cut off, a long line.
+export async function dialogueWave(take, libraryFiles, executable) {
+  const pcm = await decode(take, libraryFiles, executable, true);
+  if (pcm.length < 4800 || pcm.length > 12 * 48000) {
+    throw new StudioError('Choose a recording between 0.1 and 12 seconds for each spoken line.');
+  }
+  const bytes = Buffer.alloc(44 + pcm.length);
+  bytes.write('RIFF'); bytes.writeUInt32LE(bytes.length - 8, 4); bytes.write('WAVEfmt ', 8);
+  bytes.writeUInt32LE(16, 16); bytes.writeUInt16LE(1, 20); bytes.writeUInt16LE(1, 22);
+  bytes.writeUInt32LE(24000, 24); bytes.writeUInt32LE(48000, 28);
+  bytes.writeUInt16LE(2, 32); bytes.writeUInt16LE(16, 34);
+  bytes.write('data', 36); bytes.writeUInt32LE(pcm.length, 40);
+  pcm.copy(bytes, 44);
+  readVoiceWave(bytes);
+  return { bytes, levels: voiceLevels(pcm, Math.ceil(pcm.length / 2000)) };
 }
 
 export async function exportPortrait(look, pose, voice) {

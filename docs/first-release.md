@@ -1698,7 +1698,11 @@ Try an exchange where a nod would change the meaning of a line. A player asks, �
 4. Choose a setting and a private revision label. Allow **Build** for **Playable Film Assembly Specialist**. Enable **Test** for **Browser Playtest Specialist** to check both choices, return to the start and keep a report. Or choose **I’ll play both replies**. In mission mode you review the build before it runs. Scoped YOLO starts it directly.
 5. Open **Play conversation**. Check both reactions and repeat with motion paused. **Download offline scene** saves a single HTML file that works without Studio or a model connection. A text version stays playable if 3D rendering is unavailable. The game is private until you separately choose to release or share it.
 
-The game uses the saved upper-body design, first gesture and rehearsed replies. The character responds in text with the chosen movement. Sound comes from the optional film. The separate voice file, character notes, private revision label and casting discussion remain in Studio. Check the opening media itself for private content before sharing it.
+**Give each line a voice.** With local FFmpeg enabled, pin a WAV or MP3 from the Library or [Voice auditions](#character-voice-auditions). Choose a recording under the greeting or either reply. Play each one and check the words against the text. If your opening film already includes the greeting, leave the greeting on **Text only**. Each selected take must be between 0.1 and 12 seconds. Studio checks the pin again during the build.
+
+Mouth movement follows speech volume at 24 samples per second. It can follow a pause or a shout. It cannot distinguish sounds like M and O. **Pause motion** holds the actor still. **Read opening** keeps the character silent until you choose **Enable voice**. **Hear line** plays just that response even when the voice is muted.
+
+The game includes the script, look, gestures, selected recordings as mono audio, and any chosen opening film and captions. The original audio containers, unselected recordings, private card notes and team discussion stay in Studio. Listen for names and background voices before sharing.
 
 Each build belongs to the selected card version, pinned model and exact film. An edit or unpin while building stops a new revision. Finished revisions keep playing independently. [Try it with Mina](../fixtures/film/north-sound/README.md#the-third-ring) · [Character checks](../test/character-studio.test.mjs)
 

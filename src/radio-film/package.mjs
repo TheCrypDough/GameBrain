@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { stageThreeFiles } from '../environment-three.mjs';
 import { portableWorld } from '../portable-world.mjs';
 import { saveSnapshot } from '../private-media.mjs';
-import { hash, sourceChanged } from './scene.mjs';
+import { episodeDigest, sourceChanged } from './scene.mjs';
 
 const weather = name => new URL('../../fixtures/three/weather-signal/' + name, import.meta.url);
 const here = name => new URL(name, import.meta.url);
@@ -34,7 +34,7 @@ export async function packRadioFilm({ story, scene }, { reviewMedia, webBuilds }
     await writeFile(join(scratch, 'message.json'), JSON.stringify({ story, captions }));
     const output = await portableWorld({ directory: scratch, scratch, files: ['transmission.bin', 'message.json'], modules });
     return await webBuilds.snapshot(output, build => ({ ...build, provenance: {
-      engine: 'three', source: 'radio-film', offlineHtml: true, episode: hash({ scene, story })
+      engine: 'three', source: 'radio-film', offlineHtml: true, episode: episodeDigest({ scene, story })
     } }));
   } finally {
     await rm(scratch, { recursive: true, force: true });

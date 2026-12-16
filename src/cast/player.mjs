@@ -1,11 +1,13 @@
 import { unpack } from './portable-data.mjs';
 import { installCinematics } from './cinematic-player.mjs';
 import { performanceView } from './set.mjs';
+import { sceneVoice } from './line-player.mjs';
 import { acting } from './model.mjs';
 import { looks } from './look.mjs';
 
 const $ = id => document.getElementById(id);
-const { story, captions } = JSON.parse(new TextDecoder().decode(unpack('performance.json')));
+const { story, captions, speech } = JSON.parse(new TextDecoder().decode(unpack('performance.json')));
+const voice = sceneVoice(speech, $('voice'), $('repeat'));
 const opening = $('opening'), talk = $('talk'), words = $('words'), again = $('again');
 const watch = $('watch'), begin = $('begin'), greeting = $('greeting'), choice = $('choices');
 const last = $('your-line'), canvas = $('portrait'), motion = $('motion'), transcript = $('transcript');
@@ -30,7 +32,7 @@ document.title = $('title').textContent = story.title;
 $('intro').textContent = story.intro;
 $('speaker').textContent = story.actor;
 greeting.textContent = story.greeting;
-try { view=performanceView(canvas,motion,story); } catch { fallback(); }
+try { view=performanceView(canvas,motion,story,voice.level); } catch { fallback(); }
 canvas.addEventListener('webglcontextlost',fallback);
 if (film) {
   const file = URL.createObjectURL(new Blob([unpack('opening.bin')], { type:'video/mp4' }));
@@ -52,6 +54,7 @@ function answer(key) {
   last.hidden = again.hidden = !active;
   last.textContent = active ? route.line : '';
   for(const id of ['A','B']) $('response-'+id).hidden=id!==key;
+  voice.select(key ?? 'greeting');
   render(route);
   (active ? again : $('say-A')).focus({preventScroll:true});
   if (words.getBoundingClientRect().top > innerHeight*.74 || words.getBoundingClientRect().top < 0) {
@@ -67,12 +70,14 @@ function enter() {
 }
 function readFirst() {
   if(!film || !captions) return enter();
+  voice.read();
   render();
   reading.hidden=proceed.hidden=false;
   begin.hidden=true;
   reading.focus();
 }
 function start(focus) {
+  voice.select(null);
   delete document.body.dataset.live;
   opening.hidden=false;
   talk.hidden=true;
