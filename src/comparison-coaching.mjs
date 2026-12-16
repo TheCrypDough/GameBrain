@@ -129,6 +129,35 @@ export function comparisonRoles(kind) {
   return comparisonCrew(kind).slice(0, 2).map(([name]) => specialistNamed(name).id);
 }
 
+// A creator may compare two playable cuts without starting a release
+// experiment. Use the two pinned paths, never the draft or a guest's report.
+function pathDiscussion(db, projectId, pair) {
+  const row = db.prepare(`SELECT f.brief_id, n.outcome, f.candidate, a.build AS original, b.build AS revision
+    FROM film_outcome_comparison f JOIN revision_comparison c ON c.id = f.comparison_id
+    JOIN film_outcome_note n ON n.brief_id = f.brief_id
+    JOIN canvas_note p ON p.brief_id = n.brief_id AND p.revision_id = c.baseline_id
+    JOIN revision_web_build a ON a.revision_id = c.baseline_id
+    JOIN revision_web_build b ON b.revision_id = c.candidate_id
+    WHERE c.id = ? AND c.project_id = ?`).get(pair.id, projectId);
+  if (!row) return;
+  const paths = [row.outcome, row.candidate].map(value => JSON.parse(value));
+  for (const [i, value] of [row.original, row.revision].entries()) {
+    const build = JSON.parse(value);
+    if (!build.playableFilm || webBuildFingerprint(build) !== paths[i].manifest) {
+      throw new StudioError('Reopen the saved films before asking the team.', 409);
+    }
+  }
+  const crew = ['Editor', 'Playability Specialist', 'Cinematics & Editorial Lead'];
+  const roles = crew.slice(0, 2).map(name => specialistNamed(name).id);
+  const evidence = { kind: 'film', medium: 'branching',
+    labels: paths.map(ref => outcomeLabel(ref) + ' · ' + outcomeTiming(ref)),
+    repeats: paths.map(ref => ref.trigger === 'wait' ? 'Wait without choosing until the scene changes.' :
+      'Choose “' + ref.action + '” again.') };
+  const signature = createHash('sha256').update(JSON.stringify([pair.id, pair.baseline_id, pair.candidate_id,
+    row.brief_id, roles, paths, evidence])).digest('hex');
+  return { pathNoteId: row.brief_id, playable: true, crew, roles, evidence, signature };
+}
+
 // A post-verdict discussion can start without a paired automated test or
 // a guided build. Keep this separate from comparisonStudy: a creator's
 // observations cannot establish an automated pass or a timeline match.
@@ -139,8 +168,8 @@ export function comparisonDiscussion(db, reports, projectId, pair) {
     LEFT JOIN film_outcome_note f ON f.brief_id = e.brief_id
     LEFT JOIN film_outcome_comparison p ON p.comparison_id = c.id AND p.brief_id = e.brief_id
     WHERE c.project_id = ? AND c.id = ?`).get(projectId, pair.id);
+  if (!link) return pathDiscussion(db, projectId, pair) ?? comparisonStudy(db, reports, projectId, pair);
   const study = comparisonStudy(db, reports, projectId, pair);
-  if (!link) return study;
   const test = releaseExperiment(db, projectId, link.brief_id);
   if (!test || test.revisionId !== pair.baseline_id) throw new StudioError('Reopen the original experiment.', 409);
   const kind = test.kind === 'other' ? 'audience' : test.kind === 'game' ? 'game' : 'film';
@@ -216,6 +245,15 @@ export function comparisonPlanSource(pair, study, revisionId) {
   const { evidence, frames, signature } = study;
   const film = evidence.kind === 'film';
   const side = index ? 'Revision' : 'Original';
+  if (study.pathNoteId) {
+    const summary = 'Original · ' + evidence.labels[0] + '\nRevision · ' + evidence.labels[1];
+    const repeat = evidence.repeats[index];
+    return { kind: 'direct', author: 'Playable film comparison', comparisonId: pair.id, comparisonSignature: signature,
+      pathNoteId: study.pathNoteId, body: `Work from the ${side.toLowerCase()} film. ${repeat} Explain what the creator could test. A choice during playback can last only as long as the shot. You cannot see or hear the footage.`,
+      canvasReference: { revisionId, label: index ? pair.candidate_label : pair.baseline_label,
+        source: side + ' · Playable film comparison', evidence: summary, tests: [], playable: true,
+        medium: evidence.medium, repeat, view: { source: 'web', clipId: null, ms: null } } };
+  }
   if (study.experimentNoteId) {
     const summary = 'Original · ' + evidence.labels[0] + '\nRevision · ' + evidence.labels[1];
     const tests = evidence.medium === 'game' && study.sides[index].source === 'web' && study.guided?.evidence.tests?.[index];

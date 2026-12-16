@@ -278,7 +278,7 @@ A private evaluation of a baseline and candidate revision against one shared cri
 
 ### Preferred revision
 
-The exact version a creator favored in one comparison. It can be used for testing, a launch mission or a private listing while work continues elsewhere on Canvas. An equivalent or inconclusive result leaves the preference open.
+The exact version a creator favored in one comparison. The creator can download the available files for that revision directly from the verdict, test it, start a launch mission or prepare a private listing while work continues elsewhere on Canvas. A download leaves release approval unchanged. An equivalent or inconclusive result leaves the preference open.
 
 ### Browser prototype
 

@@ -354,6 +354,100 @@ function stageTeamReply(request, train = false) {
   return { complete: true, message: { role: 'assistant', content: JSON.stringify(result) } };
 }
 
+async function checkPreferredDownload(screen, variant, forbidden = []) {
+  const panel = screen.getByRole('region', { name: 'Private export' });
+  assert.ok((await panel.innerText()).includes(variant.label));
+  const download = async (name, suffix) => {
+    const link = panel.getByRole('link', { name, exact: true });
+    assert.ok((await link.getAttribute('href')).endsWith('/revisions/' + variant.id + suffix));
+    const completed = screen.waitForEvent('download');
+    await link.tap();
+    const file = await completed;
+    try { return await readFile(await file.path()); }
+    finally { await file.delete(); }
+  };
+  const hash = bytes => createHash('sha256').update(bytes).digest('hex');
+  if (variant.build) {
+    const bytes = await download(variant.build.playableFilm ? 'Download playable film ZIP' : 'Download browser game ZIP', '/play/export');
+    const files = zipEntries(bytes);
+    assert.equal(files.size, variant.build.files.length);
+    for (const file of variant.build.files) assert.equal(hash(files.get(file.path)), file.sha256);
+    for (const text of forbidden) assert.ok(!bytes.includes(text));
+  } else {
+    const video = await download('Download MP4', '/preview/media');
+    assert.equal(hash(video), variant.media.sha256);
+    if (variant.captions) assert.equal(hash(await download('Download captions · VTT', '/preview/captions')), variant.captions.sha256);
+  }
+}
+
+async function learnFromChoice({ screen, origin, project, store, pair, send, worker, runner, packets, secrets }) {
+  const panel = screen.locator('#revision-discussion');
+  const path = '/studio/projects/' + project + '/comparisons/' + pair.id;
+  const draft = panel.locator('form');
+  assert.equal(await draft.locator('[name=revisionId]').inputValue(), pair.candidate_id);
+  const form = await draft.evaluate(el => Object.fromEntries(new FormData(el)));
+  assert.match(form.message, /timing/);
+  assert.equal((await send(path + '/plan', { ...form, signature: 'stale' })).status, 409);
+  assert.equal((await send(path + '/plan', { ...form, revisionId: randomUUID() })).status, 409);
+  const before = packets.length;
+  await panel.getByRole('button', { name: 'Draft revision discussion' }).tap();
+  const mission = await panel.getByRole('link', { name: /Review draft/ }).getAttribute('href');
+  const resume = await panel.getByRole('link', { name: /Follow on Canvas/ }).getAttribute('href');
+  const id = mission.split('/').at(-1);
+  const details = () => store.missions.details(project, id);
+  assert.equal(details().state, 'draft');
+  assert.equal(packets.length, before);
+  assert.deepEqual(details().tasks.map(t => t.specialist),
+    ['Cinematics & Editorial Lead', 'Editor', 'Playability Specialist', 'Main Studio Agent']);
+  assert.equal((await send(path + '/plan', form)).headers.get('location'), mission);
+  assert.equal((await send(path + '/plan', { ...form, revisionId: pair.baseline_id })).status, 409);
+  await screen.goto(origin + mission);
+  await Promise.all([screen.waitForNavigation(), screen.locator('form[action$="/authorize"] button').tap()]);
+  for (let i = 0; i < 8; i++) { await worker.tick(); await runner.stop(); }
+  assert.ok(details().complete, JSON.stringify(details().tasks.map(t => [t.run_state, t.last_error, t.answer])));
+  const team = packets.slice(before);
+  assert.equal(team.length, 4);
+  assert.ok(team[2].delegatedTask.previous);
+  for (const request of team) {
+    assert.match(request.canvasReference.evidence, /No input · Stay outside[\s\S]*last 5 seconds[\s\S]*holds for up to 3 seconds/);
+    for (const secret of secrets) assert.ok(!JSON.stringify(request).includes(secret));
+  }
+  await screen.goto(origin + resume);
+  const thread = screen.getByRole('region', { name: 'Discuss this version' });
+  await thread.waitFor();
+  assert.match(await thread.innerText(), /No input · Stay outside/);
+  assert.ok((await thread.innerText()).includes(pair.candidate_label));
+  assert.equal(await screen.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+  const discussion = store.missions.comparisonConversation(project, pair.id, pair.candidate_id, id);
+  assert.equal(discussion.outcome.seconds, 3);
+  assert.throws(() => store.missions.comparisonConversation(project, pair.id, pair.baseline_id, id), /discussion|reply/iu);
+  assert.equal(store.missions.comparisonConversation(project, pair.id, pair.baseline_id).outcome.mode, 'during');
+  assert.match(await thread.innerText(), /Read both options aloud/);
+  await thread.getByText('Edit direction for option 1').tap();
+  const pick = thread.locator('[data-replay-edit]');
+  await pick.locator('[name=brief]').fill('Keep the hold. Listen for a gap while reading both choices aloud.');
+  const fields = await pick.evaluate(el => Object.fromEntries(new FormData(el)));
+  const option = { fromMission: id, fromTask: fields.fromTask, option: fields.option };
+  const selected = store.comparisons.filmPair(project, pair.id).candidate;
+  const forged = randomUUID();
+  assert.throws(() => store.postBrief(project, { id: forged, brief: fields.brief },
+    { revisionId: pair.candidate_id, source: 'web' },
+    { ...selected, key: 's1-s3', trigger: 'button' }, { comparisonOption: option }), /exact choice/);
+  assert.ok(!store.filmOutcomeNotes(project, pair.candidate_id).some(post => post.id === forged));
+  await pick.getByRole('button', { name: 'Save direction' }).tap();
+  const continueLink = pick.getByRole('link', { name: /Continue with this edit/ });
+  const destination = '/studio/projects/' + project + '/revisions/' + pair.candidate_id + '/outcomes?note=' + fields.requestId;
+  assert.equal(await continueLink.getAttribute('href'), destination);
+  assert.equal((await send(path + '/direction', fields)).headers.get('location'), destination);
+  assert.equal((await send(path + '/direction', { ...fields, option: '1' })).status, 409);
+  assert.deepEqual(store.canvasNote(project, fields.requestId).filmOutcome, selected);
+  await screen.goto(origin + destination);
+  assert.ok((await screen.locator('.outcome-review').innerText()).includes(fields.brief));
+  await screen.goto(origin + path);
+  assert.ok((await screen.locator('#revision-discussion').innerText()).includes('Resume on Canvas'));
+  return { id, noteId: fields.requestId };
+}
+
 async function tryChoiceHold({ screen, store, project, revision, origin, send, note, direction, observation }) {
   const original = store.revisionWebBuild(project, revision).build;
   const draft = store.playableFilms.draft(project);
@@ -548,11 +642,26 @@ async function inviteFirstChoice({ screen, browser, store, project, revision, or
   await screen.locator('.hold-responses').getByText('Copy · I knew what to do (latest)').waitFor();
   assert.match(await screen.locator('.hold-responses').innerText(), /Original · I guessed/);
   assert.ok(!(await screen.locator('.hold-comparison').innerText()).includes(later.observation));
+  assert.equal(await screen.locator('.preferred-export').count(), 0);
+  const practice = screen.locator('[data-pair-practice]');
+  await practice.locator('summary').tap();
+  await practice.locator('[data-pass-note=baseline]').fill('Scratch note for the long wait.');
+  const preview = screen.frameLocator('[data-hold-screen] iframe');
+  await preview.locator('#start-film').tap();
+  const paused = await preview.locator('video').evaluate(el => { el.pause(); return el.currentTime; });
   await screen.locator('#comparison-verdict [name=verdict]').selectOption({ label: 'Prefer copy' });
   await screen.getByLabel('What did you observe?').fill('The hold gave me time to read without losing the departure.');
   await button(screen, 'Record verdict').tap();
   await screen.locator('[data-recorded]').getByText('Prefer copy').waitFor();
   assert.equal(store.comparisons.get(project, pair.id).verdict, 'candidate');
+  assert.equal(await practice.locator('[data-pass-note=baseline]').inputValue(), 'Scratch note for the long wait.');
+  assert.ok(await preview.locator('#start-film').isHidden());
+  assert.equal(await preview.locator('video').evaluate(el => el.paused && el.currentTime), paused);
+  const secrets = [brief, direction, observation, later.observation, 'Scratch note for the long wait.',
+    'The hold gave me time to read without losing the departure.', token, invite.split('#')[1], reply.id, later.id];
+  await checkPreferredDownload(screen, store.comparisonVariant(project, pair.candidate_id), secrets);
+  const discussion = await learnFromChoice({ screen, origin, project, store, pair, send, worker, runner, packets, secrets });
+  await fits(screen);
   // An explicit button can reach the same footage. Its path must remain distinct.
   await screen.goto(origin + desk);
   await button(screen, 'Create single-use link').tap();
@@ -578,6 +687,8 @@ async function inviteFirstChoice({ screen, browser, store, project, revision, or
     const [comparison] = restored.comparisons.forFilmNote(project, form.requestId);
     assert.equal(comparison.id, pair.id);
     assert.equal(comparison.verdict, 'candidate');
+    assert.equal(restored.missions.comparisonConversation(project, pair.id, pair.candidate_id, discussion.id).reply.id, discussion.id);
+    assert.deepEqual(restored.canvasNote(project, discussion.noteId).filmOutcome, later.outcome);
     assert.equal(restored.choiceResponses.latestReaction(project, revision, reply.outcome), 'guessed');
     const rebuilt = restored.revisionWebBuild(project, pair.candidate_id).build;
     assert.deepEqual(rebuilt, copy);
@@ -598,12 +709,17 @@ test('one idea leads to a creator choice, a crew rehearsal and a private playabl
     async complete(request) {
       if (request.format?.properties?.shot3) return stageTeamReply(request, true);
       const packet = JSON.parse(request.messages[1].content);
-      let content = packet.delegatedTask?.previous ? 'Check whether both options are readable before the train departs.'
+      const discussing = packet.canvasReference?.source?.includes('Playable film comparison');
+      let content = discussing ? packet.delegatedTask?.previous
+        ? 'Choose just before departure, then wait. Do both runs reach the expected ending?'
+        : 'A held frame can give you time to read, but listen for a break in the rhythm.'
+        : packet.delegatedTask?.previous ? 'Check whether both options are readable before the train departs.'
         : 'Hold the final frame for a beat, then let the train leave.';
       if (packet.crew) content = JSON.stringify(Object.fromEntries(packet.crew.map(({ id }) => [id, 'Check the wait as ' + id])));
-      if (packet.assignments) content = JSON.stringify({ recommendation: 1, rationale: 'Give readers a beat before departure.',
-        options: ['gameplay-designer', 'playability-specialist'].map((id, i) => ({
-          title: i ? 'Shorten the labels' : 'Hold the last frame',
+      if (packet.assignments) content = JSON.stringify({ recommendation: 1,
+        rationale: discussing ? 'Read both options aloud and listen for a pause after you finish.' : 'Give readers a beat before departure.',
+        options: [discussing ? 'editor' : 'gameplay-designer', 'playability-specialist'].map((id, i) => ({
+          title: discussing ? (i ? 'Wait for departure' : 'Read at a natural pace') : i ? 'Shorten the labels' : 'Hold the last frame',
           goal: 'Keep the option to wait for the train to leave.', tradeoff: i ? 'Less detail.' : 'Slower opening.',
           tasks: [{ assignment: packet.assignments.find(a => a.roleId === id).number, action: 'plan',
             instructions: 'Check that waiting still leads to the departure without a tap.' }]
@@ -1901,6 +2017,7 @@ async function compareRevision({ store, post, send, project, base, canvas, origi
     const next = screen.locator('#next-revision');
     await next.waitFor({ timeout: 5000 });
     assert.equal(await next.count(), 1);
+    await checkPreferredDownload(screen, store.comparisonVariant(project, candidate), [observations]);
     assert.equal(await next.locator('a[href$="/listing-preview"]').getAttribute('href'), base + '/revisions/' + candidate + '/listing-preview');
     if (store.missions.scope(project).agents.includes(studioLead.id)) {
       assert.equal(await form.locator('[name=revisionId]').inputValue(), candidate);

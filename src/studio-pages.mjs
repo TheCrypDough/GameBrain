@@ -2029,10 +2029,13 @@ function revisionDiscussion(base, path, saved, guide) {
   const { crew, scope, plans, evidence } = guide;
   const film = evidence.kind === 'film';
   const experiment = Boolean(guide.experimentNoteId);
-  const time = ms => !film || experiment ? '' : ms === undefined ? ' · no matching time' : ' · ' + (ms / 1000).toFixed(3) + ' s';
+  const paths = Boolean(guide.pathNoteId);
+  const time = ms => !film || experiment || paths ? '' : ms === undefined ? ' · no matching time' : ' · ' + (ms / 1000).toFixed(3) + ' s';
   const preferred = ['baseline', 'candidate'].includes(saved.verdict);
-  return `<details class="compare-consult${experiment ? ' experiment-discussion' : ''}" id="revision-discussion"${plans.length || experiment ? ' open' : ''}><summary>Plan another revision</summary>
-    <p>Choose a version to review with the team. You can play it and ask a question on the same screen.</p>
+  return `<details class="compare-consult${experiment || paths ? ' experiment-discussion' : ''}" id="revision-discussion"${plans.length || experiment || paths ? ' open' : ''}>
+    <summary>${paths ? 'Ask the team about this choice' : 'Plan another revision'}</summary>
+    <p>${paths ? 'The Editor can explain the cut. The Playability Specialist can suggest how to check whether viewers had time to decide.' :
+      'Choose a version to review with the team. You can play it and ask a question on the same screen.'}</p>
     <nav class="row" aria-label="Discuss on Canvas">
       <a class="quiet" href="${discussionUrl(base, saved.id, saved.baseline_id)}">Discuss original on Canvas</a>
       <a class="quiet" href="${discussionUrl(base, saved.id, saved.candidate_id)}">Discuss revision on Canvas</a>
@@ -2040,7 +2043,7 @@ function revisionDiscussion(base, path, saved, guide) {
     ${plans.map(({ id, revisionId, recheckId }, i) => `<p><a href="${base}/missions/${e(id)}">${i ? 'Earlier discussion ' + i : 'Open latest discussion'}</a>
       ${revisionId ? ` · <a href="${recheckId ? base + '/canvas?recheck=' + e(recheckId) : discussionUrl(base, saved.id, revisionId, id)}">${recheckId ? 'Open original check' : 'Resume on Canvas'}</a>` : ''}</p>`).join('')}
     <p>${[crew[2], crew[0], crew[1], 'Main Studio Agent'].map(e).join(' → ')}</p>
-    ${experiment ? `<p>Get a check you can try now and one edit to try on a copy.</p>
+    ${experiment || paths ? `${paths ? '' : '<p>Get a check you can try now and one edit to try on a copy.</p>'}
       <div class="experiment-sides">
         <p><strong>Original · ${e(saved.baseline_label)}</strong><br>${e(evidence.labels[0])}</p>
         <p><strong>Revision · ${e(saved.candidate_label)}</strong><br>${e(evidence.labels[1])}</p>
@@ -2056,9 +2059,11 @@ function revisionDiscussion(base, path, saved, guide) {
           <option data-side="baseline" value="${e(saved.baseline_id)}"${saved.verdict === 'baseline' ? ' selected' : ''}>Original · ${e(saved.baseline_label)}${time(evidence.originalMs)}</option>
           <option data-side="candidate" value="${e(saved.candidate_id)}"${saved.verdict === 'candidate' ? ' selected' : ''}>Revision · ${e(saved.candidate_label)}${time(evidence.candidateMs)}</option>
         </select></label>
-        ${area('message', experiment ? 'What should the team know about your test?' : film ? 'What did you notice when you watched or listened? What should change?' :
+        ${paths ? area('message', 'What do you want to learn?', specialistMessageLimit,
+          'How could the timing change what the viewer understands? Give me one check for choosing and one for waiting.') :
+          area('message', experiment ? 'What should the team know about your test?' : film ? 'What did you notice when you watched or listened? What should change?' :
           'What happened when you played? What should feel different?', specialistMessageLimit)}
-        <p class="muted">${experiment
+        <p class="muted">${paths ? 'The team reads your question and the two saved paths and timings. They cannot watch the film. Viewer reports and your verdict stay private.' : experiment
           ? 'The team gets your message, criterion and saved evidence for this version, including available test steps or render settings. Only the Main Studio Agent gets the earlier idea after the team replies. Your verdict and notes stay private unless you include them in the message. Planning only.'
           : `The project conversation gets your message, the criterion, your starting point and ${film ? 'saved timing' : 'available test counts'}.
           Your verdict and private observations stay here. This step only plans.`}</p>
@@ -2213,9 +2218,41 @@ function comparisonChoices(guide) {
   return guide ? { ...comparisonVerdicts, baseline: 'Prefer original', candidate: 'Prefer revision' } : comparisonVerdicts;
 }
 
-// The same receipt is used for a regular page load and an in-place decision.
-// It contains no players or media URLs that would restart either version.
+function nativeDownloads(target, evidence) {
+  return `    ${evidence?.platform === 'android' && (evidence.jobId || evidence.kind === 'android-apk') ?
+      `<a class="quiet" href="${target}/android-apk">Download private Android APK</a>` : ''}
+    ${evidence?.kind === 'android-bundle' ?
+      `<a class="quiet" href="${target}/android-bundle">Download private Android App Bundle</a>` : ''}
+    ${hasRevisionPackage(evidence) ?
+      `<a class="quiet" href="${target}/package">Download private package</a>` : ''}`.trim();
+}
+
+function preferredExport(base, variant) {
+  const target = base + '/revisions/' + e(variant.id);
+  const native = nativeDownloads(target, variant.nativeBuild);
+  const build = variant.playable && variant.build;
+  const video = variant.videoAvailable && ['video/mp4', 'video/webm'].includes(variant.media?.type) && variant.media;
+  const format = video && video.type.slice(6);
+  const filename = 'GameBrain-' + e(variant.id);
+  if (!native && !build && !video) return '';
+  return `<section class="preferred-export" aria-label="Private export">
+    <strong>${e(variant.label)}</strong> · ${e(variant.id.slice(0, 8))}
+    <div class="row">
+      ${build ? `<a class="action" href="${target}/play/export">Download ${build.playableFilm ? 'playable film' : 'browser game'} ZIP</a>
+        ${build.provenance?.offlineHtml ? `<a class="quiet" href="${target}/play/export?format=html">Download offline HTML</a>` : ''}` : ''}
+      ${native}
+      ${video ? `<a class="${build || native ? 'quiet' : 'action'}" download="${filename}.${format}" href="${target}/preview/media">Download ${build || native ? 'preview ' : ''}${format.toUpperCase()}</a>
+        ${variant.captions ? `<a class="quiet" download="${filename}.vtt" href="${target}/preview/captions">Download captions · VTT</a>` : ''}` : ''}
+    </div>
+    <p class="muted">${build?.playableFilm ? 'Keep the player and media together. The ZIP includes every ending. ' :
+      video && variant.captions ? 'Keep the video and its caption file together. ' : ''}Downloading leaves release approval unchanged.</p>
+  </section>`;
+}
+
 const holdVerdicts = { ...comparisonVerdicts, baseline: 'Prefer original', candidate: 'Prefer copy' };
+
+// The receipt is shared by regular and in-place saves. Download links
+// point to the selected revision without starting replacement players.
 
 export function comparisonReceipt(projectId, saved, { guide, experiment, next, discussion, edit, filmReviewPair }) {
   const base = projectPath(projectId);
@@ -2223,9 +2260,10 @@ export function comparisonReceipt(projectId, saved, { guide, experiment, next, d
   return {
     decision: `<p tabindex="-1" data-recorded><strong>${e((filmReviewPair?.hold ? holdVerdicts : comparisonChoices(guide || edit))[saved.verdict])}</strong></p>
       ${experiment || edit ? `<p class="muted">Your private observations</p><p class="prose">${e(saved.observations)}</p>` : ''}
-      ${discussion ? revisionDiscussion(base, path, saved, discussion) : ''}
+      ${next ? preferredExport(base, next.variant) : ''}
       ${next ? '<a href="#next-revision">Continue with preferred revision</a>'
         : `${experiment || edit ? '' : '<p class="prose">' + e(saved.observations) + '</p>'}<p>No version was preferred. Check both revisions before choosing one for release.</p>`}
+      ${discussion ? revisionDiscussion(base, path, saved, discussion) : ''}
       <div class="row"><a class="quiet" href="${base}/revisions/${e(saved.baseline_id)}/council">Baseline council</a>
       <a class="quiet" href="${base}/revisions/${e(saved.candidate_id)}/council">Candidate council</a></div>`,
     next: next ? nextRevision(base, saved, next, !experiment) : ''
@@ -2249,7 +2287,7 @@ function comparisonPractice(base, saved, { experiment, guide, changes, filmRevie
     <label><span><strong>${label}</strong>${Number.isInteger(ms) ? ' · ' + time(ms) : ''} · ${e(name)}</span>
       <textarea data-pass-note="${side}" rows="2" maxlength="600" autocomplete="off" placeholder="What did you notice?"></textarea>
     </label>
-    <div class="row"><button class="quiet" type="button" data-try-side="${side}" hidden>${route ? 'Replay' : 'Try'} ${label.toLowerCase()}${route ? ' clip' : ''}</button>
+    <div class="row"><button class="quiet" type="button" data-try-side="${side}" hidden>${route ? 'Replay' : 'Try'} ${label.toLowerCase()}${filmReviewPair?.hold ? ' film' : route ? ' clip' : ''}</button>
       ${route ? `<a href="${base}/revisions/${e(saved[side + '_id'])}/play" target="_blank" rel="noopener">Play ${label.toLowerCase()} from start ↗</a>` : ''}
     </div>
   </div>`;
@@ -2275,7 +2313,7 @@ export function comparisonPage(project, saved, [baseline, candidate], exportOpti
     && Boolean(baseline.src && candidate.src);
   const inlineFilm = guide?.evidence.kind === 'film' && baseline.videoAvailable && candidate.videoAvailable;
   const verdicts = exportOptions.filmReviewPair?.hold ? holdVerdicts : comparisonChoices(guide || edit);
-  const guided = experiment || guide || edit;
+  const guided = experiment || guide || edit || exportOptions.filmReviewPair;
   const receipt = saved.verdict && comparisonReceipt(project.id, saved, exportOptions);
   const base = projectPath(project.id);
   const path = `${base}/comparisons/${e(saved.id)}`;
@@ -2319,7 +2357,7 @@ export function comparisonPage(project, saved, [baseline, candidate], exportOpti
     ${!edit && !cuePair && baseline.videoAvailable && candidate.videoAvailable ? `<p>
       <a class="quiet" href="${path}/impressions" target="_blank" rel="noopener">Compare first impressions ↗</a></p>` : ''}
     ${guide ? comparisonCoach(base, path, guide, [baseline, candidate], saved.verdict, inlineGame, changes) + decision : ''}
-    ${receipt?.next || (guided ? '<div data-next-revision hidden></div>' : '')}
+    ${exportOptions.filmReviewPair ? '' : receipt?.next || (guided ? '<div data-next-revision hidden></div>' : '')}
     ${exportOptions.filmReviewPair ? outcomeComparison(base, exportOptions.filmReviewPair, baseline, candidate, changes) +
       '<details><summary>Full revisions and test results</summary>' : ''}
     ${moment && !edit ? `<p>${moment.findingId ? `<a href="${base}/workbench/${e(moment.findingId)}#film-review">Return to the reported moment</a> · ` : ''}
@@ -2339,6 +2377,7 @@ export function comparisonPage(project, saved, [baseline, candidate], exportOpti
     ${exportOptions.startup ? comparisonStartupChecks(base, path, [baseline, candidate], exportOptions.startup) : ''}
     ${exportOptions.filmReviewPair ? '</details>' : ''}
     ${exportOptions.guide || cuePair || edit ? '' : decision}
+    ${exportOptions.filmReviewPair ? receipt?.next || '<div data-next-revision hidden></div>' : ''}
     ${exportOptions.configured || exportOptions.renders.length
       ? comparisonVideoExport(base, path, [baseline, candidate], exportOptions) : ''}`, 'studio');
 }
@@ -2469,12 +2508,7 @@ function revisionCard(revision, path, canRecordGameplay, desktopStartupPlatform,
     ${revision.hasPreview ? `<a class="quiet" href="${target}/preview">Watch private preview</a>` : ''}
     ${revision.hasPlayableFilm ? `<a class="quiet" href="${target}/outcomes">Review outcomes</a>
       <a class="quiet" href="${target}/teaser">Opening-scene teaser</a>` : ''}
-    ${revision.buildEvidence?.platform === 'android' && (revision.buildEvidence.jobId || revision.buildEvidence.kind === 'android-apk') ?
-      `<a class="quiet" href="${target}/android-apk">Download private Android APK</a>` : ''}
-    ${revision.buildEvidence?.kind === 'android-bundle' ?
-      `<a class="quiet" href="${target}/android-bundle">Download private Android App Bundle</a>` : ''}
-    ${hasRevisionPackage(revision.buildEvidence) ?
-      `<a class="quiet" href="${target}/package">Download private package</a>` : ''}
+    ${nativeDownloads(target, revision.buildEvidence)}
     ${revision.url ? `<a rel="noreferrer" target="_blank" href="${e(revision.url)}">Open revision ↗</a>` : ''}
     ${isPrivateIOSPackage(revision.buildEvidence) ? '' : `<a class="quiet" href="${target}/listing-preview">Preview listing</a>`}
     ${revision.listing_draft_id ? `<a class="quiet" href="${target}/listing-preview?savedDraft=yes">Open saved release draft</a>
@@ -7217,6 +7251,7 @@ export function replayDecision(base, { id, goal, state, tasks, source }, inline 
     return `<section class="replay-decision" aria-label="Team review" data-team-reply="${e(id)}"${proposal ? ' data-discussion-done' : ''}>
       <blockquote class="prose">${e(goal)}</blockquote>
       ${proposal ? `<p><strong>${e(last.specialist)} · Two ways forward</strong></p>
+        ${source.pathNoteId ? `<p class="prose">${e(proposal.rationale)}</p>` : ''}
         ${proposal.options.map((option, i) => `<p><strong>${proposal.recommendation === i + 1 ? 'Recommended · ' : ''}${e(option.title)}</strong></p>
           <p>${e(option.goal)}</p><p class="muted">${e(option.tradeoff)}</p>
           ${replayDirection(base, source.comparisonId, id, last.id, reference, option.goal + '\n' + option.tasks[0].instructions,

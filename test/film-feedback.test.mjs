@@ -16,6 +16,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { checkCueReview, checkFilmTime, cueStudy, editorialAdvice } from '../src/film-feedback.mjs';
 import { openStudio } from '../src/studio-store.mjs';
+import { comparisonReceipt } from '../src/studio-pages.mjs';
 
 test('a first choice invitation belongs to one host, closes with its assets and saves only on send', () => {
   const session = { id: randomUUID(), origin: 'https://studio.example' };
@@ -102,6 +103,59 @@ test('first choice responses stay on the original revision after schema 96 and n
   assert.equal(responses.forNote(project, revision, brief.id).id, reply.id);
   assert.deepEqual(responses.list(project, latest), []);
   assert.ok(!store.canvasNote(project, brief.id).body.includes(input.observation));
+});
+
+test('first choice coaching separates waiting from a button even when both lead to the same ending', t => {
+  const store = openStudio(':memory:');
+  t.after(() => store.close());
+  const project = store.createProject({ title: 'Rail', creator: 'Studio', media: 'film', description: 'Private idea.' });
+  const build = { id: randomUUID(), files: [{ path: 'index.html', bytes: 1, sha256: 'd'.repeat(64) }],
+    playableFilm: { title: 'Train', scenes: 3, sourceRenders: [] } };
+  const add = label => store.addRevision(project, { label, destination: 'browser', notes: 'Private.' }, null, null, build);
+  const baseline = add('Original'), candidate = add('Newer');
+  const wait = { manifest: webBuildFingerprint(build), key: 's1-s2-wait', fromId: 's1', from: 'Train',
+    action: 'Stay', trigger: 'wait', to: 'Silence', toId: 's2', sha256: 'a'.repeat(64), mode: 'during', seconds: 5 };
+  const button = { ...wait, key: 's1-s2', trigger: 'button' };
+  const noteId = store.postBrief(project, { id: randomUUID(), brief: 'Private direction.' },
+    { revisionId: baseline, source: 'web' }, wait);
+  const id = store.comparisons.create(project, { id: randomUUID(), baseline, candidate, criterion: 'Private question?' },
+    { noteId, candidate: button });
+  const discuss = version => store.missions.comparisonConversation(project, id, version);
+  assert.throws(() => discuss(baseline), /verdict/);
+  store.comparisons.review(project, id, { verdict: 'baseline', observations: 'Private verdict.' });
+  const original = discuss(baseline), newer = discuss(candidate);
+  assert.deepEqual(original.outcome, wait);
+  assert.deepEqual(newer.outcome, button);
+  assert.match(original.reference.repeat, /Wait without choosing/);
+  assert.match(newer.reference.repeat, /Choose “Stay”/);
+  assert.match(original.reference.evidence, /No input · Stay[\s\S]*Choose “Stay”/);
+  assert.doesNotMatch(JSON.stringify([original.reference, newer.reference]), /Private/);
+  const stale = store.comparisons.create(project, { id: randomUUID(), baseline, candidate, criterion: 'Same path?' },
+    { noteId, candidate: { ...button, manifest: 'b'.repeat(64) } });
+  store.comparisons.review(project, stale, { verdict: 'candidate', observations: 'Another verdict.' });
+  assert.throws(() => store.missions.comparisonConversation(project, stale, candidate), /Reopen the saved films/);
+});
+
+test('a preferred revision offers only its available exports and a tie offers none', () => {
+  const project = randomUUID(), baseline = randomUUID(), candidate = randomUUID();
+  const build = { playableFilm: { title: 'Train' } };
+  const saved = { id: randomUUID(), baseline_id: baseline, candidate_id: candidate, verdict: 'baseline', observations: 'Original.' };
+  const receipt = variant => comparisonReceipt(project, saved, { next: { variant: { id: baseline, label: 'Original', ...variant },
+    listing: {}, launch: {} } }).decision;
+  const link = '/revisions/' + baseline;
+  const playable = receipt({ playable: true, build });
+  assert.ok(playable.includes(link + '/play/export'));
+  assert.ok(!playable.includes('/revisions/' + candidate + '/play/export'));
+  const video = receipt({ videoAvailable: true, media: { type: 'video/webm' }, captions: {} });
+  assert.ok(video.includes(link + '/preview/media') && video.includes(link + '/preview/captions'));
+  assert.ok(receipt({ playable: true, build: { provenance: { offlineHtml: true } } }).includes(link + '/play/export?format=html'));
+  const native = nativeBuild => receipt({ nativeBuild });
+  assert.ok(native({ kind: 'android-apk', platform: 'android' }).includes(link + '/android-apk'));
+  assert.ok(native({ kind: 'android-bundle' }).includes(link + '/android-bundle'));
+  assert.ok(native({ kind: 'portable-engine', jobId: randomUUID(), artifacts: [{}] }).includes(link + '/package'));
+  assert.doesNotMatch(native({ kind: 'portable-engine', artifacts: [] }), /Private export/);
+  assert.doesNotMatch(receipt({ playable: false, build }), /Private export/);
+  assert.doesNotMatch(comparisonReceipt(project, { ...saved, verdict: 'inconclusive' }, {}).decision, /Private export/);
 });
 
 test('teaser reactions expire with their original host and never become film notes', () => {

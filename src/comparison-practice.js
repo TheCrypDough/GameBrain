@@ -17,7 +17,7 @@
   function openSide(button, index) {
     const pair = document.querySelector('[data-compare-pair]');
     const play = pair?.querySelector('[data-compare-play]');
-    const choose = document.querySelectorAll('[data-outcome-replay] button')[index] ??
+    const choose = document.querySelectorAll('[data-outcome-replay] button, [data-hold-player] button')[index] ??
       (play || pair?.querySelector('video') ? pair.querySelectorAll('.compare-switch button')[index] : null);
     const side = document.querySelectorAll('#comparison-versions .comparison-version')[index];
     const player = side?.querySelector('iframe,video');
@@ -171,7 +171,9 @@
       practice.querySelector('[data-add-passes]').remove();
       status.textContent = 'Verdict saved. Your notes stay here until you leave.';
       for (const link of document.querySelectorAll('a[href="#comparison-verdict"]')) link.textContent = 'View verdict';
-      decision.querySelector('[data-recorded]').focus();
+      const saved = decision.querySelector('[data-recorded]');
+      saved.focus({ preventScroll: true });
+      saved.scrollIntoView({ block: 'start' });
       discuss();
     });
   } else discuss();
