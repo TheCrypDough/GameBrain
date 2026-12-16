@@ -415,6 +415,11 @@ async function learnFromChoice({ screen, origin, project, store, pair, send, wor
   await screen.goto(origin + resume);
   const thread = screen.getByRole('region', { name: 'Discuss this version' });
   await thread.waitFor();
+  assert.equal(new URL(screen.url()).hash, '#lc-chat');
+  await screen.waitForFunction(() => {
+    const header = document.querySelector('#lc-chat').getBoundingClientRect();
+    return header.top >= -1 && header.bottom <= innerHeight;
+  });
   assert.match(await thread.innerText(), /No input · Stay outside/);
   assert.ok((await thread.innerText()).includes(pair.candidate_label));
   assert.equal(await screen.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
@@ -423,8 +428,11 @@ async function learnFromChoice({ screen, origin, project, store, pair, send, wor
   assert.throws(() => store.missions.comparisonConversation(project, pair.id, pair.baseline_id, id), /discussion|reply/iu);
   assert.equal(store.missions.comparisonConversation(project, pair.id, pair.baseline_id).outcome.mode, 'during');
   assert.match(await thread.innerText(), /Read both options aloud/);
-  await thread.getByText('Edit direction for option 1').tap();
+  const first = thread.getByText('Edit direction for option 1');
+  await first.scrollIntoViewIfNeeded();
+  await first.tap();
   const pick = thread.locator('[data-replay-edit]');
+  await pick.locator('[name=brief]').waitFor({ state: 'visible' });
   await pick.locator('[name=brief]').fill('Keep the hold. Listen for a gap while reading both choices aloud.');
   const fields = await pick.evaluate(el => Object.fromEntries(new FormData(el)));
   const option = { fromMission: id, fromTask: fields.fromTask, option: fields.option };
@@ -444,7 +452,8 @@ async function learnFromChoice({ screen, origin, project, store, pair, send, wor
   await screen.goto(origin + destination);
   assert.ok((await screen.locator('.outcome-review').innerText()).includes(fields.brief));
   await screen.goto(origin + path);
-  assert.ok((await screen.locator('#revision-discussion').innerText()).includes('Resume on Canvas'));
+  const returnLink = screen.locator('#revision-discussion').getByRole('link', { name: 'Resume on Canvas' });
+  assert.equal(await returnLink.getAttribute('href'), resume);
   return { id, noteId: fields.requestId };
 }
 

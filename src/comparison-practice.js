@@ -100,7 +100,7 @@
       update();
     }
     submit(form, output, true, ({ id, mode }) => {
-      const canvas = base + '/canvas?comparison=' + comparison + '&revision=' + version.value + '&discussion=' + id;
+      const canvas = base + '/canvas?comparison=' + comparison + '&revision=' + version.value + '&discussion=' + id + '#lc-chat';
       const ready = mode === 'yolo';
       output.textContent = ready ? 'Queued under Scoped YOLO. ' : 'Draft saved. ';
       for (const [label, href] of [[ready ? 'Open mission' : 'Review draft', base + '/missions/' + id], ['Follow on Canvas', canvas]]) {

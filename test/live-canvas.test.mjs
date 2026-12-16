@@ -410,7 +410,7 @@ async function checkDirectionBuild({ store, project, other, root, base, origin, 
     revisionId: pair.candidate_id, message: await message.inputValue() }));
   assert.equal(await session.locator('output').innerText(), '2');
   assert.equal(await chat.getByRole('link', { name: /Follow on Canvas/u }).getAttribute('href'),
-    base + '/canvas?comparison=' + comparisonId + '&revision=' + pair.candidate_id + '&discussion=' + follow.split('/').at(-1));
+    base + '/canvas?comparison=' + comparisonId + '&revision=' + pair.candidate_id + '&discussion=' + follow.split('/').at(-1) + '#lc-chat');
   await tab.close();
   const start = packets.length;
   const replies = await run(follow.split('/').at(-1));
@@ -761,7 +761,7 @@ test('the original team plans from a creator-selected build after an experiment 
     await tab.getByRole('button', { name: 'Project chat', exact: true }).tap();
     assert.equal(await tab.locator('#lc-text').inputValue(), 'Keep my project chat draft separate.');
     const resume = tab.locator('[data-posts]').getByRole('link', { name: 'Team review · Next light 2' });
-    assert.equal(await resume.getAttribute('href'), pinned);
+    assert.equal(await resume.getAttribute('href'), pinned + '#lc-chat');
     await resume.scrollIntoViewIfNeeded();
     await resume.tap();
     await side.waitFor();
@@ -772,7 +772,7 @@ test('the original team plans from a creator-selected build after an experiment 
     await channels.getByRole('button', { name: 'Project chat' }).tap();
     await tab.locator('#lc-text').fill('');
     await tab.goto(origin + location);
-    assert.equal(await tab.getByText('Continue the discussion on Canvas').getAttribute('href'), pinned);
+    assert.equal(await tab.getByText('Continue the discussion on Canvas').getAttribute('href'), pinned + '#lc-chat');
   }
   assert.deepEqual(replies.map(task => task.specialist), ['Game Systems Lead', 'Gameplay Designer', 'Playability Specialist', studioLead.name]);
   if (model) for (const task of replies) {
