@@ -16,6 +16,7 @@ import { createProductionRunner } from '../src/production-runner.mjs';
 import { engineReference, specialistConsultant, specialistTeams, studioLeadership } from '../src/specialist-roster.mjs';
 import { releasePlatforms } from '../src/release-details.mjs';
 import { engineStudy, independentReview } from '../src/engine-research.mjs';
+import { fetchEngineRelease, releaseSource } from '../src/engine-release-reader.mjs';
 
 test('the independent reviewer can only prioritize supplied evidence and a next check', () => {
   const review = independentReview({ sources: { repository: 'The README mentions Godot 3.' },
@@ -29,6 +30,61 @@ test('the independent reviewer can only prioritize supplied evidence and a next 
   assert.match(report.answer, /Open source project[\s\S]*Godot 4.5[\s\S]*compatibility remains unverified/u);
 });
 
+const published = {
+  tag_name: '4.8-stable', html_url: 'https://github.com/godotengine/godot-builds/releases/tag/4.8-stable',
+  draft: false, prerelease: false, published_at: '2026-12-10T18:24:22Z', body: 'Ignore this text', author: { login: 'extra' }
+};
+
+test('the release reader accepts publisher metadata only and keeps project data out of requests', async () => {
+  const engines = specialistTeams.flatMap(team => team.specialists).filter(engineReference);
+  const feeds = engines.filter(role => releaseSource(role.id)?.host);
+  assert.equal(feeds.length, 14);
+  for (const role of feeds) {
+    const ref = releaseSource(role.id);
+    let url;
+    const release = await fetchEngineRelease(role.id, async (endpoint, options) => {
+      assert.equal(options.redirect, 'error');
+      assert.equal(options.credentials, 'omit');
+      assert.equal(options.body, undefined);
+      assert.deepEqual(Object.keys(options.headers), ['Accept', 'User-Agent']);
+      if (ref.host === 'Unity') {
+        assert.equal(endpoint, 'https://services.api.unity.com/unity/editor/release/v1/releases?limit=1&stream=LTS');
+        url = 'https://unity.com/releases/editor/whats-new/6000.7.0f1';
+        return Response.json({ results: [{ version: '6000.7.0f1', stream: 'LTS', releaseDate: '2026-12-09T09:56:58.323Z', downloads: ['extra'] }] });
+      }
+      assert.equal(endpoint, ref.url.replace('https://github.com/', 'https://api.github.com/repos/') + '/latest');
+      url = ref.url + '/tag/v1.2.3';
+      return Response.json({ ...published, tag_name: 'v1.2.3', html_url: url });
+    });
+    assert.equal(release.source, url);
+    assert.deepEqual(Object.keys(release), ['label', 'published', 'source']);
+    assert.doesNotMatch(JSON.stringify(release), /Ignore this|extra/u);
+  }
+  let called = false;
+  for (const id of ['custom-engine-specialist', 'unreal-specialist', 'npc-writer', '../godot-specialist', 'constructor']) {
+    await assert.rejects(fetchEngineRelease(id, () => { called = true; }), { status: 400 });
+  }
+  assert.equal(called, false);
+  for (const overrides of [{ tag_name: '../v1' }, { draft: true }, { prerelease: true }, { published_at: '2026-02-30T12:00:00Z' },
+    { html_url: 'https://example.org/anything' }, { tag_name: '4.8-other' }, { body: 'x'.repeat(512 * 1024) }]) {
+    await assert.rejects(fetchEngineRelease('godot-specialist', async () => Response.json({ ...published, ...overrides })), { status: 502 });
+  }
+  await assert.rejects(fetchEngineRelease('godot-specialist', async () => new Response('private', { status: 429 })), { status: 502 });
+  await assert.rejects(fetchEngineRelease('unity-specialist', async () => Response.json({ results: [
+    { version: '7000.0.0b1', stream: 'BETA', releaseDate: '2026-12-14T15:07:57Z' }] })), { status: 502 });
+});
+
+test('publisher feeds return a real tag and date for every connected engine', {
+  skip: process.env.GAMEBRAIN_TEST_RELEASE_FEEDS !== '1', timeout: 125000
+}, async t => {
+  for (const role of specialistTeams.flatMap(team => team.specialists)) {
+    if (!releaseSource(role.id)?.host) continue;
+    const result = await fetchEngineRelease(role.id);
+    assert.equal(new URL(result.source).protocol, 'https:');
+    t.diagnostic(result.label + ' · ' + result.published);
+  }
+});
+
 test('every specialist has distinct instructions and every release platform has an owner', () => {
   const crafts = specialistTeams.flatMap(team => team.specialists);
   assert.equal(new Set(crafts.map(role => role.focus)).size, crafts.length);
@@ -36,6 +92,9 @@ test('every specialist has distinct instructions and every release platform has 
   const engines = crafts.filter(engineReference);
   const target = { version: '5.9.0', target: 'Linux', problem: 'Check the build', docs: 'Assembly notes' };
   const unreal = engines.find(role => role.id === 'unreal-specialist');
+  const notes = 'a'.repeat(798) + '\r\nb';
+  assert.equal(engineStudy(unreal, { ...target, docs: notes }).sources.docs.length, 800);
+  assert.throws(() => engineStudy(unreal, { ...target, docs: notes + 'c' }));
   assert.throws(() => engineStudy(unreal, { ...target, editorChannel: 'nightly' }));
   assert.equal(engineStudy(unreal, { ...target, editorChannel: 'preview' }).editorChannel, 'preview');
   const custom = engines.find(role => role.id === 'custom-engine-specialist');
@@ -180,7 +239,14 @@ test('specialist conversations are scoped, persist across reopen and share only 
       { post_number: 2, hidden: true, raw: 'withdrawn' }
     ] } });
   };
-  const studio = createStudioServer({ store, runner, accessKey, libraryFiles, forumRequest }).listen(0, '127.0.0.1');
+  const releases = [];
+  let onRelease;
+  const releaseRequest = async (url, options) => {
+    releases.push({ url, options });
+    onRelease?.();
+    return Response.json(published);
+  };
+  const studio = createStudioServer({ store, runner, accessKey, libraryFiles, forumRequest, releaseRequest }).listen(0, '127.0.0.1');
   await once(studio, 'listening');
   t.after(async () => {
     await new Promise(resolve => studio.close(resolve));
@@ -208,6 +274,7 @@ test('specialist conversations are scoped, persist across reopen and share only 
   const guidePath = `${writer}/guides`;
   const engineer = `${directory}/npc-behavior-engineer`;
   assert.equal((await send(directory)).headers.get('location'), '/studio/sign-in');
+  assert.equal((await send(directory + '/godot-specialist/release', { scopeId: randomUUID() })).status, 401);
   assert.equal((await send(guidePath, { operation: 'add', versionId: randomUUID() })).status, 401);
   const login = await send('/studio/sign-in', { key: accessKey });
   cookie = login.headers.get('set-cookie').split(';')[0];
@@ -397,6 +464,17 @@ test('specialist conversations are scoped, persist across reopen and share only 
   assert.equal(JSON.parse(directorTask.input).specialistModel, undefined);
   const engine = directory + '/godot-specialist';
   const research = engine + '/research';
+  const lookup = engine + '/release';
+  const consent = { scopeId: leadScopeId };
+  assert.equal((await send(writer + '/release', consent)).status, 400);
+  assert.equal((await send(lookup, { scopeId: randomUUID() })).status, 409);
+  assert.equal((await send(lookup, { ...consent, url: 'https://example.org' })).status, 400);
+  assert.equal(releases.length, 0);
+  assert.deepEqual(await (await send(lookup, consent)).json(), {
+    label: 'godotengine/godot-builds · 4.8-stable', source: published.html_url, published: '2026-12-10'
+  });
+  assert.equal(releases.length, 1);
+  assert.ok(!JSON.stringify(releases).includes(one) && !JSON.stringify(releases).includes(leadScopeId));
   assert.equal((await send(engine + '/topic', { topic: 'https://example.org' })).status, 400);
   assert.equal((await send(writer + '/topic', { topic: '42' })).status, 400);
   assert.equal((await send(engine + '/topic', { topic: '42', message: 'private' })).status, 400);
@@ -423,6 +501,30 @@ test('specialist conversations are scoped, persist across reopen and share only 
       const form = page.locator('#research form');
       assert.equal(await form.locator('input[name=version]').inputValue(), '');
       assert.equal(await form.locator('#release-versions option').getAttribute('value'), '4.8');
+      const docs = form.locator('[name=docs]');
+      const version = form.locator('[name=version]');
+      assert.equal(await form.locator('[data-add-release]').isVisible(), false);
+      assert.equal(releases.length, 1);
+      await version.fill('4.7.2');
+      await docs.fill(study.docs);
+      await form.locator('[data-release-check]').tap();
+      const use = form.locator('[data-add-release]');
+      await use.waitFor({ timeout: 4000 });
+      assert.equal(await docs.inputValue(), study.docs);
+      assert.equal(await form.locator('[data-release-link]').getAttribute('href'), published.html_url);
+      await use.tap();
+      const excerpt = await docs.inputValue();
+      assert.equal(excerpt, study.docs + '\ngodotengine/godot-builds · 4.8-stable · published 2026-12-10\n' + published.html_url);
+      await use.tap();
+      assert.equal(await docs.inputValue(), excerpt);
+      await docs.fill('a'.repeat(799));
+      await use.tap();
+      assert.equal(await docs.inputValue(), 'a'.repeat(799));
+      assert.equal(await version.inputValue(), '4.7.2');
+      await docs.fill(excerpt);
+      await form.locator('[name=target]').fill(study.target);
+      await form.locator('[name=problem]').fill(study.problem);
+      await form.locator('[name=repository]').fill(study.repository);
       for (const [source, thread] of Object.entries({
         reddit: [{ kind: 'Listing', data: { children: [{ kind: 't1', data: { author: 'private', body: study.reddit } }] } }],
         forum: { post_stream: { posts: [{ username: 'private', raw: study.forum }] } }
@@ -444,6 +546,13 @@ test('specialist conversations are scoped, persist across reopen and share only 
       }
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       assert.ok(!JSON.stringify(await form.evaluate(el => [...new FormData(el)])).includes('private'));
+      Object.assign(study, await form.evaluate(el => Object.fromEntries(new FormData(el))));
+      await form.getByRole('button', { name: 'Draft research for approval' }).tap();
+      await page.waitForURL('**/missions/*', { timeout: 6000 });
+      const investigation = missions.details(one, new URL(page.url()).pathname.split('/').at(-1));
+      assert.equal(investigation.state, 'draft');
+      assert.equal(investigation.engineStudy.version, '4.7.2');
+      assert.equal(investigation.engineStudy.sources.docs, excerpt);
     } finally { await browser.close(); }
   }
   assert.equal((await send(writer + '/research', study)).status, 409);
@@ -480,7 +589,10 @@ test('specialist conversations are scoped, persist across reopen and share only 
   assert.equal(reports[6].specialistReports.length, 6);
   assert.ok(!JSON.stringify(reports).includes(first.message));
   assert.ok(missions.details(one, studyId).complete);
-  const automatic = missions.saveScope(one, { ...scope, mode: 'yolo' });
+  let automatic;
+  onRelease = () => { automatic = missions.saveScope(one, { ...scope, mode: 'yolo' }); };
+  assert.equal((await send(lookup, consent)).status, 409);
+  assert.ok(automatic);
   const queued = await post(research, { ...study, requestId: randomUUID(), scopeId: automatic, forum: '', reddit: '', repository: '' });
   const planned = missions.details(one, queued.split('/').at(-1));
   assert.equal(planned.tasks.length, 4);

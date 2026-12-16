@@ -1231,6 +1231,10 @@ section#render-copy { margin-top: 24px; border-top: 1px solid var(--rule); paddi
 .engine-study :is(select, textarea, input, label, form, .research-fields > div) { min-width: 0; max-width: 100%; }
 .engine-study :is(select, input, textarea):not([hidden]) { display: block; width: 100%; }
 .engine-study button { min-height: 44px; justify-self: start; }
+.engine-study [hidden] { display: none; }
+.engine-study [data-public-release] { min-width: 0; }
+.engine-study [data-public-release] [role=status]:empty { display: none; }
+.engine-study [data-release-link]:not([hidden]) { display: block; margin-bottom: 12px; }
 .engine-study { min-width: 0; overflow-wrap: anywhere; }
 .test-readings { margin: 12px 0; border-block: 1px solid var(--rule); }
 .test-readings div { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; padding: 8px 0; }

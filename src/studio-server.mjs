@@ -157,6 +157,7 @@ import { filmScene, playableScenes, gameScenes, gameScreeningPath } from './save
 import { rehearsalMoments } from './rehearsal-review.mjs';
 import { crewComparisonPanel, crewVerdictPanel, productionTrialPanel, rehearsalPanel, rehearsalThread, reviewLink } from './rehearsal-panel.mjs';
 import { publicTopic, researchFields } from './engine-research.mjs';
+import { fetchEngineRelease } from './engine-release-reader.mjs';
 import { clueSummary, ideaPage, storyEditorPage, videoIdeaPage, writingSummary } from './idea-page.mjs';
 import { firstSequence, firstStory } from './idea-rehearsal.mjs';
 import { ideaAction, ideaDiscussion, ideaPath, ideaRoom, meetingReport, planReport } from './idea-room.mjs';
@@ -260,7 +261,7 @@ const canvasQuestionRoute = new RegExp(`^/studio/projects/(${uuid})/conversation
 const releaseCheckInRoute = new RegExp(`^/studio/projects/(${uuid})/conversation/release-check$`);
 const canvasReplyPlanRoute = new RegExp(`^/studio/projects/(${uuid})/conversation/plan/(${uuid})$`);
 const gameDesignRoute = new RegExp(`^/studio/projects/(${uuid})/game-design(?:/([1-9][0-9]{0,14})(?:/(download|plan))?)?$`);
-const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share|/(guides|model|research|topic))?)?$`);
+const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share|/(guides|model|research|topic|release))?)?$`);
 const projectToolsRoute = new RegExp(`^/studio/projects/(${uuid})/tools(?:/(?:(suggest)|(${uuid})(?:/(review))?))?$`);
 const charactersRoute = new RegExp(`^/studio/projects/(${uuid})/characters(?:/([a-z][a-z0-9-]{0,31}))?$`);
 const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(versions)(?:/(${uuid})/(preview|download|pin))?)?$`);
@@ -763,7 +764,7 @@ function canConveneDesktopStartup(runner, scope) {
 
 export function createStudioServer({ store, accessKey, runner = createOpenBotClient(), privateOrigin, publicPlayerOrigin, reviewMedia, webBuilds, prototypeWorkspace,
   libraryFiles, workbenchFiles, npcPreview, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, earth, terrain, city, nedo, nedoRunner, genie, motion, gameplay, environmentScratchRoot, blenderSequence,
-  githubToolSearch = createGitHubToolSearch(), forumRequest, missionDispatch = true, publicNpcs = false, screeningClock = Date.now, dictationModel }) {
+  githubToolSearch = createGitHubToolSearch(), forumRequest, releaseRequest, missionDispatch = true, publicNpcs = false, screeningClock = Date.now, dictationModel }) {
   if (typeof accessKey !== 'string' || accessKey.length < 20 || accessKey.length > 256) {
     throw new Error('The Studio access key must be 20–256 characters.');
   }
@@ -6608,16 +6609,17 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }, { selected: conversations.modelReference(projectId, roleId), options: runner.specialistModelOptions?.() ?? [] },
             voice));
           }
-          if (method === 'POST' && settings === 'topic') {
-            const { topic } = await formData(request, 128, ['topic']);
+          if (method === 'POST' && (settings === 'topic' || settings === 'release')) {
+            const release = settings === 'release';
+            const { topic, scopeId } = await formData(request, 128, [release ? 'scopeId' : 'topic']);
             const check = () => {
-              if (!enabled || store.missions.scope(projectId)?.id !== scope.id ||
+              if (!enabled || (release && scopeId !== scope.id) || store.missions.scope(projectId)?.id !== scope.id ||
                   sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Reopen the specialist.', 409);
             };
             check();
-            const posts = await publicTopic(role, topic, forumRequest);
+            const result = release ? await fetchEngineRelease(role.id, releaseRequest) : { posts: await publicTopic(role, topic, forumRequest) };
             check();
-            return canvasReply(response, { posts });
+            return canvasReply(response, result);
           }
           if (method === 'POST' && settings === 'research') {
             const fields = await formData(request, 48 * 1024, role.id === 'custom-engine-specialist' ?

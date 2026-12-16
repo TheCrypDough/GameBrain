@@ -51,6 +51,7 @@ import { portablePlans, portableSpecialist } from './portable-engine.mjs';
 import { unityBuildSpecialist } from './unity-desktop.mjs';
 import { unrealBuildSpecialist } from './unreal-desktop.mjs';
 import { editorTarget, legacyUnrealPreview, previousEditors, releaseReference } from './engine-releases.mjs';
+import { releaseSource } from './engine-release-reader.mjs';
 import { canScreenFilm, filmChoiceLimit, filmPlayerBody, filmSceneLimit, filmScreeningIdentity, filmWaitLimit } from './playable-film.mjs';
 import { canRenderCut } from './film-runner.mjs';
 import { stageOptions, stageSummary, timingExperiment } from './animatic.mjs';
@@ -7518,6 +7519,7 @@ function releaseLink(release) {
 function researchPanel(base, role, scope) {
   const engine = engineReference(role);
   if (!engine) return '';
+  const feed = releaseSource(role.id);
   const release = releaseReference(engine.product ?? role.name.replace(/ Specialist$/u, ''));
   const path = base + '/team/' + role.id;
   const excerpt = (key, label) => `<div>
@@ -7534,6 +7536,7 @@ function researchPanel(base, role, scope) {
     ${releaseLink(release)}
     <p>Bring a version and at least one source. Each researcher reads their own excerpt. The specialist compares findings, a fixes specialist designs a reversible test and an independent reviewer checks the claims.</p>
     <div class="row">${engine.docs ? `<a target="_blank" rel="noreferrer" href="${e(engine.docs)}">${role.id === 'brutal-specialist' ? 'Integration guide' : 'Documentation'} ↗</a>` : ''}
+      ${feed ? `<a target="_blank" rel="noreferrer" href="${e(feed.url)}">${e(feed.label)} ↗</a>` : ''}
       ${engine.forum ? `<a target="_blank" rel="noreferrer" href="${e(engine.forum)}">Engine forum ↗</a>` : ''}
       <a target="_blank" rel="noreferrer" href="https://www.reddit.com/search/">Reddit ↗</a>
       <a target="_blank" rel="noopener" href="${base}/tools">Search GitHub ↗</a></div>
@@ -7548,6 +7551,13 @@ function researchPanel(base, role, scope) {
         <label>Target platform<input name="target" placeholder="Windows, Linux, macOS…" maxlength="100" required></label>
       </div>
       ${area('problem', 'What happened and what did you expect?', 600)}
+      ${feed?.host ? `<div data-public-release>
+        <button class="quiet" type="button" data-release-check="${path}/release">${feed.host === 'Unity' ? 'Check latest Unity LTS' : 'Check latest GitHub release'}</button>
+        <p class="muted">Studio contacts ${e(feed.host)} for this public release only. Your project details stay here.</p>
+        <p role="status"></p>
+        <a data-release-link target="_blank" rel="noreferrer" hidden></a>
+        <button class="quiet" type="button" data-add-release hidden>Add release to notes</button>
+      </div>` : ''}
       <p>Include public material you can share. Remove credentials and personal details. Links stay as text. The team works from the excerpts you send.</p>
       <div class="research-fields">${Object.entries(researchSources).map(([key, [label]]) => excerpt(key, label)).join('')}</div>
       <button class="action">${scope.mode === 'yolo' ? 'Ask the research team now' : 'Draft research for approval'}</button>
