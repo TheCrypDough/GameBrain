@@ -2,6 +2,7 @@ import { StudioError } from './studio-fields.mjs';
 
 const reports = `SELECT j.id, j.created_at, m.id AS mission_id, m.title,
   json_extract(t.input, '$.browserQa.reportedFindingId') AS reported_finding_id,
+  json_extract(t.input, '$.browserQa.exitRepair') AS exit_repair,
   json_extract(j.input, '$.browserQa.recordOf') AS recorded_from,
   clip.id AS clip_version, clip.asset_id AS clip_asset,
   json_extract(j.input, '$.browserQa.steps') AS steps, json_extract(j.result, '$.browserQa') AS report,
@@ -23,7 +24,26 @@ const record = ({ report, steps, ...row }) => {
 };
 
 export function createBrowserQaStore(db) {
+  const games = `SELECT v.id, v.label, v.rowid AS position, b.build FROM revision v
+    JOIN revision_web_build b ON b.revision_id = v.id
+    WHERE v.project_id = ? AND NOT EXISTS (SELECT 1 FROM revision_characters c WHERE c.revision_id IN
+      (v.id, json_extract(b.build, '$.cinematic.revisionId')))`;
+  const game = row => ({ ...row, build: JSON.parse(row.build) });
   return {
+    exitBuild(projectId, revisionId) {
+      const row = db.prepare(games + ' AND v.id = ?').get(projectId, revisionId);
+      if (!row) throw new StudioError('Choose a saved browser game in this project without live characters.', 409);
+      return game(row);
+    },
+    restoredGame(projectId, baseline, previewId) {
+      return db.prepare(`${games} AND json_extract(b.build, '$.cinematic.returnRepair.baseline') = ?
+        AND json_extract(b.build, '$.cinematic.returnRepair.previewId') = ?`).get(projectId, baseline, previewId)?.id;
+    },
+    laterCuts(projectId, before) {
+      return db.prepare(`${games} AND v.rowid > ? AND (json_extract(b.build, '$.cinematic.revisionId') = ?
+        OR json_extract(b.build, '$.cinematic.returnRepair.baseline') = ?) ORDER BY v.rowid DESC LIMIT 50`)
+        .all(projectId, before.original.position, before.trigger.revisionId, before.report.id).map(game);
+    },
     playerRun(projectId, id) {
       const row = db.prepare(`SELECT j.id, m.id AS missionId, t.id AS taskId,
         json_extract(j.input, '$.browserQa') AS plan, json_extract(j.result, '$.playerTrace') AS trace,

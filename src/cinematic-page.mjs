@@ -28,7 +28,7 @@ function cutPreview(base, render, preload = 'none') {
     </video>`;
 }
 
-function projectCuts(project, { current, currentId, cuts, clips, eventReport }) {
+function projectCuts(project, { current, currentId, cuts, clips, eventReport, retryExit }) {
   if (!cuts?.length) return '';
   const base = projectPath(project.id);
   return `<details class="project-cuts"${clips.length ? '' : ' open'}><summary>Recent cuts in this project</summary>
@@ -38,6 +38,7 @@ function projectCuts(project, { current, currentId, cuts, clips, eventReport }) 
         <small>${e(new Date(render.created_at).toISOString().slice(0, 19).replace('T', ' '))} UTC · ${e(render.id.slice(0, 7))}</small></summary>
       <form method="post" action="${base}/content/cuts/${e(render.cut_id)}/cinematic">
         ${sourceFields(render)}<input type="hidden" name="game" value="${project.id}/${currentId}">
+        ${retryField(retryExit)}
         ${eventReport ? `<input type="hidden" name="eventReport" value="${e(eventReport)}">` : ''}
         ${cutPreview(base, render)}
         <div class="row"><button class="action">Pin and choose event</button>
@@ -189,6 +190,8 @@ function coaching(kind) {
     <p>Let the scene finish. What tells you where to look or what to press? Restart, skip the same scene and try that action again. Both paths should land on the same game state.</p>`;
 }
 
+const retryField = retry => retry ? `<input type="hidden" name="retryExit" value="${e(retry.id)}">` : '';
+
 export function cinematicPage(project, settings) {
   const { currentId, current, previous, revisionId, source, clips, label } = settings;
   const scene = settings.scenes?.get(settings.incoming);
@@ -198,6 +201,7 @@ export function cinematicPage(project, settings) {
     <h1>Game cinematics</h1>${scene ? '' : '<p>Play a scene when something changes in the game. Save a new revision and try it on Canvas.</p>'}
     </div><div class="detail-grid studio-grid game-cinematics">
     <section class="panel"><h2>Choose the moment</h2>
+      ${settings.retryExit ? `<p><strong>Retest ${e(settings.retryExit.event)}</strong> · Replace just this video or its captions. Keep the other events and gameplay cues as they are.</p>` : ''}
       ${projectCuts(project, settings)}
       ${scene ? `<p><strong>New cut · ${e(clips.find(clip => clip.version_id === settings.incoming).title)}</strong>
         · ${scene.durationSeconds.toFixed(2)} s${scene.captions ? ' · With captions' : ''}</p>
@@ -208,6 +212,7 @@ export function cinematicPage(project, settings) {
       ${clips.length && source.kind === 'custom' ? eventFinder() : ''}
       ${clips.length ? `<form method="post" data-cinematics data-limit="${maxCues}">
         <input type="hidden" name="fingerprint" value="${source.fingerprint}">
+        ${retryField(settings.retryExit)}
         <div data-events>${(previous?.cues ?? [null]).map((cue, index) => eventRow(settings, cue, index)).join('')}</div>
         <template>${eventRow({ ...settings, checkedEvent: null })}</template>
         <button type="button" class="quiet" data-add hidden>Add event</button>
@@ -215,7 +220,7 @@ export function cinematicPage(project, settings) {
           <label class="row"><input name="clearCues" value="yes" type="checkbox">Remove gameplay cues in this revision</label>` : ''}
         <label>New revision name<input name="label" maxlength="80" required placeholder="First crossing · cut 1"></label>
         <p>The video travels with the game in downloads and releases. Check your rights and credits before sharing.</p>
-        <button class="action">Save and play</button>
+        <button class="action">${settings.retryExit ? 'Save for comparison' : 'Save and play'}</button>
       </form>` : settings.cuts?.length ? '' : `<p>Pin an MP4 or WebM to this game to choose your first event.</p>`}
       <p>Game source · <a href="${base}/canvas?revision=${revisionId}">${e(label)}</a></p>
       ${previous ? `<p><a href="${base}/revisions/${currentId}/cinematics/returns">Compare two cues in the saved game</a></p>` : ''}

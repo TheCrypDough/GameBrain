@@ -17,6 +17,7 @@ import { nedoSpecialist } from './nedo-runner.mjs';
 import { browserBuildSpecialist } from './browser-build-runner.mjs';
 import { browserAssetSelection } from './browser-assets.mjs';
 import { returnCheck } from './cinematic-check.mjs';
+import { retestPlan } from './return-retest.mjs';
 import { availableRecordingPauses, browserQaPlan, browserQaProfiles, browserQaSpecialist, canPlanBrowserQa, canRunBrowserQa, matchesPreviewCheck, previewCheck, qaObjectiveLimit, qaPlanningRole } from './browser-qa-plan.mjs';
 import { browserRepairBuilder, browserRepairFile, canRepairBrowser, godotRepairFile, isTwoStepRepair, repairAttempts, repairFeedback, repairMinutes,
   repairStatus, repairTimeEnded, repairTimeout, validateGodotRepairPlan } from './browser-repair.mjs';
@@ -1731,6 +1732,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const source = JSON.parse(step.input);
     source.sourceReview = resolveSourceTeam(missionId, source.sourceReview);
     const event = source.sourceReview?.cinematic?.eventName;
+    const repair = source.sourceReview?.cinematic?.repair;
+    if (settings.repairId !== repair?.id || (repair && (!isDeepStrictEqual(playtest, repair.playtest) || cycle))) {
+      throw new StudioError('Use the saved event rehearsal for this correction.', 409);
+    }
     if (event && playtest) {
       const check = playtest.previewGoal ?? playtest.steps?.at(-1);
       if (check?.operation !== 'expect event' || check.value !== event) {
@@ -1828,7 +1833,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     } else if (playtest) {
       const test = { specialist: browserQaSpecialist.name, agentId: browserQaSpecialist.id, action: 'test',
         instructions: 'Check the staged game against the creator’s steps and record the result on that preview.' };
+      const repair = source.sourceReview?.cinematic?.repair;
       const testInput = { workspace: current.workspace, ...(comparisonQa && { comparisonQa }), ...(cycle && { previewCycle: cycle }), browserQa: { ...playtest, projectId, missionId: id, revisionId,
+        ...(repair && { exitRepair: repair.id }),
         source: 'source-preview', revisionLabel } };
       validateTask(test, testInput);
       insertTask(id, position + 1, test, testInput);
@@ -5167,13 +5174,17 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (!canRunBrowserQa(current) || current.id !== scopeId || !batchIdPattern.test(requestId ?? '')) {
           throw new StudioError('Reopen Canvas and check the playtest scope.', 409);
         }
-        const report = browserReports.get(projectId, reportId);
-        const target = browserQaSnapshot(projectId, revisionId, null, report.profile);
+        if (fields.baselineId && ['move', 'outcome', 'control', 'reportId', 'profile', 'plan'].some(key => fields[key] !== undefined)) {
+          throw new StudioError('Use the earlier moves and result for this comparison.', 409);
+        }
+        const replay = fields.baselineId && retestPlan(browserReports, projectId, fields.baselineId, revisionId);
+        const report = !replay && browserReports.get(projectId, reportId);
+        const target = browserQaSnapshot(projectId, revisionId, null, replay ? replay.profile : report.profile);
         if (target.manifestSha256 !== manifestSha256) throw new StudioError('Reopen the saved game before testing.', 409);
         const { build } = db.prepare('SELECT build FROM revision_web_build WHERE revision_id = ?').get(revisionId);
         const start = fields.start === 'yes';
         if (start && current.mode !== 'yolo') throw new StudioError('Approve this test as a mission under the current scope.', 409);
-        const cinematicReturn = { ...returnCheck(JSON.parse(build), report, fields), scopeId, requestId, start };
+        const cinematicReturn = { ...(replay || returnCheck(JSON.parse(build), report, fields)), scopeId, requestId, start };
         const existing = db.prepare(`SELECT m.id, json_extract(t.input, '$.browserQa') AS plan
           FROM mission m JOIN mission_task t ON t.mission_id = m.id WHERE m.project_id = ?
           AND json_extract(t.input, '$.browserQa.cinematicReturn.requestId') = ?`).get(projectId, requestId);

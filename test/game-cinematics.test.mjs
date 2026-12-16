@@ -11,6 +11,7 @@ import test from 'node:test';
 import { promisify } from 'node:util';
 import { guidedGame } from '../src/guided-game.mjs';
 import { cinematicReview, revisedScene } from '../src/game-cinematics.mjs';
+import { exitChange, repairContext } from '../src/return-retest.mjs';
 import { sourceReviewLimits } from '../src/source-files.mjs';
 import { browserQaSpecialist } from '../src/browser-qa-plan.mjs';
 import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
@@ -138,6 +139,31 @@ test('the longest cinematic request fits the source reviewer and retains its exa
   assert.ok(request.question.length <= sourceReviewLimits.question);
   assert.ok(request.question.includes(moment) && request.question.includes(`play('${eventName}')`));
   assert.throws(() => cinematicReview({ eventName: eventName + '1', moment }));
+});
+
+test('a return repair keeps the complete move and result and isolates captions from game changes', () => {
+  const event = 'e'.repeat(64);
+  const move = 'a'.repeat(200);
+  const goal = 'b'.repeat(200);
+  const trial = { problem: 'Report detail. '.repeat(80), color: '#ffffff' };
+  const check = { event, action: { selector: `role=button[name="${move}"]` }, expected: { selector: `text="${goal}"` },
+    trials: [{ skip: false, ...trial }, { skip: true, ...trial }] };
+  const cue = { event, sha256: 'clip', scene: { captions: { sha256: 'words' } }, returnCue: { label: 'Press' } };
+  const cinematic = { kind: 'custom', revisionId: 'original', fingerprint: 'game', cues: [cue] };
+  const before = { report: { id: 'baseline' }, trigger: { profile: 'phone', steps: [] }, check,
+    original: { position: 2, build: { cinematic } } };
+  const { question } = repairContext(before);
+  assert.ok(question.includes(event) && question.includes(move) && question.includes(goal));
+  assert.ok(question.length <= sourceReviewLimits.question);
+  const recut = { ...cue, scene: { captions: { sha256: 'new' } } };
+  const compare = (cues, extra = {}) => exitChange(before, { position: 3, build: { cinematic: { ...cinematic, cues, ...extra } } });
+  assert.equal(compare([recut]), 'Captions');
+  assert.equal(compare([{ ...recut, sha256: 'other' }]), 'Video and captions');
+  assert.equal(compare([{ ...recut, returnCue: { label: 'Changed' } }]), undefined);
+  const game = { fingerprint: 'edited', revisionId: 'preview', returnRepair: { baseline: 'baseline', previewId: 'qa' } };
+  assert.equal(compare([cue], game), 'Game source');
+  assert.equal(compare([recut], game), undefined);
+  assert.equal(compare([cue], { ...game, returnRepair: undefined }), undefined);
 });
 
 test('the Godot story kit declares only valid decisions and leaves unrecognized games on custom events', async t => {
@@ -1678,7 +1704,8 @@ test('an event picker only fills the chosen row from the current rehearsal and l
 });
 
 test('the first move can pass after watching and fail after Skip on the same saved canvas', live, async t => {
-  const { game, get, project, base, post, send, store, worker, runner, scopeId, clip0 } = await studio(t, true, null, undefined, true);
+  const { game, get, project, base, post, send, store, worker, runner, scopeId, clip0, pin, root, route, other } =
+    await studio(t, true, null, undefined, true);
   const original = await game(`<!doctype html><head><title>Dock</title></head>
     <button id="go">Dock</button><button id="wrong">Retry</button><canvas width="90" height="90" id="light"></canvas><script>
     const light = document.querySelector('#light').getContext('2d');
@@ -1723,6 +1750,38 @@ test('the first move can pass after watching and fail after Skip on the same sav
   assert.equal(watch.color, '#22aa66');
   assert.equal(skip.color, '#bb2222');
   assert.equal(result.cinematicReturn.frame, 'Skip');
+  const retest = path + '/' + result.id + '/retest';
+  assert.equal((await send(retest.replace(project, other))).status, 404);
+  assert.equal((await send(path + '/' + report.id + '/retest')).status, 409);
+  assert.match(await (await send(retest)).text(), /Try another cut/u);
+  const recut = route(revisionId);
+  assert.match(await (await send(recut + '?retryExit=' + result.id)).text(), /Retest ship\.docked/u);
+  assert.equal((await send(original.path + '?retryExit=' + result.id)).status, 409);
+  await promisify(execFile)(process.env.GAMEBRAIN_FFMPEG || 'ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i',
+    'testsrc2=size=160x90:rate=12', '-t', '1.4', '-c:v', 'libx264', '-threads', '1', join(root, 'short.mp4')]);
+  const short = await pin('short.mp4');
+  const fields = { ...original.fields, when0: 'custom', event0: 'ship.docked', when1: 'custom', event1: 'ship.retry',
+    clip1: clip0, retryExit: result.id, label: 'Shorter docking' };
+  for (const bad of [{}, { clip1: short }, { clip0: short, clip1: short }]) {
+    assert.equal((await send(recut, { ...fields, ...bad })).status, 409);
+  }
+  const redirect = await post(recut, { ...fields, clip0: short });
+  assert.ok(redirect.startsWith(retest + '#game-'));
+  const later = redirect.split('#game-')[1];
+  assert.match(await (await send(retest)).text(), /Shorter docking.*Changed · Video.*Draft same check/su);
+  const retry = { intent: 'cinematic-return', revisionId: later, manifestSha256: webBuildFingerprint(get(later)),
+    scopeId, requestId: randomUUID(), baselineId: result.id };
+  for (const invalid of [{ move: 's' }, { profile: 'phone' }, { outcome: 'changed' }, { revisionId }, { reportId: report.id }]) {
+    assert.equal((await send(path, { ...retry, ...invalid })).status, 409);
+  }
+  const repeated = await run(retry);
+  assert.equal(repeated.passed, 1);
+  assert.equal(repeated.cinematicReturn.baseline.change, 'Video');
+  assert.deepEqual(repeated.cinematicReturn.baseline.trials, result.cinematicReturn.trials);
+  assert.deepEqual(repeated.cinematicReturn.trials, result.cinematicReturn.trials);
+  const recap = await (await send(base + '/missions/' + repeated.mission_id)).text();
+  assert.match(recap, /Watch · Still passes.*Skip · Still failing/su);
+  assert.equal(get(revisionId).cinematic.cues[0].versionId, clip0);
   const wrongRoute = await run({ revisionId: original.id, profile: 'desktop', plan: 'click #wrong\nexpect event | ship.docked' });
   const misplaced = await run({ ...replay, reportId: wrongRoute.id, requestId: randomUUID() });
   assert.equal(misplaced.passed, 0);
