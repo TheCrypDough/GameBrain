@@ -349,8 +349,10 @@ for (const provider of ['elevenlabs', 'espeak', 'kokoro']) {
 
     const savedBrief = 'Introduce the station relay in one short line without explaining its history.';
     const briefId = store.postBrief(project, { id: randomUUID(), brief: savedBrief });
-    const briefCut = await post(`${base}/content/cuts`, { title: 'Canvas opening', format: 'landscape' });
-    await post(`${briefCut}/clips`, { versionId: clipId, start: '0', end: '4' });
+    // Return to the same cut to try another voice direction. The first
+    // revision is already released and must keep its exact narrated media.
+    const briefCut = narrated;
+    await post(`${briefCut}/clips/${oldClip.id}/trim`, { start: '0', end: '4' });
     const briefRoute = briefCut + '/narrated-render';
     const briefFields = () => ({ voice: selection, briefId, requestId: randomUUID(), scopeId: store.missions.scope(project).id });
     assert.doesNotMatch(await (await send(briefCut)).text(), /Write and narrate from a Canvas brief/u);
@@ -392,6 +394,14 @@ for (const provider of ['elevenlabs', 'espeak', 'kokoro']) {
       const [briefRender] = store.content.renders(project, briefCut.split('/').at(-1));
       assert.deepEqual(briefRender.generatedNarration.audio, exactTake.audio);
       assert.ok(clipTask.film_roundtable_revision);
+      const { revisions } = store.projectDetails(project);
+      const previous = revisions.find(row => row.id === rendered.film_roundtable_revision);
+      const latest = revisions.find(row => row.id === clipTask.film_roundtable_revision);
+      assert.equal(previous.label, 'Narrated cut · Station opening');
+      assert.equal(latest.label, previous.label + ' · 2');
+      const firstMovie = await send(`/releases/${narratedRelease.id}/watch/media`, { anonymous: true });
+      assert.equal(sha256(Buffer.from(await firstMovie.arrayBuffer())), withNarration.preview.sha256);
+      assert.equal(await post(briefRoute, requested), briefMission);
       assert.match(await (await send(base)).text(), /The relay is listening/u);
       assert.equal((await send(`${base}/revisions/${clipTask.film_roundtable_revision}/publish`, { fields: {} })).status, 409);
 

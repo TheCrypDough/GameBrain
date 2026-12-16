@@ -1577,9 +1577,15 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         .run('The verified film render could not be linked to the saved cut recipe.', claim.id);
       return;
     }
-    const label = recipe.screeningNoteId ? `Revised screening · ${revisionId.slice(0, 8)}` :
+    const stem = recipe.screeningNoteId ? `Revised screening · ${revisionId.slice(0, 8)}` :
       recipe.filmFindingId ? `Review cut · ${revisionId.slice(0, 8)}` :
       recipe.narratedCut ? `Narrated cut · ${recipe.title}` : `Roundtable cut · ${revisionId}`;
+    // Trying a new performance does not rename the cut. Allocate the next
+    // free display label inside the same transaction as the revision.
+    const used = db.prepare('SELECT 1 FROM revision WHERE project_id = ? AND label = ?');
+    const name = suffix => stem.slice(0, 80 - suffix.length).replace(/[\ud800-\udbff]$/u, '').trimEnd() + suffix;
+    let label = name('');
+    for (let i = 2; used.get(claim.project_id, label); i++) label = name(' · ' + i);
     const notes = recipe.narratedCut ? 'Verified cut with narration recorded in the same mission.' : 'Verified render from a saved Content Studio cut.';
     db.prepare(`INSERT INTO revision (id, project_id, label, destination, url, notes, created_at, mission_id)
       VALUES (?, ?, ?, 'watch', '', ?, ?, ?)`)
