@@ -5124,7 +5124,7 @@ function fullFilmForm(base, sequence, scope, format, scores) {
     </form></details>`;
 }
 
-export function blenderShotsPage(project, sources, renders, scope, followup, sequence, scores = []) {
+export function blenderShotsPage(project, sources, renders, scope, followup, sequence, scores = [], lesson) {
   const format = { wide: 'landscape', tall: 'portrait', square: 'square' }[sequence?.frame];
   const base = projectPath(project.id);
   const enabled = scope?.agents.includes(blenderSpecialist.id) && scope.actions.includes('render');
@@ -5139,6 +5139,15 @@ export function blenderShotsPage(project, sources, renders, scope, followup, seq
       <div class="row"><a class="action" href="${assetPath(sequence.asset_id)}/versions/${e(sequence.version_id)}/download">Download editable .blend</a>
       <a href="${base}/revisions/${e(sequence.revision_id)}/play">Return to the world</a></div></section>` : ''}
     ${sequence && enabled ? fullFilmForm(base, sequence, scope, format, scores) : ''}
+    ${lesson?.mission ? `<p><a href="${base}/missions/${e(lesson.mission)}">Resume Last Train · Practice framing</a></p>` :
+      lesson?.available && enabled ? `<details class="panel engine-study"${!sources.length ? ' open' : ''}>
+        <summary>Practice framing with Last Train</summary>
+        <p>A suitcase is left behind as a train pulls away. Can you show what time it is without losing sight of the case?</p>
+        <p>Blender will make a private, editable station scene and pin it to this project. Start with four frames. Mark frame 4 and ask the camera crew about the clock.</p>
+        <form action="${base}/content/shots/practice" method="post">
+          <input type="hidden" name="scopeId" value="${scope.id}">
+          <button class="action">${scope.mode === 'yolo' ? 'Create scene and render now' : 'Create scene and draft render'}</button>
+        </form></details>` : ''}
     <section class="panel"><h2>Draft a shot</h2>
       ${!enabled ? `<p><a href="${base}/missions?agents=1#scope">Allow Render for the Blender Camera and Shots Specialist</a>.</p>`
         : sources.length ? `<form class="review" method="post" action="${base}/content/shots">
@@ -7901,17 +7910,18 @@ function editorCheckCard(task, assignment, mission, path, scope, engines, tested
   const result = task.editor_check && JSON.parse(task.editor_check);
   const { engine, suite, version, baseline } = assignment.editorCheck;
   const name = editorNames[engine];
-  const canDraft = result?.outcome === 'failed' && engines.includes(engine) && scope?.workspace === assignment.workspace &&
+  const canDraft = !assignment.researchTrial && result?.outcome === 'failed' && engines.includes(engine) && scope?.workspace === assignment.workspace &&
     scope.agents.includes(sourceSpecialist.id) && scope.agents.includes(task.agent_id) && ['plan', 'test'].every(action => scope.actions.includes(action));
   const project = projectPath(mission.project_id);
   const buildWorker = engine === 'unity' ? unityBuildSpecialist : unrealBuildSpecialist;
   const canBuild = testedBuildEngines.includes(engine) && scope?.workspace === assignment.workspace &&
     scope.agents.includes(buildWorker.id) && scope.actions.includes('build');
   const batchPassed = !mission.editorRetestOutcomes || mission.editorRetestOutcomes.passed === mission.editorRetestOutcomes.total;
+  const trialPassed = !mission.researchTrial || mission.tasks.every(t => t.editor_outcome === 'passed');
   const canDraftBuild = canBuild && (!mission.editorRetestOutcomes || task.position === 1) &&
     (!mission.editorBatchBuild || ['failed', 'interrupted', 'cancelled'].includes(mission.editorBatchBuild.run_state));
   const regressionId = assignment.editorRetest?.reportId ||
-    (result?.outcome === 'failed' && task.run_state === 'completed' && !assignment.editorRepairBuild && task.delivery_id);
+    (result?.outcome === 'failed' && task.run_state === 'completed' && !assignment.editorRepairBuild && !assignment.researchTrial && task.delivery_id);
   return `<div class="review"><h4>${name} editor check</h4>
     <p>${baseline ? 'Replay ' : ''}${e(suite)} · ${e(version)}</p>
     ${assignment.editorCheck.sourceSha256 ? `<p>Reviewed source SHA-256 <code class="preview-hash">${e(assignment.editorCheck.sourceSha256)}</code></p>` : ''}
@@ -7919,7 +7929,7 @@ function editorCheckCard(task, assignment, mission, path, scope, engines, tested
       ${result.failures.length ? `<ul>${result.failures.map(failure =>
         `<li><code>${e(failure.name)}</code>${failure.message ? `<p>${e(failure.message)}</p>` : ''}</li>`).join('')}</ul>` : ''}` : ''}
     ${regressionId ? `<p><a href="${project}/workbench/editor-checks/${e(regressionId)}">Open editor regression</a></p>` : ''}
-    ${result?.outcome === 'passed' && (mission.editorRetestOutcomes ? batchPassed : mission.complete) ?
+    ${result?.outcome === 'passed' && trialPassed && (mission.editorRetestOutcomes ? batchPassed : mission.complete) ?
       `<a class="quiet" href="${project}?editorTest=${e(task.delivery_id)}#revisions">Use editor report in a revision</a>
         ${canDraftBuild ? `<form method="post" action="${path}/tasks/${e(task.id)}/editor-build">
           <button class="action">Draft desktop build from tested source</button></form>` : ''}` : ''}
@@ -8482,7 +8492,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
       ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
     ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">
       <button class="quiet">Close after checking OpenBot</button></form>` : ''}
-    ${mission.state === 'draft' && !mission.cameraCrew && !mission.filmPaths && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.teaserReview && !mission.invitationReview && !mission.copyReview && !mission.releaseCheckIn && !mission.releaseObservation && !mission.announcementReview && !mission.engineStudy && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.comparisonCoach && !mission.soundReview && !mission.storyboardReview && !mission.planStage && !mission.animatic && !mission.storyboardBlenderShot && !mission.blenderFilm && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
+    ${mission.state === 'draft' && !mission.cameraCrew && !mission.filmPaths && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.teaserReview && !mission.invitationReview && !mission.copyReview && !mission.releaseCheckIn && !mission.releaseObservation && !mission.announcementReview && !mission.engineStudy && !mission.researchTrial && !mission.cameraLesson && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.comparisonCoach && !mission.soundReview && !mission.storyboardReview && !mission.planStage && !mission.animatic && !mission.storyboardBlenderShot && !mission.blenderFilm && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
   </li>`;
 }
 
@@ -8639,12 +8649,98 @@ function teaserMissionSummary(base, mission) {
   </section>`;
 }
 
-function frameReview(base, run, review) {
+function trialOffer(index, mission, scope, offer) {
+  if (!offer) return '';
+  const history = offer.history.length ? `<h3>Saved trials</h3><ul class="index">${offer.history.map(t =>
+    `<li><a href="${index}/${e(t.id)}#evidence">${e(t.title)}</a></li>`).join('')}</ul>` : '';
+  if (!offer.actions) return history;
+  if (!offer.available) return history + `<p>To try this, use the original ${e(offer.platform)} workspace and allow
+    ${offer.frame !== undefined ? 'Render' : 'Test'} for the ${e(offer.worker)}.</p><a href="${index}?agents=1#scope">Review mission scope</a>`;
+  const automatic = scope.mode === 'yolo';
+  const camera = offer.frame !== undefined;
+  return `<div class="trial-offer"><h3>${camera ? 'Try another lens' : 'Does it repeat?'}</h3>
+    <p>${camera ? 'Keep the camera path and timing. A shorter focal length shows more of the surroundings. A longer one fills the frame with the subject.' :
+      'Run the recorded test three times on fresh copies. A repeatable reading can still miss what the player experiences.'}</p>
+    <form action="${index}/${e(mission.id)}/trial" method="post">
+      <input type="hidden" name="requestId" value="${randomUUID()}"><input type="hidden" name="scopeId" value="${e(scope.id)}">
+      <input type="hidden" name="key" value="${e(offer.key)}">
+      ${camera ? `<label>Focal length at frame ${e(offer.frame)} · originally ${offer.focusMm.toFixed(2)} mm
+        <select name="action">${offer.actions.map(action => `<option value="${action}">${action === 'wider' ? 'Wider' : 'Tighter'} ·
+          ${(offer.focusMm * (action === 'wider' ? .85 : 1.15)).toFixed(2)} mm${offer.recommended === action ? ' · Crew pick' : ''}</option>`).join('')}</select></label>` :
+        '<input type="hidden" name="action" value="repeat">'}
+      <button class="action">${camera ? automatic ? 'Render a lens trial now' : 'Draft lens trial' :
+        automatic ? 'Run three checks now' : 'Draft three checks'}</button>
+    </form></div>${history}`;
+}
+
+function repeatedReadings(original, attempts) {
+  const cells = fn => attempts.map((item, i) => `<td data-start="${i + 1}">${e(fn(item))}</td>`).join('');
+  const reading = (run, metric) => run?.metrics?.find(m => m.name === metric.name && m.unit === metric.unit)?.value;
+  const report = run => run?.failed === undefined ? run?.outcome : run.failed + ' failed';
+  const complete = attempts.length === 3 && attempts.every(a => a.run);
+  const matched = complete && attempts.every(({ run }) => run.outcome === original.outcome &&
+    run.passed === original.passed && run.failed === original.failed &&
+    original.metrics?.every(m => reading(run, m) === m.value) !== false);
+  return `<table class="repeat-table">
+    <caption>${e(original.engine)} ${e(original.version)} · ${e(original.platform)}</caption>
+    <thead><tr><th scope="col">Reading</th><th scope="col">Original</th>${attempts.map((_, i) =>
+      `<th scope="col">Run ${i + 1}</th>`).join('')}</tr></thead>
+    <tbody><tr><th scope="row">Test</th><td>${e(report(original))}</td>${cells(a => report(a.run) ?? a.state)}</tr>
+      ${(original.metrics ?? []).map(m => `<tr><th scope="row">${e(m.name.replaceAll('_', ' '))}
+        ${m.unit === 'count' ? '' : '(' + e(m.unit) + ')'}</th><td>${e(m.value)}</td>
+        ${cells(a => reading(a.run, m) ?? (a.run ? 'Missing' : '—'))}</tr>`).join('')}</tbody></table>
+    ${complete ? `<p><strong>${matched ? 'All three starts matched the original readings.' :
+      'The three starts did not all match the original readings.'}</strong>
+      ${original.failed ? 'Check the failing cases in the editor reports.' :
+        'Try the same moment in play. What did the test miss?'}</p>` :
+      '<p>Each column fills in as its test finishes. A missing measurement is never counted as zero.</p>'}`;
+}
+
+function trialComparison(project, mission, scope, script) {
+  const base = projectPath(project.id);
+  const path = base + '/missions/' + mission.id;
+  const { trial, discussions } = mission.research;
+  const { original, attempts, reviewId, question, action, frame, focusMm } = trial;
+  const latest = attempts.at(-1)?.run;
+  const camera = action !== 'repeat';
+  const title = action === 'wider' ? 'Wider' : 'Tighter';
+  return `<section class="review engine-study" id="evidence">
+    <a href="${base}/missions/${e(reviewId)}#evidence">Back to the crew</a>
+    <h2>${camera ? 'Compare the framing' : 'Three fresh starts'}</h2>
+    <p class="prose">${e(question)}</p>
+    ${camera ? `${frameReview(base, original, trial, latest)}${script}
+      <p>Frame ${frame} · ${focusMm.toFixed(2)} mm ${latest ? `→ ${(focusMm * (action === 'wider' ? .85 : 1.15)).toFixed(2)} mm` : '· Original'}
+      <br>${latest ? 'Switch at the same frame. Where does your eye land first?' : title + ' lens pending. The original stays available.'}</p>
+      ${latest ? `<a href="${base}/content/shots#render-${e(latest.id)}">Open trial render</a>` : ''}` :
+      repeatedReadings(original, attempts)}
+    <details><summary>Run details</summary>
+      <a href="${base}/missions/${e(original.missionId)}#evidence">Original · ${e(original.id.slice(0, 8))}</a>
+      ${attempts.map((a, i) => a.run ? `<p>Run ${i + 1} · ${e(a.run.id.slice(0, 8))} · ${e(runLabel(a.run))}</p>` : '').join('')}
+    </details>
+    ${discussions.map(d => `<p><a href="${base}/missions/${e(d.id)}#evidence">Crew follow-up · ${e(d.state)}</a></p>`).join('')}
+    ${mission.complete && latest && canConsultSpecialists(scope) ? `<form action="${path}/evidence" method="post">
+      <input type="hidden" name="requestId" value="${randomUUID()}"><input type="hidden" name="scopeId" value="${e(scope.id)}">
+      <input type="hidden" name="run" value="${e(latest.key)}"><input type="hidden" name="before" value="${e(original.key)}">
+      <input type="hidden" name="frame" value="${e(frame)}"><input type="hidden" name="problem" value="${e(question)}">
+      ${area('observation', camera ? 'Which framing works better, and why?' : 'What happened when you played it?', 500)}
+      <p class="muted">The crew gets your note and the recorded results. Leave out private paths and logs.</p>
+      <button class="action">${scope.mode === 'yolo' ? 'Ask the crew now' : 'Draft crew follow-up'}</button>
+    </form>` : ''}
+  </section>`;
+}
+
+function frameReview(base, run, review, alternate) {
   if (run.kind !== 'Camera render') return review ? '' : '<input type="hidden" name="frame" value="">';
   return `<div data-shot-frames data-start="${e(run.start)}" data-end="${e(run.end)}" data-rate="${e(run.fps)}">
+    ${alternate ? `<div role="group" aria-label="Camera framing" class="lens-pair" hidden>
+      <button type="button" class="quiet" data-lens="${base}/content/renders/${e(run.id)}/preview" aria-pressed="true">Original</button>
+      <button type="button" class="quiet" data-lens="${base}/content/renders/${e(alternate.id)}/preview" aria-pressed="false">
+        ${review.action === 'wider' ? 'Wider' : 'Tighter'} lens</button>
+    </div>` : ''}
     <video class="review-video" controls playsinline preload="${review ? 'metadata' : 'none'}"
       aria-label="Rendered frames ${e(run.start)} to ${e(run.end)}" src="${base}/content/renders/${e(run.id)}/preview"></video>
     <div data-frame-controls hidden>
+      <button type="button" class="quiet" data-play hidden>Play shot</button>
       <button type="button" class="quiet" data-previous aria-label="Previous frame">−1</button>
       <output></output>
       <button type="button" class="quiet" data-next aria-label="Next frame">+1</button>
@@ -8662,9 +8758,10 @@ function researchResults(project, mission, scope) {
   const base = projectPath(project.id);
   const index = base + '/missions';
   const study = mission.engineStudy;
-  const { records, review, discussions } = mission.research;
-  const script = (review ? [review.run] : records).some(r => r.kind === 'Camera render')
+  const { records, review, discussions, trial } = mission.research;
+  const script = (trial ? [trial.original] : review ? [review.run] : records).some(r => r.kind === 'Camera render')
     ? '<script type="module" src="/research-frames.js"></script>' : '';
+  if (trial) return trialComparison(project, mission, scope, script);
   const label = run => e(run.engine + ' ' + run.version + ' · ' + run.platform);
   const watch = (run, title = 'Watch render') => run.kind === 'Camera render'
     ? `<a href="${base}/content/shots#render-${e(run.id)}">${title}</a>` : '';
@@ -8681,13 +8778,16 @@ function researchResults(project, mission, scope) {
       .filter(([, value]) => value !== 'unknown').map(([key, value]) => key + ' · ' + value).join(' / ');
     return `<section class="review engine-study" id="evidence"><h2>What the team can verify</h2>
       <p>${e(runLabel(run))}</p>
-      ${change?.metrics ? `<dl class="test-readings">${change.metrics.map(m =>
+      ${review.trial?.repeats ? repeatedReadings(before, review.trial.repeats.map(run => ({ run }))) :
+        change?.metrics ? `<dl class="test-readings">${change.metrics.map(m =>
         `<div><dt>${e(m.name.replaceAll('_', ' '))}</dt><dd>${m.earlier} → ${m.now}${m.unit === 'count' ? '' : ' ' + e(m.unit)}</dd></div>`).join('')}</dl>` : readings(run)}
-      ${frameReview(base, run, review)}${script}
+      ${review.trial?.lens ? frameReview(base, before, { ...review, action: review.trial.lens.percent < 100 ? 'wider' : 'tighter' }, run)
+        : frameReview(base, run, review)}${script}
       ${watch(run)} ${before ? watch(before, 'Watch earlier render') : ''}
       <p class="prose"><strong>You${review.frame !== undefined ? ' · Frame ' + e(review.frame) : ''}</strong> · ${e(observation)}</p>
       ${lead ? `<div class="research-lead"><strong>Project Lead</strong><p class="prose">${e(lead)}</p></div>` :
         '<p class="muted">The team gets measurements and your note. Judge the picture, sound and feel yourself.</p>'}
+      ${trialOffer(index, mission, scope, mission.research.offer)}
       <details><summary>${before ? 'Compare run details' : 'Run details'}</summary>
         ${before ? `<h3>Earlier</h3>${detail(before)}<h3>Now</h3>` : ''}${detail(run)}
         ${before ? `<p>${e(facts)}</p><p class="muted">A changed reading alone does not establish what caused it.</p>` : ''}
@@ -8704,17 +8804,18 @@ function researchResults(project, mission, scope) {
     ${script}${records.map((run, i) => {
       const older = records.slice(i + 1).filter(r => r.kind === run.kind && r.roleId === run.roleId &&
         r.engine === run.engine && r.platform === run.platform && r.version === run.version && r.created < run.created);
-      return `<details ${study && !i ? 'open' : ''}>
+      return `<details ${(study || mission.cameraLesson) && !i ? 'open' : ''}>
         <summary>${e(runLabel(run))} · ${e(run.id.slice(0, 8))}</summary>
         <p>${label(run)}<br>${link(run)} ${watch(run)}</p>${readings(run)}
         <p>The ${e(findSpecialist(run.roleId).name)} and QA lead work independently. The Project Lead reads both replies and recommends a reversible next step.</p>
         ${canConsultSpecialists(scope) ? `<form action="${index}/${mission.id}/evidence" method="post">
           <input type="hidden" name="requestId" value="${randomUUID()}"><input type="hidden" name="scopeId" value="${scope.id}">
           <input type="hidden" name="run" value="${e(run.key)}">
+          ${mission.cameraLesson ? '<p>Step to frame 4 and mark it. Look at the right edge of the clock. What gets cut off?</p>' : ''}
           ${frameReview(base, run)}
           ${older.length ? `<label>Earlier run to compare<select name="before"><option value="">Use this run alone</option>
             ${older.map(r => `<option value="${e(r.key)}">${e(r.id.slice(0, 8))} · ${e(runLabel(r))} · ${e(formatUtc.format(new Date(r.created)))} UTC</option>`).join('')}</select></label>` : '<input type="hidden" name="before" value="">'}
-          ${study ? '<input type="hidden" name="problem" value="">' : area('problem', 'What would you like to find out?', 600)}
+          ${study ? '<input type="hidden" name="problem" value="">' : area('problem', 'What would you like to find out?', 600, mission.cameraLesson ? mission.goal : '')}
           ${area('observation', 'What did you notice?', 500)}
           <p class="muted">The team uses the recorded measurements and your note. Leave out private paths, logs and credentials.</p>
           <button class="action">${scope.mode === 'yolo' ? 'Ask the team now' : 'Draft result review'}</button>
@@ -9046,7 +9147,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope,
         { canSaveDocuments, documents, previewTools, canRetestProposal, canRetestMappedGodot, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines, testedBuildEngines })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
-      ${mission.state === 'draft' && !mission.cameraCrew && !mission.filmPaths && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.teaserReview && !mission.invitationReview && !mission.copyReview && !mission.releaseCheckIn && !mission.releaseObservation && !mission.announcementReview && !mission.engineStudy && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.comparisonCoach && !mission.soundReview && !mission.storyboardReview && !mission.planStage && !mission.animatic && !mission.storyboardBlenderShot && !mission.blenderFilm && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
+      ${mission.state === 'draft' && !mission.cameraCrew && !mission.filmPaths && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.teaserReview && !mission.invitationReview && !mission.copyReview && !mission.releaseCheckIn && !mission.releaseObservation && !mission.announcementReview && !mission.engineStudy && !mission.researchTrial && !mission.cameraLesson && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.comparisonCoach && !mission.soundReview && !mission.storyboardReview && !mission.planStage && !mission.animatic && !mission.storyboardBlenderShot && !mission.blenderFilm && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
           ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent =>
             [agent, agent === specialistConsultant.id ? 'Local named specialist' : agent])))}</select></label>`

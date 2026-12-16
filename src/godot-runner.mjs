@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { androidWorkerTools, buildGodotAndroid } from './godot-android.mjs';
-import { freezeGodotPackage, runGodotPackageCheck } from './godot-package-check.mjs';
+import { freezeGodotPackage, runGodotPackageCheck, runGodotSourceCheck, smokeInputs } from './godot-package-check.mjs';
 import { buildGodotDesktopRelease } from './godot-release.mjs';
 import { applyGodotScenePlacement } from './godot-scene-placement.mjs';
 import { runGodotSmoke } from './godot-smoke.mjs';
@@ -70,7 +70,17 @@ export function createGodotRunner({ jobs, outputRoot, executable = process.env.G
         `Checked ${browserBuild.files.length} browser files. ${job.input.sourcePreview ? 'Built the staged change for private play.'
           : candidate ? 'The browser retest will use this candidate.' : 'Select this build when adding a private revision.'}` };
     }
-    const { value: settings } = await readGodotSettings(job.workspace);
+    const replay = job.input.smokeReplay;
+    if (job.input.researchTrial || replay) {
+      if (!desktopChecks || !replay?.sourceSha256 || !replay.expectedVersion || !replay.settingsHash ||
+          job.action !== 'test' || replay.platform !== platform || job.input.researchTrial?.action !== 'repeat') {
+        throw new Error('Draft the staged smoke test from a saved result on this host.');
+      }
+      const result = await runGodotSourceCheck({ ...desktopChecks, workspace: job.workspace, plan: replay, executable, freshProfile: true });
+      return { status: 'completed', answer: 'Godot ' + result.version + ' passed the smoke test on a fresh copy.',
+        data: { godotSmoke: { version: result.version, platform, replay }, testMeasurements: testMeasurements([result.output]) } };
+    }
+    const { value: settings, hash: settingsHash } = await readGodotSettings(job.workspace);
     const entry = required(settings.smokeScript, 'Godot smoke script', 500);
     const smokeTest = () => runGodotSmoke({ directory: job.workspace, entry, executable });
     if (job.action === 'improve' && job.input.scenePlacement) {
@@ -87,12 +97,17 @@ export function createGodotRunner({ jobs, outputRoot, executable = process.env.G
     if (job.action === 'test' || job.action === 'improve') {
       const tuning = job.action === 'improve' ? job.input.tuning : null;
       if (job.action === 'improve' && !tuning) throw new Error('Use a reviewed Godot tuning proposal to draft an edit.');
+      // Very large or linked workspaces can still use their existing smoke
+      // test. Never offer to replay a result whose inputs we could not pin.
+      const inputs = !tuning && desktopChecks &&
+        await smokeInputs(job.workspace, desktopChecks.studioState, settingsHash, entry).catch(() => null);
       const result = tuning ? await applyGodotTuning(job.workspace, tuning, smokeTest) : await smokeTest();
       return { status: 'completed', answer: [
         ...(tuning ? [`Applied approved tuning in ${tuning.file}.`, ...Object.keys(tuning.after)
           .filter(name => tuning.after[name] !== tuning.before[name]).map(name => `${name}: ${tuning.before[name]} → ${tuning.after[name]}`)] : []),
         `Godot ${result.version} passed the headless smoke test ${result.resource}.`, result.output.slice(0, 3500)
-      ].join('\n'), ...(!tuning && { data: { godotSmoke: { version: result.version, platform },
+      ].join('\n'), ...(!tuning && { data: { godotSmoke: { version: result.version, platform,
+        ...(inputs && { replay: { ...inputs, expectedVersion: result.version, platform } }) },
         testMeasurements: testMeasurements([result.output]) } }) };
     }
     const marker = required(settings.startupMarker, 'Godot packaged startup marker', 300);

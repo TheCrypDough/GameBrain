@@ -99,6 +99,8 @@ export function evidenceCrew(study, selection, proposal, check) {
     ...(result.metrics && { testReadings: result.metrics }) });
   const packet = { question: study.problem, engine: study.engine, result: record(run),
     ...(before && { earlierResult: record(before), change: changes(before, run) }),
+    ...(selection.trial?.repeats && { freshStarts: selection.trial.repeats.map(record) }),
+    ...(selection.trial?.lens && { lens: selection.trial.lens }),
     creatorObservation: observation, ...(frame !== undefined && { markedFrame: frame }) };
   const experiment = { proposedExperiment: proposal?.slice(0, 900), suggestedCheck: check?.slice(0, 600) };
   return [
@@ -114,7 +116,7 @@ export function evidenceCrew(study, selection, proposal, check) {
 // Embed only choices the team can actually perform on the saved evidence.
 // The model prioritizes an experiment. Studio supplies the exact test facts,
 // recovery instructions and limits, including when a model invents a command.
-function experiments({ result, earlierResult, change, engine, markedFrame }) {
+function experiments({ result, earlierResult, change, engine, markedFrame, freshStarts, lens }) {
   const { kind, testReadings, frames } = result;
   const video = kind === 'Camera render';
   const mesh = kind === 'Model export';
@@ -129,7 +131,9 @@ function experiments({ result, earlierResult, change, engine, markedFrame }) {
     const left = focus ? Math.max(start, markedFrame - 1) : start;
     const right = focus ? Math.min(end, markedFrame + 1) : end;
     const span = left === right ? 'frame ' + left : 'frames ' + left + '–' + right;
-    craft.framing = card('Try a slightly wider lens on a copy of ' + span + '. Keep the camera path and timing fixed.',
+    if (lens) craft.framing = card('Switch between ' + lens.originalMm.toFixed(2) + ' mm and ' + lens.trialMm.toFixed(2) +
+      ' mm at frame ' + markedFrame + '.', 'Which framing keeps your subject clear and still tells you where they are?', inspect);
+    else craft.framing = card('Try a slightly wider lens on a copy of ' + span + '. Keep the camera path and timing fixed.',
       'Compare the space around the subject at the start and end of the shot.');
     if (start < end) {
       craft.timing = card('On a copy, ease the move between frames ' + left + ' and ' + right + '. Keep the first and last compositions fixed.',
@@ -152,15 +156,33 @@ function experiments({ result, earlierResult, change, engine, markedFrame }) {
       const name = item.name.replaceAll('_', ' ');
       const earlier = change?.metrics?.find(m => m.name === item.name);
       const baseline = earlier ? earlier.earlier + ' → ' + item.value : String(item.value);
-      craft['reading' + i] = card('Repeat the same steps from a clean start. Track ' + name + ' (' + baseline + ' ' + item.unit + ').',
+      if (freshStarts) {
+        const series = freshStarts.map(r => r.testReadings?.find(m => m.name === item.name && m.unit === item.unit)?.value ?? 'missing');
+        craft['reading' + i] = card('Across three fresh starts, ' + name + ' measured ' + series.join(' / ') + ' ' + item.unit + '.',
+          'Try the same action twice in one session. Does the next visit behave differently?', inspect);
+      } else craft['reading' + i] = card('Repeat the same steps from a clean start. Track ' + name + ' (' + baseline + ' ' + item.unit + ').',
         'Does the ' + name + ' reading stay at ' + item.value + ' across three runs?', inspect);
       qa['reading' + i] = card('Check ' + name + ' in the running experience using the same steps.',
         'Compare what you observe with the test reading of ' + item.value + ' ' + item.unit + '. Is the test counting the right thing?', inspect);
     }
-    craft.isolate = card('Try one change in a separate copy. Repeat the ' + kind.toLowerCase() + ' on ' + engine + ' ' + result.version + '.',
-      'Keep the platform and inputs fixed. If the symptom changes, try the original again.');
-    craft.repeat = card('Run the ' + kind.toLowerCase() + ' again without changing the project.',
-      'A different result with identical inputs points to something outside the proposed change.', inspect);
+    if (freshStarts) {
+      const failed = freshStarts.flatMap((r, index) => r.outcome === 'failed' ? [index + 1] : []);
+      if (failed.length) {
+        const outcome = 'Failed starts · ' + failed.join(', ') + '.';
+        craft.reports = card(outcome + ' Open those editor reports and compare the first failing cases.',
+          'If the same case passed on another start, compare the state each case began with.', inspect);
+        qa.hold = card(outcome + ' Keep this build on hold.',
+          'A later pass cannot clear the failures. Verify the same cases together after a change.', inspect);
+        return { craft, qa };
+      }
+      if (!testReadings?.length) craft.session = card('Keep the session open and play the same moment twice.',
+        'The three starts give you a control. Check what persists between visits.', inspect);
+    } else {
+      craft.isolate = card('Try one change in a separate copy. Repeat the ' + kind.toLowerCase() + ' on ' + engine + ' ' + result.version + '.',
+        'Keep the platform and inputs fixed. If the symptom changes, try the original again.');
+      craft.repeat = card('Run the ' + kind.toLowerCase() + ' again without changing the project.',
+        'A different result with identical inputs points to something outside the proposed change.', inspect);
+    }
     qa.repeat = card('Revisit the same moment twice without restarting. Then try it after a fresh start.',
       'A difference between visits can reveal state that survives the first attempt.', inspect);
     qa.coverage = card('Recreate the reported problem on ' + result.platform + ' with the original steps.',
@@ -168,7 +190,7 @@ function experiments({ result, earlierResult, change, engine, markedFrame }) {
     if (result.outcome === 'failed') qa.regression = card('Repeat the failed check alongside a previously working case.',
       'Identify whether one case fails or both. Keep the failure visible until a comparable retest passes.', inspect);
   }
-  if (earlierResult) {
+  if (earlierResult && !freshStarts) {
     qa.compare = card('Review the two runs in reverse order with identical conditions.',
       change.tests === 'different' || change.version === 'different'
         ? 'The test set or version changed. Repeat with matching inputs before drawing conclusions.'

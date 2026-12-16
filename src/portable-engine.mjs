@@ -16,7 +16,7 @@ import { buildGodotIOS, checkGodotIOSReceipt, draftGodotIOS } from './godot-ios.
 import { createLocalWorker } from './local-worker.mjs';
 import { macOSAppBundlePath } from './macos-launcher.mjs';
 import { verifyRevisionBuild } from './revision-build-evidence.mjs';
-import { nativeArtifactLimits, sourceFilesDigest, stageSourceReplacement } from './staged-workspace.mjs';
+import { freshTestProfile, nativeArtifactLimits, sourceFilesDigest, stageSourceReplacement } from './staged-workspace.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 import { assertPortablePaths, inside, managedJobOutput, readChunks, regularFile } from './studio-files.mjs';
 import { checkUnityDesktopPackage, removeUnityDebugBackups, unityBuildSpecialist, unityDesktopPlan, unityDesktopTargets, unityVersion } from './unity-desktop.mjs';
@@ -650,6 +650,13 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
   async function perform(job) {
     if (!job.input.portable) throw new Error('Draft the pipeline from the approved workspace.');
     const { testedEditor, ...approved } = job.input.portable;
+    const replay = Boolean(job.input.researchTrial);
+    if (replay && (job.input.researchTrial.action !== 'repeat' || job.action !== 'test' || !approved.commands?.test?.length ||
+        !approved.inputPaths?.length || testedEditor || approved.unityDesktop || approved.unrealDesktop || approved.godotDesktop ||
+        approved.godotWeb || approved.godotAndroid || approved.godotIOS || approved.iosSimulator || approved.iosArchive ||
+        job.input.browserCandidate || job.input.browserSource)) {
+      throw new StudioError('Choose a local test pipeline with declared source inputs.', 409);
+    }
     if (!portableSpecialist.actions.includes(job.action) || !Object.hasOwn(approved.commands, job.action)
         || await realpath(job.workspace) !== job.workspace) throw new Error('Draft the pipeline from the approved workspace.');
     if (approved.godotDesktop) return runMappedGodotDesktop(job, approved);
@@ -691,15 +698,15 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
       throw new StudioError('The rebuild must match the approved web preview.', 409);
     }
     const stagedWeb = preview || applied;
-    const stageProject = approved.unityDesktop || approved.unrealDesktop || stagedWeb;
+    const stageProject = approved.unityDesktop || approved.unrealDesktop || stagedWeb || replay;
     const project = stageProject ? join(staging, 'project') : job.workspace;
     const log = join(staging, 'unity.log');
-    const env = commandEnvironment(approved.unrealDesktop);
+    let env;
     let retained = false;
     const testOutputs = [];
     const run = async (command, timeout, test = false) => {
       const substitutions = { '{project}': project, '{output}': output, '{unityLog}': log };
-      const args = command.args.map(arg => stageProject && !stagedWeb ? arg.replace(/\{(?:project|output|unityLog)\}/gu, key => substitutions[key])
+      const args = command.args.map(arg => stageProject && !stagedWeb && !replay ? arg.replace(/\{(?:project|output|unityLog)\}/gu, key => substitutions[key])
         : arg.replaceAll('{output}', output));
       try {
         const executable = approved.selectedTools[command.tool].path;
@@ -723,6 +730,7 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
       }
     };
     try {
+      env = replay ? await freshTestProfile(staging) : commandEnvironment(approved.unrealDesktop);
       await mkdir(output, { mode: 0o700 });
       let inputs = approved.inputs;
       let stagedChange;
@@ -765,7 +773,7 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
       const probe = approved.probe ? await run(approved.probe, 30_000) : null;
       const checks = [];
       for (const command of approved.commands[job.action]) {
-        checks.push(await run(command, (stageProject && !stagedWeb ? 30 : 10) * 60_000, job.action === 'test'));
+        checks.push(await run(command, (stageProject && !stagedWeb && !replay ? 30 : 10) * 60_000, job.action === 'test'));
         if (approved.unrealDesktop && command.tool === 'unreal-editor') await checkUnrealDesktopAssembly(project, approved.unrealDesktop);
       }
       await confirm();

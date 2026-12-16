@@ -112,6 +112,10 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     if (action && !entry.specialist.actions.includes(action)) {
       throw new StudioError(`${entry.specialist.name} supports ${entry.specialist.actions.join(' and ')} tasks.`);
     }
+    if (agentId === godotSpecialist.id && input?.researchTrial && (!godot.desktopPlatform ||
+        action !== 'test' || input.smokeReplay?.platform !== godot.desktopPlatform)) {
+      throw new StudioError('Enable staged Godot tests on the original host platform.', 409);
+    }
     if (agentId === godotSpecialist.id && action === 'improve' && !input?.tuning && !input?.scenePlacement) {
       throw new StudioError('Draft a scene placement or use a completed tuning proposal for the Godot edit.');
     }
@@ -206,6 +210,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     freezePlayerGame: godot?.freezePlayerGame,
     freezePlayerAndroid: godot?.freezePlayerAndroid,
     godotConfigured: Boolean(godot),
+    prepareCameraLesson: blender?.prepareCameraLesson,
     kimodoConfigured: Boolean(kimodo),
     motionbricksReady: () => motionbricks?.ready() ?? false,
     async listAgents() {

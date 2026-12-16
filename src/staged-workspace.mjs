@@ -13,6 +13,25 @@ export const nativeArtifactLimits = { bytes: 8 * 1024 ** 3, entries: 4096, prese
 const sizeLabel = bytes => bytes === nativeArtifactLimits.bytes ? '8 GiB' : '512 MiB';
 const sortPaths = (left, right) => left.path < right.path ? -1 : left.path > right.path ? 1 : 0;
 
+// A new project directory alone still shares saves through Godot's user://,
+// HOME and the platform data directories. Give each local replay its own
+// profile. Configured native programs still run with the host user's rights.
+export async function freshTestProfile(scratch) {
+  const env = {};
+  for (const key of ['PATH', 'SystemRoot', 'WINDIR', 'LANG', 'LC_ALL', 'DISPLAY', 'WAYLAND_DISPLAY', 'XAUTHORITY', 'XDG_RUNTIME_DIR']) {
+    if (process.env[key] !== undefined) env[key] = process.env[key];
+  }
+  for (const [folder, keys] of [
+    ['home', ['HOME', 'USERPROFILE']], ['data', ['APPDATA', 'XDG_DATA_HOME']], ['local', ['LOCALAPPDATA']],
+    ['settings', ['XDG_CONFIG_HOME']], ['cache', ['XDG_CACHE_HOME']], ['temp', ['TMP', 'TEMP', 'TMPDIR']]
+  ]) {
+    const path = join(scratch, folder);
+    await mkdir(path, { mode: 0o700 });
+    for (const key of keys) env[key] = path;
+  }
+  return env;
+}
+
 export function omitBrowserBuildSource(tool) {
   const excludedFolders = new Set(tool === 'godot' ? ['.git', '.godot', '.gamebrain', 'node_modules'] : ['.git', 'node_modules']);
   const excludedRoot = new Set(tool === 'godot' ? ['dist'] : ['dist', '.gamebrain']);

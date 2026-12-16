@@ -5,7 +5,9 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { inspectMedia } from './inspect-media.mjs';
 import { renderBlenderFilm } from './blender-film.mjs';
+import { blenderSceneWriter } from './blender-scene.mjs';
 import { createLocalWorker } from './local-worker.mjs';
+import { StudioError } from './studio-fields.mjs';
 
 const helper = fileURLToPath(new URL('./blender/render-shot.py', import.meta.url));
 const execute = promisify(execFile);
@@ -19,6 +21,8 @@ export function createBlenderRunner({ jobs, scratchRoot, libraryFiles, reviewMed
     throw new Error('Set GAMEBRAIN_BLENDER to blender on PATH or the absolute path to the native executable.');
   }
   const run = (binary, args, timeout, cwd) => execute(binary, args, { timeout, cwd, maxBuffer: 2 * 1024 * 1024, windowsHide: true });
+  const station = blenderSceneWriter(executable, fileURLToPath(new URL('./blender/station.py', import.meta.url)));
+  let preparing = false;
 
   async function perform(job) {
     const { source, title, scene, camera, timelineCameras, format, startFrame, endFrame, storyboard } = job.input.blenderShot;
@@ -36,9 +40,21 @@ export function createBlenderRunner({ jobs, scratchRoot, libraryFiles, reviewMed
       if (job.input.blenderShot.film) {
         return await renderBlenderFilm({ job, jobs, scratch, scratchRoot, run, render, ffmpeg, probe, libraryFiles, reviewMedia });
       }
-      await render({ scene, camera, timelineCameras, width, height, startFrame, endFrame });
+      const { lensTrial } = job.input.blenderShot;
+      if (lensTrial && (timelineCameras || lensTrial.platform !== process.platform ||
+          lensTrial.percent !== ({ wider: 85, tighter: 115 })[job.input.researchTrial?.action])) {
+        throw new Error('Reopen the reviewed single-camera shot on the original platform.');
+      }
+      await render({ scene, camera, timelineCameras, width, height, startFrame, endFrame, lensTrial });
       const receipt = JSON.parse(await readFile(join(scratch, 'shot.json'), 'utf8'));
       const frames = endFrame - startFrame + 1;
+      if (lensTrial && (receipt.version !== lensTrial.version || receipt.fps !== lensTrial.fps ||
+          receipt.lensTrial?.percent !== lensTrial.percent || receipt.lensTrial?.original?.length !== frames ||
+          receipt.lenses?.length !== frames || !receipt.lenses.every((mm, i) =>
+            mm > 0 && Math.abs(mm - lensTrial.original[i] * lensTrial.percent / 100) <= 0.0005 &&
+            Math.abs(receipt.lensTrial.original[i] - lensTrial.original[i]) <= 0.0005))) {
+        throw new Error('The rendered camera no longer matches the original lens animation and the requested adjustment.');
+      }
       for (let frame = startFrame; frame <= endFrame; frame++) {
         const image = await stat(join(scratch, `frame-${String(frame).padStart(4, '0')}.png`));
         if (!image.isFile() || !image.size) throw new Error('Blender did not write every requested frame.');
@@ -69,6 +85,24 @@ export function createBlenderRunner({ jobs, scratchRoot, libraryFiles, reviewMed
 
   return {
     ...createLocalWorker({ jobs, perform }),
+    async prepareCameraLesson(save) {
+      if (preparing) throw new StudioError('A practice scene is already being prepared. Return to Blender shots shortly.', 409);
+      preparing = true;
+      let scratch;
+      try {
+        await mkdir(scratchRoot, { recursive: true, mode: 0o700 });
+        scratch = await mkdtemp(join(scratchRoot, 'station-'));
+        const path = join(scratch, 'station.blend');
+        const version = await station(scratch, path, [path]);
+        return await libraryFiles.retainFilePair({ path, filename: 'last-train.blend' }, null, snapshot => save(version, snapshot));
+      } catch (error) {
+        if (error instanceof StudioError) throw error;
+        throw new StudioError('Could not build Last Train. Check the native Blender installation and Library storage.', 409);
+      } finally {
+        preparing = false;
+        if (scratch) await rm(scratch, { recursive: true, force: true });
+      }
+    },
     async ready() {
       const [blender, encoders] = await Promise.all([
         run(executable, ['--version'], 9000),

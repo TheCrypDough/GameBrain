@@ -15,7 +15,7 @@ const passingTest = `
       WHERE step.mission_id = m.id AND (json_extract(t.input, '$.editorRetestBatch') IS NULL OR
         coalesce(json_extract(step.input, '$.editorBatchBuild'), json_extract(step.input, '$.editorBatchStartup')) IS NULL)
         AND (run.state IS NULL OR run.state <> 'completed' OR
-        (json_extract(t.input, '$.editorRetestBatch') IS NOT NULL AND
+        (coalesce(json_extract(t.input, '$.editorRetestBatch'), json_extract(t.input, '$.researchTrial')) IS NOT NULL AND
           (json_extract(receipt.result, '$.editorCheck.outcome') IS NOT 'passed' OR
             json_extract(receipt.result, '$.editorCheck.candidateSha256') IS NOT json_extract(t.input, '$.editorCheck.sourceSha256'))))
     )
@@ -29,6 +29,7 @@ const failedCheck = `
   WHERE m.project_id = ? AND j.provider IN ('unity', 'unreal') AND j.action = 'test' AND j.status = 'completed'
     AND j.output_directory IS NOT NULL AND json_extract(j.result, '$.editorCheck.outcome') = 'failed'
     AND json_extract(t.input, '$.editorCheck.engine') = j.provider
+    AND json_extract(t.input, '$.researchTrial') IS NULL
     AND json_extract(t.input, '$.editorRepairBuild') IS NULL AND json_extract(t.input, '$.editorRetest') IS NULL
 `;
 
@@ -70,7 +71,7 @@ export function createEditorTestStore(db, stateDirectory) {
       if (!row) throw new StudioError('Select a completed passing editor check from this project.', 404);
       const test = details(row);
       const { workspace, input } = db.prepare('SELECT workspace, input FROM local_job WHERE id = ?').get(test.id);
-      const { editorCheck: recipe, editorCandidate: candidate, editorRetestBatch } = JSON.parse(input);
+      const { editorCheck: recipe, editorCandidate: candidate, editorRetestBatch, researchTrial } = JSON.parse(input);
       const report = test.evidence;
       const { stagedChange } = report;
       if (!recipe || report.outcome !== 'passed' || !report.candidateSha256 || !report.testsSha256 ||
@@ -79,7 +80,7 @@ export function createEditorTestStore(db, stateDirectory) {
             candidate.missionId !== stagedChange.missionId || candidate.change?.resultHash !== stagedChange.file.sha256))) {
         throw new StudioError('Run a staged editor check before packaging the tested source.', 409);
       }
-      const batch = editorRetestBatch && db.prepare(`${passingTest} AND m.id = ? ORDER BY t.position`).all(projectId, missionId)
+      const batch = (editorRetestBatch || researchTrial) && db.prepare(`${passingTest} AND m.id = ? ORDER BY t.position`).all(projectId, missionId)
         .filter(entry => entry.id !== test.id).map(row => {
           const member = details(row);
           return { reference: editorTestReference(member), report: member.evidence, reportDirectory: member.output_directory };

@@ -7,7 +7,7 @@ import { godotHeadlessArguments, runGodotSmoke } from './godot-smoke.mjs';
 import { readGodotSettings } from './godot-tuning.mjs';
 import { checkGodotExportPreset, readGodotExportPlan, runGodot } from './godot-web.mjs';
 import { appleWorkerEnvironment, iosBundleId } from './ios-simulator.mjs';
-import { describeWorkspace, omitBrowserBuildSource, sourceFilesDigest, stageSourceReplacement, stageWorkspace } from './staged-workspace.mjs';
+import { describeWorkspace, freshTestProfile, omitBrowserBuildSource, sourceFilesDigest, stageSourceReplacement, stageWorkspace } from './staged-workspace.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 import { regularFile } from './studio-files.mjs';
 
@@ -95,7 +95,7 @@ export async function freezeGodotPackage({ workspace, platform, preset, expected
 }
 
 async function withStagedGodotProject({ workspace, plan, candidate, executable, scratchRoot, studioState,
-  sourceOmit = omit, sourceLimits, environment }, check) {
+  sourceOmit = omit, sourceLimits, environment, freshProfile }, check) {
   await mkdir(scratchRoot, { recursive: true, mode: 0o700 });
   const scratch = await mkdtemp(join(await realpath(scratchRoot), 'godot-package-'));
   try {
@@ -109,7 +109,7 @@ async function withStagedGodotProject({ workspace, plan, candidate, executable, 
     if (plan.sourceSha256 && sourceSha256 !== plan.sourceSha256) {
       throw new Error('The Godot source changed after review. Draft a new build or test.');
     }
-    const env = environment ?? (plan.macOS ? appleWorkerEnvironment() : undefined);
+    const env = freshProfile ? await freshTestProfile(scratch) : environment ?? (plan.macOS ? appleWorkerEnvironment() : undefined);
     const version = (await runGodot(executable, ['--version'], scratch, 30_000, env)).trim();
     if (plan.expectedVersion && version !== plan.expectedVersion) throw new Error('The installed Godot version differs from the reviewed plan.');
     if (!version || (candidate && version !== candidate.expectedVersion)) {
@@ -121,6 +121,18 @@ async function withStagedGodotProject({ workspace, plan, candidate, executable, 
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }
+}
+
+// Record the inputs seen at the start of a regular smoke test. A replay can
+// then use the same staging checks as an export without requiring a preset.
+export async function smokeInputs(workspace, studioState, settingsHash, script) {
+  const files = await stageWorkspace(workspace, null, await realpath(studioState), omit);
+  const hash = path => files.find(file => file.path === path)?.sha256;
+  if (hash('gamebrain-godot.json') !== settingsHash || !hash('project.godot')) {
+    throw new StudioError('The project settings changed while recording the smoke test.', 409);
+  }
+  return { sourceSha256: sourceFilesDigest(files), sourceFiles: files.length, settingsHash, script,
+    ...(hash('export_presets.cfg') && { presetHash: hash('export_presets.cfg') }) };
 }
 
 export function runGodotSourceCheck(options) {
