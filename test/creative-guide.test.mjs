@@ -3569,8 +3569,8 @@ async function screenPlan({ store, post, send, packets, project, base, path, boa
   let noteId = randomUUID();
   if (screen) {
     await screen.goto(origin + canvas);
-    const panel = screen.locator('.lc-check');
-    await panel.locator('summary').tap();
+    const panel = screen.locator('.lc-check').filter({ has: screen.getByRole('heading', { name: 'Compare the cut with the plan' }) });
+    await panel.getByText('What to watch and listen for', { exact: true }).tap();
     assert.ok((await panel.innerText()).includes(board.shots[1].notes));
     assert.doesNotMatch(await panel.innerText(), /Replace the bell/u);
     assert.equal(await panel.getByRole('link', { name: /Version 3/u }).getAttribute('href'), path + '/3');
