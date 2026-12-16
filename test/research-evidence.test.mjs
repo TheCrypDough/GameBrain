@@ -1,0 +1,401 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { promisify } from 'node:util';
+import { blenderSpecialist, createBlenderRunner } from '../src/blender-runner.mjs';
+import { createGodotRunner, godotSpecialist } from '../src/godot-runner.mjs';
+import { createLibraryFiles } from '../src/library-files.mjs';
+import { createLmStudioModel } from '../src/lm-studio-model.mjs';
+import { createLocalTextRunner } from '../src/local-text-runner.mjs';
+import { createLocalWorker } from '../src/local-worker.mjs';
+import { createMissionWorker } from '../src/mission-worker.mjs';
+import { createOpenBotTextBackend } from '../src/openbot-text-backend.mjs';
+import { createProductionRunner } from '../src/production-runner.mjs';
+import { changes, matchesStudy, measuredRun, runLabel } from '../src/research-evidence.mjs';
+import { createReviewMedia } from '../src/review-media.mjs';
+import { specialistConsultant } from '../src/specialist-roster.mjs';
+import { createStudioServer } from '../src/studio-server.mjs';
+import { openStudio } from '../src/studio-store.mjs';
+import { evidenceAdvice } from '../src/engine-research.mjs';
+import { compareMeasurements, testMeasurements } from '../src/test-measurements.mjs';
+
+const native = process.env.GAMEBRAIN_TEST_GODOT;
+const blenderPath = process.env.GAMEBRAIN_TEST_BLENDER;
+const model = process.env.GAMEBRAIN_TEST_REHEARSAL_LM_STUDIO;
+const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
+
+test('an approved test can report bounded measurements without forwarding its log', () => {
+  const line = 'GAMEBRAIN_METRIC cue_delay 2.2 ms';
+  const first = testMeasurements(['private\n' + line + '\r\n']);
+  assert.deepEqual(first, [{ name: 'cue_delay', value: 2.2, unit: 'ms' }]);
+  assert.deepEqual(compareMeasurements(first, testMeasurements(['GAMEBRAIN_METRIC cue_delay 1.1 ms'])),
+    [{ name: 'cue_delay', unit: 'ms', earlier: 2.2, now: 1.1, difference: -1.1 }]);
+  assert.deepEqual(compareMeasurements(first, testMeasurements(['GAMEBRAIN_METRIC cue_delay 2 frames'])), []);
+  for (const bad of [line, 'GAMEBRAIN_METRIC location /private/test ms', 'GAMEBRAIN_METRIC score 103 percent',
+    'GAMEBRAIN_METRIC cues 1.2 count', 'GAMEBRAIN_METRIC path/x 12 count', 'GAMEBRAIN_METRIC x NaN fps']) {
+    assert.deepEqual(testMeasurements([line, bad]), []);
+  }
+  assert.deepEqual(testMeasurements(Array.from({ length: 9 }, (_, i) => 'GAMEBRAIN_METRIC item_' + i + ' 1 count')), []);
+});
+const sample = (provider, action, result) => measuredRun({ provider, action, result: JSON.stringify(result),
+  missionId: randomUUID(), created: 2000, id: 'f'.repeat(64) });
+
+test('the lead must pick an actual handoff and cannot invent a rollback, object or frame', () => {
+  const packet = { engine: 'Blender', result: { kind: 'Camera render', frames: { start: 3, end: 7, fps: 24 } } };
+  const consult = (stage, pick, reports) => evidenceAdvice({ stage, packet }, reports)
+    .read(JSON.stringify({ pick, undo: 'Remove all connections and jump to frame 400.' })).answer;
+  const reports = [{ report: consult('craft', 'timing') }, { report: consult('qa', 'continuity') }];
+  assert.throws(() => consult('lead', 'qa', reports.toReversed()), /handoff/u);
+  assert.throws(() => consult('lead', 'new', reports), /available check/u);
+  const result = consult('lead', 'qa', reports);
+  assert.ok(result.includes(reports[1].report));
+  assert.match(result, /frames 3–7.*24 fps/u);
+  assert.doesNotMatch(result, /Remove all|400/u);
+  assert.throws(() => consult('craft', '__proto__'));
+  packet.result.frames.end = 3;
+  assert.throws(() => consult('craft', 'timing'));
+});
+
+test('a measured failure stays a failure and a build never counts as a passing playtest', () => {
+  const editorCheck = { engine: 'unity', platform: 'win32', version: '6000.7.0f1', outcome: 'failed', failed: 1, passed: 2,
+    suite: 'private.suite', reportFile: 'private.log', descriptor: 'private.project', sha256: 'a'.repeat(64) };
+  const failed = sample('unity', 'test', { editorCheck, log: 'private', answer: 'passed' });
+  assert.equal(failed.roleId, 'unity-specialist');
+  assert.equal(failed.platform, 'windows');
+  assert.equal(runLabel(failed), 'Editor test · failed · 2 passed, 1 failed');
+  assert.ok(!JSON.stringify(failed).includes('private'));
+  assert.equal(sample('unity', 'test', { editorCheck: { ...editorCheck, outcome: 'passed' } }), undefined);
+  assert.equal(sample('unreal', 'test', { editorCheck }), undefined);
+  const godotPackage = { outcome: 'failed', version: '4.8.stable.official.6b1d9928d', platform: 'android' };
+  const result = sample('godot', 'build', { godotPackage });
+  assert.equal(result.outcome, 'failed');
+  const study = { roleId: result.roleId, engine: result.engine, version: '4.8', target: 'Android' };
+  assert.ok(matchesStudy(study, result));
+  for (const version of ['4.8.rc2.official.6b1d9928d', '4.8.1.stable.official.6b1d9928d', '4.80.stable.official.6b1d9928d',
+    '4.8.stable.official.abc.stable.official.def']) {
+    assert.equal(matchesStudy(study, { ...result, version }), false);
+  }
+  assert.equal(matchesStudy({ ...study, target: 'Linux' }, result), false);
+  for (const [engine, role] of [['Three.js', 'three-js-specialist'], ['My Engine', 'custom-engine-specialist']]) {
+    const portableEngine = { engine, platform: 'linux', kind: 'portable-engine', action: 'build', version: '3.2', commands: 'private' };
+    const built = sample('network-build', 'build', { portableEngine });
+    assert.equal(built.roleId, role);
+    assert.equal(built.outcome, 'built');
+    assert.deepEqual(changes(built, built), { source: 'unknown', output: 'unknown', tests: 'unknown', version: 'same' });
+    assert.equal(sample('network-build', 'test', { portableEngine }), undefined);
+  }
+  assert.equal(sample('godot', 'test', { answer: 'passed' }), undefined);
+  assert.equal(sample('blender', 'render', { blender: { version: '4.4', frames: 3 } }), undefined);
+});
+
+function fixture(request) {
+  const expected = request.format?.properties;
+  const reply = expected?.weakestSource ? { weakestSource: 'docs', nextCheck: 'isolate' }
+    : expected?.pick ? { pick: expected.pick.enum[0], undo: 'Remove all signal connections.' } : null;
+  return { complete: true, message: { role: 'assistant', content: reply ? JSON.stringify(reply) : 'Investigate a single cue.' } };
+}
+
+async function studio(t, film = false) {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-result-review-')));
+  const database = join(root, 'studio.sqlite');
+  const store = openStudio(database);
+  const packets = [];
+  const token = process.env.GAMEBRAIN_LM_STUDIO_TOKEN_FILE;
+  const local = model ? createLmStudioModel({ model, address: process.env.GAMEBRAIN_LM_STUDIO_ORIGIN,
+    key: token ? (await readFile(token, 'utf8')).trim() : undefined })
+    : { provider: 'ollama', model: 'study', async installedDigest() { return 'f'.repeat(64); }, complete: fixture };
+  const observed = { ...local, complete(request) {
+    packets.push(JSON.parse(request.messages[1].content));
+    return local.complete(request);
+  } };
+  const backend = model || process.env.GAMEBRAIN_TEST_PLAN_STAGE_TRANSPORT === '1'
+    ? createOpenBotTextBackend({ backend: observed, scratchRoot: join(root, 'transport'),
+      executable: process.env.GAMEBRAIN_TEST_CODEX_EXECUTABLE }) : observed;
+  const localText = createLocalTextRunner({ jobs: store.ollamaJobs, backend });
+  const libraryFiles = createLibraryFiles({ sourceDirectory: root, storageDirectory: join(root, 'library') });
+  const reviewMedia = createReviewMedia({ storageDirectory: join(root, 'review') });
+  const blender = film && createBlenderRunner({ jobs: store.blenderJobs, executable: blenderPath,
+    scratchRoot: join(root, 'render'), libraryFiles, reviewMedia });
+  let triggers = 2;
+  const godot = film ? undefined : native ? createGodotRunner({ jobs: store.godotJobs, executable: native, android: null }) :
+    createLocalWorker({ jobs: store.godotJobs, perform: async () => ({ status: 'completed', answer: 'private log',
+      data: { godotSmoke: { version: '4.8.stable.official.6b1d9928d', platform: 'linux' },
+        testMeasurements: [{ name: 'return_cues', value: triggers--, unit: 'count' }] } }) });
+  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, localText, blender: blender || undefined, godot });
+  const worker = createMissionWorker({ missions: store.missions, runner, interval: 0 });
+  const accessKey = 'evidence-' + randomUUID();
+  const server = createStudioServer({ store, runner, accessKey, libraryFiles, reviewMedia }).listen(0, '127.0.0.1');
+  let browser;
+  let recovery;
+  t.after(async () => {
+    try {
+      await browser?.close();
+      await worker.stop();
+      await runner.stop();
+      await new Promise(resolve => server.close(resolve));
+      store.close();
+      if (recovery) {
+        const reopened = openStudio(database);
+        try { recovery(reopened.missions); } finally { reopened.close(); }
+      }
+    } finally {
+      await rm(root, { recursive: true, force: true, maxRetries: 4 });
+    }
+  });
+  await once(server, 'listening');
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  let cookie = '';
+  const send = (path, fields) => fetch(origin + path, { redirect: 'manual', headers: { Cookie: cookie, Origin: origin },
+    ...(fields && { method: 'POST', body: new URLSearchParams(fields) }) });
+  const post = async (path, fields) => {
+    const res = await send(path, fields);
+    assert.equal(res.status, 303, (await res.text()).slice(-400));
+    return res.headers.get('location');
+  };
+  cookie = (await send('/studio/sign-in', { key: accessKey })).headers.get('set-cookie').split(';')[0];
+  let page;
+  if (chrome) {
+    const { chromium } = await import('playwright-core');
+    browser = await chromium.launch({ executablePath: chrome, chromiumSandbox: true });
+    page = await browser.newPage({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
+    const [name, value] = cookie.split('=');
+    await page.context().addCookies([{ name, value, url: origin }]);
+    page.setDefaultTimeout(6000);
+  }
+  const project = store.createProject({ title: 'Last train', media: film ? 'film' : 'game', creator: 'Studio', description: 'private brief' });
+  const base = '/studio/projects/' + project;
+  const other = store.createProject({ title: 'Other project', media: 'game', creator: 'Studio', description: 'Separate workspace.' });
+  const { missions } = store;
+  const scope = mode => missions.saveScope(project, { workspace: root, mode,
+    agentIds: [specialistConsultant.id, film ? blenderSpecialist.id : godotSpecialist.id], actions: ['plan', film ? 'render' : 'test'] });
+  const get = path => missions.details(project, path.split('/').at(-1));
+  const approve = path => post(path + '/authorize', { mode: 'mission', reviewed: get(path).reviewKey });
+  async function finish(path) {
+    for (const task of get(path).tasks) {
+      assert.ok(await worker.tick(), task.specialist);
+      await runner.stop();
+      assert.ok(await worker.tick());
+    }
+    const done = get(path);
+    assert.ok(done.complete, JSON.stringify(done.tasks.map(t => [t.run_state, t.last_error, t.answer?.slice(0, 120)])));
+    if (model && done.engineStudy) {
+      assert.ok(done.tasks.every(t => t.model_provider === 'OpenBot transport / LM Studio'));
+      t.diagnostic(done.tasks.at(-1).answer);
+    }
+    return done;
+  }
+  return { root, base, project, other, origin, page, packets, get, send, post, approve, finish, scope, missions,
+    recover: check => { recovery = check; } };
+}
+
+function verifyHandoffs(packets, result) {
+  const [craft, qa, lead] = packets.slice(-3);
+  for (const packet of [craft, qa, lead]) {
+    assert.equal(packet.engineEvidence.result.measurement, runLabel(result));
+    assert.ok(!packet.priorHandoff);
+    assert.doesNotMatch(JSON.stringify(packet), /private brief|private log|private\.gd|secret camera|\.blend|worker-log/u);
+    assert.ok(!JSON.stringify(packet).includes(result.id));
+  }
+  assert.ok(!qa.engineEvidence.proposedExperiment);
+  assert.ok(!qa.specialistReports);
+  assert.equal(lead.specialistReports.length, 2);
+  assert.equal(lead.specialistReports[1].specialist, 'QA & Playtest Lead');
+}
+
+test('a Godot investigation compares exact runs, reopens and guards scope and task changes', { timeout: 300_000 }, async t => {
+  const { root, base, project, other, origin, page, packets, get, send, post, approve, finish, scope, missions, recover } = await studio(t);
+  const scopeId = scope('mission');
+  const path = base + '/missions';
+  await writeFile(join(root, 'project.godot'), 'config_version=5\n[application]\nconfig/name="GameBrain Evidence Fixture"\n');
+  await writeFile(join(root, 'gamebrain-godot.json'), '{"smokeScript":"private.gd"}');
+  // Recreate an actual duplicate listener on the second visit. The same
+  // smoke script reports a count, not a declaration that a fix works.
+  await writeFile(join(root, 'private.gd'), `extends SceneTree
+func _initialize():
+    var station = preload("res://station.gd").new()
+    station.visit()
+    if station.cues != 1:
+        quit(1)
+        return
+    station.visit()
+    print("worker-log")
+    print("GAMEBRAIN_METRIC return_cues ", station.cues, " count")
+    quit()
+`);
+  const station = onceOnly => writeFile(join(root, 'station.gd'), `extends RefCounted
+signal arrival
+var cues = 0
+func sound():
+    cues += 1
+func visit():
+    cues = 0
+    if not arrival.is_connected(sound):
+        arrival.connect(sound)
+    ${onceOnly ? '' : 'else:\n        arrival.connect(func(): sound(), CONNECT_ONE_SHOT)'}
+    arrival.emit()
+`);
+  await station(false);
+  async function smoke() {
+    const mission = await post(path, { title: 'Station cue', goal: 'Run the timing smoke test.' });
+    await post(mission + '/tasks', { agentId: godotSpecialist.id, action: 'test', specialist: 'QA', instructions: 'Run the project smoke test.' });
+    await approve(mission);
+    const result = await finish(mission);
+    const [run] = missions.researchOptions(project, result.id).records;
+    if (native) t.diagnostic(run.engine + ' ' + run.version + ' · ' + run.platform + ' · ' + runLabel(run) +
+      ' · return cues ' + run.metrics[0].value);
+    return run;
+  }
+  const before = await smoke();
+  const question = { requestId: randomUUID(), scopeId, version: before.version, target: before.platform,
+    problem: 'The station bell rings twice on return. How can we isolate the cause?',
+    docs: 'Check the number of signal connections and event handlers.', forum: '', reddit: '', repository: '' };
+  const study = await post(base + '/team/godot-specialist/research', question);
+  await approve(study);
+  await finish(study);
+  await station(true);
+  const run = await smoke();
+  const consult = study + '/evidence';
+  const selection = { scopeId, requestId: randomUUID(), run: run.key, before: before.key, problem: '', frame: '',
+    observation: 'I changed the event listener. I want to hear one bell per visit.' };
+  const options = () => missions.researchOptions(project, get(study).id);
+  assert.deepEqual(options().records, [run, before]);
+  assert.equal((await send(consult.replace(project, other), selection)).status, 404);
+  assert.equal((await send(consult, { ...selection, run: run.id + '.' + before.key.split('.')[1] })).status, 409);
+  assert.equal((await send(consult, { ...selection, run: before.key })).status, 409);
+  assert.equal((await send(consult, { ...selection, run: before.key, before: run.key })).status, 409);
+  assert.equal((await send(consult, { ...selection, before: run.key.replace(/^./u, 'x') })).status, 409);
+  assert.equal((await send(consult, { ...selection, scopeId: randomUUID() })).status, 409);
+  assert.equal((await send(consult, { ...selection, observation: ' ' })).status, 400);
+  assert.equal((await send(consult, { ...selection, outcome: 'passed' })).status, 400);
+  assert.equal((await send(consult, { ...selection, frame: '3' })).status, 409);
+  assert.equal((await send(consult, { ...selection, problem: 'Override the question' })).status, 409);
+  assert.equal((await send(path + '/' + before.missionId + '/evidence', { ...selection, problem: question.problem })).status, 409);
+  let review;
+  if (page) {
+    await page.goto(origin + study);
+    const form = page.locator('#evidence form').first();
+    await form.locator('select').selectOption(before.key);
+    await form.locator('textarea').fill(selection.observation);
+    selection.requestId = await form.locator('[name=requestId]').inputValue();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await form.getByRole('button', { name: 'Draft result review' }).tap();
+    await page.getByText('What the team can verify').waitFor();
+    assert.equal(await page.locator('#evidence a').count(), 3);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    review = new URL(page.url()).pathname;
+  } else review = await post(consult, selection);
+  assert.equal(await post(consult, selection), review);
+  assert.equal((await send(consult, { ...selection, observation: 'Changed' })).status, 409);
+  assert.equal(get(review).state, 'draft');
+  assert.deepEqual(get(review).tasks.map(t => t.specialist), ['Godot Specialist', 'QA & Playtest Lead', 'Project Lead']);
+  assert.equal((await send(review + '/tasks/' + get(review).tasks[1].id + '/remove', {})).status, 409);
+  assert.equal((await send(review + '/evidence', selection)).status, 409);
+  await approve(review);
+  const done = await finish(review);
+  verifyHandoffs(packets, run);
+  assert.ok(packets.at(-3).engineEvidence.proposedExperiment);
+  assert.equal(packets.at(-1).engineEvidence.earlierResult.measurement, runLabel(before));
+  assert.deepEqual(packets.at(-1).engineEvidence.change.metrics, [
+    { name: 'return_cues', unit: 'count', earlier: 2, now: 1, difference: -1 }]);
+  assert.match(await (await send(review)).text(), /return cues<\/dt><dd>2 → 1/u);
+  assert.equal(options().discussions[0].id, done.id);
+  assert.equal(options().discussions[0].state, 'completed');
+  const stale = await post(consult, { ...selection, requestId: randomUUID() });
+  const fresh = scope('yolo');
+  assert.equal((await send(stale + '/authorize', { mode: 'yolo', reviewed: get(stale).reviewKey })).status, 409);
+  const repeat = await post(consult, { ...selection, requestId: randomUUID(), scopeId: fresh });
+  assert.equal(get(repeat).state, 'ready');
+  recover(reopened => {
+    const saved = reopened.researchOptions(project, done.id).review;
+    assert.deepEqual(saved.run, run);
+    assert.deepEqual(saved.before, before);
+    assert.equal(saved.observation, selection.observation);
+    assert.ok(reopened.details(project, done.id).complete);
+  });
+});
+
+test('a film creator can watch a private Blender shot and bring a framing problem directly to the crew', {
+  skip: !blenderPath, timeout: 200_000
+}, async t => {
+  const { root, project, base, packets, origin, page, post, send, approve, finish, scope, missions, recover } = await studio(t, true);
+  const scopeId = scope('mission');
+  const file = join(root, 'camera.blend');
+  await promisify(execFile)(blenderPath, ['--background', '--factory-startup', '--disable-autoexec', '--python-exit-code', '1',
+    '--python-expr', 'import bpy,sys;s=bpy.context.scene;s.camera.name="secret camera";s.render.fps=24;' +
+    's.camera.data.keyframe_insert(data_path="lens",frame=1);s.camera.data.lens=32;s.camera.data.keyframe_insert(data_path="lens",frame=6);' +
+    'bpy.ops.wm.save_as_mainfile(filepath=sys.argv[-1])', '--', file], { timeout: 45_000, windowsHide: true });
+  const imported = await post('/studio/library/assets', { file: 'camera.blend', title: 'Camera original', label: 'Source' });
+  const [asset, versionId] = imported.split('#version-');
+  await post(asset + '/versions/' + versionId + '/pin', { projectId: project });
+  const shot = await post(base + '/content/shots', { versionId, title: 'Station', startFrame: '2', endFrame: '5',
+    format: 'landscape', scene: 'Scene', camera: 'secret camera' });
+  await approve(shot);
+  const result = await finish(shot);
+  const [render] = missions.researchOptions(project, result.id).records;
+  t.diagnostic(render.engine + ' ' + render.version + ' · ' + render.platform + ' · ' + runLabel(render));
+  assert.equal(render.roleId, 'blender-camera-and-shots-specialist');
+  assert.equal(render.outcome, 'rendered');
+  assert.ok(render.source && render.artifact);
+  assert.equal(render.frames, 4);
+  assert.equal(render.fps, 24);
+  assert.doesNotMatch(JSON.stringify(render), /secret camera|\.blend/u);
+  const fields = { requestId: randomUUID(), scopeId, run: render.key, before: '', frame: '4',
+    problem: 'How do we make the change in framing feel more gradual?', observation: 'The move feels abrupt at frame 4.' };
+  for (const frame of ['1', '6', '4.5', '04', 'NaN']) {
+    assert.equal((await send(shot + '/evidence', { ...fields, frame })).status, 409);
+  }
+  if (page) {
+    await page.goto(origin + shot);
+    await page.locator('#evidence summary').first().tap();
+    const form = page.locator('#evidence form').first();
+    await form.getByRole('button', { name: 'Next frame' }).tap();
+    await form.getByRole('button', { name: 'Next frame' }).tap();
+    await form.getByRole('button', { name: 'Mark frame' }).tap();
+    await form.getByRole('button', { name: 'Previous frame' }).tap();
+    assert.equal(await form.locator('input[name=frame]').inputValue(), '4');
+    await form.locator('[name=problem]').fill(fields.problem);
+    await form.locator('[name=observation]').fill(fields.observation);
+    fields.requestId = await form.locator('[name=requestId]').inputValue();
+    await form.getByRole('button', { name: 'Draft result review' }).tap();
+    await page.getByText('What the team can verify').waitFor();
+  }
+  const review = await post(shot + '/evidence', fields);
+  if (page) assert.equal(new URL(page.url()).pathname, review);
+  const html = await (await send(review)).text();
+  assert.match(html, /frames 2–5 at 24 fps/u);
+  assert.ok(html.includes(base + '/content/shots#render-' + render.id));
+  await approve(review);
+  const done = await finish(review);
+  verifyHandoffs(packets, render);
+  assert.ok(packets.every(packet => packet.engineEvidence.markedFrame === 4));
+  assert.equal(packets[0].engineEvidence.proposedExperiment, undefined);
+  assert.equal(done.tasks[0].specialist, 'Blender Camera and Shots Specialist');
+  if (page) {
+    await page.goto(origin + review);
+    await page.getByRole('button', { name: 'Go to frame 4' }).tap();
+    assert.equal(await page.locator('#evidence output').textContent(), 'Frame 4');
+    await page.waitForFunction(() => {
+      const video = document.querySelector('#evidence video');
+      return !video.seeking && Math.floor(video.currentTime * 24) === 2;
+    });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.getByRole('link', { name: 'Watch render' }).tap();
+    await page.waitForURL('**/content/shots#render-' + render.id);
+    await page.locator('#render-' + render.id + ' video').evaluate(async el => {
+      el.muted = true;
+      await el.play();
+      el.pause();
+    });
+  }
+  recover(reopened => {
+    const saved = reopened.researchOptions(project, done.id).review;
+    assert.equal(saved.run.artifact, render.artifact);
+    assert.equal(saved.observation, fields.observation);
+    assert.equal(saved.frame, 4);
+  });
+});

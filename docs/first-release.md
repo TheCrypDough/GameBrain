@@ -2662,10 +2662,22 @@ Open **Team** and search by a craft, tool or task. Try **transparent PNG**, **Ea
 
 #### Research an engine problem
 
-1. Choose an engine specialist and open **Investigate a problem with the team**. Enter the actual engine version, target and what went wrong.
+1. Choose an engine specialist or either Blender specialist and open **Investigate a problem with the team**. Enter the actual software version, target and what went wrong. For a custom engine, use the name in the project's portable pipeline.
 2. Include one or more short excerpts with a source, date and relevant detail. Use **Search GitHub** for public repositories. The Unity, Unreal, Godot and Three.js specialists can request the first public posts by topic number from their listed forums. This sends a request to the named forum. It does not send the project question.
 3. You can also extract a post from a saved public Discourse or Reddit JSON thread on this device. Check the excerpt for personal details. The file stays on the device. Review the text that will go into the project before submitting it.
 4. The mission shows the sources, readers and their reports. Compare the proposed test with the independent review. Reproduce the issue and test the fix on the named version before treating it as resolved.
+
+#### Review a measured result
+
+Open the mission that recorded a result and choose **Ask the team about a result**. You can start here with no external sources. If you began with a research question, return to its finished mission and open **Check the proposal against a run**. Studio offers recent results for the same project, specialist, version and platform. Choose the run you mean. A Godot release such as 4.8 can match its official stable build. A preview, different patch or custom binary needs its own exact version. A Linux host receipt alone cannot establish native Omarchy compatibility.
+
+For a game, tell the team what happened during play. If available, select an earlier run of the same kind to compare. A smoke test can finish successfully both times while a bell rings twice before a change and once after. For film, use the frame controls on the exact Blender preview, choose **Mark frame** and describe the moment. You can keep watching without moving the mark. A frame number is relative to the Blender scene. The preview starts at the first rendered frame.
+
+Choose **Draft result review** and approve the mission, or **Ask the team now** under scoped YOLO. Both require Plan for local specialist conversations. QA reads the result independently of the specialist's interpretation. The Project Lead picks one of their checks. Studio supplies the recovery guidance. The team receives the question, your observation and selected measurements. It receives no media, filenames or console log from the run. Keep sensitive details out of your own text. The review cannot run a command, edit the project or approve a release.
+
+Eligible records include Godot smoke tests, Web exports and package checks, Unity and Unreal editor checks, portable pipeline tests and builds, and Blender models and shots. Older records without a version or a platform stay in their original missions. An editor test can record a failure even when its report arrived successfully. A worker interruption without a measured result supplies no verdict.
+
+Local Godot smoke scripts and registered portable test commands can optionally print up to eight named numeric readings to standard output. Use one line per reading, such as `GAMEBRAIN_METRIC return_cues 2 count`. Use short lowercase names starting with a letter, followed by letters, digits or underscores. Keep names within 36 characters. Units are `count`, `frames`, `fps`, `ms`, `px` or `percent`. Use whole numbers for counts and frames. Duplicate names, malformed readings or excess entries leave the set out. Studio compares only like names and units. Readings are reports from the test script. Verifying the player's actual experience is a separate step.
 
 #### Verification history
 

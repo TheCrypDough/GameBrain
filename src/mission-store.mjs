@@ -92,7 +92,8 @@ import { copyTeam } from './copy-review.mjs';
 import { announcementLimits } from './project-announcement-store.mjs';
 import { canDebrief, debriefQuestionLimit, defaultDebriefQuestion, productionDebrief } from './production-debrief.mjs';
 import { toolQuestionLimit, toolResearchRoleId, toolSearchPlanLimit } from './tool-search.mjs';
-import { engineStudy, researchCrew } from './engine-research.mjs';
+import { engineStudy, evidenceCrew, researchCrew } from './engine-research.mjs';
+import { researchRecords } from './research-evidence.mjs';
 
 const requiresVoiceCredits = steps => steps.some(task => task.agent_id === voiceSpecialist.id && task.input &&
   JSON.parse(task.input).voiceTake?.provider === 'elevenlabs');
@@ -210,6 +211,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
   const teamChecks = createTeamChecks(db, canvasOption, browserReports);
   const revisionCrew = createRevisionCrew(db, canvas, playableFilms, canvasOption);
   const crewTests = createCrewTests(db, write, canvasOption, revisionCrew);
+  const measurements = researchRecords(db);
 
   // Only the selected side's instructions can travel to the launch team.
   // Keep verdicts, attempts, directions and comparison questions out of it.
@@ -2342,6 +2344,32 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return input;
   }
 
+  function startResearch(projectId, { requestId, scopeId }, validateTask, study, crew, review) {
+    const current = scope(projectId);
+    if (!batchIdPattern.test(requestId ?? '') || !canConsultSpecialists(current) || current.id !== scopeId) {
+      throw new StudioError('Reopen the specialist under the current planning permissions.', 409);
+    }
+    const prior = db.prepare(`SELECT m.id, t.input FROM mission m JOIN mission_task t ON t.mission_id = m.id
+      WHERE m.project_id = ? AND t.position = 1 AND t.input ->> '$.engineResearch.requestId' = ?`).get(projectId, requestId);
+    const request = { requestId, scopeId, study, ...(review && { review }) };
+    if (prior) {
+      if (isDeepStrictEqual(JSON.parse(prior.input).engineResearch, request)) return prior.id;
+      throw new StudioError('This research request changed. Start a new one.', 409);
+    }
+    const id = create(projectId, { title: (review ? 'Review results · ' : 'Investigate · ') + study.engine, goal: study.problem });
+    crew.forEach(({ role, stage, sources, instructions, packet }, index) => {
+      const task = { specialist: role.name, agentId: specialistConsultant.id, action: 'plan', instructions };
+      const input = experimentWork(projectId, role, current);
+      input.engineResearch = index ? { requestId, scopeId } : request;
+      if (review) input.specialistWork.engineEvidence = { stage, packet };
+      else input.specialistWork.engineStudy = { ...study, stage, sources: sources ?? study.sources };
+      validateTask(task, input);
+      insertTask(id, index + 1, task, input);
+    });
+    if (current.mode === 'yolo') startReady(id, current);
+    return id;
+  }
+
   function verifyFootage(projectId, clips, music) {
     content.verifyEditMusic(projectId, music);
     for (const clip of clips) {
@@ -3877,30 +3905,41 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     },
     draftEngineResearch(projectId, role, fields, validateTask) {
       const study = engineStudy(role, fields);
-      const { requestId, scopeId } = fields;
+      return write(() => startResearch(projectId, fields, validateTask, study, researchCrew(study)));
+    },
+    researchOptions(projectId, missionId) {
+      mission(projectId, missionId);
+      const steps = tasks(missionId);
+      const research = steps[0]?.input && JSON.parse(steps[0].input).engineResearch;
+      if (research?.review) return { review: research.review };
+      if (research && !steps.every(step => step.run_state === 'completed')) return;
+      const records = measurements.records(projectId, research?.study, research ? undefined : missionId);
+      if (!records.length && !research) return;
+      const discussions = db.prepare(`SELECT m.id, m.goal, t.input ->> '$.engineResearch.review.run.id' AS run,
+        CASE WHEN NOT EXISTS (SELECT 1 FROM mission_task mt LEFT JOIN mission_run r ON r.task_id = mt.id
+          WHERE mt.mission_id = m.id AND r.state IS NOT 'completed') THEN 'completed' ELSE m.state END AS state
+        FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+        WHERE m.project_id = ? AND t.input ->> '$.engineResearch.review.sourceId' = ?
+        ORDER BY m.rowid DESC LIMIT 8`).all(projectId, missionId);
+      return { records, discussions };
+    },
+    draftEvidenceReview(projectId, missionId, fields, validateTask) {
       return write(() => {
-        const current = scope(projectId);
-        if (!batchIdPattern.test(requestId ?? '') || !canConsultSpecialists(current) || current.id !== scopeId) {
-          throw new StudioError('Reopen the engine specialist under the current planning permissions.', 409);
+        mission(projectId, missionId);
+        const steps = tasks(missionId);
+        const research = steps[0]?.input && JSON.parse(steps[0].input).engineResearch;
+        if (research && (research.review || !steps.every(step => step.run_state === 'completed') || fields.problem)) {
+          throw new StudioError('Return to the finished investigation to review its results.', 409);
         }
-        const prior = db.prepare(`SELECT m.id, t.input FROM mission m JOIN mission_task t ON t.mission_id = m.id
-          WHERE m.project_id = ? AND t.position = 1 AND t.input ->> '$.engineResearch.requestId' = ?`).get(projectId, requestId);
-        const request = { requestId, scopeId, study };
-        if (prior) {
-          if (isDeepStrictEqual(JSON.parse(prior.input).engineResearch, request)) return prior.id;
-          throw new StudioError('This research request changed. Start a new one.', 409);
+        const selected = measurements.selection(projectId, research?.study, fields);
+        const { roleId, engine, platform, version } = selected.run;
+        if (!research && selected.run.missionId !== missionId) {
+          throw new StudioError('Open the mission that produced this result.', 409);
         }
-        const id = create(projectId, { title: 'Investigate · ' + study.engine, goal: study.problem });
-        researchCrew(study).forEach(({ role, stage, sources, instructions }, index) => {
-          const task = { specialist: role.name, agentId: specialistConsultant.id, action: 'plan', instructions };
-          const input = experimentWork(projectId, role, current);
-          input.engineResearch = index ? { requestId, scopeId } : request;
-          input.specialistWork.engineStudy = { ...study, stage, sources: sources ?? study.sources };
-          validateTask(task, input);
-          insertTask(id, index + 1, task, input);
-        });
-        if (current.mode === 'yolo') startReady(id, current);
-        return id;
+        const study = research?.study ?? { roleId, engine, version, target: platform, sources: {},
+          problem: required(fields.problem, 'Question', 600) };
+        const crew = evidenceCrew(study, selected, research && steps.at(-2).answer, research && steps.at(-1).answer);
+        return startResearch(projectId, fields, validateTask, study, crew, { sourceId: missionId, ...selected });
       });
     },
     draftToolReview(projectId, searchId, { candidates, question, availableWorkers, scopeId }, validateTask) {
@@ -6794,6 +6833,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           if (input?.engineResearch && input.engineResearch.scopeId !== current.id) {
             throw new StudioError('Permissions changed. Reopen the engine specialist.', 409);
           }
+          if (input?.engineResearch?.review) {
+            const { study, review: { sourceId, ...selected } } = input.engineResearch;
+            mission(projectId, sourceId);
+            measurements.verify(projectId, study, selected);
+          }
           if (input?.rehearsalRequest) {
             if (input.rehearsalRequest.scopeId !== current.id) throw new StudioError('Permissions changed. Ask again from the rehearsal.', 409);
             const { source, production, expectedHead } = input.rehearsalRequest;
@@ -7414,12 +7458,12 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         }
       }
       const rehearsalLead = input?.rehearsalRequest && claim.position === (input.rehearsalRequest.comparisonId ? 4 : 3);
-      const researchStage = input?.specialistWork?.engineStudy?.stage;
-      const researchReports = researchStage === 'engine' || researchStage === 'review';
+      const researchStage = input?.specialistWork?.engineStudy?.stage ?? input?.specialistWork?.engineEvidence?.stage;
+      const researchReports = ['engine', 'review', 'lead'].includes(researchStage);
       const collate = researchReports || rehearsalLead || readerReview || releaseTeam || input?.leadReview || input?.council?.seat === 'improvement' || compareLead;
       const launch = input?.specialistWork?.launch;
       const useLaunchLead = Boolean(launch?.channel && !launch.followUp);
-      const priorLimit = researchStage === 'source' || input?.canvasQuestion || input?.launchLead || input?.filmPaths || input?.cameraCrew || input?.weatherPass || input?.editPlan || input?.editInspection ? 0 : input?.leadReview ? input.leadReview.priorReports ?? leadReviewTeam.length - 1
+      const priorLimit = ['source', 'qa'].includes(researchStage) || input?.canvasQuestion || input?.launchLead || input?.filmPaths || input?.cameraCrew || input?.weatherPass || input?.editPlan || input?.editInspection ? 0 : input?.leadReview ? input.leadReview.priorReports ?? leadReviewTeam.length - 1
         : researchReports || releaseTeam || readerReview ? claim.position - 1 : compareLead || rehearsalLead ? 2 : collate ? Object.keys(councilSeats).length - 1 : input?.council ? 0 : 1;
       // Both crafts and the department lead get the same Project Lead brief.
       // Only the two craft replies are alternatives for the final decision.

@@ -56,6 +56,10 @@ An intelligence accountable for work in a specific craft, such as narrative, lev
 
 A private planning mission for a specific engine version and target platform. Researchers read selected manual, Reddit, forum or open source excerpts independently. The engine specialist compares the reports. The fixes specialist proposes a reversible experiment and the independent reviewer identifies missing proof. A successfully completed review means the team delivered advice. Confirming a fix takes a separate test on the target.
 
+### Result review
+
+A private discussion anchored to a finished test, build, Blender export or camera render. The creator brings a question and an observation. A specialist and the QA & Playtest Lead independently choose checks grounded in the recorded measurements. The Project Lead recommends one of those checks. Finishing this discussion leaves the tested work and its original verdict intact.
+
 ### Project Lead
 
 The agent accountable for coordinating one project's work across department leads and explaining its status to the owner and Producer.

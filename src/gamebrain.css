@@ -1229,6 +1229,19 @@ section#render-copy { margin-top: 24px; border-top: 1px solid var(--rule); paddi
 .engine-study :is(select, textarea, input, label, form, .research-fields > div) { min-width: 0; max-width: 100%; }
 .engine-study :is(select, input, textarea):not([hidden]) { display: block; width: 100%; }
 .engine-study button { min-height: 44px; justify-self: start; }
+.engine-study { min-width: 0; overflow-wrap: anywhere; }
+.test-readings { margin: 12px 0; border-block: 1px solid var(--rule); }
+.test-readings div { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; padding: 8px 0; }
+.test-readings dt::first-letter { text-transform: uppercase; }
+.test-readings dd { margin: 0; font: 600 1.125rem var(--mono); }
+.research-lead { padding: 4px 0 4px 16px; border-left: 3px solid var(--accent); }
+.research-lead strong { color: var(--accent); }
+.research-lead p { margin: 4px 0 0; }
+[data-shot-frames] .review-video { width: 100%; max-height: 35vh; background: #080908; display: block; }
+[data-frame-controls]:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 10px; }
+[data-frame-controls] output { min-width: 9ch; font: 500 .9rem var(--mono); text-align: center; }
+[data-frame-controls] .quiet { padding: 6px 10px; min-width: 44px; }
+[data-frame-controls] button:disabled { opacity: .48; cursor: default; }
 details p { margin-top: 7px; color: var(--muted); }
 .scope-actions { display: flex; gap: 6px 16px; flex-wrap: wrap; border: 1px solid var(--rule); margin: 0 0 14px; padding: 9px; }
 .scope-actions label { display: inline-flex; gap: 5px; align-items: center; margin: 0; }

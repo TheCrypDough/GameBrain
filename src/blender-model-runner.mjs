@@ -43,7 +43,7 @@ export function createBlenderModelRunner({ jobs, scratchRoot, libraryFiles, load
         (handle, size) => inspectGlb(handle, size, expectedMotion));
       const count = `${counts.meshes} ${counts.meshes === 1 ? 'mesh' : 'meshes'} and ${counts.triangles} ${counts.triangles === 1 ? 'triangle' : 'triangles'}`;
       return { status: 'completed', answer: `Exported ${receipt.scene} · ${receipt.collection} from Blender ${receipt.version}. The GLB contains ${count}.`,
-        data: { title, source, snapshot, blender: { ...receipt, ...counts }, ...(motion && { motion: motion.source }) } };
+        data: { title, source, snapshot, blender: { ...receipt, ...counts, platform: process.platform }, ...(motion && { motion: motion.source }) } };
     } finally {
       await rm(scratch, { recursive: true, force: true, maxRetries: 4, retryDelay: 75 });
     }

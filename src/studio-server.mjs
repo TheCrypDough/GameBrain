@@ -194,7 +194,7 @@ const filmProgressScript = await readFile(new URL('./film-progress.js', import.m
 const outcomeReplayScript = await readFile(new URL('./film-outcome-browser.js', import.meta.url), 'utf8');
 const filmMomentScript = await readFile(new URL('./film-moment.js', import.meta.url), 'utf8');
 const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'stage-player.js', 'replay-render.js', 'crew-comparison.js', 'rehearsal-crew.js', 'plan-stage-player.js',
-  'sound-audition.js', 'film-sound-editor.js', 'sound-room.js', 'research-excerpts.js'].map(async file =>
+  'sound-audition.js', 'film-sound-editor.js', 'sound-room.js', 'research-excerpts.js', 'research-frames.js'].map(async file =>
   ['/' + file, await readFile(new URL('./' + file, import.meta.url), 'utf8')])));
 const comparisonGuideScript = await readFile(new URL('./comparison-guide.js', import.meta.url), 'utf8');
 const comparisonPracticeScript = await readFile(new URL('./comparison-practice.js', import.meta.url), 'utf8');
@@ -330,7 +330,7 @@ const privateAssetsRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/(.*)$/u;
 const npcDialogueRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/\.gamebrain\/characters(?:\/([a-z][a-z0-9-]{0,31}))?$/u;
 const publicNpcAssetsRoute = /^\/live-play\/([A-Za-z0-9_-]{22})\/(.*)$/u;
 const characterEndpoint = /^\.gamebrain\/characters(?:\/([a-z][a-z0-9-]{0,31}))?$/u;
-const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-web|godot-scene|godot-desktop-check|godot-android-check|editor-check|portable-engine|unity-desktop|unreal-desktop|network-build|network-matrix|browser-assets|model-trial|(${uuid})(?:/(authorize|pause|resume|tasks|debrief|release-candidate|screening)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|undo-source|apply-browser-repair|apply-preview|browser-build|source-preview|browser-candidate|desktop-finding|desktop-repair|android-repair|editor-repair|editor-build|qa-playtest|library))?)?))?$`);
+const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-web|godot-scene|godot-desktop-check|godot-android-check|editor-check|portable-engine|unity-desktop|unreal-desktop|network-build|network-matrix|browser-assets|model-trial|(${uuid})(?:/(authorize|pause|resume|tasks|evidence|debrief|release-candidate|screening)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|undo-source|apply-browser-repair|apply-preview|browser-build|source-preview|browser-candidate|desktop-finding|desktop-repair|android-repair|editor-repair|editor-build|qa-playtest|library))?)?))?$`);
 const readersRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/assets/(${uuid})/readers$`);
 const invitationRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/invitations/(${uuid})$`);
 const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(brief|mission|assets)|/assets/(${uuid})/(save|approve|retire|review)|/releases/(${uuid})/export)?$`);
@@ -6598,7 +6598,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return canvasReply(response, { posts });
           }
           if (method === 'POST' && settings === 'research') {
-            const fields = await formData(request, 48 * 1024, researchFields);
+            const fields = await formData(request, 48 * 1024, role.id === 'custom-engine-specialist' ?
+              [...researchFields, 'engineName'] : researchFields);
             if (!enabled || !runner.validateTask || !await runner.localTextReady?.()) {
               throw new StudioError('Check local specialist planning access and the text model.', 409);
             }
@@ -6708,9 +6709,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               return canvasReply(response, { state: task.run_state, total,
                 completed: task.run_state === 'completed' ? total : task.film_frames ?? 0 });
             }
-            if (filmTasks.length || details.previewStatus?.live || details.production) response.setHeader('Content-Security-Policy',
+            if (details.engineStudy || details.tasks.some(t => t.run_state === 'completed' && ['build', 'test', 'render'].includes(t.action))) {
+              details.research = missions.researchOptions(projectId, missionId);
+            }
+            const framing = details.research?.review?.run.kind === 'Camera render' ||
+              details.research?.records?.some(run => run.kind === 'Camera render');
+            if (filmTasks.length || details.previewStatus?.live || details.production || framing) response.setHeader('Content-Security-Policy',
               response.getHeader('Content-Security-Policy') + "; script-src 'self'; connect-src 'self'");
-            if (details.production) response.setHeader('Content-Security-Policy',
+            if (details.production || framing) response.setHeader('Content-Security-Policy',
               response.getHeader('Content-Security-Policy') + "; media-src 'self'");
             if (details.prototypeRepair || details.tasks.some(task => task.player_trace)) response.setHeader('Content-Security-Policy',
               response.getHeader('Content-Security-Policy') + "; img-src 'self'");
@@ -6780,6 +6786,15 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               return redirect(response, `/studio/projects/${projectId}/revisions/${revisionId}/listing-preview?${params}`);
             }
             if (method === 'GET') return page(response, candidateReviewPage(project, review));
+          }
+          if (missionId && operation === 'evidence' && !taskId && method === 'POST') {
+            const fields = await formData(request, 16 * 1024, ['scopeId', 'requestId', 'run', 'before', 'observation', 'problem', 'frame']);
+            if (!runner.validateTask || !await runner.localTextReady?.()) {
+              throw new StudioError('Check the local text model before asking the team.', 409);
+            }
+            if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.', 401);
+            const id = missions.draftEvidenceReview(projectId, missionId, fields, (task, input) => runner.validateTask(task, input));
+            return redirect(response, index + '/' + id);
           }
           if (missionId && operation === 'debrief' && !taskId) {
             back += '/debrief';

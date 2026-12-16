@@ -296,7 +296,7 @@ export function createEditorTestRunner({ engine, executable, jobs, outputRoot, s
     } catch (error) {
       throw new Error(`${error.message} Inspect the editor evidence in ${folder}.`, { cause: error });
     }
-    const result = { engine, version: plan.version, descriptor: plan.descriptor, suite: plan.suite, mode: plan.mode, ...counts,
+    const result = { engine, platform: process.platform, version: plan.version, descriptor: plan.descriptor, suite: plan.suite, mode: plan.mode, ...counts,
       reportFile: plan.reportFile, sha256: sha(report),
       ...(recipe && { settingsSha256, editor, sourceSha256, candidateSha256: sourceFilesDigest(files), versionSha256: plan.versionSha256,
         ...(stagedChange && { stagedChange }) }) };

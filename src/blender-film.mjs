@@ -145,7 +145,7 @@ export async function renderBlenderFilm({ job, jobs, scratch, scratchRoot, run, 
     const preview = await reviewMedia.retainRender(output);
     return { status: 'completed', answer: `Rendered ${endFrame} frames across three cameras in Blender ${version}.`,
       data: { preview, title, width, height, format, durationSeconds: duration,
-        blender: { scene: 'GameBrain sequence', camera: 'Timeline cameras', cuts, version, fps: 24, startFrame: 1,
+        blender: { scene: 'GameBrain sequence', camera: 'Timeline cameras', cuts, version, platform: process.platform, fps: 24, startFrame: 1,
           endFrame, frames: endFrame, film: { ...film, sourceId: source.version_id, credit: source.credit, rights: source.rights } } } };
   } finally {
     // A different worker may now be restoring the previous checkpoint.

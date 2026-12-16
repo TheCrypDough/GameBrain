@@ -49,7 +49,9 @@ const engines = new Map([
   ['RPG Maker Specialist', { focus: 'Identify the edition, plugins and event pages. Test switch ordering, map transitions and older save files.', docs: 'https://www.rpgmakerweb.com/tutorials' }],
   ['Custom Engine Specialist', { focus: 'Identify the custom runtime, scene format and build contract. Ask for the project’s own manual. Propose a minimal reproducible launch and rollback.' }],
 ]);
-export const engineReference = role => engines.get(role.name);
+const blender = { product: 'Blender', docs: 'https://docs.blender.org/manual/en/latest/' };
+export const engineReference = role => engines.get(role.name) ??
+  (['Blender Build Specialist', 'Blender Camera and Shots Specialist'].includes(role.name) ? blender : undefined);
 const roleFocus = new Map([
   ['Dreamer', 'Pitch two original premises. Give each a surprising rule, a human cost and a ten-second moment that proves the idea.'],
   ['Inspiration Researcher', 'Find a technique worth studying in each supplied reference. Propose an original variation and credit the source.'],
@@ -190,7 +192,7 @@ const roleFocus = new Map([
 
 const slug = name => name.toLowerCase().replace(/[^a-z0-9]+/gu, '-').replace(/^-|-$/gu, '');
 const role = (name, team, extra) => {
-  const engine = engines.get(name);
+  const engine = engineReference({ name });
   const focus = extra ? departmentFocus.get(team) : roleFocus.get(name) ?? engine?.focus;
   if (!focus || !departmentFocus.has(team)) throw new Error('Missing specialist instructions for ' + name);
   const version = engine && 'Use the supplied version and platform. Separate documented behavior, forum reports and verified tests. Never invent citations or assume the newest release is installed.';

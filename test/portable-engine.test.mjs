@@ -74,6 +74,7 @@ async function exercise(t, live) {
         await writeFile(process.argv[2], Buffer.concat([header, source]), { mode: 0o755 });
       }
       console.log('Fixture verified');
+      console.log('GAMEBRAIN_METRIC start_delay 123 ms');
     `);
   }
   const tools = readPortableTools(JSON.stringify(live ? { love, python } : { node: process.execPath,
@@ -197,6 +198,11 @@ async function exercise(t, live) {
   const results = store.portableEngines.list(project);
   const build = results.find(run => run.action === 'build');
   const checked = results.find(run => run.action === 'test');
+  if (!live) {
+    const { records } = store.missions.researchOptions(project, completed.id);
+    assert.deepEqual(records.find(r => r.kind === 'Pipeline test').metrics, [{ name: 'start_delay', value: 123, unit: 'ms' }]);
+    assert.equal(records.find(r => r.kind === 'Package build').metrics, undefined);
+  }
   assert.equal(checked.evidence.checks[0].line, live ? marker : 'Fixture verified');
   assert.equal(checked.evidence.inputs.sha256, build.evidence.inputs.sha256);
   assert.equal(checked.evidence.inputs.count, live || nativeLinux ? 3 : 2);
