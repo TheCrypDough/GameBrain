@@ -2508,6 +2508,7 @@ async function rehearseDirection({ store, project, pair, chosen, send, post, app
     assert.ok((await testPanel.innerText()).includes(names.join(' → ')));
     assert.ok((await testPanel.innerText()).includes(test.instructions));
     assert.ok((await testPanel.innerText()).includes(test.moment));
+    if (anchor.route) assert.equal(await testPanel.locator('[data-start]').innerText(), 'Open the playable film');
     await testPanel.locator('[data-start]').tap();
     if (anchor.source === 'preview') {
       assert.equal(anchor.ms, 1000);

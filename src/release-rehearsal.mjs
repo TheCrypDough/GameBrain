@@ -87,8 +87,10 @@ function kitPicker(path, kits, kit, comparisonId) {
 function experience(target, src, video, kind, anchor) {
   if (!src && !video) return '';
   const mark = !src && anchor?.source === 'preview' && Number.isInteger(anchor.ms) ? anchor.ms / 1000 : null;
+  const label = !src ? (mark === null ? 'Watch the full cut here' : 'Open cut at ' + mark.toFixed(3) + ' s')
+    : anchor?.route ? 'Open the playable film' : kind === 'branching' ? 'Try the choices here' : 'Try the game here';
   return `<section class="rehearse-play" aria-label="Try this version">
-    <button type="button" class="quiet" hidden data-start>${src ? kind === 'branching' ? 'Try the choices here' : 'Try the game here' : mark === null ? 'Watch the full cut here' : 'Open cut at ' + mark.toFixed(3) + ' s'}</button>
+    <button type="button" class="quiet" hidden data-start>${label}</button>
     ${mark === null ? '' : `<button class="quiet" type="button" hidden data-return-mark="${mark}">Return to ${mark.toFixed(3)} s</button>`}
     ${anchor ? '<a class="rehearse-jump" data-skip-player href="#check-replies" hidden>Team replies ↓</a>' : ''}
     <template>${src ? `<iframe class="web-player" title="Private release player" src="${e(src)}" sandbox="allow-scripts allow-pointer-lock"
