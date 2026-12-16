@@ -936,6 +936,8 @@ test('one idea keeps the opening discussion and playable-film handoffs in one pr
   assert.equal(store.missions.list(project).length, 1);
   assert.equal((await send(room, { ...ask, emphasis: 'A different question' })).status, 409);
   const intro = idea().intro_mission;
+  const steps = async () => (await (await send(base + '/canvas/feed')).json()).firstSteps;
+  assert.ok((await steps()).includes(base + '/missions/' + intro));
   const details = id => store.missions.details(project, id);
   const run = async id => {
     const mission = details(id);
@@ -968,6 +970,7 @@ test('one idea keeps the opening discussion and playable-film handoffs in one pr
     return tasks;
   };
   const openingTasks = await run(intro);
+  assert.match(await steps(), /Choose a direction[\s\S]*\?team=leads#project-team/u);
   assert.equal(openingTasks.length, 7);
   const leads = await (await send(base + '/team-discussion?panel=leads&meeting=' + intro)).json();
   assert.ok(leads.result.includes('Main Studio Agent recommends') && leads.result.includes('Choose a direction'));
@@ -1078,6 +1081,10 @@ test('one idea offers each production route, honors Scoped YOLO and rejects stal
     const saved = store.studioIdea(project);
     assert.equal(saved.intro_mission, null);
     const plan = store.missions.details(project, saved.plan_mission);
+    const current = (await (await send(base + '/canvas/feed')).json()).firstSteps;
+    assert.ok(current.includes(base + '?team=' + direction + '#project-team'), current);
+    assert.ok(current.includes('&lt;private&gt;'));
+    assert.match(current, /Next up ·/u);
     const guide = creativeGuides[direction === 'content' ? 'audience' : direction];
     assert.equal(plan.state, 'ready');
     assert.equal(plan.brief_id, choose.briefId);
@@ -5069,6 +5076,11 @@ for (const direction of ['game', 'film']) {
     await post(room, { intent: 'team', requestId: store.studioIdea(project).plan_id, scopeId: '', mode: 'mission' });
     const discussion = store.studioIdea(project).plan_mission;
     const initial = store.missions.scope(project);
+    const canvas = async () => (await (await send(base + '/canvas/feed')).json()).firstSteps;
+    const teamLink = base + '?team=' + direction + '#project-team';
+    const pending = await canvas();
+    assert.ok(pending.includes(base + '/missions/' + discussion) && pending.includes(teamLink), pending);
+    assert.match(pending, /Review for approval/u);
     const projectPage = async () => (await (await send(base)).text()).split('id="project-team"')[1].split('</section>')[0];
     assert.match(await projectPage(), /Waiting for your approval/u);
     const scopeId = initial.id;
@@ -5091,6 +5103,8 @@ for (const direction of ['game', 'film']) {
     };
     const lead = await approve(discussion);
     const recommendation = JSON.parse(lead.lead_proposal);
+    assert.match(await canvas(), /Main Studio Agent recommends[\s\S]*Compare options/u);
+    assert.doesNotMatch(await canvas(), /<form|<textarea/u);
     assert.ok((await projectPage()).includes('Main Studio Agent recommends'));
     if (screen) {
       await screen.goto(origin + base);
@@ -5107,6 +5121,8 @@ for (const direction of ['game', 'film']) {
     if (screen) assert.equal(screen.url(), origin + chosen);
     const id = chosen.split('/').at(-1);
     assert.equal(store.ideaPlans(project)[0].id, id);
+    assert.ok((await canvas()).includes(chosen));
+    assert.match(await canvas(), /Review planning draft/u);
     assert.match(await (await send(room)).text(), /Review planning draft/u);
     assert.match(await projectPage(), /Review planning draft/u);
     assert.match(await (await send(chosen)).text(), /Back to your idea/u);
@@ -5115,10 +5131,31 @@ for (const direction of ['game', 'film']) {
       assert.equal(store.missions.scope(project).id, scopeId);
     }
     await approve(id);
-    store.postBrief(project, { id: randomUUID(), brief: 'A later unrelated project note.' });
-    const plan = store.missions.productionHandoff(project, id, direction);
-    if (model) t.diagnostic(plan.specialist + ' · ' + plan.title);
     const start = (game ? simple : base + '/content/storyboards') + '?fromPlan=' + id;
+    const handoff = store.missions.productionHandoff(project, id, direction);
+    const chosenWork = await canvas();
+    assert.ok(chosenWork.includes(start) && chosenWork.includes(teamLink), chosenWork);
+    assert.equal((await send(start)).status, 200);
+    if (screen) {
+      await screen.goto(origin + base + '/canvas');
+      const crew = screen.locator('[data-crew="' + direction + '"]');
+      assert.equal(await crew.locator('h2').innerText(), recommendation.options[1].title);
+      assert.ok(await crew.getByText(recommendation.options[1].goal, { exact: true }).isVisible());
+      const target = crew.locator('a.action');
+      const destination = start + (game ? '' : '#new-sequence');
+      assert.equal(await target.getAttribute('href'), destination);
+      const [next] = await Promise.all([screen.waitForEvent('popup'), target.tap()]);
+      await next.waitForLoadState();
+      assert.equal(next.url(), origin + destination);
+      assert.equal(await next.locator('input[name="planDigest"]').first().inputValue(), handoff.digest);
+      await next.close();
+    }
+    store.postBrief(project, { id: randomUUID(), brief: 'A later unrelated project note.' });
+    const fresh = await canvas();
+    assert.ok(fresh.includes('A later unrelated project note.') && !fresh.includes(teamLink) && !fresh.includes(id), fresh);
+    const plan = store.missions.productionHandoff(project, id, direction);
+    assert.equal(plan.digest, handoff.digest);
+    if (model) t.diagnostic(plan.specialist + ' · ' + plan.title);
     assert.ok((await (await send(room)).text()).includes(start));
     assert.ok((await projectPage()).includes(start));
     const requestId = randomUUID();
@@ -5204,7 +5241,7 @@ test('project conversation follows a live team through one scoped question witho
     return guide.complete(request);
   } };
   const transport = process.env.GAMEBRAIN_TEST_PLAN_STAGE_TRANSPORT === '1';
-  const { store, send, post, origin, screen, runner, worker } =
+  const { store, send, post, origin, screen: canvas, runner, worker } =
     await crewStudio(t, { delegate: true, fixture, packets, transport });
   const briefId = randomUUID();
   const room = await post('/studio/idea/explore', { requestId: briefId, brief: 'Guide a ferry to the pier.' });
@@ -5218,13 +5255,23 @@ test('project conversation follows a live team through one scoped question witho
   const poll = async () => (await send(base + '/team-discussion?panel=game&meeting=' + meetingId)).json();
   const tick = async () => { await worker.tick(); await runner.stop(); };
   assert.equal((await poll()).active, true);
-  const panel = screen?.locator('#project-team');
   const errors = [];
-  if (screen) {
+  let screen;
+  const first = canvas?.locator('[data-crew="game"]');
+  const brief = canvas?.locator('[data-current-brief]');
+  if (canvas) {
+    canvas.on('pageerror', error => errors.push(error.message));
+    await canvas.goto(origin + base + '/canvas');
+    await first.getByText(/Next up/u).waitFor();
+    await brief.locator('summary').tap();
+    const link = first.getByRole('link', { name: 'Team discussion' });
+    await link.focus();
+    [screen] = await Promise.all([canvas.waitForEvent('popup'), link.press('Enter')]);
     screen.on('pageerror', error => errors.push(error.message));
-    await screen.goto(origin + home);
-    await panel.getByText(/Next up/u).waitFor();
+    await screen.waitForURL(origin + home);
+    await screen.locator('#project-team').getByText(/Next up/u).waitFor();
   }
+  const panel = screen?.locator('#project-team');
   for (let i = 0; i < meeting().tasks.length * 2; i++) {
     await tick();
     if (i === 3 && screen) await panel.locator('.idea-handoff').filter({ hasText: 'Gameplay Designer' }).waitFor();
@@ -5243,6 +5290,14 @@ test('project conversation follows a live team through one scoped question witho
   const unsent = 'Keep this separate. What about a foggy crossing?';
   let draft;
   if (screen) {
+    await canvas.bringToFront();
+    const compare = first.getByRole('link', { name: 'Compare options' });
+    await compare.waitFor({ timeout: 10000 });
+    assert.equal(await compare.getAttribute('href'), home);
+    assert.ok(await compare.evaluate(el => document.activeElement === el));
+    assert.ok(await brief.evaluate(el => el.open));
+    await canvas.locator('#lc-text').fill('Keep this Canvas draft.');
+    await screen.bringToFront();
     const input = await open('Gameplay Designer');
     await input.fill(question);
     fields.requestId = await input.evaluate(el => el.form.elements.requestId.value);
@@ -5264,10 +5319,19 @@ test('project conversation follows a live team through one scoped question witho
   assert.ok(!JSON.stringify(packets).includes(unsent));
   assert.equal((await poll()).active, false);
   assert.deepEqual(store.ideaPlans(project), []);
+  const updated = (await (await send(base + '/canvas/feed')).json()).firstSteps;
+  assert.ok(updated.includes(question) && updated.includes(answer) && !updated.includes(unsent));
   if (screen) {
     await panel.getByText(answer, { exact: true }).waitFor();
     assert.equal(await draft.inputValue(), unsent);
     assert.ok(await draft.evaluate(el => el === document.activeElement));
+    await canvas.bringToFront();
+    await first.getByText(answer, { exact: false }).waitFor({ timeout: 10000 });
+    assert.equal(await canvas.locator('#lc-text').inputValue(), 'Keep this Canvas draft.');
+    assert.ok(await canvas.locator('#lc-text').evaluate(el => el === document.activeElement));
+    assert.ok(await brief.evaluate(el => el.open));
+    assert.equal(await canvas.evaluate(() => document.documentElement.scrollWidth), 375);
+    await canvas.close();
     assert.deepEqual(errors, []);
   }
 });
@@ -5387,10 +5451,24 @@ test('one idea keeps both crews, a film storyboard and a playable rehearsal thro
     packet.missionGoal.includes(ask.emphasis) && !packet.missionGoal.includes('Original crew only.')));
   const playable = await pick(secondId, lead);
   const stage = base + '/content/playable-film/stage/' + playable.split('/').at(-1);
+  const pairedSteps = (await (await send(base + '/canvas/feed')).json()).firstSteps;
+  const [watch, play] = pairedSteps.split('data-crew="interactive"');
+  assert.ok(watch.includes('?team=film#project-team') && !watch.includes(stage), pairedSteps);
+  assert.ok(play.includes('?team=interactive#project-team') && play.includes(stage) && !play.includes(boardPath), pairedSteps);
+  assert.ok(watch.includes(renderEnabled ? 'Watch the preview' : 'Edit storyboard v1'));
   assert.ok((await page(playable)).includes(second));
   assert.ok((await page(second)).includes(stage) && !(await page(second)).includes(boardPath));
   assert.ok((await page(room)).includes(boardPath) && !(await page(room)).includes(stage));
   if (screen) {
+    await screen.goto(origin + base + '/canvas');
+    for (const width of [320, 375, 1280]) {
+      await screen.setViewportSize({ width, height: 812 });
+      assert.equal(await screen.evaluate(() => document.documentElement.scrollWidth), width);
+      assert.equal(await screen.locator('[data-crew="interactive"] a.action').getAttribute('href'), stage);
+      const watch = screen.locator('[data-crew="film"] a.action');
+      assert.equal((await send(await watch.getAttribute('href'))).status, 200);
+    }
+    await screen.setViewportSize({ width: 375, height: 812 });
     await screen.goto(origin + second);
     const rehearse = screen.getByRole('link', { name: 'Rehearse without footage' });
     for (const width of [320, 375, 1280]) {
@@ -6748,6 +6826,12 @@ async function exercise(t, delegate, guideId = 'film', game = guideId === 'game'
       ...Object.fromEntries(guide.team.map(([role]) => ['role-' + role, 'yes'])) });
   }
   const mission = () => store.missions.details(project, location.split('/').at(-1));
+  const currentSteps = async () => (await (await send(canvas + '/feed')).json()).firstSteps;
+  const discussionPath = base + '?team=brief.' + mission().id + '#project-team';
+  const refreshed = await currentSteps();
+  if (screen) assert.ok(!refreshed.includes(discussionPath), refreshed);
+  else assert.ok(refreshed.includes(discussionPath) && refreshed.includes(location), refreshed);
+  assert.ok((await (await send(location)).text()).includes(discussionPath));
   assert.equal(mission().state, 'draft');
   assert.equal(await worker.tick(), false);
   assert.deepEqual(mission().tasks.map(item => item.specialist), [...(delegate ? [findSpecialist(guide.lead).name] : []),
@@ -6798,6 +6882,11 @@ async function exercise(t, delegate, guideId = 'film', game = guideId === 'game'
   if (model) for (const task of tasks) t.diagnostic(task.specialist + ' · ' + task.answer.slice(0, 210));
   const next = await post(location + '/tasks/' + tasks.at(-1).id + '/proposal', { option: '0' });
   assert.equal(store.missions.details(project, next.split('/').at(-1)).state, 'draft');
+  assert.ok((await (await send(discussionPath)).text()).includes(next));
+  if (!screen) {
+    const target = guideId === 'interactive' ? '/stage/' : guideId === 'audience' ? '?fromPlan=' : '/missions/';
+    assert.ok((await currentSteps()).includes(target + next.split('/').at(-1)), await currentSteps());
+  }
   async function checkConversationPage(scopeId) {
     if (model) return;
     const latest = store.latestStandaloneBrief(project);
@@ -6830,6 +6919,8 @@ async function exercise(t, delegate, guideId = 'film', game = guideId === 'game'
     assert.equal(saved.briefId, requestId);
     assert.equal(saved.goal, plan().goal);
     assert.ok((await (await send(next)).text()).includes(route));
+    assert.ok((await (await send(discussionPath)).text()).includes(route));
+    assert.equal((await currentSteps()).includes(route), !screen);
     if (model) t.diagnostic(plan().tasks[0].answer);
     const alien = store.createProject({ media: game ? 'game' : 'film', creator: 'Studio', description: 'Other.', title: 'Other' });
     assert.equal((await send(route.replace(project, alien))).status, 404);

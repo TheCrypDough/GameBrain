@@ -53,6 +53,15 @@ An ordinary review of a project brief also appears here. Use the original missio
 
 [Creator workflow and recovery checks](../test/creative-guide.test.mjs) · [Lead and department checks](../test/lead-review.test.mjs)
 
+### Follow a plan on Live Canvas
+
+Open **Live Canvas** before the first revision. A discussion about the current brief shows who is next. **Review for approval** opens a waiting mission. When the Main Studio Agent recommends an approach, use **Compare options** to read both tradeoffs and question a contributor. The discussion opens in another tab so you can keep writing on Canvas. Leave the tab with your unsent text open.
+
+Choose the plan you want. For example, the team might suggest turning a ferry toward a light. If you choose to light the pier instead, Canvas shows that goal and takes you to the chosen build setup. In a film it can take you to the storyboard, cut or preview. If you also try a playable version, use that crew’s rehearsal link to test the choice before shooting footage.
+
+- Expand **Your idea** or **Latest brief and other options** to reread the brief. A new standalone brief replaces the earlier one on Canvas. Return to an older discussion through its original mission.
+- Posting a question, approving a mission and starting production are separate actions. Opening Canvas runs no work. A new revision appears as a link so you can decide when to open it.
+
 ### Start with one sentence
 
 In **Studio**, describe what you want someone to experience. Type or [dictate](#speak-a-draft) up to 1,600 characters and choose **Explore this idea**. Studio saves a private project and its first brief. You can leave and search for a phrase in the open idea later. Saving the sentence needs no model, engine, team permissions or public listing.

@@ -896,6 +896,44 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     return id;
   }
 
+  function plansForMeeting(projectId, { direction, briefId, meetingId, openings = false }) {
+    const plans = db.prepare(`SELECT m.id, m.title, m.state, t.specialist, r.state AS delivery
+      FROM mission_task lead JOIN mission_proposal_draft d ON d.source_task_id = lead.id
+      JOIN mission m ON m.id = d.mission_id JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+      LEFT JOIN mission_run r ON r.task_id = t.id
+      WHERE lead.mission_id = ? AND m.project_id = ? AND m.brief_id = ?
+      ORDER BY d.option_index`).all(meetingId, projectId, briefId);
+    if (openings && direction === 'interactive') {
+      plans.unshift(...playableFilms.choices.list(projectId).map(item => ({ ...item, creatorChoice: true })));
+    }
+    for (const plan of plans) {
+      if (direction === 'interactive') plan.film = playableFilms.progress(projectId, plan.id);
+      if (plan.delivery !== 'completed') continue;
+      if (direction === 'game') {
+        plan.build = db.prepare(`SELECT m.id, v.id AS revision FROM mission m
+          JOIN mission_task t ON t.mission_id = m.id AND t.action = 'build'
+          LEFT JOIN revision v ON v.mission_id = m.id AND v.project_id = m.project_id
+            AND v.id = t.input ->> '$.prototype.revisionId'
+          WHERE m.project_id = ? AND m.brief_id = ? AND t.input ->> '$.prototype.firstMove.id' = ?
+          ORDER BY m.rowid DESC, t.position DESC LIMIT 1`).get(projectId, briefId, plan.id);
+      } else if (direction === 'film') {
+        const board = db.prepare(`SELECT b.id, v.version FROM storyboard b
+          JOIN storyboard_version v ON v.storyboard_id = b.id
+          WHERE b.project_id = ? AND v.content ->> '$.sourcePlanId' = ?
+          ORDER BY v.saved_at DESC, b.rowid DESC, v.version DESC LIMIT 1`).get(projectId, plan.id);
+        if (!board) continue;
+        plan.board = board;
+        plan.cut = db.prepare(`SELECT c.id, s.version FROM storyboard_cut s JOIN content_cut c ON c.id = s.cut_id
+          WHERE c.project_id = ? AND s.storyboard_id = ? ORDER BY s.version DESC LIMIT 1`).get(projectId, board.id);
+        if (plan.cut) {
+          const latest = content.renders(projectId, plan.cut.id)[0];
+          if (latest?.preview) plan.preview = { id: latest.id, revision: latest.revision_id };
+        }
+      }
+    }
+    return plans;
+  }
+
   const creators = createCreatorStore(db, write, `SELECT 1 WHERE EXISTS (${catalogReleases} AND cp.id = profile.id)
     OR EXISTS (SELECT 1 FROM project_announcement a JOIN project p ON p.id = a.project_id
       WHERE p.creator = profile.name AND a.published IS NOT NULL)`);
@@ -1131,46 +1169,16 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         return idea.other;
       });
     },
-    // Follow this idea's own rehearsals and selected production proposals.
-    // A later brief, pin, render or build elsewhere in the project is unrelated.
+    // Creator-authored openings belong to the original idea, never to a
+    // separate team discussion opened on another brief.
     ideaPlans(projectId, view) {
       const idea = studioIdea(projectId, view);
-      if (!idea) return [];
-      const plans = db.prepare(`SELECT m.id, m.title, m.state, t.specialist, r.state AS delivery
-        FROM mission_task lead JOIN mission_proposal_draft d ON d.source_task_id = lead.id
-        JOIN mission m ON m.id = d.mission_id JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
-        LEFT JOIN mission_run r ON r.task_id = t.id
-        WHERE lead.mission_id = ? AND m.project_id = ? AND m.brief_id = ?
-        ORDER BY d.option_index`).all(idea.plan_mission, projectId, idea.brief_id);
-      if (idea.direction === 'interactive') {
-        plans.unshift(...playableFilms.choices.list(projectId).map(item => ({ ...item, creatorChoice: true })));
-      }
-      for (const plan of plans) {
-        if (idea.direction === 'interactive') plan.film = playableFilms.progress(projectId, plan.id);
-        if (plan.delivery !== 'completed') continue;
-        if (idea.direction === 'game') {
-          plan.build = db.prepare(`SELECT m.id, v.id AS revision FROM mission m
-            JOIN mission_task t ON t.mission_id = m.id AND t.action = 'build'
-            LEFT JOIN revision v ON v.mission_id = m.id AND v.project_id = m.project_id
-              AND v.id = t.input ->> '$.prototype.revisionId'
-            WHERE m.project_id = ? AND m.brief_id = ? AND t.input ->> '$.prototype.firstMove.id' = ?
-            ORDER BY m.rowid DESC, t.position DESC LIMIT 1`).get(projectId, idea.brief_id, plan.id);
-        } else if (idea.direction === 'film') {
-          const board = db.prepare(`SELECT b.id, v.version FROM storyboard b
-            JOIN storyboard_version v ON v.storyboard_id = b.id
-            WHERE b.project_id = ? AND v.content ->> '$.sourcePlanId' = ?
-            ORDER BY v.saved_at DESC, b.rowid DESC, v.version DESC LIMIT 1`).get(projectId, plan.id);
-          if (!board) continue;
-          plan.board = board;
-          plan.cut = db.prepare(`SELECT c.id, s.version FROM storyboard_cut s JOIN content_cut c ON c.id = s.cut_id
-            WHERE c.project_id = ? AND s.storyboard_id = ? ORDER BY s.version DESC LIMIT 1`).get(projectId, board.id);
-          if (plan.cut) {
-            const latest = content.renders(projectId, plan.cut.id)[0];
-            if (latest?.preview) plan.preview = { id: latest.id, revision: latest.revision_id };
-          }
-        }
-      }
-      return plans;
+      return idea ? plansForMeeting(projectId, { direction: idea.direction, briefId: idea.brief_id,
+        meetingId: idea.plan_mission, openings: true }) : [];
+    },
+    briefPlans(projectId, review) {
+      return review.direction ? plansForMeeting(projectId, { direction: review.direction,
+        briefId: review.brief_id, meetingId: review.id }) : [];
     },
     exploreIdea({ requestId, brief }) {
       if (!briefId.test(requestId ?? '')) throw new StudioError('Reopen the idea form.');

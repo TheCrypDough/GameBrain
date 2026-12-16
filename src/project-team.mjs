@@ -1,13 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { creativeGuides } from './creative-guide.mjs';
-import { ideaDiscussion, meetingReport, pickedPlan } from './idea-room.mjs';
+import { ideaDiscussion, meetingProgress, meetingReport, pickedPlan, planNavigation } from './idea-room.mjs';
 import { specialistMessageLimit } from './specialist-conversations.mjs';
 import { StudioError } from './studio-fields.mjs';
 import { canvasQuestionLink, e, projectPath } from './studio-pages.mjs';
 
 const names = { leads: 'Studio leads', game: 'Game', film: 'Standalone film', interactive: 'Playable film', content: 'Content' };
 const location = (base, team) => `${base}?team=${team}#project-team`;
-const teamLabel = (key, brief) => names[key] ?? (brief.roundtable ? 'Project roundtable' : 'Studio lead review');
+const teamLabel = (key, brief) => names[key] ?? (brief.direction ? names[brief.direction] + ' brief' :
+  brief.team_plan ? 'Brief discussion' : brief.roundtable ? 'Project roundtable' : 'Studio lead review');
 
 // Keep the opening roundtable addressable after choosing a format. The two
 // film crews have separate discussions, even if the project title changes.
@@ -27,6 +28,75 @@ export function projectDiscussion(store, projectId, team) {
   return { key, idea, meetingId, teams, brief };
 }
 
+function contributorFor(meeting, owner) {
+  return meeting.tasks.slice(0, -1).find(task => task.specialist === owner) ?? meeting.tasks.at(-2);
+}
+
+// Canvas shows the current brief only. Keep older discussions reachable
+// through the project, without implying that they reviewed a newer brief.
+export function canvasTeamDecisions(store, projectId, brief, idea, scopeId, dispatch) {
+  if (!brief) return [];
+  const base = projectPath(projectId);
+  const rows = [];
+  function addCrew(key, meetingId, review) {
+    const label = teamLabel(key, review);
+    const team = { href: location(base, key), label: 'Team discussion' };
+    const plans = review ? store.briefPlans(projectId, review) : key === 'leads' ? [] : store.ideaPlans(projectId, key);
+    const meeting = meetingId && store.missions.planningUpdate(projectId, brief.id, meetingId, scopeId);
+    const progress = meeting && meetingProgress(meeting, dispatch);
+    const answer = progress?.proposal && store.missions.projectFollowUps(projectId, meetingId)[0];
+    // Bind the goal to the option the creator picked. It can differ from
+    // the recommendation, and both options can have drafts.
+    const drafted = progress?.proposal ? Object.entries(JSON.parse(progress.last.proposal_missions)) : [];
+    const work = plans.map(plan => {
+      const { links, heading } = planNavigation(base, review ?? { direction: key, brief_id: brief.id }, plan);
+      const chosen = drafted.find(([, id]) => id === plan.id);
+      return { title: plan.title, heading, goal: chosen && progress.proposal.options[chosen[0]].goal, action: links[0] };
+    });
+    if (review && !review.direction && progress?.proposal) {
+      for (const [index, id] of drafted) {
+        const { title, goal } = progress.proposal.options[index];
+        work.push({ title, goal, heading: 'Your mission', action: { href: base + '/missions/' + id, label: 'Open mission' } });
+      }
+    }
+    const row = { key, label, team, work, answer };
+    if (progress && !work.length) {
+      const { proposal, last, latest, status, draft } = progress;
+      if (proposal) {
+        const option = proposal.options[proposal.recommendation - 1];
+        row.heading = last.specialist + ' recommends';
+        row.title = option.title;
+        row.reason = proposal.rationale;
+        row.contribution = contributorFor(meeting, option.tasks[0].specialist);
+        row.team.label = 'Compare options';
+        if (key === 'leads') row.action = { href: base + '/idea#idea-direction',
+          label: idea.announced ? 'Review announcement' : 'Choose a direction' };
+      } else {
+        row.title = status;
+        row.contribution = latest;
+        if (draft || !progress.live) row.action = { href: base + '/missions/' + meetingId,
+          label: draft && !meeting.stale ? 'Review for approval' : 'Check mission' };
+      }
+    } else if (!work.length) {
+      if (!idea?.paired || review) return;
+      row.title = 'Plan with the ' + label.toLowerCase() + ' team';
+      row.team = { href: base + '/idea' + (key === idea.direction ? '' : '?view=' + key) + '#idea-discussion',
+        label: 'Explore this version' };
+    }
+    rows.push(row);
+  }
+  if (idea) {
+    if (!idea.direction) addCrew('leads', idea.intro_mission);
+    else {
+      addCrew(idea.direction, idea.plan_mission);
+      if (idea.paired) addCrew(idea.other, idea.other_mission);
+    }
+  }
+  const review = store.missions.briefMeeting(projectId, null, brief.id);
+  if (review) addCrew('brief.' + review.id, review.id, review);
+  return rows;
+}
+
 function options(base, meeting, intro, fromBrief) {
   const last = meeting.tasks.at(-1);
   const proposal = JSON.parse(last.lead_proposal);
@@ -35,7 +105,7 @@ function options(base, meeting, intro, fromBrief) {
   function option(index) {
     const item = proposal.options[index];
     const owner = item.tasks[0].specialist;
-    const contributor = meeting.tasks.slice(0, -1).find(task => task.specialist === owner) ?? meeting.tasks.at(-2);
+    const contributor = contributorFor(meeting, owner);
     const excerpt = [...(contributor?.answer ?? '')];
     const handoff = excerpt.length && index === chosen ? `<p class="idea-handoff">
       <strong>${e(contributor.specialist)}</strong> ${e(excerpt.slice(0, 150).join('').trimEnd())}${excerpt.length > 150 ? '…' : ''}</p>` : '';
@@ -105,7 +175,7 @@ function nextDecision(base, current, meeting, plans, pending) {
   const intro = key === 'leads';
   if (pending) return pending.html;
   if (meeting) {
-    const choice = options(base, meeting, intro, !idea);
+    const choice = options(base, meeting, intro, !idea && !current.brief?.direction);
     return plans.length || (intro && idea.direction)
       ? `<details><summary>Original recommendation</summary>${choice}</details>` : choice;
   }
@@ -121,7 +191,7 @@ export function projectTeam(store, projectId, current, { dispatch, scope }) {
   const base = projectPath(projectId);
   const intro = key === 'leads';
   const meeting = meetingId && store.missions.details(projectId, meetingId);
-  const plans = intro || !idea ? [] : store.ideaPlans(projectId, key);
+  const plans = intro ? [] : idea ? store.ideaPlans(projectId, key) : store.briefPlans(projectId, brief);
   const replies = meeting ? store.missions.projectFollowUps(projectId, meetingId) : [];
   const complete = meeting?.complete && meeting.tasks.at(-1).lead_proposal;
   const pending = meeting && !complete && meetingReport(idea, meeting, dispatch, location(base, key));
@@ -132,7 +202,7 @@ export function projectTeam(store, projectId, current, { dispatch, scope }) {
       `<a href="${location(base, view)}"${view === key ? ' aria-current="page"' : ''}>${teamLabel(view, brief)}</a>`).join('')}</nav>`;
   const questions = responses(base, replies, dispatch) +
     (active && !pending ? `<a class="meta" href="${location(base, key)}">Refresh team update</a>` : '');
-  const result = `${plans.map(plan => pickedPlan(base, idea, plan)).join('')}
+  const result = `${plans.map(plan => pickedPlan(base, idea ?? brief, plan)).join('')}
     ${nextDecision(base, current, meeting, plans, pending)}
     ${intro && !idea.direction ? `<p><a class="action" href="${base}/idea#idea-direction">${idea.has_revision ? 'Continue with your revision' :
       idea.announced ? 'Review announcement' : 'Choose a direction'}</a></p>` : ''}`;

@@ -198,7 +198,19 @@ async function refresh(own = false) {
       if (feed.posts !== previous?.posts) updatePosts(feed.posts, own);
       const empty = find('[data-empty]');
       if (empty && !feed.latest && feed.firstSteps !== previous?.firstSteps && empty.innerHTML !== feed.firstSteps) {
+        const focus = empty.contains(document.activeElement) && document.activeElement;
+        const brief = empty.querySelector('[data-current-brief][open]');
+        const scroll = brief?.querySelector('.lc-excerpt').scrollTop;
         empty.innerHTML = feed.firstSteps;
+        const next = empty.querySelector('[data-current-brief]');
+        if (brief && next?.dataset.currentBrief === brief.dataset.currentBrief) {
+          next.open = true;
+          next.querySelector('.lc-excerpt').scrollTop = scroll;
+        }
+        if (focus) {
+          const link = [...empty.querySelectorAll('a')].find(item => item.href === focus.href);
+          (link || (focus.matches('summary') && next?.querySelector('summary')) || empty).focus({ preventScroll: true });
+        }
       }
       if (feed.queue !== previous?.queue) find('[data-queue]').innerHTML = feed.queue;
       const guide = find('[data-release-step]');
@@ -228,10 +240,12 @@ async function refresh(own = false) {
         latest.textContent = 'Open latest · ' + feed.latest.label;
         const first = find('[data-first]');
         if (first) {
+          const transferFocus = empty.contains(document.activeElement);
           find('[data-empty]').hidden = true;
           first.hidden = false;
           first.href = latest.href;
           first.textContent = 'Open ' + feed.latest.label;
+          if (transferFocus) first.focus({ preventScroll: true });
         }
       }
       previous = feed;

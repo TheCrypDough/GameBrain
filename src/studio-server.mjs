@@ -152,7 +152,7 @@ import { liveCanvasPage, liveCanvasFeed, workingPanel } from './live-canvas-page
 import { filmScene, playableScenes, gameScenes, gameScreeningPath } from './saved-scenes.mjs';
 import { ideaPage, storyEditorPage, videoIdeaPage } from './idea-page.mjs';
 import { ideaDiscussion, ideaRoom, meetingReport } from './idea-room.mjs';
-import { projectDiscussion, projectTeam } from './project-team.mjs';
+import { canvasTeamDecisions, projectDiscussion, projectTeam } from './project-team.mjs';
 import { firstChoicePage, planStagePage } from './plan-stage-page.mjs';
 import { stagePlacements } from './plan-stage.mjs';
 import { soundComparison, verifiedRecording } from './sound-comparison.mjs';
@@ -2229,12 +2229,15 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const latest = working?.latest;
           const stepFor = id => releaseStep(`/studio/projects/${projectId}`,
             store.releaseGuide(projectId, id, chatScope?.id), chatScope, true);
+          const brief = latest ? undefined : store.latestStandaloneBrief(projectId);
+          const original = brief && store.studioIdea(projectId);
+          const idea = original?.brief_id === brief?.id ? original : undefined;
           const feed = liveCanvasFeed(projectId, store.conversation(projectId), store.missions.list(projectId, 4), {
             leads: canConveneLeads(scope), roundtable: canConveneLeads(scope, true), scopeId: scope?.id, mode: scope?.mode,
             prototypes: project.media === 'game', filmProject: project.media === 'film',
-            idea: !latest && store.studioIdea(projectId),
+            idea, decisions: canvasTeamDecisions(store, projectId, brief, idea, scope?.id, missionDispatch),
             chat: chatScope && { scopeId: scope.id, mode: scope.mode, compare: canPlanCanvasReply(scope) }
-          }, latest ? undefined : store.latestStandaloneBrief(projectId));
+          }, brief);
           if (operation === 'feed') {
             const token = request.headers['x-canvas-screening'];
             if (token) {
@@ -6223,7 +6226,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               details.projectTeam = linked(idea.intro_mission) ? 'leads' : linked(idea.plan_mission) ? idea.direction :
                 linked(idea.other_mission) ? idea.other : null;
             }
-            const reviewId = parentMeeting || details.proposal?.mission_id || (firstInput?.leadReview && missionId);
+            const reviewId = parentMeeting || details.proposal?.mission_id ||
+              ((firstInput?.leadReview || firstInput?.canvasQuestion?.teamPlan) && missionId);
             if (!details.projectTeam && reviewId && missions.briefMeeting(projectId, reviewId)) {
               details.projectTeam = 'brief.' + reviewId;
             }

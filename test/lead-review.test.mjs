@@ -406,6 +406,9 @@ test('studio leads turn a Canvas brief into scoped proposals and a separate draf
   assert.match(fullCanvas, /Compare mission options/u);
   const roundtableProposal = `${roundtablePath}/tasks/${roundtable.tasks.at(-1).id}/proposal`;
   const crew = await (await send(discussion(roundtableId))).json();
+  const latestSteps = (await (await send(base + '/canvas/feed')).json()).firstSteps;
+  assert.ok(latestSteps.includes('Later direction') && !latestSteps.includes(roundtableId));
+  assert.equal(missions.briefMeeting(project, null, briefId).id, roundtableId);
   assert.equal(crew.active, false);
   assert.match(crew.form, /Question for Producer.*Question for Creative Director.*Question for Engineering Lead.*Question for Project Lead/su);
   assert.match(crew.result, /Project Lead/u);

@@ -87,9 +87,7 @@ function proposalOptions(base, mission, task, proposal, production) {
     </details>`).join('')}`;
 }
 
-export function meetingReport(idea, mission, dispatch, refresh) {
-  const base = projectPath(mission.project_id);
-  const path = `${base}/missions/${mission.id}`;
+export function meetingProgress(mission, dispatch) {
   const last = mission.tasks.at(-1);
   const proposal = last.lead_proposal && JSON.parse(last.lead_proposal);
   const draft = mission.state === 'draft';
@@ -97,15 +95,22 @@ export function meetingReport(idea, mission, dispatch, refresh) {
   const attention = mission.stale || pending?.last_error || ['failed', 'uncertain', 'needs-evidence'].includes(pending?.run_state);
   const live = Boolean(!proposal && pending && !attention && dispatch && mission.state === 'ready');
   const status = attention ? 'Open the mission to check the next step.' : draft ? 'Waiting for your approval.' :
-    !dispatch ? 'Mission dispatch is held.' : live ? `Next up · ${e(pending.specialist)}` : 'Open the mission to check progress.';
+    !dispatch ? 'Mission dispatch is held.' : live ? `Next up · ${pending.specialist}` : 'Open the mission to check progress.';
   const replies = mission.tasks.filter(task => task.answer && !task.lead_proposal);
   const latest = replies.at(-1);
+  return { last, proposal, draft, pending, live, status, replies, latest };
+}
+
+export function meetingReport(idea, mission, dispatch, refresh) {
+  const base = projectPath(mission.project_id);
+  const path = `${base}/missions/${mission.id}`;
+  const { last, proposal, draft, pending, live, status, replies, latest } = meetingProgress(mission, dispatch);
   const excerpt = latest && [...latest.answer];
   const work = live && idea && crew(mission.id === idea.intro_mission ? {} : idea).find(([name]) => name === pending.specialist);
   const handoff = latest && !proposal ? `<p class="idea-handoff"><strong>${e(latest.specialist)}</strong>
     ${e(excerpt.slice(0, 160).join('').trimEnd())}${excerpt.length > 160 ? '…' : ''}</p>` : '';
   const html = `${proposal ? proposalOptions(base, mission, last, proposal, idea?.plan_mission === mission.id)
-    : `${handoff}<p role="status">${status}${work ? `<small>${e(work[1])}</small>` : ''}</p>`}
+    : `${handoff}<p role="status">${e(status)}${work ? `<small>${e(work[1])}</small>` : ''}</p>`}
     <details data-history><summary>Discussion · ${replies.length} of ${mission.tasks.length - 1} replies</summary>
       <p class="prose"><strong>You</strong> · ${e(mission.goal)}</p>
       ${replies.map(task => `<p class="prose"><strong>${e(task.specialist)}</strong> · ${e(task.answer)}</p>`).join('')}
@@ -136,10 +141,11 @@ function choiceForm(base, idea, project) {
     </form>`;
 }
 
-export function pickedPlan(base, idea, plan) {
-  const mission = base + '/missions/' + plan.id;
+// Project conversation and Live Canvas must agree on which work belongs to
+// the plan, especially when another crew has rendered a different preview.
+export function planNavigation(base, idea, plan) {
   const links = [];
-  const add = (url, label) => links.push(`<a${links.length ? '' : ' class="action"'} href="${base}${url}">${label}</a>`);
+  const add = (url, label) => links.push({ href: base + url, label });
   let cue = '', previous = '';
   if (plan.film) {
     const editor = '/content/playable-film';
@@ -160,8 +166,7 @@ export function pickedPlan(base, idea, plan) {
     else add(editor + '?fromPlan=' + plan.id, otherDraft ? 'Compare with current draft' : 'Stage these choices');
     if (plan.creatorChoice) {
       if ((draft && !missing) || saved) add(editor + '/stage/' + plan.id, 'Original rehearsal');
-      return `<section class="picked-plan"><p class="type">Your opening</p><h3>${e(plan.title)}</h3>
-        ${cue}<div class="row">${links.join('')}</div>${previous}</section>`;
+      return { heading: 'Your opening', links, cue, previous };
     }
   }
   if (idea.direction === 'content') add('/marketing?fromPlan=' + plan.id + '#campaign-brief', 'Review this pitch');
@@ -180,8 +185,16 @@ export function pickedPlan(base, idea, plan) {
     }
   }
   const action = plan.state === 'draft' ? 'Review planning draft' : plan.delivery === 'completed' ? 'Read the handoff' : 'Check planning progress';
-  return `<section class="picked-plan"><p class="type">Your plan · ${e(plan.specialist)}</p><h3>${e(plan.title)}</h3>
-    ${cue}<div class="row">${links.join('')}<a${links.length ? '' : ' class="action"'} href="${mission}">${action}</a></div>${previous}</section>`;
+  add('/missions/' + plan.id, action);
+  return { heading: 'Your plan · ' + plan.specialist, links, cue, previous };
+}
+
+export function pickedPlan(base, idea, plan) {
+  const { heading, links, cue, previous } = planNavigation(base, idea, plan);
+  const actions = links.map(({ href, label }, i) =>
+    `<a${i ? '' : ' class="action"'} href="${href}">${label}</a>`).join('');
+  return `<section class="picked-plan"><p class="type">${e(heading)}</p><h3>${e(plan.title)}</h3>
+    ${cue}<div class="row">${actions}</div>${previous}</section>`;
 }
 
 function nextStep(base, idea, scope, plans) {
