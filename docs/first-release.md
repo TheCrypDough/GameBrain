@@ -1041,6 +1041,18 @@ The mission shows the expected picture count and rate. Interior cuts land on the
 On December 16, a four-frame Blender shot survived the storyboard and rough cut at 24 fps. The two *Last Train* mixes both kept the same 72 decoded frames in 3.000 seconds. Matching the original Earshot bell waveform against each decoded mix placed it at samples 12,000 and 48,000 at 48 kHz. Those are frames 6 and 24 when counting from zero. On a two-clip cut with captions, narration and effects, the test checked all 41 presentation timestamps against the 24 fps clock and the 1.700-second audio track separately. [Content test](../test/content.test.mjs) · [Earshot test](../test/earshot.test.mjs) · [Blender test](../test/blender-runner.test.mjs)
 
 
+#### Compare sound timing
+
+Try [Last Train](../fixtures/film/last-train/README.md) or open your own film cut. Allow **Render** for local FFmpeg. Render a cut with a music or sound effect cue at 24 or 30 fps. To use an older movie, render its editable timeline again so Studio can measure the picture track.
+
+1. Under **Listening room → Try a different cue time**, select the cue and enter a different start in seconds. The sound must fit. Approve **Draft take B** or start it with scoped YOLO. Studio keeps A, makes a private B and checks the H.264 stream, frame count and frame rate. A different picture stops the comparison.
+2. Choose **Listen to A and B**. Play them in order or switch at the same moment. Switching keeps playback speed, mute and caption selection. Pause and write a note before **Reveal the change**. The clock counts frames from zero.
+3. With local specialist conversations and **Plan** allowed, draft a review or use **Ask the crew now** in scoped YOLO. The Sound Effects Designer suggests a test, the Editor responds and the Cinematics & Editorial Lead picks one. The model sees the project title and type, timing data, your note and preference, plus the preceding handoffs. It receives no movie, audio or captions. Reopen the room at your mark and select **Try the lead’s check**.
+4. **Use B in timeline** moves only that cue. **Use A in timeline** restores it. Editing the timeline separately keeps the comparison available for playback and disables those buttons. Render the chosen timeline to make a finished movie. A private trial cannot become a screening, release or in-game clip on its own.
+
+**Download offline A/B comparison** embeds both verified MP4s with their sound in an HTML file when each is at most 16 MiB. Anyone with that file can watch the full recordings. Separate caption tracks, project details and team messages stay in Studio. A viewer can download a plain-text listening note. Nothing is submitted from the offline page.
+
+
 #### Direct two cuts
 
 Open a saved timeline in **Content Studio** with one or more pinned MP4 or WebM clips. This includes a camera take opened as an editable cut. Configure a local text model and FFmpeg, then enable **Plan** for **Local specialist conversations** and **Render** for the **Local FFmpeg worker** in the project’s mission scope.

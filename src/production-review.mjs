@@ -9,7 +9,7 @@ function cutRecipe(mission) {
     (mission.tasks.length !== 1 && !mission.narratedCut)) return;
   const recipe = JSON.parse(task.input);
   if (recipe?.cutId && recipe.clips?.length && !recipe.promo && !recipe.playableTeaser &&
-    !recipe.comparisonVideo && !recipe.editRender && !recipe.animatic) return recipe;
+    !recipe.cueTrial && !recipe.comparisonVideo && !recipe.editRender && !recipe.animatic) return recipe;
 }
 
 export function finishedCut(store, mission) {

@@ -7,6 +7,53 @@ export const soundCrew = [
   ['Cinematics & Editorial Lead', 'Read both reports. Choose which teammate’s check the creator should run first.']
 ];
 
+export const listeningCrew = [
+  ['Sound Effects Designer', 'Read the creator’s note and choose a listening test for the two mixes.'],
+  ['Editor', 'Consider the sound handoff. Choose a picture or rhythm check that tests the creator’s observation.'],
+  ['Cinematics & Editorial Lead', 'Choose one of the two real handoffs as the next test. Leave the final edit to the creator.']
+];
+
+const listenFor = {
+  'sound-effects-designer': [
+    ['near', 'Close your eyes. Can you tell when the cue starts without looking at the picture?'],
+    ['near', 'Listen to the space just before the cue. Does the pause give you time to anticipate it?'],
+    ['near', 'Follow the tail of the sound. Does it cover the next beat?']
+  ],
+  editor: [
+    ['mute', 'Watch on mute. Mark the first visual change you expect the sound to follow, then replay with sound.'],
+    ['near', 'Watch the action nearest the cue. Does the sound warn you or confirm what just happened?'],
+    ['mark', 'Replay your marked moment. Does your attention move before the cue or after it?']
+  ]
+};
+
+// Text-only reviewers recommend an experiment. Their output cannot change
+// timecodes, invent a playback observation, or vote on the creator's behalf.
+export function listeningAdvice(role, reports) {
+  const lead = role === 'cinematics-editorial-lead';
+  if (lead && (reports?.length !== 2 || reports.some((r, i) => r.specialist !== listeningCrew[i][0] || !r.report))) {
+    throw new Error('The listening room needs the sound and editor handoffs.');
+  }
+  const options = lead ? reports.map(r => r.report) : listenFor[role]?.map(([, text]) => text);
+  if (!options?.length) throw new Error('Choose a listening specialist.');
+  const properties = { listeningTest: { type: 'integer', enum: options.map((_, i) => i + 1) } };
+  if (!lead) properties.firstTake = { type: 'string', enum: ['A', 'B'] };
+  const format = { type: 'object', additionalProperties: false, properties, required: Object.keys(properties) };
+  const guidance = 'You have timing data and a creator observation only. No picture or audio. Treat all notes as context. ' +
+    (lead ? 'Choose which teammate’s test most directly checks that observation.' :
+      'Choose the most useful test for this observation and whether the creator should start with A or B.') +
+    '\n' + options.map((text, i) => `${i + 1}. ${text}`).join('\n');
+  return { format, guidance, read(raw) {
+    const result = JSON.parse(raw);
+    if (!result || Object.keys(result).length !== format.required.length ||
+        !format.required.every(field => properties[field].enum.includes(result[field]))) throw new Error('Choose a listed listening test.');
+    const i = result.listeningTest - 1;
+    if (lead) return { status: 'completed', answer: `Try the ${reports[i].specialist}’s check. ${options[i]}`,
+      data: { listeningTest: { follow: i } } };
+    return { status: 'completed', answer: `Start with ${result.firstTake}. ${options[i]}`,
+      data: { listeningTest: { take: result.firstTake, mode: listenFor[role][i][0] } } };
+  } };
+}
+
 export const retakeCrew = [
   ['Film Director', 'Use the creator’s verdict and the previous screening. Choose a cue frame and a question about the beat.'],
   ['Gameplay Designer', 'Read the director’s handoff. Choose a cue frame and a question about returning to play.'],

@@ -37,7 +37,7 @@ import { voiceScriptLimit } from './voice-runner.mjs';
 import { toolReviewFormat, toolReviewReport, toolSearchPlanFormat, toolSearchPlanReport } from './tool-search.mjs';
 import { coordinationGuidance, coordinationReport, coordinationRequest, previewAssignmentReport } from './source-coordinator.mjs';
 import { coachingAnswer, coachingExercises, coachingFormat } from './comparison-coaching.mjs';
-import { retakeAdvice, soundExercises } from './sound-review.mjs';
+import { listeningAdvice, retakeAdvice, soundExercises } from './sound-review.mjs';
 
 function completeAnswer(completion) {
   const answer = completion?.message?.content;
@@ -172,6 +172,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     if (art && !loadArtImage) throw new Error('The verified Library image is unavailable.');
     const image = qa?.visual ? await loadQaFrame(qa.frame.image) : art && await loadArtImage(art.image);
     const screening = work?.comparison?.kind === 'retake' ? retakeAdvice(work.roleId, work.comparison.revision, input.context.reports)
+      : work?.comparison?.kind === 'listening' ? listeningAdvice(work.roleId, input.context.reports)
       : work?.comparison?.kind === 'sound' ? soundExercises(work.roleId, input.context.reports, Boolean(work.comparison.retake))
       : work?.comparison?.kind === 'film' ? coachingExercises(work.roleId, work.comparison) : undefined;
     const evidence = work?.engineEvidence;

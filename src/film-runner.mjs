@@ -261,12 +261,26 @@ export function createFilmRunner({ jobs, scratchRoot, libraryFiles, reviewMedia,
           video.startSeconds !== 0 || audio.startSeconds !== 0)) {
         throw new Error('The finished preview did not match the approved frame count, rate or start time.');
       }
+      // Compare the H.264 stream including its parameter sets, independently
+      // of the MP4 container, AAC mix and file metadata.
+      let pictureSha256;
+      const { cueTrial } = job.input;
+      if (frameRate && audioCues.length) {
+        const { stdout } = await ffmpeg(['-protocol_whitelist', 'file', '-f', 'mov', '-i', final, '-map', '0:v:0',
+          '-c:v', 'copy', '-bsf:v', 'h264_mp4toannexb', '-f', 'hash', '-hash', 'sha256', 'pipe:1']);
+        pictureSha256 = /^SHA256=([a-f0-9]{64})$/u.exec(stdout.trim())?.[1];
+        if (!pictureSha256) throw new Error('Could not verify the picture track for this mix.');
+      }
+      if (cueTrial && (!pictureSha256 || cueTrial.picture !== pictureSha256)) {
+        throw new Error('The picture changed. Render a fresh baseline before trying another cue time.');
+      }
       const preview = await reviewMedia.retainRender(final);
       const tracks = [voice && 'the selected narration', audioCues.length && `${audioCues.length} timed audio cues`, 'stereo audio'].filter(Boolean);
       const timing = frameRate ? ` ${video.frameCount} frames at ${frameRate} fps.` : '';
       return { status: 'completed', answer: `Verified ${clips.length} clip${clips.length === 1 ? '' : 's'} in a ${width} × ${height} MP4.${timing} Mixed ${tracks.join(', ')}.`,
         data: { preview, title, format, width, height, durationSeconds: result.durationSeconds, clipCount: clips.length,
           ...(frameRate && { frameRate, frameCount: video.frameCount }),
+          ...(pictureSha256 && { pictureSha256 }), ...(cueTrial && { cueTrial }),
           ...(narration && { narration }), ...(generatedNarration && { generatedNarration }),
           ...(audioCues.length && { audioCues }), ...(captions && { captions }), ...(playableTeaser && { playableTeaser }) } };
     } finally {

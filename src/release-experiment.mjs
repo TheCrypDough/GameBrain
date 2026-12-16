@@ -112,7 +112,7 @@ export function reviewDirections(db, projectId, missionId, limit, crewResult) {
     LEFT JOIN screening_assembly s ON s.render_id = j.id
     LEFT JOIN revision a ON a.id = s.revision_id AND a.project_id = m.project_id
     WHERE m.project_id = ? AND j.provider = 'ffmpeg' AND j.input ->> '$.cutId' = ?
-      AND j.result ->> '$.preview.id' IS NOT NULL
+      AND j.result ->> '$.preview.id' IS NOT NULL AND j.result -> '$.cueTrial' IS NULL
       AND (? OR (v.id IS NOT NULL AND t.input ->> '$.screeningNoteId' = ?))
     ORDER BY j.rowid DESC LIMIT 1`);
   return notes.map(({ body, outcome, lead, instructions, ...note }) => {
