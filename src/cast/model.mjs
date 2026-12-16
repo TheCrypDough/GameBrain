@@ -143,11 +143,13 @@ export function makeCharacter(T, fields) {
     const x = t * .207, y = -.214 + t * t * smile + extra * (1 - t * t) + curvature * sin(pi * abs(t));
     return [x, y, face(x, y) + .014];
   });
+  const lipFrame = node('LipFrame', head);
+  parent = lipFrame;
   ribbon('Lip', lipColor, lips(.014, .013), .019);
-  const lower = node('LowerLip', head);
+  const lower = node('LowerLip', lipFrame);
   parent = lower;
   ribbon('Vermilion', mix(lipColor, '#ff966f', .28), lips(-.024, -.003), .021);
-  const opening = node('Mouth', head, 0, -.214, face(0, -.214) + .019);
+  const opening = node('Mouth', lipFrame, 0, -.214, face(0, -.214) + .019);
   parent = opening;
   const inside = oval('Aperture', '#401b26', 0, -.044, -.004, .188, .055, .018);
   const surfacePoints = inside.geometry.attributes.position;
@@ -160,8 +162,9 @@ export function makeCharacter(T, fields) {
   oval('Tongue', '#921f34', 0,-.067,.008,.073,.022,.009);
   oval('Teeth', '#f8dbc2', 0,-.015,.009,.103,.017,.006);
   opening.scale.y = .02;
-  parent = head;
+  parent = lipFrame;
   ribbon('Smile', '#592631', lips(.001, .002).map(([x, y, z]) => [x, y, z + .012]), .012);
+  parent = head;
   const dark = shade(hair, .42);
   if (look.beard !== 'smooth') {
     for (const s of [-1,1]) {
@@ -358,7 +361,7 @@ export function makeCharacter(T, fields) {
   }
   if (look.face === 'long') head.scale.set(.955,1.039,1);
   if (look.face === 'wide') head.scale.set(1.05,.978,1);
-  return { base, head, body, lids, opening, lower };
+  return { base, head, body, lids, opening, lower, lipFrame };
 }
 // One four-second listening gesture. All stage motion is exported as node
 // tracks so game engines and Blender can play it without a Studio runtime.
@@ -370,6 +373,8 @@ export const acting = {
 
 // The GLB timing tracks and the in-game voice use the same mouth rig.
 export const mouth = {
+  // Round the lips forward as they narrow so the corners stay on the face.
+  frame: width => [width, 1, 1 + .13 * (1 - width)],
   opening: v => [1 - .078*v, .02 + .98*v, 1],
   position: v => [0, -.073*v, -.009*v],
   lower: v => [1 - .195*v, 1, 1]
@@ -392,10 +397,13 @@ export function performance(T, rig, pose, voice) {
       blink.flatMap(y => [1,y,1])));
   }
   if (voice) {
-    if (voice.length !== 96 || voice.some(level => !Number.isInteger(level) || level < 0 || level > 100)) {
+    const level = Array.isArray(voice) ? voice : voice.opening;
+    const valid = (values, low, high) => Array.isArray(values) && values.length === 96 &&
+      values.every(v => Number.isInteger(v) && v >= low && v <= high);
+    if (!valid(level, 0, 100) || (!Array.isArray(voice) && !valid(voice.width, 60, 115))) {
       throw new Error('Use the saved voice timing for this performance.');
     }
-    const frames = [...voice, voice[0]].map(value => value / 100);
+    const frames = [...level, level[0]].map(value => value / 100);
     const ticks = frames.map((_, i) => i / 24);
     tracks.push(new T.VectorKeyframeTrack(rig.opening.name + '.scale', ticks,
       frames.flatMap(mouth.opening)));
@@ -403,6 +411,10 @@ export function performance(T, rig, pose, voice) {
       frames.flatMap(mouth.position)));
     tracks.push(new T.VectorKeyframeTrack(rig.lower.name + '.scale', ticks,
       frames.flatMap(mouth.lower)));
+    if (voice.width) {
+      const width = [...voice.width, voice.width[0]];
+      tracks.push(new T.VectorKeyframeTrack(rig.lipFrame.name + '.scale', ticks, width.flatMap(x => mouth.frame(x / 100))));
+    }
   }
   return new T.AnimationClip(name, 4, tracks);
 }

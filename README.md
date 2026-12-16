@@ -332,7 +332,7 @@ For **Voice takes**, keep FFmpeg and ffprobe available and allow **Render** for 
 
 Open **Content Studio → Casting room** with a local model and **Plan** access. Give ten specialists a scene. Rehearse two replies, compare costumes, then decide what to keep. [Direct a conversation](docs/first-release.md#casting-room)
 
-Open **Team → Live characters** and choose **Character studio** on a saved card. Turn the character, try a wardrobe and a gesture, then save an animated GLB or download a transparent portrait. Add a pinned voice for mouth movement and a local Blender scene for an editable screen test. [Make a character for a film and a game](docs/first-release.md#character-studio)
+Open **Team → Live characters** and choose **Character studio** on a saved card. Turn the character, try a wardrobe and a gesture, then save an animated GLB or download a transparent portrait. Pin a Kokoro performance to animate the lips from the speech sounds, or use a recording’s volume. Save an editable Blender screen test and choose recordings for each playable reply. [Make a character for a film and a game](docs/first-release.md#character-studio)
 
 To rehearse a character for film or games, open **Content Studio → Voice auditions**. Enable eSpeak NG or the [local Kokoro cast](docs/first-release.md#local-kokoro-cast) and allow **Plan** for Local specialist conversations. Enter a line, an intention and the time available. After the two readings, listen, keep the direction you prefer and try another line. [What the voice team changes](docs/first-release.md#character-voice-auditions)
 

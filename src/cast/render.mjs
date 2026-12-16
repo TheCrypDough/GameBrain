@@ -60,8 +60,39 @@ async function decode(take, libraryFiles, executable, dialogue) {
   });
 }
 
+// Keep the original amplitude tracks for imported voices. A verified timed
+// reading also supplies the lip shape at each frame. Mix levels into vowel
+// openness while preserving complete closure on p, b and m.
+const target = {
+  p: [0, 0, 100], f: [4, 12, 102], s: [7, 17, 105],
+  n: [11, 34, 99], u: [10, 34, 66], o: [23, 52, 77],
+  a: [35, 65, 101], e: [19, 44, 111], '.': [0, 0, 100]
+};
+export function speechMotion(levels, articulation) {
+  if (!articulation) return levels;
+  if (typeof articulation !== 'string' || !/^[.pfuosaen]{1,288}$/u.test(articulation)) {
+    throw new StudioError('Reopen the original voice take to check its timing.', 409);
+  }
+  const frames = levels.map((rms, i) => {
+    const [rest, strength, width] = target[articulation[i] ?? '.'];
+    return [rest + strength * rms / 100, width];
+  });
+  // Coarticulation anticipates the next vowel. Keep short closures and
+  // sustained silence intact instead of smoothing over a full stop.
+  const shape = (i, key) => {
+    const here = frames[i][key];
+    const prior = frames[i-1]?.[key] ?? here;
+    const next = frames[i+1]?.[key] ?? here;
+    return Math.round(here * .66 + prior * .14 + next * .20);
+  };
+  return {
+    opening: frames.map((value, i) => value[0] === 0 ? 0 : shape(i, 0)),
+    width: frames.map((_, i) => shape(i, 1))
+  };
+}
+
 export async function measureVoice(take, libraryFiles, executable) {
-  return voiceLevels(await decode(take, libraryFiles, executable, false));
+  return speechMotion(voiceLevels(await decode(take, libraryFiles, executable, false)), take.articulation);
 }
 
 // Never carry a source container, tags, cover art or extra streams into the
@@ -79,7 +110,7 @@ export async function dialogueWave(take, libraryFiles, executable) {
   bytes.write('data', 36); bytes.writeUInt32LE(pcm.length, 40);
   pcm.copy(bytes, 44);
   readVoiceWave(bytes);
-  return { bytes, levels: voiceLevels(pcm, Math.ceil(pcm.length / 2000)) };
+  return { bytes, levels: speechMotion(voiceLevels(pcm, Math.ceil(pcm.length / 2000)), take.articulation) };
 }
 
 export async function exportPortrait(look, pose, voice) {
@@ -98,7 +129,7 @@ export async function exportPortrait(look, pose, voice) {
   const counts = await inspectGlb(bytes, bytes.length);
   const glb = await readGlbDocument(bytes, bytes.length);
   const animation = glb.animations?.[0];
-  const expected = voice ? 7 : 4;
+  const expected = voice?.width ? 8 : voice ? 7 : 4;
   if (counts.animations !== 1 || animation.name !== acting[pose][0] || animation.channels.length !== expected ||
       animation.samplers.some(({ input }) => glb.accessors[input].max[0] !== 4)) {
     throw new Error('Character animation does not match the take.');

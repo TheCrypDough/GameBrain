@@ -34,7 +34,7 @@ function script({ path, original, runner, scope, voices, selected }) {
   const options = key => voices.map(take => `<option value="${e(take.version_id)}" data-file="${preview(take)}"
     ${selected[key] === take.version_id ? 'selected' : ''}>${e(take.title)} · ${e(take.label)}</option>`).join('');
   return `<p class="muted">Pick a recording for any line. Keep each to 12 seconds or less.
-    Mouth movement follows the volume. Check the words and listen for background noise. ${add}</p>
+    Pinned Kokoro takes follow the sounds of each line. Other recordings follow volume. Check the words and listen for background noise. ${add}</p>
     ${both(original.lines, key => `<div class="cast-spoken">
       <label>${spokenParts[key]} recording<select form="cast-game" name="speech-${key}">
         <option value="">Text only</option>${options(key)}</select></label>

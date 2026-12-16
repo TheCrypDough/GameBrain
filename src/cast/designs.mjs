@@ -60,7 +60,8 @@ export function characterDesigns(db, write, { library, npcCards, content }) {
     if (!versionId) return null;
     const saved = content.filmScores(projectId).find(item => item.version_id === versionId);
     if (!saved) throw altered();
-    return saved;
+    const articulation = content.voiceArticulation(projectId, saved);
+    return articulation ? { ...saved, articulation } : saved;
   }
   function get(projectId, cardId, id) {
     const row = db.prepare(source + ' AND d.id = ?').get(projectId, cardId, id);
@@ -97,11 +98,15 @@ export function characterDesigns(db, write, { library, npcCards, content }) {
     try { look = readLook(fields); } catch { throw new StudioError('Choose an available look for each part.'); }
     const pose = choice(fields.pose, acting, 'gesture');
     const blender = choice(fields.output, { model: true, scene: true }, 'design output') === 'scene';
+    const reused = db.prepare(`SELECT project_id, fingerprint, settings ->> '$.voice.articulation' AS articulation
+      FROM character_design WHERE id = ?`).get(fields.requestId);
+    // Replaying a request made before cue support must still reopen that design.
+    const timing = take?.articulation && (!reused || reused.articulation);
     const plan = { actor, name, look, pose, blender,
-      ...(take && { voice: { id: take.version_id, sha256: take.sha256 } }),
+      ...(take && { voice: { id: take.version_id, sha256: take.sha256,
+        ...(timing && { articulation: take.articulation }) } }),
       ...(dialogue && { conversation: dialogue }) };
     const fingerprint = profile ? hash([plan, profile.card]) : hash(plan);
-    const reused = db.prepare('SELECT project_id, fingerprint FROM character_design WHERE id = ?').get(fields.requestId);
     if (reused && (reused.project_id !== projectId || reused.fingerprint !== fingerprint)) {
       throw new StudioError('This request already saved a different design. Reopen the character.', 409);
     }

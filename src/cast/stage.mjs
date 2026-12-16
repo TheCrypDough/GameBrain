@@ -186,7 +186,7 @@ function start(dialogue) {
     selectVoice();
     const version = voice.value;
     const key = ++pending;
-    report.textContent = version ? 'Checking speech level…' : '';
+    report.textContent = version ? 'Checking speech timing…' : '';
     play.disabled = find('save').disabled = Boolean(version);
     rebuild();
     if (!version) return;
@@ -198,7 +198,8 @@ function start(dialogue) {
       if (key !== pending) return;
       if (!response.ok || !data.levels) throw new Error(data.error);
       levels = data.levels;
-      report.textContent = 'Voice timing ready. Play the take to check it.';
+      report.textContent = levels.width ? 'Speech sounds mapped. Watch for a closed mouth on m, p and b.' :
+        'Voice timing ready. Play the take to check it.';
       play.disabled = find('save').disabled = false;
       rebuild();
     } catch (error) {

@@ -25,7 +25,7 @@ The checked exercise used local eSpeak NG for a scratch reading and Earshot for 
 
 Give Mina a character card, use the line above as her greeting and open [Character studio](../../../docs/first-release.md#character-studio). Start with the storm jacket, side braid and radio headset. Choose **Listen** and the isolated voice. Save the animated GLB and the Blender scene. Check her silhouette from the three saved cameras. Try cutting from her face to the harbor in the pause after “out”. Keep the sound going over the edit.
 
-The [Godot probe](actor-test.gd) checks the known test recording in the automated character suite. It expects a burst of sound at frame 10 and silence at frame 28. A different reading may hit different frames.
+The [Godot probe](actor-test.gd) checks the known test recording in the automated character suite. It expects a burst of sound at frame 10 and silence at frame 28. A different reading may hit different frames. The timing test also checks a one-frame closure, a rounded vowel and a spread vowel in an eight-track GLB. In Godot, use [generate_scene(state, 24.0)](https://docs.godotengine.org/en/stable/classes/class_gltfdocument.html#class-gltfdocument-method-generate-scene) to keep the original keys. The default 30 fps softened the closure in this test.
 
 ## The Third Ring
 

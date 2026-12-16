@@ -56,6 +56,10 @@ export function createCharacterScenes({ db, write, scope, content, designs, epis
     const current = scope(projectId);
     const original = source(projectId, cardId, take, cutId, renderId);
     const pinned = selectedRecordings(designs, projectId, key => plan.recordings?.[key]?.version_id);
+    // Existing queued scenes retain the volume-only animation they approved.
+    for (const [key, take] of Object.entries(pinned ?? {})) {
+      if (!Object.hasOwn(plan.recordings[key], 'articulation')) delete take.articulation;
+    }
     if (!isDeepStrictEqual(pinned, plan.recordings)) throw changed();
     const { title, actor, setting, intro, ...lines } = story;
     if (!canAssembleScene(current) || plan.scopeId !== current.id || original.fingerprint !== plan.fingerprint ||
