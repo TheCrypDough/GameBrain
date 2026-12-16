@@ -5,8 +5,9 @@ import { packageLibraryKit } from './library-kit.mjs';
 import { environmentProvenance } from './environment-source.mjs';
 import { environmentLayout } from './environment-layout.mjs';
 import { withEngineSource } from './flight-source.mjs';
+import { editorTarget } from './engine-releases.mjs';
 
-export const unityEnvironmentVersion = '6000.6.12f1';
+export const unityEnvironmentVersion = editorTarget('unity').version;
 export const unityGltfVersion = '6.21.0';
 const source = new URL('./environment/unity/', import.meta.url);
 const asset = 'Assets/GameBrain/';
@@ -22,6 +23,7 @@ export function unityFittingData(fitting) {
 
 export async function stageUnityEnvironment(options, use) {
   const { selection } = options;
+  const { version } = editorTarget('unity', options);
   return withEngineSource(options, async ({ scratch, directory, files, flight, rescue, browserFingerprint }) => {
     const project = Object.fromEntries(Object.keys(files).map(name => [
       data + name.replace(/\.bin$/u, '.bytes'), join(directory, name)
@@ -35,7 +37,7 @@ export async function stageUnityEnvironment(options, use) {
       layout.fittedOperator = true;
     }
     project[data + 'scene.json'] = json(layout);
-    project['ProjectSettings/ProjectVersion.txt'] = Buffer.from(`m_EditorVersion: ${unityEnvironmentVersion}\n`);
+    project['ProjectSettings/ProjectVersion.txt'] = Buffer.from(`m_EditorVersion: ${version}\n`);
     project['ProjectSettings/GameBrainEnvironmentBuild.json'] = json({ schema: 1, recipe: 'gamebrain-environment' });
     project['Packages/manifest.json'] = json({ dependencies: {
       'com.unity.cloud.gltfast': unityGltfVersion, 'com.unity.test-framework': '1.4.6', 'com.unity.modules.audio': '1.0.0',
@@ -60,7 +62,7 @@ export async function stageUnityEnvironment(options, use) {
     };
     await Promise.all(Object.entries(templates).map(async ([path, file]) => { project[asset + path] = await readFile(new URL(file, source)); }));
     project['README.md'] = await readFile(new URL('README.md', source));
-    const provenance = environmentProvenance(selection, 'unity', unityEnvironmentVersion, files);
+    const provenance = environmentProvenance(selection, 'unity', version, files);
     const convertedSha256 = createHash('sha256').update(project[data + 'scene.json']).digest('hex');
     const fitting = project[data + 'fitting-unity.json'];
     const target = join(scratch, 'environment-unity.zip');

@@ -1281,6 +1281,11 @@ if sys.argv[-1] == "live":
   const nativeDownload = await send(godotFit);
   assert.equal(nativeDownload.status, 200);
   const nativeFiles = await loadZip(Buffer.from(await nativeDownload.arrayBuffer()));
+  assert.equal(JSON.parse(nativeFiles.get('fitting-build.json')).version, '4.8');
+  const olderGodot = await loadZip(Buffer.from(await (await send(godotFit + '?version=4.7.2')).arrayBuffer()));
+  assert.equal(JSON.parse(olderGodot.get('fitting-build.json')).version, '4.7.2');
+  assert.deepEqual(olderGodot.get('garment.glb'), nativeFiles.get('garment.glb'));
+  assert.equal((await send(godotFit + '?version=5.9.0')).status, 400);
   assert.deepEqual(nativeFiles.get('garment.glb'), kit.get('recipe/garment.glb'));
   assert.equal(JSON.parse(nativeFiles.get('fitting-build.json')).kitSha256, store.library.nedoLiveSource(project, pinned.id).kit.sha256);
   assert.equal((await fetch(origin + unityFit, { redirect: 'manual' })).status, 303);
@@ -1290,6 +1295,12 @@ if sys.argv[-1] == "live":
   const unityFiles = await loadZip(Buffer.from(await unityDownload.arrayBuffer()));
   const unityData = 'Assets/GameBrain/FittingData/';
   const unityProof = JSON.parse(unityFiles.get(unityData + 'fitting-build.json'));
+  assert.equal(unityProof.version, '6000.7.0f1');
+  assert.equal(unityFiles.get('ProjectSettings/ProjectVersion.txt').toString(), 'm_EditorVersion: 6000.7.0f1\n');
+  const olderUnity = await loadZip(Buffer.from(await (await send(unityFit + '?version=6000.6.12f1')).arrayBuffer()));
+  assert.equal(JSON.parse(olderUnity.get(unityData + 'fitting-build.json')).version, '6000.6.12f1');
+  assert.equal(olderUnity.get('ProjectSettings/ProjectVersion.txt').toString(), 'm_EditorVersion: 6000.6.12f1\n');
+  assert.equal((await send(unityFit + '?version=7000.0.0b1')).status, 400);
   assert.deepEqual(unityFiles.get(unityData + 'garment.glb'), kit.get('recipe/garment.glb'));
   assert.equal(unityProof.kitSha256, store.library.nedoLiveSource(project, pinned.id).kit.sha256);
   assert.equal(unityProof.convertedSha256, sha256(unityFiles.get(unityData + 'fitting.json')));
@@ -1313,13 +1324,18 @@ if sys.argv[-1] == "live":
   assert.equal((await send(unrealFit.replace(project, other))).status, 404);
   assert.equal((await send(unrealFit + '?version=5.7.0')).status, 400);
   let unrealProject, unrealFiles;
-  for (const [version, url] of [['5.8.4', unrealFit], ['5.9.0', unrealFit + '?version=5.9.0']]) {
+  const archived = await loadZip(Buffer.from(await (await send(unrealFit + '?version=5.9.0')).arrayBuffer()));
+  assert.equal(JSON.parse(archived.get('fitting-build.json')).preview, true);
+  for (const [version, url] of [['5.8.4', unrealFit + '?version=5.8.4'], ['5.9.0', unrealFit]]) {
     const response = await send(url);
     assert.equal(response.status, 200, `Unreal ${version} download`);
     unrealFiles = await loadZip(Buffer.from(await response.arrayBuffer()));
     assert.deepEqual(unrealFiles.get('Build/GameBrain/Input/Garment.glb'), kit.get('recipe/garment.glb'));
     assert.equal(JSON.parse(unrealFiles.get('gamebrain-unreal.json')).editorVersion, version);
     const receipt = JSON.parse(unrealFiles.get('fitting-build.json'));
+    assert.equal(receipt.channel, 'stable');
+    assert.equal(receipt.preview, false);
+    assert.equal(JSON.parse(unrealFiles.get('gamebrain-unreal.json')).editorChannel, receipt.channel);
     assert.equal(receipt.kitSha256, store.library.nedoLiveSource(project, pinned.id).kit.sha256);
     assert.equal(receipt.modelSha256, sha256(unrealFiles.get('Content/GameBrainData/Fitting.bin')));
     // Use a descriptor and build-version fixture to check dispatch independently of an installed Unreal SDK.
@@ -1611,8 +1627,8 @@ runpy.run_path(str(script))["prepare_render_source"](src / "Garment.glb", src / 
         assert.ok(result.heave > .0001 && Math.abs(result.deckClearance - .004) < 1e-5, JSON.stringify(result));
         t.diagnostic(`Mounted Unity C# fitting · ${(result.deckClearance * 1000).toFixed(1)} mm deck clearance`);
       }
-      if (owner) await owner.getByRole('link', { name: 'Download Unreal 5.9 Preview project' }).waitFor();
-      for (const [version, query] of [['5.8.4', ''], ['5.9.0', '?version=5.9.0']]) {
+      if (owner) await owner.getByRole('link', { name: 'Download Unreal 5.9.0 project' }).waitFor();
+      for (const [version, query] of [['5.8.4', '?version=5.8.4'], ['5.9.0', '?version=5.9.0&channel=stable']]) {
         const unrealDownload = await send(`${environmentPath}/${environmentVersion}/unreal${query}`);
         assert.equal(unrealDownload.status, 200);
         const files = await loadZip(Buffer.from(await unrealDownload.arrayBuffer()));

@@ -1501,6 +1501,8 @@ test('private rescue projects preserve either browser format and the packed Godo
     const { build } = store.revisionWebBuild(id, play.split('/').at(-2));
     const page = await (await send(play)).text();
     assert.match(page, /Download Godot boat project/u);
+    assert.match(page, /format=unreal&amp;version=5\.9\.0&amp;channel=stable/u);
+    assert.match(page, /format=unity&amp;version=6000\.6\.12f1/u);
     const download = format => play + '/export?format=' + format;
     for (const format of Object.keys(engines)) {
       assert.ok(page.includes(download(format)));
@@ -1516,6 +1518,12 @@ test('private rescue projects preserve either browser format and the packed Godo
     store.library.pin(id, pinned.timeline.asset_id, version);
     const files = await projectFiles(await send(url), 'launch');
     const receipt = JSON.parse(files.get('launch-build.json'));
+    assert.equal(receipt.version, '4.8');
+    const prior = await projectFiles(await send(download('unreal&version=5.8.4')), 'launch');
+    const archived = JSON.parse(prior.get('environment-unreal.json'));
+    assert.equal(archived.version, '5.8.4');
+    assert.equal(archived.preview, false);
+    assert.equal(archived.browserFingerprint, receipt.browserFingerprint);
     assert.equal(receipt.browserFingerprint, webBuildFingerprint(build));
     assert.equal(receipt.files['environment.json'], build.provenance.files['environment.json']);
     assert.equal(files.size, Object.keys(receipt.files).length + 1);
@@ -1605,6 +1613,11 @@ test('all private native exports preserve the route, timeline and alternate take
     for (const format of formats) assert.equal((await send(download(format))).status, 409);
     store.library.pin(id, pinned.timeline.asset_id, version);
     const files = await projectFiles(await send(download('godot')));
+    assert.equal((await send(download('unreal-preview&channel=stable'))).status, 400);
+    assert.equal((await send(download('unity&version=5.9.0'))).status, 400);
+    const older = await projectFiles(await send(download('unity&version=6000.6.12f1')));
+    assert.equal(JSON.parse(older.get('environment-unity.json')).version, '6000.6.12f1');
+    assert.equal(older.get('ProjectSettings/ProjectVersion.txt').toString().trim(), 'm_EditorVersion: 6000.6.12f1');
     const directory = join(root, 'godot-' + portable);
     await mkdir(directory);
     for (const [name, bytes] of files) {

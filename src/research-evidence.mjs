@@ -15,6 +15,7 @@ const count = n => Number.isSafeInteger(n) && n >= 0;
 const positive = n => count(n) && n > 0;
 
 export function matchesStudy(study, record) {
+  if (study.editorChannel && study.editorChannel !== record.editorChannel) return false;
   if (study.roleId !== record.roleId || platform(study.target) !== record.platform ||
       study.engine.toLowerCase() !== record.engine.toLowerCase()) return false;
   if (study.version === record.version) return true;
@@ -70,8 +71,9 @@ function measurement(provider, action, data, source) {
   }
 }
 
-function target({ version, platform }) {
-  return { version, platform };
+function target({ version, platform, engine, editorChannel, unrealDesktop, editorTest }) {
+  const channel = engine === 'unreal' ? editorChannel : engine === 'Unreal' ? (unrealDesktop ?? editorTest)?.editorChannel : undefined;
+  return { version, platform, ...(['stable', 'preview'].includes(channel) && { editorChannel: channel }) };
 }
 
 export function measuredRun({ id, missionId, created, provider, action, result, source }) {
@@ -95,7 +97,8 @@ export function runLabel(record) {
   const { kind, outcome, passed, failed, start, end, fps, width, height, meshes, triangles } = record;
   return kind + ' · ' + outcome + (passed !== undefined ? ' · ' + passed + ' passed, ' + failed + ' failed'
     : start !== undefined ? ' · frames ' + start + '–' + end + ' at ' + fps + ' fps · ' + width + '×' + height
-    : meshes !== undefined ? ' · ' + meshes + ' meshes, ' + triangles + ' triangles' : '');
+    : meshes !== undefined ? ' · ' + meshes + ' meshes, ' + triangles + ' triangles' : '') +
+    (record.editorChannel ? ' · ' + record.editorChannel + ' target' : '');
 }
 
 export function changes(before, after) {
@@ -103,7 +106,7 @@ export function changes(before, after) {
   const same = (a, b) => a && b ? (a === b ? 'same' : 'different') : 'unknown';
   const metrics = compareMeasurements(before.metrics ?? [], after.metrics ?? []);
   return { source: same(before.source, after.source), output: same(before.artifact, after.artifact),
-    tests: same(before.suite, after.suite), version: same(before.version, after.version),
+    tests: same(before.suite, after.suite), version: before.editorChannel === after.editorChannel ? same(before.version, after.version) : 'different',
     ...(metrics.length && { metrics }) };
 }
 
@@ -150,7 +153,7 @@ export function researchRecords(db) {
     if (!before || attempts.length !== (replay ? 3 : 1) || attempts.at(-1).delivery_id !== run.id ||
         attempts.some(a => a.action !== attempts[0].action || a.original !== before.key || (a.frame ?? undefined) !== frame) ||
         all.length !== attempts.length || all.some(item => item.source !== before.source || item.suite !== before.suite ||
-          item.kind !== before.kind || item.version !== before.version || item.roleId !== before.roleId ||
+          item.kind !== before.kind || item.version !== before.version || item.editorChannel !== before.editorChannel || item.roleId !== before.roleId ||
           item.platform !== before.platform || item.engine !== before.engine)) {
       throw new StudioError('Bring the whole finished trial and its original result back to the crew.', 409);
     }
@@ -164,7 +167,8 @@ export function researchRecords(db) {
   function selection(projectId, study, fields) {
     const run = get(projectId, fields.run, study);
     const before = fields.before && get(projectId, fields.before, study ?? { ...run, target: run.platform });
-    if (before && (before.kind !== run.kind || before.id === run.id || before.created >= run.created || before.version !== run.version)) {
+    if (before && (before.kind !== run.kind || before.id === run.id || before.created >= run.created ||
+        before.version !== run.version || before.editorChannel !== run.editorChannel)) {
       throw new StudioError('Choose an earlier result of the same kind for comparison.', 409);
     }
     const frame = fields.frame ? Number(fields.frame) : undefined;

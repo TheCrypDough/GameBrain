@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { stageThreeFiles } from './environment-three.mjs';
-import { unityEnvironmentVersion, unityFittingData, unityGltfVersion } from './environment-unity.mjs';
+import { unityFittingData, unityGltfVersion } from './environment-unity.mjs';
+import { editorTarget } from './engine-releases.mjs';
 import { readGlbDocument } from './glb-model.mjs';
 import { packageLibraryKit } from './library-kit.mjs';
 import { unrealFittingFiles } from './unreal-fitting-project.mjs';
@@ -134,7 +135,8 @@ async function packFitting(scratchRoot, engine, files, receiptPath, receipt, use
   }
 }
 
-export async function stageGodotFitting({ source, libraryFiles, scratchRoot }, use) {
+export async function stageGodotFitting({ source, libraryFiles, scratchRoot, ...target }, use) {
+  const { version } = editorTarget('godot', target);
   const { garment, binary, fitting } = await readLiveFitting(source, libraryFiles);
   const templates = ['project.godot', 'export_presets.cfg', 'gamebrain-godot.json', 'fitting.tscn', 'fitting-view.gd',
     'fitting-garment.gd', 'fitting-body.gd', 'fitting-surface.gd', 'smoke.gd', 'README.md'];
@@ -142,10 +144,11 @@ export async function stageGodotFitting({ source, libraryFiles, scratchRoot }, u
   for (const file of ['live-cloth.gd', 'live-cloth.gdshader']) entries.push([file, await readFile(new URL(file, godot))]);
   return packFitting(scratchRoot, 'godot', { ...Object.fromEntries(entries), 'garment.glb': garment, 'body-motion.bin': binary,
     'fitting.json': json({ ...fitting, tree: contactTree(fitting.body.triangles, binary) }) }, 'fitting-build.json',
-  fittingReceipt(source, 'godot', '4.7.2'), use);
+  fittingReceipt(source, 'godot', version), use);
 }
 
-export async function stageUnityFitting({ source, libraryFiles, scratchRoot }, use) {
+export async function stageUnityFitting({ source, libraryFiles, scratchRoot, ...target }, use) {
+  const { version } = editorTarget('unity', target);
   const { garment, binary, fitting } = await readLiveFitting(source, libraryFiles);
   const root = 'Assets/GameBrain/';
   const data = root + 'FittingData/';
@@ -159,7 +162,7 @@ export async function stageUnityFitting({ source, libraryFiles, scratchRoot }, u
   files[data + 'garment.glb'] = garment;
   files[data + 'body-motion.bytes'] = binary;
   files[data + 'fitting.json'] = json(model);
-  files['ProjectSettings/ProjectVersion.txt'] = Buffer.from(`m_EditorVersion: ${unityEnvironmentVersion}\n`);
+  files['ProjectSettings/ProjectVersion.txt'] = Buffer.from(`m_EditorVersion: ${version}\n`);
   files['ProjectSettings/GameBrainFittingBuild.json'] = json({ schema: 1, recipe: 'gamebrain-garment-fitting' });
   files['Packages/manifest.json'] = json({ dependencies: {
     'com.unity.cloud.gltfast': unityGltfVersion, 'com.unity.test-framework': '1.4.6', 'com.unity.modules.imageconversion': '1.0.0',
@@ -170,15 +173,16 @@ export async function stageUnityFitting({ source, libraryFiles, scratchRoot }, u
   files[root + 'Tests/' + assembly + '.Tests.asmdef'] = json({ name: assembly + '.Tests', references: [assembly],
     includePlatforms: ['Editor'], optionalUnityReferences: ['TestAssemblies'] });
   return packFitting(scratchRoot, 'unity', files, data + 'fitting-build.json', {
-    ...fittingReceipt(source, 'unity', unityEnvironmentVersion), gltfVersion: unityGltfVersion,
+    ...fittingReceipt(source, 'unity', version), gltfVersion: unityGltfVersion,
     convertedSha256: createHash('sha256').update(files[data + 'fitting.json']).digest('hex')
   }, use);
 }
 
-export async function stageUnrealFitting({ source, libraryFiles, scratchRoot, version }, use) {
+export async function stageUnrealFitting({ source, libraryFiles, scratchRoot, ...target }, use) {
+  const { version, channel } = editorTarget('unreal', target);
   const { garment, binary, fitting, document } = await readLiveFitting(source, libraryFiles);
-  const receipt = fittingReceipt(source, 'unreal', version);
-  const { files, modelSha256 } = await unrealFittingFiles({ version, fitting, tree: contactTree(fitting.body.triangles, binary),
+  const receipt = { ...fittingReceipt(source, 'unreal', version), channel, preview: channel === 'preview' };
+  const { files, modelSha256 } = await unrealFittingFiles({ fitting, tree: contactTree(fitting.body.triangles, binary),
     document, garment, binary, receipt });
   return packFitting(scratchRoot, 'unreal', files, 'fitting-build.json', { ...receipt, modelSha256 }, use);
 }

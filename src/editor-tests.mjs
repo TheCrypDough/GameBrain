@@ -188,7 +188,16 @@ export async function readUnrealProject(workspace, executable, settings) {
   const build = JSON.parse(versionBytes.toString('utf8').replace(/^\uFEFF/u, ''));
   const version = [build.MajorVersion, build.MinorVersion, build.PatchVersion].join('.');
   if (version !== expected) throw new Error(`Select the Unreal Engine ${expected} editor recorded by the project.`);
+  // The same three numbers can describe a preview and a release. Reject
+  // explicit conflicts. A numeric match alone never proves release status.
+  if (settings.editorChannel !== undefined && !['stable', 'preview'].includes(settings.editorChannel)) {
+    throw new Error('Choose a stable or preview Unreal editor channel.');
+  }
+  if (settings.editorChannel === 'stable' && /(?:^|[^a-z])preview(?:$|[^a-z])/iu.test(build.BranchName ?? '')) {
+    throw new Error('The Unreal editor reports a preview branch. Select the stable editor recorded by the project.');
+  }
   return { descriptor, project, descriptorSha256: createHash('sha256').update(descriptorBytes).digest('hex'),
+    ...(settings.editorChannel && { editorChannel: settings.editorChannel }),
     version, versionFile, versionSha256: createHash('sha256').update(versionBytes).digest('hex') };
 }
 
@@ -297,6 +306,7 @@ export function createEditorTestRunner({ engine, executable, jobs, outputRoot, s
       throw new Error(`${error.message} Inspect the editor evidence in ${folder}.`, { cause: error });
     }
     const result = { engine, platform: process.platform, version: plan.version, descriptor: plan.descriptor, suite: plan.suite, mode: plan.mode, ...counts,
+      ...(engine === 'unreal' && settings.editorChannel && { editorChannel: settings.editorChannel }),
       reportFile: plan.reportFile, sha256: sha(report),
       ...(recipe && { settingsSha256, editor, sourceSha256, candidateSha256: sourceFilesDigest(files), versionSha256: plan.versionSha256,
         ...(stagedChange && { stagedChange }) }) };
@@ -355,7 +365,8 @@ export function createEditorTestRunner({ engine, executable, jobs, outputRoot, s
         const environment = Object.keys(settings).sort().filter(key => key !== 'testSuite' && key !== 'testPlatform')
           .map(key => [key, settings[key]]);
         const settingsIdentity = sha(JSON.stringify(environment));
-        const recipe = { engine, editor, settingsSha256: sha(bytes), settingsIdentity, descriptor, version, versionSha256, descriptorSha256, suite, mode, additionalFolders };
+        const recipe = { engine, editor, settingsSha256: sha(bytes), settingsIdentity, descriptor, version, versionSha256, descriptorSha256, suite, mode, additionalFolders,
+          ...(engine === 'unreal' && settings.editorChannel && { editorChannel: settings.editorChannel }) };
         if (freezeSource) {
           const files = await stageEditorProject(workspace, null, await realpath(studioState), recipe);
           if (files.find(file => file.path === settingsName)?.sha256 !== recipe.settingsSha256) {

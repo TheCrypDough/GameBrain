@@ -581,6 +581,15 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=540,height=400,count=1,dtype="f
       const unity = await readKit(Buffer.from(await response.arrayBuffer()), true);
       const folder = 'Assets/GameBrain/EnvironmentData/';
       const receipt = JSON.parse(unity.get('environment-unity.json'));
+      assert.equal(receipt.version, '6000.7.0f1');
+      assert.match(unity.get('ProjectSettings/ProjectVersion.txt').toString(), /m_EditorVersion: 6000\.7\.0f1/u);
+      const earlier = await send(path + '/' + environment.id + '/unity?version=6000.6.12f1');
+      const previous = await readKit(Buffer.from(await earlier.arrayBuffer()), true);
+      const oldReceipt = JSON.parse(previous.get('environment-unity.json'));
+      assert.equal(oldReceipt.version, '6000.6.12f1');
+      assert.equal(oldReceipt.convertedSha256, receipt.convertedSha256);
+      assert.deepEqual(oldReceipt.files, receipt.files);
+      assert.match(previous.get('ProjectSettings/ProjectVersion.txt').toString(), /m_EditorVersion: 6000\.6\.12f1/u);
       assert.equal(receipt.kitVersion, environment.kit_version);
       const stageBytes = unity.get(folder + 'scene.json');
       const stage = JSON.parse(stageBytes);
@@ -607,10 +616,12 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=540,height=400,count=1,dtype="f
       t.diagnostic(`Unity source retained ${stage.tiles.length} exact models and positioned ${trees.length} plants in the launch frame.`);
     });
     await districtTest.test('Unreal retains the exact city and woodland in the same launch frame', async t => {
-      const response = await send(path + '/' + environment.id + '/unreal?version=5.9.0');
+      const response = await send(path + '/' + environment.id + '/unreal?version=5.9.0&channel=stable');
       assert.equal(response.status, 200);
       const unreal = await readKit(Buffer.from(await response.arrayBuffer()), true);
       const receipt = JSON.parse(unreal.get('environment-unreal.json'));
+      assert.equal(receipt.preview, false);
+      assert.equal(receipt.channel, 'stable');
       assert.equal(receipt.kitVersion, environment.kit_version);
       const folder = 'Content/GameBrainData/';
       const stageBytes = unreal.get(folder + 'scene.json');

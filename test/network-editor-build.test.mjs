@@ -19,7 +19,7 @@ const supported = windows || process.platform === 'linux';
 const suite = 'Relay.Gameplay';
 const settings = {
   unity: { testSuite: suite, testPlatform: 'EditMode' },
-  unreal: { project: 'Relay.uproject', editorVersion: '5.9.0', testSuite: suite }
+  unreal: { project: 'Relay.uproject', editorVersion: '5.9.0', editorChannel: 'stable', testSuite: suite }
 };
 const editorVersion = '6000.6.12f1';
 
@@ -172,7 +172,8 @@ for (const engine of ['unity', 'unreal']) {
           const receipt = await response.json();
           if (receipt.evidence) {
             if (other) receipt.evidence.platform = windows ? 'linux' : 'windows';
-            if (tamper) receipt.evidence.editorTest.suite = 'Other.Suite';
+            if (tamper === 'channel') receipt.evidence.editorTest.editorChannel = 'preview';
+            else if (tamper) receipt.evidence.editorTest.suite = 'Other.Suite';
           }
           return Response.json(receipt);
         }
@@ -230,6 +231,13 @@ for (const engine of ['unity', 'unreal']) {
     await authorize(altered);
     await until(() => details(altered).tasks[0].run_state === 'failed');
     assert.match(details(altered).tasks[0].answer, /editor report differs/u);
+    if (engine === 'unreal') {
+      const switched = await single('test');
+      tamper = 'channel';
+      await authorize(switched);
+      await until(() => details(switched).tasks[0].run_state === 'failed');
+      assert.match(details(switched).tasks[0].answer, /editor report differs/u);
+    }
     tamper = false;
 
     const stale = await single('test-build');
@@ -246,6 +254,7 @@ for (const engine of ['unity', 'unreal']) {
     await until(() => details(passed).complete);
     const [check, packageTask] = details(passed).tasks;
     const receipt = JSON.parse(check.network_editor_test);
+    assert.equal(receipt.editorChannel, settings[engine].editorChannel);
     assert.equal(receipt.suite, suite);
     assert.equal(receipt.passed, 1);
     assert.match(receipt.reportSha256, /^[a-f0-9]{64}$/u);

@@ -50,7 +50,7 @@ import { steamInstallPlatforms } from './steam-install.mjs';
 import { portablePlans, portableSpecialist } from './portable-engine.mjs';
 import { unityBuildSpecialist } from './unity-desktop.mjs';
 import { unrealBuildSpecialist } from './unreal-desktop.mjs';
-import { unrealEnvironmentPreview, unrealEnvironmentStable } from './environment-unreal.mjs';
+import { editorTarget, legacyUnrealPreview, previousEditors, releaseReference } from './engine-releases.mjs';
 import { canScreenFilm, filmChoiceLimit, filmPlayerBody, filmSceneLimit, filmScreeningIdentity, filmWaitLimit } from './playable-film.mjs';
 import { canRenderCut } from './film-runner.mjs';
 import { stageOptions, stageSummary, timingExperiment } from './animatic.mjs';
@@ -2909,6 +2909,28 @@ function playerDesktopPanel({ path, previous, platform, scope }, projectId, buil
   </details>`;
 }
 
+function editorDownloads(path, kind = '') {
+  const exported = kind === 'rescue' || kind === 'flight';
+  const suffix = kind ? ' ' + kind + ' project' : ' project';
+  const link = (engine, label, version, channel = 'stable') => {
+    const params = new URLSearchParams(exported ? { format: channel === 'preview' ? 'unreal-preview' : engine } : {});
+    params.set('version', version);
+    if (engine === 'unreal') params.set('channel', channel);
+    const url = (exported ? path : path + '/' + engine) + '?' + params;
+    return `<a class="quiet" href="${e(url)}">Download ${label}${suffix}</a>`;
+  };
+  const current = engine => editorTarget(engine).version;
+  return `${link('unity', 'Unity', current('unity'))}
+    ${link('unreal', 'Unreal ' + current('unreal'), current('unreal'))}
+    <details><summary>Editor versions and earlier targets</summary>
+      <p>Current targets include Unity ${current('unity')} and Unreal ${current('unreal')} stable. Open a copy in the matching editor to test it.</p>
+      <div class="row">${link('unity', 'Unity ' + previousEditors.unity, previousEditors.unity)}
+        ${link('unreal', 'Unreal ' + previousEditors.unreal, previousEditors.unreal)}
+        ${link('unreal', 'Unreal 5.9 Preview', legacyUnrealPreview, 'preview')}
+        ${kind === 'fitting' || exported ? link('godot', 'Godot ' + previousEditors.godot, previousEditors.godot) : ''}
+      </div></details>`;
+}
+
 function practicePaths({ projectId, revisionId, plan }) {
   const base = projectPath(projectId);
   const outcomes = outcomeUrl(base, revisionId);
@@ -2968,18 +2990,14 @@ export function playPage({ title, label, src, back, backLabel, build, crew, capt
         <h2>${rescuePath ? 'Continue in another engine' : 'Continue in Godot'}</h2>
         <p>Take the boat, water physics and saved weather into a private, editable project.${rescuePath ? ' The rescue chart and pickup rules follow this revision.' : ''}</p>
         <div class="row"><a class="quiet" href="${e(download)}?format=godot">Download Godot boat project</a>
-          ${rescuePath ? `<a class="quiet" href="${e(download)}?format=unity">Download Unity rescue project</a>
-          <a class="quiet" href="${e(download)}?format=unreal">Download Unreal ${unrealEnvironmentStable} rescue project</a>
-          <a class="quiet" href="${e(download)}?format=unreal-preview">Download Unreal 5.9 Preview rescue project</a>` : ''}
+          ${rescuePath ? editorDownloads(download, 'rescue') : ''}
         </div></section>` : ''}
       ${download && flightProjects ? `<section aria-label="Editable flight projects">
         <h2>Continue in another engine</h2>
         <p>These private projects include the verified route, environment and weather takes.</p>
         <div class="row">
           <a class="quiet" href="${e(download)}?format=godot">Download Godot flight project</a>
-          <a class="quiet" href="${e(download)}?format=unity">Download Unity flight project</a>
-          <a class="quiet" href="${e(download)}?format=unreal">Download Unreal ${unrealEnvironmentStable} flight project</a>
-          <a class="quiet" href="${e(download)}?format=unreal-preview">Download Unreal 5.9 Preview flight project</a>
+          ${editorDownloads(download, 'flight')}
         </div></section>` : ''}
       ${download && !capture?.plan ? `<a class="quiet" href="${e(download)}">Download ${playableFilm ? 'playable film' : 'browser'} ZIP</a>` : ''}</div>
     ${capture && desktopGame ? playerDesktopPanel(desktopGame, capture.projectId, build) : ''}
@@ -5567,11 +5585,9 @@ export function environmentPage(project, configured, drafts, draft, tiles, terra
     </section>` : draft && configured ? `<section class="panel"><h2>Saved environment</h2>
       ${terrain ? '' : weatherDirection(base, draft, scope)}
       <h3>Export saved version</h3>
-      <div class="row"><a class="quiet" href="${path}/${e(draft.id)}/unity">Download Unity project</a>${fittedOperator
+      <div class="row">${editorDownloads(path + '/' + draft.id)}${fittedOperator
         ? `<a class="quiet" href="${assetPath(draft.kit_asset)}/versions/${e(draft.kit_version)}/download">Download Godot fitting environment</a>`
         : ''}
-        <a class="quiet" href="${path}/${e(draft.id)}/unreal">Download Unreal ${unrealEnvironmentStable} project</a>
-        <a class="quiet" href="${path}/${e(draft.id)}/unreal?version=${unrealEnvironmentPreview}">Download Unreal 5.9 Preview project</a>
       </div>
       ${browserReady ? `<form method="post" action="${path}/${e(draft.id)}/browser">
         <label>Browser revision label<input name="label" maxlength="80" value="${e(draft.title.slice(0, 62))} · Three.js" required></label>
@@ -5811,9 +5827,7 @@ export function nedoPage(project, configured, runs, { recipes, garmentAssets, sc
             : run.sources_pinned && run.receipt.runtime?.status === 'ready' ?
               `<form method="post" action="${path}/${e(run.id)}/runtime"><button class="quiet">Pin animated glTF</button></form>` : ''}
           ${fittingExports && hasFitting ? `<a href="${path}/${e(run.id)}/godot">Download Godot fitting project</a>
-            <a href="${path}/${e(run.id)}/unity">Download Unity fitting project</a>
-            <a href="${path}/${e(run.id)}/unreal">Download Unreal ${unrealEnvironmentStable} fitting project</a>
-            <a href="${path}/${e(run.id)}/unreal?version=${unrealEnvironmentPreview}">Download Unreal 5.9 Preview fitting project</a>` : ''}
+            ${editorDownloads(path + '/' + run.id, 'fitting')}` : ''}
           ${liveBuilds && hasFitting ?
             `<form method="post" action="${path}/${e(run.id)}/live">
               <label>Revision label<input name="label" maxlength="80" value="${e(run.title.slice(0, 65))} · live fitting" required></label>
@@ -7495,9 +7509,16 @@ export function toolSearchPage(project, recent, selected, canPlan, suggestion) {
     </section>` : ''}`, 'studio');
 }
 
+function releaseLink(release) {
+  if (!release) return '';
+  return `<p>Release reference · <a target="_blank" rel="noreferrer" href="${e(release.source)}">${e(release.label)} ↗</a>
+    · checked ${e(release.checked)}. Use the version in your project. This reference only confirms availability.</p>`;
+}
+
 function researchPanel(base, role, scope) {
   const engine = engineReference(role);
   if (!engine) return '';
+  const release = releaseReference(engine.product ?? role.name.replace(/ Specialist$/u, ''));
   const path = base + '/team/' + role.id;
   const excerpt = (key, label) => `<div>
     ${['reddit', 'forum'].includes(key) ? `<details><summary>${key === 'reddit' ? 'Extract text from Reddit JSON' : 'Read a public forum thread'}</summary>
@@ -7510,6 +7531,7 @@ function researchPanel(base, role, scope) {
     <label>${e(label)}<textarea name="${key}" rows="3" maxlength="800" placeholder="Source, date and relevant excerpt"></textarea></label></div>`;
   return `<details class="panel engine-study" id="research">
     <summary>Investigate a problem with the team</summary>
+    ${releaseLink(release)}
     <p>Bring a version and at least one source. Each researcher reads their own excerpt. The specialist compares findings, a fixes specialist designs a reversible test and an independent reviewer checks the claims.</p>
     <div class="row">${engine.docs ? `<a target="_blank" rel="noreferrer" href="${e(engine.docs)}">${role.id === 'brutal-specialist' ? 'Integration guide' : 'Documentation'} ↗</a>` : ''}
       ${engine.forum ? `<a target="_blank" rel="noreferrer" href="${e(engine.forum)}">Engine forum ↗</a>` : ''}
@@ -7519,7 +7541,10 @@ function researchPanel(base, role, scope) {
       <input type="hidden" name="requestId" value="${randomUUID()}"><input type="hidden" name="scopeId" value="${scope.id}">
       <div class="research-fields">
         ${role.id === 'custom-engine-specialist' ? '<label>Engine name<input name="engineName" maxlength="80" required></label>' : ''}
-        <label>${engine.product ?? 'Engine'} version<input name="version" maxlength="80" required></label>
+        <label>${engine.product ?? 'Engine'} version<input name="version" maxlength="80" required${release ? ' list="release-versions"' : ''}></label>
+        ${release ? `<datalist id="release-versions"><option value="${e(release.version)}">${e(release.label)}</option></datalist>` : ''}
+        ${role.id === 'unreal-specialist' ? `<label>Unreal project target<select name="editorChannel">
+          <option value="">Any channel</option><option value="stable">Stable</option><option value="preview">Preview</option></select></label>` : ''}
         <label>Target platform<input name="target" placeholder="Windows, Linux, macOS…" maxlength="100" required></label>
       </div>
       ${area('problem', 'What happened and what did you expect?', 600)}
@@ -8803,7 +8828,8 @@ function researchResults(project, mission, scope) {
       <a href="${destination}">${study.engine === 'Blender' ? 'Open Blender work' : 'Open project missions'}</a>` : ''}
     ${script}${records.map((run, i) => {
       const older = records.slice(i + 1).filter(r => r.kind === run.kind && r.roleId === run.roleId &&
-        r.engine === run.engine && r.platform === run.platform && r.version === run.version && r.created < run.created);
+        r.engine === run.engine && r.platform === run.platform && r.version === run.version &&
+        r.editorChannel === run.editorChannel && r.created < run.created);
       return `<details ${(study || mission.cameraLesson) && !i ? 'open' : ''}>
         <summary>${e(runLabel(run))} · ${e(run.id.slice(0, 8))}</summary>
         <p>${label(run)}<br>${link(run)} ${watch(run)}</p>${readings(run)}
@@ -9036,7 +9062,8 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
       </section>` : ''}
       ${mission.toolSearchPlan ? '<p>Review a suggested search to see the exact keywords before sending them to GitHub.</p>' : ''}
       ${researchResults(project, mission, scope)}
-      ${mission.engineStudy && !mission.research?.review ? `<details class="review" ${mission.complete ? '' : 'open'}><summary>${e(mission.engineStudy.engine)} · ${e(mission.engineStudy.version)} · ${e(mission.engineStudy.target)}</summary>
+      ${mission.engineStudy && !mission.research?.review ? `<details class="review" ${mission.complete ? '' : 'open'}><summary>${e(mission.engineStudy.engine)} · ${e(mission.engineStudy.version)}${mission.engineStudy.editorChannel ? ' ' + e(mission.engineStudy.editorChannel) : ''} · ${e(mission.engineStudy.target)}</summary>
+        ${releaseLink(mission.engineStudy.release)}
         <p>These are the excerpts supplied to the team. Proposed fixes still need a test.</p>
         ${Object.entries(mission.engineStudy.sources).map(([key, excerpt]) => `<h4>${e(researchSources[key][0])}</h4><p class="prose">${e(excerpt)}</p>`).join('')}
         <a href="${projectPath(project.id)}/team/${e(mission.engineStudy.roleId)}#research">Back to research</a></details>` : ''}

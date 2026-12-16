@@ -5,12 +5,12 @@ import { environmentLayout } from './environment-layout.mjs';
 import { withEngineSource } from './flight-source.mjs';
 import { environmentProvenance } from './environment-source.mjs';
 import { packageLibraryKit } from './library-kit.mjs';
-import { StudioError } from './studio-fields.mjs';
 import { readGlbDocument } from './glb-model.mjs';
 import { unrealFittingBytes, unrealGarmentFiles } from './unreal-garment-source.mjs';
+import { editorTarget } from './engine-releases.mjs';
 
-export const unrealEnvironmentStable = '5.8.4';
-export const unrealEnvironmentPreview = '5.9.0';
+export const unrealEnvironmentStable = editorTarget('unreal').version;
+export { legacyUnrealPreview as unrealEnvironmentPreview } from './engine-releases.mjs';
 export const unrealEnvironmentProject = 'GameBrainEnvironment.uproject';
 export const unrealEnvironmentMarker = 'Config/GameBrainEnvironmentBuild.json';
 export const unrealAssemblyScript = 'Content/Python/AssemblePinnedGameBrainEnvironment.py';
@@ -104,10 +104,8 @@ const templates = {
 };
 
 export async function stageUnrealEnvironment(options, use) {
-  const { selection, version } = options;
-  if (![unrealEnvironmentStable, unrealEnvironmentPreview].includes(version)) {
-    throw new StudioError(`Choose Unreal Engine ${unrealEnvironmentStable} or the 5.9 Preview project.`, 400);
-  }
+  const { selection } = options;
+  const { version, channel } = editorTarget('unreal', options);
   return withEngineSource(options, async ({ scratch, directory, files, flight, rescue, browserFingerprint }) => {
     const { seed, storm } = selection.timeline.profile;
     const filenames = { 'garment.glb': inputs + 'Garment.glb', 'body-motion.bin': data + 'BodyMotion.bin' };
@@ -139,7 +137,8 @@ export async function stageUnrealEnvironment(options, use) {
       Plugins: ['PythonScriptPlugin', 'EditorScriptingUtilities', 'InterchangeEditor', 'ProceduralMeshComponent'].map(Name => ({ Name, Enabled: true }))
     });
     project['gamebrain-unreal.json'] = json({
-      project: unrealEnvironmentProject, editorVersion: version, editorTarget: 'GameBrainEnvironmentEditor', testSuite: 'GameBrain.Environment'
+      project: unrealEnvironmentProject, editorVersion: version, editorChannel: channel,
+      editorTarget: 'GameBrainEnvironmentEditor', testSuite: 'GameBrain.Environment'
     });
     project[unrealEnvironmentMarker] = json({ schema: 1, recipe: 'gamebrain-environment', ...fittingReceipt });
     await Promise.all(Object.entries(templates).map(async ([path, file]) => { project[path] = await readFile(new URL(file, source)); }));
@@ -147,7 +146,7 @@ export async function stageUnrealEnvironment(options, use) {
     const convertedSha256 = createHash('sha256').update(project[data + 'scene.json']).digest('hex');
     const target = join(scratch, 'environment-unreal.zip');
     await packageLibraryKit(target, Object.fromEntries(Object.entries(project).sort(([left], [right]) => left.localeCompare(right, 'en'))),
-      'environment-unreal.json', { schema: 1, ...provenance, convertedSha256, ...fittingReceipt, preview: version === unrealEnvironmentPreview,
+      'environment-unreal.json', { schema: 1, ...provenance, convertedSha256, ...fittingReceipt, channel, preview: channel === 'preview',
         ...((flight || rescue) && { browserFingerprint }) });
     return await use(target);
   });
