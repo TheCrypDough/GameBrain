@@ -84,9 +84,10 @@ export function createLaunchPlanStore(db, write, project, release, pressVersions
         destinations: link.destinations.map(({ label, clicks }) => ({ label, clicks })),
         ...(steamReports.length && { steamReports, steamReportsOmitted: link.steamReports.length - steamReports.length }) };
     },
-    details(projectId) {
-      const placements = db.prepare(`${placementQuery} ORDER BY p.cancelled_at IS NOT NULL OR p.delivered_at IS NOT NULL,
-        p.target_day, p.rowid DESC`).all(projectId);
+    details(projectId, copyId = null) {
+      const placements = db.prepare(`${placementQuery} AND (? IS NULL OR p.asset_id = ?)
+        ORDER BY p.cancelled_at IS NOT NULL OR p.delivered_at IS NOT NULL,
+        p.target_day, p.rowid DESC`).all(projectId, copyId, copyId);
       const availableByRevision = new Map();
       for (const item of placements) {
         if (item.cancelled_at || item.retired_at || (item.campaign_id && item.press_versions === null)) continue;
@@ -101,11 +102,12 @@ export function createLaunchPlanStore(db, write, project, release, pressVersions
         } else item.availablePress = available;
       }
       return {
-        project: project(projectId),
+        project: project(projectId), copyId,
         placements,
-        approvedCopy: db.prepare(`SELECT a.id, a.title, a.channel, v.label AS revision FROM marketing_asset a
+        approvedCopy: db.prepare(`SELECT a.id, a.title, a.channel, v.label AS revision, v.id AS revision_id,
+            CASE WHEN a.id = ? THEN a.copy END AS copy FROM marketing_asset a
           JOIN revision v ON v.id = a.revision_id WHERE a.project_id = ? AND a.approved_at IS NOT NULL AND a.retired_at IS NULL
-          ORDER BY a.rowid DESC`).all(projectId),
+          AND (? IS NULL OR a.id = ?) ORDER BY a.rowid DESC`).all(copyId, projectId, copyId, copyId),
         releases: db.prepare(`SELECT r.id, r.revision_id, r.created_at, v.label AS revision FROM release r
           JOIN listing l ON l.project_id = r.project_id JOIN revision v ON v.id = r.revision_id
           WHERE r.project_id = ? AND ${availableRelease} ORDER BY r.rowid DESC`).all(projectId)

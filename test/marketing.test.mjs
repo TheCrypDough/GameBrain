@@ -848,6 +848,19 @@ test('plans a channel handoff before launch and attributes activity to the exact
   assert.equal((await send(entry, fields)).status, 404);
   store.marketing.approveCopy(project, copy, '1');
   assert.equal((await send(entry, { ...fields, assetId: untouched })).status, 404);
+  const focused = entry + '?copy=' + copy;
+  async function missingCopy(url) {
+    const html = await (await send(url)).text();
+    assert.match(html, /This link needs one active approved message/u);
+    assert.doesNotMatch(html, /Add placement|name="assetId"|Prepare release handoff|Draft placement analysis/u);
+    assert.ok(html.includes(`href="${entry}"`));
+  }
+  for (const url of [entry + '?copy=', entry + '?copy=' + untouched, focused + '&copy=' + copy, entry + '?copy=' + randomUUID()]) {
+    await missingCopy(url);
+  }
+  const foreign = store.marketing.addCopy(other, { revisionId: addRevision(other, 'Other signal'), ...social });
+  store.marketing.approveCopy(other, foreign, '1');
+  await missingCopy(entry + '?copy=' + foreign);
   assert.equal((await send(entry, { ...fields, day: '2027-02-30' })).status, 400);
   assert.equal((await send(entry, fields, false)).status, 401);
   assert.equal((await send(entry, fields, true, 'https://other.test')).status, 403);
@@ -864,6 +877,9 @@ test('plans a channel handoff before launch and attributes activity to the exact
     await page.context().addCookies([{ name, value, url: origin }]);
     await page.goto(origin + base);
     await page.getByRole('link', { name: 'Plan a launch placement' }).click();
+    assert.equal(await page.locator('#plan-copy input[name=assetId]').inputValue(), copy);
+    assert.equal(await page.locator('#plan-copy .prose').innerText(), social.copy);
+    assert.equal(await page.locator('#plan-copy select').count(), 0);
     await page.getByLabel('Channel or destination').fill(fields.destination);
     await page.getByLabel('Target date', { exact: true }).fill(fields.day);
     await page.getByRole('button', { name: 'Add placement' }).click();
@@ -976,8 +992,22 @@ test('plans a channel handoff before launch and attributes activity to the exact
   const launchHtml = await (await send(entry)).text();
   assert.match(launchHtml, /1 visit ·\s+1 destination click/u);
   assert.match(launchHtml, /Draft placement analysis/u);
+  const sameTitle = store.marketing.addCopy(project, { revisionId: revision, ...social, copy: 'Listen for a second pulse.' });
+  store.marketing.approveCopy(project, sameTitle, '1');
+  const picked = await (await send(focused)).text();
+  assert.ok(picked.includes(social.copy) && picked.includes(campaignId) && picked.includes(releaseId));
+  assert.match(picked, /1 visit ·\s+1 destination click/u);
+  assert.doesNotMatch(picked, /Listen for a second pulse|Private newsletter draft/u);
+  const otherPlan = await (await send(entry + '?copy=' + sameTitle)).text();
+  assert.match(otherPlan, /Listen for a second pulse/u);
+  assert.ok(!otherPlan.includes(social.copy) && !otherPlan.includes(campaignId));
   const analysis = page ? await (async () => {
-    await page.reload();
+    await page.goto(origin + entry);
+    assert.equal(await page.getByLabel('Approved copy').inputValue(), '');
+    assert.equal(await page.getByLabel('Approved copy').evaluate(select => select.validity.valueMissing), true);
+    await page.goto(origin + focused + '#plan-copy');
+    await page.getByRole('link', { name: 'See placements for this message' }).click();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
     await page.locator('#placement-' + id).getByRole('button', { name: 'Draft placement analysis' }).click();
     await page.waitForURL('**/missions/*');
     return new URL(page.url()).pathname;
@@ -1020,6 +1050,8 @@ test('plans a channel handoff before launch and attributes activity to the exact
   } finally { migrated.close(); }
 
   store.marketing.retireCopy(project, copy);
+  await missingCopy(focused);
+  assert.equal((await send(entry, { ...fields, requestId: randomUUID() })).status, 404);
   assert.equal((await send(path + '/copy')).status, 409);
   assert.equal((await send(path + '/press')).status, 409);
   const html = await (await send(entry)).text();
@@ -1185,6 +1217,9 @@ test('turns a delivered placement into approved follow-up copy with a new link t
   }
   const campaigns = new Map(store.audience.campaignTotals(project).map(row => [row.id, [row.visits, row.clicks]]));
   assert.deepEqual([campaigns.get(initialCampaign), campaigns.get(followUpCampaign)], [[2, 1], [1, 1]]);
+  const followPlan = await (await send(launch + '?copy=' + revised.id)).text();
+  assert.ok(followPlan.includes(`href="${launch}#placement-${placementId}"`));
+  assert.ok(followPlan.includes(followUpCampaign) && !followPlan.includes(initialCampaign));
   if (page) {
     await page.goto(origin + `${launch}#placement-${nextId}`);
     assert.equal(await page.locator('#placement-' + nextId).getByRole('link', { name: 'Previous placement' }).getAttribute('href'), `#placement-${placementId}`);

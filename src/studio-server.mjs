@@ -5546,9 +5546,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const base = `/studio/projects/${projectId}/marketing/launch`;
           back = id ? `${base}#placement-${id}` : base;
           if (method === 'GET' && !id) {
-            const details = plan.details(projectId);
+            const copies = url.searchParams.getAll('copy');
+            // A missing parameter opens the project plan. Empty or ambiguous links must never select another message.
+            const copyId = copies.length > 1 ? '' : copies[0] ?? null;
+            const details = plan.details(projectId, copyId);
             const campaigns = details.placements.some(item => item.campaign_id) ? store.audience.campaignTotals(projectId) : [];
-            return page(response, launchPlanPage(details, origin, url.searchParams.get('copy'), new Map(campaigns.map(row => [row.id, row])),
+            return page(response, launchPlanPage(details, origin, new Map(campaigns.map(row => [row.id, row])),
               store.missions.scope(projectId)));
           }
           if (method === 'GET' && action === 'copy') {
