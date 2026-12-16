@@ -1,5 +1,6 @@
 import { creativeGuides } from './creative-guide.mjs';
-import { findSpecialist } from './specialist-roster.mjs';
+import { findSpecialist, specialistConsultant } from './specialist-roster.mjs';
+import { studioLead } from './lead-review.mjs';
 import { canvasQuestionLink, e, layout, projectPath } from './studio-pages.mjs';
 
 const opening = {
@@ -39,7 +40,7 @@ function crew(idea) {
   ];
 }
 
-function ideaPath(base, idea) {
+export function ideaPath(base, idea) {
   return base + '/idea' + (idea.secondary ? '?view=' + idea.direction : '');
 }
 
@@ -57,7 +58,7 @@ function invite(base, idea, { configured, scope, permitted }) {
   return `<p>${guide ? `The ${e(members[0][0])} assigns the work. Each specialist builds on the previous reply.` :
     'Six leads explore the same moment. The Main Studio Agent compares two ways to try it.'}</p>
     <details data-invite><summary>${scope ? 'Bring in the team' : 'Invite the team to plan'}</summary>${people}
-    <form method="post" action="${ideaPath(base, idea)}">
+    <form method="post" action="${ideaPath(base, idea)}#idea-discussion">
       <input type="hidden" name="intent" value="team">
       <input type="hidden" name="requestId" value="${requestId}">
       <input type="hidden" name="scopeId" value="${e(scope?.id)}">
@@ -72,18 +73,57 @@ function invite(base, idea, { configured, scope, permitted }) {
     </form></details>`;
 }
 
+// The same check governs both the form and its POST. Only the current crew
+// and its single-specialist planning drafts can run inside this idea.
+export function ideaAction(idea, mission, plan, { scope, configured, permitted, dispatch }) {
+  if (!dispatch || !configured || !permitted || !scope || mission.complete || mission.stale ||
+    !mission.reviewKey || !mission.tasks.every(t => t.action === 'plan')) return;
+  if (plan) {
+    if (plan.creatorChoice || plan.id !== mission.id || mission.tasks.length !== 1 ||
+      mission.tasks[0].agent_id !== specialistConsultant.id || mission.tasks[0].specialist !== plan.specialist) return;
+  } else {
+    if (mission.id !== (idea.direction ? idea.plan_mission : idea.intro_mission)) return;
+    const members = crew(idea);
+    if (members.length !== mission.tasks.length || !mission.tasks.every((task, i) =>
+      task.specialist === members[i][0] && task.agent_id === (i === members.length - 1 ? studioLead : specialistConsultant).id)) return;
+  }
+  if (mission.state === 'draft' && scope.mode === 'mission') return 'approve';
+  if (mission.state === 'ready') return 'pause';
+  if (mission.state === 'paused') return 'resume';
+}
+
+function controls(base, idea, mission, action) {
+  if (!action) return '';
+  const discussion = mission.id === idea.plan_mission || mission.id === idea.intro_mission;
+  const approve = action === 'approve';
+  const button = approve ? (discussion ? 'Approve discussion' : 'Approve plan') :
+    action === 'pause' ? 'Pause team' : 'Resume team';
+  const note = approve ? 'Local planning only. Building, editing and publishing stay separate.' :
+    `Pausing holds new assignments for this ${discussion ? 'discussion' : 'plan'}. Work already sent can finish.`;
+  return `<form data-control${approve ? ' data-approval' : ''} method="post" action="${ideaPath(base, idea)}">
+    <input type="hidden" name="intent" value="${action}">
+    <input type="hidden" name="missionId" value="${mission.id}">
+    <input type="hidden" name="reviewed" value="${e(mission.reviewKey)}">
+    <small>${note}</small>
+    <div class="row"><button class="${approve ? 'action' : 'quiet'}">${button}</button>
+      ${approve ? `<a data-mission href="${base}/missions/${mission.id}">${discussion ? 'Full mission' : 'Review planning draft'}</a>` : ''}</div>
+    <span role="alert"></span>
+  </form>`;
+}
+
 function proposalOptions(base, mission, task, proposal, production) {
   const saved = JSON.parse(task.proposal_missions || '{}');
   return `<p class="type">${e(task.specialist)} · Recommendation</p>
     <h3>${e(proposal.options[proposal.recommendation - 1].title)}</h3>
     <p>${e(proposal.rationale)}</p>
-    ${proposal.options.map((option, index) => `<details>
+    ${proposal.options.map((option, index) => `<details${production && index === proposal.recommendation - 1 ? ' open' : ''}>
       <summary>${index === proposal.recommendation - 1 ? 'How to try it' : 'Alternative · ' + e(option.title)}</summary>
       <p class="prose" data-suggestion>${e(option.goal)}</p><p class="muted">${e(option.tradeoff)}</p>
       ${option.tasks.map(item => `<p><strong>${e(item.specialist)}</strong> · ${e(item.instructions)}</p>`).join('')}
-      ${!production ? '' : saved[index] ? `<a href="${base}/missions/${e(saved[index])}">Open plan</a>` :
+      ${!production ? '' : saved[index] ? `<a href="#plan-${e(saved[index])}">Open plan</a>` :
         `<form method="post" action="${base}/missions/${mission.id}/tasks/${task.id}/proposal">
-          <input type="hidden" name="option" value="${index}"><button class="quiet">Draft this plan</button></form>`}
+          <input type="hidden" name="fromIdea" value="${e(production)}">
+          <input type="hidden" name="option" value="${index}"><button class="${index === proposal.recommendation - 1 ? 'action' : 'quiet'}">Draft this plan</button></form>`}
     </details>`).join('')}`;
 }
 
@@ -95,26 +135,38 @@ export function meetingProgress(mission, dispatch) {
   const attention = mission.stale || pending?.last_error || ['failed', 'uncertain', 'needs-evidence'].includes(pending?.run_state);
   const live = Boolean(!proposal && pending && !attention && dispatch && mission.state === 'ready');
   const status = attention ? 'Open the mission to check the next step.' : draft ? 'Waiting for your approval.' :
-    !dispatch ? 'Mission dispatch is held.' : live ? `Next up · ${pending.specialist}` : 'Open the mission to check progress.';
+    !dispatch ? 'Mission dispatch is held.' : mission.state === 'paused' ? 'Team paused.' : live ? `Next up · ${pending.specialist}` : 'Open the mission to check progress.';
   const replies = mission.tasks.filter(task => task.answer && !task.lead_proposal);
   const latest = replies.at(-1);
   return { last, proposal, draft, pending, live, status, replies, latest };
 }
 
-export function meetingReport(idea, mission, dispatch, refresh) {
+export function meetingReport(idea, mission, dispatch, refresh, options) {
   const base = projectPath(mission.project_id);
   const path = `${base}/missions/${mission.id}`;
   const { last, proposal, draft, pending, live, status, replies, latest } = meetingProgress(mission, dispatch);
+  const action = options && ideaAction(idea, mission, null, options);
+  if (action === 'approve') {
+    const members = crew(idea);
+    return { live: false, html: `<p role="status">Waiting for your approval.</p>
+      <ol class="idea-assignments">${members.map(([name, duty]) =>
+        `<li><strong>${e(name)}</strong> · ${e(duty)}</li>`).join('')}</ol>
+      <details data-history><summary>Question and full assignments</summary>
+        <p class="prose">${e(mission.goal)}</p>
+        ${mission.tasks.map(task => `<p class="prose"><strong>${e(task.specialist)}</strong> · ${e(task.instructions)}</p>`).join('')}
+      </details>${controls(base, idea, mission, action)}` };
+  }
   const excerpt = latest && [...latest.answer];
   const work = live && idea && crew(mission.id === idea.intro_mission ? {} : idea).find(([name]) => name === pending.specialist);
   const handoff = latest && !proposal ? `<p class="idea-handoff"><strong>${e(latest.specialist)}</strong>
     ${e(excerpt.slice(0, 160).join('').trimEnd())}${excerpt.length > 160 ? '…' : ''}</p>` : '';
-  const html = `${proposal ? proposalOptions(base, mission, last, proposal, idea?.plan_mission === mission.id)
+  const html = `${proposal ? proposalOptions(base, mission, last, proposal, idea?.plan_mission === mission.id && idea.direction)
     : `${handoff}<p role="status">${e(status)}${work ? `<small>${e(work[1])}</small>` : ''}</p>`}
     <details data-history><summary>Discussion · ${replies.length} of ${mission.tasks.length - 1} replies</summary>
       <p class="prose"><strong>You</strong> · ${e(mission.goal)}</p>
       ${replies.map(task => `<p class="prose"><strong>${e(task.specialist)}</strong> · ${e(task.answer)}</p>`).join('')}
     </details>
+    ${controls(base, idea, mission, action)}
     <div class="row"><a data-mission class="${draft ? 'action' : ''}" href="${path}">${draft ? 'Review and approve' : 'Full mission'}</a>
       ${live ? `<a data-refresh href="${refresh ?? ideaPath(base, idea)}">Check for replies</a>` : ''}</div>`;
   return { html, live };
@@ -189,15 +241,35 @@ export function planNavigation(base, idea, plan) {
   return { heading: 'Your plan · ' + plan.specialist, links, cue, previous };
 }
 
-export function pickedPlan(base, idea, plan) {
-  const { heading, links, cue, previous } = planNavigation(base, idea, plan);
-  const actions = links.map(({ href, label }, i) =>
-    `<a${i ? '' : ' class="action"'} href="${href}">${label}</a>`).join('');
-  return `<section class="picked-plan"><p class="type">${e(heading)}</p><h3>${e(plan.title)}</h3>
-    ${cue}<div class="row">${actions}</div>${previous}</section>`;
+export function planReport(base, idea, plan, mission, options) {
+  const { live, status } = meetingProgress(mission, options.dispatch);
+  const action = ideaAction(idea, mission, plan, options);
+  if (action === 'approve') {
+    const html = `<p class="prose">${e(mission.goal)}</p><p class="prose">${e(mission.tasks[0].instructions)}</p>
+      ${controls(base, idea, mission, action)}`;
+    return { live: false, html: pickedPlan(base, idea, plan, { html, review: true }) };
+  }
+  const answer = mission.complete && mission.tasks.length === 1 && mission.tasks[0].answer;
+  const html = answer ? `<p class="prose idea-handoff">${e(answer)}</p>` :
+    `<p role="status">${e(status)}</p>${live ? `<a data-refresh href="${ideaPath(base, idea)}#plan-${plan.id}">Check for reply</a>` : ''}`;
+  return { live, html: pickedPlan(base, idea, plan, { html: html + controls(base, idea, mission, action) }) };
 }
 
-function nextStep(base, idea, scope, plans) {
+export function pickedPlan(base, idea, plan, report) {
+  const { heading, links, cue, previous } = planNavigation(base, idea, plan);
+  const actions = links.filter(link => !report?.review || link.href !== base + '/missions/' + plan.id)
+    .map(({ href, label }, i) => `<a${i ? '' : ' class="action"'} href="${href}">${label}</a>`).join('');
+  const navigation = cue + (actions ? `<div class="row">${actions}</div>` : '') + previous;
+  // A playable rehearsal and an audience pitch already work from the proposal.
+  // Keep those and any existing work ahead of the extra planning step.
+  const resume = plan.film || idea.direction === 'content' || plan.board || plan.build;
+  const work = report?.html ?? '';
+  return `<section class="picked-plan"><p class="type">${e(heading)}</p><h3>${e(plan.title)}</h3>
+    ${resume ? navigation + work : work + navigation}</section>`;
+}
+
+function nextStep(base, idea, options) {
+  const { scope, plans, meeting } = options;
   const { guide } = ideaDiscussion(idea);
   const { title, lesson } = creativeGuides[guide];
   const question = canvasQuestionLink(base, 'brief', idea.brief_id);
@@ -205,7 +277,11 @@ function nextStep(base, idea, scope, plans) {
     interactive: '/content/playable-film', content: '/content' }[idea.direction];
   const needsBuild = guide === 'game' && scope && !scope.actions.includes('build');
   return `<p class="type">${directions[idea.direction][0]}</p><h2>${title}</h2><p>${lesson}</p>
-    ${plans.map(plan => pickedPlan(base, idea, plan)).join('')}
+    ${plans.map(plan => {
+      if (plan.creatorChoice) return pickedPlan(base, idea, plan);
+      const { html, live } = planReport(base, idea, plan, meeting(plan.id), options);
+      return `<div id="plan-${plan.id}" data-plan="${plan.id}"${live ? ' data-live' : ''}>${html}</div>`;
+    }).join('')}
     ${plans.some(p => p.creatorChoice) && !plans.some(p => p.film?.draft || p.film?.otherDraft)
       ? `<p><a href="${base}${target}">Create another choice</a></p>` : ''}
     <div class="row">${plans.length && idea.direction === 'interactive' ? '' :
@@ -245,7 +321,7 @@ export function ideaRoom(project, idea, options) {
   const base = projectPath(project.id);
   const { intro, plan, dispatch } = options;
   const report = mission => {
-    const { html, live } = meetingReport(idea, mission, dispatch);
+    const { html, live } = meetingReport(idea, mission, dispatch, undefined, options);
     return `<div data-meeting="${mission.id}"${live ? ' data-live' : ''}>${html}</div>`;
   };
   const current = idea.direction ? plan : intro;
@@ -254,7 +330,7 @@ export function ideaRoom(project, idea, options) {
     ${idea.direction && intro ? `<details class="idea-earlier"><summary>From the first discussion</summary>${report(intro)}</details>` : ''}
     ${!current && options.configured && options.permitted ? borrow(options.other, idea) : ''}
     ${current ? report(current) : invite(base, idea, options)}</section>`;
-  const work = `<section id="idea-direction">${idea.direction ? nextStep(base, idea, options.scope, options.plans) : choiceForm(base, idea, project)}</section>`;
+  const work = `<section id="idea-direction">${idea.direction ? nextStep(base, idea, options) : choiceForm(base, idea, project)}</section>`;
   return layout(idea.direction ? project.title : 'Explore an idea', `<div class="idea-room">
     <nav aria-label="Idea navigation"><a href="/studio">← Studio</a><a href="${base}">Project</a>
       ${current ? `<a href="${base}?team=${idea.direction || 'leads'}#project-team">Project conversation</a>` : ''}

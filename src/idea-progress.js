@@ -12,7 +12,7 @@ if (mode) {
 
 // A suggestion stays editable. Moving it into the note never sends a request.
 function offerSuggestions() {
-  const note = invite?.querySelector('[name=emphasis]');
+  const note = invite?.isConnected && invite.querySelector('[name=emphasis]');
   if (!note) return;
   for (const goal of document.querySelectorAll('.idea-earlier [data-suggestion]')) {
     const button = document.createElement('button');
@@ -44,38 +44,118 @@ for (const link of document.querySelectorAll('[data-switch]')) {
   link.addEventListener(link.tagName === 'FORM' ? 'submit' : 'click', keepNote);
 }
 
-// Only refresh the report. The creator may be typing, reading a reply or choosing a format.
-for (const node of document.querySelectorAll('[data-meeting][data-live]')) {
+for (const node of document.querySelectorAll('[data-meeting], [data-plan]')) watchReport(node);
+
+// The creator can fill out the format and credits before inviting the leads.
+// Use the normal authenticated redirect, keeping the unsent fields in this tab.
+if (invite && document.querySelector('.idea-format')) {
+  const form = invite.querySelector('form');
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const submit = form.querySelector('button');
+    if (submit.disabled) return;
+    submit.disabled = true;
+    try {
+      const response = await fetch(form.action, { method: 'POST', body: new URLSearchParams(new FormData(form)) });
+      if (!response.ok || new URL(response.url).pathname !== location.pathname) throw new Error();
+      const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+      const discussion = page.querySelector('#idea-discussion');
+      const node = discussion?.querySelector('[data-meeting]');
+      if (!node || !page.querySelector('.idea-format')) throw new Error();
+      const inside = form.contains(document.activeElement) || document.activeElement === document.body;
+      document.querySelector('.idea-room > nav').replaceWith(page.querySelector('.idea-room > nav'));
+      document.querySelector('#idea-discussion').replaceWith(discussion);
+      watchReport(node);
+      if (inside) {
+        const heading = discussion.querySelector('h2');
+        heading.tabIndex = -1;
+        heading.focus({ preventScroll: true });
+        discussion.scrollIntoView();
+      }
+    } catch {
+      const error = document.createElement('p');
+      error.setAttribute('role', 'alert');
+      error.textContent = 'Could not confirm the invitation. Check the project before sending again.';
+      form.append(error);
+    }
+  });
+}
+
+// Each discussion or chosen plan owns its report. Leave the direction form,
+// sister crew, other plans and any unsent note alone while work runs.
+function watchReport(node) {
   const url = new URL(location.pathname, location.origin);
   const view = new URLSearchParams(location.search).get('view');
   if (view) url.searchParams.set('view', view);
-  url.searchParams.set('progress', node.dataset.meeting);
-  let last;
+  url.searchParams.set('progress', node.dataset.meeting || node.dataset.plan);
+  let last, timer, generation = 0;
+  function schedule(delay) {
+    timer = setTimeout(check, delay);
+  }
+  function render({ html, live }) {
+    if (last === html) return;
+    const history = node.querySelector('[data-history]');
+    const focus = document.activeElement;
+    const reading = history && focus === history.querySelector('summary');
+    const inside = node.contains(focus);
+    const usingControl = focus.closest('[data-control]');
+    const expanded = history?.open;
+    node.innerHTML = html;
+    node.toggleAttribute('data-live', live);
+    offerSuggestions();
+    if (expanded) node.querySelector('[data-history]').open = true;
+    if (inside) {
+      const target = (reading && node.querySelector('[data-history] summary')) ||
+        (usingControl && node.querySelector('[data-control] button')) ||
+        node.querySelector('[role=status], h3, [data-mission], a.action');
+      if (target) {
+        if (target.tabIndex < 0) target.tabIndex = -1;
+        target.focus({ preventScroll: true });
+      }
+    }
+    last = html;
+  }
   async function check() {
+    const token = generation;
     if (!document.hidden) {
       try {
         const response = await fetch(url, { redirect: 'error', cache: 'no-store' });
         if (!response.ok) return;
-        const { html, live } = await response.json();
-        if (last !== html) {
-          const history = node.querySelector('[data-history]');
-          const focus = document.activeElement;
-          const restore = focus === history.querySelector('summary') ? '[data-history] summary' :
-            node.contains(focus) ? '[data-mission]' : null;
-          const expanded = history.open;
-          node.innerHTML = html;
-          offerSuggestions();
-          node.querySelector('[data-history]').open = expanded;
-          if (restore) node.querySelector(restore).focus({ preventScroll: true });
-          last = html;
-        }
-        if (!live) return;
+        const report = await response.json();
+        if (token !== generation) return;
+        render(report);
+        if (!report.live) return;
       } catch {
-        // A manual refresh link stays available after a lost connection or expired session.
+        // The manual refresh link stays available after a lost connection.
         return;
       }
     }
-    setTimeout(check, 2500);
+    schedule(2500);
   }
-  setTimeout(check, 1500);
+  if (node.hasAttribute('data-live')) schedule(1500);
+
+  node.addEventListener('submit', async event => {
+    const form = event.target;
+    if (!form.matches('[data-control]')) return;
+    event.preventDefault();
+    if (form.hasAttribute('aria-busy') || form.querySelector('button').disabled) return;
+    // A pending poll cannot restore a previous state over a pause or resume.
+    generation++;
+    clearTimeout(timer);
+    form.setAttribute('aria-busy', 'true');
+    form.querySelector('button').setAttribute('aria-disabled', 'true');
+    try {
+      const response = await fetch(form.action, { method: 'POST', headers: { Accept: 'application/json' },
+        body: new URLSearchParams(new FormData(form)), redirect: 'error' });
+      if (!response.ok) throw new Error();
+      const report = await response.json();
+      render(report);
+      if (report.live) schedule(1500);
+    } catch {
+      // The host may already have accepted this change. Never retry a POST.
+      form.removeAttribute('aria-busy');
+      form.querySelector('button').disabled = true;
+      form.querySelector('[role=alert]').textContent = 'Could not confirm the change. Open the mission to check its status.';
+    }
+  });
 }

@@ -929,6 +929,17 @@ test('one idea keeps the opening discussion and playable-film handoffs in one pr
   assert.ok((await (await send(base + '/canvas')).text()).includes(room));
   assert.equal((await send('/studio/idea/explore', { requestId, brief: 'A different idea' })).status, 409);
   const ask = { intent: 'team', requestId: idea().intro_id, scopeId: '', mode: 'mission', emphasis: 'Keep the wait meaningful.' };
+  if (screen) {
+    await screen.locator('input[value=interactive]').check();
+    await screen.getByLabel('Project title').fill('Between floors');
+    await screen.locator('[data-invite] > summary').tap();
+    await screen.locator('[name=emphasis]').fill(ask.emphasis);
+    await screen.getByRole('button', { name: 'Allow planning and draft discussion' }).tap();
+    await screen.locator('[data-approval]').waitFor();
+    assert.equal(await screen.getByLabel('Project title').inputValue(), 'Between floors');
+    assert.equal(await screen.locator('input[value=interactive]').isChecked(), true);
+    assert.equal(store.project(project).title.startsWith('Untitled idea'), true);
+  }
   assert.equal(await post(room, ask), room);
   assert.equal(await post(room, ask), room);
   const scope = store.missions.scope(project);
@@ -946,13 +957,17 @@ test('one idea keeps the opening discussion and playable-film handoffs in one pr
     assert.equal(await worker.tick(), false);
     const path = base + '/missions/' + id;
     assert.match(await (await send(path)).text(), /Back to your idea/u);
-    await post(path + '/authorize', { mode: 'mission', reviewed: mission.reviewKey });
+    const approval = { intent: 'approve', missionId: id, reviewed: mission.reviewKey };
+    assert.equal((await send(room, { ...approval, reviewed: randomUUID() })).status, 409);
+    assert.equal(details(id).state, 'draft');
     if (screen && id === intro) {
-      await screen.goto(origin + room);
       await screen.locator('[data-history] summary').tap();
-      await screen.locator('input[value=interactive]').check();
-      await screen.getByLabel('Project title').fill('Between floors');
-    }
+      await screen.getByRole('button', { name: 'Approve discussion' }).tap();
+      await screen.locator('[data-meeting][data-live]').waitFor();
+      assert.equal(await screen.getByLabel('Project title').inputValue(), 'Between floors');
+      await screen.getByLabel('Project title').focus();
+    } else assert.equal(await post(room, approval), room + '#idea-discussion');
+    assert.equal((await send(room, approval)).status, 409);
     for (let i = 0; i < mission.tasks.length * 2; i++) {
       await worker.tick();
       await runner.stop();
@@ -1090,6 +1105,20 @@ test('one idea offers each production route, honors Scoped YOLO and rejects stal
     assert.equal(plan.state, 'ready');
     assert.equal(plan.brief_id, choose.briefId);
     assert.equal(plan.goal, guide.question);
+    const control = { intent: 'pause', missionId: plan.id, reviewed: plan.reviewKey };
+    assert.equal((await send(room, { ...control, intent: 'approve' })).status, 409);
+    if (direction === 'film' && screen) {
+      await screen.getByRole('button', { name: 'Pause team' }).tap();
+      await screen.getByText('Team paused.').waitFor();
+      assert.equal(store.missions.details(project, plan.id).state, 'paused');
+      await screen.getByRole('button', { name: 'Resume team' }).tap();
+      await screen.locator('[data-meeting][data-live]').waitFor();
+    } else {
+      assert.equal(await post(room, control), room + '#idea-discussion');
+      assert.equal((await send(room, control)).status, 409);
+      assert.equal(await post(room, { ...control, intent: 'resume' }), room + '#idea-discussion');
+    }
+    assert.equal(store.missions.details(project, plan.id).state, 'ready');
     assert.deepEqual(plan.tasks.map(task => task.specialist), [findSpecialist(guide.lead).name,
       ...guide.team.map(([id]) => findSpecialist(id).name), studioLead.name]);
     assert.ok(plan.tasks.every(task => task.action === 'plan'));
@@ -5635,8 +5664,24 @@ for (const direction of ['game', 'film']) {
     const transport = process.env.GAMEBRAIN_TEST_REVIEW_TRANSPORT === '1';
     const { store, post, send, worker, runner, mediaRoot, origin, screen } =
       await crewStudio(t, { model, delegate: true, fixture, packets, recovery, transport });
-    const briefId = randomUUID();
+    let briefId = randomUUID();
     const brief = game ? 'Turn a ferry to face the pier.' : 'An elevator stops. A bell rings.';
+    if (screen) {
+      await screen.goto(origin + '/studio');
+      briefId = await screen.locator('.idea-start [name=requestId]').inputValue();
+      await screen.locator('#idea-brief').fill(brief);
+      await screen.getByRole('button', { name: 'Explore this idea' }).tap();
+      await screen.waitForURL('**/projects/*/idea');
+      await screen.locator('input[value=' + direction + ']').check();
+      await screen.getByLabel('Project title').fill('Night shift');
+      await screen.getByText(/Credit and listing text/u).tap();
+      await screen.getByLabel('Creator name').fill('Crew');
+      await screen.locator('textarea[name=description]').fill('Test.');
+      await screen.getByRole('button', { name: 'Set project direction' }).tap();
+      await screen.locator('[data-invite] > summary').tap();
+      await screen.getByRole('button', { name: 'Allow planning and draft discussion' }).tap();
+      await screen.locator('[data-approval]').waitFor();
+    }
     const room = await post('/studio/idea/explore', { requestId: briefId, brief });
     const project = room.split('/')[3];
     const base = room.slice(0, -5);
@@ -5653,10 +5698,34 @@ for (const direction of ['game', 'film']) {
     assert.match(await projectPage(), /Waiting for your approval/u);
     const scopeId = initial.id;
     const simple = base + '/prototype/' + briefId;
-    const approve = async id => {
+    const approve = async (id, inRoom = false) => {
       const mission = () => store.missions.details(project, id);
       assert.equal(mission().state, 'draft');
-      await post(base + '/missions/' + id + '/authorize', { mode: 'mission', reviewed: mission().reviewKey });
+      const gate = { intent: 'approve', missionId: id, reviewed: mission().reviewKey };
+      if (inRoom && screen) {
+        const node = screen.locator('[' + (id === discussion ? 'data-meeting' : 'data-plan') + '="' + id + '"]');
+        assert.equal(await node.locator('[name=reviewed]').inputValue(), gate.reviewed);
+        if (id === discussion) {
+          assert.deepEqual(await node.locator('.idea-assignments strong').allTextContents(), mission().tasks.map(t => t.specialist));
+          await node.getByText('Question and full assignments').tap();
+          for (const task of mission().tasks) assert.ok((await node.innerText()).includes(task.instructions));
+        }
+        await node.getByRole('button', { name: id === discussion ? 'Approve discussion' : 'Approve plan' }).tap();
+        await node.locator('[data-refresh]').waitFor();
+        assert.equal(mission().state, 'ready');
+        await node.getByRole('button', { name: 'Pause team' }).tap();
+        await node.getByText('Team paused.').waitFor();
+        assert.equal(mission().state, 'paused');
+        assert.equal(await worker.tick(), false);
+        await node.getByRole('button', { name: 'Resume team' }).tap();
+        await node.locator('[data-refresh]').waitFor();
+        assert.equal(mission().state, 'ready');
+      } else if (inRoom) {
+        assert.equal(await post(room, gate), room + (id === discussion ? '#idea-discussion' : '#plan-' + id));
+      } else {
+        assert.equal((await send(room, gate)).status, 404);
+        await post(base + '/missions/' + id + '/authorize', { mode: 'mission', reviewed: gate.reviewed });
+      }
       if (game && id === discussion) {
         assert.match(await (await send(simple)).text(), /could interrupt work/u);
         assert.equal((await send(simple, { allow: 'game', scopeId, mode: 'mission' })).status, 409);
@@ -5669,26 +5738,44 @@ for (const direction of ['game', 'film']) {
       }
       return mission().tasks.at(-1);
     };
-    const lead = await approve(discussion);
+    const lead = await approve(discussion, true);
     const recommendation = JSON.parse(lead.lead_proposal);
     assert.match(await canvas(), /Main Studio Agent recommends[\s\S]*Compare options/u);
     assert.doesNotMatch(await canvas(), /<form|<textarea/u);
     assert.ok((await projectPage()).includes('Main Studio Agent recommends'));
+    const projectTab = screen && await screen.context().newPage();
     if (screen) {
-      await screen.goto(origin + base);
-      await screen.getByRole('link', { name: 'Review team options' }).tap();
-      const panel = screen.locator('#project-team');
+      projectTab.setDefaultTimeout(7000);
+      const report = screen.locator('[data-meeting]');
+      await report.locator('h3').waitFor();
+      assert.equal(await report.locator('h3').innerText(), recommendation.options[recommendation.recommendation - 1].title);
+      assert.equal(await report.locator('[data-history]').evaluate(el => el.open), true);
+      const offer = report.locator('form').filter({ has: screen.locator('[name=option][value="1"]') });
+      if (recommendation.recommendation === 1) await report.getByText(/Alternative ·/u).tap();
+      assert.ok(await offer.locator('button').isVisible());
+      await projectTab.goto(origin + base);
+      await projectTab.getByRole('link', { name: 'Review team options' }).tap();
+      const panel = projectTab.locator('#project-team');
       assert.equal(await panel.locator('h4').innerText(), recommendation.options[recommendation.recommendation - 1].title);
-      assert.equal(await screen.evaluate(() => document.documentElement.scrollWidth), 375);
+      assert.equal(await projectTab.evaluate(() => document.documentElement.scrollWidth), 375);
       if (recommendation.recommendation === 1) await panel.getByText(/Alternative ·/u).tap();
-      await panel.locator('form').filter({ has: screen.locator('[name=option][value="1"]') }).locator('button').tap();
-      await screen.waitForURL('**/missions/*');
-      assert.equal(await screen.getByText('Return to the team discussion').getAttribute('href'), base + '?team=' + direction + '#project-team');
+      await offer.locator('button').tap();
+      await screen.locator('[data-plan] [data-approval]').waitFor();
+      await panel.locator('form').filter({ has: projectTab.locator('[name=option][value="1"]') }).locator('button').tap();
+      await projectTab.waitForURL('**/missions/*');
+      assert.equal(await projectTab.getByText('Return to the team discussion').getAttribute('href'), base + '?team=' + direction + '#project-team');
     }
-    const chosen = await post(base + '/missions/' + discussion + '/tasks/' + lead.id + '/proposal', { option: '1' });
-    if (screen) assert.equal(screen.url(), origin + chosen);
+    const proposal = base + '/missions/' + discussion + '/tasks/' + lead.id + '/proposal';
+    const chosen = await post(proposal, { option: '1' });
+    if (screen) {
+      assert.equal(projectTab.url(), origin + chosen);
+      await projectTab.close();
+    }
     const id = chosen.split('/').at(-1);
-    assert.equal(store.ideaPlans(project)[0].id, id);
+    assert.equal(await post(proposal, { option: '1', fromIdea: direction }), room + '#plan-' + id);
+    assert.equal((await send(proposal, { option: '0', fromIdea: 'interactive' })).status, 409);
+    if (screen) assert.equal(screen.url(), origin + room + '#plan-' + id);
+    assert.deepEqual(store.ideaPlans(project).map(plan => plan.id), [id]);
     assert.ok((await canvas()).includes(chosen));
     assert.match(await canvas(), /Review planning draft/u);
     assert.match(await (await send(room)).text(), /Review planning draft/u);
@@ -5698,9 +5785,23 @@ for (const direction of ['game', 'film']) {
       assert.equal((await send(simple, { allow: 'game', scopeId, mode: 'mission' })).status, 409);
       assert.equal(store.missions.scope(project).id, scopeId);
     }
-    await approve(id);
+    const reply = await approve(id, true);
     const start = (game ? simple : base + '/content/storyboards') + '?fromPlan=' + id;
     const handoff = store.missions.productionHandoff(project, id, direction);
+    assert.equal((await send(room, { intent: 'pause', missionId: id,
+      reviewed: store.missions.details(project, id).reviewKey })).status, 409);
+    const report = await (await send(room + '?progress=' + id)).json();
+    assert.ok(!report.live && report.html.includes(start));
+    if (screen) {
+      const plan = screen.locator('[data-plan]');
+      await plan.locator('.idea-handoff').waitFor();
+      assert.equal(await plan.locator('.idea-handoff').textContent(), reply.answer);
+      assert.equal(await screen.evaluate(() => document.documentElement.scrollWidth), 375);
+      const target = start + (game ? '' : '#new-sequence');
+      await plan.locator('a.action').tap();
+      await screen.waitForURL(origin + target);
+      assert.equal(await screen.locator('input[name="planDigest"]').first().inputValue(), handoff.digest);
+    }
     const chosenWork = await canvas();
     assert.ok(chosenWork.includes(start) && chosenWork.includes(teamLink), chosenWork);
     assert.equal((await send(start)).status, 200);
@@ -6455,6 +6556,7 @@ test('one idea keeps both crews, a film storyboard and a playable rehearsal thro
   assert.equal((await send(room, ask)).status, 409);
   assert.equal((await send(second, { ...ask, requestId: first.plan_id })).status, 409);
   assert.equal((await send(second + '&progress=' + firstId)).status, 404);
+  assert.equal((await send(second + '&progress=' + filmId)).status, 404);
   assert.equal(store.missions.list(project).length, count);
   assert.deepEqual(store.missions.scope(project), scope);
   if (screen) {
@@ -6475,6 +6577,8 @@ test('one idea keeps both crews, a film storyboard and a playable rehearsal thro
   assert.equal(await post(second, ask), second);
   const secondId = store.studioIdea(project, 'interactive').plan_mission;
   assert.notEqual(firstId, secondId);
+  assert.equal((await send(room, { intent: 'approve', missionId: secondId,
+    reviewed: store.missions.details(project, secondId).reviewKey })).status, 404);
   const projectTeam = base + '?team=interactive#project-team';
   const poll = base + '/team-discussion?panel=interactive&meeting=';
   assert.equal((await send(poll + firstId)).status, 409);

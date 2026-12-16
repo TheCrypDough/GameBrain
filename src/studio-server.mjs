@@ -153,7 +153,7 @@ import { maxInspectionImageBytes } from './raster-image.mjs';
 import { liveCanvasPage, liveCanvasFeed, workingPanel, crewUpdate, crewReports } from './live-canvas-page.mjs';
 import { filmScene, playableScenes, gameScenes, gameScreeningPath } from './saved-scenes.mjs';
 import { ideaPage, storyEditorPage, videoIdeaPage } from './idea-page.mjs';
-import { ideaDiscussion, ideaRoom, meetingReport } from './idea-room.mjs';
+import { ideaAction, ideaDiscussion, ideaPath, ideaRoom, meetingReport, planReport } from './idea-room.mjs';
 import { canvasTeamDecisions, projectDiscussion, projectTeam } from './project-team.mjs';
 import { firstChoicePage, planStagePage } from './plan-stage-page.mjs';
 import { stagePlacements } from './plan-stage.mjs';
@@ -1898,14 +1898,30 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const scope = store.missions.scope(projectId);
           const permitted = scope ? canConsultSpecialists(scope) && canPlanCanvasReply(scope) : Boolean(prototypeWorkspace);
           const configured = Boolean(runner.localTextConfigured && typeof runner.validateTask === 'function');
-          if (method === 'GET') {
-            if (url.searchParams.has('progress')) {
-              const id = url.searchParams.get('progress');
-              if (!id || ![idea.intro_mission, idea.plan_mission].includes(id)) throw new StudioError('Discussion not found.', 404);
-              return canvasReply(response, meetingReport(idea, meeting(id), missionDispatch));
+          const options = { configured, permitted, scope, dispatch: missionDispatch, meeting };
+          if ((method === 'GET' && url.searchParams.has('progress')) || (method === 'POST' && ['approve', 'pause', 'resume'].includes(fields.intent))) {
+            const id = fields ? fields.missionId : url.searchParams.get('progress');
+            const discussion = id && [idea.intro_mission, idea.plan_mission].includes(id);
+            const findPlan = () => store.ideaPlans(projectId, view).find(plan => !plan.creatorChoice && plan.id === id);
+            const plan = discussion ? null : findPlan();
+            if (!discussion && !plan) throw new StudioError('Planning work not found in this idea.', 404);
+            if (fields) {
+              const draft = meeting(id);
+              if (ideaAction(idea, draft, plan, options) !== fields.intent || draft.reviewKey !== fields.reviewed) {
+                throw new StudioError('Reopen the mission to check the current planning work.', 409);
+              }
+              if (fields.intent === 'approve') store.missions.authorize(projectId, id, 'mission', fields.reviewed);
+              else store.missions.setPaused(projectId, id, fields.intent === 'pause');
+              if (request.headers.accept !== 'application/json') {
+                return redirect(response, back + (discussion ? '#idea-discussion' : '#plan-' + id));
+              }
             }
+            return canvasReply(response, discussion ? meetingReport(idea, meeting(id), missionDispatch, undefined, options) :
+              planReport(`/studio/projects/${projectId}`, idea, fields ? findPlan() : plan, meeting(id), options));
+          }
+          if (method === 'GET') {
             response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'; connect-src 'self'");
-            return page(response, ideaRoom(project, idea, { configured, permitted, scope, dispatch: missionDispatch,
+            return page(response, ideaRoom(project, idea, { ...options,
               intro: meeting(idea.intro_mission), plan: meeting(idea.plan_mission), other: meeting(idea.other_mission),
               plans: store.ideaPlans(projectId, view) }));
           }
@@ -6941,17 +6957,20 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               return redirect(response, `${index}/${draftId}`);
             }
             if (operation === 'tasks' && taskAction === 'proposal') {
-              const { option } = await formData(request);
+              const { option, fromIdea } = await formData(request);
+              const idea = fromIdea && store.studioIdea(projectId, fromIdea);
+              if (fromIdea && idea?.plan_mission !== missionId) throw new StudioError('Reopen this team’s recommendation.', 409);
+              const destination = id => idea ? ideaPath(`/studio/projects/${projectId}`, idea) + '#plan-' + id : `${index}/${id}`;
               const { existing, selected, current, frozenInputs } = missions.proposalSelection(projectId, missionId, taskId, option);
               const inline = request.headers.accept === 'application/json';
               if (existing && inline) return canvasReply(response, { id: existing, existing: true });
-              if (existing) return redirect(response, `${index}/${existing}`);
+              if (existing) return redirect(response, destination(existing));
               const inputs = frozenInputs ?? await Promise.all(selected.tasks.map(task =>
                 runner.prepareProposalTask?.(task, current.workspace) ?? { workspace: current.workspace }));
               const draftId = missions.draftProposal(projectId, missionId, taskId, option, (task, input) => runner.validateTask?.(task, input),
                 { scopeId: current.id, inputs });
               if (inline) return canvasReply(response, { id: draftId }, 201);
-              return redirect(response, `${index}/${draftId}`);
+              return redirect(response, destination(draftId));
             }
             if (operation === 'tasks' && taskAction === 'library') {
               if (!libraryFiles) throw new StudioError('The Library is unavailable on this host.', 409);
