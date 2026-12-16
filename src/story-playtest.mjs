@@ -5,6 +5,11 @@ export const storyRuns = {
   victory: 'Check each clue and both choices, then take the winning route and verify the ending.'
 };
 
+export function storyChoiceOrder({ scene }, index) {
+  return (scene.length + index) % 2
+    ? { advance: '#other', mistake: '#action' } : { advance: '#action', mistake: '#other' };
+}
+
 export function storyChecks(game, run, profile) {
   const steps = [];
   const phone = profile === 'phone';
@@ -13,8 +18,7 @@ export function storyChecks(game, run, profile) {
   const input = selector => steps.push({ operation: phone ? 'tap' : 'click', selector });
   const hidden = selector => steps.push({ operation: 'expect hidden', selector });
   const decision = i => 'Decision ' + (i + 1) + ' / ' + count;
-  const route = game.turns.map(({ scene }, i) => (scene.length + i) % 2
-    ? { advance: '#other', mistake: '#action' } : { advance: '#action', mistake: '#other' });
+  const route = game.turns.map(storyChoiceOrder);
   function restart() {
     input('#reset');
     text('#turn', decision(0));

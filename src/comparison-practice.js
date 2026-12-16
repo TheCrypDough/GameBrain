@@ -17,7 +17,7 @@
   function openSide(button, index) {
     const pair = document.querySelector('[data-compare-pair]');
     const play = pair?.querySelector('[data-compare-play]');
-    const choose = document.querySelectorAll('[data-outcome-replay] button, [data-hold-player] button')[index] ??
+    const choose = document.querySelectorAll('[data-outcome-replay] button, [data-hold-player] button, [data-crew-version] button')[index] ??
       (play || pair?.querySelector('video') ? pair.querySelectorAll('.compare-switch button')[index] : null);
     const side = document.querySelectorAll('#comparison-versions .comparison-version')[index];
     const player = side?.querySelector('iframe,video');
@@ -27,7 +27,7 @@
       if (choose) {
         choose.click();
         if (play && !pair.querySelector('iframe')) play.click();
-        choose.scrollIntoView({ block: 'start' });
+        (choose.closest('[data-crew-version]') ?? choose).scrollIntoView({ block: 'start' });
         choose.focus({ preventScroll: true });
       } else {
         // With no matching mark the creator chooses the point in the cut.
@@ -35,7 +35,7 @@
         player.scrollIntoView({ block: 'center' });
         player.focus({ preventScroll: true });
       }
-      const container = choose?.closest('#compare-outcomes, [data-compare-pair]') ?? player;
+      const container = choose?.closest('#compare-outcomes, [data-compare-pair], .crew-view') ?? player;
       container.after(back);
       back.onclick = () => {
         const active = choose && [...choose.parentElement.querySelectorAll('button')].findIndex(b => b.getAttribute('aria-pressed') === 'true');

@@ -182,6 +182,31 @@ main { padding-bottom: 72px; }
 .production-trial button { min-height: 44px; }
 .production-trial [role=status]:empty { display:none; }
 .production-trial [data-result] { color: var(--ink); }
+.crew-comparison { margin: 24px 0 16px; overflow-wrap: anywhere; }
+.crew-comparison > .row { justify-content: space-between; }
+.crew-comparison h1 { margin: 20px 0 6px; font-size: clamp(1.35rem, 3vw, 2rem); }
+.crew-comparison p { margin-block: 8px; }
+.crew-check { font-size: 1.1rem; color: var(--accent); }
+.crew-comparison details { margin: 12px 0; }
+.crew-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+[data-crew-version] { padding: 14px; background: #202321; border-top: 2px solid #91e4c9; }
+[data-crew-version] + [data-crew-version] { border-color: var(--accent); }
+[data-crew-version] h2 { font-size: 1.04rem; margin: 0; }
+[data-crew-version] h2 span, .crew-proof { font-size: .9rem; font-weight: normal; color: #c8cbc7; }
+[data-crew-version] button { min-height: 44px; }
+[data-crew-version] iframe, [data-crew-version] video { display: block; width: 100%; border: 0; margin-block: 12px; }
+[data-crew-version] video { max-height: 48svh; background: #090b0a; }
+[data-crew-version] iframe { height: min(72svh, 700px); }
+[data-crew-version] [hidden] { display: none; }
+.crew-switch { display: none; }
+@media (max-width: 760px) {
+  .crew-pair { grid-template-columns: minmax(0, 1fr); }
+  .crew-switch:not([hidden]) { display: flex; gap: 6px; background: #151515; padding-block: 6px; position: sticky; top: 0; z-index: 2; }
+  .crew-switch button { flex: 1; min-height: 44px; }
+  .crew-switch button[aria-pressed=true] { background: var(--accent); color: #151515; }
+  .crew-switch:not([hidden]) + .crew-pair [data-crew-version]:not([data-selected]) { display: none; }
+  [data-crew-version] { scroll-margin-top: 56px; }
+}
 .stage-layout:has(.production-trial) > video { max-height: 52svh; margin: 0; }
 .crew-trial { font-size: .94rem; margin-bottom: 10px; overflow-wrap: anywhere; }
 .crew-trial strong { color: var(--accent); }

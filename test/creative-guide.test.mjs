@@ -16,6 +16,7 @@ import { courierGame, courierVersion } from '../src/sky-courier.mjs';
 import { beaconRun } from '../fixtures/three/beacon-run/build.mjs';
 import { rehearsalRequest } from '../src/rehearsal-review.mjs';
 import { renderedTrial, testedTrial } from '../src/rehearsal-saves.mjs';
+import { replayTip } from '../src/crew-comparison.mjs';
 import { stageRequest, timingExperiment } from '../src/animatic.mjs';
 import { stagePlacements } from '../src/plan-stage.mjs';
 import { retakeAdvice, soundEvidence, soundExercises, timingOptions } from '../src/sound-review.mjs';
@@ -1082,6 +1083,11 @@ test('a saved crew trial replays the exact version and hands the answer to a fre
 });
 
 test('production results distinguish repeated decisions, incomplete checks and shifted shot ranges', () => {
+  const game = scene => ({ story: { turns: [{ scene }] } });
+  assert.match(replayTip([game('Odd'), game('Even')], 0), /switched places/u);
+  assert.match(replayTip([game('Odd'), game('New')], 0), /same choice/u);
+  const film = seconds => ({ result: { start: 4 }, shots: [{ standIn: { seconds, sound: 'train', cue: 'middle' } }] });
+  assert.match(replayTip([film(4), film(5)], 0), /from 6 to 6\.5 s/u);
   const kept = { review: { point: { index: 1, label: 'Decision 2' } }, advice: { field: 'setback', value: 'Again' } };
   const step = { operation: 'expect text', selector: '#feedback', value: 'Again' };
   const setbacks = { id: 'recovery', mission_id: 'first', revisionId: 'game', profile: 'phone', manifestSha256: 'build',
@@ -1232,17 +1238,150 @@ test('the crew can review real browser checks and the rendered shot under fresh 
     }
     const thread = await (await send(base + '?crewNote=' + reply)).text();
     assert.ok(thread.includes(jobId) && thread.includes(result.summary));
+    // Choose a different craft from the first pass. Compare the new field on both sides.
+    await screen.goto(origin + base + '?crewNote=' + reply + '#rehearsal-thread');
+    await locate('#rehearsal-thread a[href*="?crew="]').tap();
+    await locate('[data-option=A]').tap();
+    if (game) await locate('.story-edit [name=label]').fill('Second crossing');
+    await screen.getByRole('button', { name: game ? 'Save and play revision' : 'Save timing as a new version' }).tap();
+    await screen.waitForURL(game ? '**/canvas?revision=*' : '**/5/rehearse');
+    const candidate = game ? store.latestRevision(project).id : undefined;
+    const retest = base + '/workbench/browser-qa?revision=' + candidate;
+    if (game) {
+      assert.equal(await locate('.lc-kept a').last().getAttribute('href'), retest + '#story-checks');
+      await screen.goto(origin + retest + '#story-checks');
+    }
+    await locate(submit).tap();
+    await screen.waitForURL('**/missions/*');
+    const retested = await finish(new URL(screen.url()).pathname.split('/').at(-1));
+    const newJob = retested.tasks[game ? 1 : 0].delivery_id;
+    const after = game ? retest + '&report=' + newJob : base + '/content/renders/' + newJob + '/storyboard';
+    await screen.goto(origin + after + '#kept-check');
+    const compare = await fields('[data-compare-crew]');
+    const createPair = base + '/crew-comparisons';
+    assert.equal(compare.job, newJob);
+    assert.equal((await send(createPair, { ...compare, reviewId: review.id })).status, 409);
+    assert.equal((await send(createPair, { ...compare, job: jobId })).status, 409);
+    assert.equal((await send(createPair, { ...compare, job: 'bad' })).status, 409);
+    if (!game) {
+      assert.equal(store.comparisonRevisions(project).length, 0);
+      assert.equal((await send(createPair, { ...compare, job: records[0].compare.job })).status, 404);
+    }
+    await locate('[data-compare-crew] button').tap();
+    await screen.waitForURL('**/comparisons/*');
+    const pathToPair = new URL(screen.url()).pathname;
+    const comparison = pathToPair.split('/').at(-1);
+    assert.equal(await post(createPair, compare), pathToPair);
+    assert.equal(store.comparisonRevisions(project).length, game ? 3 : 2);
+    const pair = store.comparisons.get(project, comparison);
+    assert.equal(pair.verdict, null);
+    assert.equal(store.crewComparisons.link(project, comparison).original_job, jobId);
+    if (!game && !rehearsalModel) assert.match(await locate('.crew-tip').textContent(), /from 6 to 6\.5 s/u);
+    assert.equal(await locate('[data-crew-version]').count(), 2);
+    assert.equal(await locate('.crew-comparison > .review').count(), 0);
+    assert.ok(await screen.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    const answer = locate('#comparison-verdict [name=observations]');
+    await answer.fill('My draft.');
+    for (const i of [0, 1]) {
+      await locate('.crew-switch button').nth(i).tap();
+      const side = locate('[data-crew-version]').nth(i);
+      await side.locator('button').tap();
+      if (game) {
+        const frame = side.frameLocator('iframe');
+        await frame.locator('#turn').getByText('Decision 2 / 3').waitFor();
+        assert.match(await side.locator('.crew-proof').textContent(), /Decision 2 clue matched/u);
+        assert.equal(await side.locator('.crew-difference').isVisible(), false);
+        assert.ok((await side.locator('.crew-difference').textContent()).includes(await frame.locator('#scene').textContent()));
+        await frame.getByText('Hide', { exact: true }).tap();
+        assert.equal(await frame.locator('#feedback').textContent(), selected);
+      } else {
+        await screen.waitForFunction(i => {
+          const video = document.querySelectorAll('[data-crew-version] video')[i];
+          return !video.paused && video.currentTime > 4 && video.currentTime < 5.9;
+        }, i);
+        if (i) assert.ok(await locate('[data-crew-version] video').first().evaluate(video => video.paused));
+      }
+    }
+    assert.equal(await answer.inputValue(), 'My draft.');
+    await locate('.crew-switch button').first().tap();
+    await locate('[data-crew-version]').first().waitFor();
+    if (game) assert.equal(await locate('[data-crew-version]').first().frameLocator('iframe').locator('#feedback').textContent(), selected);
+    else assert.ok(await locate('[data-crew-version] video').last().evaluate(video => video.paused));
+    await locate('[data-pair-practice] summary').press('Enter');
+    await locate('[data-pass-note=baseline]').fill('First version.');
+    await locate('[data-pass-note=candidate]').fill('Second version.');
+    await locate('[data-add-passes]').tap();
+    assert.match(await answer.inputValue(), /My draft\.[\s\S]*First version\.[\s\S]*Second version\./u);
+    const verdict = { verdict: 'candidate', observations: 'This version gave me time to read the change.' };
+    assert.equal((await send(pathToPair, { ...verdict, evidence: jobId })).status, 412);
+    if (!game) {
+      // Alter one byte without changing file length. Neither a new pair nor a verdict can rely on it.
+      const file = join(mediaRoot, 'studio', 'review-media', store.content.render(project, jobId).preview.id);
+      const bytes = await readFile(file);
+      const changed = Buffer.from(bytes);
+      changed[changed.length - 1] ^= 1;
+      try {
+        await writeFile(file, changed);
+        for (const response of [await send(createPair, compare), await send(pathToPair, { ...verdict, evidence: newJob })]) {
+          assert.ok([404, 409].includes(response.status), response.status + ' ' + await response.text());
+        }
+        assert.equal(store.comparisons.get(project, comparison).verdict, null);
+      } finally { await writeFile(file, bytes); }
+    }
+    await answer.fill(verdict.observations);
+    await locate('#comparison-verdict select').selectOption('candidate');
+    await locate('#comparison-verdict form button.action').tap();
+    await locate('[data-recorded]').waitFor();
+    assert.ok((await locate('[data-decision]').textContent()).includes(verdict.observations));
+    await screen.setViewportSize({ width: 1280, height: 812 });
+    await screen.waitForFunction(() => {
+      const [a, b] = [...document.querySelectorAll('[data-crew-version]')].map(side => side.getBoundingClientRect());
+      return a.width && b.width && a.top === b.top && a.right <= b.left && b.right <= innerWidth;
+    });
+    if (game) {
+      for (const i of [0, 1]) assert.equal(await locate('[data-crew-version]').nth(i)
+        .frameLocator('iframe').locator('#moves').textContent(), '1');
+    }
+    await screen.setViewportSize({ width: 375, height: 812 });
+    assert.equal((await send(pathToPair, { ...verdict, verdict: 'baseline', evidence: newJob })).status, 409);
+    assert.equal(await post(createPair, compare), pathToPair);
+    assert.ok((await (await send(base + '?crewNote=' + reply)).text()).includes(pathToPair));
+    if (game) {
+      // A fresh desktop run must not silently replace either phone run.
+      await screen.goto(origin + retest + '#story-checks');
+      await locate('#story-checks select[name=profile]').selectOption('desktop');
+      await locate(submit).tap();
+      await screen.waitForURL('**/missions/*');
+      const latest = await finish(new URL(screen.url()).pathname.split('/').at(-1));
+      const latestJob = latest.tasks[1].delivery_id;
+      const desktop = await post(createPair, { ...compare, job: latestJob });
+      assert.notEqual(desktop, pathToPair);
+      assert.match(await (await send(desktop)).text(), /different device profiles/u);
+      const original = await (await send(pathToPair)).text();
+      assert.ok(original.includes(newJob) && !original.includes(latestJob) && !original.includes('different device profiles'));
+      assert.equal(await post(createPair, compare), pathToPair);
+    }
+    assert.equal(store.catalog().length, 0);
     const next = store.missions.saveScope(project, { workspace: await realpath(mediaRoot), agentIds: [specialistConsultant.id],
       actions: ['plan'], mode: 'mission' });
     assert.equal((await send(action, { ...request, scopeId: next, requestId: randomUUID() })).status, 409);
     assert.doesNotMatch(await (await send(output)).text(), /data-production-reply/u);
     assert.equal(store.library.projectAssets(project).length, 0);
-    records.push({ project, source, reply, result });
+    assert.ok((await (await send(pathToPair)).text()).includes(verdict.observations));
+    records.push({ project, source, reply, result, compare, comparison });
   }
   assert.deepEqual(errors, []);
   recovery.verify = async (restored, files, relocated) => {
-    for (const { project, source, reply, result } of records) {
+    for (const { project, source, reply, result, compare, comparison } of records) {
       const review = restored.missions.rehearsalDiscussion(project, reply);
+      assert.equal(review.saves[0].comparisons.length, source.kind === 'film' ? 1 : 2);
+      assert.equal(review.saves[0].comparisons.find(item => item.id === comparison).verdict, 'candidate');
+      const saved = restored.comparisons.get(project, comparison);
+      assert.equal(saved.verdict, 'candidate');
+      const proof = await restored.crewComparisons.reopen(project, saved, {
+        webBuilds: files, reviewMedia: createReviewMedia({ storageDirectory: join(relocated, 'review-media') })
+      });
+      assert.equal(proof.versions[1].result.job, compare.job);
       assert.deepEqual(review.production, result);
       assert.deepEqual(restored.missions.rehearsalResult(project, source, result.job).result, result);
       if (source.kind === 'film') await createReviewMedia({ storageDirectory: join(relocated, 'review-media') })

@@ -322,6 +322,8 @@ A private record that Google Play published a revision’s version on a named te
 
 A private evaluation of a baseline and candidate revision against one shared criterion. A recorded verdict is creator evidence for each revision's Review Council. Revision acceptance is a separate decision.
 
+When a creator saves a specialist’s response to a playtest or render and runs the work again, the comparison follows the actual saved change. The baseline is the result the crew read. The candidate is the selected retest or new render. A later run never replaces either side. A game comparison checks the same field at the same decision in both runs. A film comparison saves or reuses private screening revisions and replays the same shot using each cut’s own time range. The conversation links back to the comparison and its verdict.
+
 ### Preferred revision
 
 The exact version a creator favored in one comparison. The creator can download the available files for that revision directly from the verdict, test it, start a launch mission or prepare a private listing while work continues elsewhere on Canvas. A download leaves release approval unchanged. An equivalent or inconclusive result leaves the preference open.

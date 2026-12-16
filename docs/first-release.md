@@ -110,7 +110,7 @@ The team receives your question, the test instructions and saved evidence for th
 
 Prefer one version? Choose **Continue with preferred revision → Rehearse this release** to [bring the test team into the launch rehearsal](#rehearse-a-preferred-version-with-the-test-team).
 
-Schema 102 added private results. Schema 103 links new directions to those results. Schema 104 adds private invitation comparisons. Schema 105 stores consenting guests’ responses to those messages. Schema 106 links new private saves to the crew trial the creator kept. Existing versions keep their history without inferred credits. Before upgrading a populated Studio, keep a stopped backup of the database and managed assets with the previous app. To roll back, restore that set together. [Upgrade check](../test/studio.test.mjs) · [Team, playback and recovery checks](../test/creative-guide.test.mjs)
+Schema 102 added private results. Schema 103 links new directions to those results. Schema 104 adds private invitation comparisons. Schema 105 stores consenting guests’ responses to those messages. Schema 106 links new private saves to the crew trial the creator kept. Schema 107 connects a comparison to its crew review and both exact production results. Existing versions keep their history without inferred credits. Before upgrading a populated Studio, keep a stopped backup of the database and managed assets with the previous app. To roll back, restore that set together. [Upgrade check](../test/studio.test.mjs) · [Team, playback and recovery checks](../test/creative-guide.test.mjs)
 
 ### Start with one sentence
 
@@ -196,6 +196,14 @@ For film, open **Why these changes?** to see what the specialist wants you to ch
 4. Compare the two suggestions. **Project conversation** links back to both reports or the rendered shot. Starting a review leaves the saved work, Library and releases alone.
 
 Keep Plan and Test together for games, or Plan and Render for film. After a permission change, rerun the checks or render under the new permissions to start a new review. Existing results stay readable.
+
+#### Did the crew’s change help?
+
+1. From the crew review of a tested game or rendered film, try A or B. Save the revision or timing with that suggestion in place.
+2. For a game, follow **Retest both endings and compare** from Canvas. Use the same phone or desktop profile when possible. For a film, render the new saved timing. Approve the mission or let scoped YOLO run it.
+3. Open either playtest report or the new stand-in render and choose **Compare with original**. Studio uses the result the crew actually reviewed. For film, this saves each MP4 as a private screening revision unless it already has one. Reopening the same result brings back the existing comparison.
+4. On desktop, review both versions side by side. On a phone, switch between **Original** and **Revision**. Each game starts at the selected decision with two chances. Follow the button text if its position changed. For film, play the shot in each cut. Extending a shot from four to five seconds moves a halfway cue by half a second. Listen for what you see when it starts.
+5. Use **Take notes on both versions** to collect observations. Add them to your draft before you record a verdict. You can prefer either version, rate them equivalent or ask for another check. **Project conversation** links back to the comparison. A verdict leaves release approval unchanged.
 
 #### Try the same scene as a film and a playable film
 
@@ -2078,7 +2086,7 @@ Suppose A asks “Can you stop the lift?” and B says “Wait for the bell.” 
 4. **Refresh responses** and pick one response on each side. The project’s **Private responses** inbox can also reopen an earlier reply. Use the pairing to find a question worth testing. The same person could have used both links.
 5. **Draft team review** lets you review the evidence and assignments before you authorize them. **Run team review** starts immediately under scoped YOLO. Marketing passes a question to the specialist for this type of work. The Main Studio Agent reads both handoffs and proposes a next test. Open **Review audience responses** in the conversation to revisit the exact pair. The team works from text. Nothing is posted or edited.
 
-Before opening a populated Studio on schema 106, stop the Studio and back up the database and managed assets together. Keep the previous app with that backup. For rollback, keep any later work separately and restore the pre-upgrade backup to a fresh location with the previous app.
+Before opening a populated Studio on schema 107, stop the Studio and back up the database and managed assets together. Keep the previous app with that backup. For rollback, keep any later work separately and restore the pre-upgrade backup to a fresh location with the previous app.
 
 [Rehearsal and recovery tests](../test/creative-guide.test.mjs) · [Approval and hold tests](../test/live-canvas.test.mjs) · [Team selection tests](../test/film-feedback.test.mjs)
 
