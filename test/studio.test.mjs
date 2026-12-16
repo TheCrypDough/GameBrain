@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { request } from 'node:http';
@@ -19,6 +19,66 @@ const project = {
 const first = { label: '0.1', destination: 'browser', url: 'https://example.com/beacon/1', notes: 'First build.' };
 const approval = { reviewer: 'QA lead', decision: 'accepted', evidence: 'Checked the identified build.' };
 const loginKey = 'test-local-key-for-studio-only';
+
+test('schema 100 keeps a busy private screening tied to the old cut across projects, pagination and restart', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'gb-guest-'));
+  const file = join(root, 'studio.sqlite');
+  let store = openStudio(file);
+  t.after(async () => {
+    store.close();
+    await rm(root, { recursive: true, force: true });
+  });
+  const id = store.createProject({ ...project, title: 'Original', media: 'film' });
+  const other = store.createProject(project);
+  const cut = label => store.addRevision(id, { label, notes: 'First screening', destination: 'watch' }, null,
+    { id: randomUUID(), sha256: 'c'.repeat(64), size: 50, type: 'video/webm' });
+  const revision = cut('Before');
+  const { media } = store.revisionPreview(id, revision);
+  const film = { media, measurement: { ...media, duration: 2 } };
+  const add = n => store.firstScreenings.save(id, revision, film,
+    { positionMs: String(n), muted: 'true', captions: 'false', observation: 'Private <mark> ' + n });
+  add(0);
+  const [oldest] = store.firstScreenings.list(id, revision);
+  for (let n = 1; n < 32; n++) add(n);
+  const latest = cut('After');
+  store.close();
+  const old = new DatabaseSync(file);
+  try { old.exec('DROP TABLE set_aside_response; PRAGMA user_version = 100;'); } finally { old.close(); }
+  store = openStudio(file);
+  const review = store.guestReview;
+  const work = format => store.studioOverview({ format }).attention.rows.filter(row => row.kind === 'guests');
+  assert.deepEqual(work('game'), []);
+  assert.deepEqual(work('film').map(item => item.title), ['Review 32 private responses']);
+  assert.equal(review.read(other), undefined);
+  const guest = 'screening.' + oldest.id;
+  const last = review.read(id, { page: 6 });
+  assert.equal(last.more, false);
+  assert.equal(last.list.at(-1).key, guest);
+  assert.doesNotMatch(JSON.stringify(last), /Private <mark>/u);
+  assert.equal(review.read(id, { guest }).selected.revision_id, revision);
+  assert.throws(() => review.read(id, { page: -1 }), /response page/u);
+  assert.throws(() => review.read(other, { guest }), /private response/u);
+  assert.throws(() => review.setAside(other, { guest, action: 'aside' }), /private response/u);
+  assert.throws(() => review.setAside(id, { guest, action: 'approve' }), /response action/u);
+  for (const bad of ['play.' + oldest.id, guest + '.', 'screening.', 'constructor.' + oldest.id]) {
+    assert.throws(() => review.setAside(id, { guest: bad, action: 'aside' }), /private response/u);
+  }
+  const all = Array.from({ length: 6 }, (_, i) => review.read(id, { page: i + 1 }).list).flat();
+  assert.equal(new Set(all.map(item => item.key)).size, 32);
+  for (const item of all) review.setAside(id, { guest: item.key, action: 'aside' });
+  review.setAside(id, { guest, action: 'aside' });
+  assert.deepEqual(work(), []);
+  store.close();
+  store = openStudio(file);
+  assert.equal(store.guestReview.read(id, { guest }).selected.aside, 1);
+  assert.equal(store.guestReview.read(id, { folder: 'aside' }).count, 32);
+  store.guestReview.setAside(id, { guest, action: 'reopen' });
+  store.guestReview.setAside(id, { guest, action: 'reopen' });
+  assert.deepEqual(work().map(item => item.title), ['Review one private response']);
+  assert.deepEqual(store.firstScreenings.report(id, revision, oldest.id), oldest);
+  assert.equal(store.latestRevision(id).id, latest);
+  assert.deepEqual(store.missions.list(id), []);
+});
 
 test('Studio filters and pages the private project library and work lists', async t => {
   const store = openStudio(':memory:');

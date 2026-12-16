@@ -77,6 +77,7 @@ import { firstPlayDesk, firstPlayPage, returnDesk } from './first-play-page.mjs'
 import { firstChoiceDesk, firstChoiceGuest } from './first-choice-page.mjs';
 
 import { firstScreeningDesk, firstScreeningPage } from './first-screening-page.mjs';
+import { guestReviewPanel } from './guest-review-page.mjs';
 import { impressionPage, retestDesk } from './first-impressions-page.mjs';
 import { recoveryRecord } from './studio-recovery.mjs';
 import { openStudio, StudioError } from './studio-store.mjs';
@@ -241,6 +242,7 @@ const creatorStudioRoute = new RegExp(`^/studio/creators/(${uuid})$`);
 const moderationRoute = new RegExp(`^/studio/moderation(?:/(reports|revisions)/(${uuid}))?$`);
 const spotlightRoute = new RegExp(`^/spotlight(?:/(${uuid})(?:/vote/(${uuid}))?)?$`);
 const spotlightStudioRoute = new RegExp(`^/studio/spotlight(?:/(${uuid})(?:/(enter|certify|withdraw|cancel))?)?$`);
+const guestReviewRoute = new RegExp(`^/studio/projects/(${uuid})/guest-review$`);
 const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation|decisions|assets|web-import|release-history)(?:/(${uuid})/(review|publish|destination|web-download|public-dialogue|release-details|listing-preview|release-cover|release-draft|discard-release-draft|desktop-startup|android-startup|google-play-test))?)?$`);
 const canvasQuestionRoute = new RegExp(`^/studio/projects/(${uuid})/conversation/question/(brief|handoff)/(${uuid})$`);
 const releaseCheckInRoute = new RegExp(`^/studio/projects/(${uuid})/conversation/release-check$`);
@@ -3079,11 +3081,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           const configured = film ? runner.filmTeaserConfigured : runner.playableTeaserConfigured;
           if (method === 'GET') {
+            const renders = store.content.playableTeasers(projectId, revisionId).filter(matches);
+            const mark = url.searchParams.has('response') && responses.report(projectId, revisionId, url.searchParams.get('response'));
+            if (mark && !renders.some(render => render.id === mark.render_id)) throw new StudioError('Choose a response from this scene.', 409);
             response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; media-src 'self'; script-src 'self'");
             return page(response, sceneTeaserPage({ base, revisionId, proposal, label: saved.label, source, moments, token,
               scope: store.missions.scope(projectId), configured, canPin: Boolean(libraryFiles), writers: runner.localTextConfigured,
               campaign: store.marketing.teaserCampaign(projectId, revisionId), history: responses.history(projectId, revisionId, key),
-              renders: store.content.playableTeasers(projectId, revisionId).filter(matches) }));
+              renders, mark }));
           }
           if (method !== 'POST') throw new StudioError('Choose a teaser excerpt.', 405);
           const fields = await formData(request);
@@ -6771,6 +6776,17 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const id = store.missions.draftReleaseCheckIn(projectId, await formData(request), (task, input) => runner.validateTask(task, input));
           return redirect(response, `/studio/projects/${projectId}/missions/${id}`);
         }
+        const guestReview = path.match(guestReviewRoute);
+        if (guestReview && method === 'POST') {
+          const projectId = guestReview[1];
+          const base = `/studio/projects/${projectId}`;
+          back = base + '#guest-review';
+          const fields = await formData(request, 1024, ['guest', 'action']);
+          if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again to manage guest feedback.', 401);
+          store.guestReview.setAside(projectId, fields);
+          const next = fields.action === 'reopen' ? 'guest=' + encodeURIComponent(fields.guest) : 'guestFolder=open';
+          return redirect(response, `${base}?${next}#guest-review`);
+        }
         const target = path.match(studioRoute);
         if (target) {
           const [, projectId, resource, revisionId, operation] = target;
@@ -6811,6 +6827,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method === 'GET' && !resource) {
             const details = store.projectDetails(projectId);
             const conversation = store.conversation(projectId, Number(url.searchParams.get('chat') ?? 1));
+            conversation.guestReview = guestReviewPanel(store, projectId, url.searchParams);
             const scope = store.missions.scope(projectId);
             const guideScope = runner.localTextConfigured && canConsultSpecialists(scope) && typeof runner.validateTask === 'function' ? scope : null;
             conversation.releaseStep = releaseStep(`/studio/projects/${projectId}`,

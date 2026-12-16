@@ -3647,6 +3647,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     screeningDiscussion(projectId, responseId) {
       return comparisonCheckMissions(projectId, responseId, 'specialistWork.canvasSource', 'screeningId')[0]?.id;
     },
+    firstPlayDiscussion(projectId, responseId) {
+      return comparisonCheckMissions(projectId, responseId, 'specialistWork.canvasSource', 'firstPlayId')[0]?.id;
+    },
     impressionDiscussion(projectId, reviewId) {
       return comparisonCheckMissions(projectId, reviewId, 'specialistWork.canvasSource', 'impressionId')[0]?.id;
     },

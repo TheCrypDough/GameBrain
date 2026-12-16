@@ -760,6 +760,7 @@ function organization(groups) {
 }
 
 const studioWorkLabels = {
+  guests: 'Guest feedback',
   unconfirmed: 'Delivery unconfirmed', evidence: 'Handoff report missing', requests: 'Specialist requests',
   retry: 'Delivery needs attention', revision: 'Revision to review', draft: 'Mission draft', 'release-draft': 'Release draft'
 };
@@ -779,7 +780,8 @@ function studioWorkPanel(panel, overview, view, heading, empty) {
   return `<section class="panel" aria-labelledby="studio-${view}"><h2 id="studio-${view}">${heading}</h2>
     ${panel.rows.length ? `<ul class="index">${panel.rows.map(item => {
       const project = projectPath(item.project_id);
-      const href = item.kind === 'revision' ? `${project}#revision-${e(item.item_id)}`
+      const href = item.kind === 'guests' ? `${project}?guestFolder=open#guest-review`
+        : item.kind === 'revision' ? `${project}#revision-${e(item.item_id)}`
         : item.kind === 'release-draft' ? `${project}/revisions/${e(item.item_id)}/listing-preview?savedDraft=yes`
           : `${project}/missions/${e(item.item_id)}${item.task_id ? '#task-' + e(item.task_id) : ''}`;
       return `<li class="project-row"><div><h3><a href="${href}">${e(item.title)}</a></h3>
@@ -4068,6 +4070,7 @@ function projectCanvas(path, conversation, missions, revision, { workingHistory,
   const { recent, page, hasOlder } = conversation;
   return `<section id="canvas"><h2>Canvas</h2><div class="detail-grid studio-grid">
     <section class="panel" aria-labelledby="conversation"><h3 id="conversation">Project conversation</h3>
+      ${conversation.guestReview?.panel ?? ''}
       ${conversation.releaseStep ?? ''}
       <p class="canvas-team"><a href="${path}/team">Open the studio team directory</a></p>
       <p><a href="${path}/decisions">Project decisions</a></p>
@@ -4276,6 +4279,7 @@ export function projectPage({ project, idea, creatorProfileId, revisions, workin
     <div class="hero"><a class="back" href="/studio">← Studio</a>
       <h1>${e(project.title)}</h1><p>${e(mediaTypes[project.media])} · ${e(project.creator)}</p>
       <div class="row"><a class="action" href="${path}/canvas">Open live Canvas</a>
+      ${conversation.guestReview?.link ?? ''}
       ${idea ? `<a class="quiet" href="${path}/idea">Idea and team</a>` : ''}
       <a class="quiet" href="#project-assets">Project assets</a><a class="quiet" href="${path}/art-direction">Art Direction</a><a class="quiet" href="${path}/content">Content Studio</a>
       <a class="quiet" href="${path}/team">Team</a><a class="quiet" href="${path}/tools">Project tools</a><a class="quiet" href="${path}/workbench">Workbench</a>

@@ -132,6 +132,10 @@ Two private browser game revisions share the same saved game, clip and event. On
 
 When a creator changes the video or captions at just that event, they can repeat the reviewed comparison with the same cues. Earlier playback is for reference. Only the revised cut supplies new observations, kept moves and a verdict. The team can see the earlier verdict and what changed. The earlier notes stay in the original review.
 
+### Private responses
+
+Each project has one private list of submitted guest responses. A response belongs to its original screening, playable path if shared, gameplay check, cue comparison or teaser. The creator can set it aside or reopen it without changing the source. Studio counts open responses once per project. Project conversation shows one selected response with its own evidence, next action and linked discussion. An invitation, a guest’s observation, a creator instruction and a release decision remain separate.
+
 ### First play
 
 A creator invites one person to try one version of a gameplay cue comparison or the exact game from a Watch and Skip check. The guest sees the game without Studio, the expected move or earlier judgments. The invitation expires. Shared responses stay on the original report or comparison and its revision. Keep the player's words, any first move they choose to share, the automated result and the creator's verdict distinct. The creator can include one response in a private transition team review.
