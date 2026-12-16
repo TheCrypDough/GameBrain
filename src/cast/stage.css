@@ -115,6 +115,17 @@
 .cast-controls [data-scene-choices] fieldset { min-width:0; padding:8px 0; margin-block:10px; border:0; border-top:1px solid var(--rule); }
 .cast-controls [data-scene-choices] legend { color:var(--accent); padding-right:8px; }
 .cast-room .cast-card[open] { display:grid; gap:12px; }
+.cast-script, .cast-picker { overflow-wrap:anywhere; margin:1rem 0; }
+.cast-script ol { padding-inline-start:1.4rem; }
+.cast-script li { margin:.8rem 0; line-height:1.5; }
+.cast-script ol p { margin:.25rem 0; }
+.cast-picker { padding:0; border:0; min-width:0; }
+.cast-picker legend { font-weight:650; font-size:1.32rem; }
+.cast-picker .radio-option:not(:has(:checked)) .cast-selection { display:none; }
+.cast-picker .radio-choice { margin-bottom:-5px; }
+.cast-selection { padding-top:12px; }
+.cast-picker video { width:100%; max-height:42svh; }
+.cast-files > .action { margin-bottom:.75rem; white-space:normal; }
 @media (max-width:880px) and (min-height:670px) {
   .cast-lines button, .cast-frame-buttons button { scroll-margin-top:calc(34svh + 100px); }
 }

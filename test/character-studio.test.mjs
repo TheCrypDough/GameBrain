@@ -7,14 +7,19 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { blenderSpecialist, createBlenderRunner } from '../src/blender-runner.mjs';
 import { castAdvice, castCrew, castPacket, castStep } from '../src/cast/crew.mjs';
 import { defaultLook, looks, readLook } from '../src/cast/look.mjs';
 import { acting } from '../src/cast/model.mjs';
 import { buildPortrait, exportPortrait, voiceLevels } from '../src/cast/render.mjs';
-import { createFilmRunner } from '../src/film-runner.mjs';
+import { browserQaSpecialist } from '../src/browser-qa-plan.mjs';
+import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
+import { createFilmRunner, ffmpegSpecialist } from '../src/film-runner.mjs';
+import { createFilmAssemblyRunner, filmAssemblySpecialist } from '../src/playable-film.mjs';
+import { createWebBuilds } from '../src/web-build.mjs';
+import { createWorkbenchFiles } from '../src/workbench-files.mjs';
 import { readGlbDocument } from '../src/glb-model.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { createLmStudioModel } from '../src/lm-studio-model.mjs';
@@ -114,7 +119,7 @@ test('a 107 card survives upgrade, relocated recovery and rollback with its own 
   } finally { previous.close(); }
 });
 
-async function fixture(t, { configureModel, useBlender, withVoice } = {}) {
+async function fixture(t, { configureModel, useBlender, withVoice, withGame } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'gb-cast-'));
   const storageDirectory = join(root, 'library');
   const sourceDirectory = join(root, 'sources');
@@ -124,11 +129,17 @@ async function fixture(t, { configureModel, useBlender, withVoice } = {}) {
   const reviewMedia = createReviewMedia({ storageDirectory: join(root, 'review-media') });
   const common = { scratchRoot, libraryFiles, reviewMedia };
   const localText = configureModel?.({ store, scratchRoot });
-  const ffmpeg = withVoice && createFilmRunner({ ...common, jobs: store.ffmpegJobs });
+  const ffmpeg = withVoice ? createFilmRunner({ ...common, jobs: store.ffmpegJobs }) : undefined;
   const blender = useBlender && createBlenderRunner({ ...common, jobs: store.blenderJobs, executable: native });
-  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, ffmpeg, blender, localText });
+  const workbenchFiles = withGame && createWorkbenchFiles(join(root, 'workbench'));
+  const webBuilds = withGame && createWebBuilds({ storageDirectory: join(root, 'web') });
+  const filmAssembly = withGame && createFilmAssemblyRunner({ jobs: store.filmAssemblyJobs, webBuilds, reviewMedia });
+  const browserQa = withGame && chrome && createBrowserQaRunner({ jobs: store.browserQaJobs, webBuilds, workbenchFiles,
+    getRevision: store.revisionWebBuild, executable: chrome });
+  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } },
+    ffmpeg, blender, localText, filmAssembly, browserQa });
   const accessKey = randomUUID();
-  const server = createStudioServer({ store, runner, accessKey, libraryFiles, reviewMedia });
+  const server = createStudioServer({ store, runner, accessKey, libraryFiles, reviewMedia, webBuilds, workbenchFiles });
   let browser, stopped;
   async function stop() {
     if (stopped) return;
@@ -397,7 +408,7 @@ const performanceNotes = [
   { test: 'silence', reason: 'Look for the turn toward the engine.', title: 'The seventh knock' }
 ];
 
-function castingFixture(t, { model, withVoice, invalid } = {}) {
+function castingFixture(t, { model, withVoice, invalid, withGame } = {}) {
   const packets = [];
   const configureModel = ({ store, scratchRoot }) => {
     const live = model && createOpenBotTextBackend({ scratchRoot, executable: process.env.GAMEBRAIN_TEST_CODEX_EXECUTABLE,
@@ -418,7 +429,7 @@ function castingFixture(t, { model, withVoice, invalid } = {}) {
       }
     } });
   };
-  return fixture(t, { configureModel, withVoice }).then(context => {
+  return fixture(t, { configureModel, withVoice, withGame }).then(context => {
     const { store: { missions }, root, project, runner, base, post } = context;
     const scope = mode => missions.saveScope(project, { mode, workspace: root, agentIds: [specialistConsultant.id], actions: ['plan'] });
     let clock = Date.now();
@@ -429,21 +440,25 @@ function castingFixture(t, { model, withVoice, invalid } = {}) {
       clock += 4000;
       return progress;
     };
-    const finish = async path => {
+    const complete = async path => {
       const id = path.split('/').at(-1);
       const info = () => missions.details(project, id);
       if (info().state === 'draft') {
         assert.equal(await tick(), false);
         await post(path + '/authorize', { mode: 'mission', reviewed: info().reviewKey });
       }
-      for (let i = 0; i < castCrew.length * 2; i++) {
+      for (let i = 0; i < info().tasks.length * 2; i++) {
         assert.ok(await tick(), JSON.stringify(info().tasks.map(row => [row.specialist, row.run_state, row.answer])));
       }
       const report = info();
       assert.ok(report.complete, JSON.stringify(report.tasks.map(row => [row.specialist, row.run_state, row.answer])));
-      return missions.casting.read(project, id);
+      return report;
     };
-    return { ...context, missions, call: base + '/casting', scope, finish, tick, packets };
+    const finish = async path => {
+      await complete(path);
+      return missions.casting.read(project, path.split('/').at(-1));
+    };
+    return { ...context, missions, call: base + '/casting', scope, finish, complete, tick, packets };
   });
 }
 
@@ -718,4 +733,243 @@ test('casting on phone and desktop switches between the two reactions, edits saf
   assert.equal(await reply.textContent(), performanceNotes[2].replyB);
   assert.equal(await answer('A').locator('img').count(), 0);
   assert.deepEqual(errors, []);
+});
+
+async function episodeFixture(t, film = false) {
+  const ctx = await castingFixture(t, { withGame: true, withVoice: film });
+  const { store, missions, base, call, project, scope, finish, post, path, root } = ctx;
+  const team = await finish(await post(call, { brief: dock, requestId: randomUUID(), scopeId: scope('yolo'),
+    cardId: character.id, cardVersion: '1' }));
+  const fields = design({ ...team.suggestion.look, ...team.suggestion.scene, greeting: character.greeting,
+    design: 'PRIVATE makeup test', choiceA: 'Signal three times.', replyA: 'You remember.',
+    choiceB: 'Wait for a light.', replyB: 'We lost the light.' });
+  const saved = await post(call + '/' + team.id, fields);
+  const take = fields.requestId;
+  const source = (cut, render) => missions.characterScenes.source(project, character.id, take, cut, render);
+  const allow = mode => missions.saveScope(project, { mode, workspace: root,
+    agentIds: [ffmpegSpecialist.id, filmAssemblySpecialist.id, browserQaSpecialist.id],
+    actions: ['render', 'build', 'test'] });
+  const build = path + '/play';
+  const setup = build + '?take=' + take;
+  const request = { requestId: randomUUID(), take, opening: '::' + source().fingerprint, actor: 'Mina',
+    title: 'The last return', intro: 'He sent two pulses. Three came back.', setting: 'harbor',
+    label: 'PRIVATE Watch A', profile: 'manual' };
+  const download = revision => base + '/revisions/' + revision + '/play/export?format=html';
+  const packed = html => JSON.parse(Buffer.from(html.match(/id="file:performance\.json"[^>]*>([^<]+)/u)[1], 'base64'));
+  return { ...ctx, allow, build, setup, request, source, team, download, packed, saved, take };
+}
+
+test('a saved performance becomes one private playable revision without a film or a model service at play time', async t => {
+  const { store, project, base, path, missions, send, post, allow, build, setup, request,
+    source, saved, take, complete, team, download, packed } = await episodeFixture(t);
+  const html = async url => (await send(url)).text();
+  assert.match(await html(saved), /Make this conversation playable/u);
+  assert.doesNotMatch(await html(setup), /id="cast-game"/u);
+  assert.equal((await send(build, request)).status, 409);
+  const draft = { ...request, scopeId: allow('mission') };
+  assert.equal((await send(setup, null, false)).ok, false);
+  assert.ok((await html(setup)).includes(request.opening));
+  assert.equal((await send(build, { ...draft, opening: ':unknown:invalid' })).status, 409);
+  assert.equal((await send(build, { ...draft, opening: 'another' })).status, 409);
+  assert.equal((await send(build, { ...draft, setting: 'unknown' })).status, 400);
+  assert.equal((await send(build, { ...draft, profile: 'unavailable' })).status, 400);
+  assert.equal((await send(build, { ...draft, intro: 'Two\nlines' })).status, 400);
+  const other = store.createProject({ ...projectDetails, title: 'Elsewhere' });
+  store.npcCards.save(other, character);
+  assert.equal((await send(setup.replace(project, other))).status, 404);
+  const simple = await post(path, design({}));
+  assert.doesNotMatch(await html(simple), /Make this conversation playable/u);
+  assert.equal((await send(simple.replace(path, build))).status, 409);
+  const original = source().saved;
+  store.library.unpin(project, original.model_id);
+  assert.equal((await send(build, draft)).status, 409);
+  assert.doesNotMatch(await html(saved), /Make this conversation playable/u);
+  store.library.pin(project, original.modelAsset, original.model_id);
+  const url = await post(build, { ...draft, replyA: 'Do not export.', cardId: 'elsewhere' });
+  assert.equal(await post(build, draft), url);
+  assert.equal((await send(build, { ...draft, actor: 'Different' })).status, 409);
+  const id = url.split('/').at(-1);
+  const ready = missions.details(project, id);
+  assert.equal(ready.characterScene.saved, false);
+  assert.equal(ready.tasks.length, 1);
+  assert.throws(() => missions.removeTask(project, id, ready.tasks[0].id));
+  assert.doesNotMatch(await html(url), /Remove task|Add specialist task|Download offline scene/u);
+  const { characterScene } = await complete(url);
+  assert.equal(characterScene.saved, true);
+  assert.equal(characterScene.take, take);
+  assert.equal(characterScene.scene, null);
+  assert.equal(await post(build, draft), url);
+  assert.equal((await send(build, { ...draft, requestId: randomUUID() })).status, 409);
+  const exportUrl = download(characterScene.revisionId);
+  assert.ok((await html(url)).includes(exportUrl));
+  assert.ok((await html(setup)).includes('href="' + url + '"'));
+  assert.equal((await send(exportUrl, null, false)).ok, false);
+  const response = await send(exportUrl);
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-disposition'), /attachment; filename="gamebrain-scene-[\da-f-]+\.html"/u);
+  const offline = await response.text();
+  assert.ok(!offline.includes('id="file:opening.bin"'));
+  const script = packed(offline);
+  assert.deepEqual(script, { story: characterScene.story });
+  assert.equal(script.story.routes[0].reply, 'You remember.');
+  for (const key of [team.id, project, base, take, 'PRIVATE', 'Do not export.', dock, character.persona]) {
+    assert.ok(!JSON.stringify(script).includes(key) && !offline.includes(key), key);
+  }
+  const again = { ...draft, label: 'Second watch', requestId: randomUUID() };
+  const second = await post(build, again);
+  const review = missions.details(project, second.split('/').at(-1));
+  store.npcCards.save(project, { ...character, version: '1', greeting: 'New line.' }, character.id);
+  assert.equal((await send(second + '/authorize', { mode: 'mission', reviewed: review.reviewKey })).status, 409);
+  assert.equal((await send(setup)).status, 409);
+  assert.equal(await html(exportUrl), offline);
+  assert.equal(store.catalog().length, 0);
+});
+
+test('a playable conversation includes the exact film, reader alternative and reactions while protecting private data',
+  { skip: process.env.GAMEBRAIN_TEST_FFMPEG !== '1', timeout: 100000 }, async t => {
+    const { root, project, origin, base, send, post, allow, build, setup, request, source,
+      complete, store, packed, download, open } = await episodeFixture(t, true);
+    allow('mission');
+    const filename = 'private-opening.mp4';
+    await run(process.env.GAMEBRAIN_FFMPEG ?? 'ffmpeg',
+      ['-nostdin', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=24:duration=3',
+        '-c:v', 'libx264', join(root, 'sources', filename)], { timeout: 20000, windowsHide: true });
+    const [asset, version] = (await post('/studio/library/assets', {
+      title: 'PRIVATE board', label: 'Cut', file: filename
+    })).split('#version-');
+    await post(asset + '/versions/' + version + '/pin', { projectId: project });
+    const cut = await post(base + '/content/cuts', { title: 'PRIVATE harbor rehearsal', format: 'landscape' });
+    const cutId = cut.split('/').at(-1);
+    await post(cut + '/clips', { versionId: version, start: '0', end: '3' });
+    await post(cut + '/captions', { label: 'PRIVATE timing', language: 'en',
+      cues: '00:00.100 --> 00:01.400\nThree pulses.' });
+    await complete(await post(cut + '/render', { frameRate: '24' }));
+    const scopeId = allow('yolo');
+    const [render] = store.content.renders(project, cutId);
+    const renderId = render.id;
+    const { fingerprint } = source(cutId, renderId);
+    const select = setup + '&cut=' + cutId + '&render=' + renderId;
+    const fromFilm = await (await send(cut + '/cinematic?render=' + renderId)).text();
+    assert.ok(fromFilm.includes('href="' + select.replaceAll('&', '&amp;') + '"'));
+    assert.ok(!fromFilm.includes(character.canon));
+    assert.notEqual(fingerprint, request.opening.slice(2));
+    const chooser = await (await send(select)).text();
+    assert.ok(chooser.includes(fingerprint) && chooser.includes(renderId + '/preview'));
+    const opening = [cutId, renderId, fingerprint].join(':');
+    const fields = { ...request, setting: 'daylight', opening, scopeId, profile: chrome ? 'phone' : 'manual' };
+    assert.equal((await send(build, { ...fields, opening: [cutId, renderId, request.opening.slice(2)].join(':') })).status, 409);
+    const malicious = 'Mina </script><script>window.unauthorized=true</script>';
+    const url = await post(build, { ...fields, actor: malicious });
+    const result = await complete(url);
+    const plan = result.characterScene;
+    assert.equal(plan.saved, true);
+    const summary = await (await send(url)).text();
+    assert.ok(!summary.includes(malicious));
+    assert.ok(summary.includes(render.preview.sha256));
+    const body = await (await send(download(plan.revisionId))).text();
+    assert.doesNotMatch(body, /<script>window\.unauthorized|PRIVATE|private-opening/u);
+    const data = packed(body);
+    assert.equal(data.story.actor, malicious);
+    assert.deepEqual(data.captions.timings, [[100, 1400, 'Three pulses.']]);
+    assert.doesNotMatch(JSON.stringify(data), /PRIVATE|private-opening/u);
+    const movie = Buffer.from(body.match(/id="file:opening\.bin"[^>]*>([^<]+)/u)[1], 'base64');
+    assert.deepEqual(movie, Buffer.from(await (await send(base + '/content/renders/' + renderId + '/preview')).arrayBuffer()));
+    assert.equal(store.catalog().length, 0);
+    if (!chrome) return;
+    const report = store.browserQaJobs.get(project, result.tasks[1].delivery_id);
+    assert.equal(report.outcome, 'passed', JSON.stringify([report.firstFailed, report.errors]));
+    assert.equal(report.passed, 16);
+    const editor = await open();
+    const errors = [];
+    editor.on('pageerror', err => errors.push(err.message));
+    const viewport = { width: 375, height: 812 };
+    await editor.setViewportSize(viewport);
+    await editor.goto(origin + setup);
+    await editor.locator('[name=intro]').fill('Keep my scene description.');
+    await editor.getByRole('radio', { name: /PRIVATE harbor rehearsal/u }).check();
+    assert.equal(await editor.locator('video').isVisible(), true);
+    const submitted = await editor.locator('#cast-game').evaluate(form => Object.fromEntries(new FormData(form)));
+    assert.equal(submitted.opening, opening);
+    assert.equal(submitted.intro, 'Keep my scene description.');
+    assert.equal(await editor.evaluate(() => document.documentElement.scrollWidth), 375);
+    const page = await editor.context().browser().newPage({ viewport, offline: true, reducedMotion: 'reduce' });
+    page.on('pageerror', err => errors.push(err.message));
+    const file = join(root, 'play.html');
+    await writeFile(file, body);
+    page.on('request', request => { if (/^https?:/u.test(request.url())) errors.push([request.resourceType(),request.url(),page.url()]); });
+    await page.goto(pathToFileURL(file).href);
+    assert.equal(await page.locator('#speaker').innerText(), malicious);
+    assert.equal(await page.evaluate(() => window.unauthorized), undefined);
+    assert.equal(await page.locator('#motion').innerText(), 'Play motion');
+    await page.locator('#begin').click();
+    assert.equal(await page.locator('#reading').innerText(), 'Three pulses.');
+    await page.locator('#continue').press('Enter');
+    await page.keyboard.press('Enter');
+    assert.equal(await page.locator('#response-A').innerText(), 'You remember.');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+    assert.equal(await page.locator('#response-B').innerText(), 'We lost the light.');
+    await page.locator('#reset').click();
+    await page.locator('#watch').click();
+    await page.locator('#gb-cinematic video').waitFor();
+    await page.locator('#say-A').waitFor({ state: 'visible' });
+    assert.equal(await page.locator('#portrait').isVisible(), true);
+    await page.evaluate(() => document.querySelector('canvas').dispatchEvent(new Event('webglcontextlost')));
+    assert.ok(await page.locator('#fallback').isVisible());
+    await page.locator('#say-B').click();
+    assert.equal(await page.locator('#response-B').innerText(), 'We lost the light.');
+    assert.deepEqual(errors, []);
+  });
+
+test('handwritten replies from an existing card keep their greeting, without requiring an agent or a mission', async t => {
+  const { path, store, project, send, post, origin, open } = await fixture(t, { withGame: true });
+  const look = await post(path, design({ hair: 'wheat' }));
+  const url = look.replace('?take=', '?write=1&take=');
+  const blank = await (await send(url)).text();
+  assert.ok(blank.includes('name="write"') && blank.includes('data-scene-choices open'));
+  assert.ok(blank.includes('value="wheat" selected'));
+  assert.doesNotMatch(blank, /name="conversationId"|Original casting team/u);
+  const fields = design({ write: '1', greeting: character.greeting,
+    choiceA: 'Send the signal.', choiceB: 'Turn back.', replyA: 'I see it.', replyB: 'Too late.',
+    expressionA: 'soft', expressionB: 'alert', poseA: 'agree', poseB: 'search' });
+  assert.equal((await send(path, { ...fields, choiceB: 'Send the signal.' })).status, 400);
+  assert.equal((await send(path, { ...fields, greeting: 'A different greeting' })).status, 409);
+  assert.equal((await send(path, { ...fields, replyB: '' })).status, 400);
+  const version = await post(path, fields);
+  const saved = store.designs.get(project, character.id, fields.requestId).settings;
+  assert.equal(saved.conversation.origin.kind, 'creator');
+  assert.equal(saved.conversation.replyB, fields.replyB);
+  const reopened = await (await send(version)).text();
+  assert.doesNotMatch(reopened, /Original casting team/u);
+  assert.match(reopened, /Make this conversation playable/u);
+  if (!chrome) return;
+  const page = await open();
+  await page.goto(origin + path);
+  await page.getByRole('link', { name: 'Write my own replies' }).click();
+  await page.waitForURL(origin + path + '?write=1');
+  const button = page.locator('[data-answer=A]');
+  assert.ok(await button.isDisabled());
+  for (const key of ['choiceA', 'replyA', 'choiceB', 'replyB']) await page.locator('[name=' + key + ']').fill(fields[key]);
+  await button.click();
+  assert.equal(await page.locator('[data-line]').innerText(), fields.replyA);
+  await page.locator('[name=design]').fill('Moonlight');
+  await page.locator('[data-save]').click();
+  await page.waitForURL(origin + path + '?take=*');
+  assert.ok(await page.getByRole('link', { name: 'Make this conversation playable' }).isVisible());
+});
+
+test('a playable scene cannot become a revision after the creator unpins the model during the build', async t => {
+  const { project, store, post, allow, build, request, source, tick, missions } = await episodeFixture(t);
+  const location = await post(build, { ...request, scopeId: allow('yolo') });
+  const read = () => missions.details(project, location.split('/').at(-1));
+  assert.ok(await tick());
+  assert.equal(read().characterScene.saved, false);
+  store.library.unpin(project, source().saved.model_id);
+  assert.ok(await tick());
+  const report = read();
+  assert.equal(report.complete, false);
+  assert.equal(report.characterScene.saved, false);
+  assert.ok(['blocked', 'failed'].includes(report.tasks[0].run_state), report.tasks[0].run_state);
+  assert.equal(store.catalog().length, 0);
 });

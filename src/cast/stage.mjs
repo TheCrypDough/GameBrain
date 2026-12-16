@@ -101,7 +101,10 @@ function conversation() {
     find('speaker').textContent = answer ? 'Reply ' + answer : 'Opening line';
     find('line').textContent = form.elements[answer ? 'reply' + answer : 'greeting'].value;
     for (const button of choices) {
-      button.textContent = form.elements['choice' + button.dataset.answer].value;
+      const key = button.dataset.answer;
+      const line = form.elements['choice' + key].value.trim();
+      button.textContent = line || 'Choice ' + key;
+      button.disabled = !line || !form.elements['reply' + key].value.trim();
       button.setAttribute('aria-pressed', String(answer === button.dataset.answer));
     }
     replay.hidden = !answer;

@@ -101,6 +101,7 @@ import { directShot } from './shot-route.mjs';
 import { radioPage } from './radio-film/page.mjs';
 import { radioScene } from './radio-film/scene.mjs';
 import { castModule, openCasting, openPortrait } from './cast/route.mjs';
+import { openScene } from './cast/play-page.mjs';
 import { wardrobeCss } from './cast/page.mjs';
 import { auditionPage, auditionStyle, offlineAudition } from './voice-audition-page.mjs';
 import { createVoiceRunner, voiceProviders, voiceScriptLimit, voiceSpecialist } from './voice-runner.mjs';
@@ -276,7 +277,7 @@ const canvasReplyPlanRoute = new RegExp(`^/studio/projects/(${uuid})/conversatio
 const gameDesignRoute = new RegExp(`^/studio/projects/(${uuid})/game-design(?:/([1-9][0-9]{0,14})(?:/(download|plan))?)?$`);
 const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share|/(guides|model|research|topic|release))?)?$`);
 const projectToolsRoute = new RegExp(`^/studio/projects/(${uuid})/tools(?:/(?:(suggest)|(${uuid})(?:/(review))?))?$`);
-const portraitRoute = new RegExp(`^/studio/projects/(${uuid})/characters/([a-z][a-z0-9-]{0,31})/studio(?:/(timing|screen))?$`);
+const portraitRoute = new RegExp(`^/studio/projects/(${uuid})/characters/([a-z][a-z0-9-]{0,31})/studio(?:/(timing|screen|play))?$`);
 const castingRoute = new RegExp(`^/studio/projects/(${uuid})/casting(?:/(${uuid})(?:/(timing))?)?$`);
 const charactersRoute = new RegExp(`^/studio/projects/(${uuid})/characters(?:/([a-z][a-z0-9-]{0,31}))?$`);
 const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(versions)(?:/(${uuid})/(preview|download|pin))?)?$`);
@@ -6262,7 +6263,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               const byId = new Map(games.map(game => [game.id, game]));
               const match = reviewed.find(item => byId.has(item.revisionId));
               return page(response, gameScenePage(store.project(projectId), cutId, render, games,
-                match && { ...match, game: byId.get(match.revisionId) }));
+                match && { ...match, game: byId.get(match.revisionId) }, store.missions.characterScenes.performances(projectId)));
             }
             back += '/cinematic?render=' + render.id;
             return await pinGameScene({ render, fields, games, reviewed, request, response, session, origin });
@@ -6857,9 +6858,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const base = '/studio/projects/' + projectId;
           back = casting ? base + '/casting' + (item ? '/' + item : '') : base + '/characters/' + item + '/studio';
           if (!['GET', 'POST'].includes(method)) throw new StudioError('Open Character studio.', 405);
-          const open = casting ? openCasting : openPortrait;
+          const open = casting ? openCasting : operation === 'play' ? openScene : openPortrait;
           const result = await open({
-            projectId, ...(casting ? { id: item } : { cardId: item }), operation, store, runner, libraryFiles, query: url.searchParams,
+            projectId, ...(casting ? { id: item } : { cardId: item }), operation, store, runner, libraryFiles, reviewMedia, query: url.searchParams,
             fields: method === 'POST' ? await formData(request, casting ? 64 * 1024 : 16 * 1024) : null,
             authorize() {
               if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.', 401);

@@ -481,6 +481,7 @@ body:has(.listening, .icon-workshop, .voice-audition, .shot-room, .radio-room, .
   .copy-review { margin-top: 14px; }
   .copy-pair { grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 14px; }
   .copy-pair > section:first-child { position: static; }
+  .copy-review .web-player:not(:fullscreen) { height: clamp(420px, 58svh, 540px); max-height: none; aspect-ratio: auto; }
   .copy-review nav { font-size: .89rem; }
   .copy-review button { min-height: 44px; }
   .copy-review :is([data-back-to-draft], [data-preview-draft]):not([hidden]) { display: inline-flex; }

@@ -46,7 +46,7 @@ function projectCuts(project, { current, currentId, cuts, clips, eventReport, re
       </form></details>`).join('')}</details>`;
 }
 
-export function gameScenePage(project, cutId, render, games, match) {
+export function gameScenePage(project, cutId, render, games, match, performances = []) {
   const path = projectPath(project.id) + '/content/cuts/' + cutId;
   const source = sourceFields(render);
   return layout('Use in game', `<div class="stage-heading"><a class="back" href="${path}">← ${e(project.title)} · Content Studio</a>
@@ -60,7 +60,14 @@ export function gameScenePage(project, cutId, render, games, match) {
         ${render.preview?.type === 'video/mp4' && render.preview.size <= 64 * 1024 * 1024 ?
           `<div class="feedback"><h3>Build a radio game</h3>
           <p>Hide a clue in this scene. Give the player three channels, a radio reply for each and a fleet to bring home.</p>
-          <a class="action" href="${path}/radio?render=${e(render.id)}">Make a playable clue</a></div>` : ''}
+          <a class="action" href="${path}/radio?render=${e(render.id)}">Make a playable clue</a></div>
+          <div class="feedback"><h3>Give the next line to the player</h3>
+          <p>Open with this film, then let a character react to two different replies.</p>
+          ${performances.length ? `<ul>${performances.map(take =>
+            `<li><a href="${projectPath(project.id)}/characters/${e(take.card)}/studio/play?take=${e(take.id)}&amp;cut=${e(cutId)}&amp;render=${e(render.id)}">${e(take.actor)} · ${e(take.design)}</a></li>`).join('')}</ul>` :
+            '<p class="muted">Save a conversation first. You can choose this film from the saved design.</p>'}
+          <a href="${projectPath(project.id)}/casting">Casting room</a> ·
+          <a href="${projectPath(project.id)}/characters">All characters</a></div>` : ''}
       </section>
       <section class="panel">
       ${match ? `<form class="cue-resume" method="post" action="${path}/cinematic">

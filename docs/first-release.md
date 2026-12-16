@@ -1688,6 +1688,20 @@ Give the character a problem that can change depending on what the player says. 
 
 Run `node --test test/character-studio.test.mjs`. Use `GAMEBRAIN_TEST_CHROMIUM` for browser coverage and `GAMEBRAIN_TEST_FFMPEG=1` for timing. To exercise the new-character handoff with a locally installed LM Studio model through OpenBot, set `GAMEBRAIN_TEST_CAST_LM_STUDIO` to its identifier and `GAMEBRAIN_TEST_CODEX_EXECUTABLE` to the local executable. The default test uses scripted replies.
 
+### Playable conversation
+
+Try an exchange where a nod would change the meaning of a line. A player asks, “Did anyone else hear that?” In one take the keeper nods. In another she looks away. Keep the words and change the reaction. Which version makes you want to hear the rest?
+
+1. In **Character studio**, choose **Write my own replies** on a card. The card supplies the greeting. Give the player two different lines and try a movement and expression for each answer. Or begin with the [casting team](#casting-room) and edit its proposal. Name your design and save it.
+2. Choose **Make this conversation playable** on a saved design. For a film opening, select a recent MP4 cut up to 64 MiB. To start from a finished cut instead, choose **Content Studio → Use in game → Give the next line to the player**. Choose a recent performance. The selected film follows you into the editor.
+3. Review the two replies. Enter the title, speaker and opening description that players will see. Explain any important visual action in words. With timed captions, **Read opening** gives the player the full text before they enter the scene. Without captions they can skip the film and rely on your description.
+4. Choose a setting and a private revision label. Allow **Build** for **Playable Film Assembly Specialist**. Enable **Test** for **Browser Playtest Specialist** to check both choices, return to the start and keep a report. Or choose **I’ll play both replies**. In mission mode you review the build before it runs. Scoped YOLO starts it directly.
+5. Open **Play conversation**. Check both reactions and repeat with motion paused. **Download offline scene** saves a single HTML file that works without Studio or a model connection. A text version stays playable if 3D rendering is unavailable. The game is private until you separately choose to release or share it.
+
+The game uses the saved upper-body design, first gesture and rehearsed replies. The character responds in text with the chosen movement. Sound comes from the optional film. The separate voice file, character notes, private revision label and casting discussion remain in Studio. Check the opening media itself for private content before sharing it.
+
+Each build belongs to the selected card version, pinned model and exact film. An edit or unpin while building stops a new revision. Finished revisions keep playing independently. [Try it with Mina](../fixtures/film/north-sound/README.md#the-third-ring) · [Character checks](../test/character-studio.test.mjs)
+
 ### Character studio
 
 Give a character one look you can recognize in a dialogue box, an engine and a close-up.

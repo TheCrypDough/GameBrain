@@ -34,8 +34,11 @@ export async function openPortrait({ projectId, cardId, operation, fields, query
     if (operation) throw new StudioError('Open Character studio to make this change.', 405);
     const history = designs.history(projectId, cardId);
     const saved = query.has('take') ? designs.get(projectId, cardId, query.get('take')) : null;
+    const manual = query.get('write') === '1' && !saved?.settings.conversation &&
+      (!saved || saved.card_version === card.version);
+    const opening = manual && missions.casting.source(projectId, cardId).greeting;
     return { page: characterStudio({ projectId, card, history, saved, voices: content.filmScores(projectId),
-      scope: missions.scope(projectId), runner }) };
+      scope: missions.scope(projectId), runner, opening }) };
   }
   if (operation === 'timing') return checkTiming({ projectId, fields, store, runner, authorize });
   if (operation === 'screen') {

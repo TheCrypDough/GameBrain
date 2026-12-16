@@ -1,16 +1,14 @@
-import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { browserQaSpecialist, canRunBrowserQa } from '../browser-qa-plan.mjs';
-import { filmAssemblySpecialist } from '../playable-film.mjs';
+import { canAssembleScene } from '../private-episode.mjs';
 import { canConsultSpecialists, specialistConsultant, specialistNamed } from '../specialist-roster.mjs';
 import { choice, required, StudioError } from '../studio-fields.mjs';
 import { hash, radioLine, radioPlaytest, radioScene, radioStory, sourceChanged } from './scene.mjs';
 import { radioCrew, radioPacket, radioProposal, radioStep } from './crew.mjs';
 
-export const canAssembleRadio = scope => scope?.agents.includes(filmAssemblySpecialist.id) && scope.actions.includes('build');
+export const canAssembleRadio = canAssembleScene;
 
 export function createRadioFilms({ db, write, scope, content, create, insertTask, startReady, batchIdPattern, repairResult,
-  now, browserQaSnapshot, mission, tasks, experimentWork }) {
+  episodes, mission, tasks, experimentWork }) {
   function currentScene(projectId, cutId, renderId) {
     return radioScene(content.cutRender(projectId, cutId, renderId));
   }
@@ -103,76 +101,19 @@ export function createRadioFilms({ db, write, scope, content, create, insertTask
       const story = radioStory(fields);
       const label = required(fields.label, 'Revision label', 80);
       const check = fields.profile === 'manual' ? null : radioPlaytest(story, fields.profile, scene.durationSeconds);
-      if (check && !canRunBrowserQa(current)) {
-        throw new StudioError('Allow Test for the Browser Playtest Specialist or choose a manual check.', 409);
-      }
       const episode = { requestId, scopeId, cutId, renderId, scene, story, label, check };
       if (fields.teamId) {
         const team = read(projectId, cutId, renderId, fields.teamId);
         if (!team.proposal || hash(team.proposal) !== fields.teamHash) throw sourceChanged();
         Object.assign(episode, { teamId: team.id, teamHash: fields.teamHash });
       }
-      const prior = db.prepare(`SELECT m.id, t.input -> '$.radioFilm' AS source FROM mission m
-        JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
-        WHERE m.project_id = ? AND t.input ->> '$.radioFilm.requestId' = ?`).get(projectId, requestId);
-      if (prior) {
-        const { revisionId, ...existing } = JSON.parse(prior.source);
-        if (!isDeepStrictEqual(existing, episode)) throw sourceChanged();
-        return prior.id;
-      }
-      if (taken(projectId, label)) throw new StudioError('Choose a fresh revision label.', 409);
-      const id = create(projectId, { title: 'Radio game · ' + label, goal: story.question + '\n' + story.clue });
-      const revisionId = randomUUID();
-      function add(position, role, instructions, data) {
-        const task = { specialist: role.name, agentId: role.id, action: role.actions[0], instructions };
-        const input = { workspace: current.workspace, ...data };
-        validate(task, input);
-        insertTask(id, position, task, input);
-      }
-      add(1, filmAssemblySpecialist, 'Package the checked cut, captions and approved radio choices in a private game.',
-        { radioFilm: { ...episode, revisionId } });
-      if (check) add(2, browserQaSpecialist,
-        (scene.durationSeconds < 2 ? 'Read' : 'Start and skip') +
-          ' the transmission, try both other channels, lock the right one, send three pulses and reset.',
-        { browserQa: { projectId, revisionId, revisionLabel: label, ...check, source: 'radio-film' } });
-      if (current.mode === 'yolo') startReady(id, current);
-      return id;
+      return episodes.draft(projectId, current, 'radioFilm', episode, {
+        title: 'Radio game · ' + label, goal: story.question + '\n' + story.clue,
+        assembly: 'Package the checked cut, captions and approved radio choices in a private game.',
+        test: (scene.durationSeconds < 2 ? 'Read' : 'Start and skip') +
+          ' the transmission, try both other channels, lock the right one, send three pulses and reset.'
+      }, validate);
     });
-  }
-
-  function taken(projectId, label) {
-    return db.prepare('SELECT 1 FROM revision WHERE project_id = ? AND label = ?').get(projectId, label);
-  }
-
-  function completed(claim, plan) {
-    const build = repairResult(claim.mission_id, claim.id, 'playable-film')?.browserBuild;
-    const { story, scene, revisionId, label } = plan;
-    let issue;
-    if (build?.provenance?.source !== 'radio-film' || build.provenance.episode !== hash({ scene, story }) ||
-        !build.provenance.offlineHtml || build.provenance.engine !== 'three' || build.files?.length !== 1 ||
-        build.files[0].path !== 'index.html' || build.files[0].bytes <= scene.preview.size) {
-      issue = 'The packaged game does not match the approved scene and choices.';
-    } else if (taken(claim.project_id, label)) issue = 'That label is in use. Choose a new label for the radio game.';
-    if (issue) {
-      db.prepare("UPDATE mission_run SET state = 'failed', last_error = ? WHERE task_id = ?").run(issue, claim.id);
-      return;
-    }
-    db.prepare(`INSERT INTO revision (id, project_id, label, destination, url, notes, created_at, mission_id)
-      VALUES (?, ?, ?, 'browser', '', ?, ?, ?)`).run(revisionId, claim.project_id, label,
-      'Weather Signal · One transmission and a three-channel radio puzzle.', now(), claim.mission_id);
-    db.prepare('INSERT INTO revision_web_build VALUES (?, ?)').run(revisionId, JSON.stringify(build));
-  }
-
-  function prepareTest(claim, input) {
-    const { revisionId, profile } = input;
-    const record = db.prepare(`SELECT t.input -> '$.radioFilm' AS source, b.build FROM revision v
-      JOIN revision_web_build b ON b.revision_id = v.id JOIN mission_task t ON t.mission_id = v.mission_id AND t.position = 1
-      WHERE v.project_id = ? AND v.mission_id = ? AND v.id = ?`).get(claim.project_id, claim.mission_id, revisionId);
-    const plan = record && JSON.parse(record.source);
-    if (!plan || plan.revisionId !== revisionId || JSON.parse(record.build).provenance?.episode !== hash({ scene: plan.scene, story: plan.story }) ||
-        !isDeepStrictEqual(plan.check, { profile, steps: input.steps })) throw sourceChanged();
-    verify(claim.project_id, plan);
-    Object.assign(input, browserQaSnapshot(claim.project_id, revisionId, null, profile));
   }
 
   function saved(projectId, cutId, renderId, id) {
@@ -199,5 +140,5 @@ export function createRadioFilms({ db, write, scope, content, create, insertTask
       ORDER BY m.rowid DESC LIMIT 6`).all(projectId, cutId, renderId);
   }
 
-  return { draft, completed, verify, prepareTest, saved, history, consult, read, prepare, proposals };
+  return { draft, verify, saved, history, consult, read, prepare, proposals };
 }

@@ -26,3 +26,12 @@ The checked exercise used local eSpeak NG for a scratch reading and Earshot for 
 Give Mina a character card, use the line above as her greeting and open [Character studio](../../../docs/first-release.md#character-studio). Start with the storm jacket, side braid and radio headset. Choose **Listen** and the isolated voice. Save the animated GLB and the Blender scene. Check her silhouette from the three saved cameras. Try cutting from her face to the harbor in the pause after “out”. Keep the sound going over the edit.
 
 The [Godot probe](actor-test.gd) checks the known test recording in the automated character suite. It expects a burst of sound at frame 10 and silence at frame 28. A different reading may hit different frames.
+
+## The Third Ring
+
+Try the same harbor as a conversation. Mina and her brother used to answer each other across the inlet. Then he disappeared.
+
+1. Give Mina a navy bridge coat and her radio headset. Rehearse a listening gesture, then a searching glance. In [Character studio](../../../docs/first-release.md#character-studio) choose **Write my own replies**, or direct the [Casting room](../../../docs/first-release.md#casting-room) and revise the proposed script.
+2. Let the player ask, “How many times did it ring?” Mina listens. “Three. My brother and I always stopped at two.” Now try “I’ll ring once more.” She looks around. “Elias, don’t. That bell is under water.”
+3. Save the design. For the optional opening film, cut from three seconds of her close-up to three seconds of the harbor. Put her greeting over the close-up. Leave rain under the cut and ring the bell twice in quick succession. Wait just long enough for the listener to think the signal is over. Ring it once more. Caption all three sounds.
+4. Choose [Make this conversation playable](../../../docs/first-release.md#playable-conversation). Set the harbor at dusk. Try the opening once with sound and once using the caption text. Can someone who reads the opening still tell why the last ring matters?

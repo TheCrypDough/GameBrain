@@ -24,7 +24,7 @@ function castLabel(settings) {
   return settings.actor.name + ' · v' + settings.actor.version + ' · ' + settings.name;
 }
 
-function savedFiles(base, saved, allowed, scope) {
+function savedFiles(base, saved, allowed, scope, stale) {
   if (!saved) return '';
   const { settings } = saved;
   const version = (asset, id) => '/studio/library/assets/' + e(asset) + '/versions/' + e(id) + '/download';
@@ -38,6 +38,8 @@ function savedFiles(base, saved, allowed, scope) {
       <a href="/studio/library/assets/${e(saved.modelAsset)}#version-${e(saved.model_id)}">Open in Library</a>
     </div>
     <p class="muted">These downloads keep the saved performance. Changes in the preview need a new save.</p>
+    ${!stale && saved.hasModel && settings.conversation ?
+      `<a class="action" href="${base}/characters/${e(saved.character_id)}/studio/play?take=${e(saved.id)}">Make this conversation playable</a>` : ''}
     ${saved.hasScene && allowed ? `<form method="post" action="${base}/characters/${e(saved.character_id)}/studio/screen">
       <input type="hidden" name="take" value="${e(saved.id)}">
       <input type="hidden" name="scopeId" value="${e(scope.id)}">
@@ -50,11 +52,13 @@ function savedFiles(base, saved, allowed, scope) {
   </section>`;
 }
 
-export function characterStudio({ projectId, card, history, saved, voices, runner, scope, design, casting, reference }) {
+export function characterStudio({ projectId, card, history, saved, voices, runner, scope, design, casting, reference, opening }) {
   const base = projectPath(projectId);
   const path = casting ? base + '/casting/' + casting.id : base + '/characters/' + card.id + '/studio';
   const settings = saved?.settings;
-  const scene = design?.scene ?? settings?.conversation;
+  const scene = design?.scene ?? settings?.conversation ?? (opening && { greeting: opening,
+    choiceA: '', replyA: '', poseA: 'agree', expressionA: 'soft',
+    choiceB: '', replyB: '', poseB: 'search', expressionB: 'alert' });
   const stale = settings && card.version !== settings.actor.version;
   const showScene = scene && !stale;
   const keep = casting && !casting.request.cardId ? 'Create card and pin design' : 'Save and pin design';
@@ -71,7 +75,7 @@ export function characterStudio({ projectId, card, history, saved, voices, runne
   const allowed = Boolean(scope?.agents.includes(blenderSpecialist.id) && scope.actions.includes('render'));
   const native = allowed && runner.portraitScene;
   const fields = keys => `<div class="cast-fields">${keys.map(key => select(key, looks[key], appearance[key])).join('')}</div>`;
-  const files = savedFiles(base, saved, allowed && runner.portraitScene, scope);
+  const files = savedFiles(base, saved, allowed && runner.portraitScene, scope, stale);
   const framing = `<button type="button" class="quiet" data-home disabled>Center</button>
     <button type="button" class="quiet" data-png disabled>Transparent PNG</button>`;
   return layout('Character studio · ' + card.name, `<div class="cast-room">
@@ -79,7 +83,8 @@ export function characterStudio({ projectId, card, history, saved, voices, runne
     <div class="cast-header"><div><div class="cast-byline">${casting ? 'Casting room · Rehearsal' : 'Character studio · Card v' + card.version}</div><h1>${e(card.name)}</h1></div>
       <div class="row">
         ${casting ? '' :
-          `<a href="${base}/casting?card=${e(card.id)}${saved && !stale ? '&amp;take=' + e(saved.id) : ''}">Direct a conversation</a>
+          `${!showScene && !stale ? `<a href="${path}?write=1${saved ? '&amp;take=' + e(saved.id) : ''}">Write my own replies</a>` : ''}
+          <a href="${base}/casting?card=${e(card.id)}${saved && !stale ? '&amp;take=' + e(saved.id) : ''}">Direct a conversation</a>
           <a href="${base}/content/voice/auditions?cardId=${e(card.id)}&amp;cardVersion=${card.version}&amp;cardLine=greeting">Audition greeting</a>`}
         ${history.length ? `<a href="#looks">Saved designs (${history.length})</a>` : ''}</div>
     </div>
@@ -106,7 +111,7 @@ export function characterStudio({ projectId, card, history, saved, voices, runne
       </section>
       <section class="cast-controls" aria-label="Appearance and export">
         ${casting ? castReview(base, casting) : ''}
-        ${settings?.conversation ? `<p><a href="${base}/missions/${e(scene.origin.id)}">Original casting team</a></p>` : ''}
+        ${settings?.conversation?.origin.id ? `<p><a href="${base}/missions/${e(scene.origin.id)}">Original casting team</a></p>` : ''}
         ${stale ?
           `<p class="cast-notice">This look belongs to v${settings.actor.version}. Saving a copy uses the current v${card.version} card.${scene ? ' The old conversation stays with the earlier design.' : ''}</p>` : ''}
         ${files}
@@ -114,8 +119,9 @@ export function characterStudio({ projectId, card, history, saved, voices, runne
           <input type="hidden" name="cardVersion" value="${card.version}">
           <input type="hidden" name="requestId" value="${randomUUID()}">
           ${casting ? castCard(casting, card) : ''}
-          ${showScene && saved ? `<input type="hidden" name="conversationId" value="${e(saved.id)}">` : ''}
-          ${showScene ? dialogueFields(scene, !casting || Boolean(casting.request.cardId)) : ''}
+          ${opening ? '<input type="hidden" name="write" value="1">' :
+            showScene && saved ? `<input type="hidden" name="conversationId" value="${e(saved.id)}">` : ''}
+          ${showScene ? dialogueFields(scene, !casting || Boolean(casting.request.cardId), Boolean(opening)) : ''}
           <details open><summary>Costume and makeup</summary>
             ${reference ? `<p class="muted">Face and hair from ${e(reference.name)}. Compare the wardrobe before saving.</p>
               <div class="row">

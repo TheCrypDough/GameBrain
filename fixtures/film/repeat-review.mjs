@@ -4,6 +4,20 @@ import { browserQaSpecialist } from '../../src/browser-qa-plan.mjs';
 import { studioLead } from '../../src/lead-review.mjs';
 import { specialistConsultant } from '../../src/specialist-roster.mjs';
 
+export async function startPhoneFilm(frame, opening) {
+  // A newly navigated frame can expose its button before Chromium sends
+  // pointer events into it. Check the painted target before the first tap.
+  const start = frame.getByRole('button', { name: 'Start film', exact: true });
+  await start.scrollIntoViewIfNeeded();
+  assert.ok(await start.evaluate(async button => {
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const { x, y, width, height } = button.getBoundingClientRect();
+    return height >= 44 && document.elementFromPoint(x + width / 2, y + height / 2) === button;
+  }));
+  await start.tap();
+  await frame.getByRole('heading', { name: opening, exact: true }).waitFor();
+}
+
 export function timingReply(packet, request, editorial) {
   assert.match(packet.missionGoal, /Does the bell call attention to the action/u);
   assert.match(packet.missionGoal, /same sound plays (earlier|later)/u);
@@ -303,7 +317,7 @@ export async function discussFilmObservation({ store, project, revisionId, other
     assert.match(await room.innerText(), /Follow the echo/u);
     const player = page.frameLocator('iframe.web-player');
     await player.owner().scrollIntoViewIfNeeded();
-    await player.getByRole('button', { name: 'Start film', exact: true }).click();
+    await startPhoneFilm(player, 'The signal splits');
     await player.getByRole('button', { name: 'Follow the echo' }).click();
     await player.getByRole('heading', { name: 'The end' }).waitFor();
   } else {
@@ -347,7 +361,7 @@ export async function discussFilmObservation({ store, project, revisionId, other
     assert.deepEqual(mission.canvasReference.render, { summary: '1 picture clip · captions' });
     assert.ok((await checkPanel.innerText()).includes('Choose “Follow the echo” again.'));
     await movie.owner().scrollIntoViewIfNeeded();
-    await movie.getByRole('button', { name: 'Start film', exact: true }).click();
+    await startPhoneFilm(movie, 'The signal splits');
     await movie.getByRole('button', { name: 'Follow the echo' }).click();
     await movie.getByRole('heading', { name: 'The end' }).waitFor();
   } else {
@@ -597,7 +611,7 @@ export async function runFilmCheck({ project, store, root, followup, post, step,
     assert.ok((await panel.innerText()).includes(actionToRepeat));
     if (interactive) {
       const film = page.frameLocator('iframe');
-      await film.getByRole('button', { name: 'Start film', exact: true }).click();
+      await startPhoneFilm(film, 'The signal splits');
       await film.getByRole('button', { name: 'Follow the echo' }).click();
       await film.getByRole('heading', { name: 'The end' }).waitFor();
       await panel.getByText('Replay the saved browser test', { exact: true }).click();

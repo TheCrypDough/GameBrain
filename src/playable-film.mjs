@@ -6,6 +6,7 @@ import { createLocalWorker } from './local-worker.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 import { createCreatorChoices, openingId } from './creator-choice.mjs';
 import { packRadioFilm } from './radio-film/package.mjs';
+import { packCharacterScene } from './cast/package.mjs';
 
 export const playableFilmSchema = `
   CREATE TABLE content_playable_film (
@@ -388,6 +389,11 @@ export async function assemblePlayableFilm(draft, { webBuilds, reviewMedia }, sa
 
 export function createFilmAssemblyRunner({ jobs, webBuilds, reviewMedia }) {
   return createLocalWorker({ jobs, async perform(job) {
+    if (job.input.characterScene) {
+      const browserBuild = await packCharacterScene(job.input.characterScene, { webBuilds, reviewMedia });
+      return { status: 'completed', data: { browserBuild },
+        answer: 'Built a private offline conversation with the saved performance and both responses.' };
+    }
     if (job.input.radioFilm) {
       const browserBuild = await packRadioFilm(job.input.radioFilm, { webBuilds, reviewMedia });
       return { status: 'completed', data: { browserBuild },
