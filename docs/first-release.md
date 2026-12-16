@@ -1656,6 +1656,19 @@ On Windows, TensorRT 10.8 and Warp 1.17 ran the official SOMA N1 FP16 model on a
 
 ### Voice takes and narration
 
+#### Character voice auditions
+
+A character’s delivery can change whether a scene has room for a reply. In **Content Studio → Voice auditions**, try “Three boats out. I count two lights.” Give Mina three seconds to alert the rescue crew without worrying them. A character, an intention and one line work for either a film or a game. The Voice Specialist, Dialogue Performance Director, Casting Director and Audio & Performance Lead also link to this room from Team.
+
+In **Team → Live characters**, open a saved card. **Audition greeting** or **Audition fallback** brings only the saved name and chosen line into the brief. An altered or outdated character version cannot start a new mission. A change before approval requires a fresh draft. An approved rehearsal keeps the reviewed snapshot. The performance and project decisions stay separate from public dialogue.
+
+1. Set up [local voice takes](../README.md) and local specialist conversations. Allow **Plan** for those conversations and **Render** for the Voice and Narration Specialist. Choose US or UK English, up to 420 characters and a window of 0.5–60 seconds. Approve the five tasks together in Mission mode. Scoped YOLO can start this local rehearsal immediately.
+2. The Voice Specialist sets pace, pitch and spacing. The Dialogue Performance Director changes one of the three. Each reading uses the same text and eSpeak NG voice. The worker decodes both private MP3s into mono at 44,100 Hz. The waveforms share a time scale. Each dotted mark is your deadline. The Audio & Performance Lead sees the settings and measured times, then suggests a listening test. Only the listener can judge the acting.
+3. Play A and B. Restart either to hear the whole line again. Under **Use take**, pin the MP3 to Library for a cut or try another line with the same settings. To tell the project team why you chose that delivery, save a project decision. Only the name, local direction, audition reference and reason go into that decision. A new line or saved direction does not replace an existing recording.
+4. **Download offline comparison** writes one HTML file with both recordings, the line, local voice, settings, waveforms and timing. Share it only if those may travel together. It excludes the project, character label, private acting note, agent replies and local paths. The character’s spoken words are audible and printed in the file.
+
+These are timing sketches. A person can [record the final performance](#record-your-own-voice). Using ElevenLabs remains a separate reviewed mission. No cloud voice, voice cloning or account credits are involved in the local audition.
+
 #### Record your own voice
 
 Open **Content Studio → Record voice** to make a standalone take. From a cut, open **Narration → Record voice for this cut** to read its saved captions and watch the most recent render on mute. The preview may predate timeline changes. A cut without a preview can still show caption cues. Paste a script or add performance notes for this session.

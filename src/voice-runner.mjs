@@ -7,6 +7,7 @@ import { inspectMedia } from './inspect-media.mjs';
 import { createLocalWorker } from './local-worker.mjs';
 import { StudioError, required } from './studio-fields.mjs';
 import { readProviderKey } from './studio-files.mjs';
+import { auditionLine, deliveryLabel, deliverySettings, scriptHash } from './voice-direction.mjs';
 
 export const voiceSpecialist = { id: 'gamebrain-voice', name: 'Voice and Narration Specialist', actions: ['render'] };
 export const voiceScriptLimit = 3000;
@@ -16,6 +17,27 @@ const elevenModel = 'eleven_multilingual_v2';
 const execute = promisify(execFile);
 const voiceId = /^[a-zA-Z0-9]{10,64}$/u;
 const run = (application, args, timeout) => execute(application, args, { timeout, maxBuffer: 256 * 1024, windowsHide: true });
+
+async function verifyDecode(ffmpeg, file, audition) {
+  const args = ['-hide_banner', '-nostdin', '-v', 'error', '-xerror', '-protocol_whitelist', 'file', '-f', 'mp3', '-i', file, '-map', '0:a:0'];
+  if (!audition) {
+    await run(ffmpeg, [...args, '-f', 'null', '-'], 30_000);
+    return;
+  }
+  // Count actual decoded samples. MP3 file duration can include encoder padding.
+  const { stdout } = await execute(ffmpeg, [...args, '-ac', '1', '-ar', '44100', '-f', 's16le', 'pipe:1'],
+    { timeout: 30_000, windowsHide: true, encoding: 'buffer', maxBuffer: 44100 * 2 * 300 });
+  const count = stdout.length / 2;
+  const playbackMs = Math.round(count * 1000 / 44100);
+  if (!playbackMs || !Number.isInteger(count)) throw new Error();
+  const peaks = Array(192).fill(0);
+  for (let i = 0; i < count; i++) {
+    const bar = Math.floor(i * peaks.length / count);
+    peaks[bar] = Math.max(peaks[bar], Math.round(Math.abs(stdout.readInt16LE(2 * i)) / 128));
+  }
+  if (!peaks.some(Boolean)) throw new Error();
+  return { playbackMs, peaks };
+}
 
 function providerVoices(source) {
   try {
@@ -81,6 +103,12 @@ export function createVoiceRunner({ jobs, scratchRoot, reviewMedia, loadReferenc
       typeof take.script !== 'string' || !take.script.trim() || take.script.length > voiceScriptLimit || /\0/u.test(take.script)) {
       throw new StudioError('Draft a voice take with an available voice and a script in Content Studio.', 409);
     }
+    if (take.delivery !== undefined) {
+      if (take.provider !== 'espeak' || take.scriptHandoff || take.scriptSource || auditionLine(take.script) !== take.script) {
+        throw new StudioError('Use a local voice and the exact audition line.', 409);
+      }
+      deliverySettings(take.delivery);
+    }
   }
 
   async function perform(job) {
@@ -103,7 +131,9 @@ export function createVoiceRunner({ jobs, scratchRoot, reviewMedia, loadReferenc
         const script = join(scratch, 'script.txt');
         const wave = join(scratch, 'take.wav');
         await writeFile(script, take.script, { mode: 0o600 });
-        await run(espeak, ['-b', '1', '-v', take.id, '-f', script, '-w', wave], 30_000);
+        const settings = take.delivery && deliverySettings(take.delivery);
+        const performance = settings ? ['-s', String(settings.speed), '-p', String(settings.pitch), '-g', String(settings.gap)] : [];
+        await run(espeak, ['-b', '1', '-v', take.id, ...performance, '-f', script, '-w', wave], 30_000);
         await run(ffmpeg, ['-hide_banner', '-nostdin', '-loglevel', 'error', '-protocol_whitelist', 'file', '-f', 'wav', '-i', wave,
           '-map_metadata', '-1', '-c:a', 'libmp3lame', '-ar', '44100', '-b:a', '128k', output], 30_000);
       } else {
@@ -114,12 +144,15 @@ export function createVoiceRunner({ jobs, scratchRoot, reviewMedia, loadReferenc
         .catch(() => { throw new Error('The generated file could not be verified as MP3 audio.'); });
       if (streams.length !== 1 || streams[0].codec !== 'mp3' || streams[0].sampleRate !== 44100 ||
         !durationSeconds || durationSeconds > 300) throw new Error('The rendered take failed its MP3 or duration check.');
-      await run(ffmpeg, ['-hide_banner', '-nostdin', '-v', 'error', '-xerror', '-protocol_whitelist', 'file', '-f', 'mp3', '-i', output,
-        '-map', '0:a:0', '-f', 'null', '-'], 30_000).catch(() => { throw new Error('The finished MP3 failed the audio decode check.'); });
+      const decoded = await verifyDecode(ffmpeg, output, take.delivery)
+        .catch(() => { throw new Error('The finished MP3 failed the audio decode check.'); });
       const audio = await reviewMedia.retainAudio(output, voiceByteLimit);
       const { title, provider, name, model, id } = take;
-      return { status: 'completed', answer: `Verified ${durationSeconds.toFixed(2)} seconds of ${name} speech in a private MP3.`,
+      const answer = take.delivery ? `${title} · ${deliveryLabel(take.delivery)} · ${decoded.playbackMs} ms of decoded speech.`
+        : `Verified ${durationSeconds.toFixed(2)} seconds of ${name} speech in a private MP3.`;
+      return { status: 'completed', answer,
         data: { audio, title, durationSeconds, voice: { provider, name, model, id },
+          ...(take.delivery && { ...decoded, delivery: take.delivery, scriptSha256: scriptHash(take.script) }),
           ...(take.scriptSource && { scriptSource: take.scriptSource }), ...(take.scriptHandoff && { scriptHandoff: take.scriptHandoff }) } };
     } finally {
       await rm(scratch, { recursive: true, force: true });

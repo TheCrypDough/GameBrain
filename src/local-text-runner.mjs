@@ -38,6 +38,7 @@ import { toolReviewFormat, toolReviewReport, toolSearchPlanFormat, toolSearchPla
 import { coordinationGuidance, coordinationReport, coordinationRequest, previewAssignmentReport } from './source-coordinator.mjs';
 import { coachingAnswer, coachingExercises, coachingFormat } from './comparison-coaching.mjs';
 import { iconAdvice } from './icon-crew.mjs';
+import { voiceAdvice } from './voice-direction.mjs';
 import { listeningAdvice, retakeAdvice, soundExercises } from './sound-review.mjs';
 
 function completeAnswer(completion) {
@@ -174,6 +175,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     const image = qa?.visual ? await loadQaFrame(qa.frame.image) : art && await loadArtImage(art.image);
     const screening = work?.comparison?.kind === 'retake' ? retakeAdvice(work.roleId, work.comparison.revision, input.context.reports)
       : work?.comparison?.kind === 'icons' ? iconAdvice(work.roleId, work.comparison)
+      : work?.comparison?.kind === 'voice' ? voiceAdvice(work.roleId, work.comparison)
       : work?.comparison?.kind === 'listening' ? listeningAdvice(work.roleId, input.context.reports)
       : work?.comparison?.kind === 'sound' ? soundExercises(work.roleId, input.context.reports, Boolean(work.comparison.retake))
       : work?.comparison?.kind === 'film' ? coachingExercises(work.roleId, work.comparison) : undefined;

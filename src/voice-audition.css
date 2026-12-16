@@ -1,0 +1,60 @@
+.voice-audition { overflow-wrap:anywhere; }
+.voice-audition [hidden] { display:none; }
+.voice-audition :is(form,label,input,select,textarea,details,audio), .audition-layout > * { min-width:0; max-width:100%; }
+.voice-audition :is(button,a,summary) { min-height:44px; }
+.voice-audition :is(input,textarea,select,button) { font-size:1rem; min-height:44px; }
+.voice-audition :is(h2,h3) { margin:0; line-height:1.2; letter-spacing:-.022em; }
+.voice-audition h2 { font-size:clamp(1.25rem,2vw,1.55rem); }
+.voice-audition h3 { font-size:1.02rem; }
+.voice-audition p { margin:.4rem 0; max-width:68ch; }
+.voice-audition summary { padding:.6rem 0; font-weight:560; }
+.voice-audition summary:hover { color:var(--accent); }
+.voice-audition form { display:grid; gap:.8rem; padding-block:1rem; border-top:1px solid var(--rule); }
+.voice-audition form :is(button,input,textarea,select) { max-width:100%; }
+.voice-audition form button { justify-self:start; white-space:normal; overflow-wrap:anywhere; }
+.voice-audition form :is(label,p) { margin:0; }
+.voice-audition .stage-heading p, .audition-meta, .audition-label span { color:var(--muted); }
+.audition-layout { display:grid; grid-template-columns:minmax(0,1.75fr) minmax(17rem,1fr); gap:clamp(1.5rem,5vw,5rem); }
+.audition-fields { display:grid; grid-template-columns:minmax(0,1fr) minmax(9rem,.5fr); gap:.8rem; }
+.audition-side { border-top:1px solid var(--rule); padding-top:1rem; }
+.audition-side:has(.audition-crew) { border-top:0; padding-top:0; }
+.audition-crew { border-bottom:1px solid var(--rule); }
+.audition-crew .audition-notes { margin:.45rem 0; }
+.audition-crew .audition-advice h2 { font-size:1.1rem; }
+.voice-audition .audition-focus { margin-top:.75rem; color:var(--muted); }
+.audition-focus strong { color:var(--ink); }
+.audition-side :is(ol,ul) { padding-inline-start:1.35rem; }
+.audition-side li { padding:.45rem 0; }
+.audition-side li::marker, .audition-side [aria-current], .audition-missing h3 { color:var(--accent); }
+.audition-side details { margin-bottom:1.5rem; }
+.audition-side details h2 { display:none; }
+.audition-brief > p { margin-bottom:1.25rem; }
+.audition-label, .audition-meta { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; column-gap:.5rem; font-variant-numeric:tabular-nums; }
+.audition-comparison blockquote { margin:.7rem 0 .4rem; font:clamp(1.36rem,2.55vw,2.1rem)/1.24 Georgia,serif; white-space:pre-line; }
+.audition-comparison .audition-target { font-size:.92rem; color:var(--muted); text-align:end; margin-inline-start:auto; }
+.audition-target::before { content:''; border-left:2px dotted var(--ink); margin-inline-end:.5rem; }
+.audition-reading { --track:var(--accent); border-top:1px solid var(--rule); padding-top:.75rem; }
+.audition-reading[data-take=B] { --track:#79d5c9; }
+.audition-reading :is(h2,h3), .audition-reading [data-replay] { color:var(--track); font-size:1.02rem; }
+.audition-player { display:flex; gap:.75rem; align-items:center; flex-wrap:wrap; margin-top:.45rem; }
+.audition-player button { color:var(--canvas); background:var(--track); border:0; font-weight:700; border-radius:5px; padding:.5rem; width:6.25rem; max-width:100%; }
+.audition-player audio { width:100%; }
+.audition-wave { color:var(--track); flex:1 1 8rem; min-width:0; height:3.15rem; background:var(--panel); }
+.audition-wave .audition-mark { stroke:var(--ink); stroke-width:4; stroke-dasharray:8 6; }
+.audition-wave [data-playhead] { stroke:var(--ink); stroke-width:5; }
+.audition-meta { font-size:.91rem; align-items:center; }
+.audition-meta [data-replay] { padding:.35rem 0; background:none; border:0; font-size:inherit; text-decoration:underline; text-underline-offset:.2em; }
+.audition-meta + details { margin-top:-.25rem; }
+.audition-advice { background:var(--panel); padding:1rem; border-inline-start:3px solid var(--accent); }
+.audition-advice p:last-child { margin-bottom:0; font-size:.92rem; }
+.audition-notes h3 { margin-top:.85rem; }
+@media (max-width:50rem) { .audition-layout { grid-template-columns:minmax(0,1fr); } }
+@media (max-width:30rem) {
+  .audition-fields { grid-template-columns:minmax(0,1fr); }
+  .audition-meta { font-size:.86rem; }
+  .audition-player button { width:5.6rem; padding:.35rem; }
+}
+@media (forced-colors:active) {
+  .audition-player button { border:1px solid ButtonText; }
+  .audition-wave .audition-mark, .audition-wave [data-playhead] { stroke:CanvasText; }
+}

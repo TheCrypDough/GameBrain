@@ -59,6 +59,7 @@ import { productionHandoff, prototypePhonePlan, reviewMove, savedGame } from './
 import { comparisonCrew, comparisonDiscussion, comparisonPlanSource, comparisonReports, comparisonRoles, comparisonStudy } from './comparison-coaching.mjs';
 import { cueLabel, listeningCrew, retakeCrew, soundCrew, soundEvidence, timingOptions } from './sound-review.mjs';
 import { checkedIconOptions, iconCrew } from './icon-crew.mjs';
+import { createVoiceAuditions } from './voice-auditions.mjs';
 import { iconSize } from './icon-workshop.mjs';
 import { cueTime } from './stage-sound.mjs';
 import { releaseExperiment } from './release-experiment.mjs';
@@ -933,7 +934,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       throw new StudioError('A first playable slice plan keeps its gameplay and playtest handoff together.', 409);
     }
     if (db.prepare(`SELECT 1 FROM mission_task WHERE mission_id = ? AND COALESCE(input -> '$.comparisonCoach',
-      input -> '$.soundReview', input -> '$.listeningReview', input -> '$.cueTrial', input -> '$.iconRequest') IS NOT NULL`).get(missionId)) {
+      input -> '$.soundReview', input -> '$.listeningReview', input -> '$.cueTrial', input -> '$.iconRequest', input -> '$.voiceAudition') IS NOT NULL`).get(missionId)) {
       throw new StudioError('The comparison keeps both specialists and the department lead together.', 409);
     }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.planStage') IS NOT NULL").get(missionId)) {
@@ -2686,6 +2687,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return { scopeId: current.id, briefId, assignment, input };
   }
 
+  const auditions = createVoiceAuditions({ db, write, scope, mission, create, insertTask, startReady, tasks,
+    experimentWork, repairResult, batchIdPattern, projectDecisions });
   const consultations = createSpecialistConversations(db, write, { project: requireProject, scope, create, insertTask, startReady, library, projectDecisions });
 
   function createToolSearchPlan(projectId, briefId, current, plan, validateTask) {
@@ -2718,6 +2721,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
 
   return {
     scope,
+    auditions,
     teamChecks,
     revisionCrew,
     crewTests,
@@ -6963,6 +6967,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         comparisonCoach: firstInput?.comparisonCoach,
         soundReview: firstInput?.soundReview,
         iconRequest: firstInput?.iconRequest,
+        voiceAudition: firstInput?.voiceAudition,
         listeningReview: firstInput?.listeningReview,
         cueTrial: firstInput?.cueTrial,
         directionBuild: firstInput?.directionBuild && gameDirection(projectId, firstInput.directionBuild.noteId),
@@ -7195,10 +7200,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           if (releaseCandidate && releaseCandidate.scopeId !== current.id) {
             throw new StudioError('Draft another release candidate roundtable under the current scope.', 409);
           }
-          const discussion = input?.comparisonCoach ?? input?.soundReview ?? input?.listeningReview ?? input?.trialRequest ?? input?.iconRequest;
+          const discussion = input?.comparisonCoach ?? input?.soundReview ?? input?.listeningReview ?? input?.trialRequest ?? input?.iconRequest ?? input?.voiceAudition;
           if (discussion && discussion.scopeId !== current.id) {
             throw new StudioError('Reopen the comparison under the current scope.', 409);
           }
+          if (input?.voiceAudition?.card) auditions.checkCharacter(projectId, input.voiceAudition);
           if (input?.comparisonQa && input.comparisonQa.scopeId !== current.id) {
             throw new StudioError('Draft another comparison playtest under the current scope.', 409);
           }
@@ -7360,6 +7366,12 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       if (input?.researchTrial) {
         try { trials.verify(claim.project_id, claim.agent_id, claim.action, claim.position, input); }
         catch (error) { return { blockedReason: error.message }; }
+      }
+      if (input?.voiceAudition) {
+        try { auditions.prepare(claim, input); }
+        catch (error) {
+          return { blockedReason: error instanceof StudioError ? error.message : 'Check the original voice takes before continuing.' };
+        }
       }
       if (input?.iconRequest && input.iconRequest.scopeId !== scope(claim.project_id)?.id) {
         return { blockedReason: 'Open the icon workshop to confirm the current project permissions.' };
@@ -7702,11 +7714,12 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const rehearsalLead = input?.rehearsalRequest && claim.position === (input.rehearsalRequest.comparisonId ? 4 : 3);
       const researchStage = input?.specialistWork?.engineStudy?.stage ?? input?.specialistWork?.engineEvidence?.stage;
       const researchReports = ['engine', 'review', 'lead'].includes(researchStage);
-      const collate = researchReports || rehearsalLead || readerReview || releaseTeam || input?.leadReview || input?.council?.seat === 'improvement' || compareLead;
+      const auditionLead = input?.voiceAudition && claim.position === 5;
+      const collate = auditionLead || researchReports || rehearsalLead || readerReview || releaseTeam || input?.leadReview || input?.council?.seat === 'improvement' || compareLead;
       const launch = input?.specialistWork?.launch;
       const useLaunchLead = Boolean(launch?.channel && !launch.followUp);
       const priorLimit = ['source', 'qa'].includes(researchStage) || input?.canvasQuestion || input?.launchLead || input?.filmPaths || input?.cameraCrew || input?.weatherPass || input?.editPlan || input?.editInspection ? 0 : input?.leadReview ? input.leadReview.priorReports ?? leadReviewTeam.length - 1
-        : researchReports || releaseTeam || readerReview ? claim.position - 1 : compareLead || rehearsalLead ? 2 : collate ? Object.keys(councilSeats).length - 1 : input?.council ? 0 : 1;
+        : auditionLead || researchReports || releaseTeam || readerReview ? claim.position - 1 : compareLead || rehearsalLead ? 2 : collate ? Object.keys(councilSeats).length - 1 : input?.council ? 0 : 1;
       // Both crafts and the department lead get the same Project Lead brief.
       // Only the two craft replies are alternatives for the final decision.
       const carryBrief = input?.rehearsalRequest?.comparisonId && claim.position > 2;

@@ -10,9 +10,10 @@ const controls = (await readFile(new URL('./listening-room.js', import.meta.url)
 
 // This export contains only the verified rehearsal recordings and their
 // cue times. No project graph, local URLs, agent text or viewer telemetry.
-export async function verifiedRecording(media, reviewMedia) {
+export async function verifiedRecording(media, reviewMedia, type = 'video/mp4') {
   return reviewMedia.withVerified(media, async (handle, info) => {
-    if (info.size > 16 * 1024 * 1024 || media.type !== 'video/mp4') {
+    const limit = type === 'video/mp4' ? 16 : type === 'audio/mpeg' ? 8 : 0;
+    if (!limit || info.size > limit * 1024 * 1024 || media.type !== type) {
       throw new StudioError('This scene is too large or unavailable for an offline sound comparison.', 409);
     }
     const chunks = [];
