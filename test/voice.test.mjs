@@ -23,14 +23,17 @@ const executable = process.env.GAMEBRAIN_FFMPEG ?? 'ffmpeg';
 const probe = process.env.GAMEBRAIN_FFPROBE ?? 'ffprobe';
 const ffmpeg = (args, options) => execute(executable, ['-nostdin', '-v', 'error', ...args], { timeout: 15_000, ...options });
 const espeak = process.env.GAMEBRAIN_TEST_ESPEAK;
+const kokoroPython = process.env.GAMEBRAIN_TEST_KOKORO_PYTHON;
+const kokoroModelDir = process.env.GAMEBRAIN_TEST_KOKORO_MODEL_DIR;
 const providerId = 'FixtureVoice1234567890';
 const key = 'elevenlabs-contract-key-for-fixture';
 const script = 'Attention & welcome. The signal station is open.';
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 
-for (const provider of ['elevenlabs', 'espeak']) {
+for (const provider of ['elevenlabs', 'espeak', 'kokoro']) {
   test(`${provider} voice takes go from reviewed script to private audio, Library pin and verified cut`, async t => {
     if (provider === 'espeak' && !espeak) return t.skip('Set GAMEBRAIN_TEST_ESPEAK to verify a native speech render.');
+    if (provider === 'kokoro' && !kokoroPython && !kokoroModelDir) return t.skip('Set the test Kokoro interpreter and model directory.');
     const tools = await Promise.all([execute(executable, ['-encoders']), execute(probe, ['-version'])])
       .catch(error => { if (error.code !== 'ENOENT') throw error; return null; });
     if (!tools || !/\blibmp3lame\b/u.test(tools[0].stdout) || !/\blibx264\b/u.test(tools[0].stdout)) {
@@ -55,7 +58,8 @@ for (const provider of ['elevenlabs', 'espeak']) {
     const keyFile = join(root, 'voice.key');
     const voice = createVoiceRunner({ jobs: store.voiceJobs, scratchRoot, reviewMedia, ffmpeg: executable, probe,
       loadReference: libraryReferenceLoader(store.library, libraryFiles),
-      ...(provider === 'espeak' ? { espeak } : { keyFile, allowedVoices: JSON.stringify([{ id: providerId, name: 'Narrator fixture' }]),
+      ...(provider === 'espeak' ? { espeak } : provider === 'kokoro' ? { kokoroPython, kokoroModelDir }
+        : { keyFile, allowedVoices: JSON.stringify([{ id: providerId, name: 'Narrator fixture' }]),
         async request(url, options) {
           requests.push({ url: url.href, options });
           return providerFailure ? new Response('Credential details must not be shown.', { status: 503 })
@@ -112,7 +116,8 @@ for (const provider of ['elevenlabs', 'espeak']) {
     const page = `${base}/content/voice`;
     const mode = provider === 'elevenlabs' ? 'yolo' : 'mission';
     store.missions.saveScope(project, { workspace: root, mode, agentIds: [voiceSpecialist.id, ffmpegSpecialist.id], actions: ['render'] });
-    const selection = provider === 'elevenlabs' ? `${provider}:${providerId}` : 'espeak:en-us';
+    const selection = provider === 'elevenlabs' ? `${provider}:${providerId}`
+      : provider === 'kokoro' ? 'kokoro:af_sarah' : 'espeak:en-us';
     const fields = { title: 'Welcome to the station', voice: selection, script };
     assert.match(await (await send(page)).text(), new RegExp(selection, 'u'));
     assert.match(await (await send(`${base}/team/voice-specialist`)).text(), /content\/voice">Voice takes/u);
@@ -174,6 +179,12 @@ for (const provider of ['elevenlabs', 'espeak']) {
 
     const [take] = store.content.voiceTakes(project);
     assert.equal(take.voice.provider, provider);
+    if (provider === 'kokoro') {
+      assert.equal(take.voice.id, 'af_sarah');
+      assert.match(take.articulation, /^[.pfuoaesn]{1,288}$/u);
+      assert.ok(take.playbackMs > 500);
+      assert.equal(take.cues, undefined);
+    }
     assert.equal(take.scriptSource.id, scriptId);
     assert.equal(take.scriptSource.sha256, sha256(reviewedScript));
     const preview = `${page}/${take.id}/preview`;
@@ -338,8 +349,10 @@ for (const provider of ['elevenlabs', 'espeak']) {
 
     const savedBrief = 'Introduce the station relay in one short line without explaining its history.';
     const briefId = store.postBrief(project, { id: randomUUID(), brief: savedBrief });
-    const briefCut = await post(`${base}/content/cuts`, { title: 'Canvas opening', format: 'landscape' });
-    await post(`${briefCut}/clips`, { versionId: clipId, start: '0', end: '4' });
+    // Return to the same cut to try another voice direction. The first
+    // revision is already released and must keep its exact narrated media.
+    const briefCut = narrated;
+    await post(`${briefCut}/clips/${oldClip.id}/trim`, { start: '0', end: '4' });
     const briefRoute = briefCut + '/narrated-render';
     const briefFields = () => ({ voice: selection, briefId, requestId: randomUUID(), scopeId: store.missions.scope(project).id });
     assert.doesNotMatch(await (await send(briefCut)).text(), /Write and narrate from a Canvas brief/u);
@@ -381,6 +394,14 @@ for (const provider of ['elevenlabs', 'espeak']) {
       const [briefRender] = store.content.renders(project, briefCut.split('/').at(-1));
       assert.deepEqual(briefRender.generatedNarration.audio, exactTake.audio);
       assert.ok(clipTask.film_roundtable_revision);
+      const { revisions } = store.projectDetails(project);
+      const previous = revisions.find(row => row.id === rendered.film_roundtable_revision);
+      const latest = revisions.find(row => row.id === clipTask.film_roundtable_revision);
+      assert.equal(previous.label, 'Narrated cut · Station opening');
+      assert.equal(latest.label, previous.label + ' · 2');
+      const firstMovie = await send(`/releases/${narratedRelease.id}/watch/media`, { anonymous: true });
+      assert.equal(sha256(Buffer.from(await firstMovie.arrayBuffer())), withNarration.preview.sha256);
+      assert.equal(await post(briefRoute, requested), briefMission);
       assert.match(await (await send(base)).text(), /The relay is listening/u);
       assert.equal((await send(`${base}/revisions/${clipTask.film_roundtable_revision}/publish`, { fields: {} })).status, 409);
 

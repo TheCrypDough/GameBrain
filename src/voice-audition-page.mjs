@@ -5,6 +5,7 @@ import { verifiedRecording } from './sound-comparison.mjs';
 import { canConsultSpecialists } from './specialist-roster.mjs';
 import { e, layout, projectPath } from './studio-pages.mjs';
 import { canRehearse } from './voice-auditions.mjs';
+import { voiceProviders } from './voice-runner.mjs';
 import { checks, contrast, deliveryLabel, fit, lineLimit, seconds } from './voice-direction.mjs';
 
 export const auditionStyle = await readFile(new URL('./voice-audition.css', import.meta.url), 'utf8');
@@ -24,7 +25,7 @@ function briefing(base, path, { voices, scope, localText, canRender, review, cha
     <h2>${request ? 'Try another reading' : 'Direct a line'}</h2>
     <p>Give the character a reason to speak. The crew will change one setting so you can hear what it does.</p>
     ${!ready ? `<div class="audition-missing"><h3>Set up local readings</h3>
-      ${!available ? '<p>Enable eSpeak NG, FFmpeg and FFprobe on the Studio host.</p>' : ''}
+      ${!available ? '<p>Enable Kokoro or eSpeak NG with FFmpeg and FFprobe on the Studio host.</p>' : ''}
       ${!localText ? '<p>Connect a local text model for the three specialists.</p>' : ''}
       ${!canConsultSpecialists(scope) || !canRehearse(scope) ? `<p><a href="${base}/missions?agents=1#scope">Set project permissions</a>.
         Allow Plan for Local specialist conversations and Render for the Voice and Narration Specialist.</p>` : ''}
@@ -40,7 +41,8 @@ function briefing(base, path, { voices, scope, localText, canRender, review, cha
       <label>What does the character want?
         <textarea name="intent" required rows="2" dir="auto" maxlength="240" placeholder="Keep the rescue crew calm while you count again.">${e(request?.intent ?? '')}</textarea></label>
       <label>Local rehearsal voice<select name="voice">${voices.map(voice =>
-        `<option value="espeak:${e(voice.id)}"${request?.voice.id === voice.id ? ' selected' : ''}>${e(voice.name)} · eSpeak NG</option>`).join('')}</select></label>
+        `<option value="${e(voice.provider)}:${e(voice.id)}"${request?.voice.id === voice.id ? ' selected' : ''}>${e(voice.name)} · ${e(voiceProviders[voice.provider])}</option>`).join('')}</select></label>
+      ${voices.some(v => v.provider === 'kokoro') ? '<p>Kokoro compares two paces. Listen for the pause before the most important word.</p>' : ''}
       <p class="muted">These synthetic readings help you block the timing before you record a performance. The line stays on this host.</p>
       <button class="action">${runNow(scope) ? 'Run both readings' : 'Draft audition mission'}</button>
     </form>`}
@@ -101,10 +103,10 @@ function comparison(path, options) {
   const { targetMs, voice } = request;
   const end = Math.max(targetMs, ...Object.values(takes).map(take => take.playbackMs));
   return `<div class="audition-comparison">
-    <div class="audition-label"><h2 dir="auto">${e(request.character)}</h2><span>${e(voice.name)} · eSpeak NG</span></div>
+    <div class="audition-label"><h2 dir="auto">${e(request.character)}</h2><span>${e(voice.name)} · ${e(voiceProviders[voice.provider])}</span></div>
     ${request.card ? `<p class="muted">Saved ${e(request.card.cardLine)} · v${e(request.card.cardVersion)}</p>` : ''}
     <blockquote dir="auto">${e(request.line)}</blockquote><p dir="auto">${e(request.intent)}</p>
-    ${B ? `<p class="audition-focus">${advice ? `<strong>Try ${advice.pick} first.</strong> ` : ''}${contrast(A, B)}</p>` : ''}
+    ${B ? `<p class="audition-focus">${advice ? `<strong>Try ${advice.pick} first.</strong> ` : ''}${contrast(A, B, voice.provider)}</p>` : ''}
     ${Object.keys(takes).length ? `<p class="audition-target">End mark · ${seconds(targetMs)}</p>` : ''}
     ${Object.keys(takes).map(pick => reading(path, options, pick, end)).join('')}
     <p data-player-error role="status"></p>
@@ -149,10 +151,10 @@ export async function offlineAudition(review, getAudio, reviewMedia) {
     header{color:var(--muted)}button{font:inherit;cursor:pointer}button:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
     .muted{color:var(--muted)}${auditionStyle}</style></head>
     <body><main class="voice-audition audition-comparison">
-      <header>GameBrain · eSpeak NG · ${e(request.voice.name)}</header>
+      <header>GameBrain · ${e(voiceProviders[request.voice.provider])} · ${e(request.voice.name)}</header>
       <h1>Two readings</h1>
       <blockquote dir="auto">${e(request.line)}</blockquote>
-      <p>${contrast(A, B)}</p>
+      <p>${contrast(A, B, request.voice.provider)}</p>
       <p class="audition-target">End mark · ${seconds(request.targetMs)}</p>
       ${['A', 'B'].map(pick => reading('', { review, recordings }, pick, end)).join('')}
       <p data-player-error role="status"></p>

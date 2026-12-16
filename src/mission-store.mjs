@@ -79,7 +79,7 @@ import { matchesResult } from './source-changes.mjs';
 import { checkCorrection, matchesSourcePlan, previewHashes, validateAssignments, validateSourceProposal } from './source-team.mjs';
 import { assignedReview, validateShortlist } from './source-coordinator.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
-import { voiceScriptLimit, voiceSpecialist } from './voice-runner.mjs';
+import { isLocalVoice, voiceScriptLimit, voiceSpecialist } from './voice-runner.mjs';
 import { soundSpecialist } from './earshot-runner.mjs';
 import { musicSpecialist } from './lyria-runner.mjs';
 import { tripoSpecialist } from './tripo-runner.mjs';
@@ -1577,9 +1577,15 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         .run('The verified film render could not be linked to the saved cut recipe.', claim.id);
       return;
     }
-    const label = recipe.screeningNoteId ? `Revised screening · ${revisionId.slice(0, 8)}` :
+    const stem = recipe.screeningNoteId ? `Revised screening · ${revisionId.slice(0, 8)}` :
       recipe.filmFindingId ? `Review cut · ${revisionId.slice(0, 8)}` :
       recipe.narratedCut ? `Narrated cut · ${recipe.title}` : `Roundtable cut · ${revisionId}`;
+    // Trying a new performance does not rename the cut. Allocate the next
+    // free display label inside the same transaction as the revision.
+    const used = db.prepare('SELECT 1 FROM revision WHERE project_id = ? AND label = ?');
+    const name = suffix => stem.slice(0, 80 - suffix.length).replace(/[\ud800-\udbff]$/u, '').trimEnd() + suffix;
+    let label = name('');
+    for (let i = 2; used.get(claim.project_id, label); i++) label = name(' · ' + i);
     const notes = recipe.narratedCut ? 'Verified cut with narration recorded in the same mission.' : 'Verified render from a saved Content Studio cut.';
     db.prepare(`INSERT INTO revision (id, project_id, label, destination, url, notes, created_at, mission_id)
       VALUES (?, ?, ?, 'watch', '', ?, ?, ?)`)
@@ -6654,8 +6660,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (current?.id !== scopeId || !canRenderCut(current) || !current.agents.includes(voiceSpecialist.id)) {
           throw new StudioError('Reopen the cut with Render allowed for both Voice and Narration and local FFmpeg.', 409);
         }
-        if (briefId && (!canConsultSpecialists(current) || voiceTake.provider !== 'espeak' || voiceTake.scriptSource)) {
-          throw new StudioError('Allow Plan for the local Screenwriter and select an eSpeak NG voice to narrate a brief.', 409);
+        if (briefId && (!canConsultSpecialists(current) || !isLocalVoice(voiceTake) || voiceTake.scriptSource)) {
+          throw new StudioError('Allow Plan for the Screenwriter and select a local voice to narrate a brief.', 409);
         }
         if (!briefId && !voiceTake.scriptSource) throw new StudioError('Choose a saved Library script or Canvas brief.');
         const source = briefId ? ['brief', briefId] : voiceTake.scriptSource.id;
@@ -7609,7 +7615,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const scriptTaskId = input?.narratedCut?.scriptTaskId;
       if (scriptTaskId) {
         const script = repairResult(claim.mission_id, scriptTaskId, 'ollama')?.narrationScript;
-        if (input.voiceTake?.provider !== 'espeak' || typeof script !== 'string' || !script.trim() ||
+        if (!isLocalVoice(input.voiceTake) || typeof script !== 'string' || !script.trim() ||
             script.length > voiceScriptLimit || /\0/u.test(script)) {
           return { blockedReason: 'No verified Screenwriter script and local voice were available for recording.' };
         }

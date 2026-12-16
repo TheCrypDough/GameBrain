@@ -121,7 +121,7 @@ test('a 107 card survives upgrade, relocated recovery and rollback with its own 
   } finally { previous.close(); }
 });
 
-async function fixture(t, { configureModel, useBlender, withVoice, withGame, espeak } = {}) {
+async function fixture(t, { configureModel, useBlender, withVoice, withGame, speech } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'gb-cast-'));
   const storageDirectory = join(root, 'library');
   const sourceDirectory = join(root, 'sources');
@@ -141,7 +141,7 @@ async function fixture(t, { configureModel, useBlender, withVoice, withGame, esp
     getRevision: store.revisionWebBuild, executable: chrome });
   const runner = createProductionRunner({ openBot: { async listAgents() { return []; } },
     ffmpeg, blender, localText, filmAssembly, browserQa,
-    voice: espeak && createVoiceRunner({ jobs: store.voiceJobs, scratchRoot, reviewMedia, espeak }) });
+    voice: speech && createVoiceRunner({ jobs: store.voiceJobs, scratchRoot, reviewMedia, ...speech }) });
   const accessKey = randomUUID();
   const server = createStudioServer({ store, runner, accessKey, libraryFiles, reviewMedia, webBuilds, workbenchFiles });
   let browser, stopped;
@@ -412,7 +412,7 @@ const performanceNotes = [
   { test: 'silence', reason: 'Look for the turn toward the engine.', title: 'The seventh knock' }
 ];
 
-function castingFixture(t, { model, withVoice, invalid, withGame, espeak } = {}) {
+function castingFixture(t, { model, withVoice, invalid, withGame, speech } = {}) {
   const packets = [];
   const configureModel = ({ store, scratchRoot }) => {
     const live = model && createOpenBotTextBackend({ scratchRoot, executable: process.env.GAMEBRAIN_TEST_CODEX_EXECUTABLE,
@@ -422,9 +422,11 @@ function castingFixture(t, { model, withVoice, invalid, withGame, espeak } = {})
       async installedDigest() { return live ? live.installedDigest() : 'b'.repeat(64); },
       async complete(request) {
         const packet = JSON.parse(request.messages[1].content);
-        if (espeak && packet.comparison.kind === 'voice') {
-          const choice = request.format.required.includes('pace') ? { pace:'steady', pitch:'low', spacing:'light' }
-            : request.format.required.includes('change') ? { change:'linked' } : { pick:'B', check:'handoff' };
+        if (speech && packet.comparison.kind === 'voice') {
+          const stock = Boolean(speech.kokoroPython);
+          const first = stock ? { pace:'measured' } : { pace:'steady', pitch:'low', spacing:'light' };
+          const choice = request.format.required.includes('pace') ? first
+            : request.format.required.includes('change') ? { change:stock ? 'steady' : 'linked' } : { pick:'B', check:'handoff' };
           return { complete: true, message: { role:'assistant', content:JSON.stringify(choice) } };
         }
         const index = Object.keys(packet.comparison.handoffs).length;
@@ -438,7 +440,7 @@ function castingFixture(t, { model, withVoice, invalid, withGame, espeak } = {})
       }
     } });
   };
-  return fixture(t, { configureModel, withVoice, withGame, espeak }).then(context => {
+  return fixture(t, { configureModel, withVoice, withGame, speech }).then(context => {
     const { store: { missions }, root, project, runner, base, post } = context;
     const scope = mode => missions.saveScope(project, { mode, workspace: root, agentIds: [specialistConsultant.id], actions: ['plan'] });
     let clock = Date.now();
@@ -744,8 +746,8 @@ test('casting on phone and desktop switches between the two reactions, edits saf
   assert.deepEqual(errors, []);
 });
 
-async function episodeFixture(t, film = false, espeak) {
-  const ctx = await castingFixture(t, { withGame: true, withVoice: film, espeak });
+async function episodeFixture(t, film = false, speech) {
+  const ctx = await castingFixture(t, { withGame: true, withVoice: film, speech });
   const { store, missions, base, call, project, scope, finish, post, path, root } = ctx;
   const team = await finish(await post(call, { brief: dock, requestId: randomUUID(), scopeId: scope('yolo'),
     cardId: character.id, cardVersion: '1' }));
@@ -1112,10 +1114,14 @@ test('creators can hear and approve one line at a time without exporting Library
     assert.deepEqual(errors, []);
   });
 
-test('a voice audition carries the approved direction through a conversation, checked pins and a playable scene',
-  { skip: !process.env.GAMEBRAIN_TEST_ESPEAK || process.env.GAMEBRAIN_TEST_FFMPEG !== '1', timeout: 150000 }, async t => {
+for (const [voice, speech] of [
+  ['espeak:en-us', { espeak: process.env.GAMEBRAIN_TEST_ESPEAK }],
+  ['kokoro:af_sarah', { kokoroPython: process.env.GAMEBRAIN_TEST_KOKORO_PYTHON, kokoroModelDir: process.env.GAMEBRAIN_TEST_KOKORO_MODEL_DIR }]
+]) {
+  test(voice + ' · a voice audition carries the approved direction through a conversation, checked pins and a playable scene',
+  { skip: !Object.values(speech).some(Boolean) || process.env.GAMEBRAIN_TEST_FFMPEG !== '1', timeout: 180000 }, async t => {
     const { path, build, post, send, missions, store, project, saved, origin, root, complete, source,
-      take, request, open, base, packed, download, tick } = await episodeFixture(t, true, process.env.GAMEBRAIN_TEST_ESPEAK);
+      take, request, open, base, packed, download, tick } = await episodeFixture(t, true, speech);
     const scope = mode => missions.saveScope(project, { mode, workspace: root,
       agentIds: [specialistConsultant.id, voiceSpecialist.id, filmAssemblySpecialist.id], actions: ['plan','render','build'] });
     const scopeId = scope('mission');
@@ -1127,7 +1133,7 @@ test('a voice audition carries the approved direction through a conversation, ch
     assert.equal((await send(script, null, false)).ok, false);
     const originPath = await post(base + '/content/voice/auditions', { character: character.name,
       script: character.greeting, cardId: character.id, cardVersion: '1', cardLine: 'greeting',
-      requestId: randomUUID(), intent: 'Ask for another signal.', voice: 'espeak:en-us', seconds: '3', scopeId });
+      requestId: randomUUID(), intent: 'Ask for another signal.', voice, seconds: '3', scopeId });
     await complete(originPath);
     const id = originPath.split('/').at(-1);
     const audition = missions.auditions.read(project, id);
@@ -1152,7 +1158,11 @@ test('a voice audition carries the approved direction through a conversation, ch
     for (const item of readings) {
       const audio = store.content.voiceTake(project, item.id);
       assert.deepEqual(audio.delivery, audition.B);
-      assert.equal(audio.voice.provider, 'espeak');
+      assert.equal(audio.voice.provider + ':' + audio.voice.id, voice);
+      if (speech.kokoroPython) {
+        assert.deepEqual(audio.delivery, { pace: 'steady' });
+        assert.match(audio.articulation, /[aeiou]/u);
+      }
     }
     const keep = { intent:'keep', take, review, 'keep-A':'yes', 'keep-B':'yes' };
     const before = store.content.filmScores(project);
@@ -1210,3 +1220,4 @@ test('a voice audition carries the approved direction through a conversation, ch
     assert.throws(read, /model/u);
     assert.equal(store.catalog().length, 0);
   });
+}

@@ -3,7 +3,7 @@ import { StudioError } from '../studio-fields.mjs';
 import { e, layout, projectPath } from '../studio-pages.mjs';
 import { canRehearse } from '../voice-auditions.mjs';
 import { deliveryLabel, seconds } from '../voice-direction.mjs';
-import { voiceProviders } from '../voice-runner.mjs';
+import { isLocalVoice, voiceProviders } from '../voice-runner.mjs';
 import { spokenParts } from './dialogue.mjs';
 
 const field = (name, value) => `<input type="hidden" name="${name}" value="${e(value)}">`;
@@ -19,11 +19,11 @@ function auditionOptions({ base, projectId, auditions, voices }) {
     try { report = auditions.read(projectId, row.id); }
     catch (error) { if (error instanceof StudioError) continue; throw error; }
     const { request, takes } = report;
-    if (!report.advice || !voices.some(v => v.provider === 'espeak' && v.id === request.voice.id)) continue;
+    if (!report.advice || !voices.some(v => v.provider === request.voice.provider && v.id === request.voice.id)) continue;
     const sample = request.line.length > 42 ? request.line.slice(0,41) + '…' : request.line;
     options.push(`<optgroup label="${e(request.character)} · ${e(sample)}">
       ${['A','B'].map(key => `<option value="${e(row.id)}:${key}:${e(takes[key].id)}" data-file="${voiceUrl(base, takes[key].id)}"
-        data-direction="${e(deliveryLabel(report[key]))}">Take ${key} · ${seconds(takes[key].playbackMs)} · ${e(request.character)}</option>`).join('')}
+        data-direction="${e(request.voice.name)} · ${e(voiceProviders[request.voice.provider])} · ${e(deliveryLabel(report[key]))}">Take ${key} · ${seconds(takes[key].playbackMs)} · ${e(request.character)}</option>`).join('')}
     </optgroup>`);
   }
   return options.join('');
@@ -56,11 +56,11 @@ function session(context, source, current, available) {
       <a href="${begin}">Audition the greeting</a>
       ${ready ? `${field('requestId',randomUUID())}${field('take',target.take)}${field('scopeId',context.scope.id)}
         ${field('fingerprint',target.fingerprint)}
-        <p>The Voice and Narration Specialist will use the same local voice, pace, pitch and word spacing for both replies.</p>
+        <p>The Voice and Narration Specialist will use the selected voice and delivery settings for both replies.</p>
         <label class="check"><input type="checkbox" name="greeting" value="yes"> Also record the greeting</label>
-        <p class="muted">Leave this off if the opening film already includes the line. These are private eSpeak NG rehearsals.</p>
+        <p class="muted">Leave this off if the opening film already includes the line. Both readings stay on this host.</p>
         <button class="action">${context.scope.mode === 'yolo' ? 'Record the lines' : 'Draft voice mission'}</button>` :
-        !available ? '<p>Enable local eSpeak NG and FFmpeg to record these lines.</p>' :
+        !available ? '<p>Enable Kokoro or eSpeak NG with FFmpeg to record these lines.</p>' :
         !canRehearse(context.scope) ? `<p>Allow Render for Voice and Narration in <a href="${base}/missions?agents=1#scope">project permissions</a>.</p>` : ''}
     </form></div>
     ${history.length ? `<section class="cast-history"><h2>Rehearsals of this conversation</h2>
@@ -138,10 +138,10 @@ export async function openReadings(options) {
   const source = auditions.readings.script(projectId, cardId, take);
   const context = { path, base, projectId, cardId, take, auditions };
   if (fields?.intent === 'keep') return keep(context, fields, options);
-  const voices = (await runner.voiceOptions?.() ?? []).filter(v => v.provider === 'espeak');
+  const voices = (await runner.voiceOptions?.() ?? []).filter(isLocalVoice);
   const available = Boolean(voices.length && reviewMedia && runner.validateTask);
   if (fields) {
-    if (!available || fields.intent) throw new StudioError('Open the voice rehearsal with local eSpeak NG enabled.', 409);
+    if (!available || fields.intent) throw new StudioError('Open the voice rehearsal with a local voice enabled.', 409);
     authorize();
     return { mission: auditions.readings.draft(projectId, cardId, fields, (task,input) => runner.validateTask(task,input)) };
   }

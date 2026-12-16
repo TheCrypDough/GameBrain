@@ -87,7 +87,7 @@ import { canConsultSpecialists, engineReference, findSpecialist, leadershipNames
 import { researchSources } from './engine-research.mjs';
 import { changes, runLabel } from './research-evidence.mjs';
 import { creativeGuides, guidedCrewLimit } from './creative-guide.mjs';
-import { voiceProviders, voiceScriptLimit, voiceSpecialist } from './voice-runner.mjs';
+import { isLocalVoice, voiceProviders, voiceScriptLimit, voiceSpecialist } from './voice-runner.mjs';
 import { soundPromptLimit, soundSpecialist } from './earshot-runner.mjs';
 import { musicPromptLimit, musicSpecialist } from './lyria-runner.mjs';
 import { tripoFaceLimits, tripoPromptLimit, tripoSpecialist } from './tripo-runner.mjs';
@@ -5074,7 +5074,7 @@ export function voiceTakesPage(project, voices, takes, scope, references = [], c
       <a class="quiet" href="${path}/auditions">Voice auditions</a>
       ${canRecord ? `<a class="action" href="${base}/content/record-voice">Record voice</a>` : ''}</div>
     <section class="panel"><h2>Draft a take</h2>
-      ${!voices.length ? '<p>Enable eSpeak NG or configure ElevenLabs on the Studio host to render a take.</p>'
+      ${!voices.length ? '<p>Enable a local voice with Kokoro or eSpeak NG, or configure ElevenLabs on the Studio host.</p>'
         : !enabled ? `<p><a href="${base}/missions?agents=1#scope">Allow Render for the Voice and Narration Specialist</a>.</p>`
         : `<form method="post" action="${path}">
           ${input('title', 'Take title', 100)}
@@ -6681,8 +6681,8 @@ export function cutPage(project, { cut, feedback, experiment, cueReview, storybo
           <input type="hidden" name="requestId" value="${randomUUID()}">
           <label>Canvas brief<select name="briefId">${options(Object.fromEntries(briefs.map(brief =>
             [brief.id, brief.body.replace(/\s+/gu, ' ').slice(0, 100)])))}</select></label>
-          <label>Local voice<select name="voice">${options(voiceLabels(voices.filter(voice => voice.provider === 'espeak')))}</select></label>
-          <p>The Screenwriter drafts the spoken lines. eSpeak NG records them locally, then FFmpeg renders the reviewed cut.</p>
+          <label>Local voice<select name="voice">${options(voiceLabels(voices.filter(isLocalVoice)))}</select></label>
+          <p>The Screenwriter drafts the spoken lines. The selected voice records them locally, then FFmpeg renders the reviewed cut.</p>
           <button class="action">Draft brief-to-cut mission</button>
         </form></details>` : ''}
     </section>

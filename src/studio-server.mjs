@@ -105,7 +105,7 @@ import { openScene } from './cast/play-page.mjs';
 import { openReadings } from './cast/readings-page.mjs';
 import { wardrobeCss } from './cast/page.mjs';
 import { auditionPage, auditionStyle, offlineAudition } from './voice-audition-page.mjs';
-import { createVoiceRunner, voiceProviders, voiceScriptLimit, voiceSpecialist } from './voice-runner.mjs';
+import { createVoiceRunner, isLocalVoice, voiceProviders, voiceScriptLimit, voiceSpecialist } from './voice-runner.mjs';
 import { readVoiceRecording, voiceSeconds } from './voice-recording.mjs';
 import { recordingPage } from './recording-page.mjs';
 import { promoPage } from './promo-page.mjs';
@@ -4880,7 +4880,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method === 'GET' && !action) {
             const review = id && auditions.read(projectId, id);
             const character = !id && auditions.selectedLine(projectId, Object.fromEntries(url.searchParams));
-            const voices = (await runner.voiceOptions?.() ?? []).filter(voice => voice.provider === 'espeak');
+            const voices = (await runner.voiceOptions?.() ?? []).filter(isLocalVoice);
             response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; media-src 'self'; script-src 'self'");
             return page(response, auditionPage(project, { review, voices, character, recent: auditions.recent(projectId),
               scope: store.missions.scope(projectId), canPin: Boolean(libraryFiles && reviewMedia),
@@ -4913,7 +4913,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return redirect(response, `${base}/missions/${next}`);
           }
           if (!runner.localTextConfigured) throw new StudioError('Connect local specialist conversations first.', 409);
-          if (!['espeak:en-gb', 'espeak:en-us'].includes(fields.voice) || fields.referenceId) {
+          const [provider, voiceId, ...extra] = (fields.voice ?? '').split(':');
+          if (extra.length || !isLocalVoice({ provider, id: voiceId }) || fields.referenceId) {
             throw new StudioError('Choose a local audition voice and enter the character line.');
           }
           const take = await draftVoice(projectId, { voice: fields.voice, script: fields.script, title: 'Audition' });
@@ -6277,7 +6278,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               canRenderCut(scope) && scope.agents.includes(voiceSpecialist.id);
             const references = canNarrate && loadLibraryScript ? store.library.references(projectId) : [];
             const voices = canNarrate && (references.length || canConsultSpecialists(scope)) ? await runner.voiceOptions?.() ?? [] : [];
-            const briefs = canConsultSpecialists(scope) && voices.some(voice => voice.provider === 'espeak') &&
+            const briefs = canConsultSpecialists(scope) && voices.some(isLocalVoice) &&
               await runner.localTextReady?.() ? store.recentBriefs(projectId) : [];
             const renders = content.renders(projectId, cutId);
             details.cueTrials = content.cueTrials(projectId, cutId);
@@ -6391,7 +6392,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             runner.validateTask?.({ agentId: ffmpegSpecialist.id, action: 'render' }, recipe);
             const voiceRequest = { voice: fields.voice, referenceId: fields.referenceId, title: recipe.title };
             if (fields.briefId && (!reviewMedia || !runner.draftLocalNarrator || !await runner.localTextReady?.())) {
-              throw new StudioError('Configure the local Screenwriter and eSpeak NG to narrate a Canvas brief.', 409);
+              throw new StudioError('Configure the Screenwriter and a local voice to narrate a Canvas brief.', 409);
             }
             const voiceTake = fields.briefId ? await runner.draftLocalNarrator(voiceRequest) : await draftVoice(projectId, voiceRequest);
             const missionId = store.missions.draftNarratedCut(projectId, fields, recipe, voiceTake);
@@ -8290,8 +8291,10 @@ async function start() {
     libraryFiles, scratchRoot: join(directory, 'render-work'), cache: join(directory, 'motionbricks-cache'),
     loadClip: store.library.pinnedSomaBvh }) : undefined;
   const { GAMEBRAIN_ESPEAK: espeak, GAMEBRAIN_ELEVENLABS_KEY_FILE: keyFileForVoice, GAMEBRAIN_ELEVENLABS_VOICES: allowedVoices } = process.env;
-  const voice = espeak || keyFileForVoice || allowedVoices ? createVoiceRunner({ jobs: store.voiceJobs, scratchRoot: join(directory, 'render-work'),
-    reviewMedia, loadReference, espeak, keyFile: keyFileForVoice, allowedVoices }) : undefined;
+  const { GAMEBRAIN_KOKORO_PYTHON: kokoroPython, GAMEBRAIN_KOKORO_MODEL_DIR: kokoroModelDir } = process.env;
+  const voice = espeak || kokoroPython || kokoroModelDir || keyFileForVoice || allowedVoices
+    ? createVoiceRunner({ jobs: store.voiceJobs, scratchRoot: join(directory, 'render-work'),
+      reviewMedia, loadReference, espeak, kokoroPython, kokoroModelDir, keyFile: keyFileForVoice, allowedVoices }) : undefined;
   const sound = process.env.GAMEBRAIN_EARSHOT ? createEarshotRunner({ jobs: store.soundJobs, scratchRoot: join(directory, 'render-work'),
     reviewMedia, executable: process.env.GAMEBRAIN_EARSHOT }) : undefined;
   const music = process.env.GAMEBRAIN_LYRIA_KEY_FILE ? createLyriaRunner({ jobs: store.musicJobs, scratchRoot: join(directory, 'render-work'),
