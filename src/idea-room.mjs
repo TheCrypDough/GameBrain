@@ -5,8 +5,14 @@ import { canvasQuestionLink, e, layout, projectPath } from './studio-pages.mjs';
 const opening = {
   question: 'The format is open. From your specialty, pick one moment in my brief. Show me what changes if someone watches it, plays it or takes control during a film. Teach me one tradeoff and a quick way to test it. Use three short sentences. You have only the written idea.',
   focus: 'Compare two different first experiments for this moment. Name the format in each title and explain what the audience sees or does. Use one small planning task per experiment. Explain what the choice costs and how the creator can try it.',
-  team: ['creative-director', 'game-systems-lead', 'cinematics-editorial-lead', 'marketing-audience-lead',
-    'producer-coordinator', 'project-lead'].map(id => [id])
+  team: [
+    ['creative-director', 'Find the moment worth keeping in every version.'],
+    ['game-systems-lead', 'Suggest a move that could change the outcome.'],
+    ['cinematics-editorial-lead', 'Show how picture or sound could reveal the same moment.'],
+    ['marketing-audience-lead', 'Identify who might want to see more and why.'],
+    ['producer-coordinator', 'Find the smallest rehearsal that could settle the question.'],
+    ['project-lead', 'Decide what to compare and what can wait.']
+  ]
 };
 
 const directions = {
@@ -23,20 +29,35 @@ export function ideaDiscussion(idea) {
     requestId: guide ? idea.plan_id : idea.intro_id };
 }
 
+function crew(idea) {
+  const { guide, lead } = ideaDiscussion(idea);
+  const { team } = guide ? creativeGuides[guide] : opening;
+  return [
+    ...(lead ? [[findSpecialist(lead).name, 'Divide the brief into assignments for this crew.']] : []),
+    ...team.map(([id, work]) => [findSpecialist(id).name, work]),
+    ['Main Studio Agent', 'Compare two approaches and recommend one to try.']
+  ];
+}
+
+function ideaPath(base, idea) {
+  return base + '/idea' + (idea.secondary ? '?view=' + idea.direction : '');
+}
+
 function invite(base, idea, { configured, scope, permitted }) {
-  const { guide, lead, roles, requestId, question } = ideaDiscussion(idea);
-  const names = [lead, ...roles].filter(Boolean).map(id => findSpecialist(id).name);
-  const people = `<details><summary>Team and question · ${names.length + 1} roles</summary>
-    <p>${names.map(e).join(' · ')} · Main Studio Agent</p><p class="muted">${e(question)}</p></details>`;
+  const { guide, requestId, question } = ideaDiscussion(idea);
+  const members = crew(idea);
+  const people = `<details><summary>Team and question · ${members.length} roles</summary>
+    <ol class="idea-crew">${members.map(([name, work]) => `<li><strong>${e(name)}</strong> ${e(work)}</li>`).join('')}</ol>
+    <p class="muted">${e(question)}</p></details>`;
   if (!configured || !permitted) return `<p>${!configured ?
     'The team needs a local text model. You can still choose your direction and work by hand.' :
     'Allow Plan for Local specialist conversations and the Main Studio Agent to invite this team.'}</p>
     <p><a href="${base}/missions?agents=1#scope">Planning setup</a></p>${people}`;
   const automatic = scope?.mode === 'yolo';
-  return `<p>${guide ? `The ${e(names[0])} assigns the work. Each specialist builds on the previous reply.` :
+  return `<p>${guide ? `The ${e(members[0][0])} assigns the work. Each specialist builds on the previous reply.` :
     'Six leads explore the same moment. The Main Studio Agent compares two ways to try it.'}</p>
     <details data-invite><summary>${scope ? 'Bring in the team' : 'Invite the team to plan'}</summary>${people}
-    <form method="post" action="${base}/idea">
+    <form method="post" action="${ideaPath(base, idea)}">
       <input type="hidden" name="intent" value="team">
       <input type="hidden" name="requestId" value="${requestId}">
       <input type="hidden" name="scopeId" value="${e(scope?.id)}">
@@ -78,14 +99,19 @@ export function meetingReport(idea, mission, dispatch) {
   const status = attention ? 'Open the mission to check the next step.' : draft ? 'Waiting for your approval.' :
     !dispatch ? 'Mission dispatch is held.' : live ? `Next up · ${e(pending.specialist)}` : 'Open the mission to check progress.';
   const replies = mission.tasks.filter(task => task.answer && !task.lead_proposal);
+  const latest = replies.at(-1);
+  const excerpt = latest && [...latest.answer];
+  const work = live && crew(mission.id === idea.intro_mission ? {} : idea).find(([name]) => name === pending.specialist);
+  const handoff = latest && !proposal ? `<p class="idea-handoff"><strong>${e(latest.specialist)}</strong>
+    ${e(excerpt.slice(0, 160).join('').trimEnd())}${excerpt.length > 160 ? '…' : ''}</p>` : '';
   const html = `${proposal ? proposalOptions(base, mission, last, proposal, idea.plan_mission === mission.id)
-    : `<p role="status">${status}</p>`}
+    : `${handoff}<p role="status">${status}${work ? `<small>${e(work[1])}</small>` : ''}</p>`}
     <details data-history><summary>Discussion · ${replies.length} of ${mission.tasks.length - 1} replies</summary>
       <p class="prose"><strong>You</strong> · ${e(mission.goal)}</p>
       ${replies.map(task => `<p class="prose"><strong>${e(task.specialist)}</strong> · ${e(task.answer)}</p>`).join('')}
     </details>
     <div class="row"><a data-mission class="${draft ? 'action' : ''}" href="${path}">${draft ? 'Review and approve' : 'Full mission'}</a>
-      ${live ? `<a data-refresh href="${base}/idea">Check for replies</a>` : ''}</div>`;
+      ${live ? `<a data-refresh href="${ideaPath(base, idea)}">Check for replies</a>` : ''}</div>`;
   return { html, live };
 }
 
@@ -105,7 +131,7 @@ function choiceForm(base, idea, project) {
         <label>Creator name<input name="creator" required maxlength="100" value="${e(project.creator)}"></label>
         <label>Description<textarea name="description" maxlength="1600" required rows="2">${e(project.description)}</textarea></label>
       </details>
-      <small>This sets the format for this project. Your brief and replies stay private.</small>
+      <small>Both film formats let you try the other version later. Your brief and replies stay private.</small>
       <button class="action">Set project direction</button>
     </form>`;
 }
@@ -178,6 +204,30 @@ function nextStep(base, idea, scope, plans) {
       <p><a href="${base}/team">Browse everyone</a></p></details>`;
 }
 
+function versions(base, idea) {
+  if (!idea.other) return '';
+  const names = { film: 'Standalone film', interactive: 'Playable film' };
+  if (!idea.paired) return `<form class="idea-pair" data-switch method="post" action="${ideaPath(base, idea)}">
+    <input type="hidden" name="intent" value="pair"><input type="hidden" name="briefId" value="${idea.brief_id}">
+    <input type="hidden" name="direction" value="${idea.other}">
+    <button class="quiet">Try a ${names[idea.other].toLowerCase()}</button>
+    <small>Keep this version. Start a separate plan from the same brief.</small></form>`;
+  const second = idea.secondary ? idea.direction : idea.other;
+  return `<nav aria-label="Film versions">${Object.entries(names).map(([view, name]) =>
+    `<a data-switch href="${base}/idea${second === view ? '?view=' + view : ''}"${view === idea.direction ? ' aria-current="page"' : ''}>${name}</a>`
+  ).join('')}</nav>`;
+}
+
+function borrow(other, idea) {
+  const text = other?.tasks.at(-1).lead_proposal;
+  if (!text) return '';
+  const proposal = JSON.parse(text);
+  const option = proposal.options[proposal.recommendation - 1];
+  return `<details class="idea-earlier"><summary>Bring in the ${idea.other === 'film' ? 'film' : 'playable film'} recommendation</summary>
+    <h3>${e(option.title)}</h3><p class="prose" data-suggestion>${e(option.goal)}</p>
+    <small>This crew gets the brief and whatever you keep in your note.</small></details>`;
+}
+
 export function ideaRoom(project, idea, options) {
   const base = projectPath(project.id);
   const { intro, plan, dispatch } = options;
@@ -186,16 +236,19 @@ export function ideaRoom(project, idea, options) {
     return `<div data-meeting="${mission.id}"${live ? ' data-live' : ''}>${html}</div>`;
   };
   const current = idea.direction ? plan : intro;
+  const chosen = options.plans.length > 0;
+  const discussion = `<section><h2>${!idea.direction ? 'Ask the leads' : chosen ? 'Team discussion' : 'Plan the first moment'}</h2>
+    ${idea.direction && intro ? `<details class="idea-earlier"><summary>From the first discussion</summary>${report(intro)}</details>` : ''}
+    ${!current && options.configured && options.permitted ? borrow(options.other, idea) : ''}
+    ${current ? report(current) : invite(base, idea, options)}</section>`;
+  const work = `<section>${idea.direction ? nextStep(base, idea, options.scope, options.plans) : choiceForm(base, idea, project)}</section>`;
   return layout(idea.direction ? project.title : 'Explore an idea', `<div class="idea-room">
     <nav aria-label="Idea navigation"><a href="/studio">← Studio</a><a href="${base}">Project</a>
       <a href="${base}/canvas">Canvas</a><a href="${base}/team">Team</a></nav>
     <h1>${idea.direction ? e(project.title) : 'Watch, play or both?'}</h1>
     <blockquote class="prose">${e(idea.body)}</blockquote>
+    ${versions(base, idea)}
     ${!dispatch ? '<p class="notice">Mission dispatch is held. You can still plan by hand.</p>' : ''}
-    <div class="idea-columns">
-      <section><h2>${idea.direction ? 'Plan the first moment' : 'Ask the leads'}</h2>
-        ${idea.direction && intro ? `<details class="idea-earlier"><summary>From the first discussion</summary>${report(intro)}</details>` : ''}
-        ${current ? report(current) : invite(base, idea, options)}</section>
-      <section>${idea.direction ? nextStep(base, idea, options.scope, options.plans) : choiceForm(base, idea, project)}</section>
-    </div></div><script defer src="/idea-progress.js"></script>`, 'studio');
+    <div class="idea-columns">${chosen ? work + discussion : discussion + work}</div>
+    </div><script defer src="/idea-progress.js"></script>`, 'studio');
 }

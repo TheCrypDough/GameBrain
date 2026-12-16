@@ -424,7 +424,7 @@ async function askCanvas(runner, store, projectId, fields, source, meeting) {
     }
   }
   const id = store.missions.draftCanvasQuestion(projectId, { ...source, roleIds, scopeId, teamPlan, focus, assignments, compareAction, delegate,
-    ideaMeeting: meeting && { initial: meeting.initial },
+    ideaMeeting: meeting && { initial: meeting.initial, view: meeting.view },
     playableGuide: fields.guide === 'interactive',
     audienceGuide: fields.guide === 'audience',
     productionGuide: fields.guide,
@@ -1760,9 +1760,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           };
           checkSession();
           const project = store.project(projectId);
-          const idea = store.studioIdea(projectId);
+          const view = url.searchParams.get('view');
+          const idea = store.studioIdea(projectId, view);
           if (!idea) throw new StudioError('Idea not found in this project.', 404);
-          back = path;
+          back = view ? path + '?view=' + view : path;
           const meeting = id => id && store.missions.details(projectId, id);
           const scope = store.missions.scope(projectId);
           const permitted = scope ? canConsultSpecialists(scope) && canPlanCanvasReply(scope) : Boolean(prototypeWorkspace);
@@ -1775,10 +1776,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'; connect-src 'self'");
             return page(response, ideaRoom(project, idea, { configured, permitted, scope, dispatch: missionDispatch,
-              intro: meeting(idea.intro_mission), plan: meeting(idea.plan_mission), plans: store.ideaPlans(projectId) }));
+              intro: meeting(idea.intro_mission), plan: meeting(idea.plan_mission), other: meeting(idea.other_mission),
+              plans: store.ideaPlans(projectId, view) }));
           }
           if (method !== 'POST') throw new StudioError('Method not allowed.', 405);
-          if (fields.intent === 'choose') {
+          if (fields.intent === 'pair' && !view) {
+            return redirect(response, path + '?view=' + store.pairIdea(projectId, fields));
+          }
+          if (fields.intent === 'choose' && !view) {
             store.chooseIdea(projectId, fields);
             return redirect(response, path);
           }
@@ -1789,7 +1794,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const saved = meeting(guide ? idea.plan_mission : idea.intro_mission);
           if (saved) {
             if (saved.goal !== goal) throw new StudioError('Already sent. Continue the conversation in Canvas.', 409);
-            return redirect(response, path);
+            return redirect(response, back);
           }
           if (!permitted || !configured || fields.scopeId !== (scope?.id ?? '') || (scope && fields.mode !== undefined)) {
             throw new StudioError('Check local planning permissions and reopen your idea.', 409);
@@ -1805,8 +1810,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           await askCanvas(runner, store, projectId, {
             scopeId: fields.scopeId, guide, delegate: guide, focus, teamPlan: 'yes',
             ...Object.fromEntries(roles.map(role => ['role-' + role, 'yes']))
-          }, { kind: 'brief', postId: idea.brief_id, requestId, question: goal }, { initial, checkSession });
-          return redirect(response, path);
+          }, { kind: 'brief', postId: idea.brief_id, requestId, question: goal }, { initial, checkSession, view });
+          return redirect(response, back);
         }
         if (path === '/studio/idea/video') {
           if (method === 'GET') return page(response, videoIdeaPage(enableDictation(response)));
@@ -4657,8 +4662,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             const renders = store.content.renders(projectId);
             if (!draft && !query.size) {
-              const idea = store.studioIdea(projectId);
-              if (idea?.direction === 'interactive') return page(response, firstChoicePage(store.project(projectId),
+              const idea = store.studioIdea(projectId, 'interactive');
+              if (idea) return page(response, firstChoicePage(store.project(projectId),
                 idea, store.playableFilms.choices.list(projectId), renders.length > 0));
             }
             let placements;
@@ -6007,8 +6012,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             const details = missions.details(projectId, missionId);
             const idea = store.studioIdea(projectId);
-            details.fromIdea = idea && ([idea.intro_mission, idea.plan_mission].includes(missionId) ||
-              (idea.plan_mission && details.proposal?.mission_id === idea.plan_mission) ||
+            const fromPlan = id => id && (id === missionId || details.proposal?.mission_id === id);
+            details.ideaView = fromPlan(idea?.other_mission) ? idea.other : undefined;
+            details.fromIdea = idea && (idea.intro_mission === missionId || fromPlan(idea.plan_mission) || details.ideaView ||
               (details.prototype?.firstMove && store.ideaPlans(projectId).some(plan => plan.id === details.prototype.firstMove.id)));
             const filmTasks = details.tasks.filter(task => task.input && JSON.parse(task.input).blenderShot?.film);
             if (url.searchParams.has('filmProgress')) {

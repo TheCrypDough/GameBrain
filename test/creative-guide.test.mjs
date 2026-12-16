@@ -1070,6 +1070,17 @@ test('one idea offers each production route, honors Scoped YOLO and rejects stal
       ...guide.team.map(([id]) => findSpecialist(id).name), studioLead.name]);
     assert.ok(plan.tasks.every(task => task.action === 'plan'));
     assert.equal(store.missions.list(project).length, 1);
+    const pair = { intent: 'pair', briefId: choose.briefId, direction: 'film' };
+    if (direction === 'interactive') {
+      const second = await post(room, pair);
+      const requestId = store.studioIdea(project, 'film').plan_id;
+      await post(second, { intent: 'team', requestId, scopeId: scope.id });
+      const other = store.studioIdea(project, 'film').plan_mission;
+      assert.equal(store.missions.details(project, other).state, 'ready');
+      assert.equal(store.missions.details(project, other).goal, creativeGuides.film.question);
+      assert.equal(store.studioIdea(project).plan_mission, plan.id);
+      assert.deepEqual(store.missions.scope(project), scope);
+    } else assert.equal((await send(room, pair)).status, 409);
   }
   const { room, project, team, choose } = await start();
   assert.equal((await send(room, { ...choose, direction: 'constructor' })).status, 400);
@@ -4866,6 +4877,147 @@ for (const direction of ['game', 'film']) {
     };
   });
 }
+
+test('one idea keeps both crews, a film storyboard and a playable rehearsal through a relocated restore', { timeout: 240_000 }, async t => {
+  const packets = [], recovery = {};
+  const transport = process.env.GAMEBRAIN_TEST_PLAN_STAGE_TRANSPORT === '1';
+  let active = 'film';
+  const film = guideFixture('film', false, true, packets);
+  const fixture = { ...film, complete(request) {
+    const packet = packets.at(-1);
+    if (active === 'film' || packet.crew) return film.complete(request);
+    let content = 'Show the bell before the doors open. That gives the viewer time to decide.';
+    if (packet.assignments) {
+      const plan = openingPlan(packet.assignments.find(a => a.roleId === 'gameplay-designer').number);
+      plan.paths[0].action = 'Ring once';
+      plan.rationale = 'A pause gives the viewer time to find the bell. Check whether waiting feels like a choice.';
+      content = JSON.stringify(plan);
+    } else if (packet.delegatedTask?.previous) {
+      content = 'Check that waiting needs no input and reveals a different platform.';
+    }
+    return { complete: true, message: { role: 'assistant', content } };
+  } };
+  const { store, post, send, worker, runner, screen, origin, mediaRoot } =
+    await crewStudio(t, { delegate: true, fixture, packets, recovery, transport });
+  const briefId = randomUUID(), brief = 'The lift stops. Ring the bell for sunrise or wait for a moonlit platform.';
+  const room = await post('/studio/idea/explore', { requestId: briefId, brief });
+  const second = room + '?view=interactive', base = room.slice(0, -5), project = base.split('/').at(-1);
+  const page = async path => (await send(path)).text();
+  await post(room, { intent: 'choose', briefId, direction: 'film', title: 'Between floors', creator: 'Studio', description: 'A lift.' });
+  const first = store.studioIdea(project);
+  await post(room, { intent: 'team', requestId: first.plan_id, scopeId: '', mode: 'mission', emphasis: 'Original crew only.' });
+  const finish = async (id, observe) => {
+    const read = () => store.missions.details(project, id);
+    const draft = read(), path = base + '/missions/' + id;
+    assert.equal(draft.state, 'draft');
+    await post(path + '/authorize', { mode: 'mission', reviewed: draft.reviewKey });
+    if (observe) await observe();
+    for (let i = 0; i < draft.tasks.length * 2; i++) {
+      await worker.tick();
+      await runner.stop();
+      if (observe && i === 3) await observe(read().tasks[1]);
+    }
+    assert.ok(read().complete, JSON.stringify(read().tasks.map(task => task.last_error)));
+    return read().tasks.at(-1);
+  };
+  const pick = (id, lead) => post(base + '/missions/' + id + '/tasks/' + lead.id + '/proposal', { option: '0' });
+  const firstId = store.studioIdea(project).plan_mission;
+  const editor = await pick(firstId, await finish(firstId));
+  const filmId = editor.split('/').at(-1);
+  await finish(filmId);
+  const plan = store.missions.productionHandoff(project, filmId, 'film');
+  const fields = { requestId: randomUUID(), planDigest: plan.digest, sourceBriefId: briefId, title: plan.title, intent: plan.goal, format: 'landscape' };
+  for (const [i, shot] of plan.handoff.shots.entries()) {
+    for (const name of ['title', 'picture', 'notes']) fields[name + i] = shot[name];
+  }
+  const boardPath = await post(base + '/content/storyboards?fromPlan=' + filmId, fields);
+  if (renderEnabled) {
+    const [board] = store.storyboards.list(project);
+    const cut = await pinTwoShots({ post, project, path: boardPath, board, mediaRoot });
+    await post(cut + '/render?access=1', { allow: 'film', scopeId: store.missions.scope(project).id, mode: 'mission' });
+    await finish((await post(cut + '/render', {})).split('/').at(-1));
+    assert.match(await page(room), /Watch the preview/u);
+  }
+  const before = store.ideaPlans(project);
+  const scope = store.missions.scope(project);
+  const count = store.missions.list(project).length;
+  if (screen) {
+    await screen.goto(origin + room);
+    await screen.getByRole('button', { name: 'Try a playable film' }).tap();
+    await screen.waitForURL(origin + second);
+  }
+  assert.equal(await post(room, { intent: 'pair', direction: 'interactive', briefId }), second);
+  const next = store.studioIdea(project, 'interactive');
+  const ask = { intent: 'team', requestId: next.plan_id, scopeId: scope.id, emphasis: 'Choose the timing of the bell.' };
+  assert.deepEqual(store.ideaPlans(project, 'interactive'), []);
+  assert.equal((await send(room, ask)).status, 409);
+  assert.equal((await send(second, { ...ask, requestId: first.plan_id })).status, 409);
+  assert.equal((await send(second + '&progress=' + firstId)).status, 404);
+  assert.equal(store.missions.list(project).length, count);
+  assert.deepEqual(store.missions.scope(project), scope);
+  if (screen) {
+    await screen.getByText('Bring in the film recommendation').tap();
+    await screen.getByRole('button', { name: 'Add to my note' }).tap();
+    const note = screen.locator('[name=emphasis]');
+    assert.equal(await note.inputValue(), ask.emphasis);
+    const tab = screen.waitForEvent('popup');
+    await screen.getByRole('link', { name: 'Standalone film' }).tap();
+    const original = await tab;
+    await original.waitForURL(origin + room);
+    await original.close();
+    assert.equal(await note.inputValue(), ask.emphasis);
+    await screen.getByRole('button', { name: 'Draft team discussion' }).tap();
+    await screen.locator('[data-meeting]').waitFor();
+  }
+  active = 'interactive';
+  assert.equal(await post(second, ask), second);
+  const secondId = store.studioIdea(project, 'interactive').plan_mission;
+  assert.notEqual(firstId, secondId);
+  assert.ok((await page(base + '/missions/' + secondId)).includes(second));
+  const lead = await finish(secondId, async latest => {
+    if (!latest) {
+      if (screen) await screen.goto(origin + second);
+      return;
+    }
+    const reply = await (await send(second + '&progress=' + secondId)).json();
+    assert.ok(reply.live && reply.html.includes(latest.specialist) && reply.html.includes(latest.answer));
+    assert.match(reply.html, /Connect each input to a different consequence/u);
+    if (screen) await screen.locator('.idea-handoff').filter({ hasText: latest.specialist }).waitFor();
+  });
+  if (transport) assert.equal(lead.model_provider, 'OpenBot transport / Ollama');
+  assert.ok(packets.slice(-5, -1).every(packet => packet.sourcePost.text === brief &&
+    packet.missionGoal.includes(ask.emphasis) && !packet.missionGoal.includes('Original crew only.')));
+  const playable = await pick(secondId, lead);
+  const stage = base + '/content/playable-film/stage/' + playable.split('/').at(-1);
+  assert.ok((await page(playable)).includes(second));
+  assert.ok((await page(second)).includes(stage) && !(await page(second)).includes(boardPath));
+  assert.ok((await page(room)).includes(boardPath) && !(await page(room)).includes(stage));
+  if (screen) {
+    await screen.goto(origin + second);
+    const rehearse = screen.getByRole('link', { name: 'Rehearse without footage' });
+    for (const width of [320, 375, 1280]) {
+      await screen.setViewportSize({ width, height: 812 });
+      assert.ok(await rehearse.evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
+      assert.equal(await screen.evaluate(() => document.documentElement.scrollWidth), width);
+    }
+    await screen.setViewportSize({ width: 375, height: 812 });
+    await rehearse.tap();
+    await screen.locator('[data-play]').waitFor();
+    assert.equal(await screen.locator('[data-watch]').count(), 2);
+    await screen.goto(origin + room);
+    await screen.getByRole('link', { name: 'Playable film', exact: true }).tap();
+    await screen.waitForURL(origin + second);
+  }
+  const after = store.ideaPlans(project, 'interactive');
+  assert.equal(after[0].id, playable.split('/').at(-1));
+  recovery.verify = restored => {
+    assert.equal(restored.projects().length, 1);
+    assert.equal(restored.studioIdea(project).plan_mission, firstId);
+    assert.equal(restored.studioIdea(project, 'interactive').plan_mission, secondId);
+    assert.deepEqual(restored.ideaPlans(project), before);
+    assert.deepEqual(restored.ideaPlans(project, 'interactive'), after);
+  };
+});
 
 test('one idea fills only empty scenes in the same playable plan and preserves a changed timer', () => {
   const plan = { missionId: 'original', opening: 'Lobby', waitChoice: 1, mode: 'during',

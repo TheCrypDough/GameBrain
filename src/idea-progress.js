@@ -35,9 +35,20 @@ function offerSuggestions() {
 }
 offerSuggestions();
 
+// Keep an unsent note in its own tab. Never persist or copy it to a different crew.
+for (const link of document.querySelectorAll('[data-switch]')) {
+  const keepNote = () => {
+    link.target = invite?.querySelector('[name=emphasis]')?.value ? '_blank' : '_self';
+    link.rel = 'noopener';
+  };
+  link.addEventListener(link.tagName === 'FORM' ? 'submit' : 'click', keepNote);
+}
+
 // Only refresh the report. The creator may be typing, reading a reply or choosing a format.
 for (const node of document.querySelectorAll('[data-meeting][data-live]')) {
   const url = new URL(location.pathname, location.origin);
+  const view = new URLSearchParams(location.search).get('view');
+  if (view) url.searchParams.set('view', view);
   url.searchParams.set('progress', node.dataset.meeting);
   let last;
   async function check() {

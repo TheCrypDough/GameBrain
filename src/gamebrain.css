@@ -303,6 +303,13 @@ nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent
 .idea-room .row, .idea-room form button { margin-top: 14px; }
 .idea-room small { display: block; color: var(--muted); }
 .idea-room .row { gap: 12px 20px; margin-bottom: 12px; }
+.idea-crew { padding-left: 1.35em; }
+.idea-crew li { margin: 9px 0; color: var(--muted); }
+.idea-crew strong { display: block; color: var(--ink); }
+.idea-handoff { padding-left: 14px; border-left: 2px solid #80e5c5; }
+.idea-handoff strong { display: block; color: #80e5c5; }
+.idea-room .idea-pair { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; margin-bottom: 18px; }
+.idea-room .idea-pair button { margin: 0; }
 @media (max-width: 760px) {
   body:has(.idea-room, .studio-home, .practice-stage, .stage-layout, .game-cinematics, .cue-heading, .sound-room) .header-inner { min-height: 56px; gap: 8px; font-size: .85rem; }
   body:has(.idea-room, .studio-home, .practice-stage, .stage-layout, .game-cinematics, .cue-heading, .sound-room) .header-inner nav { gap: 10px; }

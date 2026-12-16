@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
+import { pairedIdeaSchema, readIdea } from './idea-paths.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { matchesPreviewCheck } from './browser-qa-plan.mjs';
 import { iosDestination } from './apple-distribution.mjs';
@@ -283,7 +284,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 98) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 99) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -396,6 +397,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 95) db.exec(creatorChoiceSchema);
       if (version <= 96) db.exec(choiceResponseSchema);
       if (version <= 97) db.exec(teaserPlacementSchema);
+      if (version <= 98) db.exec(pairedIdeaSchema);
     });
   } catch (error) {
     db.close();
@@ -408,11 +410,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     return value;
   }
 
-  function studioIdea(projectId) {
-    return db.prepare(`SELECT i.*, b.body, EXISTS(SELECT 1 FROM revision v WHERE v.project_id = i.project_id) AS has_revision,
-      EXISTS(SELECT 1 FROM project_announcement a WHERE a.project_id = i.project_id AND a.published IS NOT NULL) AS announced
-      FROM studio_idea i JOIN project_brief b ON b.id = i.brief_id AND b.project_id = i.project_id
-      WHERE i.project_id = ?`).get(projectId);
+  function studioIdea(projectId, view) {
+    return readIdea(db, projectId, view);
   }
 
   function release(id) {
@@ -1116,10 +1115,20 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       return write(() => insertProject(input));
     },
     studioIdea,
+    pairIdea(projectId, { briefId, direction }) {
+      return write(() => {
+        const idea = studioIdea(projectId);
+        if (!idea?.other || idea.brief_id !== briefId || direction !== idea.other || project(projectId).media !== 'film') {
+          throw new StudioError('Reopen your film idea to try a second version.', 409);
+        }
+        if (!idea.paired) db.prepare('INSERT INTO paired_idea (project_id, plan_id) VALUES (?, ?)').run(projectId, randomUUID());
+        return idea.other;
+      });
+    },
     // Follow this idea's own rehearsals and selected production proposals.
     // A later brief, pin, render or build elsewhere in the project is unrelated.
-    ideaPlans(projectId) {
-      const idea = studioIdea(projectId);
+    ideaPlans(projectId, view) {
+      const idea = studioIdea(projectId, view);
       if (!idea) return [];
       const plans = db.prepare(`SELECT m.id, m.title, m.state, t.specialist, r.state AS delivery
         FROM mission_task lead JOIN mission_proposal_draft d ON d.source_task_id = lead.id

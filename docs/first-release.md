@@ -39,13 +39,21 @@ Try **“The last train arrives empty. My voice is calling from inside.”** Dec
 
 The first invitation can set up **Plan** for Local specialist conversations and the Main Studio Agent. **Review each mission first** saves a draft. Open **Review and approve** to inspect the work and return via **Back to your idea**. **Scoped YOLO** starts planning when you send. Existing permissions stay in force. The team cannot build, render, edit files or publish through this invitation.
 
-Choose a direction and title. Review **Credit and listing text** before confirming. The defaults are “Studio” and “A project in development.” Your sentence stays separate from listing copy. This initial choice sets the format once. A playable film uses the film project with a choice editor. Existing revisions keep their original format. A live announcement must be withdrawn before its credits can change.
+Choose a direction and title. Review **Credit and listing text** before confirming. The defaults are “Studio” and “A project in development.” Your sentence stays separate from listing copy. A standalone film and a playable film share the film project format. The initial choice determines which team you see first. Existing revisions keep their original format. A live announcement must be withdrawn before its credits can change.
 
 In **Idea and team**, reopen the first discussion. Write what to carry forward or expand an experiment and select **Add to my note**. Edit the suggestion before sending. The department lead assigns the work. Each specialist builds on the previous reply, then the Main Studio Agent compares their plans. **Draft this plan** opens a separate mission for review. You can also [choose the specialists](#plan-with-the-team), open Canvas or use the production link yourself.
 
 Come back to **Idea and team** for the [next step in each plan you chose](#take-a-chosen-plan-into-production). Check the specialist’s name and proposal title. For a playable film, **Stage these choices** opens the editor. After saving a private version, [try the paths](#try-the-paths-in-a-private-revision). For other content, **Review this pitch** opens the campaign brief. Where available, **Start separately** opens the project’s usual tools without bringing a proposal along.
 
-Schema 87 records the original brief, direction and linked discussions for these projects. Existing games, films and other projects keep their format. Before upgrading a populated Studio, stop it and back up the database and managed assets together. For rollback, restore the pre-upgrade backup with its matching application.
+#### Try the same scene as a film and a playable film
+
+Choose **Try a playable film** from a film idea, or **Try a standalone film** from a playable idea. This opens a second plan in the same project. Switch versions above the plan. Both keep the opening discussion, brief, project permissions and Library. Each crew keeps its own discussion and selected plans. Creating the second version starts no mission and makes no changes to footage, listings or releases.
+
+In the train example, the Editor might suggest letting the voice start before the doors open. Choose **Bring in the film recommendation** and **Add to my note**. Try writing “Keep the early voice. What happens if I stay on the platform?” The Film Director can set up the choice, the Gameplay Designer can give each action a consequence and the Playability Specialist can check the wait. **Team and question** explains the assignments. A live discussion shows the latest reply and the next specialist’s job. Open **Discussion** for full replies.
+
+Switching with an unsent note opens the other version in a new tab so you can finish writing. The new crew receives the original brief and the words you choose to send. Each version opens its own work first after you choose a plan. Try **Watch the preview** for a rendered cut and **Rehearse without footage** for a playable opening. Without a local model, use **Plan shots** and **Create a choice** by hand.
+
+Schema 99 adds a separate planning record when a creator asks for the other film version. Existing projects keep their original format, discussions and revisions. Before upgrading a populated Studio, stop it and back up the database and managed assets together. For rollback, restore the pre-upgrade backup with its matching application.
 
 Run `node --test --test-name-pattern="one idea" test/creative-guide.test.mjs test/idea.test.mjs` with optional `GAMEBRAIN_TEST_CHROMIUM` for phone-width interaction or `GAMEBRAIN_TEST_IDEA_OPENBOT` for an installed local Ollama model through OpenBot. [Team and restore checks](../test/creative-guide.test.mjs) · [No-model check](../test/idea.test.mjs) · [Upgrade checks](../test/live-canvas.test.mjs)
 

@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
+import { readIdea } from './idea-paths.mjs';
 import { stageRecipe } from './animatic.mjs';
 import { planStageRequest, stageActions, stageBoard, stageOutputs, stageTeamShots } from './plan-stage.mjs';
 import { filmFinding } from './film-feedback.mjs';
@@ -3372,10 +3373,13 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       }
       return write(() => {
         let current = scope(projectId);
+        let idea;
         if (ideaMeeting) {
           // The format or permissions can change while the server is checking the local agents.
-          const idea = db.prepare('SELECT * FROM studio_idea WHERE project_id = ? AND brief_id = ?').get(projectId, postId);
-          if (!idea || kind !== 'brief' || !teamPlan || requestId !== (idea.direction ? idea.plan_id : idea.intro_id)) {
+          idea = readIdea(db, projectId, ideaMeeting.view);
+          if (!idea || idea.brief_id !== postId || kind !== 'brief' || !teamPlan ||
+              (idea.direction === 'content' ? 'audience' : idea.direction || undefined) !== delegate ||
+              requestId !== (idea.direction ? idea.plan_id : idea.intro_id)) {
             throw new StudioError('The direction changed. Reopen your idea.', 409);
           }
           if (ideaMeeting.initial) {
@@ -3585,7 +3589,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
               ...(cueDelay && { cueDelay }) } },
             validateTask, compareAction);
         }
-        if (ideaMeeting) {
+        if (idea?.secondary) {
+          db.prepare('UPDATE paired_idea SET plan_mission = ? WHERE project_id = ?').run(id, projectId);
+        } else if (ideaMeeting) {
           const column = delegate ? 'plan_mission' : 'intro_mission';
           db.prepare(`UPDATE studio_idea SET ${column} = ? WHERE project_id = ?`).run(id, projectId);
         }

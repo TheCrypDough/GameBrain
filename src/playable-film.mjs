@@ -202,13 +202,14 @@ export function createPlayableFilmStore(db, write, getProject, content, studioId
         WHERE v.project_id = ? AND v.id = ?`).get(projectId, revisionId);
       if (direct) return { ...direct, fromIdea: true, creatorChoice: true };
       return db.prepare(`SELECT o.proposal_id AS id, o.draft_version AS version, m.title, t.specialist,
-          CASE WHEN i.plan_mission = lead.mission_id THEN 1 ELSE 0 END AS fromIdea
+          CASE WHEN lead.mission_id IN (i.plan_mission, p.plan_mission) THEN 1 ELSE 0 END AS fromIdea
         FROM playable_origin o JOIN revision v ON v.id = o.revision_id
         JOIN mission m ON m.id = o.proposal_id AND m.project_id = v.project_id
         JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
         JOIN mission_proposal_draft d ON d.mission_id = m.id
         JOIN mission_task lead ON lead.id = d.source_task_id
         LEFT JOIN studio_idea i ON i.project_id = v.project_id
+        LEFT JOIN paired_idea p ON p.project_id = v.project_id
         WHERE v.project_id = ? AND v.id = ?`).get(projectId, revisionId);
     },
     progress(projectId, proposalId) {
