@@ -170,6 +170,8 @@ async function launchStudio(t, model, developer) {
             : { choice: packets.length === 1 ? 'unsupported' : 'first' };
           return { complete: true, message: { role: 'assistant', content: JSON.stringify(report) } };
         }
+        if (packet.invitationReview) return { complete: true, message: { role: 'assistant',
+          content: JSON.stringify({ side: 'a', check: request.format.properties.check.enum[0] }) } };
         if (packet.copyReview) {
           const result = packet.copyReview.stage === 'check'
             ? { excerpt: packets.length === 1 ? '999' : '1', risk: 'platform' }
@@ -1470,7 +1472,7 @@ test('a release observation saves the open version and asks the original team wi
     } finally { restored.close(); }
     const check = new DatabaseSync(db);
     try {
-      assert.equal(check.prepare('PRAGMA user_version').get().user_version, 104);
+      assert.equal(check.prepare('PRAGMA user_version').get().user_version, 105);
       for (const table of ['teaser_kit', 'teaser_response', 'impression_edit', 'retest_response', 'impression_retest', 'impression_review', 'first_screening', 'first_play', 'playable_origin', 'studio_idea', 'comparison_option_note', 'experiment_contribution', 'experiment_direction', 'screening_copy', 'screening_assembly']) {
         assert.equal(check.prepare('SELECT count(*) AS n FROM ' + table).get().n, 0);
       }
@@ -1834,6 +1836,100 @@ test('Marketing keeps a private rewrite on the checked build and respects its ho
   assert.throws(() => store.marketing.approveCopy(project, assetId, '3'), /original approvals/u);
   assert.equal(item().approved_at, null);
   assert.doesNotMatch(await (await request(route)).text(), /id="copy-editor"|<iframe/u);
+});
+
+for (const medium of ['game', 'words']) test('invitation responses protect each side and restrict the review to two consenting guests · ' + medium, async t => {
+  const { store, project, other, base, root, origin, request, build, post, packets, complete } = await launchStudio(t);
+  const revisionId = medium === 'game' ? await build() :
+    store.addRevision(project, { ...version, label: 'Native edition', destination: 'download', url: 'https://example.test/private' });
+  const scopeId = store.missions.saveScope(project, { workspace: root, mode: 'yolo', agentIds: [specialistConsultant.id], actions: ['plan'] });
+  store.review(project, revisionId, { reviewer: 'QA', decision: 'accepted', evidence: 'Private approval.' });
+  store.marketing.addCopy(project, { revisionId, channel: 'social', title: 'Other draft', copy: 'Never seen.' });
+  const step = store.releaseGuide(project, revisionId, scopeId);
+  assert.equal(step.stage, 'copy');
+  const mission = await post(base + '/conversation/release-check', { revisionId, key: step.key, scopeId });
+  const id = mission.split('/').at(-1);
+  await complete(id);
+  const note = randomUUID();
+  const checkInTask = store.missions.details(project, id).tasks.at(-1).id;
+  const follow = await request(base + '/canvas', { id: note, brief: 'Private creator reaction.', revisionId,
+    source: medium === 'game' ? 'web' : 'revision', scopeId, checkInTask });
+  assert.equal(follow.status, 201);
+  await complete((await follow.json()).id);
+  const route = await post(base + '/marketing/invitations/' + note, { channel: 'social', title: 'Signal', publicDetail: 'Tap once.' });
+  const asset = route.split('/').at(-2);
+  const path = route.replace(/review$/u, 'readers');
+  assert.equal((await request(path)).status, 409);
+  await post(route, { intent: 'save', title: 'Signal', copy: 'Can you signal the ship?', channel: 'social', version: '1' });
+  await post(route, { intent: 'approve', title: 'Signal', copy: 'Can you signal the ship?', channel: 'social', version: '2' });
+  assert.equal((await request(path.replace(project, other))).status, 404);
+  const guest = (action, token, data = {}) => request('/first-invitation', { action, token, ...data }, { Cookie: '' });
+  const invite = async slot => {
+    const fields = { intent: 'invite', slot, medium };
+    assert.equal((await request(path, fields, { Cookie: '' })).status, 401);
+    assert.equal((await request(path, { ...fields, medium: 'another' })).status, 409);
+    await post(path, fields);
+    assert.equal((await request(path, fields)).status, 409);
+    const page = await (await request(path)).text();
+    const key = page.match(/first-invitation#([A-Za-z0-9_-]{32})/u)[1];
+    assert.equal((await request('/first-play', { action: 'start', token: key }, { Cookie: '' })).status, 410);
+    const message = await (await guest('start', key)).json();
+    assert.equal((await guest('start', key)).status, 410);
+    assert.deepEqual(Object.keys(message).sort(), ['copy','medium','title','token']);
+    assert.equal(message.copy, slot === 'a' ? 'Tap once.' : 'Can you signal the ship?');
+    assert.equal(message.medium, medium);
+    assert.equal((await guest('send', message.token)).status, 409);
+    const response = await (await guest('reveal', message.token)).json();
+    assert.deepEqual(await (await guest('reveal', message.token)).json(), response);
+    if (medium === 'game') assert.match(response.src, /^\/screen-assets\//u);
+    else assert.deepEqual(Object.keys(response), ['token']);
+    assert.doesNotMatch(JSON.stringify(response), /example.test|Never seen|Private creator|Private approval/u);
+    return response;
+  };
+  const left = await invite('a');
+  assert.equal((await guest('leave', left.token)).status, 200);
+  assert.equal(store.guestReview.read(project), undefined);
+  assert.equal((await guest('send', left.token)).status, 410);
+  const saved = {};
+  for (const slot of ['a', 'b']) {
+    const opened = await invite(slot);
+    const fields = { reaction: 'different', expectation: 'First thought ' + slot, observation: 'I expected a ship.', slot: 'b', assetId: randomUUID() };
+    assert.equal((await guest('send', opened.token, fields)).status, 400);
+    const consent = { ...fields, consent: 'yes' };
+    assert.equal((await guest('send', opened.token, consent)).status, 200);
+    assert.equal((await guest('send', opened.token, consent)).status, 410);
+    const [entry] = store.marketing.invitationResponses.list(project, asset, slot);
+    saved[slot] = entry.id;
+    assert.equal(entry.expectation, fields.expectation);
+    assert.equal(entry.reaction, medium === 'game' ? 'different' : 'words');
+    const reply = await request(base + '?guest=invitation.' + entry.id);
+    assert.ok((await reply.text()).includes(path + '?' + slot + '=' + entry.id));
+    assert.equal((await request(base.replace(project, other) + '?guest=invitation.' + entry.id)).status, 404);
+  }
+  assert.equal(store.guestReview.read(project).pending, 2);
+  assert.equal((await request(path + '?b=' + saved.a)).status, 404);
+  const ask = { ...saved, scopeId, requestId: randomUUID(), intent: 'ask' };
+  const review = await post(path, ask);
+  assert.equal(await post(path, ask), review);
+  const reviewId = review.split('/').at(-1);
+  await complete(reviewId);
+  const replies = packets.filter(item => item.invitationReview);
+  assert.deepEqual(replies.map(item => item.invitationReview.reports.length), [0,1,2]);
+  assert.doesNotMatch(JSON.stringify(replies), /Never seen|Private creator|Private approval|example.test/u);
+  const conversation = await (await request(base + '/canvas/feed', null, { 'X-Canvas-Revision': revisionId })).json();
+  assert.ok(conversation.posts.includes(path + '?mission=' + reviewId));
+  assert.equal(store.catalog().length, 0);
+  const held = await invite('a');
+  const release = store.publish(project, revisionId);
+  const token = await store.community.register({ handle: 'signal-guest', password: 'test fixture password' }, origin);
+  store.moderation.fileReport(release, store.community.viewer(origin, token).id, { category: 'rights', details: 'Check this version.' });
+  const [report] = store.moderation.dashboard().pending.rows;
+  store.moderation.decide(report.id, { action: 'hold', note: 'Review pending.' });
+  assert.equal((await guest('active', held.token)).status, 410);
+  assert.equal((await guest('send', held.token, { reaction: 'matched', expectation: 'A', observation: 'B', consent: 'yes' })).status, 410);
+  if (held.src) assert.equal((await request(held.src, null, { Cookie: '' })).status, 404);
+  assert.equal((await request(path, { ...ask, requestId: randomUUID() })).status, 410);
+  assert.equal(store.guestReview.read(project).pending, 2);
 });
 
 test('copy reviewers use saved phrases and reject invented offers in replacement questions', () => {

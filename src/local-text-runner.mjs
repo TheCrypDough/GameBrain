@@ -7,6 +7,7 @@ import { stageRequest } from './animatic.mjs';
 import { replayLimit } from './replay-coach.mjs';
 import { reviewConstraint } from './film-outcomes.mjs';
 import { delegationFormat, delegationReport } from './creative-guide.mjs';
+import { invitationAdvice } from './invitation-advice.mjs';
 import { teaserAdvice } from './teaser-advice.mjs';
 import { kitAdvice } from './kit-conversation.mjs';
 import { copyAdvice } from './copy-review.mjs';
@@ -142,7 +143,8 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       review?.roundtable ? roundtableSeat(review.roleId) : findSpecialist(qa ? qaPlanningRole : consultation?.roleId ?? work?.roleId))
       : assignment.id === councilSpecialist.id ? councilSeats[council?.seat] : assignment;
     if (!role) throw new Error('This conversation has no matching specialist in the Studio roster.');
-    const marketingAdvice = work?.teaserReview ? teaserAdvice(work.teaserReview, role.name, input.context.previousReport)
+    const marketingAdvice = work?.invitationReview ? invitationAdvice(work.invitationReview, role.name, input.context.reports)
+      : work?.teaserReview ? teaserAdvice(work.teaserReview, role.name, input.context.previousReport)
       : work?.releaseObservation ? observationAdvice(work.releaseObservation, role.name, input.context.previousReport)
       : work?.releaseBriefing?.kit || work?.releaseBriefing?.test ? kitAdvice(work.releaseBriefing, role.name, input.context.reports)
       : work?.releaseBriefing ? releaseAdvice(work.releaseBriefing, role.name, input.context.previousReport)
@@ -185,7 +187,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     const reference = work?.reference && await loadReference(work.reference);
     const workContext = work && { ...(directing && { directing }), ...(weather && { weather }), project: work.project, ...guideContext, canvasBrief: work.brief,
       ...(promoBrief && { promoBrief }),
-      ...(marketingAdvice && { [work.teaserReview ? 'teaserReview' : work.releaseObservation ? 'releaseObservation' : work.releaseBriefing ? 'releaseBriefing' : 'copyReview']: marketingAdvice.packet }),
+      ...(marketingAdvice && { [work.invitationReview ? 'invitationReview' : work.teaserReview ? 'teaserReview' : work.releaseObservation ? 'releaseObservation' : work.releaseBriefing ? 'releaseBriefing' : 'copyReview']: marketingAdvice.packet }),
       ...(camera && { cameraCrew: camera }),
       ...(film && { filmPaths: filmPacket(film) }),
       // Keep the creator's question and source after any suggestions so that

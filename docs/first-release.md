@@ -110,7 +110,7 @@ The team receives your question, the test instructions and saved evidence for th
 
 Prefer one version? Choose **Continue with preferred revision → Rehearse this release** to [bring the test team into the launch rehearsal](#rehearse-a-preferred-version-with-the-test-team).
 
-Schema 102 added private results. Schema 103 links new directions to those results. Schema 104 adds private invitation comparisons. Before upgrading a populated Studio, keep a stopped backup of the database and managed assets with the previous app. To roll back, restore that set together. [Upgrade check](../test/studio.test.mjs) · [Team, playback and recovery checks](../test/creative-guide.test.mjs)
+Schema 102 added private results. Schema 103 links new directions to those results. Schema 104 adds private invitation comparisons. Schema 105 stores consenting guests’ responses to those messages. Before upgrading a populated Studio, keep a stopped backup of the database and managed assets with the previous app. To roll back, restore that set together. [Upgrade check](../test/studio.test.mjs) · [Team, playback and recovery checks](../test/creative-guide.test.mjs)
 
 ### Start with one sentence
 
@@ -2000,7 +2000,17 @@ If a player expects a feature you never meant to promise, try changing how you d
 4. Switch between **A · Original** and **B · Draft**. Play the same part each time and notice which invitation sets a more accurate expectation. The player stays open. On a phone, use **Compare above** and **Back to edits** to keep your place.
 5. **Save draft** before deciding whether to **Approve saved copy**. Approval adds the new wording to the revision’s share kit. For a teaser, **Rehearse with this wording** saves a second kit using the same approved clip. Both versions remain available. Neither action posts anywhere.
 
-Before opening a populated Studio on schema 104, stop the Studio and back up the database and managed assets together. Keep the previous app with that backup. For rollback, keep any later work separately and restore the pre-upgrade backup to a fresh location with the previous app.
+#### Test both invitations
+
+Suppose A asks “Can you stop the lift?” and B says “Wait for the bell.” One reader may expect a control while the other expects a sound. Ask what each person expects before they see the lift.
+
+1. After approving B, open **Test both invitations**. Read both messages, including any original wording you supplied. Check the preview type. The links use one approved teaser, the same saved browser build or the same private film preview. **Wording only** asks about the words when there is no hosted preview. It gives guests no download or external destination.
+2. Create one private link for each side. Share them yourself with different guests using separate browser profiles. A local HTTP address works on this computer only. A private HTTPS address requires a device that can reach your Studio. Keep your Studio session open. Each link is good for one session of up to 15 minutes. You can end it early.
+3. Each guest sees just one invitation. Their first answer stays in the browser until they decide whether to send both notes. **Answer questions** jumps past the player. A guest may leave without sharing. A response describes their experience and does not prove they finished the work.
+4. **Refresh responses** and pick one response on each side. The project’s **Private responses** inbox can also reopen an earlier reply. Use the pairing to find a question worth testing. The same person could have used both links.
+5. **Draft team review** lets you review the evidence and assignments before you authorize them. **Run team review** starts immediately under scoped YOLO. Marketing passes a question to the specialist for this type of work. The Main Studio Agent reads both handoffs and proposes a next test. Open **Review audience responses** in the conversation to revisit the exact pair. The team works from text. Nothing is posted or edited.
+
+Before opening a populated Studio on schema 105, stop the Studio and back up the database and managed assets together. Keep the previous app with that backup. For rollback, keep any later work separately and restore the pre-upgrade backup to a fresh location with the previous app.
 
 [Rehearsal and recovery tests](../test/creative-guide.test.mjs) · [Approval and hold tests](../test/live-canvas.test.mjs) · [Team selection tests](../test/film-feedback.test.mjs)
 

@@ -1437,6 +1437,8 @@ function invitationAction(base, stage, note, open = '') {
 }
 
 export function releaseHandoff(base, post, open = '') {
+  if (post.reader_asset) return `<div class="row release-handoff"><a ${open}
+    href="${base}/marketing/assets/${e(post.reader_asset)}/readers?mission=${e(post.discussion_id)}#team">Review audience responses</a></div>`;
   if (post.observation_note) return `<div class="row release-handoff">
     ${experimentAction(base, post.experiment, open)}
     ${post.author === 'Main Studio Agent' && post.kind === 'handoff' ? invitationAction(base, post.observation_stage, post.observation_note, open) : ''}
@@ -6590,6 +6592,8 @@ export function copyReviewPage(project, { asset, siblings, review, previous, inv
           ${current && !review.suggestion ? '<p>Open the mission to see the team’s progress or authorize a waiting review.</p>' : ''}
         </div>` : ''}
         ${asset.approved_at || invitation?.held ? `<h3>${e(asset.title)}</h3><p class="prose">${e(asset.copy)}</p>
+          ${invitation && asset.approved_at ? `<p><a class="action" href="${path}/assets/${e(asset.id)}/readers">
+            ${asset.retired_at || invitation.held ? 'Review private responses' : 'Test both invitations'}</a></p>` : ''}
           ${invitation?.kit && !asset.retired_at && !invitation.held ? `<form method="post" action="${route(asset.id)}">
             <input type="hidden" name="version" value="${e(asset.version)}">
             <button class="action" name="intent" value="pair">Rehearse with this wording</button>
@@ -8378,7 +8382,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
       ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
     ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">
       <button class="quiet">Close after checking OpenBot</button></form>` : ''}
-    ${mission.state === 'draft' && !mission.cameraCrew && !mission.filmPaths && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.teaserReview && !mission.copyReview && !mission.releaseCheckIn && !mission.releaseObservation && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.comparisonCoach && !mission.soundReview && !mission.storyboardReview && !mission.planStage && !mission.animatic && !mission.storyboardBlenderShot && !mission.blenderFilm && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
+    ${mission.state === 'draft' && !mission.cameraCrew && !mission.filmPaths && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.teaserReview && !mission.invitationReview && !mission.copyReview && !mission.releaseCheckIn && !mission.releaseObservation && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.comparisonCoach && !mission.soundReview && !mission.storyboardReview && !mission.planStage && !mission.animatic && !mission.storyboardBlenderShot && !mission.blenderFilm && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
   </li>`;
 }
 
@@ -8809,6 +8813,16 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
       </section>` : ''}
       ${mission.launchComparison ? `<p><a href="${projectPath(project.id)}/comparisons/${e(mission.launchComparison)}#next-revision">Return to preferred revision</a></p>` : ''}
       ${mission.launchTeaser ? `<p><a class="action" href="${momentPath(projectPath(project.id), mission.launch.revision.id, mission.launchTeaser.moment)}#teaser-${e(mission.launchTeaser.id)}">Review teaser and channel drafts</a></p>` : ''}
+      ${mission.invitationReview ? `<section class="panel">
+        <a class="quiet" href="${projectPath(project.id)}/marketing/assets/${e(mission.invitationReview.assetId)}/readers?mission=${e(mission.id)}#team">Return to audience responses</a>
+        <h3>Two private first impressions</h3>
+        ${['a','b'].map(slot => {
+          const note = mission.invitationReview.snapshot[slot];
+          return `<h4>${slot.toUpperCase()} · ${e(note.title)}</h4><p class="prose">${e(note.copy)}</p>
+            <p>Expected “${e(note.expectation)}”</p><p>${e(note.reaction)} · ${e(note.observation)}</p>`;
+        }).join('')}
+        <p class="muted">The local team receives these words and the confirmed detail. No playback or audience result is inferred.</p>
+      </section>` : ''}
       ${mission.teaserReview ? teaserMissionSummary(projectPath(project.id), mission) : ''}
       ${mission.copyReview ? `<section class="panel"><a class="quiet" href="${projectPath(project.id)}/marketing/assets/${e(mission.copyReview.assetId)}/review?mission=${e(mission.id)}#wording">Return to copy review</a>
         <h3>Saved draft · v${e(mission.copyReview.version)} · ${e(mission.copyReview.title)}</h3><p class="prose">${e(mission.copyReview.copy)}</p>
@@ -8837,7 +8851,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope,
         { canSaveDocuments, documents, previewTools, canRetestProposal, canRetestMappedGodot, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines, testedBuildEngines })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
-      ${mission.state === 'draft' && !mission.cameraCrew && !mission.filmPaths && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.teaserReview && !mission.copyReview && !mission.releaseCheckIn && !mission.releaseObservation && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.comparisonCoach && !mission.soundReview && !mission.storyboardReview && !mission.planStage && !mission.animatic && !mission.storyboardBlenderShot && !mission.blenderFilm && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
+      ${mission.state === 'draft' && !mission.cameraCrew && !mission.filmPaths && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.teaserReview && !mission.invitationReview && !mission.copyReview && !mission.releaseCheckIn && !mission.releaseObservation && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.comparisonCoach && !mission.soundReview && !mission.storyboardReview && !mission.planStage && !mission.animatic && !mission.storyboardBlenderShot && !mission.blenderFilm && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
           ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent =>
             [agent, agent === specialistConsultant.id ? 'Local named specialist' : agent])))}</select></label>`

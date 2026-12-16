@@ -370,6 +370,12 @@ A private comparison of two ways to invite someone to play or watch the same wor
 
 Approving B adds that copy to the revision’s share kit. A separate decision pairs it with the original teaser. Both pairs use the same approved media, so any difference in the invitation comes from the words. A new pairing requires both copy approvals to remain valid. Once saved, each pair has its own copy approval. Removing approval for the clip affects both.
 
+### Invitation response
+
+One guest sees A or B and writes what they expect before the preview. The guest can leave or consent to share both the expectation and a follow-up with the creator and local review team. For a wording-only test the second note identifies the words behind the expectation. A response records a guest report. It cannot establish that the guest played or watched the whole preview, or whether two links reached different people.
+
+A creator selects a pair of replies to the same invitation comparison. Marketing highlights an expectation, the relevant specialist proposes a check, and the Main Studio Agent recommends a follow-up. A later response cannot replace either reply in a saved mission. Link credentials are temporary and stay out of the database, mission and public listing.
+
 ### Release rehearsal
 
 A private run through one revision’s audience listing and delivery options. The creator can pair it with a saved teaser kit, replay the original scene at the cut and ask the team whether the promotion matches the experience. The rehearsal follows the saved destination selection. It creates no public release or post.

@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import { audienceSubject } from './invitation-responses.mjs';
 import { bindRetest, guestInstructions, reportQuestion } from './impression-retests.mjs';
 import { screeningTime, teaserQuestion, teaserSubject } from './teaser-responses.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
@@ -101,7 +102,15 @@ export function createFirstPlays({ sessions, clock, comparisons, firstScreenings
   }
   function current(session, id) {
     prune();
-    return [...invites.values()].find(item => item.sessionId === session.id && item.subject === id);
+    const item = [...invites.values()].find(entry => entry.sessionId === session.id && entry.subject === id);
+    try {
+      item?.check?.();
+    } catch (error) {
+      if (!(error instanceof StudioError)) throw error;
+      end(item);
+      return;
+    }
+    return item;
   }
   function open(session, projectId, subject, data) {
     if (current(session, subject)) throw new StudioError('Close the current link before creating another.', 409);
@@ -117,6 +126,7 @@ export function createFirstPlays({ sessions, clock, comparisons, firstScreenings
     const item = { id: randomUUID(), origin: session.origin, sessionId: session.id, projectId, subject,
       ...data, until: clock() + 15 * 60_000, invite: key() };
     invites.set(item.id, item);
+    return item;
   }
   return {
     current,
@@ -137,6 +147,18 @@ export function createFirstPlays({ sessions, clock, comparisons, firstScreenings
       open(session, projectId, trial ? retestSubject(trial.id, trial.side) : 'film:' + revisionId,
         { revisionId, film, trial, comparisonId: trial?.comparisonId });
     },
+    inviteReader(session, projectId, revisionId, reader, preview, check) {
+      const subject = audienceSubject(reader.assetId, reader.slot);
+      const item = open(session, projectId, subject, { revisionId, reader, ...preview });
+      item.check = () => {
+        try { check(); }
+        catch (error) {
+          if (!(error instanceof StudioError)) throw error;
+          end(item);
+          throw new StudioError('This invitation has ended.', 410);
+        }
+      };
+    },
     inviteTeaser(session, projectId, revisionId, render) {
       open(session, projectId, teaserSubject(render.id), { revisionId, teaserId: render.id,
         film: { media: render.preview, durationMs: screeningTime(render) } });
@@ -145,6 +167,7 @@ export function createFirstPlays({ sessions, clock, comparisons, firstScreenings
       prune();
       const item = [...invites.values()].find(entry => entry.origin === origin && entry.film && nonce && entry.mediaKey === nonce);
       if (!item) throw new StudioError('This screening has ended.', 410);
+      item.check?.();
       return item.film;
     },
     cancel(session, subject, id) {
@@ -152,17 +175,37 @@ export function createFirstPlays({ sessions, clock, comparisons, firstScreenings
       if (!item || item.id !== id) throw new StudioError('This invitation has ended.', 409);
       end(item);
     },
-    respond(origin, input, film = false, interactive = false) {
+    respond(origin, input, film = false, interactive = false, responses) {
       prune();
       const { action, token } = input;
       const item = token && [...invites.values()].find(entry =>
-        entry.origin === origin && Boolean(entry.film) === film && Boolean(entry.choice) === interactive &&
+        entry.origin === origin && (responses ? Boolean(entry.reader) :
+          !entry.reader && Boolean(entry.film) === film && Boolean(entry.choice) === interactive) &&
         (action === 'start' ? entry.invite : entry.reply) === token);
       if (!item) throw new StudioError(film ? 'This screening is closed or already in use.' : 'This playtest is closed or already in use.', 410);
-      if (action === 'start') {
-        if (!film) reserveScreening();
+      if (action !== 'leave') item.check?.();
+      // Show just one message first. The expectation stays on the guest's
+      // device until they explicitly send both answers together.
+      if (action === 'start' && item.reader) {
         item.invite = undefined;
         item.reply = key();
+        return { token: item.reply, medium: item.reader.medium, ...item.reader.words };
+      }
+      if (action === 'reveal' && item.reader && item.revealed) return item.revealed;
+      const reveal = action === 'reveal' && item.reader;
+      if (action === 'start' || reveal) {
+        if (reveal) film = Boolean(item.film);
+        if (!film && item.reader?.medium !== 'words') reserveScreening();
+        const access = result => {
+          if (reveal) item.revealed = result;
+          return result;
+        };
+        if (reveal) {
+          if (item.reader.medium === 'words') return access({ token: item.reply });
+        } else {
+          item.invite = undefined;
+          item.reply = key();
+        }
         const plan = item.reportId ? { instruction: 'Play at your own pace. Finish when you have tried the game or get stuck.',
           question: 'What did you try after the scene? If you got stuck earlier, where did that happen?' }
           : item.teaserId ? { question: teaserQuestion, muted: false,
@@ -170,21 +213,24 @@ export function createFirstPlays({ sessions, clock, comparisons, firstScreenings
         if (film) {
           item.mediaKey = key();
           const { durationMs, captions } = item.film;
-          return { src: '/first-screening/' + item.mediaKey, token: item.reply, durationMs, ...plan,
-            ...(captions && { track: { language: captions.language, burned: captions.burned } }) };
+          return access({ src: '/first-screening/' + item.mediaKey, token: item.reply, durationMs, ...plan,
+            ...(captions && { track: { language: captions.language, burned: captions.burned } }) });
         }
         item.screen = randomBytes(16).toString('base64url');
         const { sessionId, revisionId, until, build, event } = item;
-        screenings.set(item.screen, { origin, sessionId, revisionId, until, build, firstPlay: true });
+        screenings.set(item.screen, { origin, sessionId, revisionId, until, build, firstPlay: true, check: item.check });
         // Only the public labels already in the player go to the guest.
         if (item.choice) plan.paths = [...item.choice.paths.values()].map(({ reference }) => {
           const { key, from, action, to, trigger } = reference;
           return { key, from, action, to, trigger };
         });
-        return { src: '/screen-assets/' + item.screen + '/', event, token: item.reply, ...plan };
+        return access({ src: '/screen-assets/' + item.screen + '/', event, token: item.reply, ...plan });
       }
       if (action === 'active') return { active: true };
-      if (action === 'send' && item.reportId) returnFeedback.save(item.projectId, item.reportId, item.revisionId, input);
+      if (action === 'send' && item.reader) {
+        if (!item.revealed) throw new StudioError('Read the invitation first.', 409);
+        responses.save(item.projectId, item.reader, input);
+      } else if (action === 'send' && item.reportId) returnFeedback.save(item.projectId, item.reportId, item.revisionId, input);
       else if (action === 'send' && item.choice) choiceResponses.save(item.projectId, item.revisionId, item.choice, input);
       else if (action === 'send' && item.teaserId) teaserResponses.save(item.projectId, item.revisionId, item.teaserId, item.film, input);
       else if (action === 'send' && film) firstScreenings.save(item.projectId, item.revisionId, item.film, input, item.trial);

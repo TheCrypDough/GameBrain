@@ -1,5 +1,6 @@
 import { outcomeLabel } from './film-outcomes.mjs';
 import { reactions } from './first-play.mjs';
+import { invitationMedia, invitationSides } from './invitation-responses.mjs';
 import { guestKinds } from './guest-review.mjs';
 import { momentPath } from './scene-teaser.mjs';
 import { findSpecialist } from './specialist-roster.mjs';
@@ -14,6 +15,13 @@ function nextStep(store, projectId, row) {
   const base = projectPath(projectId);
   const { revision_id: version, source, id } = row;
   const revision = base + '/revisions/' + version;
+  if (source === 'invitation') {
+    const note = store.marketing.invitationResponses.report(projectId, id);
+    return { note: { ...note, question: 'Expected “' + note.expectation + '”' },
+      evidence: invitationSides[note.slot] + ' · ' + invitationMedia[note.medium],
+      tip: 'Compare what the reader expected with the words that prompted it.', action: 'Compare invitations',
+      href: base + '/marketing/assets/' + note.asset_id + '/readers?' + note.slot + '=' + note.id + '#responses' };
+  }
   if (source === 'screening') {
     const note = store.firstScreenings.report(projectId, version, id);
     const mission = store.missions.screeningDiscussion(projectId, id);

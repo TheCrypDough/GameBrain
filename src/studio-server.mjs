@@ -73,6 +73,8 @@ import { createSourceReviewRunner, sourceSpecialist } from './source-review.mjs'
 import { listSourceFolder, readSelected, suggestSourceFiles } from './source-files.mjs';
 import { createStudioSessions } from './studio-sessions.mjs';
 import { choiceSubject, createFirstPlays, retestSubject, returnSubject } from './first-play.mjs';
+import { readerDesk, readerPage } from './invitation-review-page.mjs';
+import { audienceSubject, invitationSides } from './invitation-responses.mjs';
 import { firstPlayDesk, firstPlayPage, returnDesk } from './first-play-page.mjs';
 import { firstChoiceDesk, firstChoiceGuest } from './first-choice-page.mjs';
 
@@ -218,6 +220,7 @@ const studioModules = new Map([
   ['/release-rehearsal.js', await readFile(new URL('./release-rehearsal.js', import.meta.url), 'utf8')],
   ['/promo-frame.js', await readFile(new URL('./promo-frame.js', import.meta.url), 'utf8')],
   ['/scene-teaser.js', await readFile(new URL('./scene-teaser.js', import.meta.url), 'utf8')],
+  ['/invitation-reader.js', await readFile(new URL('./invitation-reader.js', import.meta.url), 'utf8')],
   ['/first-play.js', await readFile(new URL('./first-play.js', import.meta.url), 'utf8')],
   ['/cue-moves.js', await readFile(new URL('./cue-moves.js', import.meta.url), 'utf8')],
   ['/story-audio.js', await readFile(new URL('./story-audio.js', import.meta.url), 'utf8')],
@@ -322,6 +325,7 @@ const npcDialogueRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/\.gamebrain\/ch
 const publicNpcAssetsRoute = /^\/live-play\/([A-Za-z0-9_-]{22})\/(.*)$/u;
 const characterEndpoint = /^\.gamebrain\/characters(?:\/([a-z][a-z0-9-]{0,31}))?$/u;
 const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-web|godot-scene|godot-desktop-check|godot-android-check|editor-check|portable-engine|unity-desktop|unreal-desktop|network-build|network-matrix|browser-assets|model-trial|(${uuid})(?:/(authorize|pause|resume|tasks|debrief|release-candidate)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|undo-source|apply-browser-repair|apply-preview|browser-build|source-preview|browser-candidate|desktop-finding|desktop-repair|android-repair|editor-repair|editor-build|qa-playtest|library))?)?))?$`);
+const readersRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/assets/(${uuid})/readers$`);
 const invitationRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/invitations/(${uuid})$`);
 const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(brief|mission|assets)|/assets/(${uuid})/(save|approve|retire|review)|/releases/(${uuid})/export)?$`);
 const prelaunchKitRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/prelaunch/export$`);
@@ -912,7 +916,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
   }) : null;
   function activeScreening(id, origin) {
     const entry = screenings.get(id);
-    if (entry?.origin === origin && entry.until > screeningClock() && sessions.list().some(session => session.id === entry.sessionId)) return entry;
+    if (entry?.origin === origin && entry.until > screeningClock() && sessions.list().some(session => session.id === entry.sessionId)) {
+      entry.check?.();
+      return entry;
+    }
   }
   // Making room for a preview must not interrupt an invited first play.
   function reserveScreening() {
@@ -1215,17 +1222,19 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         if (guestVideo[2] === 'captions') return serveCaptions(response, method, captions);
         return await reviewMedia.serve(request, response, media);
       }
+      const readerGuest = path === '/first-invitation';
       const filmGuest = path === '/first-screening';
       const choiceGuest = path === '/first-choice';
-      if (((path === '/first-play' || choiceGuest) && webBuilds) || (filmGuest && reviewMedia)) {
+      if (readerGuest || ((path === '/first-play' || choiceGuest) && webBuilds) || (filmGuest && reviewMedia)) {
         response.setHeader('Referrer-Policy', 'no-referrer');
         if (method === 'GET') {
           response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') +
-            "; script-src 'self'; connect-src 'self'; " + (filmGuest ? "media-src 'self'" : "frame-src 'self'"));
-          return page(response, choiceGuest ? firstChoiceGuest() : filmGuest ? firstScreeningPage() : firstPlayPage());
+            "; script-src 'self'; connect-src 'self'; " + (readerGuest ? "media-src 'self'; frame-src 'self'" : filmGuest ? "media-src 'self'" : "frame-src 'self'"));
+          return page(response, readerGuest ? readerPage() : choiceGuest ? firstChoiceGuest() : filmGuest ? firstScreeningPage() : firstPlayPage());
         }
         try {
-          return canvasReply(response, firstPlays.respond(origin, await formData(request, 8192), filmGuest, choiceGuest));
+          return canvasReply(response, firstPlays.respond(origin, await formData(request, 8192), filmGuest, choiceGuest,
+            readerGuest ? store.marketing.invitationResponses : undefined));
         } catch (error) {
           if (!(error instanceof StudioError)) throw error;
           return canvasReply(response, { error: error.message }, error.status);
@@ -6070,6 +6079,80 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           back = `/studio/projects/${projectId}/marketing#prelaunch-kits`;
           return await downloadPrelaunchKit(response, store, projectId, { revisionId: url.searchParams.get('revision'),
             campaignId: url.searchParams.get('campaign') }, origin, libraryFiles);
+        }
+        const readers = path.match(readersRoute);
+        if (readers) {
+          const [, projectId, assetId] = readers;
+          const base = '/studio/projects/' + projectId;
+          back = base + '/marketing/assets/' + assetId + '/review';
+          const responses = store.marketing.invitationResponses;
+          const subject = slot => audienceSubject(assetId, slot);
+          const current = slot => firstPlays.current(session, subject(slot));
+          if (method === 'GET' && url.searchParams.has('status')) {
+            const item = current(choice(url.searchParams.get('status'), invitationSides, 'invitation'));
+            return canvasReply(response, { id: item?.id, waiting: Boolean(item?.invite) });
+          }
+          const info = responses.read(projectId, assetId, false);
+          const { revisionId, kit } = info.item;
+          const variant = store.comparisonVariant(projectId, revisionId);
+          const medium = kit ? 'teaser' : variant.build ? 'game' : variant.media ? 'film' : 'words';
+          if (method === 'POST') {
+            const fields = await formData(request);
+            const checkHost = () => {
+              if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.', 401);
+            };
+            checkHost();
+            if (fields.intent === 'ask') {
+              if (!runner.localTextConfigured) throw new StudioError('Configure a local text model first.', 409);
+              const id = store.missions.draftInvitationReview(projectId, assetId, fields, (task, input) => runner.validateTask(task, input));
+              return redirect(response, base + '/missions/' + id);
+            }
+            const slot = choice(fields.slot, invitationSides, 'invitation');
+            if (fields.close) firstPlays.cancel(session, subject(slot), fields.close);
+            else {
+              if (fields.intent !== 'invite' || fields.medium !== medium) throw new StudioError('Check the message and preview first.', 409);
+              const check = () => {
+                responses.read(projectId, assetId);
+                const source = variant.build?.cinematic?.revisionId;
+                if (medium === 'game' && (store.npcCards.revision(revisionId) || (source && store.npcCards.revision(source)))) {
+                  throw new StudioError('This playtest cannot use live characters.', 410);
+                }
+              };
+              check();
+              const preview = {};
+              if (medium === 'game') {
+                if (!webBuilds) throw new StudioError('Restore the playable build first.', 409);
+                await webBuilds.verify(variant.build);
+                preview.build = variant.build;
+              } else if (medium !== 'words') {
+                if (!reviewMedia) throw new StudioError('Restore the private video first.', 409);
+                preview.film = kit ? { media: store.content.render(projectId, kit.render_id).preview }
+                  : { media: variant.media, captions: variant.captions };
+                await reviewMedia.verify(preview.film.media);
+              }
+              checkHost();
+              check();
+              firstPlays.inviteReader(session, projectId, revisionId, { assetId, slot, medium, words: info.words[slot] }, preview, check);
+            }
+            return redirect(response, path);
+          }
+          const scope = store.missions.scope(projectId);
+          const review = url.searchParams.has('mission') && store.missions.details(projectId, url.searchParams.get('mission'));
+          if (review && review.invitationReview?.assetId !== assetId) throw new StudioError('Choose a review for this invitation.', 404);
+          const active = {}, replies = {}, selected = {};
+          for (const slot of ['a', 'b']) {
+            active[slot] = current(slot);
+            replies[slot] = responses.list(projectId, assetId, slot);
+            const id = review ? review.invitationReview[slot] : url.searchParams.get(slot);
+            if (!id) continue;
+            const note = responses.report(projectId, id);
+            if (note.asset_id !== assetId || note.slot !== slot) throw new StudioError('Choose a response to this message.', 404);
+            if (!replies[slot].some(n => n.id === id)) replies[slot].unshift(note);
+            selected[slot] = id;
+          }
+          response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'; connect-src 'self'");
+          return page(response, readerDesk(store.project(projectId), info, { medium, active, replies, selected, review,
+            scope: runner.localTextConfigured && canConsultSpecialists(scope) && scope, history: responses.history(projectId, assetId) }));
         }
         const invitation = path.match(invitationRoute);
         if (invitation) {

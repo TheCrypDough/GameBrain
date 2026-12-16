@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { createInvitationResponses } from './invitation-responses.mjs';
 import { createInvitations } from './launch-invitation.mjs';
 import { activeHold } from './moderation-store.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
@@ -251,6 +252,7 @@ export function createMarketingStore(db, write, project, revision, browserQa, re
   return {
     source,
     invitations,
+    invitationResponses: createInvitationResponses(db, write, invitations, reviewAsset),
     checkReview,
     copyReview(projectId, id, missionId = null) {
       const asset = reviewAsset(projectId, id);
