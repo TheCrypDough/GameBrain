@@ -84,7 +84,7 @@ import { canRepairPrototype, preferredPrototypeTest, prototypeRepairInput, proto
 import { editReference, prototypeEditInput } from './prototype-edit.mjs';
 import { launchTeam, marketingChannels } from './marketing-store.mjs';
 import { teaserTeam } from './teaser-advice.mjs';
-import { kitTeam } from './kit-conversation.mjs';
+import { kitTeam, rehearsalTeam } from './kit-conversation.mjs';
 import { copyTeam } from './copy-review.mjs';
 import { announcementLimits } from './project-announcement-store.mjs';
 import { canDebrief, debriefQuestionLimit, defaultDebriefQuestion, productionDebrief } from './production-debrief.mjs';
@@ -206,6 +206,29 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
   const teamChecks = createTeamChecks(db, canvasOption, browserReports);
   const revisionCrew = createRevisionCrew(db, canvas, playableFilms, canvasOption);
   const crewTests = createCrewTests(db, write, canvasOption, revisionCrew);
+
+  // Only the selected side's instructions can travel to the launch team.
+  // Keep verdicts, attempts, directions and comparison questions out of it.
+  function rehearsalGuide(projectId, revisionId, scopeId, kitId, comparisonId) {
+    if (comparisonId === undefined) return releaseGuide(projectId, revisionId, scopeId, kitId);
+    if (!batchIdPattern.test(comparisonId)) throw new StudioError('Choose a saved comparison.', 400);
+    const pair = comparisons.get(projectId, comparisonId);
+    if (preferredRevision(pair) !== revisionId) throw new StudioError('Reopen the preferred version from the comparison.', 409);
+    const study = comparisonDiscussion(db, browserReports, projectId, pair, crewTests);
+    if (!study?.evidence.check) throw new StudioError('Reopen the comparison for the original team test.', 409);
+    const side = revisionId === pair.baseline_id ? 0 : 1;
+    const view = study.sides[side];
+    const paths = comparisons.filmPair(projectId, comparisonId);
+    const outcome = paths && (side ? paths.candidate : canvas.note(projectId, paths.noteId)?.filmOutcome);
+    if (Boolean(study.playable) !== Boolean(outcome) || (paths && paths.noteId !== study.experimentNoteId)) {
+      throw new StudioError('Reopen the saved path for this comparison.', 409);
+    }
+    const test = { ...study.evidence.check, members: study.roles.map(id => findSpecialist(id).name),
+      moment: study.evidence.labels[side], repeat: study.evidence.repeats[side] };
+    const anchor = { ...view, ...(outcome && { route: outcome.key, manifest: outcome.manifest }) };
+    return releaseGuide(projectId, revisionId, scopeId, kitId, { comparisonId, anchor, test });
+  }
+
   function scope(projectId) {
     const row = db.prepare(`SELECT s.*, r.scope_id IS NOT NULL AS automaticCouncil, tools.scope_id IS NOT NULL AS automaticToolSearch
       FROM execution_scope s LEFT JOIN automatic_council_scope r ON r.scope_id = s.id
@@ -4158,30 +4181,39 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return id;
       });
     },
-    draftReleaseCheckIn(projectId, { revisionId, scopeId, key, kitId }, validateTask) {
+    rehearsalGuide,
+    draftReleaseCheckIn(projectId, { revisionId, scopeId, key, kitId, comparisonId }, validateTask) {
       return write(() => {
         const current = scope(projectId);
         if (!canConsultSpecialists(current) || current.id !== scopeId) throw new StudioError('Review the current project scope before asking the team.', 409);
-        const guide = releaseGuide(projectId, revisionId, scopeId, kitId);
+        const guide = rehearsalGuide(projectId, revisionId, scopeId, kitId, comparisonId);
         if (!guide || guide.key !== key) throw new StudioError('Reopen this version to see the current release step.', 409);
         if (guide.missionId) return guide.missionId;
         const { kind, drafts, approved, stage, why, kit } = guide;
-        const team = kit ? kitTeam(kind) : [guide.lead, 'Main studio agent'];
+        const { test, anchor } = guide.rehearsal ?? {};
+        const team = test ? rehearsalTeam(test) : kit ? kitTeam(kind) : [guide.lead, 'Main studio agent'];
         const lead = team[0];
-        const id = create(projectId, { title: kit ? 'Teaser discussion · ' + kit.title.slice(0, 80)
+        const id = create(projectId, { title: test ? 'Launch rehearsal · ' + guide.revision.slice(0, 80) : kit ? 'Teaser discussion · ' + kit.title.slice(0, 80)
           : `Release check-in · ${guide.revision.slice(0, 85)}`,
           goal: 'Recommend one practical check for this version and explain why it helps. Leave every decision with the creator.' });
         for (const [index, name] of team.entries()) {
           const task = { specialist: name === 'Main studio agent' ? 'Main Studio Agent' : name, agentId: specialistConsultant.id, action: 'plan',
-            instructions: kit ? (index === 0 ? 'Brief the team on the approved teaser and its message.'
+            instructions: test ? (index === 0 ? 'Brief Marketing and the original test team on the selected version.' :
+              index === team.length - 1 ? 'Choose a check from the named handoffs. Explain why it goes first.' :
+              index === 1 ? 'Ask what the invitation promises a newcomer.' :
+              'Use the earlier handoffs to check that promise at the saved moment. Keep the test conditions.')
+              : kit ? (index === 0 ? 'Brief the team on the approved teaser and its message.'
               : index === team.length - 1 ? 'Read every handoff. Recommend one check and explain why to try it first.'
                 : 'Recommend one check against the full revision, building on the earlier handoffs.')
               : index ? 'Consider the specialist’s advice. Choose a check and ask the creator what they observe.'
               : 'Choose a check from the saved release stage and explain its purpose.' };
           const input = experimentWork(projectId, specialistNamed(name), current);
-          input.specialistWork.releaseBriefing = { lead, kind, drafts, approved, stage, why, ...(kit && { kit, turn: index }) };
+          input.specialistWork.releaseBriefing = { lead, kind, drafts, approved, stage, why, ...(kit && { kit }),
+            ...(test && { test }), ...((kit || test) && { turn: index }) };
           if (!index) input.releaseCheckIn = { revisionId, scopeId, key, revision: guide.revision,
-            ...(kit && { kitId, kitPath: guide.kitPath, lastPosition: team.length }) };
+            ...(kit && { kitId, kitPath: guide.kitPath }), ...((kit || test) && { lastPosition: team.length }),
+            ...(test && { comparisonId, anchor, rehearsal: '/studio/projects/' + projectId + '/revisions/' + revisionId +
+              '/rehearsal?comparison=' + comparisonId + (kitId ? '&kit=' + kitId : '') }) };
           validateTask(task, input);
           insertTask(id, index + 1, task, input);
         }
@@ -6497,8 +6529,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             throw new StudioError('The scope changed. Return to the check-in to ask the team again.', 409);
           }
           if (input?.releaseCheckIn) {
-            const { revisionId, key, kitId, scopeId } = input.releaseCheckIn;
-            if ((kitId && current.id !== scopeId) || releaseGuide(projectId, revisionId, current.id, kitId)?.key !== key) {
+            const { revisionId, key, kitId, scopeId, comparisonId } = input.releaseCheckIn;
+            if (((kitId || comparisonId) && current.id !== scopeId) ||
+                rehearsalGuide(projectId, revisionId, current.id, kitId, comparisonId)?.key !== key) {
               throw new StudioError('The release step changed. Return to the conversation for the latest check.', 409);
             }
           }
@@ -7083,24 +7116,26 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         input.canvasReplyPlan = { focus: input.canvasTeamReview.focus, ...group };
       }
       const compareLead = (input?.comparisonCoach || input?.soundReview) && claim.position === 3;
-      const kitTurn = input?.specialistWork?.releaseBriefing?.kit;
-      if (kitTurn) {
+      const briefing = input?.specialistWork?.releaseBriefing;
+      const releaseTeam = briefing?.kit || briefing?.test;
+      if (releaseTeam) {
         const { releaseCheckIn: check } = JSON.parse(db.prepare('SELECT input FROM mission_task WHERE mission_id = ? AND position = 1')
           .get(claim.mission_id).input);
         try {
-          if (releaseGuide(claim.project_id, check.revisionId, check.scopeId, check.kitId)?.key !== check.key) {
-            return { blockedReason: 'The release step changed. Reopen the saved kit for the current check.' };
+          if (rehearsalGuide(claim.project_id, check.revisionId, check.scopeId, check.kitId, check.comparisonId)?.key !== check.key) {
+            return { blockedReason: check.comparisonId ? 'The release step changed. Reopen the launch rehearsal.' :
+              'The release step changed. Reopen the saved kit for the current check.' };
           }
         } catch (error) {
           if (!(error instanceof StudioError)) throw error;
           return { blockedReason: error.message };
         }
       }
-      const collate = kitTurn || input?.leadReview || input?.council?.seat === 'improvement' || compareLead;
+      const collate = releaseTeam || input?.leadReview || input?.council?.seat === 'improvement' || compareLead;
       const launch = input?.specialistWork?.launch;
       const useLaunchLead = Boolean(launch?.channel && !launch.followUp);
       const priorLimit = input?.canvasQuestion || input?.launchLead || input?.filmPaths || input?.cameraCrew || input?.weatherPass || input?.editPlan || input?.editInspection ? 0 : input?.leadReview ? input.leadReview.priorReports ?? leadReviewTeam.length - 1
-        : kitTurn ? claim.position - 1 : compareLead ? 2 : collate ? Object.keys(councilSeats).length - 1 : input?.council ? 0 : 1;
+        : releaseTeam ? claim.position - 1 : compareLead ? 2 : collate ? Object.keys(councilSeats).length - 1 : input?.council ? 0 : 1;
       const prior = db.prepare(`
         SELECT t.specialist, r.answer, json_extract(t.input, '$.leadReview.roleId') AS department,
           json_extract(j.result, '$.departmentAdvice.nominee') AS nominee

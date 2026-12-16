@@ -28,11 +28,11 @@ export function createReleaseGuide(db, listingPreview, listingDraft, workbench, 
   const previous = db.prepare(`SELECT m.id FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
     WHERE m.project_id = ? AND json_extract(t.input, '$.releaseCheckIn.key') = ?
       AND json_extract(t.input, '$.releaseCheckIn.scopeId') = ?
-      AND (json_type(t.input, '$.releaseCheckIn.kitId') IS NULL OR NOT EXISTS (
+      AND (json_type(t.input, '$.releaseCheckIn.lastPosition') IS NULL OR NOT EXISTS (
         SELECT 1 FROM mission_task part JOIN mission_run r ON r.task_id = part.id
         WHERE part.mission_id = m.id AND r.state IN ('failed','cancelled','interrupted')))
       ORDER BY m.rowid DESC LIMIT 1`);
-  return (projectId, revisionId, scopeId, kitId) => {
+  return (projectId, revisionId, scopeId, kitId, rehearsal) => {
     if (!revisionId) return;
     const saved = revision.get(projectId, revisionId);
     if (!saved) return;
@@ -103,9 +103,10 @@ export function createReleaseGuide(db, listingPreview, listingDraft, workbench, 
       screening: listing.screening ? (listing.screening.passed ? 'passed' : 'pending') : 'unrecorded',
       retest: check ? (check.passed ? 'passed' : 'needs attention') : 'unrecorded' };
     const key = createHash('sha256').update(JSON.stringify([revisionId, listing.reviewKey, draft?.id, draft?.reviewKey,
-      action, check, assets.map(a => [a.id, a.version, a.approved_at]), ...(kit ? [kitId, kit] : [])])).digest('hex');
-    return { ...action, key, revisionId, revision: saved.label, kind, drafts, approved,
-      ...(kit && { kit, kitPath: target + '/teasers/' + encodeURIComponent(selection.moment) +
+      action, check, assets.map(a => [a.id, a.version, a.approved_at]), ...(kit ? [kitId, kit] : []),
+      ...(rehearsal ? [rehearsal] : [])])).digest('hex');
+    return { ...action, key, revisionId, revision: saved.label, kind, drafts, approved, ...(rehearsal && { rehearsal }),
+      ...(kit && { kit, kitId, kitPath: target + '/teasers/' + encodeURIComponent(selection.moment) +
         '/' + selection.renderId + '/kit?saved=' + kitId }),
       copyHref: !listing.held && assets.length ? campaign + '#release-copy' : undefined,
       source: !listing.held && first?.mission_id ? base + '/missions/' + first.mission_id + '#task-' + first.source_task_id : undefined,
@@ -122,6 +123,8 @@ export function completedCheckIn(db, projectId, taskId) {
     JOIN mission_run s ON s.task_id = b.id AND s.state = 'completed'
     LEFT JOIN local_job j ON j.id = s.delivery_id AND j.task_id = b.id AND j.status = 'completed'
     JOIN mission_task owner ON owner.mission_id = m.id AND CASE
+      WHEN json_type(a.input, '$.releaseCheckIn.comparisonId') IS NOT NULL
+        THEN owner.position > 1 AND owner.position < b.position AND owner.specialist = j.result ->> '$.rehearsalLead'
       WHEN json_type(a.input, '$.releaseCheckIn.kitId') IS NULL THEN owner.id = a.id
       ELSE owner.position > 1 AND owner.position < b.position AND owner.specialist = j.result ->> '$.kitLead' END
     JOIN mission_run r ON r.task_id = owner.id AND r.state = 'completed'
@@ -134,7 +137,8 @@ export function completedCheckIn(db, projectId, taskId) {
   // question about the pitch should never become a gameplay change.
   const focus = saved.specialist === 'Marketing & Audience Lead' ? 'copy' : 'review';
   return { missionId: saved.id, taskId, revisionId: releaseCheckIn.revisionId, revision: releaseCheckIn.revision,
-    report: { lead: saved.specialist, kind, stage: kit ? focus : stage, ...(kit && { kit }),
+    ...(releaseCheckIn.anchor && { anchor: releaseCheckIn.anchor, rehearsal: releaseCheckIn.rehearsal }),
+    report: { lead: saved.specialist, kind, stage: kit || releaseCheckIn.anchor ? focus : stage, ...(kit && { kit }),
       specialistCheck: saved.check_text, coaching: saved.coaching } };
 }
 

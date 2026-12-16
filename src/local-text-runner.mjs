@@ -144,7 +144,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     if (!role) throw new Error('This conversation has no matching specialist in the Studio roster.');
     const marketingAdvice = work?.teaserReview ? teaserAdvice(work.teaserReview, role.name, input.context.previousReport)
       : work?.releaseObservation ? observationAdvice(work.releaseObservation, role.name, input.context.previousReport)
-      : work?.releaseBriefing?.kit ? kitAdvice(work.releaseBriefing, role.name, input.context.reports)
+      : work?.releaseBriefing?.kit || work?.releaseBriefing?.test ? kitAdvice(work.releaseBriefing, role.name, input.context.reports)
       : work?.releaseBriefing ? releaseAdvice(work.releaseBriefing, role.name, input.context.previousReport)
       : work?.copyReview && copyAdvice(work.copyReview, role.name, work.project.title);
     const tuning = role.tuning ? await readGodotTuning(job.workspace) : null;

@@ -108,6 +108,8 @@ The Main Studio Agent recommends which to try first. **Try this check on Canvas*
 
 The team receives your question, the test instructions and saved evidence for the selected version. The Main Studio Agent sees the earlier direction as a suggestion. A follow-up lets you say whether you tried it and share it with the other specialists. Private attempt text and verdict notes stay out of these requests unless you put them in your message. Text-only specialists can suggest what to look or listen for. You decide what actually happened.
 
+Prefer one version? Choose **Continue with preferred revision → Rehearse this release** to [bring the test team into the launch rehearsal](#rehearse-a-preferred-version-with-the-test-team).
+
 Schema 102 added private results. Schema 103 links new directions to those results. Before upgrading a populated Studio, keep a stopped backup of the database and managed assets with the previous app. To roll back, restore that set together. [Upgrade check](../test/studio.test.mjs) · [Team, playback and recovery checks](../test/creative-guide.test.mjs)
 
 ### Start with one sentence
@@ -1977,6 +1979,18 @@ Use **Rehearse this release** from the preferred version, a saved listing, Marke
 The rehearsal uses the version you opened even after a newer edit. A withdrawn approval, a moderation hold or a prelaunch kit that has since reached publication requires a fresh review. The original download and publishing checks still apply. No approval, public post, audience activity or publication follows from playing the private previews.
 
 [Game, film and playable film rehearsals](../test/creative-guide.test.mjs) · [Captioned master](../test/content.test.mjs) · [Saved destinations](../test/release-downloads.test.mjs)
+
+#### Rehearse a preferred version with the test team
+
+From the comparison for a change you directed from a team test, choose the version you prefer. Select **Continue with preferred revision → Rehearse this release**. You can prefer the original even if a newer build exists. An inconclusive result leaves the choice open.
+
+1. **Repeat the test.** Start with the specialist’s question beside the player. Try the same inputs in the game. Open a film at the saved second and use **Return to** to check it again. For a playable film, follow the named route. If the test says to wait, leave the controls alone until the scene changes.
+2. **Check the invitation.** Read the listing as a first-time visitor. For example, would “Open the doors” make you think you have to press a button even when waiting is a valid choice? You can also select an approved teaser kit. The test stays with this version.
+3. **Ask the team.** Choose **Draft a team check** and review the assignments in the new tab, or **Run team check** with scoped YOLO. The Project Lead briefs Marketing and your original specialists. They get the test, its timing or path and the release stage. A selected kit also supplies its approved wording and clip details. The team works from text. Your attempt, verdict notes and earlier direction stay private.
+4. **Compare their advice.** Return to the rehearsal. Use **Team replies** beside the open player to jump to the recommendation. Expand **Team handoffs** to see whose suggestion the Main Studio Agent chose. The player stays open as replies arrive.
+5. **Report what I noticed** opens the selected version on Canvas. Check the time or path before sending. The chosen specialist and Main Studio Agent receive this new observation for follow-up. It also appears as a note in the project conversation. Use **Launch rehearsal** there to revisit the test. Acceptance, publication and posting are separate decisions.
+
+[Rehearsal and recovery tests](../test/creative-guide.test.mjs) · [Team selection tests](../test/film-feedback.test.mjs)
 
 ### Candidate release review
 
