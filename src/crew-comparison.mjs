@@ -6,6 +6,7 @@ import { readStory } from './story-game.mjs';
 import { storyChoiceOrder } from './story-playtest.mjs';
 import { cueTime } from './stage-sound.mjs';
 import { testedTrial } from './rehearsal-saves.mjs';
+import { rehearsalMoments } from './rehearsal-review.mjs';
 
 export const crewComparisonSchema = `
   CREATE TABLE IF NOT EXISTS crew_comparison (
@@ -21,6 +22,10 @@ export const crewComparisonSchema = `
 `;
 
 const mismatch = () => new StudioError('Open the two results from the saved crew change.', 409);
+export const crewVerdicts = {
+  baseline: 'Preferred the original', candidate: 'Preferred the revision',
+  equivalent: 'Equivalent on this criterion', inconclusive: 'Needs another check'
+};
 const checks = {
   scene: 'Which version helps you choose your next move with sound off?',
   setback: 'Which version makes the cost of a mistake easier to understand?',
@@ -125,12 +130,12 @@ export function createCrewComparisons(db, write, { missions, comparisons, conten
         const runs = browserQa.storyResults(projectId, source.id, source.version, result.job);
         const check = testedTrial({ review, advice: { field, value } }, runs);
         if (!check) throw mismatch();
-        versions.push({ revision: source.id, result, story, value, check, profile: runs[0].profile });
+        versions.push({ source, revision: source.id, result, story, value, check, profile: runs[0].profile });
       } else {
         const render = content.render(projectId, result.job);
         await reviewMedia.verify(render.preview);
         const board = storyboards.get(projectId, source.id, source.version);
-        versions.push({ revision: render.revision_id, result, shots: board.shots, value: board.shots[index].standIn[field] });
+        versions.push({ source, revision: render.revision_id, result, shots: board.shots, value: board.shots[index].standIn[field] });
       }
     }
     const [original, revised] = versions;
@@ -150,5 +155,39 @@ export function createCrewComparisons(db, write, { missions, comparisons, conten
       revisionId: row.kind === 'game' ? saved.candidate_id : undefined }, services, saved);
   }
 
-  return { link, reopen, save };
+  function discussions(projectId, id) {
+    return db.prepare(`SELECT m.id, t.input -> '$.rehearsalRequest.source' AS source,
+        t.input ->> '$.specialistWork.rehearsalReview.verdict.start' AS start
+      FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+      WHERE m.project_id = ? AND t.input ->> '$.rehearsalRequest.comparisonId' = ?
+      ORDER BY m.rowid DESC LIMIT 6`).all(projectId, id).map(row => ({ ...row, source: JSON.parse(row.source) }));
+  }
+
+  async function brief(projectId, id, fields, services, checkSession, validateTask) {
+    const saved = comparisons.get(projectId, id);
+    const row = link(projectId, id);
+    if (!row || !saved.verdict || fields.job !== row.revised_job || !['baseline', 'candidate'].includes(fields.start)) {
+      throw new StudioError('Save a verdict and choose the version to work from.', 409);
+    }
+    const { versions, index, field, name, tip, profileChanged, extraChanges } = await reopen(projectId, saved, services);
+    checkSession();
+    const [original, revision] = versions;
+    const selected = fields.start === 'baseline' ? original : revision;
+    const { source, result, story, shots } = selected;
+    // The two checks may measure a different field from the kept trial on
+    // the starting side. Keep its actual production record for the next retest.
+    const describe = v => ({ value: String(v.value), check: (v.check ?? v.result).summary });
+    const verdict = { decision: crewVerdicts[saved.verdict], start: selected === original ? 'Original' : 'Revision',
+      question: saved.criterion, author: name, field, original: describe(original), revision: describe(revision),
+      tip, profileChanged, extraChanges };
+    const point = rehearsalMoments(story ?? { shots })[index];
+    if (!point) throw mismatch();
+    delete point.notes;
+    return missions.draftRehearsalReview(projectId, source, [point], {
+      requestId: fields.requestId, scopeId: fields.scopeId, index: String(index), observation: fields.message
+    }, null, validateTask, { comparisonId: id, verdict, result,
+      expectedHead: shots ? revision.source.version : undefined });
+  }
+
+  return { link, reopen, save, discussions, brief };
 }

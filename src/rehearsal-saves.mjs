@@ -60,6 +60,19 @@ export const rehearsalSaveSchema = `
 `;
 
 export function createRehearsalSaves(db, readReview) {
+  // Inside the storyboard write, prove that the only difference from the
+  // earlier cut is the chosen trial, with no intervening storyboard edits.
+  function canContinue(projectId, source, { trialMission, trialOption }, before, content) {
+    if (!trialMission || !['A', 'B'].includes(trialOption)) return false;
+    const review = readReview(projectId, source, trialMission);
+    if (!review.comparisonId || review.stale || review.superseded || !review.complete ||
+        review.expectedHead <= source.version || !review.steps.every(step => step.advice)) return false;
+    const { field, value } = rehearsalProposals(review)[trialOption === 'A' ? 0 : 1].advice;
+    const copy = structuredClone(before);
+    copy.shots[review.point.index].standIn[field] = field === 'seconds' ? Number(value) : value;
+    return isDeepStrictEqual(copy, content);
+  }
+
   // Called only inside the transaction that created the destination. A retry
   // that finds an existing storyboard version must never reassign its credit.
   function record(projectId, source, { trialMission, trialOption }, destination, content) {
@@ -101,5 +114,5 @@ export function createRehearsalSaves(db, readReview) {
       WHERE m.project_id = ? AND s.mission_id = ? ORDER BY s.rowid DESC LIMIT 8`).all(projectId, missionId)
       .map(({ comparisons, ...save }) => ({ ...save, comparisons: JSON.parse(comparisons) }));
   }
-  return { record, get, destinations };
+  return { record, get, destinations, canContinue };
 }

@@ -69,7 +69,7 @@ import { releaseTarget } from './release-targets.mjs';
 import { steamCampaignUrl } from './steam-campaign.mjs';
 import { downloadSteamKit, prepareSteamDepot, steamKitInput } from './steam-kit.mjs';
 import { createSteamInstallCheck, steamInstallSelection } from './steam-install.mjs';
-import { canConsultSpecialists, departments, findSpecialist, specialistConsultant } from './specialist-roster.mjs';
+import { canConsultSpecialists, departments, engineReference, findSpecialist, specialistConsultant } from './specialist-roster.mjs';
 import { createSourceReviewRunner, sourceSpecialist } from './source-review.mjs';
 import { listSourceFolder, readSelected, suggestSourceFiles } from './source-files.mjs';
 import { createStudioSessions } from './studio-sessions.mjs';
@@ -154,7 +154,8 @@ import { maxInspectionImageBytes } from './raster-image.mjs';
 import { liveCanvasPage, liveCanvasFeed, workingPanel, crewUpdate, crewReports } from './live-canvas-page.mjs';
 import { filmScene, playableScenes, gameScenes, gameScreeningPath } from './saved-scenes.mjs';
 import { rehearsalMoments } from './rehearsal-review.mjs';
-import { crewComparisonPanel, productionTrialPanel, rehearsalPanel, rehearsalThread } from './rehearsal-panel.mjs';
+import { crewComparisonPanel, crewVerdictPanel, productionTrialPanel, rehearsalPanel, rehearsalThread, reviewLink } from './rehearsal-panel.mjs';
+import { publicTopic, researchFields } from './engine-research.mjs';
 import { clueSummary, ideaPage, storyEditorPage, videoIdeaPage, writingSummary } from './idea-page.mjs';
 import { firstSequence, firstStory } from './idea-rehearsal.mjs';
 import { ideaAction, ideaDiscussion, ideaPath, ideaRoom, meetingReport, planReport } from './idea-room.mjs';
@@ -193,7 +194,7 @@ const filmProgressScript = await readFile(new URL('./film-progress.js', import.m
 const outcomeReplayScript = await readFile(new URL('./film-outcome-browser.js', import.meta.url), 'utf8');
 const filmMomentScript = await readFile(new URL('./film-moment.js', import.meta.url), 'utf8');
 const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'stage-player.js', 'replay-render.js', 'crew-comparison.js', 'rehearsal-crew.js', 'plan-stage-player.js',
-  'sound-audition.js', 'film-sound-editor.js', 'sound-room.js'].map(async file =>
+  'sound-audition.js', 'film-sound-editor.js', 'sound-room.js', 'research-excerpts.js'].map(async file =>
   ['/' + file, await readFile(new URL('./' + file, import.meta.url), 'utf8')])));
 const comparisonGuideScript = await readFile(new URL('./comparison-guide.js', import.meta.url), 'utf8');
 const comparisonPracticeScript = await readFile(new URL('./comparison-practice.js', import.meta.url), 'utf8');
@@ -258,7 +259,7 @@ const canvasQuestionRoute = new RegExp(`^/studio/projects/(${uuid})/conversation
 const releaseCheckInRoute = new RegExp(`^/studio/projects/(${uuid})/conversation/release-check$`);
 const canvasReplyPlanRoute = new RegExp(`^/studio/projects/(${uuid})/conversation/plan/(${uuid})$`);
 const gameDesignRoute = new RegExp(`^/studio/projects/(${uuid})/game-design(?:/([1-9][0-9]{0,14})(?:/(download|plan))?)?$`);
-const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share|/(guides|model))?)?$`);
+const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share|/(guides|model|research|topic))?)?$`);
 const projectToolsRoute = new RegExp(`^/studio/projects/(${uuid})/tools(?:/(?:(suggest)|(${uuid})(?:/(review))?))?$`);
 const charactersRoute = new RegExp(`^/studio/projects/(${uuid})/characters(?:/([a-z][a-z0-9-]{0,31}))?$`);
 const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(versions)(?:/(${uuid})/(preview|download|pin))?)?$`);
@@ -271,7 +272,7 @@ const androidApkRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uui
 const androidBundleRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/android-bundle$`);
 const revisionPackageRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/package$`);
 const councilRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/council$`);
-const crewComparisonRoute = new RegExp(`^/studio/projects/(${uuid})/crew-comparisons$`);
+const crewComparisonRoute = new RegExp(`^/studio/projects/(${uuid})/crew-comparisons(?:/(${uuid})/brief)?$`);
 const comparisonRoute = new RegExp(`^/studio/projects/(${uuid})/comparisons(?:/(${uuid})(?:/(guide|plan|direction|build|return-team|first-play|impressions|playtest|desktop-startup|render|renders/([a-f0-9]{64})/library))?)?$`);
 const editRoute = new RegExp(`^/studio/projects/(${uuid})/content/edits/(${uuid})(?:/(A|B|shots))?$`);
 const transcriptRoute = new RegExp(`^/studio/projects/(${uuid})/content/transcripts/(${uuid})(?:/(download|save))?$`);
@@ -760,7 +761,7 @@ function canConveneDesktopStartup(runner, scope) {
 
 export function createStudioServer({ store, accessKey, runner = createOpenBotClient(), privateOrigin, publicPlayerOrigin, reviewMedia, webBuilds, prototypeWorkspace,
   libraryFiles, workbenchFiles, npcPreview, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, earth, terrain, city, nedo, nedoRunner, genie, motion, gameplay, environmentScratchRoot, blenderSequence,
-  githubToolSearch = createGitHubToolSearch(), missionDispatch = true, publicNpcs = false, screeningClock = Date.now, dictationModel }) {
+  githubToolSearch = createGitHubToolSearch(), forumRequest, missionDispatch = true, publicNpcs = false, screeningClock = Date.now, dictationModel }) {
   if (typeof accessKey !== 'string' || accessKey.length < 20 || accessKey.length > 256) {
     throw new Error('The Studio access key must be 20–256 characters.');
   }
@@ -1813,8 +1814,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const inline = url.searchParams.has('crewReview');
           let id = url.searchParams.get('crew'), firstScope = false;
           if (inline && method === 'POST') {
-            if (!current || !moments.length) throw new StudioError('Open a current, saved rehearsal.', 409);
             const fields = await formData(request);
+            if ((!current && !fields.intent) || !moments.length) throw new StudioError('Open a current, saved rehearsal.', 409);
             const checkSession = () => {
               if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.', 401);
             };
@@ -1825,7 +1826,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (fields.intent) {
               id = required(fields.id, 'Review mission', 36);
               const review = store.missions.rehearsalReview(projectId, source, id);
-              if (review.stale || review.complete) throw new StudioError('Reopen the rehearsal to check this review.', 409);
+              if (review.stale || review.complete || review.superseded || (!current && !review.comparisonId)) {
+                throw new StudioError('Reopen the rehearsal to check this review.', 409);
+              }
               const intent = choice(fields.intent, { approve: 1, pause: 1, resume: 1 }, 'review action');
               if (intent === 'approve') store.missions.authorize(projectId, id, 'mission', fields.reviewed);
               else store.missions.setPaused(projectId, id, intent === 'pause');
@@ -3482,7 +3485,19 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         const crewComparison = path.match(crewComparisonRoute);
         if (crewComparison) {
           if (method !== 'POST') throw new StudioError('Use the results of a saved crew change.', 405);
-          const [, projectId] = crewComparison;
+          const [, projectId, comparisonId] = crewComparison;
+          if (comparisonId) {
+            const base = `/studio/projects/${projectId}`;
+            back = base + '/comparisons/' + comparisonId + '#comparison-verdict';
+            const fields = await formData(request, 8192, ['requestId', 'job', 'scopeId', 'start', 'message']);
+            if (!runner.localTextConfigured || !runner.validateTask || !await runner.localTextReady?.()) {
+              throw new StudioError('Check the local text model before asking the crew.', 409);
+            }
+            const mission = await store.crewComparisons.brief(projectId, comparisonId, fields, { webBuilds, reviewMedia }, () => {
+              if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again to continue.', 401);
+            }, (task, input) => runner.validateTask(task, input));
+            return redirect(response, reviewLink(base, store.missions.details(projectId, mission).rehearsalSource, mission));
+          }
           const fields = await formData(request, 4096, ['reviewId', 'job', 'revisionId']);
           if (!/^[a-f0-9]{64}$/u.test(fields.job ?? '') || !fields.reviewId) {
             throw new StudioError('Choose a saved result from the crew review.', 409);
@@ -3494,6 +3509,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         }
         const comparisonTarget = path.match(comparisonRoute);
         if (comparisonTarget) {
+          let verifiedCrew;
           const [, projectId, id, operation, renderId] = comparisonTarget;
           const project = store.project(projectId);
           const index = `/studio/projects/${projectId}/comparisons`;
@@ -3789,7 +3805,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const linked = store.crewComparisons.link(projectId, id);
             if (linked) {
               const saved = store.comparisons.get(projectId, id);
-              await store.crewComparisons.reopen(projectId, saved, { webBuilds, reviewMedia });
+              verifiedCrew = await store.crewComparisons.reopen(projectId, saved, { webBuilds, reviewMedia });
               if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again to compare.', 401);
               if (fields.evidence !== linked.revised_job) throw new StudioError('Reopen this crew comparison before deciding.', 412);
             }
@@ -3842,6 +3858,15 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const discussion = saved.verdict && (experiment || pair ? store.missions.comparisonDiscussion(projectId, saved) : guide);
           const edit = store.comparisons.edits.origin(id);
           const result = { edit, crewLink, discussion: discussion && { ...discussion, scope, configured: runner.localTextConfigured } };
+          if (crewLink) {
+            verifiedCrew ??= await store.crewComparisons.reopen(projectId, saved, { webBuilds, reviewMedia });
+            if (saved.verdict) {
+              const latest = verifiedCrew.versions[1];
+              const active = store.missions.rehearsalResult(projectId, latest.source, latest.result.job)?.active;
+              result.crewVerdict = crewVerdictPanel(projectId, saved, verifiedCrew, store.crewComparisons.discussions(projectId, id),
+                active && runner.localTextConfigured && runner.validateTask && scope);
+            }
+          }
           const version = revisionId => {
             const variant = store.comparisonVariant(projectId, revisionId);
             return { ...variant, videoAvailable: Boolean(reviewMedia && variant.media), playable: Boolean(webBuilds && variant.build) };
@@ -3853,10 +3878,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               holdComparisonId(filmNote(store, projectId, pair.noteId, saved.baseline_id), pair.candidate.seconds) === saved.id;
             return canvasReply(response, comparisonReceipt(projectId, saved, { ...result, experiment, guide, filmReviewPair: { hold } }));
           }
-          if (crewLink) {
-            const verified = await store.crewComparisons.reopen(projectId, saved, { webBuilds, reviewMedia });
-            result.crewPanel = crewComparisonPanel(projectId, saved, verified);
-          }
+          if (crewLink) result.crewPanel = crewComparisonPanel(projectId, saved, verifiedCrew);
           const playableVersion = revisionId => {
             const variant = preferred === revisionId ? result.next.variant : version(revisionId);
             return variant.playable ? { ...variant, ...prepareScreening(revisionId, variant.build, origin, session) } : variant;
@@ -5678,7 +5700,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const fields = await formData(request);
             back = path;
             if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again to continue.', 401);
-            if (fields.intent === 'timing') {
+            if (fields.intent === 'timing' || fields.intent === 'from-trial') {
               if (board.shots.some(shot => shot.video) || board.shots.some((_, i) => fields['take' + i])) {
                 throw new StudioError('Save your footage separately before changing the timing.', 409);
               }
@@ -6548,17 +6570,41 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const enabled = canConsultSpecialists(scope);
           back = roleId ? `${directory}/${roleId}` : directory;
           if (method === 'GET' && !roleId) {
-            return page(response, specialistDirectory(project, (url.searchParams.get('q') ?? '').trim().slice(0, 120), enabled));
+            return page(response, specialistDirectory(project, (url.searchParams.get('q') ?? '').trim().slice(0, 120), enabled,
+              store.latestRevision(projectId)));
           }
           const role = findSpecialist(roleId);
           if (!role) throw new StudioError('Specialist not found.', 404);
           const conversations = store.missions.consultations;
           if (method === 'GET' && !messageId && !settings) {
             const history = conversations.thread(projectId, roleId, Number(url.searchParams.get('page') ?? 1));
+            const voice = enabled && enableDictation(response);
+            if (enabled && !voice && engineReference(role)) response.setHeader('Content-Security-Policy',
+              response.getHeader('Content-Security-Policy') + "; script-src 'self'; connect-src 'self'");
             return page(response, specialistConversationPage(project, role, history, scope, libraryFiles && {
               active: conversations.guides(projectId, roleId), available: store.library.references(projectId)
             }, { selected: conversations.modelReference(projectId, roleId), options: runner.specialistModelOptions?.() ?? [] },
-            canConsultSpecialists(scope) && enableDictation(response)));
+            voice));
+          }
+          if (method === 'POST' && settings === 'topic') {
+            const { topic } = await formData(request, 128, ['topic']);
+            const check = () => {
+              if (!enabled || store.missions.scope(projectId)?.id !== scope.id ||
+                  sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Reopen the specialist.', 409);
+            };
+            check();
+            const posts = await publicTopic(role, topic, forumRequest);
+            check();
+            return canvasReply(response, { posts });
+          }
+          if (method === 'POST' && settings === 'research') {
+            const fields = await formData(request, 48 * 1024, researchFields);
+            if (!enabled || !runner.validateTask || !await runner.localTextReady?.()) {
+              throw new StudioError('Check local specialist planning access and the text model.', 409);
+            }
+            if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.', 401);
+            const id = store.missions.draftEngineResearch(projectId, role, fields, (task, input) => runner.validateTask(task, input));
+            return redirect(response, `/studio/projects/${projectId}/missions/${id}`);
           }
           if (method === 'POST' && settings === 'guides') {
             if (!libraryFiles) throw new StudioError('Library guides are unavailable on this host.', 409);

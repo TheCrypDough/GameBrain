@@ -92,6 +92,7 @@ import { copyTeam } from './copy-review.mjs';
 import { announcementLimits } from './project-announcement-store.mjs';
 import { canDebrief, debriefQuestionLimit, defaultDebriefQuestion, productionDebrief } from './production-debrief.mjs';
 import { toolQuestionLimit, toolResearchRoleId, toolSearchPlanLimit } from './tool-search.mjs';
+import { engineStudy, researchCrew } from './engine-research.mjs';
 
 const requiresVoiceCredits = steps => steps.some(task => task.agent_id === voiceSpecialist.id && task.input &&
   JSON.parse(task.input).voiceTake?.provider === 'elevenlabs');
@@ -524,12 +525,12 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     }
   }
 
-  function checkRehearsalSource(projectId, { kind, id, version }) {
+  function checkRehearsalSource(projectId, { kind, id, version }, expectedHead) {
     const current = kind === 'film' ? storyboards.get(projectId, id).version : clueSource(projectId, id).manifestSha256;
-    if (current !== version) throw new StudioError('Open the latest rehearsal to ask the team.', 409);
+    if (current !== (expectedHead ?? version)) throw new StudioError('Open the latest rehearsal to ask the team.', 409);
   }
 
-  function rehearsalResult(projectId, source, jobId) {
+  function rehearsalResult(projectId, source, jobId, expectedHead) {
     const kept = rehearsalSaves.get(projectId, source);
     if (!kept) return;
     const game = source.kind === 'game';
@@ -538,7 +539,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const current = scope(projectId);
     const active = Boolean(result && canConsultSpecialists(current) &&
       mission(projectId, result.missionId).scope_id === current.id &&
-      (game ? canRunBrowserQa(current) : canRenderCut(current) && storyboards.get(projectId, source.id).version === source.version));
+      (game ? canRunBrowserQa(current) : canRenderCut(current) && storyboards.get(projectId, source.id).version === (expectedHead ?? source.version)));
     return { source, kept, result, active };
   }
 
@@ -898,7 +899,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       throw new StudioError('Send a new Canvas question to change the source post or recipients.', 409);
     }
     if (db.prepare(`SELECT 1 FROM mission_task WHERE mission_id = ?
-      AND coalesce(json_extract(input, '$.specialistWork.toolResearch'), json_extract(input, '$.specialistWork.toolSearchPlan')) IS NOT NULL`).get(missionId)) {
+      AND coalesce(json_extract(input, '$.specialistWork.toolResearch'), json_extract(input, '$.specialistWork.toolSearchPlan'),
+        json_extract(input, '$.engineResearch')) IS NOT NULL`).get(missionId)) {
       throw new StudioError('Start another tool mission to change the brief, candidates or assignments.', 409);
     }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.slicePlan') IS NOT NULL").get(missionId)) {
@@ -3873,6 +3875,34 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       if (!suggestion) throw new StudioError('Choose a saved tool search suggestion.', 404);
       return { ...suggestion, missionId };
     },
+    draftEngineResearch(projectId, role, fields, validateTask) {
+      const study = engineStudy(role, fields);
+      const { requestId, scopeId } = fields;
+      return write(() => {
+        const current = scope(projectId);
+        if (!batchIdPattern.test(requestId ?? '') || !canConsultSpecialists(current) || current.id !== scopeId) {
+          throw new StudioError('Reopen the engine specialist under the current planning permissions.', 409);
+        }
+        const prior = db.prepare(`SELECT m.id, t.input FROM mission m JOIN mission_task t ON t.mission_id = m.id
+          WHERE m.project_id = ? AND t.position = 1 AND t.input ->> '$.engineResearch.requestId' = ?`).get(projectId, requestId);
+        const request = { requestId, scopeId, study };
+        if (prior) {
+          if (isDeepStrictEqual(JSON.parse(prior.input).engineResearch, request)) return prior.id;
+          throw new StudioError('This research request changed. Start a new one.', 409);
+        }
+        const id = create(projectId, { title: 'Investigate · ' + study.engine, goal: study.problem });
+        researchCrew(study).forEach(({ role, stage, sources, instructions }, index) => {
+          const task = { specialist: role.name, agentId: specialistConsultant.id, action: 'plan', instructions };
+          const input = experimentWork(projectId, role, current);
+          input.engineResearch = index ? { requestId, scopeId } : request;
+          input.specialistWork.engineStudy = { ...study, stage, sources: sources ?? study.sources };
+          validateTask(task, input);
+          insertTask(id, index + 1, task, input);
+        });
+        if (current.mode === 'yolo') startReady(id, current);
+        return id;
+      });
+    },
     draftToolReview(projectId, searchId, { candidates, question, availableWorkers, scopeId }, validateTask) {
       const objective = required(question, 'Tool evaluation question', toolQuestionLimit);
       return write(() => {
@@ -3918,7 +3948,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         ORDER BY m.rowid DESC LIMIT 5`).all(projectId, sourceBriefId ?? null, id, version);
     },
     rehearsalResult,
-    draftRehearsalReview(projectId, source, moments, fields, initial, validateTask) {
+    draftRehearsalReview(projectId, source, moments, fields, initial, validateTask, comparison) {
       return write(() => {
         const { requestId, scopeId, index } = fields;
         const selected = moments.find(point => String(point.index) === index);
@@ -3931,6 +3961,14 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         // Only an explicit replay reply carries the last lead's question
         // across versions. Do not copy the earlier private conversation.
         let production;
+        const { comparisonId, expectedHead } = comparison ?? {};
+        if (comparison) {
+          production = rehearsalResult(projectId, source, comparison.result.job, expectedHead);
+          if (!production?.active || !isDeepStrictEqual(production.result, comparison.result)) {
+            throw new StudioError('The storyboard or production permissions changed. Review the current results.', 409);
+          }
+          point.verdict = comparison.verdict;
+        }
         if (fields.productionId !== undefined) {
           if (!/^[a-f0-9]{64}$/u.test(fields.productionId) || !fields.answerTrial || initial) {
             throw new StudioError('Open the saved playtest or render to request a review.', 409);
@@ -3975,6 +4013,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (prior) {
           const { rehearsalRequest: request, specialistWork } = JSON.parse(prior.input);
           if (request.scopeId !== current?.id || request.originalScope !== scopeId || request.mode !== fields.mode ||
+              request.comparisonId !== comparisonId || request.expectedHead !== expectedHead ||
               request.previousId !== previousId || request.option !== option || !isDeepStrictEqual(request.production, production?.result) ||
               !isDeepStrictEqual(request.source, source) || JSON.stringify(point) !== JSON.stringify(specialistWork.rehearsalReview)) {
             throw new StudioError('This request has changed. Reopen the rehearsal.', 409);
@@ -3988,14 +4027,15 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         } else if (initial || fields.mode !== undefined || !current || current.id !== scopeId) {
           throw new StudioError('The planning permissions changed. Reopen the rehearsal.', 409);
         }
-        checkRehearsalSource(projectId, source);
+        checkRehearsalSource(projectId, source, expectedHead);
         const id = create(projectId, point.earlier ? {
           title: 'Revise the trial · ' + point.label,
           goal: 'Ask the ' + point.earlier.name + ' to revise this trial of ' + point.label +
             ' and compare the two versions.\nCreator observation · ' + observation +
             (point.words ? '\nKeep these words · ' + point.words : point.setting ? '\nUse this setting · ' + point.setting : '')
-        } : { title: (point.kept ? 'After replay · ' : 'Compare two changes · ') + point.label,
-          goal: (point.production ? point.production + '\n' : '') +
+        } : { title: (comparison ? 'After your verdict · ' : point.kept ? 'After replay · ' : 'Compare two changes · ') + point.label,
+          goal: (comparison ? point.verdict.decision + ' · Start from ' + point.verdict.start + '. ' + point.verdict.question + '\n' : '') +
+            (point.production ? point.production + '\n' : '') +
             (point.kept ? 'The creator kept the ' + point.kept.author + ' trial. ' + point.kept.lead + ' asked “' + point.kept.check + '”\n' : '') +
             'Suggest two independent edits to ' + point.label + ' and one thing to check in a private replay.' +
             (observation ? '\nCreator observation · ' + observation : '') });
@@ -4006,11 +4046,16 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         ] : ['Suggest one change to ' + (point.kind === 'game' ? 'the scene and clue.' : 'the shot length.'),
           'Read A and offer a separate change to ' + (point.kind === 'game' ? 'the consequence.' : 'the sound.'),
           'Compare both proposals and recommend a first test. Let the creator decide.'];
-        rehearsalCrew(point.kind, point.earlier).forEach((role, i) => {
+        const crew = rehearsalCrew(point.kind, point.earlier);
+        if (comparison) {
+          crew.unshift(findSpecialist('project-lead'));
+          instructions.unshift('Turn the creator’s verdict into one direction for both specialists. Explain what the next trial could teach.');
+        }
+        crew.forEach((role, i) => {
           const task = { specialist: role.name, agentId: specialistConsultant.id, action: 'plan', instructions: instructions[i] };
           const input = experimentWork(projectId, role, current);
           input.rehearsalRequest = { source, requestId, scopeId: current.id, originalScope: scopeId, mode: fields.mode, previousId, option,
-            production: production?.result };
+            comparisonId, expectedHead, production: production?.result };
           input.specialistWork.rehearsalReview = point;
           validateTask(task, input);
           insertTask(id, i + 1, task, input);
@@ -4033,16 +4078,20 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const stale = current?.id !== rehearsalRequest.scopeId;
       const steps = detail.tasks.map(task => ({ name: task.specialist, state: task.run_state,
         advice: repairResult(detail.id, task.id, 'ollama')?.rehearsalAdvice }));
+      const { comparisonId, expectedHead } = rehearsalRequest;
+      const superseded = expectedHead !== undefined && storyboards.get(projectId, source.id).version !== expectedHead;
       return { id: detail.id, source, previousId: rehearsalRequest.previousId,
+        ...(comparisonId && { comparisonId, expectedHead, superseded, planner: steps.shift() }),
         production: rehearsalRequest.production,
         state: detail.state, complete: detail.complete, steps, stale, point: specialistWork.rehearsalReview,
-        ...(!stale && detail.state === 'draft' && current.mode === 'mission' && { reviewKey: detail.reviewKey }) };
+        ...(!stale && !superseded && detail.state === 'draft' && current.mode === 'mission' && { reviewKey: detail.reviewKey }) };
     },
     rehearsalDiscussion(projectId, id) {
       // Only a follow-up, replay reply or saved trial enters the conversation.
       const row = db.prepare(`SELECT m.id, t.input -> '$.rehearsalRequest.source' AS source
         FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
         WHERE m.project_id = ? AND (t.input ->> '$.rehearsalRequest.previousId' IS NOT NULL
+          OR t.input ->> '$.rehearsalRequest.comparisonId' IS NOT NULL
           OR t.input ->> '$.specialistWork.rehearsalReview.kept' IS NOT NULL
           OR EXISTS (SELECT 1 FROM rehearsal_save s WHERE s.mission_id = m.id))
         AND (? IS NULL OR m.id = ?) ORDER BY m.rowid DESC LIMIT 1`).get(projectId, id ?? null, id ?? null);
@@ -6607,6 +6656,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         toolSearchPlan: Boolean(firstInput?.specialistWork?.toolSearchPlan),
         automaticToolSearchScopeId: firstInput?.specialistWork?.toolSearchPlan?.automaticScopeId,
         toolResearch: firstInput?.specialistWork?.toolResearch,
+        engineStudy: firstInput?.engineResearch?.study,
         storyboardBlenderShot: Boolean(firstInput?.blenderShot?.storyboard),
         blenderFilm: Boolean(firstInput?.blenderShot?.film),
         sliceTrial: firstInput?.modelTrial?.slice && { ...firstInput.modelTrial.slice, prompt: firstInput.modelTrial.messages[1].content },
@@ -6741,12 +6791,15 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
               throw new StudioError('Check the current project scope and select the responses again.', 409);
             }
           }
+          if (input?.engineResearch && input.engineResearch.scopeId !== current.id) {
+            throw new StudioError('Permissions changed. Reopen the engine specialist.', 409);
+          }
           if (input?.rehearsalRequest) {
             if (input.rehearsalRequest.scopeId !== current.id) throw new StudioError('Permissions changed. Ask again from the rehearsal.', 409);
-            checkRehearsalSource(projectId, input.rehearsalRequest.source);
-            const { source, production } = input.rehearsalRequest;
+            const { source, production, expectedHead } = input.rehearsalRequest;
+            checkRehearsalSource(projectId, source, expectedHead);
             if (production) {
-              const evidence = rehearsalResult(projectId, source, production.job);
+              const evidence = rehearsalResult(projectId, source, production.job, expectedHead);
               if (!evidence?.active || !isDeepStrictEqual(evidence.result, production)) {
                 throw new StudioError('Reopen the matching production result before approving this review.', 409);
               }
@@ -7360,12 +7413,17 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           return { blockedReason: error.message };
         }
       }
-      const rehearsalLead = input?.rehearsalRequest && claim.position === 3;
-      const collate = rehearsalLead || readerReview || releaseTeam || input?.leadReview || input?.council?.seat === 'improvement' || compareLead;
+      const rehearsalLead = input?.rehearsalRequest && claim.position === (input.rehearsalRequest.comparisonId ? 4 : 3);
+      const researchStage = input?.specialistWork?.engineStudy?.stage;
+      const researchReports = researchStage === 'engine' || researchStage === 'review';
+      const collate = researchReports || rehearsalLead || readerReview || releaseTeam || input?.leadReview || input?.council?.seat === 'improvement' || compareLead;
       const launch = input?.specialistWork?.launch;
       const useLaunchLead = Boolean(launch?.channel && !launch.followUp);
-      const priorLimit = input?.canvasQuestion || input?.launchLead || input?.filmPaths || input?.cameraCrew || input?.weatherPass || input?.editPlan || input?.editInspection ? 0 : input?.leadReview ? input.leadReview.priorReports ?? leadReviewTeam.length - 1
-        : releaseTeam || readerReview ? claim.position - 1 : compareLead || rehearsalLead ? 2 : collate ? Object.keys(councilSeats).length - 1 : input?.council ? 0 : 1;
+      const priorLimit = researchStage === 'source' || input?.canvasQuestion || input?.launchLead || input?.filmPaths || input?.cameraCrew || input?.weatherPass || input?.editPlan || input?.editInspection ? 0 : input?.leadReview ? input.leadReview.priorReports ?? leadReviewTeam.length - 1
+        : researchReports || releaseTeam || readerReview ? claim.position - 1 : compareLead || rehearsalLead ? 2 : collate ? Object.keys(councilSeats).length - 1 : input?.council ? 0 : 1;
+      // Both crafts and the department lead get the same Project Lead brief.
+      // Only the two craft replies are alternatives for the final decision.
+      const carryBrief = input?.rehearsalRequest?.comparisonId && claim.position > 2;
       const prior = db.prepare(`
         SELECT t.specialist, r.answer, json_extract(t.input, '$.leadReview.roleId') AS department,
           json_extract(j.result, '$.departmentAdvice.nominee') AS nominee
@@ -7374,7 +7432,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         WHERE t.mission_id = ? AND t.position < ? AND r.state = 'completed'
           AND (NOT ? OR t.position = 1)
         ORDER BY t.position DESC LIMIT ?
-      `).all(claim.mission_id, claim.position, useLaunchLead ? 1 : 0, priorLimit);
+      `).all(claim.mission_id, claim.position, useLaunchLead ? 1 : 0, priorLimit + (carryBrief ? 1 : 0));
+      if (carryBrief) input.specialistWork.rehearsalReview.projectBrief = prior.pop().answer;
       if (input?.leadReview?.roundtable && input.leadReview.assignments && !input.roundtableRecipes) {
         const nominees = prior.toReversed().filter(report => departmentNominees(report.department).some(role => role.id === report.nominee));
         input.leadReview.assignments = nominatedAssignments(input.leadReview.assignments, nominees.map(report => report.nominee));

@@ -205,6 +205,9 @@ Keep Plan and Test together for games, or Plan and Render for film. After a perm
 4. On desktop, review both versions side by side. On a phone, switch between **Original** and **Revision**. Each game starts at the selected decision with two chances. Follow the button text if its position changed. For film, play the shot in each cut. Extending a shot from four to five seconds moves a halfway cue by half a second. Listen for what you see when it starts.
 5. Use **Take notes on both versions** to collect observations. Add them to your draft before you record a verdict. You can prefer either version, rate them equivalent or ask for another check. **Project conversation** links back to the comparison. A verdict leaves release approval unchanged.
 
+6. Open **Plan another trial with the crew**. Choose a starting point, even if the two versions felt equivalent. Your preference stays on the original comparison. Only write a message if you want the team to read it.
+7. Open the new review in a separate tab. Approve the mission or use scoped YOLO. The Project Lead briefs both crafts, then their department lead recommends a first test. Try A or B and decide whether to save. Starting from a previous cut saves just that trial as a new version if the latest storyboard still matches the comparison.
+
 #### Try the same scene as a film and a playable film
 
 Choose **Try a playable film** from a film idea, or **Try a standalone film** from a playable idea. This opens a second plan in the same project. Switch versions above the plan. Both keep the opening discussion, brief, project permissions and Library. Each crew keeps its own discussion and selected plans. Creating the second version starts no mission and makes no changes to footage, listings or releases.
@@ -2654,6 +2657,17 @@ On December 5, 2026, Windows Chrome at 390 CSS pixels ran the *Fog Relay* workfl
 On December 5, 2026, a 390-pixel Chrome session used the installed Qwen model in Ubuntu under WSL to draft a *Fog Relay* GDD handoff. Studio saved the exact text as a private, downloadable Markdown version and pinned it to the project. A separate approved Playability mission selected that specific version and returned the radio codename that appeared only in the saved GDD. Automated checks cover duplicate saves, provenance, adding a newer version without changing a queued reference, anonymous download rejection, and refusal to send removed or altered references to the model. Native Omarchy desktop qualification remains open. [Library tests](../test/library.test.mjs)
 
 ### Specialist conversations
+
+Open **Team** and search by a craft, tool or task. Try **transparent PNG**, **Earshot**, **forum fixes** or **game engine**. Each specialist describes what they will check. The review councils work from a saved revision.
+
+#### Research an engine problem
+
+1. Choose an engine specialist and open **Investigate a problem with the team**. Enter the actual engine version, target and what went wrong.
+2. Include one or more short excerpts with a source, date and relevant detail. Use **Search GitHub** for public repositories. The Unity, Unreal, Godot and Three.js specialists can request the first public posts by topic number from their listed forums. This sends a request to the named forum. It does not send the project question.
+3. You can also extract a post from a saved public Discourse or Reddit JSON thread on this device. Check the excerpt for personal details. The file stays on the device. Review the text that will go into the project before submitting it.
+4. The mission shows the sources, readers and their reports. Compare the proposed test with the independent review. Reproduce the issue and test the fix on the named version before treating it as resolved.
+
+#### Verification history
 
 On 2026-12-05, an authenticated Studio run on Ubuntu under WSL used the installed `qwen2.5:7b` model for distinct NPC Writer and NPC Behavior Engineer roles. A second question queued before the Writer’s first answer correctly recalled the earlier character name. The Engineer answered separately, and the chosen Writer reply appeared on Canvas with its role and original thread link. Windows Chrome at a 390-pixel viewport searched the department directory, opened the Writer conversation, sent a fixture question, and shared its reply. The directory and populated conversation fit without horizontal scrolling. Automated checks cover project and role isolation, approval, replay, and reopening the saved thread. These checks qualify local advisory conversations. Independent councils and tool-backed assignments from these threads remain open.
 

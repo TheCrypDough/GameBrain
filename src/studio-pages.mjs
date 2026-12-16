@@ -78,7 +78,8 @@ import { maxScreenshotBytes } from './workbench-files.mjs';
 import { androidRetestResults, browserRetestResults, desktopRetestResults, findingLimits, replyEvidence, retestReleasePath, retestResults } from './workbench-store.mjs';
 import { specialistMessageLimit } from './specialist-conversations.mjs';
 import { toolCandidateLimit, toolQueryLimit, toolQuestionLimit, toolResearchRoleId } from './tool-search.mjs';
-import { canConsultSpecialists, findSpecialist, leadershipNames, specialistConsultant, specialistTeams, studioLeadership } from './specialist-roster.mjs';
+import { canConsultSpecialists, engineReference, findSpecialist, leadershipNames, specialistConsultant, specialistTeams, studioLeadership } from './specialist-roster.mjs';
+import { researchSources } from './engine-research.mjs';
 import { creativeGuides, guidedCrewLimit } from './creative-guide.mjs';
 import { voiceProviders, voiceScriptLimit, voiceSpecialist } from './voice-runner.mjs';
 import { musicPromptLimit, musicSpecialist } from './lyria-runner.mjs';
@@ -2296,12 +2297,13 @@ const holdVerdicts = { ...comparisonVerdicts, baseline: 'Prefer original', candi
 // The receipt is shared by regular and in-place saves. Download links
 // point to the selected revision without starting replacement players.
 
-export function comparisonReceipt(projectId, saved, { guide, experiment, next, discussion, edit, filmReviewPair, crewLink }) {
+export function comparisonReceipt(projectId, saved, { guide, experiment, next, discussion, edit, filmReviewPair, crewLink, crewVerdict }) {
   const base = projectPath(projectId);
   const path = base + '/comparisons/' + e(saved.id);
   return {
     decision: `<p tabindex="-1" data-recorded><strong>${e((filmReviewPair?.hold ? holdVerdicts : comparisonChoices(guide || edit || crewLink))[saved.verdict])}</strong></p>
       ${experiment || edit || crewLink ? `<p class="muted">Your private observations</p><p class="prose">${e(saved.observations)}</p>` : ''}
+      ${crewVerdict ?? ''}
       ${next ? preferredExport(base, next.variant) : ''}
       ${next ? '<a href="#next-revision">Continue with preferred revision</a>'
         : `${experiment || edit || crewLink ? '' : '<p class="prose">' + e(saved.observations) + '</p>'}<p>No version was preferred. Check both revisions before choosing one for release.</p>`}
@@ -7378,21 +7380,28 @@ export function charactersPage(project, cards, available) {
     </div>`, 'studio');
 }
 
-export function specialistDirectory(project, query, enabled) {
+export function specialistDirectory(project, query, enabled, latest) {
   const base = projectPath(project.id);
   const path = `${base}/team`;
-  const needle = query.toLowerCase();
-  const matches = role => !needle || `${role.name} ${role.team}`.toLowerCase().includes(needle);
+  const normalize = text => text.toLowerCase().replace(/[’'.-]/gu, '');
+  const needle = normalize(query);
+  const matches = role => {
+    const text = normalize([role.name, role.team, engineReference(role) ? 'game engine' : '', role.focus].join(' '));
+    return needle.split(/\s+/u).every(term => text.includes(term));
+  };
   const memberList = members => `<ul class="role-links">${members.map(role =>
     `<li><a href="${path}/${e(role.id)}">${e(role.name)}</a></li>`).join('')}</ul>`;
   const leadership = studioLeadership.filter(matches);
+  const council = matches({ name: 'Council of Judges Improvement Council independent review' });
   const teams = specialistTeams.map(team => ({ ...team, specialists: team.specialists.filter(matches) }))
     .filter(team => matches(team.lead) || team.specialists.length);
   return layout('Studio team', `<div class="hero"><a class="back" href="${base}#conversation">← Project conversation</a>
     <h1>Studio team</h1><p>${e(project.title)}</p><a class="quiet" href="${base}/characters">Live characters</a>
     <form class="search" method="get" action="${path}">
-      <label>Find a specialist or department<input name="q" type="search" maxlength="120" value="${e(query)}"></label>
+      <label>Find a specialist, department or skill<input name="q" type="search" maxlength="120" value="${e(query)}" placeholder="Try cloth, Poly Haven or voice"></label>
       <button class="quiet">Search</button>${query ? `<a href="${path}">Clear</a>` : ''}</form>
+    <div class="row"><a href="${path}?q=game+engine">Game engines</a><a href="${path}?q=film">Film</a>
+      <a href="${path}?q=research">Research</a><a href="${base}/tools">Find open source tools</a></div>
     ${enabled ? '' : `<p><a href="${base}/missions?agents=1#scope">Configure specialist conversations</a></p>`}
     </div>
     ${leadership.length ? `<section class="panel"><h2>Project leadership</h2>${memberList(leadership)}</section>` : ''}
@@ -7401,7 +7410,11 @@ export function specialistDirectory(project, query, enabled) {
         <p><a href="${path}/${e(team.lead.id)}">${e(team.lead.name)}</a></p>
         ${team.specialists.length ? memberList(team.specialists) : ''}</details>`).join('')}
       </div></section>` : ''}
-    ${leadership.length || teams.length ? '' : '<p class="empty">No specialists match your search.</p>'}`, 'studio');
+    ${council ? `<section class="panel"><h2>Review councils</h2>
+      <p>The Council of Judges checks the same work independently. The Improvement Council compares their findings and proposes a retest.</p>
+      ${latest ? `<a href="${base}/revisions/${e(latest.id)}/council">Review ${e(latest.label)}</a> · ` : ''}
+      <a href="${base}#revisions">${latest ? 'Choose a revision' : 'Save a revision to start a review'}</a></section>` : ''}
+    ${leadership.length || teams.length || council ? '' : '<p class="empty">No specialists match your search.</p>'}`, 'studio');
 }
 
 function specialistGuidePanel(path, { active, available }) {
@@ -7472,6 +7485,41 @@ export function toolSearchPage(project, recent, selected, canPlan, suggestion) {
     </section>` : ''}`, 'studio');
 }
 
+function researchPanel(base, role, scope) {
+  const engine = engineReference(role);
+  if (!engine) return '';
+  const path = base + '/team/' + role.id;
+  const excerpt = (key, label) => `<div>
+    ${['reddit', 'forum'].includes(key) ? `<details><summary>${key === 'reddit' ? 'Extract text from Reddit JSON' : 'Read a public forum thread'}</summary>
+      ${key === 'forum' && engine.forum ? `<label>Public topic number<input inputmode="numeric" data-topic maxlength="9"></label>
+        <p>Only this number goes to ${e(new URL(engine.forum).hostname)}. Review up to 20 posts before adding an excerpt.</p>
+        <button class="quiet" type="button" data-fetch-topic="${path}/topic">Load public posts</button>` : ''}
+      <label>Public thread saved on this device<input type="file" accept=".json" data-thread="${key}"></label>
+      <select aria-label="Choose ${key} post" hidden></select>
+      <button class="quiet" type="button" data-excerpt hidden>Add excerpt</button><p role="status"></p></details>` : ''}
+    <label>${e(label)}<textarea name="${key}" rows="3" maxlength="800" placeholder="Source, date and relevant excerpt"></textarea></label></div>`;
+  return `<details class="panel engine-study" id="research">
+    <summary>Investigate a problem with the team</summary>
+    <p>Bring a version and at least one source. Each researcher reads their own excerpt. The engine specialist compares findings, a fixes specialist designs a reversible test and an independent reviewer checks the claims.</p>
+    <div class="row">${engine.docs ? `<a target="_blank" rel="noreferrer" href="${e(engine.docs)}">${role.id === 'brutal-specialist' ? 'Integration guide' : 'Documentation'} ↗</a>` : ''}
+      ${engine.forum ? `<a target="_blank" rel="noreferrer" href="${e(engine.forum)}">Engine forum ↗</a>` : ''}
+      <a target="_blank" rel="noreferrer" href="https://www.reddit.com/search/">Reddit ↗</a>
+      <a target="_blank" rel="noopener" href="${base}/tools">Search GitHub ↗</a></div>
+    ${canConsultSpecialists(scope) ? `<form action="${path}/research" method="post">
+      <input type="hidden" name="requestId" value="${randomUUID()}"><input type="hidden" name="scopeId" value="${scope.id}">
+      <div class="research-fields">
+        <label>${engine.docs ? 'Engine version' : 'Engine and version'}<input name="version" maxlength="60" required></label>
+        <label>Target platform<input name="target" maxlength="100" required></label>
+      </div>
+      ${area('problem', 'What happened and what did you expect?', 600)}
+      <p>Include public material you can share. Remove credentials and personal details. Links stay as text. The team works from the excerpts you send.</p>
+      <div class="research-fields">${Object.entries(researchSources).map(([key, [label]]) => excerpt(key, label)).join('')}</div>
+      <button class="action">${scope.mode === 'yolo' ? 'Ask the research team now' : 'Draft research for approval'}</button>
+    </form><script type="module" src="/research-excerpts.js"></script>` :
+    `<p><a href="${base}/missions?agents=1#scope">Allow Plan for local specialist conversations</a></p>`}
+  </details>`;
+}
+
 export function specialistConversationPage(project, role, history, scope, guides, modelSelection, voice) {
   const base = projectPath(project.id);
   const path = `${base}/team/${e(role.id)}`;
@@ -7479,11 +7527,14 @@ export function specialistConversationPage(project, role, history, scope, guides
   const musicRole = ['score-composer', 'music-specialist', 'audio-performance-lead'].includes(role.id);
   return layout(role.name, `
     <div class="hero"><a class="back" href="${base}/team">← Studio team</a><h1>${e(role.name)}</h1>
-      <p>${e(role.team)} · ${e(project.title)}</p><div class="row"><a class="quiet" href="${base}#conversation">Project conversation</a>
+      <p>${e(role.team)} · ${e(project.title)}</p><p>${e(role.focus)}</p><div class="row"><a class="quiet" href="${base}#conversation">Project conversation</a>
       ${voiceRole ? `<a class="quiet" href="${base}/content/voice">Voice takes</a>` : ''}
-      ${role.id === toolResearchRoleId ? `<a class="quiet" href="${base}/tools">Project tools</a>` : ''}
+      ${[toolResearchRoleId, 'open-source-scout'].includes(role.id) ? `<a class="quiet" href="${base}/tools">Project tools</a>` : ''}
+      ${['free-asset-scout', 'texture-and-materials-artist'].includes(role.id) ? '<a href="https://polyhaven.com/textures" target="_blank" rel="noreferrer">Poly Haven textures ↗</a>' : ''}
+      ${role.id === 'sound-effects-designer' ? '<a href="https://github.com/Leonxlnx/earshot/tree/main/skills/earshot" target="_blank" rel="noreferrer">Earshot guide ↗</a>' : ''}
       ${musicRole ? `<a class="quiet" href="${base}/content/music">Generate music</a>` : ''}
       ${['3d-modeler', 'art-assets-lead'].includes(role.id) ? `<a class="quiet" href="${base}/content/tripo">Generate a 3D model</a>` : ''}</div></div>
+    ${researchPanel(base, role, scope)}
     ${guides ? specialistGuidePanel(path, guides) : ''}
     ${modelSelection ? specialistModelPanel(path, modelSelection) : ''}
     <section class="panel" aria-labelledby="specialist-conversation"><h2 id="specialist-conversation">Conversation</h2>
@@ -8429,7 +8480,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
       ${area('report', 'Confirmed handoff report', 2800)}<button class="quiet">Record handoff evidence</button></form>` : ''}
     ${task.run_state === 'uncertain' ? `<form method="post" action="${path}/tasks/${e(task.id)}/close">
       <button class="quiet">Close after checking OpenBot</button></form>` : ''}
-    ${mission.state === 'draft' && !mission.cameraCrew && !mission.filmPaths && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.teaserReview && !mission.invitationReview && !mission.copyReview && !mission.releaseCheckIn && !mission.releaseObservation && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.comparisonCoach && !mission.soundReview && !mission.storyboardReview && !mission.planStage && !mission.animatic && !mission.storyboardBlenderShot && !mission.blenderFilm && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
+    ${mission.state === 'draft' && !mission.cameraCrew && !mission.filmPaths && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.teaserReview && !mission.invitationReview && !mission.copyReview && !mission.releaseCheckIn && !mission.releaseObservation && !mission.announcementReview && !mission.engineStudy && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.comparisonCoach && !mission.soundReview && !mission.storyboardReview && !mission.planStage && !mission.animatic && !mission.storyboardBlenderShot && !mission.blenderFilm && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<form method="post" action="${path}/tasks/${e(task.id)}/remove"><button class="quiet">Remove task</button></form>` : ''}
   </li>`;
 }
 
@@ -8797,6 +8848,10 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
           · ${formatBytes.format(follows)} first-time ${follows === 1 ? 'follow' : 'follows'}</li>`).join('')}</ul>
       </section>` : ''}
       ${mission.toolSearchPlan ? '<p>Review a suggested search to see the exact keywords before sending them to GitHub.</p>' : ''}
+      ${mission.engineStudy ? `<details class="review" open><summary>${e(mission.engineStudy.engine)} · ${e(mission.engineStudy.version)} · ${e(mission.engineStudy.target)}</summary>
+        <p>These are the excerpts supplied to the team. Proposed fixes still need a test.</p>
+        ${Object.entries(mission.engineStudy.sources).map(([key, excerpt]) => `<h4>${e(researchSources[key][0])}</h4><p class="prose">${e(excerpt)}</p>`).join('')}
+        <a href="${projectPath(project.id)}/team/${e(mission.engineStudy.roleId)}#research">Back to engine research</a></details>` : ''}
       ${mission.toolResearch ? `<details><summary>Selected tool evidence</summary>
         <p><a href="${projectPath(project.id)}/tools/${e(mission.toolResearch.id)}">Saved search · ${e(mission.toolResearch.query)}</a></p>
         <ul>${mission.toolResearch.candidates.map(repo => `<li><a href="${e(repo.url)}" rel="noreferrer" target="_blank">${e(repo.name)}</a></li>`).join('')}</ul></details>` : ''}
@@ -8904,7 +8959,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope,
         { canSaveDocuments, documents, previewTools, canRetestProposal, canRetestMappedGodot, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines, testedBuildEngines })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
-      ${mission.state === 'draft' && !mission.cameraCrew && !mission.filmPaths && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.teaserReview && !mission.invitationReview && !mission.copyReview && !mission.releaseCheckIn && !mission.releaseObservation && !mission.announcementReview && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.comparisonCoach && !mission.soundReview && !mission.storyboardReview && !mission.planStage && !mission.animatic && !mission.storyboardBlenderShot && !mission.blenderFilm && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
+      ${mission.state === 'draft' && !mission.cameraCrew && !mission.filmPaths && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.teaserReview && !mission.invitationReview && !mission.copyReview && !mission.releaseCheckIn && !mission.releaseObservation && !mission.announcementReview && !mission.engineStudy && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.comparisonCoach && !mission.soundReview && !mission.storyboardReview && !mission.planStage && !mission.animatic && !mission.storyboardBlenderShot && !mission.blenderFilm && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
           ${scope ? `<label>Specialist or worker<select name="agentId">${options(Object.fromEntries(scope.agents.map(agent =>
             [agent, agent === specialistConsultant.id ? 'Local named specialist' : agent])))}</select></label>`

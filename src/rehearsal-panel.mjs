@@ -43,8 +43,40 @@ function editorPath(base, source) {
   return base + path;
 }
 
-function reviewLink(base, source, id) {
+export function reviewLink(base, source, id) {
   return editorPath(base, source) + '?crew=' + id + '#crew';
+}
+
+export function crewVerdictPanel(projectId, saved, { game, versions }, discussions, scope) {
+  const base = projectPath(projectId);
+  const [a, b, lead] = rehearsalCrew(game ? 'game' : 'film');
+  const option = (key, name, v) => `<option value="${key}"${saved.verdict === key ? ' selected' : ''}>${name}${game ? '' : ' · v' + v.source.version}</option>`;
+  return `<div class="verdict-crew">
+    ${discussions.map(({ id, source, start }, i) =>
+      `<p><a href="${reviewLink(base, source, id)}">${i ? 'Earlier review' : 'Open latest crew review'} · ${e(start)}</a></p>`).join('')}
+    ${scope ? `<details><summary>Plan another trial with the crew</summary>
+      <p>The Project Lead briefs the ${e(a.name)} and ${e(b.name)}. The ${e(lead.name)} compares their ideas and explains what to check.</p>
+      <form data-verdict-brief method="post" target="_blank" rel="noopener" action="${base}/crew-comparisons/${saved.id}/brief">
+        <input type="hidden" name="requestId" value="${randomUUID()}">
+        <input type="hidden" name="job" value="${versions[1].result.job}">
+        <input type="hidden" name="scopeId" value="${scope.id}">
+        <label>Start from<select name="start" required><option value="">Choose a starting point</option>
+          ${option('baseline', 'Original', versions[0])}${option('candidate', 'Revision', versions[1])}</select></label>
+        <label>What should they try next? (optional)<textarea name="message" rows="2" maxlength="400"
+          placeholder="${game ? 'Make the consequence clearer without giving away the answer.' : 'Give the reaction room before the cut.'}"></textarea></label>
+        <p>The crew reads your verdict, this message, the selected ${game ? 'decision' : 'shot description and timing'}, the change and both written checks. Your private observations stay here.</p>
+        <button class="action">${scope.mode === 'yolo' ? 'Share verdict and ask now' : 'Draft crew review for approval'} ↗</button>
+      </form></details>` : '<p>To plan another trial, use the latest results with the same production permissions and a local text model.</p>'}
+  </div>`;
+}
+
+function verdictDirection(base, { point, comparisonId, planner }) {
+  if (!comparisonId) return '';
+  const { decision, start, question } = point.verdict;
+  return `<p><a href="${base}/comparisons/${comparisonId}#comparison-verdict">${e(decision)}</a> · Starting from ${e(start.toLowerCase())}</p>
+    <details><summary>What we compared</summary><p>${e(question)}</p>
+      <p>${e(point.verdict.tip)}</p></details>
+    ${planner.advice ? `<p data-brief><strong>${e(planner.name)}</strong> · ${e(planner.advice.direction)}</p>` : ''}`;
 }
 
 function evidenceLink(base, { production, source }) {
@@ -190,7 +222,7 @@ export function rehearsalThread(projectId, review, open) {
   const proposals = rehearsalProposals(review);
   return `<details class="project-team" id="rehearsal-thread"${open ? ' open' : ''}>
     <summary>Rehearsal · ${e(title)} · ${e(point.label)}</summary>
-    ${evidenceLink(base, review)}
+    ${verdictDirection(base, review)}${evidenceLink(base, review)}
     ${replayQuestion(point)}${point.observation ? `<p><strong>You</strong> · ${e(point.observation)}</p>${requestedDetail(point)}` : ''}
     ${point.earlier && planner.advice ? `<p><strong>${e(planner.name)} → ${e(steps[1].name)}</strong> · ${e(planner.advice.direction)}</p>` : ''}
     ${proposals.map(({ name, advice }, index) => advice ? `<p><strong>${e(name)}</strong> · ${trialLabel(review, 'AB'[index])} · ${rehearsalFields[advice.field]}<br>${e(advice.label)}<br>${e(advice.reason)}</p>` : '').join('')}
@@ -246,24 +278,28 @@ export function rehearsalPanel(projectId, moments, review, options) {
   if (!review) return panel(kept ? keptPanel(base, options) + (options.current ?
     `<details><summary>Compare two changes with the crew</summary>${ask()}</details>` : '') : ask());
   const { steps, id, state, complete, stale, reviewKey } = review;
-  const next = steps.find(step => step.state !== 'completed');
+  const participants = review.planner ? [review.planner, ...steps] : steps;
+  const fromEarlier = !options.current && review.comparisonId && !review.superseded && !stale;
+  const canTry = options.current || fromEarlier;
+  const next = participants.find(step => step.state !== 'completed');
   const stopped = next?.state && !['queued', 'running', 'sending', 'starting'].includes(next.state);
-  const live = options.current && state === 'ready' && options.dispatch && !stale && !stopped && !complete;
+  const live = canTry && state === 'ready' && options.dispatch && !stale && !stopped && !complete;
   const control = (intent, label) => `<form method="post" action="?crewReview=1"><input type="hidden" name="id" value="${id}">
     <input type="hidden" name="intent" value="${intent}">
     ${reviewKey ? `<input type="hidden" name="reviewed" value="${reviewKey}">` : ''}
     <button class="quiet">${label}</button></form>`;
-  const ready = complete && steps.every(step => step.advice);
+  const ready = complete && participants.every(step => step.advice);
   const lead = steps[2];
   const observation = point.observation ? `${replayQuestion(point)}<p>You · ${e(point.observation)}</p>${requestedDetail(point)}` : '';
   const revising = Boolean(review.previousId);
   const choices = rehearsalProposals(review);
   const labels = revising ? ['Earlier', 'Revised'] : ['A', 'B'];
   const undo = '<button type="button" class="quiet" data-undo hidden>Undo trial</button>';
-  const actions = ready && options.current ? `<div class="row"${stale ? ' data-archive' : ''}>${choices.map(({ advice }, i) =>
+  const actions = ready && canTry ? `<div class="row"${stale ? ' data-archive' : ''}>${choices.map(({ advice }, i) =>
     `<button type="button" class="${lead.advice.pick === 'AB'[i] ? 'action' : 'quiet'}" data-option="${'AB'[i]}"
        data-control="${advice.field}${point.index}" data-value="${e(advice.value)}" data-index="${point.index}">Try ${revising ? labels[i].toLowerCase() : labels[i]}</button>`).join('')}
-    ${undo}</div>` : '';
+    ${undo}</div>${fromEarlier ? `<p>Save only this trial on v${review.source.version}. Version ${review.expectedHead} stays in history.</p>
+      <button form="stage-settings" name="intent" value="from-trial" disabled class="action">Save trial as v${review.expectedHead + 1}</button>` : ''}` : '';
   const recommended = ready && (revising ? (lead.advice.pick === 'A' ? 'the earlier trial' : 'the revision') : lead.advice.pick);
   const direction = revising && steps[0].advice ? `<p><strong>Project Lead → ${e(steps[1].name)}</strong> · ${e(steps[0].advice.direction)}</p>` : '';
   const proposals = ready ? `<p><strong>${e(lead.name)}</strong> · Try ${recommended} first. <span data-check>${e(lead.advice.check)}</span></p>
@@ -271,14 +307,14 @@ export function rehearsalPanel(projectId, moments, review, options) {
     ${actions}<details><summary>Why these changes?</summary>${observation}${direction}
     ${choices.map(({ name, advice }, i) => `<p>${labels[i]} · ${e(name)} · ${e(advice.reason)}</p>`).join('')}</details>
     ${revisionForm(options, review, choices)}` :
-    `${observation}${revising ? `<p>Earlier trial · ${e(point.earlier.advice.label)}</p>${direction}${undo}` : ''}<ol>${steps.map(step => `<li>${e(step.name)}${step.advice ? ' · replied' : ''}</li>`).join('')}</ol>
-    ${!options.current || stale ? '<p>The version or permissions changed. Ask again from the current rehearsal.</p>' :
+    `${observation}${revising ? `<p>Earlier trial · ${e(point.earlier.advice.label)}</p>${direction}${undo}` : ''}<ol>${participants.map(step => `<li>${e(step.name)}${step.advice ? ' · replied' : ''}</li>`).join('')}</ol>
+    ${!canTry || stale ? '<p>The version or permissions changed. Ask again from the current rehearsal.</p>' :
       reviewKey ? `<p>Plan only · Compare two changes to the saved ${point.label.toLowerCase()}. You decide what to save.</p>${control('approve', 'Approve crew review')}` :
       live ? `<p>Waiting for the ${e(next.name)}…</p>${control('pause', 'Pause review')}` :
       state === 'paused' ? control('resume', 'Resume review') :
       `<p>${options.dispatch ? 'Open the mission to check this handoff.' : 'Studio dispatch is on hold.'}</p>`}`;
-  const links = revising || point.kept ? `<p><a href="${base}?crewNote=${id}#rehearsal-thread" target="_blank" rel="noopener">Project conversation</a>
+  const links = revising || point.kept || point.verdict ? `<p><a href="${base}?crewNote=${id}#rehearsal-thread" target="_blank" rel="noopener">Project conversation</a>
     ${revising ? `· <a href="${reviewLink(base, review.source, review.previousId)}" target="_blank" rel="noopener">Previous review</a>` : ''}</p>` : '';
-  return panel(`${evidenceLink(base, review)}${proposals}${links}<a href="${base}/missions/${id}" target="_blank" rel="noopener">Open mission in a new tab</a>
+  return panel(`${verdictDirection(base, review)}${evidenceLink(base, review)}${proposals}${links}<a href="${base}/missions/${id}" target="_blank" rel="noopener">Open mission in a new tab</a>
     ${!live && options.current && (ready || stale || stopped || reviewKey) ? `<details><summary>Ask about another moment</summary>${ask()}</details>` : ''}`, live);
 }
