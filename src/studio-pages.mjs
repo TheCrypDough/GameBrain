@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { proposedEdit } from './release-experiment.mjs';
 import { openingId } from './creator-choice.mjs';
+import { reactions } from './first-play.mjs';
 import { storyEvent, storySounds } from './story-game.mjs';
 import { outcomeLabel, outcomeTeams, outcomeTiming, reviewConstraint } from './film-outcomes.mjs';
 import { voiceDraft } from './voice-draft.mjs';
@@ -1711,10 +1712,24 @@ function copyScreeningAction(base, experiment, copyId, separate = false) {
   </form>`;
 }
 
-export function filmOutcomePage(project, { original, selected, src, note, candidate, scope, configured, recent, alternatives, pairs, discussions, sourceCut, experiment, copyId }) {
+export function filmOutcomePage(project, { original, selected, src, note, viewer, candidate, scope, configured, recent, alternatives, pairs, discussions, sourceCut, experiment, copyId }) {
   const base = projectPath(project.id);
   const url = outcomeUrl(base, original.revisionId);
   const current = outcomeUrl(base, original.revisionId, note?.brief_id);
+  const replies = viewer && discussions?.[0]?.replies;
+  const last = replies?.at(-1);
+  const optionsFromLead = last?.proposals;
+  const recommended = optionsFromLead && optionsFromLead.options[optionsFromLead.recommendation - 1];
+  const handoff = last && `<section class="viewer-advice" aria-label="Team response">
+    <p class="cue-change">${e(last.specialist)} · ${last.proposals ? 'Recommendation' : 'Replay check'}</p>
+    ${recommended ? `<h3>${e(recommended.title)}</h3>
+      <p>${e(optionsFromLead.rationale)}</p><p class="muted">Tradeoff · ${e(recommended.tradeoff)}</p>` :
+      `<p class="prose">${e(last.answer)}</p>`}
+    <div class="row"><a href="${base}/missions/${discussions[0].id}">${last.proposals ? 'Review both proposals' : 'Review the discussion'} →</a>
+      ${replies.length > 1 ? `<details><summary>Specialist replies</summary>
+        ${replies.slice(0, -1).map(r => `<p class="prose"><b>${e(r.specialist)}</b> · ${e(r.answer)}</p>`).join('')}
+      </details>` : ''}</div>
+  </section>`;
   const routes = (paths, key) => options(Object.fromEntries([...paths].map(([id, path]) => [id, outcomeLabel(path.reference)])), key);
   const ref = selected.reference;
   const field = (name, value) => `<input type="hidden" name="${name}" value="${e(value)}">`;
@@ -1736,7 +1751,7 @@ export function filmOutcomePage(project, { original, selected, src, note, candid
         ${canPlanCanvasReply(scope) ? '<label class="check"><input type="checkbox" name="teamPlan" value="yes" checked>Ask the Main Studio Agent for two proposals</label>' : ''}
         <button class="action">${scope.mode === 'yolo' ? 'Send to team · Scoped YOLO' : 'Draft review mission'}</button>
       </form>`}
-    ${discussions.map(item => `<p><a href="${base}/missions/${e(item.id)}">Team discussion · ${e(item.goal)}</a></p>`).join('')}
+    ${discussions.slice(handoff ? 1 : 0).map(item => `<p><a href="${base}/missions/${e(item.id)}">Team discussion · ${e(item.goal)}</a></p>`).join('')}
     </section>`;
   const compare = note && `<section class="panel">
     <h2>Revise and compare</h2>
@@ -1762,10 +1777,18 @@ export function filmOutcomePage(project, { original, selected, src, note, candid
     </section>`;
   return layout('Review a film outcome', `<div class="hero guide-hero">
     <a class="back" href="${base}/revisions/${e(original.revisionId)}/play">← Play ${e(original.label)}</a>
-    <h1>Review a film outcome</h1><a class="quiet" href="${base}/canvas">Project Canvas</a>
+    <h1>Review a film outcome</h1><div class="row"><a class="quiet" href="${base}/canvas">Project Canvas</a>
+      <a class="quiet" href="${base}/revisions/${original.revisionId}/first-choice">${viewer ? 'Viewer responses' : 'First viewer'}</a></div>
     <p>${e(project.title)} · ${e(original.label)} · Private review</p></div>
     <div class="outcome-review">
-      ${note ? `<div class="row"><h2>${e(outcomeLabel(ref))}</h2><a href="${url}">Review another path</a></div>` :
+      ${viewer ? `<div class="viewer-review"><section class="viewer-reaction">
+        <p class="cue-change">Viewer response · ${reactions[viewer.reaction]}</p>
+        <blockquote>“${e(viewer.observation)}”</blockquote>
+        <p>${ref.trigger === 'wait' ? 'They reported waiting. Replay without touching the controls. Could you read both options before the cut?' :
+          'They reported choosing an action. Replay it. What in the next shot tells you what changed?'}</p>
+        ${note ? `<p class="prose"><b>Your direction</b> · ${e(observation(note))}</p>` : ''}
+      </section>${handoff || ''}</div>` : ''}
+      ${note || viewer ? `<div class="row"><h2>${e(outcomeLabel(ref))}</h2><a href="${url}">Review another path</a></div>` :
         `<details class="panel outcome-picker"><summary>Choose a path · ${e(outcomeLabel(ref))}</summary>
           <nav aria-label="Paths in the film">${[...original.paths].map(([key, item]) =>
             `<a href="${url}?route=${e(key)}"${key === ref.key ? ' aria-current="page"' : ''}>${e(outcomeLabel(item.reference))}</a>`).join('')}</nav>
@@ -1776,13 +1799,14 @@ export function filmOutcomePage(project, { original, selected, src, note, candid
       </div>
       <p><strong>${ref.trigger === 'wait' ? 'Leave the controls untouched' : 'Choose “' + e(ref.action) + '”'}</strong> · ${e(outcomeTiming(ref))}
         These clips play separately. Replay the full film to judge the cut.</p>
-      ${note ? `${experiment ? experimentSummary(base, experiment, true) : `<blockquote class="prose">${e(observation(note))}</blockquote>`}
+      ${note ? `${experiment ? experimentSummary(base, experiment, true) : viewer ? '' : `<blockquote class="prose">${e(observation(note))}</blockquote>`}
         <div class="detail-grid comparison-grid">${experiment ? compare + review : review + compare}</div>` :
-        `<form class="panel" method="post" action="${url}">
+        `<form class="panel" method="post" action="${url}${viewer ? '?response=' + viewer.id : ''}">
           ${request('note')}${field('route', ref.key)}${field('manifest', ref.manifest)}
-          ${area('observation', 'What did you notice? What should happen instead?', 900)}
-          <p>Save a private Canvas note on ${e(outcomeLabel(ref))}. You can ask specialists after saving.</p>
-          <button class="action">Save outcome note</button></form>`}
+          ${area('observation', viewer ? 'What should the team try on this path?' : 'What did you notice? What should happen instead?', 900)}
+          <p>${viewer ? 'Only your direction and the saved path go into the Canvas note. You can invite the team after saving.' :
+            'Save a private Canvas note on ' + e(outcomeLabel(ref)) + '. You can ask specialists after saving.'}</p>
+          <button class="action">${viewer ? 'Save my direction' : 'Save outcome note'}</button></form>`}
       ${recent.length ? `<h2>Recent notes on this revision</h2><ul class="index">${recent.map(item =>
         `<li><a href="${outcomeUrl(base, original.revisionId, item.id)}">${e(outcomeLabel(item.outcome))}</a>
           <p class="prose">${e(observation(item))}</p></li>`).join('')}</ul>` : ''}
@@ -2798,7 +2822,8 @@ export function playPage({ title, label, src, back, backLabel, build, crew, capt
     <div class="hero${fitGame ? ' world-player' : linkedRelease ? ' feedback-screen' : capture?.plan ? ' practice-title' : ''}">${fitGame ? '<div class="world-stage">' : ''}
       ${releaseBack(back, backLabel, linkedRelease)}
       ${capture?.plan ? `<h1>${e(label)}</h1>` : `<h1>${e(title)}</h1><p>${e(label)}</p>`}
-      ${capture && playableFilm && !capture.plan ? `<a class="quiet" href="${outcomeUrl(projectPath(capture.projectId), capture.revisionId)}">Review outcomes</a>` : ''}
+      ${capture && playableFilm && !capture.plan ? `<a class="quiet" href="${outcomeUrl(projectPath(capture.projectId), capture.revisionId)}">Review outcomes</a>
+        <a class="quiet" href="${projectPath(capture.projectId)}/revisions/${capture.revisionId}/first-choice">First viewer</a>` : ''}
       ${capture?.outcome && capture.outcome.revision_id !== capture.revisionId ? `<a class="action" href="${outcomeUrl(
         projectPath(capture.projectId), capture.outcome.revision_id, capture.outcome.brief_id)}&amp;candidate=${e(capture.revisionId)}">Compare with original outcome</a>` : ''}
       ${liveDialogue ? '<p class="muted">This game offers AI character dialogue. Your messages are sent to the game host’s local model.</p>' : ''}
@@ -2854,6 +2879,7 @@ export function playPage({ title, label, src, back, backLabel, build, crew, capt
     ${gameplay ? gameplayTools(gameplay, 'player') : ''}
     ${fitGame ? '' : capture?.plan ? `<div class="practice-stage">${player}${practicePaths(capture)}</div>
       <div class="row"><a class="quiet" href="${outcomeUrl(projectPath(capture.projectId), capture.revisionId)}">Review outcomes</a>
+        <a class="quiet" href="${projectPath(capture.projectId)}/revisions/${capture.revisionId}/first-choice">First viewer</a>
         <a class="quiet" href="${e(download)}">Download playable film ZIP</a></div>` : player}
     ${experience ? '<script src="/release-experience.js" defer></script>' : ''}
     ${characters ? `<section class="panel feedback"><h2>Live characters in this revision</h2>

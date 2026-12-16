@@ -1488,6 +1488,20 @@ Schema 88 keeps the revision, selected proposal and draft version together in St
 
 Run `node --test --test-name-pattern="one idea follows|timed choices preserve" test/creative-guide.test.mjs test/playable-film.test.mjs` with `GAMEBRAIN_TEST_FFMPEG=1` and `GAMEBRAIN_TEST_CHROMIUM` set to your browser executable. The [creator test](../test/creative-guide.test.mjs) uses three generated clips and tones. Set `GAMEBRAIN_TEST_PATHS_OPENBOT` to an installed Ollama model name for live planning. The [screening test](../test/playable-film.test.mjs) also restores a schema 87 copy and checks which links can be recovered.
 
+#### Invite a viewer to try a choice
+
+**First viewer** on a playable revision opens a private screening. Try it with [a choice you wrote](#create-a-choice-before-filming) or one the team proposed. A viewer might say “I was reading the second option when the train pulled away.” Find out whether they pressed **Stay outside** or the film chose it for them.
+
+1. Review the whole saved revision, including every ending, sound and caption. Choose **Create single-use link**. The first person to start can play this version for up to 15 minutes from creation. Share the link privately. A loopback link works on this computer only. Keep Studio signed in. **End screening** stops further access through the link. Someone can keep media they already received.
+2. The viewer chooses **Start screening**, plays the film and selects **Finish viewing**. They can share a reaction and a short note, with or without a path, or leave without submitting. When supported by the player, the form offers paths whose destination began playing. The viewer must opt in to include one. A button and a timeout stay distinct even if both start the same clip.
+3. Return to **First viewer** on that revision. **Review this choice** opens the before and after clips for the reported path. Replay the full film with the timer on. Can you read both options before the cut? Without a shared path, start with the opening. Studio will keep the note without guessing a scene.
+4. Write your own direction and choose **Save my direction**. For example, “Hold the last frame long enough to read both options. Keep the train leaving if no one acts.” This posts your words and the exact path on Canvas. The viewer’s original quote stays in the private review. Choose **Choice and timing** to involve the Gameplay Designer and Playability Specialist, then review the mission or use your existing Scoped YOLO permissions.
+5. Choose **Reopen your direction** on the response. The latest completed team review appears beside it. Read the individual replies and, if you requested two proposals, the Main Studio Agent’s recommendation and tradeoff. You choose what to try. Text specialists work from your direction and path details. Verify the result in playback.
+
+An invitation identifies a session. A response records what a viewer reported. Neither establishes that two people participated or that a revision passed QA. The offline ZIP plays independently and sends no responses to Studio.
+
+Schema 97 adds private response records with links to the original revision and any direction you save. Stop Studio and back up the database with managed assets before upgrading. For rollback preserve later work and restore the earlier backup with its matching app in a separate location. [Invite lifetime and upgrade checks](../test/film-feedback.test.mjs) · [Two screenings, specialist handoffs and relocated restore](../test/creative-guide.test.mjs)
+
 #### Make waiting a choice
 
 A button labeled “Wait” still requires a click. To give silence a consequence, open **Content Studio → Playable film**, add the choices and set each destination. Under **If the viewer does nothing**, select the choice that should happen automatically. Set the decision time to 2–30 whole seconds. Leave **Wait for a decision** selected for ordinary branching.
