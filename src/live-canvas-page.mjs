@@ -555,6 +555,57 @@ function checkBothExits(base, selected, { routes, scopeId, mode, manifestSha256 
     </form></details>`;
 }
 
+export function crewUpdate(base, row) {
+  if (!row) return '';
+  const proposal = row.proposal && JSON.parse(row.proposal);
+  const chosen = proposal && proposal.options[proposal.recommendation - 1];
+  const other = proposal && proposal.options[2 - proposal.recommendation];
+  const latest = chosen ? `<strong>${e(row.specialist)} recommends “${e(chosen.title)}”</strong>
+    <p>${e(proposal.rationale)}</p>
+    <p><strong>${e(chosen.tasks[0].specialist)}</strong> · ${e(chosen.tasks[0].instructions)}</p>
+    <details><summary>Alternative · ${e(other.title)}</summary>
+      <p>${e(other.tasks[0].instructions)}</p>
+      <p>${e(other.tradeoff)}</p>
+    </details>` : row.answer ? `<strong>${e(row.specialist)}</strong><p>${e(row.answer)}</p>` : '';
+  const action = chosen ? 'Compare both tests' : row.state === 'draft' ? 'Review draft' : 'Open discussion';
+  return `<div class="lc-crew-reply" data-review-mission="${e(row.id)}" data-review-state="${e(row.state)}">
+    <p class="lc-mark">${e(row.mark)}</p><p>${e(row.goal)}</p>${latest}
+    <a ${open} href="${base}/missions/${e(row.id)}">${action} ↗</a></div>`;
+}
+
+function crewReview(base, { crew, crewReply, feed, filmPaths, missionDispatch }) {
+  if (!crew) return '';
+  const { chat } = feed;
+  const paths = crew.format === 'interactive';
+  const prompt = paths ? 'What did you expect to happen on that path? What happened instead?' :
+    crew.format === 'film' ? 'What did you notice when the picture or sound changed?' :
+      'What did you try, what did you expect and what happened?';
+  const canAsk = chat?.compare && (!paths || filmPaths?.length);
+  return `<details class="lc-check lc-crew" data-crew-review="${crew.key}">
+    <summary>${crew.original ? 'Review with the original team' : 'Review with a suggested team'}</summary>
+    ${crew.title ? `<p><strong>${e(crew.title)}</strong> · ${e(crew.goal)}</p>` : ''}
+    <p>${crew.members.map(e).join(' → ')} → Main Studio Agent</p>
+    <p>Describe what you noticed. The team suggests two tests using your report and saved records. They can’t watch or play this version.</p>
+    <div data-crew-update>${crewUpdate(base, crewReply)}</div>
+    ${canAsk ? `<form data-crew-form method="post" action="${base}/canvas">
+      <input type="hidden" name="crewKey" value="${crew.key}">
+      <input type="hidden" name="scopeId" value="${e(chat.scopeId)}">
+      <input type="hidden" name="requestId" value="${randomUUID()}">
+      <input type="hidden" name="source" value="${e(crew.source)}">
+      <input type="hidden" name="revisionId" value="${e(crew.revisionId)}">
+      ${paths ? `<label>Path you tried<select required name="route"><option value="">Select a path</option>
+        ${filmPaths.map(path => `<option value="${e(path.key)}">${e(path.label)}</option>`).join('')}</select></label>
+        <input type="hidden" name="manifest" value="${crew.manifest}">` : ''}
+      ${crew.source === 'preview' ? `<input type="hidden" name="positionMs">
+        <button type="button" class="quiet" data-crew-time hidden>Use playback time</button>` : ''}
+      <label>${prompt}<textarea name="question" rows="3" maxlength="${specialistMessageLimit}" required></textarea></label>
+      <button type="submit" class="action">${chat.mode === 'yolo' ? 'Ask the team · Scoped YOLO' : 'Draft team review'}</button>
+      ${missionDispatch ? '' : '<small>Dispatch held. The team will wait until dispatch resumes.</small>'}
+      <button type="button" data-recheck-scope class="quiet" hidden></button><p role="status"></p>
+    </form>` : `<a ${open} href="${base}/missions?agents=1#scope">Set up specialist and Main Studio Agent planning ↗</a>`}
+  </details>`;
+}
+
 function productionPanel(base, { direction, view, cinema, selected }) {
   if (cinema?.events?.length) return `<section class="lc-check">
     <h2>${cinema.recut ? 'Retest the revised scene' : 'Try the return to play'}</h2>
@@ -639,7 +690,7 @@ export function liveCanvasPage(project, settings) {
           <div class="lc-screen">${preview(base, settings)}</div>
           ${settings.teaserMoment ? `<a class="lc-teaser" ${open} href="${momentPath(base, selected.id, settings.teaserMoment)}">Make a teaser ↗</a>` : ''}
           ${sceneHistory(project.id, target, settings)}
-          ${discussion ? '' : trial ? checkPanel(base, trial) : productionPanel(base, settings)}
+          ${discussion ? '' : trial ? checkPanel(base, trial) : productionPanel(base, settings) + crewReview(base, settings)}
           ${selected && !trial ? `<div data-working>${workingPanel(project.id, settings.working, selected.id)}</div>
             <p role="status" data-working-status></p>` : ''}
           ${discussion ? '<details class="lc-review-tools"><summary>More project tools</summary>' : ''}

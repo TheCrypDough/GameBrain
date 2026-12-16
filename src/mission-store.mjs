@@ -50,6 +50,7 @@ import { createSpecialistConversations, specialistMessageLimit } from './special
 import { selectAdvice } from './advice-check.mjs';
 import { canConsultSpecialists, departmentNominees, findSpecialist, specialistConsultant, specialistNamed } from './specialist-roster.mjs';
 import { creativeGuides, guidedCrewLimit, transitionTeam } from './creative-guide.mjs';
+import { createRevisionCrew, revisionReviewSource } from './revision-crew.mjs';
 import { createTeamChecks } from './team-check.mjs';
 import { productionHandoff, prototypePhonePlan, reviewMove, savedGame } from './production-handoff.mjs';
 import { comparisonCrew, comparisonDiscussion, comparisonPlanSource, comparisonReports, comparisonRoles, comparisonStudy } from './comparison-coaching.mjs';
@@ -202,6 +203,7 @@ const allowsFrozenDesktopStartup = (scope, inputs) => scope.actions.includes('te
 export function createMissionStore(db, write, requireProject, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
   marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserReports, canvasVersions, content, canvas, playableFilms, releaseGuide) {
   const teamChecks = createTeamChecks(db, canvasOption, browserReports);
+  const revisionCrew = createRevisionCrew(db, canvas, playableFilms, canvasOption);
   function scope(projectId) {
     const row = db.prepare(`SELECT s.*, r.scope_id IS NOT NULL AS automaticCouncil, tools.scope_id IS NOT NULL AS automaticToolSearch
       FROM execution_scope s LEFT JOIN automatic_council_scope r ON r.scope_id = s.id
@@ -2607,6 +2609,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
   return {
     scope,
     teamChecks,
+    revisionCrew,
     productionHandoff(projectId, id, kind, briefId) {
       return productionHandoff(db, canvasOption, projectId, id, kind, briefId);
     },
@@ -3337,7 +3340,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     directQuestion(projectId, requestId) {
       return Boolean(questionRequest(projectId, requestId)?.direct);
     },
-    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds, teamPlan, focus, assignments, compareAction = '', view, checkAdvice, delegate, playableGuide, audienceGuide, productionGuide, outcomeReview, cueDelay, filmFindingId, screening, impressions, study, cueBrief, cueRequest, repeat, repeatAction, focusDetail, observation, comparison, transition, transitionClue, exitReportId, exitReplyId, returnComparisonId, firstPlayId, ideaMeeting }, validateTask) {
+    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds, teamPlan, focus, assignments, compareAction = '', view, checkAdvice, delegate, playableGuide, audienceGuide, productionGuide, outcomeReview, cueDelay, filmFindingId, screening, impressions, study, cueBrief, cueRequest, repeat, repeatAction, focusDetail, observation, comparison, transition, transitionClue, exitReportId, exitReplyId, returnComparisonId, firstPlayId, ideaMeeting, crewReview }, validateTask) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the Canvas question before sending.');
       const goal = required(question, 'Canvas question', specialistMessageLimit);
       const roles = [...new Set(roleIds)].map(findSpecialist);
@@ -3354,7 +3357,13 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const firstReport = repeat?.kind === 'first';
       const investigation = firstReport && { detail: required(focusDetail, 'Detail to check', 60),
         roles: repeat.roles, changes: repeat.changes };
-      if (impressions) {
+      if (crewReview) {
+        if (kind !== 'direct' || !view || postId || !teamPlan || compareAction ||
+            (delegate !== undefined && !Object.hasOwn(creativeGuides, delegate))) {
+          throw new StudioError('Reopen this version to review it with the crew.', 409);
+        }
+        if (delegate) roles.unshift(findSpecialist(creativeGuides[delegate].lead));
+      } else if (impressions) {
         if (kind !== 'direct' || postId || teamPlan || transition || comparison || review || view || screening || cueRequest || filmFindingId ||
             !['game', 'film'].includes(delegate) || !isDeepStrictEqual(roleIds, creativeGuides[delegate].team.map(([id]) => id))) {
           throw new StudioError('Reopen the saved response pair with its team.', 409);
@@ -3399,7 +3408,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         (!delegate || delegate === productionGuide) && !compareAction && planningFocus === guide.focus &&
         (productionGuide === 'film' || (requireProject(projectId).media === 'game' && !canvas.note(projectId, postId))) &&
         guide.team.every(([id]) => roleIds.includes(id)) && productionGuide;
-      if (productionKind || comparison || transition) {
+      if (productionKind || comparison || transition || crewReview) {
         assignments = assignments?.filter(item => roleIds.includes(item.roleId) && item.actions.includes('plan'));
       }
       return write(() => {
@@ -3457,6 +3466,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           ...(exitReplyId ? ['exit-response', exitReplyId] : []),
           ...(returnComparisonId ? ['cue-review', returnComparisonId] : []),
           ...(firstPlayId ? ['first-play', firstPlayId] : []),
+          ...(crewReview ? ['revision-review', crewReview.key, crewReview.outcome?.key] : []),
           ...(direct ? [binding] : []),
           ...(checkAdvice ? ['check-advice', checkAdvice.designChoice, checkAdvice.testChoice] : []),
           ...(teamPlan ? ['team', planningFocus, compareAction] : [])])).digest('hex');
@@ -3475,7 +3485,17 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           throw new StudioError('The replay changed. Reopen your check before reporting back.', 409);
         }
         let reviewed;
-        if (impressions) {
+        if (crewReview) {
+          const crew = revisionCrew.resolve(projectId, binding.revisionId, binding.source);
+          if (!crew || crew.key !== crewReview.key || crew.delegate !== delegate || !isDeepStrictEqual(crew.roles, roleIds)) {
+            throw new StudioError('This crew does not match the saved version. Reopen Canvas.', 409);
+          }
+          if (binding.ms !== null) {
+            const duration = content.recutDuration(projectId, binding.revisionId);
+            if (duration && binding.ms >= duration) throw new StudioError('Mark a moment inside this cut.', 409);
+          }
+          reviewed = revisionReviewSource(crew, planningReference(projectId, null, binding), crewReview.outcome);
+        } else if (impressions) {
           const saved = comparisons.get(projectId, impressions.comparisonId);
           const pair = comparisons.impressions.review(projectId, saved.id, impressions.reviewId);
           if (pair.medium !== delegate || (pair.medium === 'game' && !saved.verdict)) {
@@ -3584,7 +3604,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           firstReport ? 'Check the audience report' : repeat ? 'What did the check miss?' :
           cueEdit ? 'Compare sound timing' : viewer ? 'Review a first screening' : moment ? 'Review a film moment' : returnComparisonId ? 'Review the return to play' :
             transition ? 'Plan the return to play' : ideaMeeting && !delegate ? 'Explore the idea with the leads' :
-            delegate ? 'Guided team discussion' : checkAdvice ? 'Canvas advice check' :
+            crewReview ? 'Review this version with the team' : delegate ? 'Guided team discussion' : checkAdvice ? 'Canvas advice check' :
             teamPlan ? 'Canvas team plan' : 'Canvas specialist question';
         const id = create(projectId, { briefId: source.briefId, title, goal });
         if (moment || review) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, review?.findingId ?? moment.id);
@@ -3624,7 +3644,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           taskIds.push(insertTask(id, index + 1, task, input));
         }
         if (teamPlan) {
-          const singlePlan = Boolean(ideaMeeting || comparison || review || productionKind || transition) || playable || audiencePlan || outcomeReview || (delegate && !compareAction && planningFocus === creativeGuides[delegate].focus);
+          const singlePlan = Boolean(ideaMeeting || comparison || review || productionKind || transition || crewReview) || playable || audiencePlan || outcomeReview || (delegate && !compareAction && planningFocus === creativeGuides[delegate].focus);
           addCanvasPlanner(projectId, current, id, roles.length + 1, source, assignments,
             { canvasQuestion: { scopeId }, canvasTeamReview: { focus: planningFocus || goal,
               ...(comparison && { comparisonId: comparison.id }),

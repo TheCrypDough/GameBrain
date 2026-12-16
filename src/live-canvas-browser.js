@@ -7,6 +7,8 @@ const result = find('[data-result]');
 const latest = find('[data-latest]');
 const working = find('[data-working]');
 const compose = find('[data-compose]');
+const crew = find('[data-crew-review]');
+const crewTime = crew?.querySelector('[data-crew-time]');
 const capture = find('[data-capture-form]');
 const feedback = find('[data-player-status]');
 const player = find('iframe.web-player');
@@ -154,6 +156,7 @@ async function refresh(own = false) {
       headers: { Accept: 'application/json', ...(tag && { 'If-None-Match': tag }),
         ...(follow && { [comparison ? 'X-Canvas-Comparison' : 'X-Canvas-Recheck']: comparison || replay.dataset.parent, 'X-Canvas-Followup': follow }),
         ...(root.dataset.revision && { 'X-Canvas-Revision': root.dataset.revision }),
+        ...(crew && { 'X-Canvas-Crew': crew.dataset.crewReview }),
         ...(src && { 'X-Canvas-Screening': src.split('/')[2] }) },
       redirect: 'error', signal: AbortSignal.timeout(12000)
     });
@@ -196,6 +199,22 @@ async function refresh(own = false) {
         }
       }
       if (feed.posts !== previous?.posts) updatePosts(feed.posts, own);
+      if (crew && feed.crewUpdate !== undefined && feed.crewUpdate !== previous?.crewUpdate) {
+        const update = crew.querySelector('[data-crew-update]');
+        const focused = update.contains(document.activeElement);
+        const open = update.querySelector('details')?.open;
+        const prior = update.firstElementChild?.dataset.reviewMission;
+        update.innerHTML = feed.crewUpdate;
+        const current = update.firstElementChild?.dataset;
+        if (open && prior === current?.reviewMission && update.querySelector('details')) update.querySelector('details').open = true;
+        if (focused) (update.querySelector('summary, a') ?? crew.querySelector('summary')).focus({ preventScroll: true });
+        const receipt = crew.querySelector('[data-crew-receipt]');
+        if (receipt && receipt.dataset.crewReceipt === current?.reviewMission &&
+            (current.reviewState !== receipt.dataset.sentState || update.querySelector('strong'))) {
+          if (receipt.contains(document.activeElement)) update.querySelector('a').focus({ preventScroll: true });
+          notice(receipt, '');
+        }
+      }
       const empty = find('[data-empty]');
       if (empty && !feed.latest && feed.firstSteps !== previous?.firstSteps && empty.innerHTML !== feed.firstSteps) {
         const focus = empty.contains(document.activeElement) && document.activeElement;
@@ -267,6 +286,8 @@ refresh();
 
 function notice(node, text, path, label) {
   delete node.dataset.recheckNotice;
+  delete node.dataset.crewReceipt;
+  delete node.dataset.sentState;
   node.textContent = text;
   if (path) {
     const link = document.createElement('a');
@@ -490,11 +511,12 @@ root.addEventListener('submit', async event => {
   const proposal = form.matches('[data-proposal]');
   const checking = form === review;
   const trial = form.matches('[data-trial]');
+  const reviewCrew = form.matches('[data-crew-form]');
   const direction = form.matches('[data-replay-edit], [data-replay-craft], [data-replay-alternative]');
-  if (!finding && !brief && !version && !proposal && !checking && !trial && !direction && !form.matches('[data-leads]')) return;
+  if (!finding && !brief && !version && !proposal && !checking && !trial && !direction && !reviewCrew && !form.matches('[data-leads]')) return;
   event.preventDefault();
   if (form.getAttribute('aria-busy') === 'true') return;
-  const output = trial || checking || direction ? form.querySelector('[role="status"]') : version ? find('[data-working-status]') : finding ? feedback : result;
+  const output = trial || checking || direction || reviewCrew ? form.querySelector('[role="status"]') : version ? find('[data-working-status]') : finding ? feedback : result;
   if (finding && find('[data-capture]')?.disabled) {
     notice(output, 'Wait for the requested frame before saving.');
     return;
@@ -515,7 +537,7 @@ root.addEventListener('submit', async event => {
     const data = await response.json();
     if (!response.ok) {
       notice(output, data.error || 'Could not save this change.');
-      if (trial && ['recheck', 'discuss'].includes(fields.get('intent')) && response.status === 409) {
+      if ((reviewCrew || trial && ['recheck', 'discuss'].includes(fields.get('intent'))) && response.status === 409) {
         if (running) await running;
         await refresh();
         const scope = previous?.chat;
@@ -526,11 +548,11 @@ root.addEventListener('submit', async event => {
           if (scope?.compare) {
             // A feed refresh must never switch an unsent draft to automatic mode.
             const ready = scope.mode === 'yolo';
-            choose.textContent = ready ? (comparison ? 'Use Scoped YOLO for this question' : 'Use Scoped YOLO for this follow-up') : 'Use approval before replies';
+            choose.textContent = ready ? (reviewCrew || comparison ? 'Use Scoped YOLO for this question' : 'Use Scoped YOLO for this follow-up') : 'Use approval before replies';
             choose.onclick = () => {
               form.elements.scopeId.value = scope.scopeId;
               form.querySelector('[type=submit]').textContent = ready ? 'Ask the team · Scoped YOLO'
-                : comparison ? 'Draft team discussion' : 'Draft a team follow-up';
+                : reviewCrew ? 'Draft team review' : comparison ? 'Draft team discussion' : 'Draft a team follow-up';
               choose.hidden = true;
               notice(output, ready ? 'Sending will start the team automatically.' : 'Sending will create a draft for your approval.');
             };
@@ -563,6 +585,15 @@ root.addEventListener('submit', async event => {
       form.querySelector('[type=submit]').hidden = true;
       notice(output, 'Direction saved.', data.url.slice(base.length), 'Continue with this edit ↗');
       output.querySelector('a').focus({ preventScroll: true });
+    } else if (reviewCrew) {
+      form.elements.requestId.value = data.nextId;
+      form.elements.question.value = '';
+      form.querySelector('[data-recheck-scope]').hidden = true;
+      const ready = data.mode === 'yolo';
+      notice(output, ready ? 'Review queued under Scoped YOLO.' : 'Approve the draft to start the review.',
+        '/missions/' + data.id, ready ? 'Open review ↗' : 'Review mission ↗');
+      output.dataset.crewReceipt = data.id;
+      output.dataset.sentState = ready ? 'ready' : 'draft';
     } else if (trial) {
       form.reset();
       form.elements.requestId.value = data.nextId;
@@ -667,6 +698,20 @@ function clearMark() {
   mark.textContent = 'Mark time';
 }
 if (video) {
+  if (crewTime) {
+    crewTime.hidden = false;
+    crewTime.addEventListener('click', () => {
+      const field = crewTime.form.elements.positionMs;
+      if (field.value) {
+        field.value = '';
+        crewTime.textContent = 'Use playback time';
+      } else {
+        const ms = Math.round(video.currentTime * 1000);
+        field.value = String(ms);
+        crewTime.textContent = 'Remove time · ' + (ms / 1000).toFixed(3) + ' s';
+      }
+    });
+  }
   // Only undo a mute this exercise applied. An already silent player stays
   // silent and any volume or mute changes the creator makes take precedence.
   let temporaryMute = false;

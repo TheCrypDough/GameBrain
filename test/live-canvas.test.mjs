@@ -2600,7 +2600,11 @@ test('chat, findings, specialist drafts and new revisions leave an active game a
   assert.equal(await phone.locator('#lc-text').inputValue(), 'Draft on my phone');
   await phone.getByText('Post to chat').tap();
   await phone.getByText('Posted to the project conversation.').waitFor();
-  await desktop.locator('.lc-finding summary').click();
+  const finding = desktop.locator('.lc-finding summary');
+  // Let Chrome finish scrolling past the running game before sending the click.
+  await finding.scrollIntoViewIfNeeded();
+  await finding.click();
+  assert.equal(await desktop.locator('.lc-finding').evaluate(panel => panel.open), true);
   await desktop.getByLabel('Finding title').fill('A missing cue');
   await desktop.getByLabel('What happened and how to reproduce it').fill('Signal once and wait.');
   await desktop.getByLabel('Expected result').fill('A new light.');

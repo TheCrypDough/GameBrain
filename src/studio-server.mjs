@@ -148,7 +148,7 @@ import { announcementEditPage, announcementPage, artDirectionPage, artGeneration
 import { createWebBuilds, downloadWebBuild, serveRehearsal, webBuildFingerprint } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 import { maxInspectionImageBytes } from './raster-image.mjs';
-import { liveCanvasPage, liveCanvasFeed, workingPanel } from './live-canvas-page.mjs';
+import { liveCanvasPage, liveCanvasFeed, workingPanel, crewUpdate } from './live-canvas-page.mjs';
 import { filmScene, playableScenes, gameScenes, gameScreeningPath } from './saved-scenes.mjs';
 import { ideaPage, storyEditorPage, videoIdeaPage } from './idea-page.mjs';
 import { ideaDiscussion, ideaRoom, meetingReport } from './idea-room.mjs';
@@ -425,6 +425,7 @@ async function askCanvas(runner, store, projectId, fields, source, meeting) {
   const { scopeId, focus, compareAction, delegate } = fields;
   const teamPlan = fields.teamPlan === 'yes';
   const assignments = teamPlan && await canvasPlanAssignments(runner, scope, scopeId, roleIds);
+  source.checkSession?.();
   if (meeting) {
     meeting.checkSession();
     if (!assignments.some(item => item.agentId === specialistConsultant.id && item.roleId)) {
@@ -2181,6 +2182,32 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           if (method === 'POST' && !operation) {
             const fields = await formData(request);
+            if (fields.crewKey !== undefined) {
+              const { revisionId, source, crewKey, scopeId, route, manifest, positionMs, requestId, question } = fields;
+              const allowed = ['revisionId', 'source', 'crewKey', 'scopeId', 'requestId', 'question', 'route', 'manifest', 'positionMs'];
+              const crew = revisionId && store.missions.revisionCrew.resolve(projectId, revisionId, source);
+              if (!crew || crew.key !== crewKey || (positionMs !== undefined && source !== 'preview') ||
+                  Object.keys(fields).some(key => !allowed.includes(key)) ||
+                  (crew.format !== 'interactive' && (route !== undefined || manifest !== undefined))) {
+                throw new StudioError('Reopen this version to ask its review team.', 409);
+              }
+              let outcome;
+              if (crew.format === 'interactive') {
+                const { paths } = await outcomePaths(store, webBuilds, projectId, revisionId);
+                outcome = selectedOutcome(paths, route, manifest).reference;
+              }
+              const review = await askCanvas(runner, store, projectId, {
+                scopeId, delegate: crew.delegate, teamPlan: 'yes',
+                focus: 'Compare two ways to test the creator’s observation against the intended result. Keep the existing version. Vary one condition at a time. Give each option one planning assignment and an observable pass condition.',
+                ...Object.fromEntries(crew.roles.map(role => ['role-' + role, 'yes']))
+              }, { kind: 'direct', requestId, question, view: { revisionId, source, positionMs },
+                crewReview: { key: crew.key, outcome },
+                checkSession() {
+                  if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.', 401);
+                } });
+              if (request.headers.accept === 'application/json') return canvasReply(response, { ...review, nextId: randomUUID() }, 201);
+              return redirect(response, `${back}/missions/${review.id}`);
+            }
             if (fields.checkInTask !== undefined) {
               if (!runner.localTextConfigured || typeof runner.validateTask !== 'function') {
                 throw new StudioError('Configure local specialists before discussing an observation.', 409);
@@ -2248,6 +2275,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               } else response.setHeader('X-Canvas-Expired', 'yes');
             }
             const selectedId = request.headers['x-canvas-revision'];
+            const crewKey = request.headers['x-canvas-crew'];
             const follow = request.headers['x-canvas-followup'];
             const parent = request.headers['x-canvas-recheck'];
             const comparison = request.headers['x-canvas-comparison'];
@@ -2255,6 +2283,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const replay = comparison ? store.missions.comparisonReply(projectId, comparison, selectedId ?? '', follow ?? '')
               : follow || parent ? store.missions.replayReply(projectId, parent ?? '', selectedId ?? '', follow ?? '') : null;
             const value = { ...feed, latest, versionKey: working?.key, working: workingPanel(projectId, working, selectedId),
+              ...(crewKey && selectedId && { crewUpdate: crewUpdate(back, store.missions.revisionCrew.latest(projectId, selectedId, crewKey)) }),
               ...(replay && { replay: replayDecision(back, replay), directions: await savedEdits(project, replay.id) }),
               releaseStep: stepFor(selectedId) };
             const tag = '"' + createHash('sha256').update(JSON.stringify(value)).digest('hex') + '"';
@@ -2371,7 +2400,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const voice = enableDictation(response, true);
           response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; frame-src 'self'; media-src 'self'${voice ? ' blob:' : ''}; script-src 'self'; img-src blob:; connect-src 'self'`);
           if (trial?.reply && (trial.recheck || trial.comparisonId)) trial.directions = await savedEdits(project, trial.reply.id, true, scene);
+          const crew = !trial && selected && !view.assetId && store.missions.revisionCrew.resolve(projectId, selected.id, view.id);
           return page(response, liveCanvasPage(project, { feed, selected, revisions: store.comparisonRevisions(projectId),
+            crew, crewReply: crew && store.missions.revisionCrew.latest(projectId, selected.id, crew.key), missionDispatch,
             releaseStep: stepFor(selected?.id),
             checkIn,
             direction: !trial && ['web', 'preview'].includes(view?.id) && store.productionDirection(projectId, selected),
