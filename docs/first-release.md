@@ -120,8 +120,8 @@ Try **“The last train arrives empty. My voice is calling from inside.”** Dec
 
 | Direction | Try this | Where to start |
 | --- | --- | --- |
-| Game | Step aboard. Can the player tell which carriage the voice came from? | Try a first build |
-| Film or video | Let the voice start before the doors open. Watch again with the sound starting later. | Plan shots |
+| Game | Step aboard. Can the player tell which carriage the voice came from? | Make a choice game or Try a first build |
+| Film or video | Let the voice start before the doors open. Watch again with the sound starting later. | Try a two-shot cut or Plan shots |
 | Playable film | Give the viewer a chance to board. Let the train leave if they wait. Try both paths. | Create a choice |
 | Other content | Describe the moment to a listener. Ask what they expect to happen next. | Open Content Studio |
 
@@ -139,13 +139,25 @@ In **Idea and team**, reopen the first discussion. Write what to carry forward o
 
 Come back to **Idea and team** for the [next step in each plan you chose](#take-a-chosen-plan-into-production). Check the specialist’s name and proposal title. For a playable film, **Stage these choices** opens the editor. After saving a private version, [try the paths](#try-the-paths-in-a-private-revision). For other content, **Review this pitch** opens the campaign brief. Where available, **Start separately** opens the project’s usual tools without bringing a proposal along.
 
+#### Make something before setting up the team
+
+Choose **Explore this idea**, give your project a title and set its direction. If you’re already on the film form, use **Save and try a two-shot cut**. On a game form without a model, use **Save and make a choice game**.
+
+*Night Mail* is an editable example. You decide how to adapt it to your private sentence. Both rehearsals work without a model, supplied media or a render worker.
+
+- **Game → Make a choice game**. Find the dock with the sound off. Rewrite the clue and both moves, then use **Play from here** to test your decision. Try a setback. Does it teach you how to recover? **Save and play revision** opens your own copy in Canvas. The browser game contains what you put in the game fields, including the title. Your private brief stays separate. Reopen **Edit decisions** or [export an illustrated game](#export-an-illustrated-game).
+- **Film or video → Try a two-shot cut**. Listen for the train before the picture changes. Set the first sound to silence. Compare **Play example** and **Play my edit**. Write the shots you want to film. The animated stand-ins let you hear and see the timing while you write. **Save private storyboard** keeps both shots, the frame shape and those settings. On a storyboard with only stand-ins, **Save timing as a new version** keeps the previous version available. To make video files, use a separate [render mission](#take-a-chosen-plan-into-production).
+- **Bring in the crew**. With specialist planning configured, request suggestions from the Storyboard Artist and Editor. They receive the written shots and saved settings. Compare the saved version, **Play team** and **Play my edit**. Expand the handoff while paused. **Try team settings** changes the draft and offers an undo until you adjust those settings. You decide which timing to save.
+
+Use **Idea and team** to resume work. The game link follows the latest saved choice game or manual edit from this idea. The film link opens the latest version of the most recently saved practice storyboard in this project. A separate team plan keeps its own links.
+
 #### Try the same scene as a film and a playable film
 
 Choose **Try a playable film** from a film idea, or **Try a standalone film** from a playable idea. This opens a second plan in the same project. Switch versions above the plan. Both keep the opening discussion, brief, project permissions and Library. Each crew keeps its own discussion and selected plans. Creating the second version starts no mission and makes no changes to footage, listings or releases.
 
 In the train example, the Editor might suggest letting the voice start before the doors open. Choose **Bring in the film recommendation** and **Add to my note**. Try writing “Keep the early voice. What happens if I stay on the platform?” The Film Director can set up the choice, the Gameplay Designer can give each action a consequence and the Playability Specialist can check the wait. **Team and question** explains the assignments. A live discussion shows the latest reply and the next specialist’s job. Open **Discussion** for full replies.
 
-Switching with an unsent note opens the other version in a new tab so you can finish writing. The new crew receives the original brief and the words you choose to send. Each version opens its own work first after you choose a plan. Try **Watch the preview** for a rendered cut and **Rehearse without footage** for a playable opening. Without a local model, use **Plan shots** and **Create a choice** by hand.
+Switching with an unsent note opens the other version in a new tab so you can finish writing. The new crew receives the original brief and the words you choose to send. Each version opens its own work first after you choose a plan. Try **Watch the preview** for a rendered cut and **Rehearse without footage** for a playable opening. Without a local model, use **Try a two-shot cut** and **Create a choice** by hand.
 
 Schema 99 adds a separate planning record when a creator asks for the other film version. Existing projects keep their original format, discussions and revisions. Before upgrading a populated Studio, stop it and back up the database and managed assets together. For rollback, restore the pre-upgrade backup with its matching application.
 

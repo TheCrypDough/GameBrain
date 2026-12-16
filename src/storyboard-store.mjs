@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { randomUUID } from 'node:crypto';
+import { stageRecipe } from './animatic.mjs';
 import { clipTimes, cutFormats } from './content-store.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 
@@ -38,6 +39,11 @@ function sequence(fields) {
 function shotText(fields) {
   return { title: required(fields.title, 'Shot name', 80), picture: required(fields.picture, 'Framing and action', 380),
     notes: fields.notes?.trim() ? required(fields.notes, 'Sound or transition notes', 240) : '' };
+}
+
+function setStandIns(content, fields) {
+  const { shots } = stageRecipe(content, fields);
+  for (const { id, ...standIn } of shots) content.shots.find(shot => shot.id === id).standIn = standIn;
 }
 
 function boardRecord({ content, storyboard_id: id, ...row }) {
@@ -188,7 +194,17 @@ export function createStoryboardStore(db, write, project, projectBrief) {
       return { selected, versions, cut, sourceBrief, stills: db.prepare(`${media} AND v.preview IN ${images} ORDER BY a.title, v.created_at DESC`).all(projectId),
         footage: db.prepare(`${media} AND v.preview IN ${videos} ORDER BY a.title, v.created_at DESC`).all(projectId) };
     },
-    create(projectId, fields, plan) {
+    saveTiming(projectId, id, version, fields) {
+      return write(() => {
+        const content = boardContent(get(projectId, id, version));
+        const latest = get(projectId, id);
+        setStandIns(content, fields);
+        if (latest.version <= version + 1 && isDeepStrictEqual(content, boardContent(latest))) return latest.version;
+        if (latest.version !== version) throw new StudioError('Open the latest storyboard to save your timing.', 409);
+        return save(id, version + 1, content);
+      });
+    },
+    create(projectId, fields, plan, rehearsal = false) {
       if (!uuid.test(fields.requestId ?? '')) throw new StudioError('Refresh the storyboard list before creating a sequence.');
       const content = { ...sequence(fields), shots: [] };
       return write(() => {
@@ -200,9 +216,15 @@ export function createStoryboardStore(db, write, project, projectBrief) {
             throw new StudioError('Reopen the chosen film plan before creating the sequence.', 409);
           }
           content.sourcePlanId = plan.id;
-          content.shots = plan.handoff.shots.map((_, i) => ({ id: randomUUID(),
-            ...shotText({ title: fields['title' + i], picture: fields['picture' + i], notes: fields['notes' + i] }) }));
         } else if (fields.planDigest !== undefined) throw new StudioError('Reopen the chosen film plan.', 409);
+        if (plan || rehearsal) {
+          content.shots = Array.from({ length: plan ? plan.handoff.shots.length : 2 }, (_, i) => ({ id: randomUUID(),
+            ...shotText({ title: fields['title' + i], picture: fields['picture' + i], notes: fields['notes' + i] }) }));
+          if (rehearsal) {
+            content.rehearsal = true;
+            setStandIns(content, fields);
+          }
+        }
         const existing = db.prepare('SELECT project_id FROM storyboard WHERE id = ?').get(id);
         if (existing) {
           if (existing.project_id !== projectId) throw new StudioError('Refresh the storyboard list.', 409);
@@ -246,6 +268,7 @@ export function createStoryboardStore(db, write, project, projectBrief) {
             const video = mediaVersion(projectId, fields.videoId, videos, 'footage');
             const [start, end] = video ? clipTimes(fields) : [];
             const shot = { id: shotId, ...shotText(fields), still, video: video && { ...video, start, end } };
+            if (operation === 'save' && shots[index].standIn) shot.standIn = shots[index].standIn;
             if (operation === 'add') shots.push(shot);
             else if (JSON.stringify(shots[index]) === JSON.stringify(shot)) return version;
             else shots[index] = shot;

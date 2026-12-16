@@ -154,6 +154,7 @@ import { maxInspectionImageBytes } from './raster-image.mjs';
 import { liveCanvasPage, liveCanvasFeed, workingPanel, crewUpdate, crewReports } from './live-canvas-page.mjs';
 import { filmScene, playableScenes, gameScenes, gameScreeningPath } from './saved-scenes.mjs';
 import { ideaPage, storyEditorPage, videoIdeaPage } from './idea-page.mjs';
+import { firstSequence, firstStory } from './idea-rehearsal.mjs';
 import { ideaAction, ideaDiscussion, ideaPath, ideaRoom, meetingReport, planReport } from './idea-room.mjs';
 import { canvasTeamDecisions, projectDiscussion, projectTeam } from './project-team.mjs';
 import { firstChoicePage, planStagePage } from './plan-stage-page.mjs';
@@ -235,7 +236,7 @@ const studioId = new RegExp(`^${uuid}$`);
 const liveCanvasRoute = new RegExp(`^/studio/projects/(${uuid})/canvas(?:/(feed|restart|working))?$`);
 const gameScreeningRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/scene-discussion$`);
 const prototypeRoute = new RegExp(`^/studio/projects/(${uuid})/prototype/(${uuid})$`);
-const ideaRoomRoute = new RegExp(`^/studio/projects/(${uuid})/idea$`);
+const ideaRoomRoute = new RegExp(`^/studio/projects/(${uuid})/idea(/rehearse)?$`);
 const teamDiscussionRoute = new RegExp(`^/studio/projects/(${uuid})/team-discussion$`);
 const storyEditorRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/story$`);
 const cinematicRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/cinematics(/returns)?$`);
@@ -1836,7 +1837,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before saving.', 401);
             return store.addRevision(projectId, { label: fields.label, destination: 'browser',
               notes: `Illustrated game edited from ${label}. Playtest this version separately.` }, null, null,
-            { ...candidate, storyEdit: { revisionId, sha256, storyVersion } });
+            { ...candidate, storyEdit: { revisionId, sha256, storyVersion,
+              ...(build.storyEdit?.briefId && { briefId: build.storyEdit.briefId }) } });
           });
           return redirect(response, `/studio/projects/${projectId}/canvas?revision=${id}`);
         }
@@ -1895,6 +1897,40 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const idea = store.studioIdea(projectId, view);
           if (!idea) throw new StudioError('Idea not found in this project.', 404);
           back = view ? path + '?view=' + view : path;
+          const manual = idea.direction === 'film' || (idea.direction === 'game' && Boolean(webBuilds));
+          if (room[2]) {
+            if (!manual || project.media !== idea.direction) throw new StudioError('Choose a game or standalone film first.', 404);
+            const film = idea.direction === 'film';
+            const base = `/studio/projects/${projectId}`;
+            const home = ideaPath(base, idea);
+            const story = !film && firstStory(project.title);
+            if (method === 'GET') {
+              response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') +
+                (film ? "; script-src 'self'; media-src 'self'; connect-src 'self'" : "; script-src 'self'; frame-src 'self'"));
+              return page(response, film ? rehearsalPage(project, firstSequence(project.title), {
+                starter: { home, path: ideaPath(base, idea, '/rehearse'), idea }, renders: []
+              }) : storyEditorPage(project, null, null, null, story, { starter: idea }));
+            }
+            if (!fields) throw new StudioError('Method not allowed.', 405);
+            if (fields.briefId !== idea.brief_id) throw new StudioError('Reopen the original idea.', 409);
+            if (film) {
+              const id = store.storyboards.create(projectId, { ...fields, sourceBriefId: idea.brief_id }, null, true);
+              return redirect(response, `${base}/content/storyboards/${id}/1/rehearse`);
+            }
+            const label = required(fields.label, 'Revision label', 80);
+            const content = editStory(story, fields);
+            const prior = store.ideaStory(projectId, idea.brief_id, label);
+            if (prior && prior.sha256 !== digest(content).toString('hex')) {
+              throw new StudioError('That revision name is already in use. Choose a new name to save your changes.', 409);
+            }
+            const id = prior?.id ?? await webBuilds.assemble([{ path: 'index.html', content }], candidate => {
+              checkSession();
+              return store.addRevision(projectId, { label, destination: 'browser',
+                notes: 'Private choice game from the Night Mail example. Play both paths before sharing.' }, null, null,
+              { ...candidate, storyEdit: { briefId: idea.brief_id, storyVersion } });
+            });
+            return redirect(response, `${base}/canvas?revision=${id}`);
+          }
           const meeting = id => id && store.missions.details(projectId, id);
           const scope = store.missions.scope(projectId);
           const permitted = scope ? canConsultSpecialists(scope) && canPlanCanvasReply(scope) : Boolean(prototypeWorkspace);
@@ -1922,7 +1958,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           if (method === 'GET') {
             response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'; connect-src 'self'");
-            return page(response, ideaRoom(project, idea, { ...options,
+            const saved = manual && (idea.direction === 'game' ? store.ideaStory(projectId, idea.brief_id) :
+              store.storyboards.list(projectId).find(board => board.rehearsal && board.sourceBriefId === idea.brief_id));
+            return page(response, ideaRoom(project, idea, { ...options, manual, saved,
               intro: meeting(idea.intro_mission), plan: meeting(idea.plan_mission), other: meeting(idea.other_mission),
               plans: store.ideaPlans(projectId, view) }));
           }
@@ -1964,8 +2002,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method === 'GET') return page(response, videoIdeaPage(enableDictation(response)));
           if (method !== 'POST') throw new StudioError('Method not allowed.', 405);
           back = path;
-          const project = store.startIdea({ ...await formData(request), media: 'film' });
-          return redirect(response, `/studio/projects/${project.projectId}/canvas`);
+          const fields = await formData(request);
+          const project = store.startIdea({ ...fields, media: 'film' });
+          return redirect(response, `/studio/projects/${project.projectId}/${fields.action === 'rehearse' ? 'idea/rehearse' : 'canvas'}`);
         }
         const prototype = path.match(prototypeRoute);
         if (path === '/studio/idea' || prototype) {
@@ -1998,6 +2037,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const phone = runner.browserQaConfigured && (!scope || canRunBrowserQa(scope));
           const teamAvailable = async () => models.length && (!scope || canConsultSpecialists(scope)) && await runner.localTextReady?.();
           if (method === 'GET') return page(response, ideaPage({ project, brief, source, plan, scope, models, permitted, team: await teamAvailable(), phone,
+            manual: Boolean(webBuilds && (!project || (!source && !plan && store.studioIdea(project.id)?.brief_id === brief.id))),
             setup: project && !source && !permitted && models.length && store.missions.productionSetup(project.id, 'game'),
             browserAvailable: Boolean(runner.browserQaConfigured),
             canReviewClues: runner.canReviewClues,
@@ -2019,8 +2059,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             source.experimentChange = required(fields.experimentChange, 'One change to try', 500);
             source.note += '\nChange to try · ' + source.experimentChange;
           }
-          if (!project && fields.action === 'save') {
-            return redirect(response, `/studio/projects/${store.startIdea(fields).projectId}/canvas`);
+          if (!project && (fields.action === 'save' || (fields.action === 'rehearse' && webBuilds))) {
+            const { projectId } = store.startIdea({ ...fields, media: 'game' });
+            return redirect(response, `/studio/projects/${projectId}/${fields.action === 'rehearse' ? 'idea/rehearse' : 'canvas'}`);
           }
           const mode = choice(fields.action, { mission: true, yolo: true }, 'execution mode');
           const crew = choice(fields.crew, { solo: true, team: true }, 'prototype team');
@@ -5513,9 +5554,18 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 team: store.missions.stageTeam(projectId, board), renders: store.content.animatics(projectId, board)
               }));
             }
-            if (!configured) throw new StudioError('Configure local FFmpeg and Chromium before making stand-ins.', 409);
+            if (method !== 'POST') throw new StudioError('Method not allowed.', 405);
             const fields = await formData(request);
             back = path;
+            if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again to continue.', 401);
+            if (fields.intent === 'timing') {
+              if (board.shots.some(shot => shot.video) || board.shots.some((_, i) => fields['take' + i])) {
+                throw new StudioError('Save your footage separately before changing the timing.', 409);
+              }
+              const saved = store.storyboards.saveTiming(projectId, boardId, selected, fields);
+              return redirect(response, `${list}/${boardId}/${saved}/rehearse`);
+            }
+            if (!configured) throw new StudioError('Configure local FFmpeg and Chromium before making stand-ins.', 409);
             if (url.searchParams.has('access')) {
               if (latest !== selected || !board.shots.some(shot => !shot.video)) throw new StudioError('Open the latest storyboard with empty shots.', 409);
               await allowProduction(request, session, projectId, 'film', fields);

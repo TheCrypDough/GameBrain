@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { readIdea } from './idea-paths.mjs';
-import { stageRecipe } from './animatic.mjs';
+import { stageRecipe, stageSummary } from './animatic.mjs';
 import { planStageRequest, stageActions, stageBoard, stageOutputs, stageTeamShots } from './plan-stage.mjs';
 import { filmFinding } from './film-feedback.mjs';
 import { screeningReport } from './first-screening.mjs';
@@ -3961,7 +3961,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             : staging ? 'Rehearse the written shots in order with the closest available stand-ins and one thing to listen for.'
             : 'Review the visual sequence and hand off the shots, coverage gaps and continuity checks for a rough cut.' });
         const storyboard = { title: board.title, format: board.format, intent: board.intent, version: board.version,
-          shots: board.shots.map(({ title, picture, notes, still, video }) => ({ title, picture, notes,
+          shots: board.shots.map(({ title, picture, notes, still, video, standIn }) => ({ title, picture, notes,
+            ...(standIn && !video && { savedStandIn: stageSummary(standIn) }),
             ...(still && { stillReference: `${still.title} · ${still.label}` }),
             ...(video && { footage: `${video.title} · ${video.label}`, startSeconds: video.start / 1000, endSeconds: video.end / 1000 }) })) };
         if (staging) storyboard.staging = true;

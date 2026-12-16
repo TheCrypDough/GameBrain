@@ -237,7 +237,7 @@ const executable = process.env.GAMEBRAIN_FFMPEG ?? 'ffmpeg';
 const probe = process.env.GAMEBRAIN_FFPROBE ?? 'ffprobe';
 const renderEnabled = process.env.GAMEBRAIN_TEST_FFMPEG === '1';
 
-async function crewStudio(t, { model, delegate, fixture, packets, recovery, transport = false }) {
+async function crewStudio(t, { model, delegate, fixture, packets, recovery, transport = false, offline = false }) {
   const mediaRoot = await mkdtemp(join(tmpdir(), 'gamebrain-guide-film-'));
   const state = join(mediaRoot, 'studio');
   if (recovery) await mkdir(state);
@@ -281,7 +281,8 @@ async function crewStudio(t, { model, delegate, fixture, packets, recovery, tran
   const ffmpeg = renderEnabled ? createFilmRunner({ jobs: store.ffmpegJobs, scratchRoot: join(mediaRoot, 'render-work'),
     libraryFiles, reviewMedia, webBuilds, getWebRevision: store.revisionWebBuild, getRevisionPreview: store.revisionPreview,
     executable, probe, browser: chrome }) : undefined;
-  const runner = createProductionRunner({ browserQa, modelTrial, ffmpeg, openBot: { async listAgents() { return []; } },
+  const runner = offline ? createProductionRunner({ openBot: { async listAgents() { return []; } } }) :
+    createProductionRunner({ browserQa, modelTrial, ffmpeg, openBot: { async listAgents() { return []; } },
     localText: createLocalTextRunner({ jobs: store.ollamaJobs, backend }) });
   const worker = createMissionWorker({ missions: store.missions, runner, interval: 0 });
   const key = 'guided-specialists-fixture';
@@ -337,6 +338,279 @@ async function crewStudio(t, { model, delegate, fixture, packets, recovery, tran
   return { store, runner, worker, send, post, origin, screen, browser, scratchRoot, backend, mediaRoot, reviewMedia, webBuilds, libraryFiles, builds,
     firstPrompt: () => builderPrompt };
 }
+
+test('first private rehearsals need no model, assets, workspace permissions or render worker', async t => {
+  const recovery = {};
+  const { store, send, post, runner } = await crewStudio(t, { offline: true, recovery });
+  assert.equal(runner.localTextConfigured, false);
+  assert.deepEqual(runner.modelTrialOptions, []);
+  const brief = 'Keep the letters in a private locked box. <secret>';
+  for (const [url, direction] of [['/studio/idea', 'game'], ['/studio/idea/video', 'film']]) {
+    const fields = { requestId: randomUUID(), action: 'rehearse', brief, title: 'Night Mail', creator: 'Studio', description: 'In progress' };
+    const direct = await post(url, fields);
+    assert.equal(await post(url, fields), direct);
+    assert.ok(direct.endsWith('/idea/rehearse'));
+    const project = direct.split('/')[3];
+    assert.equal(store.studioIdea(project).direction, direction);
+    assert.equal(store.missions.scope(project), undefined);
+    assert.equal(store.missions.list(project).length, 0);
+    assert.match(await (await send(direct)).text(), /&lt;secret&gt;/u);
+    assert.equal((await send(url, { ...fields, title: 'A second project' })).status, 409);
+  }
+  const make = async direction => {
+    const briefId = randomUUID();
+    const room = await post('/studio/idea/explore', { requestId: briefId, brief });
+    const base = room.slice(0, -5);
+    const project = room.split('/')[3], path = room + '/rehearse';
+    assert.equal((await send(path)).status, 404);
+    await post(room, { intent: 'choose', direction, briefId, title: 'Last letter', creator: 'Studio', description: 'In production' });
+    return { project, room, path, base, briefId };
+  };
+  const game = await make('game'), film = await make('interactive');
+  assert.equal((await send(film.path)).status, 404);
+  assert.ok((await (await send(game.room)).text()).includes(game.path));
+  assert.match(await (await send(game.path)).text(), /&lt;secret&gt;/u);
+  const play = { briefId: game.briefId, title: 'Low tide', theme: 'harbor', objective: 'Catch the last ferry',
+    ending: 'The ferry docks.', endingSound: 'wave', label: 'Letter one' };
+  for (const i of [0, 1, 2]) Object.assign(play, {
+    ['scene' + i]: 'The ferry rings again ' + i, ['sound' + i]: 'bell',
+    ['advance' + i]: 'Ring back', ['mistake' + i]: 'Hide', ['setback' + i]: 'They miss you.'
+  });
+  assert.equal((await send(game.path, { ...play, briefId: film.briefId })).status, 409);
+  assert.equal((await send(game.path, { ...play, sound1: 'missing' })).status, 400);
+  const canvas = await post(game.path, play);
+  assert.equal(await post(game.path, play), canvas);
+  assert.equal((await send(game.path, { ...play, ending: 'Changed.' })).status, 409);
+  const revision = store.latestRevision(game.project);
+  assert.equal(canvas, game.base + '/canvas?revision=' + revision.id);
+  const saved = game.base + '/revisions/' + revision.id;
+  const raw = await (await send(saved + '/play/export?format=story-json')).text();
+  assert.equal(JSON.parse(raw).turns[1].sound, 'bell');
+  assert.ok(!raw.includes('secret'));
+  const zip = await send(saved + '/play/export?format=godot-story');
+  assert.equal(zip.headers.get('content-type'), 'application/zip');
+  const files = zipEntries(Buffer.from(await zip.arrayBuffer()));
+  assert.equal(files.get('story.json').toString(), raw);
+  assert.ok(files.has('project.godot') && files.has('sounds/bell.wav'));
+  const build = store.revisionWebBuild(game.project, revision.id).build;
+  assert.ok(!build.modelTrial);
+  const revision2 = await post(saved + '/story', { ...play, ending: 'The boat leaves.', label: 'Letter two', sha256: build.files[0].sha256 });
+  assert.notEqual(revision2, canvas);
+  assert.ok((await (await send(game.room)).text()).includes(revision2));
+
+  await post(film.room, { intent: 'pair', direction: 'film', briefId: film.briefId });
+  const path = film.path + '?view=film';
+  const form = { briefId: film.briefId, requestId: randomUUID(), title: 'Two shots', intent: 'Signal before departure', format: 'portrait',
+    title0: 'Departure', picture0: 'Look through a window.', notes0: 'Listen.', title1: 'A new day', picture1: 'Dawn.',
+    scene0: 'rail', sound0: 'bell', seconds0: '4', move0: 'still', cue0: 'late',
+    scene1: 'sunrise', sound1: 'silence', seconds1: '3', move1: 'push', cue1: 'start' };
+  assert.ok((await (await send(path)).text()).includes(path));
+  assert.equal((await send(path, { ...form, briefId: game.briefId })).status, 409);
+  assert.equal((await send(path, { ...form, seconds0: '0' })).status, 400);
+  assert.equal(store.storyboards.list(film.project).length, 0);
+  const stage = await post(path, form);
+  assert.equal(await post(path, form), stage);
+  assert.equal((await send(path, { ...form, sound0: 'clock' })).status, 409);
+  const edit = { ...form, intent: 'timing', seconds0: '2' };
+  const changed = await post(stage, edit);
+  assert.equal(await post(stage, edit), changed);
+  assert.equal((await send(stage, { ...edit, seconds0: '3' })).status, 409);
+  assert.equal((await send(changed, { ...edit, take0: randomUUID() })).status, 409);
+  assert.ok((await (await send(film.room + '?view=film')).text()).includes(changed));
+  assert.ok(!(await (await send(film.room)).text()).includes(changed));
+  for (const { project } of [game, film]) {
+    assert.equal(store.missions.scope(project), undefined);
+    assert.equal(store.missions.list(project).length, 0);
+    assert.equal(store.library.projectAssets(project).length, 0);
+  }
+  recovery.verify = async (restored, files) => {
+    await files.verify(restored.revisionWebBuild(game.project, revision.id).build);
+    assert.equal(restored.ideaStory(game.project, game.briefId).label, 'Letter two');
+    const [board] = restored.storyboards.list(film.project);
+    assert.equal(board.sourceBriefId, film.briefId);
+    assert.equal(board.sourcePlanId, undefined);
+    assert.equal(board.version, 2);
+    assert.equal(board.shots[0].standIn.seconds, 2);
+    assert.equal(board.shots[1].standIn.scene, 'sunrise');
+    assert.equal(restored.storyboards.get(film.project, board.id, 1).shots[0].standIn.seconds, 4);
+  };
+});
+
+test('a phone can play, rewrite and save both first rehearsals without setup', {
+  skip: !process.env.GAMEBRAIN_TEST_CHROMIUM, timeout: 90_000
+}, async t => {
+  const { store, screen, origin } = await crewStudio(t, { offline: true });
+  const errors = [];
+  screen.on('pageerror', error => errors.push(error.message));
+  const fits = async () => assert.ok(await screen.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  const field = name => screen.locator('[name=' + name + ']').first();
+  const button = name => screen.getByRole('button', { name, exact: true }).first();
+  const start = async (direction, action) => {
+    await screen.goto(origin + '/studio');
+    await screen.locator('#idea-brief').fill('Two people on opposite shores arrange to meet by boat.');
+    await button('Explore this idea').tap();
+    await screen.locator('[name=direction][value=' + direction + ']').check();
+    await field('title').fill('Across the bay');
+    await button('Set project direction').tap();
+    const link = screen.getByRole('link', { name: action });
+    await link.waitFor();
+    assert.ok((await link.boundingBox()).y < 760);
+    await fits();
+    const room = screen.url();
+    await link.tap();
+    await screen.waitForURL('**/idea/rehearse');
+    await fits();
+    return room;
+  };
+  const game = await start('game', 'Make a choice game');
+  const draft = screen.frameLocator('#rehearsal iframe');
+  await draft.getByRole('button', { name: 'Row under the bridge' }).tap();
+  assert.match(await draft.locator('#turn').textContent(), /Decision 2/u);
+  await screen.getByRole('link', { name: 'Edit decision 1' }).tap();
+  await field('scene0').fill('A lamp shines under the bridge. The pier is dark.');
+  await field('advance0').fill('Row toward the light');
+  await field('sound0').selectOption('none');
+  await button('Play from here').tap();
+  const demo = screen.frameLocator('#rehearsal iframe');
+  await demo.getByRole('button', { name: 'Row toward the light' }).tap();
+  assert.match(await demo.locator('#turn').textContent(), /Decision 2/u);
+  await screen.getByRole('link', { name: 'Save options' }).tap();
+  await field('label').fill('Lamp test');
+  await button('Save and play revision').tap();
+  await screen.waitForURL('**/canvas?revision=*');
+  const player = screen.frameLocator('iframe.web-player');
+  const move = name => player.getByRole('button', { name, exact: true }).tap();
+  await move('Cut past the pier');
+  assert.match(await player.locator('#feedback').textContent(), /rock/u);
+  await move('Row toward the light');
+  await move('Follow the bell');
+  await move('Toss the letter into the bag');
+  assert.equal(await player.locator('#turn').textContent(), 'Complete');
+  const canvas = screen.url();
+  await screen.goto(game);
+  await screen.getByRole('link', { name: 'Play Lamp test' }).tap();
+  await screen.waitForURL(canvas);
+
+  const film = await start('film', 'Try a two-shot cut');
+  const project = new URL(film).pathname.split('/')[3];
+  await screen.locator('[data-original]').tap();
+  await screen.waitForFunction(() => document.querySelector('[data-status]').textContent.includes('playing'));
+  await screen.locator('[data-pause]').tap();
+  await field('picture0').fill('Hold on the other shore.');
+  await field('format').selectOption('portrait');
+  assert.equal(await screen.locator('canvas').getAttribute('width'), '720');
+  await field('sound0').selectOption('silence');
+  await screen.locator('[data-reset]').tap();
+  assert.equal(await field('sound0').inputValue(), 'train');
+  assert.equal(await field('picture0').inputValue(), 'Hold on the other shore.');
+  await field('seconds0').selectOption('2');
+  await field('scene1').selectOption('sunrise');
+  await screen.locator('[data-edit]').tap();
+  await screen.waitForFunction(() => document.querySelector('[data-scene]').textContent.includes('Shot 2'));
+  assert.match(await screen.locator('[data-clock]').textContent(), /\/ 5 s/u);
+  await button('Save private storyboard').tap();
+  await screen.waitForURL('**/1/rehearse');
+  const [board] = store.storyboards.list(project);
+  assert.equal(board.shots[0].picture, 'Hold on the other shore.');
+  assert.equal(board.format, 'portrait');
+  await screen.setViewportSize({ width: 1280, height: 812 });
+  await field('sound0').selectOption('bell');
+  await button('Save timing as a new version').tap();
+  await screen.waitForURL('**/2/rehearse');
+  await screen.goto(film);
+  await screen.getByRole('link', { name: 'Rehearse Across the bay · v2' }).tap();
+  await screen.waitForURL('**/2/rehearse');
+  assert.equal(await field('seconds0').inputValue(), '2');
+  assert.equal(await field('scene1').inputValue(), 'sunrise');
+  assert.equal(await field('sound0').inputValue(), 'bell');
+  assert.equal(await screen.locator('[data-reset]').isVisible(), false);
+  await fits();
+  await screen.setViewportSize({ width: 375, height: 812 });
+  for (const [url, label, selector] of [['/studio/idea', 'Save and make a choice game', '#rehearsal iframe'],
+    ['/studio/idea/video', 'Save and try a two-shot cut', '.stage-screen canvas']]) {
+    await screen.goto(origin + url);
+    await field('title').fill('Night Mail');
+    await field('brief').fill('Two strangers find the same letter.');
+    await button(label).tap();
+    await screen.waitForURL('**/idea/rehearse');
+    await screen.locator(selector).waitFor();
+    await fits();
+  }
+  assert.deepEqual(errors, []);
+});
+
+test('saved first cut and team timings play independently and hand the draft back intact', { timeout: 180_000 }, async t => {
+  const packets = [];
+  const fixture = { provider: 'ollama', model: 'first-timing', async installedDigest() { return 'a'.repeat(64); },
+    async complete(request) { return stageTeamReply(request); } };
+  const transport = process.env.GAMEBRAIN_TEST_PLAN_STAGE_TRANSPORT === '1';
+  const { store, runner, worker, mediaRoot, origin, screen, post, send } =
+    await crewStudio(t, { fixture, packets, delegate: true, transport });
+  const briefId = randomUUID();
+  const room = await post('/studio/idea/explore', { requestId: briefId, brief: 'A bell brings the last train home.' });
+  const project = room.split('/')[3];
+  await post(room, { intent: 'choose', direction: 'film', briefId, title: 'The signal', creator: 'Studio', description: 'Night mail' });
+  const saved = await post(room + '/rehearse', { briefId, requestId: randomUUID(), title: 'The signal', format: 'landscape',
+    intent: 'Hear the train before we see it.', title0: 'Listen', picture0: 'Watch the doors.',
+    scene0: 'lift', sound0: 'train', seconds0: '4', move0: 'still', cue0: 'late',
+    title1: 'Wait', picture1: 'A train departs.', scene1: 'rail', seconds1: '3', move1: 'push', cue1: 'start', sound1: 'silence' });
+  store.missions.saveScope(project, { workspace: await realpath(mediaRoot), mode: 'mission',
+    agentIds: [specialistConsultant.id], actions: ['plan'] });
+  const path = await post(saved.replace('/rehearse', '/stage-team'), {});
+  const details = () => store.missions.details(project, path.split('/').at(-1));
+  assert.equal(details().state, 'draft');
+  await post(path + '/authorize', { mode: 'mission', reviewed: details().reviewKey });
+  for (let i = 0; i < 4; i++) { await worker.tick(); await runner.stop(); }
+  assert.ok(details().complete, JSON.stringify(details().tasks.map(task => task.last_error)));
+  if (transport) assert.ok(details().tasks.every(task => task.model_provider === 'OpenBot transport / Ollama'));
+  assert.deepEqual(details().tasks.map(task => task.specialist), ['Storyboard Artist', 'Editor']);
+  assert.equal(packets[0].storyboard.shots.shot1.savedStandIn, 'Inside the lift · Hold · 4 seconds · Low rumble · Last 0.75 s');
+  assert.ok(JSON.stringify(packets[1].priorHandoff).includes('shot1'));
+  assert.match(await (await send(saved)).text(), /4 seconds → 3 seconds/u);
+  if (!screen) return;
+  const errors = [];
+  screen.on('pageerror', error => errors.push(error.message));
+  await screen.goto(origin + saved);
+  const field = name => screen.locator('[name=' + name + ']');
+  const tap = selector => screen.locator(selector).tap();
+  assert.equal(await field('seconds0').inputValue(), '4');
+  await field('seconds0').selectOption('6');
+  for (const width of [1280, 375]) {
+    await screen.setViewportSize({ width, height: 812 });
+    await screen.evaluate(() => window.scrollTo(0, 0));
+    const [cue, compare, save] = await Promise.all([
+      screen.locator('.stage-note').getByText('Editor', { exact: true }).boundingBox(),
+      screen.locator('[data-team-play]').boundingBox(),
+      screen.locator('button[value=timing]').boundingBox()
+    ]);
+    assert.ok(cue.y < compare.y && compare.y < save.y && save.y + save.height <= 812);
+  }
+  await tap('[data-team-play]');
+  assert.match(await screen.locator('[data-clock]').textContent(), /\/ 5 s/u);
+  await tap('[data-pause]');
+  const paused = await screen.locator('[data-seek]').inputValue();
+  await tap('.stage-note summary');
+  assert.equal(await screen.locator('[data-seek]').inputValue(), paused);
+  assert.equal(await screen.evaluate(() => document.activeElement.tagName), 'SUMMARY');
+  await tap('.stage-note summary');
+  await tap('[data-original]');
+  assert.match(await screen.locator('[data-clock]').textContent(), /\/ 7 s/u);
+  assert.equal(await field('seconds0').inputValue(), '6');
+  await tap('[data-team-try]');
+  assert.equal(await field('seconds0').inputValue(), '3');
+  await tap('[data-team-try]');
+  assert.equal(await field('seconds0').inputValue(), '6');
+  await tap('[data-edit]');
+  assert.match(await screen.locator('[data-clock]').textContent(), /\/ 9 s/u);
+  assert.ok(await screen.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await tap('button[value=timing]');
+  await screen.waitForURL('**/2/rehearse');
+  const [board] = store.storyboards.list(project);
+  assert.equal(board.shots[0].standIn.seconds, 6);
+  assert.equal(store.storyboards.get(project, board.id, 1).shots[0].standIn.seconds, 4);
+  assert.equal(await screen.locator('[data-team-play]').count(), 0);
+  assert.deepEqual(errors, []);
+});
 
 function stageTeamReply(request, train = false) {
   const artist = request.format.properties.shot1.properties.scene;
