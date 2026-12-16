@@ -61,7 +61,7 @@ export function createBlenderRunner({ jobs, scratchRoot, libraryFiles, reviewMed
       const preview = await reviewMedia.retainRender(output);
       return { status: 'completed', answer: `Rendered ${frames} frames from ${receipt.scene} · ${receipt.camera} in Blender ${receipt.version}.`,
         data: { preview, title, format, width, height, durationSeconds: result.durationSeconds, ...(storyboard && { storyboard }),
-          blender: { ...receipt, frames, startFrame, endFrame } } };
+          blender: { ...receipt, platform: process.platform, frames, startFrame, endFrame } } };
     } finally {
       await rm(scratch, { recursive: true, force: true });
     }

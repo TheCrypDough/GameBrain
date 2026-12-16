@@ -4,6 +4,7 @@ import { copyFile, lstat, mkdir, mkdtemp, opendir, readlink, realpath, rename, r
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { isDeepStrictEqual, promisify } from 'node:util';
 import { createEditorTestRunner, stageEditorProject, verifyEditorReport } from './editor-tests.mjs';
+import { testMeasurements } from './test-measurements.mjs';
 import { checkMappedAndroidReceipt } from './godot-android-receipt.mjs';
 import { androidBuildEnv, androidReleaseSourceOptions, buildGodotAndroidRelease, draftMappedAndroidRelease } from './godot-android-release.mjs';
 import { freezeGodotPackage, runGodotPackageCheck, runGodotSourceCheck } from './godot-package-check.mjs';
@@ -695,7 +696,8 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
     const log = join(staging, 'unity.log');
     const env = commandEnvironment(approved.unrealDesktop);
     let retained = false;
-    const run = async (command, timeout) => {
+    const testOutputs = [];
+    const run = async (command, timeout, test = false) => {
       const substitutions = { '{project}': project, '{output}': output, '{unityLog}': log };
       const args = command.args.map(arg => stageProject && !stagedWeb ? arg.replace(/\{(?:project|output|unityLog)\}/gu, key => substitutions[key])
         : arg.replaceAll('{output}', output));
@@ -711,6 +713,7 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
         if (command.line && !outputMatches) {
           throw new Error('Expected a line in the command output: ' + command.line);
         }
+        if (test) testOutputs.push(stdout);
         return { tool: command.tool, ...(command.line && { line: command.line }), outputSha256: digest(stdout + '\x00' + stderr) };
       } catch (error) {
         const unityLog = approved.unityDesktop ? await logTail(log).catch(() => '') : '';
@@ -762,7 +765,7 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
       const probe = approved.probe ? await run(approved.probe, 30_000) : null;
       const checks = [];
       for (const command of approved.commands[job.action]) {
-        checks.push(await run(command, (stageProject && !stagedWeb ? 30 : 10) * 60_000));
+        checks.push(await run(command, (stageProject && !stagedWeb ? 30 : 10) * 60_000, job.action === 'test'));
         if (approved.unrealDesktop && command.tool === 'unreal-editor') await checkUnrealDesktopAssembly(project, approved.unrealDesktop);
       }
       await confirm();
@@ -841,7 +844,8 @@ export function createPortableEngineRunner({ jobs, outputRoot, studioState, webB
         ...(approved.unityDesktop ? ['Verified the x86-64 player, Unity engine library and game data in the staged build.'] : []),
         ...(desktopLauncher ? ['Verified ' + desktopLauncher.architecture + ' desktop launcher: ' + desktopLauncher.path] : [])
       ].join('\n');
-      return { status: 'completed', answer, outputDirectory, data: { portableEngine: evidence } };
+      return { status: 'completed', answer, outputDirectory, data: { portableEngine: evidence,
+        ...(testOutputs.length && { testMeasurements: testMeasurements(testOutputs) }) } };
     } finally {
       if (!retained) await rm(staging, { recursive: true, force: true });
     }

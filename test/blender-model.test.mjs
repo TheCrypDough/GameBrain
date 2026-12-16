@@ -261,6 +261,11 @@ test('exports only the reviewed Blender collection, verifies the GLB and pins th
   const task = await waitForTask(missionId);
   assert.equal(task.run_state, 'completed', task.answer);
   const [model] = store.content.blenderModels(project);
+  const [measurement] = store.missions.researchOptions(project, missionId).records;
+  assert.equal(measurement.roleId, 'blender-build-specialist');
+  assert.equal(measurement.triangles, 12);
+  assert.equal(measurement.source, sha256(original));
+  assert.equal(measurement.outcome, 'exported');
   assert.equal(model.source.version_id, asset.versionId);
   assert.equal(model.source.sha256, sha256(original));
   assert.deepEqual([model.blender.meshes, model.blender.triangles, model.blender.materials, model.blender.images, model.blender.skins],

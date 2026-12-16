@@ -14,6 +14,7 @@ import { playerApplicationId } from './player-android.mjs';
 import { releaseManifestText } from './release-artifacts.mjs';
 import { verifyRevisionBuild } from './revision-build-evidence.mjs';
 import { required } from './studio-fields.mjs';
+import { testMeasurements } from './test-measurements.mjs';
 
 export const godotSpecialist = { id: 'gamebrain-godot', name: 'Local Godot worker', actions: ['test', 'build', 'improve'] };
 export const canRunGodotPackagedCheck = scope => Boolean(scope?.agents.includes(godotSpecialist.id) &&
@@ -91,7 +92,8 @@ export function createGodotRunner({ jobs, outputRoot, executable = process.env.G
         ...(tuning ? [`Applied approved tuning in ${tuning.file}.`, ...Object.keys(tuning.after)
           .filter(name => tuning.after[name] !== tuning.before[name]).map(name => `${name}: ${tuning.before[name]} → ${tuning.after[name]}`)] : []),
         `Godot ${result.version} passed the headless smoke test ${result.resource}.`, result.output.slice(0, 3500)
-      ].join('\n') };
+      ].join('\n'), ...(!tuning && { data: { godotSmoke: { version: result.version, platform },
+        testMeasurements: testMeasurements([result.output]) } }) };
     }
     const marker = required(settings.startupMarker, 'Godot packaged startup marker', 300);
     await mkdir(outputRoot, { recursive: true, mode: 0o700 });

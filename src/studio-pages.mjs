@@ -80,6 +80,7 @@ import { specialistMessageLimit } from './specialist-conversations.mjs';
 import { toolCandidateLimit, toolQueryLimit, toolQuestionLimit, toolResearchRoleId } from './tool-search.mjs';
 import { canConsultSpecialists, engineReference, findSpecialist, leadershipNames, specialistConsultant, specialistTeams, studioLeadership } from './specialist-roster.mjs';
 import { researchSources } from './engine-research.mjs';
+import { changes, runLabel } from './research-evidence.mjs';
 import { creativeGuides, guidedCrewLimit } from './creative-guide.mjs';
 import { voiceProviders, voiceScriptLimit, voiceSpecialist } from './voice-runner.mjs';
 import { musicPromptLimit, musicSpecialist } from './lyria-runner.mjs';
@@ -7500,7 +7501,7 @@ function researchPanel(base, role, scope) {
     <label>${e(label)}<textarea name="${key}" rows="3" maxlength="800" placeholder="Source, date and relevant excerpt"></textarea></label></div>`;
   return `<details class="panel engine-study" id="research">
     <summary>Investigate a problem with the team</summary>
-    <p>Bring a version and at least one source. Each researcher reads their own excerpt. The engine specialist compares findings, a fixes specialist designs a reversible test and an independent reviewer checks the claims.</p>
+    <p>Bring a version and at least one source. Each researcher reads their own excerpt. The specialist compares findings, a fixes specialist designs a reversible test and an independent reviewer checks the claims.</p>
     <div class="row">${engine.docs ? `<a target="_blank" rel="noreferrer" href="${e(engine.docs)}">${role.id === 'brutal-specialist' ? 'Integration guide' : 'Documentation'} ↗</a>` : ''}
       ${engine.forum ? `<a target="_blank" rel="noreferrer" href="${e(engine.forum)}">Engine forum ↗</a>` : ''}
       <a target="_blank" rel="noreferrer" href="https://www.reddit.com/search/">Reddit ↗</a>
@@ -7508,8 +7509,9 @@ function researchPanel(base, role, scope) {
     ${canConsultSpecialists(scope) ? `<form action="${path}/research" method="post">
       <input type="hidden" name="requestId" value="${randomUUID()}"><input type="hidden" name="scopeId" value="${scope.id}">
       <div class="research-fields">
-        <label>${engine.docs ? 'Engine version' : 'Engine and version'}<input name="version" maxlength="60" required></label>
-        <label>Target platform<input name="target" maxlength="100" required></label>
+        ${role.id === 'custom-engine-specialist' ? '<label>Engine name<input name="engineName" maxlength="80" required></label>' : ''}
+        <label>${engine.product ?? 'Engine'} version<input name="version" maxlength="80" required></label>
+        <label>Target platform<input name="target" placeholder="Windows, Linux, macOS…" maxlength="100" required></label>
       </div>
       ${area('problem', 'What happened and what did you expect?', 600)}
       <p>Include public material you can share. Remove credentials and personal details. Links stay as text. The team works from the excerpts you send.</p>
@@ -8637,6 +8639,90 @@ function teaserMissionSummary(base, mission) {
   </section>`;
 }
 
+function frameReview(base, run, review) {
+  if (run.kind !== 'Camera render') return review ? '' : '<input type="hidden" name="frame" value="">';
+  return `<div data-shot-frames data-start="${e(run.start)}" data-end="${e(run.end)}" data-rate="${e(run.fps)}">
+    <video class="review-video" controls playsinline preload="${review ? 'metadata' : 'none'}"
+      aria-label="Rendered frames ${e(run.start)} to ${e(run.end)}" src="${base}/content/renders/${e(run.id)}/preview"></video>
+    <div data-frame-controls hidden>
+      <button type="button" class="quiet" data-previous aria-label="Previous frame">−1</button>
+      <output></output>
+      <button type="button" class="quiet" data-next aria-label="Next frame">+1</button>
+      ${review ? review.frame === undefined ? '' :
+        `<button type="button" class="quiet" data-revisit="${e(review.frame)}">Go to frame ${e(review.frame)}</button>`
+        : '<button type="button" class="quiet" data-mark>Mark frame</button>'}
+    </div>
+    ${review ? '' : `<label>Frame for the team <span class="muted">optional</span>
+      <input type="number" name="frame" step="1" min="${e(run.start)}" max="${e(run.end)}" placeholder="${e(run.start)}–${e(run.end)}"></label>`}
+  </div>`;
+}
+
+function researchResults(project, mission, scope) {
+  if (!mission.research) return '';
+  const base = projectPath(project.id);
+  const index = base + '/missions';
+  const study = mission.engineStudy;
+  const { records, review, discussions } = mission.research;
+  const script = (review ? [review.run] : records).some(r => r.kind === 'Camera render')
+    ? '<script type="module" src="/research-frames.js"></script>' : '';
+  const label = run => e(run.engine + ' ' + run.version + ' · ' + run.platform);
+  const watch = (run, title = 'Watch render') => run.kind === 'Camera render'
+    ? `<a href="${base}/content/shots#render-${e(run.id)}">${title}</a>` : '';
+  const link = run => `<a href="${index}/${e(run.missionId)}">Run ${e(run.id.slice(0, 8))}</a>
+    · ${utcTime(new Date(run.created).toISOString())}`;
+  const readings = run => run.metrics ? `<ul>${run.metrics.map(m =>
+    `<li>${e(m.name.replaceAll('_', ' '))} · ${e(m.value)} ${e(m.unit)}</li>`).join('')}</ul>` : '';
+  const detail = run => `<p><strong>${e(runLabel(run))}</strong><br>${label(run)}<br>${link(run)}</p>${readings(run)}`;
+  if (review) {
+    const { before, run, observation, sourceId } = review;
+    const change = changes(before, run);
+    const lead = mission.complete && mission.tasks.at(-1).answer;
+    const facts = change && Object.entries({ Source: change.source, Output: change.output, 'Test set': change.tests, Version: change.version })
+      .filter(([, value]) => value !== 'unknown').map(([key, value]) => key + ' · ' + value).join(' / ');
+    return `<section class="review engine-study" id="evidence"><h2>What the team can verify</h2>
+      <p>${e(runLabel(run))}</p>
+      ${change?.metrics ? `<dl class="test-readings">${change.metrics.map(m =>
+        `<div><dt>${e(m.name.replaceAll('_', ' '))}</dt><dd>${m.earlier} → ${m.now}${m.unit === 'count' ? '' : ' ' + e(m.unit)}</dd></div>`).join('')}</dl>` : readings(run)}
+      ${frameReview(base, run, review)}${script}
+      ${watch(run)} ${before ? watch(before, 'Watch earlier render') : ''}
+      <p class="prose"><strong>You${review.frame !== undefined ? ' · Frame ' + e(review.frame) : ''}</strong> · ${e(observation)}</p>
+      ${lead ? `<div class="research-lead"><strong>Project Lead</strong><p class="prose">${e(lead)}</p></div>` :
+        '<p class="muted">The team gets measurements and your note. Judge the picture, sound and feel yourself.</p>'}
+      <details><summary>${before ? 'Compare run details' : 'Run details'}</summary>
+        ${before ? `<h3>Earlier</h3>${detail(before)}<h3>Now</h3>` : ''}${detail(run)}
+        ${before ? `<p>${e(facts)}</p><p class="muted">A changed reading alone does not establish what caused it.</p>` : ''}
+      </details>
+      <a href="${index}/${e(sourceId)}#evidence">Back to ${sourceId === run.missionId ? 'the original run' : 'the investigation'}</a></section>`;
+  }
+  const destination = study?.engine === 'Blender' ? base + '/content/' +
+    (study.roleId === 'blender-build-specialist' ? 'models' : 'shots') : index;
+  return `<section class="review engine-study" id="evidence"><h2>${study ? 'Check the proposal against a run' : 'Ask the team about a result'}</h2>
+    ${discussions.length ? `<ul class="index">${discussions.map(d => `<li><a href="${index}/${e(d.id)}">${e(d.goal)}</a>
+      · Run ${e(d.run.slice(0, 8))} · ${e(d.state)}</li>`).join('')}</ul>` : ''}
+    ${!records.length ? `<p>No recent result matches this version and platform. Run a configured check or render, then return here.</p>
+      <a href="${destination}">${study.engine === 'Blender' ? 'Open Blender work' : 'Open project missions'}</a>` : ''}
+    ${script}${records.map((run, i) => {
+      const older = records.slice(i + 1).filter(r => r.kind === run.kind && r.roleId === run.roleId &&
+        r.engine === run.engine && r.platform === run.platform && r.version === run.version && r.created < run.created);
+      return `<details ${study && !i ? 'open' : ''}>
+        <summary>${e(runLabel(run))} · ${e(run.id.slice(0, 8))}</summary>
+        <p>${label(run)}<br>${link(run)} ${watch(run)}</p>${readings(run)}
+        <p>The ${e(findSpecialist(run.roleId).name)} and QA lead work independently. The Project Lead reads both replies and recommends a reversible next step.</p>
+        ${canConsultSpecialists(scope) ? `<form action="${index}/${mission.id}/evidence" method="post">
+          <input type="hidden" name="requestId" value="${randomUUID()}"><input type="hidden" name="scopeId" value="${scope.id}">
+          <input type="hidden" name="run" value="${e(run.key)}">
+          ${frameReview(base, run)}
+          ${older.length ? `<label>Earlier run to compare<select name="before"><option value="">Use this run alone</option>
+            ${older.map(r => `<option value="${e(r.key)}">${e(r.id.slice(0, 8))} · ${e(runLabel(r))} · ${e(formatUtc.format(new Date(r.created)))} UTC</option>`).join('')}</select></label>` : '<input type="hidden" name="before" value="">'}
+          ${study ? '<input type="hidden" name="problem" value="">' : area('problem', 'What would you like to find out?', 600)}
+          ${area('observation', 'What did you notice?', 500)}
+          <p class="muted">The team uses the recorded measurements and your note. Leave out private paths, logs and credentials.</p>
+          <button class="action">${scope.mode === 'yolo' ? 'Ask the team now' : 'Draft result review'}</button>
+        </form>` : `<a href="${index}?agents=1#scope">Allow Plan for local specialist conversations</a>`}
+      </details>`;
+    }).join('')}</section>`;
+}
+
 export function missionPage(project, mission, scope, groups, { experiment, canContinueRepair = false, canSaveDocuments = false, documents = [], references = [], previewTools, canRetestProposal = false, canRetestMappedGodot = false, canRetestGodotRepair = false,
   godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines = [], testedBuildEngines = [] } = {}) {
   const index = `${projectPath(project.id)}/missions`;
@@ -8848,10 +8934,11 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
           · ${formatBytes.format(follows)} first-time ${follows === 1 ? 'follow' : 'follows'}</li>`).join('')}</ul>
       </section>` : ''}
       ${mission.toolSearchPlan ? '<p>Review a suggested search to see the exact keywords before sending them to GitHub.</p>' : ''}
-      ${mission.engineStudy ? `<details class="review" open><summary>${e(mission.engineStudy.engine)} · ${e(mission.engineStudy.version)} · ${e(mission.engineStudy.target)}</summary>
+      ${researchResults(project, mission, scope)}
+      ${mission.engineStudy && !mission.research?.review ? `<details class="review" ${mission.complete ? '' : 'open'}><summary>${e(mission.engineStudy.engine)} · ${e(mission.engineStudy.version)} · ${e(mission.engineStudy.target)}</summary>
         <p>These are the excerpts supplied to the team. Proposed fixes still need a test.</p>
         ${Object.entries(mission.engineStudy.sources).map(([key, excerpt]) => `<h4>${e(researchSources[key][0])}</h4><p class="prose">${e(excerpt)}</p>`).join('')}
-        <a href="${projectPath(project.id)}/team/${e(mission.engineStudy.roleId)}#research">Back to engine research</a></details>` : ''}
+        <a href="${projectPath(project.id)}/team/${e(mission.engineStudy.roleId)}#research">Back to research</a></details>` : ''}
       ${mission.toolResearch ? `<details><summary>Selected tool evidence</summary>
         <p><a href="${projectPath(project.id)}/tools/${e(mission.toolResearch.id)}">Saved search · ${e(mission.toolResearch.query)}</a></p>
         <ul>${mission.toolResearch.candidates.map(repo => `<li><a href="${e(repo.url)}" rel="noreferrer" target="_blank">${e(repo.name)}</a></li>`).join('')}</ul></details>` : ''}

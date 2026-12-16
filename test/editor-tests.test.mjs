@@ -380,6 +380,11 @@ test('Unity and Unreal repairs replay the pinned suite and package the passing s
     await runTask();
     const [failed] = details(baseline).tasks;
     assert.equal(failed.editor_outcome, 'failed', failed.answer);
+    const [measurement] = store.missions.researchOptions(project, details(baseline).id).records;
+    assert.equal(measurement.roleId, engine + '-specialist');
+    assert.equal(measurement.outcome, 'failed');
+    assert.ok(measurement.failed > 0);
+    assert.ok(!JSON.stringify(measurement).includes('Expected 4 pulses'));
     assert.deepEqual(store.editorTests.list(project), []);
     assert.match(await (await send(baseline)).text(), /Expected 4 pulses/u);
     assert.equal(store.projectDetails(project).revisions.length, 0);
