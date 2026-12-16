@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { Vector3 } from 'three';
 import yauzl from 'yauzl';
@@ -45,6 +46,14 @@ const cxx = process.env.GAMEBRAIN_TEST_CXX;
 const three = process.env.GAMEBRAIN_TEST_NEDO_THREE;
 const realVite = process.env.GAMEBRAIN_TEST_NEDO_VITE === '1';
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
+
+test('missing recipe reader identifies the Python setup before CUDA runs', { skip: !fixturePython }, async () => {
+  const script = fileURLToPath(new URL('../src/nedo-simulation.py', import.meta.url));
+  await assert.rejects(run(fixturePython, ['-I', '-S', script]), error => {
+    assert.match(error.stderr.trim(), /^GameBrain NeDO recipe: Install PyYAML in the configured NeDO Python environment [^\r\n]+$/u);
+    return true;
+  });
+});
 
 async function verifyUnrealSolver(directory, project, module = 'GameBrainFitting') {
   await mkdir(directory);

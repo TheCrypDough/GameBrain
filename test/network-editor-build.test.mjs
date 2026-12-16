@@ -108,7 +108,7 @@ for (const engine of ['unity', 'unreal']) {
     async function start(name, directory) {
       const worker = await startBuildWorker({ directory: join(root, name + '-state'), accessKey: key,
         projects: new Map([['relay', { directory, pipeline: engine }]]),
-        [engine + 'Editor']: editor, clock: () => clock,
+        [engine + 'Editor']: editor,
         async engineExecute(_tool, args, { cwd }) {
           const result = { stdout: '', stderr: '' };
           if (args[0] === '-version') return { ...result, stdout: 'Unity ' + editorVersion };
@@ -120,6 +120,12 @@ for (const engine of ['unity', 'unreal']) {
           const testRun = args.includes('-runTests') || args.some(arg => arg.startsWith('-ExecCmds='));
           executed.push([name, testRun ? 'test' : 'build']);
           if (testRun) {
+            if (engine === 'unity' && name === 'first' && failedWorker === 'second') {
+              // Keep this job in flight while the coordinator advances past
+              // a full lease. The worker's heartbeat runs on wall time.
+              const start = clock;
+              await t.waitFor(() => assert.ok(clock - start > 120_000), { interval: 10, timeout: 6000 });
+            }
             const failed = failedWorker === name;
             if (engine === 'unity') {
               assert.equal(args[args.indexOf('-testPlatform') + 1], 'EditMode');
@@ -220,7 +226,8 @@ for (const engine of ['unity', 'unreal']) {
     assert.equal(firstPlan.inputs.contentSha256, secondPlan.inputs.contentSha256);
     assert.equal(firstPlan.editorTest.suite, suite);
     await authorize(matrix);
-    await until(() => details(matrix).tasks[1].run_state === 'failed');
+    await until(() => details(matrix).tasks.slice(0, 2).some(task => task.run_state === 'failed'));
+    assert.equal(details(matrix).tasks[0].run_state, 'completed', details(matrix).tasks[0].answer);
     assert.match(details(matrix).tasks[1].answer, /reported 1 failed test/u);
     assert.deepEqual(executed, [['first', 'test'], ['second', 'test']]);
     assert.equal(details(matrix).tasks[2].delivery_id, null);

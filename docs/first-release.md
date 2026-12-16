@@ -2199,6 +2199,12 @@ On December 5, 2026, a phone-width Chromium test captured a red-and-blue canvas,
 
 In a separate local Ollama run, Moondream returned a plan that failed validation. Qwen2.5-VL stalled during model loading under WSL on GPU and CPU. Live model-generated replay, native Omarchy and physical-device verification remain open. [Visual planning tests](../test/visual-qa.test.mjs) · [Ollama vision and JSON schemas](https://docs.ollama.com/capabilities/structured-outputs#example-vision-with-structured-outputs)
 
+### Godot 4.8 release checks
+
+On December 16, 2026, Windows and Ubuntu ran the official 4.8 stable editor with matching export templates. Each host launched the separate story, rescue boat and flight players, checked the private SteamPipe preview and exercised a repaired WebAssembly game in Chrome. The Windows replay passed 14 checks. The player and preview tests keep the release private. [Desktop tests](../test/portable-world.test.mjs) · [Official archive](https://godotengine.org/download/archive/4.8-stable/)
+
+On Ubuntu the [desktop, Web and Android run](https://github.com/TheCrypDough/GameBrain/actions/runs/49837584473) passed the signed APK step. The following bundle step failed during a dependency download. The [isolated Android bundle run](https://github.com/TheCrypDough/GameBrain/actions/runs/49838958130) then passed with the same code and an alternate Maven mirror. These exports used temporary test signing material. Physical phone play, store upload and a native Omarchy rehearsal remain open.
+
 ### Godot Windows release check
 
 On 2026-12-05, GameBrain's Godot smoke command loaded the configured *Weather Signal* main scene and checked that the channel picker and pulse button were connected to the status display. The test drove the scene controls through their Godot signals. It detected a hidden root panel and a broken pulse callback in a temporary project copy. It passed with the original scene and callback restored. The Godot 4.7.2 editor exported that copy with the official Windows x86-64 release template. The exported executable and its companion pack launched from a separate directory, initialized the station scene, and exited after 30 frames in headless mode. [Godot Windows exports](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_windows.html)
