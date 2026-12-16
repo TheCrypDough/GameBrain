@@ -76,6 +76,20 @@ The latest team reply appears beside the work. When the Main Studio Agent recomm
 
 [Game, film, timing, permissions and recovery checks](../test/creative-guide.test.mjs)
 
+### Try a test and report back
+
+Choose **Draft this test** below a recommendation or inside **Alternative**. Follow the **Try** link to open the same version in another tab. You can also use **Try this test on Canvas** in the chosen mission. Trying it yourself requires no agent run.
+
+- **Game** — Try the move once. Restart the saved build and change one thing. For a download, use the target device and include the device and input in your notes.
+- **Film** — Compare **Picture and sound**, **Picture only** and **Sound only**. Each replay starts one second before your mark, or at the beginning. For example, if the doors feel early, listen without picture and notice when you expect them to move. Choose **Show picture** to bring the image back during playback.
+- **Playable movie** — Repeat the marked choice or wait for the timeout. If the same scene opens either way, describe what told you how you got there.
+
+Write what happened, judge whether it matched your expectation and choose **Save privately**. Each save adds a separate attempt to Studio. Reopen a specific attempt from its saved link or **Other attempts**. Saving leaves the player and unsent chat message in place.
+
+Choose **Draft result discussion** for approval or **Ask the team · Scoped YOLO** for automatic planning. The original team receives the selected result, chosen test and version context. Other attempts stay out of the discussion. The team can explain what remains uncertain and propose another test. You still decide whether to change the work or approve a release.
+
+Schema 102 adds private results. Before upgrading a populated Studio, keep a stopped backup of the database and managed assets with the previous app. To roll back, restore that set together. [Upgrade check](../test/studio.test.mjs) · [Team, playback and recovery checks](../test/creative-guide.test.mjs)
+
 ### Start with one sentence
 
 In **Studio**, describe what you want someone to experience. Type or [dictate](#speak-a-draft) up to 1,600 characters and choose **Explore this idea**. Studio saves a private project and its first brief. You can leave and search for a phrase in the open idea later. Saving the sentence needs no model, engine, team permissions or public listing.

@@ -5207,7 +5207,7 @@ for (const direction of ['game', 'film']) {
         revision = store.latestRevision(project).id;
       }
     }
-    let reviewKey, reviewId;
+    let reviewKey, reviewId, tried, resultId;
     if (revision) {
       const target = base + '/canvas?revision=' + revision;
       const source = game ? 'web' : 'preview';
@@ -5275,6 +5275,13 @@ for (const direction of ['game', 'film']) {
       assert.equal(store.missions.revisionCrew.latest(project, newer, crew.key), undefined);
       const alternative = String(2 - JSON.parse(planner.lead_proposal).recommendation);
       const proposalPath = path + '/tasks/' + planner.id + '/proposal';
+      if (screen) {
+        const update = screen.locator('[data-crew-update]');
+        await update.getByText(/Compare both tests/u).waitFor({ timeout: 12000 });
+        await update.locator('summary').tap();
+        await update.locator('details [data-prepare-test] button').tap();
+        await update.locator('details [data-try-option]').waitFor({ timeout: 12000 });
+      }
       const draft = await post(proposalPath, { option: alternative });
       assert.equal(await post(proposalPath, { option: alternative }), draft);
       const next = store.missions.details(project, draft.split('/').at(-1));
@@ -5288,13 +5295,96 @@ for (const direction of ['game', 'film']) {
         const update = screen.locator('[data-crew-update]');
         await update.getByText(/Compare both tests/u).waitFor({ timeout: 12000 });
         assert.equal(await screen.locator('[data-crew-form] [role=status]').innerText(), '');
-        assert.equal(await update.locator('a').getAttribute('href'), path);
-        await update.locator('summary').tap();
+        assert.equal(await update.getByText(/Compare both tests/u).getAttribute('href'), path);
         assert.ok(await update.locator('details p').first().isVisible());
         assert.equal(await screen.locator('#lc-text').inputValue(), 'Keep this separate in chat.');
         if (game) assert.equal(await screen.frameLocator('iframe.web-player').locator('#moves').innerText(), '1');
         else assert.equal(await screen.locator('video').first().evaluate(v => v.currentTime), 1.25);
       }
+      tried = next.id;
+      const testPath = base + '/canvas?try=' + tried;
+      assert.ok((await (await send(draft)).text()).includes(testPath));
+      const chosen = store.missions.crewTests.open(project, tried);
+      const observed = game ? 'With the text covered I could still point to the lit pier.' :
+        'With the picture hidden I expected the doors to move on the bell.';
+      const fields = { intent: 'save', testKey: chosen.key, requestId: randomUUID(), observed, verdict: 'met' };
+      const before = store.missions.list(project).length;
+      const second = { ...fields, verdict: 'unclear', observed: 'Keep this second try private.', requestId: randomUUID() };
+      let tab;
+      if (screen) {
+        const opened = screen.waitForEvent('popup');
+        await screen.locator('[data-crew-update] details [data-try-option]').tap();
+        tab = await opened;
+        tab.setDefaultTimeout(8500);
+        await tab.waitForURL(origin + testPath);
+        assert.equal(await tab.locator('.lc').getAttribute('data-revision'), revision);
+        assert.equal(await tab.locator('.lc-test h2').innerText(), chosen.title);
+        assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth), 375);
+        await tab.locator('#lc-text').fill('A separate idea in chat.');
+        const save = tab.locator('[data-save-test]');
+        await save.locator('textarea').fill(observed);
+        await save.locator('select').selectOption('met');
+        fields.requestId = await save.locator('[name=requestId]').inputValue();
+        if (game) {
+          await tab.frameLocator('iframe').locator('#action').tap();
+        } else {
+          const video = tab.locator('video').first();
+          await tab.waitForFunction(() => document.querySelector('video').currentTime === 1.25);
+          await tab.getByText('Picture only', { exact: true }).tap();
+          await tab.waitForFunction(() => { const v = document.querySelector('video'); return v.muted && !v.paused; });
+          await video.evaluate(v => v.pause());
+          await tab.waitForFunction(() => !document.querySelector('video').muted);
+          await tab.getByText('Sound only', { exact: true }).tap();
+          await tab.locator('[data-restore-picture]').waitFor();
+          assert.equal(await video.evaluate(v => v.muted), false);
+          await tab.locator('[data-restore-picture]').tap();
+          assert.equal(await tab.locator('[data-restore-picture]').isVisible(), false);
+          await video.evaluate(v => { v.pause(); v.currentTime = 1.25; });
+        }
+        await save.getByText('Save privately').tap();
+        await tab.getByText(/Saved privately/u).waitFor();
+        assert.equal(await tab.locator('[data-test-reports] .prose').innerText(), observed);
+        assert.equal(await tab.locator('#lc-text').inputValue(), 'A separate idea in chat.');
+        assert.equal(await screen.locator('#lc-text').inputValue(), 'Keep this separate in chat.');
+      }
+      const savedPath = await post(testPath, fields);
+      resultId = fields.requestId;
+      if (tab) assert.equal(tab.url(), origin + savedPath);
+      await post(testPath, second);
+      assert.equal(store.missions.list(project).length, before);
+      assert.equal(store.missions.crewTests.history(chosen).report.observed, second.observed);
+      assert.equal(store.missions.crewTests.history(chosen, resultId).report.observed, observed);
+      assert.ok(!(await (await send(savedPath)).text()).includes(second.observed));
+      const request = { intent: 'discuss', resultId, scopeId: review.scopeId, testKey: chosen.key };
+      if (tab) {
+        await tab.locator('[data-share-test] [type=submit]').tap();
+        await tab.locator('[data-crew-update]').getByText('Review draft', { exact: false }).waitFor();
+        await tab.locator('[data-save-test] textarea').fill('Keep my next try in progress.');
+      }
+      const follow = await post(testPath, request);
+      assert.equal(await post(testPath, request), follow);
+      const followId = follow.split('/').at(-1);
+      assert.equal(store.missions.list(project).length, before + 1);
+      assert.ok((await (await send(follow)).text()).includes('result=' + resultId));
+      const index = packets.length;
+      await approve(followId);
+      assert.equal(packets[index].canvasReference.revisionId, revision);
+      assert.equal(packets[index].canvasReference.view.ms, game ? null : 1250);
+      assert.ok(packets[index].sourcePost.text.includes(chosen.task.instructions));
+      assert.ok(JSON.stringify(packets[index]).includes(observed));
+      assert.doesNotMatch(JSON.stringify(packets.slice(index)), /Keep this second try|A separate idea in chat|Keep my next try/u);
+      assert.equal(store.missions.revisionCrew.latest(project, revision, reviewKey, resultId).id, followId);
+      assert.equal(store.missions.revisionCrew.latest(project, revision, reviewKey, second.requestId), undefined);
+      assert.ok((await (await send(target)).text()).includes(savedPath.replace('&', '&amp;')));
+      assert.equal(store.latestRevision(project).id, newer);
+      if (tab) {
+        await tab.locator('[data-crew-update]').getByText(/Compare both tests/u).waitFor({ timeout: 12000 });
+        assert.equal(await tab.locator('[data-save-test] textarea').inputValue(), 'Keep my next try in progress.');
+        assert.equal(await tab.locator('#lc-text').inputValue(), 'A separate idea in chat.');
+        if (game) assert.equal(await tab.frameLocator('iframe').locator('#moves').innerText(), '1');
+        else assert.equal(await tab.locator('video').first().evaluate(v => v.currentTime), 1.25);
+      }
+      reviewId = followId;
     }
     const expected = store.ideaPlans(project);
     assert.equal(store.catalog().length, 0);
@@ -5304,6 +5394,11 @@ for (const direction of ['game', 'film']) {
       if (revision) {
         assert.equal(restored.missions.revisionCrew.resolve(project, revision, game ? 'web' : 'preview').key, reviewKey);
         assert.equal(restored.missions.revisionCrew.latest(project, revision, reviewKey).id, reviewId);
+        const chosen = restored.missions.crewTests.open(project, tried);
+        const history = restored.missions.crewTests.history(chosen, resultId);
+        assert.equal(history.report.verdict, 'met');
+        assert.equal(history.recent.length, 2);
+        assert.equal(restored.missions.revisionCrew.latest(project, revision, reviewKey, resultId).id, reviewId);
       }
       if (game) {
         await files.verify(restored.revisionWebBuild(project, plans[0].build.revision).build);
@@ -5375,6 +5470,57 @@ test('an imported game suggests a crew and keeps the report private until a chan
   assert.equal(packets[0].canvasReference.revisionId, revisionId);
   assert.equal(packets[0].sourcePost.author, 'Saved revision');
   assert.doesNotMatch(JSON.stringify(packets), /Never send|example\.test/u);
+  const proposal = path + '/tasks/' + details().tasks.at(-1).id + '/proposal';
+  const select = async option => (await post(proposal, { option })).split('/').at(-1);
+  const chosen = await select('0');
+  const another = await select('1');
+  const testPath = canvas + '?try=' + chosen;
+  const test = store.missions.crewTests.open(project, chosen);
+  const privateResult = { intent: 'save', requestId: randomUUID(), verdict: 'unclear', testKey: test.key,
+    observed: 'On my laptop I saw <one light> but could not tell where to land.' };
+  const otherPath = '/studio/projects/' + other + '/canvas?try=' + chosen;
+  assert.equal((await send(otherPath)).status, 404);
+  assert.equal((await send(testPath + '&revision=' + revisionId)).status, 400);
+  assert.equal((await send(testPath + '&try=' + another)).status, 400);
+  assert.equal((await send(canvas + '?try=' + another, privateResult)).status, 409);
+  assert.equal((await send(testPath, { ...privateResult, verdict: 'published' })).status, 400);
+  assert.equal((await send(testPath, { ...privateResult, observed: ' ' })).status, 400);
+  const before = store.missions.list(project).length;
+  const saved = await post(testPath, privateResult);
+  assert.equal(saved, testPath + '&result=' + privateResult.requestId);
+  assert.equal(await post(testPath, privateResult), saved);
+  assert.equal((await send(testPath, { ...privateResult, verdict: 'met' })).status, 409);
+  assert.equal((await send(canvas + '?try=' + another + '&result=' + privateResult.requestId)).status, 404);
+  assert.match(await (await send(saved)).text(), /&lt;one light&gt;/u);
+  assert.ok(!JSON.stringify(store.conversation(project)).includes('On my laptop'));
+  assert.equal(store.missions.list(project).length, before);
+  const report = { intent: 'discuss', resultId: privateResult.requestId, scopeId: automatic, testKey: test.key };
+  for (const wrong of [{ scopeId }, { observed: 'Different' }, { 'role-editor': 'yes' }, { testKey: crew.key }]) {
+    assert.equal((await send(testPath, { ...report, ...wrong })).status, 409);
+  }
+  assert.equal((await send(testPath, { ...report, resultId: randomUUID() })).status, 404);
+  assert.equal(store.missions.list(project).length, before);
+  const reply = await post(testPath, report);
+  assert.equal(await post(testPath, report), reply);
+  const followup = store.missions.details(project, reply.split('/').at(-1));
+  assert.equal(followup.state, 'ready');
+  assert.deepEqual(followup.tasks.map(task => task.specialist), details().tasks.map(task => task.specialist));
+  assert.ok(followup.tasks.every(task => task.action === 'plan'));
+  for (let i = 0; i < followup.tasks.length * 2; i++) { await worker.tick(); await runner.stop(); }
+  assert.ok(store.missions.details(project, followup.id).complete);
+  assert.doesNotMatch(JSON.stringify(packets), /Never send|example\.test/u);
+  for (let i = 1; i <= 8; i++) {
+    await post(testPath, { ...privateResult, requestId: randomUUID(), observed: 'Another attempt ' + i });
+  }
+  const attempts = store.missions.crewTests.history(test);
+  assert.equal(attempts.recent.length, 6);
+  let previous = attempts.older;
+  for (const text of ['Another attempt 2', 'Another attempt 1', privateResult.observed]) {
+    const saved = store.missions.crewTests.history(test, previous);
+    assert.equal(saved.report.observed, text);
+    previous = saved.older;
+  }
+  assert.equal(previous, undefined);
   assert.equal(store.missions.revisionCrew.latest(other, revisionId, crew.key), undefined);
   assert.equal(store.latestRevision(project).id, revisionId);
   assert.equal(store.catalog().length, 0);
@@ -6763,7 +6909,7 @@ test('one idea follows the selected playable plan through a real choice, silence
     t.diagnostic(JSON.stringify({ role: task.specialist, choices: plan.choices, waitChoice: plan.waitChoice }));
   }
   const paths = [];
-  let noteId;
+  let noteId, tried, resultId;
   if (renderEnabled) {
     const scopeId = store.missions.scope(project).id;
     for (const i of [0, 1, 2]) {
@@ -6905,6 +7051,38 @@ test('one idea follows the selected playable plan through a real choice, silence
       assert.match(await result.innerText(), /No input ·/u);
       assert.equal(await screen.evaluate(() => document.documentElement.scrollWidth), 375);
     }
+    tried = (await post(review + '/tasks/' + final.id + '/proposal', { option: '0' })).split('/').at(-1);
+    const chosen = store.missions.crewTests.open(project, tried);
+    assert.deepEqual(chosen.reference.filmOutcome, reviewPacket.canvasReference.filmOutcome);
+    const testPath = base + '/canvas?try=' + tried;
+    const attempt = { intent: 'save', requestId: randomUUID(), testKey: chosen.key, verdict: 'missed',
+      observed: 'I waited. I expected the lift to stay closed.' };
+    assert.equal((await send(testPath, { ...attempt, route: wait.replace('-wait', '') })).status, 409);
+    if (screen) {
+      await screen.goto(origin + testPath);
+      assert.match(await screen.locator('.lc-test .lc-mark').innerText(), /No input ·/u);
+      const frame = screen.frameLocator('iframe');
+      await frame.getByRole('button', { name: 'Start film' }).tap();
+      await frame.getByRole('heading', { name: 'The end' }).waitFor({ timeout: 16000 });
+      assert.equal(await frame.locator('#scene-title').innerText(), plan.choices[timed].outcome);
+      const save = screen.locator('[data-save-test]');
+      await save.locator('textarea').fill(attempt.observed);
+      await save.locator('select').selectOption('missed');
+      attempt.requestId = await save.locator('[name=requestId]').inputValue();
+      await save.getByText('Save privately').tap();
+      await screen.getByText(/Saved privately/u).waitFor();
+      assert.equal(await frame.locator('#scene-title').innerText(), plan.choices[timed].outcome);
+      assert.equal(await screen.evaluate(() => document.documentElement.scrollWidth), 375);
+    }
+    resultId = attempt.requestId;
+    await post(testPath, attempt);
+    const followup = await post(testPath, { intent: 'discuss', testKey: chosen.key, resultId, scopeId: question.scopeId });
+    const start = packets.length;
+    await approve(followup);
+    assert.equal(packets[start].canvasReference.revisionId, paths[0]);
+    assert.deepEqual(packets[start].canvasReference.filmOutcome, chosen.reference.filmOutcome);
+    assert.ok(JSON.stringify(packets[start]).includes(attempt.observed));
+    assert.equal(store.missions.revisionCrew.latest(project, paths[0], earlier.key, resultId).id, followup.split('/').at(-1));
   } else fields.version = '1';
   await post(editor, { ...fields, detachPlan: 'yes' });
   const alternate = await choose('1');
@@ -6918,6 +7096,11 @@ test('one idea follows the selected playable plan through a real choice, silence
   assert.match(await progress(), /Compare with current draft/u);
   recovery.verify = async (saved, files) => {
     assert.deepEqual(saved.ideaPlans(project), plans);
+    if (tried) {
+      const test = saved.missions.crewTests.open(project, tried);
+      assert.equal(test.reference.filmOutcome.trigger, 'wait');
+      assert.equal(saved.missions.crewTests.history(test, resultId).report.verdict, 'missed');
+    }
     if (noteId) {
       const note = saved.canvasNote(project, noteId);
       assert.equal(note.revision_id, paths[1]);

@@ -51,6 +51,7 @@ import { selectAdvice } from './advice-check.mjs';
 import { canConsultSpecialists, departmentNominees, findSpecialist, specialistConsultant, specialistNamed } from './specialist-roster.mjs';
 import { creativeGuides, guidedCrewLimit, transitionTeam } from './creative-guide.mjs';
 import { createRevisionCrew, revisionReviewSource } from './revision-crew.mjs';
+import { createCrewTests } from './crew-tests.mjs';
 import { createTeamChecks } from './team-check.mjs';
 import { productionHandoff, prototypePhonePlan, reviewMove, savedGame } from './production-handoff.mjs';
 import { comparisonCrew, comparisonDiscussion, comparisonPlanSource, comparisonReports, comparisonRoles, comparisonStudy } from './comparison-coaching.mjs';
@@ -204,6 +205,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
   marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserReports, canvasVersions, content, canvas, playableFilms, releaseGuide) {
   const teamChecks = createTeamChecks(db, canvasOption, browserReports);
   const revisionCrew = createRevisionCrew(db, canvas, playableFilms, canvasOption);
+  const crewTests = createCrewTests(db, write, canvasOption, revisionCrew);
   function scope(projectId) {
     const row = db.prepare(`SELECT s.*, r.scope_id IS NOT NULL AS automaticCouncil, tools.scope_id IS NOT NULL AS automaticToolSearch
       FROM execution_scope s LEFT JOIN automatic_council_scope r ON r.scope_id = s.id
@@ -2540,7 +2542,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     }
     const brief = source.briefId && projectBrief(projectId, source.briefId);
     const { title, media, description } = requireProject(projectId);
-    const privateReview = source.experimentNoteId || source.pathNoteId;
+    const privateReview = source.experimentNoteId || source.pathNoteId || source.revisionReview?.resultId;
     const gameDesignVersion = !privateReview && gameDesign.latest(projectId);
     const decisions = privateReview ? [] : projectDecisions.context(projectId);
     const input = { workspace: current.workspace, ...consultations.taskSettings(projectId, studioLead.guideRoleId),
@@ -2610,6 +2612,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     scope,
     teamChecks,
     revisionCrew,
+    crewTests,
     productionHandoff(projectId, id, kind, briefId) {
       return productionHandoff(db, canvasOption, projectId, id, kind, briefId);
     },
@@ -3467,6 +3470,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           ...(returnComparisonId ? ['cue-review', returnComparisonId] : []),
           ...(firstPlayId ? ['first-play', firstPlayId] : []),
           ...(crewReview ? ['revision-review', crewReview.key, crewReview.outcome?.key] : []),
+          ...(crewReview?.testId ? ['creator-test', crewReview.testId, crewReview.testKey, requestId] : []),
           ...(direct ? [binding] : []),
           ...(checkAdvice ? ['check-advice', checkAdvice.designChoice, checkAdvice.testChoice] : []),
           ...(teamPlan ? ['team', planningFocus, compareAction] : [])])).digest('hex');
@@ -3495,6 +3499,17 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             if (duration && binding.ms >= duration) throw new StudioError('Mark a moment inside this cut.', 409);
           }
           reviewed = revisionReviewSource(crew, planningReference(projectId, null, binding), crewReview.outcome);
+          if (crewReview.testId) {
+            const { test, question: report } = crewTests.discussion(projectId, crewReview.testId, requestId);
+            if (test.key !== crewReview.testKey || crew.key !== test.crew.key || report !== goal ||
+                binding.ms !== test.reference.view.ms || !isDeepStrictEqual(test.reference.filmOutcome, crewReview.outcome)) {
+              throw new StudioError('Reopen the saved observation with its original test.', 409);
+            }
+            reviewed.revisionReview = { ...reviewed.revisionReview, testId: test.id, resultId: requestId };
+            reviewed.author = 'Test chosen by the creator';
+            reviewed.body = [test.mark, test.title, test.task.specialist + ' · ' + test.task.instructions,
+              test.goal, test.limitation, crew.goal].filter(Boolean).join('\n');
+          }
         } else if (impressions) {
           const saved = comparisons.get(projectId, impressions.comparisonId);
           const pair = comparisons.impressions.review(projectId, saved.id, impressions.reviewId);
@@ -3604,13 +3619,13 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           firstReport ? 'Check the audience report' : repeat ? 'What did the check miss?' :
           cueEdit ? 'Compare sound timing' : viewer ? 'Review a first screening' : moment ? 'Review a film moment' : returnComparisonId ? 'Review the return to play' :
             transition ? 'Plan the return to play' : ideaMeeting && !delegate ? 'Explore the idea with the leads' :
-            crewReview ? 'Review this version with the team' : delegate ? 'Guided team discussion' : checkAdvice ? 'Canvas advice check' :
+            crewReview?.testId ? 'Discuss my test result' : crewReview ? 'Review this version with the team' : delegate ? 'Guided team discussion' : checkAdvice ? 'Canvas advice check' :
             teamPlan ? 'Canvas team plan' : 'Canvas specialist question';
         const id = create(projectId, { briefId: source.briefId, title, goal });
         if (moment || review) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, review?.findingId ?? moment.id);
         const taskIds = [];
         for (const [index, role] of roles.entries()) {
-          const input = source.experimentNoteId || source.pathNoteId || cueEdit ? experimentWork(projectId, role, current)
+          const input = source.experimentNoteId || source.pathNoteId || source.revisionReview?.resultId || cueEdit ? experimentWork(projectId, role, current)
             : specialistWork(projectId, source.briefId, role, current);
           if (moment || cueEdit || viewer) input.specialistWork.editorialReview = { movingCue: Boolean(study || cueEdit),
             ...(viewer && { firstScreening: { muted: viewer.muted, captions: viewer.captions } }),

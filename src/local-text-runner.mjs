@@ -366,6 +366,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     const evidenceGuidance = !referenceVersion || work?.checkAdvice || review?.experiment ? '' :
       ' You are planning. You cannot see, play or hear the project. Describe proposed effects in future or conditional language. ' +
       'Treat the creator’s observations as reported, and other agents’ proposals as suggestions. Selecting a revision never approves it. ' +
+      (origin?.revisionReview?.resultId ? 'The creator tried the named test. Explain the reported observation in beginner language. Respect their judgment. State what remains uncertain and propose one next test that varies one thing. Do not present a personal observation as an automated result or a release decision. ' : '') +
       (origin?.revisionReview ? 'Review this version only. The saved plan is intent, not evidence of the result. A time mark locates the question and says nothing about when a sound or edit occurred. Respect the selected path, including no input. Keep the work unchanged. Teach one practical test with an observable pass condition. ' : '') +
       (referenceVersion.recordedChanges ? 'Use recordedChanges only as saved file or timeline facts. They cannot prove a suggestion was followed or how it felt. Keep the review mark separate from sound timing. ' : '') +
       (referenceVersion.tests.length ? 'The listed browser results cover only their recorded checks. Do not infer visual or audio quality.' :

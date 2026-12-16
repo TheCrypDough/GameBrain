@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { browserQaStep } from './browser-qa-plan.mjs';
 import { creativeGuides } from './creative-guide.mjs';
+import { testVerdicts } from './crew-tests.mjs';
 import { voiceDraft } from './voice-draft.mjs';
 import { noteLimit } from './live-canvas.mjs';
 import { comparisonLimits } from './revision-comparison.mjs';
@@ -406,6 +407,7 @@ function comparisonPanel(base, trial) {
 }
 
 function checkPanel(base, trial) {
+  if (trial.crewTest) return crewTestPanel(base, trial);
   if (trial.recheck) return experimentCheckPanel(base, trial);
   const { id, lead, roles, goal, limitation, variant, script, reply, replay, result, scopeId, canDiscuss } = trial;
   const path = base + '/canvas?check=' + e(id);
@@ -555,21 +557,101 @@ function checkBothExits(base, selected, { routes, scopeId, mode, manifestSha256 
     </form></details>`;
 }
 
-export function crewUpdate(base, row) {
+export function crewReports(base, test, { report, recent, older }, chat, dispatch, reply) {
+  if (!report) return '';
+  const path = base + '/canvas?try=' + e(test.id);
+  const others = recent.filter(item => item.id !== report.id);
+  return `<section class="lc-saved-test" data-crew-review="${test.crew.key}" data-crew-result="${e(report.id)}">
+    <h3 tabindex="-1">${e(testVerdicts[report.verdict])}</h3>
+    <p class="prose">${e(report.observed)}</p>
+    <p><a ${open} href="${path}&amp;result=${e(report.id)}">Saved ${e(formatPostTime.format(new Date(report.created)))} ↗</a></p>
+    <div data-crew-update>${crewUpdate(base, reply, true)}</div>
+    ${reply ? '' : chat ? `<form method="post" action="${path}" data-share-test>
+      <input type="hidden" name="intent" value="discuss">
+      <input type="hidden" name="scopeId" value="${e(chat.id)}">
+      <input type="hidden" name="resultId" value="${e(report.id)}">
+      <input type="hidden" name="testKey" value="${test.key}">
+      <p>Discuss just this attempt with ${test.crew.members.map(e).join(' → ')} → Main Studio Agent. They get your judgment, words, chosen test and version context.</p>
+      <button type="submit" class="action">${chat.mode === 'yolo' ? 'Ask the team · Scoped YOLO' : 'Draft result discussion'}</button>
+      ${dispatch ? '' : '<small>Dispatch held. The team will wait until dispatch resumes.</small>'}
+      <button type="button" data-recheck-scope class="quiet" hidden></button><p role="status"></p>
+    </form>` : `<a ${open} href="${base}/missions?agents=1#scope">Set up team planning to discuss this result ↗</a>`}
+    ${others.length ? `<details><summary>Other attempts</summary>${others.map(item =>
+      `<p><a ${open} href="${path}&amp;result=${e(item.id)}">${e(testVerdicts[item.verdict])} · ${e(formatPostTime.format(new Date(item.created)))} ↗</a></p>`
+    ).join('')}${older ? `<p><a ${open} href="${path}&amp;result=${e(older)}">Open an earlier attempt ↗</a></p>` : ''}</details>` : ''}
+  </section>`;
+}
+
+function crewTestPanel(base, test) {
+  const { source } = test.reference.view;
+  const video = source === 'preview';
+  const replayControl = (mode, label, icon) => `<button type="button" data-practice-play="${mode}">
+    <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="24" height="24" viewBox="0 0 24 24"><path d="${icon}"/></svg>${label}</button>`;
+  const instruction = test.reference.filmOutcome ? 'Repeat the marked path first. On a second pass, change only your response.' :
+    source === 'web' ? 'Repeat the same move. Change one thing on the next pass.' :
+    video ? 'Replay from the same point. Compare what you notice with one cue removed.' :
+    'Try this version on the target device. Include the device and input you used.';
+  return `<section class="lc-check lc-recheck lc-test" aria-label="Try the chosen test">
+    <p class="lc-mark">${e(test.mark)}</p>
+    <h2>${e(test.title)}</h2>
+    <p>${e(test.goal)}</p>
+    <p><strong>${e(test.task.specialist)}</strong> · ${e(test.task.instructions)}</p>
+    <p class="muted">${e(instruction)}</p>
+    ${video ? `<div class="lc-test-controls">
+      ${replayControl('mix', 'Picture and sound', 'M3 5h14v14H3z M8 9l5 3-5 3z M20 8q3 4 0 8')}
+      ${replayControl('muted', 'Picture only', 'M2 5h20v14H2z M10 9l5 3-5 3z')}
+      ${replayControl('listen', 'Sound only', 'M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4')}
+    </div>` : source === 'web' ? `<div class="lc-test-controls">
+      <button type="button" data-practice-player>Back to player ↑</button>
+      <button type="button" data-practice-restart>Restart this version</button>
+    </div>` : ''}
+    <p role="status" data-practice-status></p>
+    <details><summary>What could affect the result?</summary><p>${e(test.limitation)}</p>
+      <a ${open} href="${base}/missions/${e(test.discussion)}">Original discussion ↗</a> ·
+      <a ${open} href="${base}/missions/${e(test.id)}">Chosen plan ↗</a></details>
+    <form method="post" action="${base}/canvas?try=${e(test.id)}" data-save-test>
+      <input type="hidden" name="intent" value="save">
+      <input type="hidden" name="requestId" value="${randomUUID()}">
+      <input type="hidden" name="testKey" value="${test.key}">
+      <label>What happened?<textarea name="observed" rows="3" maxlength="800" required></textarea></label>
+      <label>Did it match your expectation?<select name="verdict" required>
+        <option value="">Choose a result</option>
+        ${Object.entries(testVerdicts).map(([id, label]) => `<option value="${id}">${e(label)}</option>`).join('')}
+      </select></label>
+      <button type="submit" class="action">Save privately</button>
+      <small>Saved in Studio. Each attempt stays out of team chat until you share it. Release settings stay unchanged.</small>
+      <p role="status"></p>
+    </form>
+    <div data-test-reports>${crewReports(base, test, test.history, test.chat, test.missionDispatch, test.reply)}</div>
+  </section>`;
+}
+
+export function crewUpdate(base, row, onResult = false) {
   if (!row) return '';
   const proposal = row.proposal && JSON.parse(row.proposal);
   const chosen = proposal && proposal.options[proposal.recommendation - 1];
   const other = proposal && proposal.options[2 - proposal.recommendation];
+  const drafts = JSON.parse(row.drafts ?? '{}');
+  const prepare = index => drafts[index] ?
+    `<p><a class="quiet" data-try-option="${index}" ${open} href="${base}/canvas?try=${e(drafts[index])}">Try ${e(proposal.options[index].title)} ↗</a></p>` :
+    `<form method="post" action="${base}/missions/${e(row.id)}/tasks/${e(row.taskId)}/proposal" data-proposal data-prepare-test>
+      <input type="hidden" name="option" value="${index}">
+      <button type="submit" class="quiet">Draft this test</button><p role="status"></p>
+    </form>`;
   const latest = chosen ? `<strong>${e(row.specialist)} recommends “${e(chosen.title)}”</strong>
     <p>${e(proposal.rationale)}</p>
     <p><strong>${e(chosen.tasks[0].specialist)}</strong> · ${e(chosen.tasks[0].instructions)}</p>
+    ${prepare(proposal.recommendation - 1)}
     <details><summary>Alternative · ${e(other.title)}</summary>
       <p>${e(other.tasks[0].instructions)}</p>
       <p>${e(other.tradeoff)}</p>
+      ${prepare(2 - proposal.recommendation)}
     </details>` : row.answer ? `<strong>${e(row.specialist)}</strong><p>${e(row.answer)}</p>` : '';
   const action = chosen ? 'Compare both tests' : row.state === 'draft' ? 'Review draft' : 'Open discussion';
   return `<div class="lc-crew-reply" data-review-mission="${e(row.id)}" data-review-state="${e(row.state)}">
-    <p class="lc-mark">${e(row.mark)}</p><p>${e(row.goal)}</p>${latest}
+    ${onResult ? '<p class="lc-mark">Team discussion</p>' : `<p class="lc-mark">${e(row.mark)}</p>
+      ${row.resultId ? `<p><a ${open} href="${base}/canvas?try=${e(row.testId)}&amp;result=${e(row.resultId)}">Your saved result ↗</a></p>` : ''}
+      <p class="prose">${e(row.goal)}</p>`}${latest}
     <a ${open} href="${base}/missions/${e(row.id)}">${action} ↗</a></div>`;
 }
 
@@ -687,7 +769,8 @@ export function liveCanvasPage(project, settings) {
             ${trial && timed ? `<button type="button" data-replay-moment>${trial.reference.view.ms === null
               ? 'Replay video' : 'Replay around ' + stamp(trial.reference.view.ms)}</button>` : ''}
           </div>
-          <div class="lc-screen">${preview(base, settings)}</div>
+          <div class="lc-screen">${preview(base, settings)}${trial?.crewTest && timed ?
+            '<button type="button" data-restore-picture hidden>Sound only · Show picture</button>' : ''}</div>
           ${settings.teaserMoment ? `<a class="lc-teaser" ${open} href="${momentPath(base, selected.id, settings.teaserMoment)}">Make a teaser ↗</a>` : ''}
           ${sceneHistory(project.id, target, settings)}
           ${discussion ? '' : trial ? checkPanel(base, trial) : productionPanel(base, settings) + crewReview(base, settings)}

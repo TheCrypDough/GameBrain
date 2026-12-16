@@ -1391,7 +1391,8 @@ export function questionContext(base, post) {
   }
   if (post.reply_goal) return `<p class="muted">Re · ${e(post.reply_goal.slice(0, 90))}${post.reply_goal.length > 90 ? '…' : ''}</p>`;
   if (!post.question_source) return '';
-  const { author, missionId, postId, canvasReference, repeatFindingId, checkMissionId, comparisonId, recheckMissionId } = JSON.parse(post.question_source);
+  const { author, missionId, postId, canvasReference, repeatFindingId, checkMissionId, comparisonId, recheckMissionId, revisionReview } = JSON.parse(post.question_source);
+  if (revisionReview?.resultId) return `<a class="lc-reference" href="${base}/canvas?try=${e(revisionReview.testId)}&amp;result=${e(revisionReview.resultId)}" target="_blank" rel="noopener">${e(canvasReference.label)} · Saved test result ↗</a>`;
   if (checkMissionId) return `<a class="lc-reference" href="${base}/canvas?check=${e(checkMissionId)}">${e(canvasReference.label)} · Creator observation</a>`;
   if (repeatFindingId) return `<a class="lc-reference" href="${base}/workbench/${e(repeatFindingId)}#${canvasReference.source === 'First report' ? 'first' : 'repeat'}-review">${e(canvasReference.label)} · ${e(canvasReference.source)}</a>`;
   const view = canvasReference?.view;
@@ -8481,6 +8482,9 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
           · ${previousTest.repeat ? 'Same ' + previousTest.total + ' steps selected for this edit.' : 'This edit does not repeat the same test.'}</p>` : ''}
         <p class="muted">Automated results only cover the steps listed in the test.</p></section>` : ''}
       ${reportSource ? `<p><a href="${projectPath(project.id)}/workbench/${e(reportSource.repeatFindingId)}">Audience finding · ${e(reportSource.canvasReference.label)}</a></p>` : ''}
+      ${mission.proposal && source?.revisionReview ? `<p><a class="action" href="${projectPath(project.id)}/canvas?try=${e(mission.id)}">Try this test on Canvas</a></p>
+        <p class="muted">The original version and test are ready. You can try it yourself without starting a mission.</p>` : ''}
+      ${mission.canvasQuestion?.source.revisionReview?.resultId ? `<p><a href="${projectPath(project.id)}/canvas?try=${e(mission.canvasQuestion.source.revisionReview.testId)}&amp;result=${e(mission.canvasQuestion.source.revisionReview.resultId)}">Return to the saved result</a></p>` : ''}
       ${recheck ? `<p><a class="action" href="${projectPath(project.id)}/canvas?recheck=${e(recheck)}">Return to the unchanged version</a></p>` : ''}
       ${trialId ? `<p><a class="action" href="${projectPath(project.id)}/canvas?check=${e(trialId)}">${trialId === mission.id
         ? 'Try this check on Canvas' : 'Return to the check on Canvas'}</a></p>

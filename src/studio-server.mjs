@@ -148,7 +148,7 @@ import { announcementEditPage, announcementPage, artDirectionPage, artGeneration
 import { createWebBuilds, downloadWebBuild, serveRehearsal, webBuildFingerprint } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 import { maxInspectionImageBytes } from './raster-image.mjs';
-import { liveCanvasPage, liveCanvasFeed, workingPanel, crewUpdate } from './live-canvas-page.mjs';
+import { liveCanvasPage, liveCanvasFeed, workingPanel, crewUpdate, crewReports } from './live-canvas-page.mjs';
 import { filmScene, playableScenes, gameScenes, gameScreeningPath } from './saved-scenes.mjs';
 import { ideaPage, storyEditorPage, videoIdeaPage } from './idea-page.mjs';
 import { ideaDiscussion, ideaRoom, meetingReport } from './idea-room.mjs';
@@ -2060,6 +2060,56 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const [, projectId, operation] = canvasTarget;
           const project = store.project(projectId);
           back = `/studio/projects/${projectId}`;
+          const tryId = url.searchParams.get('try');
+          const resultId = url.searchParams.get('result');
+          let chosenTest;
+          if (tryId !== null || resultId !== null) {
+            if (operation || !studioId.test(tryId) || url.searchParams.size !== (resultId === null ? 1 : 2) ||
+                resultId !== null && (!studioId.test(resultId) || method !== 'GET')) {
+              throw new StudioError('Open one saved team test at a time.');
+            }
+            const tests = store.missions.crewTests;
+            chosenTest = tests.open(projectId, tryId);
+            const { crew, reference, key } = chosenTest;
+            if (reference.filmOutcome) {
+              const { paths } = await outcomePaths(store, webBuilds, projectId, reference.revisionId);
+              recordedOutcome(paths, reference.filmOutcome);
+            }
+            if (method === 'POST') {
+              const fields = await formData(request);
+              const checkSession = () => {
+                if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.', 401);
+              };
+              checkSession();
+              const save = fields.intent === 'save';
+              const allowed = save ? ['intent', 'testKey', 'requestId', 'observed', 'verdict'] :
+                ['intent', 'testKey', 'resultId', 'scopeId'];
+              if (fields.testKey !== key || Object.keys(fields).some(name => !allowed.includes(name))) {
+                throw new StudioError('Reopen the test you tried before saving or sharing.', 409);
+              }
+              if (save) {
+                const id = tests.save(projectId, tryId, fields);
+                const url = back + '/canvas?try=' + tryId + '&result=' + id;
+                if (request.headers.accept !== 'application/json') return redirect(response, url);
+                const scope = store.missions.scope(projectId);
+                const canAsk = canConsultSpecialists(scope) && canPlanCanvasReply(scope) &&
+                  runner.localTextConfigured !== false && typeof runner.validateTask === 'function';
+                return canvasReply(response, { id, url, nextId: randomUUID(),
+                  reports: crewReports(back, chosenTest, tests.history(chosenTest, id), canAsk && scope, missionDispatch) }, 201);
+              }
+              if (fields.intent !== 'discuss' || !studioId.test(fields.resultId)) throw new StudioError('Choose a saved result.');
+              const { question } = tests.discussion(projectId, tryId, fields.resultId);
+              const reply = await askCanvas(runner, store, projectId, {
+                scopeId: fields.scopeId, delegate: crew.delegate, teamPlan: 'yes',
+                focus: 'Compare two ways to test the creator’s next question. Teach what this observation supports and what remains uncertain. Keep this version unchanged. Offer one planning assignment and an observable pass condition per option.',
+                ...Object.fromEntries(crew.roles.map(role => ['role-' + role, 'yes']))
+              }, { kind: 'direct', requestId: fields.resultId, question, checkSession,
+                view: { revisionId: reference.revisionId, source: reference.view.source, positionMs: reference.view.ms?.toString() },
+                crewReview: { key: crew.key, outcome: reference.filmOutcome, testId: tryId, testKey: key } });
+              if (request.headers.accept === 'application/json') return canvasReply(response, reply, 201);
+              return redirect(response, back + '/missions/' + reply.id);
+            }
+          }
           const recheckId = url.searchParams.get('recheck');
           const comparisonId = url.searchParams.get('comparison');
           const discussionId = url.searchParams.get('discussion');
@@ -2276,6 +2326,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             const selectedId = request.headers['x-canvas-revision'];
             const crewKey = request.headers['x-canvas-crew'];
+            const crewResult = request.headers['x-canvas-result'];
             const follow = request.headers['x-canvas-followup'];
             const parent = request.headers['x-canvas-recheck'];
             const comparison = request.headers['x-canvas-comparison'];
@@ -2283,7 +2334,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const replay = comparison ? store.missions.comparisonReply(projectId, comparison, selectedId ?? '', follow ?? '')
               : follow || parent ? store.missions.replayReply(projectId, parent ?? '', selectedId ?? '', follow ?? '') : null;
             const value = { ...feed, latest, versionKey: working?.key, working: workingPanel(projectId, working, selectedId),
-              ...(crewKey && selectedId && { crewUpdate: crewUpdate(back, store.missions.revisionCrew.latest(projectId, selectedId, crewKey)) }),
+              ...(crewKey && selectedId && { crewUpdate: crewUpdate(back,
+                store.missions.revisionCrew.latest(projectId, selectedId, crewKey, crewResult), Boolean(crewResult)) }),
               ...(replay && { replay: replayDecision(back, replay), directions: await savedEdits(project, replay.id) }),
               releaseStep: stepFor(selectedId) };
             const tag = '"' + createHash('sha256').update(JSON.stringify(value)).digest('hex') + '"';
@@ -2314,6 +2366,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           let trial = recheck && { ...recheck, recheck: true, canDiscuss: chatScope && canPlanCanvasReply(scope),
             reply: recheck.recent && store.missions.replayReply(projectId, recheck.id, recheck.reference.revisionId, recheck.recent.id),
             mode: scope?.mode, scopeId: scope?.id };
+          if (chosenTest) {
+            const history = store.missions.crewTests.history(chosenTest, resultId);
+            const reply = history.report && store.missions.revisionCrew.latest(projectId, chosenTest.reference.revisionId,
+              chosenTest.crew.key, history.report.id);
+            trial = { ...chosenTest, crewTest: true, history, reply, chat: chatScope && canPlanCanvasReply(scope) && scope, missionDispatch };
+          }
           if (comparisonId !== null) {
             const conversation = store.missions.comparisonConversation(projectId, comparisonId, url.searchParams.get('revision'), discussionId);
             if (conversation.outcome) {

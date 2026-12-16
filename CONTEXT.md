@@ -88,6 +88,10 @@ The revision that a project opens on its private Canvas across devices. By defau
 
 A private planning discussion tied to one saved revision. If the revision carries a selected team proposal, the people credited with the review come from the original discussion. Otherwise Canvas identifies the suggested crew before the creator asks. A film time mark locates the observation. A playable film also records the selected path and whether the viewer chose or waited. The creator decides what to test and how to judge the result.
 
+### Team test and creator result
+
+Choosing a test from a version review creates a planning draft. The creator can try it on the exact saved version without running the draft. Each attempt stores a private observation and the creator’s judgment of whether the experience matched expectations. Sharing one result returns that attempt to the same crew. Other attempts stay private. A creator result is independent of automated QA, revision acceptance and publication.
+
 ### Canvas note
 
 A project brief posted while reviewing one revision on the live Canvas. It identifies the player, preview, gameplay clip or review notes the creator had open. A creator can mark a playback position on video. The reference stays with that post when another revision arrives.

@@ -7,8 +7,7 @@ const result = find('[data-result]');
 const latest = find('[data-latest]');
 const working = find('[data-working]');
 const compose = find('[data-compose]');
-const crew = find('[data-crew-review]');
-const crewTime = crew?.querySelector('[data-crew-time]');
+const crewTime = find('[data-crew-time]');
 const capture = find('[data-capture-form]');
 const feedback = find('[data-player-status]');
 const player = find('iframe.web-player');
@@ -152,11 +151,13 @@ async function refresh(own = false) {
   running = (async () => {
     const src = player?.getAttribute('src');
     const follow = replay?.dataset.replayReply;
+    const crew = find('[data-crew-review]');
     const response = await fetch(base + '/canvas/feed', {
       headers: { Accept: 'application/json', ...(tag && { 'If-None-Match': tag }),
         ...(follow && { [comparison ? 'X-Canvas-Comparison' : 'X-Canvas-Recheck']: comparison || replay.dataset.parent, 'X-Canvas-Followup': follow }),
         ...(root.dataset.revision && { 'X-Canvas-Revision': root.dataset.revision }),
         ...(crew && { 'X-Canvas-Crew': crew.dataset.crewReview }),
+        ...(crew?.dataset.crewResult && { 'X-Canvas-Result': crew.dataset.crewResult }),
         ...(src && { 'X-Canvas-Screening': src.split('/')[2] }) },
       redirect: 'error', signal: AbortSignal.timeout(12000)
     });
@@ -199,15 +200,22 @@ async function refresh(own = false) {
         }
       }
       if (feed.posts !== previous?.posts) updatePosts(feed.posts, own);
-      if (crew && feed.crewUpdate !== undefined && feed.crewUpdate !== previous?.crewUpdate) {
+      if (crew?.isConnected && feed.crewUpdate !== undefined && feed.crewUpdate !== previous?.crewUpdate) {
         const update = crew.querySelector('[data-crew-update]');
         const focused = update.contains(document.activeElement);
+        const preparing = document.activeElement.closest('[data-prepare-test]')?.elements.option.value;
         const open = update.querySelector('details')?.open;
         const prior = update.firstElementChild?.dataset.reviewMission;
         update.innerHTML = feed.crewUpdate;
         const current = update.firstElementChild?.dataset;
         if (open && prior === current?.reviewMission && update.querySelector('details')) update.querySelector('details').open = true;
-        if (focused) (update.querySelector('summary, a') ?? crew.querySelector('summary')).focus({ preventScroll: true });
+        if (focused) (update.querySelector(`[data-try-option="${preparing}"]`) ?? update.querySelector('summary, a') ??
+          crew.querySelector('summary, h3'))?.focus({ preventScroll: true });
+        const ask = crew.querySelector('[data-share-test]');
+        if (current && ask && !ask.hidden) {
+          if (ask.contains(document.activeElement)) update.querySelector('a').focus({ preventScroll: true });
+          ask.hidden = true;
+        }
         const receipt = crew.querySelector('[data-crew-receipt]');
         if (receipt && receipt.dataset.crewReceipt === current?.reviewMission &&
             (current.reviewState !== receipt.dataset.sentState || update.querySelector('strong'))) {
@@ -512,11 +520,15 @@ root.addEventListener('submit', async event => {
   const checking = form === review;
   const trial = form.matches('[data-trial]');
   const reviewCrew = form.matches('[data-crew-form]');
+  const saveTest = form.matches('[data-save-test]');
+  const shareTest = form.matches('[data-share-test]');
+  const prepareTest = form.matches('[data-prepare-test]');
   const direction = form.matches('[data-replay-edit], [data-replay-craft], [data-replay-alternative]');
-  if (!finding && !brief && !version && !proposal && !checking && !trial && !direction && !reviewCrew && !form.matches('[data-leads]')) return;
+  const local = trial || checking || direction || reviewCrew || saveTest || shareTest || prepareTest;
+  if (!finding && !brief && !version && !proposal && !local && !form.matches('[data-leads]')) return;
   event.preventDefault();
   if (form.getAttribute('aria-busy') === 'true') return;
-  const output = trial || checking || direction || reviewCrew ? form.querySelector('[role="status"]') : version ? find('[data-working-status]') : finding ? feedback : result;
+  const output = local ? form.querySelector('[role="status"]') : version ? find('[data-working-status]') : finding ? feedback : result;
   if (finding && find('[data-capture]')?.disabled) {
     notice(output, 'Wait for the requested frame before saving.');
     return;
@@ -537,7 +549,7 @@ root.addEventListener('submit', async event => {
     const data = await response.json();
     if (!response.ok) {
       notice(output, data.error || 'Could not save this change.');
-      if ((reviewCrew || trial && ['recheck', 'discuss'].includes(fields.get('intent'))) && response.status === 409) {
+      if ((reviewCrew || shareTest || trial && ['recheck', 'discuss'].includes(fields.get('intent'))) && response.status === 409) {
         if (running) await running;
         await refresh();
         const scope = previous?.chat;
@@ -552,7 +564,7 @@ root.addEventListener('submit', async event => {
             choose.onclick = () => {
               form.elements.scopeId.value = scope.scopeId;
               form.querySelector('[type=submit]').textContent = ready ? 'Ask the team · Scoped YOLO'
-                : reviewCrew ? 'Draft team review' : comparison ? 'Draft team discussion' : 'Draft a team follow-up';
+                : shareTest ? 'Draft result discussion' : reviewCrew ? 'Draft team review' : comparison ? 'Draft team discussion' : 'Draft a team follow-up';
               choose.hidden = true;
               notice(output, ready ? 'Sending will start the team automatically.' : 'Sending will create a draft for your approval.');
             };
@@ -585,9 +597,20 @@ root.addEventListener('submit', async event => {
       form.querySelector('[type=submit]').hidden = true;
       notice(output, 'Direction saved.', data.url.slice(base.length), 'Continue with this edit ↗');
       output.querySelector('a').focus({ preventScroll: true });
-    } else if (reviewCrew) {
+    } else if (saveTest) {
+      const saved = find('[data-test-reports]');
+      saved.innerHTML = data.reports;
+      history.replaceState(null, '', data.url);
+      form.reset();
       form.elements.requestId.value = data.nextId;
-      form.elements.question.value = '';
+      notice(output, 'Saved privately. No message sent.');
+      if (form.contains(document.activeElement) || document.activeElement === document.body) saved.querySelector('h3').focus();
+      tag = undefined;
+    } else if (reviewCrew || shareTest) {
+      if (reviewCrew) {
+        form.elements.requestId.value = data.nextId;
+        form.elements.question.value = '';
+      }
       form.querySelector('[data-recheck-scope]').hidden = true;
       const ready = data.mode === 'yolo';
       notice(output, ready ? 'Review queued under Scoped YOLO.' : 'Approve the draft to start the review.',
@@ -651,6 +674,9 @@ root.addEventListener('submit', async event => {
       if (running) await running;
     } else if (finding) {
       notice(output, 'Finding saved.', '/workbench/' + data.id, 'Open finding ↗');
+    } else if (prepareTest) {
+      notice(output, 'Plan ready.', '/canvas?try=' + data.id, 'Try on Canvas ↗');
+      if (running) await running;
     } else if (proposal) {
       notice(output, data.existing ? 'This option already has a mission.' : 'Mission drafted for review.', '/missions/' + data.id, 'Open mission ↗');
       if (running) await running;
@@ -660,7 +686,7 @@ root.addEventListener('submit', async event => {
         ready ? 'Open mission ↗' : 'Review mission ↗');
     }
     if (direction && running) await running;
-    refresh(brief || checking || trial);
+    refresh(brief || checking || trial || saveTest || shareTest || prepareTest);
   } catch {
     notice(output, 'Save unconfirmed. Check your connection and project history before retrying.');
   } finally {
@@ -716,7 +742,16 @@ if (video) {
   // silent and any volume or mute changes the creator makes take precedence.
   let temporaryMute = false;
   let playback = 0;
+  const picture = find('[data-restore-picture]');
+  function restorePicture() {
+    if (picture && !picture.hidden) {
+      if (document.activeElement === picture) video.focus({ preventScroll: true });
+      picture.hidden = true;
+    }
+  }
+  picture?.addEventListener('click', restorePicture);
   function restoreMix() {
+    restorePicture();
     if (temporaryMute) video.muted = false;
     temporaryMute = false;
   }
@@ -727,11 +762,12 @@ if (video) {
   async function replayVideo(time, mode, status) {
     const attempt = ++playback;
     restoreMix();
-    if (mode === 'mix' && (video.muted || !video.volume)) {
+    if ((mode === 'mix' || mode === 'listen') && (video.muted || !video.volume)) {
       return notice(status, 'Turn on sound in the video player first.');
     }
     try {
       video.currentTime = time;
+      if (mode === 'listen' && picture) picture.hidden = false;
       if (mode === 'muted' && !video.muted) {
         temporaryMute = true;
         video.muted = true;
