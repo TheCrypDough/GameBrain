@@ -100,7 +100,7 @@ import { shotPageStyle } from './shot-page.mjs';
 import { directShot } from './shot-route.mjs';
 import { radioPage } from './radio-film/page.mjs';
 import { radioScene } from './radio-film/scene.mjs';
-import { castModule, openPortrait } from './cast/route.mjs';
+import { castModule, openCasting, openPortrait } from './cast/route.mjs';
 import { wardrobeCss } from './cast/page.mjs';
 import { auditionPage, auditionStyle, offlineAudition } from './voice-audition-page.mjs';
 import { createVoiceRunner, voiceProviders, voiceScriptLimit, voiceSpecialist } from './voice-runner.mjs';
@@ -277,6 +277,7 @@ const gameDesignRoute = new RegExp(`^/studio/projects/(${uuid})/game-design(?:/(
 const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share|/(guides|model|research|topic|release))?)?$`);
 const projectToolsRoute = new RegExp(`^/studio/projects/(${uuid})/tools(?:/(?:(suggest)|(${uuid})(?:/(review))?))?$`);
 const portraitRoute = new RegExp(`^/studio/projects/(${uuid})/characters/([a-z][a-z0-9-]{0,31})/studio(?:/(timing|screen))?$`);
+const castingRoute = new RegExp(`^/studio/projects/(${uuid})/casting(?:/(${uuid})(?:/(timing))?)?$`);
 const charactersRoute = new RegExp(`^/studio/projects/(${uuid})/characters(?:/([a-z][a-z0-9-]{0,31}))?$`);
 const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(versions)(?:/(${uuid})/(preview|download|pin))?)?$`);
 const iconRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction/icons(?:/(image))?$`);
@@ -6849,14 +6850,17 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const id = store.missions.draftCouncil(projectId, { scopeId: scope.id, packet, assignments, audienceNotes: source.audienceNotes });
           return redirect(response, `/studio/projects/${projectId}/missions/${id}`);
         }
-        const portrait = path.match(portraitRoute);
+        const casting = path.match(castingRoute);
+        const portrait = casting ?? path.match(portraitRoute);
         if (portrait) {
-          const [, projectId, cardId, operation] = portrait;
-          back = '/studio/projects/' + projectId + '/characters/' + cardId + '/studio';
+          const [, projectId, item, operation] = portrait;
+          const base = '/studio/projects/' + projectId;
+          back = casting ? base + '/casting' + (item ? '/' + item : '') : base + '/characters/' + item + '/studio';
           if (!['GET', 'POST'].includes(method)) throw new StudioError('Open Character studio.', 405);
-          const result = await openPortrait({
-            projectId, cardId, operation, store, runner, libraryFiles, query: url.searchParams,
-            fields: method === 'POST' ? await formData(request, 16 * 1024) : null,
+          const open = casting ? openCasting : openPortrait;
+          const result = await open({
+            projectId, ...(casting ? { id: item } : { cardId: item }), operation, store, runner, libraryFiles, query: url.searchParams,
+            fields: method === 'POST' ? await formData(request, casting ? 64 * 1024 : 16 * 1024) : null,
             authorize() {
               if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.', 401);
             }
@@ -6867,8 +6871,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return page(response, result.page);
           }
           if (result.levels) return canvasReply(response, result);
-          if (result.mission) return redirect(response, '/studio/projects/' + projectId + '/missions/' + result.mission);
-          return redirect(response, back + '?take=' + result.id);
+          if (result.mission) return redirect(response, base + '/missions/' + result.mission);
+          const studio = result.cardId ? base + '/characters/' + result.cardId + '/studio' : back;
+          return redirect(response, studio + '?take=' + result.id);
         }
         const charactersTarget = path.match(charactersRoute);
         if (charactersTarget) {

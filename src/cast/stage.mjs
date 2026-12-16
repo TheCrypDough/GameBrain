@@ -62,13 +62,15 @@ function portrait() {
     });
     materials.forEach(mat => mat.dispose());
   }
-  function build(levels) {
+  function build(levels, gesture, expression) {
     reset();
-    rig = makeCharacter(T, Object.fromEntries(new FormData(form)));
+    const look = Object.fromEntries(new FormData(form));
+    if (expression) look.expression = expression;
+    rig = makeCharacter(T, look);
     scene.add(rig.base);
     mixer = new T.AnimationMixer(rig.base);
-    mixer.clipAction(animate(T, rig, pose.value, levels)).play();
-    find('pose').textContent = acting[pose.value][0];
+    mixer.clipAction(animate(T, rig, gesture, levels)).play();
+    find('pose').textContent = acting[gesture][0];
   }
   function render() {
     const frame = Number(scrub.value);
@@ -81,7 +83,47 @@ function portrait() {
   return { build, render, lights, close() { reset(); renderer.dispose(); } };
 }
 
-function start() {
+// A conversation can still be rehearsed in text if WebGL is unavailable.
+function conversation() {
+  for (const outfit of form.querySelectorAll('[data-outfit]')) {
+    outfit.addEventListener('click', () => {
+      for (const [field, value] of Object.entries(JSON.parse(outfit.dataset.outfit))) form.elements[field].value = value;
+      form.elements.wardrobe.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+  }
+  const panel = find('scene');
+  if (!panel) return {};
+  const choices = [...panel.querySelectorAll('[data-answer]')];
+  const replay = find('replay');
+  let answer = '';
+  let change;
+  function update() {
+    find('speaker').textContent = answer ? 'Reply ' + answer : 'Opening line';
+    find('line').textContent = form.elements[answer ? 'reply' + answer : 'greeting'].value;
+    for (const button of choices) {
+      button.textContent = form.elements['choice' + button.dataset.answer].value;
+      button.setAttribute('aria-pressed', String(answer === button.dataset.answer));
+    }
+    replay.hidden = !answer;
+  }
+  function choose(key) {
+    answer = key;
+    update();
+    if (!key) choices[0].focus({ preventScroll: true });
+    change?.();
+  }
+  for (const button of choices) button.addEventListener('click', () => choose(button.dataset.answer));
+  replay.addEventListener('click', () => choose(''));
+  form.querySelector('[data-scene-choices]').addEventListener('input', update);
+  update();
+  return {
+    get reaction() { return answer && form.elements['pose' + answer].value; },
+    get expression() { return answer && form.elements['expression' + answer].value; },
+    onChange(callback) { change = callback; }
+  };
+}
+
+function start(dialogue) {
   const stage = portrait();
   let levels = audio.dataset.levels ? JSON.parse(audio.dataset.levels) : null;
   let startTime, pending, cursor, animation, playing;
@@ -94,7 +136,7 @@ function start() {
   function tick() {
     if (!playing) return;
     let seconds = (performance.now() - startTime) / 1000;
-    if (levels && !audio.ended && !audio.paused) {
+    if (!dialogue.reaction && levels && !audio.ended && !audio.paused) {
       seconds = audio.currentTime;
       startTime = performance.now() - seconds * 1000;
     }
@@ -113,19 +155,24 @@ function start() {
     play.textContent = 'Pause';
     const offset = (Number(scrub.value) - 1) / 24;
     startTime = performance.now() - offset * 1000;
-    if (levels && !(offset >= audio.duration)) {
+    if (!dialogue.reaction && levels && !(offset >= audio.duration)) {
       audio.currentTime = offset;
       void audio.play().catch(() => {
-        if (playing) report.textContent = 'Audio playback failed. Showing the saved movement silently.';
+        if (playing && !dialogue.reaction) report.textContent = 'Audio playback failed. Showing the saved movement silently.';
       });
     }
     tick();
   });
   const rebuild = () => {
     pause();
-    stage.build(levels);
+    stage.build(dialogue.reaction ? null : levels, dialogue.reaction || pose.value, dialogue.expression);
     stage.render();
   };
+  dialogue.onChange?.(() => {
+    scrub.value = '1';
+    rebuild();
+    if (dialogue.reaction && !matchMedia('(prefers-reduced-motion: reduce)').matches) play.click();
+  });
   function selectVoice() {
     if (!voice?.value) return audio.removeAttribute('src');
     audio.src = voice.selectedOptions[0].dataset.source;
@@ -192,13 +239,14 @@ function start() {
   });
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
   window.addEventListener('pagehide', event => { pause(); if (!event.persisted) stage.close(); });
+  const label = find('save').textContent;
   form.addEventListener('submit', () => { pause(); find('save').textContent = 'Saving…'; });
-  window.addEventListener('pageshow', () => { find('save').textContent = 'Save and pin design'; });
+  window.addEventListener('pageshow', () => { find('save').textContent = label; });
   play.disabled = find('home').disabled = find('png').disabled = false;
   notice.textContent = '';
 }
 
-try { start(); }
+try { start(conversation()); }
 catch {
   notice.textContent = 'The 3D preview needs WebGL 2. You can still choose a design and save the model.';
 }

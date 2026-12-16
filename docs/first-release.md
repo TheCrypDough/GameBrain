@@ -1676,6 +1676,18 @@ The MotionBricks Transition Specialist generates a short SOMA motion between the
 
 On Windows, TensorRT 10.8 and Warp 1.17 ran the official SOMA N1 FP16 model on an RTX 4070 Ti SUPER. A scoped Studio mission used NVIDIA’s walking evaluation sample, generated a 26-frame transition and verified 1.174 meters of horizontal root travel in native Blender 4.4.3. Phone-width Chrome drafted and pinned the motion, and Studio rejected dispatch after the source BVH pin was removed. NVIDIA’s evaluation sample and generated motion stayed local. Live generation on Omarchy and playback of this transition in the target engines remain to be verified. [NVIDIA runtime](https://github.com/NVlabs/motionbricks/blob/54fc563aeaaf819a753d72cc9fdc6713989cdd43/docs/runtime_api.md) · [Studio verification](../test/motionbricks.test.mjs)
 
+### Casting room
+
+Give the character a problem that can change depending on what the player says. For example, “A ferry mechanic hears a loose part before the last crossing. A passenger begs to sail tonight.” For a film, try the same scene twice and decide which line belongs in the cut.
+
+1. With a local text model configured, allow **Plan** for **Local specialist conversations**. Open **Content Studio → Casting room**. To direct an existing actor, open **Live characters → Direct a conversation**. Select a saved design to keep the face and hair.
+2. Write the scene. For a new card you can supply an exact name or opening line. On an existing card both are fixed. Approve the ten tasks together, or let the project’s scoped YOLO start them. An agent sees the brief, fixed words, earlier replies, project format and any guides assigned to that agent. The card’s private notes, recordings and physical traits stay out of these requests.
+3. The Character Development Specialist, NPC Writer and Dialogue Specialist propose a character and two exchanges. The Narrative & Worlds Lead picks one line and a story check. The Casting Director directs the opening. Costume, makeup and animation turn that into editable choices. The NPC Behavior Engineer pairs two different movements with expressions. The Creative Director suggests a rehearsal. One local model can play all ten roles, or each specialist can use its selected local model. These are text proposals. You judge the actual performance.
+4. Choose **Rehearse the conversation**. Try both lines. Without reading the replies, can you tell which one made the character change their mind? **Edit the conversation** lets you change the player’s lines, replies, gestures and expressions. If you brought a look, switch between **Original costume** and **Team costume**. A pinned voice plays on the opening only. The replies use movement and text.
+5. Keep the result when ready. A new character, design and conversation save together. An existing card keeps its version and original facts. The private design stores your edited conversation alongside the link back to the team. The GLB and optional Blender scene contain the opening performance. The conversation, recording and card text stay out of both files. If the source card changes, start a new call with its latest version.
+
+Run `node --test test/character-studio.test.mjs`. Use `GAMEBRAIN_TEST_CHROMIUM` for browser coverage and `GAMEBRAIN_TEST_FFMPEG=1` for timing. To exercise the new-character handoff with a locally installed LM Studio model through OpenBot, set `GAMEBRAIN_TEST_CAST_LM_STUDIO` to its identifier and `GAMEBRAIN_TEST_CODEX_EXECUTABLE` to the local executable. The default test uses scripted replies.
+
 ### Character studio
 
 Give a character one look you can recognize in a dialogue box, an engine and a close-up.
