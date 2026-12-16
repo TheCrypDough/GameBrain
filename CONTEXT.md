@@ -52,6 +52,10 @@ The filmmaking application whose tools are being brought into the shared studio.
 
 An intelligence accountable for work in a specific craft, such as narrative, level design, or quality assurance. A specialist can use several tools and can give evidence-based advice about choices within its remit.
 
+### Engine research
+
+A private planning mission for a specific engine version and target platform. Researchers read selected manual, Reddit, forum or open source excerpts independently. The engine specialist compares the reports. The fixes specialist proposes a reversible experiment and the independent reviewer identifies missing proof. A successfully completed review means the team delivered advice. Confirming a fix takes a separate test on the target.
+
 ### Project Lead
 
 The agent accountable for coordinating one project's work across department leads and explaining its status to the owner and Producer.
@@ -173,6 +177,8 @@ The creator can report what happened in one trial. The Project Lead passes a rev
 A saved trial links the specific proposal the creator tried to the new private game revision or timed storyboard version. Editing the suggested field by hand ends the trial. Other edits can be saved alongside it. The creator can replay the saved decision or shot while keeping a separate draft. Replying to the lead starts a new review of that saved moment with the previous question and the creator’s answer. The link stays in Studio, outside playable files, storyboard content and release evidence.
 
 The creator can also answer from the saved work’s playtest reports or rendered stand-ins. The two browser runs must come from one mission on the same build. A text check belongs to a numbered decision. A rendered shot uses the saved sequence’s full timing so an earlier change cannot silently move its cue. The next crew receives a written result and the creator’s observation. The project conversation links back to the private evidence. Each new review uses the current project permissions.
+
+After a comparison verdict, the creator can start a new four-person review from either version. This choice leaves the verdict intact. The Project Lead gives both specialists the same direction and their department lead compares the alternatives. Only an explicit message goes with the verdict and technical context. Private observations and storyboard notes stay out of the handoff. Trying an earlier cut can create a new version with one selected change while preserving both reviewed cuts.
 
 ### Sound comparison
 

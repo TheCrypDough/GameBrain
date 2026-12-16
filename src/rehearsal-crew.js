@@ -47,6 +47,8 @@ function releaseTrial() {
   note.hidden = true;
   const undo = panel.querySelector('[data-undo]');
   if (undo) undo.hidden = true;
+  const saveTrial = panel.querySelector('[value=from-trial]');
+  if (saveTrial) saveTrial.disabled = true;
   panel.querySelectorAll('[data-option]').forEach(button => button.setAttribute('aria-pressed', 'false'));
   panel.querySelector('[role=status]').textContent = 'Trial ended. Your edits are intact.';
 }
@@ -102,6 +104,8 @@ function audition(panel, button) {
     note.replaceChildren(contributor, changeLabel, document.createElement('br'), panel.querySelector('[data-check]').textContent + ' ', back);
   }
   note.hidden = undo.hidden = !trial;
+  const saveTrial = panel.querySelector('[value=from-trial]');
+  if (saveTrial) saveTrial.disabled = !trial;
   panel.querySelectorAll('[data-option]').forEach(other => other.setAttribute('aria-pressed', String(other === button)));
   status.textContent = !trial ? 'Trial undone. Your other edits are intact.' :
     trial.archived ? 'The planning permissions changed. Saving will keep the edit without a crew link.' :

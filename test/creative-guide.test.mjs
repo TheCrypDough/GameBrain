@@ -563,8 +563,13 @@ test('two crew options use the actual editor settings and keep each proposal in 
     .read(JSON.stringify({ pick: 'A', check: 'What changed?' })), /already answered/u);
   assert.throws(() => reply('gameplay-designer', 'a'.repeat(221), { kind: 'game' }));
   const consequence = rehearsalRequest({ roleId: 'gameplay-designer', rehearsalReview: {
-    kind: 'game', scene: 'The bell swings.', mistake: 'Hide', advance: 'Ring back'
+    kind: 'game', scene: 'The bell swings.', mistake: 'Hide', advance: 'Ring back', setback: 'The ferry passes.'
   } }, 'A · Scene and clue · The ferryman waits.\nShow his intent.');
+  const retrySetback = consequence.repair();
+  const repair = differentTemporarySetback => retrySetback.read(JSON.stringify({ differentTemporarySetback, reason: 'Show a cost.' }));
+  assert.throws(() => repair('The FERRY passes!'), /Suggest a change/u);
+  assert.throws(() => repair('You have no second chance.'), /try this decision again/u);
+  assert.equal(repair('The pier goes dark as the ferry drifts away.').data.rehearsalAdvice.field, 'setback');
   for (const value of ['THE FERRYMAN WAITS!', 'The bell swings']) {
     assert.throws(() => consequence.read(JSON.stringify({ value, reason: 'Try it.' })), /repeats the clue/u);
   }
@@ -801,7 +806,13 @@ function replayFixture() {
       const next = game ? { rewrittenSentence: 'The ferryman waits with a raised lantern above the rail.' } : { value: 'At the start' };
       const option = game ? (priorHandoff ? (rehearsal.production ? 'A wave swallows the reply.' : 'The boat sails past.') : first) :
         (priorHandoff ? (rehearsal.production ? 'At the start' : first) : rehearsal.kept ? '5 seconds' : '3 seconds');
-      const result = alternatives ? { pick: 'B', check: rehearsal.kept ?
+      const result = rehearsal.verdict ? (request.format.properties.direction ?
+        { direction: 'Change one signal and see when the audience expects a reply.' } :
+        alternatives ? { pick: 'A', check: 'When did you expect the reply?' } :
+          { value: game ? (rehearsal.projectBrief ? 'The last ferry slips away from the deserted pier.' :
+            'The ferryman leans out and scans the pier.') : request.format.properties.value.enum[0],
+          reason: request.format.properties.reason.enum?.[0] ?? 'Keep the moment legible without sound.' }) :
+        alternatives ? { pick: 'B', check: rehearsal.kept ?
         (game ? 'Does the next beat still feel rushed?' : request.format.properties.check.enum?.[0] ?? rehearsal.kept.check) :
         rehearsal.earlier ? 'When do you first expect a reply?' : 'Is the signal clear?' } :
         rehearsal.earlier && !priorHandoff ? { direction: 'Keep the signal and bring the invitation forward.' } :
@@ -1116,6 +1127,40 @@ async function rehearsalBackend() {
     key: token ? (await readFile(token, 'utf8')).trim() : undefined });
 }
 
+test('a private engine question reaches the evidence reviewer through OpenBot', {
+  skip: !rehearsalModel, timeout: 240_000
+}, async t => {
+  const packets = [];
+  const { store, runner, worker, mediaRoot, post, screen, origin } = await crewStudio(t, {
+    fixture: await rehearsalBackend(), transport: true, delegate: true, packets
+  });
+  const project = store.createProject({ title: 'Signal', media: 'game', creator: 'Studio', description: 'Private ending.' });
+  const scopeId = store.missions.saveScope(project, { workspace: await realpath(mediaRoot), agentIds: [specialistConsultant.id],
+    actions: ['plan'], mode: 'yolo' });
+  const engine = '/studio/projects/' + project + '/team/godot-specialist';
+  const question = { requestId: randomUUID(), scopeId, version: '4.5', target: 'Linux',
+    problem: 'A train cue plays twice on a second visit to the station. How can we isolate the cause?',
+    docs: 'Fixture manual. Inspect how many copies of the sound node exist.',
+    reddit: 'Fixture player report. Audio doubled after leaving and returning to the station.',
+    forum: 'Fixture forum thread. A duplicate event connection was suspected. No reproduction was posted.',
+    repository: 'Fixture plugin. The README only mentions Godot 3.' };
+  const path = await post(engine + '/research', question);
+  const id = path.split('/').at(-1);
+  for (let i = 0; i < 14; i++) { await worker.tick(); await runner.stop(); }
+  const result = store.missions.details(project, id);
+  assert.ok(result.complete, JSON.stringify(result.tasks.map(task => task.last_error)));
+  assert.equal(result.tasks.length, 7);
+  assert.ok(result.tasks.every(task => task.model_provider === 'OpenBot transport / LM Studio' && task.answer));
+  assert.equal(packets.at(-1).specialistReports.length, 6);
+  assert.match(result.tasks.at(-1).answer, /Needs verification[\s\S]*compatibility remains unverified/u);
+  assert.ok(!JSON.stringify(packets).includes('Private ending.'));
+  t.diagnostic(result.tasks.at(-1).answer);
+  if (screen) {
+    await screen.goto(origin + path);
+    assert.ok((await screen.locator('body').textContent()).includes(question.problem));
+  }
+});
+
 test('the crew can review real browser checks and the rendered shot under fresh production permissions', {
   skip: !renderEnabled || !process.env.GAMEBRAIN_TEST_CHROMIUM, timeout: rehearsalModel ? 600_000 : 240_000
 }, async t => {
@@ -1346,6 +1391,76 @@ test('the crew can review real browser checks and the rendered shot under fresh 
     assert.equal((await send(pathToPair, { ...verdict, verdict: 'baseline', evidence: newJob })).status, 409);
     assert.equal(await post(createPair, compare), pathToPair);
     assert.ok((await (await send(base + '?crewNote=' + reply)).text()).includes(pathToPair));
+    const briefPath = createPair + '/' + comparison + '/brief';
+    await locate('.verdict-crew summary').tap();
+    const brief = locate('[data-verdict-brief]');
+    assert.equal((await fields('[data-verdict-brief]')).start, 'candidate');
+    assert.equal(await brief.locator('textarea').inputValue(), '');
+    if (!game) await brief.locator('select').selectOption('baseline');
+    await brief.locator('textarea').fill(game ? 'Give the ferryman a visible gesture.' : 'Try a quicker cut. Keep the train.');
+    const share = await fields('[data-verdict-brief]');
+    assert.equal((await send(briefPath, { ...share, job: jobId })).status, 409);
+    assert.equal((await send(briefPath, { ...share, verdict: 'baseline' })).status, 400);
+    packets.length = 0;
+    const [tab] = await Promise.all([screen.waitForEvent('popup'), brief.locator('button').tap()]);
+    await tab.waitForURL('**?crew=*#crew', { timeout: 6000 });
+    const reviewURL = tab.url();
+    await tab.close();
+    const follow = idOf(reviewURL);
+    assert.equal(idOf(await post(briefPath, share)), follow);
+    assert.equal((await send(briefPath, { ...share, start: game ? 'baseline' : 'candidate' })).status, 409);
+    const team = await finish(follow);
+    assert.deepEqual(team.tasks.map(t => t.specialist), game ?
+      ['Project Lead', 'Narrative Continuity Specialist', 'Gameplay Designer', 'Game Systems Lead'] :
+      ['Project Lead', 'Editor', 'Sound Effects Designer', 'Cinematics & Editorial Lead']);
+    const discussion = store.missions.rehearsalDiscussion(project, follow);
+    assert.equal(discussion.comparisonId, comparison);
+    assert.equal(discussion.production.job, game ? newJob : jobId);
+    assert.equal(discussion.steps.length, 3);
+    assert.ok(discussion.planner.advice.direction);
+    assert.ok(packets.some(p => p.priorHandoff === team.tasks[0].answer));
+    assert.equal(packets.at(-1).rehearsal.projectBrief, team.tasks[0].answer);
+    assert.equal(packets.at(-1).alternatives.length, 2);
+    for (const p of packets) {
+      assert.equal(p.rehearsal.verdict.decision, 'Preferred the revision');
+      assert.equal(p.rehearsal.verdict.start, game ? 'Revision' : 'Original');
+      assert.equal(p.rehearsal.observation, share.message);
+      assert.ok(p.rehearsal.verdict.original.check && p.rehearsal.verdict.revision.check);
+      assert.ok(!Object.hasOwn(p.rehearsal, 'notes'));
+      for (const secret of [jobId, newJob, verdict.observations, 'Private earlier note', 'My draft.', request.observation]) {
+        assert.ok(!JSON.stringify(p).includes(secret), secret);
+      }
+    }
+    assert.ok((await (await send(pathToPair)).text()).includes(follow));
+    assert.ok((await (await send(base + '?crewNote=' + follow)).text()).includes(pathToPair));
+    await screen.goto(reviewURL);
+    assert.ok((await locate('#crew [data-brief]').textContent()).includes(discussion.planner.advice.direction));
+    assert.ok(await screen.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    if (!game && await locate('[data-reset]').isVisible()) {
+      // This tab still has the edit that became v5. Returning to v4 must
+      // protect it until the creator explicitly restores the saved timing.
+      await locate('[data-option=A]').tap();
+      assert.match(await locate('#crew [role=status]').textContent(), /edited this field/u);
+      await locate('[data-reset]').tap();
+    }
+    await locate('[data-option=A]').tap();
+    if (game) {
+      await locate('.story-edit [name=label]').fill('Third crossing');
+      await screen.getByRole('button', { name: 'Save and play revision' }).tap();
+      await screen.waitForURL('**/canvas?revision=*');
+      assert.equal(store.missions.rehearsalDiscussion(project, follow).saves[0].revision_id, store.latestRevision(project).id);
+    } else {
+      const settings = { ...await fields('#stage-settings'), intent: 'from-trial' };
+      assert.equal(settings.trialMission, follow);
+      assert.equal((await send(editor, { ...settings, seconds0: '3' })).status, 409);
+      const priorBoard = store.storyboards.get(project, source.id, 5);
+      await locate('[value=from-trial]').tap();
+      await screen.waitForURL('**/6/rehearse', { timeout: 6000 });
+      assert.deepEqual(store.storyboards.get(project, source.id, 5), priorBoard);
+      assert.equal(store.missions.rehearsalDiscussion(project, follow).saves[0].version, 6);
+      assert.equal((await send(editor, settings)).status, 409);
+      assert.equal((await send(briefPath, { ...share, requestId: randomUUID() })).status, 409);
+    }
     if (game) {
       // A fresh desktop run must not silently replace either phone run.
       await screen.goto(origin + retest + '#story-checks');
@@ -1356,6 +1471,14 @@ test('the crew can review real browser checks and the rendered shot under fresh 
       const latestJob = latest.tasks[1].delivery_id;
       const desktop = await post(createPair, { ...compare, job: latestJob });
       assert.notEqual(desktop, pathToPair);
+      const again = desktop.replace('/comparisons/', '/crew-comparisons/') + '/brief';
+      const check = { ...share, requestId: randomUUID(), job: latestJob };
+      assert.equal((await send(again, check)).status, 409);
+      await post(desktop, { verdict: 'inconclusive', evidence: latestJob, observations: 'Repeat under the same conditions.' });
+      assert.equal((await send(again, { ...check, start: '' })).status, 409);
+      const retake = store.missions.rehearsalDiscussion(project, idOf(await post(again, check)));
+      assert.equal(retake.point.verdict.decision, 'Needs another check');
+      assert.ok(retake.point.verdict.profileChanged);
       assert.match(await (await send(desktop)).text(), /different device profiles/u);
       const original = await (await send(pathToPair)).text();
       assert.ok(original.includes(newJob) && !original.includes(latestJob) && !original.includes('different device profiles'));
@@ -1368,11 +1491,15 @@ test('the crew can review real browser checks and the rendered shot under fresh 
     assert.doesNotMatch(await (await send(output)).text(), /data-production-reply/u);
     assert.equal(store.library.projectAssets(project).length, 0);
     assert.ok((await (await send(pathToPair)).text()).includes(verdict.observations));
-    records.push({ project, source, reply, result, compare, comparison });
+    assert.equal((await send(briefPath, { ...share, requestId: randomUUID(), scopeId: next })).status, 409);
+    records.push({ project, source, reply, result, compare, comparison, follow });
   }
   assert.deepEqual(errors, []);
   recovery.verify = async (restored, files, relocated) => {
-    for (const { project, source, reply, result, compare, comparison } of records) {
+    for (const { project, source, reply, result, compare, comparison, follow } of records) {
+      const discussion = restored.missions.rehearsalDiscussion(project, follow);
+      assert.ok(discussion.planner.advice.direction && discussion.saves.length === 1);
+      assert.equal(discussion.comparisonId, comparison);
       const review = restored.missions.rehearsalDiscussion(project, reply);
       assert.equal(review.saves[0].comparisons.length, source.kind === 'film' ? 1 : 2);
       assert.equal(review.saves[0].comparisons.find(item => item.id === comparison).verdict, 'candidate');

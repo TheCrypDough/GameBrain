@@ -199,10 +199,17 @@ export function createStoryboardStore(db, write, project, projectBrief, rehearsa
         const content = boardContent(get(projectId, id, version));
         const latest = get(projectId, id);
         setStandIns(content, fields);
-        if (latest.version <= version + 1 && isDeepStrictEqual(content, boardContent(latest))) return latest.version;
-        if (latest.version !== version) throw new StudioError('Open the latest storyboard to save your timing.', 409);
-        const saved = save(id, version + 1, content);
-        rehearsalSaves.record(projectId, { kind: 'film', id, version }, fields, saved, content);
+        const source = { kind: 'film', id, version };
+        if (fields.intent === 'from-trial') {
+          if (!rehearsalSaves.canContinue(projectId, source, fields, boardContent(get(projectId, id, version)), content)) {
+            throw new StudioError('Reopen the comparison and try just one crew change on the original timing.', 409);
+          }
+        } else {
+          if (latest.version <= version + 1 && isDeepStrictEqual(content, boardContent(latest))) return latest.version;
+          if (latest.version !== version) throw new StudioError('Open the latest storyboard to save your timing.', 409);
+        }
+        const saved = save(id, latest.version + 1, content);
+        rehearsalSaves.record(projectId, source, fields, saved, content);
         return saved;
       });
     },

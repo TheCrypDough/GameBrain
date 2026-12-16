@@ -183,6 +183,11 @@ main { padding-bottom: 72px; }
 .production-trial [role=status]:empty { display:none; }
 .production-trial [data-result] { color: var(--ink); }
 .crew-comparison { margin: 24px 0 16px; overflow-wrap: anywhere; }
+.verdict-crew { margin: 16px 0; padding: 12px 14px; background: #202623; border-left: 3px solid var(--accent); }
+.verdict-crew summary { color: var(--accent); font-weight: 650; cursor: pointer; }
+.verdict-crew p { margin: 10px 0; font-size: .94rem; }
+.verdict-crew :is(select, textarea) { display: block; min-width: 0; width: 100%; }
+.verdict-crew :is(select, button) { min-height: 44px; }
 .crew-comparison > .row { justify-content: space-between; }
 .crew-comparison h1 { margin: 20px 0 6px; font-size: clamp(1.35rem, 3vw, 2rem); }
 .crew-comparison p { margin-block: 8px; }
@@ -1218,6 +1223,12 @@ section#render-copy { margin-top: 24px; border-top: 1px solid var(--rule); paddi
 .departments details { padding: 10px 0; border-top: 1px solid var(--rule); }
 .role-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 8px 20px; list-style: none; padding: 0; }
 .role-links a { display: inline-block; padding-block: 4px; overflow-wrap: anywhere; }
+.engine-study summary { cursor: pointer; color: var(--accent); font-weight: 650; padding-block: 10px; }
+.engine-study form, .research-fields { display: grid; gap: 16px; margin-top: 16px; }
+.research-fields { grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); align-items: end; }
+.engine-study :is(select, textarea, input, label, form, .research-fields > div) { min-width: 0; max-width: 100%; }
+.engine-study :is(select, input, textarea):not([hidden]) { display: block; width: 100%; }
+.engine-study button { min-height: 44px; justify-self: start; }
 details p { margin-top: 7px; color: var(--muted); }
 .scope-actions { display: flex; gap: 6px 16px; flex-wrap: wrap; border: 1px solid var(--rule); margin: 0 0 14px; padding: 9px; }
 .scope-actions label { display: inline-flex; gap: 5px; align-items: center; margin: 0; }

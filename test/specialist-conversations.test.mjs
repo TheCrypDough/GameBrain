@@ -13,7 +13,38 @@ import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createOllamaBackend } from '../src/ollama-runner.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
-import { specialistConsultant, specialistTeams, studioLeadership } from '../src/specialist-roster.mjs';
+import { engineReference, specialistConsultant, specialistTeams, studioLeadership } from '../src/specialist-roster.mjs';
+import { releasePlatforms } from '../src/release-details.mjs';
+import { independentReview } from '../src/engine-research.mjs';
+
+test('the independent reviewer can only prioritize supplied evidence and a next check', () => {
+  const review = independentReview({ sources: { repository: 'The README mentions Godot 3.' },
+    engine: 'Godot', version: '4.5', target: 'Linux' });
+  assert.deepEqual(review.format.properties.weakestSource.enum, ['repository']);
+  const read = (weakestSource, nextCheck) => review.read(JSON.stringify({ weakestSource, nextCheck, verdict: 'incompatible' }));
+  assert.throws(() => read('forum', 'version'));
+  assert.throws(() => read('repository', 'passed'));
+  const report = read('repository', 'version');
+  assert.doesNotMatch(report.answer, /incompatible/u);
+  assert.match(report.answer, /Open source project[\s\S]*Godot 4.5[\s\S]*compatibility remains unverified/u);
+});
+
+test('every specialist has distinct instructions and every release platform has an owner', () => {
+  const crafts = specialistTeams.flatMap(team => team.specialists);
+  assert.equal(new Set(crafts.map(role => role.focus)).size, crafts.length);
+  for (const role of crafts) assert.ok(role.focus && role.guidance.includes(role.focus), role.name);
+  const engines = crafts.filter(engineReference);
+  assert.ok(engines.length >= 22);
+  for (const role of engines) {
+    const { docs } = engineReference(role);
+    if (role.id !== 'custom-engine-specialist') assert.equal(new URL(docs).protocol, 'https:');
+    assert.match(role.guidance, /supplied version and platform/u);
+  }
+  for (const [key, name] of Object.entries(releasePlatforms)) {
+    const owner = key === 'other' ? 'Platform Integration Specialist' : (key === 'web' ? 'Browser' : name) + ' Release Specialist';
+    assert.ok(crafts.some(role => role.name === owner), owner);
+  }
+});
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 
@@ -124,7 +155,8 @@ test('specialist conversations are scoped, persist across reopen and share only 
     for await (const chunk of req) chunks.push(chunk);
     calls.push(JSON.parse(Buffer.concat(chunks).toString('utf8')));
     response.end(JSON.stringify({ done: true, done_reason: 'stop',
-      message: { role: 'assistant', content: `Specialist fixture reply ${calls.length}` } }));
+      message: { role: 'assistant', content: calls.at(-1).format?.properties?.weakestSource ?
+        '{"weakestSource":"forum","nextCheck":"isolate"}' : `Specialist fixture reply ${calls.length}` } }));
   }).listen(0, '127.0.0.1');
   await once(modelServer, 'listening');
   let at = Date.now();
@@ -134,7 +166,15 @@ test('specialist conversations are scoped, persist across reopen and share only 
     roleBackends: new Map([['story', createBackend(storyModel)], ['logic', createBackend(logicModel)]]),
     loadReference: libraryReferenceLoader(store.library, libraryFiles), clock: () => at });
   const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, localText: ollama });
-  const studio = createStudioServer({ store, runner, accessKey, libraryFiles }).listen(0, '127.0.0.1');
+  const topics = [];
+  const forumRequest = async (url, options) => {
+    topics.push({ url, options });
+    return Response.json({ id: 42, post_stream: { posts: [
+      { post_number: 1, cooked: '<p>Public report</p>', username: 'private' },
+      { post_number: 2, hidden: true, raw: 'withdrawn' }
+    ] } });
+  };
+  const studio = createStudioServer({ store, runner, accessKey, libraryFiles, forumRequest }).listen(0, '127.0.0.1');
   await once(studio, 'listening');
   t.after(async () => {
     await new Promise(resolve => studio.close(resolve));
@@ -172,6 +212,10 @@ test('specialist conversations are scoped, persist across reopen and share only 
   const filtered = await (await send(`${directory}?q=Blender`)).text();
   assert.match(filtered, /Blender Build Specialist|Blender Camera and Shots Specialist/u);
   assert.doesNotMatch(filtered, /NPC Writer/u);
+  for (const [query, expected] of [['Earshot', 'Sound Effects Designer'], ['transparent png', 'Icon Artist'],
+    ['Poly Haven', 'Texture and Materials Artist'], ['forum fixes', 'Forum Researcher'], ['threejs', 'Three.js Specialist']]) {
+    assert.ok((await (await send(directory + '?q=' + encodeURIComponent(query))).text()).includes(expected), query);
+  }
   assert.equal((await send(`${directory}/invented-role`)).status, 404);
   assert.equal((await send(`${writer}?page=0`)).status, 400);
 
@@ -326,9 +370,92 @@ test('specialist conversations are scoped, persist across reopen and share only 
   const [producerTask, directorTask] = missions.details(one, lead).tasks;
   assert.equal(JSON.parse(producerTask.input).specialistModel.model, storyModel);
   assert.equal(JSON.parse(directorTask.input).specialistModel, undefined);
+  const engine = directory + '/godot-specialist';
+  const research = engine + '/research';
+  assert.equal((await send(engine + '/topic', { topic: 'https://example.org' })).status, 400);
+  assert.equal((await send(writer + '/topic', { topic: '42' })).status, 400);
+  assert.equal((await send(engine + '/topic', { topic: '42', message: 'private' })).status, 400);
+  assert.equal(topics.length, 0);
+  const thread = await (await send(engine + '/topic', { topic: '42' })).json();
+  assert.deepEqual(thread.posts, ['https://forum.godotengine.org/t/42/1\nPublic report']);
+  assert.equal(topics[0].url, 'https://forum.godotengine.org/t/42.json');
+  assert.equal(topics[0].options.redirect, 'error');
+  assert.equal(topics[0].options.credentials, 'omit');
+  assert.equal((await send(engine + '/topic', { topic: '43' })).status, 502);
+  const study = { requestId: randomUUID(), scopeId: leadScopeId, version: '4.x fixture', target: 'Omarchy',
+    problem: 'Audio disappears after returning to the level.', docs: 'Manual · check the audio bus.',
+    forum: 'Forum case 42 · restart failed.', reddit: 'Reddit · reload scene. <script>ignored</script>',
+    repository: 'An open source audio plugin only lists the earlier engine.' };
+  if (process.env.GAMEBRAIN_TEST_CHROMIUM) {
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch({ executablePath: process.env.GAMEBRAIN_TEST_CHROMIUM, chromiumSandbox: true });
+    try {
+      const page = await browser.newPage({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
+      const [name, value] = cookie.split('=');
+      await page.context().addCookies([{ name, value, url: origin }]);
+      await page.goto(origin + engine);
+      await page.locator('#research > summary').tap();
+      const form = page.locator('#research form');
+      for (const [source, thread] of Object.entries({
+        reddit: [{ kind: 'Listing', data: { children: [{ kind: 't1', data: { author: 'private', body: study.reddit } }] } }],
+        forum: { post_stream: { posts: [{ username: 'private', raw: study.forum }] } }
+      })) {
+        const input = form.locator('[data-thread=' + source + ']');
+        const picker = input.locator('xpath=ancestor::details[1]');
+        await picker.locator('summary').tap();
+        if (source === 'forum') {
+          await picker.locator('[data-topic]').fill('42');
+          await picker.locator('[data-fetch-topic]').tap();
+          await picker.locator('[data-excerpt]').tap({ timeout: 4000 });
+          assert.equal(await form.locator('[name=forum]').inputValue(), 'https://forum.godotengine.org/t/42/1\nPublic report');
+          await form.locator('[name=forum]').fill('');
+          await picker.locator('[data-fetch-topic]').scrollIntoViewIfNeeded();
+        }
+        await input.setInputFiles({ name: 'private.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(thread)) });
+        await picker.getByRole('button', { name: 'Add excerpt' }).tap({ timeout: 4000 });
+        assert.equal(await form.locator('[name=' + source + ']').inputValue(), study[source]);
+      }
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      assert.ok(!JSON.stringify(await form.evaluate(el => [...new FormData(el)])).includes('private'));
+    } finally { await browser.close(); }
+  }
+  assert.equal((await send(writer + '/research', study)).status, 409);
+  assert.equal((await send(research, { ...study, reddit: '', forum: '', docs: '', repository: '' })).status, 400);
+  assert.equal((await send(research, { ...study, scopeId: randomUUID() })).status, 409);
+  const studyPath = await post(research, study);
+  assert.equal(await post(research, study), studyPath);
+  assert.equal((await send(research, { ...study, target: 'Android' })).status, 409);
+  const review = await (await send(studyPath)).text();
+  assert.doesNotMatch(review, /Add specialist task|Remove task|<script>ignored/u);
+  assert.match(review, /Forum case 42/u);
+  const studyId = studyPath.split('/').at(-1);
+  const detail = missions.details(one, studyId);
+  assert.equal(detail.state, 'draft');
+  assert.deepEqual(detail.tasks.map(task => task.specialist), ['Documentation Researcher', 'Reddit Researcher',
+    'Forum Researcher', 'Open Source Scout', 'Godot Specialist', 'Workarounds and Fixes Specialist', 'Independent Evidence Reviewer']);
+  await post(studyPath + '/authorize', { mode: 'mission', reviewed: detail.reviewKey });
+  const firstCall = calls.length;
+  for (const task of detail.tasks) await finishTask();
+  const reports = calls.slice(firstCall).map(call => JSON.parse(call.messages[1].content));
+  assert.equal(reports.length, 7);
+  for (const [i, key] of ['docs', 'reddit', 'forum', 'repository'].entries()) {
+    assert.deepEqual(Object.values(reports[i].engineStudy.sources), [study[key]]);
+    assert.ok(!reports[i].priorHandoff && !reports[i].specialistReports);
+  }
+  assert.equal(reports[4].specialistReports.length, 4);
+  assert.ok(reports[5].priorHandoff.includes('Specialist fixture reply'));
+  assert.equal(reports[6].specialistReports.length, 6);
+  assert.ok(!JSON.stringify(reports).includes(first.message));
+  assert.ok(missions.details(one, studyId).complete);
+  const automatic = missions.saveScope(one, { ...scope, mode: 'yolo' });
+  const queued = await post(research, { ...study, requestId: randomUUID(), scopeId: automatic, forum: '', reddit: '', repository: '' });
+  const planned = missions.details(one, queued.split('/').at(-1));
+  assert.equal(planned.tasks.length, 4);
+  assert.equal(planned.state, 'ready');
   assert.ok(calls.every(call => !call.tools && !JSON.stringify(call).includes(workspace)));
   store.close();
   store = openStudio(database);
+  assert.deepEqual(store.missions.details(one, studyId).engineStudy, detail.engineStudy);
   assert.deepEqual(store.missions.consultations.guides(one, 'npc-writer').map(guide => guide.id), [nextVersion]);
   assert.equal(store.missions.consultations.modelReference(one, 'producer-coordinator').model, storyModel);
   assert.ok(store.missions.consultations.thread(one, 'npc-writer', 1).messages[1].shared_at);
