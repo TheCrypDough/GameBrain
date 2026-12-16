@@ -38,6 +38,21 @@ Opening a response makes no assignment. After a linked discussion finishes, the 
 
 Schema 101 records only which responses you set aside. Before upgrading, keep a stopped backup of Studio’s database and managed assets together with the previous application. Restore that set together to roll back. [Upgrade and paging](../test/studio.test.mjs) · [Film, game and teaser review](../test/creative-guide.test.mjs) · [Return to play and recovery](../test/roundtable-web.test.mjs)
 
+### Continue with the team
+
+Open a project and choose **Team discussion**, **Review team options** or **Continue your plan** beside **Open live Canvas**. The label follows the work. If you have only saved an idea, **Plan with the team** takes you to the invitation.
+
+1. During a discussion, watch for the last handoff and the person working next. Expand the history to read a reply in full. Held or paused work links back to its mission.
+2. Read the Main Studio Agent’s recommendation and its tradeoff. Open **Alternative** to compare the other approach. The opening discussion helps you choose a format. A production plan or a lead review lets you draft the option you want. If you have already picked one, follow its link to the actual work.
+3. Open **Team replies** and choose **Ask** under a contributor’s answer. For example, ask the Gameplay Designer, “If I hide the instructions, what should the player notice first?” Studio sends a planning question about that reply to that contributor. Mission mode opens a draft for approval. Scoped YOLO queues the question under the project’s current planning permissions.
+4. Use **Return to the team discussion** from the mission. The latest answer sits beside the decision. The panel keeps up to five recent follow-ups. Older posts remain in conversation history. A personal specialist conversation stays separate until you share a reply.
+
+In paired film projects, choose **Standalone film** or **Playable film** to return to that crew’s storyboard, cut, rehearsal or saved version. If you switch from the panel with an unsent question, the other crew opens in another tab. Keep the original tab open until you send or discard your text.
+
+An ordinary review of a project brief also appears here. Use the original mission to return to an earlier roundtable. Production roundtables with automatic build or test actions keep their own controls.
+
+[Creator workflow and recovery checks](../test/creative-guide.test.mjs) · [Lead and department checks](../test/lead-review.test.mjs)
+
 ### Start with one sentence
 
 In **Studio**, describe what you want someone to experience. Type or [dictate](#speak-a-draft) up to 1,600 characters and choose **Explore this idea**. Studio saves a private project and its first brief. You can leave and search for a phrase in the open idea later. Saving the sentence needs no model, engine, team permissions or public listing.

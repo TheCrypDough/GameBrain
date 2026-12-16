@@ -152,6 +152,7 @@ import { liveCanvasPage, liveCanvasFeed, workingPanel } from './live-canvas-page
 import { filmScene, playableScenes, gameScenes, gameScreeningPath } from './saved-scenes.mjs';
 import { ideaPage, storyEditorPage, videoIdeaPage } from './idea-page.mjs';
 import { ideaDiscussion, ideaRoom, meetingReport } from './idea-room.mjs';
+import { projectDiscussion, projectTeam } from './project-team.mjs';
 import { firstChoicePage, planStagePage } from './plan-stage-page.mjs';
 import { stagePlacements } from './plan-stage.mjs';
 import { soundComparison, verifiedRecording } from './sound-comparison.mjs';
@@ -191,6 +192,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
 const comparisonGuideScript = await readFile(new URL('./comparison-guide.js', import.meta.url), 'utf8');
 const comparisonPracticeScript = await readFile(new URL('./comparison-practice.js', import.meta.url), 'utf8');
 const ideaProgressScript = await readFile(new URL('./idea-progress.js', import.meta.url), 'utf8');
+const projectTeamScript = await readFile(new URL('./project-team.js', import.meta.url), 'utf8');
 const cinematicEditorScript = await readFile(new URL('./cinematic-editor.js', import.meta.url), 'utf8');
 const cueComparisonScript = await readFile(new URL('./cue-comparison.js', import.meta.url), 'utf8');
 const transcriptScript = await readFile(new URL('./transcript-browser.js', import.meta.url), 'utf8');
@@ -230,6 +232,7 @@ const liveCanvasRoute = new RegExp(`^/studio/projects/(${uuid})/canvas(?:/(feed|
 const gameScreeningRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/scene-discussion$`);
 const prototypeRoute = new RegExp(`^/studio/projects/(${uuid})/prototype/(${uuid})$`);
 const ideaRoomRoute = new RegExp(`^/studio/projects/(${uuid})/idea$`);
+const teamDiscussionRoute = new RegExp(`^/studio/projects/(${uuid})/team-discussion$`);
 const storyEditorRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/story$`);
 const cinematicRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/cinematics(/returns)?$`);
 const releaseRoute = new RegExp(`^/releases/(${uuid})(?:/(feedback|activity|experience|vote|rating|report|export|play|download|cover|watch(?:/media|/captions)?))?$`);
@@ -1266,6 +1269,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
         return response.end(cinematicEditorScript);
       }
+      if (method === 'GET' && path === '/project-team.js') {
+        response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+        return response.end(projectTeamScript);
+      }
       if (method === 'GET' && path === '/idea-progress.js') {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
         return response.end(ideaProgressScript);
@@ -1826,6 +1833,42 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const fields = await formData(request);
           if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again to save your idea.', 401);
           return redirect(response, `/studio/projects/${store.exploreIdea(fields)}/idea`);
+        }
+        const teamDiscussion = path.match(teamDiscussionRoute);
+        if (teamDiscussion) {
+          const projectId = teamDiscussion[1];
+          const fields = method === 'POST' && await formData(request, 16 * 1024,
+            ['intent', 'team', 'meetingId', 'replyId', 'requestId', 'scopeId', 'question']);
+          if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again to continue.', 401);
+          const scope = store.missions.scope(projectId);
+          const configured = runner.localTextConfigured && typeof runner.validateTask === 'function';
+          if (method === 'GET' && url.searchParams.has('panel')) {
+            const current = projectDiscussion(store, projectId, url.searchParams.get('panel'));
+            if (!current?.meetingId || current.meetingId !== url.searchParams.get('meeting')) {
+              throw new StudioError('Open the current project discussion.', 409);
+            }
+            const { result, questions, form, active } = projectTeam(store, projectId, current, { dispatch: missionDispatch,
+              scope: configured && canConsultSpecialists(scope) && scope });
+            return canvasReply(response, { result, questions, form, active });
+          }
+          if (fields.intent === 'follow-up') {
+            const current = projectDiscussion(store, projectId, fields.team);
+            if (!current?.meetingId || current.meetingId !== fields.meetingId || current.key !== fields.team) {
+              throw new StudioError('Reopen this team discussion.', 409);
+            }
+            back = `/studio/projects/${projectId}?team=${current.key}#project-team`;
+            const reply = store.missions.canvasQuestionSource(projectId, 'handoff', fields.replyId ?? '');
+            const meeting = store.missions.details(projectId, current.meetingId);
+            if (!meeting.complete || !meeting.tasks.some(task => task.id === reply.postId && !task.lead_proposal) ||
+                reply.missionId !== current.meetingId || !reply.roleId || !configured || !canConsultSpecialists(scope)) {
+              throw new StudioError('Choose a shared reply from this team and check planning permissions.', 409);
+            }
+            const question = await askCanvas(runner, store, projectId, {
+              scopeId: fields.scopeId, ['role-' + reply.roleId]: 'yes'
+            }, { kind: 'handoff', postId: reply.postId, requestId: fields.requestId, question: fields.question });
+            return redirect(response, question.mode === 'yolo' ? back : `/studio/projects/${projectId}/missions/${question.id}`);
+          }
+          throw new StudioError('Choose a team discussion.', 400);
         }
         const room = path.match(ideaRoomRoute);
         if (room) {
@@ -6172,6 +6215,18 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const details = missions.details(projectId, missionId);
             const idea = store.studioIdea(projectId);
             const fromPlan = id => id && (id === missionId || details.proposal?.mission_id === id);
+            const firstInput = JSON.parse(details.tasks[0]?.input ?? 'null');
+            const source = firstInput?.specialistWork?.canvasSource;
+            const parentMeeting = source?.kind === 'handoff' && source.missionId;
+            if (idea) {
+              const linked = id => id && (fromPlan(id) || parentMeeting === id);
+              details.projectTeam = linked(idea.intro_mission) ? 'leads' : linked(idea.plan_mission) ? idea.direction :
+                linked(idea.other_mission) ? idea.other : null;
+            }
+            const reviewId = parentMeeting || details.proposal?.mission_id || (firstInput?.leadReview && missionId);
+            if (!details.projectTeam && reviewId && missions.briefMeeting(projectId, reviewId)) {
+              details.projectTeam = 'brief.' + reviewId;
+            }
             details.ideaView = fromPlan(idea?.other_mission) ? idea.other : undefined;
             details.fromIdea = idea && (idea.intro_mission === missionId || fromPlan(idea.plan_mission) || details.ideaView ||
               (details.prototype?.firstMove && store.ideaPlans(projectId).some(plan => plan.id === details.prototype.firstMove.id)));
@@ -6830,6 +6885,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             conversation.guestReview = guestReviewPanel(store, projectId, url.searchParams);
             const scope = store.missions.scope(projectId);
             const guideScope = runner.localTextConfigured && canConsultSpecialists(scope) && typeof runner.validateTask === 'function' ? scope : null;
+            const discussion = projectDiscussion(store, projectId, url.searchParams.get('team'));
+            conversation.team = projectTeam(store, projectId, discussion, { dispatch: missionDispatch, scope: guideScope });
+            if (conversation.team && !dictate) {
+              response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'; connect-src 'self'");
+            }
             conversation.releaseStep = releaseStep(`/studio/projects/${projectId}`,
               store.releaseGuide(projectId, store.canvasVersions.state(projectId)?.current.id, guideScope?.id), guideScope);
             const canConveneAndroid = runner.canCheckAndroid && canRunGodotPackagedCheck(scope);

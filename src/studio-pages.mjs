@@ -4070,6 +4070,7 @@ function projectCanvas(path, conversation, missions, revision, { workingHistory,
   const { recent, page, hasOlder } = conversation;
   return `<section id="canvas"><h2>Canvas</h2><div class="detail-grid studio-grid">
     <section class="panel" aria-labelledby="conversation"><h3 id="conversation">Project conversation</h3>
+      ${conversation.team?.panel ?? ''}
       ${conversation.guestReview?.panel ?? ''}
       ${conversation.releaseStep ?? ''}
       <p class="canvas-team"><a href="${path}/team">Open the studio team directory</a></p>
@@ -4279,6 +4280,7 @@ export function projectPage({ project, idea, creatorProfileId, revisions, workin
     <div class="hero"><a class="back" href="/studio">← Studio</a>
       <h1>${e(project.title)}</h1><p>${e(mediaTypes[project.media])} · ${e(project.creator)}</p>
       <div class="row"><a class="action" href="${path}/canvas">Open live Canvas</a>
+      ${conversation.team ? `<a class="quiet" href="#project-team">${e(conversation.team.title)}</a>` : ''}
       ${conversation.guestReview?.link ?? ''}
       ${idea ? `<a class="quiet" href="${path}/idea">Idea and team</a>` : ''}
       <a class="quiet" href="#project-assets">Project assets</a><a class="quiet" href="${path}/art-direction">Art Direction</a><a class="quiet" href="${path}/content">Content Studio</a>
@@ -8448,6 +8450,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
   const canControlRoundtable = mission.isProductionRoundtable && mission.state !== 'draft' && (!mission.stale || mission.complete);
   return layout(mission.title, `
     <div class="hero"><a class="back" href="${index}">← Missions</a>
+      ${mission.projectTeam ? `<a class="back" href="${projectPath(project.id)}?team=${e(mission.projectTeam)}#project-team">Return to the team discussion</a>` : ''}
       ${mission.fromIdea ? `<a class="back" href="${projectPath(project.id)}/idea${mission.ideaView ? '?view=' + mission.ideaView : ''}">Back to your idea</a>` : ''}
       <h1>${e(mission.title)}</h1>
       ${replay ? replayDecision(projectPath(project.id), { ...mission, source: comparison }, false)

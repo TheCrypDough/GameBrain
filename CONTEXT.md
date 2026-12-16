@@ -60,6 +60,8 @@ The agent accountable for coordinating one project's work across department lead
 
 The shared project conversation among the owner, main studio agent, Project Lead, Producer, Creative Director and department heads.
 
+Project conversation brings the selected team’s current work above the history. The opening discussion, each format’s planning meeting and each review of a brief have separate identities. Follow-ups reference the exact contributor’s shared reply. A recommendation, a drafted plan and work the owner has approved are distinct. Choosing a different crew leaves earlier discussions and work available.
+
 ### Project roundtable
 
 A leadership review of an owner post in the Studio group chat. Department heads can nominate specialists from their teams. The Main Studio Agent uses the reports and eligible assignments to propose work for the owner's review.
