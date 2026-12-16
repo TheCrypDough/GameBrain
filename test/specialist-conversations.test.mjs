@@ -247,9 +247,28 @@ test('specialist conversations are scoped, persist across reopen and share only 
       await page.getByRole('link', { name: 'Voice playbook · First' }).waitFor();
       await page.getByText('Specialist model', { exact: true }).tap();
       await page.getByLabel('Text model').selectOption('story');
+      // A small screen must fit while waiting for the uncached stylesheet.
+      // Fulfil one request with empty CSS so this state is deterministic.
+      await page.route('**/gamebrain.css', route => route.fulfill({ contentType: 'text/css', body: '' }), { times: 1 });
       await page.getByRole('button', { name: 'Save specialist model' }).tap();
       await page.getByText('Model SHA-256', { exact: false }).waitFor();
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+      await page.reload();
+      const fingerprint = page.locator('#specialist-model .preview-hash');
+      assert.equal(await fingerprint.evaluate(el => {
+        const selection = window.getSelection();
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        selection.removeAllRanges();
+        selection.addRange(range);
+        return selection.toString();
+      }), 'c'.repeat(64));
+      assert.equal(await page.getByLabel('Text model').inputValue(), 'story');
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+      await page.setViewportSize({ width: 320, height: 640 });
+      await page.locator('#specialist-model > p').first().evaluate(el => { el.textContent = 'x'.repeat(180); });
+      await page.getByLabel('Text model').evaluate(el => { el.selectedOptions[0].textContent = 'x'.repeat(180); });
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
     } finally { await browser.close(); }
   } else {
     assert.equal(await post(guidePath, add(version)), `${writer}#specialist-guides`);
