@@ -139,8 +139,25 @@ test('publishes one listing with reviewed Windows and Linux packages and revisio
   assert.equal(savedGuide.href, savedPath);
   assert.equal(savedGuide.label, 'Open saved listing');
   assert.deepEqual(new Set(savedDraft.targets), new Set([windows.id, linux.id, steam]));
+  const rehearsal = mainPath + '/rehearsal';
+  assert.equal((await request(rehearsal, undefined, false)).status, 303);
+  assert.equal((await request(rehearsal, {})).status, 405);
+  assert.equal((await request(rehearsal + '?packageSelection=yes')).status, 400);
+  assert.equal((await request(rehearsal + '/clip')).status, 400);
+  assert.ok((await (await request(savedPath)).text()).includes('href="' + rehearsal + '"'));
+  const rehearsalResponse = await request(rehearsal);
+  const rehearsalHtml = await rehearsalResponse.text();
+  assert.equal(rehearsalResponse.status, 200, rehearsalHtml.slice(-320));
+  assert.equal(rehearsalResponse.headers.get('cache-control'), 'no-store');
+  assert.match(rehearsalHtml, /Private release rehearsal/);
+  for (const destination of [windowsPath + '/package', linuxPath + '/package', steamUrl, savedPath]) {
+    assert.ok(rehearsalHtml.includes('href="' + destination + '"'));
+  }
+  assert.doesNotMatch(rehearsalHtml, /\/publish"|release-activity\.js|Reviewed this exact target/);
+  assert.deepEqual(studio.listingDraft(project, main), savedDraft);
   assert.deepEqual(studio.catalog(), []);
   await post(mainPath + '/release-details', { instructions: 'Start by tuning all three relays.' });
+  assert.equal((await request(rehearsal)).status, 409);
   const changed = await request(mainPath + '/publish', { ...selected, listingReviewKey: originalKey });
   assert.equal(changed.status, 409);
   assert.match(await changed.text(), /listing preview changed/u);

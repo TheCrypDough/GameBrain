@@ -400,9 +400,17 @@ test('renders the approved timeline and publishes a verified captioned cut after
   const listingPreview = await (await send(`${base}/revisions/${saved.id}/listing-preview`)).text();
   assert.match(listingPreview, new RegExp(`href="${privatePreview}"[^>]*>Watch`, 'u'));
   assert.doesNotMatch(listingPreview, /\/watch\/media|Send feedback/u);
+  const rehearsalPath = `${base}/revisions/${saved.id}/rehearsal`;
+  const rehearsal = await send(rehearsalPath);
+  assert.equal(rehearsal.status, 200);
+  const rehearsalPage = await rehearsal.text();
+  assert.ok(rehearsalPage.includes(`src="${privatePreview}/media"`));
+  assert.ok(rehearsalPage.includes(`kind="captions" src="${privatePreview}/captions"`));
+  assert.doesNotMatch(rehearsalPage, /\/watch\/media|\/publish"|Picture, audio and captions reviewed/);
   const listingReviewKey = /name="listingReviewKey" value="([a-f0-9]{64})"/u.exec(listingPreview)[1];
   const publication = { listingReviewKey, packageSelection: 'yes' };
   await writeFile(renderedFile, Buffer.alloc(bytes.length));
+  assert.equal((await send(rehearsalPath)).status, 409);
   assert.equal((await send(`${base}/revisions/${saved.id}/publish`, { fields: publication })).status, 409);
   await writeFile(renderedFile, bytes);
   await post(`${base}/revisions/${saved.id}/publish`, publication);

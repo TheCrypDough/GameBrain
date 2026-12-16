@@ -77,7 +77,7 @@ function wording(item, info, marketing) {
   </article>`;
 }
 
-function teamCheck({ base, kit, step, scope, discussion, discussions }) {
+export function teamCheck({ base, kit, step, scope, discussion, discussions }) {
   const earlier = discussions.filter(item => item.id !== step?.missionId);
   const history = earlier.length ? `<details><summary>Earlier discussions · ${earlier.length}</summary>
     ${earlier.map(item => `<p><a href="${base}/missions/${item.id}">${e(item.why)}</a>
@@ -114,12 +114,13 @@ function teamCheck({ base, kit, step, scope, discussion, discussions }) {
   </section>`;
 }
 
-function savedPanel(path, kit, team) {
+function savedPanel(path, kit, team, base) {
   return `<section class="panel">
     <p class="eyebrow">${kit.release_id ? 'Release' : 'Prelaunch'} · ${e(marketingChannels[kit.channel])}</p>
     <h2>${e(kit.title)}</h2><p class="prose">${e(kit.copy)}</p>
     ${kit.available ? `<a class="action" href="${path}?saved=${kit.id}&amp;download=1">Download teaser kit ZIP</a>
-      <p>One MP4, one text file and a manifest. Your team discussion and viewer notes stay in Studio.</p>` :
+        <p>One MP4, one text file and a manifest. Your team discussion and viewer notes stay in Studio.</p>
+        <p><a href="${base}/revisions/${kit.revision_id}/rehearsal?kit=${kit.id}">Rehearse this release</a></p>` :
       '<p class="cue-change">Export stopped. The release or an approval changed. This saved pairing stays here for reference.</p>'}
     <details><summary>ZIP filename</summary><code class="preview-hash">gamebrain-teaser-${kit.id}.zip</code></details>
     <a href="${path}">Review another pairing</a>
@@ -147,7 +148,7 @@ export function teaserKitPage(props) {
         ${kit ? '' : press(info, marketing) + decision(room, render, review)}
         ${kit ? '' : fingerprint(render)}
       </section>
-      ${kit ? savedPanel(path, kit, teamCheck(props)) : `<section class="panel">
+      ${kit ? savedPanel(path, kit, teamCheck(props), base) : `<section class="panel">
         <h2>Choose one message</h2>
         <p>Approve the clip and words separately. Approval also includes them in the full revision kit.
           Saving this smaller kit keeps only your selected pair. Nothing posts automatically.</p>

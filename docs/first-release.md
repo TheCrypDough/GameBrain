@@ -1524,6 +1524,8 @@ The team might suggest holding the last frame so a viewer can finish reading. Tr
 
 [Browser and download tests](../test/creative-guide.test.mjs) · [Choice and export checks](../test/film-feedback.test.mjs)
 
+Choose **Continue with preferred revision → Rehearse this release** to [try the listing and check the promotion](#rehearse-a-release-in-private) on the same version.
+
 #### Make waiting a choice
 
 A button labeled “Wait” still requires a click. To give silence a consequence, open **Content Studio → Playable film**, add the choices and set each destination. Under **If the viewer does nothing**, select the choice that should happen automatically. Set the decision time to 2–30 whole seconds. Leave **Wait for a decision** selected for ordinary branching.
@@ -1767,6 +1769,19 @@ Studio can show a private listing preview for a saved revision before publicatio
 Studio saves one private release draft per main revision and keeps its selected additional destinations. A draft can be saved before acceptance and reopened from the revision or **Needs attention**. Changes to the preview require a fresh save before publication from the draft. Publication checks the selected packages and storefronts and clears the draft in the same transaction as the release. The published listing stays available while a draft is saved or discarded.
 
 Windows Chrome at 390 CSS pixels resumed a draft from a second Studio session, saved the refreshed preview, and published its browser build, Windows and Linux packages, and Steam link. The test also covered stale edits, stale discard requests, changed package bytes and draft privacy. An authenticated backup rehearsal restored a pending draft and the previous public release together. [Release workflow](../test/release-downloads.test.mjs) · [Backup regression](../test/studio-recovery.test.mjs)
+
+### Rehearse a release in private
+
+Use **Rehearse this release** from the preferred version, a saved listing, Marketing for one revision or an approved teaser kit. Check the revision label and short ID first. If the audience should have a choice of platforms, save those destinations in the private listing preview. If that draft changes, review and save it again.
+
+1. **Check the invitation.** Without a kit you can try the listing, brief the launch team or start from an available scene. To compare a promotion, choose one saved clip and message. Opening from a saved kit selects that exact pairing. Check the channel and kit code, especially if several clips have the same title.
+2. **Listen before the cut.** Play the approved teaser. In **Original moment**, play from up to one second earlier, then start at the exact cut. A bell might sound like a warning in the trailer because you can no longer hear the doors closing before it. On a phone, **Compare with the original** jumps to the second player.
+3. **Try the listing.** Read the public description. Play the game, try a different ending or watch the whole film with captions when available. Stop the inline game to return to the clips. Native packages and storefronts use their listing links. Clicking a storefront opens the real site. Opening the rehearsal alone makes no store request.
+4. **Ask the team.** For a saved kit, the Project Lead asks Marketing and the relevant film or playtest specialists to suggest checks. Approve the draft or use your configured scoped YOLO mode. When the team finishes, reopen the rehearsal and choose **Report what I noticed** to respond on Canvas. The text team gets the approved words, timing and status. You judge playback.
+
+The rehearsal uses the version you opened even after a newer edit. A withdrawn approval, a moderation hold or a prelaunch kit that has since reached publication requires a fresh review. The original download and publishing checks still apply. No approval, public post, audience activity or publication follows from playing the private previews.
+
+[Game, film and playable film rehearsals](../test/creative-guide.test.mjs) · [Captioned master](../test/content.test.mjs) · [Saved destinations](../test/release-downloads.test.mjs)
 
 ### Candidate release review
 

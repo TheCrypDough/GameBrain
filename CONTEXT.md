@@ -328,6 +328,10 @@ A public page about a released work. It gives people a way to reach that experie
 
 A saved, private Discover preview for one main revision and its selected additional destinations. It can be resumed from Studio. If the listing changes, the creator reviews and saves the updated draft before publishing from it.
 
+### Release rehearsal
+
+A private run through one revision’s audience listing and delivery options. The creator can pair it with a saved teaser kit, replay the original scene at the cut and ask the team whether the promotion matches the experience. The rehearsal follows the saved destination selection. It creates no public release or post.
+
 ### Additional release destination
 
 An accepted desktop package or storefront offered from a listing alongside the main release. It has its own revision and feedback page, so observations stay with the build the player used.

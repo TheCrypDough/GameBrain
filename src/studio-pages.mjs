@@ -518,22 +518,45 @@ function checksPath(project, revisionId, screening) {
     (screening?.findingId ? '&amp;finding=' + e(screening.findingId) : '');
 }
 
-export function listingPreviewPage(projectId, revisionId, { entry, target, targets, canPublish, held, decision, isCurrent, screening,
-  expectedReleaseId, expectedRestoreId, reviewKey, published, cover }, coverChoices, { draft, fromDraft, clueReport, writingReport }) {
+// The private rehearsal and listing editor must offer the same destinations.
+export function listingActions(projectId, revisionId, { entry, target, targets, cover }) {
   const project = projectPath(projectId);
   const revision = `${project}/revisions/${e(revisionId)}`;
   const downloadPath = (path, option) => path + (option?.platform === 'android' ? '/android-apk' : '/package');
   const primary = entry.hasWebBuild ? revision + '/play'
     : entry.hasHostedVideo ? revision + '/preview'
       : entry.hasHostedPackage ? downloadPath(revision, target) : entry.url;
+  const downloads = targets.filter(option => option.kind === 'download');
+  const storefronts = targets.filter(option => option.kind === 'store');
+  const about = `${cover ? `<img class="release-cover" src="${assetPath(cover.asset_id)}/versions/${e(cover.id)}/preview" alt="${e(cover.alt_text)}" decoding="async">` : ''}
+      <p class="prose">${e(entry.description)}</p>
+      ${releaseGuide(entry.releaseDetails)}
+      ${primary ? `<a class="action" href="${e(primary)}"${primary === entry.url ? ' rel="noreferrer" target="_blank"' : ''}>${e(releaseAction(entry, target))}</a>` : ''}
+      ${androidMinimum(target)}
+      ${entry.hasWebBuild && entry.hasWebDownload ? `<p><a href="${revision}/play/export">Download browser ZIP</a></p>` : ''}
+      ${entry.offlineHtml && entry.hasWebDownload ? `<p><a href="${revision}/play/export?format=html">Download offline HTML</a></p>` : ''}`;
+  const destinations = `${downloads.length ? `<section class="panel"><h2>${downloads.some(option => option.platform === 'android') ? 'Downloads' : 'Desktop downloads'}</h2>
+      <ul class="index">${downloads.map(option => `<li>
+        <a href="${downloadPath(`${project}/revisions/${e(option.revisionId)}`, option)}">Download ${e(option.label)}</a> · ${e(option.revision)}
+        ${androidMinimum(option)}</li>`).join('')}</ul></section>` : ''}
+    ${storefronts.length ? `<section class="panel"><h2>Storefronts</h2><ul class="index">${storefronts.map(option => `<li>
+      <a href="${e(option.url)}" rel="noreferrer" target="_blank">${e(storefrontAction(option))} ↗</a> · ${e(option.revision)}</li>`).join('')}
+    </ul></section>` : ''}`;
+  return { primary, about, destinations };
+}
+
+export function listingPreviewPage(projectId, revisionId, listing, coverChoices, { draft, fromDraft, clueReport, writingReport }) {
+  const { entry, targets, canPublish, held, decision, isCurrent, screening, expectedReleaseId, expectedRestoreId,
+    reviewKey, published, cover } = listing;
+  const project = projectPath(projectId);
+  const revision = `${project}/revisions/${e(revisionId)}`;
+  const { primary, about, destinations } = listingActions(projectId, revisionId, listing);
   const status = held ? 'This revision is on moderation hold.'
     : decision === 'changes' ? 'Changes were requested. Review a new revision before publishing.'
     : decision !== 'accepted' ? 'Record acceptance of this revision before publishing.'
       : pendingScreening(screening) || (
         !primary ? 'Add a release destination before publishing.'
         : cover && !cover.ready ? 'Choose a cover with a current art approval, or remove this cover before publishing.' : '');
-  const downloads = targets.filter(option => option.kind === 'download');
-  const storefronts = targets.filter(option => option.kind === 'store');
   const targetFields = `<input type="hidden" name="packageSelection" value="yes">
     ${targets.map(option => `<input type="hidden" name="package-${e(option.revisionId)}" value="yes">`).join('')}`;
   const draftMatches = draft?.reviewKey === reviewKey;
@@ -547,13 +570,7 @@ export function listingPreviewPage(projectId, revisionId, { entry, target, targe
       <p>${e(entry.creator)} · ${e(mediaTypes[entry.media])} · ${e(entry.revision)}</p>
     </div>
     <div class="detail-grid"><section class="panel"><h2>About this release</h2>
-      ${cover ? `<img class="release-cover" src="${assetPath(cover.asset_id)}/versions/${e(cover.id)}/preview" alt="${e(cover.alt_text)}" decoding="async">` : ''}
-      <p class="prose">${e(entry.description)}</p>
-      ${releaseGuide(entry.releaseDetails)}
-      ${primary ? `<a class="action" href="${e(primary)}"${primary === entry.url ? ' rel="noreferrer" target="_blank"' : ''}>${e(releaseAction(entry, target))}</a>` : ''}
-      ${androidMinimum(target)}
-      ${entry.hasWebBuild && entry.hasWebDownload ? `<p><a href="${revision}/play/export">Download browser ZIP</a></p>` : ''}
-      ${entry.offlineHtml && entry.hasWebDownload ? `<p><a href="${revision}/play/export?format=html">Download offline HTML</a></p>` : ''}
+      ${about}
     </section>
     <section class="panel"><h2>Publish to Discover</h2>
       ${status ? `<p>${e(status)}</p>` : ''}
@@ -574,6 +591,7 @@ export function listingPreviewPage(projectId, revisionId, { entry, target, targe
         <button class="quiet">${draft ? 'Save updated release draft' : 'Save release draft'}</button>
       </form>` : ''}
       ${draft && !fromDraft ? `<p><a href="${revision}/listing-preview?savedDraft=yes">Open saved release draft</a></p>` : ''}
+      ${!held && draftMatches ? `<p><a href="${revision}/rehearsal">Rehearse this release</a></p>` : ''}
       ${!published ? `<p><a href="${project}/marketing?revision=${e(revisionId)}#prelaunch-kits">Prepare a prelaunch press kit</a></p>` : ''}
       ${fromDraft && draftMatches ? `<p><a href="${project}/marketing?revision=${e(revisionId)}#launch-team">Prepare launch copy for this listing</a></p>` : ''}
     </section></div>
@@ -587,13 +605,7 @@ export function listingPreviewPage(projectId, revisionId, { entry, target, targe
         <button class="quiet">Save cover</button>
       </form>` : `<p><a href="${project}/art-direction">Approve a pinned image in Art Direction</a> to use it as cover art.</p>`}
     </section>` : ''}
-    ${downloads.length ? `<section class="panel"><h2>${downloads.some(option => option.platform === 'android') ? 'Downloads' : 'Desktop downloads'}</h2>
-      <ul class="index">${downloads.map(option => `<li>
-        <a href="${downloadPath(`${project}/revisions/${e(option.revisionId)}`, option)}">Download ${e(option.label)}</a> · ${e(option.revision)}
-        ${androidMinimum(option)}</li>`).join('')}</ul></section>` : ''}
-    ${storefronts.length ? `<section class="panel"><h2>Storefronts</h2><ul class="index">${storefronts.map(option => `<li>
-      <a href="${e(option.url)}" rel="noreferrer" target="_blank">${e(storefrontAction(option))} ↗</a> · ${e(option.revision)}</li>`).join('')}
-    </ul></section>` : ''}`, 'studio');
+    ${destinations}`, 'studio');
 }
 
 export function communityPage(viewer, returnTo) {
@@ -1940,6 +1952,7 @@ function nextRevision(base, saved, { variant, listing, report, launch, draft, sc
           : `<p>${retest ? '' : 'Your preference leaves acceptance open. '}A recorded review is final for this revision.</p>${reviewForm(target, source)}`}
       </div>
       <div><h3>Prepare the launch</h3>
+        ${held || isPrivateIOSPackage(variant.nativeBuild) ? '' : `<p><a class="quiet" href="${target}/rehearsal">Rehearse this release</a></p>`}
         ${mission ? `<p><a href="${base}/missions/${e(mission.id)}">Latest team mission · brief v${e(mission.version)}</a></p>` : ''}
         <a href="${marketing}#${launch.drafts || launch.approved ? 'release-copy' : 'draft-copy'}">Release copy · ${launch.drafts} ${launch.drafts === 1 ? 'draft' : 'drafts'} · ${launch.approved} approved</a>
         <details><summary>${brief ? (mission ? 'Brief the team again' : 'Brief the launch team') : 'Write the campaign brief'}</summary>
@@ -6497,6 +6510,7 @@ export function marketingPage({ project, brief, revisions, assets, media, availa
       <a class="quiet" href="${path}/steam">SteamPipe kit</a></div>
     ${selected ? `<div class="panel"><div class="row"><h2>${e(selected.label)} · ${e(selected.id.slice(0, 8))}</h2>
       <a href="${link}#revision-${e(selected.id)}">Revision evidence</a>
+      ${isPrivateIOSPackage(selected.buildEvidence) ? '' : `<a href="${link}/revisions/${e(selected.id)}/rehearsal">Rehearse this release</a>`}
       ${isPrivateIOSPackage(selected.buildEvidence) ? '' :
         `<a href="${link}/revisions/${e(selected.id)}/listing-preview${selected.hasDraft ? '?savedDraft=yes' : ''}">${selected.hasDraft ? 'Open saved release draft' : 'Preview private listing'}</a>`}
       <a href="${path}">All revisions</a></div>

@@ -95,6 +95,7 @@ import { readVoiceRecording, voiceSeconds } from './voice-recording.mjs';
 import { recordingPage } from './recording-page.mjs';
 import { promoPage } from './promo-page.mjs';
 import { prepareTeaserKit, teaserKitPage } from './teaser-kit-page.mjs';
+import { releaseRehearsalPage, rehearsalMedia, rehearsalSource } from './release-rehearsal.mjs';
 import { teaserComparisonPage } from './teaser-comparison-page.mjs';
 import { teaserSubject } from './teaser-responses.mjs';
 import { teaserOptions } from './teaser-advice.mjs';
@@ -208,6 +209,7 @@ const voiceRecorder = await readFile(new URL('./voice-recorder.js', import.meta.
 const promoScript = await readFile(new URL('./promo-preview.js', import.meta.url), 'utf8');
 const voiceInput = await readFile(new URL('./voice-input.js', import.meta.url), 'utf8');
 const studioModules = new Map([
+  ['/release-rehearsal.js', await readFile(new URL('./release-rehearsal.js', import.meta.url), 'utf8')],
   ['/promo-frame.js', await readFile(new URL('./promo-frame.js', import.meta.url), 'utf8')],
   ['/scene-teaser.js', await readFile(new URL('./scene-teaser.js', import.meta.url), 'utf8')],
   ['/first-play.js', await readFile(new URL('./first-play.js', import.meta.url), 'utf8')],
@@ -291,6 +293,7 @@ const flightExports = new Map([
   ['unreal-preview', { stage: stageUnrealEnvironment, version: unrealEnvironmentPreview }]
 ]);
 const playableTeaserRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/teaser(?:/([a-f0-9]{64})/press)?$`);
+const rehearsalRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/rehearsal(?:/(clip))?$`);
 const sceneTeaserRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/teasers/(cut|s[0-9]{1,2}|event-[a-zA-Z0-9_.-]{1,64})(?:/(media)|/([a-f0-9]{64})/(press|brief|mission|kit)|/compare/([a-f0-9]{64})/([a-f0-9]{64}))?$`);
 const filmOutcomeRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/outcomes$`);
 const gameplayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/gameplay(/cut)?$`);
@@ -2796,6 +2799,39 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             discussions: note && store.missions.filmDiscussions(projectId, note.brief_id, Boolean(viewer)),
             alternatives: note && store.browserQaRevisions(projectId, null, true).filter(item => item.id !== revisionId)
           }));
+        }
+        const rehearsal = path.match(rehearsalRoute);
+        if (rehearsal) {
+          const [, projectId, revisionId, stream] = rehearsal;
+          const base = '/studio/projects/' + projectId;
+          back = base + '#revision-' + revisionId;
+          if (method !== 'GET') throw new StudioError('Open the private rehearsal to review this release.', 405);
+          const kitId = url.searchParams.get('kit');
+          if (url.searchParams.size !== Number(kitId !== null) || (stream && !kitId)) {
+            throw new StudioError('Choose one saved kit for the rehearsal.', 400);
+          }
+          const selected = () => rehearsalSource(store, projectId, revisionId, kitId);
+          const source = selected();
+          const { clip, listing, draft } = source;
+          if (clip && !libraryFiles) throw new StudioError('Restore the Library to preview the approved clip.', 409);
+          if (stream) return await libraryFiles.serve(request, response, clip, true);
+          const { build, video, moments } = await rehearsalMedia({ store, webBuilds, libraryFiles, reviewMedia }, projectId, source);
+          // Recheck holds, asset approvals, listing edits and release changes
+          // after reading the files, before minting a private player session.
+          const current = selected();
+          if (current.listing.reviewKey !== listing.reviewKey || current.draft?.id !== draft?.id) {
+            throw new StudioError('The listing changed. Reopen the rehearsal.', 409);
+          }
+          const scope = store.missions.scope(projectId);
+          const step = store.releaseGuide(projectId, revisionId, scope?.id, kitId ?? undefined);
+          const src = build && webBuilds && !store.npcCards.revision(revisionId)
+            ? prepareScreening(revisionId, build, origin, session).src : null;
+          response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') +
+            "; script-src 'self'; img-src 'self'; media-src 'self'; frame-src 'self'");
+          return page(response, releaseRehearsalPage({ ...current, projectId, step, moments, src, video,
+            scope: runner.localTextConfigured && canConsultSpecialists(scope) && scope,
+            discussion: step.missionId && store.missions.details(projectId, step.missionId),
+            discussions: kitId && store.teaserKits.discussions(projectId, kitId) }));
         }
         const momentTarget = path.match(sceneTeaserRoute);
         if (momentTarget) {
