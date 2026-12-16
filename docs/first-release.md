@@ -266,7 +266,13 @@ Choose one proposal and run its planning draft. The selected specialist works fr
 
 **Film or video** · Choose **Stage these two shots**. Read the first picture, then the next. What should the audience hear before the picture changes? Edit framing, action and sound notes, then choose **Create storyboard**. Both shots start together in version 1 with links to the brief and plan. You can ask the Storyboard Artist and Editor to review the sequence before you have any footage.
 
-Pin your own clips in the Library, select footage and trims for each shot and make a rough cut. The notes describe the intended sound. Add or edit the actual audio on the timeline. Render with FFmpeg and save a private screening revision. **Compare the cut with the plan** on Canvas shows the originating storyboard version even if you edit the board later. Check what survived the edit. Acceptance and publishing remain separate decisions.
+Pin your own clips in the Library, select footage and trims for each shot and make a rough cut. The notes describe the intended sound. Add or edit the actual audio on the timeline. Render with FFmpeg.
+
+**Review the production mission** · Read the assignments and use **Review permissions** to reach the existing approval controls. Keep the mission open to follow the current specialist. With scripting enabled, the page brings back the result when work finishes. Use **Refresh progress** if the connection drops.
+
+- For a browser prototype, **Play on Canvas** opens that build. A failed browser check links to its report. If automatic repairs ran, the play button follows the best tested attempt from **Repair history**. Use **Play original** to compare. A passing test covers the recorded actions. Try the specialist’s manual check yourself.
+- For a timeline render, play the private cut in the mission. Open **Check the shot and sound cues** for the originating storyboard. Replay starts up to half a second before the shot. Listen for the bell as the doors open. Would moving the sound earlier change what you expect to see? If the clip or trim changed, Studio labels it **Edited clip** and omits the old cue.
+- Name the revision and choose **Save private screening** to open this exact render on Canvas. If a second tab already saved the same render, it opens the existing revision. The screening keeps the video and its captions available for hosting if you later accept and publish it. Saving it publishes nothing. **Compare the cut with the plan** on Canvas shows the originating storyboard version even if you edit the board later.
 
 **Return to the work** · For a project started with **Explore this idea**, go back to **Idea and team**. Choose **Play this build** or **Watch this revision** under the plan you used. A newer, unrelated revision on Canvas won’t change that link. If you made a cut from storyboard v3 and then changed a shot, **Open cut from storyboard v3** and **Edit storyboard v4** let you decide which to revisit.
 

@@ -1,5 +1,6 @@
 const panel = document.querySelector('.preview-progress');
-const label = panel.querySelector('[role=status]');
+let label = panel.querySelector('[role=status]');
+const production = panel.hasAttribute('data-production');
 const stages = [...panel.querySelectorAll('[data-state]')];
 const play = panel.querySelector('[data-play]');
 const finding = panel.querySelector('[data-finding]');
@@ -34,6 +35,12 @@ async function finishReports() {
     card.replaceWith(report);
     restore?.focus({ preventScroll: true });
   }
+  const history = page.querySelector('#repairs');
+  if (production && history) {
+    const prior = document.querySelector('#repairs');
+    if (prior) prior.replaceWith(history);
+    else panel.after(history);
+  }
   const authority = page.querySelector('[data-preview-authority]');
   if (authority) document.querySelector('[data-preview-authority]')?.replaceWith(authority);
   const result = page.querySelector('[data-direction-result] a');
@@ -49,6 +56,22 @@ function updateLink(link, prefix, id) {
   if (!id) return;
   link.href = prefix + encodeURIComponent(id);
   link.hidden = false;
+}
+
+function enableShotReplay() {
+  const video = panel.querySelector('video');
+  for (const button of panel.querySelectorAll('[data-review-at]')) {
+    button.hidden = false;
+    button.addEventListener('click', async () => {
+      try {
+        video.currentTime = Math.max(0, Number(button.dataset.reviewAt) / 1000 - 0.5);
+        video.scrollIntoView({ block: 'nearest' });
+        await video.play();
+      } catch (error) {
+        if (error.name !== 'AbortError') label.textContent = 'Use the player controls to replay this cut.';
+      }
+    });
+  }
 }
 
 let delay = 1500;
@@ -76,9 +99,24 @@ async function refresh() {
         const header = cards[index]?.querySelector(':scope > header > .type');
         if (header) header.textContent = state[0].toUpperCase() + state.slice(1);
       }
-      if (label.textContent !== result.message) label.textContent = result.message;
-      updateLink(play, play.dataset.play, result.revisionId);
-      updateLink(finding, finding.dataset.finding, result.findingId);
+      if (production && !result.live) {
+        const inside = panel.contains(document.activeElement);
+        panel.removeAttribute('data-live');
+        panel.innerHTML = result.html;
+        label = panel.querySelector('[role=status]');
+        enableShotReplay();
+        if (inside) {
+          label.tabIndex = -1;
+          label.focus({ preventScroll: true });
+        }
+      } else if (label.textContent !== result.message) label.textContent = result.message;
+      if (production && result.live) {
+        const advice = panel.querySelector('[data-advice]');
+        if (advice.innerHTML !== result.advice) advice.innerHTML = result.advice;
+      } else if (!production) {
+        updateLink(play, play.dataset.play, result.revisionId);
+        updateLink(finding, finding.dataset.finding, result.findingId);
+      }
       if (!result.live) {
         await finishReports().catch(() => { label.textContent += ' · Refresh task reports for details.'; });
         return;
@@ -96,4 +134,5 @@ async function refresh() {
   }
   setTimeout(refresh, delay);
 }
-setTimeout(refresh, delay);
+if (production) enableShotReplay();
+if (!production || panel.hasAttribute('data-live')) setTimeout(refresh, delay);

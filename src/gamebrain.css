@@ -1198,6 +1198,26 @@ form:has([name=teamPlan][value=yes]:not(:checked)) .canvas-plan-focus { display:
 .preview-progress b[data-state=failed] { color: var(--danger); }
 .preview-progress b[data-state=waiting] { color: var(--muted); }
 .preview-progress [hidden] { display: none; }
+.production-mission { padding-block: 24px; overflow-wrap: anywhere; }
+.production-mission h1 { font-size: clamp(1.9rem, 4vw, 3.3rem); }
+.production-mission p, .production-mission .row { margin-top: 12px; font-size: 1rem; }
+.production-mission .back + .back { margin-left: 12px; }
+.production-review { margin-block: 20px 12px; border-left: 2px solid #80e5c5; }
+.production-review > strong, .production-review > details { display: block; margin-bottom: 12px; }
+.production-review > a:not(.action), .production-review small { display: block; margin-top: 12px; }
+.production-review small { color: var(--muted); font-size: .89rem; }
+.production-review input { width: 100%; font-size: 1rem; }
+.production-review details { margin-top: 14px; }
+.production-review [data-review-at] { display: block; margin-block: 6px 10px; }
+.production-review details li { display: list-item; margin-left: 1.5em; }
+.production-review .review-video { max-height: 42vh; }
+#mission-authority, #mission-reports { scroll-margin-top: 18px; }
+@media (max-width: 760px) {
+  body:has(.production-mission) .header-inner { min-height: 56px; gap: 8px; font-size: .85rem; }
+  body:has(.production-mission) .header-inner nav { gap: 10px; }
+  .production-mission { padding-block: 18px; }
+  .production-review { padding: 12px; }
+}
 .exit-report { margin-block: 12px; overflow-wrap: anywhere; }
 .exit-report > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 12px; }
 .exit-report > div > div { padding: 10px 0; border-block: 1px solid var(--rule); }
