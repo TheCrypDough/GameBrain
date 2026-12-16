@@ -15,6 +15,15 @@ import { createWorkbenchFiles } from '../src/workbench-files.mjs';
 
 const browserExecutable = process.env.GAMEBRAIN_TEST_CHROMIUM;
 
+test('a cinematic check keeps the exact event name and must finish the playtest', () => {
+  const read = plan => browserQaPlan({ profile: 'desktop', plan });
+  const steps = ['click #pulse', 'expect event | Signal.back-2_A'];
+  assert.deepEqual(read(steps.join('\n')).steps.map(browserQaStep), steps);
+  for (const suffix of ['../a', 'a b', 'x'.repeat(65), 'x\nclick #pulse', "call('x')"]) {
+    assert.throws(() => read('expect event | ' + suffix), /cinematic event/u);
+  }
+});
+
 test('canvas assertions have bounded colors, coordinates and literal console messages', () => {
   const lines = ['expect log | Station ready.', 'expect pixel #canvas | 16,20,#1122aa,8'];
   const parse = (plan) => browserQaPlan({ profile: 'phone', plan });
@@ -49,17 +58,22 @@ test('a canvas retest requires fresh console evidence and compares the rendered 
   const qa = base + '/workbench/browser-qa';
   store.missions.saveScope(project, { workspace: root, mode: 'mission', agentIds: [browserQaSpecialist.id], actions: ['test'] });
   async function save(label, reportsAfterInput) {
-    const html = `<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">
-      <canvas id="relay" width="100" height="100" style="touch-action:none"></canvas>
+    const html = `<!doctype html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+      <canvas id="relay" tabindex="0" width="100" height="100" style="touch-action:none"></canvas>
       <script>
         const relay = document.getElementById('relay');
         const context = relay.getContext('2d');
         function color(fill) { context.fillStyle = fill; context.fillRect(0, 0, 100, 100); }
         color('#aa3311');
         console.log('Canvas initialized.');
+        window.GameBrainCinematics?.play('Startup');
+        relay.addEventListener('focus', () => window.GameBrainCinematics?.play('Focus'));
+        relay.addEventListener('keydown', () => window.GameBrainCinematics?.play('Key'));
         ${reportsAfterInput ? '' : "console.log('Signal restored.');"}
         relay.addEventListener('pointerdown', () => {
           color('#22aa66');
+          window.GameBrainCinematics?.play('Signal.back');
+          console.log('signal.back');
           ${reportsAfterInput ? "console.log('Signal restored.');" : ''}
         });
       </script>`;
@@ -113,4 +127,18 @@ test('a canvas retest requires fresh console evidence and compares the rendered 
   const [wrongColor] = store.browserQaJobs.list(project, candidate);
   assert.equal(wrongColor.outcome, 'failed');
   assert.deepEqual(wrongColor.pixels, [{ step: 1, color: '#aa3311' }]);
+
+  // Startup, an earlier move, and a matching console log with the wrong
+  // event case must never be evidence of a trigger on the requested move.
+  const tap = 'tap #relay | 16,20\n';
+  const press = 'press #relay | Enter\n';
+  for (const [steps, event, expected] of [[tap, 'Signal.back', 'passed'], [tap, 'Startup', 'failed'],
+    [press, 'Focus', 'failed'], [press, 'Key', 'passed'],
+    [tap + tap, 'Signal.back', 'failed'], [tap, 'signal.back', 'failed']]) {
+    const job = await post(qa, { profile: 'phone', revisionId: candidate, plan: steps + 'expect event | ' + event });
+    await authorize(job);
+    const [check] = store.browserQaJobs.list(project, candidate);
+    assert.equal(check.outcome, expected);
+    assert.equal((await (await send(job)).text()).includes('Add a clip at '), expected === 'passed');
+  }
 });

@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { choice, required, StudioError } from './studio-fields.mjs';
+import { isGameEvent } from './cinematic-player.mjs';
 
 export const browserQaSpecialist = { id: 'gamebrain-browser-qa', name: 'Browser Playtest Specialist', actions: ['test'] };
 export const browserQaProfiles = { desktop: 'Desktop · 1280 × 720', phone: 'Phone emulation · 390 × 844' };
@@ -11,7 +12,7 @@ export function availableRecordingPauses(steps) {
 }
 export const qaPlanningRole = 'qa-playtest-lead';
 export const qaObjectiveLimit = 1000;
-export const previewResults = { text: 'Visible text', value: 'Control value', log: 'Game console message' };
+export const previewResults = { text: 'Visible text', value: 'Control value', log: 'Game console message', event: 'First cinematic event call' };
 const plannedOperations = ['click', 'tap', 'select', 'press', 'expect text', 'expect value', 'expect visible'];
 const visualOperations = ['click', 'tap', 'press', 'expect pixel', 'expect log'];
 const pattern = /^(click|tap|press|select|expect text|expect value|expect visible|expect hidden|expect pixel|expect touch) (.+)$/u;
@@ -52,6 +53,13 @@ export function browserQaPlan(input) {
   const lines = plan.split(/\r?\n/u).map(line => line.trim()).filter(Boolean);
   if (lines.length > 16) throw new StudioError('Use up to 16 browser playtest steps.');
   const steps = lines.map((line, index) => {
+    const event = /^expect event\s+\|\s+(.+)$/u.exec(line);
+    if (event) {
+      if (!isGameEvent(event[1]) || index !== lines.length - 1) {
+        throw new StudioError('Finish the playtest with one cinematic event name, for example expect event | gate.open');
+      }
+      return { operation: 'expect event', value: event[1] };
+    }
     const log = /^expect log\s+\|\s+([^\u0000-\u001f\u007f]{1,200})$/u.exec(line);
     if (log) return { operation: 'expect log', value: log[1] };
     const match = pattern.exec(line);
@@ -121,6 +129,7 @@ export function previewPlaytest({ profile, plan, previewObjective, previewExpect
   const objective = required(previewObjective, 'Player actions', qaObjectiveLimit);
   const value = required(previewExpected, 'Exact expected result', 200);
   const operation = 'expect ' + choice(previewOutcome ?? 'text', previewResults, 'expected result type');
+  if (operation === 'expect event' && !isGameEvent(value)) throw new StudioError('Enter one exact cinematic event name.');
   const readyLog = previewReady?.trim() && required(previewReady, 'Startup message', 200);
   if ([value, readyLog].some(text => text && /[\u0000-\u001f\u007f]/u.test(text))) {
     throw new StudioError('Use one line per expected result or startup message.');
@@ -150,7 +159,7 @@ export function previewCheck(planning, proposal) {
   });
   if (goal.readyLog) steps.unshift({ operation: 'expect log', value: goal.readyLog });
   const { operation, value } = goal;
-  if (operation === 'expect log' && resultTarget === 0) steps.push({ operation, value });
+  if (['expect log', 'expect event'].includes(operation) && resultTarget === 0) steps.push({ operation, value });
   else {
     const result = controls.find(item => item.number === resultTarget);
     if (!result?.operations.includes(operation)) throw new Error('Invalid preview result target.');
@@ -165,7 +174,7 @@ export function browserQaProposalFormat(controls, visual, goal) {
   if (goal) {
     const allowed = previewInputs.filter(op => goal.requests.some(request => !request.operation || request.operation === op));
     const inputs = controls.filter(control => control.operations.some(op => allowed.includes(op)));
-    const results = goal.operation === 'expect log' ? [0] : controls.filter(c => c.operations.includes(goal.operation)).map(c => c.number);
+    const results = ['expect log', 'expect event'].includes(goal.operation) ? [0] : controls.filter(c => c.operations.includes(goal.operation)).map(c => c.number);
     if (!inputs.length || !results.length) throw new Error('No visible controls support this scenario. Use manual steps or try another result type.');
     return { type: 'object', additionalProperties: false, required: ['rationale', 'actions', 'resultTarget'], properties: {
       rationale: { type: 'string', minLength: 1, maxLength: 320 },

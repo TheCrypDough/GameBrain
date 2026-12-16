@@ -3334,17 +3334,18 @@ export function findingPage(project, { item, missions, retests, candidates, base
     </section>`, 'studio');
 }
 
-function browserQaStepFields({ optional = false, stepsField = 'plan', previewLead = false, replay } = {}) {
+function browserQaStepFields({ optional = false, stepsField = 'plan', previewLead = false, replay, cinema } = {}) {
   return `<label>Browser profile<select name="profile">${options(browserQaProfiles, replay?.profile)}</select></label>
     ${previewLead ? `<fieldset><legend>Let the QA Lead run the check</legend>
       <p>Write one action per line. Use “twice” or “3 times” to repeat it, up to 14 actions in total. Use the names on the controls. The lead can recognize a unique button or menu by name. Studio checks your exact result after the last action.</p>
       <label>What should the player do?<textarea name="previewObjective" rows="2" maxlength="${qaObjectiveLimit}" placeholder="Click the Pulse button twice."></textarea></label>
-      <label>Check for<select name="previewOutcome">${options(previewResults, 'text')}</select></label>
-      <label>Exact expected result<input name="previewExpected" maxlength="200" placeholder="Relay online."></label>
+      ${cinema ? '' : `<label>Check for<select name="previewOutcome">${options(previewResults, 'text')}</select></label>
+      <label>Exact expected result<input name="previewExpected" maxlength="200" placeholder="Relay online."></label>`}
       <details><summary>Wait for game startup</summary>
         <label>Startup console message<input name="previewReady" maxlength="200"></label></details>
       <p class="muted">Studio runs the plan under this mission. You can pause dispatch between tasks.</p>
     </fieldset><p>Or leave the scenario blank and write your own steps.</p>` : ''}
+    ${cinema && previewLead ? '<details><summary>Write manual steps instead</summary>' : ''}
     ${optional ? `<label>Playtest steps<textarea name="${stepsField}" maxlength="${browserQaPlanLimit}" rows="4"></textarea></label>` : area(stepsField, 'Playtest steps', browserQaPlanLimit, replay?.plan)}
     ${replay ? '<details><summary>How to write playtest steps</summary>' : ''}
     <p class="muted">Write one step per line. Use a CSS selector or an accessible name such as <code>tap role=button[name="Charge"]</code> on the phone profile.
@@ -3355,7 +3356,8 @@ function browserQaStepFields({ optional = false, stepsField = 'plan', previewLea
         Add a value after <code> | </code>, as in <code>expect text #status | Signal restored.</code></p>
       <p>Send input to a canvas with <code>tap #canvas | 20,32</code> or <code>press #canvas | Enter</code>.
         Check a rendered CSS pixel with <code>expect pixel #canvas | 20,32,#22aa66</code>. Add a final number from 0 to 32 for color tolerance.
-        Use <code>expect log | Signal restored.</code> to match a game console message after the previous input or during startup.</p></details>${replay ? '</details>' : ''}`;
+        Use <code>expect log | Signal restored.</code> to match a game console message after the previous input or during startup.</p>
+      ${cinema ? '' : '<p>On an unbound browser export, finish with <code>expect event | gate.open</code> to check that the game first calls this name after the last input. This rehearsal runs without footage.</p>'}</details>${replay || (cinema && previewLead) ? '</details>' : ''}`;
 }
 
 export const storyClipField = `<label class="idea-story story-clip">Footage to keep<select name="storyClip">
@@ -3679,10 +3681,42 @@ function sourcePicker(scope, tools) {
   </fieldset><script defer src="/source-picker.js"></script>`;
 }
 
-export function sourceReviewPage(project, scoped, configured, finding, plan, scope, tools) {
+export function sourceReviewPage(project, scoped, configured, finding, plan, scope, tools, cinema) {
   const scopeId = scope?.id;
   const base = projectPath(project.id);
   const workbench = `${base}/workbench`;
+  if (cinema) return layout('Connect a game event', `<section class="stage-heading">
+    <a class="back" href="${base}/revisions/${e(cinema.revisionId)}/cinematics">← ${e(cinema.label)} · Game cinematics</a>
+    <h1>Connect a game event</h1>
+    <p>Describe what earns the scene. The source specialist will look for the moment the game changes state and propose an edit.</p>
+    </section>
+    ${!configured ? '<p>Set up native Codex and a local Ollama model with <code>GAMEBRAIN_CODEX_REVIEW_MODEL</code> on the Studio host. You can also connect an event by hand in Game cinematics.</p>'
+      : !scoped ? `<a href="${base}/missions?agents=1#scope">Allow Plan for the Project Source Review Specialist in the game’s source workspace</a>`
+      : `<form class="detail-grid studio-grid cinematic-source" method="post" action="${workbench}/source-review">
+        <section class="panel">
+          <input type="hidden" name="cinematic" value="${e(cinema.revisionId)}">
+          <input type="hidden" name="fingerprint" value="${e(cinema.fingerprint)}">
+          <input type="hidden" name="scopeId" value="${e(scopeId)}">
+          <input type="hidden" name="requestId" value="${randomUUID()}">
+          <h2>When should the scene play?</h2>
+          <label>Moment in the game<textarea name="moment" required rows="3" maxlength="220"
+            placeholder="When the third pulse restores the signal on channel 7. A missed pulse should never start the scene."></textarea></label>
+          <label>New event name<input name="eventName" value="scene.start" required maxlength="64" autocapitalize="off" spellcheck="false"></label>
+          <p class="meta">This name travels with the game. Use a short label like <code>signal.restored</code>. Leave out private details.</p>
+          <h2>Where is the rule?</h2>
+          <p>Choose the file that updates the score, objective or scene. Confirm the project folder belongs to this game.</p>
+          <details><summary>Project folder</summary><code>${e(scope.workspace)}</code></details>
+          <label>Gameplay file<textarea name="paths" data-single required rows="2" maxlength="${sourceReviewLimits.pathList}" placeholder="src/game.js"></textarea></label>
+          ${sourcePicker(scope, tools)}
+          <p class="meta">Use a UTF-8 file up to 12 KiB. Only select files you want the team to read.</p>
+        </section>
+        <section class="panel"><h2>Test the handoff</h2>
+          <p>The game should hold controls and sound during the clip and resume after watching or skipping. Without a clip it should keep playing.</p>
+          <p>Review the proposal first, or include a build below. Both routes leave the working source and the original revision in place.</p>
+          <button class="action">Draft event proposal</button>
+          ${combinedPreview(scope, tools, true)}
+          <p>When the event check passes, attach a pinned cut to the new build. Test the first move after both exits before deciding whether to apply the source edit.</p>
+        </section></form>`}`, 'studio');
   if (plan) return layout('Propose a code change', `<div class="hero"><a class="back" href="${base}/canvas">← Live Canvas</a>
     <h1>Propose a code change</h1><p>Choose a project file or split the work across specialists. Review the edits first or build a private preview.</p></div>
     <div class="detail-grid studio-grid"><section class="panel"><h2>Chosen option</h2>${canvasEditContext(base, plan)}
@@ -7662,13 +7696,15 @@ function builderFields(builders, label) {
     ${builders.some(([id]) => id === godotSpecialist.id) ? '<label class="preview-preset">Godot Web preset<input name="preset" value="Web" maxlength="100"></label>' : ''}`;
 }
 
-function previewFields(scope, tools) {
+function previewFields(scope, tools, cinema) {
   const builders = webBuilders(scope, tools);
   if (!builders.length || !scope.actions.includes('build')) return '';
   return `${builderFields(builders, 'Preview builder')}
     <p class="portable-hint">Portable exports must declare the edited file and all files needed to build.</p>
-    ${tools.qa && canRunBrowserQa(scope) ? `<details><summary>Check the preview automatically (optional)</summary>${browserQaStepFields({
-      optional: true, previewLead: tools.coordinator && canPlanBrowserQa(scope, specialistConsultant.id) })}
+    ${tools.qa && canRunBrowserQa(scope) ? `<details${cinema ? ' open' : ''}><summary>Check the preview automatically (optional)</summary>
+      ${cinema ? `<p>Describe the steps to reach the moment. Studio will check that the game first calls ${cinema.eventName ? `<code>${e(cinema.eventName)}</code>` : 'your event'} after the last input. This runs without a clip. Leave the steps empty to build only.</p>
+        ${cinema.eventName ? `<input type="hidden" name="eventCheck" value="${e(cinema.eventName)}">` : ''}` : ''}
+      ${browserQaStepFields({ cinema, optional: true, previewLead: tools.coordinator && canPlanBrowserQa(scope, specialistConsultant.id) })}
       ${tools.canRepair && scope.actions.includes('plan') && scope.agents.includes(sourceSpecialist.id) ? `
         <label>After a failed playtest<select name="previewRetries"><option value="">Stop and show the result</option>
           <option value="1">Allow 1 repair</option><option value="2">Allow 2 repairs</option><option value="3">Allow 3 repairs</option></select></label>
@@ -7677,8 +7713,8 @@ function previewFields(scope, tools) {
     </details>` : ''}`;
 }
 
-function combinedPreview(scope, tools) {
-  const fields = previewFields(scope, tools);
+function combinedPreview(scope, tools, cinema) {
+  const fields = previewFields(scope, tools, cinema);
   if (!fields) return '<p class="muted">To include a playable preview, allow Build for a local Vite, portable web or Godot Web worker.</p>';
   return `<details class="review source-preview"><summary>Propose and build in one mission</summary>
     <div class="preview-options">
@@ -7691,7 +7727,7 @@ function combinedPreview(scope, tools) {
 }
 
 function sourcePreviewForm(path, task, scope, tools) {
-  const fields = previewFields(scope, tools);
+  const fields = previewFields(scope, tools, JSON.parse(task.input).sourceReview?.cinematic);
   if (!fields || scope.workspace !== task.proposal_workspace) {
     return `<p>To try the change on a staged copy, allow Build for a local Vite, portable web or Godot Web worker in the original workspace.</p>`;
   }
@@ -7873,6 +7909,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
       ${edit.sourceCoordination.previewGoal ? '<p>The lead compares each file with your planned actions and exact result. If two changes cannot be quoted exactly, the lead may write broader briefs for files it marked for editing. Check the report for skipped files.</p>' : ''}
       <ul>${edit.sourceCoordination.files.map(file => `<li><code>${e(file.path)}</code> · ${formatBytes.format(file.bytes)} bytes</li>`).join('')}</ul></div>` : ''}
     ${edit?.sourceReview ? `<div class="review"><h4>${edit.sourceReview.coordinate ? 'File shortlist' : 'Selected source files'}</h4>
+      ${edit.sourceReview.cinematic ? `<p>Connect <code>${e(edit.sourceReview.cinematic.eventName)}</code> · <a href="${project}/revisions/${e(edit.sourceReview.cinematic.revisionId)}/cinematics">Original game · ${e(edit.sourceReview.cinematic.label)}</a></p>` : ''}
       <p>Local Ollama model ${e(edit.sourceReview.model)} · <code>${e(edit.sourceReview.digest.slice(0, 12))}</code></p>
       ${edit.sourceReview.team ? `<h5>File assignments</h5><ol>${edit.sourceReview.team.map(member =>
         `<li><strong>${e(findSpecialist(member.roleId).name)}</strong> · <code>${e(member.path)}</code><p class="prose">${e(member.instruction)}</p></li>`).join('')}</ol>
@@ -7963,6 +8000,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
       ${edit.prototypeOnFailure ? `<p>On failure, the same local model may start up to ${edit.prototypeOnFailure.attempts} repairs within ${edit.prototypeOnFailure.minutes} minutes of queuing. Each changes one snippet in a private copy and reruns this test. No source workspace edits.</p>` : ''}
       ${edit.roundtableRepair ? `<p>Staged repair on failure · <code>${e(edit.roundtableRepair.settings.file)}</code> · Up to ${e(edit.roundtableRepair.settings.attempts)} attempts</p>` : ''}
       ${task.browser_qa_outcome ? `<a class="quiet" href="${browserReportLink(project, edit.browserQa.revisionId, task.delivery_id)}">${task.browser_qa_clip ? 'Watch playtest and review report' : 'Open browser QA report'}</a>
+        ${mission.previewStatus ? '' : checkedEventLink(project, task)}
         ${['applied-repair', 'applied-preview'].includes(edit.browserQa.source) ? `<a class="quiet" href="${project}#revision-${e(edit.browserQa.revisionId)}">Open rebuilt revision</a>` : ''}
         ${edit.browserQa.source === 'applied-preview' && task.run_state === 'completed' && task.browser_qa_outcome === 'passed' ? `
           <p>This rebuild passed the preview checks. Review the game before accepting it for release.</p>
@@ -8224,12 +8262,22 @@ function prototypeHistory(project, repair, canContinue) {
     <p>Play each version before accepting it. The replay covers only the recorded checks.</p></section>`;
 }
 
-function previewProgressPanel(status, path, project) {
+function checkedEventLink(project, task, revisionId) {
+  if (task?.browser_qa_outcome !== 'passed' || !task.delivery_id) return '';
+  const qa = JSON.parse(task.input).browserQa;
+  if (!qa || (revisionId && qa.revisionId !== revisionId)) return '';
+  const step = qa.steps?.at(-1);
+  return step?.operation === 'expect event' ?
+    `<a class="action" data-add-scene href="${project}/revisions/${e(qa.revisionId)}/cinematics?eventReport=${e(task.delivery_id)}">Add a clip at ${e(step.value)}</a>` : '';
+}
+
+function previewProgressPanel(status, path, project, tasks) {
   const link = (name, text, id, href) => `<a class="${name === 'play' ? 'action' : 'quiet'}" data-${name}="${href}" ${id ? `href="${href}${e(id)}"` : 'hidden'}>${text}</a>`;
   return `<section class="preview-progress" data-monitor="${path}?previewProgress=1" aria-label="Preview progress">
     <strong role="status">${e(status.message)}</strong>
     <ol>${status.steps.map(step => `<li><span>${e(step.specialist)}</span><b data-state="${e(step.state)}">${e(step.state)}</b></li>`).join('')}</ol>
     <div class="row">
+      ${status.revisionId && !status.live ? checkedEventLink(project, tasks.findLast(task => task.action === 'test'), status.revisionId) : ''}
       ${link('play', status.applied ? 'Play rebuilt project' : 'Play staged change', status.revisionId, project + '/canvas?revision=')}
       ${link('finding', 'Review failed check', status.findingId, project + '/workbench/')}
       ${status.live ? `<a class="quiet" href="${path}">Refresh task reports</a>` : ''}
@@ -8321,7 +8369,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
       ${trialId ? `<p><a class="action" href="${projectPath(project.id)}/canvas?check=${e(trialId)}">${trialId === mission.id
         ? 'Try this check on Canvas' : 'Return to the check on Canvas'}</a></p>
         <p class="muted">Use the original version. You can try the check yourself before starting any team work.</p>` : ''}
-      ${mission.previewStatus ? previewProgressPanel(mission.previewStatus, path, projectPath(project.id))
+      ${mission.previewStatus ? previewProgressPanel(mission.previewStatus, path, projectPath(project.id), mission.tasks)
         : `<p>Status · ${e(mission.complete ? 'Completed'
           : heldByRoundtable && mission.state === 'ready' ? 'Held by roundtable' : mission.state)}</p>`}
       ${mission.promo ? `<section class="review"><h2>Private trailer exports</h2>

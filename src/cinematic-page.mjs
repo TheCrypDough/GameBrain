@@ -27,7 +27,7 @@ function cutPreview(base, render, preload = 'none') {
     </video>`;
 }
 
-function projectCuts(project, { current, currentId, cuts, clips }) {
+function projectCuts(project, { current, currentId, cuts, clips, eventReport }) {
   if (!cuts?.length) return '';
   const base = projectPath(project.id);
   return `<details class="project-cuts"${clips.length ? '' : ' open'}><summary>Recent cuts in this project</summary>
@@ -37,6 +37,7 @@ function projectCuts(project, { current, currentId, cuts, clips }) {
         <small>${e(new Date(render.created_at).toISOString().slice(0, 19).replace('T', ' '))} UTC · ${e(render.id.slice(0, 7))}</small></summary>
       <form method="post" action="${base}/content/cuts/${e(render.cut_id)}/cinematic">
         ${sourceFields(render)}<input type="hidden" name="game" value="${project.id}/${currentId}">
+        ${eventReport ? `<input type="hidden" name="eventReport" value="${e(eventReport)}">` : ''}
         ${cutPreview(base, render)}
         <div class="row"><button class="action">Pin and choose event</button>
         <a href="${base}/content/cuts/${e(render.cut_id)}">Open timeline</a></div>
@@ -75,7 +76,7 @@ export function gameScenePage(project, cutId, render, games, match) {
       </section></div>`, 'studio');
 }
 
-function eventRow({ source, clips, incoming, scenes, previous, replace }, cue, index = 0) {
+function eventRow({ source, clips, incoming, scenes, previous, replace, checkedEvent }, cue, index = 0) {
   const move = source.events.has('move') && cue?.event.match(/^move-(\d+)$/u);
   const when = move ? 'move' : cue?.event;
   const missing = cue && !clips.some(clip => clip.version_id === cue.versionId);
@@ -90,7 +91,7 @@ function eventRow({ source, clips, incoming, scenes, previous, replace }, cue, i
     ${source.kind === 'custom' ? `<input type="hidden" name="when${index}" data-key="when" value="custom">
       <button type="button" class="quiet" data-find-event hidden>Find an event by playing</button>
       <label>Event name in your game<input name="event${index}" data-key="event" autocapitalize="off" spellcheck="false"
-        placeholder="gate.open" maxlength="64" required value="${e(cue?.event ?? '')}"></label>` :
+        placeholder="gate.open" maxlength="64" required value="${e(cue?.event ?? (checkedEvent || ''))}"></label>` :
       `<label>When to play<select name="when${index}" data-key="when">${[...source.events].map(([id, title]) =>
         `<option value="${e(id)}"${when === id ? ' selected' : ''}>${e(title)}</option>`).join('')}</select></label>`}
     ${source.events.has('move') ? `<label>Move number<input type="number" name="move${index}" data-key="move"
@@ -192,11 +193,13 @@ export function cinematicPage(project, settings) {
         · ${scene.durationSeconds.toFixed(2)} s${scene.captions ? ' · With captions' : ''}</p>
         <p>${settings.replace ? 'Preview the replacement at the reviewed event. Save it to repeat the earlier test with both cues.' : previous ? 'Try a replacement below or add an event.' :
           'Your cut is selected. Pick when it should play.'} Save a private revision when ready.</p>` : ''}
+      ${settings.checkedEvent ? `<p><strong>Event found · ${e(settings.checkedEvent)}</strong><br>The browser check recorded this call without a clip. Save a scene and test both watching and skipping.</p>` : ''}
+      ${source.kind === 'custom' ? `<p><a href="${base}/workbench/source-review?cinematic=${e(revisionId)}" target="_blank" rel="noopener">Ask the source specialist to connect a missing event ↗</a></p>` : ''}
       ${clips.length && source.kind === 'custom' ? eventFinder() : ''}
       ${clips.length ? `<form method="post" data-cinematics data-limit="${maxCues}">
         <input type="hidden" name="fingerprint" value="${source.fingerprint}">
         <div data-events>${(previous?.cues ?? [null]).map((cue, index) => eventRow(settings, cue, index)).join('')}</div>
-        <template>${eventRow(settings)}</template>
+        <template>${eventRow({ ...settings, checkedEvent: null })}</template>
         <button type="button" class="quiet" data-add hidden>Add event</button>
         ${previous?.cues.some(cue => cue.returnCue) ? `<p>Keeping an event keeps its gameplay cue, even with a different video.</p>
           <label class="row"><input name="clearCues" value="yes" type="checkbox">Remove gameplay cues in this revision</label>` : ''}

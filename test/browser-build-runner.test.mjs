@@ -918,6 +918,12 @@ test('a preview lead may choose observed controls but cannot change action count
     controls: planning.controls };
   const verified = browserQaProposal(valuePlan, JSON.stringify({ rationale: 'Check channel.', actions: [select], resultTarget: 1 }));
   assert.deepEqual(verified.data.browserQaProposal.steps.at(-1), { operation: 'expect value', selector: '#frequency', value: '7' });
+  const cinematic = { ...previewPlaytest({ ...fields, previewObjective: 'Choose channel 7', previewOutcome: 'event',
+    previewExpected: 'Frequency.7' }), controls: planning.controls };
+  const result = target => browserQaProposal(cinematic, JSON.stringify({ rationale: 'Listen for a game event.', actions: [select], resultTarget: target }));
+  assert.throws(() => result(1), /valid test/u);
+  assert.deepEqual(result(0).data.browserQaProposal.steps.at(-1), { operation: 'expect event', value: 'Frequency.7' });
+  assert.throws(() => previewPlaytest({ ...fields, previewExpected: 'Bad event', previewOutcome: 'event' }), /cinematic event/u);
 });
 
 test('browser asset bindings keep media under portable paths and reject collisions or executable files', () => {

@@ -311,8 +311,8 @@ nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent
 .idea-room .idea-pair { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; margin-bottom: 18px; }
 .idea-room .idea-pair button { margin: 0; }
 @media (max-width: 760px) {
-  body:has(.idea-room, .studio-home, .practice-stage, .stage-layout, .game-cinematics, .cue-heading, .sound-room) .header-inner { min-height: 56px; gap: 8px; font-size: .85rem; }
-  body:has(.idea-room, .studio-home, .practice-stage, .stage-layout, .game-cinematics, .cue-heading, .sound-room) .header-inner nav { gap: 10px; }
+  body:has(.idea-room, .studio-home, .practice-stage, .stage-layout, .game-cinematics, .cinematic-source, .cue-heading, .sound-room) .header-inner { min-height: 56px; gap: 8px; font-size: .85rem; }
+  body:has(.idea-room, .studio-home, .practice-stage, .stage-layout, .game-cinematics, .cinematic-source, .cue-heading, .sound-room) .header-inner nav { gap: 10px; }
   .stage-heading { padding-block: 9px; }
   .stage-monitor [data-next] > a { margin-top: 8px; }
   .idea-columns { grid-template-columns: 1fr; gap: 12px; }
@@ -1126,6 +1126,11 @@ form:has([name=teamPlan][value=yes]:not(:checked)) .canvas-plan-focus { display:
 .preview-progress b[data-state=waiting] { color: var(--muted); }
 .preview-progress [hidden] { display: none; }
 .source-picker { min-width: 0; overflow-wrap: anywhere; }
+.cinematic-source .panel, .cinematic-source fieldset { min-width: 0; overflow-wrap: anywhere; }
+.cinematic-source textarea, .cinematic-source select { min-width: 0; }
+.cinematic-source details + label, .cinematic-source .source-preview, .cinematic-source p + h2 { margin-top: 18px; }
+.cinematic-source summary { color: var(--accent); }
+.cinematic-source .source-preview summary { padding-block: 8px; }
 #direction-build [hidden] { display: none; }
 #direction-build [data-edit-choice]:not([hidden]) { display: flex; gap: 10px; align-items: center; min-height: 44px; cursor: pointer; }
 #direction-build [name=sourceEdit] { flex: none; width: 20px; height: 20px; min-height: 20px; accent-color: var(--accent); }

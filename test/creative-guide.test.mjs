@@ -4468,7 +4468,7 @@ test('a finished film cut crosses into a game with captions, preserves the retur
   const workspace = await realpath(mediaRoot);
   store.missions.saveScope(source, { workspace, mode: 'mission', agentIds: [ffmpegSpecialist.id], actions: ['render'] });
   const scopeId = store.missions.saveScope(target, { workspace, mode: 'mission',
-    agentIds: [studioLead.id, specialistConsultant.id], actions: ['plan'] });
+    agentIds: [studioLead.id, specialistConsultant.id, browserQaSpecialist.id], actions: ['plan', 'test'] });
   async function run(projectId, mission) {
     const details = () => store.missions.details(projectId, mission.split('/').at(-1));
     await post(mission + '/authorize', { mode: 'mission', reviewed: details().reviewKey });
@@ -4796,7 +4796,16 @@ test('a finished film cut crosses into a game with captions, preserves the retur
   const entry = await readFile(new URL('../src/signal-keeper.html', import.meta.url));
   const portable = await webBuilds.assemble([{ path: 'index.html', content: entry }], candidate =>
     store.addRevision(target, { label: 'Rail yard', destination: 'browser', notes: 'Two junctions' }, null, null, candidate));
-  const arrival = await post(route, fields(first, portable));
+  const [check] = await run(target, await post(game + '/workbench/browser-qa', {
+    profile: 'phone', revisionId: portable, plan: 'tap #action\nexpect event | shift.start' }));
+  assert.equal(check.browser_qa_outcome, 'passed', check.answer);
+  const eventReport = check.delivery_id;
+  assert.equal((await send(route, { ...fields(first, original), eventReport })).status, 409);
+  const arrival = await post(route, { ...fields(first, portable), eventReport });
+  assert.equal(new URL(arrival, origin).searchParams.get('eventReport'), eventReport);
+  await screen.goto(origin + arrival);
+  assert.equal(await screen.inputValue('[name=event0]'), 'shift.start');
+  assert.equal(await screen.inputValue('[name=clip0]'), pin);
   const result = await post(arrival, { fingerprint: webBuildFingerprint(get(portable)), clip0: pin, when0: 'custom',
     event0: 'shift.start', label: 'The last train' });
   const gameId = new URL(result, origin).searchParams.get('revision');

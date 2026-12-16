@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { exec } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
+import { createServer } from 'node:http';
 import { cp, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,6 +16,7 @@ import { roundtableTeam } from '../src/lead-review.mjs';
 import { createLmStudioModel } from '../src/lm-studio-model.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createLocalWorker } from '../src/local-worker.mjs';
+import { createLibraryFiles } from '../src/library-files.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createOllamaBackend } from '../src/ollama-runner.mjs';
 import { createPortableEngineRunner, portableSpecialist } from '../src/portable-engine.mjs';
@@ -32,7 +34,7 @@ const godotExecutable = process.env.GAMEBRAIN_TEST_GODOT_WEB;
 const nativeVite = process.env.GAMEBRAIN_TEST_VITE === '1';
 const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
 
-async function studio(t, specialist, teamModel, coordinate = false) {
+async function studio(t, specialist, teamModel, coordinate = false, sourceAddress) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-roundtable-web-')));
   const workspace = join(root, 'workspace');
   const state = join(root, 'studio');
@@ -68,7 +70,8 @@ async function studio(t, specialist, teamModel, coordinate = false) {
           if (operation === 'select') return { target: target('frequency'), operation, value: '7' };
           return { target: target('pulse'), operation, value: '' };
         });
-        content = JSON.stringify({ actions, resultTarget: canvas ? 0 : target('status'), rationale: 'Send pulses and check the signal.' });
+        content = JSON.stringify({ actions, resultTarget: canvas || packet.expectedResult.operation === 'expect event' ? 0 : target('status'),
+          rationale: 'Send pulses and check the signal.' });
       }
       if (packet.shortlist && packet.playtest) {
         content = JSON.stringify({
@@ -104,7 +107,7 @@ async function studio(t, specialist, teamModel, coordinate = false) {
   const portableEngine = isPortable ? createPortableEngineRunner({ jobs: store.portableEngines, webBuilds,
     outputRoot: join(state, 'portable-packages'), tools: new Map([['node', process.execPath]]), clock: () => at }) : undefined;
   const sourceReview = teamModel ? createSourceReviewRunner({ jobs: store.sourceReviewJobs, scratchRoot: join(state, 'codex'), studioState: state,
-    model: teamModel, address: process.env.GAMEBRAIN_OLLAMA_ORIGIN, executable: process.env.GAMEBRAIN_TEST_CODEX_EXECUTABLE }) : {
+    model: teamModel, address: sourceAddress ?? process.env.GAMEBRAIN_OLLAMA_ORIGIN, executable: process.env.GAMEBRAIN_TEST_CODEX_EXECUTABLE }) : {
     ...createLocalWorker({ jobs: store.sourceReviewJobs, clock: () => at, async perform(job) {
       if (job.action === 'improve') return applyReviewedSource(job.workspace, job.input, state);
       const { repair, files } = job.input.sourceReview;
@@ -141,7 +144,8 @@ async function studio(t, specialist, teamModel, coordinate = false) {
   };
   const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, localText, browserBuild, godot, browserQa, sourceReview, portableEngine });
   const accessKey = 'gamebrain-web-roundtable-fixture';
-  const app = createStudioServer({ store, runner, accessKey, webBuilds, workbenchFiles }).listen(0, '127.0.0.1');
+  const libraryFiles = sourceAddress && createLibraryFiles({ sourceDirectory: root, storageDirectory: join(state, 'library') });
+  const app = createStudioServer({ store, runner, accessKey, webBuilds, workbenchFiles, libraryFiles }).listen(0, '127.0.0.1');
   t.after(async () => {
     if (app.listening) await new Promise(resolve => app.close(resolve));
     await runner.stop();
@@ -279,7 +283,7 @@ async function studio(t, specialist, teamModel, coordinate = false) {
     assert.throws(() => store.publish(project, report.revisionId), /Record acceptance/u);
     return report;
   }
-  return { workspace, state, store, worker, tick, project, base, route, origin, cookie, scope, fields, post, postPlaytestBrief, send, handoff, build, attach, models,
+  return { root, workspace, state, store, worker, tick, project, base, route, origin, cookie, scope, fields, post, postPlaytestBrief, send, handoff, build, attach, models,
     runBrowserCheck, runRepair, approveApply, finishApply, verifyAppliedRepair, setClock(ms) { at = ms; } };
 }
 
@@ -376,6 +380,154 @@ const correctionFields = (scopeId, model) => ({ scopeId, requestId: randomUUID()
   previewRetries: '2', previewMinutes: '15' });
 
 const relayGoal = 'Players must tap twice to restore the relay. Keep Waiting after one tap. After two taps show exactly Channel secured. Keep the existing page and controls unchanged.';
+
+test('a missing cinematic event goes through source review, staged Vite, the QA Lead and a real clip on both exits',
+  { skip: !nativeVite || !chrome || !process.env.GAMEBRAIN_TEST_CODEX_EXECUTABLE || !process.env.GAMEBRAIN_TEST_FFMPEG,
+    timeout: 200_000 }, async t => {
+  // Real native Codex transport and build. Only the local model answers are scripted.
+  const model = 'cinema-review:fixture';
+  const forwarded = [];
+  const local = createServer(async (req, res) => {
+    const data = [];
+    for await (const part of req) data.push(part);
+    const reply = value => res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(value));
+    if (req.url === '/api/tags') return reply({ models: [{ name: model, size: 10, digest: 'b'.repeat(64) }] });
+    if (req.url === '/api/show') return reply({ details: { format: 'gguf' }, capabilities: ['completion'] });
+    if (req.url !== '/api/chat') return res.writeHead(404).end();
+    const request = JSON.parse(Buffer.concat(data));
+    forwarded.push(JSON.parse(request.messages[1].content));
+    const before = "  charge = ready ? Math.min(charge + 1, 3) : 0;\n  update(ready ? undefined : 'Pulse lost. Tune to channel 7 and try again. Signal charge 0 / 3.');";
+    const after = `  if (window.GameBrainCinematics?.active) return;
+  const previous = charge;
+${before}
+  if (previous < 3 && charge === 3) window.GameBrainCinematics?.play('signal.restored');`;
+    return reply({ done: true, done_reason: 'stop', message: { role: 'assistant', content: JSON.stringify({
+      summary: 'Play only on crossing to three. The game waits for input. The modal holds controls until the clip ends or is skipped.',
+      before, after, check: 'Tune to 7, send three pulses, then try a fourth without restarting the clip.' }) } });
+  }).listen(0, '127.0.0.1');
+  await once(local, 'listening');
+  t.after(() => new Promise(resolve => local.close(resolve)));
+  // Close the live Canvas and its outstanding requests before the Studio
+  // fixture waits for the HTTP server to drain.
+  const { chromium } = await import('playwright-core');
+  const browser = await chromium.launch({ executablePath: chrome, chromiumSandbox: true });
+  t.after(() => browser.close());
+  const app = await studio(t, browserBuildSpecialist, model, false, 'http://127.0.0.1:' + local.address().port);
+  const { workspace, project, base, origin, cookie, send, post, tick, store, models } = app;
+  await prepareVite(workspace);
+  const file = join(workspace, 'station.mjs');
+  const before = await readFile(file, 'utf8');
+  assert.doesNotMatch(before, /GameBrainCinematics/u);
+  const { child } = await app.handoff(await post(app.route, app.fields()));
+  const { build, play } = await app.attach(await app.build(child));
+  const original = play.split('/').at(-2);
+  const editor = play.replace(/play$/u, 'cinematics');
+  const review = base + '/workbench/source-review';
+  const fields = { cinematic: original, scopeId: app.fields().expectedScopeId, fingerprint: webBuildFingerprint(build),
+    paths: 'station.mjs', eventName: 'signal.restored', moment: 'The third pulse restores the signal on channel 7.' };
+  for (const bad of [{ scopeId: randomUUID() }, { fingerprint: 'wrong' }, { eventName: 'x()' }, { moment: '' }]) {
+    assert.ok([400, 409].includes((await send(review, { ...fields, ...bad })).status));
+  }
+  await promisify(exec)('ffmpeg -v error -f lavfi -i testsrc2=size=160x90:rate=12 -t 2 -threads 1 -c:v libx264 scene.mp4', { cwd: app.root });
+  const [asset, versionId] = (await post('/studio/library/assets', { title: 'Private signal footage', file: 'scene.mp4',
+    label: 'Station film' })).split('#version-');
+  await post(asset + '/versions/' + versionId + '/pin', { projectId: project });
+  const page = await browser.newPage({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
+  const [name, value] = cookie.split('=');
+  await page.context().addCookies([{ name, value, url: origin }]);
+  page.setDefaultTimeout(8000);
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto(origin + editor);
+  const link = page.getByRole('link', { name: /Ask the source specialist/u });
+  assert.equal(await link.getAttribute('href'), review + '?cinematic=' + original);
+  await page.goto(origin + await link.getAttribute('href'));
+  await page.fill('[name=moment]', fields.moment);
+  await page.fill('[name=eventName]', fields.eventName);
+  await page.getByText('Browse project files').tap();
+  await page.getByText('station.mjs', { exact: true }).tap();
+  await page.getByText('Propose and build in one mission').tap();
+  await page.selectOption('[name=profile]', 'phone');
+  await page.fill('[name=previewObjective]', 'Select channel 7\nTap Send a pulse 3 times');
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.getByText('Draft edit and preview').tap();
+  await page.waitForURL('**/missions/*');
+  const path = new URL(page.url()).pathname;
+  const details = () => store.missions.details(project, path.split('/').at(-1));
+  assert.equal(details().state, 'draft');
+  assert.equal(forwarded.length, 0);
+  await post(path + '/authorize', { mode: 'yolo', reviewed: details().reviewKey });
+  await page.reload();
+  assert.equal(await page.locator('[data-add-scene]').count(), 0);
+  for (let i = 0; i < 5; i++) {
+    await tick(); await tick();
+    const task = details().tasks[i];
+    assert.equal(task.run_state, 'completed', task.last_error ?? task.answer);
+  }
+  assert.equal(forwarded.length, 1);
+  assert.deepEqual(forwarded[0].files.map(item => item.path), ['station.mjs']);
+  assert.match(forwarded[0].question, /third pulse.*\n.*play\('signal.restored'\).*pause gameplay.*skip or error/u);
+  assert.doesNotMatch(JSON.stringify(forwarded), /Private signal footage|scene\.mp4|radio-dialogue/u);
+  const qa = details().tasks.at(-1);
+  const report = store.browserQaJobs.get(project, qa.delivery_id);
+  assert.equal(report.outcome, 'passed', qa.answer);
+  assert.deepEqual(report.steps.at(-1), { operation: 'expect event', value: 'signal.restored' });
+  assert.equal(report.steps.length, 5);
+  assert.deepEqual(models.at(-1).expectedResult, report.steps.at(-1));
+  assert.equal((await send(editor + '?eventReport=' + report.id)).status, 409);
+  await page.locator('.preview-progress').getByText('Add a clip at signal.restored').tap({ timeout: 15_000 });
+  await page.waitForURL('**/cinematics?eventReport=*');
+  assert.equal(await page.inputValue('[name=event0]'), 'signal.restored');
+  await page.selectOption('[name=clip0]', versionId);
+  await page.fill('[name=label]', 'Signal returns');
+  await page.getByText('Save and play').tap();
+  await page.waitForURL('**/canvas?revision=*');
+  const cut = store.revisionWebBuild(project, new URL(page.url()).searchParams.get('revision')).build;
+  assert.equal(cut.cinematic.revisionId, report.revisionId);
+  const game = page.frameLocator('iframe.web-player');
+  const pulse = game.locator('#pulse');
+  const video = game.locator('#gb-cinematic video');
+  for (const skip of [false, true]) {
+    await pulse.tap();
+    assert.match(await game.locator('#status').innerText(), /Pulse lost/u);
+    await game.locator('#frequency').selectOption('7');
+    await pulse.tap(); await pulse.tap();
+    assert.equal(await video.count(), 0);
+    await pulse.tap();
+    await video.waitFor();
+    if (skip) await game.locator('#gb-skip').tap();
+    await video.waitFor({ state: 'detached' });
+    assert.equal(await game.locator('#status').innerText(), 'Signal restored.');
+    await pulse.tap();
+    assert.equal(await video.count(), 0);
+    await game.locator('#reset').tap();
+    assert.equal(await game.locator('#status').innerText(), 'Signal charge 0 / 3');
+  }
+  assert.deepEqual(errors, []);
+  // Review first, then ask the builder to try the already inspected edit.
+  const proposal = await post(review, fields);
+  const inspect = route => store.missions.details(project, route.split('/').at(-1));
+  await post(proposal + '/authorize', { mode: 'yolo', reviewed: inspect(proposal).reviewKey });
+  await tick(); await tick();
+  const [chosen] = inspect(proposal).tasks;
+  assert.equal(chosen.run_state, 'completed', chosen.answer);
+  assert.match(await (await send(proposal)).text(), /name="eventCheck" value="signal.restored"/u);
+  const preview = proposal + '/tasks/' + chosen.id + '/source-preview';
+  const input = { scopeId: fields.scopeId, requestId: randomUUID(), builder: browserBuildSpecialist.id, profile: 'phone',
+    plan: 'select #frequency | 7\ntap #pulse\ntap #pulse\ntap #pulse' };
+  assert.equal((await send(preview, { ...input, eventCheck: 'different.event' })).status, 409);
+  assert.equal((await send(preview, { ...input, plan: 'expect text #status | Ready' })).status, 409);
+  const staged = await post(preview, { ...input, eventCheck: fields.eventName });
+  await post(staged + '/authorize', { mode: 'yolo', reviewed: inspect(staged).reviewKey });
+  for (let i = 0; i < 4; i++) await tick();
+  const replay = store.browserQaJobs.get(project, inspect(staged).tasks.at(-1).delivery_id);
+  assert.equal(replay.outcome, 'passed');
+  assert.deepEqual(replay.steps, report.steps);
+  assert.equal(forwarded.length, 2);
+  assert.equal(await readFile(file, 'utf8'), before);
+  assert.deepEqual(store.revisionWebBuild(project, original).build, build);
+  assert.deepEqual(store.catalog(), []);
+});
 
 test('a plain language preview assigns the team and the QA Lead checks the result without manual steps',
   { skip: !chrome, timeout: 500_000 }, async t => {

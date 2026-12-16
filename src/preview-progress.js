@@ -11,6 +11,8 @@ async function finishReports() {
   const response = await fetch(location.pathname, { cache: 'no-store', redirect: 'error' });
   if (!response.ok) throw new Error();
   const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+  const scene = page.querySelector('.preview-progress [data-add-scene]');
+  if (scene && !panel.querySelector('[data-add-scene]')) play.before(scene);
   const list = document.querySelector('.mission-steps');
   for (const report of page.querySelectorAll('.mission-steps > li')) {
     if (!document.getElementById(report.id)) list.append(report);

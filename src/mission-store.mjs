@@ -1727,6 +1727,13 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const change = JSON.parse(step.source_change);
     const source = JSON.parse(step.input);
     source.sourceReview = resolveSourceTeam(missionId, source.sourceReview);
+    const event = source.sourceReview?.cinematic?.eventName;
+    if (event && playtest) {
+      const check = playtest.previewGoal ?? playtest.steps?.at(-1);
+      if (check?.operation !== 'expect event' || check.value !== event) {
+        throw new StudioError('Reopen the proposal and check the same cinematic event.', 409);
+      }
+    }
     if (!matchesSourcePlan(change, source.sourceReview)) throw new StudioError('Review the original file assignments before previewing.', 409);
     return { current, briefId: parent.brief_id, signature, change,
       existing: repeatedPreview(projectId, requestId, signature), source };
@@ -1745,7 +1752,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const metadata = { workspace: current.workspace, ...consultations.taskSettings(projectId, studioLead.guideRoleId),
         ...(decisions.length && { projectDecisions: decisions }), ...(plan && { canvasReplyPlan: plan.canvasReplyPlan }),
         sourceCoordination: { scopeId, files: review.files, question: review.question, ...(finding && { finding }),
-          ...(preview?.settings.playtest?.previewGoal && { previewGoal: preview.settings.playtest.previewGoal }),
+          // The coordinator interprets preview goals as replacement UI text. Keep event checks with QA.
+          ...(preview?.settings.playtest?.previewGoal && preview.settings.playtest.previewGoal.operation !== 'expect event' &&
+            { previewGoal: preview.settings.playtest.previewGoal }),
           ...(plan && { option: { title: plan.selected.title, goal: plan.selected.goal } }) } };
       preview?.validateTask(lead, metadata);
       source.sourceReview.leadTaskId = insertTask(id, position++, lead, metadata);

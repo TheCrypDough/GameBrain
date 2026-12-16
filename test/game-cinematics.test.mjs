@@ -10,7 +10,8 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
 import { guidedGame } from '../src/guided-game.mjs';
-import { revisedScene } from '../src/game-cinematics.mjs';
+import { cinematicReview, revisedScene } from '../src/game-cinematics.mjs';
+import { sourceReviewLimits } from '../src/source-files.mjs';
 import { buildGodotWeb, draftGodotWeb } from '../src/godot-web.mjs';
 import { studioLead, transitionComparison } from '../src/lead-review.mjs';
 import { transitionAdvice } from '../src/transition-cues.mjs';
@@ -121,6 +122,16 @@ async function studio(t, playable = false, model, screeningClock) {
   }
   return { store, project, scopeId, other, game, pin, open, clip0, bad, builds, library, base, send, post, get, route, worker, runner, webBuilds, root };
 }
+
+test('the longest cinematic request fits the source reviewer and retains its exact event', () => {
+  const eventName = 'e'.repeat(64);
+  const moment = 'm'.repeat(220);
+  const request = cinematicReview({ eventName, moment });
+  assert.equal(request.eventCheck, eventName);
+  assert.ok(request.question.length <= sourceReviewLimits.question);
+  assert.ok(request.question.includes(moment) && request.question.includes(`play('${eventName}')`));
+  assert.throws(() => cinematicReview({ eventName: eventName + '1', moment }));
+});
 
 test('the Godot story kit declares only valid decisions and leaves unrecognized games on custom events', async t => {
   const { game, get, send, webBuilds } = await studio(t);

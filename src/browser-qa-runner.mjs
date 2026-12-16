@@ -14,7 +14,8 @@ import { checkPlayableFilm } from './playable-film-checks.mjs';
 import { readStory } from './story-game.mjs';
 import { storyChecks } from './story-playtest.mjs';
 import { courierChecks, courierVersion } from './sky-courier.mjs';
-import { webBuildFingerprint } from './web-build.mjs';
+import { serveRehearsal, webBuildFingerprint } from './web-build.mjs';
+import { rehearsalEntry } from './game-cinematics.mjs';
 
 const profiles = {
   desktop: { viewport: { width: 1280, height: 720 } },
@@ -22,7 +23,8 @@ const profiles = {
 };
 const timeout = 3500;
 
-async function servePlaytest(webBuilds, build) {
+async function servePlaytest(webBuilds, build, eventName) {
+  const rehearsal = eventName && await rehearsalEntry(webBuilds, build);
   const prefix = `/${randomBytes(18).toString('base64url')}/`;
   const assetPrefix = `${prefix}game/`;
   const shell = `${prefix}play`;
@@ -43,6 +45,9 @@ async function servePlaytest(webBuilds, build) {
           <style>html,body,iframe{margin:0;width:100%;height:100%;border:0}iframe{display:block}</style>
           <iframe title="Private browser playtest" sandbox="allow-scripts allow-pointer-lock" src="${assetPrefix}"></iframe>`);
       }
+      if (rehearsal && (url.pathname === assetPrefix || url.pathname === assetPrefix + 'index.html')) {
+        return serveRehearsal(request, response, rehearsal, origin, assetPrefix);
+      }
       if (url.pathname.startsWith(assetPrefix)) return await webBuilds.serve(request, response, build, url.pathname.slice(assetPrefix.length), origin, assetPrefix);
       return response.writeHead(404).end();
     } catch (error) {
@@ -53,7 +58,7 @@ async function servePlaytest(webBuilds, build) {
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   origin = `http://127.0.0.1:${server.address().port}`;
-  return { origin, shell: origin + shell, assets: origin + assetPrefix,
+  return { origin, shell: origin + shell, assets: origin + assetPrefix, eventName,
     async stop() {
       const closed = once(server, 'close');
       server.close();
@@ -109,6 +114,29 @@ async function usePlaytest(chromium, executable, origin, profile, use, observeLo
     });
     await context.routeWebSocket('**/*', socket => socket.close());
     const page = await context.newPage();
+    // Mark the actual input, not the start of Playwright's wait for the
+    // control. The frame posts these markers and its calls in dispatch order.
+    if (origin.eventName) await page.addInitScript(name => {
+      if (window !== top) {
+        if (window.parent !== top) return;
+        for (const type of ['pointerdown', 'keydown', 'input']) {
+          window.addEventListener(type, event => {
+            if (window.pendingQaInput !== type || (!event.isTrusted && type !== 'input')) return;
+            window.pendingQaInput = null;
+            parent.postMessage({ type: 'gamebrain:input' }, location.origin);
+          }, true);
+        }
+        return;
+      }
+      window.gameInput = 0;
+      window.addEventListener('message', event => {
+        if (event.origin !== 'null' || event.source !== document.querySelector('iframe')?.contentWindow) return;
+        if (event.data?.type === 'gamebrain:input') window.gameInput++;
+        if (event.data?.type === 'gamebrain:rehearsal' && event.data.name === name) {
+          window.firstEventInput ??= window.gameInput;
+        }
+      });
+    }, origin.eventName);
     const errors = [];
     page.on('pageerror', error => { if (errors.length < 4) errors.push(error.message.slice(0, 200)); });
     if (observeLog) page.on('console', observeLog);
@@ -315,6 +343,10 @@ async function playtest(chromium, executable, origin, plan, footage, guard) {
           if (layoutProblem) break;
         } else if (step.operation === 'expect log') {
           if (!await waitForLog(logs, step.value)) break;
+        } else if (step.operation === 'expect event') {
+          if (origin.eventName !== step.value) break;
+          await page.waitForFunction(() => window.firstEventInput !== undefined, undefined, { timeout });
+          if (await page.evaluate(() => window.firstEventInput) !== inputs) break;
         } else if (step.operation === 'expect pixel') {
           const result = await checkCanvasPixel(frame, page, step);
           if (result.color) pixels.push({ step: passed + 1, color: result.color });
@@ -328,6 +360,9 @@ async function playtest(chromium, executable, origin, plan, footage, guard) {
               stopRecording = null;
             }
             inputs++;
+            if (origin.eventName) await frame.evaluate(operation => {
+              window.pendingQaInput = operation === 'press' ? 'keydown' : operation === 'select' ? 'input' : 'pointerdown';
+            }, step.operation);
             logs.length = 0;
           }
           if (step.canvasCheck) await verifyCanvasInput({ frame, page }, step, guard);
@@ -402,7 +437,8 @@ export function createBrowserQaRunner({ jobs, webBuilds, workbenchFiles, getRevi
       plan = { ...plan, steps, ...(plan.record && { pauseMs: !plan.opening && game.turns.length === 6 ? 1800 : 3500 }) };
     }
     const { chromium } = await import('playwright-core');
-    const server = await servePlaytest(webBuilds, build);
+    const eventName = plan.steps?.find(step => step.operation === 'expect event')?.value;
+    const server = await servePlaytest(webBuilds, build, eventName);
     let result, playerTrace, playerSheet;
     async function saveSheet() {
       if (playerSheet) playerTrace.sheet = await workbenchFiles.save(
@@ -476,7 +512,7 @@ export function createBrowserQaRunner({ jobs, webBuilds, workbenchFiles, getRevi
       if (!evidence.clip) evidence.recordingError = capture?.error ?? 'No clip saved. Check Chromium, FFmpeg, ffprobe and available storage.';
     }
     const firstFailed = plan.steps?.[evidence.passed];
-    const checkName = plan.film ? 'Playable film QA' : playerTrace ? 'Independent replay' : 'Browser QA';
+    const checkName = eventName ? 'Event rehearsal without a clip' : plan.film ? 'Playable film QA' : playerTrace ? 'Independent replay' : 'Browser QA';
     const unit = plan.film ? 'scene and choice checks' : 'steps';
     const answer = `${checkName} ${evidence.outcome}. ${evidence.passed} of ${evidence.total} ${unit} passed.` +
       (evidence.film?.failure ? `\nFirst unfinished check: ${evidence.film.failure}` : '') +

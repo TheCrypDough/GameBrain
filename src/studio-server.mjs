@@ -81,6 +81,7 @@ import { impressionPage, retestDesk } from './first-impressions-page.mjs';
 import { recoveryRecord } from './studio-recovery.mjs';
 import { openStudio, StudioError } from './studio-store.mjs';
 import { choice, required } from './studio-fields.mjs';
+import { isGameEvent } from './cinematic-player.mjs';
 import { localSpeechModel } from './speech-captions.mjs';
 import { createDictation } from './voice-draft.mjs';
 import { releaseGenres, releasePlatforms } from './release-details.mjs';
@@ -153,7 +154,7 @@ import { firstChoicePage, planStagePage } from './plan-stage-page.mjs';
 import { stagePlacements } from './plan-stage.mjs';
 import { soundComparison, verifiedRecording } from './sound-comparison.mjs';
 import { soundRoomPage } from './sound-room-page.mjs';
-import { cinematicSource, cinematicScenes, rehearsalEntry, sceneRehearsal, assembleCinematics, assembleReturnPair, assembleReturnCue, returnPlan, returnProposal, revisedScene } from './game-cinematics.mjs';
+import { cinematicSource, cinematicScenes, cinematicReview, checkedGameEvent, rehearsalEntry, sceneRehearsal, assembleCinematics, assembleReturnPair, assembleReturnCue, returnPlan, returnProposal, revisedScene } from './game-cinematics.mjs';
 import { cueLine, returnSounds } from './transition-cues.mjs';
 import { cinematicPage, gameScenePage, returnSetupPage } from './cinematic-page.mjs';
 import { creativeGuides, transitionTeam } from './creative-guide.mjs';
@@ -776,8 +777,27 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       portable: runner.portableEngineConfigured, qa: runner.browserQaConfigured, canRepair: runner.sourceReviewConfigured };
   }
 
-  function previewSettings({ scopeId, requestId, builder, preset, previewRetries, previewMinutes, ...fields }) {
+  async function cinematicProject(project, revisionId) {
+    if (project.media !== 'game' || !webBuilds || !libraryFiles || store.npcCards.revision(revisionId)) {
+      throw new StudioError('Choose an original browser game without live character bindings.', 409);
+    }
+    const { build, label } = store.revisionWebBuild(project.id, revisionId);
+    const source = await cinematicSource(webBuilds, build);
+    if (source.kind !== 'custom') throw new StudioError('Use the existing event list for this game.', 409);
+    return { revisionId, label, fingerprint: source.fingerprint };
+  }
+
+  function previewSettings({ scopeId, requestId, builder, preset, previewRetries, previewMinutes, eventCheck, ...fields }) {
     if (!runner.freezeRoundtablePipeline) throw new StudioError('Enable a local browser build worker.', 409);
+    if (eventCheck !== undefined) {
+      if (!isGameEvent(eventCheck)) throw new StudioError('Check the proposed cinematic event name.');
+      if (fields.previewObjective?.trim()) {
+        fields.previewOutcome = 'event';
+        fields.previewExpected = eventCheck;
+      } else if (fields.plan?.trim()) {
+        fields.plan = fields.plan.trim() + '\nexpect event | ' + eventCheck;
+      }
+    }
     const playtest = previewPlaytest(fields);
     if (playtest?.previewGoal && !runner.localTextConfigured) throw new StudioError('Enable local specialist planning for the QA Lead.', 409);
     if (playtest && !runner.browserQaConfigured) throw new StudioError('Enable browser playtesting on this host.', 409);
@@ -964,7 +984,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
     if (previous && (previous.fingerprint !== webBuildFingerprint(original) || store.npcCards.revision(previous.revisionId))) {
       throw new StudioError('Reopen the original game before adding a scene.', 409);
     }
-    await cinematicSource(webBuilds, original, previous?.kind);
+    const source = await cinematicSource(webBuilds, original, previous?.kind);
+    if (fields.eventReport) checkedGameEvent(store.browserQaJobs.get(game.projectId, fields.eventReport), game.id, source);
     const pinned = await pinRender(game.projectId, render.id, render.preview, {
       title: render.title, label: `Game scene · ${render.id.slice(0, 8)}`, tool: 'GameBrain Content Studio · FFmpeg'
     }, 'game-scene.mp4', (saved, restored) => {
@@ -975,7 +996,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       return saved;
     });
     return redirect(response, `/studio/projects/${game.projectId}/revisions/${game.id}/cinematics?scene=${pinned.versionId}` +
-      (render.captions ? '&track=' + render.captions.sha256 : '') + (fields.review ? '&review=' + fields.review : ''));
+      (render.captions ? '&track=' + render.captions.sha256 : '') + (fields.review ? '&review=' + fields.review : '') +
+      (fields.eventReport ? '&eventReport=' + encodeURIComponent(fields.eventReport) : ''));
   }
 
   async function launchTeamMission(projectId, fields, teaser) {
@@ -1691,6 +1713,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const incoming = url.searchParams.get('scene');
           const scenes = cinematicScenes(store, projectId, previous, incoming, url.searchParams.get('track'));
           if (method === 'GET') {
+            const eventReport = url.searchParams.get('eventReport');
+            const checkedEvent = eventReport && checkedGameEvent(store.browserQaJobs.get(projectId, eventReport), currentId, source);
             const reviewed = incoming && previous?.pair?.id === url.searchParams.get('review') &&
               previous.cues.find(item => item.event === previous.pair.event);
             const replace = reviewed && reviewed.versionId !== incoming && scenes.has(reviewed.versionId) && reviewed.event;
@@ -1699,7 +1723,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               runner.localTextConfigured !== false && typeof runner.validateTask === 'function';
             const rehearsal = source.kind === 'custom' ? `; frame-src ${origin}/screen-assets/; connect-src 'self'` : '';
             response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'; media-src 'self'" + rehearsal);
-            return page(response, cinematicPage(project, { revisionId, label, currentId, current, previous, source,
+            return page(response, cinematicPage(project, { revisionId, label, currentId, current, previous, source, checkedEvent, eventReport,
               cuts: !incoming && reviewMedia && libraryFiles ? store.content.recentGameCuts(projectId) : [],
               clips: store.library.videoSources(projectId), scope: canPlan && scope, incoming, scenes, replace }));
           }
@@ -3815,11 +3839,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (scoped && runner.sourceReviewConfigured) {
               response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'; connect-src 'self'");
             }
-            return page(response, sourceReviewPage(project, scoped, runner.sourceReviewConfigured, finding, plan, scope, previewTools()));
+            const cinema = url.searchParams.has('cinematic') && await cinematicProject(project, url.searchParams.get('cinematic'));
+            if (cinema && (finding || plan)) throw new StudioError('Open one source review at a time.', 409);
+            return page(response, sourceReviewPage(project, scoped, runner.sourceReviewConfigured, finding, plan, scope, previewTools(), cinema));
           }
           if (!runner.sourceReviewConfigured) throw new StudioError('Local source review is unavailable on this host.', 409);
           if (!scoped) throw new StudioError('Allow Plan for the Project Source Review Specialist in the project scope first.', 409);
-          const input = await formData(request);
+          let input = await formData(request);
           if ((sourceReviewTarget[2] || input.scopeId !== undefined) && input.scopeId !== scope.id) {
             throw new StudioError('Project scope changed. Reopen source review to use the current workspace.', 409);
           }
@@ -3831,6 +3857,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const listing = input.suggest === 'yes' ? await suggestSourceFiles(scope.workspace) : await listSourceFolder(scope.workspace, input.folder);
             if (store.missions.scope(projectId)?.id !== scope.id) throw new StudioError('Reopen source review under the new scope.', 409);
             return canvasReply(response, listing);
+          }
+          const cinema = input.cinematic && await cinematicProject(project, input.cinematic);
+          if (cinema) {
+            if (input.scopeId !== scope.id || input.fingerprint !== cinema.fingerprint || input.findingId || input.fromMission) {
+              throw new StudioError('Reopen the original game and check the current source workspace.', 409);
+            }
+            input = cinematicReview(input);
           }
           if (input.findingId) store.workbench.finding(projectId, input.findingId);
           const origin = input.fromMission && store.missions.canvasOption(projectId, input);
@@ -3846,6 +3879,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             store.missions.previewWorker(scope, workspace, settings);
           }
           const review = await runner.draftSourceReview(workspace, origin || settings ? { ...input, proposeChange: 'yes' } : input);
+          if (cinema) review.cinematic = { ...cinema, eventName: input.eventCheck };
           const preview = settings && { settings, recipe: await previewRecipe(workspace, settings),
             validateTask: (task, metadata) => runner.validateTask(task, metadata) };
           const mission = store.missions.draftSourceReview(projectId, scope.id, review, input.findingId, origin && input, preview);

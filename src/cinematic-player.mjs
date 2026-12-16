@@ -1,3 +1,5 @@
+export const isGameEvent = value => typeof value === 'string' && /^[a-z][a-z0-9_.-]{0,63}$/iu.test(value);
+
 // Embedded in each browser revision. Keep all runtime dependencies inside this
 // function. The game and videos are served from the same reviewed package.
 export function installCinematics(cues, returns) {
