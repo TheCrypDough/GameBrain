@@ -7447,7 +7447,7 @@ function specialistModelPanel(path, selection) {
   if (selected && !Object.hasOwn(choices, selected.id)) choices[selected.id] = `${specialistModelName(selected)} · unavailable`;
   return `<details class="panel" id="specialist-model"${selected ? ' open' : ''}>
     <summary>Specialist model</summary>
-    ${selected ? `<p>${e(specialistModelName(selected))}</p><p class="muted">Model SHA-256 <code class="preview-hash">${e(selected.digest)}</code></p>` : ''}
+    ${selected ? `<p>${e(specialistModelName(selected))}</p><p class="muted">Model SHA-256 <code class="preview-hash">${e(selected.digest).replace(/([a-f0-9]{16})(?=[a-f0-9])/giu, '$1<wbr>')}</code></p>` : ''}
     <form method="post" action="${path}/model">
       <label>Text model<select name="modelId">${options(choices, selected?.id ?? '')}</select></label>
       <p class="muted">New questions and planning assignments use this selection.</p>
