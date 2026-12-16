@@ -16,6 +16,7 @@ import { retakeAdvice, soundEvidence, soundExercises, timingOptions } from '../s
 import { filmScene, gameScenes, gameScreeningPath, playableScenes } from '../src/saved-scenes.mjs';
 import { filmOutcomes, savedFilmPaths } from '../src/film-outcomes.mjs';
 import { buildMoments, sceneToken, stageSceneTeaser } from '../src/scene-teaser.mjs';
+import { rehearsalMedia, rehearsalSource } from '../src/release-rehearsal.mjs';
 import { createTeaserResponses } from '../src/teaser-responses.mjs';
 import { assemblePlayableFilm, validateFilm } from '../src/playable-film.mjs';
 import { cueTime, stageSound } from '../src/stage-sound.mjs';
@@ -354,6 +355,19 @@ function stageTeamReply(request, train = false) {
   return { complete: true, message: { role: 'assistant', content: JSON.stringify(result) } };
 }
 
+async function checkPreferredRehearsal(screen, send, project, revisionId, forbidden = []) {
+  const target = '/studio/projects/' + project + '/revisions/' + revisionId;
+  const rehearsal = await screen.locator('#next-revision').getByRole('link', { name: 'Rehearse this release' }).getAttribute('href');
+  assert.equal(rehearsal, target + '/rehearsal');
+  const res = await send(rehearsal);
+  const html = await res.text();
+  assert.equal(res.status, 200, html.slice(-300));
+  assert.ok(html.includes(target + '/listing-preview'));
+  assert.ok(html.includes('name="revisionId" value="' + revisionId + '"') || html.includes('Set up local planning'));
+  assert.ok(!html.includes('/publish"'));
+  for (const secret of forbidden) assert.ok(!html.includes(secret));
+}
+
 async function checkPreferredDownload(screen, variant, forbidden = []) {
   const panel = screen.getByRole('region', { name: 'Private export' });
   assert.ok((await panel.innerText()).includes(variant.label));
@@ -669,6 +683,7 @@ async function inviteFirstChoice({ screen, browser, store, project, revision, or
   const secrets = [brief, direction, observation, later.observation, 'Scratch note for the long wait.',
     'The hold gave me time to read without losing the departure.', token, invite.split('#')[1], reply.id, later.id];
   await checkPreferredDownload(screen, store.comparisonVariant(project, pair.candidate_id), secrets);
+  await checkPreferredRehearsal(screen, send, project, pair.candidate_id, secrets);
   const discussion = await learnFromChoice({ screen, origin, project, store, pair, send, worker, runner, packets, secrets });
   await fits(screen);
   // An explicit button can reach the same footage. Its path must remain distinct.
@@ -2027,6 +2042,7 @@ async function compareRevision({ store, post, send, project, base, canvas, origi
     await next.waitFor({ timeout: 5000 });
     assert.equal(await next.count(), 1);
     await checkPreferredDownload(screen, store.comparisonVariant(project, candidate), [observations]);
+    await checkPreferredRehearsal(screen, send, project, candidate, [observations, criterion]);
     assert.equal(await next.locator('a[href$="/listing-preview"]').getAttribute('href'), base + '/revisions/' + candidate + '/listing-preview');
     if (store.missions.scope(project).agents.includes(studioLead.id)) {
       assert.equal(await form.locator('[name=revisionId]').inputValue(), candidate);
@@ -3069,7 +3085,8 @@ for (const kind of ['film', 'game event', 'playable film']) test('teaser reactio
   await screen.getByRole('button', { name: 'Compare teasers' }).tap();
   await screen.waitForURL(origin + pair);
   assert.equal((await send(scene, { intent: 'compare', a, b: a })).status, 409);
-  assert.equal((await send(pair.replace(revisionId, await save('Another revision')))).status, 409);
+  const newer = await save('Another revision');
+  assert.equal((await send(pair.replace(revisionId, newer))).status, 409);
   const invite = slot => post(pair, { intent: 'invite', slot });
   const address = async slot => {
     await invite(slot);
@@ -3263,6 +3280,85 @@ for (const kind of ['film', 'game event', 'playable film']) test('teaser reactio
   const check = await fields('#team-check form');
   assert.equal(check.kitId, kitId);
   assert.equal(check.revisionId, revisionId);
+  const rehearsal = base + '/revisions/' + revisionId + '/rehearsal';
+  const selectedRehearsal = rehearsal + '?kit=' + kitId;
+  const approvedClip = rehearsal + '/clip?kit=' + kitId;
+  assert.equal(await screen.getByText('Rehearse this release').getAttribute('href'), selectedRehearsal);
+  assert.equal((await send(selectedRehearsal.replace(revisionId, newer))).status, 409);
+  assert.equal((await send(approvedClip.replace(revisionId, newer))).status, 409);
+  assert.equal((await send(selectedRehearsal + '&kit=' + kitId)).status, 400);
+  assert.equal((await send(rehearsal + '?kit=')).status, 409);
+  assert.equal((await fetch(origin + selectedRehearsal, { redirect: 'manual' })).status, 303);
+  await visit(rehearsal);
+  const promotion = screen.getByRole('region', { name: 'Promotion' });
+  assert.equal(await promotion.locator('video').count(), 0);
+  assert.ok(!(await promotion.innerText()).includes(message.copy));
+  assert.equal(await promotion.locator('a[href="' + scene + '"]').count(), 1);
+  await promotion.locator('select').selectOption(kitId);
+  await click('Use this kit', promotion);
+  assert.equal(screen.url(), origin + selectedRehearsal);
+  assert.equal(await promotion.locator('video').getAttribute('src'), approvedClip);
+  const streamed = await send(approvedClip);
+  assert.equal(streamed.status, 200);
+  assert.equal(createHash('sha256').update(Buffer.from(await streamed.arrayBuffer())).digest('hex'), hash);
+  assert.equal(await promotion.getByText('Review kit and export').getAttribute('href'), savedKit);
+  assert.ok((await promotion.innerText()).includes(message.copy));
+  const originalScene = screen.getByRole('region', { name: 'Original moment' });
+  const uncut = originalScene.locator('video');
+  const startSeconds = store.content.render(project, c).playableTeaser.startMs / 1000;
+  const leadIn = Math.max(0, startSeconds - 1);
+  assert.equal(await uncut.getAttribute('src'), scene + '/media#t=' + leadIn);
+  await screen.waitForFunction(() => [...document.querySelectorAll('.rehearsal video')].every(el => el.readyState >= 2));
+  for (const time of [leadIn, startSeconds]) {
+    const jump = originalScene.locator('[data-cue="' + time + '"]');
+    await jump.scrollIntoViewIfNeeded();
+    await jump.tap();
+    await screen.waitForFunction(t => {
+      const video = document.querySelector('#original-moment video');
+      return !video.paused && !video.seeking && video.currentTime >= t && video.currentTime < t + 1;
+    }, time);
+  }
+  await promotion.locator('video').evaluate(el => el.play());
+  await screen.waitForFunction(() => document.querySelector('#original-moment video').paused);
+  await promotion.locator('video').evaluate(el => { el.pause(); el.currentTime = 0; });
+  const audience = screen.getByRole('region', { name: 'Audience listing' });
+  const listingText = await audience.innerText();
+  assert.ok(listingText.includes(store.project(project).description));
+  assert.ok(!listingText.includes(message.copy));
+  const pageText = await screen.locator('body').innerText();
+  for (const secret of [...notes, mark.observation, 'Secret timing notes.', 'Another revision', 'Other post',
+    'A different announcement.', 'Fans of suspense']) assert.ok(!pageText.includes(secret));
+  assert.equal(await screen.locator('form[action$="/publish"]').count(), 0);
+  assert.deepEqual(await fields('#team-check form'), check);
+  assert.equal(await audience.locator('iframe, video').count(), 0);
+  const inline = audience.locator('[data-start]');
+  await inline.scrollIntoViewIfNeeded();
+  await inline.tap();
+  if (game || branching) {
+    const frame = audience.frameLocator('iframe');
+    assert.ok(await originalScene.locator('[data-cue]').first().isDisabled());
+    assert.ok(!(await audience.locator('iframe').getAttribute('sandbox')).includes('allow-same-origin'));
+    const begin = frame.locator(branching ? '#start-film' : '#action');
+    await begin.scrollIntoViewIfNeeded();
+    await begin.tap();
+    if (branching) await frame.locator('#screen[data-scene="s1"]').waitFor();
+    else {
+      await frame.locator('#gb-skip').tap();
+      await frame.locator('#A:enabled').waitFor();
+    }
+  } else {
+    const cut = audience.locator('video');
+    assert.equal(await cut.getAttribute('src'), base + '/revisions/' + revisionId + '/preview/media');
+    await cut.evaluate(el => el.play());
+    await screen.waitForFunction(() => document.querySelector('[data-player] video').currentTime > 0);
+    await promotion.locator('video').evaluate(el => el.play());
+    await screen.waitForFunction(() => document.querySelector('[data-player] video').paused);
+  }
+  await inline.scrollIntoViewIfNeeded();
+  await inline.tap();
+  await audience.locator('iframe, video').waitFor({ state: 'detached' });
+  assert.ok(await originalScene.locator('[data-cue]').first().isEnabled());
+  assert.deepEqual(store.catalog(), []);
   for (const change of [{ kitId: randomUUID() }, { kitId: '' }, { key: store.releaseGuide(project, revisionId).key },
     { scopeId: randomUUID() }, { revisionId: randomUUID() }]) {
     assert.equal((await send(checkRoute, { ...check, ...change })).status, 409);
@@ -3296,6 +3392,9 @@ for (const kind of ['film', 'game event', 'playable film']) test('teaser reactio
   assert.ok(closing.answer.includes(chosen.answer));
   const link = base + '/canvas?respond=' + closing.id + '#lc-chat';
   for (const early of result.tasks.slice(0, -1)) assert.throws(() => store.completedCheckIn(project, early.id), { status: 404 });
+  await visit(selectedRehearsal);
+  assert.equal(await screen.getByText('Report what I noticed').getAttribute('href'), link);
+  assert.equal(await screen.getByText('Read every handoff').getAttribute('href'), discussion);
   await visit(savedKit);
   const section = screen.locator('#team-check');
   assert.equal(await section.getByText('Report what I noticed').getAttribute('href'), link);
@@ -3333,11 +3432,15 @@ for (const kind of ['film', 'game event', 'playable film']) test('teaser reactio
     const reviewed = store.missions.details(project, draft.split('/').at(-1)).reviewKey;
     const release = store.publish(project, revisionId);
     assert.equal((await send(draft + '/authorize', { mode: 'mission', reviewed })).status, 409);
+    assert.equal((await send(selectedRehearsal)).status, 409);
+    assert.equal((await send(approvedClip)).status, 409);
     assert.equal((await send(checkRoute, refreshed)).status, 409);
     assert.equal((await send(download)).status, 409);
     assert.equal((await send(desk, selection)).status, 409);
     const released = await post(desk, { ...selection, target: release });
     assert.notEqual(released, savedKit);
+    const releasedId = new URL(released, origin).searchParams.get('saved');
+    assert.equal((await send(rehearsal + '?kit=' + releasedId)).status, 200);
     const releasedKit = await send(released + '&download=1');
     assert.equal(releasedKit.status, 200);
     const distribution = zipEntries(Buffer.from(await releasedKit.arrayBuffer()));
@@ -3367,6 +3470,8 @@ for (const kind of ['film', 'game event', 'playable film']) test('teaser reactio
     store.moderation.fileReport(release, viewer.id, { category: 'rights', details: 'Review permission.' });
     const [report] = store.moderation.dashboard().pending.rows;
     store.moderation.decide(report.id, { action: 'hold', note: 'Rights review.' });
+    assert.equal((await send(rehearsal + '?kit=' + releasedId)).status, 409);
+    assert.equal((await send(rehearsal + '/clip?kit=' + releasedId)).status, 409);
     assert.equal((await send(released + '&download=1')).status, 409);
     assert.equal((await send(checkRoute, liveCheck)).status, 409);
     await worker.tick();
@@ -3402,22 +3507,36 @@ for (const kind of ['film', 'game event', 'playable film']) test('teaser reactio
     assert.equal(restored.completedCheckIn(project, closing.id).report.coaching, closing.answer);
     assert.ok(restored.teaserKits.discussions(project, kitId).some(item => item.id === result.id));
     const selected = () => restored.teaserKits.export(project, revisionId, c, kitId);
+    const reopen = () => rehearsalSource(restored, project, revisionId, kitId);
     if (game) {
       assert.throws(selected, { status: 409 });
+      assert.throws(reopen, { status: 409 });
       assert.equal(restored.teaserKits.list(project, revisionId, c).length, 2);
       return;
     }
     assert.deepEqual(selected().copy, manifest.copy);
     const version = selected().versions[0];
-    await createLibraryFiles({ sourceDirectory: state, storageDirectory: join(state, 'library') }).verify(version);
+    const libraryFiles = createLibraryFiles({ sourceDirectory: state, storageDirectory: join(state, 'library') });
+    const sources = { store: restored, webBuilds: builds, libraryFiles, reviewMedia: media };
+    const saved = reopen();
+    assert.equal(saved.clip.sha256, hash);
+    const { moments } = await rehearsalMedia(sources, project, saved);
+    assert.deepEqual(moments.get(moment), renders[2].playableTeaser.source);
+    if (branching) {
+      assert.equal(moments.get('s1').file.sha256, moments.get('s2').file.sha256);
+      await assert.rejects(rehearsalMedia(sources, project, { ...saved, kit: { ...saved.kit, moment: 's1' } }),
+        /exact scene/);
+    }
     restored.library.unpin(project, version.id);
     assert.throws(selected, { status: 409 });
+    assert.throws(reopen, { status: 409 });
     restored.library.pin(project, version.asset_id, version.id);
     assert.equal(selected().versions[0].sha256, hash);
     restored.marketing.retireMedia(project, press.id);
     const replacement = restored.marketing.draftMedia(project, { revisionId, versionId: version.id });
     restored.marketing.approveMedia(project, replacement);
     assert.throws(selected, { status: 409 });
+    assert.throws(reopen, { status: 409 });
     const second = restored.teaserKits.save(project, revisionId, c, { ...selection, mediaId: replacement });
     assert.notEqual(second, kitId);
     restored.marketing.retireCopy(project, message.id);
