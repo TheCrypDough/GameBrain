@@ -20,7 +20,7 @@ const first = { label: '0.1', destination: 'browser', url: 'https://example.com/
 const approval = { reviewer: 'QA lead', decision: 'accepted', evidence: 'Checked the identified build.' };
 const loginKey = 'test-local-key-for-studio-only';
 
-test('schema 101 acquires private test results without changing an existing revision or publishing it', async t => {
+for (const version of [101, 103]) test(`schema ${version} adds private review tables without changing or publishing revisions`, async t => {
   const root = await mkdtemp(join(tmpdir(), 'gb-crew-test-'));
   const file = join(root, 'studio.sqlite');
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -29,7 +29,11 @@ test('schema 101 acquires private test results without changing an existing revi
   const revision = store.addRevision(id, first);
   store.close();
   const old = new DatabaseSync(file);
-  try { old.exec('DROP TABLE crew_test_direction; DROP TABLE crew_test_result; PRAGMA user_version = 101;'); } finally { old.close(); }
+  try {
+    old.exec('DROP TABLE invitation_draft');
+    if (version === 101) old.exec('DROP TABLE crew_test_direction; DROP TABLE crew_test_result;');
+    old.exec(`PRAGMA user_version = ${version}`);
+  } finally { old.close(); }
   const upgraded = openStudio(file);
   try {
     assert.equal(upgraded.latestRevision(id).id, revision);
@@ -37,9 +41,10 @@ test('schema 101 acquires private test results without changing an existing revi
   } finally { upgraded.close(); }
   const check = new DatabaseSync(file, { readOnly: true });
   try {
-    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 103);
+    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 104);
     assert.equal(check.prepare('SELECT COUNT(*) AS n FROM crew_test_result').get().n, 0);
     assert.equal(check.prepare('SELECT COUNT(*) AS n FROM crew_test_direction').get().n, 0);
+    assert.equal(check.prepare('SELECT COUNT(*) AS n FROM invitation_draft').get().n, 0);
     assert.deepEqual(check.prepare('PRAGMA foreign_key_check').all(), []);
   } finally { check.close(); }
 });

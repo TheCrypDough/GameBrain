@@ -364,6 +364,12 @@ A public page about a released work. It gives people a way to reach that experie
 
 A saved, private Discover preview for one main revision and its selected additional destinations. It can be resumed from Studio. If the listing changes, the creator reviews and saves the updated draft before publishing from it.
 
+### Invitation comparison
+
+A private comparison of two ways to invite someone to play or watch the same work. A starts with the selected teaser kit’s exact approved wording or words the creator supplies for this test. B is an editable draft. Both stay with the same channel and revision. A Marketing observation can start one such draft. The copy review team gets the type of change, the audience wording and the creator’s confirmed detail. The private observation stays with the original team.
+
+Approving B adds that copy to the revision’s share kit. A separate decision pairs it with the original teaser. Both pairs use the same approved media, so any difference in the invitation comes from the words. A new pairing requires both copy approvals to remain valid. Once saved, each pair has its own copy approval. Removing approval for the clip affects both.
+
 ### Release rehearsal
 
 A private run through one revision’s audience listing and delivery options. The creator can pair it with a saved teaser kit, replay the original scene at the cut and ask the team whether the promotion matches the experience. The rehearsal follows the saved destination selection. It creates no public release or post.

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { createInvitations } from './launch-invitation.mjs';
 import { activeHold } from './moderation-store.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 
@@ -146,7 +147,8 @@ function assetFields(input) {
     required(input.copy, 'Marketing copy', marketingCopyLimit)];
 }
 
-export function createMarketingStore(db, write, project, revision, browserQa, releaseCovers, launchDestinations, workbench) {
+export function createMarketingStore(db, write, project, revision, browserQa, releaseCovers, launchDestinations, workbench, teaserKits) {
+  const invitations = createInvitations(db, write, teaserKits, assetFields, insertCopy);
   function brief(projectId) {
     return db.prepare('SELECT audience, positioning, goal, version FROM campaign_brief WHERE project_id = ?').get(projectId);
   }
@@ -161,29 +163,33 @@ export function createMarketingStore(db, write, project, revision, browserQa, re
     return task;
   }
 
-  function readDraft(projectId, id, version) {
-    const draft = db.prepare('SELECT version, approved_at FROM marketing_asset WHERE project_id = ? AND id = ?').get(projectId, id);
+  function readDraft(projectId, id, version, change, approving = false) {
+    const draft = db.prepare(`SELECT a.*, d.note_id AS invitation_note FROM marketing_asset a
+      LEFT JOIN invitation_draft d ON d.asset_id = a.id WHERE a.project_id = ? AND a.id = ?`).get(projectId, id);
     if (!draft) throw new StudioError('Marketing copy not found in this project.', 404);
     if (draft.approved_at) throw new StudioError('This copy is approved. Create a new draft for changes.', 409);
     checkVersion(draft.version, version, 'marketing draft');
+    invitations.validate(projectId, draft, change, approving);
   }
 
   function reviewAsset(projectId, id) {
     const asset = db.prepare(`SELECT a.*, v.label AS revision, t.mission_id, t.specialist,
-        json_extract(t.input, '$.specialistWork.launch.revision.publicDetail') AS public_detail,
+        coalesce(d.public_detail, t.input ->> '$.specialistWork.launch.revision.publicDetail') AS public_detail,
+        d.note_id AS invitation_note, d.edit AS invitation_edit,
         CASE WHEN json_type(b.build, '$.playableFilm') = 'object' THEN 'branching'
           WHEN b.revision_id IS NOT NULL THEN 'game'
           WHEN p.media = 'content' AND v.destination = 'watch' THEN 'film'
           WHEN p.media IN ('game','film') THEN p.media ELSE 'other' END AS kind
       FROM marketing_asset a JOIN revision v ON v.id = a.revision_id AND v.project_id = a.project_id
       JOIN project p ON p.id = a.project_id LEFT JOIN revision_web_build b ON b.revision_id = v.id
+      LEFT JOIN invitation_draft d ON d.asset_id = a.id
       LEFT JOIN mission_task t ON t.id = a.source_task_id WHERE a.project_id = ? AND a.id = ?`).get(projectId, id);
     if (!asset) throw new StudioError('Marketing copy not found in this project.', 404);
     return asset;
   }
 
-  function checkReview(projectId, id, input) {
-    readDraft(projectId, id, input.version);
+  function checkReview(projectId, id, input, approving = false) {
+    readDraft(projectId, id, input.version, input.channel, approving);
     const saved = reviewAsset(projectId, id);
     const [channel, title, copy] = assetFields(input);
     if (channel !== saved.channel || title !== saved.title || copy.replaceAll('\r\n', '\n') !== saved.copy.replaceAll('\r\n', '\n')) {
@@ -244,6 +250,7 @@ export function createMarketingStore(db, write, project, revision, browserQa, re
 
   return {
     source,
+    invitations,
     checkReview,
     copyReview(projectId, id, missionId = null) {
       const asset = reviewAsset(projectId, id);
@@ -338,7 +345,8 @@ export function createMarketingStore(db, write, project, revision, browserQa, re
           db.prepare('SELECT id, label FROM revision WHERE project_id = ? ORDER BY created_at DESC, rowid DESC').all(projectId),
         assets: db.prepare(`
           SELECT a.*, v.label AS revision, m.id AS mission_id, t.specialist,
-            json_extract(t.input, '$.specialistWork.launch.revision.publicDetail') AS public_detail FROM marketing_asset a
+            coalesce(d.public_detail, t.input ->> '$.specialistWork.launch.revision.publicDetail') AS public_detail,
+            d.note_id AS invitation_note FROM marketing_asset a LEFT JOIN invitation_draft d ON d.asset_id = a.id
           JOIN revision v ON v.id = a.revision_id LEFT JOIN mission_task t ON t.id = a.source_task_id
           LEFT JOIN mission m ON m.id = t.mission_id WHERE a.project_id = ? AND (? IS NULL OR a.revision_id = ?)
           ORDER BY a.created_at DESC, a.rowid DESC
@@ -441,15 +449,15 @@ export function createMarketingStore(db, write, project, revision, browserQa, re
     saveCopy(projectId, id, input) {
       const fields = assetFields(input);
       return write(() => {
-        readDraft(projectId, id, input.version);
+        readDraft(projectId, id, input.version, fields[0]);
         db.prepare('UPDATE marketing_asset SET channel = ?, title = ?, copy = ?, version = version + 1 WHERE id = ?')
           .run(...fields, id);
       });
     },
     approveCopy(projectId, id, version, review) {
       return write(() => {
-        if (review) checkReview(projectId, id, { ...review, version });
-        else readDraft(projectId, id, version);
+        if (review) checkReview(projectId, id, { ...review, version }, true);
+        else readDraft(projectId, id, version, undefined, true);
         db.prepare('UPDATE marketing_asset SET approved_at = ? WHERE id = ?').run(now(), id);
       });
     },

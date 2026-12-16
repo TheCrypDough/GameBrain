@@ -41,6 +41,7 @@ import { debriefQuestionLimit, defaultDebriefQuestion } from './production-debri
 import { assetKinds, canInspectLibraryImage } from './library-files.mjs';
 import { marketingChannels, marketingCopyLimit } from './marketing-store.mjs';
 import { copyTeam } from './copy-review.mjs';
+import { sameInvitation } from './launch-invitation.mjs';
 import { launchPlacementLimits } from './launch-plan-store.mjs';
 import { announcementCampaignPath, announcementLimits } from './project-announcement-store.mjs';
 import { maxMissionTasks } from './mission-store.mjs';
@@ -1430,9 +1431,15 @@ export function releaseStep(base, step, scope, live = false) {
     </div></details>`;
 }
 
+function invitationAction(base, stage, note, open = '') {
+  return ['copy', 'audience', 'placement'].includes(stage)
+    ? `<a class="action" ${open} href="${base}/marketing/invitations/${e(note)}">Try new wording</a>` : '';
+}
+
 export function releaseHandoff(base, post, open = '') {
   if (post.observation_note) return `<div class="row release-handoff">
     ${experimentAction(base, post.experiment, open)}
+    ${post.author === 'Main Studio Agent' && post.kind === 'handoff' ? invitationAction(base, post.observation_stage, post.observation_note, open) : ''}
     ${post.note_revision ? `<a ${open} href="${base}/missions/${e(post.discussion_id)}">Review observation</a>`
       : `<a ${open} href="${base}/canvas?note=${e(post.observation_note)}">Reopen observation</a>`}
     <a ${open} href="${base}/missions/${e(post.original_check)}">Original check-in</a>
@@ -6484,7 +6491,50 @@ function copyFields(asset = {}) {
     ${area('copy', 'Marketing copy', marketingCopyLimit, asset.copy)}`;
 }
 
-export function copyReviewPage(project, { asset, siblings, review, previous }, variant, scope, configured) {
+export function invitationPage(project, item) {
+  const base = projectPath(project.id);
+  return layout('Try new wording', `<section class="copy-review invitation-start">
+    <a class="back" href="${base}/missions/${e(item.missionId)}">← Team observation</a>
+    <h1>Try new wording <span> / ${e(item.label)}</span></h1>
+    <div class="copy-detail"><h3>Marketing &amp; Audience Lead · Main Studio Agent</h3>
+      <p>${e(item.experiment.change)} ${e(item.experiment.question)}</p></div>
+    <form method="post" class="panel">
+      ${item.kit ? `<span class="eyebrow">Approved ${e(marketingChannels[item.channel])}</span>
+        <h2>${e(item.title)}</h2><p class="prose">${e(item.copy)}</p>
+        <p>The original kit stays intact. Compare both invitations against the same clip.</p>` :
+        `<label>Channel<select name="channel">${options(marketingChannels, 'social')}</select></label>
+        <label>Title<input name="title" required maxlength="100" value="${e(project.title)}"></label>
+        <label>Starting invitation (optional)<textarea name="copy" rows="3" maxlength="${marketingCopyLimit}"></textarea></label>
+        <p>Leave it blank to start with your confirmed sentence.</p>`}
+      <label>One sentence you can confirm<textarea name="publicDetail" rows="2" maxlength="360" required>${e(item.detail || '')}</textarea></label>
+      <p class="muted">Use a detail you would share with your audience. You can edit the new draft yourself or ask the team to review it.</p>
+      <button class="action">Create private draft</button>
+    </form></section>`, 'studio');
+}
+
+function invitationComparison(base, item, asset) {
+  const rehearsal = `${base}/revisions/${e(item.revisionId)}/rehearsal`;
+  const query = new URLSearchParams();
+  if (item.comparisonId) query.set('comparison', item.comparisonId);
+  if (item.kitId) query.set('kit', item.kitId);
+  return `<div class="invitation-compare" data-invitation>
+    <div class="row" role="group" aria-label="Compare invitations" hidden>
+      <button type="button" data-version="a" aria-pressed="false">A · Original</button>
+      <button type="button" data-version="b" aria-pressed="true">B · ${asset.retired_at ? 'Retired' : asset.approved_at ? 'Approved' : 'Draft'}</button>
+    </div>
+    <div aria-live="polite">
+      <div data-invitation-a><h3>${e(item.title)}</h3><p class="prose">${e(item.copy)}</p></div>
+      <div data-invitation-b hidden><h3>${e(asset.title)}</h3><p class="prose">${e(asset.copy)}</p></div>
+    </div>
+    <p class="muted"><strong>Marketing</strong> · ${e(item.experiment.change)} ${e(item.experiment.question)}</p>
+    <div class="row">
+      ${asset.approved_at || item.held ? '' : '<button type="button" class="quiet" data-back-to-draft hidden>Back to edits ↓</button>'}
+      <a href="${base}/missions/${e(item.missionId)}">Team observation${item.ms === null ? '' : ' · ' + (item.ms / 1000).toFixed(3) + ' s'}</a>
+      ${!item.held && query.size ? `<a href="${rehearsal}?${e(query.toString())}">Original rehearsal</a>` : ''}</div>
+  </div>`;
+}
+
+export function copyReviewPage(project, { asset, siblings, review, previous, invitation }, variant, scope, configured) {
   const base = projectPath(project.id);
   const path = base + '/marketing';
   const route = id => `${path}/assets/${e(id)}/review`;
@@ -6495,8 +6545,12 @@ export function copyReviewPage(project, { asset, siblings, review, previous }, v
   const context = asset.public_detail || (current && review.detail);
   const status = asset.retired_at ? 'Retired' : asset.approved_at ? 'Approved' : 'Draft';
   const available = configured && canConsultSpecialists(scope);
-  const offer = current && !asset.approved_at && review.suggestion;
-  const player = variant.src ? comparisonPlayer(variant, 'Release')
+  const offer = current && !asset.approved_at && !invitation?.held && review.suggestion;
+  const unchanged = invitation && sameInvitation(asset, invitation);
+  const player = invitation?.held ? '<p>Recheck the release and original approvals to resume this comparison.</p>'
+    : invitation?.kit ? `<video class="review-video" aria-label="Original teaser" controls playsinline preload="metadata"
+        src="${revision}/rehearsal/clip?kit=${e(invitation.kitId)}"></video>`
+    : variant.src ? comparisonPlayer(variant, 'Release')
     : variant.videoAvailable ? `<video class="review-video" aria-label="Watch ${e(variant.label)}" controls playsinline preload="metadata">
         <source src="${revision}/preview/media" type="${e(variant.media.type)}">
         ${captionTrack(variant.captions, revision + '/preview/captions')}</video>`
@@ -6510,6 +6564,7 @@ export function copyReviewPage(project, { asset, siblings, review, previous }, v
     <div class="copy-pair">
       <section aria-label="Version to check">
         ${player}
+        ${invitation ? invitationComparison(base, invitation, asset) : ''}
         <div class="row copy-links">
           ${variant.src ? `<a href="${revision}/play" target="_blank" rel="noreferrer">Open player ↗</a>` : ''}
           ${variant.videoAvailable ? `<a href="${revision}/preview" target="_blank" rel="noreferrer">Open screening ↗</a>` : ''}
@@ -6534,17 +6589,22 @@ export function copyReviewPage(project, { asset, siblings, review, previous }, v
             <button type="button" class="quiet" id="try-wording" hidden>Try this wording</button>` : ''}
           ${current && !review.suggestion ? '<p>Open the mission to see the team’s progress or authorize a waiting review.</p>' : ''}
         </div>` : ''}
-        ${asset.approved_at ? `<h3>${e(asset.title)}</h3><p class="prose">${e(asset.copy)}</p>
-          ${asset.retired_at ? '' : `<a class="quiet" href="${path}/launch?copy=${e(asset.id)}#plan-copy">Plan a launch placement</a>`}`
+        ${asset.approved_at || invitation?.held ? `<h3>${e(asset.title)}</h3><p class="prose">${e(asset.copy)}</p>
+          ${invitation?.kit && !asset.retired_at && !invitation.held ? `<form method="post" action="${route(asset.id)}">
+            <input type="hidden" name="version" value="${e(asset.version)}">
+            <button class="action" name="intent" value="pair">Rehearse with this wording</button>
+            <p class="muted">Save a separate kit with the same clip. Your original kit stays intact.</p></form>` : ''}
+          ${asset.retired_at || invitation?.held ? '' : `<a class="quiet" href="${path}/launch?copy=${e(asset.id)}#plan-copy">Plan a launch placement</a>`}`
         : `<form id="copy-editor" method="post" action="${route(asset.id)}">
           <input type="hidden" name="version" value="${e(asset.version)}">
           <input type="hidden" name="channel" value="${e(asset.channel)}">
           <label>Title<input name="title" maxlength="100" required value="${e(asset.title)}"></label>
           <label>Audience copy<textarea name="copy" rows="5" maxlength="${marketingCopyLimit}" required>${e(asset.copy)}</textarea></label>
           <div class="row"><button class="action" name="intent" value="save">Save draft</button>
-            <button class="quiet" name="intent" value="approve">Approve saved copy</button>
-            <button class="quiet" type="reset" hidden>Undo edits</button></div>
-          <p class="muted" role="status">Approval adds this copy to the share kit. Nothing is posted.</p>
+            <button class="quiet" name="intent" value="approve"${unchanged ? ' disabled data-unchanged' : ''}>Approve saved copy</button>
+            <button class="quiet" type="reset" hidden>Undo edits</button>
+            ${invitation ? '<button class="quiet" type="button" data-preview-draft hidden>Compare above ↑</button>' : ''}</div>
+          <p class="muted" role="status">${unchanged ? 'Save a change before approving. ' : ''}Approval adds this copy to the share kit. Nothing is posted.</p>
           <div class="copy-team"><h3>Get a second opinion</h3>
             <p>The ${e(team.role)} flags wording to check. The ${e(team.writer)} suggests a new question. Both read the text only.</p>
             ${available ? `<input type="hidden" name="scopeId" value="${e(scope.id)}"><input type="hidden" name="requestId" value="${randomUUID()}">
@@ -6563,7 +6623,8 @@ function marketingAsset(asset, path, link) {
   return `<article class="revision panel" id="asset-${e(asset.id)}">
     <header><h3>${e(asset.title)}</h3><span class="type">${status}</span></header>
     <p class="muted">${e(asset.revision)} · ${e(marketingChannels[asset.channel])}</p>
-    ${asset.approved_at ? '' : `<a class="quiet" href="${target}/review">Check copy against this version</a>`}
+    ${asset.invitation_note ? `<a class="quiet" href="${target}/review">Compare invitations</a>` :
+      asset.approved_at ? '' : `<a class="quiet" href="${target}/review">Check copy against this version</a>`}
     ${asset.mission_id ? `<p><a href="${link}/missions/${e(asset.mission_id)}#task-${e(asset.source_task_id)}">Source · ${e(asset.specialist)}</a></p>` : ''}
     ${asset.public_detail && !asset.approved_at ? `<div class="review">
       <strong>Your detail for the writers</strong><p class="prose">${e(asset.public_detail)}</p>
@@ -6571,7 +6632,7 @@ function marketingAsset(asset, path, link) {
     <p class="prose">${e(asset.copy)}</p>
     ${asset.approved_at ? (asset.retired_at ? '' : `<div class="row"><a class="quiet" href="${path}/launch?copy=${e(asset.id)}#plan-copy">Plan a launch placement</a>
       <form method="post" action="${target}/retire"><button class="quiet">Remove from share kit</button></form></div>`) :
-    `<details><summary>Edit copy</summary><form method="post" action="${target}/save">
+    asset.invitation_note ? '' : `<details><summary>Edit copy</summary><form method="post" action="${target}/save">
       <input type="hidden" name="version" value="${e(asset.version)}">${copyFields(asset)}
       <button class="quiet">Save draft</button></form></details>
     <form method="post" action="${target}/approve"><input type="hidden" name="version" value="${e(asset.version)}">
@@ -8727,7 +8788,9 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
           ' · ' + (mission.releaseObservation.positionMs / 1000).toFixed(3) + ' s'}</h3>
         <p class="prose">${e(mission.releaseObservation.observation)}</p>
         ${mission.releaseObservation.path ? `<p>${e(mission.releaseObservation.path)} · ${e(mission.releaseObservation.timing)}</p>` : ''}
-        <div class="row">${experimentAction(projectPath(project.id), experiment)}<a class="quiet" href="${projectPath(project.id)}/canvas?note=${e(mission.releaseObservation.briefId)}">Reopen observation</a>
+        <div class="row">${experimentAction(projectPath(project.id), experiment)}
+          ${mission.complete ? invitationAction(projectPath(project.id), mission.releaseObservation.stage, mission.releaseObservation.briefId) : ''}
+          <a class="quiet" href="${projectPath(project.id)}/canvas?note=${e(mission.releaseObservation.briefId)}">Reopen observation</a>
           <a href="${projectPath(project.id)}/missions/${e(mission.releaseObservation.missionId)}#task-${e(mission.releaseObservation.taskId)}">Original check-in</a></div>
         <p>The team can suggest a test and a change from your description. You decide what to try.</p>
       </section>` : ''}

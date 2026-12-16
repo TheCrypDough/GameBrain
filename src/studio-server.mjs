@@ -170,7 +170,7 @@ import { editStory, isStoryBuild, readStory, storyVersion, storyRehearsal } from
 import { courierOf } from './sky-courier.mjs';
 import { isThreeGame, threeGame } from './three-game.mjs';
 import { threeStarters } from './three-starters.mjs';
-import { copyReviewPage, releaseStep } from './studio-pages.mjs';
+import { copyReviewPage, invitationPage, releaseStep } from './studio-pages.mjs';
 
 const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./flight-report.css', import.meta.url), 'utf8') + '\n' +
@@ -322,6 +322,7 @@ const npcDialogueRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/\.gamebrain\/ch
 const publicNpcAssetsRoute = /^\/live-play\/([A-Za-z0-9_-]{22})\/(.*)$/u;
 const characterEndpoint = /^\.gamebrain\/characters(?:\/([a-z][a-z0-9-]{0,31}))?$/u;
 const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-web|godot-scene|godot-desktop-check|godot-android-check|editor-check|portable-engine|unity-desktop|unreal-desktop|network-build|network-matrix|browser-assets|model-trial|(${uuid})(?:/(authorize|pause|resume|tasks|debrief|release-candidate)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|undo-source|apply-browser-repair|apply-preview|browser-build|source-preview|browser-candidate|desktop-finding|desktop-repair|android-repair|editor-repair|editor-build|qa-playtest|library))?)?))?$`);
+const invitationRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/invitations/(${uuid})$`);
 const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(brief|mission|assets)|/assets/(${uuid})/(save|approve|retire|review)|/releases/(${uuid})/export)?$`);
 const prelaunchKitRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/prelaunch/export$`);
 const pressMediaRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/media(?:/(${uuid})/(approve|retire))?$`);
@@ -6070,6 +6071,20 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           return await downloadPrelaunchKit(response, store, projectId, { revisionId: url.searchParams.get('revision'),
             campaignId: url.searchParams.get('campaign') }, origin, libraryFiles);
         }
+        const invitation = path.match(invitationRoute);
+        if (invitation) {
+          const [, projectId, noteId] = invitation;
+          const invitations = store.marketing.invitations;
+          back = `/studio/projects/${projectId}/canvas?note=${noteId}`;
+          const editor = id => redirect(response, `/studio/projects/${projectId}/marketing/assets/${id}/review`);
+          if (method === 'GET') {
+            const item = invitations.source(projectId, noteId);
+            if (item.assetId) return editor(item.assetId);
+            if (item.held) throw new StudioError('Recheck the release and the original approvals before starting a draft.', 409);
+            return page(response, invitationPage(store.project(projectId), item));
+          }
+          if (method === 'POST') return editor(invitations.save(projectId, noteId, await formData(request)));
+        }
         const marketingTarget = path.match(marketingRoute);
         if (marketingTarget) {
           const [, projectId, resource, assetId, operation, releaseId] = marketingTarget;
@@ -6081,8 +6096,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (method === 'GET') {
               const detail = marketing.copyReview(projectId, assetId, url.searchParams.get('mission'));
               const revisionId = detail.asset.revision_id;
+              if (detail.asset.invitation_note) detail.invitation = marketing.invitations.source(projectId, detail.asset.invitation_note);
               const variant = store.comparisonVariant(projectId, revisionId);
-              const player = webBuilds && variant.build && prepareScreening(revisionId, variant.build, origin, session);
+              const player = !detail.invitation?.kit && webBuilds && variant.build && prepareScreening(revisionId, variant.build, origin, session);
               response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; frame-src 'self'; media-src 'self'; script-src 'self'`);
               return page(response, copyReviewPage(store.project(projectId), detail, {
                 ...variant, ...player, videoAvailable: Boolean(reviewMedia && variant.media)
@@ -6090,6 +6106,16 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             if (method === 'POST') {
               const fields = await formData(request);
+              if (fields.intent === 'pair') {
+                if (Object.keys(fields).some(key => key !== 'intent' && key !== 'version')) {
+                  throw new StudioError('Use the saved wording and original teaser.', 409);
+                }
+                const pair = marketing.invitations.pair(projectId, assetId, fields.version);
+                const query = new URLSearchParams();
+                if (pair.comparisonId) query.set('comparison', pair.comparisonId);
+                query.set('kit', pair.id);
+                return redirect(response, `${projectPath}/revisions/${pair.revisionId}/rehearsal?${query}`);
+              }
               if (fields.intent === 'ask') {
                 if (!runner.localTextConfigured || typeof runner.validateTask !== 'function') {
                   throw new StudioError('Configure a local text model for the copy review team.', 409);

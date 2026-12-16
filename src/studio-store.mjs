@@ -59,6 +59,7 @@ import { comparisonSchema, createComparisonStore } from './revision-comparison.m
 import { firstPlaySchema } from './first-play.mjs';
 import { createReturnFeedback, returnFeedbackSchema } from './return-feedback.mjs';
 import { createGuestReview, guestReviewSchema } from './guest-review.mjs';
+import { invitationSchema } from './launch-invitation.mjs';
 import { crewDirectionSchema, crewTestSchema } from './crew-tests.mjs';
 import { createScreeningStore, firstScreeningSchema } from './first-screening.mjs';
 import { impressionSchema } from './first-impressions.mjs';
@@ -287,7 +288,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 103) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 104) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -405,6 +406,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 100) db.exec(guestReviewSchema);
       if (version <= 101) db.exec(crewTestSchema);
       if (version <= 102) db.exec(crewDirectionSchema);
+      if (version <= 103) db.exec(invitationSchema);
     });
   } catch (error) {
     db.close();
@@ -683,16 +685,16 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const portableResults = createPortableResultStore(db, stateDirectory);
   const editorTests = createEditorTestStore(db, stateDirectory);
   const godotBuilds = createGodotBuildStore(db, stateDirectory);
-  const marketing = createMarketingStore(db, write, project, revision, browserQa, releaseCovers, launchDestinations, workbench);
+  const content = createContentStore(db, write, project, storyboards, library, canvas);
+  const teaserKits = createTeaserKits(db, write, content);
+  const marketing = createMarketingStore(db, write, project, revision, browserQa, releaseCovers, launchDestinations, workbench, teaserKits);
   const steamCampaigns = createSteamCampaignStore(db, write);
   const audience = createAudienceStore(db, write, project, release, steamCampaigns);
   const launchPlan = createLaunchPlanStore(db, write, project, release,
     (projectId, revisionId) => marketing.kitVersions(projectId, revisionId, releaseCovers.get(revisionId)), audience);
-  const content = createContentStore(db, write, project, storyboards, library, canvas);
   const announcements = createProjectAnnouncementStore(db, write, project, library, content);
   const playableFilms = createPlayableFilmStore(db, write, project, content, studioIdea);
   const choiceResponses = createChoiceResponses(db, write, webBuild);
-  const teaserKits = createTeaserKits(db, write, content);
   const releaseGuide = createReleaseGuide(db, listingPreview, listingDraft, workbench, teaserKits);
   const missions = createMissionStore(db, write, project, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
     marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserQa, canvasVersions, content, canvas, playableFilms, releaseGuide);
@@ -1363,6 +1365,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
           CASE WHEN json_type(first.input, '$.releaseCheckIn.lastPosition') IS NOT NULL THEN posts.kit_lead
             WHEN first.id <> posts.id THEN json_extract(first.input, '$.specialistWork.releaseBriefing.lead') END AS check_lead,
           json_extract(first.input, '$.releaseObservation.briefId') AS observation_note,
+          json_extract(first.input, '$.specialistWork.releaseObservation.stage') AS observation_stage,
           json_extract(first.input, '$.releaseObservation.missionId') AS original_check,
           first.mission_id AS discussion_id,
           a.id AS review_copy,

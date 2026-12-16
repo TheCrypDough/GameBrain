@@ -4288,7 +4288,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           const task = { specialist: name, agentId: specialistConsultant.id, action: 'plan', instructions };
           const input = specialistWork(projectId, undefined, specialistNamed(name), current, undefined, null, []);
           delete input.specialistWork.project.description;
-          input.specialistWork.copyReview = { stage, kind, channel, title, copy, publicDetail };
+          input.specialistWork.copyReview = { stage, kind, channel, title, copy, publicDetail,
+            ...(asset.invitation_edit && { focus: asset.invitation_edit }) };
           if (index === 0) input.copyReviewRequest = request;
           validateTask(task, input);
           insertTask(id, index + 1, task, input);

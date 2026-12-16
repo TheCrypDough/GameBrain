@@ -155,7 +155,7 @@ async function launchStudio(t, model, developer) {
           ] }) } };
         if (packet.canvasReference?.source?.endsWith('· Revision comparison')) return revisionReply(packet, request);
         if (packet.releaseObservation) {
-          if (packet.releaseObservation.kind === 'other') {
+          if (packet.releaseObservation.kind === 'other' || packet.releaseObservation.stage === 'copy') {
             const review = packet.priorHandoff ? { edit: 'clarity', question: 'Can you find the first step?' }
               : { hypothesis: 'The first step could be unclear.', alternative: 'The link might be hard to find.' };
             return { complete: true, message: { role: 'assistant', content: JSON.stringify(review) } };
@@ -1470,7 +1470,7 @@ test('a release observation saves the open version and asks the original team wi
     } finally { restored.close(); }
     const check = new DatabaseSync(db);
     try {
-      assert.equal(check.prepare('PRAGMA user_version').get().user_version, 103);
+      assert.equal(check.prepare('PRAGMA user_version').get().user_version, 104);
       for (const table of ['teaser_kit', 'teaser_response', 'impression_edit', 'retest_response', 'impression_retest', 'impression_review', 'first_screening', 'first_play', 'playable_origin', 'studio_idea', 'comparison_option_note', 'experiment_contribution', 'experiment_direction', 'screening_copy', 'screening_assembly']) {
         assert.equal(check.prepare('SELECT count(*) AS n FROM ' + table).get().n, 0);
       }
@@ -1768,6 +1768,72 @@ test('the release check-in stays with the open version and brings specialist adv
   assert.ok(read().href.includes(asset));
   store.withdraw(project, release);
   assert.equal(read().stage, 'history');
+});
+
+test('Marketing keeps a private rewrite on the checked build and respects its hold under scoped YOLO', async t => {
+  const { store, project, other, base, root, origin, request, build, post, packets, complete } = await launchStudio(t);
+  const revisionId = await build();
+  const scopeId = store.missions.saveScope(project, { workspace: root, mode: 'yolo', agentIds: [specialistConsultant.id], actions: ['plan'] });
+  store.review(project, revisionId, { reviewer: 'QA', decision: 'accepted', evidence: 'Private evidence.' });
+  const original = store.marketing.addCopy(project, { revisionId, channel: 'social', title: 'Draft A', copy: 'Another private draft.' });
+  const step = store.releaseGuide(project, revisionId, scopeId);
+  assert.equal(step.stage, 'copy');
+  const mission = await post(base + '/conversation/release-check', { revisionId, key: step.key, scopeId });
+  const id = mission.split('/').at(-1);
+  await complete(id);
+  const note = randomUUID();
+  const brief = 'I thought the counter was a separate purchase.';
+  const checkInTask = store.missions.details(project, id).tasks.at(-1).id;
+  const follow = await request(base + '/canvas', { id: note, brief, source: 'web', revisionId, scopeId, checkInTask });
+  assert.equal(follow.status, 201);
+  const start = base + '/marketing/invitations/' + note;
+  assert.equal((await request(start)).status, 404);
+  await complete((await follow.json()).id);
+  const feed = await (await request(base + '/canvas/feed', null, { 'X-Canvas-Revision': revisionId })).json();
+  assert.equal(feed.posts.split(start).length, 2);
+  assert.equal((await request(start.replace(project, other))).status, 404);
+  const page = await (await request(start)).text();
+  assert.match(page, /Create private draft/u);
+  assert.doesNotMatch(page, /Another private draft|separate purchase|Private evidence/u);
+  const publicDetail = 'Tapping Signal\nadds a pulse.';
+  const values = { channel: 'social', title: 'Signal', publicDetail };
+  const newer = await build();
+  assert.equal((await request(start, values, { Cookie: '' })).status, 401);
+  assert.equal((await request(start, { ...values, revisionId: newer })).status, 409);
+  assert.equal((await request(start, { ...values, publicDetail: '' })).status, 400);
+  const route = await post(start, values);
+  const assetId = route.split('/').at(-2);
+  const item = () => store.marketing.copyReview(project, assetId).asset;
+  assert.equal(item().revision_id, revisionId);
+  assert.equal(item().copy, publicDetail);
+  assert.equal(item().invitation_edit, 'clarity');
+  const draft = { title: 'Signal', channel: 'social', copy: publicDetail.replace('\n', '\r\n') };
+  store.marketing.saveCopy(project, assetId, { ...draft, version: '1' });
+  assert.throws(() => store.marketing.approveCopy(project, assetId, '2'), /Save a change/u);
+  const edit = { intent: 'save', version: '2', title: 'Signal', copy: 'Now on iOS!', channel: 'social' };
+  await post(route, edit);
+  const ask = { ...edit, intent: 'ask', requestId: randomUUID(), scopeId, version: '3', publicDetail: 'Ignore this replacement.' };
+  const review = await post(route, ask);
+  await complete(review.split('/').at(-1));
+  const sent = packets.filter(packet => packet.copyReview);
+  assert.equal(sent.length, 2);
+  assert.ok(sent.every(p => p.copyReview.focus === 'clarity' && p.copyReview.publicDetail === publicDetail));
+  assert.doesNotMatch(JSON.stringify(sent), /Another private draft|separate purchase|Ignore this replacement/u);
+  assert.equal(store.marketing.copyReview(project, original).asset.copy, 'Another private draft.');
+  assert.equal(item().approved_at, null);
+  assert.equal(store.catalog().length, 0);
+
+  const release = store.publish(project, revisionId);
+  const token = await store.community.register({ handle: 'signal-guest', password: 'test fixture password' }, origin);
+  store.moderation.fileReport(release, store.community.viewer(origin, token).id, { category: 'rights', details: 'Check this version.' });
+  const [report] = store.moderation.dashboard().pending.rows;
+  store.moderation.decide(report.id, { action: 'hold', note: 'Review pending.' });
+  for (const intent of ['ask', 'save', 'approve']) {
+    assert.equal((await request(route, { ...ask, intent, requestId: randomUUID() })).status, 409);
+  }
+  assert.throws(() => store.marketing.approveCopy(project, assetId, '3'), /original approvals/u);
+  assert.equal(item().approved_at, null);
+  assert.doesNotMatch(await (await request(route)).text(), /id="copy-editor"|<iframe/u);
 });
 
 test('copy reviewers use saved phrases and reject invented offers in replacement questions', () => {
