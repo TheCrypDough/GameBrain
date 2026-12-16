@@ -1016,6 +1016,19 @@ Open a project’s **Art Direction** to inspect a pinned image and save approval
 
 On December 6, 2026, Windows Chrome at 390 CSS pixels opened the exact pinned image and saved a change request. The Studio regression upgraded a schema 50 workspace, verified the image bytes, and confirmed that separate projects and versions have independent decisions. It rejected a stale review, a replaced file and approval of a superseded draft. An approved Concept Artist mission completed through the local runner with a fixture model response. [Art review test](../test/art-direction.test.mjs)
 
+#### Transparent icons
+
+Open **Content Studio → Icon workshop** in a game or film. You can also start with **Team → Icon Artist** or open the workshop from **Art Direction**.
+
+1. Pick a symbol, a palette and either Bold or Detailed. Compare the small previews on the light and dark surfaces. **Try at 24 px** shuffles four alternatives for a single action. Switch backgrounds, choose a symbol and try again. This is a rehearsal you can do with another person. One choice tells you what that person tried.
+2. With a local specialist model and Plan permission, write a brief such as “Open the suitcase on a dim platform.” Choose 16, 24, 32, 48 or 64 px. **Add to brief** copies a rehearsal observation into the editable draft. Only submitting the brief shares it with the crew. Mission mode waits for approval. YOLO starts the three turns in order.
+3. The Icon Artist selects a design. Studio renders it and counts clear, partly transparent and solid pixels. The Menu and HUD Specialist keeps the same symbol and changes either the palette or the detail. The Art & Assets Lead receives both proposals, chooses A or B and suggests a check. The team uses measurements and your words. Judge legibility on the real background yourself.
+4. Switch between A and B, or make your own variation. **Download PNG** saves a single transparent image. **Pin to Library** keeps a private project version for Art Direction. Pinning the same bytes again reuses the current pin. Art approval stays with you.
+
+**Download all 12 symbols** makes a ZIP for the current style and palette at 16, 24, 32, 48, 64, 128, 256 and 512 px. Each size is rendered separately. The 96 original, straight-alpha PNGs include transparent edges and omit the preview surfaces. The index records dimensions, alpha counts and a SHA-256 checksum per file. Your project, notes and crew answers stay out of the pack. Use a visible label or an accessible name for each action. Check store-specific app icon rules separately.
+
+[Last Train exercise](../fixtures/film/last-train/README.md#turn-a-film-prop-into-a-control) · [Icon handoff and download tests](../test/icon-workshop.test.mjs)
+
 #### Specialist image review
 
 The owner can ask a named Art & Assets specialist to inspect an exact pinned image before or after recording an art decision. The private mission records the image digest, Ollama model fingerprint and question. It passes the verified image bytes to the configured local model after authorization. The report is linked from that image. Owner decisions stay in the Art Direction history. [Ollama vision API](https://docs.ollama.com/capabilities/vision)

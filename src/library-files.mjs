@@ -253,6 +253,13 @@ export function createLibraryFiles({ sourceDirectory, storageDirectory }) {
       if (!bytes.length || bytes.length > maxReferenceBytes) throw new StudioError('Save a non-empty handoff up to 12 KiB.');
       return retainBuffer('specialist-handoff.md', bytes, save);
     },
+    retainIcon({ file, bytes }, save) {
+      if (!/^[a-z]+-[a-z]+-(?:detail|bold)-\d{2,3}\.png$/u.test(file) || !Buffer.isBuffer(bytes) ||
+          bytes.length > maxInspectionImageBytes || !rasterImageTypes.get('image/png')(bytes)) {
+        throw new StudioError('Choose a generated PNG icon.', 409);
+      }
+      return retainBuffer(file, bytes, save);
+    },
     async retainArtReplacement(file, save) {
       if (!(file instanceof File) || !file.size) throw new StudioError('Choose a replacement image.');
       if (file.size > maxInspectionImageBytes) throw new StudioError('Replacement images can be up to 4 MiB.', 413);
