@@ -4498,6 +4498,7 @@ export function contentPage(project, cuts, canRecord) {
         <a class="quiet" href="${path}/content/models">Blender models</a>
         <a class="quiet" href="${path}/content/motion">Motion capture</a>
         <a class="quiet" href="${path}/content/voice/auditions">Voice auditions</a>
+        <a class="quiet" href="${path}/characters">Live characters and 3D designs</a>
         <a class="quiet" href="${path}/content/voice">Voice takes</a>
         ${canRecord ? `<a class="quiet" href="${path}/content/record-voice">Record voice</a>` : ''}
         <a class="quiet" href="${path}/content/sounds">Sound effects</a>
@@ -7579,6 +7580,7 @@ export function charactersPage(project, cards, available) {
     <div class="detail-grid studio-grid">
       <section><h2>Project characters</h2>
         ${cards.length ? cards.map(card => `<details class="panel"><summary>${e(card.name)} · v${card.version} · <code>${e(card.id)}</code></summary>
+          <p><a class="quiet" href="${path}/${e(card.id)}/studio">Character studio</a> · Design a look and try a four-second performance.</p>
           ${editor(card)}
           <p class="muted">Rehearse a saved line from version ${card.version} with the voice team.</p>
           <div class="row">${['greeting', 'fallback'].map(line => `<a class="quiet"
@@ -7760,6 +7762,9 @@ export function specialistConversationPage(project, role, history, scope, guides
       ${voiceRole ? `<a class="quiet" href="${base}/content/voice">Voice takes</a>` : ''}
       ${[toolResearchRoleId, 'open-source-scout'].includes(role.id) ? `<a class="quiet" href="${base}/tools">Project tools</a>` : ''}
       ${shotRoles.includes(role.id) ? `<a class="quiet" href="${base}/content/shots">Direct a Blender shot</a>` : ''}
+      ${['casting-director', 'character-development-specialist', 'fashion-and-costume-designer', 'makeup-designer',
+        'npc-writer', 'npc-behavior-engineer', 'animator', 'rigging-specialist', 'lip-sync-timing-specialist',
+        'lip-sync-implementation-specialist'].includes(role.id) ? `<a class="quiet" href="${base}/characters">Character studio</a>` : ''}
       ${['voice-specialist', 'dialogue-performance-director', 'audio-performance-lead', 'casting-director'].includes(role.id) ? `<a class="quiet" href="${base}/content/voice/auditions">Voice auditions</a>` : ''}
       ${['icon-artist', 'menu-and-hud-specialist', 'art-assets-lead'].includes(role.id) ? `<a class="quiet" href="${base}/art-direction/icons">Icon workshop</a>` : ''}
       ${['free-asset-scout', 'texture-and-materials-artist'].includes(role.id) ? `<a class="quiet" href="${base}/content/materials">Poly Haven materials</a>

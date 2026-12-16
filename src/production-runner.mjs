@@ -215,6 +215,8 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     freezePlayerAndroid: godot?.freezePlayerAndroid,
     godotConfigured: Boolean(godot),
     prepareCameraLesson: blender?.prepareCameraLesson,
+    portraitScene: blender?.portraitScene,
+    measureVoice: ffmpeg?.measureVoice,
     kimodoConfigured: Boolean(kimodo),
     motionbricksReady: () => motionbricks?.ready() ?? false,
     async listAgents() {

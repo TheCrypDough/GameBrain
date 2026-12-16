@@ -44,7 +44,7 @@ for (const version of [101, 103, 104, 105, 106]) test(`schema ${version} adds pr
   } finally { upgraded.close(); }
   const check = new DatabaseSync(file, { readOnly: true });
   try {
-    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 107);
+    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 108);
     assert.equal(check.prepare('SELECT COUNT(*) AS n FROM crew_test_result').get().n, 0);
     assert.equal(check.prepare('SELECT COUNT(*) AS n FROM crew_test_direction').get().n, 0);
     assert.equal(check.prepare('SELECT COUNT(*) AS n FROM invitation_draft').get().n, 0);

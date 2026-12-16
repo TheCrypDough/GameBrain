@@ -34,7 +34,7 @@ test('upgrading keeps manual evidence on schema 81 projects without inventing te
   } finally { upgraded.close(); }
   const db = new DatabaseSync(file);
   try {
-    assert.equal(db.prepare('PRAGMA user_version').get().user_version, 107);
+    assert.equal(db.prepare('PRAGMA user_version').get().user_version, 108);
     assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
   } finally { db.close(); }
 });

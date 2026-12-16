@@ -9,7 +9,7 @@ Three boats, two lights. Can the audience work out which boat is in trouble befo
 Run from the repository root with Blender 5.3.1 on the path. Use a fresh destination inside your configured Library source directory. The script refuses to replace an existing file.
 
 ```sh
-blender --background --factory-startup --disable-autoexec --python-exit-code 1 --python fixtures/film/north-sound/harbor.py -- "North Sound.blend"
+blender --background --factory-startup --disable-autoexec --python-exit-code 1 --python src/blender/private-scene.py --python fixtures/film/north-sound/harbor.py -- "North Sound.blend"
 ```
 
 1. Import and pin the .blend in your Studio project. In **Content Studio → Blender shots**, render frames 1–72 in landscape. Leave the default camera selected. The full 720p CPU render can take tens of minutes. For a quick look, request only frame 72.
@@ -20,3 +20,9 @@ blender --background --factory-startup --disable-autoexec --python-exit-code 1 -
 5. Add a caption for the spoken line and render the cut. Choose **Use in game → Make a playable clue**. Ask “Which trawler has lost its mast light?” Describe the lit lamps at either end and the red boat between them. Put the right answer, “Red · middle”, on channel 7. Try two wrong answers before you send the three pulses that guide everyone home. [Radio game guide](../../../docs/first-release.md#make-a-playable-clue)
 
 The checked exercise used local eSpeak NG for a scratch reading and Earshot for the rain and bell. The choice of voice, lighting and timing is a creative starting point. No account or paid generation is needed. [Shot direction guide](../../../docs/first-release.md#direct-a-blender-shot)
+
+## Show the person behind the call
+
+Give Mina a character card, use the line above as her greeting and open [Character studio](../../../docs/first-release.md#character-studio). Start with the storm jacket, side braid and radio headset. Choose **Listen** and the isolated voice. Save the animated GLB and the Blender scene. Check her silhouette from the three saved cameras. Try cutting from her face to the harbor in the pause after “out”. Keep the sound going over the edit.
+
+The [Godot probe](actor-test.gd) checks the known test recording in the automated character suite. It expects a burst of sound at frame 10 and silence at frame 28. A different reading may hit different frames.

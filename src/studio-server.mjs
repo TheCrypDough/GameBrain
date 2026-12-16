@@ -100,6 +100,8 @@ import { shotPageStyle } from './shot-page.mjs';
 import { directShot } from './shot-route.mjs';
 import { radioPage } from './radio-film/page.mjs';
 import { radioScene } from './radio-film/scene.mjs';
+import { castModule, openPortrait } from './cast/route.mjs';
+import { wardrobeCss } from './cast/page.mjs';
 import { auditionPage, auditionStyle, offlineAudition } from './voice-audition-page.mjs';
 import { createVoiceRunner, voiceProviders, voiceScriptLimit, voiceSpecialist } from './voice-runner.mjs';
 import { readVoiceRecording, voiceSeconds } from './voice-recording.mjs';
@@ -192,7 +194,7 @@ import { threeStarters } from './three-starters.mjs';
 import { copyReviewPage, invitationPage, releaseStep } from './studio-pages.mjs';
 
 const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), 'utf8') + '\n' +
-  listeningStyle + '\n' + iconStyle + '\n' + auditionStyle + '\n' + shotPageStyle + '\n' +
+  wardrobeCss + '\n' + listeningStyle + '\n' + iconStyle + '\n' + auditionStyle + '\n' + shotPageStyle + '\n' +
   await readFile(new URL('./flight-report.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./rescue-report.css', import.meta.url), 'utf8');
 const canvasStyle = await readFile(new URL('./live-canvas.css', import.meta.url), 'utf8');
@@ -274,6 +276,7 @@ const canvasReplyPlanRoute = new RegExp(`^/studio/projects/(${uuid})/conversatio
 const gameDesignRoute = new RegExp(`^/studio/projects/(${uuid})/game-design(?:/([1-9][0-9]{0,14})(?:/(download|plan))?)?$`);
 const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share|/(guides|model|research|topic|release))?)?$`);
 const projectToolsRoute = new RegExp(`^/studio/projects/(${uuid})/tools(?:/(?:(suggest)|(${uuid})(?:/(review))?))?$`);
+const portraitRoute = new RegExp(`^/studio/projects/(${uuid})/characters/([a-z][a-z0-9-]{0,31})/studio(?:/(timing|screen))?$`);
 const charactersRoute = new RegExp(`^/studio/projects/(${uuid})/characters(?:/([a-z][a-z0-9-]{0,31}))?$`);
 const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(versions)(?:/(${uuid})/(preview|download|pin))?)?$`);
 const iconRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction/icons(?:/(image))?$`);
@@ -1275,6 +1278,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       if (method === 'GET' && path === '/story-rehearsal.html') {
         response.setHeader('Content-Security-Policy', storyRehearsal.policy);
         return page(response, storyRehearsal.html);
+      }
+      if (method === 'GET' && path.startsWith('/cast/')) {
+        const script = castModule(path);
+        if (script) {
+          response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+          response.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+          return response.end(await script);
+        }
       }
       if (method === 'GET' && path === '/gamebrain.css') {
         response.setHeader('Content-Type', 'text/css; charset=utf-8');
@@ -6837,6 +6848,27 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             verifyDesktopPackage: evidence => verifyDesktopStartupPackage(desktopStartupBuild(store, projectId, evidence), evidence) });
           const id = store.missions.draftCouncil(projectId, { scopeId: scope.id, packet, assignments, audienceNotes: source.audienceNotes });
           return redirect(response, `/studio/projects/${projectId}/missions/${id}`);
+        }
+        const portrait = path.match(portraitRoute);
+        if (portrait) {
+          const [, projectId, cardId, operation] = portrait;
+          back = '/studio/projects/' + projectId + '/characters/' + cardId + '/studio';
+          if (!['GET', 'POST'].includes(method)) throw new StudioError('Open Character studio.', 405);
+          const result = await openPortrait({
+            projectId, cardId, operation, store, runner, libraryFiles, query: url.searchParams,
+            fields: method === 'POST' ? await formData(request, 16 * 1024) : null,
+            authorize() {
+              if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.', 401);
+            }
+          });
+          if (result.page) {
+            response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') +
+              "; script-src 'self'; connect-src 'self'; media-src 'self'");
+            return page(response, result.page);
+          }
+          if (result.levels) return canvasReply(response, result);
+          if (result.mission) return redirect(response, '/studio/projects/' + projectId + '/missions/' + result.mission);
+          return redirect(response, back + '?take=' + result.id);
         }
         const charactersTarget = path.match(charactersRoute);
         if (charactersTarget) {

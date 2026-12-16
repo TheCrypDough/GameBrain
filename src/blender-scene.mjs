@@ -1,9 +1,11 @@
 import { execFile } from 'node:child_process';
 import { isAbsolute } from 'node:path';
 import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
 import { regularFile } from './studio-files.mjs';
 
 const run = promisify(execFile);
+const prepare = fileURLToPath(new URL('./blender/private-scene.py', import.meta.url));
 
 export function blenderSceneWriter(executable, script) {
   if (executable !== 'blender' && !isAbsolute(executable)) {
@@ -11,7 +13,8 @@ export function blenderSceneWriter(executable, script) {
   }
   return async (cwd, output, args) => {
     const { stdout } = await run(executable, ['--background', '--factory-startup', '--disable-autoexec', '--python-exit-code', '1',
-      '--python', script, '--', ...args], { cwd, windowsHide: true, timeout: 120_000, maxBuffer: 512 * 1024 });
+      '--python', prepare, '--python', script, '--', ...args], { cwd, windowsHide: true, timeout: 120_000, maxBuffer: 512 * 1024 });
+    if (!/^GameBrain prepared scene for save$/mu.test(stdout)) throw new Error('The scene did not run the Studio save check.');
     const version = /^GameBrain Blender version: (\d+\.\d+(?:\.\d+)?)(?:[^\r\n]*)$/mu.exec(stdout)?.[1];
     const { handle, info } = await regularFile(output);
     try {

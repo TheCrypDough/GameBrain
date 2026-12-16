@@ -479,6 +479,25 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
       return scene;
     },
     cameraSequenceVersion,
+    saveCharacterVersions(projectId, plan, { model, scene, blenderVersion }) {
+      // The design and both version pins must commit in the same transaction.
+      if (!db.isTransaction) throw new Error('Save this pair with the character design.');
+      project(projectId);
+      const title = plan.actor.name + ' · v' + plan.actor.version;
+      const info = { label: plan.name, credit: 'GameBrain',
+        rights: 'Original studio character study. Check your design rights before sharing.' };
+      const glb = saveVersion(null, { ...info, title: title + ' · Character model', tool: 'GameBrain · Character studio' }, model);
+      const source = scene && saveVersion(null, { ...info, title: title + ' · Screen test',
+        tool: 'GameBrain · Blender ' + blenderVersion }, scene);
+      pinVersion(projectId, glb.versionId);
+      if (source) pinVersion(projectId, source.versionId);
+      return { versionId: glb.versionId, sceneId: source?.versionId };
+    },
+    pinCharacterVersions(projectId, model, scene) {
+      if (!db.isTransaction) throw new Error('Restore these pins with the character design.');
+      pinVersion(projectId, model);
+      if (scene) pinVersion(projectId, scene);
+    },
     saveCameraLesson(projectId, version, snapshot, createMission) {
       return write(() => {
         project(projectId);

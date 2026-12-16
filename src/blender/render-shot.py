@@ -99,6 +99,7 @@ def render_shot():
     render.use_sequencer = False
     render.filepath = str(work / "frame-")
     render.use_file_extension = True
+    render.use_stamp_filename = False
     render.image_settings.file_format = "PNG"
     render.image_settings.color_mode = "RGB"
     render.image_settings.color_depth = "8"

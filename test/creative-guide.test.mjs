@@ -3569,8 +3569,8 @@ async function screenPlan({ store, post, send, packets, project, base, path, boa
   let noteId = randomUUID();
   if (screen) {
     await screen.goto(origin + canvas);
-    const panel = screen.locator('.lc-check');
-    await panel.locator('summary').tap();
+    const panel = screen.locator('.lc-check').filter({ has: screen.getByRole('heading', { name: 'Compare the cut with the plan' }) });
+    await panel.getByText('What to watch and listen for', { exact: true }).tap();
     assert.ok((await panel.innerText()).includes(board.shots[1].notes));
     assert.doesNotMatch(await panel.innerText(), /Replace the bell/u);
     assert.equal(await panel.getByRole('link', { name: /Version 3/u }).getAttribute('href'), path + '/3');
@@ -9675,6 +9675,7 @@ async function exercise(t, delegate, guideId = 'film', game = guideId === 'game'
       const firstPass = draft().tasks.length;
       await run(firstPass);
       const initialBuilds = builds.length;
+      const firstMove = screen?.locator('.lc-check').filter({ has: screen.getByRole('heading', { name: 'Try the first move' }) });
       const repairing = draft().tasks.length > firstPass;
       if (screen && !model) assert.ok(repairing);
       if (repairing) {
@@ -9704,7 +9705,7 @@ async function exercise(t, delegate, guideId = 'film', game = guideId === 'game'
       }
       if (screen) {
         await screen.goto(origin + canvas);
-        const cue = await screen.locator('.lc-check').textContent({ timeout: 4000 });
+        const cue = await firstMove.textContent({ timeout: 4000 });
         assert.ok(cue.includes(response) && cue.includes(saved.handoff.check), cue);
         const frame = screen.frameLocator('iframe');
         await frame.locator('#action').tap();
@@ -9793,7 +9794,7 @@ async function exercise(t, delegate, guideId = 'film', game = guideId === 'game'
         assert.deepEqual(second.steps, first.steps);
         assert.equal(second.revisionId, edited);
         await screen.goto(origin + canvas);
-        assert.ok((await screen.locator('.lc-check').innerText()).includes(updated.manualCheck));
+        assert.ok((await firstMove.innerText()).includes(updated.manualCheck));
         assert.equal(await screen.frameLocator('iframe').locator('#action').innerText(), 'Turn to pier');
         if (checkId) {
           await screen.getByRole('button', { name: 'Repeat the team check' }).tap();
@@ -9810,7 +9811,7 @@ async function exercise(t, delegate, guideId = 'film', game = guideId === 'game'
           assert.doesNotMatch(JSON.stringify([packets, builds]), /Private ferry report/u);
         }
         await screen.goto(origin + canvas + '?note=' + noteId);
-        assert.ok((await screen.locator('.lc-check').innerText()).includes(saved.handoff.check));
+        assert.ok((await firstMove.innerText()).includes(saved.handoff.check));
         const changed = await post(editPath, { ...updated, requestId: randomUUID(), checks: 'tap #action' });
         assert.equal(store.missions.details(project, changed.split('/').at(-1)).prototype.previousTest.repeat, false);
       }
