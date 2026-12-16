@@ -14,19 +14,43 @@ export function gamePinControls(games, render) {
         <button class="action">Pin and choose event</button>`;
 }
 
-export function gameScenePage(project, cutId, render, games, match) {
-  const path = projectPath(project.id) + '/content/cuts/' + cutId;
-  const video = projectPath(project.id) + '/content/renders/' + render.id;
-  const source = `<input type="hidden" name="renderId" value="${e(render.id)}">
+function sourceFields(render) {
+  return `<input type="hidden" name="renderId" value="${e(render.id)}">
     <input type="hidden" name="sha256" value="${e(render.preview.sha256)}">
     <input type="hidden" name="track" value="${e(render.captions?.sha256 ?? '')}">`;
+}
+
+function cutPreview(base, render, preload = 'none') {
+  const video = base + '/content/renders/' + render.id;
+  return `<video class="review-video" aria-label="Finished cut" playsinline controls preload="${preload}" src="${video}/preview">
+    ${render.captions ? `<track default kind="captions" label="${e(render.captions.label)}" srclang="${e(render.captions.language)}" src="${video}/captions">` : ''}
+    </video>`;
+}
+
+function projectCuts(project, { current, currentId, cuts, clips }) {
+  if (!cuts?.length) return '';
+  const base = projectPath(project.id);
+  return `<details class="project-cuts"${clips.length ? '' : ' open'}><summary>Recent cuts in this project</summary>
+    <p>Preview a cut and pin it to the private Library for <strong>${e(current.label)}</strong>. Choose an event before saving a new game.</p>
+    ${cuts.map(render => `<details>
+      <summary>${e(render.title)} · ${render.durationSeconds.toFixed(2)} s${render.captions ? ' · Captions' : ''}
+        <small>${e(new Date(render.created_at).toISOString().slice(0, 19).replace('T', ' '))} UTC · ${e(render.id.slice(0, 7))}</small></summary>
+      <form method="post" action="${base}/content/cuts/${e(render.cut_id)}/cinematic">
+        ${sourceFields(render)}<input type="hidden" name="game" value="${project.id}/${currentId}">
+        ${cutPreview(base, render)}
+        <div class="row"><button class="action">Pin and choose event</button>
+        <a href="${base}/content/cuts/${e(render.cut_id)}">Open timeline</a></div>
+      </form></details>`).join('')}</details>`;
+}
+
+export function gameScenePage(project, cutId, render, games, match) {
+  const path = projectPath(project.id) + '/content/cuts/' + cutId;
+  const source = sourceFields(render);
   return layout('Use in game', `<div class="stage-heading"><a class="back" href="${path}">← ${e(project.title)} · Content Studio</a>
     <h1>Use in game</h1></div>
     <div class="detail-grid studio-grid game-cinematics">
       <section><h2>${e(render.title)}</h2>
-        <video class="review-video" aria-label="Finished cut" playsinline controls preload="metadata" src="${video}/preview">
-          ${render.captions ? `<track default kind="captions" label="${e(render.captions.label)}" srclang="${e(render.captions.language)}" src="${video}/captions">` : ''}
-        </video><p>${render.durationSeconds.toFixed(2)} s · ${render.width} × ${render.height} ·
+        ${cutPreview(projectPath(project.id), render, 'metadata')}<p>${render.durationSeconds.toFixed(2)} s · ${render.width} × ${render.height} ·
           ${render.captions ? 'Captions · ' + e(render.captions.label) : 'No separate captions'}</p>
         <p><a class="quiet" href="${path}/cinematic?render=${e(render.id)}&amp;trial=1" target="_blank" rel="noopener">Play this cut in Signal Keeper ↗</a></p>
         <p class="muted">Try the opening in a sample game. Nothing is saved.</p>
@@ -109,6 +133,11 @@ function team(base, { previous, current, scope }) {
 }
 
 function coaching(kind) {
+  if (kind === 'courier') return `<h2>Fly the same gate twice</h2>
+    <p>Pick a gate for your scene. The score and shields update before the cut, even if you miss the ring.
+      Delivery or losing both shields plays the ending instead.</p>
+    <p>Watch once, then restart and skip. Check the next gold ring, score and shields.
+      Even in Race, the next leg waits for you to steer. Gates without a scene keep their usual pace.</p>`;
   if (kind === 'custom') return `<h2>Connect a browser export</h2>
     <p>Choose a name that the game calls exactly, including case. In the game’s async event handler, pause gameplay and sound, then call</p>
     <p><code>await window.GameBrainCinematics?.play('gate.open')</code></p>
@@ -135,6 +164,7 @@ export function cinematicPage(project, settings) {
     <h1>Game cinematics</h1>${scene ? '' : '<p>Play a scene when something changes in the game. Save a new revision and try it on Canvas.</p>'}
     </div><div class="detail-grid studio-grid game-cinematics">
     <section class="panel"><h2>Choose the moment</h2>
+      ${projectCuts(project, settings)}
       ${scene ? `<p><strong>New cut · ${e(clips.find(clip => clip.version_id === settings.incoming).title)}</strong>
         · ${scene.durationSeconds.toFixed(2)} s${scene.captions ? ' · With captions' : ''}</p>
         <p>${settings.replace ? 'Preview the replacement at the reviewed event. Save it to repeat the earlier test with both cues.' : previous ? 'Try a replacement below or add an event.' :
@@ -149,10 +179,10 @@ export function cinematicPage(project, settings) {
         <label>New revision name<input name="label" maxlength="80" required placeholder="First crossing · cut 1"></label>
         <p>The video travels with the game in downloads and releases. Check your rights and credits before sharing.</p>
         <button>Save and play</button>
-      </form>` : `<p>Pin an MP4 or WebM to this game to choose your first event.</p>`}
+      </form>` : settings.cuts?.length ? '' : `<p>Pin an MP4 or WebM to this game to choose your first event.</p>`}
       <p>Game source · <a href="${base}/canvas?revision=${revisionId}">${e(label)}</a></p>
       ${previous ? `<p><a href="${base}/revisions/${currentId}/cinematics/returns">Compare two cues in the saved game</a></p>` : ''}
-      <p><a href="/studio/library">Open Library</a> to pin a finished clip, including a render exported from Director.</p>
+      <p><a href="${base}/content">Open Content Studio</a> to make a cut or <a href="/studio/library">Open Library</a> to pin a finished clip, including a render exported from Director.</p>
     </section><div>${team(base, settings)}<section class="panel">${coaching(source.kind)}</section></div>
     </div><script src="/cinematic-editor.js" defer></script>`, 'studio');
 }

@@ -1,10 +1,27 @@
 const editor = document.querySelector('[data-cinematics]');
+const cuts = document.querySelector('.project-cuts');
+document.addEventListener('play', event => {
+  for (const video of document.querySelectorAll('.game-cinematics video')) if (video !== event.target) video.pause();
+}, true);
+if (cuts) {
+  cuts.addEventListener('toggle', event => {
+    if (!event.target.open) for (const video of event.target.querySelectorAll('video')) video.pause();
+  }, true);
+  // Pinning returns to the saved revision. Keep edits in their own tab.
+  function keepDraft() {
+    for (const form of cuts.querySelectorAll('form')) {
+      form.target = '_blank';
+      form.rel = 'noopener';
+    }
+  }
+  editor?.addEventListener('input', keepDraft);
+  editor?.addEventListener('click', event => {
+    if (event.target.closest('[data-add], [data-remove]')) keepDraft();
+  });
+}
 if (editor) {
   const rows = editor.querySelector('[data-events]');
   const add = editor.querySelector('[data-add]');
-  rows.addEventListener('play', event => {
-    for (const clip of rows.querySelectorAll('video')) if (clip !== event.target) clip.pause();
-  }, true);
   function refresh() {
     const count = rows.children.length;
     add.hidden = count >= Number(editor.dataset.limit);

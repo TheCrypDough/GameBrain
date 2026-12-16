@@ -338,6 +338,8 @@ To exercise the private rehearsal, game handoff, earlier render, captioned repla
 
 #### Play a film scene inside a game
 
+Already in a saved browser game? Open **Canvas → Add cinematics** or **Edit cinematics**. Under **Recent cuts in this project**, preview up to six finished cuts. Check the render time and captions, especially when two versions share a title. **Pin and choose event** brings the selected cut and its caption track into this exact game revision’s editor. If you’ve already changed the event form, the new editor opens in a separate tab. **Save and play** creates a new private game revision. For older cuts and cuts from a different project, use [Content Studio](#take-a-finished-cut-into-a-game).
+
 Try a ferry crossing. Let the first successful decision bring the ferry to the pier. Play a short arrival shot, then ask the player to follow a bell. A player who skips the arrival still needs to know where to go.
 
 1. In **Library**, pin a finished MP4 or WebM to your game project. If Director already pinned an approved render in the linked project, use **Approved Director render**. The event plays the whole video. The storyboard keeps its separate shot trims. Confirm that you can distribute the media with the game and include required credits.
@@ -509,6 +511,14 @@ Studio asks for a scene setup, three button handlers and optional animation and 
 The phone test checks touch targets for all three buttons and restart, presses the middle button and checks the move counter before and after restart. Add up to eight steps after reset. Use `tap #left`, `tap #action` or `tap #right` and check `#score`, `#scene` (animated set state), `#status` (clue) or `#result`. For example, the last step can be `expect text #result | Won`. The two starter routes also check the set state and total score. You can record a passing run or opt into [bounded repairs](#repair-a-generated-game). A syntax error that prevents a build has no playable revision to repair.
 
 On Canvas, post a note about the version you tried and choose **Revise this game**. The developer gets only the editable game source for a single text replacement. Studio checks the saved file and renderer, then saves a separate revision. Earlier exports stay playable. Editing or repairing a build from another renderer version may require a new build. To test how understandable a game is, use the Workbench agent player with `#result` and `Won`. A recorded run can guide a further edit and fresh playtest. [Build, revision and replay tests](../test/idea.test.mjs)
+
+#### Fly through a cinematic
+
+From a [3D courier route](#fly-a-3d-courier-route), use **Add cinematics**. Try a lighthouse reveal at **Gate 1 · Before gate 2**. Watch once and skip once. Compare the next gold ring, shields and points. A miss still advances the gate unless both shields are gone. Use **Delivery complete** and **Grounded** for the two endings. An ending takes precedence over the numbered gate.
+
+In Race, a gate with a scene holds the next leg until you steer again, including after Skip or a missing video. Other gates keep the race moving. **Ask the transition team** to help the pilot find the next ring. During a [private cue comparison](#try-two-cues-when-control-returns), the first steering action reports the lane, gate and starting score and shields. The team can discuss the event and any observations you share. Judge the picture and sound by playing it yourself.
+
+Studio recognizes the current bundled flight and matching unmodified HTML exports. To use the new events on a flight previously saved with custom event names, start from the original flight. Keep the exported ZIP contents together for offline play.
 
 #### Fly a 3D courier route
 
