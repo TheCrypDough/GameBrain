@@ -17,6 +17,7 @@ import { buildPortrait, exportPortrait, voiceLevels } from '../src/cast/render.m
 import { browserQaSpecialist } from '../src/browser-qa-plan.mjs';
 import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
 import { createFilmRunner, ffmpegSpecialist } from '../src/film-runner.mjs';
+import { readVoiceWave } from '../src/voice-recording.mjs';
 import { createFilmAssemblyRunner, filmAssemblySpecialist } from '../src/playable-film.mjs';
 import { createWebBuilds } from '../src/web-build.mjs';
 import { createWorkbenchFiles } from '../src/workbench-files.mjs';
@@ -133,7 +134,8 @@ async function fixture(t, { configureModel, useBlender, withVoice, withGame } = 
   const blender = useBlender && createBlenderRunner({ ...common, jobs: store.blenderJobs, executable: native });
   const workbenchFiles = withGame && createWorkbenchFiles(join(root, 'workbench'));
   const webBuilds = withGame && createWebBuilds({ storageDirectory: join(root, 'web') });
-  const filmAssembly = withGame && createFilmAssemblyRunner({ jobs: store.filmAssemblyJobs, webBuilds, reviewMedia });
+  const filmAssembly = withGame && createFilmAssemblyRunner({ jobs: store.filmAssemblyJobs, webBuilds, reviewMedia,
+    dialogueWave: ffmpeg?.dialogueWave });
   const browserQa = withGame && chrome && createBrowserQaRunner({ jobs: store.browserQaJobs, webBuilds, workbenchFiles,
     getRevision: store.revisionWebBuild, executable: chrome });
   const runner = createProductionRunner({ openBot: { async listAgents() { return []; } },
@@ -828,7 +830,7 @@ test('a saved performance becomes one private playable revision without a film o
 test('a playable conversation includes the exact film, reader alternative and reactions while protecting private data',
   { skip: process.env.GAMEBRAIN_TEST_FFMPEG !== '1', timeout: 100000 }, async t => {
     const { root, project, origin, base, send, post, allow, build, setup, request, source,
-      complete, store, packed, download, open } = await episodeFixture(t, true);
+      complete, store, packed, download, open, voice } = await episodeFixture(t, true);
     allow('mission');
     const filename = 'private-opening.mp4';
     await run(process.env.GAMEBRAIN_FFMPEG ?? 'ffmpeg',
@@ -856,7 +858,8 @@ test('a playable conversation includes the exact film, reader alternative and re
     const chooser = await (await send(select)).text();
     assert.ok(chooser.includes(fingerprint) && chooser.includes(renderId + '/preview'));
     const opening = [cutId, renderId, fingerprint].join(':');
-    const fields = { ...request, setting: 'daylight', opening, scopeId, profile: chrome ? 'phone' : 'manual' };
+    const fields = { ...request, setting: 'daylight', opening, scopeId, profile: chrome ? 'phone' : 'manual',
+      'speech-greeting': voice.versionId };
     assert.equal((await send(build, { ...fields, opening: [cutId, renderId, request.opening.slice(2)].join(':') })).status, 409);
     const malicious = 'Mina </script><script>window.unauthorized=true</script>';
     const url = await post(build, { ...fields, actor: malicious });
@@ -871,6 +874,7 @@ test('a playable conversation includes the exact film, reader alternative and re
     const data = packed(body);
     assert.equal(data.story.actor, malicious);
     assert.deepEqual(data.captions.timings, [[100, 1400, 'Three pulses.']]);
+    assert.deepEqual(Object.keys(data.speech), ['greeting']);
     assert.doesNotMatch(JSON.stringify(data), /PRIVATE|private-opening/u);
     const movie = Buffer.from(body.match(/id="file:opening\.bin"[^>]*>([^<]+)/u)[1], 'base64');
     assert.deepEqual(movie, Buffer.from(await (await send(base + '/content/renders/' + renderId + '/preview')).arrayBuffer()));
@@ -904,6 +908,8 @@ test('a playable conversation includes the exact film, reader alternative and re
     await page.locator('#begin').click();
     assert.equal(await page.locator('#reading').innerText(), 'Three pulses.');
     await page.locator('#continue').press('Enter');
+    assert.equal(await page.locator('#voice').innerText(), 'Enable voice');
+    assert.equal(await page.locator('#repeat').innerText(), 'Hear line');
     await page.keyboard.press('Enter');
     assert.equal(await page.locator('#response-A').innerText(), 'You remember.');
     await page.keyboard.press('Enter');
@@ -973,3 +979,109 @@ test('a playable scene cannot become a revision after the creator unpins the mod
   assert.ok(['blocked', 'failed'].includes(report.tasks[0].run_state), report.tasks[0].run_state);
   assert.equal(store.catalog().length, 0);
 });
+
+test('creators can hear and approve one line at a time without exporting Library names or source tags',
+  { skip: process.env.GAMEBRAIN_TEST_FFMPEG !== '1', timeout: 100000 }, async t => {
+    const { root, project, origin, send, post, allow, build, setup, request, voice, store, tick, missions,
+      complete, packed, download, open } = await episodeFixture(t, true);
+    const source = join(root, 'sources', 'private-voice-name.wav');
+    const filename = 'private-second.mp3';
+    const destination = join(root, 'sources', filename);
+    await promisify(execFile)('ffmpeg', ['-nostdin', '-loglevel', 'error', '-i', source, '-t', '1.1',
+      '-metadata', 'title=PRIVATE DIRECTORY', destination]);
+    const [asset, second] = (await post('/studio/library/assets', {
+      title: 'Private radio', label: 'The second reply', file: filename
+    })).split('#version-');
+    const draft = { ...request, scopeId: allow('mission'), 'speech-A': voice.versionId, 'speech-B': second };
+    assert.equal((await send(build, draft)).status, 409);
+    await post(asset + '/versions/' + second + '/pin', { projectId: project });
+    const path = await post(build, draft);
+    assert.equal(await post(build, draft), path);
+    assert.equal((await send(build, { ...draft, 'speech-B': '' })).status, 409);
+    const page = await (await send(path)).text();
+    assert.ok(page.includes(second + '/preview') && page.includes(voice.versionId + '/preview'));
+    const result = await complete(path);
+    const { recordings, saved, revisionId } = result.characterScene;
+    assert.ok(saved);
+    assert.deepEqual(Object.keys(recordings), ['A', 'B']);
+    const html = await (await send(download(revisionId))).text();
+    assert.doesNotMatch(html, /private-second|private-voice-name|Private radio|file:voice-greeting/u);
+    const { speech } = packed(html);
+    assert.deepEqual(Object.keys(speech), ['A', 'B']);
+    assert.equal(speech.A.length, 96);
+    assert.ok(speech.B.length >= 25 && speech.B.length <= 28);
+    assert.ok(speech.A[9] > 50 && speech.A[30] === 0);
+    for (const key of ['A','B']) {
+      const encoded = html.split('id="file:voice-' + key.toLowerCase() + '.bin"')[1].split('>')[1].split('<')[0];
+      const bytes = Buffer.from(encoded,'base64');
+      assert.equal(bytes.readUInt32LE(24), 24000);
+      assert.equal(Math.ceil(readVoiceWave(bytes)*24), speech[key].length);
+      assert.ok(!bytes.includes('PRIVATE DIRECTORY'));
+      for (const secret of Object.values(recordings[key]).filter(value => typeof value === 'string' && value.length > 24)) {
+        assert.ok(!html.includes(secret) && !JSON.stringify(packed(html)).includes(secret));
+      }
+    }
+    const other = await post(build, { ...draft, requestId: randomUUID(), scopeId: allow('yolo'),
+      label: 'Greeting only', 'speech-A': '', 'speech-B': '', 'speech-greeting': second });
+    assert.ok(await tick());
+    store.library.unpin(project, second);
+    assert.ok(await tick());
+    const change = missions.details(project, other.split('/').at(-1));
+    assert.equal(change.characterScene.saved, false);
+    assert.ok(['failed','blocked'].includes(change.tasks[0].run_state));
+    assert.equal((await (await send(download(revisionId))).text()), html);
+    if (!chrome) return;
+    const editor = await open();
+    await editor.setViewportSize({ width: 320, height: 640 });
+    await editor.goto(origin + setup);
+    const select = editor.getByRole('combobox', { name: 'Reply A recording', exact: true });
+    assert.equal(await select.inputValue(), '');
+    await select.selectOption(voice.versionId);
+    const player = editor.locator('audio[aria-label="Reply A preview"]');
+    await player.waitFor({ state:'visible' });
+    assert.ok((await player.getAttribute('src')).endsWith(voice.versionId + '/preview'));
+    await player.evaluate(el => el.play());
+    assert.deepEqual(await editor.locator('#cast-game').evaluate(form => {
+      const fields = new FormData(form);
+      return ['greeting','A','B'].map(key => fields.get('speech-' + key));
+    }), ['',voice.versionId,'']);
+    assert.ok(await editor.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await select.selectOption('');
+    assert.equal(await player.isVisible(), false);
+    assert.ok(await player.evaluate(el => el.paused && !el.getAttribute('src')));
+    const file = join(root, 'voices.html');
+    await writeFile(file, html);
+    const offline = await editor.context().browser().newPage({ viewport:{ width:375, height:812 }, offline:true });
+    offline.setDefaultTimeout(8000);
+    const errors = [];
+    offline.on('pageerror', error => errors.push(error.message));
+    offline.on('request', req => { if (/^https?:/u.test(req.url())) errors.push(req.url()); });
+    await offline.addInitScript(() => {
+      const original = HTMLMediaElement.prototype.play;
+      window.played = [];
+      HTMLMediaElement.prototype.play = function() {
+        if (this instanceof HTMLAudioElement) window.played.push(this);
+        return original.call(this);
+      };
+    });
+    await offline.goto(pathToFileURL(file).href);
+    const press = id => offline.locator('#' + id).press('Enter');
+    await press('begin');
+    assert.equal(await offline.locator('#repeat').isVisible(),false);
+    await press('say-A');
+    await offline.waitForFunction(() => window.played[0]?.currentTime > .03);
+    await press('again');
+    await press('say-B');
+    await offline.waitForFunction(() => window.played[1]?.currentTime > .03);
+    assert.ok(await offline.evaluate(() => window.played[0].paused && window.played[0].src !== window.played[1].src));
+    await press('voice');
+    await press('again');
+    await press('say-A');
+    assert.ok(await offline.evaluate(() => window.played.length === 2 && window.played.every(el => el.paused)));
+    await press('repeat');
+    await offline.waitForFunction(() => window.played[2]?.currentTime > .03);
+    assert.equal(await offline.locator('#voice').innerText(), 'Enable voice');
+    await press('reset');
+    assert.ok(await offline.evaluate(() => window.played.every(el => el.paused)));
+    assert.deepEqual(errors, []);
+  });

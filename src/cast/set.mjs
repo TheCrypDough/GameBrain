@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { makeCharacter, performance as animate } from './model.mjs';
+import { makeCharacter, mouth, performance as animate } from './model.mjs';
 
 // The camera is just inside the cabin. Keep the horizon and tower behind
 // the actor at the narrowest camera angle, with room for the reply motion.
@@ -113,7 +113,7 @@ function locationSet(scene, setting) {
   };
 }
 
-export function performanceView(canvas, button, story) {
+export function performanceView(canvas, button, story, speechLevel) {
   const renderer = new T.WebGLRenderer({canvas,antialias:true,alpha:false});
   renderer.setPixelRatio(Math.min(1.65,window.devicePixelRatio || 1));
   renderer.toneMapping = T.ACESFilmicToneMapping;
@@ -139,6 +139,10 @@ export function performanceView(canvas, button, story) {
     advance(worldTime);
     // Let the gesture finish once. Only breathing and blinking repeat.
     mixer.setTime(time);
+    const level = paused ? 0 : speechLevel();
+    actor.opening.scale.fromArray(mouth.opening(level));
+    actor.lower.position.fromArray(mouth.position(level));
+    actor.lower.scale.fromArray(mouth.lower(level));
     renderer.render(scene,camera);
   }
   function tick(now) {

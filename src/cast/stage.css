@@ -119,6 +119,10 @@
 .cast-script ol { padding-inline-start:1.4rem; }
 .cast-script li { margin:.8rem 0; line-height:1.5; }
 .cast-script ol p { margin:.25rem 0; }
+.cast-spoken { min-width:0; margin:.4rem 0 1.3rem; }
+.cast-spoken label { display:block; font-size:.94rem; }
+.cast-spoken select, .cast-spoken audio { display:block; width:100%; min-width:0; margin-top:6px; }
+.cast-spoken audio[hidden] { display:none; }
 .cast-picker { padding:0; border:0; min-width:0; }
 .cast-picker legend { font-weight:650; font-size:1.32rem; }
 .cast-picker .radio-option:not(:has(:checked)) .cast-selection { display:none; }

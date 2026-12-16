@@ -387,10 +387,10 @@ export async function assemblePlayableFilm(draft, { webBuilds, reviewMedia }, sa
     sourceRenders: [...renders.keys()] } }));
 }
 
-export function createFilmAssemblyRunner({ jobs, webBuilds, reviewMedia }) {
-  return createLocalWorker({ jobs, async perform(job) {
+export function createFilmAssemblyRunner({ jobs, webBuilds, reviewMedia, dialogueWave }) {
+  const worker = createLocalWorker({ jobs, async perform(job) {
     if (job.input.characterScene) {
-      const browserBuild = await packCharacterScene(job.input.characterScene, { webBuilds, reviewMedia });
+      const browserBuild = await packCharacterScene(job.input.characterScene, { webBuilds, reviewMedia, dialogueWave });
       return { status: 'completed', data: { browserBuild },
         answer: 'Built a private offline conversation with the saved performance and both responses.' };
     }
@@ -409,4 +409,5 @@ export function createFilmAssemblyRunner({ jobs, webBuilds, reviewMedia }) {
     return { status: 'completed', data: { browserBuild },
       answer: `Assembled ${graph.title} from draft ${source.version}. The private build contains ${graph.scenes.length} checked scenes.` };
   } });
+  return { ...worker, canSpeak: Boolean(dialogueWave) };
 }

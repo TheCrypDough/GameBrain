@@ -368,6 +368,13 @@ export const acting = {
   search: ['Look around', [0, -.09, -.252, -.195, .014, .261, .227, 0], [0, -.049, -.044, -.021, -.087, -.055, -.026, 0]]
 };
 
+// The GLB timing tracks and the in-game voice use the same mouth rig.
+export const mouth = {
+  opening: v => [1 - .078*v, .02 + .98*v, 1],
+  position: v => [0, -.073*v, -.009*v],
+  lower: v => [1 - .195*v, 1, 1]
+};
+
 export function performance(T, rig, pose, voice) {
   if (!Object.hasOwn(acting, pose)) throw new Error('Choose an available performance.');
   const [name, turns, nods] = acting[pose];
@@ -391,11 +398,11 @@ export function performance(T, rig, pose, voice) {
     const frames = [...voice, voice[0]].map(value => value / 100);
     const ticks = frames.map((_, i) => i / 24);
     tracks.push(new T.VectorKeyframeTrack(rig.opening.name + '.scale', ticks,
-      frames.flatMap(v => [1 - .078*v, .02 + .98*v, 1])));
+      frames.flatMap(mouth.opening)));
     tracks.push(new T.VectorKeyframeTrack(rig.lower.name + '.position', ticks,
-      frames.flatMap(v => [0, -.073*v, -.009*v])));
+      frames.flatMap(mouth.position)));
     tracks.push(new T.VectorKeyframeTrack(rig.lower.name + '.scale', ticks,
-      frames.flatMap(v => [1 - .195*v,1,1])));
+      frames.flatMap(mouth.lower)));
   }
   return new T.AnimationClip(name, 4, tracks);
 }
