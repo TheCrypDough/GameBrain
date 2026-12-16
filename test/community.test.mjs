@@ -47,7 +47,7 @@ test('schema 81 preserves existing linked releases without assuming a player con
   } finally { upgraded.close(); }
   const check = new DatabaseSync(file, { readOnly: true });
   try {
-    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 98);
+    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 99);
     assert.equal(check.prepare('SELECT count(*) AS total FROM feedback_result').get().total, 1);
     assert.deepEqual(check.prepare('PRAGMA foreign_key_check').all(), []);
   } finally { check.close(); }

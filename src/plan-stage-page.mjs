@@ -26,7 +26,7 @@ export function firstChoicePage(project, idea, choices, hasFootage) {
     <label>What happens<input name="outcome${index + 1}" maxlength="72" value="${outcome}" required></label>
   </fieldset>`;
   return layout('Create a choice', `<div class="first-choice">
-    <div class="row"><a href="${base}/idea">← Idea and team</a>
+    <div class="row"><a href="${base}/idea?view=interactive">← Idea and team</a>
       <a href="${base}/canvas">Canvas</a>
       ${hasFootage ? `<a href="${path}?footage=yes">Use finished footage</a>` : ''}</div>
     <p class="eyebrow">${e(project.title)} · Playable film</p>
@@ -53,7 +53,7 @@ export function firstChoicePage(project, idea, choices, hasFootage) {
       <button class="action">Save and rehearse</button>
       <p class="muted">Pausing turns off the timer. Your idea stays private. Viewers see the scene names and actions you keep in the film.</p>
     </form>
-    <p><a href="${base}/idea">Plan with the team</a> or <a href="${base}/content">open Content Studio</a></p>
+    <p><a href="${base}/idea?view=interactive">Plan with the team</a> or <a href="${base}/content">open Content Studio</a></p>
   </div>`, 'studio');
 }
 
@@ -129,7 +129,7 @@ export function planStagePage(project, study, { scope, setup, canPlan, offerPlan
     `<p>To ask the crew, configure a local model and <a href="${base}/missions?agents=1#scope">allow Plan for Local specialist conversations</a>.</p>`;
   return layout('Rehearse the choice', `<div class="plan-stage">
     <header class="cue-heading edit-heading">
-      <div class="row">${plan.choiceId ? `<a href="${base}/idea">← Idea and team</a>` :
+      <div class="row">${plan.choiceId ? `<a href="${base}/idea?view=interactive">← Idea and team</a>` :
         `<a href="${base}/missions/${plan.missionId}">← Chosen plan</a>`}
         ${otherDraft ? `<a href="${base}/content/playable-film">Current film draft</a>` :
           `<a href="${base}/content/playable-film?fromPlan=${openingId(plan)}">Film editor</a>`}
@@ -175,7 +175,7 @@ export function planStagePage(project, study, { scope, setup, canPlan, offerPlan
           ${finished || !id || request.intent !== 'team' || study.state === 'stopped' ? teamForm : ''}
           <details><summary>Plan and rehearsal history</summary>
             <p class="prose">${e(plan.brief)}</p>
-            ${plan.choiceId ? `<a href="${base}/idea">Your opening and team</a>` :
+            ${plan.choiceId ? `<a href="${base}/idea?view=interactive">Your opening and team</a>` :
               `<a href="${base}/missions/${plan.fromMission}#task-${plan.fromTask}">Original team discussion</a>`}
             ${history.map(item => `<p><a href="${path}?mission=${item.id}">${e(stageActions[item.intent])} · ${e(item.created_at.slice(0, 19).replace('T', ' '))} UTC · ${e(item.state)}</a></p>`).join('')}
             <ol>${shots.map(shot => `<li>${e(stageSummary(shot))}</li>`).join('')}</ol>

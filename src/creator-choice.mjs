@@ -40,8 +40,8 @@ export function createCreatorChoices(db, write, studioIdea) {
   return {
     start(projectId, fields) {
       return write(() => {
-        const idea = studioIdea(projectId);
-        if (idea?.direction !== 'interactive' || fields.briefId !== idea.brief_id ||
+        const idea = studioIdea(projectId, 'interactive');
+        if (!idea || fields.briefId !== idea.brief_id ||
             !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u.test(fields.requestId ?? '')) {
           throw new StudioError('Reopen the playable film idea to try this choice.', 409);
         }

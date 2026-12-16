@@ -4,6 +4,7 @@ import { once } from 'node:events';
 import { mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 import yauzl from 'yauzl';
@@ -512,6 +513,58 @@ test('one idea can become a film without a local model, project permissions or a
   const boards = '/studio/projects/' + project + '/content/storyboards?brief=' + requestId;
   assert.ok((await page(room)).includes(boards));
   assert.match(await page(boards), /The lantern dims. The sea answers./u);
+  const second = room + '?view=interactive';
+  const pair = { intent: 'pair', direction: 'interactive', briefId: requestId };
+  assert.equal((await send(second)).status, 404);
+  assert.equal((await send(room, { ...pair, direction: 'game' })).status, 409);
+  assert.equal((await send(room, { ...pair, briefId: randomUUID() })).status, 409);
+  assert.equal(await post(room, pair), second);
+  const planId = store.studioIdea(project, 'interactive').plan_id;
+  assert.equal(await post(room, pair), second);
+  assert.equal(store.studioIdea(project, 'interactive').plan_id, planId);
+  assert.notEqual(store.studioIdea(project).plan_id, planId);
+  assert.match(await page(second), /Create a choice/u);
+  const editor = '/studio/projects/' + project + '/content/playable-film';
+  assert.ok((await page(editor)).includes(second));
+  const stage = await post(editor + '/opening', { requestId: randomUUID(), briefId: requestId,
+    opening: 'A light', action1: 'Answer', action2: 'Listen', outcome1: 'Dawn', outcome2: 'Night', waitChoice: '2', mode: 'during' });
+  assert.ok((await page(stage)).includes(second));
+  assert.ok((await page(second)).includes(stage));
+  assert.ok(!(await page(room)).includes(stage));
+  assert.equal(store.missions.scope(project), undefined);
+  assert.equal(store.missions.list(project).length, 0);
+});
+
+test('one idea retains its private revision on upgrade and adds a standalone cut only on request', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'gamebrain-paired-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const file = join(root, 'studio.sqlite');
+  const briefId = randomUUID();
+  const store = openStudio(file);
+  let project, before, revision;
+  try {
+    project = store.exploreIdea({ requestId: briefId, brief: 'The lift stops between floors.' });
+    store.chooseIdea(project, { briefId, direction: 'interactive', title: 'The lift', creator: 'Us', description: 'Short.' });
+    store.addRevision(project, { label: 'First', destination: 'watch', url: 'https://example.com/first', notes: 'Private.' });
+    before = store.studioIdea(project);
+    revision = store.latestRevision(project);
+  } finally { store.close(); }
+  const old = new DatabaseSync(file);
+  try { old.exec('DROP TABLE paired_idea; PRAGMA user_version = 98;'); } finally { old.close(); }
+  const saved = openStudio(file);
+  try {
+    assert.deepEqual(saved.studioIdea(project), before);
+    assert.equal(saved.studioIdea(project, 'film'), undefined);
+    saved.pairIdea(project, { briefId, direction: 'film' });
+    assert.equal(saved.studioIdea(project, 'film').brief_id, briefId);
+    assert.equal(saved.studioIdea(project).direction, 'interactive');
+    assert.deepEqual(saved.latestRevision(project), revision);
+  } finally { saved.close(); }
+  const check = new DatabaseSync(file, { readOnly: true });
+  try {
+    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 99);
+    assert.deepEqual(check.prepare('PRAGMA foreign_key_check').all(), []);
+  } finally { check.close(); }
 });
 
 test('a creator choice works offline, stays in one project and cannot replace another draft', async t => {

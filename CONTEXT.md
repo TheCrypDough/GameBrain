@@ -14,7 +14,7 @@ One game, film or other creative work in production, with its own design decisio
 
 ### Open idea
 
-A private project that begins with a brief before the creator chooses a format. The leads can discuss different directions. The creator sets the project’s format and decides what advice to pass to its production team. Both discussions belong to the original brief.
+A private project that begins with a brief before the creator chooses a format. The leads can discuss different directions. The creator sets the project’s format and decides what advice to pass to its production team. Each discussion belongs to the original brief. A standalone film and a playable film can use separate teams and plans inside that project. The creator can pass an edited recommendation between them. Switching versions preserves each plan and the existing work.
 
 ### Game Design Document (GDD)
 

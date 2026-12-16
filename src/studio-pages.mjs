@@ -2884,7 +2884,7 @@ function practicePaths({ projectId, revisionId, plan }) {
   return `<section class="film-practice" aria-label="Try the paths" data-practice>
     <div class="row">${plan.creatorChoice ? `<a href="${base}/content/playable-film/stage/${plan.id}">Your rehearsal</a>` :
       `<a href="${base}/missions/${plan.id}">${e(plan.specialist)}</a>`} · Draft ${plan.version}
-      ${plan.fromIdea ? `<a href="${base}/idea">Idea and team</a>` : ''}</div>
+      ${plan.fromIdea ? `<a href="${base}/idea?view=interactive">Idea and team</a>` : ''}</div>
     <div class="practice-cue">
       <div role="status">
         <strong data-result>${first.mode === 'during' ? 'Choose while the shot plays' : first.mode === 'after' ? 'Choose on the last frame' : 'The film waits for you'}</strong>
@@ -4609,7 +4609,7 @@ function filmDirection(project, direction, graph) {
     <div><span class="eyebrow">${direction.choiceId ? 'Your opening' : 'Chosen plan · ' + e(direction.title)}</span><h2>${e(direction.opening)}</h2>
     ${direction.brief.length > 240 ? `<details><summary>Original brief${direction.excerpt ? ' (excerpt)' : ''}</summary><p class="prose">${e(direction.brief)}</p></details>`
       : `<p class="prose">${e(direction.brief)}${direction.excerpt ? ' … (excerpt)' : ''}</p>`}
-    <div class="row">${direction.choiceId ? `<a href="${project}/idea">Idea and team</a>` :
+    <div class="row">${direction.choiceId ? `<a href="${project}/idea?view=interactive">Idea and team</a>` :
       `<a href="${missions}/${e(direction.missionId)}">Chosen mission</a>
       <a href="${missions}/${e(direction.fromMission)}#task-${e(direction.fromTask)}">Team discussion</a>`}
       <a href="${project}/content/playable-film/stage/${e(openingId(direction))}">Rehearse without footage</a></div></div>
@@ -8287,7 +8287,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
   const canControlRoundtable = mission.isProductionRoundtable && mission.state !== 'draft' && (!mission.stale || mission.complete);
   return layout(mission.title, `
     <div class="hero"><a class="back" href="${index}">← Missions</a>
-      ${mission.fromIdea ? `<a class="back" href="${projectPath(project.id)}/idea">Back to your idea</a>` : ''}
+      ${mission.fromIdea ? `<a class="back" href="${projectPath(project.id)}/idea${mission.ideaView ? '?view=' + mission.ideaView : ''}">Back to your idea</a>` : ''}
       <h1>${e(mission.title)}</h1>
       ${replay ? replayDecision(projectPath(project.id), { ...mission, source: comparison }, false)
         : editBrief ? (mission.goal === mission.directionBuild.direction ? '' :
