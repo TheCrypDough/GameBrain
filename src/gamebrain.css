@@ -179,7 +179,14 @@ main { padding-bottom: 72px; }
 .stage-proposal .row { margin-top: 6px; }
 .stage-proposal button { font-size: .85rem; }
 .stage-monitor [data-next] > :is(a, button) { margin-top: 14px; }
-.stage-monitor [data-next] > button + p { margin-top: 10px; }
+.stage-decision button[value=timing] { margin-top: 14px; }
+.stage-decision:has(button) + [data-next] > p { margin-top: 10px; }
+@media (min-width: 1080px) {
+  .stage-monitor:has([data-team-play]) { --screen-height: 35vh; }
+  .stage-decision { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+  .stage-decision p { flex: 1 1 8rem; margin: 0; }
+  .stage-decision button[value=timing] { margin-top: 0; }
+}
 .stage-inspector [data-draft] :is(textarea, input, select) { min-width: 0; width: 100%; }
 .stage-inspector [data-draft] [data-audition] { margin-bottom: 12px; }
 .stage-inspector details { overflow-wrap: anywhere; }

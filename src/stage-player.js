@@ -21,6 +21,7 @@ const proposal = monitor.querySelector('[data-trim]');
 const apply = proposal?.querySelector('[data-apply]');
 const playTeam = monitor.querySelector('[data-team-play]');
 const tryTeam = monitor.querySelector('[data-team-try]');
+const saveTiming = monitor.querySelector('button[value=timing]');
 const buttons = [...monitor.querySelectorAll('[data-jump]')];
 const controls = [...settings.querySelectorAll('fieldset select, fieldset input[type=number]')];
 const storageKey = 'studio-rehearsal';
@@ -66,6 +67,7 @@ function describeEdit() {
   if (save) {
     save.hidden = !footageChanged;
     next.hidden = footageChanged;
+    if (saveTiming) saveTiming.hidden = footageChanged;
   }
   if (tryTeam) {
     if (beforeTeam?.some(([control]) => control.value !== control.dataset.team)) beforeTeam = undefined;

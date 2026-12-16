@@ -4636,10 +4636,13 @@ export function rehearsalPage(project, board, { team, renders, latest, scope, co
         ${compareTeam ? '<button type="button" class="quiet" data-team-play hidden>Play team</button>' : ''}
         <button type="button" class="action" data-edit disabled>Play my edit</button>
         <button type="button" class="quiet" data-pause disabled>Pause</button></div>
-      ${compareTeam ? '<button class="quiet" type="button" data-team-try hidden>Try team settings</button>' : ''}
-      <p class="muted" data-status role="status">Play the whole sequence or choose a shot to start there.</p>
-      <div data-next>${current && missing.length === board.shots.length ?
-        '<button form="stage-settings" name="intent" value="timing" class="quiet">Save timing as a new version</button>' : ''}${action}</div>
+      <div class="stage-decision">
+        ${compareTeam ? '<button class="quiet" type="button" data-team-try hidden>Try team settings</button>' : ''}
+        <p class="muted" data-status role="status">Play the whole sequence or choose a shot to start there.</p>
+        ${current && missing.length === board.shots.length ?
+          '<button form="stage-settings" name="intent" value="timing" class="quiet">Save timing as a new version</button>' : ''}
+      </div>
+      <div data-next>${action}</div>
       ${current && footage.length ? `<div class="stage-save" data-save hidden>
         <button class="action" form="stage-settings" formaction="${saved}/takes">Save footage as new version</button>
         <p class="muted">Saves the takes and trims together. Existing cuts stay intact. Stand-ins remain a rehearsal until rendered.</p></div>` : ''}

@@ -575,6 +575,16 @@ test('saved first cut and team timings play independently and hand the draft bac
   const tap = selector => screen.locator(selector).tap();
   assert.equal(await field('seconds0').inputValue(), '4');
   await field('seconds0').selectOption('6');
+  for (const width of [1280, 375]) {
+    await screen.setViewportSize({ width, height: 812 });
+    await screen.evaluate(() => window.scrollTo(0, 0));
+    const [cue, compare, save] = await Promise.all([
+      screen.locator('.stage-note').getByText('Editor', { exact: true }).boundingBox(),
+      screen.locator('[data-team-play]').boundingBox(),
+      screen.locator('button[value=timing]').boundingBox()
+    ]);
+    assert.ok(cue.y < compare.y && compare.y < save.y && save.y + save.height <= 812);
+  }
   await tap('[data-team-play]');
   assert.match(await screen.locator('[data-clock]').textContent(), /\/ 5 s/u);
   await tap('[data-pause]');
