@@ -13,7 +13,7 @@ import { blenderSpecialist, createBlenderRunner } from '../src/blender-runner.mj
 import { castAdvice, castCrew, castPacket, castStep } from '../src/cast/crew.mjs';
 import { defaultLook, looks, readLook } from '../src/cast/look.mjs';
 import { acting } from '../src/cast/model.mjs';
-import { buildPortrait, dialogueWave, exportPortrait, voiceLevels } from '../src/cast/render.mjs';
+import { buildPortrait, dialogueWave, exportPortrait, speechMotion, voiceLevels } from '../src/cast/render.mjs';
 import { browserQaSpecialist } from '../src/browser-qa-plan.mjs';
 import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
 import { createFilmRunner, ffmpegSpecialist } from '../src/film-runner.mjs';
@@ -44,6 +44,55 @@ const character = { id: 'watch-keeper', name: 'Mina & Kai', greeting: 'Count aga
 const projectDetails = { title: 'Three boats', media: 'film', creator: 'Studio', description: 'At watch in the harbor.' };
 const design = overrides => ({ ...defaultLook, requestId: randomUUID(), cardVersion: '1', pose: 'listen',
   design: 'Night watch', output: 'model', ...overrides });
+
+test('lip shape preserves a closure and a rounded vowel even at the same volume in the GLB', async t => {
+  const levels = Array(96).fill(98);
+  assert.equal(speechMotion(levels), levels);
+  for (const invalid of ['m', '.'.repeat(289), ['p']]) {
+    assert.throws(() => speechMotion(levels, invalid), /original voice take/u);
+  }
+  const motion = speechMotion(levels, 'aaapuuuoaaaeeep');
+  assert.equal(motion.opening[3], 0);
+  assert.equal(motion.width[5], 66);
+  assert.equal(motion.width[12], 111);
+  assert.ok(motion.opening[5] < motion.opening[7] && motion.opening[7] < motion.opening[9]);
+  assert.deepEqual(motion.opening.slice(-6), Array(6).fill(0));
+  assert.deepEqual(motion.width.slice(-6), Array(6).fill(100));
+  const { bytes } = await exportPortrait(defaultLook, 'listen', motion);
+  const glb = await readGlbDocument(bytes, bytes.length);
+  const clip = glb.animations[0];
+  assert.equal(clip.channels.length, 8);
+  const channel = clip.channels.find(({ target }) => glb.nodes[target.node].name === 'LipFrame');
+  assert.equal(channel.target.path, 'scale');
+  const keys = glb.accessors[clip.samplers[channel.sampler].output];
+  assert.equal(keys.count, 97);
+  assert.equal(keys.type, 'VEC3');
+  assert.ok(!bytes.includes('aaapuuuoaaaeeep'));
+  if (!godot && !native) return;
+  const dir = await mkdtemp(join(tmpdir(), 'gb-lips-'));
+  t.after(() => rm(dir, { recursive:true, force:true, maxRetries:3 }));
+  const model = join(dir, 'actor.glb');
+  await writeFile(model, bytes);
+  if (godot) {
+    const probe = new URL('../fixtures/film/north-sound/actor-test.gd', import.meta.url);
+    const { stdout } = await run(godot, ['--headless', '--path', dir, '--log-file', join(dir,'actor.log'),
+      '--script', fileURLToPath(probe), '--', model, 'shapes'], { timeout:30000, windowsHide:true });
+    assert.match(stdout, /GameBrain actor Listen 4.*8 tracks/u);
+  }
+  if (native) {
+    const output = join(dir, 'screen.blend');
+    const build = createBlenderRunner({ executable:native }).portraitScene;
+    await build(dir, output, [model, output]);
+    const check = [
+      'import bpy', 's = bpy.context.scene', 'lip = s.objects["LipFrame"]',
+      's.frame_set(4)', 'assert s.objects["Mouth"].scale.z < .05',
+      's.frame_set(6)', 'assert abs(lip.scale.x - .66) < .01 and lip.scale.y > 1.03',
+      's.frame_set(13)', 'assert abs(lip.scale.x - 1.11) < .01'
+    ].join('\n');
+    await run(native, ['--background', '--factory-startup', '--disable-autoexec', output,
+      '--python-exit-code','1', '--python-expr',check], { timeout:30000, windowsHide:true });
+  }
+});
 
 test('all editable parts, silent gestures and speech tracks make an animated GLB with no dialog or external files', async () => {
   assert.throws(() => readLook({ ...defaultLook, skin: '__proto__' }), /character design/u);
@@ -1206,7 +1255,41 @@ for (const [voice, speech] of [
       assert.ok(await tab.locator('audio[aria-label="Reply B preview"]').isVisible());
     }
     const delivered = await complete(await post(build, { ...request, scopeId, 'speech-A':picks[0], 'speech-B':picks[1] }));
-    assert.deepEqual(Object.keys(packed(await page(download(delivered.characterScene.revisionId))).speech), ['A','B']);
+    const { speech: parts } = packed(await page(download(delivered.characterScene.revisionId)));
+    assert.deepEqual(Object.keys(parts), ['A','B']);
+    const { levels } = await (await send(path + '/timing', { voiceId: picks[0] })).json();
+    for (const [i, key] of ['A','B'].entries()) {
+      const pin = store.designs.voice(project, picks[i]);
+      const source = store.content.voiceTake(project, readings[i].id);
+      assert.equal(pin.articulation, source.articulation);
+      assert.equal(store.content.voiceArticulation(project, { ...pin, sha256:'0'.repeat(64) }), undefined);
+      if (speech.kokoroPython) {
+        assert.ok(pin.articulation);
+        assert.equal(parts[key].width.length, pin.articulation.length);
+        assert.equal(parts[key].opening.length, pin.articulation.length);
+        assert.ok(parts[key].width.some(n => n < 100));
+        assert.ok(!JSON.stringify(parts).includes(pin.articulation));
+        assert.ok([...pin.articulation].every((p, frame) => p !== 'p' || !parts[key].opening[frame]));
+        if (i === 0) {
+          assert.equal(levels.width.length, 96);
+          assert.deepEqual(parts.A.width, levels.width.slice(0, parts.A.width.length));
+        }
+      } else {
+        assert.ok(Array.isArray(levels) && Array.isArray(parts[key]));
+      }
+    }
+    if (speech.kokoroPython) {
+      const original = t.mock.method(store.content, 'voiceArticulation', () => undefined);
+      const previous = design({ voiceId: picks[0] });
+      const legacy = await post(path, previous);
+      const draft = await post(build, { ...request, scopeId, 'speech-A':picks[0],
+        requestId:randomUUID(), label:'Earlier version' });
+      original.mock.restore();
+      assert.equal(await post(path, previous), legacy);
+      assert.notEqual(await post(path, { ...previous, requestId:randomUUID() }), legacy);
+      const later = await complete(draft);
+      assert.ok(Array.isArray(packed(await page(download(later.characterScene.revisionId))).speech.A));
+    }
     store.library.unpin(project, picks[1]);
     assert.equal((await send(next)).status,409);
     const other = await post(route, { ...form, requestId:randomUUID(), scopeId:scope('yolo'), greeting:'yes' });

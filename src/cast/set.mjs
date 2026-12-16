@@ -139,7 +139,8 @@ export function performanceView(canvas, button, story, speechLevel) {
     advance(worldTime);
     // Let the gesture finish once. Only breathing and blinking repeat.
     mixer.setTime(time);
-    const level = paused ? 0 : speechLevel();
+    const [level, width] = paused ? [0, 1] : speechLevel();
+    actor.lipFrame.scale.fromArray(mouth.frame(width));
     actor.opening.scale.fromArray(mouth.opening(level));
     actor.lower.position.fromArray(mouth.position(level));
     actor.lower.scale.fromArray(mouth.lower(level));

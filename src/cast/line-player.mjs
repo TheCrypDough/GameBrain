@@ -9,7 +9,7 @@ export function sceneVoice(speech, toggle, repeat) {
     const audio = new Audio();
     audio.preload = 'none';
     audio.src = URL.createObjectURL(sound);
-    tracks.set(key, { audio, levels });
+    tracks.set(key, { audio, levels: levels.opening ?? levels, width: levels.width });
   }
   let enabled = true;
   let active;
@@ -66,11 +66,14 @@ export function sceneVoice(speech, toggle, repeat) {
     select,
     read() { enabled = false; sync(); },
     level() {
-      if (!active || active.audio.paused || active.audio.ended) return 0;
+      if (!active || active.audio.paused || active.audio.ended) return [0, 1];
       const frame = active.audio.currentTime * 24;
       const i = Math.floor(frame);
-      const a = active.levels[i] ?? 0, b = active.levels[i+1] ?? 0;
-      return (a + (b-a)*(frame-i)) / 100;
+      const interpolate = (values, rest) => {
+        const a = values?.[i] ?? rest, b = values?.[i+1] ?? rest;
+        return (a + (b-a)*(frame-i)) / 100;
+      };
+      return [interpolate(active.levels, 0), interpolate(active.width, 100)];
     }
   };
 }

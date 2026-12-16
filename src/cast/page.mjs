@@ -30,7 +30,7 @@ function savedFiles(base, saved, allowed, scope, stale) {
   const version = (asset, id) => '/studio/library/assets/' + e(asset) + '/versions/' + e(id) + '/download';
   return `<section class="cast-files" id="pinned">
     <h2>${e(castLabel(settings))}</h2>
-    <p>${settings.counts.triangles.toLocaleString('en-US')} triangles · ${acting[settings.pose][0]} · ${settings.voice ? 'Voice timing' : 'Silent'}${saved.scene_id ?
+    <p>${settings.counts.triangles.toLocaleString('en-US')} triangles · ${acting[settings.pose][0]} · ${settings.levels?.width ? 'Speech sounds' : settings.voice ? 'Voice timing' : 'Silent'}${saved.scene_id ?
       ' · Blender ' + e(settings.blenderVersion) : ''}</p>
     <div class="row">
       <a class="quiet" href="${version(saved.modelAsset, saved.model_id)}">Game model .glb</a>
@@ -142,7 +142,7 @@ export function characterStudio({ projectId, card, history, saved, voices, runne
               <option value="">No voice</option>
               ${voices.map(take => `<option value="${e(take.version_id)}" data-source="/studio/library/assets/${e(take.asset_id)}/versions/${e(take.version_id)}/preview"${take === voice ? ' selected' : ''}>${e(take.title)} · ${e(take.label)}</option>`).join('')}
             </select></label>
-            <p class="muted">Use a clear voice without music. Mouth movement follows speech level in the first four seconds. It doesn’t distinguish individual sounds.</p>` :
+            <p class="muted">Use a clear voice without music. A pinned Kokoro take uses speech sounds to shape the lips. Other recordings follow volume. Preview the first four seconds.</p>` :
               `<p class="muted">Pin an MP3 or WAV and configure FFmpeg on the host to add mouth movement.</p>`}
             ${voiceId && !voiceReady ? '<p class="cast-notice">The saved voice is unavailable. This preview and new copies start silent.</p>' : ''}
             <audio data-take preload="none" data-levels="${voiceReady ? e(JSON.stringify(settings.levels)) : ''}"></audio>

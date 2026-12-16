@@ -520,6 +520,19 @@ export function createContentStore(db, write, project, storyboards, library, can
       if (!row) throw new StudioError('Voice take not found in this project.', 404);
       return renderRecord(row);
     },
+    // Only a recording pinned from its own completed job in this project
+    // carries mouth cues. Never match another take by name or script.
+    voiceArticulation(projectId, take) {
+      const row = db.prepare(`${completedVoice} AND j.id IN (SELECT render_id FROM library_render WHERE version_id = ?)
+        AND j.result ->> '$.voice.provider' = 'kokoro' AND j.result ->> '$.audio.sha256' = ?`)
+        .get(projectId, take.version_id, take.sha256);
+      if (!row) return;
+      const { articulation } = JSON.parse(row.result);
+      if (articulation !== undefined && (typeof articulation !== 'string' || !/^[.pfuosaen]{1,288}$/u.test(articulation))) {
+        throw new StudioError('Reopen the selected voice take and check its timing.', 409);
+      }
+      return articulation;
+    },
     soundTakes(projectId) {
       return db.prepare(`${completedSound} ORDER BY j.created_at DESC, j.rowid DESC LIMIT 48`).all(projectId).map(renderRecord);
     },
