@@ -39,7 +39,10 @@ function savedFiles(base, saved, allowed, scope, stale) {
     </div>
     <p class="muted">These downloads keep the saved performance. Changes in the preview need a new save.</p>
     ${!stale && saved.hasModel && settings.conversation ?
-      `<a class="action" href="${base}/characters/${e(saved.character_id)}/studio/play?take=${e(saved.id)}">Make this conversation playable</a>` : ''}
+      `<div class="row">
+        <a class="action" href="${base}/characters/${e(saved.character_id)}/studio/play?take=${e(saved.id)}">Make this conversation playable</a>
+        <a href="${base}/characters/${e(saved.character_id)}/studio/voice?take=${e(saved.id)}">Voice the scene</a>
+      </div>` : ''}
     ${saved.hasScene && allowed ? `<form method="post" action="${base}/characters/${e(saved.character_id)}/studio/screen">
       <input type="hidden" name="take" value="${e(saved.id)}">
       <input type="hidden" name="scopeId" value="${e(scope.id)}">

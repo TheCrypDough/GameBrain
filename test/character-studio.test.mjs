@@ -18,6 +18,7 @@ import { browserQaSpecialist } from '../src/browser-qa-plan.mjs';
 import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
 import { createFilmRunner, ffmpegSpecialist } from '../src/film-runner.mjs';
 import { readVoiceWave } from '../src/voice-recording.mjs';
+import { createVoiceRunner, voiceSpecialist } from '../src/voice-runner.mjs';
 import { createFilmAssemblyRunner, filmAssemblySpecialist } from '../src/playable-film.mjs';
 import { createWebBuilds } from '../src/web-build.mjs';
 import { createWorkbenchFiles } from '../src/workbench-files.mjs';
@@ -120,7 +121,7 @@ test('a 107 card survives upgrade, relocated recovery and rollback with its own 
   } finally { previous.close(); }
 });
 
-async function fixture(t, { configureModel, useBlender, withVoice, withGame } = {}) {
+async function fixture(t, { configureModel, useBlender, withVoice, withGame, espeak } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'gb-cast-'));
   const storageDirectory = join(root, 'library');
   const sourceDirectory = join(root, 'sources');
@@ -139,7 +140,8 @@ async function fixture(t, { configureModel, useBlender, withVoice, withGame } = 
   const browserQa = withGame && chrome && createBrowserQaRunner({ jobs: store.browserQaJobs, webBuilds, workbenchFiles,
     getRevision: store.revisionWebBuild, executable: chrome });
   const runner = createProductionRunner({ openBot: { async listAgents() { return []; } },
-    ffmpeg, blender, localText, filmAssembly, browserQa });
+    ffmpeg, blender, localText, filmAssembly, browserQa,
+    voice: espeak && createVoiceRunner({ jobs: store.voiceJobs, scratchRoot, reviewMedia, espeak }) });
   const accessKey = randomUUID();
   const server = createStudioServer({ store, runner, accessKey, libraryFiles, reviewMedia, webBuilds, workbenchFiles });
   let browser, stopped;
@@ -410,7 +412,7 @@ const performanceNotes = [
   { test: 'silence', reason: 'Look for the turn toward the engine.', title: 'The seventh knock' }
 ];
 
-function castingFixture(t, { model, withVoice, invalid, withGame } = {}) {
+function castingFixture(t, { model, withVoice, invalid, withGame, espeak } = {}) {
   const packets = [];
   const configureModel = ({ store, scratchRoot }) => {
     const live = model && createOpenBotTextBackend({ scratchRoot, executable: process.env.GAMEBRAIN_TEST_CODEX_EXECUTABLE,
@@ -420,6 +422,11 @@ function castingFixture(t, { model, withVoice, invalid, withGame } = {}) {
       async installedDigest() { return live ? live.installedDigest() : 'b'.repeat(64); },
       async complete(request) {
         const packet = JSON.parse(request.messages[1].content);
+        if (espeak && packet.comparison.kind === 'voice') {
+          const choice = request.format.required.includes('pace') ? { pace:'steady', pitch:'low', spacing:'light' }
+            : request.format.required.includes('change') ? { change:'linked' } : { pick:'B', check:'handoff' };
+          return { complete: true, message: { role:'assistant', content:JSON.stringify(choice) } };
+        }
         const index = Object.keys(packet.comparison.handoffs).length;
         packets.push(packet);
         assert.match(request.messages[0].content, /cannot see a character or hear a performance/u);
@@ -431,7 +438,7 @@ function castingFixture(t, { model, withVoice, invalid, withGame } = {}) {
       }
     } });
   };
-  return fixture(t, { configureModel, withVoice, withGame }).then(context => {
+  return fixture(t, { configureModel, withVoice, withGame, espeak }).then(context => {
     const { store: { missions }, root, project, runner, base, post } = context;
     const scope = mode => missions.saveScope(project, { mode, workspace: root, agentIds: [specialistConsultant.id], actions: ['plan'] });
     let clock = Date.now();
@@ -737,8 +744,8 @@ test('casting on phone and desktop switches between the two reactions, edits saf
   assert.deepEqual(errors, []);
 });
 
-async function episodeFixture(t, film = false) {
-  const ctx = await castingFixture(t, { withGame: true, withVoice: film });
+async function episodeFixture(t, film = false, espeak) {
+  const ctx = await castingFixture(t, { withGame: true, withVoice: film, espeak });
   const { store, missions, base, call, project, scope, finish, post, path, root } = ctx;
   const team = await finish(await post(call, { brief: dock, requestId: randomUUID(), scopeId: scope('yolo'),
     cardId: character.id, cardVersion: '1' }));
@@ -1103,4 +1110,103 @@ test('creators can hear and approve one line at a time without exporting Library
     await press('reset');
     assert.ok(await offline.evaluate(() => window.played.every(el => el.paused)));
     assert.deepEqual(errors, []);
+  });
+
+test('a voice audition carries the approved direction through a conversation, checked pins and a playable scene',
+  { skip: !process.env.GAMEBRAIN_TEST_ESPEAK || process.env.GAMEBRAIN_TEST_FFMPEG !== '1', timeout: 150000 }, async t => {
+    const { path, build, post, send, missions, store, project, saved, origin, root, complete, source,
+      take, request, open, base, packed, download, tick } = await episodeFixture(t, true, process.env.GAMEBRAIN_TEST_ESPEAK);
+    const scope = mode => missions.saveScope(project, { mode, workspace: root,
+      agentIds: [specialistConsultant.id, voiceSpecialist.id, filmAssemblySpecialist.id], actions: ['plan','render','build'] });
+    const scopeId = scope('mission');
+    const route = path + '/voice';
+    const script = route + '?take=' + take;
+    const page = async url => (await send(url)).text();
+    assert.ok((await page(saved)).includes('href="' + script + '"'));
+    assert.match(await page(script), /Audition the greeting/u);
+    assert.equal((await send(script, null, false)).ok, false);
+    const originPath = await post(base + '/content/voice/auditions', { character: character.name,
+      script: character.greeting, cardId: character.id, cardVersion: '1', cardLine: 'greeting',
+      requestId: randomUUID(), intent: 'Ask for another signal.', voice: 'espeak:en-us', seconds: '3', scopeId });
+    await complete(originPath);
+    const id = originPath.split('/').at(-1);
+    const audition = missions.auditions.read(project, id);
+    const sample = [id,'B',audition.takes.B.id].join(':');
+    const form = { scopeId, requestId: randomUUID(), take, fingerprint: source().saved.fingerprint, audition: sample };
+    assert.ok((await page(script)).includes(sample));
+    assert.equal((await send(route, { ...form, audition: [id,'B',audition.takes.A.id].join(':') })).status, 409);
+    assert.equal((await send(route, { ...form, fingerprint: 'stale' })).status, 409);
+    const stage = await post(route, { ...form, script:'Do not render this text.', provider:'elevenlabs' });
+    assert.equal(await post(route, form), stage);
+    assert.equal((await send(route, { ...form, greeting:'yes' })).status, 409);
+    const review = stage.split('/').at(-1);
+    const playback = script + '&review=' + review;
+    assert.equal((await send(playback)).status, 409);
+    const report = await complete(stage);
+    assert.equal(report.tasks.length, 2);
+    assert.ok((await page(stage)).includes(playback.replace('&','&amp;')));
+    assert.match(await page(playback), /Hear the lines/u);
+    const read = () => missions.auditions.readings.review(project, character.id, take, review);
+    const { readings } = read();
+    assert.deepEqual(readings.map(row=>row.script), ['You remember.', 'We lost the light.']);
+    for (const item of readings) {
+      const audio = store.content.voiceTake(project, item.id);
+      assert.deepEqual(audio.delivery, audition.B);
+      assert.equal(audio.voice.provider, 'espeak');
+    }
+    const keep = { intent:'keep', take, review, 'keep-A':'yes', 'keep-B':'yes' };
+    const before = store.content.filmScores(project);
+    const file = join(root, 'review-media', readings[1].audio.id);
+    const bytes = await readFile(file);
+    await writeFile(file, 'Damaged');
+    assert.equal((await send(route, keep)).status, 409);
+    assert.deepEqual(store.content.filmScores(project), before);
+    await writeFile(file, bytes);
+    const next = await post(route, keep);
+    assert.equal(await post(route, keep), next);
+    assert.equal(store.content.filmScores(project).length, before.length+2);
+    const one = await post(route, { ...keep, 'keep-A':'' });
+    assert.match(one, /parts=B$/u);
+    const picks = readings.map(row=>store.library.savedRender(row.id,row.audio).versionId);
+    assert.ok((await page(next)).includes(picks[0]));
+    assert.equal((await send(next.replace('parts=A%2CB','parts=greeting'))).status,409);
+    if (chrome) {
+      const tab = await open();
+      await tab.setViewportSize({ width:320,height:640 });
+      const fits = async () => assert.ok(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await tab.goto(origin + script);
+      await tab.getByRole('combobox', { name: 'Original audition' }).selectOption(sample);
+      await tab.locator('audio[aria-label="Original audition sample"]').waitFor({ state:'visible' });
+      await fits();
+      await tab.getByRole('link', { name:/Hear the lines/u }).click();
+      await tab.waitForURL(origin+playback);
+      await fits();
+      const keepA = tab.getByLabel('Keep reply A');
+      assert.ok(await keepA.evaluate(input => {
+        const box = input.getBoundingClientRect();
+        const label = input.labels[0].getBoundingClientRect();
+        return box.width <= 24 && label.height >= 44 && label.left === box.left;
+      }));
+      await keepA.uncheck();
+      await tab.getByRole('button', { name:'Pin and open conversation' }).click();
+      await tab.waitForURL(origin+one);
+      await fits();
+      assert.equal(await tab.locator('[name=speech-A]').inputValue(), '');
+      assert.equal(await tab.locator('[name=speech-B]').inputValue(), picks[1]);
+      assert.ok(await tab.locator('audio[aria-label="Reply B preview"]').isVisible());
+    }
+    const delivered = await complete(await post(build, { ...request, scopeId, 'speech-A':picks[0], 'speech-B':picks[1] }));
+    assert.deepEqual(Object.keys(packed(await page(download(delivered.characterScene.revisionId))).speech), ['A','B']);
+    store.library.unpin(project, picks[1]);
+    assert.equal((await send(next)).status,409);
+    const other = await post(route, { ...form, requestId:randomUUID(), scopeId:scope('yolo'), greeting:'yes' });
+    const detail = () => missions.details(project, other.split('/').at(-1));
+    assert.equal(detail().tasks.length,3);
+    assert.ok(await tick());
+    assert.ok(await tick());
+    store.library.unpin(project, source().saved.model_id);
+    assert.ok(await tick());
+    assert.ok(['failed','blocked'].includes(detail().tasks[1].run_state),detail().tasks[1].run_state);
+    assert.throws(read, /model/u);
+    assert.equal(store.catalog().length, 0);
   });

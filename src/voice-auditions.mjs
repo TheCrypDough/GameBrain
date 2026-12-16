@@ -3,6 +3,7 @@ import { required, StudioError } from './studio-fields.mjs';
 import { characterReading } from './npc-preview.mjs';
 import { canConsultSpecialists, specialistConsultant, specialistNamed } from './specialist-roster.mjs';
 import { voiceSpecialist } from './voice-runner.mjs';
+import { createReadings } from './cast/readings.mjs';
 import { auditionLine, checkDirections, deliveryLabel, scriptHash, seconds, voiceCrew } from './voice-direction.mjs';
 
 export const canRehearse = scope => Boolean(scope?.actions.includes('render') && scope.agents.includes(voiceSpecialist.id));
@@ -27,7 +28,7 @@ function performance(fields, voiceTake) {
 }
 
 export function createVoiceAuditions({ db, write, scope, mission, create, insertTask, startReady, tasks,
-  experimentWork, repairResult, batchIdPattern, projectDecisions }) {
+  experimentWork, repairResult, batchIdPattern, projectDecisions, designs }) {
   function selectedLine(projectId, fields) {
     if (![fields.cardId, fields.cardVersion, fields.cardLine].every(value => value === undefined)) {
       return characterReading(db, projectId, fields);
@@ -161,6 +162,7 @@ export function createVoiceAuditions({ db, write, scope, mission, create, insert
     const { project_id: projectId, position } = claim;
     const request = input.voiceAudition;
     authority(projectId, request, !request.source);
+    if (request.target) return readings.verify(projectId, request, position, claim.agent_id, input);
     if (request.source) {
       const selected = selection(projectId, request.source.id, request.source);
       if (position !== 1 || claim.agent_id !== voiceSpecialist.id || !isDeepStrictEqual(selected.source, request.source) ||
@@ -195,5 +197,7 @@ export function createVoiceAuditions({ db, write, scope, mission, create, insert
       WHERE m.project_id = ? AND t.input -> '$.voiceAudition.voice' IS NOT NULL ORDER BY m.rowid DESC LIMIT 12`).all(projectId);
   }
 
-  return { draft, read, recent, prepare, reuse, decide, selectedLine, checkCharacter };
+  const readings = createReadings({ db, write, designs, mission, tasks, select: selection, authority, prior,
+    create, insertTask, startReady, repairResult });
+  return { draft, read, recent, prepare, reuse, decide, selectedLine, checkCharacter, readings };
 }

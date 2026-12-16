@@ -1736,6 +1736,10 @@ In **Team → Live characters**, open a saved card. **Audition greeting** or **A
 3. Play A and B. Restart either to hear the whole line again. Under **Use take**, pin the MP3 to Library for a cut or try another line with the same settings. To tell the project team why you chose that delivery, save a project decision. Only the name, local direction, audition reference and reason go into that decision. A new line or saved direction does not replace an existing recording.
 4. **Download offline comparison** writes one HTML file with both recordings, the line, local voice, settings, waveforms and timing. Share it only if those may travel together. It excludes the project, character label, private acting note, agent replies and local paths. The character’s spoken words are audible and printed in the file.
 
+**Voice the scene.** Open a saved [character conversation](#playable-conversation) and choose **Voice the scene**. Listen to an earlier project audition. The voice worker can apply one reading’s pace, pitch and spacing to the two replies and, optionally, the greeting. Skip the greeting when it is already in the opening film. You need Render for the Voice and Narration Specialist. Reusing a completed audition works without running the model again.
+
+In the mission, choose **Hear the lines**. Compare the replies to the player’s two choices. Uncheck any lines that need another take. **Pin and open conversation** saves just the checked recordings and selects them in the editor. You can still change the take or choose **Text only** before you build. Reopening the same recordings reuses their pinned versions.
+
 These are timing sketches. A person can [record the final performance](#record-your-own-voice). Using ElevenLabs remains a separate reviewed mission. No cloud voice, voice cloning or account credits are involved in the local audition.
 
 #### Record your own voice
