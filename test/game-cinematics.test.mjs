@@ -1433,8 +1433,13 @@ test('a phone-sized Canvas can preview, save and play two moves, with pause, mut
   await page.getByRole('link', { name: 'Edit cinematics' }).waitFor();
   const saved = get(new URL(page.url()).searchParams.get('revision'));
   assert.deepEqual(await readFile(join(builds, saved.id, 'gb-cinematics/clip-1.mp4')), await readFile(join(library, clip0)));
-  const frame = page.frameLocator('iframe.web-player');
+  // The phone page and its game can both scroll when the Canvas opens.
+  // Bring the frame and the control into view before the first touch.
+  const player = page.locator('iframe.web-player');
+  await player.scrollIntoViewIfNeeded();
+  const frame = player.contentFrame();
   const action = frame.locator('#action');
+  await action.scrollIntoViewIfNeeded();
   await action.tap();
   const video = await ready(frame);
   await frame.locator('#gb-pause').tap();
