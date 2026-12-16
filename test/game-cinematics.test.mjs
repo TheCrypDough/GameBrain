@@ -149,7 +149,7 @@ test('schema 99 keeps a saved project and starts with no invented player respons
   try { assert.deepEqual(migrated.latestRevision(project), revision); } finally { migrated.close(); }
   const db = new DatabaseSync(file, { readOnly: true });
   try {
-    assert.equal(db.prepare('PRAGMA user_version').get().user_version, 104);
+    assert.equal(db.prepare('PRAGMA user_version').get().user_version, 105);
     assert.equal(db.prepare('SELECT count(*) AS n FROM return_response').get().n, 0);
     assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
   } finally { db.close(); }

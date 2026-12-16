@@ -59,6 +59,7 @@ import { comparisonSchema, createComparisonStore } from './revision-comparison.m
 import { firstPlaySchema } from './first-play.mjs';
 import { createReturnFeedback, returnFeedbackSchema } from './return-feedback.mjs';
 import { createGuestReview, guestReviewSchema } from './guest-review.mjs';
+import { invitationResponseSchema } from './invitation-responses.mjs';
 import { invitationSchema } from './launch-invitation.mjs';
 import { crewDirectionSchema, crewTestSchema } from './crew-tests.mjs';
 import { createScreeningStore, firstScreeningSchema } from './first-screening.mjs';
@@ -288,7 +289,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 104) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 105) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -407,6 +408,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 101) db.exec(crewTestSchema);
       if (version <= 102) db.exec(crewDirectionSchema);
       if (version <= 103) db.exec(invitationSchema);
+      if (version <= 104) db.exec(invitationResponseSchema);
     });
   } catch (error) {
     db.close();
@@ -1368,6 +1370,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
           json_extract(first.input, '$.specialistWork.releaseObservation.stage') AS observation_stage,
           json_extract(first.input, '$.releaseObservation.missionId') AS original_check,
           first.mission_id AS discussion_id,
+          first.input ->> '$.invitationReviewRequest.assetId' AS reader_asset,
           a.id AS review_copy,
           (SELECT id FROM marketing_asset WHERE source_task_id = posts.id AND revision_id = linked.id
             AND project_id = linked.project_id AND retired_at IS NULL LIMIT 1) AS launch_copy,

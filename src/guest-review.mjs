@@ -21,6 +21,8 @@ export const guestIndex = `
     UNION ALL SELECT 'play', id, revision_id, submitted_at, rowid, comparison_id FROM first_play
     UNION ALL SELECT 'return', id, revision_id, submitted_at, rowid, report_id FROM return_response
     UNION ALL SELECT 'choice', id, revision_id, submitted_at, rowid, NULL FROM choice_response
+    UNION ALL SELECT 'invitation', r.id, a.revision_id, r.submitted_at, r.rowid, r.asset_id
+      FROM invitation_response r JOIN marketing_asset a ON a.id = r.asset_id
     UNION ALL SELECT 'teaser', t.id, j.result ->> '$.playableTeaser.revisionId', t.submitted_at, t.rowid, NULL
       FROM teaser_response t JOIN local_job j ON j.id = t.render_id
   ) n JOIN revision v ON v.id = n.revision_id
@@ -28,7 +30,7 @@ export const guestIndex = `
 
 export const guestKinds = {
   screening: 'Film screening', play: 'Gameplay cues', return: 'Return to play',
-  choice: 'Playable film', teaser: 'Teaser'
+  choice: 'Playable film', teaser: 'Teaser', invitation: 'Launch invitation'
 };
 
 const pageSize = 6;

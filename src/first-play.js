@@ -22,7 +22,7 @@ for (const expiry of document.querySelectorAll('[data-expires]')) {
     const result = panel.querySelector('[data-copied]');
     try {
       await navigator.clipboard.writeText(link.value);
-      result.textContent = 'Copied. Share privately with one ' + (link.value.includes('/first-play#') ? 'player.' : 'viewer.');
+      result.textContent = 'Copied. Share privately with one ' + (link.value.includes('/first-invitation#') ? 'guest.' : link.value.includes('/first-play#') ? 'player.' : 'viewer.');
     } catch {
       link.focus();
       link.select();
@@ -48,6 +48,22 @@ for (const expiry of document.querySelectorAll('[data-expires]')) {
       if (result.ok) {
         const state = await result.json();
         if (state.id !== expiry.dataset.id || state.waiting !== Boolean(link)) {
+          if (panel.hasAttribute('data-reader')) {
+            const same = state.id === expiry.dataset.id;
+            panel.querySelector('[data-reader-status]').textContent = same ? 'Guest is reading' : 'Invitation closed';
+            expiry.textContent = same ? 'In use' : 'Refresh responses to continue';
+            if (link) {
+              link.value = '';
+              panel.querySelector('[data-copy]').hidden = link.closest('label').hidden = true;
+              panel.querySelector('[data-copied]').textContent = '';
+            }
+            if (!same) {
+              panel.querySelector('form').hidden = true;
+              return;
+            }
+            setTimeout(checkStatus, 4000);
+            return;
+          }
           location.reload();
           return;
         }

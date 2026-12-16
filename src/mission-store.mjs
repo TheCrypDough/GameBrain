@@ -83,6 +83,7 @@ import { storyReviewer } from './story-review.mjs';
 import { canRepairPrototype, preferredPrototypeTest, prototypeRepairInput, prototypeRepairLimits, samePrototypeTest } from './prototype-repair.mjs';
 import { editReference, prototypeEditInput } from './prototype-edit.mjs';
 import { launchTeam, marketingChannels } from './marketing-store.mjs';
+import { invitationTeam } from './invitation-advice.mjs';
 import { teaserTeam } from './teaser-advice.mjs';
 import { kitTeam, rehearsalTeam } from './kit-conversation.mjs';
 import { copyTeam } from './copy-review.mjs';
@@ -912,7 +913,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.leadReview') IS NOT NULL").get(missionId)) {
       throw new StudioError('The lead review uses the Producer, Creative Director and Main Studio Agent in order.', 409);
     }
-    if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND (json_extract(input, '$.launchRequest') IS NOT NULL OR json_extract(input, '$.teaserReviewRequest') IS NOT NULL OR json_extract(input, '$.copyReviewRequest') IS NOT NULL OR json_extract(input, '$.releaseCheckIn') IS NOT NULL OR json_extract(input, '$.releaseObservation') IS NOT NULL)").get(missionId)) {
+    if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND (json_extract(input, '$.launchRequest') IS NOT NULL OR json_extract(input, '$.invitationReviewRequest') IS NOT NULL OR json_extract(input, '$.teaserReviewRequest') IS NOT NULL OR json_extract(input, '$.copyReviewRequest') IS NOT NULL OR json_extract(input, '$.releaseCheckIn') IS NOT NULL OR json_extract(input, '$.releaseObservation') IS NOT NULL)").get(missionId)) {
       throw new StudioError('Start a new mission to change its evidence or specialist assignments.', 409);
     }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.announcementReviewRequest') IS NOT NULL").get(missionId)) {
@@ -4256,6 +4257,40 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return id;
       });
     },
+    draftInvitationReview(projectId, assetId, fields, validateTask) {
+      const { requestId, scopeId, a, b } = fields;
+      if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the responses to ask the team.', 409);
+      return write(() => {
+        const current = scope(projectId);
+        if (current?.id !== scopeId || !canConsultSpecialists(current)) {
+          throw new StudioError('Allow Plan for local specialists and review the current scope.', 409);
+        }
+        const snapshot = marketing.invitationResponses.snapshot(projectId, assetId, a, b);
+        const request = { requestId, assetId, scopeId, a, b };
+        const previous = db.prepare(`SELECT m.id, t.input FROM mission m JOIN mission_task t ON t.mission_id = m.id
+          WHERE m.project_id = ? AND t.position = 1 AND t.input ->> '$.invitationReviewRequest.requestId' = ?`).get(projectId, requestId);
+        if (previous) {
+          const saved = JSON.parse(previous.input);
+          if (!isDeepStrictEqual(request, saved.invitationReviewRequest) ||
+              !isDeepStrictEqual(snapshot, saved.specialistWork.invitationReview.snapshot)) {
+            throw new StudioError('Reopen the responses before choosing another pair.', 409);
+          }
+          return previous.id;
+        }
+        const id = create(projectId, { title: 'Compare invitations · ' + marketingChannels[snapshot.channel],
+          goal: 'Use two private first impressions to suggest one more test. Keep release and wording decisions with the creator.' });
+        for (const [turn, [name, instructions]] of invitationTeam(snapshot).entries()) {
+          const task = { specialist: name, agentId: specialistConsultant.id, action: 'plan', instructions };
+          const input = experimentWork(projectId, specialistNamed(turn === 2 ? 'Main studio agent' : name), current);
+          input.specialistWork.invitationReview = { turn, snapshot };
+          if (!turn) input.invitationReviewRequest = request;
+          validateTask(task, input);
+          insertTask(id, turn + 1, task, input);
+        }
+        if (current.mode === 'yolo') startReady(id, current);
+        return id;
+      });
+    },
     draftCopyReview(projectId, assetId, fields, validateTask) {
       const { scopeId, requestId, version } = fields;
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the copy to ask the team.', 409);
@@ -6448,6 +6483,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         launchRetest: firstInput?.launchRequest?.retest,
         releaseCheckIn: firstInput?.releaseCheckIn && { ...firstInput.releaseCheckIn, ...firstInput.specialistWork.releaseBriefing },
         releaseObservation: firstInput?.releaseObservation && { ...firstInput.releaseObservation, ...firstInput.specialistWork.releaseObservation },
+        invitationReview: firstInput?.invitationReviewRequest && { ...firstInput.invitationReviewRequest, snapshot: firstInput.specialistWork.invitationReview.snapshot },
         teaserReview: firstInput?.teaserReviewRequest && { ...firstInput.teaserReviewRequest, snapshot: firstInput.specialistWork.teaserReview },
         copyReview: firstInput?.copyReviewRequest && { ...firstInput.copyReviewRequest, ...firstInput.specialistWork.copyReview },
         announcementReview: firstInput?.specialistWork?.announcementReview,
@@ -6534,6 +6570,13 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             if (((kitId || comparisonId) && current.id !== scopeId) ||
                 rehearsalGuide(projectId, revisionId, current.id, kitId, comparisonId)?.key !== key) {
               throw new StudioError('The release step changed. Return to the conversation for the latest check.', 409);
+            }
+          }
+          if (input?.invitationReviewRequest) {
+            const { scopeId, assetId, a, b } = input.invitationReviewRequest;
+            if (current.id !== scopeId || !isDeepStrictEqual(input.specialistWork.invitationReview.snapshot,
+              marketing.invitationResponses.snapshot(projectId, assetId, a, b))) {
+              throw new StudioError('Check the current project scope and select the responses again.', 409);
             }
           }
           if (input?.teaserReviewRequest && input.teaserReviewRequest.scopeId !== current.id) {
@@ -7132,11 +7175,23 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           return { blockedReason: error.message };
         }
       }
-      const collate = releaseTeam || input?.leadReview || input?.council?.seat === 'improvement' || compareLead;
+      const readerReview = input?.specialistWork?.invitationReview;
+      if (readerReview) {
+        const { invitationReviewRequest: request } = JSON.parse(db.prepare('SELECT input FROM mission_task WHERE mission_id = ? AND position = 1')
+          .get(claim.mission_id).input);
+        try {
+          const snapshot = marketing.invitationResponses.snapshot(claim.project_id, request.assetId, request.a, request.b);
+          if (!isDeepStrictEqual(snapshot, readerReview.snapshot)) return { blockedReason: 'Reopen the original responses.' };
+        } catch (error) {
+          if (!(error instanceof StudioError)) throw error;
+          return { blockedReason: error.message };
+        }
+      }
+      const collate = readerReview || releaseTeam || input?.leadReview || input?.council?.seat === 'improvement' || compareLead;
       const launch = input?.specialistWork?.launch;
       const useLaunchLead = Boolean(launch?.channel && !launch.followUp);
       const priorLimit = input?.canvasQuestion || input?.launchLead || input?.filmPaths || input?.cameraCrew || input?.weatherPass || input?.editPlan || input?.editInspection ? 0 : input?.leadReview ? input.leadReview.priorReports ?? leadReviewTeam.length - 1
-        : releaseTeam ? claim.position - 1 : compareLead ? 2 : collate ? Object.keys(councilSeats).length - 1 : input?.council ? 0 : 1;
+        : releaseTeam || readerReview ? claim.position - 1 : compareLead ? 2 : collate ? Object.keys(councilSeats).length - 1 : input?.council ? 0 : 1;
       const prior = db.prepare(`
         SELECT t.specialist, r.answer, json_extract(t.input, '$.leadReview.roleId') AS department,
           json_extract(j.result, '$.departmentAdvice.nominee') AS nominee

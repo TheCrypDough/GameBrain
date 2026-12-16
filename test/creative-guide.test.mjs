@@ -2375,6 +2375,8 @@ function guideFixture(guideId, game, delegate, packets) {
         content = JSON.stringify(format.properties.questionFirst ? { title: 'Night shift',
           question: lines[packets.filter(item => item.releaseEvidence && item.delegatedTask).length - 1], questionFirst: packets.length % 2 === 0 }
           : Object.fromEntries(format.required.map(key => [key, format.properties[key].enum[0]])));
+      } else if (packet.invitationReview) {
+        content = JSON.stringify({ side: 'a', check: format.properties.check.enum[0] });
       } else if (packet.copyReview) {
         content = JSON.stringify(format.properties.excerpt ? { excerpt: '1', risk: format.properties.risk.enum[0] }
           : { title: 'Night shift', question: game ? 'Which pier would you choose?' : 'When do you expect the bell?', questionFirst: true });
@@ -2467,6 +2469,96 @@ function guideFixture(guideId, game, delegate, packets) {
       return { complete: true, message: { role: 'assistant', content } };
     }
   };
+}
+
+async function testInvitationGuests({ tab, project, origin, post, send, store, approve, packets, hidden, route, kit, original, suggested }) {
+  const path = route.replace(/review$/u, 'readers');
+  await tab.getByText('Test both invitations').tap();
+  await tab.waitForURL(origin + path);
+  const fresh = tab.context().browser();
+  const links = [];
+  const notes = ['I expected to wait for the first cue.', 'I thought I would choose the moment.'];
+  for (const slot of ['A', 'B']) {
+    await tab.getByText('Create private link for ' + slot).tap();
+    const section = tab.locator('[data-reader]').nth(slot === 'A' ? 0 : 1);
+    const link = await section.locator('[data-link]').inputValue();
+    links.push(link);
+    assert.ok(link.startsWith(origin + '/first-invitation#'));
+    assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth), 375);
+  }
+  for (const [index, link] of links.entries()) {
+    const context = await fresh.newContext({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
+    try {
+      const guest = await context.newPage();
+      guest.setDefaultTimeout(9000);
+      await guest.goto(link);
+      await guest.getByText('Read invitation').tap();
+      await guest.locator('[data-before]').waitFor();
+      assert.equal(guest.url(), origin + '/first-invitation');
+      assert.equal(await guest.locator('[data-words]').textContent(), index ? suggested : original);
+      assert.equal(await guest.locator('video,iframe').count(), 0);
+      for (const secret of hidden) assert.ok(!(await guest.locator('body').innerText()).includes(secret));
+      await guest.locator('[name=expectation]').fill(notes[index]);
+      await guest.locator('[data-reveal]').tap();
+      if (kit) {
+        await guest.waitForFunction(() => document.querySelector('video')?.readyState >= 1);
+        assert.ok(Math.abs(await guest.locator('video').evaluate(video => video.duration) - 1) < 0.15);
+      } else {
+        const game = guest.frameLocator('iframe');
+        await game.getByText('Land at the pier').waitFor();
+        await game.locator('button').first().tap();
+      }
+      assert.equal(await guest.evaluate(() => document.documentElement.scrollWidth), 375);
+      assert.equal(await guest.locator('[data-expectation]').textContent(), notes[index]);
+      const reaction = guest.locator('[value=' + (index ? 'matched' : 'different') + ']');
+      await guest.getByText('Answer questions ↓').tap();
+      assert.ok(await guest.locator('[data-after]').evaluate(el => el === document.activeElement));
+      await reaction.locator('..').tap();
+      assert.ok(await reaction.isChecked());
+      await guest.locator('[name=observation]').fill(index ? 'I noticed the cue immediately.' : 'It started sooner than I thought.');
+      await guest.locator('.reader-consent').tap();
+      assert.ok(await guest.locator('[name=consent]').isChecked());
+      await guest.getByRole('button', { name: 'Send both notes' }).tap();
+      await guest.getByText('Thank you. Your notes went to the creator.').waitFor();
+      assert.equal(await guest.locator('video,iframe').count(), 0);
+      assert.ok(!(await guest.locator('body').textContent()).includes(notes[index]));
+      assert.deepEqual(await context.cookies(), []);
+    } finally { await context.close(); }
+  }
+  await tab.reload();
+  const desk = tab.locator('#responses form');
+  const fields = await desk.evaluate(el => Object.fromEntries(new FormData(el)));
+  const request = { ...fields, intent: 'ask' };
+  assert.equal((await send(path, { ...request, b: fields.a })).status, 409);
+  assert.equal((await send(path, { ...request, scopeId: randomUUID() })).status, 409);
+  assert.equal(await tab.locator('[data-link]').count(), 0);
+  const start = packets.length;
+  await desk.getByText('Draft team review').tap();
+  await tab.waitForURL('**/missions/*');
+  const review = new URL(tab.url()).pathname;
+  assert.equal(await post(path, request), review);
+  const mission = review.split('/').at(-1);
+  await approve(review);
+  const team = store.missions.details(project, mission).tasks;
+  assert.deepEqual(team.map(t => t.specialist),
+    ['Marketing & Audience Lead', kit ? 'Cinematics & Editorial Lead' : 'Playability Specialist', 'Main Studio Agent']);
+  const run = packets.slice(start);
+  assert.equal(run.length, 3);
+  for (const [i, packet] of run.entries()) {
+    const data = packet.invitationReview;
+    assert.equal(data.a.expectation, notes[0]);
+    assert.equal(data.b.expectation, notes[1]);
+    assert.deepEqual(data.reports.map(r => r.report), team.slice(0, i).map(t => t.answer));
+    for (const secret of [...hidden, ...links.map(link => link.split('#')[1]), fields.a, fields.b]) {
+      assert.ok(!JSON.stringify(packet).includes(secret));
+    }
+  }
+  await tab.getByText('Return to audience responses').tap();
+  await tab.waitForURL(origin + path + '?mission=' + mission + '#team');
+  assert.ok((await tab.locator('#team').innerText()).includes(team[2].answer));
+  assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth), 375);
+  await tab.goto(origin + route);
+  return { mission, a: fields.a, b: fields.b };
 }
 
 async function compareInvitations({ store, project, send, post, approve, packets, origin, tab, hidden, follow, kit }) {
@@ -2565,7 +2657,9 @@ async function compareInvitations({ store, project, send, post, approve, packets
   assert.equal((await send(route, { ...final, intent: 'save' })).status, 409);
   assert.equal((await send(start)).headers.get('location'), route);
   assert.equal(store.catalog().length, 0);
-  return { note, id, route, suggested, original };
+  const guests = await testInvitationGuests({ tab, project, origin, post, send, store, approve, packets,
+    hidden: [...hidden, observation.observation], route, kit, original, suggested });
+  return { note, id, route, suggested, original, guests };
 }
 
 async function compareTeaserInvitations({ tab, store, base, project, revisionId, pair, origin, send, post, approve, packets,
@@ -5958,6 +6052,10 @@ for (const direction of ['game', 'film']) {
             assert.equal(item.assetId, invitation.id);
             assert.equal(item.copy, invitation.original);
             assert.equal(restored.marketing.copyReview(project, item.assetId).asset.copy, invitation.suggested);
+            const { mission, a, b } = invitation.guests;
+            const reviewed = restored.missions.details(project, mission).invitationReview;
+            assert.deepEqual(restored.marketing.invitationResponses.snapshot(project, invitation.id, a, b), reviewed.snapshot);
+            assert.equal(restored.guestReview.read(project, { guest: 'invitation.' + a }).selected.revision_id, directed.result.id);
             if (invitation.kitId) {
               const kit = id => restored.teaserKits.export(project, directed.result.id, invitation.render, id);
               const first = kit(invitation.kitId);

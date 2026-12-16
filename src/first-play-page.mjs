@@ -6,12 +6,12 @@ import { returnGoal, returnMove } from './cinematic-check.mjs';
 const script = '<script type="module" src="/first-play.js"></script>';
 
 export function invitation(active, film = false, fields = '') {
-  const person = film ? 'viewer' : 'player';
-  const test = film ? 'Screening' : 'Playtest';
+  const person = active.reader ? 'guest' : film ? 'viewer' : 'player';
+  const test = active.reader ? 'Invitation' : film ? 'Screening' : 'Playtest';
   const local = active && active.origin.startsWith('http:');
-  return `<h2>${active.invite ? 'Ready for one ' + person : test + ' in progress'}</h2>
+  return `<h2${active.reader ? ' data-reader-status' : ''}>${active.invite ? 'Ready for one ' + person : test + ' in progress'}</h2>
         <p class="cue-change">${film || !active.side ? '' : active.side === 'marker' ? 'Marker · ' : 'Sound · '}<span data-expires="${active.until}" data-id="${active.id}">15 minute link</span></p>
-        ${active.invite ? `<label>Private ${film ? 'screening' : 'play'} link<input data-link readonly autocomplete="off" value="${e(active.origin)}/first-${active.choice ? 'choice' : film ? 'screening' : 'play'}#${active.invite}"></label>
+        ${active.invite ? `<label>Private ${active.reader ? 'invitation' : film ? 'screening' : 'play'} link<input data-link readonly autocomplete="off" value="${e(active.origin)}/first-${active.reader ? 'invitation' : active.choice ? 'choice' : film ? 'screening' : 'play'}#${active.invite}"></label>
           <button type="button" class="action" data-copy>Copy link</button>
           <p role="status" data-copied></p>
           <p>${local ? 'This link works on this computer only. Use a separate guest browser profile.' :
