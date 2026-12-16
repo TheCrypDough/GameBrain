@@ -1570,6 +1570,95 @@ test('Three.js stops the clock, releases held keys and gives terminal events pri
   assert.equal(await frame.locator('dialog').count(), 0);
 });
 
+test('event rehearsal grants a separate expiring game preview with no Library footage or saved cue', async t => {
+  let now = Date.now();
+  const { game, get, send, route, base, builds, clip0 } = await studio(t, false, null, () => now);
+  const html = '<!doctype html><head><script src="entry.js"></script></head><body>Start</body>';
+  const script = "window.GameBrainCinematics?.play('Moon.rise')";
+  const { id, save, path, fields } = await game(html, {}, [{ path: 'entry.js', content: Buffer.from(script) }]);
+  const saved = await save({ when0: 'custom', event0: 'Moon.rise' });
+  const launch = '?rehearse=' + fields.fingerprint;
+  const origin = new URL((await send(path)).url).origin;
+  assert.notEqual((await fetch(origin + path + launch, { redirect: 'manual' })).status, 200);
+  assert.equal((await send(path + '?rehearse=other')).status, 409);
+  const builtIn = await game();
+  assert.equal((await send(builtIn.path + '?rehearse=' + builtIn.fields.fingerprint)).status, 409);
+  const { src } = await (await send(route(saved) + launch)).json();
+  assert.match(src, /^\/screen-assets\/[\w-]{22}\/$/u);
+  const view = await fetch(origin + src);
+  const entry = await view.text();
+  assert.match(view.headers.get('content-security-policy'), /sandbox allow-scripts allow-pointer-lock;/u);
+  assert.ok(view.headers.get('content-security-policy').includes('connect-src ' + origin + src));
+  assert.equal(view.headers.get('referrer-policy'), 'no-referrer');
+  assert.ok(entry.includes('gamebrain:rehearsal') && entry.indexOf('gamebrain:rehearsal') < entry.indexOf('entry.js'));
+  assert.doesNotMatch(entry, /Moon.rise|gb-cinematics|Private credit|private-footage/u);
+  assert.ok(!entry.includes(clip0));
+  assert.equal(await (await fetch(origin + src + 'index.html')).text(), entry);
+  assert.equal(await (await fetch(origin + src + 'entry.js')).text(), script);
+  assert.equal((await fetch(origin + src + 'gb-cinematics/clip-1.mp4')).status, 404);
+  const canvas = await (await send(base + '/canvas?revision=' + id)).text();
+  const original = canvas.match(/\/screen-assets\/[\w-]{22}\//u)[0];
+  assert.notEqual(src, original);
+  assert.equal(await (await fetch(origin + original)).text(), html);
+  assert.equal(await readFile(join(builds, get(id).id, 'index.html'), 'utf8'), html);
+  assert.doesNotMatch(await readFile(join(builds, get(saved).id, 'index.html'), 'utf8'), /gamebrain:rehearsal/u);
+  now += 16 * 60_000;
+  assert.equal((await fetch(origin + src)).status, 404);
+});
+
+test('an event picker only fills the chosen row from the current rehearsal and leaves drafts intact', live, async t => {
+  const { game, open, clip0, get } = await studio(t, true);
+  const { id, fields } = await game('<head></head><body><button>Try</button><script src="entry.js"></script></body>', {}, [
+    { path: 'entry.js', content: Buffer.from(`document.querySelector('button').onclick=async()=>{
+      const api = window.GameBrainCinematics;
+      api.reportMove('Do not collect', 'Private');
+      for (const name of ['../secret', 'a'.repeat(65), null, 'Bell.2', 'Bell.2', 'bell.2']) await api.play(name);
+      document.querySelector('button').textContent = await api.play('bell.2');
+    }`) }
+  ]);
+  const { page } = await open(id, true);
+  await page.goto(new URL(await page.getByText('Add cinematics', { exact: true }).getAttribute('href'), page.url()).href);
+  const select = page.locator('dialog select');
+  const start = page.locator('[data-find-event]');
+  const input = page.locator('[name=event1]');
+  await page.fill('[name=event0]', 'Hand.typed');
+  await page.selectOption('[name=clip0]', clip0);
+  await page.fill('[name=label]', 'Next crossing');
+  await page.getByText('Add event', { exact: true }).tap();
+  await input.fill('Keep.this');
+  await start.last().tap();
+  const frame = page.frameLocator('dialog iframe');
+  await frame.getByText('Try').tap();
+  await frame.getByText('unbound').waitFor();
+  await page.evaluate(() => {
+    const data = { type: 'gamebrain:rehearsal', name: 'Outside' };
+    window.dispatchEvent(new MessageEvent('message', { data, source: window, origin: 'null' }));
+    const source = document.querySelector('iframe').contentWindow;
+    window.dispatchEvent(new MessageEvent('message', { data, source, origin: location.origin }));
+    for (const name of ['<img>', 'A'.repeat(65), 12]) {
+      window.dispatchEvent(new MessageEvent('message', { data: { ...data, name }, source, origin: 'null' }));
+    }
+  });
+  assert.deepEqual(await select.locator('option:enabled').allTextContents(), ['Bell.2', 'bell.2']);
+  assert.ok(await page.locator('[data-use]').isDisabled());
+  assert.equal(await input.inputValue(), 'Keep.this');
+  await page.locator('[data-close]').tap();
+  await page.locator('dialog iframe').waitFor({ state: 'detached' });
+  assert.equal(await input.inputValue(), 'Keep.this');
+  await start.last().tap();
+  await frame.getByText('Try').waitFor();
+  assert.equal(await select.locator('option').count(), 0);
+  await frame.getByText('Try').tap();
+  await select.selectOption('bell.2');
+  await page.getByText('Replace event', { exact: true }).tap();
+  assert.equal(await input.inputValue(), 'bell.2');
+  assert.equal(await page.locator('[name=event0]').inputValue(), 'Hand.typed');
+  assert.equal(await page.locator('[name=clip0]').inputValue(), clip0);
+  assert.equal(await page.locator('[name=label]').inputValue(), 'Next crossing');
+  assert.equal(webBuildFingerprint(get(id)), fields.fingerprint);
+  assert.equal(await page.locator('dialog iframe').count(), 0);
+});
+
 test('an engine export can await one clip, recover from bad media and continue after a skip', live, async t => {
   const { game, clip0, bad, open, send, post, base, store, project } = await studio(t, true);
   const { save, path, fields } = await game(`<!doctype html><html><head><title>Gate</title></head><body>

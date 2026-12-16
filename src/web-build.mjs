@@ -158,6 +158,16 @@ function assetPolicy(origin, prefix, frameAncestors) {
   ].join('; ');
 }
 
+// Serve a temporary entry page with exactly the same isolation and relative
+// asset paths as the game. Never render imported HTML in a Studio document.
+export function serveRehearsal(request, response, html, origin, prefix) {
+  response.writeHead(200, {
+    'Content-Type': mime(topPage), 'Content-Length': Buffer.byteLength(html),
+    'Content-Security-Policy': assetPolicy(origin, prefix, [origin]), 'Referrer-Policy': 'no-referrer'
+  });
+  response.end(request.method === 'HEAD' ? undefined : html);
+}
+
 async function writeWebStream(output, source, limitBytes, overflow) {
   await mkdir(dirname(output), { recursive: true, mode: 0o700 });
   const sink = await open(output, 'wx', 0o600);

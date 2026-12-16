@@ -120,12 +120,22 @@ function show() {
   }
   tower.position.z = -29 + Math.max(0, stage) * 2.6;
 }
-function start() { stage = 0; lane = 0; show(); }
+function start() {
+  if (window.GameBrainCinematics?.active) return;
+  if (stage !== undefined) window.GameBrainCinematics?.reportMove?.('Restart', 'First light');
+  stage = 0;
+  lane = 0;
+  show();
+}
 function steer(index) {
-  if (ended) return;
+  const film = window.GameBrainCinematics;
+  if (ended || film?.active) return;
   lane = index - 1;
   stage = index === route[stage] ? stage + 1 : -1;
   show();
+  film?.reportMove?.('Steer ' + ['left', 'middle', 'right'][index], status.textContent);
+  const viewing = film?.play(stage < 0 ? 'Reef' : ended ? 'Harbor.arrival' : 'Light.' + stage);
+  if (film?.active) viewing.then(() => (ended ? document.querySelector('button') : canvas).focus({ preventScroll: true }));
 }
 canvas.addEventListener('pointerdown', event => {
   const rect = canvas.getBoundingClientRect();
@@ -146,12 +156,14 @@ start();
 resize();
 window.addEventListener('resize', resize);
 let last = -100;
+let time = 0;
 function render(now) {
   requestAnimationFrame(render);
+  if (window.GameBrainCinematics?.active) { last = now; return; }
   if (now - last < 40) return;
   const dt = (now - last) / 1000;
   last = now;
-  const time = now * 0.001;
+  time += dt;
   const p = sea.attributes.position;
   for (let i = 0; i < p.count; i++) p.setY(i, wave(p.getX(i), p.getZ(i) - 24, time));
   p.needsUpdate = true;

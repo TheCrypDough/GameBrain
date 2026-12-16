@@ -392,6 +392,21 @@ In Signal Keeper the goal is platform 4. Suppose you set switch C after Skip and
 
 If the move matches but the results differ, check the starting game state. If the mute settings differ, repeat both on mute to test the words alone. The time beside a move includes pauses and interruptions. One attempt cannot prove a cue works. The comparison uses game reports you choose to keep. A game can report an incorrect result. Your decision stays separate from the team’s advice and from release approval.
 
+##### Find an event by playing
+
+Start with an [uploaded browser game](#browser-export-uploads) that already calls GameBrain when something happens. Try [Beacon Run](#beacon-run-example) with a short lighthouse shot.
+
+1. In **Canvas → Add cinematics**, choose a pinned clip or [bring in a finished cut](#take-a-finished-cut-into-a-game). Choose **Find an event by playing** in the row you want to edit.
+2. Play the original game. Tap the yellow beacon on the right or press **3**. The boat reaches **Second light** and the game sends `Light.1`. Choose that name and **Use event**. If you keep sailing, choose from the events in play order. **Close** leaves the row alone.
+3. Name the revision and **Save and play**. Try the same crossing twice. Watch the clip once and skip it once. Both ways you should reach **Second light**. Choose left, then middle to reach **Safely moored**.
+4. From the saved revision, **Ask the transition team**. Give the crew a goal such as “Tap the next yellow beacon to steer the boat.” The Editor can suggest a marker, the Sound Effects Designer a captioned cue, and the Playability Specialist a test. Compare the next move on both paths, including on mute.
+
+The rehearsal shows the first 24 distinct valid names reported by the game. It keeps capitalization and ignores repeated calls. It plays without Studio clips and returns `unbound` to the game. A game can report the wrong name, so check the saved result. The list disappears when you close the window. Unchosen names, footage and raw input stay out of the team brief. The saved event name travels with the game. Keep names free of private information.
+
+If a moment never appears, try the action that changes the game state. You can type a known name manually. Games without a call at that moment need the [engine connection](#connect-another-browser-engine) below. Studio cannot infer the meaning of a button or a keypress.
+
+[Private rehearsal checks](../test/game-cinematics.test.mjs) · [Three.js import, team discussion, cue comparison and restore](../test/creative-guide.test.mjs)
+
 ##### Connect another browser engine
 
 For another engine’s **browser export**, add a call in the game’s own async event handler before exporting. In this example the event name in Studio is `gate.open`. The pause and resume functions stand for your engine’s own input, simulation and audio controls.
@@ -567,6 +582,8 @@ Choose a goal the game can show independently. A visible status such as `#status
 
 Open the mission to see the sequence of game frames and selected moves. The final frame shows where the agent stopped. Only a win goes to independent replay. Open the report for the screenshot, optional clip and exact inputs. A failed replay can become a Workbench finding. A player’s missed objective alone is insufficient evidence of a defect.
 
+##### Beacon Run example
+
 **Beacon Run** is an original [Three.js example](../fixtures/three/beacon-run/course.mjs). To build a self-contained offline game from the repository root, use Node with the project dependencies installed.
 
 ```sh
@@ -574,6 +591,8 @@ node --input-type=module -e "import {beaconRun} from './fixtures/three/beacon-ru
 ```
 
 Import the file as a private browser game. Choose phone emulation, color targets, the goal above and the objective “Choose the yellow diamond beacon each time. Avoid purple. Only click yellow.” The [test](../test/visual-player.test.mjs) ran this course with Qwen2.5 7B under Ubuntu WSL. Three choices reached the harbor, then a fresh browser repeated them without a model. This run used measured colors. Direct PNG delivery was checked with a model fixture. To repeat the live check, set `GAMEBRAIN_TEST_CHROMIUM` and `GAMEBRAIN_TEST_LIVE_PLAYER_MODEL` as above and run `node --test test/visual-player.test.mjs`.
+
+To [add a film scene](#find-an-event-by-playing), use this same HTML file. The game reports `Light.1` and `Light.2` on successful crossings, `Harbor.arrival` at the dock and `Reef` on a miss. Earlier exports need a fresh build to send those names.
 
 #### Improve from a playtest
 

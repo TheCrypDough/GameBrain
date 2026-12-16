@@ -142,7 +142,7 @@ import { createGooglePlayDistribution } from './google-play-distribution.mjs';
 import { announcementEditPage, announcementPage, artDirectionPage, artGenerationPage, artReviewPage, candidateReviewPage, cityPage, comparisonIndex, comparisonPage, creatorEditPage, earthCamerasPage, flowMediaPage, gameDesignPage, geniePlaythroughPage,
   feedbackInboxPage, feedbackThreadPage, filmPathsPage, filmRehearsalPage, gameplayPage, higgsfieldShotsPage, launchPlanPage, listingPreviewPage, modelTrialPage, musicPage,
   canvasQuestionPage, canvasReplyPlanPage, environmentPage, kimodoGenerationPage, motionbricksTransitionPage, nedoPage, releaseHistoryPage, somaMotionPage, storyboardListPage, rehearsalPage, storyboardPage, storyboardRenderPage, terrainPage, toolSearchPage, tripoModelsPage } from './studio-pages.mjs';
-import { createWebBuilds, downloadWebBuild, webBuildFingerprint } from './web-build.mjs';
+import { createWebBuilds, downloadWebBuild, serveRehearsal, webBuildFingerprint } from './web-build.mjs';
 import { createWorkbenchFiles, findingForm } from './workbench-files.mjs';
 import { maxInspectionImageBytes } from './raster-image.mjs';
 import { liveCanvasPage, liveCanvasFeed, workingPanel } from './live-canvas-page.mjs';
@@ -153,7 +153,7 @@ import { firstChoicePage, planStagePage } from './plan-stage-page.mjs';
 import { stagePlacements } from './plan-stage.mjs';
 import { soundComparison, verifiedRecording } from './sound-comparison.mjs';
 import { soundRoomPage } from './sound-room-page.mjs';
-import { cinematicSource, cinematicScenes, sceneRehearsal, assembleCinematics, assembleReturnPair, assembleReturnCue, returnPlan, returnProposal, revisedScene } from './game-cinematics.mjs';
+import { cinematicSource, cinematicScenes, rehearsalEntry, sceneRehearsal, assembleCinematics, assembleReturnPair, assembleReturnCue, returnPlan, returnProposal, revisedScene } from './game-cinematics.mjs';
 import { cueLine, returnSounds } from './transition-cues.mjs';
 import { cinematicPage, gameScenePage, returnSetupPage } from './cinematic-page.mjs';
 import { creativeGuides, transitionTeam } from './creative-guide.mjs';
@@ -435,6 +435,10 @@ async function askCanvas(runner, store, projectId, fields, source, meeting) {
 
 function askTransitionTeam(runner, store, projectId, fields, revisionId, event, returnComparisonId) {
   let transitionClue;
+  let question = required(fields.question, 'Transition question', 600);
+  if (!returnComparisonId && fields.nextAction?.trim()) {
+    question += '\nIntended next action · ' + required(fields.nextAction, 'Next player action', 120);
+  }
   if (!returnComparisonId && (fields.clueWords?.trim() || fields.clueSound)) {
     const label = cueLine(fields.clueWords, 'Words to keep');
     transitionClue = { landmark: label, caption: label, sound: choice(fields.clueSound, returnSounds, 'matching sound') };
@@ -447,7 +451,7 @@ function askTransitionTeam(runner, store, projectId, fields, revisionId, event, 
     ...Object.fromEntries(transitionTeam.map(role => ['role-' + role, 'yes']))
   }, { kind: 'direct', requestId: fields.requestId, transition: event, returnComparisonId, transitionClue,
     firstPlayId: returnComparisonId && fields.firstPlayId,
-    question: required(fields.question, 'Transition question', 600), view: { revisionId, source: 'web' } });
+    question: required(question, 'Transition question and action', 600), view: { revisionId, source: 'web' } });
 }
 
 async function canvasPlanAssignments(runner, scope, scopeId, roleIds) {
@@ -874,7 +878,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
     if (!oldest) throw new StudioError('Close another playtest first.', 429);
     screenings.delete(oldest[0]);
   }
-  function prepareScreening(revisionId, build, origin, session, canvasProject) {
+  function prepareScreening(revisionId, build, origin, session, canvasProject, rehearsal = false) {
     const now = screeningClock();
     const characters = store.npcCards.revision(revisionId);
     for (const [id, screening] of screenings) {
@@ -882,7 +886,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
     }
     const existing = !characters && [...screenings].find(([, screening]) =>
       !screening.firstPlay && screening.sessionId === session.id && screening.build.id === build.id && screening.canvasProject === canvasProject &&
-      screening.revisionId === revisionId && !screening.npc);
+      screening.revisionId === revisionId && screening.rehearsal === rehearsal && !screening.npc);
     let id = existing?.[0];
     if (!id) {
       reserveScreening();
@@ -890,7 +894,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
     }
     const minutes = build.playableFilm ? 60 : 15;
     const duration = minutes * 60 * 1000;
-    screenings.set(id, { build, origin, sessionId: session.id, revisionId, canvasProject, duration, until: now + duration,
+    screenings.set(id, { build, origin, sessionId: session.id, revisionId, canvasProject, rehearsal, duration, until: now + duration,
       npc: characters && npcPreview?.start(characters) });
     return { src: `/screen-assets/${id}/`, characters };
   }
@@ -1419,6 +1423,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         if (!screening) {
           throw new StudioError('Open a new preview from the revision in Studio.', 404);
         }
+        if (screening.rehearsal && (!file || file === 'index.html')) {
+          const html = await rehearsalEntry(webBuilds, screening.build);
+          return serveRehearsal(request, response, html, origin, `/screen-assets/${id}/`);
+        }
         // Guest access expires at the original invitation deadline, even during playback.
         if (screening.build.playableFilm && !screening.firstPlay) screening.until = screeningClock() + screening.duration;
         return await webBuilds.serve(request, response, screening.build, file, origin, `/screen-assets/${id}/`);
@@ -1673,6 +1681,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           const source = await cinematicSource(webBuilds, build, previous?.kind);
           if (previous && previous.fingerprint !== source.fingerprint) throw new StudioError('The original game changed.', 409);
+          if (method === 'GET' && url.searchParams.has('rehearse')) {
+            if (source.kind !== 'custom' || url.searchParams.get('rehearse') !== source.fingerprint) {
+              throw new StudioError('Reopen the saved browser export.', 409);
+            }
+            const { src } = prepareScreening(revisionId, build, origin, session, undefined, true);
+            return canvasReply(response, { src });
+          }
           const incoming = url.searchParams.get('scene');
           const scenes = cinematicScenes(store, projectId, previous, incoming, url.searchParams.get('track'));
           if (method === 'GET') {
@@ -1682,7 +1697,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const scope = store.missions.scope(projectId);
             const canPlan = previous && canConsultSpecialists(scope) && canPlanCanvasReply(scope) &&
               runner.localTextConfigured !== false && typeof runner.validateTask === 'function';
-            response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'; media-src 'self'");
+            const rehearsal = source.kind === 'custom' ? `; frame-src ${origin}/screen-assets/; connect-src 'self'` : '';
+            response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'; media-src 'self'" + rehearsal);
             return page(response, cinematicPage(project, { revisionId, label, currentId, current, previous, source,
               cuts: !incoming && reviewMedia && libraryFiles ? store.content.recentGameCuts(projectId) : [],
               clips: store.library.videoSources(projectId), scope: canPlan && scope, incoming, scenes, replace }));

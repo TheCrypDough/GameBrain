@@ -87,12 +87,14 @@ function eventRow({ source, clips, incoming, scenes, previous, replace }, cue, i
   }
   return `<fieldset class="environment-keyframes">
     <legend>Event <span data-number>${index + 1}</span></legend>
-    <label>When to play<select name="when${index}" data-key="when">${[...source.events].map(([id, title]) =>
-      `<option value="${e(id)}"${when === id ? ' selected' : ''}>${e(title)}</option>`).join('')}</select></label>
+    ${source.kind === 'custom' ? `<input type="hidden" name="when${index}" data-key="when" value="custom">
+      <button type="button" class="quiet" data-find-event hidden>Find an event by playing</button>
+      <label>Event name in your game<input name="event${index}" data-key="event" autocapitalize="off" spellcheck="false"
+        placeholder="gate.open" maxlength="64" required value="${e(cue?.event ?? '')}"></label>` :
+      `<label>When to play<select name="when${index}" data-key="when">${[...source.events].map(([id, title]) =>
+        `<option value="${e(id)}"${when === id ? ' selected' : ''}>${e(title)}</option>`).join('')}</select></label>`}
     ${source.events.has('move') ? `<label>Move number<input type="number" name="move${index}" data-key="move"
       value="${move ? move[1] : index + 1}" min="1" max="999999" required></label>` : ''}
-    ${source.kind === 'custom' ? `<label>Event name in your game<input name="event${index}" data-key="event"
-      placeholder="gate.open" maxlength="64" required value="${e(cue?.event ?? '')}"></label>` : ''}
     <label>Video version<select name="clip${index}" data-key="clip" required>
       <option value="">${missing ? 'No longer pinned · choose a replacement' : 'Choose a pinned video'}</option>
       ${clips.map(clip => `<option value="${e(clip.version_id)}" data-src="/studio/library/assets/${e(clip.asset_id)}/versions/${e(clip.version_id)}/preview"
@@ -107,6 +109,23 @@ function eventRow({ source, clips, incoming, scenes, previous, replace }, cue, i
   </fieldset>`;
 }
 
+function eventFinder() {
+  return `<dialog class="event-finder" aria-labelledby="finder-heading">
+    <header><h2 id="finder-heading">Find an event</h2><button type="button" class="quiet" data-close>Close</button></header>
+    <p>Play without clips. When you reach the moment you want, choose its event below.</p>
+    <div data-stage></div>
+    <p class="meta" role="status"></p>
+    <div data-choices hidden>
+      <label>Events in play order<select></select></label>
+      <button type="button" class="action" data-use>Use event</button>
+    </div>
+    <details><summary>Missing an event?</summary>
+      <p>Try a different move. The game needs to call GameBrainCinematics.play when the action succeeds.
+        Close this window for a code example. You can also type a known name by hand.</p>
+    </details>
+  </dialog>`;
+}
+
 function savedEvent(kind, event) {
   return `<option value="${e(event)}">${e(storyEvent(kind, event).label)}</option>`;
 }
@@ -119,6 +138,9 @@ function team(base, { previous, current, scope }) {
       <input type="hidden" name="intent" value="team"><input type="hidden" name="requestId" value="${randomUUID()}">
       <input type="hidden" name="scopeId" value="${e(scope.id)}">
       <label>Saved event<select name="transition">${previous.cues.map(cue => savedEvent(previous.kind, cue.event)).join('')}</select></label>
+      ${previous.kind === 'custom' ? `<label>What should the player do next? (optional)
+        <input name="nextAction" maxlength="120" placeholder="Steer toward the next yellow light">
+      </label><p class="meta">Give the team a goal and a control to work with. The event name alone may mean little outside your game.</p>` : ''}
       <label>Ask the team<textarea name="question" rows="4" maxlength="600" required>How can the cut and sound tell me what to do next? Teach me how to check that skipping works just as well.</textarea></label>
       <details><summary>Keep a clue in both proposals</summary>
         <p>Use the same words on the marker and in the sound caption. Fill in both fields or leave both for the team.</p>
@@ -126,8 +148,8 @@ function team(base, { previous, current, scope }) {
         <label>Matching sound<select name="clueSound"><option value="">Let the team choose</option>
           ${Object.entries(returnSounds).map(([key, title]) => `<option value="${key}">${e(title)}</option>`).join('')}</select></label>
       </details>
-      <p class="meta">The team gets the saved event, your question and any clue you specify. Describe what you saw or heard. The video and unsaved edits stay here.</p>
-      <button>${scope.mode === 'yolo' ? 'Run local team discussion' : 'Draft team discussion'}</button>
+      <p class="meta">The team gets the saved event and this brief. Describe what you saw or heard. The video and unsaved edits stay here.</p>
+      <button class="action">${scope.mode === 'yolo' ? 'Run local team discussion' : 'Draft team discussion'}</button>
     </form>` : `<p><a href="${base}/missions?agents=1#scope">Set up local planning</a> for specialist conversations and the Main Studio Agent.</p>`}
   </section>`;
 }
@@ -139,7 +161,8 @@ function coaching(kind) {
     <p>Watch once, then restart and skip. Check the next gold ring, score and shields.
       Even in Race, the next leg waits for you to steer. Gates without a scene keep their usual pace.</p>`;
   if (kind === 'custom') return `<h2>Connect a browser export</h2>
-    <p>Choose a name that the game calls exactly, including case. In the game’s async event handler, pause gameplay and sound, then call</p>
+    <p>If the game already calls GameBrain, play to find a moment or enter its exact name. Rehearsal names stay in this tab until you choose one and save.</p>
+    <p>To connect a new moment, pause gameplay and sound in the game’s async event handler, then call</p>
     <p><code>await window.GameBrainCinematics?.play('gate.open')</code></p>
     <p>Resume after the promise settles, including a skip or playback error. Check the export allows local scripts, styling and video. A name alone cannot trigger a clip.</p>
     <details><summary>Show the first move in a private comparison</summary>
@@ -169,6 +192,7 @@ export function cinematicPage(project, settings) {
         · ${scene.durationSeconds.toFixed(2)} s${scene.captions ? ' · With captions' : ''}</p>
         <p>${settings.replace ? 'Preview the replacement at the reviewed event. Save it to repeat the earlier test with both cues.' : previous ? 'Try a replacement below or add an event.' :
           'Your cut is selected. Pick when it should play.'} Save a private revision when ready.</p>` : ''}
+      ${clips.length && source.kind === 'custom' ? eventFinder() : ''}
       ${clips.length ? `<form method="post" data-cinematics data-limit="${maxCues}">
         <input type="hidden" name="fingerprint" value="${source.fingerprint}">
         <div data-events>${(previous?.cues ?? [null]).map((cue, index) => eventRow(settings, cue, index)).join('')}</div>
@@ -178,7 +202,7 @@ export function cinematicPage(project, settings) {
           <label class="row"><input name="clearCues" value="yes" type="checkbox">Remove gameplay cues in this revision</label>` : ''}
         <label>New revision name<input name="label" maxlength="80" required placeholder="First crossing · cut 1"></label>
         <p>The video travels with the game in downloads and releases. Check your rights and credits before sharing.</p>
-        <button>Save and play</button>
+        <button class="action">Save and play</button>
       </form>` : settings.cuts?.length ? '' : `<p>Pin an MP4 or WebM to this game to choose your first event.</p>`}
       <p>Game source · <a href="${base}/canvas?revision=${revisionId}">${e(label)}</a></p>
       ${previous ? `<p><a href="${base}/revisions/${currentId}/cinematics/returns">Compare two cues in the saved game</a></p>` : ''}

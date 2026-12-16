@@ -114,6 +114,8 @@ A timed excerpt of a specific recording placed on a cut as music or a sound effe
 
 A video that plays at a particular moment in a browser game. An event ties one saved move, decision or outcome to one pinned video version. A finished cut can come from a different project. The creator explicitly pins it to the game, then saves the event in a new revision. That revision includes its own video and any timed captions supplied with the cut. A replacement keeps the event’s gameplay hint unless the creator removes it. A sample rehearsal plays the private render directly and creates no pin or revision.
 
+An event rehearsal runs the original browser export in isolation. Its game code can report names as the creator plays. Choosing one fills a draft. Only saving the revision binds that name to a clip. The name tells the team where a cut belongs. The creator can describe the intended next action separately.
+
 ### Return to play
 
 The moment gameplay resumes after a cinematic. Try watching to the end and skipping. Both should leave the player in the same state with a clear next action. The transition team can suggest cues and tests for a saved event. The creator judges the picture, sound and controls.
