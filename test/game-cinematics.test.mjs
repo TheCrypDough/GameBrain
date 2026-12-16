@@ -7,6 +7,7 @@ import { createServer as httpsServer } from 'node:https';
 import { copyFile, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { promisify } from 'node:util';
 import { guidedGame } from '../src/guided-game.mjs';
@@ -130,6 +131,29 @@ async function studio(t, playable = false, model, screeningClock, withQa = false
   }
   return { store, project, scopeId, other, game, pin, open, clip0, bad, builds, library, base, send, post, get, route, worker, runner, webBuilds, root };
 }
+
+test('schema 99 keeps a saved project and starts with no invented player responses', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'gb-return-upgrade-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const file = join(root, 'studio.sqlite');
+  const store = openStudio(file);
+  let project, revision;
+  try {
+    project = store.createProject({ title: 'Docking', creator: 'Player', description: 'Return safely.', media: 'game' });
+    store.addRevision(project, { label: 'First cut', destination: 'browser', url: 'https://example.com/dock', notes: 'Private.' });
+    revision = store.latestRevision(project);
+  } finally { store.close(); }
+  const old = new DatabaseSync(file);
+  try { old.exec('DROP TABLE return_response; PRAGMA user_version = 99;'); } finally { old.close(); }
+  const migrated = openStudio(file);
+  try { assert.deepEqual(migrated.latestRevision(project), revision); } finally { migrated.close(); }
+  const db = new DatabaseSync(file, { readOnly: true });
+  try {
+    assert.equal(db.prepare('PRAGMA user_version').get().user_version, 100);
+    assert.equal(db.prepare('SELECT count(*) AS n FROM return_response').get().n, 0);
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+  } finally { db.close(); }
+});
 
 test('the longest cinematic request fits the source reviewer and retains its exact event', () => {
   const eventName = 'e'.repeat(64);

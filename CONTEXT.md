@@ -134,7 +134,7 @@ When a creator changes the video or captions at just that event, they can repeat
 
 ### First play
 
-A creator invites one person to play one version of a gameplay cue comparison without seeing Studio, the alternative cue or earlier judgments. The invitation expires. A response the player chooses to share stays on that comparison and revision. The player's words, an optional move reported by the game and the creator's verdict are three different kinds of evidence. The creator can include one response in a private transition team review.
+A creator invites one person to try one version of a gameplay cue comparison or the exact game from a Watch and Skip check. The guest sees the game without Studio, the expected move or earlier judgments. The invitation expires. Shared responses stay on the original report or comparison and its revision. Keep the player's words, any first move they choose to share, the automated result and the creator's verdict distinct. The creator can include one response in a private transition team review.
 
 ### Playable rehearsal
 

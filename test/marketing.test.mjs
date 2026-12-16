@@ -1047,7 +1047,7 @@ test('plans a channel handoff before launch and attributes activity to the exact
   } finally { upgraded.close(); }
   const check = new DatabaseSync(prior, { readOnly: true });
   try {
-    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 99);
+    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 100);
     assert.deepEqual(check.prepare('PRAGMA foreign_key_check').all(), []);
   } finally { check.close(); }
   store.marketing.retireMedia(project, selected.id);

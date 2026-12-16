@@ -72,8 +72,8 @@ import { canConsultSpecialists, departments, findSpecialist, specialistConsultan
 import { createSourceReviewRunner, sourceSpecialist } from './source-review.mjs';
 import { listSourceFolder, readSelected, suggestSourceFiles } from './source-files.mjs';
 import { createStudioSessions } from './studio-sessions.mjs';
-import { choiceSubject, createFirstPlays, retestSubject } from './first-play.mjs';
-import { firstPlayDesk, firstPlayPage } from './first-play-page.mjs';
+import { choiceSubject, createFirstPlays, retestSubject, returnSubject } from './first-play.mjs';
+import { firstPlayDesk, firstPlayPage, returnDesk } from './first-play-page.mjs';
 import { firstChoiceDesk, firstChoiceGuest } from './first-choice-page.mjs';
 
 import { firstScreeningDesk, firstScreeningPage } from './first-screening-page.mjs';
@@ -310,7 +310,7 @@ const editorRegressionRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/
 const feedbackFindingRoute = new RegExp(`^/studio/projects/(${uuid})/feedback/(${uuid})/finding$`);
 const feedbackUpdateRoute = new RegExp(`^/studio/projects/(${uuid})/feedback/(${uuid})/updates$`);
 const sourceReviewRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/source-review(/files)?$`);
-const browserQaRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/browser-qa(?:/([a-f0-9]{64})/(screenshot|inspection|finding|record|clip|pin|cut|improve|retest))?$`);
+const browserQaRoute = new RegExp(`^/studio/projects/(${uuid})/workbench/browser-qa(?:/([a-f0-9]{64})/(screenshot|inspection|finding|record|clip|pin|cut|improve|retest|first-play))?$`);
 const publicAssetsRoute = new RegExp(`^/play-assets/(${uuid})/(.*)$`);
 const privateAssetsRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/(.*)$/u;
 const npcDialogueRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/\.gamebrain\/characters(?:\/([a-z][a-z0-9-]{0,31}))?$/u;
@@ -454,6 +454,7 @@ function askTransitionTeam(runner, store, projectId, fields, revisionId, event, 
     ...Object.fromEntries(transitionTeam.map(role => ['role-' + role, 'yes']))
   }, { kind: 'direct', requestId: fields.requestId, transition: event, returnComparisonId, transitionClue,
     firstPlayId: returnComparisonId && fields.firstPlayId, exitReportId: !returnComparisonId && fields.exitReportId,
+    exitReplyId: !returnComparisonId && fields.exitReplyId,
     question: required(question, 'Transition question and action', 600), view: { revisionId, source: 'web' } });
 }
 
@@ -864,7 +865,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
   const screenings = new Map();
   const firstPlays = createFirstPlays({ sessions, clock: screeningClock, comparisons: store.comparisons,
     firstScreenings: store.firstScreenings, choiceResponses: store.choiceResponses,
-    teaserResponses: store.teaserResponses, screenings, reserveScreening });
+    teaserResponses: store.teaserResponses, returnFeedback: store.returnFeedback, screenings, reserveScreening });
 
   async function inviteViewer(session, projectId, revisionId, checkHost, trial) {
     if (!reviewMedia) throw new StudioError('The private preview is unavailable.', 404);
@@ -1750,6 +1751,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'; media-src 'self'" + rehearsal);
             return page(response, cinematicPage(project, { revisionId, label, currentId, current, previous, source, checkedEvent, eventReport, retryExit,
               exitCheck: check && { ...check.cinematicReturn, id: check.id },
+              guest: url.searchParams.has('response') && store.returnFeedback.get(check, url.searchParams.get('response')),
               cuts: !incoming && reviewMedia && libraryFiles ? store.content.recentGameCuts(projectId) : [],
               clips: store.library.videoSources(projectId), scope: canPlan && scope, incoming, scenes, replace }));
           }
@@ -3669,6 +3671,30 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const project = store.project(projectId);
           const base = `/studio/projects/${projectId}`;
           back = `${base}/workbench/browser-qa`;
+          if (reportAction === 'first-play' && (method === 'GET' || method === 'POST')) {
+            if (project.media !== 'game' || !webBuilds) throw new StudioError('Choose a saved browser game.', 409);
+            const subject = returnSubject(reportId);
+            const target = originalExit(store.browserQaJobs, projectId, reportId);
+            if (method === 'POST') {
+              const fields = await formData(request);
+              if (!fields.close) {
+                if (fields.revisionId !== target.original.id || fields.manifestSha256 !== target.report.manifestSha256) {
+                  throw new StudioError('Review the tested game before creating a link.', 409);
+                }
+                await webBuilds.verify(target.original.build);
+              }
+              if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.', 401);
+              if (fields.close) firstPlays.cancel(session, subject, fields.close);
+              else firstPlays.inviteReturn(session, projectId, originalExit(store.browserQaJobs, projectId, reportId));
+              return redirect(response, path);
+            }
+            const current = firstPlays.current(session, subject);
+            if (url.searchParams.has('status')) return canvasReply(response, { id: current?.id, waiting: Boolean(current?.invite) });
+            const earlier = target.check.baseline && store.browserQaJobs.get(projectId, target.check.baseline.id);
+            response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'; connect-src 'self'");
+            return page(response, returnDesk(project, target, current, store.returnFeedback.list(target.report),
+              earlier && store.returnFeedback.list(earlier), store.returnFeedback.discussions(projectId, target.report)));
+          }
           if (reportAction === 'retest' && (method === 'GET' || method === 'POST')) {
             if (project.media !== 'game' || !webBuilds || !libraryFiles) throw new StudioError('Open a saved browser game.', 409);
             const reports = store.browserQaJobs;

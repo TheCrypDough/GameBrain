@@ -3386,6 +3386,7 @@ function exitReport(base, revisionId, reportId, check) {
       ? 'Repeat the move by hand before editing the scene. Check that the game returned control.'
       : 'Both paths worked. Can a new player tell what to do without being told?'}</p>
     <a href="${base}/canvas?revision=${e(revisionId)}">Play this game</a> ·
+    <a href="${base}/workbench/browser-qa/${e(reportId)}/first-play">Invite a first-time player</a> ·
     <a href="${base}/revisions/${e(revisionId)}/cinematics?returnReport=${e(reportId)}#return-to-play">Review with the transition team</a> ·
     <a href="${base}/workbench/browser-qa/${e(reportId)}/retest">Improve and retest</a>
   </section>`;
