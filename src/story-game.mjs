@@ -124,7 +124,10 @@ export function validateStory(input) {
 }
 
 export function storyGame(input) {
-  const game = validateStory(input);
+  return renderStory(validateStory(input));
+}
+
+function renderStory(game) {
   // Model text only enters a JSON data block. The player renders it through textContent.
   const json = JSON.stringify(game).replaceAll('<', '\\u003c');
   const player = game.endingSound || game.turns.some(turn => turn.sound) ? withSound : template;
@@ -152,7 +155,8 @@ export async function readStory(webBuilds, build) {
 
 export function editStory(original, fields) {
   const { title, objective, theme, ending } = fields;
-  return Buffer.from(storyGame({ title, objective, theme, ending, endingSound: fields.endingSound ?? original.endingSound,
+  const story = validateStory({ title, objective, theme, ending, endingSound: fields.endingSound ?? original.endingSound,
     turns: original.turns.map((turn, i) => ({ scene: fields['scene' + i], advance: fields['advance' + i], sound: fields['sound' + i] ?? turn.sound,
-      mistake: fields['mistake' + i], setback: fields['setback' + i] })) }));
+      mistake: fields['mistake' + i], setback: fields['setback' + i] })) });
+  return { story, content: Buffer.from(renderStory(story)) };
 }

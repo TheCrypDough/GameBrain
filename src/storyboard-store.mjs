@@ -54,7 +54,7 @@ function boardContent({ id, version, saved_at, ...content }) {
   return content;
 }
 
-export function createStoryboardStore(db, write, project, projectBrief) {
+export function createStoryboardStore(db, write, project, projectBrief, rehearsalSaves) {
   const media = `SELECT v.id, v.asset_id, v.label, v.sha256, a.title
     FROM project_library_version p JOIN library_version v ON v.id = p.version_id
     JOIN library_asset a ON a.id = v.asset_id WHERE p.project_id = ?`;
@@ -201,7 +201,9 @@ export function createStoryboardStore(db, write, project, projectBrief) {
         setStandIns(content, fields);
         if (latest.version <= version + 1 && isDeepStrictEqual(content, boardContent(latest))) return latest.version;
         if (latest.version !== version) throw new StudioError('Open the latest storyboard to save your timing.', 409);
-        return save(id, version + 1, content);
+        const saved = save(id, version + 1, content);
+        rehearsalSaves.record(projectId, { kind: 'film', id, version }, fields, saved, content);
+        return saved;
       });
     },
     create(projectId, fields, plan, rehearsal = false) {

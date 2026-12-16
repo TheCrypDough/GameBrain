@@ -785,6 +785,8 @@ export function liveCanvasPage(project, settings) {
           </div>
           <div class="lc-screen">${preview(base, settings)}${trial?.crewTest && timed ?
             '<button type="button" data-restore-picture hidden>Sound only · Show picture</button>' : ''}</div>
+          ${settings.kept ? `<p class="lc-kept"><a ${open} href="${target}/story#crew">${e(settings.kept.review.point.label)} · Replay the saved change ↗</a>
+            <br>Kept from ${e(settings.kept.name)} · ${e(settings.kept.review.steps[2].advice.check)}</p>` : ''}
           ${settings.teaserMoment ? `<a class="lc-teaser" ${open} href="${momentPath(base, selected.id, settings.teaserMoment)}">Make a teaser ↗</a>` : ''}
           ${sceneHistory(project.id, target, settings)}
           ${discussion ? '' : trial ? checkPanel(base, trial) : productionPanel(base, settings) + crewReview(base, settings)}

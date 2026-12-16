@@ -1842,7 +1842,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           const review = store.missions.rehearsalReview(projectId, source, id);
           const scope = store.missions.scope(projectId);
-          const html = rehearsalPanel(projectId, moments, review, { scope, configured,
+          const html = rehearsalPanel(projectId, moments, review, { scope, configured, kept: store.keptTrial(projectId, source),
             current, dispatch: missionDispatch, initial: Boolean(prototypeWorkspace) });
           if (inline) return canvasReply(response, { html, id: review?.id,
             ...(current && review && !review.stale && access(scope, firstScope)) });
@@ -1884,13 +1884,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (fields.intent) throw new StudioError('Choose a story editor action.');
           const sha256 = build.files[0].sha256;
           if (fields.sha256 !== sha256) throw new StudioError('Reopen the game to review its current decisions.', 409);
-          const content = editStory(story, fields);
+          const { story: edited, content } = editStory(story, fields);
           const id = await webBuilds.assemble([{ path: 'index.html', content }], candidate => {
             if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before saving.', 401);
-            return store.addRevision(projectId, { label: fields.label, destination: 'browser',
-              notes: `Illustrated game edited from ${label}. Playtest this version separately.` }, null, null,
-            { ...candidate, storyEdit: { revisionId, sha256, storyVersion,
-              ...(build.storyEdit?.briefId && { briefId: build.storyEdit.briefId }) } });
+            return store.saveStoryEdit(projectId, fields, { ...candidate, storyEdit: { revisionId, sha256, storyVersion,
+              ...(build.storyEdit?.briefId && { briefId: build.storyEdit.briefId }) } }, edited);
           });
           return redirect(response, `/studio/projects/${projectId}/canvas?revision=${id}`);
         }
@@ -1970,7 +1968,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               return redirect(response, `${base}/content/storyboards/${id}/1/rehearse`);
             }
             const label = required(fields.label, 'Revision label', 80);
-            const content = editStory(story, fields);
+            const { content } = editStory(story, fields);
             const prior = store.ideaStory(projectId, idea.brief_id, label);
             if (prior && prior.sha256 !== digest(content).toString('hex')) {
               throw new StudioError('That revision name is already in use. Choose a new name to save your changes.', 409);
@@ -2602,6 +2600,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             releaseStep: stepFor(selected?.id),
             checkIn,
             direction: !trial && ['web', 'preview'].includes(view?.id) && store.productionDirection(projectId, selected),
+            kept: illustrated && !trial && store.keptTrial(projectId, { kind: 'game', id: selected.id }),
             clueReport: illustrated ? store.missions.clueReport(projectId, selected.id) : undefined,
             writingReport: illustrated ? store.missions.clueReport(projectId, selected.id, null, 'writing') : undefined,
             variants, view, screening, track, flight, rescue, illustrated, cinema, filmPaths, scenes, teaserMoment, note, latest, working, voice, trial }));

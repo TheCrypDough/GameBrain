@@ -204,7 +204,7 @@ const allowsFrozenDesktopStartup = (scope, inputs) => scope.actions.includes('te
   inputs?.every(input => scope.agents.includes(input?.desktopStartupAssignment?.agentId ?? desktopStartupSpecialist.id));
 
 export function createMissionStore(db, write, requireProject, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
-  marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserReports, canvasVersions, content, canvas, playableFilms, releaseGuide) {
+  marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserReports, canvasVersions, content, canvas, playableFilms, releaseGuide, rehearsalSaves) {
   const teamChecks = createTeamChecks(db, canvasOption, browserReports);
   const revisionCrew = createRevisionCrew(db, canvas, playableFilms, canvasOption);
   const crewTests = createCrewTests(db, write, canvasOption, revisionCrew);
@@ -3913,6 +3913,19 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         const observation = fields.observation?.trim() ? required(fields.observation, 'Observation', 400) : '';
         const point = { ...selected, observation };
         const { previousId, option } = fields;
+        // Only an explicit replay reply carries the last lead's question
+        // across versions. Do not copy the earlier private conversation.
+        if (fields.answerTrial !== undefined) {
+          const kept = rehearsalSaves.get(projectId, source);
+          if (!kept || kept.review.stale || kept.review.id !== fields.answerTrial ||
+              kept.review.point.index !== point.index || previousId !== undefined || option !== undefined) {
+            throw new StudioError('Answer the saved trial from its own decision or shot.', 409);
+          }
+          if (!observation) throw new StudioError('Describe what happened when you replayed the saved version.');
+          const lead = kept.review.steps[2];
+          point.kept = { author: kept.name, field: kept.advice.field, label: kept.advice.label,
+            lead: lead.name, check: lead.advice.check };
+        }
         if (previousId !== undefined || option !== undefined) {
           if (!batchIdPattern.test(previousId ?? '') || !observation) {
             throw new StudioError('Choose the trial and describe what happened.');
@@ -3946,8 +3959,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           goal: 'Ask the ' + point.earlier.name + ' to revise this trial of ' + point.label +
             ' and compare the two versions.\nCreator observation · ' + observation +
             (point.words ? '\nKeep these words · ' + point.words : point.setting ? '\nUse this setting · ' + point.setting : '')
-        } : { title: 'Compare two changes · ' + point.label,
-          goal: 'Suggest two independent edits to ' + point.label + ' and one thing to check in a private replay.' +
+        } : { title: (point.kept ? 'After replay · ' : 'Compare two changes · ') + point.label,
+          goal: (point.kept ? 'The creator kept the ' + point.kept.author + ' trial. ' + point.kept.lead + ' asked “' + point.kept.check + '”\n' : '') +
+            'Suggest two independent edits to ' + point.label + ' and one thing to check in a private replay.' +
             (observation ? '\nCreator observation · ' + observation : '') });
         const instructions = point.earlier ? [
           'Turn the creator’s observation into a revision brief for the ' + point.earlier.name + '.',
@@ -3987,18 +4001,19 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         ...(!stale && detail.state === 'draft' && current.mode === 'mission' && { reviewKey: detail.reviewKey }) };
     },
     rehearsalDiscussion(projectId, id) {
-      // Only a creator's explicit follow-up appears in Project conversation.
-      // An isolated trial, an unsent note and all other projects stay out.
+      // Only a follow-up, replay reply or saved trial enters the conversation.
       const row = db.prepare(`SELECT m.id, t.input -> '$.rehearsalRequest.source' AS source
         FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
-        WHERE m.project_id = ? AND t.input ->> '$.rehearsalRequest.previousId' IS NOT NULL
+        WHERE m.project_id = ? AND (t.input ->> '$.rehearsalRequest.previousId' IS NOT NULL
+          OR t.input ->> '$.specialistWork.rehearsalReview.kept' IS NOT NULL
+          OR EXISTS (SELECT 1 FROM rehearsal_save s WHERE s.mission_id = m.id))
         AND (? IS NULL OR m.id = ?) ORDER BY m.rowid DESC LIMIT 1`).get(projectId, id ?? null, id ?? null);
-      if (!row && id != null) throw new StudioError('Open the follow-up in its original project.', 404);
+      if (!row && id != null) throw new StudioError('Open the discussion in its original project.', 404);
       if (!row) return;
       const source = JSON.parse(row.source);
       const title = source.kind === 'film' ? storyboards.get(projectId, source.id, source.version).title + ' · v' + source.version :
         clueSource(projectId, source.id).label;
-      return { ...this.rehearsalReview(projectId, source, row.id), title };
+      return { ...this.rehearsalReview(projectId, source, row.id), title, saves: rehearsalSaves.destinations(projectId, row.id) };
     },
     stageTeam(projectId, board) {
       const row = db.prepare(`SELECT m.id, x.result -> '$.staging' AS artist, y.result -> '$.staging' AS editor
