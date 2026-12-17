@@ -1,6 +1,6 @@
 extends Control
 
-# Both cameras follow one take. Only Film treats the second signal as input.
+# Both cameras follow one take. Only Film turns on the second signal.
 const FPS = 24
 const FIRST = 16
 const TURN = 54
@@ -12,7 +12,16 @@ const SUN = Color("ffbd58")
 const INK = Color("0b1721")
 const MUTED = Color("b0cad6")
 
-enum Mode { READY, FILM, PLAY, REPLAY }
+enum Mode { READY, FILM, PLAY, REPLAY, INTRO }
+
+# Only the foreground prompt can take Skip. On the other side the scene
+# listens for a new event. A held button must not become a player action.
+class IntroPrompt extends Control:
+    signal skipped
+    func _gui_input(event):
+        if event.is_action_pressed(&"north_sound_turn"):
+            accept_event()
+            skipped.emit()
 
 @onready var stage = $Picture/View/Harbor
 @onready var anim: AnimationPlayer = stage.get_node("AnimationPlayer")
@@ -23,6 +32,10 @@ var offset = 0
 var sample = 0
 var turn = -1
 var last_input = -1
+var change = -1
+var last_change = -1
+var prompt = IntroPrompt.new()
+var combined = Button.new()
 var elapsed = 0.0
 var playing = false
 var held = false
@@ -36,7 +49,7 @@ var watch = Button.new()
 var play = Button.new()
 var action = Button.new()
 var repeat = Button.new()
-var buttons = [watch, play, action, repeat]
+var buttons = [watch, play, combined, action, repeat]
 var rail = ColorRect.new()
 var progress = ColorRect.new()
 var marks = [ColorRect.new(), ColorRect.new()]
@@ -97,8 +110,16 @@ func _ready():
     repeat.text = "Replay turn"
     watch.pressed.connect(start.bind(Mode.FILM))
     play.pressed.connect(start.bind(Mode.PLAY))
+    combined.text = "Watch & play"
+    combined.pressed.connect(start.bind(Mode.INTRO))
+    action.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
     action.pressed.connect(act)
     repeat.pressed.connect(start.bind(Mode.REPLAY))
+    prompt.focus_mode = Control.FOCUS_ALL
+    prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    prompt.skipped.connect(act)
+    add_child(prompt)
+    prompt.hide()
     resized.connect(_layout)
     _layout()
     _show_frame(0)
@@ -111,9 +132,9 @@ func _paint(color: Color):
 
 func _layout():
     var w = floorf(size.x)
-    var tall = w < 615
+    var tall = w < 690
     var tight = size.y < 510
-    var reserve = (196 if tight else 225) if tall else (111 if tight else 143)
+    var reserve = (248 if tight else 281) if tall else (111 if tight else 143)
     var width = floorf(minf(w, maxf(90, size.y - reserve) * 16 / 9) / 16) * 16
     var height = width * 9 / 16
     var top = maxf(0, floorf((size.y - height - reserve) / 2))
@@ -133,15 +154,16 @@ func _layout():
     counter.size = Vector2(inner, 24)
     note.position = Vector2(x, headline.position.y + 26)
     note.size = Vector2(inner, 56 if tall else 26)
-    var columns = 2 if tall else 4
+    var columns = 2 if tall else 5
     var bw = floorf((inner - (columns - 1) * 8) / columns)
     var bh = 44 if tight else 48
     var by = y + ((92 if tight else 107) if tall else (62 if tight else 79))
-    for i in range(4):
+    for i in range(buttons.size()):
         var button = buttons[i]
+        var cell = i + 1 if tall and i > 2 else i
         button.add_theme_font_size_override("font_size", 14 if bw < 146 else 16)
-        button.position = Vector2(x + (i % columns) * (bw + 8), by + floori(float(i) / columns) * (bh + 8))
-        button.size = Vector2(bw, bh)
+        button.position = Vector2(x + (cell % columns) * (bw + 8), by + floori(float(cell) / columns) * (bh + 8))
+        button.size = Vector2(inner if tall and button == combined else bw, bh)
     _timeline()
 
 func _timeline():
@@ -161,9 +183,13 @@ func start(kind):
         player.stop()
         player.stream_paused = false
     mode = kind
+    change = last_change if kind == Mode.REPLAY else -1
+    prompt.visible = kind == Mode.INTRO
+    if prompt.visible:
+        prompt.grab_focus()
     elapsed = 0.0
     turn = TURN if kind == Mode.FILM else (last_input if kind == Mode.REPLAY else -1)
-    if kind == Mode.FILM:
+    if kind == Mode.FILM or kind == Mode.INTRO or change > 0:
         film.make_current()
     else:
         game.make_current()
@@ -174,6 +200,15 @@ func start(kind):
     $Bells.play()
     _show_frame(0)
 
+func _give_control(frame: int):
+    prompt.hide()
+    var focused = get_viewport().gui_get_focus_owner()
+    if focused != null:
+        focused.release_focus()
+    mode = Mode.PLAY
+    change = frame
+    game.make_current()
+
 func act():
     if not playing:
         if film.current:
@@ -183,9 +218,12 @@ func act():
         _show_frame(offset)
         note.text = ("Film" if film.current else "Play") + " camera. Compare what you can see at the edges."
         return
-    if mode == Mode.PLAY and turn < 0:
+    if mode == Mode.INTRO:
+        _give_control(offset)
+    elif mode == Mode.PLAY and turn < 0:
         turn = offset
         last_input = turn
+        last_change = change
     else:
         held = not held
         for player in tracks:
@@ -193,6 +231,10 @@ func act():
     _show_frame(offset)
 
 func _show_frame(at: int):
+    if mode == Mode.INTRO and at >= TURN:
+        _give_control(TURN)
+    if mode == Mode.REPLAY and change >= 0 and at >= change and not game.current:
+        game.make_current()
     var ended = turn >= 0 and at >= maxi(LAST + 1, turn + TAIL)
     if ended:
         at = maxi(LAST, turn + TAIL - 1)
@@ -214,12 +256,17 @@ func _show_frame(at: int):
     if mode == Mode.READY:
         headline.text = "The Second Bell"
         note.text = "Watch the film, then play. Can you wait longer than Mina?"
+    elif mode == Mode.INTRO:
+        headline.text = "Watch & play"
+        note.text = "Take over on the second bell, or press Skip to play sooner."
     elif mode == Mode.FILM:
         headline.text = "Film   /   Second bell"
         note.text = "Watch her eyes as the second bell rings." if at < TURN else "She turns on frame 54. In Play, you choose the moment."
     else:
         headline.text = "Play   /   Your turn" if mode == Mode.PLAY else "Replay   /   Your turn"
-        if waiting:
+        if waiting and change >= 0:
+            note.text = "Control is yours at frame %d. Press again to turn, or wait." % change
+        elif waiting:
             note.text = "Wait for both bells or turn now." if at < TURN else "Both bells rang. Mina is still waiting for you."
         elif not reached:
             note.text = "Your recorded turn is coming up on frame %d." % turn
@@ -227,9 +274,13 @@ func _show_frame(at: int):
             var unit = "frame" if absi(turn - TURN) == 1 else "frames"
             var when = "on the bell" if turn == TURN else "%d %s %s" % [absi(turn - TURN), unit, "early" if turn < TURN else "late"]
             note.text = "You turned on frame %d, %s." % [turn, when]
+            if change >= 0:
+                note.text = "Control at frame %d. Turn at frame %d, %s." % [change, turn, when]
     counter.text = "F %03d" % offset
     if not playing:
         action.text = "Play camera" if film.current else "Film camera"
+    elif mode == Mode.INTRO:
+        action.text = "Skip to play"
     elif waiting:
         action.text = "Turn now"
     else:
@@ -244,12 +295,21 @@ func _process(delta):
         if next != offset:
             _show_frame(next)
 
+func _unhandled_input(event):
+    if mode == Mode.PLAY and change >= 0 and turn < 0 and event.is_action_pressed(&"north_sound_turn"):
+        get_viewport().set_input_as_handled()
+        act()
+
 func _input(event):
     if event is InputEventKey and event.pressed and not event.echo:
         match event.keycode:
             KEY_F: start(Mode.FILM)
             KEY_P: start(Mode.PLAY)
             KEY_R: start(Mode.REPLAY)
-            KEY_SPACE: act()
+            KEY_T: start(Mode.INTRO)
+            KEY_SPACE:
+                if mode == Mode.INTRO or (mode == Mode.PLAY and change >= 0 and turn == -1):
+                    return
+                act()
             _: return
         get_viewport().set_input_as_handled()

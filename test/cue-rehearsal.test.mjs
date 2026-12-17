@@ -200,3 +200,35 @@ test('both bells play once in a long wait and the gust follows the recorded turn
   assert.deepEqual(film.subarray(0,sample(secondBell)),hold.subarray(0,sample(secondBell)));
   for(const track of [hold,late,film]) assert.ok(track.every(n=>Math.abs(n)<1));
 });
+
+test('a continuous cut passes control but never supplies a turn', () => {
+  const player = timing();
+  const moment = frame => 1000 + frame * 1000/24;
+  player.play(moment(0),'intro');
+  assert.equal(player.at(moment(53)).mode,'intro');
+  assert.equal(player.at(moment(53)).cue,null);
+  const cut=player.at(moment(54));
+  assert.equal(cut.mode,'game');
+  assert.equal(cut.cue,null);
+  assert.deepEqual(cut.change,{frame:54,cause:'bell'});
+  assert.equal(player.at(moment(620)).cue,null);
+  assert.equal(player.takes.length,0);
+  assert.equal(player.turn(moment(650), true).cue,650);
+  assert.equal(player.takes.length,1);
+  assert.equal(player.turn(moment(651), false).cue,650);
+  assert.equal(player.takes.length,1);
+  const replay=player.play(moment(800),'replay',player.takes[0]);
+  assert.equal(replay.cue,650);
+  assert.deepEqual(replay.change,cut.change);
+  player.play(moment(900),'intro');
+  const skipped=player.skip(moment(915));
+  assert.deepEqual(skipped.change,{frame:15,cause:'skip'});
+  assert.equal(skipped.cue,null);
+  assert.equal(player.skip(moment(920)).cue,null);
+  assert.equal(player.takes.length,1);
+  assert.equal(player.turn(moment(920),false).cue,20);
+  assert.equal(player.takes.length,2);
+  const normal=player.play(moment(990),'film');
+  assert.equal(normal.cue,54);
+  assert.equal(normal.change,undefined);
+});

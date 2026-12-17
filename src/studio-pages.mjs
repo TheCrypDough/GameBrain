@@ -8456,6 +8456,8 @@ function controlCheckPanel(index, mission, scope) {
         <p>Godot ${e(result.version)} · 60 simulated frames per second. Verify the real scene and physical controls separately.</p>
       </details>` : sample}
     ${proposal}
+    ${mission.complete && result ? `<p><a href="${index}/${e(id)}/second-bell">Try Watch &amp; play in The Second Bell</a></p>
+      <p>Hold Skip across the cut, then press again. Compare the camera change with the turn. This browser exercise is separate from the Godot run.</p>` : ''}
     <a href="${index}/${e(check.sourceId)}#control-check">Original investigation and sample files</a></section>`;
 }
 

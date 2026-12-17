@@ -187,6 +187,7 @@ test('a private Godot study hands its question to a separate, approval-bound sam
   const pending = get(checkId);
   assert.equal(pending.state, 'draft');
   assert.equal(pending.controlTrial.sourceId, id);
+  assert.equal((await send(child + '/second-bell')).status, 409);
   assert.deepEqual(pending.tasks.map(task => task.specialist),
     ['Local Godot worker','Controls Designer','Godot Specialist','Independent Evidence Reviewer']);
   assert.equal(await worker.tick(), false);
@@ -220,6 +221,15 @@ test('a private Godot study hands its question to a separate, approval-bound sam
   assert.match(complete.tasks[2].answer, /_unhandled_input/u);
   assert.match(complete.tasks[3].answer, /physical keyboard/u);
   assert.match(await (await send(child)).text(), /Use unhandled events/u);
+  const practice = child + '/second-bell';
+  const unsigned = await send(practice, null, true);
+  assert.equal(unsigned.status, 303);
+  assert.match(unsigned.headers.get('location'), /^\/studio(?:\/sign-in)?(?:\?|$)/u);
+  assert.equal((await send(practice.replace(project, other))).status, 404);
+  assert.equal((await send(practice, {})).status, 405);
+  const example = await (await send(practice)).text();
+  assert.match(example, /Watch &amp; play/u);
+  assert.doesNotMatch(example, /Private title|PRIVATE SOURCE NOTE|Private plot/u);
   if (chrome) {
     const { chromium } = await import('playwright-core');
     browser = await chromium.launch({ executablePath: chrome });
@@ -240,6 +250,21 @@ test('a private Godot study hands its question to a separate, approval-bound sam
       await tab.locator('.control-readings dd').first().waitFor({ state: 'hidden', timeout: 2500 });
       assert.ok(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     }
+    await tab.setViewportSize({width:375, height:812});
+    await tab.getByRole('link', { name: 'Try Watch & play in The Second Bell' }).tap();
+    await tab.waitForURL(origin + practice);
+    const live = tab.locator('#takeover');
+    await live.tap();
+    await tab.keyboard.down('Space');
+    await tab.getByText('Turn now', { exact:true }).filter({ visible:true }).waitFor({ timeout:5000 });
+    await tab.keyboard.down('Space');
+    assert.equal(await tab.locator('#records button').count(), 0);
+    await tab.keyboard.up('Space');
+    await tab.keyboard.press('Space');
+    await tab.locator('#records').getByText(/F\d+ · Turn F\d+/u).waitFor();
+    await tab.getByRole('link', { name: 'Back to this crew' }).tap();
+    await tab.waitForURL(origin + child + '#control-check');
+    assert.deepEqual(get(checkId).controlTrial.result, result);
     await tab.getByRole('link', { name: 'Original investigation and sample files' }).tap();
     await tab.waitForURL(origin + location + '#control-check');
     assert.equal(await tab.getByRole('link', { name: 'Open the latest test' }).getAttribute('href'), child + '#control-check');
