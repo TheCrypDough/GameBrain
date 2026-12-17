@@ -1754,6 +1754,14 @@ Choose **Inspect frame** or **Check frame**. Switch between **24 fps** and **30 
 
 This preview changes the pose tracks only. Saving or downloading the character still uses its original timing. For native playback, open the editable project below.
 
+#### Download a side-by-side comparison
+
+Open a frame from a completed Godot timing review or repeat. Under **Compare side by side offline**, choose **Download comparison**. The HTML opens in a browser and needs no network or model. It carries the saved character’s appearance, pose, measured tracks and the Godot build. Project messages, filenames and the original model file stay out. Anyone who gets the file can view the character.
+
+The download is silent by default. To include the matching voice, select **Include up to four seconds of the pinned recording** before downloading. Only use sound you can share. Studio checks the selected assets again before returning the file.
+
+Try **Close-up** and **Replay 1 second**. Both sides use the same clock. Each amber bar marks a difference in opening or width. The buttons below the timeline jump to the largest change and the team’s original mark when they differ. **Play take** starts at the beginning. Without WebGL 2, use the frame controls and the readings.
+
 #### Rehearse the saved take in Godot
 
 1. Open the team's **Check frame** link, or choose any pinned design. Expand **Rehearse in Godot**. The selected mark follows the review. You can pick a different mark before downloading.

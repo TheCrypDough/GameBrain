@@ -84,6 +84,22 @@ function syncForm(base, saved, scope, hostTest) {
   </details>`;
 }
 
+function comparisonForm(base, saved, canIncludeVoice, review) {
+  return `<details class="cast-review" data-portable-poses>
+    <summary>Compare side by side offline</summary>
+    <form method="post" action="${base}/characters/${e(saved.character_id)}/studio/comparison">
+      <input type="hidden" name="review" value="${e(review.id)}">
+      <input type="hidden" name="take" value="${e(saved.id)}">
+      <p>One HTML file with the saved 3D character, both sets of measured poses and a shared timeline. It opens at the biggest difference, or the team mark if both match.</p>
+      ${canIncludeVoice ? `<label class="cast-audio">
+        <input type="checkbox" name="recording" value="${e(saved.voice_id)}"> Include up to four seconds of the pinned recording
+      </label>` : ''}
+      <button class="quiet">Download comparison</button>
+      <p class="muted">Open it in a browser with WebGL 2. Anyone with the file can view the character and play any included audio. Team notes and project files stay here.</p>
+    </form>
+  </details>`;
+}
+
 function godotForm(base, saved, selected, canIncludeVoice, review) {
   const marks = rehearsalMarks(saved.settings, review);
   return `<details class="cast-review">
@@ -126,6 +142,7 @@ function savedFiles(base, saved, { allowed, scope, stale, voiceReady, selected, 
         <a href="${base}/characters/${e(saved.character_id)}/studio/voice?take=${e(saved.id)}">Voice the scene</a>
       </div>` : ''}
     ${!stale && saved.hasModel && voiceReady && reviewMarks(settings).length ? syncForm(base, saved, scope, hostTest) : ''}
+    ${!stale && saved.hasModel && review?.alternative && review.question ? comparisonForm(base, saved, canIncludeVoice, review) : ''}
     ${!stale && saved.hasModel ? godotForm(base, saved, selected, canIncludeVoice, review) : ''}
     ${saved.hasScene && allowed ? `<form method="post" action="${base}/characters/${e(saved.character_id)}/studio/screen">
       <input type="hidden" name="take" value="${e(saved.id)}">

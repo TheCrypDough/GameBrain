@@ -6,6 +6,7 @@ import { castingRoom } from './audition.mjs';
 import { characterStudio } from './page.mjs';
 import { mouthMarks } from './cues.mjs';
 import { rehearsal } from './rehearsal.mjs';
+import { comparisonFile } from './comparison.mjs';
 
 const modules = new Map([
   ['/cast/recordings.mjs', new URL('./recordings.mjs', import.meta.url)],
@@ -55,6 +56,9 @@ export async function openPortrait({ projectId, cardId, operation, fields, query
   if (operation === 'timing') return checkTiming({ projectId, fields, store, runner, authorize });
   if (operation === 'godot') {
     return { rehearsal: await rehearsal({ projectId, cardId, fields, store, runner, libraryFiles, authorize }) };
+  }
+  if (operation === 'comparison') {
+    return { comparison: await comparisonFile({ projectId, cardId, fields, store, runner, libraryFiles, authorize }) };
   }
   if (operation === 'screen') {
     authorize();

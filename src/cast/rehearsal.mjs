@@ -52,25 +52,27 @@ function measurements(settings, mark, sound, result) {
   return json({ schema: 1, fps: 24, frames: 96, sound, start, marks, opening, width });
 }
 
-export async function rehearsal({ projectId, cardId, fields, store, runner, libraryFiles, authorize, measure = false }) {
-  const { take, mark, recording } = fields;
+export function performanceSource({ projectId, cardId, fields, store, runner, libraryFiles, authorize, measure = false }) {
+  const { take, recording } = fields;
   const { designs, library } = store;
-  function select() {
-    authorize();
-    const saved = designs.get(projectId, cardId, take ?? '');
-    if (!libraryFiles || !saved.hasModel || designs.card(projectId, cardId).version !== saved.card_version) throw changed();
-    const model = library.version(saved.modelAsset, saved.model_id);
-    if (model.sha256 !== saved.modelHash || model.size > 16 * 1024 * 1024) throw changed();
-    let voice;
-    if (recording !== undefined) {
-      if (measure || !recording || recording !== saved.voice_id || recording !== saved.settings.voice?.id || !runner.portraitWave) throw changed();
-      voice = designs.voice(projectId, recording);
-      if (voice.sha256 !== saved.settings.voice.sha256) throw changed();
-    }
-    return { saved, model, voice };
+  authorize();
+  const saved = designs.get(projectId, cardId, take ?? '');
+  if (!libraryFiles || !saved.hasModel || designs.card(projectId, cardId).version !== saved.card_version) throw changed();
+  const model = library.version(saved.modelAsset, saved.model_id);
+  if (model.sha256 !== saved.modelHash || model.size > 16 * 1024 * 1024) throw changed();
+  let voice;
+  if (recording !== undefined) {
+    if (measure || !recording || recording !== saved.voice_id || recording !== saved.settings.voice?.id || !runner.portraitWave) throw changed();
+    voice = designs.voice(projectId, recording);
+    if (voice.sha256 !== saved.settings.voice.sha256) throw changed();
   }
+  return { saved, model, voice };
+}
 
-  const { saved, model, voice } = select();
+export async function rehearsal(options) {
+  const { projectId, cardId, fields, store, runner, libraryFiles, measure = false } = options;
+  const { take, mark } = fields;
+  const { saved, model, voice } = performanceSource(options);
   const result = fields.review && store.missions.syncReviews.resultFor(projectId, cardId, take, fields.review);
   const files = {
     'performance.json': measurements(saved.settings, mark, Boolean(voice), result),
@@ -82,7 +84,7 @@ export async function rehearsal({ projectId, cardId, fields, store, runner, libr
   for await (const chunk of libraryFiles.archiveChunks(model)) chunks.push(chunk);
   files['actor.glb'] = Buffer.concat(chunks);
   if (voice) files['take.wav'] = await runner.portraitWave(voice);
-  const current = select();
+  const current = performanceSource(options);
   if (current.saved.fingerprint !== saved.fingerprint || current.model.id !== model.id ||
       current.model.sha256 !== model.sha256 || current.voice?.sha256 !== voice?.sha256) throw changed();
   return files;

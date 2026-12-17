@@ -688,7 +688,8 @@ function castingFixture(t, { timingRequest, model, withVoice, invalid, withGame,
         if (packet.comparison.kind === 'lip-sync') {
           packets.push(packet);
           assert.match(request.messages[0].content, /cannot see the actor/u);
-          const choices = packet.comparison.testing ? ['meet','sampling','tool',request.format.properties.pick.enum[0],'quiet']
+          const first = packet.comparison.shapes ? 'meet' : 'peak';
+          const choices = packet.comparison.testing ? [first,'sampling','tool',request.format.properties.pick.enum[0],'quiet']
             : ['peak','sampling','tool','quiet'];
           const pick = choices[packet.comparison.choices.length];
           assert.ok(request.format.properties.pick.enum.includes(pick));
@@ -1235,6 +1236,114 @@ test('the investigation can repeat an isolated Godot import, compare unmarked fr
     assert.equal(missions.researchOptions(project,studyId).repeat.key,undefined);
     assert.equal((await send(again,{...cmd,requestId:randomUUID()})).status,409);
     assert.deepEqual(await readdir(join(root,'checks')),[]);
+  });
+
+test('a portable performance review carries measured poses and only the explicitly selected audio',
+  { skip:!godot || !process.env.GAMEBRAIN_TEST_FFMPEG,timeout:90000 }, async t => {
+    const { root, store, project, path, voice, runner, send, post, complete, missions, open, origin } =
+      await castingFixture(t, { withVoice:true, withEngine:true });
+    const take = design({voiceId:voice.versionId});
+    await post(path,take);
+    const scopeId = missions.saveScope(project,{mode:'mission',workspace:root,
+      agentIds:[specialistConsultant.id,godotSpecialist.id],actions:['plan','test']});
+    const link = await post(path + '/sync', { requestId:randomUUID(), target:'godot-host', take:take.requestId,
+      concern:'missing',version:'PRIVATE setup',scopeId });
+    const fields = { take:take.requestId, review:link.split('/').at(-1) };
+    const route = path + '/comparison';
+    assert.equal((await send(route)).status,405);
+    assert.equal((await send(route,fields,false)).status,401);
+    assert.equal((await send(route,fields)).status,409);
+    const { syncReview:{ measurement, question } } = await complete(link);
+    const voiced = { ...fields,recording:voice.versionId };
+    for (const invalid of [{ ...fields,recording:'' },{...fields,recording:randomUUID()},
+      { ...fields,review:randomUUID() },{...voiced,additional:'anything'}]) {
+      assert.equal((await send(route,invalid)).status,409);
+    }
+    const exportFile = async sound => {
+      const response = await send(route,sound ? voiced : fields);
+      assert.equal(response.status,200);
+      assert.match(response.headers.get('content-disposition'),/^attachment; filename="gamebrain-performance-review.html"$/u);
+      const html = await response.text();
+      const files = [...html.matchAll(/id="file:([a-z.]+)">([^<]+)<\/script>/gu)];
+      assert.deepEqual(files.map(match=>match[1]),sound ? ['readings.json','take.bin'] : ['readings.json']);
+      const raw = Buffer.from(files[0][2],'base64').toString('utf8');
+      const data = JSON.parse(raw);
+      assert.equal(data.focus,measurement.peak?.frame ?? measurement.selected.frame);
+      assert.equal(data.voiced,sound);
+      assert.equal(data.mark,measurement.selected.frame);
+      assert.equal((data.source.opening ?? data.source)[data.mark-1],measurement.selected.source[0]);
+      assert.equal((data.other.opening ?? data.other)[data.mark-1],measurement.selected.resampled[0]);
+      assert.deepEqual(Object.keys(data).sort(),['changed','focus','look','mark','other','pose','schema','source','version','voiced']);
+      for (const secret of [fields.take,root,fields.review,project,voice.versionId,question,'PRIVATE','private-voice-name',projectDetails.title]) {
+        assert.ok(!html.includes(secret) && !raw.includes(secret),secret);
+      }
+      if (sound) assert.equal(Buffer.from(files[1][2],'base64').subarray(0,4).toString(),'RIFF');
+      const file = join(root,sound ? 'voiced.html' : 'silent.html');
+      await writeFile(file,html);
+      return pathToFileURL(file).href;
+    };
+    const original = runner.portraitWave;
+    const recorded = t.mock.method(runner,'portraitWave',original);
+    const silent = await exportFile(false);
+    assert.equal(recorded.mock.callCount(),0);
+    const sound = await exportFile(true);
+    assert.equal(recorded.mock.callCount(),1);
+    if (chrome) {
+      const tab = await open();
+      await tab.goto(origin+path+'?take='+fields.take+'&review='+fields.review);
+      const panel = tab.locator('[data-portable-poses]');
+      await panel.locator('summary').click();
+      assert.equal(await panel.locator('[name=recording]').isChecked(),false);
+      assert.equal(await panel.locator('form').getAttribute('action'),route);
+      const context = await tab.context().browser().newContext({ offline:true, viewport:{width:320,height:690} });
+      try {
+        const local = await context.newPage();
+        const external = [];
+        const errors = [];
+        local.setDefaultTimeout(12000);
+        local.on('request', request=>{ if (/^https?:/u.test(request.url())) external.push(request.url()); });
+        local.on('pageerror',error=>errors.push(error.message));
+        const openFile = async url => {
+          await local.goto(url);
+          await local.waitForFunction(()=>document.querySelector('#counter').textContent.includes('96'));
+          assert.equal(await local.locator('#frame').inputValue(),String(measurement.peak?.frame ?? measurement.selected.frame));
+          assert.ok(await local.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+        };
+        await openFile(silent);
+        assert.equal(await local.locator('#sound').isVisible(),false);
+        assert.equal(await local.locator('audio').getAttribute('src'),null);
+        await openFile(sound);
+        assert.equal(await local.locator('#notice').textContent(),'');
+        const before = await local.locator('canvas').screenshot();
+        await local.locator('#view').click();
+        assert.ok(!before.equals(await local.locator('canvas').screenshot()));
+        await local.locator('#sound').click();
+        assert.ok(await local.evaluate(()=>document.querySelector('audio').muted));
+        await local.locator('#next').click();
+        await local.locator('#peak').click();
+        const focus = await local.locator('#frame').inputValue();
+        await local.locator('#clip').click();
+        await local.waitForFunction(()=>document.querySelector('#clip').textContent.includes('Replay'));
+        assert.ok(await local.evaluate(()=>document.querySelector('audio').paused));
+        assert.equal(await local.locator('#frame').inputValue(),focus);
+        await local.addInitScript(()=>{HTMLCanvasElement.prototype.getContext=()=>null;});
+        await openFile(silent);
+        assert.ok((await local.locator('#notice').textContent()).includes('3D preview unavailable'));
+        await local.locator('#frame').press('End');
+        assert.equal(await local.locator('#frame').inputValue(),'96');
+        assert.deepEqual(errors,[]);
+        assert.deepEqual(external,[]);
+      } finally {
+        await context.close();
+      }
+    }
+    recorded.mock.mockImplementation(async asset => {
+      const data = await original(asset);
+      store.library.unpin(project,voice.versionId);
+      return data;
+    });
+    assert.equal((await send(route,voiced)).status,409);
+    assert.equal((await send(route,fields)).status,409);
   });
 
 test('casting requires each earlier handoff and keeps the creator’s own words out of the model response schema', () => {
