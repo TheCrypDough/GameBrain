@@ -12,6 +12,12 @@ window/size/window_width_override=1152
 window/size/window_height_override=792
 window/handheld/orientation=6
 
+[input]
+north_sound_turn={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"keycode":32), Object(InputEventJoypadButton,"device":-1,"button_index":0)]
+}
+
 [rendering]
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"

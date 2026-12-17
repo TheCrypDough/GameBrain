@@ -1770,7 +1770,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           let form = '';
           if (projectId) {
             back = `/studio/projects/${projectId}/missions/${missionId}`;
-            const crew = exerciseCrew(store.missions.details(projectId, missionId));
+            const detail = store.missions.details(projectId, missionId);
+            if (detail.controlTrial) {
+              if (method !== 'GET') throw new StudioError('Open the exercise from the completed input test.', 405);
+              if (!detail.complete || !detail.controlTrial.result) throw new StudioError('Complete the input review first.', 409);
+              response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'");
+              return page(response, bellPage(back + '#control-check'));
+            }
+            const crew = exerciseCrew(detail);
             if (method === 'POST') {
               const input = await formData(request, 8192, returnKeys);
               const {fields, source} = returnQuestion(crew, input);

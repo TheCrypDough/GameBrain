@@ -17,22 +17,30 @@ export function caption(frame,trigger) {
 
 export function timing() {
   let mode='film', state='ready', cue=secondBell, start=0, offset=0;
-  let number=0;
+  let number=0, change=null;
+  // Keep an uninterrupted timeline. At the second bell the camera can
+  // change, but the character never moves without another gesture.
+  function release(frame, cause) {
+    mode='game';
+    change={frame,cause};
+  }
   const takes=[];
   function at(now) {
     const seconds=offset+(state==='running' ? Math.max(0,now-start)/1000 : 0);
     const elapsed=Math.floor(seconds*fps+1e-7);
+    if (mode==='intro' && elapsed>=secondBell) release(secondBell,'bell');
     const waiting=cue===null && mode==='game';
     const length=waiting ? Math.max(elapsed+1,endFrame) : shotLength(cue);
     if(state==='running' && !waiting && elapsed>=length){
       offset=(length-1)/fps;
       state='ended';
     }
-    return {mode,state,cue,length,frame:Math.min(elapsed,length-1),seconds:state==='ended'?offset:seconds};
+    return {mode,state,cue,length,...(change && {change}),frame:Math.min(elapsed,length-1),seconds:state==='ended'?offset:seconds};
   }
   function play(now, kind, take) {
     if (kind==='replay' && !takes.includes(take)) return at(now);
     mode=kind;
+    change=kind==='replay'?take.change??null:null;
     cue=mode==='film' ? secondBell : mode==='replay' ? take.frame : null;
     state='running'; start=now; offset=0;
     return at(now);
@@ -41,6 +49,7 @@ export function timing() {
   // shot, and a long delay starts three seconds before the movement.
   function exercise(now,frame) {
     if (frame!==null && (!Number.isSafeInteger(frame) || frame<0 || frame>999999999)) return at(now);
+    change=null;
     mode='exercise';
     cue=frame;
     state='running';
@@ -70,13 +79,18 @@ export function timing() {
     }
     return at(now);
   }
+  function skip(now) {
+    const view=at(now);
+    if (view.mode==='intro' && view.state==='running') release(view.frame,'skip');
+    return at(now);
+  }
   function turn(now,secured) {
     if (mode==='game' && cue===null && state==='running') {
       cue=at(now).frame;
-      takes.push({number:++number,frame:cue,secured});
+      takes.push({number:++number,frame:cue,secured,...(change && {change})});
       if (takes.length>2) takes.shift();
     }
     return at(now);
   }
-  return {at, play, exercise, turn, pause, resume, seek, takes};
+  return {at, play, exercise, skip, turn, pause, resume, seek, takes};
 }

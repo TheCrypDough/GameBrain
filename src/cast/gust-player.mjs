@@ -8,6 +8,8 @@ const canvas=document.querySelector('canvas');
 const comparison=el('comparison');
 const music=comparison?.dataset.placement==='score';
 const options=[...document.querySelectorAll('[data-camera]')];
+const openingShot={size:'medium',focus:'center',move:'pull'};
+const playerShot={size:'close',focus:'left',move:'still'};
 let lens=options[0]?.dataset;
 function cameraFor(mode) {
   for (const button of options) {
@@ -53,14 +55,24 @@ function showFit(fit) {
   el('loose').setAttribute('aria-pressed',String(!fit));
 }
 const stamp=n=>String(n).padStart(2,'0');
-function draw({mode,state,cue,frame,length},force=false){
+function draw({mode,state,cue,frame,length,change},force=false){
+  const intro=mode==='intro';
+  const combined=intro || (mode==='game' && change && cue===null);
+  const beforeCut=mode==='replay' && change && frame<change.frame;
+  if (lens && (mode==='game' && change && previous?.mode==='intro' ||
+      mode==='replay' && change && (previous?.mode!=='replay' || previous.beforeCut!==beforeCut))) {
+    cameraFor(beforeCut?'film':'play');
+  }
   const running=state==='running';
   const ready=state==='ready', end=state==='ended';
   const exercise=mode==='exercise';
   const waiting=cue===null && !exercise;
   const changed=!previous || previous.mode!==mode || previous.cue!==cue || previous.state!==state;
   if (!changed && frame===previous.frame && !force) return;
-  if(stage) stage.draw(frame,cue,secured,lens);
+  // Rehearsals with artist plans use the two approved settings. Use the
+  // house cameras only for the continuous cut in a stand-alone exercise.
+  const shot=lens ?? (intro || change ? (intro || beforeCut ? openingShot : playerShot) : undefined);
+  if(stage) stage.draw(frame,cue,secured,shot);
   if (lens && !running) {
     const view=lens.camera==='film'?'Film':'Play';
     const tip=ready ? 'Watch film or play. Switch cameras to pause on the same frame.' :
@@ -86,27 +98,34 @@ function draw({mode,state,cue,frame,length},force=false){
   rail.value=String(frame);
   rail.setAttribute('aria-valuetext',Math.floor(frame/fps)+' seconds, frame '+(frame%fps));
   if(changed){
-    label('mode',ready?'Blocking · 24 fps':(exercise?'Directed check':mode==='film'?'Film':mode==='game'?'Play':'Replay')+' · '+
+    label('mode',ready?'Blocking · 24 fps':(intro?'Watch & play':exercise?'Directed check':mode==='film'?'Film':mode==='game'?'Play':'Replay')+' · '+
       (running?'24 fps':end?'End of take':'Paused'));
-    label('prompt',ready?'Who calls the turn?':waiting?'You choose the moment.':cue===null?'No turn':mode==='film'?'On the second bell':offsetLabel(cue));
-    label('guide',ready?'In the film, Mina turns on the second bell. Play the same scene and choose her moment.':
+    label('prompt',ready?'Who calls the turn?':intro?'Get ready to take over':combined?'Your move':waiting?'You choose the moment.':cue===null?'No turn':mode==='film'?'On the second bell':offsetLabel(cue));
+    label('guide',ready?'Watch Mina turn on the second bell, play from the start or take over when it rings.':
+      intro?'Take over on the second bell or skip to play sooner.':
+      combined?(running?(change.cause==='skip'?'Skipped at frame '+change.frame+'. ':'The second bell rang. ')+
+        'Turn when you’re ready.':'Resume to take the turn. Mina is waiting for you.'):
+      change?'You took control at frame '+change.frame+' and turned at frame '+cue+'. Replay to see both moments.':
       exercise?'This is a directed replay. It leaves your two most recent turns intact.':
       waiting?(running?'Press Turn now or wait. Mina turns only when you ask.':'Resume to take the turn. Mina is waiting for you.'):
       mode==='film'?'Listen for two bells. The second starts Mina’s turn, 2.25 seconds into the shot.':
       'Your turn is marked with a triangle. The time difference is from the second bell.');
     if (stage && lens && running) label('camera-tip',lens.move==='still' ? 'The camera holds. Switch cameras to freeze this pose.' :
       'The camera moves for two seconds from Mina’s turn. Switch to pause.');
-    if (el('mark-sound')) el('mark-sound').disabled=ready || exercise;
+    if (el('mark-sound')) el('mark-sound').disabled=ready || exercise || intro;
     label('pause',end?'Replay':running || ready?'Pause':'Resume');
     label('play',mode==='game' || mode==='replay'?'Play again':'Play scene');
-    el('play').hidden=!ready && waiting;
-    el('turn').hidden=!waiting;
+    el('play').hidden=!ready && waiting && !combined;
+    el('turn').hidden=!waiting || Boolean(combined);
+    label('takeover',intro?'Skip to play':combined?'Turn now':'Watch & play');
+    el('takeover').disabled=Boolean(combined && !running);
+    el('takeover').classList.toggle('live',Boolean(combined));
     el('turn').disabled=!running;
     el('pause').disabled=ready;
     rail.disabled=waiting;
     if(end) audio.stop();
   }
-  previous={mode,cue,state,length,frame};
+  previous={mode,cue,state,length,frame,beforeCut,change};
 }
 function tick(){
   const view=player.at(now());
@@ -114,8 +133,9 @@ function tick(){
   if(view.state==='running') frameRequest=requestAnimationFrame(tick);
 }
 function perform(kind,take){
-  cameraFor(kind==='film'?'film':'play');
+  cameraFor(kind==='film' || kind==='intro' || (kind==='replay' && take.change?.frame>0)?'film':'play');
   const view=player.play(now(),kind,take);
+  previous=undefined;
   start(view);
   if (lens) draw(player.at(now()),true);
 }
@@ -147,6 +167,11 @@ function renderTakes() {
     const title=document.createElement('small');
     title.textContent='Replay '+take.number+' · '+(take.secured?'Secured':'Loose');
     button.append(title,cueWord(offsetLabel(take.frame)));
+    if (take.change) {
+      const handoff=document.createElement('small');
+      handoff.textContent=(take.change.cause==='skip'?'Skip':'Control')+' F'+take.change.frame+' · Turn F'+take.frame;
+      button.append(handoff);
+    }
     button.addEventListener('click',()=>replayTurn(take));
     records.append(button);
   }
@@ -241,7 +266,7 @@ if (pair) {
   if (mark) mark.onclick=()=>{
     pause();
     const view=player.at(now());
-    if (view.state==='ready' || view.mode==='exercise') return;
+    if (view.state==='ready' || view.mode==='exercise' || view.mode==='intro') return;
     const form=el('listening-note');
     const audioState=el('sound').hidden?'unavailable':el('sound').getAttribute('aria-pressed')==='true'?'on':'muted';
     const {frame,cue}=view;
@@ -262,14 +287,46 @@ el('play').onclick=()=>{
   perform('game');
   el('turn').focus({preventScroll:true});
 };
-el('turn').onclick=()=>{
+function takeTurn(combined=false) {
   const current=player.at(now());
   if (current.mode!=='game' || current.state!=='running' || current.cue!==null) return;
   const view=player.turn(now(),secured);
   audio.turn();
   draw(view);
-  el('pause').focus({preventScroll:true});
+  if (!combined) el('pause').focus({preventScroll:true});
   renderTakes();
+}
+el('turn').onclick=()=>takeTurn();
+
+// The same button appears on either side of the cut. Honor the action
+// shown at press time even if the camera changes before the release.
+const takeover=el('takeover');
+let down;
+function currentAction() {
+  if (previous?.mode==='intro') return 'skip';
+  if (previous?.mode==='game' && previous.change && previous.cue===null) return 'turn';
+  return 'start';
+}
+function activate(action) {
+  if (takeover.disabled) return;
+  if (action==='start') {
+    perform('intro');
+    takeover.focus({preventScroll:true});
+  } else if (action==='skip') {
+    draw(player.skip(now()));
+  } else if (currentAction()==='turn') takeTurn(true);
+}
+takeover.onpointerdown=event=>{ if (event.isPrimary) down=currentAction(); };
+takeover.onpointercancel=()=>{ down=undefined; };
+takeover.onclick=event=>{
+  const action=event.detail && down ? down : currentAction();
+  down=undefined;
+  activate(action);
+};
+takeover.onkeydown=event=>{
+  if ((event.key!==' ' && event.key!=='Enter') || event.altKey || event.ctrlKey || event.metaKey) return;
+  event.preventDefault();
+  if(!event.repeat) activate(currentAction());
 };
 el('sound').onclick=()=>{
   const audible=audio.toggle();
@@ -281,6 +338,7 @@ el('pause').onclick=()=>{
   else {
     start(player.resume(now()));
     if(!el('turn').hidden) el('turn').focus({preventScroll:true});
+    if(takeover.classList.contains('live')) takeover.focus({preventScroll:true});
   }
 };
 el('position').oninput=event=>{

@@ -35,6 +35,13 @@ Import project.godot in Godot 4.8 and run the main scene. Watch the film (F).
 Play (P) and press Space or Turn now. Try waiting past both bells. Replay (R)
 uses the last input from this session. Space pauses a running film or replay.
 
+Watch & play (T) starts in the film camera. The second bell hands you the
+game camera without making Mina turn. To take control earlier, use Skip,
+Space or gamepad A. Release and press again to turn. Try a long wait or a
+quick release and press. Replay keeps both the camera change and your turn.
+In Project Settings, use Input Map to remap north_sound_turn. The example
+reserves F, P, T and R for transport.
+
 main.gd maps a turn to the same animation sample for both cameras. The sea loops.
 The bells play once. The gust starts with the actual turn. The Godot project
 keeps its own import settings to preserve 24 fps and normalizes the directional

@@ -62,7 +62,9 @@ section {
 }
 section h2 { margin:10px 0; }
 #guide { min-height:4.4em; color:var(--text); max-width:34ch; }
-.actions { gap:9px; margin:24px 0; }
+.actions { gap:9px; margin:20px 0; flex-wrap:wrap; }
+.actions #takeover { flex:1 0 100%; }
+.actions #takeover.live { background:var(--gold); border-color:var(--gold); color:#15171c; }
 .actions button { flex:1; min-height:50px; }
 #watch,#turn { background:var(--gold); border-color:var(--gold); color:#15171c; }
 .actions #play { background:var(--ocean); color:#0e202b; }

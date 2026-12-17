@@ -21,6 +21,21 @@ func press(code):
     Input.parse_input_event(up)
     Input.flush_buffered_events()
 
+func gesture(pad: bool, down: bool, echo := false):
+    if pad:
+        var button = InputEventJoypadButton.new()
+        button.device = 0
+        button.button_index = JOY_BUTTON_A
+        button.pressed = down
+        Input.parse_input_event(button)
+    else:
+        var key = InputEventKey.new()
+        key.keycode = KEY_SPACE
+        key.pressed = down
+        key.echo = echo
+        Input.parse_input_event(key)
+    Input.flush_buffered_events()
+
 func check_run():
     var scene = load("res://main.tscn").instantiate()
     root.add_child(scene)
@@ -89,6 +104,36 @@ func check_run():
     scene.repeat.pressed.emit()
     expect(scene.turn == 0 and scene.windy, "Frame zero is an action")
     expect(not music or music.playing, "Missing immediate turn score")
+    for pad in [false, true]:
+        press(KEY_T)
+        scene._process(18.0 / 24)
+        expect(scene.film.current and scene.turn == -1 and scene.change == -1, "Intro must start in the film camera")
+        gesture(pad, true)
+        expect(scene.game.current and scene.change == 18 and scene.turn == -1, "Skip must leave the player in control")
+        if not pad:
+            gesture(false, true, true)
+        scene._process(10.0)
+        expect(scene.turn == -1 and not scene.windy, "A held skip became a turn")
+        expect(not music or not music.playing, "Music started while waiting")
+        gesture(pad, false)
+        gesture(pad, true)
+        gesture(pad, false)
+        expect(scene.turn == 258 and scene.windy and not scene.held, "Lost a quick fresh press")
+        expect(not music or music.playing, "Waited turn lost music")
+        press(KEY_R)
+        expect(scene.film.current and scene.turn == 258, "Replay lost the opening or the player's turn")
+        scene._process(18.0 / 24)
+        expect(scene.game.current and not scene.windy, "Replay must change cameras at the skip")
+        scene._process(10.0)
+        expect(scene.windy and not scene.held, "Replay lost the player's decision")
+        scene.combined.pressed.emit()
+        scene._process(54.0 / 24)
+        expect(scene.game.current and scene.change == 54 and scene.turn == -1, "The bell can give control but cannot turn")
+        scene._process(8.0)
+        expect(scene.turn == -1 and scene.last_input == 258 and not scene.windy, "Silence invented a new take")
+        gesture(pad, true)
+        gesture(pad, false)
+        expect(scene.turn == 246 and scene.last_change == 54, "Post-cut action failed")
     for player in scene.tracks:
         player.stop()
     print("GAMEBRAIN_CAMERAS ",JSON.stringify([film_from.z,film_to.z,play_from.z,play_to.z]))
