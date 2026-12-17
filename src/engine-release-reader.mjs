@@ -35,11 +35,14 @@ export function releaseSource(roleId) {
   }
 }
 
-export async function fetchEngineRelease(roleId, request = fetch) {
+export async function fetchEngineRelease(roleId, request = fetch, channel = 'stable') {
   const repo = repositories.get(roleId);
   const unity = roleId === 'unity-specialist';
   if (!repo && !unity) throw new StudioError('Use a release page or add an excerpt for this specialist.');
-  const endpoint = unity ? 'https://services.api.unity.com/unity/editor/release/v1/releases?limit=1&stream=LTS'
+  const beta = channel === 'beta' && unity;
+  if (!beta && channel !== 'stable') throw new StudioError('Choose a supported release channel.');
+  const stream = beta ? 'BETA' : 'LTS';
+  const endpoint = unity ? 'https://services.api.unity.com/unity/editor/release/v1/releases?limit=1&stream=' + stream
     : 'https://api.github.com/repos/' + repo + '/releases/latest';
   try {
     const response = await request(endpoint, { headers: { Accept: 'application/json', 'User-Agent': 'GameBrain Studio' },
@@ -52,10 +55,11 @@ export async function fetchEngineRelease(roleId, request = fetch) {
     let source, label, date;
     if (unity) {
       const item = data?.results?.[0];
-      if (!Array.isArray(data?.results) || data.results.length !== 1 || item?.stream !== 'LTS' || typeof item.version !== 'string' ||
-          !/^\d{4}\.\d{1,3}\.\d{1,4}f\d{1,3}$/u.test(item.version)) throw new Error();
-      source = 'https://unity.com/releases/editor/whats-new/' + item.version;
-      label = 'Unity LTS ' + item.version;
+      const version = beta ? /^\d{4}\.\d{1,3}\.\d{1,4}b\d{1,3}$/u : /^\d{4}\.\d{1,3}\.\d{1,4}f\d{1,3}$/u;
+      if (!Array.isArray(data?.results) || data.results.length !== 1 || item?.stream !== stream ||
+          typeof item.version !== 'string' || !version.test(item.version)) throw new Error();
+      source = 'https://unity.com/releases/editor/' + (beta ? 'beta/' : 'whats-new/') + item.version;
+      label = (beta ? 'Unity beta ' : 'Unity LTS ') + item.version;
       date = item.releaseDate;
     } else {
       const tag = data?.tag_name;

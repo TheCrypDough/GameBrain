@@ -2,6 +2,7 @@ import { engineReference } from './specialist-roster.mjs';
 import { StudioError } from './studio-fields.mjs';
 
 const engineNames={
+  'unity-specialist':'Unity(?: (?:LTS|beta))?',
   'unreal-specialist':'Unreal(?: Engine)?|UE',
   'three-js-specialist':'Three[ .]?js|3[ .]?js',
   'babylon-js-specialist':'Babylon[ .]?js',

@@ -7057,6 +7057,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           if (method === 'POST' && ['topic', 'release', 'timing'].includes(settings)) {
             const fixed = settings !== 'topic';
+            const channels = url.searchParams.getAll('channel');
+            if (settings === 'release' && channels.length > 1) throw new StudioError('Choose one release channel.');
             const { topic, scopeId } = await formData(request, 128, [fixed ? 'scopeId' : 'topic']);
             const check = () => {
               if (!enabled || (fixed && scopeId !== scope.id) || store.missions.scope(projectId)?.id !== scope.id ||
@@ -7064,7 +7066,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             };
             check();
             const result = settings === 'timing' ? await readTimingReference(role.id, timingRequest)
-              : settings === 'release' ? await fetchEngineRelease(role.id, releaseRequest)
+              : settings === 'release' ? await fetchEngineRelease(role.id, releaseRequest, channels[0])
               : { posts: await publicTopic(role, topic, forumRequest) };
             check();
             return canvasReply(response, result);

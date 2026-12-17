@@ -581,8 +581,12 @@ with r.open(sys.argv[1],"w",driver="GTiff",width=540,height=400,count=1,dtype="f
       const unity = await readKit(Buffer.from(await response.arrayBuffer()), true);
       const folder = 'Assets/GameBrain/EnvironmentData/';
       const receipt = JSON.parse(unity.get('environment-unity.json'));
-      assert.equal(receipt.version, '6000.7.0f1');
-      assert.match(unity.get('ProjectSettings/ProjectVersion.txt').toString(), /m_EditorVersion: 6000\.7\.0f1/u);
+      assert.equal(receipt.version, '6000.7.1f1');
+      assert.match(unity.get('ProjectSettings/ProjectVersion.txt').toString(), /m_EditorVersion: 6000\.7\.1f1/u);
+      const prior = await send(path + '/' + environment.id + '/unity?version=6000.7.0f1');
+      const first = await readKit(Buffer.from(await prior.arrayBuffer()), true);
+      assert.equal(JSON.parse(first.get('environment-unity.json')).version, '6000.7.0f1');
+      assert.equal(first.get('ProjectSettings/ProjectVersion.txt').toString().trim(), 'm_EditorVersion: 6000.7.0f1');
       const earlier = await send(path + '/' + environment.id + '/unity?version=6000.6.12f1');
       const previous = await readKit(Buffer.from(await earlier.arrayBuffer()), true);
       const oldReceipt = JSON.parse(previous.get('environment-unity.json'));

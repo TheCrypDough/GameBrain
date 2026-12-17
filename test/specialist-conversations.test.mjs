@@ -75,6 +75,26 @@ test('the release reader accepts publisher metadata only and keeps project data 
     { version: '7000.0.0b1', stream: 'BETA', releaseDate: '2026-12-14T15:07:57Z' }] })), { status: 502 });
 });
 
+test('the Unity preview reader cannot replace the stable default or target another publisher', async () => {
+  const beta = { version: '7000.0.0b2', stream: 'BETA', releaseDate: '2026-12-17T10:51:32.460Z' };
+  const read = changes => fetchEngineRelease('unity-specialist', async (url, options) => {
+    assert.equal(url, 'https://services.api.unity.com/unity/editor/release/v1/releases?limit=1&stream=BETA');
+    assert.equal(options.credentials, 'omit');
+    assert.equal(options.redirect, 'error');
+    return Response.json({ results: [{ ...beta, ...changes }] });
+  }, 'beta');
+  assert.deepEqual(await read({}), { label: 'Unity beta 7000.0.0b2', published: '2026-12-17',
+    source: 'https://unity.com/releases/editor/beta/7000.0.0b2' });
+  for (const changes of [{ version:'6000.7.1f1' }, { stream:'LTS' }, { version:'7000.0.0a1' }, { version:'../7000.0.0b1' }]) {
+    await assert.rejects(read(changes), { status:502 });
+  }
+  let sent = false;
+  for (const [id, channel] of [['unity-specialist','nightly'], ['godot-specialist','beta'], ['unity-specialist','']]) {
+    await assert.rejects(fetchEngineRelease(id, () => { sent = true; }, channel), {status:400});
+  }
+  assert.equal(sent, false);
+});
+
 test('publisher feeds return a real tag and date for every connected engine', {
   skip: process.env.GAMEBRAIN_TEST_RELEASE_FEEDS !== '1', timeout: 125000
 }, async t => {
@@ -83,6 +103,11 @@ test('publisher feeds return a real tag and date for every connected engine', {
     const result = await fetchEngineRelease(role.id);
     assert.equal(new URL(result.source).protocol, 'https:');
     t.diagnostic(result.label + ' · ' + result.published);
+    if (role.id === 'unity-specialist') {
+      const beta = await fetchEngineRelease(role.id, fetch, 'beta');
+      assert.match(beta.label, /^Unity beta /u);
+      t.diagnostic(beta.label + ' · ' + beta.published);
+    }
   }
 });
 
@@ -246,6 +271,10 @@ test('specialist conversations are scoped, persist across reopen and share only 
   const releaseRequest = async (url, options) => {
     releases.push({ url, options });
     onRelease?.();
+    if (url.endsWith('stream=BETA')) return Response.json({results:[
+      {version:'7000.0.0b2', stream:'BETA', releaseDate:'2026-12-17T10:51:32.460Z'}]});
+    if (url.endsWith('stream=LTS')) return Response.json({results:[
+      {version:'6000.7.1f1', stream:'LTS', releaseDate:'2026-12-17T13:32:51.741Z'}]});
     return Response.json(published);
   };
   const studio = createStudioServer({ store, runner, accessKey, libraryFiles, forumRequest, releaseRequest }).listen(0, '127.0.0.1');
@@ -471,6 +500,8 @@ test('specialist conversations are scoped, persist across reopen and share only 
   assert.equal((await send(writer + '/release', consent)).status, 400);
   assert.equal((await send(lookup, { scopeId: randomUUID() })).status, 409);
   assert.equal((await send(lookup, { ...consent, url: 'https://example.org' })).status, 400);
+  assert.equal((await send(lookup + '?channel=beta', consent)).status, 400);
+  assert.equal((await send(directory + '/unity-specialist/release?channel=stable&channel=beta', consent)).status, 400);
   assert.equal(releases.length, 0);
   assert.deepEqual(await (await send(lookup, consent)).json(), {
     label: 'godotengine/godot-builds · 4.8-stable', source: published.html_url, published: '2026-12-10'
@@ -555,6 +586,30 @@ test('specialist conversations are scoped, persist across reopen and share only 
       assert.equal(investigation.state, 'draft');
       assert.equal(investigation.engineStudy.version, '4.7.2');
       assert.equal(investigation.engineStudy.sources.docs, excerpt);
+      await page.goto(origin + directory + '/unity-specialist');
+      await page.locator('#research > summary').tap();
+      await form.locator('input[name=version]').fill('6000.7.0f1');
+      assert.equal(await form.locator('#release-versions option').getAttribute('value'), '6000.7.1f1');
+      const notes = form.locator('[name=docs]');
+      await notes.fill('Keep this question private.');
+      const stable = form.locator('[data-public-release]').first();
+      const preview = form.locator('[data-public-release]').last();
+      await stable.getByRole('button', { name: 'Check latest Unity LTS', exact: true }).tap();
+      await stable.locator('[data-add-release]').tap();
+      const lts = await notes.inputValue();
+      assert.match(lts, /Unity LTS 6000\.7\.1f1/u);
+      await form.getByText('Compare the Unity beta').tap();
+      await preview.getByRole('button', { name: 'Check latest Unity beta', exact: true }).tap();
+      await preview.locator('[data-add-release]').waitFor();
+      assert.equal(await notes.inputValue(), lts);
+      assert.equal(await preview.locator('[data-release-link]').getAttribute('href'),
+        'https://unity.com/releases/editor/beta/7000.0.0b2');
+      await preview.locator('[data-add-release]').tap();
+      await preview.locator('[data-add-release]').tap();
+      assert.equal(await notes.inputValue(), lts + '\nUnity beta 7000.0.0b2 · published 2026-12-17\nhttps://unity.com/releases/editor/beta/7000.0.0b2');
+      assert.equal(await version.inputValue(), '6000.7.0f1');
+      assert.ok(!JSON.stringify(releases).includes('Keep this question private.'));
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     } finally { await browser.close(); }
   }
   assert.equal((await send(writer + '/research', study)).status, 409);
