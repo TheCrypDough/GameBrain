@@ -174,6 +174,7 @@ import { crewComparisonPanel, crewVerdictPanel, productionTrialPanel, rehearsalP
 import { publicTopic, researchFields } from './engine-research.mjs';
 import { fetchEngineRelease } from './engine-release-reader.mjs';
 import { readTimingReference } from './engine-timing-reference.mjs';
+import { issueSources, readIssue, searchIssues } from './engine-issues.mjs';
 import { clueSummary, ideaPage, storyEditorPage, videoIdeaPage, writingSummary } from './idea-page.mjs';
 import { firstSequence, firstStory } from './idea-rehearsal.mjs';
 import { ideaAction, ideaDiscussion, ideaPath, ideaRoom, meetingReport, planReport } from './idea-room.mjs';
@@ -278,7 +279,7 @@ const canvasQuestionRoute = new RegExp(`^/studio/projects/(${uuid})/conversation
 const releaseCheckInRoute = new RegExp(`^/studio/projects/(${uuid})/conversation/release-check$`);
 const canvasReplyPlanRoute = new RegExp(`^/studio/projects/(${uuid})/conversation/plan/(${uuid})$`);
 const gameDesignRoute = new RegExp(`^/studio/projects/(${uuid})/game-design(?:/([1-9][0-9]{0,14})(?:/(download|plan))?)?$`);
-const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share|/(guides|model|research|topic|release|timing))?)?$`);
+const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share|/(guides|model|research|topic|release|timing|issues|discussion))?)?$`);
 const projectToolsRoute = new RegExp(`^/studio/projects/(${uuid})/tools(?:/(?:(suggest)|(${uuid})(?:/(review))?))?$`);
 const portraitRoute = new RegExp(`^/studio/projects/(${uuid})/characters/([a-z][a-z0-9-]{0,31})/studio(?:/(timing|screen|play|voice|sync|godot|comparison))?$`);
 const castingRoute = new RegExp(`^/studio/projects/(${uuid})/casting(?:/(${uuid})(?:/(timing))?)?$`);
@@ -788,7 +789,7 @@ function canConveneDesktopStartup(runner, scope) {
 
 export function createStudioServer({ store, accessKey, runner = createOpenBotClient(), privateOrigin, publicPlayerOrigin, reviewMedia, webBuilds, prototypeWorkspace,
   libraryFiles, workbenchFiles, npcPreview, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, earth, terrain, city, nedo, nedoRunner, genie, motion, gameplay, environmentScratchRoot, blenderSequence,
-  githubToolSearch = createGitHubToolSearch(), forumRequest, releaseRequest, timingRequest, polyHaven = createPolyHaven(),
+  githubToolSearch = createGitHubToolSearch(), forumRequest, releaseRequest, timingRequest, issueRequest, polyHaven = createPolyHaven(),
   missionDispatch = true, publicNpcs = false, screeningClock = Date.now, dictationModel }) {
   if (typeof accessKey !== 'string' || accessKey.length < 20 || accessKey.length > 256) {
     throw new Error('The Studio access key must be 20–256 characters.');
@@ -6979,7 +6980,23 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return page(response, specialistConversationPage(project, role, history, scope, libraryFiles && {
               active: conversations.guides(projectId, roleId), available: store.library.references(projectId)
             }, { selected: conversations.modelReference(projectId, roleId), options: runner.specialistModelOptions?.() ?? [] },
-            voice, performance !== undefined ? store.missions.syncReviews.research(projectId, performance, roleId) : undefined));
+            voice, performance !== undefined ? store.missions.syncReviews.research(projectId, performance, roleId) : undefined,
+            enabled ? issueSources(role,store.toolSearch,projectId) : []));
+          }
+          if (method === 'POST' && ['issues','discussion'].includes(settings)) {
+            const search = settings === 'issues';
+            const { scopeId, tracker, keywords, number } = await formData(request, 1536, ['scopeId','tracker',search ? 'keywords' : 'number']);
+            const check = () => {
+              if (!enabled || scopeId !== scope.id || store.missions.scope(projectId)?.id !== scopeId ||
+                sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Reopen the specialist.',409);
+              const source = issueSources(role,store.toolSearch,projectId).find(item=>item.key === tracker);
+              if (!source) throw new StudioError('Choose a public repository from this project.',409);
+              return source.name;
+            };
+            const repo = check();
+            const result = search ? await searchIssues(repo,keywords,issueRequest) : await readIssue(repo,number,issueRequest);
+            if (check() !== repo) throw new StudioError('Review the current repository selection.',409);
+            return canvasReply(response,result);
           }
           if (method === 'POST' && ['topic', 'release', 'timing'].includes(settings)) {
             const fixed = settings !== 'topic';

@@ -7717,7 +7717,42 @@ function releaseLink(release) {
     · checked ${e(release.checked)}. Use the version in your project. This reference only confirms availability.</p>`;
 }
 
-function researchPanel(base, role, scope, performance) {
+function issueReader(path, trackers, performance) {
+  if (!trackers?.length) return '';
+  return `<details class="issue-reader" data-tracker="${path}">
+    <summary>Find a public GitHub issue</summary>
+    <p>GitHub receives the repository and your public keywords or issue number. Leave project details out.</p>
+    <label>Repository<select data-issue-source>
+      ${trackers.map(({key,name,note}) => `<option value="${e(key)}"${note ? ` data-note="${e(note)}"` : ''}>${e(name)} · ${note ? 'Project search' : 'Engine'}</option>`).join('')}
+    </select></label>
+    <div data-issue-repo hidden>
+      <p></p>
+      <button type="button" class="quiet">Add repository for Open Source Scout</button>
+    </div>
+    <div class="issue-entry">
+      <label>Public keywords<input data-keywords maxlength="86" autocomplete="off"${performance ? ' value="glTF animation bake"' : ' placeholder="animation import"'}></label>
+      <button type="button" class="quiet" data-issue-search>Search issues</button>
+    </div>
+    <label hidden data-issue-results>Matching reports<select></select></label>
+    <div class="issue-entry">
+      <label>Issue number<input data-number maxlength="9" inputmode="numeric" autocomplete="off"></label>
+      <button type="button" class="quiet" data-issue-read>Read discussion</button>
+    </div>
+    <div data-issue-discussion hidden>
+      <p data-issue-title></p>
+      <label>Report or reply<select data-issue-post></select></label>
+      <a target="_blank" rel="noreferrer" data-issue-link>Open on GitHub ↗</a>
+      <p data-issue-target></p>
+      <label>Choose an excerpt<textarea rows="5" maxlength="2400" data-issue-text></textarea></label>
+      <p>Select a passage or edit the text. Remove personal details before briefing the Forum Researcher.</p>
+      <button type="button" class="quiet" data-issue-cut>Keep the first 450 characters</button>
+      <button type="button" class="quiet" data-issue-add>Add to forum notes</button>
+    </div>
+    <p role="status"></p>
+  </details>`;
+}
+
+function researchPanel(base, role, scope, performance, trackers) {
   const engine = engineReference(role);
   if (!engine) return '';
   const feed = releaseSource(role.id);
@@ -7781,6 +7816,7 @@ function researchPanel(base, role, scope, performance) {
         <a data-release-link target="_blank" rel="noreferrer" hidden></a>
         <button class="quiet" type="button" data-add-release hidden>Add release to notes</button>
       </div>` : ''}
+      ${issueReader(path, trackers, performance)}
       <p>Include public material you can share. Remove credentials and personal details. Links stay as text. The team works from the excerpts you send.</p>
       <div class="research-fields">${Object.entries(researchSources).map(([key, [label]]) => performance && key === 'docs' ? '' : excerpt(key, label)).join('')}</div>
       ${performance ? '</details><p>Include at least one source. Only send material you can share. The team gets these notes and the silent measurements.</p>' : ''}
@@ -7790,7 +7826,7 @@ function researchPanel(base, role, scope, performance) {
   </details>`;
 }
 
-export function specialistConversationPage(project, role, history, scope, guides, modelSelection, voice, performance) {
+export function specialistConversationPage(project, role, history, scope, guides, modelSelection, voice, performance, trackers) {
   const base = projectPath(project.id);
   const path = `${base}/team/${e(role.id)}`;
   const voiceRole = ['voice-specialist', 'narrator', 'dialogue-performance-director', 'audio-performance-lead'].includes(role.id);
@@ -7813,7 +7849,7 @@ export function specialistConversationPage(project, role, history, scope, guides
       ${['sound-effects-designer', 'audio-performance-lead'].includes(role.id) ? `<a class="quiet" href="${base}/content/sounds">Sound effects</a>` : ''}
       ${musicRole ? `<a class="quiet" href="${base}/content/music">Generate music</a>` : ''}
       ${['3d-modeler', 'art-assets-lead'].includes(role.id) ? `<a class="quiet" href="${base}/content/tripo">Generate a 3D model</a>` : ''}</div></div>
-    ${researchPanel(base, role, scope, performance)}
+    ${researchPanel(base, role, scope, performance, trackers)}
     ${guides ? specialistGuidePanel(path, guides) : ''}
     ${modelSelection ? specialistModelPanel(path, modelSelection) : ''}
     <section class="panel" aria-labelledby="specialist-conversation"><h2 id="specialist-conversation">Conversation</h2>

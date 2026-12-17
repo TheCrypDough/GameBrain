@@ -1313,6 +1313,22 @@ section#render-copy { margin-top: 24px; border-top: 1px solid var(--rule); paddi
   .engine-study:has(.study-evidence) [name=problem] { min-height: 9.5em; }
 }
 .engine-study [data-release-link]:not([hidden]) { display: block; margin-bottom: 12px; }
+.engine-study .issue-reader { min-width:0; padding-block:4px; border-block:1px solid var(--rule); }
+.engine-study .issue-reader > * + *, .engine-study .issue-reader :is([data-issue-repo],[data-issue-discussion]) > * + * {
+  margin-block:10px;
+}
+.engine-study .issue-reader label { display:block; }
+.engine-study .issue-reader [role=status] { color:var(--accent); }
+.engine-study .issue-reader [role=status]:empty { display:none; }
+.engine-study .issue-reader [data-issue-title] { max-width:70ch; font-weight:650; }
+.engine-study .issue-reader [data-issue-repo] p { white-space:pre-line; }
+.engine-study .issue-reader a { display:inline-block; }
+.engine-study .issue-reader button { white-space:normal; }
+.engine-study .issue-reader [hidden] { display:none; }
+@media (min-width:730px) {
+  .engine-study .issue-entry { display:grid; grid-template-columns:minmax(0,1fr) minmax(11rem,auto); gap:12px; align-items:end; }
+  .engine-study .issue-entry button { width:100%; }
+}
 .engine-study { min-width: 0; overflow-wrap: anywhere; }
 .test-readings { margin: 12px 0; border-block: 1px solid var(--rule); }
 .test-readings div { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; padding: 8px 0; }

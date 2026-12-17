@@ -22,6 +22,9 @@ const manuals = new Map([
   ['rpg-maker-specialist', ['RPG Maker MZ updates', 'https://rpgmakerofficial.com/product/mz/index.html']]
 ]);
 
+// Godot distributes builds separately from the engine issue tracker.
+export const issueRepository = roleId => roleId === 'godot-specialist' ? 'godotengine/godot' : repositories.get(roleId);
+
 export function releaseSource(roleId) {
   const repo = repositories.get(roleId);
   if (repo) return { label: repo + ' releases', url: 'https://github.com/' + repo + '/releases', host: 'GitHub' };
