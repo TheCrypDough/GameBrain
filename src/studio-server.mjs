@@ -55,6 +55,7 @@ import { assembleHold, filmNote, filmOutcomes, filmPractice, holdComparisonId, h
   outcomePaths, outcomeQuestion, outcomeTeams, recordedOutcome, savedFilmPaths, selectedOutcome } from './film-outcomes.mjs';
 import { comparisonReceipt, filmOutcomePage, replayDecision, savedDirectionPanel, screeningEditPage } from './studio-pages.mjs';
 import { createPrivateStreamer } from './private-media.mjs';
+import { serveScore } from './score-route.mjs';
 import { createPortableEngineRunner, portablePlans, portableSpecialist, readPortableTools, verifyPortableResult } from './portable-engine.mjs';
 import { unityBuildSpecialist } from './unity-desktop.mjs';
 import { unrealBuildSpecialist } from './unreal-desktop.mjs';
@@ -209,7 +210,8 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   wardrobeCss + '\n' + listeningStyle + '\n' + iconStyle + '\n' + auditionStyle + '\n' + shotPageStyle + '\n' +
   await readFile(new URL('./flight-report.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./rescue-report.css', import.meta.url), 'utf8') + '\n' +
-  await readFile(new URL('./team-room.css', import.meta.url), 'utf8');
+  await readFile(new URL('./team-room.css', import.meta.url), 'utf8') + '\n' +
+  await readFile(new URL('./score.css', import.meta.url), 'utf8');
 const canvasStyle = await readFile(new URL('./live-canvas.css', import.meta.url), 'utf8');
 const canvasScript = await readFile(new URL('./live-canvas-browser.js', import.meta.url), 'utf8');
 const copyReviewScript = await readFile(new URL('./copy-review-browser.js', import.meta.url), 'utf8');
@@ -221,7 +223,7 @@ const cameraCrewScript = await readFile(new URL('./camera-crew-browser.js', impo
 const filmProgressScript = await readFile(new URL('./film-progress.js', import.meta.url), 'utf8');
 const outcomeReplayScript = await readFile(new URL('./film-outcome-browser.js', import.meta.url), 'utf8');
 const filmMomentScript = await readFile(new URL('./film-moment.js', import.meta.url), 'utf8');
-const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'crew-search.mjs', 'team-room.js', 'stage-player.js', 'replay-render.js', 'crew-comparison.js', 'rehearsal-crew.js', 'plan-stage-player.js',
+const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'crew-search.mjs', 'team-room.js', 'score-player.js', 'stage-player.js', 'replay-render.js', 'crew-comparison.js', 'rehearsal-crew.js', 'plan-stage-player.js',
   'sound-audition.js', 'film-sound-editor.js', 'sound-room.js', 'listening-room.js', 'icon-workshop.js', 'voice-audition.js', 'shot-playback.js', 'research-excerpts.js', 'research-frames.js', 'reply-decision.js', 'effect-players.js'].map(async file =>
   ['/' + file, await readFile(new URL('./' + file, import.meta.url), 'utf8')])));
 const comparisonGuideScript = await readFile(new URL('./comparison-guide.js', import.meta.url), 'utf8');
@@ -317,6 +319,7 @@ const voiceRoute = new RegExp(`^/studio/projects/(${uuid})/content/voice(?:/([a-
 const recordingRoute = new RegExp(`^/studio/projects/(${uuid})/content/(?:cuts/(${uuid})/)?record-voice$`);
 const promoRoute = new RegExp(`^/studio/projects/(${uuid})/content/cuts/(${uuid})/trailers/([a-f0-9]{64})$`);
 const materialsRoute = new RegExp(`^/studio/projects/(${uuid})/content/materials(?:/(search|inspect|import)|/preview/([a-zA-Z0-9_-]{1,96}))?$`);
+const scoreRoute = new RegExp(`^/studio/projects/(${uuid})/content/score(?:/(${uuid})(?:/(scene|library|([AB])\\.(wav|mid)))?)?$`);
 const effectRoute = new RegExp(`^/studio/projects/(${uuid})/content/sounds/design(?:/(${uuid})(?:/(scene|review))?)?$`);
 const soundRoute = new RegExp(`^/studio/projects/(${uuid})/content/sounds(?:/([a-f0-9]{64})/(preview|library))?$`);
 const musicRoute = new RegExp(`^/studio/projects/(${uuid})/content/music(?:/([a-f0-9]{64})/(preview|library))?$`);
@@ -1239,6 +1242,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const auditionTarget = path.match(auditionRoute);
       const voiceTarget = path.match(voiceRoute);
       const materialsTarget = path.match(materialsRoute);
+      const scoreTarget = path.match(scoreRoute);
       const soundTarget = path.match(soundRoute);
       const musicTarget = path.match(musicRoute);
       const assetTarget = path.match(libraryAssetRoute);
@@ -1248,7 +1252,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const npcDialogue = path.match(npcDialogueRoute);
       const environmentTarget = path.match(environmentRoute);
       const iconTarget = path.match(iconRoute);
-      const privateMedia = shotDirection?.[4] === 'preview' || iconTarget?.[2] || preview?.[3] || studioPlay?.[3] || materialsTarget?.[3] || androidApk || androidBundle || revisionPackage || blenderModelsTarget?.[3] === 'download' || assetMedia || renderPreview
+      const privateMedia = scoreTarget?.[4] || shotDirection?.[4] === 'preview' || iconTarget?.[2] || preview?.[3] || studioPlay?.[3] || materialsTarget?.[3] || androidApk || androidBundle || revisionPackage || blenderModelsTarget?.[3] === 'download' || assetMedia || renderPreview
         || environmentTarget?.[3] === 'course-map' || ['blend', 'bvh'].includes(motionGenerationTarget?.[4])
         || ['blend', 'cache'].includes(nedoTarget?.[4])
         || tripoModelsTarget?.[3] === 'download' || higgsfieldTarget?.[3] === 'preview' || geniePreviewTarget?.[3] === 'video' || generation?.[3] === 'preview'
@@ -5062,6 +5066,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             });
             return redirect(response, back + '?map=' + saved[0].versionId + '#map-' + saved[0].versionId);
           }
+        }
+        if (scoreTarget) {
+          back = '/studio/projects/'+scoreTarget[1]+'/content/score';
+          return await serveScore(scoreTarget,{request,response,url,store,runner,libraryFiles,missionDispatch,formData,page,redirect,
+            checkSession() {
+              if (sessions.find(origin,request.headers.cookie)?.id!==session.id) throw new StudioError('Sign in again before scoring.',401);
+            }
+          });
         }
         const effect = path.match(effectRoute);
         if (effect) {

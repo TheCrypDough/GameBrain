@@ -1,0 +1,455 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
+import { promisify } from 'node:util';
+import { createFilmRunner, ffmpegSpecialist } from '../src/film-runner.mjs';
+import { createLibraryFiles } from '../src/library-files.mjs';
+import { createLocalTextRunner } from '../src/local-text-runner.mjs';
+import { createMissionWorker } from '../src/mission-worker.mjs';
+import { createProductionRunner } from '../src/production-runner.mjs';
+import { createReviewMedia } from '../src/review-media.mjs';
+import { scoreFile } from '../src/score-output.mjs';
+import { instruments, scoreSketch, melodyText } from '../src/score-sketch.mjs';
+import { specialistConsultant } from '../src/specialist-roster.mjs';
+import { createStudioServer } from '../src/studio-server.mjs';
+import { openStudio } from '../src/studio-store.mjs';
+
+const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
+const ffmpeg = process.env.GAMEBRAIN_TEST_FFMPEG === '1';
+const run = promisify(execFile);
+const digest = bytes => createHash('sha256').update(bytes).digest('hex');
+const choices = {
+  key: 'D', mode: 'minor', instrument: 'bow', rhythm: 'breath', dynamics: 'arch',
+  opening: 'one', answer: 'five', pivot: 'four', return: 'three', landing: 'two', variation: 'ending'
+};
+
+function readMidi(bytes) {
+  assert.equal(bytes.subarray(0, 18).toString('hex'), '4d546864000000060000000101e04d54726b');
+  assert.equal(bytes.readUInt32BE(18), bytes.length - 22);
+  let at = 22, tick = 0;
+  const notes = [], programs = [];
+  while (at < bytes.length) {
+    let n = 0;
+    do {
+      assert.ok(at < bytes.length);
+      n = n * 128 + (bytes[at] & 127);
+    } while (bytes[at++] >= 128);
+    tick += n;
+    assert.equal(tick % 40, 0);
+    const status = bytes[at++];
+    if (status === 255) {
+      const type = bytes[at++];
+      const size = bytes[at++];
+      const data = [...bytes.subarray(at, at + size)];
+      at += size;
+      if (type === 81) assert.deepEqual(data, [7, 161, 32]);
+      else if (type === 88) assert.deepEqual(data, [3, 2, 24, 8]);
+      else {
+        assert.deepEqual([type, tick, size, at], [47, 2880, 0, bytes.length]);
+        return { notes, programs };
+      }
+    } else if (status === 192 || status === 193) {
+      programs[status & 1] = bytes[at++];
+    } else {
+      assert.ok([128, 129, 144, 145].includes(status));
+      const pitch = bytes[at++], velocity = bytes[at++], part = status & 1 ? 'bass' : 'tune';
+      if (status >= 144) notes.push({ part, pitch, start: tick / 40, velocity });
+      else {
+        const note = notes.find(n => n.pitch === pitch && n.part === part && n.end === undefined);
+        assert.ok(note);
+        note.end = tick / 40;
+      }
+    }
+  }
+  assert.fail('No end-of-track event');
+}
+
+test('the audible score and the editable notes follow one frame clock and one change per take', () => {
+  const { A, B } = scoreSketch(choices);
+  assert.deepEqual(A.events.map(n => n.pitch), [62, 69, 67, 65, 64, 50, 57]);
+  assert.deepEqual(B.events.map(n => n.pitch), [62, 69, 67, 65, 62, 50, 57]);
+  assert.ok(melodyText(A).includes('E4'));
+  for (const [index, variation] of ['ending', 'solo', 'space', 'register', 'instrument'].entries()) {
+    const params = { ...choices, instrument: Object.keys(instruments)[index], variation };
+    const pair = scoreSketch(params);
+    if (variation === 'solo') assert.deepEqual(pair.B.events, pair.A.events.slice(0, 5));
+    if (variation === 'space') assert.deepEqual(pair.B.events, [0, 2, 4, 5, 6].map(i => pair.A.events[i]));
+    if (variation === 'register') assert.deepEqual(pair.B.events,
+      pair.A.events.map(n => ({ ...n, pitch: n.pitch + (n.part === 'tune' ? 12 : 0) })));
+    if (variation === 'instrument') {
+      assert.deepEqual(pair.A.events, pair.B.events);
+      assert.notEqual(pair.A.instrument, pair.B.instrument);
+    }
+    for (const side of ['A', 'B']) {
+      const { notes, programs } = readMidi(scoreFile(params, side, 'mid'));
+      assert.deepEqual(programs, [instruments[pair[side].instrument].program, 42]);
+      assert.deepEqual(notes, pair[side].events.slice().sort((a, b) => a.start - b.start));
+    }
+  }
+  for (const invalid of [{ extra: 'surprise' }, { instrument: 'constructor' }, { mode: null }, { landing: 3 },
+    { answer: 'one', pivot: 'one', return: 'one', landing: 'one' }]) {
+    assert.throws(() => scoreSketch({ ...choices, ...invalid }));
+  }
+  assert.throws(() => scoreFile(choices, 'Z', 'wav'));
+  const wave = scoreFile(choices, 'A', 'wav');
+  assert.deepEqual(scoreFile(choices, 'A', 'wav'), wave);
+  const other = scoreFile(choices, 'B', 'wav');
+  const finalNote = 44 + 2 * 48000 * 6;
+  assert.equal(wave.length, 864044);
+  assert.deepEqual([wave.readUInt16LE(22), wave.readUInt32LE(24), wave.readUInt16LE(34)], [2, 48000, 24]);
+  assert.ok(wave.subarray(44, finalNote).some(Boolean));
+  assert.ok(wave.subarray(0, finalNote).equals(other.subarray(0, finalNote)));
+  assert.ok(!wave.equals(other));
+  assert.deepEqual(wave.subarray(-6), Buffer.alloc(6));
+});
+
+async function studio(t, media = 'film', withRender = false) {
+  const root = await mkdtemp(join(tmpdir(), 'gamebrain-score-'));
+  let cleanup;
+  t.after(async () => {
+    try { await cleanup?.(); } finally { await rm(root, { force: true, recursive: true }); }
+  });
+  const database = join(root, 'studio.sqlite');
+  const store = openStudio(database);
+  cleanup = () => store.close();
+  const { missions } = store;
+  const storageDirectory = join(root, 'previews');
+  const reviewMedia = createReviewMedia({ sourceDirectory: root, storageDirectory });
+  const libraryFiles = createLibraryFiles({ sourceDirectory: root, storageDirectory: join(root, 'library') });
+  const packets = [];
+  const localText = createLocalTextRunner({ jobs: store.ollamaJobs, backend: {
+    provider: 'ollama', model: 'composer:test', async installedDigest() { return 'c'.repeat(64); },
+    async complete({ messages }) {
+      const part = JSON.parse(messages[1].content);
+      packets.push(part);
+      const answer = part.crew ? { editor: 'Cut on the sound.', 'gameplay-designer': 'Wait for input to reveal the musical clue.' } :
+        part.scoreBrief ? choices : part.delegatedTask.previous ?
+          { response: 'keep', playerResponse: 'Let the room hum until the hand moves.',
+            filmDirection: 'Lay the music over the opening door.', reason: 'Cool light could reveal too much.', next: 'wait' } :
+          { response: 'change', playerResponse: 'Lift the bow to the first string.',
+            filmDirection: 'Cut down to the bow on deck.', reason: 'The figure could disappear into the background.',
+            next: 'Let the player decide to make the turn.' };
+      return { complete: true, message: { role: 'assistant', content: JSON.stringify(answer) } };
+    }
+  } });
+  const film = withRender ? createFilmRunner({ jobs: store.ffmpegJobs, scratchRoot: join(root, 'work'), libraryFiles, reviewMedia }) : undefined;
+  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, localText, ffmpeg: film });
+  const worker = createMissionWorker({ missions, runner, interval: 0 });
+  const key = randomUUID();
+  const server = createStudioServer({ store, runner, reviewMedia, libraryFiles, accessKey: key }).listen(0, '127.0.0.1');
+  let browser, cookie;
+  cleanup = async () => {
+    await browser?.close();
+    await new Promise(resolve => {
+      server.close(resolve);
+      server.closeAllConnections();
+    });
+    await worker.stop();
+    await runner.stop();
+    store.close();
+  };
+  await once(server, 'listening');
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const send = (path, fields, headers = {}, method = fields ? 'POST' : 'GET') =>
+    fetch(origin + path, { method, redirect: 'manual', body: fields && new URLSearchParams(fields),
+      headers: { Origin: origin, Cookie: cookie ?? '', Accept: 'application/json', ...headers } });
+  const post = async (path, fields) => {
+    const res = await send(path, fields);
+    assert.equal(res.status, 303, (await res.text()).slice(-400));
+    return res.headers.get('location');
+  };
+  cookie = (await send('/studio/sign-in', { key })).headers.get('set-cookie').split(';')[0];
+  const create = title => store.createProject({ title, media, creator: 'Studio', description: 'An empty ferry.' });
+  const project = create('Private score project'), other = create('Another project');
+  const base = '/studio/projects/' + project;
+  const path = base + '/content/score';
+  const scope = mode => missions.saveScope(project, { workspace: root, mode,
+    agentIds: [specialistConsultant.id, ...(film ? [ffmpegSpecialist.id] : [])],
+    actions: ['plan', ...(film ? ['render'] : [])] });
+  const scopeId = scope('mission');
+  const complete = async (id, approve = true) => {
+    const get = () => missions.details(project, id);
+    const draft = get();
+    if (approve) {
+      assert.equal(draft.state, 'draft');
+      await post(base + '/missions/' + id + '/authorize', { mode: 'mission', reviewed: draft.reviewKey });
+    }
+    for (const task of draft.tasks) {
+      assert.ok(await worker.tick());
+      await runner.stop();
+      assert.ok(await worker.tick());
+      await runner.stop();
+      const done = get().tasks.find(item => item.id === task.id);
+      assert.equal(done.run_state, 'completed', done.last_error ?? done.answer);
+    }
+    return get();
+  };
+  const page = async (width, login = true) => {
+    const { chromium } = await import('playwright-core');
+    browser ??= await chromium.launch({ executablePath: chrome });
+    const tab = await browser.newPage({ viewport: { width, height: 845 }, hasTouch: width <= 600 });
+    tab.setDefaultTimeout(10000);
+    const [name, value] = cookie.split('=');
+    if (login) await tab.context().addCookies([{ name, value, url: origin }]);
+    return tab;
+  };
+  const crew = async () => {
+    const payload = { id: randomUUID(), scopeId, askTeam: 'yes', handoffLead: 'creative-director',
+      'role-editor': 'yes', 'role-gameplay-designer': 'yes',
+      brief: 'The tide brings a bow back without the violin. Let the score give us a clue.',
+      watchPlay: 'yes', filmCue: 'At the second bell', playCue: 'Only when I turn' };
+    const res = await send(base + '/canvas', payload);
+    assert.equal(res.status, 201, await res.clone().text());
+    const id = (await res.json()).id;
+    await complete(id);
+    return missions.scores.handoff(project, id);
+  };
+  return { root, store, database, storageDirectory, missions, packets, scope, scopeId, project, other,
+    origin, base, path, send, post, page, complete, crew };
+}
+
+const brief = 'Try bowed strings in D minor. What if the last note stays unresolved?';
+
+test('a game crew hands one chosen reply to the composer and never transfers a prior approval', async t => {
+  const { missions, project, other, path, base, scope, scopeId, post, send, crew, packets, complete, database } = await studio(t, 'game');
+  const group = await crew();
+  const target = path + '?handoff=' + group.id;
+  const request = { scopeId, requestId: randomUUID(), brief, stamp: group.stamp, reply: group.replies[0].task };
+  const read = await (await send(target)).text();
+  assert.match(read, /Include Editor/u);
+  assert.match(read, /Include Gameplay Designer/u);
+  for (const item of group.replies) assert.ok(read.includes(item.task));
+  assert.equal((await send(target.replace(project, other))).status, 404);
+  assert.equal((await send(target + '&handoff=' + group.id)).status, 400);
+  assert.equal((await send(target, request, { Cookie: '' })).status, 401);
+  for (const edit of [{ stamp: 'incorrect' }, { reply: randomUUID() }, { scopeId: 'old' }]) {
+    assert.equal((await send(target, { ...request, ...edit })).status, 409);
+  }
+  assert.equal((await send(target, { ...request, script: 'bad' })).status, 400);
+  const next = await post(target, request);
+  const id = next.split('/').at(-1);
+  assert.equal(await post(target, request), next);
+  assert.equal((await send(target, { ...request, reply: group.replies[1].task })).status, 409);
+  assert.equal((await send(path + '/' + id)).status, 404);
+  assert.equal(missions.details(project, id).state, 'draft');
+  assert.equal(packets.length, 3);
+  const result = await complete(id);
+  assert.equal(result.tasks[0].specialist, 'Score Composer');
+  const { scoreBrief } = packets.at(-1);
+  assert.deepEqual(scoreBrief, { question: brief, direction: { brief: group.brief, cues: group.cues,
+    author: 'Editor', advice: group.replies[0].answer } });
+  const sent = JSON.stringify(packets.at(-1));
+  for (const value of [project, group.id, request.reply, group.replies[1].answer, request.stamp]) assert.ok(!sent.includes(value));
+  const link = path + '/' + id;
+  assert.ok((await (await send(base + '/missions/' + id)).text()).includes(link));
+  assert.ok((await (await send(path)).text()).includes(link));
+  const job = missions.scores.proposal(project, id);
+  assert.deepEqual(job.params, choices);
+  for (const file of ['A.wav', 'B.wav', 'A.mid', 'B.mid']) {
+    const url = link + '/' + file;
+    const [side, kind] = file.split('.');
+    const bytes = scoreFile(choices, side, kind);
+    const res = await send(url);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('content-type'), kind === 'mid' ? 'audio/midi' : 'audio/wav');
+    assert.ok(Buffer.from(await res.arrayBuffer()).equals(bytes));
+    assert.equal((await send(url.replace(project, other))).status, 404);
+    assert.equal((await send(url, undefined, { Cookie: '' })).status, 401);
+    const head = await send(url, undefined, {}, 'HEAD');
+    assert.equal(head.headers.get('content-length'), String(bytes.length));
+    assert.equal((await head.arrayBuffer()).byteLength, 0);
+    const part = await send(url, undefined, { Range: 'bytes=7-14' });
+    assert.equal(part.status, 206);
+    assert.deepEqual(Buffer.from(await part.arrayBuffer()), bytes.subarray(7, 15));
+    assert.equal((await send(url, undefined, { Range: 'bytes=99999999-' })).status, 416);
+  }
+  assert.equal((await send(link + '/scene', { stamp: 'old' })).status, 409);
+  const auto = scope('yolo');
+  const fresh = { scopeId: auto, requestId: randomUUID(), brief };
+  assert.equal((await send(path, { ...fresh, scopeId })).status, 409);
+  const direct = await post(path, fresh);
+  assert.equal(await post(path, fresh), direct);
+  await complete(direct.split('/').at(-1), false);
+  assert.deepEqual(packets.at(-1).scoreBrief, { question: brief });
+  const db = new DatabaseSync(database);
+  try {
+    db.prepare("UPDATE local_job SET result=json_set(result,'$.scoreProposal.params.mode','major') WHERE task_id=?")
+      .run(result.tasks[0].id);
+  } finally { db.close(); }
+  assert.equal((await send(link + '/A.wav')).status, 409);
+  assert.equal((await send(link + '/library', { stamp: job.stamp, side: 'A' })).status, 409);
+});
+
+test('the exact pinned B take plays in the middle of a rendered film', { skip: !ffmpeg }, async t => {
+  const { root, storageDirectory, base, path, project, other, store, missions, scopeId, send, post, complete } =
+    await studio(t, 'film', true);
+  const mission = await post(path, { scopeId, requestId: randomUUID(), brief });
+  const id = mission.split('/').at(-1);
+  await complete(id);
+  const { stamp } = missions.scores.proposal(project, id);
+  const pin = path + '/' + id + '/library';
+  const add = { side: 'B', stamp };
+  assert.equal((await send(pin, { ...add, side: 'C' })).status, 409);
+  assert.equal((await send(pin, { ...add, stamp: 'wrong' })).status, 409);
+  assert.equal((await send(pin.replace(project, other), add)).status, 404);
+  assert.equal((await send(pin, add, { Cookie: '' })).status, 401);
+  assert.equal(store.library.projectAssets(project).length, 0);
+  const chosen = await post(pin, add);
+  assert.equal(await post(pin, add), chosen);
+  assert.equal(store.library.projectAssets(project).length, 1);
+  assert.equal(store.library.projectAssets(other).length, 0);
+  const [asset, versionId] = chosen.split('#version-');
+  const wav = scoreFile(choices, 'B', 'wav');
+  const saved = await send(asset + '/versions/' + versionId + '/download');
+  assert.ok(Buffer.from(await saved.arrayBuffer()).equals(wav));
+  const tool = process.env.GAMEBRAIN_FFMPEG ?? 'ffmpeg';
+  await run(tool, ['-nostdin', '-v', 'error', '-f', 'lavfi', '-i', 'color=blue:s=160x120:r=24:d=4.1',
+    '-c:v', 'libx264', '-threads', '1', '-an', join(root, 'film.mp4')]);
+  const [clip, picture] = (await post('/studio/library/assets', { title: 'Picture', label: 'Original', file: 'film.mp4' })).split('#version-');
+  await post(clip + '/versions/' + picture + '/pin', { projectId: project });
+  const cut = await post(base + '/content/cuts', { title: 'Score study', format: 'landscape' });
+  await post(cut + '/clips', { versionId: picture, start: '0', end: '4' });
+  await post(cut + '/audio-cues', { versionId, kind: 'music', at: '0.5', start: '0', end: '3',
+    level: '75', fadeIn: '0', fadeOut: '0.05' });
+  const render = await post(cut + '/render', { frameRate: '24' });
+  await complete(render.split('/').at(-1));
+  const [mixed] = store.content.renders(project);
+  assert.deepEqual([mixed.frameRate, mixed.frameCount], [24, 96]);
+  assert.deepEqual(mixed.audioCues.map(item => [item.kind, item.version_id, item.sha256]), [['music', versionId, digest(wav)]]);
+  const { stdout } = await run(tool, ['-nostdin', '-v', 'error', '-i', join(storageDirectory, mixed.preview.id),
+    '-map', '0:a:0', '-ac', '1', '-ar', '48000', '-f', 's16le', '-'], { encoding: 'buffer' });
+  function audible(from, to) {
+    assert.ok(stdout.length >= to * 96);
+    for (let offset = from * 96; offset < to * 96; offset += 2) if (Math.abs(stdout.readInt16LE(offset)) > 100) return true;
+    return false;
+  }
+  assert.equal(audible(0, 460), false);
+  assert.equal(audible(520, 980), true);
+  assert.equal(audible(2560, 2980), true);
+  assert.equal(audible(3560, 3950), false);
+});
+
+test('choose one reply on a phone, compare takes and rehearse a late turn with or without music offline',
+  { skip: !chrome, timeout: 120_000 }, async t => {
+    const { root, origin, base, path, project, page, crew, complete, store, send } = await studio(t, 'game');
+    const group = await crew();
+    const errors = [], traffic = [];
+    const watchErrors = tab => {
+      tab.on('pageerror', e => errors.push(e.message));
+      tab.on('console', msg => { if (/shader error|content security policy/iu.test(msg.text())) errors.push(msg.text()); });
+    };
+    const fit = async tab => assert.ok(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    const view = await page(320);
+    watchErrors(view);
+    await view.goto(origin + base + '/missions/' + group.id);
+    await view.getByText('Bring a reply to the Score Composer').tap();
+    await view.waitForURL(origin + path + '?handoff=' + group.id);
+    await fit(view);
+    assert.equal(await view.locator('input[name=reply]:checked').count(), 0);
+    await view.getByLabel('Include Editor', { exact: true }).check();
+    await view.locator('[name=brief]').fill(brief);
+    await view.getByRole('button', { name: 'Draft score mission' }).tap();
+    await view.waitForURL(origin + base + '/missions/*');
+    const id = view.url().split('/').at(-1);
+    await complete(id);
+    await view.reload();
+    await view.getByText('Listen to the score').tap();
+    const url = path + '/' + id;
+    await view.waitForURL(origin + url);
+    await fit(view);
+    const players = view.locator('audio');
+    await players.first().evaluate(node => node.play());
+    await view.waitForFunction(() => document.querySelector('audio').currentTime > .05);
+    assert.equal(await players.first().evaluate(node => node.duration), 3);
+    await players.last().evaluate(node => node.play());
+    await view.waitForFunction(() => document.querySelector('audio').paused &&
+      document.querySelector('audio[aria-label="Play B"]').currentTime > .05);
+    assert.equal(await view.locator('.sc-take[data-active]').count(), 1);
+    assert.equal(await view.locator('.sc-take[data-active] audio').getAttribute('aria-label'), 'Play B');
+    await view.getByRole('button', { name: 'Pin B to Library' }).tap();
+    await view.waitForURL('**/studio/library/assets/**');
+    assert.equal(store.library.projectAssets(project).length, 1);
+    await view.goto(origin + url);
+    await view.getByRole('link', { name: 'Try the score' }).tap();
+    await view.waitForURL(origin + url + '/scene');
+    const file = join(root, 'rehearsal.html');
+    const download = view.waitForEvent('download');
+    await view.getByRole('button', { name: 'Download scene with A and B' }).tap();
+    await (await download).saveAs(file);
+    const html = await readFile(file, 'utf8');
+    for (const secret of [project, id, root, group.id, group.brief, group.replies[0].answer, brief, origin, '/studio/projects/']) {
+      assert.ok(!html.includes(secret));
+    }
+    assert.equal((await send(url + '/scene', undefined, { Cookie: '' })).headers.get('content-disposition'), null);
+    const rehearsal = await page(375, false);
+    watchErrors(rehearsal);
+    rehearsal.on('request', q => { if (/^https?:/u.test(q.url())) traffic.push(q.url()); });
+    await rehearsal.context().setOffline(true);
+    await rehearsal.addInitScript(() => {
+      const begin = AudioBufferSourceNode.prototype.start;
+      window.music = [];
+      AudioBufferSourceNode.prototype.start = function (when, offset, ...rest) {
+        if (this.buffer?.numberOfChannels === 2) {
+          window.music.push({ delay: when - this.context.currentTime, offset, frames: this.buffer.length,
+            sample: this.buffer.getChannelData(0)[105000] });
+        }
+        return begin.call(this, when, offset, ...rest);
+      };
+    });
+    await rehearsal.goto(pathToFileURL(file).href);
+    await rehearsal.waitForFunction(() => document.querySelector('#position')?.max === '143');
+    assert.ok(await rehearsal.locator('canvas').isVisible());
+    assert.equal(await rehearsal.locator('form').count(), 0);
+    for (const [width, height] of [[1280, 812], [844, 390], [320, 812], [375, 812]]) {
+      await rehearsal.setViewportSize({ width, height });
+      await fit(rehearsal);
+    }
+    const starts = () => rehearsal.evaluate(() => window.music);
+    const sample = side => scoreFile(choices, side, 'wav').readIntLE(44 + 105000 * 6, 3) / 8388608;
+    assert.notEqual(sample('A'), sample('B'));
+    assert.deepEqual(await starts(), []);
+    await rehearsal.locator('#watch').tap();
+    const [first] = await starts();
+    assert.equal(first.frames, 144000);
+    assert.equal(first.sample, sample('A'));
+    assert.equal(first.offset, 0);
+    assert.ok(Math.abs(first.delay - 54 / 24) < .05);
+    await rehearsal.locator('#play').tap();
+    await rehearsal.locator('#side-b').tap();
+    await rehearsal.waitForFunction(() => document.querySelector('#position').valueAsNumber > 54);
+    assert.equal((await starts()).length, 1);
+    await rehearsal.locator('#turn').tap();
+    const after = await starts();
+    assert.equal(after.length, 2);
+    assert.equal(after[1].sample, sample('B'));
+    assert.ok(Math.abs(after[1].delay) < .05);
+    assert.equal(after[1].offset, 0);
+    const replay = rehearsal.locator('#records button').first();
+    await replay.waitFor();
+    const turn = await replay.textContent();
+    await rehearsal.locator('#position').press('Home');
+    await rehearsal.locator('#no-score').tap();
+    await replay.tap();
+    // Listen past this recorded turn before changing the active score.
+    await rehearsal.waitForFunction(() => document.querySelector('#caption').textContent.includes('Mina turns') ||
+      document.querySelector('#caption').textContent.includes('Mina looks'));
+    assert.equal((await starts()).length, 2);
+    assert.equal(await replay.textContent(), turn);
+    await rehearsal.locator('#position').press('Home');
+    assert.equal(await rehearsal.locator('#pause').textContent(), 'Resume');
+    await rehearsal.locator('#side-a').tap();
+    await replay.tap();
+    const final = await starts();
+    assert.equal(final.length, 3);
+    assert.ok(final[2].delay > first.delay);
+    assert.equal(final[2].sample, sample('A'));
+    assert.deepEqual(errors, []);
+    assert.deepEqual(traffic, []);
+  });

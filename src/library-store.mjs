@@ -613,6 +613,18 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
         });
       });
     },
+    saveScore(projectId, {title,label}, snapshot) {
+      return write(()=>{
+        project(projectId);
+        const tool='GameBrain · Score Composer';
+        const pinned=db.prepare(`${pinnedAssets} AND v.tool=? AND v.sha256=? AND v.preview='audio/wav'
+          AND v.label=? AND a.title=? LIMIT 1`).get(projectId,tool,snapshot.sha256,label,title);
+        if(pinned) return {assetId:pinned.asset_id,versionId:pinned.version_id};
+        const saved=saveVersion(null,{title,label,tool,credit:'GameBrain · synthesized sketch'},snapshot);
+        pinVersion(projectId,saved.versionId);
+        return saved;
+      });
+    },
     saveIcon(projectId, { title, label }, snapshot) {
       return write(() => {
         project(projectId);
