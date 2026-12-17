@@ -156,6 +156,7 @@ import { withPinnedEnvironment } from './environment-source.mjs';
 import { cameraExport, cameraScene, flightInputs, hasFlightCourse, hasRescue, hasSeaLaunch, seaInputs } from './flight-source.mjs';
 import { stageGodotFlight, stageGodotLaunch } from './godot-flight.mjs';
 import { downloadStoryProject, storyProject } from './story-project.mjs';
+import { controlDebriefForm, debriefSource, observationKeys } from './control-feedback.mjs';
 import { controlFiles } from './control-measure.mjs';
 import { writeProjectZip } from './library-kit.mjs';
 import { stageUnityEnvironment } from './environment-unity.mjs';
@@ -1772,10 +1773,19 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             back = `/studio/projects/${projectId}/missions/${missionId}`;
             const detail = store.missions.details(projectId, missionId);
             if (detail.controlTrial) {
-              if (method !== 'GET') throw new StudioError('Open the exercise from the completed input test.', 405);
               if (!detail.complete || !detail.controlTrial.result) throw new StudioError('Complete the input review first.', 409);
-              response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'");
-              return page(response, bellPage(back + '#control-check'));
+              const ticket = store.missions.controlChecks.review(projectId,missionId);
+              if (method === 'POST') {
+                const input = await formData(request,8192,observationKeys);
+                const { fields,source } = debriefSource(ticket,input);
+                const result = await askCanvas(runner,store,projectId,fields,{ ...source, checkSession });
+                if (request.headers.accept === 'application/json') return canvasReply(response, { id:result.id }, 201);
+                return redirect(response, `/studio/projects/${projectId}/missions/${result.id}`);
+              }
+              if (method !== 'GET') throw new StudioError('Open the exercise from the completed input test.', 405);
+              form = controlDebriefForm(ticket,store.missions.scope(projectId),runner.localTextConfigured);
+              response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'; connect-src 'self'");
+              return page(response, bellPage(back + '#control-check', form));
             }
             const crew = exerciseCrew(detail);
             if (method === 'POST') {

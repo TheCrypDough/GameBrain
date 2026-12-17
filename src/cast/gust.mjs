@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { fps, secondBell } from './gust-motion.mjs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -6,6 +8,14 @@ import { portableWorld } from '../portable-world.mjs';
 
 const files=['model.mjs','look.mjs','set.mjs','gust-stage.mjs','gust-clock.mjs','gust-motion.mjs','gust-sound.mjs','oilskin.mjs','blocking.mjs'];
 const html=await readFile(new URL('./gust.html',import.meta.url),'utf8');
+
+// Identify this exercise independently of any project or Director board.
+// Normalize line endings so the same checkout travels between hosts.
+const digest=createHash('sha256');
+for (const name of ['gust.html','gust.css','gust-player.mjs',...files]) {
+  digest.update(name+'\0').update((await readFile(new URL(name,import.meta.url),'utf8')).replaceAll('\r\n','\n'));
+}
+export const bellScene=Object.freeze({id:'second-bell',placement:'deck',fps,filmCue:secondBell,revision:digest.digest('hex')});
 
 // The offline scene has no route, titles from the project, job data or
 // listening notes. A and B contain only verified private WAVs.

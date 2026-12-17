@@ -9,6 +9,8 @@ import { test } from 'node:test';
 import { promisify } from 'node:util';
 import yauzl from 'yauzl';
 import { researchReply } from '../fixtures/engine-investigation.mjs';
+import { inputDirection } from '../src/control-direction.mjs';
+import { inputLesson, observedHandoff } from '../src/control-feedback.mjs';
 import { controlAnswer, controlFiles, controlReading, controlSummary } from '../src/control-measure.mjs';
 import { createGodotRunner, godotSpecialist } from '../src/godot-runner.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
@@ -79,6 +81,36 @@ async function verifyKit(response) {
   assert.deepEqual(found.sort(), ['README.md', 'handoff.gd', 'project.godot']);
 }
 
+test('specialists can question a choice without changing the action or asserting a test result', () => {
+  const job = inputDirection({ roleId:'godot-specialist', creatorHandoff:{
+    watchPlay:{film:'Cut to the ferry',play:'Fresh press'}, next:'independent-evidence-reviewer' },
+    delegatedTask:{ lead:'Project Lead',previous:{author:'Controls Designer',text:'Does the glow disappear?'} } });
+  const pick = (question, extra) => job.read(JSON.stringify({response:'change',pick:'rapid',question,...extra}));
+  for (const value of ['Does Input.is_action_pressed work?', 'Which frame 50?', 'Could we say we tested this?',
+    'Does the glow disappear?', 'Use this new API.']) assert.throws(()=>pick(value));
+  const good = 'Would a held button count twice?';
+  assert.throws(()=>pick(good,{pick:'globalState'}));
+  assert.throws(()=>pick(good,{timer:'fixed'}));
+  const choice = pick(good);
+  assert.equal(choice.data.inputDecision.pick,'rapid');
+  assert.match(choice.answer,/Adjust Controls Designer/u);
+  assert.match(choice.answer,/Play · Fresh press/u);
+  assert.match(choice.answer,/For Independent Evidence Reviewer/u);
+});
+
+test('the crew gets the sequence of events without borrowing the sample clock', () => {
+  const handover = { cause:'skip', handover:'0' };
+  const lesson = (turn,through) => inputLesson({sample:observedHandoff({...handover,turn,through})});
+  assert.match(lesson('wait','0').response,/No action yet/u);
+  assert.match(lesson('wait','144').response,/after the film ending/u);
+  assert.match(lesson('0','0').response,/fresh press in the same frame/u);
+  assert.match(lesson('53','55').response,/before the authored cue/u);
+  assert.match(lesson('54','55').response,/after control returned/u);
+  assert.match(lesson('220','235').response,/fresh press after the film ending/u);
+  assert.throws(()=>lesson('00','0'));
+  assert.throws(()=>lesson('wait','-1'));
+});
+
 test('a private Godot study hands its question to a separate, approval-bound sample and review crew', { timeout: 90000 }, async t => {
   const root = await mkdtemp(join(tmpdir(), 'gamebrain-control-trial-'));
   const file = join(root, 'studio.sqlite');
@@ -91,7 +123,10 @@ test('a private Godot study hands its question to a separate, approval-bound sam
       const request = JSON.parse(messages[1].content);
       calls.push(request);
       const p = format.properties;
-      const answer = p.weakestSource ? { weakestSource: 'docs', nextCheck: 'isolate' }
+      const assignment = { editor:'picture', 'controls-designer':'timing', 'godot-specialist':'owner', 'independent-evidence-reviewer':'carry' };
+      const craft = { response:'keep', pick:p.pick?.enum.includes('skip')?'skip':p.pick?.enum[0],
+        question:'Could the player notice the change proposed by the '+(request.delegatedTask?.previous?.author ?? 'Project Lead')+'?' };
+      const answer = p.editor ? assignment : p.response ? craft : p.weakestSource ? { weakestSource: 'docs', nextCheck: 'isolate' }
         : p.contrast ? { contrast: p.contrast.enum[0], observe: p.observe.enum[0], question: 'Does each new press reach exactly one handler?' }
         : p.pick ? { pick: p.pick.enum[0], question: 'Does Mina turn again on release?' } : researchReply(p);
       assert.ok(answer);
@@ -226,7 +261,7 @@ test('a private Godot study hands its question to a separate, approval-bound sam
   assert.equal(unsigned.status, 303);
   assert.match(unsigned.headers.get('location'), /^\/studio(?:\/sign-in)?(?:\?|$)/u);
   assert.equal((await send(practice.replace(project, other))).status, 404);
-  assert.equal((await send(practice, {})).status, 405);
+  assert.equal((await send(practice, {})).status, 400);
   const example = await (await send(practice)).text();
   assert.match(example, /Watch &amp; play/u);
   assert.doesNotMatch(example, /Private title|PRIVATE SOURCE NOTE|Private plot/u);
@@ -260,16 +295,107 @@ test('a private Godot study hands its question to a separate, approval-bound sam
     await tab.keyboard.down('Space');
     assert.equal(await tab.locator('#records button').count(), 0);
     await tab.keyboard.up('Space');
-    await tab.keyboard.press('Space');
+    assert.equal(await tab.locator('#records button').count(), 0, 'Releasing Skip must not turn the character');
+    const mark=tab.locator('#input-mark');
+    await mark.tap();
+    const note=tab.locator('#input-note [name=note]');
+    const summary=tab.locator('#selected-input');
+    const selected=await summary.innerText();
+    assert.match(selected,/No turn through frame/u);
+    await note.fill('The bell sounds before I know I can move.');
+    await tab.locator('#pause').tap();
+    await live.tap();
     await tab.locator('#records').getByText(/F\d+ · Turn F\d+/u).waitFor();
-    await tab.getByRole('link', { name: 'Back to this crew' }).tap();
+    assert.equal(await summary.innerText(),selected);
+    await mark.tap();
+    assert.match(await summary.innerText(),/Turn · Frame/u);
+    assert.equal(await note.inputValue(),'The bell sounds before I know I can move.');
+    await tab.locator('#records button').first().tap();
+    assert.ok(await mark.isHidden());
+    assert.ok(await tab.locator('#capture-input').isDisabled());
+    await tab.setViewportSize({ width:320, height:812 });
+    await tab.getByText('Review what goes to the team').tap();
+    assert.ok(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    const draftReview=tab.getByRole('button',{name:'Draft a team debrief'});
+    let returned;
+    await tab.route(origin+practice,async route=>{
+      const response=await route.fetch();
+      returned=await response.json();
+      await route.abort();
+    },{times:1});
+    await draftReview.tap();
+    await tab.locator('#input-status').filter({hasText:'Retry'}).waitFor({timeout:5000});
+    assert.equal(await note.inputValue(),'The bell sounds before I know I can move.');
+    assert.equal(get(returned.id).state,'draft');
+    await draftReview.tap();
+    await tab.waitForURL(origin+base+'/missions/'+returned.id);
+    await tab.getByRole('link', {name:'Original Godot input report'}).tap();
     await tab.waitForURL(origin + child + '#control-check');
     assert.deepEqual(get(checkId).controlTrial.result, result);
+    assert.equal(await tab.getByRole('link', { name:'Open the latest crew debrief' }).getAttribute('href'), base+'/missions/'+returned.id);
     await tab.getByRole('link', { name: 'Original investigation and sample files' }).tap();
     await tab.waitForURL(origin + location + '#control-check');
     assert.equal(await tab.getByRole('link', { name: 'Open the latest test' }).getAttribute('href'), child + '#control-check');
   }
 
+  const ticket = missions.controlChecks.review(project,checkId);
+  const info = { requestId:randomUUID(), scopeId:values.scopeId, key:ticket.key, cause:'bell', handover:'54', turn:'wait',
+    through:'310', note:'I could not tell that the controls were live.', film:'The film fades to black', play:'A deliberate fresh press' };
+  assert.equal(ticket.scene.placement,'deck');
+  assert.match(ticket.scene.revision,/^[a-f0-9]{64}$/u);
+  for (const [change, code] of [[{handover:'53'},400], [{cause:'skip'},400], [{through:'52'},400], [{turn:'53'},400],
+    [{turn:'311'},400], [{turn:'110'},400], [{key:'wrong'},409], [{scopeId:randomUUID()},409],
+    [{through:'1.0'},400], [{role:'editor'},400], [{cue:'50'},400], [{note:' '},400]]) {
+    assert.equal((await send(practice, { ...info, ...change })).status, code, JSON.stringify(change));
+  }
+  const waiting = await send(practice,info);
+  assert.equal(waiting.status,303);
+  const waitingPath = waiting.headers.get('location');
+  const waitId = waitingPath.split('/').at(-1);
+  assert.equal((await send(practice,info)).headers.get('location'),waitingPath);
+  assert.equal((await send(practice,{...info, note:'Updated answer.'})).status,409);
+  assert.equal((await send(practice,{...info, through:'311'})).status,409);
+  const waitDetails = get(waitId);
+  assert.equal(waitDetails.state, 'draft');
+  assert.equal(get(checkId).controlTrial.latestDebrief,waitId);
+  assert.equal(waitDetails.canvasQuestion.inputReview,checkId);
+  assert.equal(waitDetails.tasks.length,5);
+  assert.match(waitDetails.goal,/No turn through frame 310/u);
+  assert.match(waitDetails.goal,/film cue was frame 54/u);
+  assert.ok((await (await send(waitingPath)).text()).includes('Original Godot input report'));
+  assert.equal(await worker.tick(),false);
+  await approve(waitId);
+  const debrief = await finish(waitId);
+  assert.equal(calls.length,13);
+  assert.deepEqual(debrief.tasks.slice(1).map(t=>t.specialist),['Editor','Controls Designer','Godot Specialist','Independent Evidence Reviewer']);
+  for (const [i,call] of calls.slice(8).entries()) {
+    const saved = JSON.parse(debrief.tasks[i].input).specialistWork.creatorHandoff.practice;
+    assert.equal(saved.sample.turn,null);
+    assert.equal(saved.sample.through,310);
+    assert.equal(saved.scene.filmCue,54);
+    assert.equal(saved.scene.revision,ticket.scene.revision);
+    assert.equal(call.practice.control,'Automatic at the authored cue');
+    assert.equal(call.practice.response,'No action even after the film ending');
+    assert.doesNotMatch(JSON.stringify(call), /frame 54|frame 310|24 fps/iu);
+    assert.equal(call.practice.note,info.note);
+    assert.doesNotMatch(JSON.stringify(call), /PRIVATE SOURCE NOTE|Private title|Private plot/u);
+    if (i>1) assert.equal(call.delegatedTask.previous.author,debrief.tasks[i-1].specialist);
+  }
+  assert.match(debrief.tasks.at(-1).answer,/Hold Skip across the cut/u);
+  assert.deepEqual(get(checkId).controlTrial.result,result);
+  const zero = await send(practice,{ ...info, requestId:randomUUID(), cause:'skip', handover:'0', turn:'0', through:'0' });
+  assert.equal(zero.status,303);
+  const zeroId=zero.headers.get('location').split('/').at(-1);
+  const immediate=JSON.parse(get(zeroId).tasks[0].input).specialistWork.creatorHandoff.practice;
+  assert.deepEqual(immediate.sample, { cause:'skip', handover:0, turn:0, through:0 });
+  assert.match(get(zeroId).goal,/separate press/u);
+  const altered = new DatabaseSync(file);
+  try {
+    altered.prepare("UPDATE mission_task SET input=json_set(input,'$.specialistWork.creatorHandoff.practice.sample.through',4) WHERE id=?")
+      .run(get(zeroId).tasks[2].id);
+    assert.equal((await send(zero.headers.get('location')+'/authorize',{mode:'mission', reviewed:get(zeroId).reviewKey})).status,409);
+    assert.equal(get(zeroId).state, 'draft');
+  } finally { altered.close(); }
   const rapid = { ...values, scopeId: scope('yolo'), requestId: randomUUID() };
   const auto = await send(start, rapid);
   assert.equal(auto.status, 303);
@@ -277,6 +403,12 @@ test('a private Godot study hands its question to a separate, approval-bound sam
   assert.equal(get(autoId).state, 'ready');
   assert.equal((await send(start, rapid)).headers.get('location'), auto.headers.get('location'));
   assert.equal((await send(start, { ...rapid, requestId: values.requestId })).status, 409);
+  const direct = { ...info, requestId:randomUUID(), scopeId:rapid.scopeId };
+  const queued = await send(practice,direct);
+  assert.equal(queued.status,303);
+  const queuedId = queued.headers.get('location').split('/').at(-1);
+  assert.equal(get(queuedId).state, 'ready');
+  assert.equal((await send(practice,direct)).headers.get('location'),queued.headers.get('location'));
   const db = new DatabaseSync(file);
   try {
     db.prepare('UPDATE mission_run SET answer=? WHERE task_id=?').run('Edited answer',source.tasks[1].id);
@@ -287,6 +419,9 @@ test('a private Godot study hands its question to a separate, approval-bound sam
   assert.equal((await send(start, { ...rapid, requestId: randomUUID() })).status, 409);
   assert.ok(await worker.tick());
   await runner.stop();
+  assert.ok(await worker.tick());
+  await runner.stop();
   assert.match(get(autoId).tasks[0].last_error ?? '', /Godot study/u);
-  assert.equal(calls.length, 8);
+  assert.match(get(queuedId).tasks[0].last_error ?? '',/original input report/u);
+  assert.equal(calls.length, 13);
 });
