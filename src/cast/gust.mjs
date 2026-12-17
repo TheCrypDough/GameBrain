@@ -16,6 +16,7 @@ function hearing({a,b,placement}) {
       <button type="button" id="side-a" aria-pressed="true">A</button>
       <button type="button" id="side-b" aria-pressed="false">B</button>
       <button type="button" id="no-score" aria-pressed="false">Off</button>
+      <button type="button" id="replay-score" aria-label="Replay last turn" hidden>Replay</button>
     </div>
     <p class="coach" id="compare-tip" aria-live="polite"></p>
     <template id="wave-a">${a}</template>

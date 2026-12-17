@@ -129,6 +129,13 @@ function pause(){
   audio.stop();
   draw(player.pause(now()));
 }
+function replayTurn(take) {
+  showFit(take.secured);
+  perform('replay',take);
+  draw(player.at(now()),true);
+  const figure=canvas.closest('figure');
+  if (figure.getBoundingClientRect().top<0) figure.scrollIntoView({block:'start',behavior:'instant'});
+}
 function renderTakes() {
   const records=el('records');
   const [a,b]=player.takes;
@@ -140,14 +147,15 @@ function renderTakes() {
     const title=document.createElement('small');
     title.textContent='Replay '+take.number+' · '+(take.secured?'Secured':'Loose');
     button.append(title,cueWord(offsetLabel(take.frame)));
-    button.addEventListener('click',()=>{
-      showFit(take.secured);
-      perform('replay',take);
-      draw(player.at(now()),true);
-    });
+    button.addEventListener('click',()=>replayTurn(take));
     records.append(button);
   }
   if(music) {
+    const latest=player.takes.at(-1);
+    const again=el('replay-score');
+    again.hidden=false;
+    again.title='Replay '+latest.number+' · '+offsetLabel(latest.frame);
+    again.onclick=()=>replayTurn(latest);
     label('advice','Choose a score or turn it off, then replay the same turn. What changes?');
     return;
   }

@@ -1,6 +1,7 @@
 """Read only the generated Camera Kit in a disposable empty test scene."""
 import json
 import math
+from pathlib import Path
 import sys
 
 import bpy
@@ -31,4 +32,14 @@ assert rest.rotation_difference(head.rotation_quaternion).angle > 0.65
 assert scene.objects["Oilskin"].data.shape_keys.key_blocks[3].value > 0.99
 scene.frame_set(102)
 end = [-o.location.y for o in (film, play)]
+root = Path(sys.argv[sys.argv.index("--") + 1]).parent
+if (root / "music.wav").is_file():
+    editor = scene.sequence_editor_create()
+    strips = editor.strips if hasattr(editor, "strips") else editor.sequences
+    cue = strips.new_sound("Score", str(root / "music.wav"), 2, 54)
+    assert cue.frame_final_start == 54 and cue.frame_final_end == 126
+    soundtrack = strips.new_sound("Film", str(root / "film.wav"), 1, 0)
+    assert soundtrack.frame_final_start == 0 and soundtrack.frame_final_end == 144
+    soundtrack.sound.pack()
+    assert soundtrack.sound.packed_file.data == (root / "film.wav").read_bytes()
 print("GAMEBRAIN_CAMERAS", json.dumps([start[0], end[0], start[1], end[1]]))

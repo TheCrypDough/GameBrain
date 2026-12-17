@@ -75,10 +75,14 @@ const blender=process.env.GAMEBRAIN_TEST_BLENDER;
 const godot=process.env.GAMEBRAIN_TEST_GODOT;
 const fixture=name=>fileURLToPath(new URL('./fixtures/second-bell.'+name,import.meta.url));
 
-async function checkScene(t,run) {
+async function checkScene(t,run,scored=true) {
   const root=await mkdtemp(join(tmpdir(),'gamebrain-camera-kit-'));
   t.after(()=>rm(root,{recursive:true,force:true,maxRetries:3}));
-  const files=await cameraKit(plans);
+  const music={side:'B',params:{
+    key:'D',mode:'minor',instrument:'bow',rhythm:'hesitant',dynamics:'swell',opening:'five',
+    answer:'six',pivot:'seven',return:'one',landing:'two',variation:'ending'
+  }};
+  const files=await cameraKit(plans,scored?music:undefined);
   for(const [name,bytes] of Object.entries(files)) await writeFile(join(root,name),bytes);
   const result=await run(root,{cwd:root,timeout:90000,windowsHide:true,maxBuffer:1024*1024});
   const log=result.stdout+'\n'+result.stderr;
@@ -90,17 +94,18 @@ async function checkScene(t,run) {
   [8.6*.91,8.6*1.09,6.8*1.09,6.8*.91].forEach((z,i)=>near(values[i],z));
 }
 
-test('Blender opens both camera tracks and the animated hood', {skip:!blender},async t=>{
+test('Blender opens both camera tracks, the animated hood, the score and film mix', {skip:!blender},async t=>{
   await checkScene(t,(root,options)=>runFile(blender,['--background','--factory-startup','--disable-autoexec',
     '--threads','2','--python-exit-code','1','--python',fixture('py'),'--',join(root,'harbor.glb')],options));
 });
 
-test('Godot waits through the film cue, then replays late and immediate player turns', {skip:!godot},async t=>{
-  await checkScene(t,async(root,options)=>{
+for (const scored of [false,true]) {
+  const title=scored?'Godot scores late and immediate turns on input':'Godot waits and replays with just the bell and wind';
+  test(title,{skip:!godot},async t=>checkScene(t,async(root,options)=>{
     const args=['--headless','--path',root,'--log-file',join(root,'import.log')];
     const first=await runFile(godot,[...args,'--import'],options);
     assert.doesNotMatch(first.stderr+first.stdout,/ERROR:|SCRIPT ERROR/u);
     await copyFile(fixture('gd'),join(root,'test.gd'));
     return runFile(godot,[...args,'--quit-after','240','--script','res://test.gd'],options);
-  });
-});
+  },scored));
+}

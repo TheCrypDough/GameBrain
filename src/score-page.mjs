@@ -57,7 +57,7 @@ function pianoRoll(take,low,high) {
   </svg>`;
 }
 
-export function sketchesPage(project,job,canPin) {
+export function sketchesPage(project,job,canPin,panels=[]) {
   const base=projectPath(project.id);
   const path=base+'/content/score/'+job.id;
   const score=scoreSketch(job.params);
@@ -92,6 +92,11 @@ export function sketchesPage(project,job,canPin) {
         <p>The film waits for the second bell. In play, the music waits for your turn. Try both, then switch it off.</p></div>
         <a class="action" href="${path}/scene">Try the score</a>
       </div>
+      ${panels.length?`<details class="sc-panels"><summary>Try this score with storyboard cameras</summary>
+        <p>Choose a recent pair from the Storyboard Artist. Both cameras use Mina and the harbor. You can hear this score while you compare the framing and take one version into Blender and Godot.</p>
+        <ol class="sc-history">${panels.map(row=>`<li><a href="${base}/team/storyboard-artist/${row.id}/camera?score=${job.id}">${e(row.title)}</a>
+          <small>${e(row.created_at.slice(0,16).replace('T',' '))} UTC</small></li>`).join('')}</ol>
+      </details>`:''}
       <details><summary>Direction and export notes</summary>
         <p>${e(job.brief)}</p>
         ${job.source?`<p><a href="${base}/missions/${e(job.source.handoff)}">${e(job.source.text.author)} · Original handoff</a></p>`:''}
