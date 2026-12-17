@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { testMeasurements } from '../src/test-measurements.mjs';
 import { execFile } from 'node:child_process';
 import { copyFile, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -70,7 +71,13 @@ test('North Sound reproduces the camera sweep and checks both proposed resets in
   const { walk, cut, modes } = JSON.parse(stdout.match(/^PIER (.+)$/mu)?.[1]);
   assert.deepEqual(modes, ['control', 'camera', 'target']);
   const inside = (list, start, end) => list.filter(x => x > start && x < end).length;
+  const readings = testMeasurements([stdout]);
+  assert.equal(readings.length, 6);
   for (let i = 0; i < modes.length; i++) {
+    const suffix = i ? modes[i] + '_reset' : 'control';
+    const count = key => readings.find(m => m.name === key + '__' + suffix && m.unit === 'frames')?.value;
+    assert.equal(count('walk_steps'), inside(walk[i], 0, 1));
+    assert.equal(count('cut_steps'), inside(cut[i], 1, 41));
     assert.equal(walk[i].length, 6);
     assert.equal(cut[i].length, 6);
     assert.deepEqual(walk[i], walk[0]);

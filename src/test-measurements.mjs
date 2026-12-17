@@ -26,6 +26,54 @@ export function measuredValues(values) {
     'GAMEBRAIN_METRIC ' + value?.name + ' ' + value?.value + ' ' + value?.unit));
 }
 
+// For one test and one unit, compare each named condition to its control.
+// The creator decides which direction is desirable for this measurement.
+export function readingGroups(readings) {
+  const sets = new Map();
+  for (const reading of measuredValues(readings)) {
+    const match = /^([a-z][a-z0-9]*(?:_[a-z0-9]+)*)__([a-z][a-z0-9]*(?:_[a-z0-9]+)*)$/u.exec(reading.name);
+    if (!match) continue;
+    const [, metric, variant] = match;
+    if (!sets.has(metric)) sets.set(metric, []);
+    sets.get(metric).push({ ...reading, variant });
+  }
+  return [...sets].flatMap(([metric, items]) => {
+    const baseline = items.find(item => item.variant === 'control');
+    if (!baseline || items.length < 2 || items.some(item => item.unit !== baseline.unit)) return [];
+    const variants = items.filter(item => item !== baseline).map(item => ({ ...item,
+      difference: Number((item.value - baseline.value).toFixed(6)) }));
+    return [{ metric, baseline, variants }];
+  });
+}
+
+export const readingName = name => name.replaceAll('__', ' · ').replaceAll('_', ' ');
+
+// When two tests cover the exact same variants, show the trade-off directly.
+// Only describe a change against its own baseline. A constant reading is not
+// a verdict on whether the test represents the creator's actual experience.
+export function pairedReadings(groups) {
+  if (groups.length !== 2) return;
+  const [first, second] = groups;
+  if (first.variants.length !== second.variants.length) return;
+  const rows = [[first.baseline, second.baseline]];
+  const findings = [];
+  for (const a of first.variants) {
+    const b = second.variants.find(v => v.variant === a.variant);
+    if (!b) return;
+    rows.push([a, b]);
+    if (Boolean(a.difference) === Boolean(b.difference)) continue;
+    const [changed, kept] = a.difference ? [first, second] : [second, first];
+    const from = changed.baseline.value;
+    const to = a.difference ? a.value : b.value;
+    const subject = readingName(a.variant);
+    const unit = ({ unit }, value) => unit === 'count' ? '' : unit === 'frames' && value === 1 ? ' frame' : ' ' + unit;
+    findings.push(subject[0].toUpperCase() + subject.slice(1) + ' changed ' + readingName(changed.metric) +
+      ' from ' + from + ' to ' + to + unit(changed.baseline, to) + ' while ' + readingName(kept.metric) +
+      ' held at ' + kept.baseline.value + unit(kept.baseline, kept.baseline.value) + '.');
+  }
+  return { rows, findings };
+}
+
 export function compareMeasurements(before, after) {
   const earlier = new Map(before.map(item => [item.name, item]));
   return after.flatMap(({ name, value, unit }) => {

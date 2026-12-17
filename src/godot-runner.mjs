@@ -5,7 +5,7 @@ import { androidWorkerTools, buildGodotAndroid } from './godot-android.mjs';
 import { freezeGodotPackage, runGodotPackageCheck, runGodotSourceCheck, smokeInputs } from './godot-package-check.mjs';
 import { buildGodotDesktopRelease } from './godot-release.mjs';
 import { applyGodotScenePlacement } from './godot-scene-placement.mjs';
-import { runGodotSmoke } from './godot-smoke.mjs';
+import { runGodotSmoke, smokeCadence } from './godot-smoke.mjs';
 import { buildGodotWeb, freezeGodotWeb } from './godot-web.mjs';
 import { applyGodotTuning, readGodotSettings } from './godot-tuning.mjs';
 import { createLocalWorker } from './local-worker.mjs';
@@ -16,6 +16,9 @@ import { verifyRevisionBuild } from './revision-build-evidence.mjs';
 import { required } from './studio-fields.mjs';
 import { testMeasurements } from './test-measurements.mjs';
 import { runImportCheck } from './cast/import-runner.mjs';
+
+const simulationNote = result => result.fixedFps
+  ? ' Fixed simulation at ' + result.fixedFps + ' fps. This does not measure playback speed.' : '';
 
 export const godotSpecialist = { id: 'gamebrain-godot', name: 'Local Godot worker', actions: ['test', 'build', 'improve'] };
 export const canRunGodotPackagedCheck = scope => Boolean(scope?.agents.includes(godotSpecialist.id) &&
@@ -85,12 +88,13 @@ export function createGodotRunner({ jobs, outputRoot, executable = process.env.G
         throw new Error('Draft the staged smoke test from a saved result on this host.');
       }
       const result = await runGodotSourceCheck({ ...desktopChecks, workspace: job.workspace, plan: replay, executable, freshProfile: true });
-      return { status: 'completed', answer: 'Godot ' + result.version + ' passed the smoke test on a fresh copy.',
-        data: { godotSmoke: { version: result.version, platform, replay }, testMeasurements: testMeasurements([result.output]) } };
+      return { status: 'completed', answer: 'Godot ' + result.version + ' passed the smoke test on a fresh copy.' + simulationNote(result),
+        data: { godotSmoke: { version: result.version, platform, replay, ...smokeCadence(result.fixedFps) }, testMeasurements: testMeasurements([result.output]) } };
     }
     const { value: settings, hash: settingsHash } = await readGodotSettings(job.workspace);
     const entry = required(settings.smokeScript, 'Godot smoke script', 500);
-    const smokeTest = () => runGodotSmoke({ directory: job.workspace, entry, executable });
+    const cadence = job.action === 'test' ? smokeCadence(settings.smokeFixedFps) : {};
+    const smokeTest = () => runGodotSmoke({ directory: job.workspace, entry, executable, ...cadence });
     if (job.action === 'improve' && job.input.scenePlacement) {
       const edit = job.input.scenePlacement;
       const result = await applyGodotScenePlacement(job.workspace, edit, { executable, smokeTest });
@@ -113,9 +117,9 @@ export function createGodotRunner({ jobs, outputRoot, executable = process.env.G
       return { status: 'completed', answer: [
         ...(tuning ? [`Applied approved tuning in ${tuning.file}.`, ...Object.keys(tuning.after)
           .filter(name => tuning.after[name] !== tuning.before[name]).map(name => `${name}: ${tuning.before[name]} → ${tuning.after[name]}`)] : []),
-        `Godot ${result.version} passed the headless smoke test ${result.resource}.`, result.output.slice(0, 3500)
-      ].join('\n'), ...(!tuning && { data: { godotSmoke: { version: result.version, platform,
-        ...(inputs && { replay: { ...inputs, expectedVersion: result.version, platform } }) },
+        `Godot ${result.version} passed the headless smoke test ${result.resource}.` + simulationNote(result), result.output.slice(0, 3500)
+      ].join('\n'), ...(!tuning && { data: { godotSmoke: { version: result.version, platform, ...cadence,
+        ...(inputs && { replay: { ...inputs, expectedVersion: result.version, platform, ...cadence } }) },
         testMeasurements: testMeasurements([result.output]) } }) };
     }
     const marker = required(settings.startupMarker, 'Godot packaged startup marker', 300);

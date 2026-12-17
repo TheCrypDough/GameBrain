@@ -92,6 +92,7 @@ import { canConsultSpecialists, engineReference, findSpecialist, leadershipNames
 import { noteScope } from './study-advice.mjs';
 import { researchSources } from './engine-research.mjs';
 import { changes, runLabel } from './research-evidence.mjs';
+import { pairedReadings, readingGroups, readingName } from './test-measurements.mjs';
 import { creativeGuides, guidedCrewLimit } from './creative-guide.mjs';
 import { isLocalVoice, voiceProviders, voiceScriptLimit, voiceSpecialist } from './voice-runner.mjs';
 import { soundPromptLimit, soundSpecialist } from './earshot-runner.mjs';
@@ -9147,20 +9148,27 @@ function trialOffer(index, mission, scope, offer) {
     </form></div>${history}`;
 }
 
+function repeatedOrder(readings = []) {
+  const grouped = readingGroups(readings).flatMap(group => [group.baseline, ...group.variants]);
+  const names = new Set(grouped.map(item => item.name));
+  return [...grouped, ...readings.filter(m => !names.has(m.name))];
+}
+
 function repeatedReadings(original, attempts) {
   const cells = fn => attempts.map((item, i) => `<td data-start="${i + 1}">${e(fn(item))}</td>`).join('');
   const reading = (run, metric) => run?.metrics?.find(m => m.name === metric.name && m.unit === metric.unit)?.value;
   const report = run => run?.failed === undefined ? run?.outcome : run.failed + ' failed';
   const complete = attempts.length === 3 && attempts.every(a => a.run);
   const matched = complete && attempts.every(({ run }) => run.outcome === original.outcome &&
-    run.passed === original.passed && run.failed === original.failed &&
+    run.fixedFps === original.fixedFps && run.passed === original.passed && run.failed === original.failed &&
     original.metrics?.every(m => reading(run, m) === m.value) !== false);
   return `<table class="repeat-table">
-    <caption>${e(original.engine)} ${e(original.version)} · ${e(original.platform)}</caption>
+    <caption>${e(original.engine)} ${e(original.version)} · ${e(original.platform)}${original.fixedFps ?
+      ' · simulated at ' + e(original.fixedFps) + ' fps' : ''}</caption>
     <thead><tr><th scope="col">Reading</th><th scope="col">Original</th>${attempts.map((_, i) =>
       `<th scope="col">Run ${i + 1}</th>`).join('')}</tr></thead>
     <tbody><tr><th scope="row">Test</th><td>${e(report(original))}</td>${cells(a => report(a.run) ?? a.state)}</tr>
-      ${(original.metrics ?? []).map(m => `<tr><th scope="row">${e(m.name.replaceAll('_', ' '))}
+      ${repeatedOrder(original.metrics).map(m => `<tr><th scope="row">${e(readingName(m.name))}
         ${m.unit === 'count' ? '' : '(' + e(m.unit) + ')'}</th><td>${e(m.value)}</td>
         ${cells(a => reading(a.run, m) ?? (a.run ? 'Missing' : '—'))}</tr>`).join('')}</tbody></table>
     ${complete ? `<p><strong>${matched ? 'All three starts matched the original readings.' :
@@ -9227,6 +9235,44 @@ function frameReview(base, run, review, alternate) {
   </div>`;
 }
 
+function comparisonTable(groups, pair, lead) {
+  const cell = item => {
+    const delta = item.difference;
+    const change = delta === undefined ? '' : delta ? (delta > 0 ? '+' : '') + e(delta) : 'same';
+    return `<td>${e(item.value)}${change ? ' <small>' + change + '</small>' : ''}</td>`;
+  };
+  const findings = pair.findings.filter(note => typeof lead !== 'string' || !lead.includes(note));
+  return findings.map(note => `<p class="control-finding">${e(note)}</p>`).join('') + `<table class="paired-readings">
+    <caption>Change from control</caption>
+    <thead><tr><th scope="col">Condition</th>${groups.map(g =>
+      `<th scope="col">${e(readingName(g.metric))}<small>${e(g.baseline.unit)}</small></th>`).join('')}</tr></thead>
+    <tbody>${pair.rows.map(row => `<tr><th scope="row">${e(readingName(row[0].variant))}</th>${row.map(cell).join('')}</tr>`).join('')}</tbody>
+  </table>`;
+}
+
+function testReadings(run, lead) {
+  if (!run.metrics?.length) return '';
+  const grouped = new Set();
+  const groups = readingGroups(run.metrics);
+  const pair = pairedReadings(groups);
+  if (pair) for (const reading of pair.rows.flat()) grouped.add(reading.name);
+  const series = pair ? [] : groups.map(({ metric, baseline, variants }) => {
+    grouped.add(baseline.name);
+    const rows = variants.map(item => {
+      grouped.add(item.name);
+      const delta = item.difference;
+      return `<div><dt>${e(readingName(item.variant))}</dt><dd>${e(item.value)}
+        <small>${delta ? (delta > 0 ? '+' : '') + e(delta) : 'same'}</small></dd></div>`;
+    });
+    return `<section class="comparison-readings"><h4>${e(readingName(metric))} · ${e(baseline.unit)}</h4>
+      <dl class="test-readings"><div><dt>Control</dt><dd>${e(baseline.value)}</dd></div>${rows.join('')}</dl></section>`;
+  });
+  const other = run.metrics.filter(item => !grouped.has(item.name));
+  return (pair ? comparisonTable(groups, pair, lead) : series.length ? `<p class="muted">Each change is measured against the control in this run. Decide what a better result means for this test.</p>
+    <div class="reading-grid">${series.join('')}</div>` : '') +
+    (other.length ? `<ul>${other.map(m => `<li>${e(readingName(m.name))} · ${e(m.value)} ${e(m.unit)}</li>`).join('')}</ul>` : '');
+}
+
 function researchResults(project, mission, scope) {
   if (!mission.research) return '';
   const base = projectPath(project.id);
@@ -9241,8 +9287,7 @@ function researchResults(project, mission, scope) {
     ? `<a href="${base}/content/shots#render-${e(run.id)}">${title}</a>` : '';
   const link = run => `<a href="${index}/${e(run.missionId)}">Run ${e(run.id.slice(0, 8))}</a>
     · ${utcTime(new Date(run.created).toISOString())}`;
-  const readings = run => run.metrics ? `<ul>${run.metrics.map(m =>
-    `<li>${e(m.name.replaceAll('_', ' '))} · ${e(m.value)} ${e(m.unit)}</li>`).join('')}</ul>` : '';
+  const readings = (run, lead) => (run.fixedFps ? '<p class="muted">Check playback speed separately.</p>' : '') + testReadings(run, lead);
   const detail = run => `<p><strong>${e(runLabel(run))}</strong><br>${label(run)}<br>${link(run)}</p>${readings(run)}`;
   if (review) {
     const { before, run, observation, sourceId } = review;
@@ -9254,7 +9299,7 @@ function researchResults(project, mission, scope) {
       <p>${e(runLabel(run))}</p>
       ${review.trial?.repeats ? repeatedReadings(before, review.trial.repeats.map(run => ({ run }))) :
         change?.metrics ? `<dl class="test-readings">${change.metrics.map(m =>
-        `<div><dt>${e(m.name.replaceAll('_', ' '))}</dt><dd>${m.earlier} → ${m.now}${m.unit === 'count' ? '' : ' ' + e(m.unit)}</dd></div>`).join('')}</dl>` : readings(run)}
+        `<div><dt>${e(readingName(m.name))}</dt><dd>${m.earlier} → ${m.now}${m.unit === 'count' ? '' : ' ' + e(m.unit)}</dd></div>`).join('')}</dl>` : readings(run, lead)}
       ${review.trial?.lens ? frameReview(base, before, { ...review, action: review.trial.lens.percent < 100 ? 'wider' : 'tighter' }, run)
         : frameReview(base, run, review)}${script}
       ${watch(run)} ${before ? watch(before, 'Watch earlier render') : ''}
@@ -9279,7 +9324,7 @@ function researchResults(project, mission, scope) {
       <a href="${destination}">${study.engine === 'Blender' ? 'Open Blender work' : 'Open project missions'}</a>` : ''}
     ${script}${records.map((run, i) => {
       const older = records.slice(i + 1).filter(r => r.kind === run.kind && r.roleId === run.roleId &&
-        r.engine === run.engine && r.platform === run.platform && r.version === run.version &&
+        r.engine === run.engine && r.platform === run.platform && r.version === run.version && r.fixedFps === run.fixedFps &&
         r.editorChannel === run.editorChannel && r.created < run.created);
       return `<details ${(study || mission.cameraLesson) && !i ? 'open' : ''}>
         <summary>${e(runLabel(run))} · ${e(run.id.slice(0, 8))}</summary>

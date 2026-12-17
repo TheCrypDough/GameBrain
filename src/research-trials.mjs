@@ -37,7 +37,7 @@ function recipe(row, run, frame) {
   if (provider === 'godot' && run.kind === 'Headless smoke test') {
     const replay = result.godotSmoke.replay;
     if (replay?.sourceSha256 === run.source && replay.expectedVersion === run.version && replay.platform === run.platform &&
-        replay.settingsHash && replay.script) return repeat(godotSpecialist, { smokeReplay: replay });
+        replay.fixedFps === run.fixedFps && replay.settingsHash && replay.script) return repeat(godotSpecialist, { smokeReplay: replay });
   }
   if (provider === 'portable-engine' && run.kind === 'Pipeline test') {
     const plan = job.portable;

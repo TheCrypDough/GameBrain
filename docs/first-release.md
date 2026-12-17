@@ -2974,6 +2974,14 @@ Eligible records include Godot smoke tests, Web exports and package checks, Unit
 
 Local Godot smoke scripts and registered portable test commands can optionally print up to eight named numeric readings to standard output. Use one line per reading, such as `GAMEBRAIN_METRIC return_cues 2 count`. Use short lowercase names starting with a letter, followed by letters, digits or underscores. Keep names within 36 characters. Units are `count`, `frames`, `fps`, `ms`, `px` or `percent`. Use whole numbers for counts and frames. Duplicate names, malformed readings or excess entries leave the set out. Studio compares only like names and units. Readings are reports from the test script. Verifying the player's actual experience is a separate step.
 
+#### Compare a change with a control
+
+To see what a fix costs elsewhere, measure the problem and one ordinary action in the same test. Use names such as `cut_steps__control` and `cut_steps__target_reset`. Keep the unit consistent for each set. Give the second measurement the same conditions, as in `walk_steps__control` and `walk_steps__target_reset`. Studio pairs the rows, shows differences from the control and lets the specialist and independent QA lead suggest what to check next. A lower value may be right for a cut and wrong for a walk.
+
+Try the [North Sound pier](../fixtures/film/north-sound/pier) as a separate Godot workspace. Authorize a local Godot **Test** with that project, then take the result to the Godot specialist. Ask which node to reset when a camera follows an interpolated target across a teleport. The rig counts camera positions strictly between the two endpoints. In the Godot 4.8 rehearsal, resetting the target removed all five intermediate positions on the cut while keeping all five positions on the walk. Resetting only the camera matched the control. Confirm the result with three fresh starts, then judge the move in play. Other rigs can need different fixes.
+
+For reproducible steps, the pier sets `"smokeFixedFps": 60` alongside `"smokeScript": "camera.gd"` in `gamebrain-godot.json`. The optional integer from 1 to 1000 applies only to a standalone Godot test and its reviewed repeats. Leave it out for normal timing. Studio keeps runs with different rates separate. Fixed steps cannot measure actual playback speed.
+
 #### Practice framing with Last Train
 
 Open **Content Studio → Blender shots → Practice framing with Last Train** on a host with native Blender and FFmpeg. Allow **Render** for the Blender Camera and Shots Specialist and **Plan** for local specialist conversations. Choose **Create scene and draft render**, then approve it. Under scoped YOLO the button creates the scene and starts the render. The project keeps the editable 72-frame station scene in Library. Return through **Resume Last Train**.
