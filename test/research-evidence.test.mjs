@@ -22,12 +22,71 @@ import { specialistConsultant } from '../src/specialist-roster.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { evidenceAdvice } from '../src/engine-research.mjs';
-import { compareMeasurements, testMeasurements } from '../src/test-measurements.mjs';
+import { smokeCadence } from '../src/godot-smoke.mjs';
+import { compareMeasurements, pairedReadings, readingGroups, testMeasurements } from '../src/test-measurements.mjs';
 
 const native = process.env.GAMEBRAIN_TEST_GODOT;
 const blenderPath = process.env.GAMEBRAIN_TEST_BLENDER;
 const model = process.env.GAMEBRAIN_TEST_REHEARSAL_LM_STUDIO;
 const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
+
+test('a control must be explicit, unique and in the same units as every compared variation', () => {
+  const item = (condition, value, unit = 'ms') => ({ name: 'turn__' + condition, value, unit });
+  const control = item('control', 0.3);
+  const a = item('turn_early', 0.1);
+  const b = item('turn_late', 0.6);
+  const [group] = readingGroups([a, control, b, { name: 'turn_backup', value: 2, unit: 'count' }]);
+  assert.equal(group.metric, 'turn');
+  assert.deepEqual(group.baseline, { ...control, variant: 'control' });
+  assert.deepEqual(group.variants.map(v => [v.variant, v.difference]), [['turn_early', -0.2], ['turn_late', 0.3]]);
+  for (const invalid of [[a, b], [control], [a, control, control], [a, control, item('other', 2, 'count')],
+    [control, item('bad__name', 1)], [control, item('x', NaN)], [control, item('!ask', 1)]]) {
+    assert.deepEqual(readingGroups(invalid), []);
+  }
+});
+
+test('a paired reading explains only a measured change with a matching unchanged case', () => {
+  const item = (name, value) => ({ name, value, unit: 'count' });
+  const a = [item('cue__control', 2), item('cue__late', 2), item('cue__early', 1)];
+  const b = [item('misses__control', 1), item('misses__early', 1), item('misses__late', 0)];
+  const pair = values => pairedReadings(readingGroups(values));
+  assert.equal(pair(a), undefined);
+  assert.equal(pair([...a, ...b.slice(0, 2)]), undefined);
+  assert.equal(pair([...a, ...b.slice(0, 2), item('misses__later', 3)]), undefined);
+  const { rows, findings } = pair([...a, ...b]);
+  assert.deepEqual(rows.map(row => row.map(r => r.value)), [[2, 1], [2, 0], [1, 1]]);
+  assert.deepEqual(findings, ['Late changed misses from 1 to 0 while cue held at 2.',
+    'Early changed cue from 2 to 1 while misses held at 1.']);
+  assert.deepEqual(pair([...a, ...b.slice(0, 1), item('misses__early', 0), item('misses__late', 1)]).findings, []);
+});
+
+test('Godot fixed steps are opt-in, bounded and compared only at the same simulation rate', () => {
+  const receipt = fixedFps => sample('godot', 'test', { godotSmoke: { version: '4.8', platform: 'linux', fixedFps },
+    testMeasurements: [{ name: 'gap', value: 3, unit: 'frames' }] });
+  assert.deepEqual(smokeCadence(), {});
+  assert.deepEqual(smokeCadence(60), { fixedFps: 60 });
+  assert.equal(receipt().fixedFps, undefined);
+  assert.equal(receipt(60).fixedFps, 60);
+  for (const bad of [0, -1, 0.1, '60', null, 1001, true, '60 --other']) {
+    assert.throws(() => smokeCadence(bad), /smokeFixedFps/u);
+    assert.equal(receipt(bad), undefined);
+  }
+  assert.equal(changes(receipt(), receipt(60)).metrics, undefined);
+  assert.equal(changes(receipt(60), receipt(30)).metrics, undefined);
+  assert.equal(changes(receipt(60), receipt(60)).metrics[0].difference, 0);
+});
+
+test('old evidence reports can finish an in-progress discussion with new control groups', () => {
+  const packet = { engine: 'Godot', result: { kind: 'Headless smoke test', platform: 'linux',
+    testReadings: [{ name: 'gap__control', value: 3, unit: 'frames' }, { name: 'gap__other', value: 0, unit: 'frames' }] } };
+  const reports = [
+    { report: 'Repeat the same steps from a clean start. Track gap  control (3 frames).\nDoes the gap  control reading stay at 3 across three runs?' },
+    { report: 'Check gap  other in the running experience using the same steps.\nCompare what you observe with the test reading of 0 frames. Is the test counting the right thing?' }
+  ];
+  const request = { stage: 'lead', packet };
+  assert.match(evidenceAdvice(request, reports).read('{"pick":"craft"}').answer, /gap  control/u);
+  assert.throws(() => evidenceAdvice(request, [reports[0], { report: 'Use an arbitrary change.' }]), /handoff/u);
+});
 
 test('an approved test can report bounded measurements without forwarding its log', () => {
   const line = 'GAMEBRAIN_METRIC cue_delay 2.2 ms';
@@ -294,6 +353,68 @@ test('a custom pipeline repeats only declared inputs and holds after source drif
   assert.equal(get(changed).tasks[1].run_state, null);
   recover(reopened => assert.deepEqual(reopened.researchOptions(project, result.id).trial, trial));
 });
+
+test('North Sound compares a Godot camera cut and an ordinary walk with independent QA and three fresh starts',
+  { skip: !native, timeout: 360_000 }, async t => {
+    const { root, base, project, origin, page, packets, send, post, approve, finish, scope, missions, recover } = await studio(t);
+    const scopeId = scope('mission');
+    for (const file of ['project.godot', 'camera.gd', 'gamebrain-godot.json']) {
+      await writeFile(join(root, file), await readFile(new URL('../fixtures/film/north-sound/pier/' + file, import.meta.url)));
+    }
+    const testMission = await post(base + '/missions', { title: 'Pier cut', goal: 'Check for a glide between docks.' });
+    await post(testMission + '/tasks', { agentId: godotSpecialist.id, action: 'test', specialist: 'QA',
+      instructions: 'Play a normal walk and a cut with two different resets and a control.' });
+    await approve(testMission);
+    const result = await finish(testMission);
+    const [run] = missions.researchOptions(project, result.id).records;
+    assert.equal(run.fixedFps, 60);
+    assert.ok(run.source);
+    assert.match(runLabel(run), /simulated at 60 fps/u);
+    assert.deepEqual(Object.fromEntries(run.metrics.map(m => [m.name, m.value])), {
+      cut_steps__control: 5, cut_steps__camera_reset: 5, cut_steps__target_reset: 0,
+      walk_steps__control: 5, walk_steps__camera_reset: 5, walk_steps__target_reset: 5
+    });
+    const study = await post(base + '/team/godot-specialist/research', {
+      requestId: randomUUID(), scopeId, version: run.version, target: run.platform,
+      problem: 'A Camera3D with interpolation off follows a target via get_global_transform_interpolated(). Which node should I reset at the teleport to stop a glide between docks while preserving a normal walk?',
+      docs: 'Godot interpolation quick start. Reset physics interpolation after a teleport to prevent the transform from blending across the jump.',
+      forum: '', reddit: '', repository: ''
+    });
+    await approve(study);
+    await finish(study);
+    const review = await post(study + '/evidence', { scopeId, requestId: randomUUID(), run: run.key,
+      before: '', problem: '', frame: '', observation: 'Steps count positions strictly between endpoints. I want zero on a cut and the control count on a walk.' });
+    assert.match(await (await send(review)).text(), /Target reset changed cut steps from 5 to 0 frames while walk steps held at 5 frames/u);
+    await approve(review);
+    const done = await finish(review);
+    verifyHandoffs(packets, run);
+    assert.ok(packets.at(-3).engineEvidence.proposedExperiment);
+    for (const packet of packets.slice(-3)) {
+      assert.equal(packet.engineEvidence.result.simulatedFps, 60);
+      assert.deepEqual(packet.engineEvidence.result.testReadings, run.metrics);
+      assert.doesNotMatch(JSON.stringify(packet), /PIER |camera\.gd|gamebrain-godot\.json/u);
+    }
+    if (!model) assert.match(done.tasks[0].answer, /Target reset changed cut steps from 5 to 0 frames while walk steps held at 5 frames/u);
+    t.diagnostic(runLabel(run) + ' · ' + done.tasks.at(-1).answer);
+    if (page) {
+      await page.goto(origin + review);
+      const rows = page.locator('#evidence .paired-readings').first().locator('tbody tr');
+      assert.equal(await rows.count(), 3);
+      assert.match(await page.locator('#evidence').innerText(), /Target reset changed cut steps from 5 to 0 frames while walk steps held at 5 frames/u);
+      assert.deepEqual(await rows.first().locator('td').allInnerTexts(), ['5', '5']);
+      assert.deepEqual(await rows.nth(1).locator('td').allInnerTexts(), ['5\nsame', '5\nsame']);
+      assert.deepEqual(await rows.last().locator('td').allInnerTexts(), ['0\n-5', '5\nsame']);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    }
+    const offer = missions.researchOptions(project, done.id).offer;
+    const replay = await post(review + '/trial', { scopeId, requestId: randomUUID(), key: offer.key, action: 'repeat' });
+    await approve(replay);
+    const repeated = await finish(replay);
+    const { trial } = missions.researchOptions(project, repeated.id);
+    assert.deepEqual(trial.attempts.map(a => a.run.metrics), [run.metrics, run.metrics, run.metrics]);
+    assert.ok(trial.attempts.every(a => a.run.source === run.source && a.run.fixedFps === 60));
+    recover(reopened => assert.deepEqual(reopened.researchOptions(project, repeated.id).trial, trial));
+  });
 
 test('a Godot investigation compares exact runs, reopens and guards scope and task changes', { timeout: 300_000 }, async t => {
   const { root, base, project, other, origin, page, packets, get, send, post, approve, finish, scope, missions, recover } = await studio(t);

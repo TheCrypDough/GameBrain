@@ -36,7 +36,10 @@ function measurement(provider, action, data, source) {
   const web = data.browserBuild?.provenance;
   const blender = data.blender;
   if (provider === 'godot' && action === 'test' && data.godotSmoke) {
+    const { fixedFps } = data.godotSmoke;
+    if (fixedFps !== undefined && (!Number.isSafeInteger(fixedFps) || fixedFps < 1 || fixedFps > 1000)) return;
     return { engine: 'Godot', ...target(data.godotSmoke), kind: 'Headless smoke test', outcome: 'passed',
+      ...(fixedFps && { fixedFps }),
       source: data.godotSmoke.replay?.sourceSha256 };
   }
   if (provider === 'godot' && action === 'build' && packaged && ['passed', 'failed'].includes(packaged.outcome)) {
@@ -98,13 +101,14 @@ export function runLabel(record) {
   return kind + ' · ' + outcome + (passed !== undefined ? ' · ' + passed + ' passed, ' + failed + ' failed'
     : start !== undefined ? ' · frames ' + start + '–' + end + ' at ' + fps + ' fps · ' + width + '×' + height
     : meshes !== undefined ? ' · ' + meshes + ' meshes, ' + triangles + ' triangles' : '') +
-    (record.editorChannel ? ' · ' + record.editorChannel + ' target' : '');
+    (record.editorChannel ? ' · ' + record.editorChannel + ' target' : '') +
+    (record.fixedFps ? ' · simulated at ' + record.fixedFps + ' fps' : '');
 }
 
 export function changes(before, after) {
   if (!before) return;
   const same = (a, b) => a && b ? (a === b ? 'same' : 'different') : 'unknown';
-  const metrics = compareMeasurements(before.metrics ?? [], after.metrics ?? []);
+  const metrics = before.fixedFps === after.fixedFps ? compareMeasurements(before.metrics ?? [], after.metrics ?? []) : [];
   return { source: same(before.source, after.source), output: same(before.artifact, after.artifact),
     tests: same(before.suite, after.suite), version: before.editorChannel === after.editorChannel ? same(before.version, after.version) : 'different',
     ...(metrics.length && { metrics }) };
@@ -154,7 +158,7 @@ export function researchRecords(db) {
         attempts.some(a => a.action !== attempts[0].action || a.original !== before.key || (a.frame ?? undefined) !== frame) ||
         all.length !== attempts.length || all.some(item => item.source !== before.source || item.suite !== before.suite ||
           item.kind !== before.kind || item.version !== before.version || item.editorChannel !== before.editorChannel || item.roleId !== before.roleId ||
-          item.platform !== before.platform || item.engine !== before.engine)) {
+          item.fixedFps !== before.fixedFps || item.platform !== before.platform || item.engine !== before.engine)) {
       throw new StudioError('Bring the whole finished trial and its original result back to the crew.', 409);
     }
     if (replay) return { repeats: attempts.map(a => all.find(item => item.id === a.delivery_id)) };
@@ -168,7 +172,7 @@ export function researchRecords(db) {
     const run = get(projectId, fields.run, study);
     const before = fields.before && get(projectId, fields.before, study ?? { ...run, target: run.platform });
     if (before && (before.kind !== run.kind || before.id === run.id || before.created >= run.created ||
-        before.version !== run.version || before.editorChannel !== run.editorChannel)) {
+        before.fixedFps !== run.fixedFps || before.version !== run.version || before.editorChannel !== run.editorChannel)) {
       throw new StudioError('Choose an earlier result of the same kind for comparison.', 409);
     }
     const frame = fields.frame ? Number(fields.frame) : undefined;

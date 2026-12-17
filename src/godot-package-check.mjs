@@ -138,7 +138,16 @@ export async function smokeInputs(workspace, studioState, settingsHash, script) 
 export function runGodotSourceCheck(options) {
   const { plan, executable } = options;
   return withStagedGodotProject(options, async ({ project, version, importLog, env }) => {
-    const smoke = await runGodotSmoke({ directory: project, entry: plan.script, headlessXrOff: plan.headlessXrOff, executable, env });
+    // Only a replay of a standalone smoke test may force the simulation rate.
+    // A reviewed export or editor operation retains the project's normal clock.
+    if (options.freshProfile) {
+      const { value, hash } = await readGodotSettings(project);
+      if (hash !== plan.settingsHash || value.smokeFixedFps !== plan.fixedFps || (value.smokeScript ?? '').trim() !== plan.script) {
+        throw new Error('The staged smoke settings differ from the reviewed test.');
+      }
+    }
+    const smoke = await runGodotSmoke({ directory: project, entry: plan.script, headlessXrOff: plan.headlessXrOff,
+      fixedFps: options.freshProfile ? plan.fixedFps : undefined, executable, env });
     if (smoke.version !== version) throw new Error('The Godot version changed during the source check.');
     return { ...smoke, importLog };
   });

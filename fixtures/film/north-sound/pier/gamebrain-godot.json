@@ -1,0 +1,4 @@
+{
+  "smokeScript": "camera.gd",
+  "smokeFixedFps": 60
+}

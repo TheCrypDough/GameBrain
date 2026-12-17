@@ -47,6 +47,21 @@ func _process(_delta):
             crossing[i].append(x)
     if tick >= 6:
         var data = {"walk": walking, "cut": crossing, "modes": MODES}
+        # For a cut we want no positions in the gap. On a normal walk we
+        # need the intervening samples to survive. Neither measures speed.
+        for i in MODES.size():
+            var condition = ["control", "camera_reset", "target_reset"][i]
+            var cut_steps := 0
+            var walk_steps := 0
+            for position in crossing[i]:
+                if position > 1.0 and position < 41.0:
+                    cut_steps += 1
+            for position in walking[i]:
+                if position > 0.0 and position < 1.0:
+                    walk_steps += 1
+            print("GAMEBRAIN_METRIC cut_steps__", condition, " ", cut_steps, " frames")
+            print("GAMEBRAIN_METRIC walk_steps__", condition, " ", walk_steps, " frames")
+
         print("PIER ", JSON.stringify(data))
         quit()
     return false
