@@ -2394,14 +2394,30 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return input;
   }
 
-  function startResearch(projectId, { requestId, scopeId }, validateTask, study, crew, review) {
+  function checkStudy(projectId, { engineResearch: source, specialistWork }) {
+    const study = specialistWork?.engineStudy;
+    if (source?.performanceReview === undefined && study?.measurement === undefined) return;
+    const current = scope(projectId);
+    if (!canConsultSpecialists(current) || source.scopeId !== current.id) {
+      throw new StudioError('Reopen the timing review under the current planning permissions.', 409);
+    }
+    const verified = syncReviews.research(projectId, source.performanceReview, study?.roleId);
+    if (verified.evidence !== study.measurement ||
+        (source.study && source.study.measurement !== study.measurement)) {
+      throw new StudioError('Check the timing measurement against the original review.', 409);
+    }
+    return verified.measurement;
+  }
+
+  function startResearch(projectId, { requestId, scopeId, performanceReview }, validateTask, study, crew, review) {
     const current = scope(projectId);
     if (!batchIdPattern.test(requestId ?? '') || !canConsultSpecialists(current) || current.id !== scopeId) {
       throw new StudioError('Reopen the specialist under the current planning permissions.', 409);
     }
     const prior = db.prepare(`SELECT m.id, t.input FROM mission m JOIN mission_task t ON t.mission_id = m.id
       WHERE m.project_id = ? AND t.position = 1 AND t.input ->> '$.engineResearch.requestId' = ?`).get(projectId, requestId);
-    const request = { requestId, scopeId, study, ...(review && { review }) };
+    const reference = { requestId, scopeId, ...(performanceReview && { performanceReview }) };
+    const request = { ...reference, study, ...(review && { review }) };
     if (prior) {
       if (isDeepStrictEqual(JSON.parse(prior.input).engineResearch, request)) return prior.id;
       throw new StudioError('This research request changed. Start a new one.', 409);
@@ -2410,7 +2426,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     crew.forEach(({ role, stage, sources, instructions, packet }, index) => {
       const task = { specialist: role.name, agentId: specialistConsultant.id, action: 'plan', instructions };
       const input = experimentWork(projectId, role, current);
-      input.engineResearch = index ? { requestId, scopeId } : request;
+      input.engineResearch = index ? reference : request;
+      if (performanceReview) delete input.specialistWork.project.title;
       if (review) input.specialistWork.engineEvidence = { stage, packet };
       else input.specialistWork.engineStudy = { ...study, stage, sources: sources ?? study.sources };
       validateTask(task, input);
@@ -4106,7 +4123,12 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     },
     draftEngineResearch(projectId, role, fields, validateTask) {
       const study = engineStudy(role, fields);
-      return write(() => startResearch(projectId, fields, validateTask, study, researchCrew(study)));
+      return write(() => {
+        if (fields.performanceReview !== undefined) {
+          study.measurement = syncReviews.research(projectId, fields.performanceReview, role.id).evidence;
+        }
+        return startResearch(projectId, fields, validateTask, study, researchCrew(study));
+      });
     },
     researchOptions(projectId, missionId) {
       mission(projectId, missionId);
@@ -6963,6 +6985,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         automaticToolSearchScopeId: firstInput?.specialistWork?.toolSearchPlan?.automaticScopeId,
         toolResearch: firstInput?.specialistWork?.toolResearch,
         engineStudy: firstInput?.engineResearch?.study,
+        performanceReview: firstInput?.engineResearch?.performanceReview,
         researchTrial: Boolean(firstInput?.researchTrial),
         cameraLesson: firstInput?.blenderShot?.lesson === 'last-train-v1',
         storyboardBlenderShot: Boolean(firstInput?.blenderShot?.storyboard),
@@ -7115,6 +7138,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           if (input?.engineResearch && input.engineResearch.scopeId !== current.id) {
             throw new StudioError('Permissions changed. Reopen the engine specialist.', 409);
           }
+          if (input?.engineResearch) checkStudy(projectId, input);
           if (input?.engineResearch?.review) {
             const { study, review: { sourceId, ...selected } } = input.engineResearch;
             mission(projectId, sourceId);
@@ -7427,6 +7451,13 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     },
     dispatchInput(claim) {
       const input = claim.input ? JSON.parse(claim.input) : undefined;
+      if (input?.engineResearch) {
+        try {
+          const measured = checkStudy(claim.project_id, input);
+          if (measured) input.specialistWork.engineStudy.importResult = measured;
+        }
+        catch { return { blockedReason: 'Recheck the measured import, pinned model, recording and planning access.' }; }
+      }
       if (input?.researchTrial) {
         try { trials.verify(claim.project_id, claim.agent_id, claim.action, claim.position, input); }
         catch (error) { return { blockedReason: error.message }; }

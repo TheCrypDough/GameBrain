@@ -176,7 +176,7 @@ test('a 107 card survives upgrade, relocated recovery and rollback with its own 
   } finally { previous.close(); }
 });
 
-async function fixture(t, { configureModel, useBlender, withVoice, withGame, speech, withEngine } = {}) {
+async function fixture(t, { timingRequest, configureModel, useBlender, withVoice, withGame, speech, withEngine } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'gb-cast-'));
   const storageDirectory = join(root, 'library');
   const sourceDirectory = join(root, 'sources');
@@ -200,7 +200,7 @@ async function fixture(t, { configureModel, useBlender, withVoice, withGame, spe
     ffmpeg, blender, localText, filmAssembly, browserQa,
     voice: speech && createVoiceRunner({ jobs: store.voiceJobs, scratchRoot, reviewMedia, ...speech }) });
   const accessKey = randomUUID();
-  const server = createStudioServer({ store, runner, accessKey, libraryFiles, reviewMedia, webBuilds, workbenchFiles });
+  const server = createStudioServer({ store, runner, timingRequest, accessKey, libraryFiles, reviewMedia, webBuilds, workbenchFiles });
   let browser, stopped;
   async function stop() {
     if (stopped) return;
@@ -669,7 +669,7 @@ const performanceNotes = [
   { test: 'silence', reason: 'Look for the turn toward the engine.', title: 'The seventh knock' }
 ];
 
-function castingFixture(t, { model, withVoice, invalid, withGame, speech, withEngine } = {}) {
+function castingFixture(t, { timingRequest, model, withVoice, invalid, withGame, speech, withEngine } = {}) {
   const packets = [];
   const configureModel = ({ store, scratchRoot }) => {
     const live = model && createOpenBotTextBackend({ scratchRoot, executable: process.env.GAMEBRAIN_TEST_CODEX_EXECUTABLE,
@@ -679,6 +679,12 @@ function castingFixture(t, { model, withVoice, invalid, withGame, speech, withEn
       async installedDigest() { return live ? live.installedDigest() : 'b'.repeat(64); },
       async complete(request) {
         const packet = JSON.parse(request.messages[1].content);
+        if (packet.engineStudy) {
+          packets.push(packet);
+          const content = packet.engineStudy.stage === 'review' ? '{"weakestSource":"docs","nextCheck":"isolate"}'
+            : JSON.stringify({pick:request.format.properties.pick.enum[0]});
+          return { complete:true, message:{ role:'assistant', content } };
+        }
         if (packet.comparison.kind === 'lip-sync') {
           packets.push(packet);
           assert.match(request.messages[0].content, /cannot see the actor/u);
@@ -706,7 +712,7 @@ function castingFixture(t, { model, withVoice, invalid, withGame, speech, withEn
       }
     } });
   };
-  return fixture(t, { configureModel, withVoice, withGame, speech, withEngine }).then(context => {
+  return fixture(t, { timingRequest, configureModel, withVoice, withGame, speech, withEngine }).then(context => {
     const { store: { missions }, root, project, runner, base, post } = context;
     const scope = mode => missions.saveScope(project, { mode, workspace: root, agentIds: [specialistConsultant.id], actions: ['plan'] });
     let clock = Date.now();
@@ -963,6 +969,124 @@ test('a Godot timing mission passes the isolated silent result to QA and the lea
     assert.ok(['blocked','failed'].includes(missions.details(project,id).tasks[4].run_state));
     assert.equal((await send(path + '/godot',requestFile)).status,409);
     assert.equal(packets.length,11);
+  });
+
+test('a creator can bring an exact import measurement to the engine research team and review a checked source first',
+  { skip:!godot || !process.env.GAMEBRAIN_TEST_FFMPEG, timeout:90000 }, async t => {
+    const calls = [];
+    const timingRequest = async (url, options) => {
+      calls.push({ url, options });
+      if (calls.length > 1) return new Response('Page changed');
+      return new Response('<class name="GLTFDocument"><method name="generate_scene">' +
+        '<param index="1" name="bake_fps" type="float" default="30"/>' +
+        '[param bake_fps] parameter overrides the bake_fps in [param state]</method></class>');
+    };
+    const { root, store, project, base, path, voice, send, post, complete, tick, scope, packets, missions, open, origin } =
+      await castingFixture(t, { timingRequest, withVoice:true, withEngine:true });
+    t.mock.method(store.content,'voiceArticulation', () => '....eeeepouuuoapaa....');
+    const take = design({ voiceId:voice.versionId });
+    await post(path,take);
+    const initialScope = missions.saveScope(project,{mode:'mission',workspace:root,
+      agentIds:[specialistConsultant.id,godotSpecialist.id],actions:['plan','test']});
+    const parent = await post(path + '/sync', { requestId:randomUUID(), target:'godot-host', take:take.requestId,
+      concern:'missing', version:'Linux test device', scopeId:initialScope });
+    const specialist = base + '/team/godot-specialist';
+    const reviewId = parent.split('/').at(-1);
+    const handoff = specialist + '?performance=' + reviewId;
+    assert.equal((await send(handoff)).status,409);
+    const { syncReview:{ measurement } } = await complete(parent);
+    const scopeId = scope('mission'); // The research itself needs only planning access.
+    const original = await (await send(parent)).text();
+    assert.ok(original.includes(handoff + '#research'));
+    const opened = await (await send(handoff)).text();
+    assert.ok(opened.includes('At frame ' + measurement.peak.frame + ','));
+    assert.ok(opened.includes('value="' + measurement.version + '"'));
+    assert.ok(opened.includes('value="Linux test device"'));
+    assert.equal((await send(handoff.replace('godot-specialist','unity-specialist'))).status,409);
+    const other = store.createProject({ ...projectDetails, media:'game' });
+    assert.equal((await send(handoff.replace(project,other))).status,409);
+    assert.equal((await send(specialist + '/timing',{scopeId},false)).status,401);
+    assert.equal((await send(specialist + '/timing',{scopeId:initialScope})).status,409);
+    assert.equal((await send(specialist + '/timing',{scopeId,url:'https://example.com'})).status,400);
+    assert.equal((await send(base + '/team/producer-coordinator/timing',{scopeId})).status,400);
+    assert.equal(calls.length,0);
+    let notes = 'My own notes';
+    if (chrome) {
+      const tab = await open();
+      await tab.setViewportSize({ width:320, height:780 });
+      await tab.goto(origin + parent);
+      await tab.getByRole('link',{name:'Investigate with Godot Specialist'}).click();
+      const form = tab.locator('#research[open] form');
+      const docs = form.locator('[name=docs]');
+      const read = form.locator('[data-read-timing]');
+      const add = form.locator('[data-add-timing]');
+      const notice = form.locator('[data-timing-reference] [role=status]');
+      await docs.fill(notes);
+      await form.locator('[name=target]').fill('Different platform');
+      await read.click();
+      await add.waitFor();
+      assert.equal(calls.length,1);
+      assert.equal(await docs.inputValue(),notes);
+      assert.match(await notice.innerText(),/bake_fps/u);
+      await docs.fill('x'.repeat(800));
+      await add.click();
+      assert.match(await notice.innerText(),/intact/u);
+      assert.equal(await docs.inputValue(),'x'.repeat(800));
+      await docs.fill(notes);
+      await add.click();
+      await add.click();
+      assert.match(await notice.innerText(),/already/u);
+      notes = await docs.inputValue();
+      assert.ok(notes.startsWith('My own notes\nGodot 4.8'));
+      assert.equal(notes.split('https://github.com/').length,2);
+      await read.click();
+      await tab.waitForFunction(() => document.querySelector('[data-timing-reference] [role=status]').textContent.includes('confirm'));
+      assert.equal(await add.isVisible(),false);
+      assert.equal(await docs.inputValue(),notes);
+      assert.equal(await form.locator('[name=target]').inputValue(),'Different platform');
+      assert.ok(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      for (const call of calls) assert.ok(!JSON.stringify(call).includes(project));
+    }
+    const fields = { reddit:'', forum:'', repository:'', requestId:randomUUID(), scopeId, version:'4.8',
+      target:'Different platform', problem:'Why did the contact change?', docs:notes };
+    const route = specialist + '/research?performance=' + reviewId;
+    assert.ok(opened.includes('action="' + route + '"'));
+    assert.equal((await send(route + '&performance=' + reviewId,fields)).status,400);
+    assert.equal((await send(route,{...fields,measurement:'My result'})).status,400);
+    assert.equal((await send(route,{...fields,docs:''})).status,400);
+    assert.equal((await send(route.replace('godot-specialist','unity-specialist'),fields)).status,409);
+    const link = await post(route,fields);
+    assert.equal(await post(route,fields),link);
+    assert.equal((await send(specialist + '/research',fields)).status,409);
+    assert.equal(packets.length,5);
+    const report = await complete(link);
+    assert.equal(report.tasks.length,4);
+    assert.equal(report.performanceReview,reviewId);
+    assert.match(report.engineStudy.measurement,/96 frames at 24 fps/u);
+    assert.ok((await (await send(link)).text()).includes('href="' + parent + '">Original timing review'));
+    assert.deepEqual(packets.slice(5).map(p=>p.engineStudy.stage),['source','engine','experiment','review']);
+    for (const packet of packets.slice(5)) {
+      assert.equal(packet.engineStudy.measurement,report.engineStudy.measurement);
+      assert.equal(packet.engineStudy.target,fields.target);
+      for (const hidden of [project,root,take.requestId,voice.versionId,reviewId,projectDetails.title,'actor.glb']) {
+        assert.ok(!JSON.stringify(packet).includes(hidden),hidden);
+      }
+    }
+    const pending = await post(route,{ ...fields,requestId:randomUUID() });
+    const key = missions.details(project,pending.split('/').at(-1)).reviewKey;
+    const active = await post(route,{ ...fields,requestId:randomUUID() });
+    const activeId = active.split('/').at(-1);
+    await post(active + '/authorize',{mode:'mission',reviewed:missions.details(project,activeId).reviewKey});
+    assert.ok(await tick());
+    assert.ok(await tick());
+    store.library.unpin(project,voice.versionId);
+    assert.equal((await send(handoff)).status,409);
+    assert.equal((await send(route,{...fields,requestId:randomUUID()})).status,409);
+    assert.equal((await send(pending + '/authorize',{mode:'mission',reviewed:key})).status,409);
+    assert.ok(await tick());
+    assert.ok(['blocked','failed'].includes(missions.details(project,activeId).tasks[1].run_state));
+    assert.equal(packets.length,10);
+    assert.ok((await (await send(link)).text()).includes('96 frames at 24 fps'));
   });
 
 test('casting requires each earlier handoff and keeps the creator’s own words out of the model response schema', () => {
