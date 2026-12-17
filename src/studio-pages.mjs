@@ -9518,6 +9518,9 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
         ${mission.canvasQuestion.source.missionId ? `<a href="${index}/${e(mission.canvasQuestion.source.missionId)}#task-${e(mission.canvasQuestion.source.postId)}">Original handoff</a>` : ''}
       </details>` : ''}
       ${mission.canvasReference?.filmOutcome ? `<p><a class="quiet" href="${outcomeUrl(projectPath(project.id), mission.canvasReference.revisionId, mission.canvasReference.filmOutcome.noteId)}">Review outcome and compare revisions</a></p>` : ''}
+      ${mission.canvasQuestion?.watchPlay && !mission.canvasQuestion.delegate ? `
+        <p class="prose"><strong>Separate replies</strong><br>Film · ${e(mission.canvasQuestion.watchPlay.film)}
+          <br>Play · ${e(mission.canvasQuestion.watchPlay.play)}</p>` : ''}
       ${mission.canvasQuestion?.delegate ? `<p class="prose"><strong>Handoff order${mission.canvasQuestion.watchPlay?.film ? ' · Film · ' + e(mission.canvasQuestion.watchPlay.film) + ' · Play · ' + e(mission.canvasQuestion.watchPlay.play) : ''}</strong><br>${mission.canvasQuestion.recipients.map(e).join(' → ')}</p>` : ''}
       ${mission.complete && mission.canvasQuestion?.delegate === 'custom' && mission.canvasQuestion.watchPlay ? `
         <p class="prose"><a href="${index}/${e(mission.id)}/second-bell">Practice both timings in The Second Bell</a>

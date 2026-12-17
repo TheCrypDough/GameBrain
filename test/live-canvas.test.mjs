@@ -3463,15 +3463,22 @@ test('the Project Lead can propose an editable crew without dispatching it', {ti
           const packet=JSON.parse(messages[1].content);
           packets.push(packet);
           assert.ok(structured);
+          if (format.properties.exercise) {
+            assert.deepEqual(format.required,['exercise','focus']);
+            assert.equal(packet.sourcePost.precedingQuestion,brief);
+            assert.deepEqual(packet.creatorCues,{film:'The first gust',play:'Only on my turn'});
+            return {complete:true,message:{role:'assistant',content:'{"exercise":"delay","focus":"loose hood"}'}};
+          }
           if (format.properties.idea || format.properties.comparison?.enum?.includes('delay')) {
             const producer=messages[0].content.includes('Producer / Coordinator');
-            assert.deepEqual(format.required,producer?['comparison','reason','check']:['idea','reason','check']);
+            assert.deepEqual(format.required,producer?['comparison','reason']:['idea','reason','check']);
+            assert.deepEqual(packet.creatorCues,{film:'The first gust',play:'Only on my turn'});
             assert.equal(packet.sourcePost.precedingQuestion,brief);
             assert.equal(packet.missionGoal,'Give me one test for the loose hood.');
             return {complete:true,message:{role:'assistant',content:JSON.stringify({
-              ...(producer ? {comparison:'delay'} : {idea:'Keep one cheek visible when the hood rises.'}),
-              reason:'The fabric could hide the reaction.',
-              check:'Pause on the turn to see which expression reads.'
+              ...(producer ? {comparison:'delay'} : {idea:'Frame the loose hood with one cheek visible.',check:'wait'}),
+              reason:producer?'The first gust triggers the change in both versions.':'The fabric could hide the reaction.'
+
             })}};
           }
           assert.ok(format.properties.lead.enum.includes('technical-art-lead'));
@@ -3646,6 +3653,27 @@ test('the Project Lead can propose an editable crew without dispatching it', {ti
   await dialog.locator('[data-apply]').click();
   assert.equal(await field.inputValue(),'Leave this thought for later.');
   const follow='Give me one test for the loose hood.';
+  const cueBox=phone.locator('[data-lead-cues]');
+  await cueBox.locator('summary').click();
+  const useCues=cueBox.locator('[data-use-cues]');
+  assert.ok(await useCues.isChecked());
+  await useCues.uncheck();
+  assert.ok(await cueBox.locator('[data-triggers]').isHidden());
+  await useCues.check();
+  await cueBox.getByLabel('Film cue').fill('The first gust');
+  await cueBox.getByLabel('Player action').fill('Only on my turn');
+  await open.click();
+  await dialog.locator('[data-cancel]').click();
+  assert.equal(await cueBox.getByLabel('Film cue').inputValue(),'The first gust');
+  await open.click();
+  await dialog.locator('[data-apply]').click();
+  assert.equal(await cueBox.getByLabel('Player action').inputValue(),'Only on my turn');
+  for (const [width,height] of [[320,670],[820,370],[1280,780]]) {
+    await phone.setViewportSize({width,height});
+    assert.ok(await phone.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    assert.ok(await cueBox.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  }
+  const cueId=await phone.locator('[data-compose] [name=id]').inputValue();
   await field.fill(follow);
   await send.click();
   await phone.waitForFunction(()=>!document.querySelector('#lc-text').value);
@@ -3653,18 +3681,45 @@ test('the Project Lead can propose an editable crew without dispatching it', {ti
   const replies=()=>missions.details(project,peers.id);
   assert.equal(replies().state,'ready');
   assert.equal(replies().canvasQuestion.source.postId,lead.id);
+  assert.deepEqual(replies().canvasQuestion.watchPlay,{film:'The first gust',play:'Only on my turn'});
+  assert.equal(replies().canvasQuestion.delegate,undefined);
+  assert.ok(await cueBox.isHidden());
+  assert.equal(await cueBox.locator('[data-lead-play]').inputValue(),'');
+  const saved=await (await request(base+'/missions/'+peers.id)).text();
+  assert.match(saved,/Separate replies[\s\S]*?Film · The first gust[\s\S]*?Play · Only on my turn/u);
+  const ask={askTeam:'yes',id:cueId,replyTo:lead.id,scopeId:missions.scope(project).id,brief:follow,revisionId,source:'web',
+    'role-producer-coordinator':'yes','role-technical-art-lead':'yes',watchPlay:'yes',filmCue:'The first gust',playCue:'Only on my turn'};
+  assert.equal((await (await request(path,ask)).json()).id,peers.id);
+  assert.equal((await request(path,{...ask,playCue:'Even without a turn'})).status,409);
+  const invalid={...ask,id:randomUUID()};
+  for (const bad of [{replyTo:''},{'role-technical-art-lead':'no'},{'role-animator':'yes'},{teamPlan:'yes'},
+    {filmCue:'x'.repeat(73)},{playCue:'a\nb'},{watchPlay:'no'}]) {
+    const status=(await request(path,{...invalid,...bad})).status;
+    assert.ok([400,409].includes(status),JSON.stringify({bad,status}));
+  }
+  assert.equal(missions.list(project).length,4);
   assert.equal(replies().tasks.length,2);
   for(const task of replies().tasks){
     assert.equal(JSON.parse(task.input).specialistWork.leadPerspective,true);
+    assert.deepEqual(JSON.parse(task.input).specialistWork.leadCues,replies().canvasQuestion.watchPlay);
     assert.equal(await worker.tick(),true);
     await runner.stop();
     assert.equal(await worker.tick(),true);
     await runner.stop();
   }
   assert.notEqual(replies().tasks[0].answer,replies().tasks[1].answer);
+  const unrelated=await request(path,{...invalid,replyTo:replies().tasks[0].id});
+  assert.equal(unrelated.status,409);
+  assert.match(await unrelated.text(),/original crew suggestion/u);
   for(const row of replies().tasks) {
-    const labels=row.specialist==='Producer / Coordinator'?['A','B','Keep fixed','Why','Try this']:['Idea','Why','Try this'];
-    assert.deepEqual(row.answer.split('\n').map(line=>line.split(' · ')[0]),labels);
+    const labels=row.specialist==='Producer / Coordinator'?['Focus','A','B','Keep fixed','Why','Try this']:['Idea','Why','Try this'];
+    if (row.specialist==='Producer / Coordinator') {
+      assert.match(row.answer,/Focus · “loose hood”/u);
+      assert.match(row.answer,/\(Studio exercise\)$/u);
+      assert.doesNotMatch(row.answer,/triggers the change/u);
+    }
+    assert.deepEqual(row.answer.split('\n').slice(0,2),['Film · The first gust','Play · Only on my turn']);
+    assert.deepEqual(row.answer.split('\n').map(line=>line.split(' · ')[0]),['Film','Play',...labels]);
   }
   assert.ok(await responses.locator('[data-option="crew-reply"]').evaluate(el=>el.open));
   assert.equal(await player.getAttribute('data-playing'),'same');

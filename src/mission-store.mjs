@@ -3681,14 +3681,14 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       if (practice && (!handoffLead || !watchPlay || !postId || view)) {
         throw new StudioError('Open the exercise from a finished handoff.', 409);
       }
+      if (watchPlay) {
+        watchPlay = { film: required(watchPlay.film, 'Film cue', 72), play: required(watchPlay.play, 'Player action', 72) };
+        if (/[\p{Cc}\p{Cf}]/u.test(watchPlay.film + watchPlay.play)) throw new StudioError('Keep each cue on one line.');
+      }
       if (handoffLead !== undefined) {
         // The creator's handoff order is part of the question signature. The
         // lead can assign each task once and cannot add or swap recipients.
         const lead = handoffLeads.find(role => role.id === handoffLead);
-        if (watchPlay) {
-          watchPlay = { film: required(watchPlay.film, 'Film cue', 72), play: required(watchPlay.play, 'Player action', 72) };
-          if (/[\p{Cc}\p{Cf}]/u.test(watchPlay.film + watchPlay.play)) throw new StudioError('Keep each cue on one line.');
-        }
         if (kind !== 'direct' || delegate !== undefined || crewReview || comparison || transition || impressions ||
             review || checkAdvice || compareAction || ideaMeeting || filmFindingId || cueRequest || screening ||
             !lead || roles.includes(lead) || roles.length !== roleIds.length || roles.length < 2 || roles.length > guidedCrewLimit) {
@@ -3696,8 +3696,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         }
         delegate = 'custom';
         roles.unshift(lead);
-      } else if (watchPlay) {
-        throw new StudioError('Select the lead for this handoff.');
+      } else if (watchPlay && (kind !== 'direct' || !postId || teamPlan || delegate !== undefined || roles.length < 2 ||
+          roles.length !== roleIds.length || !roles.every(role => handoffLeads.includes(role)))) {
+        throw new StudioError('Choose a handoff or reply to a crew suggestion with multiple leads.');
       } else if (crewReview) {
         if (kind !== 'direct' || !view || postId || !teamPlan || compareAction ||
             (delegate !== undefined && !Object.hasOwn(creativeGuides, delegate))) {
@@ -3953,6 +3954,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           : moment ? { kind: 'direct', author: 'Creator', body: cueBrief ?? goal,
           canvasReference: planningReference(projectId, null, binding) }
           : direct ? directSource(projectId, postId, binding) : canvasQuestionSource(projectId, kind, postId));
+        const peerLeads = direct && source.crewProposal && !delegate && !teamPlan && !checkAdvice && roles.length > 1 &&
+          roles.every(recipient => handoffLeads.includes(recipient));
+        if (watchPlay && !handoffLead && !peerLeads) {
+          throw new StudioError('Open the Project Lead’s original crew suggestion to set cues.', 409);
+        }
         if (checkAdvice && (!source.previousQuestion || source.roleId === 'independent-evidence-reviewer')) {
           throw new StudioError('Select a shared specialist answer to a Canvas question.');
         }
@@ -3977,11 +3983,14 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             : { ...source, body: source.body.slice(0, specialistMessageLimit), excerpt: source.body.length > specialistMessageLimit };
           if (checkAdvice) input.specialistWork.checkAdvice = selectAdvice(input.specialistWork.canvasSource.body, checkAdvice);
           if (suggestCrew) input.specialistWork.suggestCrew = true;
-          if (direct && source.crewProposal && !delegate && !teamPlan && !checkAdvice && roles.length>1 &&
-              roles.every(recipient=>handoffLeads.includes(recipient))) input.specialistWork.leadPerspective=true;
+          if (peerLeads) {
+            input.specialistWork.leadPerspective = true;
+            if (watchPlay) input.specialistWork.leadCues = watchPlay;
+          }
           if (handoffLead) input.specialistWork.creatorHandoff = { watchPlay, ...(practice && { practice }), next: roles[index+1]?.id ?? null };
           input.canvasQuestion = { scopeId, ...(!index && { requestId, signature, recipients: roles.map(role => role.name),
-            ...(direct && { direct: true }), ...(teamPlan && { teamPlan: true, planningFocus }) }) };
+            ...(direct && { direct: true }), ...(peerLeads && watchPlay && { watchPlay }),
+            ...(teamPlan && { teamPlan: true, planningFocus }) }) };
           if (delegate && !index) {
             if (moment && study) input.canvasQuestion.study = study;
             if (cueEdit) input.canvasQuestion.cueEdit = cueEdit;
