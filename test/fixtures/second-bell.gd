@@ -1,0 +1,83 @@
+extends SceneTree
+
+var failed = false
+
+func _initialize():
+    check_run.call_deferred()
+
+func expect(value, message):
+    if not value:
+        failed = true
+        push_error(message)
+
+func press(code):
+    var event = InputEventKey.new()
+    event.keycode = code
+    event.pressed = true
+    Input.parse_input_event(event)
+    var up = InputEventKey.new()
+    up.keycode = code
+    up.pressed = false
+    Input.parse_input_event(up)
+    Input.flush_buffered_events()
+
+func check_run():
+    var scene = load("res://main.tscn").instantiate()
+    root.add_child(scene)
+    scene.set_process(false)
+    await process_frame
+    var head = scene.stage.find_child("Head")
+    var hood = scene.stage.find_child("Oilskin")
+    var rest = head.rotation.y
+    var film_from = scene.film.position
+    var play_from = scene.game.position
+    expect(scene.last_input == -1 and scene.repeat.disabled, "A new scene must have no input")
+    expect(is_equal_approx(scene.film.fov,22) and is_equal_approx(scene.game.fov,22), "Lens changed")
+    expect(is_equal_approx(scene.stage.find_child("Key").light_energy, 2.8 * .38), "Wrong light conversion")
+    press(KEY_F)
+    expect(scene.film.current and scene.playing, "Film control")
+    scene._process(54.0 / 24)
+    expect(scene.sample == 54 and scene.offset == 54 and scene.windy, "Film mark")
+    expect(is_equal_approx(head.rotation.y, rest), "Godot resampled the turn before frame 54")
+    scene._process(14.0 / 24)
+    var pose = head.rotation.y
+    expect(pose - rest > .7 and hood.get_blend_shape_value(2) > .99, "Body or coat did not move")
+    press(KEY_SPACE)
+    scene._process(2.0)
+    expect(scene.held and scene.sample == 68, "Paused film must hold")
+    press(KEY_SPACE)
+    scene._process(34.0 / 24)
+    var film_to = scene.film.position
+    var play_to = scene.game.position
+    expect(scene.offset == 102 and scene.last_input == -1, "Film cannot record an input")
+    scene.play.pressed.emit()
+    scene._process(11.0)
+    expect(scene.game.current and not scene.windy and scene.turn == -1, "The clock took the player's turn")
+    expect(scene.sample == 54 and is_equal_approx(head.rotation.y,rest), "The player must be able to wait")
+    scene.action.pressed.emit()
+    scene._process(14.0 / 24)
+    expect(scene.windy and scene.last_input == 264 and scene.sample == 68, "Delayed turn")
+    expect(is_equal_approx(head.rotation.y,pose), "Different performance at the same mark")
+    scene._process(3.0)
+    expect(not scene.playing and scene.offset == 335 and scene.sample == 125, "Allow the full tail on a late input")
+    press(KEY_R)
+    scene._process(10.75)
+    expect(not scene.windy and scene.sample == 54, "Replay started early")
+    scene._process(.25)
+    expect(scene.windy and scene.turn == 264, "Replay lost the turn")
+    press(KEY_P)
+    press(KEY_SPACE)
+    expect(scene.turn == 0 and scene.last_input == 0, "Immediate turn")
+    scene._process(14.0 / 24)
+    expect(scene.sample == 68 and is_equal_approx(head.rotation.y,pose), "Immediate turn must use the same take")
+    scene._process(6.0)
+    expect(not scene.playing and scene.offset == 143, "Retain both signals on an immediate turn")
+    scene.repeat.pressed.emit()
+    expect(scene.turn == 0 and scene.windy, "Frame zero is an action")
+    for player in [scene.get_node("Wind"),scene.get_node("Bells"),scene.get_node("Sea")]:
+        player.stop()
+    print("GAMEBRAIN_CAMERAS ",JSON.stringify([film_from.z,film_to.z,play_from.z,play_to.z]))
+    scene.queue_free()
+    await process_frame
+    await create_timer(.18).timeout
+    quit(1 if failed else 0)

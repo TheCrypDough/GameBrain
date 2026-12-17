@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { promisify } from 'node:util';
+import yauzl from 'yauzl';
 import { pairOfCues, panelPlan, panelRequest } from '../src/panel-pair.mjs';
 import { requestedWords, replyWords } from '../src/short-replies.mjs';
 import { researchReply } from '../fixtures/engine-investigation.mjs';
@@ -175,6 +177,34 @@ test('the Storyboard Artist uses the exact accepted cue lines from this project,
   assert.equal((await send(camera+'?camera=edit')).status,400);
   assert.equal((await send(camera,{stamp:'0'.repeat(64)})).status,409);
   const stamp=/name="stamp" value="([a-f0-9]{64})"/u.exec(scene)?.[1];
+  const kit=camera+'/kit';
+  assert.equal((await send(kit)).status,405);
+  assert.equal((await send(kit+'?source=mine',{stamp})).status,400);
+  assert.equal((await send(kit.replace(project,other),{stamp})).status,404);
+  assert.equal((await send(kit,{stamp:'0'.repeat(64)})).status,409);
+  assert.equal((await send(kit,{stamp,subject:'private'})).status,400);
+  assert.equal((await send(kit,{stamp},true)).status,401);
+  const bundle=await send(kit,{stamp});
+  assert.equal(bundle.status,200);
+  assert.equal(bundle.headers.get('content-type'),'application/zip');
+  const zipped=Buffer.from(await bundle.arrayBuffer());
+  const archive=await yauzl.fromBufferPromise(zipped,{strictFileNames:true});
+  const names=[];
+  try {
+    for await(const entry of archive.eachEntry()) {
+      names.push(entry.fileName);
+      const stream=await promisify(archive.openReadStream.bind(archive))(entry);
+      const bytes=[];
+      for await(const chunk of stream) bytes.push(chunk);
+      const body=Buffer.concat(bytes);
+      for(const key of [post.id,post.mission_id,project,d.id,d.title,d.rationale,'Only when I turn',fields.message,stamp]) {
+        assert.ok(!body.includes(key),'Private information in '+entry.fileName);
+      }
+      if(entry.fileName==='README.md') assert.match(body.toString(),/medium \/ center \/ pull[\s\S]+close \/ left \/ still/u);
+    }
+  } finally { archive.close(); }
+  assert.deepEqual(names.sort(),['README.md','bells.wav','coast.gdshader','film.wav','harbor.glb','harbor.glb.import',
+    'main.gd','main.tscn','project.godot','sea.wav','wind.wav']);
   const response=await send(camera,{stamp});
   assert.equal(response.status,200);
   const offline=await response.text();
@@ -192,6 +222,10 @@ test('the Storyboard Artist uses the exact accepted cue lines from this project,
     await screen.goto(origin+artist);
     await screen.getByRole('link',{name:'Try both cameras in 3D'}).tap();
     await screen.waitForURL(origin+camera);
+    const download=screen.getByRole('button',{name:'Download Blender and Godot kit'});
+    const [saved]=await Promise.all([screen.waitForEvent('download'),download.tap()]);
+    assert.equal(saved.suggestedFilename(),'the-second-bell-cameras.zip');
+    assert.deepEqual(await readFile(await saved.path()),zipped);
     for(const standalone of [false,true]) {
       if (standalone) {
         await ctx.setOffline(true);

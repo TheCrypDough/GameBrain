@@ -1,0 +1,39 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://main.gd" id="1"]
+[ext_resource type="PackedScene" path="res://harbor.glb" id="2"]
+[ext_resource type="AudioStream" path="res://sea.wav" id="3"]
+[ext_resource type="AudioStream" path="res://bells.wav" id="4"]
+[ext_resource type="AudioStream" path="res://wind.wav" id="5"]
+
+[node name="TheSecondBell" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1")
+
+[node name="Picture" type="SubViewportContainer" parent="."]
+layout_mode = 0
+offset_right = 1152.0
+offset_bottom = 648.0
+stretch = true
+mouse_filter = 2
+
+[node name="View" type="SubViewport" parent="Picture"]
+size = Vector2i(1152, 648)
+msaa_3d = 2
+render_target_update_mode = 4
+
+[node name="Harbor" parent="Picture/View" instance=ExtResource("2")]
+
+[node name="Sea" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("3")
+
+[node name="Bells" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("4")
+
+[node name="Wind" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("5")

@@ -1,10 +1,9 @@
-import * as T from './vendor/three.module.js';
 import { columns, rows, clothTrack, rim, jaw } from './gust-motion.mjs';
 
 const {sin,cos,PI} = Math;
 const cloth = new Map();
 const point = (i,j) => i*columns+j;
-function geometry(points, side, material) {
+function geometry(T,points, side, material) {
   const surface=new T.BufferGeometry();
   const count=points.length;
   const vertices=new T.BufferAttribute(new Float32Array(3*count*side),3);
@@ -20,12 +19,12 @@ function geometry(points, side, material) {
   return {line,vertices,surface};
 }
 
-function piping(rig,indices,width,tint) {
+function piping(T,rig,indices,width,tint) {
   const sides=7;
-  const tube=geometry(indices,sides,new T.MeshStandardMaterial({color:tint,roughness:.53,side:T.DoubleSide}));
+  const tube=geometry(T,indices,sides,new T.MeshStandardMaterial({color:tint,roughness:.53,side:T.DoubleSide}));
   rig.add(tube.line);
   const tangent=new T.Vector3(), normal=tangent.clone(), second=tangent.clone(), origin=tangent.clone(), pt=tangent.clone();
-  return (pos,normals) => {
+  function update(pos,normals) {
     for(let i=0;i<indices.length;i++){
       const start=indices[i-1] ?? indices[i], end=indices[i+1] ?? indices[i];
       const id=indices[i];
@@ -41,10 +40,11 @@ function piping(rig,indices,width,tint) {
     }
     tube.vertices.needsUpdate=true;
     tube.surface.computeVertexNormals();
-  };
+  }
+  return { mesh:tube.line, update };
 }
 
-export function rainHood(head) {
+export function rainHood(T,head) {
   const fabric=new T.BufferGeometry();
   const pos=new T.BufferAttribute(new Float32Array(3*columns*rows),3);
   fabric.setAttribute('position',pos);
@@ -65,13 +65,13 @@ export function rainHood(head) {
   shell.frustumCulled=lining.frustumCulled=false;
   shell.name='Oilskin'; lining.name='Lining';
   head.add(shell,lining);
-  const seams=[piping(head,rim,.031,'#ffb635')];
+  const seams=[piping(T,head,rim,.031,'#ffb635')];
   const toggles=[];
   for(const side of [0,columns-1]){
     const edge=side===0 ? 1 : -1;
     const crease=Array.from({length:20},(_,i)=>point(i+1,side+edge));
     const dart=Array.from({length:29},(_,i)=>point(i+1,side+edge*(6+Math.round(i/9))));
-    seams.push(piping(head,crease,.008,'#c67e27'),piping(head,dart,.012,'#ec921f'));
+    seams.push(piping(T,head,crease,.008,'#c67e27'),piping(T,head,dart,.012,'#ec921f'));
     const grip=new T.Group();
     const ring=new T.Mesh(new T.TorusGeometry(.047,.012,8,18),new T.MeshStandardMaterial({color:'#bc863d',metalness:.66,roughness:.43}));
     const stop=new T.Mesh(new T.CylinderGeometry(.035,.037,.088,12),
@@ -83,7 +83,7 @@ export function rainHood(head) {
     head.add(grip);
   }
   let previous;
-  return (index,secured) => {
+  function drape(index,secured) {
     if (!cloth.has(secured)) cloth.set(secured,clothTrack(secured));
     const next=cloth.get(secured)[index];
     if(next===previous)return;
@@ -91,11 +91,12 @@ export function rainHood(head) {
     pos.array.set(next);
     pos.needsUpdate=true;
     fabric.computeVertexNormals();
-    for (const seam of seams) seam(pos,fabric.attributes.normal);
+    for (const seam of seams) seam.update(pos,fabric.attributes.normal);
     for (const {grip,at} of toggles) {
       grip.position.fromBufferAttribute(pos,at);
       grip.position.z+=.029;
       grip.visible=secured;
     }
-  };
+  }
+  return {drape,shell,lining,seams:seams.map(s=>s.mesh)};
 }

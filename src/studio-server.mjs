@@ -287,7 +287,7 @@ const bellRoute = new RegExp(`^/studio(?:/projects/(${uuid})/missions/(${uuid}))
 const releaseCheckInRoute = new RegExp(`^/studio/projects/(${uuid})/conversation/release-check$`);
 const canvasReplyPlanRoute = new RegExp(`^/studio/projects/(${uuid})/conversation/plan/(${uuid})$`);
 const gameDesignRoute = new RegExp(`^/studio/projects/(${uuid})/game-design(?:/([1-9][0-9]{0,14})(?:/(download|plan))?)?$`);
-const panelRoute = new RegExp(`^/studio/projects/(${uuid})/team/storyboard-artist/(${uuid})/camera(/stills)?$`);
+const panelRoute = new RegExp(`^/studio/projects/(${uuid})/team/storyboard-artist/(${uuid})/camera(/stills|/kit)?$`);
 const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share|/(guides|model|research|topic|release|timing|issues|discussion))?)?$`);
 const projectToolsRoute = new RegExp(`^/studio/projects/(${uuid})/tools(?:/(?:(suggest)|(${uuid})(?:/(review))?))?$`);
 const portraitRoute = new RegExp(`^/studio/projects/(${uuid})/characters/([a-z][a-z0-9-]{0,31})/studio(?:/(timing|screen|play|voice|sync|godot|comparison))?$`);
@@ -7086,26 +7086,33 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         }
         const panelTarget = path.match(panelRoute);
         if (panelTarget) {
-          const [,projectId,id,stills] = panelTarget;
-          if (!stills && url.search) throw new StudioError('Open a camera pair without additional fields.');
+          const [,projectId,id,part] = panelTarget;
+          if (part!=='/stills' && url.search) throw new StudioError('Open a camera pair without additional fields.');
           back=`/studio/projects/${projectId}/team/storyboard-artist`;
           const entry=store.missions.consultations.panelPair(projectId,id);
-          if (stills) {
+          if (part==='/stills') {
             if (method!=='GET') throw new StudioError('Open a frame study from the camera rehearsal.',405);
-            back=path.slice(0,-stills.length);
+            back=path.slice(0,-part.length);
             const board=await frameArt({store,libraryFiles,projectId,entry,path,query:url.searchParams});
             if (sessions.find(origin,request.headers.cookie)?.id!==session.id) throw new StudioError('Sign in again to view project art.',401);
             response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy') + "; script-src 'self'");
             return page(response,board);
           }
+          const kit=part==='/kit';
+          if (kit && method!=='POST') throw new StudioError('Download the kit from the camera rehearsal.',405);
           const preview=framePreview(`/studio/projects/${projectId}`,path,entry,Boolean(libraryFiles));
           if (method==='GET') {
             response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy') + "; script-src 'self'");
             return page(response,preview.page());
           }
           if (method!=='POST') throw new StudioError('Open a camera rehearsal to download it.',405);
-          const output=await preview.download(await formData(request,128,['stamp']));
+          const output=await preview.download(await formData(request,128,['stamp']),kit);
           if (sessions.find(origin,request.headers.cookie)?.id!==session.id) throw new StudioError('Sign in again to download.',401);
+          if (kit) {
+            response.setHeader('Content-Type','application/zip');
+            response.setHeader('Content-Disposition','attachment; filename="the-second-bell-cameras.zip"');
+            return await writeProjectZip(response,output);
+          }
           response.setHeader('Content-Type','text/html; charset=utf-8');
           response.setHeader('Content-Disposition','attachment; filename="the-second-bell-cameras.html"');
           return response.end(output);

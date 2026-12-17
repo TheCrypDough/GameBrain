@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { stageThreeFiles } from '../environment-three.mjs';
 import { portableWorld } from '../portable-world.mjs';
 
-const files=['model.mjs','look.mjs','set.mjs','gust-stage.mjs','gust-clock.mjs','gust-motion.mjs','gust-sound.mjs','oilskin.mjs'];
+const files=['model.mjs','look.mjs','set.mjs','gust-stage.mjs','gust-clock.mjs','gust-motion.mjs','gust-sound.mjs','oilskin.mjs','blocking.mjs'];
 const html=await readFile(new URL('./gust.html',import.meta.url),'utf8');
 
 // The offline scene has no route, titles from the project, job data or

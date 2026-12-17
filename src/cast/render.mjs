@@ -1,4 +1,4 @@
-import { Worker } from 'node:worker_threads';
+import { renderGlb } from './glb-worker.mjs';
 import { execFile } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -126,18 +126,7 @@ function cleanWave(pcm) {
 }
 
 export async function exportPortrait(look, pose, voice) {
-  const bytes = await new Promise((resolve, reject) => {
-    const worker = new Worker(new URL('./export.mjs', import.meta.url), { workerData: { look, pose, voice }, execArgv: [] });
-    const timer = setTimeout(() => { void worker.terminate(); }, 30000);
-    let output;
-    worker.once('message', value => { output = value; });
-    worker.once('error', reject);
-    worker.once('exit', status => {
-      clearTimeout(timer);
-      if (status || !output) reject(new Error('Character export failed.'));
-      else resolve(Buffer.from(output));
-    });
-  });
+  const bytes = await renderGlb({ look, pose, voice });
   const counts = await inspectGlb(bytes, bytes.length);
   const glb = await readGlbDocument(bytes, bytes.length);
   const animation = glb.animations?.[0];
