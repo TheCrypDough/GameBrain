@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { researchSetup } from '../src/engine-mentions.mjs';
+import { namedVersions, researchSetup } from '../src/engine-mentions.mjs';
 import { researchRoles } from '../src/crew-research.mjs';
 import { engineReference, findSpecialist, specialistTeams } from '../src/specialist-roster.mjs';
 
@@ -21,10 +21,14 @@ test('the crew offers each eligible research role once, including extra engine a
 });
 
 test('explicit build and platform suggestions stay local to the product named in the brief', () => {
+  assert.deepEqual(namedVersions(findSpecialist('unity-specialist'), 'Unity LTS 6000.7.1f1 and Unity beta 7000.0.0b2'),
+    ['6000.7.1f1', '7000.0.0b2']);
   for (const [id, text, version, target] of [
     ['unreal', 'UE5.9 on Windows 11', '5.9', 'Windows'],
     ['godot', 'Repro on Steam Deck under Godot4.8-rc2', '4.8-rc2', 'Steam Deck'],
     ['unity', 'Unity 6000.7.0f1 targeting ios', '6000.7.0f1', 'iOS'],
+    ['unity', 'Unity LTS 6000.7.1f1 on Android', '6000.7.1f1', 'Android'],
+    ['unity', 'Unity beta 7000.0.0b2 on Windows', '', 'Windows'],
     ['three-js', '3js r187 for WebGL', 'r187', 'WebGL'],
     ['ren-py', "Ren'Py 8.3.7 for macOS", '8.3.7', 'macOS'],
     ['blender-camera-and-shots', 'Blender 5.3.1 + camera jitter', '', ''],

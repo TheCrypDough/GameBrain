@@ -2,9 +2,9 @@ import { StudioError } from './studio-fields.mjs';
 
 // A release notice describes a target, never a measurement of a workstation.
 // Store the dated reference in each study so later catalog edits cannot change it.
-export const releaseCheckDate = '2026-12-16';
+export const releaseCheckDate = '2026-12-17';
 const releases = {
-  Unity: ['6000.7.0f1', 'Unity 6.7 LTS', 'https://unity.com/releases/editor/whats-new/6000.7.0f1'],
+  Unity: ['6000.7.1f1', 'Unity 6.7 LTS', 'https://unity.com/releases/editor/whats-new/6000.7.1f1'],
   Unreal: ['5.9.0', 'Unreal Engine 5.9', 'https://forums.unrealengine.com/t/unreal-engine-5-9-released/2880274'],
   Godot: ['4.8', 'Godot 4.8 stable', 'https://godotengine.org/download/archive/4.8-stable/'],
   'Three.js': ['0.187.0', 'Three.js r187', 'https://github.com/mrdoob/three.js/releases/tag/r187'],
@@ -17,7 +17,8 @@ export function releaseReference(product) {
   return { version, label, source, checked: releaseCheckDate };
 }
 
-export const previousEditors = Object.freeze({ unity: '6000.6.12f1', unreal: '5.8.4', godot: '4.7.2' });
+export const previousUnityEditors = Object.freeze(['6000.7.0f1', '6000.6.12f1']);
+export const previousEditors = Object.freeze({ unity: previousUnityEditors[0], unreal: '5.8.4', godot: '4.7.2' });
 const editors = { unity: 'Unity', unreal: 'Unreal', godot: 'Godot' };
 export const legacyUnrealPreview = '5.9.0';
 
@@ -26,7 +27,8 @@ export function editorTarget(engine, { version, channel = 'stable' } = {}) {
   const name = editors[engine];
   const current = releaseReference(name).version;
   if (version === undefined) version = current;
-  if (channel === 'stable' && [current, previousEditors[engine]].includes(version)) return { version, channel };
+  const earlier = engine === 'unity' ? previousUnityEditors : [previousEditors[engine]];
+  if (channel === 'stable' && (version === current || earlier.includes(version))) return { version, channel };
   if (engine === 'unreal' && channel === 'preview' && version === legacyUnrealPreview) return { version, channel };
   throw new StudioError(`Choose a listed ${name} version and release channel.`, 400);
 }

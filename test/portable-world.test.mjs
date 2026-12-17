@@ -1519,6 +1519,8 @@ test('private rescue projects preserve either browser format and the packed Godo
     const page = await (await send(play)).text();
     assert.match(page, /Download Godot boat project/u);
     assert.match(page, /format=unreal&amp;version=5\.9\.0&amp;channel=stable/u);
+    assert.match(page, /format=unity&amp;version=6000\.7\.1f1/u);
+    assert.match(page, /format=unity&amp;version=6000\.7\.0f1/u);
     assert.match(page, /format=unity&amp;version=6000\.6\.12f1/u);
     const download = format => play + '/export?format=' + format;
     for (const format of Object.keys(engines)) {
@@ -1632,6 +1634,8 @@ test('all private native exports preserve the route, timeline and alternate take
     const files = await projectFiles(await send(download('godot')));
     assert.equal((await send(download('unreal-preview&channel=stable'))).status, 400);
     assert.equal((await send(download('unity&version=5.9.0'))).status, 400);
+    const firstPatch = await projectFiles(await send(download('unity&version=6000.7.0f1')));
+    assert.equal(JSON.parse(firstPatch.get('environment-unity.json')).version, '6000.7.0f1');
     const older = await projectFiles(await send(download('unity&version=6000.6.12f1')));
     assert.equal(JSON.parse(older.get('environment-unity.json')).version, '6000.6.12f1');
     assert.equal(older.get('ProjectSettings/ProjectVersion.txt').toString().trim(), 'm_EditorVersion: 6000.6.12f1');

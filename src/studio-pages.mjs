@@ -54,7 +54,7 @@ import { steamInstallPlatforms } from './steam-install.mjs';
 import { portablePlans, portableSpecialist } from './portable-engine.mjs';
 import { unityBuildSpecialist } from './unity-desktop.mjs';
 import { unrealBuildSpecialist } from './unreal-desktop.mjs';
-import { editorTarget, legacyUnrealPreview, previousEditors, releaseReference } from './engine-releases.mjs';
+import { editorTarget, legacyUnrealPreview, previousEditors, previousUnityEditors, releaseReference } from './engine-releases.mjs';
 import { releaseSource } from './engine-release-reader.mjs';
 import { timingReference } from './engine-timing-reference.mjs';
 import { frameFinding } from './cast/import-study.mjs';
@@ -2949,7 +2949,7 @@ function editorDownloads(path, kind = '') {
     ${link('unreal', 'Unreal ' + current('unreal'), current('unreal'))}
     <details class="engine-targets"><summary>Editor versions and earlier targets</summary>
       <p>Current targets include Unity ${current('unity')} and Unreal ${current('unreal')} stable. Open a copy in the matching editor to test it.</p>
-      <div class="row">${link('unity', 'Unity ' + previousEditors.unity, previousEditors.unity)}
+      <div class="row">${previousUnityEditors.map(version => link('unity', 'Unity ' + version, version)).join('')}
         ${link('unreal', 'Unreal ' + previousEditors.unreal, previousEditors.unreal)}
         ${link('unreal', 'Unreal 5.9 Preview', legacyUnrealPreview, 'preview')}
         ${kind === 'fitting' || exported ? link('godot', 'Godot ' + previousEditors.godot, previousEditors.godot) : ''}
@@ -7771,6 +7771,13 @@ function researchPanel(base, role, scope, performance, trackers, crew) {
       <select aria-label="Choose ${key} post" hidden></select>
       <button class="quiet" type="button" data-excerpt hidden>Add excerpt</button><p role="status"></p></details>` : ''}
     <label>${e(label)}<textarea name="${key}" rows="3" maxlength="800" placeholder="Source, date and relevant excerpt"></textarea></label></div>`;
+  const releaseReader = (channel, title) => `<div data-public-release>
+        <button class="quiet" type="button" data-release-check="${path}/release${channel}">${e(title)}</button>
+        <p class="muted">Studio contacts ${e(feed.host)} for this public release only. Your project details stay here.</p>
+        <p role="status"></p>
+        <a data-release-link target="_blank" rel="noreferrer" hidden></a>
+        <button class="quiet" type="button" data-add-release hidden>Add release to notes</button>
+      </div>`;
   const references = `    ${releaseLink(release)}
     <p>Bring a version and at least one source. Each researcher reads their own excerpt. The specialist compares findings, a fixes specialist designs a reversible test and an independent reviewer checks the claims.</p>
     <div class="row">${engine.docs ? `<a target="_blank" rel="noreferrer" href="${e(engine.docs)}">${role.id === 'brutal-specialist' ? 'Integration guide' : 'Documentation'} ↗</a>` : ''}
@@ -7820,13 +7827,10 @@ function researchPanel(base, role, scope, performance, trackers, crew) {
       </details>` : ''}
       ${performance ? `${excerpt('docs', researchSources.docs[0])}
         <details><summary>Include other public sources</summary>` : ''}
-      ${feed?.host ? `<div data-public-release>
-        <button class="quiet" type="button" data-release-check="${path}/release">${feed.host === 'Unity' ? 'Check latest Unity LTS' : 'Check latest GitHub release'}</button>
-        <p class="muted">Studio contacts ${e(feed.host)} for this public release only. Your project details stay here.</p>
-        <p role="status"></p>
-        <a data-release-link target="_blank" rel="noreferrer" hidden></a>
-        <button class="quiet" type="button" data-add-release hidden>Add release to notes</button>
-      </div>` : ''}
+      ${feed?.host ? releaseReader('', feed.host === 'Unity' ? 'Check latest Unity LTS' : 'Check latest GitHub release') : ''}
+      ${feed?.host === 'Unity' ? `<details><summary>Compare the Unity beta</summary>
+        <p>Check a preview separately. This keeps your project version and LTS notes intact.</p>
+        ${releaseReader('?channel=beta', 'Check latest Unity beta')}</details>` : ''}
       ${issueReader(path, trackers, performance)}
       <p>Include public material you can share. Remove credentials and personal details. Links stay as text. The team works from the excerpts you send.</p>
       <div class="research-fields">${Object.entries(researchSources).map(([key, [label]]) => performance && key === 'docs' ? '' : excerpt(key, label)).join('')}</div>

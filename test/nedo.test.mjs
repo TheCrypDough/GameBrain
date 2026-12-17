@@ -1304,8 +1304,10 @@ if sys.argv[-1] == "live":
   const unityFiles = await loadZip(Buffer.from(await unityDownload.arrayBuffer()));
   const unityData = 'Assets/GameBrain/FittingData/';
   const unityProof = JSON.parse(unityFiles.get(unityData + 'fitting-build.json'));
-  assert.equal(unityProof.version, '6000.7.0f1');
-  assert.equal(unityFiles.get('ProjectSettings/ProjectVersion.txt').toString(), 'm_EditorVersion: 6000.7.0f1\n');
+  assert.equal(unityProof.version, '6000.7.1f1');
+  assert.equal(unityFiles.get('ProjectSettings/ProjectVersion.txt').toString(), 'm_EditorVersion: 6000.7.1f1\n');
+  const initialUnity = await loadZip(Buffer.from(await (await send(unityFit + '?version=6000.7.0f1')).arrayBuffer()));
+  assert.equal(JSON.parse(initialUnity.get(unityData + 'fitting-build.json')).version, '6000.7.0f1');
   const olderUnity = await loadZip(Buffer.from(await (await send(unityFit + '?version=6000.6.12f1')).arrayBuffer()));
   assert.equal(JSON.parse(olderUnity.get(unityData + 'fitting-build.json')).version, '6000.6.12f1');
   assert.equal(olderUnity.get('ProjectSettings/ProjectVersion.txt').toString(), 'm_EditorVersion: 6000.6.12f1\n');
