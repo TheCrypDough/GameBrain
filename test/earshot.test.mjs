@@ -514,8 +514,14 @@ for (const live of [false,true]) {
         const replay=rehearsal.locator('#records button').first();
         await replay.waitFor();
         const saved=await replay.textContent();
-        await rehearsal.locator('#pause').tap();
+        // The tail can finish during a software-rendered frame. At that
+        // point the Pause button becomes Replay. Scrubbing stops either
+        // state without starting another take before the sound change.
+        await rehearsal.locator('#position').press('Home');
+        assert.equal(await rehearsal.locator('#position').inputValue(),'0');
+        assert.equal(await rehearsal.locator('#pause').textContent(),'Resume');
         await rehearsal.locator('#side-a').tap();
+        assert.equal((await actions()).length,3);
         await replay.tap();
         assert.equal((await actions()).at(-1).side,0);
         assert.equal((await actions()).length,4);
