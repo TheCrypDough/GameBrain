@@ -440,8 +440,20 @@ test('lip sync close-up, cue replay and speech marks follow the selected recordi
     assert.equal(await frame.inputValue(), '9');
     assert.ok(await page.locator('[data-take]').evaluate(el => el.paused && el.currentTime < 1.6));
     await frame.press('End');
-    await button('Replay 1 second').click();
-    await button('Stop replay').click();
+    const replay = panel.locator('[data-loop-cue]');
+    assert.equal(await replay.evaluate(button => {
+      button.click();
+      const label = button.textContent;
+      button.click();
+      return label;
+    }), 'Stop replay');
+    assert.equal(await frame.inputValue(), '96');
+    // Release the stop key after the one-second preview has already ended.
+    await replay.focus();
+    await replay.evaluate(el => el.click());
+    await page.keyboard.down('Space');
+    await button('Replay 1 second').waitFor();
+    await page.keyboard.up('Space');
     assert.equal(await frame.inputValue(), '96');
     assert.ok(await page.locator('[data-take]').evaluate(el => el.paused));
     await page.getByLabel('Design name').fill('The greeting');

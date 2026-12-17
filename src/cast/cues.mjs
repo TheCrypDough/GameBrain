@@ -91,7 +91,24 @@ export function cueControls({ box, scrub, face, seek, replay, redraw, stop }) {
   for (const step of box.querySelectorAll('[data-step]')) {
     step.addEventListener('click', () => seek(Number(scrub.value) + Number(step.dataset.step)));
   }
-  listen.addEventListener('click', () => replay(cueWindow(Number(scrub.value))));
+  // A press on Stop can outlast the short preview. Its release must not
+  // start a second replay just because the label changed in the meantime.
+  let running = false;
+  let pressed;
+  listen.addEventListener('pointerdown', () => { pressed = running; });
+  listen.addEventListener('keydown', event => {
+    if (event.key !== ' ' && event.key !== 'Enter') return;
+    if (event.repeat) return event.preventDefault();
+    pressed = running;
+  });
+  for (const event of ['blur', 'pointercancel']) {
+    listen.addEventListener(event, () => { pressed = undefined; });
+  }
+  listen.addEventListener('click', () => {
+    const intended = pressed ?? running;
+    pressed = undefined;
+    if (intended === running) replay(cueWindow(Number(scrub.value)));
+  });
   box.addEventListener('toggle', () => {
     if (!box.open) {
       face.checked = false;
@@ -101,5 +118,8 @@ export function cueControls({ box, scrub, face, seek, replay, redraw, stop }) {
     redraw();
   });
   face.addEventListener('change', redraw);
-  return { set, update, playing(value) { listen.textContent = value ? 'Stop replay' : 'Replay 1 second'; } };
+  return { set, update, playing(value) {
+    running = value;
+    listen.textContent = value ? 'Stop replay' : 'Replay 1 second';
+  } };
 }
