@@ -116,3 +116,76 @@ test('Watch & play never turns on a skip, repeated key or silence and replays bo
   assert.deepEqual(errors, []);
   assert.deepEqual(requests, []);
 });
+
+test('camera cue and label can change independently during the same handoff and its replay', {
+  skip: !chrome, timeout: 75000
+}, async t => {
+  const {bellFile} = await import('../src/cast/gust.mjs');
+  const {chromium} = await import('playwright-core');
+  const dir = await mkdtemp(join(tmpdir(), 'gamebrain-cue-'));
+  let browser;
+  t.after(async () => {
+    await browser?.close();
+    await rm(dir,{recursive:true,force:true,maxRetries:3});
+  });
+  const file = join(dir,'offline.html');
+  await writeFile(file,await bellFile(undefined,undefined,{picture:'title',prompt:'fresh'}));
+  browser=await chromium.launch({executablePath:chrome});
+  const page=await browser.newPage({viewport:{width:844,height:390},hasTouch:true});
+  const traffic=[],errors=[];
+  page.setDefaultTimeout(6000);
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',r=>{if (/^https?:/u.test(r.url())) traffic.push(r.url());});
+  const epoch=Date.UTC(2026,11,17);
+  await page.clock.install({time:new Date(epoch)});
+  await page.clock.pauseAt(new Date(epoch+1000));
+  await page.goto(pathToFileURL(file).href);
+  const advance=ms=>page.clock.fastForward(ms);
+  const button=page.locator('#takeover'), cue=page.locator('#crew-cue');
+  const records=page.locator('#records button');
+  const position=page.locator('#position');
+  const choice=id=>page.locator('[data-view="'+id+'"]');
+  await button.tap();
+  await advance(500);
+  assert.equal(await cue.innerText(),'Watching');
+  const initial=await button.boundingBox();
+  await page.keyboard.down('Space');
+  await advance(10000);
+  await page.keyboard.down('Space');
+  await page.keyboard.up('Space');
+  assert.equal(await records.count(),0);
+  assert.equal(await button.innerText(),'Press again to turn');
+  assert.equal(await cue.innerText(),'Your move');
+  assert.equal((await button.boundingBox()).y,initial.y);
+  assert.ok(await page.evaluate(()=>['figure','.transport','#cue-compare'].every(s=>
+    document.querySelector(s).getBoundingClientRect().bottom<=innerHeight)));
+  await choice('original').tap();
+  assert.ok(await cue.isHidden());
+  await choice('picture').tap();
+  assert.equal(await cue.innerText(),'Your move');
+  assert.equal(await button.innerText(),'Turn now');
+  await choice('prompt').tap();
+  assert.ok(await cue.isHidden());
+  assert.equal(await button.innerText(),'Press again to turn');
+  assert.equal(await position.inputValue(),'252');
+  await button.tap();
+  assert.match(await records.first().innerText(),/Skip F12 · Turn F252/u);
+  await choice('both').tap();
+  await records.first().tap();
+  const summary=page.locator('#cue-summary');
+  assert.equal(await summary.innerText(),'Replay · Skip');
+  await advance(1000);
+  assert.equal(await summary.innerText(),'Replay · Press again to turn');
+  assert.equal(await cue.innerText(),'Your move');
+  assert.equal(await button.innerText(),'Watch & play');
+  await position.press('Home');
+  assert.equal(await cue.innerText(),'Watching');
+  await position.press('End');
+  assert.ok(await cue.isHidden());
+  await button.tap();
+  await advance(3500);
+  assert.equal(await button.innerText(),'Press to turn');
+  assert.equal(await records.count(),1);
+  assert.deepEqual(errors,[]);
+  assert.deepEqual(traffic,[]);
+});

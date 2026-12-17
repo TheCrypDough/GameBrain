@@ -125,3 +125,15 @@ export function inputDirection(work) {
     }
   };
 }
+
+// Reconstruct the exact assignments the local lead could have made.
+// An edited or stale reply remains readable in Studio, but cannot steer a player.
+export function inputLeadReport(jobs) {
+  const ids = {};
+  if (!Array.isArray(jobs) || jobs.length !== inputCrew.length) throw new Error('Reopen the four assignments.');
+  for (const [i,id] of inputCrew.entries()) {
+    if (jobs[i]?.id !== id) throw new Error('Check the assignment order.');
+    ids[id] = Object.keys(assignments[id]).find(key => assignments[id][key] === jobs[i].assignment);
+  }
+  return inputDirection({crew:inputCrew}).read(JSON.stringify(ids));
+}

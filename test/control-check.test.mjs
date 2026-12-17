@@ -4,6 +4,7 @@ import { once } from 'node:events';
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
@@ -387,7 +388,89 @@ test('a private Godot study hands its question to a separate, approval-bound sam
     if (i>1) assert.equal(call.delegatedTask.previous.author,debrief.tasks[i-1].specialist);
   }
   assert.match(debrief.tasks.at(-1).answer,/Hold Skip across the cut/u);
-  assert.equal((await send(waitingPath+'/second-bell',{})).status,409);
+  const compare = waitingPath+'/second-bell';
+  assert.equal((await send(compare,{})).status,400);
+  const view = await (await send(compare)).text();
+  assert.match(view,/Editor and Controls Designer/u);
+  assert.match(view,/data-shape="corners"/u);
+  assert.doesNotMatch(view,/PRIVATE SOURCE NOTE|Private title|Private plot/u);
+  const comparison = view.match(/name="comparison" value="([a-f0-9]{64})"/u)[1];
+  assert.equal((await send(compare,{comparison:'wrong'})).status,409);
+  assert.equal((await send(compare,{comparison,prompt:'short'})).status,400);
+  assert.equal((await send(compare,{comparison},true)).status,401);
+  const fileResponse = await send(compare,{comparison});
+  assert.equal(fileResponse.status,200);
+  assert.match(fileResponse.headers.get('content-disposition'),/the-second-bell-cues.html/u);
+  const sceneBytes = Buffer.from(await fileResponse.arrayBuffer());
+  for (const value of [project, checkId, waitId, info.note, info.film, info.play, ticket.scene.revision, comparison,
+      question, debrief.tasks[1].id, 'Private title', 'PRIVATE SOURCE NOTE', '/studio/projects/', 'crew debrief']) {
+    assert.equal(sceneBytes.includes(value),false,value);
+  }
+  const copyName = join(root,'comparison.html');
+  await writeFile(copyName,sceneBytes);
+  if (browser) {
+    const tab = await browser.newPage({viewport:{width:375,height:812},hasTouch:true});
+    const [name,value] = cookie.split('=');
+    await tab.context().addCookies([{name,value,url:origin}]);
+    const faults=[], external=[];
+    tab.setDefaultTimeout(7500);
+    tab.on('pageerror',error=>faults.push(error.message));
+    tab.on('request',request=>{if(/^https?:/u.test(request.url())) external.push(request.url());});
+    await tab.goto(origin+waitingPath);
+    await tab.getByRole('link',{name:'Try the crew’s picture and button'}).tap();
+    await tab.waitForURL(origin+compare);
+    for(const offline of [false,true]){
+      if(offline){
+        external.length=0;
+        await tab.context().setOffline(true);
+        await tab.goto(pathToFileURL(copyName).href);
+      }
+      const control=tab.locator('#takeover');
+      const cue=tab.locator('#crew-cue');
+      assert.equal(await tab.locator('.look-notes').count(),offline?0:1);
+      assert.equal(await tab.locator('.studio form').count(),offline?0:1);
+      assert.equal(await tab.locator('#input-note').count(),0);
+      assert.ok(await cue.isHidden());
+      await control.tap();
+      await tab.keyboard.press('Space');
+      await tab.getByText('Turn when ready',{exact:true}).waitFor();
+      const option = id => tab.locator('[data-view="'+id+'"]');
+      for (const [id,picture,button] of [['both',true,true],['original',false,false],['prompt',false,true],['picture',true,false]]) {
+        await option(id).tap();
+        assert.equal(await cue.evaluate(el=>!el.hidden),picture);
+        assert.equal(await control.innerText(),button?'Turn when ready':'Turn now');
+        assert.equal(await option(id).getAttribute('aria-pressed'),'true');
+        assert.equal(await tab.locator('#records button').count(),0);
+      }
+      for (const [width,height] of [[320,698],[844,390],[1280,800],[375,812]]) {
+        await tab.setViewportSize({width,height});
+        assert.ok(await tab.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      }
+      await control.tap();
+      assert.equal(await tab.locator('#records button').count(),1);
+      assert.ok(await cue.isHidden());
+      if (offline) assert.deepEqual(external,[]);
+      else {
+        const decision = tab.getByRole('link',{name:'Review the Editor’s cue'});
+        assert.equal(await decision.getAttribute('href'),base+'/decisions?reply='+debrief.tasks[1].id);
+        await decision.tap();
+        await tab.waitForURL(origin+base+'/decisions?reply='+debrief.tasks[1].id);
+        await tab.locator('input[name=digest]').waitFor({state:'attached'});
+        assert.match(await tab.locator('body').innerText(),/viewfinder corners/u);
+        assert.deepEqual(store.projectDecisions.context(project),[]);
+      }
+    }
+    assert.deepEqual(faults,[]);
+    await tab.close();
+  }
+  const edited = new DatabaseSync(file);
+  try {
+    const row = edited.prepare('SELECT id,result FROM local_job WHERE task_id=?').get(debrief.tasks[1].id);
+    edited.prepare("UPDATE local_job SET result=json_set(result,'$.inputDecision.pick','border') WHERE id=?").run(row.id);
+    assert.equal((await send(compare)).status,409);
+    assert.equal((await send(compare,{comparison})).status,409);
+    edited.prepare('UPDATE local_job SET result=? WHERE id=?').run(row.result,row.id);
+  } finally { edited.close(); }
   assert.deepEqual(get(checkId).controlTrial.result,result);
   const zero = await send(practice,{ ...info, requestId:randomUUID(), cause:'skip', handover:'0', turn:'0', through:'0' });
   assert.equal(zero.status,303);

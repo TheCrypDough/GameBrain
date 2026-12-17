@@ -9675,6 +9675,9 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
           <br>Play · ${e(mission.canvasQuestion.watchPlay.play)}</p>` : ''}
       ${mission.canvasQuestion?.delegate ? `<p class="prose"><strong>Handoff order${mission.canvasQuestion.watchPlay?.film ? ' · Film · ' + e(mission.canvasQuestion.watchPlay.film) + ' · Play · ' + e(mission.canvasQuestion.watchPlay.play) : ''}</strong><br>${mission.canvasQuestion.recipients.map(e).join(' → ')}</p>` : ''}
       ${mission.complete && mission.canvasQuestion?.delegate === 'custom' ? `<p class="prose"><a href="${projectPath(project.id)}/content/score?handoff=${e(mission.id)}">Bring a reply to the Score Composer</a></p>` : ''}
+      ${mission.complete && mission.canvasQuestion?.inputReview ? `<p class="prose">
+          <a href="${index}/${e(mission.id)}/second-bell">Try the crew’s picture and button</a>
+          · Compare one cue at a time in The Second Bell.</p>` : ''}
       ${mission.canvasQuestion?.inputReview ? `<p class="prose"><a href="${index}/${e(mission.canvasQuestion.inputReview)}#control-check">Original Godot input report</a>
           · <a href="${index}/${e(mission.canvasQuestion.inputReview)}/second-bell">Try another handoff</a></p>` : ''}
       ${mission.complete && mission.canvasQuestion?.delegate === 'custom' && mission.canvasQuestion.watchPlay && !mission.canvasQuestion.inputReview ? `

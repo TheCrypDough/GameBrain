@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { bellScene } from './cast/gust.mjs';
 import { checkPracticeContent, debriefQuestion, inputCrew } from './control-feedback.mjs';
+import { inputDirection, inputLeadReport } from './control-direction.mjs';
 import { controlAnswer, controlDigest, controlSummary } from './control-measure.mjs';
 import { researchCrew } from './engine-research.mjs';
 import { godotSpecialist } from './godot-runner.mjs';
@@ -222,5 +223,37 @@ export function createControlChecks({ db, write, scope, create, insertTask, star
     }
   }
 
-  return { draft, verify, prepare, verifyJob, offer, summary, review, verifyPractice };
+  function rehearsal(projectId,missionId) {
+    mission(projectId,missionId);
+    try {
+      const rows = tasks(missionId);
+      const head = JSON.parse(rows[0].input);
+      const practice = head.specialistWork.creatorHandoff.practice;
+      verifyPractice(projectId,practice,missionId);
+      const picks = [];
+      for (const [index,row] of rows.entries()) {
+        completed(row,'ollama');
+        const result = repairResult(missionId,row.id,'ollama');
+        if (!index) {
+          if (inputLeadReport(result.delegation).answer !== row.answer) throw changed();
+          continue;
+        }
+        const { specialistWork:work } = JSON.parse(row.input);
+        const previous = rows[index-1];
+        const task = { ...work, delegatedTask:{lead:rows[0].specialist, ...(index>1 && {
+          previous:{author:previous.specialist,text:previous.answer} })} };
+        const model = result.inputDecision;
+        const checked = inputDirection(task).read(JSON.stringify(model));
+        if (checked.answer !== row.answer || !isDeepStrictEqual(checked.data.inputDecision,model)) throw changed();
+        picks.push(model.pick);
+      }
+      const [picture,prompt] = picks;
+      return { picture, prompt, editor:rows[1].id, designer:rows[2].id,
+        report:practice.report };
+    } catch {
+      throw new StudioError('Open the original input report and check the completed debrief before trying this proposal.',409);
+    }
+  }
+
+  return { draft, verify, prepare, verifyJob, offer, summary, review, verifyPractice, rehearsal };
 }

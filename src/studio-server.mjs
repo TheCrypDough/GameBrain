@@ -106,6 +106,7 @@ import { frameArt } from './panel-art.mjs';
 import { cameraStamp, framePreview } from './panel-preview.mjs';
 import { keepRehearsal } from './cast/rehearsal-library.mjs';
 import { packedTake } from './cast/packed-take.mjs';
+import { privateComparison } from './cast/input-view.mjs';
 import { bellFile, bellPage, listeningScene } from './cast/gust.mjs';
 import { exerciseCrew, exerciseForm, returnKeys, returnQuestion } from './cast/gust-return.mjs';
 import { openScene } from './cast/play-page.mjs';
@@ -1786,6 +1787,23 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               form = controlDebriefForm(ticket,store.missions.scope(projectId),runner.localTextConfigured);
               response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'; connect-src 'self'");
               return page(response, bellPage(back + '#control-check', form));
+            }
+            if (detail.canvasQuestion?.inputReview) {
+              if (!detail.complete) throw new StudioError('Complete the input debrief before trying both cues.',409);
+              const plan = store.missions.controlChecks.rehearsal(projectId,missionId);
+              const stamp = digest(JSON.stringify([projectId,missionId,plan])).toString('hex');
+              if (method === 'GET') {
+                response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy') + "; script-src 'self'");
+                return page(response, bellPage(back,privateComparison('/studio/projects/'+projectId,plan,stamp),plan));
+              }
+              if (method !== 'POST') throw new StudioError('Open the completed debrief.',405);
+              const input = await formData(request,256,['comparison']);
+              if (input.comparison !== stamp) throw new StudioError('Check the cue comparison again.',409);
+              const output = await bellFile(undefined,undefined,plan);
+              checkSession();
+              response.setHeader('Content-Type','text/html; charset=utf-8');
+              response.setHeader('Content-Disposition','attachment; filename="the-second-bell-cues.html"');
+              return response.end(output);
             }
             const crew = exerciseCrew(detail);
             if (method === 'POST') {
