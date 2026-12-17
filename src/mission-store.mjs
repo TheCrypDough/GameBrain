@@ -7017,7 +7017,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         shotStudy: firstInput?.shotStudy,
         radioTeam: firstInput?.radioTeam,
         casting: firstInput?.casting,
-        syncReview: firstInput?.syncReview && syncReviews.summary(missionId, firstInput.syncReview),
+        syncReview: firstInput?.syncReview && syncReviews.summary(projectId, missionId, firstInput.syncReview),
         radioFilm: episodeStatus(projectId, missionId, firstInput?.radioFilm),
         characterScene: episodeStatus(projectId, missionId, firstInput?.characterScene),
         shotSource: firstInput?.shotSource,

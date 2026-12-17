@@ -11,6 +11,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import yauzl from 'yauzl';
 import { runGodotSmoke } from '../src/godot-smoke.mjs';
+import { createGodotRunner, godotSpecialist } from '../src/godot-runner.mjs';
+import { measureImport, resultChoices } from '../src/cast/import-result.mjs';
 import { blenderSpecialist, createBlenderRunner } from '../src/blender-runner.mjs';
 import { castAdvice, castCrew, castPacket, castStep } from '../src/cast/crew.mjs';
 import { defaultLook, looks, readLook } from '../src/cast/look.mjs';
@@ -174,7 +176,7 @@ test('a 107 card survives upgrade, relocated recovery and rollback with its own 
   } finally { previous.close(); }
 });
 
-async function fixture(t, { configureModel, useBlender, withVoice, withGame, speech } = {}) {
+async function fixture(t, { configureModel, useBlender, withVoice, withGame, speech, withEngine } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'gb-cast-'));
   const storageDirectory = join(root, 'library');
   const sourceDirectory = join(root, 'sources');
@@ -193,6 +195,8 @@ async function fixture(t, { configureModel, useBlender, withVoice, withGame, spe
   const browserQa = withGame && chrome && createBrowserQaRunner({ jobs: store.browserQaJobs, webBuilds, workbenchFiles,
     getRevision: store.revisionWebBuild, executable: chrome });
   const runner = createProductionRunner({ openBot: { async listAgents() { return []; } },
+    godot: withEngine && createGodotRunner({ jobs:store.godotJobs, executable:godot, outputRoot:join(root,'builds'),
+      playerGames:{ store, libraryFiles }, desktopChecks:{ studioState:root, scratchRoot:join(root,'checks') } }),
     ffmpeg, blender, localText, filmAssembly, browserQa,
     voice: speech && createVoiceRunner({ jobs: store.voiceJobs, scratchRoot, reviewMedia, ...speech }) });
   const accessKey = randomUUID();
@@ -665,7 +669,7 @@ const performanceNotes = [
   { test: 'silence', reason: 'Look for the turn toward the engine.', title: 'The seventh knock' }
 ];
 
-function castingFixture(t, { model, withVoice, invalid, withGame, speech } = {}) {
+function castingFixture(t, { model, withVoice, invalid, withGame, speech, withEngine } = {}) {
   const packets = [];
   const configureModel = ({ store, scratchRoot }) => {
     const live = model && createOpenBotTextBackend({ scratchRoot, executable: process.env.GAMEBRAIN_TEST_CODEX_EXECUTABLE,
@@ -678,7 +682,9 @@ function castingFixture(t, { model, withVoice, invalid, withGame, speech } = {})
         if (packet.comparison.kind === 'lip-sync') {
           packets.push(packet);
           assert.match(request.messages[0].content, /cannot see the actor/u);
-          const pick = ['peak','sampling','tool','quiet'][packet.comparison.choices.length];
+          const choices = packet.comparison.testing ? ['meet','sampling','tool',request.format.properties.pick.enum[0],'quiet']
+            : ['peak','sampling','tool','quiet'];
+          const pick = choices[packet.comparison.choices.length];
           assert.ok(request.format.properties.pick.enum.includes(pick));
           return { complete:true, message:{ role:'assistant', content:JSON.stringify({ pick }) } };
         }
@@ -700,7 +706,7 @@ function castingFixture(t, { model, withVoice, invalid, withGame, speech } = {})
       }
     } });
   };
-  return fixture(t, { configureModel, withVoice, withGame, speech }).then(context => {
+  return fixture(t, { configureModel, withVoice, withGame, speech, withEngine }).then(context => {
     const { store: { missions }, root, project, runner, base, post } = context;
     const scope = mode => missions.saveScope(project, { mode, workspace: root, agentIds: [specialistConsultant.id], actions: ['plan'] });
     let clock = Date.now();
@@ -826,6 +832,137 @@ test('the timing team hands a saved mark to the target engine and returns to it 
     assert.equal(packets.length, 5);
     assert.equal(store.designs.history(project, character.id).length,1);
     assert.equal(store.catalog().length,0);
+  });
+
+test('the silent engine report rejects missing, repeated, altered and out-of-range measurements', () => {
+  const data = { opening:Array(96).fill(40), width:Array(96).fill(110), start:0, marks:[{frame:7}] };
+  data.opening[15] = 0;
+  const samples = data.opening.map(o => [o,110,o,110]);
+  const version = '4.8.stable.official.6b1d9928d';
+  const line = (rows = samples, mark = 7) => 'GameBrain comparison ' + JSON.stringify([mark,rows]);
+  const read = output => measureImport({version,output}, data).summary;
+  const same = read(line());
+  assert.equal(same.changed,0);
+  assert.ok(resultChoices(same).same);
+  samples[6][3] = 109;
+  samples[15][2] = 13;
+  const checked = read('PRIVATE debug\n' + line() + '\nOther console output.');
+  assert.equal(checked.changed,2);
+  assert.deepEqual(checked.peak,{frame:16,source:[0,110],resampled:[13,110]});
+  assert.ok(resultChoices(checked).closure);
+  assert.ok(resultChoices(checked).selected);
+  assert.doesNotMatch(JSON.stringify(checked),/PRIVATE|console/u);
+  for (const bad of ['',line(samples,8),line(samples.slice(1)),line() + '\n' + line(),
+    line(samples.with(0,[43,110,42,110])),line(samples.with(33,[40,110,103,110])),
+    line(samples.with(9,[40,110,40,'STEAL'])),line(samples.with(8,[40,110,40,110,'EXTRA']))]) {
+    assert.throws(() => read(bad), /silent check/u);
+  }
+  assert.throws(() => measureImport({version:'/private/file',output:line()}, data), /silent check/u);
+  assert.throws(() => measureImport({version,output:line()}, {...data,sound:true}), /silent check/u);
+});
+
+test('a Godot timing mission passes the isolated silent result to QA and the lead only after the approved test',
+  {skip:!godot || !process.env.GAMEBRAIN_TEST_FFMPEG,timeout:90000}, async t => {
+    const { root, store, project, scope, path, voice, runner, send, post, complete, tick, packets, missions, open, origin } =
+      await castingFixture(t, { withVoice:true, withEngine:true });
+    const route = path + '/sync';
+    t.mock.method(store.content,'voiceArticulation', () => '....eeeepouuuoapaa....');
+    const source = design({ voiceId:voice.versionId });
+    const view = await post(path,source);
+    const request = { requestId:randomUUID(), target:'godot-host', take:source.requestId,
+      concern:'missing', version:'Target test device', scopeId:scope('mission') };
+    assert.doesNotMatch(await (await send(view)).text(),/Godot \+ local test/u);
+    assert.equal((await send(route,request)).status,409);
+    const configure = mode => missions.saveScope(project,{mode,workspace:root,
+      agentIds:[specialistConsultant.id,godotSpecialist.id],actions:['plan','test']});
+    request.scopeId = configure('mission');
+    assert.match(await (await send(view)).text(),/Godot \+ local test/u);
+    const link = await post(route,request);
+    assert.equal(await post(route,request),link);
+    assert.equal((await send(route,{...request,target:'godot-specialist'})).status,409);
+    assert.equal(packets.length,0);
+    const audio = t.mock.method(runner, 'portraitWave', () => { throw new Error('Unexpected audio export'); });
+    const done = await complete(link);
+    assert.equal(done.tasks.length,6);
+    assert.deepEqual(done.tasks.slice(-3).map(row=>row.specialist), [godotSpecialist.name,'Test Engineer','Cinematics & Editorial Lead']);
+    assert.equal(done.tasks[3].action,'test');
+    assert.match(done.tasks[3].answer,/matched all 96 frames/u);
+    const { measurement, mark } = done.syncReview;
+    assert.equal(measurement.selected.frame,mark.frame);
+    assert.match(measurement.version,/^4\./u);
+    assert.ok(measurement.changed > 0 && measurement.peak.frame > 0);
+    assert.equal(packets.length,5);
+    for (const [i,packet] of packets.entries()) {
+      assert.equal(packet.comparison.choices.length,i);
+      assert.deepEqual(packet.comparison.measurement,i < 3 ? undefined : measurement);
+      for (const forbidden of [project,root,voice.versionId,source.requestId,'PRIVATE','Mina','actor.glb','private-voice-name']) {
+        assert.ok(!JSON.stringify(packet).includes(forbidden),forbidden);
+      }
+    }
+    assert.equal(audio.mock.callCount(),0);
+    assert.deepEqual(await readdir(join(root,'checks')),[]);
+    const report = await (await send(link)).text();
+    assert.match(report,/Studio host · Godot 4/u);
+    assert.match(report,/Team mark · frame/u);
+    assert.match(report,/silent copy/u);
+    const peak = String(measurement.peak.frame);
+    const review = done.syncReview.id;
+    const requestFile = { mark:peak, take:source.requestId, review };
+    const page = await send(view + '&review=' + review + '&mark=' + peak);
+    assert.equal(page.status,200);
+    assert.ok((await page.text()).includes('value="' + peak + '" selected>'));
+    assert.equal((await send(path + '/godot',{ ...requestFile, review:randomUUID() })).status,409);
+    const files = await readRehearsal(await send(path + '/godot',requestFile), [root, review, source.requestId]);
+    assert.ok(!files.has('take.wav'));
+    const timing = JSON.parse(files.get('performance.json'));
+    assert.equal(timing.marks[timing.start].frame,measurement.peak.frame);
+    assert.ok((await rehearse(root,files)).includes('Two passes returned to frame ' + peak + '.'));
+    if (chrome) {
+      const tab = await open();
+      await tab.setViewportSize({ width:375, height:812 });
+      await tab.goto(origin + link);
+      await tab.getByRole('table', { name:'Godot import comparison' }).waitFor();
+      assert.ok(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await tab.getByRole('link', { name:new RegExp('frame ' + peak + ' ·') }).click();
+      const panel = tab.locator('[data-lip-check][open]');
+      await panel.waitFor();
+      assert.equal(await tab.locator('[data-scrub]').inputValue(),peak);
+      assert.equal(await tab.locator('[name=mark]').inputValue(),peak);
+      await tab.waitForFunction(() => document.querySelector('[data-cue-hint]').textContent.startsWith('Cinematics lead'));
+      assert.ok((await panel.innerText()).includes(done.tasks.at(-1).answer));
+      await panel.getByRole('button',{name:'Replay 1 second'}).click();
+      await tab.waitForFunction(() => !document.querySelector('[data-take]').paused);
+      await tab.waitForFunction(() => document.querySelector('[data-take]').paused);
+      assert.equal(await tab.locator('[data-scrub]').inputValue(),peak);
+    }
+    if (measurement.peak.frame !== mark.frame) {
+      assert.ok(report.includes('&amp;mark=' + measurement.peak.frame + '#screen-test'));
+    }
+    const invalidReview = await post(route,{ ...request, requestId:randomUUID(), scopeId:configure('yolo') });
+    const invalidId = invalidReview.split('/').at(-1);
+    for (let j=0;j<8;j++) assert.ok(await tick());
+    const receipt = missions.details(project,invalidId).tasks[3];
+    assert.equal(receipt.run_state,'completed');
+    const database = new DatabaseSync(join(root,'studio.sqlite'));
+    try {
+      assert.equal(database.prepare(`UPDATE local_job SET result = json_set(result, '$.measured.summary.changed', 97)
+        WHERE task_id = ? AND provider = 'godot'`).run(receipt.id).changes,1);
+    } finally { database.close(); }
+    assert.ok(await tick());
+    assert.ok(['blocked','failed'].includes(missions.details(project,invalidId).tasks[4].run_state));
+    assert.match(await (await send(invalidReview)).text(), /saved result could not be verified/u);
+    assert.equal((await send(path + '/godot',{ ...requestFile, review:invalidId })).status,409);
+    assert.equal(packets.length,8);
+    const command = { ...request, requestId:randomUUID(), scopeId:configure('yolo') };
+    const next = await post(route,command);
+    for (let j=0;j<8;j++) assert.ok(await tick());
+    const id = next.split('/').at(-1);
+    assert.equal(missions.details(project,id).tasks[3].run_state,'completed');
+    store.library.unpin(project,voice.versionId);
+    assert.ok(await tick());
+    assert.ok(['blocked','failed'].includes(missions.details(project,id).tasks[4].run_state));
+    assert.equal((await send(path + '/godot',requestFile)).status,409);
+    assert.equal(packets.length,11);
   });
 
 test('casting requires each earlier handoff and keeps the creator’s own words out of the model response schema', () => {

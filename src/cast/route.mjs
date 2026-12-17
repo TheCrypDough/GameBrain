@@ -41,8 +41,9 @@ export async function openPortrait({ projectId, cardId, operation, fields, query
     const manual = query.get('write') === '1' && !saved?.settings.conversation &&
       (!saved || saved.card_version === card.version);
     const opening = manual && missions.casting.source(projectId, cardId).greeting;
+    const review = query.has('review') && missions.syncReviews.resultFor(projectId, cardId, saved?.id, query.get('review'));
     return { page: characterStudio({ projectId, card, history, saved, voices: content.filmScores(projectId),
-      scope: missions.scope(projectId), runner, opening, mark:query.get('mark') }) };
+      scope: missions.scope(projectId), runner, opening, mark:query.get('mark'), review }) };
   }
   if (operation === 'sync') {
     if (!runner.validateTask || !await runner.localTextReady?.()) {

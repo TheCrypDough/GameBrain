@@ -1724,6 +1724,14 @@ The Lip-Sync Timing Specialist picks a measured frame. The implementation specia
 
 Try it with a one-frame lip closure. Duplicate the import, then compare the shape at the same time in the source and target. Frame 9 is one third of a second from the start. In the Godot rehearsal, importing on the source clock preserved that brief closure. Other engines need their own checks. [Godot import](https://docs.godotengine.org/en/stable/classes/class_gltfdocument.html#class-gltfdocument-method-generate-scene) · [Three.js clock](https://threejs.org/docs/pages/AnimationMixer.html) · [Unity Animation window](https://docs.unity3d.com/6000.0/Documentation/Manual/animeditor-UsingAnimationEditor.html) · [Unreal Sequencer](https://dev.epicgames.com/documentation/en-us/unreal-engine/sequencer-cinematic-editor-unreal-engine)
 
+#### Let the team measure the import
+
+With a [local Godot worker](../src/godot-runner.mjs) and **Test** access in this project's scope, the target menu also offers **Godot + local test**. Choose it explicitly to include a test in the review. The target you enter describes your intended setup. The result names the actual host build separately. The plain **Godot** option still asks for advice alone.
+
+After the first three specialists agree on a frame and a test, the worker stages the pinned model and Studio's own scripts in a temporary folder. It runs a silent copy through both import rates. Neither the recording nor project scripts go into that folder. The Test Engineer and Cinematics lead get the verified measurements and earlier replies. A missing result, inconsistent measurement or changed pin stops the handoff.
+
+The table shows the team mark and, when different, the frame with the largest change. Choose **Inspect frame** to replay the original with the lead's question. **Shift** marks the largest change when it falls outside the usual speech marks. Both review links also set the starting frame for the editable download.
+
 #### Rehearse the saved take in Godot
 
 1. Open the team's **Check frame** link, or choose any pinned design. Expand **Rehearse in Godot**. The selected mark follows the review. You can pick a different mark before downloading.

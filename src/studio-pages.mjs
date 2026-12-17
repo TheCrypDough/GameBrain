@@ -8237,18 +8237,53 @@ function mappedEditorReceipt({ passed, warnings, reportSha256, testsSha256 }) {
     <p>Executed test set SHA-256 <code class="preview-hash">${e(testsSha256)}</code></p></details>`;
 }
 
-function syncSummary(projectId, { cardId, take, target, version, mark }) {
+function syncSummary(projectId, { id, cardId, take, target, version, mark, testing, measurement, question, unavailable }) {
   const base = projectPath(projectId);
   const role = findSpecialist(target);
   const view = base + '/characters/' + e(cardId) + '/studio?take=' + e(take);
+  const research = `<a href="${base}/team/${e(target)}#research">Research with ${e(role.name)}</a>`;
+  const targetName = `${e(role.name)} · Target ${e(version)}`;
+  if (measurement && mark) {
+    const { peak, selected, shapes, changed } = measurement;
+    const inspect = frame => view + '&amp;review=' + e(id) + '&amp;mark=' + e(frame) + '#screen-test';
+    const cell = (value, prior) => value === prior ? e(value) + '%' : `<strong>${e(value)}%</strong>`;
+    const readout = ({ frame, source, resampled }, name) => `<tbody>
+      <tr><th scope="rowgroup" colspan="3">${name} · frame ${e(frame)}</th></tr>
+      <tr><th scope="row">Opening</th><td>${e(source[0])}%</td><td>${cell(resampled[0],source[0])}</td></tr>
+      ${shapes ? `<tr><th scope="row">Width</th><td>${e(source[1])}%</td><td>${cell(resampled[1],source[1])}</td></tr>` : ''}
+    </tbody>`;
+    const another = peak && peak.frame !== mark.frame;
+    return `<section class="panel feedback cast-result">
+      <h2>${changed ? `${e(changed)} of 96 frames changed at 30 fps` : 'Both rates matched the take'}</h2>
+      <p>Godot matched all 96 frames at 24 fps. The test used a silent copy.</p>
+      <table aria-label="Godot import comparison">
+        <thead><tr><th scope="col">Lip movement</th><th scope="col">24 fps</th><th scope="col">30 fps</th></tr></thead>
+        ${readout(selected,'Team mark')}
+        ${another ? readout(peak,'Largest change') : ''}
+      </table>
+      ${question ? `<p class="cast-question"><strong>Cinematics &amp; Editorial Lead</strong><br>${e(question)}</p>` : ''}
+      <div class="row">
+        ${another ? `<a class="action" href="${inspect(peak.frame)}">Inspect frame ${e(peak.frame)} · Largest change</a>` : ''}
+        <a class="${another ? 'quiet' : 'action'}" href="${inspect(mark.frame)}">Check frame ${e(mark.frame)} · ${e(mark.label)}</a>
+      </div>
+      <details><summary>What did Godot test?</summary>
+        <p>${targetName}<br>Studio host · Godot ${e(measurement.version)}</p>
+        <p>The worker imported the same model at two rates and measured the mouth at the original frame times.
+          Opening and width are rounded to whole percentages. Compare with sound in the saved take.</p>
+        ${research}
+      </details>
+    </section>`;
+  }
   return `<section class="panel feedback">
     <h2>Check the saved performance</h2>
-    <p>${e(role.name)} · ${e(version)} · 96 frames at 24 fps</p>
-    <p>The team has timing data only. Open the original take and replay the same second in the target tool.</p>
+    <p>${targetName} · 96 frames at 24 fps</p>
+    <p>${unavailable ? 'The saved result could not be verified. Reopen the take and run a fresh test.' :
+      testing ? 'This review needs a silent Godot test on the Studio host. The Test Engineer and Cinematics lead can review the result once it passes.' :
+      'The team has timing data only. Open the original take and replay the same second in the target tool.'}</p>
     <div class="row">
-      ${mark ? `<a class="action" href="${view}&amp;mark=${mark.frame}#screen-test">Check frame ${mark.frame} · ${e(mark.label)}</a>` :
+      ${mark ? `<a class="action" href="${view}&amp;mark=${e(mark.frame)}#screen-test">Check frame ${e(mark.frame)} · ${e(mark.label)}</a>` :
         `<a href="${view}#screen-test">Open performance</a>`}
-      <a href="${base}/team/${e(target)}#research">Research with ${e(role.name)}</a>
+      ${research}
     </div>
   </section>`;
 }

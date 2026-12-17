@@ -1,4 +1,14 @@
 /* Character studio */
+.cast-result table { width:100%; max-width:31rem; border-collapse:collapse; font-variant-numeric:tabular-nums; margin:14px 0; }
+.cast-result th { font-weight:400; text-align:left; }
+.cast-result thead th { color:var(--muted); font-size:.9rem; padding-bottom:6px; }
+.cast-result td, .cast-result thead th:not(:first-child) { text-align:right; }
+.cast-result th[scope=rowgroup] { font-weight:650; padding:7px 0 3px; border-top:1px solid var(--rule); }
+.cast-result tbody tr:last-child > * { padding-bottom:6px; }
+.cast-result td strong { color:var(--accent); }
+.cast-result .cast-question { margin:16px 0; }
+.cast-result details { margin-top:12px; }
+.cast-result summary { min-height:44px; padding:10px 0; cursor:pointer; color:var(--muted); }
 .cast-room { padding-top:16px; overflow-wrap:anywhere; }
 .cast-room .back { margin-bottom:10px; }
 .cast-room :is(section,label,form,details,select,input,button,.row) { min-width:0; max-width:100%; }
@@ -52,6 +62,7 @@
 .cast-cues path { stroke:#a4c9c2; stroke-width:6; }
 .cast-cues [data-cue-current] { stroke:var(--accent); stroke-width:9; }
 .cast-marks { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,4rem),1fr)); gap:6px; }
+.cast-marks:has(:nth-child(5)) { grid-template-columns:repeat(auto-fit,minmax(min(100%,3.5rem),1fr)); }
 .cast-marks button.quiet { display:grid; gap:2px; padding:6px 2px; font-size:.91rem; }
 .cast-marks button span { font:500 .9rem var(--mono); }
 .cast-marks .quiet[aria-pressed=true] { background:#332a1f; border-color:var(--accent); color:var(--accent); }
