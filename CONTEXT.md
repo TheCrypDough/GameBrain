@@ -122,6 +122,10 @@ A Library reference is a pinned document version that the creator selects for a 
 
 The creator’s accepted direction or rejected option, with the reason they chose it. Revising a decision keeps the previous version in project history. Lead reviews and local specialist work use a snapshot of recent current decisions taken when the work is drafted.
 
+### Story bible
+
+A project’s private, versioned set of story facts. A fact is an accepted project decision the creator has explicitly chosen for film, play or both. It can apply to the whole project, a scene, a branch, a particular revision or one placement in a saved storyboard version. A revised source puts the old fact on hold. Earlier versions preserve the original selection.
+
 ### Art decision
 
 A project's approval or request for changes on one image version. The owner's note records what they saw. A request can lead to a specialist mission for the next version.

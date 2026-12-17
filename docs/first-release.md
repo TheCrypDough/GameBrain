@@ -2860,6 +2860,19 @@ For a live rehearsal, run `node --test test/canvas-reply-plan.test.mjs` with `GA
 
 The creator can record the accepted direction or rejected alternative for a project and why they chose it. Saving a new version keeps the earlier decision visible in history. Studio freezes up to eight recent current decisions when drafting a lead review, named local specialist task or specialist question. The reviewed version follows a chosen roundtable proposal into its mission, including a Scoped YOLO handoff. The mission page exposes its original snapshot. [Lead review verification](../test/lead-review.test.mjs) · [Specialist thread verification](../test/specialist-conversations.test.mjs)
 
+#### Story bible
+
+An accepted direction becomes a story fact only when you choose it. For example, the keeper counts boats by sound because the windows are painted shut. A film can reveal that with a close-up of flaking paint. A game can let the player count the returning bells.
+
+1. Open **Project decisions** and record the rule as **Accepted**. Choose **Add to story bible** there or open **Story bible** on the project. Use decision history to find older sources.
+2. Choose a topic and where the rule applies. You can keep a fact for film, play or both. Choose the whole project, a named scene or branch, a saved revision or a specific shot. On any saved storyboard version, **Add a story fact for this shot** starts with that placement. Two shots that use the same media still have separate identities.
+3. Use **Find a fact** to search the current list. The Film and Play filters both include shared facts. **Source decision** opens the exact decision, even after it moves to another history page.
+4. Change the scope or retire an entry to make a new version. A revised source puts its old fact on hold. Review the revised decision and choose explicitly whether it belongs in the bible. Previous versions retain the original direction.
+
+The bible is private to this Studio project. Saving a fact does not start a mission, modify a shot or change a public release. The existing recent-decision context remains separate.
+
+Schema 111 adds the private version history. Existing decisions start outside the bible. Before upgrading a working Studio, keep a verified backup with its assets. The [recovery checks](../test/story-bible.test.mjs) upgrade a synthetic schema 110 project and reopen its selected revision and scene after a relocated restore.
+
 ### Production roundtable
 
 In Scoped YOLO, the owner can ask the roundtable to start one recommendation based on the brief. GameBrain saves the configured local build and test commands, registered tools and source fingerprint before convening. The Main Studio Agent receives assignment names and actions, and GameBrain starts the selected option with the saved inputs. The handoff and source proposal are recorded together. Pausing or changing scope before that handoff leaves the options available to review. The worker checks the same saved inputs before executing, and a completed package can enter private revision review.

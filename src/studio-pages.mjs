@@ -4180,17 +4180,18 @@ export function projectDecisionsPage({ project, page, hasOlder, decisions, reply
   const back = projectPath(project.id);
   const path = back + '/decisions';
   return layout('Project decisions', `<div class="hero"><a class="back" href="${back}#canvas">← ${e(project.title)}</a>
-    <h1>Project decisions</h1><p>Studio includes up to ${decisionLimits.context} recent current decisions in new lead reviews and local specialist work.</p></div>
+    <h1>Project decisions</h1><p>Studio includes up to ${decisionLimits.context} recent current decisions in new lead reviews and local specialist work.</p>
+    <a href="${back}/bible">Story bible</a></div>
     <div class="detail-grid studio-grid"><section class="panel"><h2>Decision history</h2>
       ${decisions.length ? `<ol class="index">${decisions.map(item => `<li class="review" id="decision-${e(item.id)}">
         ${decisionEntry(item)}${decisionOrigin(back, item.origin)}<p class="muted">${utcTime(item.created_at)} · ${item.replaced_by ? 'Superseded' : 'Current'}${item.prior_title ? ` · Revises ${e(item.prior_title)}` : ''}</p>
-        ${!item.replaced_by && item.outcome === 'accepted' ? `<p><a href="${back}/content/sounds/design?decision=${e(item.id)}">Design sound for this decision</a></p>` : ''}
+        ${!item.replaced_by && item.outcome === 'accepted' ? `<p><a href="${back}/content/sounds/design?decision=${e(item.id)}">Design sound for this decision</a> · <a href="${back}/bible?decision=${e(item.id)}#choose">Add to story bible</a></p>` : ''}
         ${pairOfCues(item) ? `<p><a href="${back}/team/${panelArtist}?panel=${e(item.id)}#board-question">Ask for Film and Play panels</a></p>` : ''}
         ${item.replaced_by ? '' : `<details><summary>Revise ${e(item.title)}</summary>${decisionForm(path, item)}</details>`}</li>`).join('')}</ol>` : '<p>Record the first decision for this project.</p>'}
       ${page > 1 || hasOlder ? `<nav class="row" aria-label="Decision history pages">
         ${page > 1 ? `<a href="${path}?page=${page - 1}">Newer decisions</a>` : ''}
         ${hasOlder ? `<a href="${path}?page=${page + 1}">Older decisions</a>` : ''}</nav>` : ''}
-    </section><section class="panel"><h2>Record a decision</h2>${decisionForm(path)}</section></div>`, 'studio');
+    </section><section class="panel" id="new-decision"><h2>Record a decision</h2>${decisionForm(path)}</section></div>`, 'studio');
 }
 
 function workingHistoryPanel(path, history) {
@@ -4221,7 +4222,7 @@ function projectCanvas(path, conversation, missions, revision, { workingHistory,
       ${conversation.guestReview?.panel ?? ''}
       ${conversation.releaseStep ?? ''}
       <p class="canvas-team"><a href="${path}/team">Open the studio team directory</a></p>
-      <p><a href="${path}/decisions">Project decisions</a></p>
+      <p><a href="${path}/decisions">Project decisions</a> · <a href="${path}/bible">Story bible</a></p>
       ${gameProject ? `<p><a href="${path}/game-design">Game Design Document</a></p>` : ''}
       <details class="review"><summary>Project roundtable participants</summary>
         <ul><li>You</li>${roundtableTeam.map(role => `<li>${e(role.name)}</li>`).join('')}</ul>
@@ -4824,6 +4825,7 @@ export function storyboardPage(project, { selected, versions, cut, stills, foota
         const stillPath = shot.still && `${assetPath(shot.still.asset_id)}/versions/${e(shot.still.id)}/preview`;
         const blenderQuery = new URLSearchParams({ boardId: selected.id, boardVersion: selected.version, shotId: shot.id });
         return `<li class="panel" id="shot-${e(shot.id)}"><h3>${e(shot.title)}</h3>
+          <p><a href="${projectPath(project.id)}/bible?focus=board/${e(selected.id)}/${selected.version}/${e(shot.id)}#choose">Add a story fact for this shot</a></p>
           ${canPreview && stillPath ? `<img class="art-reference" src="${stillPath}" loading="lazy" alt="${e(shot.picture)}">` : ''}
           <p class="prose">${e(shot.picture)}</p>${shot.notes ? `<p class="prose">${e(shot.notes)}</p>` : ''}
           ${shot.video ? `<p><a href="${assetPath(shot.video.asset_id)}#version-${e(shot.video.id)}">${e(shot.video.title)} · ${e(shot.video.label)}</a>
