@@ -2862,7 +2862,7 @@ The creator can record the accepted direction or rejected alternative for a proj
 
 #### Story bible
 
-An accepted direction becomes a story fact only when you choose it. For example, the keeper counts boats by sound because the windows are painted shut. A film can reveal that with a close-up of flaking paint. A game can let the player count the returning bells.
+An accepted direction becomes a story fact only when you choose it. For example, the keeper counts boats by sound because steel shutters cover every window. A film can show the shutters closing. A game can let the player count the returning boats by their horns.
 
 1. Open **Project decisions** and record the rule as **Accepted**. Choose **Add to story bible** there or open **Story bible** on the project. Use decision history to find older sources.
 2. Choose a topic and where the rule applies. You can keep a fact for film, play or both. Choose the whole project, a named scene or branch, a saved revision or a specific shot. On any saved storyboard version, **Add a story fact for this shot** starts with that placement. Two shots that use the same media still have separate identities.
@@ -2872,6 +2872,18 @@ An accepted direction becomes a story fact only when you choose it. For example,
 The bible is private to this Studio project. Saving a fact does not start a mission, modify a shot or change a public release. The existing recent-decision context remains separate.
 
 Schema 111 adds the private version history. Existing decisions start outside the bible. Before upgrading a working Studio, keep a verified backup with its assets. The [recovery checks](../test/story-bible.test.mjs) upgrade a synthetic schema 110 project and reopen its selected revision and scene after a relocated restore.
+
+##### Check continuity with the story team
+
+On **Story bible**, choose **Check continuity**. **Check here** opens the location of one fact. On a saved shot, **Check continuity** starts with a copy of the framing and action text. Repeated placements stay separate.
+
+1. Choose Film or Play, a location, then **Show facts**. This offers applicable project rules and facts for that exact location. A named scene and a branch with the same name remain distinct.
+2. Select one to four facts. Review the team as you go. Use one line for each action or choice, up to eight. Choose **Line to rewrite** when one decision must stay put. In a game, put the player's choice on the first line and let the Game Writer change only the consequence on the second line.
+3. Allow Plan for Local specialist conversations. In Mission mode, review the draft and approve when ready. Scoped YOLO queues the check when you submit. The Narrative & Worlds Lead delegates the selected topics. Each specialist gets the earlier suggestions. The Screenwriter or Game Writer proposes a single replacement.
+4. Read both versions. The Narrative Continuity Specialist gets each scene and rule separately without the earlier opinions. **Fits** means the reader thinks the text follows the rule. **Possible conflict** includes matching excerpts from the rule and the scene. If a second reading cannot support the concern, **Check wording** keeps it visible for your judgment. **Unanswered** means the reader needs more information. A reader can misinterpret a line. Open **Source decision** to compare for yourself.
+5. **Decide about the new line** opens a blank decision. You can copy the suggestion into your direction, edit it, accept or reject it, or leave without saving. Adding an accepted decision to the story bible is a separate choice.
+
+These are private text suggestions. The local planning crew gets the selected facts, your scene, their assigned guides and the relevant handoffs. A continuity check adds no media, rationale, unselected facts or project brief to its prompts. It changes no scene, saved decision, public release or Director exchange. A changed fact stops later work. An unrelated addition leaves the mission intact. Completed comparisons retain the text and links from the earlier version. [Checks for both workflows](../test/story-continuity.test.mjs)
 
 ### Production roundtable
 

@@ -57,6 +57,7 @@ import { unrealBuildSpecialist } from './unreal-desktop.mjs';
 import { editorTarget, legacyUnrealPreview, previousEditors, previousUnityEditors, releaseReference } from './engine-releases.mjs';
 import { releaseSource } from './engine-release-reader.mjs';
 import { studioTeam } from './team-directory.mjs';
+import { continuityReport } from './story-check-page.mjs';
 import { inputMethods } from './control-measure.mjs';
 import { controlReference } from './control-reference.mjs';
 import { timingReference } from './engine-timing-reference.mjs';
@@ -4825,7 +4826,8 @@ export function storyboardPage(project, { selected, versions, cut, stills, foota
         const stillPath = shot.still && `${assetPath(shot.still.asset_id)}/versions/${e(shot.still.id)}/preview`;
         const blenderQuery = new URLSearchParams({ boardId: selected.id, boardVersion: selected.version, shotId: shot.id });
         return `<li class="panel" id="shot-${e(shot.id)}"><h3>${e(shot.title)}</h3>
-          <p><a href="${projectPath(project.id)}/bible?focus=board/${e(selected.id)}/${selected.version}/${e(shot.id)}#choose">Add a story fact for this shot</a></p>
+          <p><a href="${projectPath(project.id)}/bible?focus=board/${e(selected.id)}/${selected.version}/${e(shot.id)}#choose">Add a story fact for this shot</a>
+            · <a href="${projectPath(project.id)}/bible/check?medium=film&amp;target=board/${e(selected.id)}/${selected.version}/${e(shot.id)}">Check continuity</a></p>
           ${canPreview && stillPath ? `<img class="art-reference" src="${stillPath}" loading="lazy" alt="${e(shot.picture)}">` : ''}
           <p class="prose">${e(shot.picture)}</p>${shot.notes ? `<p class="prose">${e(shot.notes)}</p>` : ''}
           ${shot.video ? `<p><a href="${assetPath(shot.video.asset_id)}#version-${e(shot.video.id)}">${e(shot.video.title)} · ${e(shot.video.label)}</a>
@@ -9659,7 +9661,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
           : mission.canvasReference.tests.length ? '' : '<p class="muted">No browser checks were supplied to the team.</p>'}
         ${comparison ? '' : mission.canvasReference.tests.map(test => `<p><a href="${browserReportLink(projectPath(project.id), mission.canvasReference.revisionId, test.id)}">${e(test.profile)} ${e(test.storyRun ?? 'playtest')} · ${e(test.outcome)}</a> · ${e(test.passed)} checks passed</p>`).join('')}
         </div>` : ''}
-      ${mission.canvasQuestion ? `<details open><summary>Canvas source post · ${e(mission.canvasQuestion.source.author)}</summary>
+      ${mission.storyCheck ? continuityReport(projectPath(project.id),mission.storyCheck) : mission.canvasQuestion ? `<details open><summary>Canvas source post · ${e(mission.canvasQuestion.source.author)}</summary>
         ${mission.canvasQuestion.direct && mission.canvasReference?.view ? `<a href="${projectPath(project.id)}/canvas?question=${e(mission.id)}">Reopen question on ${e(mission.canvasReference.label)}${mission.canvasReference.view.ms === null ? '' : ' · ' + (mission.canvasReference.view.ms / 1000).toFixed(3) + ' s'}</a>` : ''}
         ${mission.canvasQuestion.source.previousView ? `<p>Earlier reply concerned ${e(mission.canvasQuestion.source.previousView.label)}</p>` : ''}
         ${mission.canvasQuestion.source.previousQuestion ? `<p class="muted prose">${e(mission.canvasQuestion.source.previousQuestion)}</p>` : ''}
@@ -9676,7 +9678,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
         <p class="prose"><strong>Separate replies</strong><br>Film · ${e(mission.canvasQuestion.watchPlay.film)}
           <br>Play · ${e(mission.canvasQuestion.watchPlay.play)}</p>` : ''}
       ${mission.canvasQuestion?.delegate ? `<p class="prose"><strong>Handoff order${mission.canvasQuestion.watchPlay?.film ? ' · Film · ' + e(mission.canvasQuestion.watchPlay.film) + ' · Play · ' + e(mission.canvasQuestion.watchPlay.play) : ''}</strong><br>${mission.canvasQuestion.recipients.map(e).join(' → ')}</p>` : ''}
-      ${mission.complete && mission.canvasQuestion?.delegate === 'custom' ? `<p class="prose"><a href="${projectPath(project.id)}/content/score?handoff=${e(mission.id)}">Bring a reply to the Score Composer</a></p>` : ''}
+      ${mission.complete && !mission.storyCheck && mission.canvasQuestion?.delegate === 'custom' ? `<p class="prose"><a href="${projectPath(project.id)}/content/score?handoff=${e(mission.id)}">Bring a reply to the Score Composer</a></p>` : ''}
       ${mission.complete && mission.canvasQuestion?.inputReview ? `<p class="prose">
           <a href="${index}/${e(mission.id)}/second-bell">Try the crew’s picture and button</a>
           · Compare one cue at a time in The Second Bell.</p>` : ''}

@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
+import { storyTarget } from './story-checks.mjs';
 import { factMedia, factTopics } from './story-bible.mjs';
 import { e, layout, projectPath } from './studio-pages.mjs';
 
-function placeLabel(base,place) {
+export function placeLabel(base,place) {
   const [kind,id,version,shot] = place.key.split('/');
   if (kind==='board') return `<a href="${base}/content/storyboards/${e(id)}/${e(version)}#shot-${e(shot)}">${e(place.label)}</a>`;
   if (kind==='revision') return `<a href="${base}#revision-${e(id)}">${e(place.label)}</a>`;
@@ -21,7 +22,7 @@ function editor(base,path,model) {
   const named = focus==='scene'||focus==='branch';
   const active = selected || original;
   if (!decisions.length) return `<section class="panel" id="choose">
-    <h2>Start with one fact</h2><p>For example, the lighthouse keeper counts boats by sound because the windows have been painted shut.</p>
+    <h2>Start with one fact</h2><p>For example, the lighthouse keeper counts boats by sound because steel shutters cover every window.</p>
     <p>Record a decision, choose Accepted, then choose Add to story bible.</p>
     <a class="action" href="${base}/decisions#new-decision">Record the first decision</a></section>`;
   return `<section class="panel" id="choose"><h2>${selected?'Change where this fact applies':'Add a fact'}</h2>
@@ -53,7 +54,8 @@ function card(base,path,model,fact) {
     <p class="fact-place">${scope}</p>
     ${stale ? `<p><strong>${live?'Needs review':'Source later revised'}</strong> · <a href="${source(base,stale)}">Read the revision</a></p>` : ''}
     <div class="row fact-tools"><a href="${source(base,fact.decision)}">Source decision</a>
-      ${live&&!stale?`<a href="${path}?edit=${e(fact.id)}#choose">Change scope</a>`:''}
+      ${live&&!stale?`<a href="${path}/check?medium=${fact.medium==='both'?(model.project.media==='game'?'play':'film'):fact.medium}&amp;target=${encodeURIComponent(storyTarget(fact.place))}">Check here</a>
+        <a href="${path}?edit=${e(fact.id)}#choose">Change scope</a>`:''}
     ${live?`<details><summary>Retire this entry</summary>
       <p>This keeps the original decision and earlier versions of the bible.</p>
       <form method="post" action="${path}">${saveFields(model.version,fact.id,'retire')}
@@ -73,6 +75,7 @@ export function storyBiblePage(model) {
     <p>Choose what must stay true across scenes, shots and player choices.</p></div>
     <nav class="row" aria-label="Story bible">
       ${current?`<a href="#choose">${model.selected?'Edit scope':'Add a fact'}</a>`:`<a href="${path}">Current version · ${latest}</a>`}
+      ${current && arranged.length?`<a href="${path}/check">Check continuity</a>`:''}
       <a href="${base}/decisions">Project decisions</a>
     </nav></div>
     ${version ? `<section id="changes" class="book-history">

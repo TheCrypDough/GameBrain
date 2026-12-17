@@ -25,7 +25,7 @@ export const storyBibleSchema = `
 
 export const factTopics = {
   world:'World rules', timeline:'Timeline', character:'Character', speech:'Dialogue and voice',
-  appearance:'Costume and makeup', action:'Player choices', picture:'Art and camera', sound:'Music and sound'
+  appearance:'Costume and makeup', makeup:'Hair and makeup', action:'Player choices', picture:'Art and camera', sound:'Music and sound'
 };
 export const factMedia = {both:'Film and play', film:'Film only', play:'Play only'};
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
@@ -119,6 +119,7 @@ export function createStoryBible(db,write,project) {
 
   return {
     read,
+    placement:(id,key)=>place(id,key,''),
     page(id,{v,decision:pick,focus,edit}={}) {
       if (v!==undefined && !/^[1-9]\d{0,9}$/u.test(v)) throw missing();
       const current=read(id,v===undefined?head(id):Number(v));

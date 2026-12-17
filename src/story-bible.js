@@ -54,3 +54,49 @@ if (filter) {
   window.addEventListener('pageshow',filterList);
   filterList();
 }
+
+const check=document.querySelector('[data-check-scene]');
+if (check) {
+  const facts=[...check.querySelectorAll('[data-craft]')];
+  const hint=check.querySelector('[data-crafts]');
+  const writer=check.querySelector('[data-writer]');
+  const range=document.querySelector('[data-scope-filter]');
+  const message=document.querySelector('[data-range-changed]');
+  const count=check.querySelector('#story-count');
+  const button=check.querySelector('button');
+  function crew() {
+    const chosen=facts.filter(input=>input.checked);
+    const filled=chosen.length>=4;
+    for (const input of facts) input.disabled=filled && !input.checked;
+    count.textContent=chosen.length+' of 4';
+    hint.hidden=chosen.length>0;
+    for(const previous of check.querySelectorAll('[data-member]')) previous.remove();
+    for(const name of new Set(chosen.map(input=>input.dataset.craft))) {
+      const member=document.createElement('li');
+      member.dataset.member='';
+      member.textContent=name;
+      writer.before(member);
+    }
+    const changed=[...range.querySelectorAll('select')].some(select=>!select.selectedOptions[0].defaultSelected);
+    message.hidden=!changed;
+    if (button) button.disabled=changed || !chosen.length || chosen.length>4;
+  }
+  const scene=check.elements.scene, pick=check.elements.line;
+  function choices() {
+    const lines=scene.value.trim().split('\n');
+    for (const [i,option] of [...pick.options].slice(1).entries()) {
+      const value=lines[i]?.trim();
+      option.hidden=!value;
+      option.disabled=!value;
+      option.textContent='Line '+(i+1)+(value?' · '+value.slice(0,55)+(value.length>55?'…':''):'');
+    }
+    if (pick.selectedOptions[0]?.disabled) pick.value='';
+  }
+  range.addEventListener('change',crew);
+  scene.addEventListener('input',choices);
+  check.addEventListener('change',crew);
+  window.addEventListener('pageshow',choices);
+  choices();
+  window.addEventListener('pageshow',crew);
+  crew();
+}
