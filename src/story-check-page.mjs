@@ -85,10 +85,19 @@ function concerns({check,review,priority}) {
     const {original,proposed}=review[key];
     return {key,title:fact.title,from:original.verdict,to:proposed.verdict};
   });
-  const order=priority==='gaps'?{open:0,conflict:1,fits:2}:{conflict:0,open:1,fits:2};
+  const order=priority==='gaps'?{open:0,conflict:1,question:2,fits:3}:{conflict:0,question:1,open:2,fits:3};
   entries.sort((a,b)=>order[a.to]-order[b.to]||order[a.from]-order[b.from]);
   return `<nav aria-label="Findings" class="story-concerns">${entries.map(({key,title,from,to})=>`<a href="#reading-${key}">
     <span>${e(title)}</span><span data-reading="${to}">${from===to?readings[to]+' in both':readings[from]+' → '+readings[to]}</span></a>`).join('')}</nav>`;
+}
+
+function comparison(note) {
+  const {support}=note;
+  const earlier=note.verdict==='question';
+  return `<p>${earlier?'First concern · ':''}${e(note.comparison)}</p>
+    ${earlier?`<p>The second reading ${support?'found no direct clash.':'could not match both excerpts.'} Check the original text.</p>`:''}
+    ${support?`<details><summary>Compare exact words</summary>
+      <p>Rule · <q>${e(support.ruleText)}</q></p><p>Scene · <q>${e(support.sceneText)}</q></p></details>`:''}`;
 }
 
 function findings(base,report) {
@@ -102,9 +111,9 @@ function findings(base,report) {
       <h3>${key} · ${e(f.title)}</h3><p class="prose">${e(f.direction)}</p>
       ${result?`<div class="story-pair story-status">
         <div><strong data-reading="${result.original.verdict}">Original · ${readings[result.original.verdict]}</strong>
-        <p>${e(result.original.comparison)}</p></div>
+        ${comparison(result.original)}</div>
         <div><strong data-reading="${result.proposed.verdict}">Proposal · ${readings[result.proposed.verdict]}</strong>
-        <p>${e(result.proposed.comparison)}</p></div></div>`:''}
+        ${comparison(result.proposed)}</div></div>`:''}
       ${talk?`<details><summary>${name(crew[n])} · Line ${e(talk.line.slice(1))}</summary>
         <p>${e(talk.idea)}</p></details>`:''}
       <div class="row fact-tools"><a href="${base}/bible?v=${check.version}#fact-${e(f.id)}">Fact in v${check.version}</a>

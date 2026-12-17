@@ -178,9 +178,9 @@ function localModel(calls=[],mutate=value=>value) {
     async complete({messages,format}){
       const p=format.properties;
       const text=messages[1].content;
-      const packet=p.verdict?text:JSON.parse(text);
+      const packet=p.verdict||p.clash?text:JSON.parse(text);
       calls.push({packet,format,role:messages[0].content});
-      const answer=p.verdict?(text.includes(rule)
+      const answer=p.clash?{ruleText:'count boats by sound',sceneText:'counts three boats by sight',clash:'direct'}:p.verdict?(text.includes(rule)
         ? text.includes('by sight')?{comparison:'She counts by sight despite the shutters.',verdict:'conflict'}
           :{comparison:'She counts the arrivals by sound.',verdict:'fits'}
         :{comparison:'The number of signals from each boat is unclear.',verdict:'open'})
@@ -217,7 +217,8 @@ test('a human approves the mission and can compare both versions with an indepen
   assert.equal(review.F2.proposed.verdict,'fits');
   assert.deepEqual(line,{line:'L2',replacement:proposal});
   assert.equal(proposedScene(original,line),'The clock strikes six.\n'+proposal);
-  assert.equal(calls.length,8);
+  assert.equal(calls.length,9);
+  assert.equal(review.F2.original.support.ruleText,'count boats by sound');
   assert.equal(calls[1].packet.delegatedTask.lead,'Narrative & Worlds Lead');
   assert.equal(calls[2].packet.delegatedTask.previous.author,'Sound Effects Designer');
   assert.equal(calls[3].packet.craftSuggestions.length,2);
@@ -431,4 +432,31 @@ test('a phone creator can choose a shot, check a line and open a decision withou
   assert.equal(await page.locator('[name=direction]').inputValue(),proposal);
   assert.equal(book.read(project).version,7);
   assert.deepEqual(errors,[]);
+});
+
+test('a second reading must cite both sources for a possible conflict, and disagreement stays visible',async t=>{
+  const calls=[];
+  let pass=0;
+  const {store,project,base,checks,scope,form,draft,finish,send}=await setup(t,localModel(calls,value=>{
+    if (!value.clash) return value;
+    pass++;
+    if (pass===1) return {...value,clash:'unclear'};
+    if (pass===2) return {...value,sceneText:'Not in the scene.'};
+    if (pass===3) return {...value,ruleText:'A rule the reviewer made up.'};
+    return {...value,changed:true};
+  }));
+  const fact=keep(store,project,'world',rule);
+  scope('yolo');
+  for (let i=0;i<4;i++) {
+    const id=await draft(form(checks.offer(project),[fact]));
+    const {storyCheck:{review}}=await finish(id);
+    const note=review.F1.original;
+    assert.equal(note.verdict,'question');
+    assert.equal(note.comparison,'She counts by sight despite the shutters.');
+    assert.equal(note.support?.clash,i===0?'unclear':undefined);
+    const html=await (await send(base+'/missions/'+id)).text();
+    assert.match(html,/Original · Check wording/u);
+    assert.doesNotMatch(html,/Not in the scene|rule the reviewer made up/u);
+    assert.equal(html.includes('Compare exact words'),i===0);
+  }
 });
