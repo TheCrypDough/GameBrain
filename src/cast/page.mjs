@@ -6,6 +6,8 @@ import { looks, defaultLook } from './look.mjs';
 import { castCard, castReview, dialogueFields, dialoguePanel } from './audition.mjs';
 import { acting } from './model.mjs';
 import { mouthMarks } from './cues.mjs';
+import { canConsultSpecialists } from '../specialist-roster.mjs';
+import { concerns, reviewMarks, syncTargets } from './sync.mjs';
 
 export const wardrobeCss = await readFile(new URL('./stage.css', import.meta.url), 'utf8');
 const jobs = {
@@ -45,7 +47,32 @@ function castLabel(settings) {
   return settings.actor.name + ' · v' + settings.actor.version + ' · ' + settings.name;
 }
 
-function savedFiles(base, saved, allowed, scope, stale) {
+function syncForm(base, saved, scope) {
+  if (!canConsultSpecialists(scope)) return `<p>To check lip sync with the team, allow Plan for
+    <a href="${base}/missions?agents=1">Local specialist conversations</a>.</p>`;
+  return `<details class="cast-review">
+    <summary>Check this take with the team</summary>
+    <p>The timing specialist marks one frame. The animation and engine specialists suggest a test.
+      The Cinematics &amp; Editorial Lead gives you a question for playback.</p>
+    <form method="post" action="${base}/characters/${e(saved.character_id)}/studio/sync">
+      <input type="hidden" name="take" value="${e(saved.id)}">
+      <input type="hidden" name="scopeId" value="${e(scope.id)}">
+      <input type="hidden" name="requestId" value="${randomUUID()}">
+      <label>What should we check?<select name="concern">
+        ${Object.entries(concerns).map(([id, label]) => `<option value="${id}"${id === 'learn' ? ' selected' : ''}>${e(label)}</option>`).join('')}
+      </select></label>
+      <label>Target specialist<select name="target">
+        ${syncTargets.map(role => `<option value="${e(role.id)}"${role.id === (saved.hasScene ? 'blender-build-specialist' : 'three-js-specialist') ? ' selected' : ''}>${e(role.name)}</option>`).join('')}
+      </select></label>
+      <label>Version and platform<input name="version" required maxlength="96" placeholder="For example, 4.8 on Linux"></label>
+      <p class="muted">The local team reads the question, target and timing marks from this save.
+        The audio and pictures stay out of the discussion. You’ll check the result in your tool.</p>
+      <button class="quiet">${scope.mode === 'yolo' ? 'Run timing review' : 'Draft timing review'}</button>
+    </form>
+  </details>`;
+}
+
+function savedFiles(base, saved, allowed, scope, stale, voiceReady) {
   if (!saved) return '';
   const { settings } = saved;
   const version = (asset, id) => '/studio/library/assets/' + e(asset) + '/versions/' + e(id) + '/download';
@@ -64,6 +91,7 @@ function savedFiles(base, saved, allowed, scope, stale) {
         <a class="action" href="${base}/characters/${e(saved.character_id)}/studio/play?take=${e(saved.id)}">Make this conversation playable</a>
         <a href="${base}/characters/${e(saved.character_id)}/studio/voice?take=${e(saved.id)}">Voice the scene</a>
       </div>` : ''}
+    ${!stale && saved.hasModel && voiceReady && reviewMarks(settings).length ? syncForm(base, saved, scope) : ''}
     ${saved.hasScene && allowed ? `<form method="post" action="${base}/characters/${e(saved.character_id)}/studio/screen">
       <input type="hidden" name="take" value="${e(saved.id)}">
       <input type="hidden" name="scopeId" value="${e(scope.id)}">
@@ -76,7 +104,7 @@ function savedFiles(base, saved, allowed, scope, stale) {
   </section>`;
 }
 
-export function characterStudio({ projectId, card, history, saved, voices, runner, scope, design, casting, reference, opening }) {
+export function characterStudio({ projectId, card, history, saved, voices, runner, scope, design, casting, reference, opening, mark }) {
   const base = projectPath(projectId);
   const path = casting ? base + '/casting/' + casting.id : base + '/characters/' + card.id + '/studio';
   const settings = saved?.settings;
@@ -96,10 +124,11 @@ export function characterStudio({ projectId, card, history, saved, voices, runne
   const voiceId = settings?.voice?.id;
   const voice = voices.find(item => item.version_id === voiceId);
   const voiceReady = Boolean(voice && runner.measureVoice);
+  const entry = voiceReady && reviewMarks(settings).find(item => String(item.frame) === mark);
   const allowed = Boolean(scope?.agents.includes(blenderSpecialist.id) && scope.actions.includes('render'));
   const native = allowed && runner.portraitScene;
   const fields = keys => `<div class="cast-fields">${keys.map(key => select(key, looks[key], appearance[key])).join('')}</div>`;
-  const files = savedFiles(base, saved, allowed && runner.portraitScene, scope, stale);
+  const files = savedFiles(base, saved, allowed && runner.portraitScene, scope, stale, voiceReady);
   const framing = `<button type="button" class="quiet" data-home disabled>Center</button>
     <button type="button" class="quiet" data-png disabled>Transparent PNG</button>`;
   return layout('Character studio · ' + card.name, `<div class="cast-room">
@@ -131,7 +160,7 @@ export function characterStudio({ projectId, card, history, saved, voices, runne
         ${showScene ? `<div class="row cast-frame-buttons">${framing}</div>` : ''}
         <div class="cast-strip"><label>Lighting<select data-light><option value="dusk">Harbor dusk</option><option value="sun">Daylight</option>
           <option value="stage">Studio</option></select></label>
-          <label>Frame<input data-scrub type="range" min="1" max="96" value="1"></label></div>
+          <label>Frame<input data-scrub type="range" min="1" max="96" value="${entry?.frame ?? 1}"${entry ? ' data-marked' : ''}></label></div>
         <p class="muted">Four seconds at 24 fps. Turn the model to check the fit. Lighting and view affect the preview and PNG.</p>
       </section>
       <section class="cast-controls" aria-label="Appearance and export">
