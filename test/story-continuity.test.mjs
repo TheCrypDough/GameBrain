@@ -938,6 +938,9 @@ test('the A and B keys select the same actions in the editor and private game af
   await page.locator('[data-try="0"]').tap();
   const preview=page.frameLocator('iframe[title="Playable draft"]');
   const check=async player=>{
+    // The rehearsal loads its scene through a MessageChannel after the
+    // buttons exist. Wait for the actual choice before reading its slot.
+    await player.getByRole('button',{name:keyGame.turns[0].advance,exact:true}).waitFor();
     const advance=player.locator(selector);
     assert.equal(await advance.textContent(),keyGame.turns[0].advance);
     await advance.press(losing);
