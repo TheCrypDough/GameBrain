@@ -1,3 +1,4 @@
+import { maxInspectionImageBytes } from './raster-image.mjs';
 import { randomUUID } from 'node:crypto';
 import { specialistTeams } from './specialist-roster.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
@@ -68,6 +69,14 @@ export function createArtDirectionStore(db, write, project) {
   }
 
   return {
+    framingImages(projectId,page) {
+      project(projectId);
+      return pageOf(db.prepare(`SELECT a.title,v.id,v.label,v.preview,v.size
+        FROM project_library_version p JOIN library_version v ON v.id=p.version_id
+        JOIN library_asset a ON a.id=v.asset_id WHERE p.project_id=? AND a.kind='image'
+        AND v.preview IN ('image/png','image/jpeg','image/webp') AND v.size BETWEEN 16 AND ?
+        ORDER BY p.rowid DESC LIMIT ? OFFSET ?`).all(projectId,maxInspectionImageBytes,pageSize+1,offset(page)),page);
+    },
     list(projectId, page) {
       project(projectId);
       return pageOf(db.prepare(`${artwork} AND v.id IN (

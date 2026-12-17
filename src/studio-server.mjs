@@ -101,6 +101,7 @@ import { directShot } from './shot-route.mjs';
 import { radioPage } from './radio-film/page.mjs';
 import { radioScene } from './radio-film/scene.mjs';
 import { castModule, openCasting, openPortrait } from './cast/route.mjs';
+import { frameArt } from './panel-art.mjs';
 import { framePreview } from './panel-preview.mjs';
 import { bellFile, bellPage, listeningScene } from './cast/gust.mjs';
 import { exerciseCrew, exerciseForm, returnKeys, returnQuestion } from './cast/gust-return.mjs';
@@ -286,7 +287,7 @@ const bellRoute = new RegExp(`^/studio(?:/projects/(${uuid})/missions/(${uuid}))
 const releaseCheckInRoute = new RegExp(`^/studio/projects/(${uuid})/conversation/release-check$`);
 const canvasReplyPlanRoute = new RegExp(`^/studio/projects/(${uuid})/conversation/plan/(${uuid})$`);
 const gameDesignRoute = new RegExp(`^/studio/projects/(${uuid})/game-design(?:/([1-9][0-9]{0,14})(?:/(download|plan))?)?$`);
-const panelRoute = new RegExp(`^/studio/projects/(${uuid})/team/storyboard-artist/(${uuid})/camera$`);
+const panelRoute = new RegExp(`^/studio/projects/(${uuid})/team/storyboard-artist/(${uuid})/camera(/stills)?$`);
 const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share|/(guides|model|research|topic|release|timing|issues|discussion))?)?$`);
 const projectToolsRoute = new RegExp(`^/studio/projects/(${uuid})/tools(?:/(?:(suggest)|(${uuid})(?:/(review))?))?$`);
 const portraitRoute = new RegExp(`^/studio/projects/(${uuid})/characters/([a-z][a-z0-9-]{0,31})/studio(?:/(timing|screen|play|voice|sync|godot|comparison))?$`);
@@ -7085,11 +7086,19 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         }
         const panelTarget = path.match(panelRoute);
         if (panelTarget) {
-          const [,projectId,id] = panelTarget;
-          if (url.search) throw new StudioError('Open a camera pair without additional fields.');
+          const [,projectId,id,stills] = panelTarget;
+          if (!stills && url.search) throw new StudioError('Open a camera pair without additional fields.');
           back=`/studio/projects/${projectId}/team/storyboard-artist`;
           const entry=store.missions.consultations.panelPair(projectId,id);
-          const preview=framePreview(`/studio/projects/${projectId}`,path,entry);
+          if (stills) {
+            if (method!=='GET') throw new StudioError('Open a frame study from the camera rehearsal.',405);
+            back=path.slice(0,-stills.length);
+            const board=await frameArt({store,libraryFiles,projectId,entry,path,query:url.searchParams});
+            if (sessions.find(origin,request.headers.cookie)?.id!==session.id) throw new StudioError('Sign in again to view project art.',401);
+            response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy') + "; script-src 'self'");
+            return page(response,board);
+          }
+          const preview=framePreview(`/studio/projects/${projectId}`,path,entry,Boolean(libraryFiles));
           if (method==='GET') {
             response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy') + "; script-src 'self'");
             return page(response,preview.page());

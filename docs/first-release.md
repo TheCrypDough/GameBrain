@@ -3007,6 +3007,12 @@ Choose **Try both cameras in 3D** on a completed pair. Studio uses the two frami
 
 Switch cameras mid-motion to pause. Compare the same frame. Try reading her eyes and then the horizon. Replaying your turn starts with the Play camera. **Download both cameras** saves a standalone HTML exercise with the artist’s camera settings. Your title, cue lines, briefing, messages and recorded turns stay in Studio or the current browser session. The exercise does not render or change your production scene.
 
+**Try these cameras on project art** opens the image picker when the Studio Library is configured. Pin a PNG, JPEG or WebP up to 4 MiB to this project. Select its exact version and tap the subject in the source image. On a keyboard, focus that image and use the arrow keys. Hold Shift for bigger steps.
+
+Compare the two crops **On cue** and **Two seconds later**. Try a phone frame. Can the viewer see both the person and what they’re looking at? **At image edge** means the source ends before the subject can reach the intended place. Try a wider source or change the format. This is a framing test on a still. Check perspective and motion in the 3D rehearsal.
+
+**Download both frames** saves a local PNG of the current comparison. The sheet includes camera settings. Check **Include my two cue lines** if you want those words on the sheet. The [frame study checks](../test/panel-art.test.mjs) cover guide removal, project access and source integrity. The model receives no image in this workflow and the original stays unchanged. Confirm sharing rights before sending a sheet.
+
 [Conversation checks](../test/specialist-conversations.test.mjs) cover role and project isolation, the phone layout, older decisions, replies after a revision, rejection of extra cues and the short answer limit.
 
 #### Research an engine problem
