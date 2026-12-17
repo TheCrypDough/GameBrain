@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { browserQaStep } from './browser-qa-plan.mjs';
 import { creativeGuides, guidedCrewLimit, handoffLeads } from './creative-guide.mjs';
+import { soundDesignerId } from './effect-design.mjs';
 import { researchRoles } from './crew-research.mjs';
 import { roleTerms } from './crew-vocabulary.mjs';
 import { testVerdicts } from './crew-tests.mjs';
@@ -62,6 +63,7 @@ function crewOptions(base,post) {
     ${launch('Review suggested crew',{lead,people,split})}
     ${namedLeads.length > 1 ? launch('Ask the named leads · '+audience, { people:namedLeads, parallel:true, split }) : ''}
     ${reviews.length ? `<a ${open} class="lc-study-link" href="${revision ? base+'/revisions/'+e(revision.revisionId)+'/council' : base+'#revisions'}">${revision ? 'Review '+e(revision.label)+' with the councils' : 'Choose a revision for the councils'} ↗</a>` : ''}
+    ${[...people,...later].includes(soundDesignerId) ? `<a ${open} class="lc-study-link" href="${base}/content/sounds/design?crewSource=${e(post.id)}">Compare two sounds ↗</a>` : ''}
     ${researchRoles({people,later}).map(role=>`<a ${open} class="lc-study-link" href="${base}/team/${e(role.id)}?crewSource=${e(post.id)}#research">Research with ${e(role.name)} ↗</a>`).join('')}
     ${groups.length ? `<details data-option="crew-groups"><summary>More roles in your brief · ${later.length}</summary>
       <p>These people have no assignments yet. Start a separate question using the same brief.</p>${groups.join('')}</details>` : ''}

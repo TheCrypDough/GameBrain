@@ -3300,6 +3300,7 @@ test('a saved crew suggestion opens a private, editable investigation for the ri
   assert.equal((await request(source)).status,404);
   await enable(initial);
   assert.equal((await request(source.replace(project,other))).status,404);
+  assert.equal((await request(base+'/content/sounds/design'+suffix)).status,404);
   assert.equal((await request(source.replace('godot','unity'))).status,404);
   assert.equal((await request(source+'&crewSource='+taskId)).status,400);
   assert.equal((await request(source+'&performance='+initial)).status,400);
@@ -3444,6 +3445,74 @@ test('roles after the first six are available to review separately on the origin
   assert.equal(extra.canvasQuestion.source.postId,lead.id);
   assert.equal(extra.state,'ready');
   assert.equal(extra.goal,brief);
+});
+
+test('a staffed sound brief reaches the named designer without starting a render', async t => {
+  const packets=[];
+  const original='Sound Effects Designer and Editor, plan a signal for the empty ferry.';
+  const {store,project,other,root,path,base,origin,build,request,page,runner}=await fixture(t,studio=>
+    createProductionRunner({openBot:{async listAgents(){return [];}},
+      localText:createLocalTextRunner({jobs:studio.ollamaJobs,backend:{
+        provider:'ollama',model:'lead:sound',async installedDigest(){return 'b'.repeat(64);},
+        async complete({messages}){
+          const packet=JSON.parse(messages[1].content);
+          packets.push(packet);
+          const suggestion=packet.soundBrief ? {pair:'bell',first:'A',listen:'space'} : {
+            lead:'audio-performance-lead', rationale:'Coordinate the signal and the reveal on the ferry.',
+            'sound-effects-designer':{order:1,why:'Compare a distant call with a close signal.'},
+            editor:{order:2,why:'Try the reveal after the signal.'},
+            others:[],check:'Can you tell where the signal comes from?'
+          };
+          return {complete:true,message:{role:'assistant',content:JSON.stringify(suggestion)}};
+        }}})}));
+  const {missions}=store;
+  const worker=createMissionWorker({missions,runner,interval:0});
+  t.after(async()=>{await worker.stop();await runner.stop();});
+  const scopeId=missions.saveScope(project,{workspace:root,mode:'yolo',agentIds:[specialistConsultant.id],actions:['plan']});
+  const revisionId=await build();
+  const reply=await request(path,{askTeam:'yes',scopeId,brief:original,revisionId,source:'web',
+    id:randomUUID(),suggestCrew:'yes','role-project-lead':'yes'});
+  assert.equal(reply.status,201);
+  const id=(await reply.json()).id;
+  const task=missions.details(project,id).tasks[0].id;
+  const url=base+'/content/sounds/design?crewSource='+task;
+  assert.equal((await request(url)).status,404);
+  const advance=async()=>{
+    for(let i=0;i<2;i++) { assert.equal(await worker.tick(),true);await runner.stop(); }
+  };
+  await advance();
+  assert.ok(missions.details(project,id).complete,missions.details(project,id).tasks[0].answer);
+  assert.ok((await (await request(path)).text()).includes(url));
+  assert.equal((await request(url.replace(project,other))).status,404);
+  const direction=await (await request(url)).text();
+  assert.ok(direction.includes(original));
+  const brief='Compare two bells before the cut.';
+  let plan;
+  if (chrome) {
+    const phone=await page(375);
+    await phone.goto(origin+path);
+    const link=phone.locator('a[href="'+url+'"]');
+    assert.equal(await link.getAttribute('target'),'_blank');
+    await phone.goto(origin+url);
+    await phone.getByLabel('Sound brief').fill(brief);
+    assert.ok(await phone.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await phone.locator('form:has([name=brief]) button').click();
+    await phone.waitForURL('**/missions/*');
+    plan=phone.url().split('/').at(-1);
+  } else {
+    const result=await request(url,{scopeId,brief,requestId:randomUUID()});
+    assert.equal(result.status,303,await result.text());
+    plan=result.headers.get('location').split('/').at(-1);
+  }
+  assert.equal(missions.details(project,plan).state,'ready');
+  await advance();
+  assert.ok(missions.details(project,plan).complete);
+  const packet=packets.at(-1);
+  assert.equal(packet.soundBrief.question,brief);
+  assert.equal(packet.soundBrief.direction.brief,original);
+  assert.ok(!JSON.stringify(packet).includes('Coordinate the signal'));
+  assert.equal(missions.list(project).length,2);
+  assert.equal(store.content.soundTakes(project).length,0);
 });
 
 test('a decision from a shared reply follows the creator through later work, revision and restore', { timeout: 75_000 }, async t => {
