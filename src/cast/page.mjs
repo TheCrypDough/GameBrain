@@ -5,10 +5,9 @@ import { e, layout, projectPath } from '../studio-pages.mjs';
 import { looks, defaultLook } from './look.mjs';
 import { castCard, castReview, dialogueFields, dialoguePanel } from './audition.mjs';
 import { acting } from './model.mjs';
-import { mouthMarks } from './cues.mjs';
 import { canConsultSpecialists } from '../specialist-roster.mjs';
-import { concerns, reviewMarks, syncTargets } from './sync.mjs';
-import { rehearsalMarks } from './rehearsal.mjs';
+import { concerns, godotHostTarget, reviewMarks, syncTargets } from './sync.mjs';
+import { rehearsalMarks, savedCues } from './rehearsal.mjs';
 
 export const wardrobeCss = await readFile(new URL('./stage.css', import.meta.url), 'utf8');
 const jobs = {
@@ -48,7 +47,7 @@ function castLabel(settings) {
   return settings.actor.name + ' · v' + settings.actor.version + ' · ' + settings.name;
 }
 
-function syncForm(base, saved, scope) {
+function syncForm(base, saved, scope, hostTest) {
   const labels = { sound:'Voice feels out of sync', missing:'Lost shape on export',
     start:'Drift after replay', learn:'Show me what to check' };
   if (!canConsultSpecialists(scope)) return `<p>To check lip sync with the team, allow Plan for
@@ -65,9 +64,11 @@ function syncForm(base, saved, scope) {
         ${Object.keys(concerns).map(id => `<option value="${id}"${id === 'learn' ? ' selected' : ''}>${e(labels[id])}</option>`).join('')}
       </select></label>
       <label>Target specialist<select name="target">
+        ${hostTest ? `<option value="${godotHostTarget}">Godot + local test</option>` : ''}
         ${syncTargets.map(role => `<option value="${e(role.id)}"${role.id === (saved.hasScene ? 'blender-build-specialist' : 'three-js-specialist') ? ' selected' : ''}>${e(role.name.replace(/ Specialist$/u, ''))}</option>`).join('')}
       </select></label>
       <label>Version and platform<input name="version" required maxlength="96" placeholder="4.8 on Linux"></label>
+      ${hostTest ? `<p class="muted"><strong>Godot + local test</strong> compares a silent copy on this Studio host at 24 and 30 fps. A Test Engineer checks the results. The other options give advice only.</p>` : ''}
       <p class="muted">The local team reads the question, target and timing marks from this save.
         The audio and pictures stay out of the discussion. You’ll check the result in your tool.</p>
       <button class="quiet">${scope.mode === 'yolo' ? 'Run timing review' : 'Draft timing review'}</button>
@@ -75,13 +76,14 @@ function syncForm(base, saved, scope) {
   </details>`;
 }
 
-function godotForm(base, saved, selected, canIncludeVoice) {
-  const marks = rehearsalMarks(saved.settings);
+function godotForm(base, saved, selected, canIncludeVoice, review) {
+  const marks = rehearsalMarks(saved.settings, review);
   return `<details class="cast-review">
     <summary>Rehearse in Godot</summary>
     <p>Check three frames around a mark, try a different import rate and replay the take twice.
       The editable project opens paused in Godot 4.8.</p>
     <form method="post" action="${base}/characters/${e(saved.character_id)}/studio/godot">
+      ${review ? `<input type="hidden" name="review" value="${e(review.id)}">` : ''}
       <input type="hidden" name="take" value="${e(saved.id)}">
       <label>Start on<select name="mark">
         ${marks.map(({ label, frame }) => `<option value="${frame}"${frame === selected ? ' selected' : ''}>${label} · frame ${frame}</option>`).join('')}
@@ -96,7 +98,7 @@ function godotForm(base, saved, selected, canIncludeVoice) {
   </details>`;
 }
 
-function savedFiles(base, saved, { allowed, scope, stale, voiceReady, selected, canIncludeVoice }) {
+function savedFiles(base, saved, { allowed, scope, stale, voiceReady, selected, canIncludeVoice, hostTest, review }) {
   if (!saved) return '';
   const { settings } = saved;
   const version = (asset, id) => '/studio/library/assets/' + e(asset) + '/versions/' + e(id) + '/download';
@@ -115,8 +117,8 @@ function savedFiles(base, saved, { allowed, scope, stale, voiceReady, selected, 
         <a class="action" href="${base}/characters/${e(saved.character_id)}/studio/play?take=${e(saved.id)}">Make this conversation playable</a>
         <a href="${base}/characters/${e(saved.character_id)}/studio/voice?take=${e(saved.id)}">Voice the scene</a>
       </div>` : ''}
-    ${!stale && saved.hasModel && voiceReady && reviewMarks(settings).length ? syncForm(base, saved, scope) : ''}
-    ${!stale && saved.hasModel ? godotForm(base, saved, selected, canIncludeVoice) : ''}
+    ${!stale && saved.hasModel && voiceReady && reviewMarks(settings).length ? syncForm(base, saved, scope, hostTest) : ''}
+    ${!stale && saved.hasModel ? godotForm(base, saved, selected, canIncludeVoice, review) : ''}
     ${saved.hasScene && allowed ? `<form method="post" action="${base}/characters/${e(saved.character_id)}/studio/screen">
       <input type="hidden" name="take" value="${e(saved.id)}">
       <input type="hidden" name="scopeId" value="${e(scope.id)}">
@@ -129,7 +131,7 @@ function savedFiles(base, saved, { allowed, scope, stale, voiceReady, selected, 
   </section>`;
 }
 
-export function characterStudio({ projectId, card, history, saved, voices, runner, scope, design, casting, reference, opening, mark }) {
+export function characterStudio({ projectId, card, history, saved, voices, runner, scope, design, casting, reference, opening, mark, review }) {
   const base = projectPath(projectId);
   const path = casting ? base + '/casting/' + casting.id : base + '/characters/' + card.id + '/studio';
   const settings = saved?.settings;
@@ -149,11 +151,13 @@ export function characterStudio({ projectId, card, history, saved, voices, runne
   const voiceId = settings?.voice?.id;
   const voice = voices.find(item => item.version_id === voiceId);
   const voiceReady = Boolean(voice && runner.measureVoice);
-  const entry = voiceReady && reviewMarks(settings).find(item => String(item.frame) === mark);
+  const cues = voiceReady ? savedCues(settings, review) : [];
+  const entry = cues.find(item => String(item.frame) === mark);
   const allowed = Boolean(scope?.agents.includes(blenderSpecialist.id) && scope.actions.includes('render'));
   const native = allowed && runner.portraitScene;
   const fields = keys => `<div class="cast-fields">${keys.map(key => select(key, looks[key], appearance[key])).join('')}</div>`;
-  const files = savedFiles(base, saved, { allowed: native, scope, stale, voiceReady,
+  const files = savedFiles(base, saved, { allowed: native, scope, stale, voiceReady, review,
+    hostTest:runner.canMeasurePerformance && scope?.agents.includes('gamebrain-godot') && scope.actions.includes('test'),
     selected: entry?.frame, canIncludeVoice: Boolean(voice && runner.portraitWave) });
   const framing = `<button type="button" class="quiet" data-home disabled>Center</button>
     <button type="button" class="quiet" data-png disabled>Transparent PNG</button>`;
@@ -223,7 +227,7 @@ export function characterStudio({ projectId, card, history, saved, voices, runne
               `<p class="muted">Pin an MP3 or WAV and configure FFmpeg on the host to add mouth movement.</p>`}
             ${voiceId && !voiceReady ? '<p class="cast-notice">The saved voice is unavailable. This preview and new copies start silent.</p>' : ''}
             <audio data-take preload="none" data-levels="${voiceReady ? e(JSON.stringify(settings.levels)) : ''}"
-              data-cue-list="${voiceReady ? e(JSON.stringify(mouthMarks(settings.levels, settings.voice.articulation))) : ''}"></audio>
+              data-cue-list="${voiceReady ? e(JSON.stringify(cues)) : ''}"></audio>
             <p class="muted" role="status" data-take-info></p>
           </details>
           <label>Design name<input required name="design" maxlength="64" placeholder="Night watch" value="${e(design?.design)}" dir="auto"></label>

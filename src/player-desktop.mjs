@@ -16,6 +16,16 @@ async function stageRuntime(directory, files, use) {
   return await use(await realpath(directory));
 }
 
+export async function withStagedRuntime(scratchRoot, files, use) {
+  await mkdir(scratchRoot, { recursive: true, mode: 0o700 });
+  const directory = await mkdtemp(join(scratchRoot, 'player-stage-'));
+  try {
+    return await stageRuntime(directory, files, use);
+  } finally {
+    await rm(directory, { recursive: true, force: true, maxRetries: 4 });
+  }
+}
+
 // Generate only the same fixed runtimes and validated data offered by the private player.
 // Recreate them at dispatch so the package check can compare the entire approved source.
 export async function withPlayerProject({ store, webBuilds, libraryFiles, scratchRoot, android = false }, { projectId, revisionId, manifest }, use) {
@@ -23,13 +33,7 @@ export async function withPlayerProject({ store, webBuilds, libraryFiles, scratc
   if (webBuildFingerprint(build) !== manifest) throw new StudioError('Reopen the private player to review this version.', 409);
   if (isStoryBuild(build)) {
     const { files } = await storyProject(webBuilds, build, true, { desktopOnly: !android });
-    await mkdir(scratchRoot, { recursive: true, mode: 0o700 });
-    const directory = await mkdtemp(join(scratchRoot, 'player-story-'));
-    try {
-      return await stageRuntime(directory, files, use);
-    } finally {
-      await rm(directory, { recursive: true, force: true, maxRetries: 4 });
-    }
+    return withStagedRuntime(scratchRoot, files, use);
   }
   const name = hasSeaLaunch(build) ? 'launch' : hasFlightCourse(build) ? 'flight' : null;
   if (!name) throw new StudioError('Choose an illustrated story, boat game or flight course.', 409);
