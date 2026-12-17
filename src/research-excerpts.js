@@ -62,6 +62,160 @@ for (const search of document.querySelectorAll('[data-release-check], [data-read
   };
 }
 
+// Lookups use a separate request. Only text the creator adds to the
+// ordinary source notes is submitted as part of the research mission.
+for (const panel of document.querySelectorAll('[data-tracker]')) {
+  const find = key => panel.querySelector('[data-' + key + ']');
+  const source = find('issue-source');
+  const form = source.form;
+  const repoNote = find('issue-repo');
+  const keywords = find('keywords');
+  const issue = find('number');
+  const results = find('issue-results');
+  const matches = results.querySelector('select');
+  const content = find('issue-discussion');
+  const posts = find('issue-post');
+  const excerpt = find('issue-text');
+  const link = find('issue-link');
+  const status = panel.querySelector('[role=status]');
+  const buttons = [find('issue-search'),find('issue-read')];
+  let request = 0;
+  let current;
+  const reset = (keepList = false) => {
+    request++;
+    current = undefined;
+    content.hidden = true;
+    link.removeAttribute('href');
+    excerpt.value = '';
+    if (!keepList) {
+      results.hidden = true;
+      matches.replaceChildren();
+    }
+    status.textContent = '';
+    for (const button of buttons) button.disabled = false;
+  };
+  const selectSource = () => {
+    reset();
+    issue.value = '';
+    const note = source.selectedOptions[0].dataset.note;
+    repoNote.hidden = !note;
+    repoNote.querySelector('p').textContent = note ?? '';
+  };
+  function include(field, note) {
+    const target = form.elements.namedItem(field);
+    if (!note || target.value.includes(note)) {
+      status.textContent = 'This note is already included.';
+      return;
+    }
+    const next = [target.value,note].filter(Boolean).join('\n');
+    if (next.length > target.maxLength) {
+      status.textContent = 'Shorten the text by ' + (next.length - target.maxLength) + ' characters. The existing notes are intact.';
+      return;
+    }
+    target.value = next;
+    status.textContent = 'Added to the source notes. Review before submitting.';
+    target.focus();
+  }
+  const cut = find('issue-cut');
+  const version = form.elements.namedItem('version');
+  const target = form.elements.namedItem('target');
+  function compareTarget() {
+    const setup = [version.value.trim(),target.value.trim()].filter(Boolean).join(' · ');
+    find('issue-target').textContent = (setup ? 'Compare with your target · ' + setup + '. ' : 'Check the reported version and platform. ') +
+      'A closed report alone cannot confirm a fix.';
+  }
+  for (const field of [version,target]) field.addEventListener('input', compareTarget);
+  function showPost() {
+    const post = current.posts[posts.selectedIndex];
+    link.href = post.source;
+    excerpt.value = post.text;
+    cut.hidden = post.text.length <= 450;
+    compareTarget();
+    status.textContent = 'Preview includes up to 2,400 characters per post from the report and first 12 replies.';
+  }
+  async function read(search) {
+    reset(!search);
+    if (search) issue.value = '';
+    const value = (search ? keywords : issue).value.trim();
+    if (search ? !value : !/^[1-9]\d{0,8}$/u.test(value)) {
+      status.textContent = search ? 'Enter public search keywords.' : 'Enter an issue number or choose a matching report.';
+      return;
+    }
+    const turn = request;
+    status.textContent = search ? 'Finding public reports…' : 'Reading the public discussion…';
+    for (const button of buttons) button.disabled = true;
+    try {
+      const response = await fetch(panel.dataset.tracker + (search ? '/issues' : '/discussion'), {
+        method:'POST', redirect:'error', body:new URLSearchParams({ scopeId:form.elements.namedItem('scopeId').value,
+          tracker:source.value, [search ? 'keywords' : 'number']:value })
+      });
+      if (turn !== request) return;
+      if (!response.ok) {
+        status.textContent = response.status === 429 ? 'GitHub paused public requests. Try later or paste a source.'
+          : response.status === 409 ? 'Reopen the specialist and choose the current source.'
+          : response.status === 400 ? 'Use plain keywords or an issue number. Leave out links and operators.'
+          : 'No discussion available. Check GitHub or paste your own excerpt.';
+        return;
+      }
+      const data = await response.json();
+      if (turn !== request) return;
+      if (search) {
+        for (const item of data.issues) matches.add(new Option('#' + item.number + ' · ' + item.state + ' · ' + item.title, String(item.number)));
+        results.hidden = !matches.length;
+        issue.value = matches.value;
+        status.textContent = matches.length ? (data.partial ? 'Showing a selection of matching issues. ' : '') +
+          'Choose a report and read its discussion.' : 'No public issue found. Try a different term.';
+      } else {
+        current = data;
+        find('issue-title').textContent = '#' + data.number + ' · ' + data.title + ' · ' + data.state + ' · updated ' + data.updated;
+        posts.replaceChildren(...data.posts.map((post,i)=>new Option((i+1) + ' · ' + post.label + ' · ' + post.date,String(i))));
+        content.hidden = false;
+        showPost();
+      }
+    } catch {
+      if (request === turn) status.textContent = 'Could not read GitHub. Check the source or enter an excerpt manually.';
+    } finally {
+      if (request === turn) for (const button of buttons) button.disabled = false;
+    }
+  }
+  source.onchange = selectSource;
+  selectSource();
+  matches.onchange = () => { reset(true); issue.value = matches.value; };
+  issue.oninput = () => { reset(true); matches.value = issue.value.trim(); };
+  keywords.oninput = () => { reset(); issue.value = ''; };
+  buttons[0].onclick = () => read(true);
+  buttons[1].onclick = () => read(false);
+  for (const field of [issue,keywords]) field.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' || event.isComposing) return;
+    event.preventDefault();
+    if (!event.repeat && !buttons[0].disabled) void read(field === keywords);
+  });
+  posts.onchange = showPost;
+  cut.onclick = () => {
+    excerpt.value = excerpt.value.slice(0,450).replace(/[\uD800-\uDBFF]$/u,'').trimEnd() + '…';
+    cut.hidden = true;
+    excerpt.focus();
+    status.textContent = 'Check the shortened passage. Switch posts to see the original text again.';
+  };
+  excerpt.oninput = () => { cut.hidden = excerpt.value.length <= 450; };
+  repoNote.querySelector('button').onclick = () => include('repository',source.selectedOptions[0].dataset.note);
+  find('issue-add').onclick = () => {
+    const post = current?.posts[posts.selectedIndex];
+    if (!post || !excerpt.value.trim()) {
+      status.textContent = 'Select a post and keep the part you want the team to read.';
+      return;
+    }
+    const start = excerpt.selectionStart;
+    const end = excerpt.selectionEnd;
+    const text = (end > start ? excerpt.value.slice(start,end) : excerpt.value).trim();
+    if (!text) {
+      status.textContent = 'Select a passage with some text.';
+      return;
+    }
+    include('forum',post.source + '\n' + post.label + ' · updated ' + post.date + ' · ' + current.state + '\n' + text);
+  };
+}
+
 // Extract public thread text on this device. The file input has no name.
 // The creator chooses and can edit the excerpt before sending it to a mission.
 function threadText(data, reddit) {

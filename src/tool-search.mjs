@@ -33,6 +33,10 @@ const resultLimit = 8;
 const namePattern = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}$/u;
 const idPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 
+export function repositoryName(name) {
+  return typeof name === 'string' && namePattern.test(name) && !/\/(?:\.|\.\.)$/u.test(name);
+}
+
 export function toolQuery(value) {
   const query = required(value, 'Public search keywords', toolQueryLimit);
   if (/\p{Cc}/u.test(query)) throw new StudioError('Enter one line of public search keywords.');
@@ -50,7 +54,7 @@ function normalizeRepositories(data) {
   for (const item of data.items.slice(0, resultLimit)) {
     if (item?.private !== false || item.archived || !Number.isSafeInteger(item.id) || item.id < 1 || seen.has(item.id)) continue;
     const name = item.full_name;
-    if (typeof name !== 'string' || !namePattern.test(name) || /\/(?:\.|\.\.)$/u.test(name)) continue;
+    if (!repositoryName(name)) continue;
     seen.add(item.id);
     const spdx = item.license?.spdx_id;
     const pushedAt = item.pushed_at;
