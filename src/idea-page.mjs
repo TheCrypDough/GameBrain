@@ -1,3 +1,4 @@
+import { originNote } from './story-edit-page.mjs';
 import { randomUUID } from 'node:crypto';
 import { voiceDraft } from './voice-draft.mjs';
 import { e, layout, originalCheck, productionPermissions, projectPath, storyClipField } from './studio-pages.mjs';
@@ -103,7 +104,7 @@ function writingNotes(report, field) {
   </aside>`;
 }
 
-export function storyEditorPage(project, revisionId, label, build, story, { report, writing, scope, canReview, starter, crew = '' } = {}) {
+export function storyEditorPage(project, revisionId, label, build, story, { report, writing, scope, canReview, starter, crew = '', change } = {}) {
   const picker = (name, caption, selected) => `<div class="row sound-picker" data-sound-picker>
     <label>${caption}<select name="${name}">${Object.entries(storySounds).map(([id, sound]) =>
       `<option value="${id}"${id === (selected || 'none') ? ' selected' : ''}>${sound}</option>`).join('')}</select></label>
@@ -112,7 +113,8 @@ export function storyEditorPage(project, revisionId, label, build, story, { repo
   const field = (name, caption, value, limit) => `<label>${caption}
     <input name="${name}" maxlength="${limit}" value="${e(value)}" required></label>`;
   const area = (name, caption, value, limit) => `${writingNotes(writing, name)}<label>${caption}
-    <textarea rows="3" name="${name}" maxlength="${limit}" required>${e(value)}</textarea></label>`;
+    <textarea rows="3" name="${name}" maxlength="${limit}" required>${e(value)}</textarea></label>
+    ${starter?'':`<a class="story-link" href="${base}/bible/check?medium=play&amp;target=revision/${revisionId}&amp;field=${name}">Check continuity · ${e(caption)}</a>`}`;
   const heading = starter ? 'Make a choice game' : 'Edit decisions';
   return layout(heading, `<section class="idea">
     ${starter ? `<a class="back" href="${base}/idea">← ${e(project.title)} · Your idea</a>
@@ -120,9 +122,9 @@ export function storyEditorPage(project, revisionId, label, build, story, { repo
     <p>Try the <em>Night Mail</em> example. Can you find the dock with the sound off?</p>
     <details><summary>Your private brief</summary><p class="prose">${e(starter.body)}</p></details>` :
     `<a class="back" href="${base}/canvas?revision=${revisionId}">← ${e(project.title)} · ${e(label)}</a>
-    <h1>Edit decisions</h1>
+    <h1>Edit decisions</h1>${originNote(base,change)}
     <p class="muted">Players can turn on sound or replay each cue. Keep the clue in the text for players who play silently.</p>
-    <p class="muted">Save a separate private revision. The original game and its test results stay intact.</p>
+    <p class="muted">Save a separate private revision. The original game and its test results stay intact. Continuity checks use the saved text.</p>
     <p><a href="${base}/revisions/${revisionId}/play">Export the saved game to Godot or story JSON</a></p>
     ${crew}
     ${clueSummary(base, revisionId, build, report, scope, canReview)}
@@ -156,6 +158,7 @@ export function storyEditorPage(project, revisionId, label, build, story, { repo
         <div class="clue-header"><h2>Try your draft</h2><a href="#ending">Save options</a></div>
         ${starter ? '' : '<p class="muted">Edits restart this preview. Progress stays here.</p>'}
         <iframe title="Playable draft" sandbox="allow-scripts"></iframe>
+        ${change?`<a class="story-link" href="${base}/missions/${e(change.mission_id)}#continuity">Return to continuity check</a>`:''}
         <div class="clue-header"><a data-return href="#decision-1">Edit decision 1</a>${starter ? '<a href="#ending">Change the ending</a>' : '<a href="#clues">Clue review ↑</a>'}</div>
       </div>
     </form></section><script type="module" src="/story-sound-editor.js"></script>

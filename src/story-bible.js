@@ -100,3 +100,17 @@ if (check) {
   window.addEventListener('pageshow',crew);
   crew();
 }
+
+const transfer=document.querySelector('[data-story-transfer]');
+if (transfer) {
+  const text=transfer.elements.line, status=transfer.querySelector('[role=status]');
+  function room() {
+    const free=text.maxLength-text.value.length;
+    const split=/[\r\n\u2028\u2029]/u.test(text.value);
+    status.textContent=split?'Keep the change on one line.':free<0?'Shorten by '+(-free)+' characters.':free+' characters left.';
+    text.setCustomValidity(split||free<0?status.textContent:'');
+  }
+  text.addEventListener('input',room);
+  window.addEventListener('pageshow',room);
+  room();
+}

@@ -135,6 +135,16 @@ export function createStoryboardStore(db, write, project, projectBrief, rehearsa
   return {
     get,
     shot,
+    // Called from the transaction that also records the private origin.
+    // Edit only the chosen placement. Preserve its pinned media and timing.
+    changePicture(projectId,id,expected,shotId,text) {
+      if (!db.isTransaction) throw new Error('Save the shot and its origin together.');
+      const board=get(projectId,id);
+      const target=board.shots.find(s=>s.id===shotId);
+      if (board.version!==expected || !target) throw new StudioError('Check the current shot before saving.',409);
+      target.picture=required(text,'Framing and action',380);
+      return save(id,expected+1,boardContent(board));
+    },
     takeSelection,
     saveTakes(projectId, id, version, fields, verified) {
       return write(() => {

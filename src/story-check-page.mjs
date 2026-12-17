@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { canConsultSpecialists, findSpecialist } from './specialist-roster.mjs';
 import { continuityCrew, readings, storyLead, storyReviewer, writerFor } from './story-direction.mjs';
+import { continueStory } from './story-edit-page.mjs';
+import { passageInfo } from './story-passages.mjs';
 import { storyTarget } from './story-checks.mjs';
 import { factMedia, factTopics } from './story-bible.mjs';
 import { placeLabel } from './story-bible-page.mjs';
@@ -25,10 +27,11 @@ function chooseFacts({medium,options}) {
 }
 
 export function storyCheckPage(model,scope,configured) {
-  const {project,version,medium,target,targets,place,options,picture,token}=model;
+  const {project,version,medium,target,targets,place,options,picture,token,passage}=model;
+  const address=where(projectPath(project.id)+'/bible/check',medium,target)+(passage?'&amp;field='+passage.name:'');
   const base=projectPath(project.id),book=base+'/bible',path=book+'/check';
   const canPlan=canConsultSpecialists(scope);
-  const prompt=medium==='play'?'What can the player do?':'What happens on screen?';
+  const prompt=passage?passage.label:medium==='play'?'What can the player do?':'What happens on screen?';
   const sample=medium==='play'?'The player points at each boat to count it.':'The keeper counts three boats through the window.';
   return layout('Check continuity',`<div class="story-bible story-check"><div class="book-head">
       <div><a class="back" href="${book}">← Story bible · ${e(project.title)}</a>
@@ -43,13 +46,15 @@ export function storyCheckPage(model,scope,configured) {
     <p class="story-at"><strong>${screen(medium)}</strong> · ${placeLabel(base,place)} · <a href="${book}">Story bible v${version}</a></p>
     ${!options.length?`<section><h2>No matching facts</h2><p>Try another location or choose an accepted decision in the story bible.</p>
       <a class="action" href="${book}${['board','revision'].includes(place.kind)?'?focus='+encodeURIComponent(place.key):''}#choose">Add a fact</a></section>`:
-    `<form data-check-scene action="${where(path,medium,target)}" method="post" class="detail-grid studio-grid">
+    `<form data-check-scene action="${address}" method="post" class="detail-grid studio-grid">
       ${key('scopeId',scope?.id)}${key('requestId',randomUUID())}${key('token',token)}
       <section class="book-facts"><h2>Choose up to four facts <span id="story-count" role="status"></span></h2>
         <div class="story-options">${chooseFacts(model)}</div></section>
       <section class="panel story-brief">
-        <label>${prompt}<textarea name="scene" rows="6" maxlength="800" placeholder="${e(sample)}" required>${e(picture)}</textarea></label>
-        <p class="muted">${picture?'This is a copy of the shot description. ':''}Use one line per action. Up to eight lines.</p>
+        <label>${prompt}<textarea name="scene" rows="6" maxlength="800" placeholder="${e(sample)}" required${passage?' readonly':''}>${e(picture)}</textarea></label>
+        <p class="muted">${passage?'This is the saved game text.':picture?'Keep the original text here to bring a proposal back to this shot.':'Use one line per action. Up to eight lines.'}</p>
+        ${passage?.action?`<label class="story-pass-action"><input type="checkbox" name="includeAction" value="yes">
+          Include the player’s preceding choice · <strong>${e(passage.action)}</strong></label>`:''}
         <label class="story-which">Line to rewrite<select name="line">
           <option value="">Let the writer choose</option>
           ${Array.from({length:8},(_,i)=>`<option value="L${i+1}">Line ${i+1}</option>`).join('')}
@@ -122,15 +127,17 @@ function findings(base,report) {
   }).join('');
 }
 
-export function continuityReport(base,report) {
+export function continuityReport(base,report,missionId) {
   if (report.unavailable) return `<p>The original handoffs could not be matched. <a href="${base}/bible">Review the story bible</a>.</p>`;
   const {check,draft,stale,writerTask}=report;
-  const link=stale?base+'/bible':where(base+'/bible/check',check.medium,storyTarget(check.place));
+  const link=stale?base+'/bible':where(base+'/bible/check',check.medium,storyTarget(check.place))+(check.game?'&amp;field='+check.game.field:'');
   return `<section id="continuity" class="story-report" aria-label="Story review">
     <p><strong>${screen(check.medium)}</strong> · ${placeLabel(base,check.place)} · <a href="${base}/bible?v=${check.version}">Story bible v${check.version}</a></p>
     ${stale?'<p><strong>Earlier direction.</strong> The selected facts or the shot have changed. Check the current story bible before using this advice.</p>':''}
+    ${check.game?`<p>${e(passageInfo(check.game.field).label)}${check.game.action?' · Player choice · '+e(check.game.action):''}</p>`:''}
     ${lineComparison(check,draft)}
     ${concerns(report)}
+    ${continueStory(base,missionId,report.destination)}
     <h2>${draft?'How the two versions read':'Selected facts'}</h2>
     ${draft?`<p>${name(storyReviewer)} read each version separately. Check the evidence before deciding.</p>`:''}
     <ol class="story-readings">${findings(base,report)}</ol>

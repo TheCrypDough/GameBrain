@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
+import { canContinueStory } from './story-edits.mjs';
+import { gameSource, verifyGameSource } from './story-passages.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 import { findSpecialist, specialistConsultant } from './specialist-roster.mjs';
 import { continuityCrew, continuityDirection, continuityGoal, storyLead, storyReviewer } from './story-direction.mjs';
@@ -63,7 +65,7 @@ export function createStoryChecks({db,storyBible,mission,tasks,repairResult}) {
         facts.some(f=>fields['fact-'+f.id]!=='yes')) throw changed();
     if (facts.length<1 || facts.length>4) throw new StudioError('Choose one to four facts to send to the team.');
     const scene=moment(fields.scene);
-    const continuity={version,medium,place,scene,line:lineToEdit(scene,fields.line),facts};
+    const continuity={version,medium,place,scene,line:lineToEdit(scene,fields.line),facts,...gameSource(model,scene,fields.includeAction)};
     return {
       source:{kind:'direct',requestId:fields.requestId,handoffLead:storyLead,continuity,question:continuityGoal(continuity)},
       fields:{scopeId:fields.scopeId,...Object.fromEntries(continuityCrew(continuity).map(role=>['role-'+role,'yes']))}
@@ -83,7 +85,7 @@ export function createStoryChecks({db,storyBible,mission,tasks,repairResult}) {
     const selected=new Set(facts.map(f=>f.id));
     const saved=original.filter(f=>selected.has(f.id));
     if (!isDeepStrictEqual(check,{version,medium,place:resolve(projectId,current.facts.filter(f=>!f.replacedBy),target),
-        scene:moment(scene),line:lineToEdit(scene,check.line),facts:saved}) ||
+        scene:moment(scene),line:lineToEdit(scene,check.line),facts:saved,...verifyGameSource(db,projectId,check)}) ||
         saved.some(f=>!isDeepStrictEqual(f,current.facts.find(value=>value.id===f.id)) ||
           f.place.key!=='project' && !isDeepStrictEqual(f.place,place))) throw changed();
   }
@@ -137,8 +139,9 @@ export function createStoryChecks({db,storyBible,mission,tasks,repairResult}) {
       if (!rows.every(r=>r.run_state==='completed')) return {check,stale};
       const notes=previous(missionId,rows,rows.length);
       const priority=repairResult(missionId,rows[0].id,'ollama').storyTurn[storyReviewer];
-      return {check,stale,priority,suggestions:notes.slice(0,-2),draft:notes.at(-2),review:notes.at(-1),
+      const report={check,stale,priority,suggestions:notes.slice(0,-2),draft:notes.at(-2),review:notes.at(-1),
         writerTask:rows.at(-2).id,reviewTask:rows.at(-1).id};
+      return {...report,destination:canContinueStory(db,projectId,missionId,report)};
     } catch {
       return {unavailable:true};
     }

@@ -128,7 +128,7 @@ A project’s private, versioned set of story facts. A fact is an accepted proje
 
 ### Continuity check
 
-A private planning mission about one scene, shot, branch or revision. The creator selects up to four applicable story facts and can limit the writer to one line. The Narrative & Worlds Lead assigns the relevant crafts. A Screenwriter or Game Writer proposes a change. A Narrative Continuity Specialist reads the two versions independently against each selected fact. The creator decides which suggestions to keep.
+A private planning mission about one scene, shot, branch or revision. The creator selects up to four applicable story facts and can limit the writer to one line. The Narrative & Worlds Lead assigns the relevant crafts. A Screenwriter or Game Writer proposes a change. A Narrative Continuity Specialist reads the two versions independently against each selected fact. The creator decides which suggestions to keep. A check on a saved storyboard shot or illustrated choice game can lead to one new private version. The comparison keeps a creator's rewrite separate from the original and the writer's proposal.
 
 ### Art decision
 

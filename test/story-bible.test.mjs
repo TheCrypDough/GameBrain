@@ -97,7 +97,7 @@ test('an upgrade and a relocated cold restore preserve decisions and every selec
   const first=studio.addRevision(project,{label:'Blue shore',destination:'browser',url:'https://example.com/blue',notes:'Trial'});
   studio.close();
   const before=new DatabaseSync(file);
-  try { before.exec('DROP TABLE story_bible_change; PRAGMA user_version = 110;'); } finally { before.close(); }
+  try { before.exec('DROP TABLE story_change; DROP TABLE story_bible_change; PRAGMA user_version = 110;'); } finally { before.close(); }
   studio=openStudio(file);
   let expected;
   try {
