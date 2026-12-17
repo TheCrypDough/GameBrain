@@ -4,10 +4,12 @@ import { choice, StudioError } from '../studio-fields.mjs';
 import { buildPortrait } from './render.mjs';
 import { castingRoom } from './audition.mjs';
 import { characterStudio } from './page.mjs';
+import { mouthMarks } from './cues.mjs';
 
 const modules = new Map([
   ['/cast/recordings.mjs', new URL('./recordings.mjs', import.meta.url)],
   ['/cast/stage.mjs', new URL('./stage.mjs', import.meta.url)],
+  ['/cast/cues.mjs', new URL('./cues.mjs', import.meta.url)],
   ['/cast/model.mjs', new URL('./model.mjs', import.meta.url)],
   ['/cast/look.mjs', new URL('./look.mjs', import.meta.url)],
   ['/cast/three.module.js', new URL('./three.module.js', import.meta.resolve('three'))],
@@ -25,7 +27,7 @@ async function checkTiming({ projectId, fields, store: { designs }, runner, auth
   const levels = await runner.measureVoice(voice);
   authorize();
   designs.voice(projectId, fields.voiceId);
-  return { levels };
+  return { levels, marks: mouthMarks(levels, voice.articulation) };
 }
 
 export async function openPortrait({ projectId, cardId, operation, fields, query, store, runner, libraryFiles, authorize }) {

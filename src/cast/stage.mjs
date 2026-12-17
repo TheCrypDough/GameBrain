@@ -1,5 +1,6 @@
 import * as T from './three.module.js';
 import { acting, makeCharacter, performance as animate } from './model.mjs';
+import { cueControls } from './cues.mjs';
 
 const find = name => document.querySelector('[data-' + name + ']');
 const form = document.querySelector('#cast-form');
@@ -13,6 +14,7 @@ const scrub = find('scrub');
 const play = find('gesture');
 const turn = find('turn');
 const light = find('light');
+const face = find('face');
 
 function portrait() {
   const scene = new T.Scene();
@@ -74,6 +76,11 @@ function portrait() {
   }
   function render() {
     const frame = Number(scrub.value);
+    const zoom = face.checked ? 2.35 : 1;
+    if (camera.zoom !== zoom) {
+      camera.zoom = zoom;
+      camera.updateProjectionMatrix();
+    }
     find('frame').textContent = String(frame).padStart(2, '0') + ' / 96';
     mixer.setTime((frame - 1) / 24);
     rig.base.rotation.y = Number(turn.value) * Math.PI / 180;
@@ -129,8 +136,29 @@ function conversation() {
 function start(dialogue) {
   const stage = portrait();
   let levels = audio.dataset.levels ? JSON.parse(audio.dataset.levels) : null;
+  let marks = audio.dataset.cueList ? JSON.parse(audio.dataset.cueList) : [];
+  let clip;
   let startTime, pending, cursor, animation, playing;
+  const controls = cueControls({
+    box: find('lip-check'), face, scrub, seek, redraw: stage.render,
+    stop() { if (clip) seek(clip.frame); },
+    replay(span) {
+      if (clip) return seek(clip.frame);
+      seek(span.start);
+      clip = span;
+      controls.playing(true);
+      play.click();
+    }
+  });
+  function seek(frame) {
+    pause();
+    scrub.value = String(frame);
+    controls.update();
+    stage.render();
+  }
   function pause() {
+    clip = undefined;
+    controls.playing(false);
     playing = false;
     cancelAnimationFrame(animation);
     audio.pause();
@@ -143,9 +171,11 @@ function start(dialogue) {
       seconds = audio.currentTime;
       startTime = performance.now() - seconds * 1000;
     }
+    if (clip && seconds >= clip.stop) return seek(clip.frame);
     const frame = Math.min(96, Math.floor(seconds * 24) + 1);
     if (frame !== Number(scrub.value)) {
       scrub.value = frame;
+      controls.update();
       stage.render();
     }
     if (seconds >= 4) return pause();
@@ -168,6 +198,7 @@ function start(dialogue) {
   });
   const rebuild = () => {
     pause();
+    controls.set(dialogue.reaction ? null : levels, marks);
     stage.build(dialogue.reaction ? null : levels, dialogue.reaction || pose.value, dialogue.expression);
     stage.render();
   };
@@ -198,6 +229,7 @@ function start(dialogue) {
       if (key !== pending) return;
       if (!response.ok || !data.levels) throw new Error(data.error);
       levels = data.levels;
+      marks = data.marks;
       report.textContent = levels.width ? 'Speech sounds mapped. Watch for a closed mouth on m, p and b.' :
         'Voice timing ready. Play the take to check it.';
       play.disabled = find('save').disabled = false;
@@ -214,7 +246,7 @@ function start(dialogue) {
     if (event.target === voice) void timing();
     else if (event.target.matches('select:not([name="output"])')) rebuild();
   });
-  scrub.addEventListener('input', () => { pause(); stage.render(); });
+  scrub.addEventListener('input', () => seek(scrub.value));
   turn.addEventListener('input', stage.render);
   find('home').addEventListener('click', () => { turn.value = '0'; stage.render(); });
   light.addEventListener('change', () => { stage.lights(); stage.render(); });

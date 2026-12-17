@@ -5,6 +5,7 @@ import { e, layout, projectPath } from '../studio-pages.mjs';
 import { looks, defaultLook } from './look.mjs';
 import { castCard, castReview, dialogueFields, dialoguePanel } from './audition.mjs';
 import { acting } from './model.mjs';
+import { mouthMarks } from './cues.mjs';
 
 export const wardrobeCss = await readFile(new URL('./stage.css', import.meta.url), 'utf8');
 const jobs = {
@@ -18,6 +19,26 @@ function select(key, values, picked) {
     ${Object.entries(values).map(([id,[title]]) =>
       `<option value="${id}"${id === picked ? ' selected' : ''}>${e(title)}</option>`).join('')}
   </select></label>`;
+}
+
+function lipCheck() {
+  return `<details class="cast-cues" data-lip-check hidden>
+    <summary>Check lip sync</summary>
+    <div class="cast-cue-readout">
+      <span data-cue-time></span>
+      <label><input type="checkbox" data-face> Close-up</label>
+    </div>
+    <svg aria-hidden="true" viewBox="0 0 960 68" preserveAspectRatio="none">
+      <path data-cue-chart></path><path data-cue-current></path>
+    </svg>
+    <div class="cast-marks" role="group" aria-label="Speech marks" data-marks></div>
+    <p data-cue-hint></p>
+    <div class="cast-cue-play">
+      <button class="quiet" type="button" aria-label="Previous frame" data-step="-1">−1</button>
+      <button class="action" type="button" data-loop-cue>Replay 1 second</button>
+      <button class="quiet" type="button" aria-label="Next frame" data-step="1">+1</button>
+    </div>
+  </details>`;
 }
 
 function castLabel(settings) {
@@ -105,6 +126,7 @@ export function characterStudio({ projectId, card, history, saved, voices, runne
           ${showScene ? '' : framing}
         </div>
         </div>
+        ${lipCheck()}
         ${showScene ? dialoguePanel(scene) : ''}
         ${showScene ? `<div class="row cast-frame-buttons">${framing}</div>` : ''}
         <div class="cast-strip"><label>Lighting<select data-light><option value="dusk">Harbor dusk</option><option value="sun">Daylight</option>
@@ -145,7 +167,8 @@ export function characterStudio({ projectId, card, history, saved, voices, runne
             <p class="muted">Use a clear voice without music. A pinned Kokoro take uses speech sounds to shape the lips. Other recordings follow volume. Preview the first four seconds.</p>` :
               `<p class="muted">Pin an MP3 or WAV and configure FFmpeg on the host to add mouth movement.</p>`}
             ${voiceId && !voiceReady ? '<p class="cast-notice">The saved voice is unavailable. This preview and new copies start silent.</p>' : ''}
-            <audio data-take preload="none" data-levels="${voiceReady ? e(JSON.stringify(settings.levels)) : ''}"></audio>
+            <audio data-take preload="none" data-levels="${voiceReady ? e(JSON.stringify(settings.levels)) : ''}"
+              data-cue-list="${voiceReady ? e(JSON.stringify(mouthMarks(settings.levels, settings.voice.articulation))) : ''}"></audio>
             <p class="muted" role="status" data-take-info></p>
           </details>
           <label>Design name<input required name="design" maxlength="64" placeholder="Night watch" value="${e(design?.design)}" dir="auto"></label>
