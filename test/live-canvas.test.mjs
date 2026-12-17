@@ -3364,9 +3364,14 @@ test('a saved crew suggestion opens a private, editable investigation for the ri
   const phone=await page(375);
   await phone.goto(origin+path);
   const launch=phone.locator('a[href="'+source+'#research"]');
-  const otherTab=phone.context().waitForEvent('page');
-  await launch.tap();
-  const form=await otherTab;
+  // Let the first feed settle. Center the earlier post inside the scrollable
+  // chat before tapping, so the phone has actually painted that link.
+  await phone.locator('[data-state]',{hasText:/^Live$/u}).waitFor();
+  await launch.evaluate(link=>new Promise(resolve=>{
+    link.scrollIntoView({block:'center',behavior:'instant'});
+    requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()));
+  }));
+  const [form]=await Promise.all([phone.context().waitForEvent('page'),launch.tap()]);
   form.setDefaultTimeout(6500);
   await form.waitForURL(origin+source+'#research');
   const field=name=>form.locator('#research [name='+name+']');
