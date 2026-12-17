@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { copyFile, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import * as T from 'three';
+import { StudioError } from '../src/studio-fields.mjs';
+import { packedTake } from '../src/cast/packed-take.mjs';
 import { cameraKit } from '../src/cast/camera-kit.mjs';
 import { endFrame, fps, panelCamera, secondBell } from '../src/cast/gust-motion.mjs';
 import { mix, rate, score } from '../src/cast/gust-sound.mjs';
@@ -68,6 +70,38 @@ test('editable take preserves both lens paths and the separate sounds with no ex
   for(const name of ['main.tscn','main.gd']) for(const [,file] of files[name].toString().matchAll(/"res:\/\/([^"]+)"/gu)) {
     assert.ok(Object.hasOwn(files,file),'Missing '+file);
   }
+});
+
+test('Blender handoff stages a fixed allowlist and drops incomplete, private and signed-out output', async () => {
+  const files = await cameraKit(plans);
+  files['personal.blend'] = Buffer.from('private reference');
+  const stems = ['bells.wav', 'sea.wav', 'wind.wav'];
+  const parts = [Buffer.from('BLENDER'), ...stems.map(key => files[key])];
+  const staged = [];
+  const writer = build => async (directory, path, args) => {
+    staged.push(directory);
+    assert.deepEqual((await readdir(directory)).sort(), ['bells.wav', 'harbor.glb', 'sea.wav', 'wind.wav']);
+    assert.deepEqual(args, [join(directory, 'shot.blend'), 'off']);
+    await writeFile(path, Buffer.concat(build(directory)), { flag: 'wx' });
+    return 'test writer';
+  };
+  const ok = () => {};
+  const allowed = writer(() => parts);
+  const pending = packedTake(allowed, files, 'off', ok);
+  await assert.rejects(packedTake(allowed, files, 'off', ok), { status: 429 });
+  assert.equal((await pending).version, 'test writer');
+  await assert.rejects(packedTake(allowed, files, 'B', ok), { status: 409 });
+  await assert.rejects(packedTake(writer(() => parts.slice(0, -1)), files, 'off', ok), { status: 409 });
+  for (const encoding of ['utf8', 'utf16le']) {
+    const leaks = writer(dir => [...parts, Buffer.from(dir.replaceAll('\\', '/'), encoding)]);
+    await assert.rejects(packedTake(leaks, files, 'off', ok), { status: 409 });
+  }
+  let calls = 0;
+  await assert.rejects(packedTake(allowed, files, 'off', () => {
+    if (++calls > 1) throw new StudioError('Session ended', 401);
+  }), { status: 401 });
+  assert.equal(staged.length, 5);
+  for (const dir of staged) await assert.rejects(readdir(dir), { code: 'ENOENT' });
 });
 
 const runFile=promisify(execFile);

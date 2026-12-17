@@ -2,15 +2,16 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import yauzl from 'yauzl';
-import { score as soundBed } from '../src/cast/gust-sound.mjs';
+import { mix as ambientMix, score as soundBed } from '../src/cast/gust-sound.mjs';
+import { createBlenderRunner } from '../src/blender-runner.mjs';
 import { createFilmRunner, ffmpegSpecialist } from '../src/film-runner.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
@@ -24,6 +25,7 @@ import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 
 const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
+const blenderPath = process.env.GAMEBRAIN_TEST_BLENDER;
 const ffmpeg = process.env.GAMEBRAIN_TEST_FFMPEG === '1';
 const run = promisify(execFile);
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -112,7 +114,7 @@ test('the audible score and the editable notes follow one frame clock and one ch
   assert.deepEqual(wave.subarray(-6), Buffer.alloc(6));
 });
 
-async function studio(t, media = 'film', withRender = false) {
+async function studio(t, media = 'film', withRender = false, native = false) {
   const root = await mkdtemp(join(tmpdir(), 'gamebrain-score-'));
   let cleanup;
   t.after(async () => {
@@ -144,7 +146,10 @@ async function studio(t, media = 'film', withRender = false) {
     }
   } });
   const film = withRender ? createFilmRunner({ jobs: store.ffmpegJobs, scratchRoot: join(root, 'work'), libraryFiles, reviewMedia }) : undefined;
-  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, localText, ffmpeg: film });
+  const blender = native && blenderPath ? createBlenderRunner({
+    executable: blenderPath, libraryFiles, reviewMedia, scratchRoot: join(root, 'blender'), jobs: store.blenderJobs
+  }) : undefined;
+  const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, localText, ffmpeg: film, blender });
   const worker = createMissionWorker({ missions, runner, interval: 0 });
   const key = randomUUID();
   const server = createStudioServer({ store, runner, reviewMedia, libraryFiles, accessKey: key }).listen(0, '127.0.0.1');
@@ -458,8 +463,8 @@ test('choose one reply on a phone, compare takes and rehearse a late turn with o
     assert.deepEqual(traffic, []);
   });
 
-test('combine only a selected in-project score and storyboard pair into an editable take', { timeout: 90_000 }, async t => {
-  const { store, project, other, base, path, send, post, scopeId, complete, missions, origin, page, root } = await studio(t);
+test('combine only a selected in-project score and storyboard pair into an editable take', { timeout: 180_000 }, async t => {
+  const { store, project, other, base, path, send, post, scopeId, complete, missions, origin, page, root } = await studio(t, 'film', false, true);
   const artist = base + '/team/storyboard-artist';
   const panel = randomUUID(), messageId = randomUUID();
   const title = 'An unlit ferry at dusk';
@@ -499,6 +504,14 @@ test('combine only a selected in-project score and storyboard pair into an edita
   assert.equal((await send(kit, { stamp, side: 'A' }, { Cookie: '' })).status, 401);
   assert.equal((await send(camera, { stamp })).status, 409);
   assert.equal((await send(linked, { stamp, side: 'B' })).status, 400);
+  const build = camera + '/blender?score=' + id;
+  assert.equal((await send(build)).status, 405);
+  assert.equal((await send(build, { stamp, side: 'B' }, { Cookie: '' })).status, 401);
+  assert.equal((await send(build.replace(project, other), { stamp, side: 'B' })).status, 404);
+  assert.equal((await send(build, { stamp: original, side: 'B' })).status, 409);
+  assert.equal((await send(build, { stamp, side: 'off' })).status, 409);
+  assert.equal(both.includes('Build and download .blend'), Boolean(blenderPath));
+  if (!blenderPath) assert.equal((await send(build, { stamp, side: 'B' })).status, 409);
   const bundle = await send(kit, { stamp, side: 'B' });
   assert.equal(bundle.status, 200);
   assert.match(bundle.headers.get('content-disposition'), /score-B\.zip/u);
@@ -533,6 +546,50 @@ test('combine only a selected in-project score and storyboard pair into an edita
       assert.equal(mix.readIntLE(44 + i * 6 + channel, 3), Math.round(.71 * (ambient * 8388608 + sample)));
     }
   }
+  if (blenderPath) {
+    assert.equal((await send(build, { stamp, side: 'B', filename: 'another.blend' })).status, 400);
+    for (const scored of [false, true]) {
+      const reply = scored ? await send(build, { stamp, side: 'B' }) : await send(camera + '/blender', { stamp: original });
+      assert.equal(reply.status, 200);
+      assert.equal(reply.headers.get('content-type'), 'application/octet-stream');
+      assert.match(reply.headers.get('content-disposition'), scored ? /score-B\.blend/u : /cameras\.blend/u);
+      const scene = Buffer.from(await reply.arrayBuffer());
+      assert.equal(scene.subarray(0, 7).toString(), 'BLENDER');
+      assert.equal(scene.includes(music), scored);
+      assert.equal(scene.includes(scoreFile(choices, 'A', 'wav')), false);
+      for (const name of ['sea.wav', 'bells.wav', 'wind.wav']) assert.ok(scene.includes(files[name]));
+      for (const secret of [...secrets, 'gb-rehearsal-', homedir(), process.cwd()]) {
+        if (secret.length >= 4) assert.ok(!scene.includes(secret) && !scene.includes(secret.replaceAll('\\', '/')));
+      }
+      const file = join(root, scored ? 'music.blend' : 'plain.blend');
+      await writeFile(file, scene, { flag: 'wx' });
+      const script = fileURLToPath(new URL('./fixtures/packed-rehearsal.py', import.meta.url));
+      const { stdout, stderr } = await run(blenderPath, ['--background', '--factory-startup', '--disable-autoexec', '--threads', '2',
+        '--python-exit-code', '1', '--python', script, '--', file, scored ? 'B' : 'off'], { cwd: root, timeout: 60_000 });
+      assert.match(stdout, /GameBrain checked the relocated scene/u);
+      assert.doesNotMatch(stderr, /traceback|missing file/iu);
+      if (ffmpeg) {
+        const decode = async path => (await run(process.env.GAMEBRAIN_FFMPEG ?? 'ffmpeg', [
+          '-nostdin', '-v', 'error', '-i', path, '-ar', '48000', '-ac', '2', '-f', 'f32le', '-'
+        ], { encoding: 'buffer', maxBuffer: 4 * 1024 * 1024 })).stdout;
+        const actual = await decode(file + '.wav');
+        const reference = join(root, 'reference-' + scored + '.wav');
+        if (scored) await writeFile(reference, files['film.wav']);
+        const expected = scored ? await decode(reference) : ambientMix();
+        const count = 6 * 48000;
+        assert.equal(expected.length, scored ? count * 8 : count);
+        // Some Blender builds add a partial block of silence to the tail.
+        assert.ok(actual.length >= count * 8 && actual.length < (count + 2048) * 8);
+        let largest = 0;
+        for (let i = 0; i < count * 8; i += 4) {
+          const level = scored ? expected.readFloatLE(i) : expected[Math.floor(i / 8)];
+          largest = Math.max(largest, Math.abs(level - actual.readFloatLE(i)));
+        }
+        assert.ok(largest < .00015, 'Reopened stereo mix differs by ' + largest);
+      }
+    }
+    assert.deepEqual(store.library.projectAssets(project), []);
+  }
   const portable = await send(linked, { stamp });
   const html = await portable.text();
   assert.equal(portable.status, 200);
@@ -566,6 +623,18 @@ test('combine only a selected in-project score and storyboard pair into an edita
   await tab.locator('#side-b').tap();
   const [download] = await Promise.all([tab.waitForEvent('download'), tab.getByRole('button', { name: 'Camera kit with B' }).tap()]);
   assert.equal(download.suggestedFilename(), 'the-second-bell-score-B.zip');
+  if (blenderPath) {
+    const select = tab.getByLabel('Pack score');
+    const pack = tab.getByRole('button', { name: 'Build and download .blend' });
+    assert.equal(await select.inputValue(), '');
+    await select.selectOption('B');
+    const [take] = await Promise.all([tab.waitForEvent('download'), pack.tap()]);
+    assert.equal(take.suggestedFilename(), 'the-second-bell-score-B.blend');
+    const bytes = await readFile(await take.path());
+    assert.ok(bytes.includes(music));
+    assert.ok(!bytes.includes(scoreFile(choices, 'A', 'wav')));
+    assert.deepEqual(store.library.projectAssets(project), []);
+  }
   for (const [width, height] of [[320, 812], [844, 390], [1280, 800]]) {
     await tab.setViewportSize({ width, height });
     assert.ok(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));

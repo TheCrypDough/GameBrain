@@ -151,7 +151,9 @@ section:has(#comparison) .actions { margin-block:10px; }
 
 .score-pick { display:grid; gap:10px; justify-items:start; }
 .score-pick label { font-weight:650; }
-.score-pick select { max-width:100%; width:100%; min-width:0; min-height:44px; color:var(--ink); font:inherit; background:#17191f; border:1px solid var(--line); border-radius:6px; padding:9px; }
+.score-pick select, .blend-export select { max-width:100%; width:100%; min-width:0; min-height:44px; color:var(--ink); font:inherit; background:#17191f; border:1px solid var(--line); border-radius:6px; padding:9px; }
+.studio .blend-export { border-top:1px solid var(--line); width:100%; padding-top:16px; }
+.blend-export select { width:auto; }
 .score-pick option { color:var(--ink); }
 .board-source > div:has(.score-pick) { min-width:0; }
 
