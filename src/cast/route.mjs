@@ -5,6 +5,7 @@ import { buildPortrait } from './render.mjs';
 import { castingRoom } from './audition.mjs';
 import { characterStudio } from './page.mjs';
 import { mouthMarks } from './cues.mjs';
+import { rehearsal } from './rehearsal.mjs';
 
 const modules = new Map([
   ['/cast/recordings.mjs', new URL('./recordings.mjs', import.meta.url)],
@@ -51,6 +52,9 @@ export async function openPortrait({ projectId, cardId, operation, fields, query
     return { mission: missions.syncReviews.draft(projectId, cardId, fields, (task, input) => runner.validateTask(task, input)) };
   }
   if (operation === 'timing') return checkTiming({ projectId, fields, store, runner, authorize });
+  if (operation === 'godot') {
+    return { rehearsal: await rehearsal({ projectId, cardId, fields, store, runner, libraryFiles, authorize }) };
+  }
   if (operation === 'screen') {
     authorize();
     const { take, camera, format, requestId, scopeId } = fields;

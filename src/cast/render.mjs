@@ -102,6 +102,19 @@ export async function dialogueWave(take, libraryFiles, executable) {
   if (pcm.length < 4800 || pcm.length > 12 * 48000) {
     throw new StudioError('Choose a recording between 0.1 and 12 seconds for each spoken line.');
   }
+  const bytes = cleanWave(pcm);
+  readVoiceWave(bytes);
+  return { bytes, levels: speechMotion(voiceLevels(pcm, Math.ceil(pcm.length / 2000)), take.articulation) };
+}
+
+// Match the four seconds used to animate this GLB, even on a longer reading.
+export async function portraitWave(take, libraryFiles, executable) {
+  const pcm = await decode(take, libraryFiles, executable, false);
+  if (!pcm.length || pcm.length > 4 * 48000 || pcm.length % 2) throw new StudioError('Check the saved recording.', 409);
+  return cleanWave(pcm);
+}
+
+function cleanWave(pcm) {
   const bytes = Buffer.alloc(44 + pcm.length);
   bytes.write('RIFF'); bytes.writeUInt32LE(bytes.length - 8, 4); bytes.write('WAVEfmt ', 8);
   bytes.writeUInt32LE(16, 16); bytes.writeUInt16LE(1, 20); bytes.writeUInt16LE(1, 22);
@@ -109,8 +122,7 @@ export async function dialogueWave(take, libraryFiles, executable) {
   bytes.writeUInt16LE(2, 32); bytes.writeUInt16LE(16, 34);
   bytes.write('data', 36); bytes.writeUInt32LE(pcm.length, 40);
   pcm.copy(bytes, 44);
-  readVoiceWave(bytes);
-  return { bytes, levels: speechMotion(voiceLevels(pcm, Math.ceil(pcm.length / 2000)), take.articulation) };
+  return bytes;
 }
 
 export async function exportPortrait(look, pose, voice) {

@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { pipeline } from 'node:stream/promises';
-import { ZipFile } from 'yazl';
+import { writeProjectZip } from './library-kit.mjs';
 import { readStory } from './story-game.mjs';
 import { storyWave } from './story-wave.mjs';
 import { addPlayerAndroidPreset } from './player-android.mjs';
@@ -63,10 +62,5 @@ export async function downloadStoryProject(response, revisionId, { story, files 
   response.setHeader('Content-Disposition', `attachment; filename="gamebrain-story-${revisionId}.${files ? 'zip' : 'json'}"`);
   response.setHeader('Content-Type', files ? 'application/zip' : 'application/json');
   if (!files) return response.end(story);
-  const archive = new ZipFile();
-  archive.on('error', error => archive.outputStream.destroy(error));
-  const mtime = new Date('2000-01-01T00:00:00Z');
-  for (const [path, bytes] of Object.entries(files)) archive.addBuffer(bytes, path, { mtime, forceDosTimestamp: true });
-  archive.end();
-  await pipeline(archive.outputStream, response);
+  await writeProjectZip(response, files);
 }
