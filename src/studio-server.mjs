@@ -106,6 +106,7 @@ import { frameArt } from './panel-art.mjs';
 import { cameraStamp, framePreview } from './panel-preview.mjs';
 import { keepRehearsal } from './cast/rehearsal-library.mjs';
 import { packedTake } from './cast/packed-take.mjs';
+import { storyCheckPage } from './story-check-page.mjs';
 import { storyBiblePage } from './story-bible-page.mjs';
 import { privateComparison } from './cast/input-view.mjs';
 import { bellFile, bellPage, listeningScene } from './cast/gust.mjs';
@@ -291,6 +292,7 @@ const moderationRoute = new RegExp(`^/studio/moderation(?:/(reports|revisions)/(
 const spotlightRoute = new RegExp(`^/spotlight(?:/(${uuid})(?:/vote/(${uuid}))?)?$`);
 const spotlightStudioRoute = new RegExp(`^/studio/spotlight(?:/(${uuid})(?:/(enter|certify|withdraw|cancel))?)?$`);
 const guestReviewRoute = new RegExp(`^/studio/projects/(${uuid})/guest-review$`);
+const continuityRoute = new RegExp(`^/studio/projects/(${uuid})/bible/check$`);
 const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation|decisions|bible|assets|web-import|release-history)(?:/(${uuid})/(review|publish|destination|web-download|public-dialogue|release-details|listing-preview|release-cover|release-draft|discard-release-draft|desktop-startup|android-startup|google-play-test))?)?$`);
 const canvasQuestionRoute = new RegExp(`^/studio/projects/(${uuid})/conversation/question/(brief|handoff)/(${uuid})$`);
 const bellRoute = new RegExp(`^/studio(?:/projects/(${uuid})/missions/(${uuid}))?/second-bell$`);
@@ -1763,6 +1765,28 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           });
           if (!response.destroyed) return canvasReply(response, result);
           return;
+        }
+        const continuity = path.match(continuityRoute);
+        if (continuity) {
+          const [,projectId] = continuity;
+          back = `/studio/projects/${projectId}/bible`;
+          const query = Object.fromEntries(url.searchParams);
+          if (Object.keys(query).length!==url.searchParams.size ||
+              Object.keys(query).some(key=>!['target','medium'].includes(key))) throw new StudioError('Check the continuity link.');
+          const checks = store.missions.storyChecks;
+          const model = checks.offer(projectId,query);
+          if (method==='GET') {
+            response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'");
+            return page(response,storyCheckPage(model,store.missions.scope(projectId),runner.localTextConfigured));
+          }
+          if (method!=='POST') throw new StudioError('Open the story bible to check a scene.',405);
+          const data = await formData(request,16384,['scopeId','token','scene','requestId'],['line',...model.options.map(f=>'fact-'+f.id)]);
+          const {fields,source} = checks.source(model,data);
+          const checkSession = () => {
+            if (sessions.find(origin,request.headers.cookie)?.id!==session.id) throw new StudioError('Sign in again.',401);
+          };
+          const result = await askCanvas(runner,store,projectId,fields,{...source,checkSession});
+          return redirect(response,`/studio/projects/${projectId}/missions/${result.id}`);
         }
         const bell = path.match(bellRoute);
         if (bell) {

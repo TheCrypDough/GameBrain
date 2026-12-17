@@ -108,6 +108,8 @@ import { fromCrew } from './crew-research.mjs';
 import { engineStudy, evidenceCrew, researchCrew } from './engine-research.mjs';
 import { researchRecords } from './research-evidence.mjs';
 import { inputCrew } from './control-feedback.mjs';
+import { createStoryChecks } from './story-checks.mjs';
+import { continuityCrew, continuityGoal, storyLead } from './story-direction.mjs';
 import { createControlChecks } from './control-mission.mjs';
 import { researchTrials } from './research-trials.mjs';
 
@@ -223,7 +225,7 @@ const allowsFrozenDesktopStartup = (scope, inputs) => scope.actions.includes('te
   inputs?.every(input => scope.agents.includes(input?.desktopStartupAssignment?.agentId ?? desktopStartupSpecialist.id));
 
 export function createMissionStore(db, write, requireProject, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
-  marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserReports, canvasVersions, content, canvas, playableFilms, releaseGuide, rehearsalSaves, npcCards, designs) {
+  marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserReports, canvasVersions, content, canvas, playableFilms, releaseGuide, rehearsalSaves, npcCards, designs, storyBible) {
   const teamChecks = createTeamChecks(db, canvasOption, browserReports);
   const revisionCrew = createRevisionCrew(db, canvas, playableFilms, canvasOption);
   const crewTests = createCrewTests(db, write, canvasOption, revisionCrew);
@@ -2764,6 +2766,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
   }
   const casting = createCasting({ db, write, scope, create, insertTask, startReady, batchIdPattern, repairResult,
     mission, tasks, experimentWork, npcCards });
+  const storyChecks = createStoryChecks({ db, storyBible, mission, tasks, repairResult });
   const controlChecks = createControlChecks({ db, write, scope, create, insertTask, startReady, batchIdPattern, repairResult,
     mission, tasks, experimentWork });
   const syncReviews = createSyncReviews({ db, write, scope, create, insertTask, startReady, batchIdPattern, repairResult,
@@ -2820,7 +2823,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     radioFilms,
     casting,
     syncReviews,
-    controlChecks,
+    controlChecks, storyChecks,
     characterScenes,
     teamChecks,
     revisionCrew,
@@ -3669,7 +3672,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     directQuestion(projectId, requestId) {
       return Boolean(questionRequest(projectId, requestId)?.direct);
     },
-    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds, suggestCrew, handoffLead, watchPlay, practice, teamPlan, focus, assignments, compareAction = '', view, checkAdvice, delegate, playableGuide, audienceGuide, productionGuide, outcomeReview, cueDelay, filmFindingId, screening, impressions, study, cueBrief, cueRequest, repeat, repeatAction, focusDetail, observation, comparison, transition, transitionClue, exitReportId, exitReplyId, returnComparisonId, firstPlayId, ideaMeeting, crewReview }, validateTask) {
+    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds, suggestCrew, handoffLead, watchPlay, practice, continuity, teamPlan, focus, assignments, compareAction = '', view, checkAdvice, delegate, playableGuide, audienceGuide, productionGuide, outcomeReview, cueDelay, filmFindingId, screening, impressions, study, cueBrief, cueRequest, repeat, repeatAction, focusDetail, observation, comparison, transition, transitionClue, exitReportId, exitReplyId, returnComparisonId, firstPlayId, ideaMeeting, crewReview }, validateTask) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the Canvas question before sending.');
       const goal = required(question, 'Canvas question', specialistMessageLimit);
       const roles = [...new Set(roleIds)].map(findSpecialist);
@@ -3690,6 +3693,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           handoffLead !== undefined || watchPlay || teamPlan || checkAdvice || delegate !== undefined || compareAction ||
           postId || ideaMeeting || crewReview || cueRequest || impressions || transition || comparison || review || screening)) {
         throw new StudioError('Ask the Project Lead for one crew suggestion on a new brief.');
+      }
+      if (continuity && (handoffLead !== storyLead || !isDeepStrictEqual(continuityCrew(continuity), roleIds) ||
+          goal !== continuityGoal(continuity) || teamPlan || watchPlay || practice || postId || view || suggestCrew ||
+          exitReplyId || returnComparisonId || firstPlayId || exitReportId)) {
+        throw new StudioError('Reopen the original story check with its assigned crew.', 409);
       }
       const controlPractice = practice?.kind === 'control';
       if (controlPractice && (handoffLead !== 'project-lead' || !isDeepStrictEqual(inputCrew,roleIds) ||
@@ -3792,6 +3800,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (current?.id !== scopeId || !canConsultSpecialists(current)) {
           throw new StudioError('Reopen the Canvas question and allow Plan for Local specialist conversations.', 409);
         }
+        if (continuity) storyChecks.verifyFacts(projectId,continuity,true);
         if (controlPractice) controlChecks.verifyPractice(projectId,practice);
         const direct = kind === 'direct';
         if (direct && db.prepare('SELECT 1 FROM project_brief WHERE project_id = ? AND id = ?').get(projectId, requestId)) {
@@ -3807,6 +3816,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           ...(delegate ? ['delegate', delegate] : []),
           ...(watchPlay ? ['watch-play', watchPlay] : []),
           ...(practice ? ['second-bell', practice] : []),
+          ...(continuity ? ['story-continuity', continuity] : []),
           ...(suggestCrew ? ['suggest-crew'] : []),
           ...(playable ? ['playable-opening'] : []),
           ...(audiencePlan ? ['first-audience'] : []),
@@ -3959,7 +3969,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           }
           reviewed = comparisonPlanSource(pair, snapshot, comparison.revisionId);
         }
-        const source = controlPractice ? { kind:'direct', author:'Private browser rehearsal', body:practice.brief } :
+        const source = continuity ? { kind:'direct', author:'Scene for continuity', body:continuity.scene } :
+          controlPractice ? { kind:'direct', author:'Private browser rehearsal', body:practice.brief } :
           reviewed ?? (observation ? { kind: 'direct', author: 'Chosen check', body: observation.goal + '\n' + observation.reference.evidence,
           canvasReference: observation.reference, repeatFindingId: observation.findingId, checkMissionId: observation.id }
           : repeat ? { kind: 'direct', author: firstReport ? 'Creator summary' : 'Studio check', body: repeat.reference.evidence,
@@ -3980,7 +3991,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (checkAdvice && (!source.previousQuestion || source.roleId === 'independent-evidence-reviewer')) {
           throw new StudioError('Select a shared specialist answer to a Canvas question.');
         }
-        const title = controlPractice ? 'Debrief the return to play' : suggestCrew ? 'Recommend a crew' : impressions ? 'Plan a fair retest' : comparison?.recheckMissionId ? 'Discuss the unchanged version' : comparison ? 'Plan another revision' : observation ? 'Review the creator’s observations' :
+        const title = continuity ? 'Check story continuity' : controlPractice ? 'Debrief the return to play' : suggestCrew ? 'Recommend a crew' : impressions ? 'Plan a fair retest' : comparison?.recheckMissionId ? 'Discuss the unchanged version' : comparison ? 'Plan another revision' : observation ? 'Review the creator’s observations' :
           firstReport ? 'Check the audience report' : repeat ? 'What did the check miss?' :
           cueEdit ? 'Compare sound timing' : viewer ? 'Review a first screening' : moment ? 'Review a film moment' : returnComparisonId ? 'Review the return to play' :
             transition ? 'Plan the return to play' : ideaMeeting && !delegate ? 'Explore the idea with the leads' :
@@ -3990,9 +4001,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (moment || review) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, review?.findingId ?? moment.id);
         const taskIds = [];
         for (const [index, role] of roles.entries()) {
-          const input = controlPractice || source.experimentNoteId || source.pathNoteId || source.revisionReview?.resultId || cueEdit ? experimentWork(projectId, role, current)
+          const input = continuity || controlPractice || source.experimentNoteId || source.pathNoteId || source.revisionReview?.resultId || cueEdit ? experimentWork(projectId, role, current)
             : specialistWork(projectId, source.briefId, role, current);
-          if (controlPractice) delete input.specialistWork.project.title;
+          if (continuity || controlPractice) delete input.specialistWork.project.title;
+          if (continuity) input.specialistWork.continuity = continuity;
           if (moment || cueEdit || viewer) input.specialistWork.editorialReview = { movingCue: Boolean(study || cueEdit),
             ...(viewer && { firstScreening: { muted: viewer.muted, captions: viewer.captions } }),
             ...(cueEdit && { placement: cueEdit.placement }) };
@@ -4007,7 +4019,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             if (watchPlay) input.specialistWork.leadCues = watchPlay;
           }
           if (handoffLead) input.specialistWork.creatorHandoff = { watchPlay, ...(practice && { practice }), next: roles[index+1]?.id ?? null };
-          input.canvasQuestion = { scopeId, ...(!index && { requestId, signature, recipients: roles.map(role => role.name),
+          input.canvasQuestion = { scopeId, ...(continuity && { storySource: storyChecks.signature(scopeId,continuity) }), ...(!index && { requestId, signature, recipients: roles.map(role => role.name),
             ...(direct && { direct: true }), ...(peerLeads && watchPlay && { watchPlay }),
             ...(teamPlan && { teamPlan: true, planningFocus }) }) };
           if (delegate && !index) {
@@ -4023,7 +4035,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             if (source.canvasReference?.returningRoles && index > 2) input.canvasQuestion.editTask = taskIds[1];
           }
           const task = { specialist: role.name, agentId: specialistConsultant.id, action: 'plan',
-            instructions: checkAdvice ? 'Check whether the proposed test can demonstrate the recommended design. Cite the original reply.' :
+            instructions: continuity ? (!index ? 'Assign a continuity question to each member of this story team.' :
+              index === roles.length - 1 ? 'Compare the draft and the original against each chosen fact. Flag contradictions and open questions.' :
+              index === roles.length - 2 ? 'Use the craft suggestions to propose a single replacement line. Preserve all other lines.' :
+              'Compare the relevant story fact with a specific line. Give the writer a suggestion from your craft.') :
+              checkAdvice ? 'Check whether the proposed test can demonstrate the recommended design. Cite the original reply.' :
               source.pathNoteId && index === 1 ? 'Explain how the cut could affect the decision. Give the creator a replay check using the saved actions and timing.' :
               source.pathNoteId && index === 2 ? 'Build on the Editor’s suggestion. Teach how to distinguish choosing from running out of time. Keep the destinations fixed.' :
               source.experimentNoteId && index === 1 ? 'Propose one small change on a copy. Explain what it should help the creator notice.' :
@@ -7049,6 +7065,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         clueReview: firstInput?.clueReview,
         prototype: firstInput?.prototype && !repair && { ...firstInput.prototype, saved: Boolean(db.prepare(
           'SELECT 1 FROM revision WHERE project_id = ? AND mission_id = ? AND id = ?').get(projectId, missionId, firstInput.prototype.revisionId)) },
+        storyCheck: firstInput?.specialistWork?.continuity && storyChecks.summary(projectId, missionId, firstInput.specialistWork.continuity),
         canvasQuestion: firstInput?.canvasQuestion && { ...firstInput.canvasQuestion, source: firstInput.specialistWork.canvasSource,
           advice: firstInput.specialistWork.checkAdvice },
         canvasReference: firstInput?.specialistWork?.canvasSource?.canvasReference ?? firstInput?.leadReview?.canvasReference
@@ -7302,6 +7319,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             weatherSource(projectId, input.weatherPass);
           }
           const practice = input?.specialistWork?.creatorHandoff?.practice;
+          if (input?.specialistWork?.continuity) storyChecks.verify(projectId,missionId,input.specialistWork.continuity);
           if (practice?.kind === 'control') controlChecks.verifyPractice(projectId,practice,missionId);
           if (input?.canvasQuestion && input.canvasQuestion.scopeId !== current.id) {
             throw new StudioError('The project scope changed. Open the source post to send a new Canvas question.', 409);
@@ -7888,6 +7906,12 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       if (practice?.kind === 'control') {
         try { controlChecks.verifyPractice(claim.project_id,practice,claim.mission_id); }
         catch { return { blockedReason:'Check the original input report, the selected scene and the four handoffs.' }; }
+      }
+      if (input?.specialistWork?.continuity) {
+        try {
+          if (input.canvasQuestion.scopeId !== scope(claim.project_id)?.id) return { blockedReason: 'Reopen the story check under the current planning permissions.' };
+          input.specialistWork.storyNotes = storyChecks.verify(claim.project_id,claim.mission_id,input.specialistWork.continuity,claim.position);
+        } catch { return { blockedReason: 'Review the selected facts and the original story handoffs before continuing.' }; }
       }
       if (input?.canvasQuestion?.leadTask || input?.launchLead) {
         const leadTask = input.launchLead ?? input.canvasQuestion.leadTask;

@@ -126,6 +126,10 @@ The creator’s accepted direction or rejected option, with the reason they chos
 
 A project’s private, versioned set of story facts. A fact is an accepted project decision the creator has explicitly chosen for film, play or both. It can apply to the whole project, a scene, a branch, a particular revision or one placement in a saved storyboard version. A revised source puts the old fact on hold. Earlier versions preserve the original selection.
 
+### Continuity check
+
+A private planning mission about one scene, shot, branch or revision. The creator selects up to four applicable story facts and can limit the writer to one line. The Narrative & Worlds Lead assigns the relevant crafts. A Screenwriter or Game Writer proposes a change. A Narrative Continuity Specialist reads the two versions independently against each selected fact. The creator decides which suggestions to keep.
+
 ### Art decision
 
 A project's approval or request for changes on one image version. The owner's note records what they saw. A request can lead to a specialist mission for the next version.
