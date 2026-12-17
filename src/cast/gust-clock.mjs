@@ -22,8 +22,9 @@ export function timing() {
   function at(now) {
     const seconds=offset+(state==='running' ? Math.max(0,now-start)/1000 : 0);
     const elapsed=Math.floor(seconds*fps+1e-7);
-    const length=cue===null ? Math.max(elapsed+1,endFrame) : shotLength(cue);
-    if(state==='running' && cue!==null && elapsed>=length){
+    const waiting=cue===null && mode==='game';
+    const length=waiting ? Math.max(elapsed+1,endFrame) : shotLength(cue);
+    if(state==='running' && !waiting && elapsed>=length){
       offset=(length-1)/fps;
       state='ended';
     }
@@ -36,6 +37,18 @@ export function timing() {
     state='running'; start=now; offset=0;
     return at(now);
   }
+  // A directed test is never a player's turn. A silent wait ends with the
+  // shot, and a long delay starts three seconds before the movement.
+  function exercise(now,frame) {
+    if (frame!==null && (!Number.isSafeInteger(frame) || frame<0 || frame>999999999)) return at(now);
+    mode='exercise';
+    cue=frame;
+    state='running';
+    start=now;
+    offset=exerciseStart();
+    return at(now);
+  }
+  const exerciseStart=()=>mode==='exercise' && cue!==null && cue>=endFrame ? cue/fps-3 : 0;
   function pause(now) {
     const current=at(now);
     if(state==='running'){
@@ -45,13 +58,13 @@ export function timing() {
     return at(now);
   }
   function resume(now) {
-    if(state==='ended') offset=0;
+    if(state==='ended') offset=exerciseStart();
     state='running';
     start=now;
     return at(now);
   }
   function seek(now,frame) {
-    if (cue!==null && Number.isInteger(frame) && frame>=0 && frame<shotLength(cue)) {
+    if ((cue!==null || mode==='exercise') && Number.isInteger(frame) && frame>=0 && frame<shotLength(cue)) {
       state='paused';
       offset=frame/fps;
     }
@@ -65,5 +78,5 @@ export function timing() {
     }
     return at(now);
   }
-  return {at, play, turn, pause, resume, seek, takes};
+  return {at, play, exercise, turn, pause, resume, seek, takes};
 }

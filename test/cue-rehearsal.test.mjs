@@ -64,6 +64,31 @@ test('pausing preserves an unbounded wait and replay preserves the choice with i
   assert.equal(p.play(53500,'replay',first).mode,'game');
 });
 
+test('directed tests compare a finite wait and a delayed turn without recording a player action', () => {
+  const p=timing();
+  p.play(0,'game');
+  p.turn(1000,true);
+  const saved=[{number:1,frame:24,secured:true}];
+  assert.deepEqual(p.takes,saved);
+  assert.equal(p.exercise(3000,null).cue,null);
+  assert.equal(p.turn(3500,false).cue,null);
+  assert.equal(p.at(9000).state,'ended');
+  assert.equal(p.resume(10000).frame,0);
+  assert.equal(p.seek(10100,100).frame,100);
+  const late=p.exercise(11000,900);
+  assert.equal(late.frame,900-3*fps);
+  assert.equal(p.turn(14000,true).frame,900);
+  assert.equal(p.at(20000).state,'ended');
+  assert.equal(p.resume(21000).frame,late.frame);
+  for (const frame of [1.2,-1,1000000000,NaN,undefined]) assert.equal(p.exercise(21000,frame).cue,900);
+  assert.equal(p.exercise(22000,0).cue,0);
+  assert.deepEqual(p.takes,saved);
+  assert.equal(p.play(23000,'replay',p.takes[0]).cue,24);
+  p.play(24000,'game');
+  p.turn(24500,false);
+  assert.deepEqual(p.takes.map(t=>t.frame),[24,12]);
+});
+
 test('hood edges can move independently while the jaw toggles stay fixed to the head', () => {
   const [pinned,loose]=[clothTrack(true),clothTrack(false)];
   assert.equal(pinned.length,73);

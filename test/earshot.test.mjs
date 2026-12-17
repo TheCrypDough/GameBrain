@@ -180,6 +180,10 @@ for (const live of [false,true]) {
     const fake = {provider:'ollama', model:'sound:fixture', async installedDigest() {return 'c'.repeat(64);},
       async complete({messages,format}) {
         calls.push(JSON.parse(messages[1].content));
+        if (format.properties.listeningCheck) {
+          const count=calls.at(-1).comparison.handoffs.length;
+          return {complete:true,message:{role:'assistant',content:JSON.stringify({listeningCheck:count===2?2:1})}};
+        }
         assert.deepEqual(format.required,['pair','first','listen']);
         // The first reply attempts to add a custom prompt. Only the constrained retry can be used.
         return {complete:true,message:{role:'assistant',content:JSON.stringify(calls.length===1 ? {...pick,prompt:'do something else'} : pick)}};
@@ -366,6 +370,56 @@ for (const live of [false,true]) {
     }
     const filename=join(root,'two-sounds.html');
     await writeFile(filename,portable);
+    const comment='B gives away the turn before I act. Let me feel the choice.';
+    const reviewPath=room+'/review?takes='+toId(render);
+    const note={stamp,scopeId:draft.scopeId,requestId:randomUUID(),favorite:'undecided',
+      observation:comment,mode:'game',frame:'84',cue:'wait',side:'B',fit:'secured',placement:'signals',audio:'on'};
+    assert.equal((await send(reviewPath,note,true)).status,401);
+    for(const [change,status] of [[{mode:'film'},400],[{mode:'replay'},400],[{fit:'discard'},400],
+      [{cue:'85'},400],[{frame:'1.1'},400],[{audio:'heard'},400],[{side:'C'},400],[{favorite:''},400],
+      [{scopeId:fields.scopeId},409],[{observation:''},400],[{stamp:'0'.repeat(64)},409],[{lead:'custom'},400]]) {
+      assert.equal((await send(reviewPath,{...note,...change})).status,status,JSON.stringify(change));
+    }
+    const reviewMission=await post(reviewPath,note);
+    assert.equal(await post(reviewPath,note),reviewMission);
+    assert.equal((await send(reviewPath,{...note,frame:'85'})).status,409);
+    const directed=scene+'&review='+toId(reviewMission);
+    assert.equal((await send(directed)).status,409);
+    assert.equal((await send(scene+'&review='+toId(plan))).status,404);
+    const proposed=await (await send(reviewMission)).text();
+    assert.ok(proposed.includes('No turn'));
+    assert.doesNotMatch(proposed,/Add specialist task|Remove task|Try the lead’s test/u);
+    assert.equal(await worker.tick(),false);
+    await authorize(reviewMission);
+    const discussion=await complete(reviewMission,3);
+    assert.deepEqual(discussion.tasks.map(task=>task.specialist),
+      ['Sound Effects Designer','Gameplay Designer','Audio & Performance Lead']);
+    const {results}=missions.effects.suggestion(project,pair,toId(reviewMission));
+    assert.deepEqual(results[2].exercise,results[results[2].number-1].exercise);
+    const handoff=await (await send(reviewMission)).text();
+    assert.ok(handoff.includes('Try the lead’s test'));
+    const checked=await (await send(directed)).text();
+    assert.equal(checked.split('data-sound-check=').length,3);
+    assert.ok(checked.includes(comment));
+    assert.equal(prompts.length,2);
+    t.diagnostic('Directed · '+results[2].by+' · '+results[2].exercise.question);
+    if (!live || !soundModel) {
+      const reports=calls.filter(row=>row.comparison?.kind==='cue-review');
+      assert.equal(reports.length,3);
+      assert.deepEqual(reports.map(p=>p.comparison.handoffs.length),[0,1,2]);
+      assert.equal(reports[2].comparison.preference,'undecided');
+      assert.equal(reports[2].comparison.reportedMoment.cue,null);
+      assert.equal(reports[2].comparison.observation,comment);
+      assert.equal(reports[2].comparison.sounds[1].peakDbfs,b.peakDbfs);
+      assert.equal(results[2].by,'gameplay-designer');
+      for (const privateText of [brief,accessKey,a.id,b.id,choice.rationale,choice.title,'North Sound']) {
+        assert.ok(!JSON.stringify(reports).includes(privateText),privateText);
+      }
+    }
+    const again=await (await send(scene,{stamp})).text();
+    assert.equal(again.length,portable.length);
+    assert.ok(!again.includes(comment) && !again.includes(toId(reviewMission)));
+
 
     t.diagnostic(answer+'\n'+[a,b].map(t=>[t.sound,t.durationSeconds,t.peakDbfs,t.audio.sha256.slice(0,12)].join(' · ')).join('\n'));
     if (chrome) {
@@ -430,6 +484,7 @@ for (const live of [false,true]) {
         await rehearsal.waitForFunction(()=>document.querySelector('#position')?.max==='143');
         assert.equal(await rehearsal.locator('canvas').isVisible(),true);
         assert.equal(await rehearsal.locator('.studio form').count(),offline?0:1);
+        assert.equal(await rehearsal.locator('#listening-note').count(),offline?0:1);
         assert.equal(await rehearsal.locator('#side-a').getAttribute('aria-pressed'),'true');
         assert.equal(await rehearsal.locator('#signals').getAttribute('aria-pressed'),'true');
         for (const width of [320,844,1280,375]) {
@@ -470,8 +525,92 @@ for (const live of [false,true]) {
         if (offline) assert.deepEqual(attempts,[]);
         assert.deepEqual(errors,[]);
       }
-      await rehearsal.close();
       await context.setOffline(false);
+      await rehearsal.goto(origin+directed);
+      await rehearsal.waitForFunction(()=>document.querySelector('#position')?.max==='143');
+      const tests=rehearsal.locator('#team-check [data-sound-check]');
+      const marker=rehearsal.locator('#mark-sound');
+      const form=rehearsal.locator('#listening-note');
+      const data=()=>form.evaluate(node=>Object.fromEntries(new FormData(node).entries()));
+      assert.equal(await tests.count(),2);
+      assert.equal(await marker.isDisabled(),true);
+      await rehearsal.locator('#play').tap();
+      await marker.tap();
+      assert.match(await rehearsal.locator('#listening-crew').textContent(),/Gameplay Designer/u);
+      assert.equal((await data()).cue,'wait');
+      const observation='Her reaction reads too soon with the sound muted. Try a little more room before she moves.';
+      await form.locator('textarea').fill(observation);
+      await form.locator('select').selectOption('B');
+      await rehearsal.locator('#watch').tap();
+      await rehearsal.locator('#sound').tap();
+      await rehearsal.locator('#side-b').tap();
+      await rehearsal.locator('#position').evaluate(bar=>{
+        bar.value='73';
+        bar.dispatchEvent(new Event('input',{bubbles:true}));
+      });
+      await marker.tap();
+      assert.equal(await form.locator('textarea').evaluate(n=>document.activeElement===n),true);
+      const captured=await data();
+      assert.equal(captured.cue,'54');
+      assert.equal(captured.frame,'73');
+      assert.equal(captured.mode,'film');
+      assert.equal(captured.audio,'muted');
+      assert.equal(captured.side,'B');
+      assert.equal(captured.observation,observation);
+      assert.equal(captured.favorite,'B');
+      assert.match(await rehearsal.locator('#listening-crew').textContent(),/Editor/u);
+      const fast=rehearsal.locator('#try-again button');
+      for(let i=0;i<2;i++) {
+        const version=results[2].exercise.versions[i];
+        const button=i===0?tests.first():fast.last();
+        await button.tap();
+        assert.equal(await fast.nth(i).getAttribute('aria-pressed'),'true');
+        assert.equal(await fast.nth(1-i).getAttribute('aria-pressed'),'false');
+        assert.equal(await tests.nth(i).getAttribute('aria-pressed'),'true');
+        const focused=i===0?rehearsal.locator('#pause'):button;
+        assert.equal(await focused.evaluate(n=>document.activeElement===n),true);
+        assert.ok(await fast.last().evaluate(n=>n.getBoundingClientRect().bottom<=innerHeight));
+        assert.match(await rehearsal.locator('#mode').textContent(),/^Directed check/u);
+        assert.equal(await rehearsal.locator('#records button').count(),0);
+        assert.equal(await rehearsal.locator('#turn').isVisible(),false);
+        assert.equal(await rehearsal.locator('#cut').isVisible(),version.cue!==null);
+        assert.equal(await rehearsal.locator('#side-'+version.side.toLowerCase()).getAttribute('aria-pressed'),'true');
+        assert.equal(await rehearsal.locator(version.placement==='signals'?'#signals':'#on-turn').getAttribute('aria-pressed'),'true');
+        assert.equal(await marker.isDisabled(),true);
+        assert.deepEqual(await data(),captured);
+        assert.equal(await rehearsal.locator('#sound').getAttribute('aria-pressed'),'false');
+      }
+      for(const width of [320,375,844,1280,375]) {
+        await rehearsal.setViewportSize({width,height:width===844?390:812});
+        assert.ok(await rehearsal.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),String(width));
+      }
+      await rehearsal.locator('#loose').tap();
+      assert.equal(await rehearsal.locator('#try-again [aria-pressed=true]').count(),0);
+      await fast.last().tap();
+      assert.equal(await rehearsal.locator('#secured').getAttribute('aria-pressed'),'true');
+      assert.deepEqual(await data(),captured);
+      await form.locator('button').tap();
+      await rehearsal.waitForURL('**/missions/*');
+      const onFilm=new URL(rehearsal.url()).pathname;
+      assert.notEqual(onFilm,reviewMission);
+      assert.equal(await worker.tick(),false);
+      await authorize(onFilm);
+      const filmReview=await complete(onFilm,3);
+      assert.deepEqual(filmReview.tasks.map(task=>task.specialist),
+        ['Sound Effects Designer','Editor','Audio & Performance Lead']);
+      const filmAdvice=missions.effects.suggestion(project,pair,toId(onFilm));
+      assert.equal(filmAdvice.review.mark.audio,'muted');
+      assert.equal(filmAdvice.review.mark.frame,Number(captured.frame));
+      assert.equal(filmAdvice.review.observation,observation);
+      assert.equal(filmAdvice.review.favorite,'B');
+      t.diagnostic('Film · '+filmAdvice.results[2].by+' · '+filmAdvice.results[2].exercise.question);
+      await rehearsal.reload();
+      await rehearsal.getByRole('link',{name:'Try the lead’s test'}).tap();
+      await rehearsal.waitForURL('**/scene?takes=*#team-check');
+      assert.equal(new URL(rehearsal.url()).searchParams.get('review'),toId(onFilm));
+      assert.equal(await rehearsal.locator('#team-check h2').textContent(),filmAdvice.results[2].exercise.question);
+      assert.deepEqual(errors,[]);
+      await rehearsal.close();
     }
     if (!live) {
       const voice=join(root,'review',a.audio.id);
@@ -480,6 +619,8 @@ for (const live of [false,true]) {
       changed[changed.length-1]^=1;
       try {
         await writeFile(voice,changed);
+        assert.equal((await send(reviewPath,{...note,requestId:randomUUID()})).status,409);
+        assert.equal((await send(directed)).status,409);
         for (const body of [undefined,{stamp}]) {
           const unavailable=await send(scene,body);
           assert.equal(unavailable.status,409);
@@ -532,6 +673,22 @@ for (const live of [false,true]) {
       assert.equal(prompts.length,4);
       assert.equal(missions.effects.audition(project,toId(fresh)).takes.sounds.length,2);
       assert.equal((await send(room+'?takes='+toId(queued))).status,404);
+      const fastPath=another+'/review?takes='+toId(queued);
+      const training=another+'/scene?takes='+toId(queued);
+      const stamped=await (await send(training)).text();
+      const instruction={...note,scopeId:params.scopeId,requestId:randomUUID(),mode:'replay',frame:'12',cue:'147',
+        observation:'I want room on a late turn.\n<tag> & a dollar $&',stamp:/name="stamp" value="([a-f0-9]{64})"/u.exec(stamped)[1]};
+      const check=await post(fastPath,instruction);
+      assert.equal(await post(fastPath,instruction),check);
+      assert.equal(details(check).state,'ready');
+      assert.equal((await send(scene+'&review='+toId(check))).status,404);
+      await complete(check,3);
+      const ready=await (await send(training+'&review='+toId(check))).text();
+      assert.ok(ready.includes('&lt;tag&gt;'));
+      assert.ok(!ready.includes('<tag>'));
+      assert.equal(prompts.length,4);
+      scope('mission',false);
+      assert.equal((await send(fastPath,{...instruction,requestId:randomUUID()})).status,409);
       pick.pair='other';
       const yolo=await post(path,{brief:'A personal recording of my grandmother singing.',requestId:randomUUID(),scopeId:scope('yolo')});
       assert.equal(details(yolo).state,'ready');

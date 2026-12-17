@@ -938,7 +938,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       throw new StudioError('Start a new weather pass to change its direction or source.', 409);
     }
     if (db.prepare(`SELECT 1 FROM mission_task WHERE mission_id = ? AND
-      coalesce(input -> '$.effectPlan', input -> '$.effectPair') IS NOT NULL`).get(missionId)) {
+      coalesce(input -> '$.effectPlan', input -> '$.effectPair', input -> '$.effectReview') IS NOT NULL`).get(missionId)) {
       throw new StudioError('Open Sound effects to change the brief or the two takes.', 409);
     }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.canvasQuestion') IS NOT NULL").get(missionId)) {
@@ -7054,6 +7054,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         toolSearchPlan: Boolean(firstInput?.specialistWork?.toolSearchPlan),
         automaticToolSearchScopeId: firstInput?.specialistWork?.toolSearchPlan?.automaticScopeId,
         toolResearch: firstInput?.specialistWork?.toolResearch,
+        effectReview: firstInput?.effectReview,
         effectPlan: firstInput?.effectPlan,
         effectPair: firstInput?.effectPair,
         engineStudy: firstInput?.engineResearch?.study,
@@ -7208,7 +7209,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             }
           }
           if (input?.researchTrial) trials.verify(projectId, task.agent_id, task.action, task.position, input);
-          if (input?.effectPlan || input?.effectPair) effects.verify(projectId,input,task.position);
+          if (input?.effectPlan || input?.effectPair || input?.effectReview) effects.verify(projectId,input,task.position);
           if (input?.engineResearch && input.engineResearch.scopeId !== current.id) {
             throw new StudioError('Permissions changed. Reopen the engine specialist.', 409);
           }
@@ -7525,8 +7526,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     },
     dispatchInput(claim) {
       const input = claim.input ? JSON.parse(claim.input) : undefined;
-      if (input?.effectPlan || input?.effectPair) {
-        try { effects.verify(claim.project_id,input,claim.position); }
+      if (input?.effectPlan || input?.effectPair || input?.effectReview) {
+        try { effects.verify(claim.project_id,input,claim.position,claim.mission_id); }
         catch { return {blockedReason:'Check the sound brief, its source and current permissions before continuing.'}; }
       }
       if (input?.engineResearch) {

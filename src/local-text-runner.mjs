@@ -1,3 +1,4 @@
+import { listeningTask } from './effect-review.mjs';
 import { designEffects, soundDesignerId } from './effect-design.mjs';
 import { browserQaProposal, browserQaProposalFormat, qaPlanningRole } from './browser-qa-plan.mjs';
 import { readGodotTuning, tuningFormat, tuningProposal } from './godot-tuning.mjs';
@@ -188,6 +189,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       : work?.comparison?.kind === 'casting' ? castAdvice(work.roleId, work.comparison)
       : work?.comparison?.kind === 'lip-sync' ? syncAdvice(work.roleId, work.comparison)
       : work?.comparison?.kind === 'voice' ? voiceAdvice(work.roleId, work.comparison)
+      : work?.comparison?.kind === 'cue-review' ? listeningTask(work.roleId,work.comparison,work.comparison.handoffs)
       : work?.comparison?.kind === 'listening' ? listeningAdvice(work.roleId, input.context.reports)
       : work?.comparison?.kind === 'sound' ? soundExercises(work.roleId, input.context.reports, Boolean(work.comparison.retake))
       : work?.comparison?.kind === 'film' ? coachingExercises(work.roleId, work.comparison) : undefined;

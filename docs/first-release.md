@@ -1224,6 +1224,14 @@ Choose **Hear both in The Second Bell** after the two WAVs finish. The scene is 
 
 [Playback timing](../test/cue-rehearsal.test.mjs) and [the disconnected browser](../test/earshot.test.mjs) cover a long wait, resuming inside a sound, changing sides, a corrupted take, and offline replay with both stereo sample streams.
 
+##### Put a moment to the crew
+
+In the signed-in scene, select **Mark for team** while watching, playing or replaying. The player pauses. Describe what you noticed and choose A, B, neither or undecided. Marking again updates the frame and settings while keeping your writing. Check the new frame before sending.
+
+The Sound Effects Designer suggests a listening test. The Editor joins for film timing. The Gameplay Designer joins for player input. That second specialist sees the first suggestion. The Audio & Performance Lead sees both and chooses which test to try. These local text roles choose among the scene's available comparisons. They work from your words, preference, the marked settings including mute, and measurements of both sounds. They receive no audio, pictures, original brief or private project title.
+
+With **Plan** allowed for **Local specialist conversations**, the normal mission approval or project YOLO setting applies. Choose **Try the lead’s test** on the completed mission. Use the two buttons beside the playhead to switch versions. Select your own turn to go back to it. A directed wait ends after six seconds. A long turn starts three seconds before the movement. Neither replay counts as your input or changes your verdict. The downloaded file leaves out the private form and history.
+
 ### Google Lyria music
 
 Studio drafts a single request to Google Lyria 3.5. The mission presents the exact prompt and requires approval to send it and use paid API access in both execution modes. Studio verifies the returned stereo MP3 with FFmpeg, then offers a private audition and a Library pin with a link to the source mission. A cut can use an excerpt of the exact pinned version. Studio keeps the Gemini API key in a host-only file and does not automatically retry generation.

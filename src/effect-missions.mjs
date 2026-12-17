@@ -4,10 +4,17 @@ import { draftEarshotCue, soundSpecialist } from './earshot-runner.mjs';
 import { effectStudies, proposalText, soundDesignerId, soundProposal } from './effect-design.mjs';
 import { completedCrew } from './crew-research.mjs';
 import { canConsultSpecialists, findSpecialist, specialistConsultant } from './specialist-roster.mjs';
-import { required, StudioError } from './studio-fields.mjs';
+import { listeningMoment, listeningPacket, listeningRoles, listeningTask, earPreferences } from './effect-review.mjs';
+import { choice, required, StudioError } from './studio-fields.mjs';
 
 const fingerprint = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const reopen = () => new StudioError('The direction or access changed. Open the sound brief again.', 409);
+
+export function pairStamp(pair) {
+  const tracks = pair.takes?.sounds.map(row => row.take?.audio.sha256);
+  if (!tracks || tracks.length!==2 || !tracks.every(Boolean)) throw new StudioError('Finish both sounds before trying them in a scene.',409);
+  return fingerprint([pair.digest,pair.takes.id,...tracks]);
+}
 
 export function effectMissions({ db, write, scope, create, insertTask, experimentWork, startReady, content, batchIdPattern }) {
   // Select one creator-approved direction or a completed staffing suggestion.
@@ -132,8 +139,17 @@ export function effectMissions({ db, write, scope, create, insertTask, experimen
     });
   }
 
-  function verify(projectId, input, position) {
+  function verify(projectId, input, position, dispatchMission) {
     const current = scope(projectId);
+    if (input.effectReview) {
+      const review=input.effectReview;
+      const role=listeningRoles(review.mark)[position-1]?.[0];
+      const packet=verifyListening(projectId,review);
+      if (!role || !canConsultSpecialists(current) || current.id!==review.scopeId ||
+          input.specialistWork?.roleId!==role || !isDeepStrictEqual(packet,input.specialistWork?.comparison)) throw reopen();
+      if (dispatchMission) input.specialistWork.comparison.handoffs=handoffs(projectId,dispatchMission,packet,review,position-1);
+      return;
+    }
     if (input.effectPlan) {
       const request = input.effectPlan;
       if (!canConsultSpecialists(current) || current.id !== request.scopeId || position !== 1 ||
@@ -182,5 +198,80 @@ export function effectMissions({ db, write, scope, create, insertTask, experimen
     return {...pair, versions, takes:{id, sounds, seed:Number(request.seed), seconds:Number(request.seconds)}};
   }
 
-  return { source, plan, render, verify, recent, audition };
+  function verifyListening(projectId, review) {
+    const pair=audition(projectId,review.planId,review.takes);
+    if (pairStamp(pair)!==review.stamp) throw reopen();
+    return listeningPacket(pair,review);
+  }
+
+  function discuss(projectId, planId, takes, fields, validateTask) {
+    return write(()=>{
+      const current=scope(projectId);
+      const {scopeId, requestId, stamp}=fields;
+      if (!batchIdPattern.test(requestId ?? '') || !canConsultSpecialists(current) || current.id!==scopeId) throw reopen();
+      const observation=required(fields.observation?.replace(/\r\n?/gu,'\n'),'What you noticed',380);
+      const favorite=choice(fields.favorite,earPreferences,'preference');
+      const mark=listeningMoment(fields);
+      const effectReview={scopeId,requestId,planId,takes,stamp,observation,favorite,mark};
+      const packet=verifyListening(projectId,effectReview);
+      const saved=prior(projectId,'effectReview',effectReview);
+      if (saved) return saved;
+      const tasks=listeningRoles(mark).map(([id,instructions])=>{
+        const role=findSpecialist(id);
+        const input=experimentWork(projectId, role, current);
+        // The original brief and source prompts are not required to test a
+        // marked moment. Keep the project type but leave out its title.
+        delete input.specialistWork.project.title;
+        input.effectReview=effectReview;
+        input.specialistWork.comparison=packet;
+        return {task:{specialist:role.name,agentId:specialistConsultant.id,action:'plan',instructions},input};
+      });
+      return save(projectId,current,'Check a moment in The Second Bell',observation,tasks,validateTask);
+    });
+  }
+
+  function reviewHistory(projectId, planId, takes) {
+    return db.prepare(`SELECT m.id, m.created_at, m.goal FROM mission m JOIN mission_task t ON t.mission_id=m.id
+      WHERE m.project_id=? AND t.position=1 AND t.input ->> '$.effectReview.planId'=?
+        AND t.input ->> '$.effectReview.takes'=? ORDER BY m.rowid DESC LIMIT 5`).all(projectId,planId,takes);
+  }
+
+  function handoffs(projectId, missionId, packet, review, through) {
+    const roles=listeningRoles(review.mark);
+    const rows=db.prepare(`SELECT t.position, t.specialist, t.input, r.answer, j.result -> '$.cueExercise' AS exercise
+      FROM mission m JOIN mission_task t ON t.mission_id=m.id
+      JOIN mission_run r ON r.task_id=t.id JOIN local_job j ON j.id=r.delivery_id AND j.task_id=t.id
+      WHERE m.project_id=? AND m.id=? AND t.position<=? AND t.action='plan' AND t.agent_id=?
+        AND j.provider='ollama' AND r.state='completed' AND j.status='completed' AND j.answer=r.answer
+      ORDER BY t.position`).all(projectId,missionId,through,specialistConsultant.id);
+    if (rows.length!==through) throw new StudioError('Complete the listening handoffs before trying the team’s check.',409);
+    const results=[];
+    for (const [i,row] of rows.entries()) {
+      const role=findSpecialist(roles[i][0]);
+      const {effectReview,specialistWork}=JSON.parse(row.input);
+      const data=JSON.parse(row.exercise);
+      if (row.position!==i+1 || row.specialist!==role.name || role.id!==specialistWork?.roleId ||
+          !isDeepStrictEqual(effectReview,review) || !isDeepStrictEqual(specialistWork.comparison,packet)) throw reopen();
+      let result;
+      try { result=listeningTask(role.id,packet,results).report(data.number); }
+      catch { throw reopen(); }
+      if (row.answer!==result.answer || !isDeepStrictEqual(result.data.cueExercise,data)) throw reopen();
+      results.push(data);
+    }
+    return results;
+  }
+
+  function suggestion(projectId, pair, id) {
+    const row=db.prepare(`SELECT t.input -> '$.effectReview' AS request FROM mission m
+      JOIN mission_task t ON t.mission_id=m.id AND t.position=1
+      WHERE m.project_id=? AND m.id=? AND t.input ->> '$.effectReview.planId'=? AND t.input ->> '$.effectReview.takes'=?`)
+      .get(projectId,id,pair.id,pair.takes.id);
+    if (!row) throw new StudioError('Open a review of this exact pair.',404);
+    const review=JSON.parse(row.request);
+    const packet=verifyListening(projectId,review);
+    const results=handoffs(projectId,id,packet,review,3);
+    return {id, review, results};
+  }
+
+  return { source, plan, render, verify, recent, audition, discuss, reviewHistory, suggestion };
 }

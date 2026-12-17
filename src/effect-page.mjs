@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { soundSpecialist } from './earshot-runner.mjs';
-import { canConsultSpecialists } from './specialist-roster.mjs';
+import { earPreferences, hearingModes, listeningPositions, versionName } from './effect-review.mjs';
+import { canConsultSpecialists, findSpecialist } from './specialist-roster.mjs';
 import { e, layout, projectPath, formatPostTime } from './studio-pages.mjs';
 
 export function effectSource(base, ref) {
@@ -15,6 +16,64 @@ export function effectSource(base, ref) {
 
 const request = scope => `<input type="hidden" name="scopeId" value="${e(scope.id)}">
   <input type="hidden" name="requestId" value="${randomUUID()}">`;
+
+const sceneLink = (base, review) =>
+  base + '/content/sounds/design/' + e(review.planId) + '/scene?takes=' + e(review.takes);
+
+export function exerciseHistory(base, mission) {
+  const review=mission.effectReview;
+  const {mode,frame,cue,side,placement,fit,audio}=review.mark;
+  const link=sceneLink(base,review);
+  return `<section class="review">
+    <h3>Your marked moment</h3>
+    <p>${e(hearingModes[mode])} · frame ${frame} · ${cue===null?'No turn':'Turn at frame '+cue} · ${e(fit)} hood</p>
+    <p>Sound ${side} · ${e(listeningPositions[placement])} · audio ${e(audio)} · preference ${e(earPreferences[review.favorite])}</p>
+    <p>The team works from your note, the marked timing and the two sound measurements. They have no audio or picture.</p>
+    ${mission.complete ? `<a class="action" href="${link}&amp;review=${e(mission.id)}#team-check">Try the lead’s test</a>` :
+      `<a href="${link}">Open the original pair in the scene</a>`}
+  </section>`;
+}
+
+function recommended(base, suggestion) {
+  const {id,results,review}=suggestion;
+  const {by,exercise}=results[2];
+  const member=e(findSpecialist(by).name);
+  const trial = (v,i)=>`<button type="button" data-sound-check="${e(JSON.stringify({...v, fit:review.mark.fit}))}">
+    Try ${i+1} · ${e(versionName(v))}</button>`;
+  return `<div id="team-check" class="lesson" role="region" aria-label="Team listening test">
+    <div><p class="label">Audio &amp; Performance Lead · ${member}’s test</p>
+    <h2>${e(exercise.question)}</h2><p>${e(exercise.why)}</p>
+    <p>Directed replays use the ${e(review.mark.fit)} hood. They leave your turns untouched.</p>
+    <a href="${base}/missions/${e(id)}">Review both handoffs</a></div>
+    <div class="cue-trials">${exercise.versions.map(trial).join('')}</div>
+  </div>`;
+}
+
+// The offline scene never includes these forms, previous notes or choices.
+export function listeningPanel(base, action, stamp, history, suggestion, scope, dispatch) {
+  const marker=canConsultSpecialists(scope) ? '<button id="mark-sound" type="button" disabled>Mark for team</button>' : '';
+  const form=marker ? `<form id="listening-note" action="${action}" method="post">
+    ${request(scope)}<input type="hidden" name="stamp" value="${stamp}">
+    ${['mode','frame','cue','fit','side','placement','audio'].map(k=>`<input type="hidden" name="${k}">`).join('')}
+    <p id="marked-sound" aria-live="polite">Watch the film or play. Select Mark for team at a moment you want to discuss.</p>
+    <label>What did you notice?<textarea required name="observation" rows="3" maxlength="380"
+      placeholder="B sounds like a warning. I want the turn to feel like my choice."></textarea></label>
+    <label>Your preference <select name="favorite" required><option value="">Choose</option>
+      ${Object.entries(earPreferences).map(([id,label])=>`<option value="${id}">${label}</option>`).join('')}</select></label>
+    <p id="listening-crew">The Sound Effects Designer and the Editor or Gameplay Designer suggest a test. The Audio &amp; Performance Lead picks one.</p>
+    <p>The team gets this note, your preference, the marked settings and sound measurements. You make the final call.</p>
+    <div class="listening-actions"><button disabled>${scope.mode==='mission'?'Review team mission':dispatch?'Ask the team':'Queue review'}</button>
+      <a href="#comparison">Back to sound controls</a></div>
+  </form>` : `<p><a href="${base}/missions?agents=1#scope">Allow Plan for Local specialist conversations</a> to bring in the sound team.</p>`;
+  const checks=suggestion ? recommended(base,suggestion) : '';
+  const note=`<section class="return" aria-labelledby="sound-team">
+    <h2 id="sound-team">Ask the sound team</h2>${form}
+    ${history.length ? `<details><summary>Recent reviews of this pair</summary><ol>
+      ${history.map(h=>`<li><a href="${base}/missions/${e(h.id)}">${e(h.goal)}</a></li>`).join('')}
+    </ol></details>` : ''}
+  </section>`;
+  return {marker,checks,note};
+}
 
 export function effectBriefPage(project, scope, ref, recent, dispatch) {
   const base = projectPath(project.id);
