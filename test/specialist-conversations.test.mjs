@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { pairOfCues, panelPlan, panelRequest } from '../src/panel-pair.mjs';
+import { requestedWords, replyWords } from '../src/short-replies.mjs';
 import { researchReply } from '../fixtures/engine-investigation.mjs';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -18,6 +20,253 @@ import { engineReference, specialistConsultant, specialistTeams, studioLeadershi
 import { releasePlatforms } from '../src/release-details.mjs';
 import { engineStudy, independentReview } from '../src/engine-research.mjs';
 import { fetchEngineRelease, releaseSource } from '../src/engine-release-reader.mjs';
+
+test('the artist can vary the image but cannot write a trigger or reassign an approved decision', () => {
+  const d={id:randomUUID(),title:'The violin on the ferry',outcome:'accepted',
+    direction:'Film · At the second bell\nPlay · Only when I turn\nThe violin stays hidden until then.'};
+  const ask='Give one board panel each for Film and Play. Under 35 words.';
+  const role='storyboard-artist';
+  const other={...d,id:randomUUID()};
+  assert.equal(panelRequest(role,ask,'',[d],34),d.id);
+  assert.equal(panelRequest(role,ask,'open',[d],34),undefined);
+  assert.equal(panelRequest(role,'Which angle should I use?','',[d],34),undefined);
+  assert.equal(panelRequest(role,ask,'',[],34),undefined);
+  assert.equal(panelRequest('editor',ask,'',[d]),undefined);
+  assert.throws(()=>panelRequest('editor',ask,d.id,[d]),/Storyboard Artist/u);
+  assert.throws(()=>panelRequest(role,ask,'',[d,other]),/Choose which/u);
+  assert.throws(()=>panelRequest(role,ask,d.id,[other]),/current accepted/u);
+  assert.throws(()=>panelRequest(role,ask,d.id,[d],15),/at least 16/u);
+  for (const fields of [{outcome:'rejected'},{replaced_by:other.id},{direction:d.direction+'\nFilm · Dial back'},
+    {direction:'Play · After I answer'},{direction:'Film · \nPlay · When I do'}]) {
+    assert.equal(pairOfCues({...d,...fields}),undefined);
+  }
+  const selected=panelPlan({roleId:role,panelId:d.id,maxWords:34},[other,d]);
+  const film={size:'wide',focus:'right',move:'push'};
+  const play={size:'close',focus:'left',move:'still'};
+  for (const bad of [{film,play,trigger:'Wait'}, {film}, {film:{...film,cue:'Wait'},play},
+    {film,play:{...play,move:'fly'}}, {film:null,play}]) assert.throws(()=>selected.read(JSON.stringify(bad)));
+  const plan=selected.read(JSON.stringify({film,play}));
+  assert.deepEqual(plan.data.panelPair,{source:d.id,film,play});
+  assert.equal(plan.answer,'The violin on the ferry\nFilm · At the second bell\nWide · Right · Push in\nPlay · Only when I turn\nClose · Left · Hold');
+  const tight=panelPlan({roleId:role,panelId:d.id,maxWords:16},[d]).read(JSON.stringify({film:play,play}));
+  assert.equal(replyWords(tight.answer),16);
+  assert.match(tight.answer,/^Film · At the second bell\n/u);
+});
+
+test('the Storyboard Artist uses the exact accepted cue lines from this project, including older choices', async t => {
+  const workspace = await realpath(await mkdtemp(join(tmpdir(),'gamebrain-two-panels-')));
+  const store = openStudio(join(workspace,'studio.sqlite'));
+  const {missions,projectDecisions}=store;
+  const modelInputs=[];
+  const shots={film:{size:'medium',focus:'center',move:'pull'},play:{size:'close',focus:'left',move:'still'}};
+  const backend={provider:'ollama',model:'fixture:panels',async installedDigest(){return 'b'.repeat(64);},
+    async complete(request){
+      modelInputs.push(request);
+      const proposal=modelInputs.length===1?{...shots,cue:'automatic turn'}:shots;
+      return {complete:true,message:{role:'assistant',content:JSON.stringify(proposal)}};
+    }};
+  const runner=createProductionRunner({openBot:{async listAgents(){return [];}},
+    localText:createLocalTextRunner({jobs:store.ollamaJobs,backend})});
+  const accessKey=randomUUID();
+  const app=createStudioServer({store,runner,accessKey}).listen(0,'127.0.0.1');
+  let browser;
+  t.after(async()=>{
+    await browser?.close();
+    await new Promise(resolve=>app.close(resolve));
+    await runner.stop();
+    store.close();
+    await rm(workspace,{recursive:true,force:true});
+  });
+  await once(app,'listening');
+  const origin='http://127.0.0.1:'+app.address().port;
+  let cookie='';
+  const send=(url,fields,guest=false)=>fetch(origin+url,{method:fields?'POST':'GET',headers:{Origin:origin,Cookie:guest?'':cookie},
+    redirect:'manual',body:fields?new URLSearchParams(fields):undefined});
+  cookie=(await send('/studio/sign-in',{key:accessKey})).headers.get('set-cookie').split(';')[0];
+  const make=()=>store.createProject({title:'North Sound',media:'film',creator:'Studio',description:'A distant bell.'});
+  const project=make(), other=make();
+  const base='/studio/projects/'+project;
+  const artist=base+'/team/storyboard-artist';
+  const decisions=base+'/decisions';
+  const d={id:randomUUID(),title:'The violin on the empty ferry',outcome:'accepted',
+    direction:'Film · At the second bell\nPlay · Only when I turn\nThe violin stays out of sight until that moment.',
+    rationale:'The player may wait.'};
+  const keep=(data,owner=project)=>projectDecisions.record(owner,{...d,id:randomUUID(),...data});
+  const otherId=keep({},other);
+  const rejected=keep({outcome:'rejected'});
+  keep(d);
+  for(let i=0;i<8;i++) keep({title:'Spot '+i,direction:'Camera on the pier.'});
+  assert.ok(!projectDecisions.context(project).some(item=>item.id===d.id));
+  const scope=missions.saveScope(project,{workspace,mode:'mission',agentIds:[specialistConsultant.id],actions:['plan']});
+  const url=artist+'?panel='+d.id;
+  const guest=await send(url,undefined,true);
+  assert.equal(guest.status,303);
+  assert.equal(guest.headers.get('location'),'/studio/sign-in');
+  for(const id of [otherId,rejected]) assert.equal((await send(artist+'?panel='+id)).status,409);
+  assert.equal((await send(url+'&panel='+d.id)).status,400);
+  const fields={id:randomUUID(),message:'Give one board panel each for Film and Play. Under 35 words.',panel:d.id};
+  const token='Ask for Film and Play panels';
+  assert.match(await (await send(decisions)).text(),new RegExp(token));
+  assert.equal((await send(artist,{...fields,panel:otherId})).status,409);
+  assert.equal((await send(artist,{...fields,panel:rejected})).status,409);
+  assert.equal((await send(artist,{...fields,message:'At most 4 words.'})).status,400);
+  assert.equal((await send(artist,{...fields,panel:d.id})).status,303);
+  assert.equal((await send(artist,fields)).status,303);
+  assert.equal((await send(artist,{...fields,panel:'open'})).status,409);
+  const thread=()=>missions.consultations.thread(project,'storyboard-artist',1).messages;
+  assert.equal(thread().length,1);
+  const post=thread()[0];
+  const mission=base+'/missions/'+post.mission_id;
+  const draft=missions.details(project,post.mission_id);
+  assert.equal(draft.tasks.length,1);
+  assert.equal(draft.projectDecisions.length,8);
+  assert.equal(draft.projectDecisions[0].id,d.id);
+  assert.equal(draft.scope_id,null);
+  assert.equal(missions.scope(project).id,scope);
+  if (process.env.GAMEBRAIN_TEST_CHROMIUM) {
+    const {chromium}=await import('playwright-core');
+    browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,headless:true});
+    const ctx=await browser.newContext({viewport:{width:375,height:812},hasTouch:true});
+    await ctx.addCookies([{url:origin,name:cookie.split('=')[0],value:cookie.slice(cookie.indexOf('=')+1)}]);
+    const screen=await ctx.newPage();
+    await screen.goto(origin+decisions);
+    await screen.getByRole('link',{name:token}).tap();
+    await screen.waitForURL(origin+url+'#board-question');
+    assert.equal(await screen.locator('select[name=panel]').inputValue(),d.id);
+    assert.match(await screen.locator('textarea[name=message]').inputValue(),/one panel each/u);
+    assert.ok(await screen.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  }
+  const next=keep({supersedes:d.id,direction:'Film · After the fog\nPlay · At the door'});
+  assert.equal((await send(url)).status,409);
+  const frozen=await (await send(mission)).text();
+  assert.match(frozen,/Two panels for The violin on the empty ferry/u);
+  assert.match(frozen,/Reply limit · 34 words/u);
+  assert.ok(!frozen.includes('At the door'));
+  assert.equal((await send(artist,{...fields,id:randomUUID()})).status,409);
+  assert.equal((await send(artist,fields)).status,303);
+  const worker=createMissionWorker({missions,runner,interval:0});
+  assert.equal(await worker.tick(),false);
+  assert.equal((await send(mission+'/authorize',{mode:'mission',reviewed:draft.reviewKey})).status,303);
+  assert.equal(await worker.tick(),true);
+  await runner.stop();
+  assert.equal(await worker.tick(),true);
+  assert.equal(missions.details(project,post.mission_id).scope_id,scope);
+  const completed=thread()[0];
+  assert.equal(completed.run_state,'completed',completed.last_error ?? completed.answer);
+  assert.equal(modelInputs.length,2);
+  for (const request of modelInputs) {
+    assert.equal(JSON.parse(request.messages[1].content).selectedDirection.direction,d.direction);
+    assert.ok(!JSON.stringify(request).includes(next));
+    assert.ok(!JSON.stringify(request).includes('automatic turn'));
+    assert.ok(!JSON.stringify(request).includes(workspace));
+  }
+  assert.equal(completed.answer,'The violin on the empty ferry\nFilm · At the second bell\nMedium · Center · Pull back\nPlay · Only when I turn\nClose · Left · Hold');
+  assert.equal(replyWords(completed.answer),23);
+  assert.equal(store.conversation(project).recent.filter(m=>m.role_id).length,0);
+  assert.equal((await send(artist+'/'+post.id+'/share',{})).status,303);
+  assert.equal(store.conversation(project).recent.filter(m=>m.role_id)[0].body,completed.answer);
+});
+
+test('only an explicit closing sentence sets a whole-reply limit', () => {
+  for (const [q,n] of [
+    ['Give two panels. Under 35 words.',34],
+    ['What should the HUD show? Answer in at most 20 words.',20],
+    ['Pitch a clue\nFewer than 11 words',10],
+    ['Reply with no more than 1 word.',1],
+    ['Make a tagline. 5 words max!',5],
+    ['One condition. 150 words or fewer.',150],
+    ['Keep each line under 35 words.'],
+    ['She says “Under 35 words.”'],
+    ['Under 35 words. Then give me a longer example.'],
+    ['At most 151 words.'],['Under 1 word.'],['0 words max.']
+  ]) assert.equal(requestedWords(q),n,q);
+  assert.equal(replyWords("Film · At the second bell.\nPlay · Only when I turn."),10);
+  assert.equal(replyWords("What’s Mina’s cue? • 54.5"),4);
+});
+
+test('short specialist answers retry privately and preserve both timing decisions', async t => {
+  const workspace = await realpath(await mkdtemp(join(tmpdir(),'gamebrain-short-question-')));
+  const store = openStudio(join(workspace,'studio.sqlite'));
+  const {missions} = store;
+  const requestLog = [];
+  const answer = 'Film · At the second bell.\nPlay · Only when I turn.';
+  const secret = 'Previous draft must never be copied into the retry or thread.';
+  const tries = [secret, answer, secret, secret, null, 'Wait.', secret];
+  let digest = 'a'.repeat(64);
+  const backend = { provider:'ollama', model:'fixture:brief',
+    async installedDigest() { return digest; },
+    async complete(request) {
+      requestLog.push(structuredClone(request));
+      const content = tries.shift();
+      if (!tries.length) digest = 'f'.repeat(64);
+      return { complete:content!==null, truncated:content===null, message:{role:'assistant',content:content ?? 'cut off'} };
+    }
+  };
+  const runner = createProductionRunner({openBot:{async listAgents(){return [];}},
+    localText:createLocalTextRunner({jobs:store.ollamaJobs,backend})});
+  const accessKey = randomUUID();
+  const server = createStudioServer({store,runner,accessKey}).listen(0,'127.0.0.1');
+  t.after(async()=>{
+    await new Promise(resolve=>server.close(resolve));
+    await runner.stop();
+    store.close();
+    await rm(workspace,{recursive:true,force:true});
+  });
+  await once(server,'listening');
+  const origin='http://127.0.0.1:'+server.address().port;
+  let cookie='';
+  async function post(path,fields) {
+    const response=await fetch(origin+path,{method:'POST',redirect:'manual',
+      headers:{Origin:origin,Cookie:cookie},body:new URLSearchParams(fields)});
+    assert.equal(response.status,303,await response.text());
+    return response.headers;
+  }
+  cookie=(await post('/studio/sign-in',{key:accessKey})).get('set-cookie').split(';')[0];
+  const project=store.createProject({title:'Ferry',media:'film',creator:'Studio',description:'A distant bell.'});
+  const role='storyboard-artist';
+  const base='/studio/projects/'+project;
+  const route=base+'/team/'+role;
+  const worker=createMissionWorker({missions,runner,interval:0});
+  missions.saveScope(project,{workspace,mode:'yolo',agentIds:[specialistConsultant.id],actions:['plan']});
+  const thread=()=>missions.consultations.thread(project,role,1).messages;
+  const ask=async message=>{
+    const id=randomUUID();
+    await post(route,{id,message});
+    await post(route,{id,message});
+    assert.equal(thread().filter(m=>m.id===id).length,1);
+    assert.equal(await worker.tick(),true);
+    await runner.stop();
+    assert.equal(await worker.tick(),true);
+    return thread().at(-1);
+  };
+  const first=await ask('Two timing cues. Under 11 words.');
+  assert.equal(first.run_state,'completed',first.last_error);
+  assert.equal(first.max_words,10);
+  assert.equal(first.answer,answer);
+  assert.equal(requestLog.length,2);
+  assert.match(requestLog[0].messages[0].content,/at most 10 words/u);
+  assert.match(requestLog[1].messages[0].content,/11 words/u);
+  assert.deepEqual(requestLog[0].messages[1],requestLog[1].messages[1]);
+  await post(route+'/'+first.id+'/share',{});
+  assert.equal(store.conversation(project).recent.filter(m=>m.role_id).at(-1).body,answer);
+  const failed=await ask('One verb. At most 1 word.');
+  assert.equal(failed.run_state,'failed');
+  assert.match(failed.last_error ?? failed.answer,/1-word limit/u);
+  assert.equal(requestLog.length,4);
+  assert.throws(()=>missions.consultations.share(project,role,failed.id),/completed|finished|complete/iu);
+  const trimmed=await ask('Choose a response. At most 1 word.');
+  assert.equal(trimmed.answer,'Wait.');
+  assert.equal(requestLog.length,6);
+  const drift=await ask('Try again. At most 4 words.');
+  assert.equal(drift.run_state,'failed');
+  assert.match(drift.last_error ?? drift.answer,/approved model changed/iu);
+  assert.equal(requestLog.length,7);
+  const html=await (await fetch(origin+route,{headers:{Cookie:cookie}})).text();
+  assert.match(html,/10 of 10 words/u);
+  assert.ok(!JSON.stringify(requestLog).includes(secret));
+  assert.ok(!html.includes(secret));
+  assert.ok(!html.includes('cut off'));
+});
 
 test('the independent reviewer can only prioritize supplied evidence and a next check', () => {
   const review = independentReview({ sources: { repository: 'The README mentions Godot 3.' },

@@ -2993,6 +2993,18 @@ On December 5, 2026, a 390-pixel Chrome session used the installed Qwen model in
 
 Open **Team** and search by a craft, tool or task. Try **transparent PNG**, **Earshot**, **forum fixes** or **game engine**. Each specialist describes what they will check. The review councils work from a saved revision.
 
+For a short private reply, end your question with a separate sentence such as **Under 35 words.** or **At most 50 words.** The first allows 34 words and the second allows 50. Studio saves that limit with the question and counts the entire answer, including labels. The supported maximum is 150 words. If the first draft runs long, the same local model can try once more. Only a complete answer within the limit is available to share. Instructions about a character’s lines or the size of a particular panel stay in the creative brief.
+
+#### Board one moment for film and play
+
+Save a decision with the intended triggers on separate lines. For example, use **Film · At the second bell** and **Play · Only when I turn**. Add any staging notes below them. In **Project decisions**, select **Ask for Film and Play panels**. This opens the Storyboard Artist’s question form. Review the wording before sending.
+
+The artist chooses the shot size, focus area and movement for each panel. Studio inserts the two saved cue lines exactly. The artist can frame a moment differently without assigning the player a new action. These are written camera plans. They do not alter any shots or input.
+
+In a conversation with the Storyboard Artist, you can also ask for “one board panel each for Film and Play” when there’s one current pair among the recent decisions. With multiple pairs, select one by name. Choose **Open reply** for general advice. The question keeps the approved decision as it stood when drafted. Check the direction and word limit on the mission before approval. If you revise the decision, use it for a new question. Only selected replies go to Canvas.
+
+[Conversation checks](../test/specialist-conversations.test.mjs) cover role and project isolation, the phone layout, older decisions, replies after a revision, rejection of extra cues and the short answer limit.
+
 #### Research an engine problem
 
 Starting from [a crew suggestion](#ask-the-project-lead-to-suggest-a-crew) opens this form with your original question. For briefs over 600 characters the full text appears above a blank question. Choose one problem. Version and platform hints come from your words and can miss context, especially across systems. Edit them before sending. Opening the form makes no public request. Public searches below use the fields you choose. The local team sees your submitted question and source notes.

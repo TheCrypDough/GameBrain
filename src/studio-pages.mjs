@@ -86,6 +86,8 @@ import { sourceReviewLimits } from './source-files.mjs';
 import { sourceSpecialist } from './source-review.mjs';
 import { maxScreenshotBytes } from './workbench-files.mjs';
 import { androidRetestResults, browserRetestResults, desktopRetestResults, findingLimits, replyEvidence, retestReleasePath, retestResults } from './workbench-store.mjs';
+import { pairOfCues, panelArtist } from './panel-pair.mjs';
+import { replyWords } from './short-replies.mjs';
 import { specialistMessageLimit } from './specialist-conversations.mjs';
 import { toolCandidateLimit, toolQueryLimit, toolQuestionLimit, toolResearchRoleId } from './tool-search.mjs';
 import { canConsultSpecialists, engineReference, findSpecialist, leadershipNames, specialistConsultant, specialistTeams, studioLeadership } from './specialist-roster.mjs';
@@ -4171,6 +4173,7 @@ export function projectDecisionsPage({ project, page, hasOlder, decisions, reply
       ${decisions.length ? `<ol class="index">${decisions.map(item => `<li class="review" id="decision-${e(item.id)}">
         ${decisionEntry(item)}${decisionOrigin(back, item.origin)}<p class="muted">${utcTime(item.created_at)} · ${item.replaced_by ? 'Superseded' : 'Current'}${item.prior_title ? ` · Revises ${e(item.prior_title)}` : ''}</p>
         ${!item.replaced_by && item.outcome === 'accepted' ? `<p><a href="${back}/content/sounds/design?decision=${e(item.id)}">Design sound for this decision</a></p>` : ''}
+        ${pairOfCues(item) ? `<p><a href="${back}/team/${panelArtist}?panel=${e(item.id)}#board-question">Ask for Film and Play panels</a></p>` : ''}
         ${item.replaced_by ? '' : `<details><summary>Revise ${e(item.title)}</summary>${decisionForm(path, item)}</details>`}</li>`).join('')}</ol>` : '<p>Record the first decision for this project.</p>'}
       ${page > 1 || hasOlder ? `<nav class="row" aria-label="Decision history pages">
         ${page > 1 ? `<a href="${path}?page=${page - 1}">Newer decisions</a>` : ''}
@@ -7935,6 +7938,7 @@ export function specialistConversationPage(project, role, history, scope, guides
             <time datetime="${e(message.created_at)}">${e(formatPostTime.format(new Date(message.created_at)))}</time></header>
             <p class="prose">${e(message.body)}</p>
             ${finished ? `<div class="review"><strong>${e(role.name)}</strong><p class="prose">${e(message.answer)}</p>
+              ${message.max_words ? `<p class="muted">${replyWords(message.answer)} of ${e(message.max_words)} ${message.max_words===1?'word':'words'}</p>` : ''}
               ${message.shared_at === null ? `<form method="post" action="${path}/${e(message.id)}/share">
                 <button class="quiet">Share reply to Canvas</button></form>`
               : `<a href="${base}#conversation">Shared to Canvas</a>`}</div>`
@@ -7947,7 +7951,20 @@ export function specialistConversationPage(project, role, history, scope, guides
         ? `<p><a class="quiet" href="${path}">Refresh replies</a></p>` : ''}
       ${canConsultSpecialists(scope) ? `<form class="conversation-composer" method="post" action="${path}">
         <input type="hidden" name="id" value="${randomUUID()}">
-        ${area('message', `Message for ${e(role.name)}`, specialistMessageLimit)}
+        ${history.panels?.length ? `<div id="board-question">
+          <label>Two storyboard panels<select name="panel">
+            <option value="">Automatic for a pair request</option>
+            <option value="open">Open reply</option>
+            ${options(Object.fromEntries(history.panels.map(item=>[item.id,item.title])),history.selected?.id)}
+          </select></label>
+          <details><summary>Review the available cue lines</summary>
+            ${history.panels.map(item=>`<p><strong>${e(item.title)}</strong></p><p class="prose">${e(item.direction)}</p>`).join('')}
+          </details>
+          <p class="muted">Choose a decision or ask for “one panel each for Film and Play”. You set both triggers. The artist chooses framing, focus and movement. Choose Open reply for other advice.</p>
+        </div>` : ''}
+        ${area('message', `Message for ${e(role.name)}`, specialistMessageLimit, history.selected
+          ? 'Give one panel each for Film and Play. Keep my triggers and show me two ways to frame the moment.' : '')}
+        <p class="muted">For a short reply, end with a separate sentence like “Under 35 words.”</p>
         ${voice ? voiceDraft('message') : ''}
         <button class="action">${scope.mode === 'yolo' ? 'Ask specialist' : 'Draft question for approval'}</button>
       </form>` : `<p><a href="${base}/missions?agents=1#scope">Allow Plan for local specialist conversations</a></p>`}
@@ -9544,6 +9561,10 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
       ${mission.artInspection ? `<p><a href="${projectPath(project.id)}/art-direction/${e(mission.artInspection.image.versionId)}">Image under review ·
         ${e(mission.artInspection.image.title)} · ${e(mission.artInspection.image.label)}</a></p>` : ''}
       ${mission.gameDesignVersion ? `<p><a href="${projectPath(project.id)}/game-design/${e(mission.gameDesignVersion)}">Game design · Version ${e(mission.gameDesignVersion)}</a></p>` : ''}
+      ${mission.consultation?.panel_id ? mission.projectDecisions.filter(d=>d.id===mission.consultation.panel_id)
+        .map(d=>`<div class="review"><h3>Two panels for ${e(d.title)}</h3>
+          <p class="prose">${e(d.direction)}</p><p>The artist uses the cues saved with this question. They stay fixed if the project decision changes later.</p></div>`).join('') : ''}
+      ${mission.consultation?.max_words ? `<p>Reply limit · ${e(mission.consultation.max_words)} ${mission.consultation.max_words===1?'word':'words'}. Studio can ask once more for a shorter answer.</p>` : ''}
       ${mission.projectDecisions?.length ? `<details><summary>Decisions used for this mission</summary>
         <ul class="index">${mission.projectDecisions.map(decision => `<li>${decisionEntry(decision)}</li>`).join('')}</ul>
         <p><a href="${projectPath(project.id)}/decisions">Open project decisions</a></p></details>` : ''}

@@ -1,3 +1,5 @@
+import { pairOfCues, panelArtist, panelRequest } from './panel-pair.mjs';
+import { requestedWords } from './short-replies.mjs';
 import { canConsultSpecialists, findSpecialist, specialistConsultant } from './specialist-roster.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 
@@ -69,6 +71,15 @@ export function createSpecialistConversations(db, write, { project, scope, creat
     return { specialistGuides: guideReferences(projectId, roleId), specialistModel: modelReference(projectId, roleId) };
   }
 
+  function selectedDecisions(projectId, panel) {
+    const current = projectDecisions.context(projectId);
+    if (!panel || panel==='open' || current.some(d=>d.id===panel)) return current;
+    const older = db.prepare(`SELECT d.id,d.title,d.direction,d.outcome,d.rationale FROM project_decision d
+      WHERE d.project_id=? AND d.id=? AND NOT EXISTS(SELECT 1 FROM project_decision n WHERE n.supersedes=d.id)`).get(projectId,panel);
+    if (!pairOfCues(older)) throw new StudioError('Choose a current pair of cues from this project.',409);
+    return [older,...current.slice(0,-1)];
+  }
+
   return {
     guides,
     guideReferences,
@@ -110,16 +121,18 @@ export function createSpecialistConversations(db, write, { project, scope, creat
         db.prepare('INSERT INTO specialist_guide VALUES (?, ?, ?)').run(projectId, roleId, versionId);
       });
     },
-    ask(projectId, roleId, { id, message, scopeId, expectedModel }) {
+    ask(projectId, roleId, { id, message, scopeId, expectedModel, panel='' }) {
       const role = findSpecialist(roleId);
       if (!role) throw new StudioError('Specialist not found.', 404);
       if (typeof id !== 'string' || !messageId.test(id)) throw new StudioError('Refresh the conversation before sending a message.');
       const body = required(message, 'Message', specialistMessageLimit);
+      const maxWords = requestedWords(body);
       return write(() => {
         const { title, media, description } = project(projectId);
-        const existing = db.prepare('SELECT * FROM specialist_message WHERE id = ?').get(id);
+        const existing = db.prepare(`SELECT c.*, t.input ->> '$.consultation.panelRequest' AS panel
+          FROM specialist_message c JOIN mission_task t ON t.mission_id=c.mission_id AND t.position=1 WHERE c.id=?`).get(id);
         if (existing) {
-          if (existing.project_id !== projectId || existing.role_id !== roleId || existing.body !== body) {
+          if (existing.project_id !== projectId || existing.role_id !== roleId || existing.body !== body || (existing.panel ?? '')!==panel) {
             throw new StudioError('This message was already submitted. Start a new message to ask something different.', 409);
           }
           return { id, missionId: existing.mission_id };
@@ -134,30 +147,43 @@ export function createSpecialistConversations(db, write, { project, scope, creat
         if (expectedModel !== undefined && JSON.stringify(settings.specialistModel ?? null) !== JSON.stringify(expectedModel)) {
           throw new StudioError('The specialist model setting changed. Open the conversation before asking again.', 409);
         }
-        const missionId = create(projectId, { title: `Consult ${role.name}`, briefId: brief?.id,
+        const decisions = selectedDecisions(projectId, panel);
+        const panelId = panelRequest(roleId, body, panel, decisions, maxWords);
+        const missionId = create(projectId, { title: panelId ? 'Board the Film and Play cues' : `Consult ${role.name}`, briefId: brief?.id,
           goal: `Get ${role.name} advice for the project.` });
-        const decisions = projectDecisions.context(projectId);
         insertTask(missionId, 1, { specialist: role.name, agentId: specialistConsultant.id, action: 'plan', instructions: body },
           { workspace: current.workspace, ...settings, ...(decisions.length && { projectDecisions: decisions }),
-            consultation: { roleId, project: { title, media, description }, brief: brief?.body } });
+            consultation: { roleId, project: { title, media, description }, brief: brief?.body, ...(maxWords && {maxWords}),
+              ...(panel && {panelRequest:panel}), ...(panelId && {panelId}) } });
         db.prepare('INSERT INTO specialist_message (id, project_id, role_id, body, mission_id, created_at) VALUES (?, ?, ?, ?, ?, ?)')
           .run(id, projectId, roleId, body, missionId, new Date().toISOString());
         if (current.mode === 'yolo') startReady(missionId, current);
         return { id, missionId };
       });
     },
-    thread(projectId, roleId, page) {
+    thread(projectId, roleId, page, panel) {
       project(projectId);
       const offset = (page - 1) * pageSize;
       if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(offset)) throw new StudioError('Choose a valid conversation page.');
       const messages = db.prepare(`
-        SELECT c.*, m.state, m.scope_id, r.state AS run_state, r.answer, r.last_error
+        SELECT c.*, m.state, m.scope_id, r.state AS run_state, r.answer, r.last_error, t.input ->> '$.consultation.maxWords' AS max_words
         ${replies} WHERE c.project_id = ? AND c.role_id = ? ORDER BY c.rowid DESC LIMIT ? OFFSET ?
       `).all(projectId, roleId, pageSize + 1, offset);
-      return { page, messages: messages.slice(0, pageSize).reverse(), hasOlder: messages.length > pageSize };
+      const result = { page, messages: messages.slice(0, pageSize).reverse(), hasOlder: messages.length > pageSize };
+      if (roleId===panelArtist) {
+        result.panels = selectedDecisions(projectId,panel).filter(pairOfCues);
+        if (panel!==undefined) {
+          result.selected = result.panels.find(d=>d.id===panel);
+          if (!result.selected) throw new StudioError('Choose a current decision with both cues.',409);
+        }
+      }
+      return result;
     },
     byMission(missionId) {
-      return db.prepare('SELECT id, role_id FROM specialist_message WHERE mission_id = ?').get(missionId);
+      return db.prepare(`SELECT c.id,c.role_id,t.input ->> '$.consultation.panelId' AS panel_id,
+        t.input ->> '$.consultation.maxWords' AS max_words
+        FROM specialist_message c JOIN mission_task t ON t.mission_id=c.mission_id AND t.position=1
+        WHERE c.mission_id=?`).get(missionId);
     },
     recentHandoffs(missionId) {
       return db.prepare(`

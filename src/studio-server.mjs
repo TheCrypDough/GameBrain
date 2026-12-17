@@ -7104,7 +7104,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             throw new StudioError('Open one crew suggestion or one timing review.');
           }
           if (method === 'GET' && !messageId && !settings) {
-            const history = conversations.thread(projectId, roleId, Number(url.searchParams.get('page') ?? 1));
+            const [panel,duplicatePanel] = url.searchParams.getAll('panel');
+            if (panel!==undefined && (roleId!=='storyboard-artist' || duplicatePanel!==undefined || performance || crewSource)) {
+              throw new StudioError('Choose one decision for the Storyboard Artist.');
+            }
+            const history = conversations.thread(projectId, roleId, Number(url.searchParams.get('page') ?? 1),panel);
             const voice = enabled && enableDictation(response);
             if (enabled && !voice && engineReference(role)) response.setHeader('Content-Security-Policy',
               response.getHeader('Content-Security-Policy') + "; script-src 'self'; connect-src 'self'");

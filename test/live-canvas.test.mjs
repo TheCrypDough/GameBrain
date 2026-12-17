@@ -1568,14 +1568,21 @@ test('a creator can carry an experiment into a private game edit and compare it 
   assert.ok(prompts.at(-1).includes(edit.experimentChange) && prompts.at(-1).includes(observation.brief));
   assert.ok(!prompts.at(-1).includes(plan.change));
   const candidate = updated.prototype.revisionId;
+  async function testTwoTaps(tab, expected) {
+    const player = tab.frameLocator('iframe.web-player');
+    // Keep both taps back to back. Touch injection may resolve before the
+    // iframe handles the second click. Check the independent move counter
+    // before comparing the pulse, even for the one-dot original.
+    for (let i = 0; i < 2; i++) await player.locator('#action').tap();
+    await player.locator('#moves').filter({ hasText: /^2$/u }).waitFor({ state: 'attached', timeout: 3000 });
+    assert.equal(await player.locator('#pulse').innerText(), expected);
+  }
   const html = await (await request(canvas + '?revision=' + candidate)).text();
   assert.ok(html.includes(plan.question) && html.includes('name="experimentNoteId" value="' + id + '"'));
   if (chrome) {
     const tab = await page(375);
     await tab.goto(origin + canvas + '?revision=' + candidate);
-    const player = tab.frameLocator('iframe.web-player');
-    for (let i = 0; i < 2; i++) await player.locator('#action').tap();
-    assert.equal(await player.locator('#pulse').innerText(), '●●');
+    await testTwoTaps(tab, '●●');
     const compare = tab.getByRole('button', { name: 'Compare with original' });
     await compare.scrollIntoViewIfNeeded();
     const response = tab.waitForResponse(r => r.url() === origin + base + '/comparisons');
@@ -1623,9 +1630,7 @@ test('a creator can carry an experiment into a private game edit and compare it 
     const tab = await page(375);
     for (const [version, expected] of [[third, '★★'], [candidate, '●●'], [revisionId, '●']]) {
       await tab.goto(origin + canvas + '?revision=' + version);
-      const player = tab.frameLocator('iframe.web-player');
-      for (let i = 0; i < 2; i++) await player.locator('#action').tap();
-      assert.equal(await player.locator('#pulse').innerText(), expected);
+      await testTwoTaps(tab, expected);
       if (version === third) {
         assert.ok((await tab.locator('[data-experiment]').innerText()).includes(advice.tasks[2].answer));
         assert.equal(await tab.locator('[name=experimentNoteId]').inputValue(), direction.requestId);
