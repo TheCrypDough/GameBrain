@@ -8,9 +8,13 @@ func run():
     root.add_child(game)
     await process_frame
     var result = check(game)
-    # Let the audio mixer release stopped voices before closing the scene.
+    # The two simulated passes can finish before the first audio callback.
+    # Let the player release both mixer handles while it is still in the tree.
+    if game.loaded and game.voice.stream:
+        await process_frame
+        await create_timer(0.35).timeout
     game.queue_free()
-    await create_timer(0.15).timeout
+    await process_frame
     if not result.is_empty():
         push_error(result)
     quit(0 if result.is_empty() else 1)
@@ -52,6 +56,8 @@ func check(game):
     for playback in [1, 2]:
         if game.pass_number != playback or game.frame != 1:
             return "Playback did not restart."
+        if game.voice.playing != game.data.sound:
+            return "Unexpected voice state on restart."
         game.advance(ceil((selected - 1) * 1000000.0 / 24))
         if game.frame != selected:
             return "Mark moved during playback."
