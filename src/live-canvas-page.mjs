@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { browserQaStep } from './browser-qa-plan.mjs';
-import { creativeGuides } from './creative-guide.mjs';
+import { creativeGuides, guidedCrewLimit, handoffLeads } from './creative-guide.mjs';
 import { testVerdicts } from './crew-tests.mjs';
 import { voiceDraft } from './voice-draft.mjs';
 import { noteLimit } from './live-canvas.mjs';
@@ -34,7 +34,7 @@ function postRow(base, post, { leads, roundtable, scopeId, mode, prototypes, fil
     <div class="lc-by"><strong>${e(post.author)}</strong>
       <time datetime="${e(post.created_at)}">${e(formatPostTime.format(new Date(post.created_at)))}</time></div>
     ${post.note_revision ? `<a class="lc-reference" href="${base}/canvas?note=${id}">${e(post.note_label)}${post.note_ms === null ? '' : ' · ' + stamp(post.note_ms)}</a>` : ''}
-    ${post.canvas_recipients ? `<p>To ${e(JSON.parse(post.canvas_recipients).join(', '))}</p>` : ''}
+    ${post.canvas_recipients ? `<p>${post.canvas_crew ? 'Handoff' : 'To'} ${e(JSON.parse(post.canvas_recipients).join(post.canvas_crew ? ' → ' : ', '))}</p>` : ''}
     ${questionContext(base, post)}
     ${planningEvidence(base, post)}
     ${releaseHandoff(base, post, open)}
@@ -43,6 +43,7 @@ function postRow(base, post, { leads, roundtable, scopeId, mode, prototypes, fil
       ? proposalCard(JSON.parse(post.lead_proposal), base + '/missions', post.mission_id, post.id, post.proposal_missions, true,
         post.canvas_option, post.comparison_id, post.canvas_reference && JSON.parse(post.canvas_reference)) : ''}
     <div class="lc-tools">
+      ${chat && post.canvas_crew ? `<button type="button" data-reuse-crew="${e(post.canvas_crew)}">Reuse this crew</button>` : ''}
       ${chat && post.check_lead && post.launch_revision && !post.rehearsal_path ? `<button type="button" hidden data-observe="${id}"
         data-revision="${e(post.launch_revision)}" data-lead="${e(post.check_lead)}"
         data-scope="${e(scopeId)}" data-mode="${e(mode)}">Report what I noticed</button>` : ''}
@@ -164,7 +165,7 @@ export function workingPanel(projectId, working, selectedId) {
 function teamPicker(chat) {
   const member = (role, group = '') => `<label><input type="checkbox" data-member="${e(role.id)}" data-group="${group}">${e(role.name)}</label>`;
   return `<dialog class="lc-picker" aria-labelledby="lc-team-title" data-scope="${e(chat.scopeId)}" data-mode="${e(chat.mode)}"
-      data-limit="${maxMissionTasks}" data-length="${specialistMessageLimit}">
+      data-limit="${maxMissionTasks}" data-length="${specialistMessageLimit}" data-crew-limit="${guidedCrewLimit}">
     <div class="row"><h2 id="lc-team-title">Ask the team</h2><button type="button" class="quiet" data-cancel>Cancel</button></div>
     <p class="muted" data-team-mode></p>
     <input type="search" aria-label="Find a role or department" placeholder="Find a role or department" autofocus>
@@ -179,6 +180,21 @@ function teamPicker(chat) {
         ${team.specialists.map(role => member(role)).join('')}</section>`).join('')}
       <p hidden data-no-match>No matching roles</p>
     </div>
+    <button type="button" class="lc-arrange" data-arrange hidden>Set a lead and handoff order →</button>
+    <section class="lc-order" aria-label="Handoff order" hidden>
+      <label>Who assigns the work?
+        <select data-lead>${handoffLeads.map(lead => `<option value="${lead.id}">${e(lead.name)}</option>`).join('')}</select>
+      </label>
+      <p>Each person checks the last reply against your brief. The final person gives you a test.</p>
+      <label class="lc-split"><input type="checkbox" data-watch-play>Give separate film and gameplay advice</label>
+      <div data-handoff-cues hidden>
+        <p>Pin the timing for this question. The team proposes what happens at each cue.</p>
+        <label>Film cue<input data-film-cue maxlength="72" placeholder="At the film cue"></label>
+        <label>Player action<input data-play-cue maxlength="72" placeholder="When the player acts"></label>
+      </div>
+      <ol data-order></ol>
+      <button type="button" class="quiet" data-roster>← Back to separate replies</button>
+    </section>
     <label class="lc-compare"${chat.compare ? '' : ' hidden'}><input type="checkbox" data-compare>Have the Main Studio Agent compare replies and propose two missions</label>
     <div class="row"><span role="status" data-count></span><button type="button" class="action" data-apply>Done</button></div>
   </dialog>`;

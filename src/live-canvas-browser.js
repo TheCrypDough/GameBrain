@@ -346,7 +346,84 @@ function teamComposer(picker) {
   const saved = find('[data-saved-check]');
   const resume = find('[data-resume-check]');
 
-  function commit(roles, teamPlan = false, parent) {
+  const arrange = picker.querySelector('[data-arrange]');
+  const order = picker.querySelector('.lc-order');
+  const lead = order.querySelector('[data-lead]');
+  const split = order.querySelector('[data-watch-play]');
+  const cues = order.querySelector('[data-handoff-cues]');
+  const filmCue = cues.querySelector('[data-film-cue]');
+  const playCue = cues.querySelector('[data-play-cue]');
+  split.addEventListener('change', () => { cues.hidden = !split.checked; });
+  const list = order.querySelector('[data-order]');
+  const maximum = Number(picker.dataset.crewLimit);
+  let sequence = [];
+  let handoff;
+
+  function showRoster() {
+    picker.classList.remove('is-ordering');
+    order.hidden = true;
+    count();
+  }
+  function showOrder() {
+    list.replaceChildren(...sequence.map((input,index) => {
+      const item = document.createElement('li');
+      const number = document.createElement('span');
+      number.textContent = index + 1;
+      const role = document.createElement('span');
+      const heading = document.createElement('strong');
+      heading.textContent = name(input);
+      const craft = document.createElement('small');
+      craft.textContent = input.closest('section').querySelector('h3').textContent;
+      role.append(heading,craft);
+      item.append(number, role);
+      for (const step of [-1,1]) {
+        const move = document.createElement('button');
+        move.type = 'button';
+        move.textContent = step < 0 ? '↑' : '↓';
+        move.setAttribute('aria-label', 'Move ' + name(input) + (step < 0 ? ' earlier' : ' later'));
+        const next = index + step;
+        move.disabled = next < 0 || next >= sequence.length;
+        move.addEventListener('click', () => {
+          [sequence[next],sequence[index]] = [input,sequence[next]];
+          showOrder();
+          const row = list.children[next];
+          const same = row.querySelectorAll('button')[step < 0 ? 0 : 1];
+          (same.disabled ? row.querySelector('button:enabled') : same).focus();
+          find('[data-count]').textContent = 'Moved to ' + (next+1) + ' of ' + sequence.length;
+        });
+        item.append(move);
+      }
+      return item;
+    }));
+  }
+  function organize(preferred) {
+    const choices = checked();
+    if (choices.length < 2 || choices.length > maximum) return;
+    sequence = sequence.filter(role => role.checked);
+    sequence.push(...choices.filter(role => !sequence.includes(role)));
+    for (const option of lead.options) option.disabled = choices.some(input => input.dataset.member === option.value);
+    const section = choices[0].closest('section');
+    const department = choices.every(input => input.closest('section') === section) &&
+      section.querySelector('[data-group=lead]')?.dataset.member;
+    const available = [...lead.options].filter(option => !option.disabled);
+    lead.value = [preferred,department,'project-lead',available[0].value].find(id => available.some(option => option.value === id));
+    showOrder();
+    order.hidden = false;
+    picker.classList.add('is-ordering');
+    count();
+    order.scrollTop = 0;
+    lead.focus();
+  }
+  arrange.addEventListener('click', () => organize(lead.value));
+  order.querySelector('[data-roster]').addEventListener('click', () => { showRoster(); search.focus(); });
+  roster.addEventListener('change', event => {
+    const input = event.target;
+    sequence = sequence.filter(role => role !== input);
+    if (input.checked) sequence.push(input);
+  });
+
+  function commit(roles, teamPlan = false, parent, coordinator) {
+    handoff = coordinator;
     selected = roles;
     plan = teamPlan;
     reply = parent;
@@ -360,25 +437,32 @@ function teamComposer(picker) {
     if (path) path.hidden = !observing;
     const list = find('[data-recipients]');
     list.open = false;
-    list.hidden = roles.length <= 2;
+    list.hidden = !handoff && roles.length <= 2;
     if (observing) {
       find('[data-selected]').textContent = 'Observation for ' + reply.lead + ' and Main Studio Agent';
       send.textContent = reply.mode === 'yolo' ? 'Save and ask · Scoped YOLO' : 'Save and draft follow-up';
       text.maxLength = choice?.value ? 900 : originalLength;
       return;
     }
-    const names = roles.map(name).join(', ');
+    const names = handoff ? [handoff.label,...roles.map(name)].join(' → ') : roles.map(name).join(', ');
+    list.querySelector('summary').textContent = handoff ? 'Handoff order' : 'Recipients';
     list.querySelector('p').textContent = names;
+    if (handoff?.split) {
+      list.querySelector('p').textContent += '\nFilm · ' + (handoff.filmCue || filmCue.placeholder) +
+        '\nPlay · ' + (handoff.playCue || playCue.placeholder);
+    }
     const leads = members.filter(input => input.dataset.group);
     const leadership = leads.filter(input => input.dataset.group === 'studio');
     const matches = group => group.length === roles.length && group.every(input => roles.includes(input));
     const who = matches(leads) ? 'All leads' : matches(leadership) ? 'Studio leaders' :
       roles.length > 2 ? roles.length + ' team members' : names;
     const prefix = reply ? 'Reply to ' + reply.author : '';
-    const to = reply && roles.length === 1 && roles[0].dataset.member === reply.role ? '' : 'To ' + who;
-    find('[data-selected]').textContent = [prefix, to, plan && 'Compare replies'].filter(Boolean).join(' · ');
+    const to = handoff ? handoff.label + ' leads ' + roles.length + ' people' :
+      reply && roles.length === 1 && roles[0].dataset.member === reply.role ? '' : 'To ' + who;
+    find('[data-selected]').textContent = [prefix, to, handoff?.split && 'Film and play', plan && 'Compare replies'].filter(Boolean).join(' · ');
+    const total = roles.length + Number(Boolean(handoff));
     send.textContent = !active ? 'Post to chat' : scope.mode === 'yolo'
-      ? 'Ask ' + roles.length + ' · Scoped YOLO' : 'Draft question · ' + roles.length;
+      ? 'Ask ' + total + ' · Scoped YOLO' : (handoff ? 'Draft handoff · ' : 'Draft question · ') + total;
     text.maxLength = active ? Math.min(originalLength, Number(picker.dataset.length)) : originalLength;
   }
   function count() {
@@ -387,8 +471,9 @@ function teamComposer(picker) {
     compare.disabled = n < 2;
     const limit = Number(picker.dataset.limit) - Number(compare.checked);
     apply.disabled = n > limit;
-    find('[data-count]').textContent = n > limit ? 'Choose up to ' + limit : n + ' selected';
-    apply.textContent = n ? 'Use team' : 'Post only';
+    arrange.hidden = n < 2 || n > maximum;
+    find('[data-count]').textContent = n > limit ? 'Choose up to ' + limit : n + (order.hidden ? ' selected' : ' + lead');
+    apply.textContent = !order.hidden ? 'Use handoff' : n ? 'Use team' : 'Post only';
   }
   function filter() {
     const term = search.value.trim().toLowerCase();
@@ -411,7 +496,7 @@ function teamComposer(picker) {
     notice(result, current.mode === 'yolo' ? 'Scoped YOLO will start both replies when you send.' : 'You can review the draft before agents start.');
     text.focus();
   });
-  address.addEventListener('click', () => {
+  function openPicker(crew) {
     // A remote permission change never upgrades a draft on its own. Only
     // accept the mode shown when the creator explicitly confirms the picker.
     offered = previous ? previous.chat : scope;
@@ -419,35 +504,51 @@ function teamComposer(picker) {
       '/missions?agents=1#scope', 'Review permissions ↗');
     find('[data-team-mode]').textContent = (scope.scopeId !== offered.scopeId ? 'Permissions changed. ' : '') + 'Plan only · ' +
       (offered.mode === 'yolo' ? 'Scoped YOLO starts replies when you send.' : 'Approve the mission before replies start.');
-    for (const input of members) input.checked = selected.includes(input);
+    sequence = crew ? crew.people.map(id => members.find(input => input.dataset.member === id)) : [...selected];
+    if (sequence.some(input => !input)) return notice(result, 'Check who is on this team before asking again.');
+    for (const input of members) input.checked = sequence.includes(input);
+    lead.selectedIndex = -1;
+    split.checked = Boolean(crew ? crew.split : handoff?.split);
+    cues.hidden = !split.checked;
+    // Reusing the people never pins a previous scene's cues to a new version.
+    filmCue.value = crew ? '' : handoff?.filmCue ?? '';
+    playCue.value = crew ? '' : handoff?.playCue ?? '';
     compare.parentElement.hidden = !offered.compare;
-    compare.checked = offered.compare && plan;
+    compare.checked = !crew && offered.compare && plan;
     search.value = '';
     filter();
-    count();
+    showRoster();
     picker.showModal();
-  });
+    if (crew || handoff) organize(crew?.lead ?? handoff.id);
+  }
+  address.addEventListener('click', () => openPicker());
   search.addEventListener('input', filter);
   picker.addEventListener('change', count);
   picker.addEventListener('click', event => {
     const preset = event.target.dataset.preset;
     if (!preset) return;
     for (const input of members) input.checked = input.dataset.group === preset || (preset === 'all' && Boolean(input.dataset.group));
+    sequence = checked();
+    lead.selectedIndex = -1;
     search.value = '';
     filter();
     count();
   });
   find('[data-cancel]').addEventListener('click', () => picker.close());
   apply.addEventListener('click', () => {
-    const roles = checked();
+    const roles = order.hidden ? checked() : sequence.slice();
     if (scope.scopeId !== offered.scopeId) notice(result, '');
     scope = offered;
-    commit(roles, compare.checked, roles.length ? reply : undefined);
+    commit(roles, compare.checked, roles.length && !reply?.checkInTask ? reply : undefined,
+      order.hidden ? undefined : { id:lead.value, label:lead.selectedOptions[0].textContent, split:split.checked,
+        filmCue:filmCue.value.trim(), playCue:playCue.value.trim() });
     picker.close();
     text.focus();
   });
   find('[data-clear-team]').addEventListener('click', () => { commit([]); text.focus(); });
   posts.addEventListener('click', event => {
+    const reuse = event.target.closest('[data-reuse-crew]');
+    if (reuse && compose.getAttribute('aria-busy') !== 'true') return openPicker(JSON.parse(reuse.dataset.reuseCrew));
     const observe = event.target.closest('[data-observe]');
     if (observe && !observe.hidden && compose.getAttribute('aria-busy') !== 'true') {
       commit([], false, { checkInTask: observe.dataset.observe, lead: observe.dataset.lead,
@@ -480,6 +581,12 @@ function teamComposer(picker) {
       if (!selected.length) return;
       fields.set('askTeam', 'yes');
       fields.set('scopeId', scope.scopeId);
+      if (handoff) fields.set('handoffLead', handoff.id);
+      if (handoff?.split) {
+        fields.set('watchPlay','yes');
+        fields.set('filmCue',handoff.filmCue);
+        fields.set('playCue',handoff.playCue);
+      }
       for (const input of selected) fields.set('role-' + input.dataset.member, 'yes');
       if (reply) fields.set('replyTo', reply.id);
       if (plan) fields.set('teamPlan', 'yes');

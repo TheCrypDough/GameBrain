@@ -1387,6 +1387,10 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       }
       const posts = db.prepare(`
         SELECT posts.*, n.revision_id AS note_revision, n.position_ms AS note_ms, n.source AS note_source,
+          CASE WHEN posts.kind = 'question' AND first.input ->> '$.canvasQuestion.delegate' = 'custom'
+            THEN json_object('lead', first.input ->> '$.specialistWork.roleId',
+              'people', json_extract(first.input, '$.specialistWork.crew'),
+              'split', json_type(first.input, '$.canvasQuestion.watchPlay') IS NOT NULL) END AS canvas_crew,
           linked.id AS launch_revision, linked.label AS launch_label,
           json_extract(first.input, '$.releaseCheckIn.key') AS release_key,
           json_extract(first.input, '$.releaseCheckIn.kitPath') AS kit_path,

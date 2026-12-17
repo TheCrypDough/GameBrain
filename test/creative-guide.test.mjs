@@ -31,7 +31,7 @@ import { createLibraryFiles } from '../src/library-files.mjs';
 import { browserQaPlan, browserQaSpecialist } from '../src/browser-qa-plan.mjs';
 import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
 import { createWorkbenchFiles } from '../src/workbench-files.mjs';
-import { creativeGuides, delegationReport } from '../src/creative-guide.mjs';
+import { creativeGuides, creatorHandoff, delegationReport } from '../src/creative-guide.mjs';
 import { audienceComparison, playableComparison, repeatComparison, studioLead } from '../src/lead-review.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
@@ -66,6 +66,36 @@ function campaignOptions() {
     { audience: 'Short film clubs', hook: 'What will you see when the doors open?', cue: 'A bell rings', check: 'image', tradeoff: 'The clue may give away the ending.' }
   ] };
 }
+
+test('a directed handoff keeps the film cue and player action distinct and binds names to the crew', () => {
+  const prior = 'Start the turn at the bell in both versions.';
+  const advice = creatorHandoff({ creatorHandoff:{ watchPlay:{ film:'Second bell',play:'Turn at will' } }, project:{ title:'The second bell' },
+    delegatedTask:{ lead:'Creative Director', previous:{ author:'Film Director',text:prior } } },findSpecialist('animator'));
+  const proposal = { response:'change',reason:'The player can wait so the bell cannot force a turn.',
+    filmDirection:'Turn on the second bell.', playerResponse:'Let the player turn after the bell has faded.',
+    next:'wait' };
+  const good = advice.read(JSON.stringify(proposal));
+  assert.equal(good.answer, 'Adjust Film Director · ' + proposal.reason + '\nFilm · Second bell — ' + proposal.filmDirection +
+    '\nPlay · Turn at will — ' + proposal.playerResponse + '\nTry this · Play once right away and once after waiting. Wait before the input. Does the response follow your action both times?');
+  for (const next of [prior,'What value should I use?','toString']) {
+    assert.throws(() => advice.read(JSON.stringify({ ...proposal,next })),/listed timing check/u);
+  }
+  assert.throws(() => advice.read(JSON.stringify({ ...proposal, playerResponse:'Force the player to move on the second bell.' })),/cues separate/u);
+  const keeping = creatorHandoff({ creatorHandoff:{ watchPlay:{ film:'Second bell',play:'Turn at will' },next:'editor' },
+    delegatedTask:{ lead:'Creative Director',previous:{ author:'Animator',text:good.answer } } },findSpecialist('rigging-specialist'));
+  const newStep = { ...proposal, response:'keep', next:'Check the hood on an extreme turn.' };
+  assert.throws(() => keeping.read(JSON.stringify(newStep)), /new creative decision/u);
+  const partial = keeping.read(JSON.stringify({ ...newStep, filmDirection:'Anchor the hood at the collar.' })).answer;
+  assert.match(partial,/faded\. \(kept from Animator\)/u);
+  assert.match(partial,/For Editor · Check the hood/u);
+  const exact = 'a'.repeat(319);
+  assert.ok(advice.read(JSON.stringify({ ...proposal,reason:exact + '.' })).answer.includes(exact));
+  assert.throws(() => advice.read(JSON.stringify({ ...proposal,reason:exact + 'a' })), /concrete directions/u);
+  for (const bad of [{ filmDirection:'The second bell' },{ filmDirection:'?' },{ response:'approved' },{ playerResponse:null },
+    { playerResponse:proposal.filmDirection },{ grant:'yes' }]) {
+    assert.throws(() => advice.read(JSON.stringify({ ...proposal,...bad })),/Give concrete directions/u);
+  }
+});
 
 test('first audience suggestions need two distinct pitches and permit planning only', () => {
   const roles = ['audience-researcher', 'positioning-strategist'];
@@ -1828,6 +1858,9 @@ async function tryChoiceHold({ screen, store, project, revision, origin, send, n
   await film.locator('#start-film').tap();
   await film.locator('#screen[data-scene=s3]').waitFor({ timeout: 12000 });
   const chooseCopy = compare.getByRole('button', { name: /Copy · hold 3s/ });
+  // The movie scrolls to its ending inside the iframe. Bring the comparison
+  // controls back above it before dispatching a real touch in the parent.
+  await chooseCopy.scrollIntoViewIfNeeded();
   await chooseCopy.tap();
   await screen.locator('iframe[title^="Copy"]').waitFor();
   assert.ok(await chooseCopy.evaluate(el => getComputedStyle(el).color !== getComputedStyle(el).backgroundColor));
@@ -1839,7 +1872,9 @@ async function tryChoiceHold({ screen, store, project, revision, origin, send, n
   await film.getByRole('button', { name: 'Stay outside', exact: true }).tap();
   await film.locator('#screen[data-scene=s3]').waitFor();
   await film.getByRole('heading', { name: 'The end' }).waitFor();
-  await compare.getByRole('button', { name: /Original ·/ }).tap();
+  const originalButton = compare.getByRole('button', { name: /Original ·/ });
+  await originalButton.scrollIntoViewIfNeeded();
+  await originalButton.tap();
   await screen.locator('iframe[title^="Original"]').waitFor();
   assert.equal((await readFilm()).scenes[0].timing.mode, 'during');
   await compare.getByRole('link', { name: 'Invite a viewer to the copy →' }).tap();
@@ -5251,6 +5286,8 @@ for (const kind of ['film', 'game event', 'playable film']) test('teaser reactio
   assert.ok(await screen.locator('#cut-b video').evaluate(v => v.muted));
   await screen.locator('#cut-a [data-reaction]').first().tap();
   assert.ok(await screen.locator('#cut-b video').evaluate(v => v.paused));
+  await screen.waitForFunction(() => !document.querySelector('#cut-a video').paused);
+  assert.ok(await screen.locator('#cut-b video').evaluate(v => v.paused));
   assert.equal(await screen.locator('input:checked').count(), 0);
   for (const name of ['note_a', 'note_b']) await screen.locator('[name=' + name + ']').first().check();
   await screen.locator('[name=startingCut]').selectOption('b');
@@ -6270,6 +6307,9 @@ test('an imported Three.js game connects a rehearsed event to a private cut, the
   await steer(gameFrame, '1', 'On the reef');
   await dialog.locator('option[value=Reef]').waitFor({ state: 'attached' });
   assert.deepEqual(await dialog.locator('option:enabled').allTextContents(), ['Light.1', 'Light.2', 'Harbor.arrival', 'Reef']);
+  await screen.setViewportSize({width:320,height:740});
+  assert.ok(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth && node.scrollHeight <= node.clientHeight + 1));
+  await screen.setViewportSize({width:375,height:812});
   assert.ok(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth && node.scrollHeight <= node.clientHeight + 1));
   assert.equal(await screen.inputValue('[name=event0]'), '');
   await dialog.locator('select').selectOption('Light.1');
