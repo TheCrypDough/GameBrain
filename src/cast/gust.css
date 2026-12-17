@@ -148,3 +148,17 @@ section:has(#comparison) .actions { margin-block:10px; }
 .studio form { display:flex; align-items:center; flex-wrap:wrap; gap:14px; }
 .studio small { color:var(--text); }
 @media (max-width:530px){ .studio { margin-inline:4%; } }
+
+.score-pick { display:grid; gap:10px; justify-items:start; }
+.score-pick label { font-weight:650; }
+.score-pick select { max-width:100%; width:100%; min-width:0; min-height:44px; color:var(--ink); font:inherit; background:#17191f; border:1px solid var(--line); border-radius:6px; padding:9px; }
+.score-pick option { color:var(--ink); }
+.board-source > div:has(.score-pick) { min-width:0; }
+
+#comparison[data-placement="score"] button { min-width:44px; padding-inline:10px; }
+#comparison #replay-score { border-color:var(--ocean); color:var(--ocean); }
+@media (max-width:530px) {
+  .desk:has(#panel-cameras):has(#comparison) section { gap:6px; }
+  .desk:has(#panel-cameras):has(#comparison) .actions { margin-block:3px 0; }
+  #comparison[data-placement="score"] button { padding-inline:8px; }
+}

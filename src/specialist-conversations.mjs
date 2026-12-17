@@ -212,6 +212,16 @@ export function createSpecialistConversations(db, write, { project, scope, creat
       }
       return result;
     },
+    recentPanels(projectId) {
+      return db.prepare(`SELECT c.id, d.title, c.created_at
+        ${replies}
+        JOIN project_decision d ON d.id=(t.input ->> '$.consultation.panelId') AND d.project_id=c.project_id
+        JOIN local_job j ON j.id=r.delivery_id AND j.task_id=t.id
+        WHERE c.project_id=? AND c.role_id=? AND m.project_id=c.project_id AND t.agent_id=? AND t.action='plan'
+          AND r.state='completed' AND j.provider='ollama' AND j.status='completed' AND j.answer=r.answer
+          AND j.result -> '$.panelPair' IS NOT NULL
+        ORDER BY c.rowid DESC LIMIT 12`).all(projectId,panelArtist,specialistConsultant.id);
+    },
     panelPair(projectId, id) {
       const row = db.prepare(`SELECT c.mission_id,t.input,r.answer,j.result -> '$.panelPair' AS pair,
         (SELECT COUNT(*) FROM specialist_message n WHERE n.project_id=c.project_id AND n.role_id=c.role_id

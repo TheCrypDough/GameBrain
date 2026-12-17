@@ -9,6 +9,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
+import yauzl from 'yauzl';
+import { score as soundBed } from '../src/cast/gust-sound.mjs';
 import { createFilmRunner, ffmpegSpecialist } from '../src/film-runner.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
@@ -129,7 +131,9 @@ async function studio(t, media = 'film', withRender = false) {
     async complete({ messages }) {
       const part = JSON.parse(messages[1].content);
       packets.push(part);
-      const answer = part.crew ? { editor: 'Cut on the sound.', 'gameplay-designer': 'Wait for input to reveal the musical clue.' } :
+      const answer = part.selectedDirection ? {
+        film: { size: 'medium', focus: 'center', move: 'pull' }, play: { size: 'close', focus: 'left', move: 'still' }
+      } : part.crew ? { editor: 'Cut on the sound.', 'gameplay-designer': 'Wait for input to reveal the musical clue.' } :
         part.scoreBrief ? choices : part.delegatedTask.previous ?
           { response: 'keep', playerResponse: 'Let the room hum until the hand moves.',
             filmDirection: 'Lay the music over the opening door.', reason: 'Cool light could reveal too much.', next: 'wait' } :
@@ -453,3 +457,121 @@ test('choose one reply on a phone, compare takes and rehearse a late turn with o
     assert.deepEqual(errors, []);
     assert.deepEqual(traffic, []);
   });
+
+test('combine only a selected in-project score and storyboard pair into an editable take', { timeout: 90_000 }, async t => {
+  const { store, project, other, base, path, send, post, scopeId, complete, missions, origin, page, root } = await studio(t);
+  const artist = base + '/team/storyboard-artist';
+  const panel = randomUUID(), messageId = randomUUID();
+  const title = 'An unlit ferry at dusk';
+  store.projectDecisions.record(project, { id: panel, title, outcome: 'accepted',
+    direction: 'Film · At the second bell\nPlay · Only when I turn\nKeep the violin hidden.',
+    rationale: 'The player may wait.' });
+  await post(artist, { id: messageId, panel, message: 'Give one board panel each for Film and Play. Under 35 words.' });
+  const [board] = missions.consultations.thread(project, 'storyboard-artist', 1).messages;
+  await complete(board.mission_id);
+  assert.deepEqual(missions.consultations.recentPanels(other), []);
+  const camera = artist + '/' + messageId + '/camera';
+  const bare = await (await send(camera)).text();
+  const stampOf = text => /name="stamp" value="([a-f0-9]{64})"/u.exec(text)?.[1];
+  const original = stampOf(bare);
+  assert.ok(original);
+  assert.ok(!bare.includes('Rehearse with score'));
+  const mission = await post(path, { scopeId, requestId: randomUUID(), brief });
+  const id = mission.split('/').at(-1);
+  const linked = camera + '?score=' + id;
+  assert.equal((await send(linked)).status, 404);
+  await complete(id);
+  const fromScore = await (await send(path + '/' + id)).text();
+  assert.ok(fromScore.includes(linked));
+  assert.ok(fromScore.includes(title));
+  assert.match(await (await send(camera)).text(), /Rehearse with score/u);
+  const both = await (await send(linked)).text();
+  const stamp = stampOf(both);
+  assert.ok(stamp && stamp !== original);
+  for (const shown of ['Camera and score', 'Medium · Center · Pull back', 'Close · Left · Hold', 'D minor']) assert.ok(both.includes(shown));
+  const kit = camera + '/kit?score=' + id;
+  const otherScore = await send(camera + '?score=' + randomUUID());
+  assert.equal(otherScore.status, 404);
+  assert.equal((await send(linked + '&score=' + id)).status, 400);
+  assert.equal((await send(linked.replace(project, other))).status, 404);
+  assert.equal((await send(kit, { stamp, side: 'X' })).status, 409);
+  assert.equal((await send(kit, { stamp: original, side: 'A' })).status, 409);
+  assert.equal((await send(kit, { stamp, side: 'A' }, { Cookie: '' })).status, 401);
+  assert.equal((await send(camera, { stamp })).status, 409);
+  assert.equal((await send(linked, { stamp, side: 'B' })).status, 400);
+  const bundle = await send(kit, { stamp, side: 'B' });
+  assert.equal(bundle.status, 200);
+  assert.match(bundle.headers.get('content-disposition'), /score-B\.zip/u);
+  const archive = await yauzl.fromBufferPromise(Buffer.from(await bundle.arrayBuffer()), { strictFileNames: true });
+  const files = {};
+  const secrets = [project, panel, messageId, id, title, brief, 'Only when I turn', stamp, root, origin, 'Keep the violin hidden'];
+  try {
+    for await (const entry of archive.eachEntry()) {
+      const stream = await promisify(archive.openReadStream.bind(archive))(entry);
+      const data = Buffer.from(await new Response(stream).arrayBuffer());
+      for (const secret of secrets) assert.ok(!data.includes(secret), entry.fileName);
+      assert.ok(!Object.hasOwn(files, entry.fileName));
+      files[entry.fileName] = data;
+    }
+  } finally { archive.close(); }
+  assert.deepEqual(Object.keys(files).sort(), ['README.md', 'bells.wav', 'coast.gdshader', 'film.wav', 'harbor.glb',
+    'harbor.glb.import', 'main.gd', 'main.tscn', 'music.mid', 'music.wav', 'project.godot', 'sea.wav', 'wind.wav']);
+  assert.match(files['README.md'].toString(), /Score B · Bowed strings/u);
+  assert.match(files['main.tscn'].toString(), /res:\/\/music.wav/u);
+  assert.ok(files['music.mid'].equals(scoreFile(choices, 'B', 'mid')));
+  const music = scoreFile(choices, 'B', 'wav');
+  assert.ok(files['music.wav'].equals(music));
+  const mix = files['film.wav'];
+  assert.equal(mix.length, 44 + 2 * 3 * 48000 * 6);
+  assert.deepEqual([mix.readUInt16LE(22), mix.readUInt32LE(24), mix.readUInt16LE(34)], [2, 48000, 24]);
+  const { sea, bells, wind } = soundBed();
+  for (let i = 0; i < sea.length; i += 127) {
+    const at = i - 108000;
+    const ambient = sea[i] + bells[i] + (wind[at] ?? 0);
+    for (const channel of [0, 3]) {
+      const sample = at < 0 || at >= 144000 ? 0 : music.readIntLE(44 + at * 6 + channel, 3);
+      assert.equal(mix.readIntLE(44 + i * 6 + channel, 3), Math.round(.71 * (ambient * 8388608 + sample)));
+    }
+  }
+  const portable = await send(linked, { stamp });
+  const html = await portable.text();
+  assert.equal(portable.status, 200);
+  for (const text of ['data-camera="film"', 'data-camera="play"', 'data-placement="score"', 'Medium · Center · Pull back']) {
+    assert.ok(html.includes(text), text);
+  }
+  for (const secret of secrets) assert.ok(!html.includes(secret));
+  if (!chrome) return;
+  const tab = await page(320);
+  const errors = [];
+  tab.on('pageerror', err => errors.push(err.message));
+  await tab.goto(origin + camera);
+  await tab.getByLabel('Try a score on this turn').selectOption(id);
+  await tab.getByText('Rehearse with score').tap();
+  await tab.waitForURL(origin + linked);
+  assert.equal(await tab.locator('[data-camera=film]').getAttribute('aria-pressed'), 'true');
+  await tab.locator('#side-b').tap();
+  await tab.locator('#play').tap();
+  assert.equal(await tab.locator('[data-camera=play]').getAttribute('aria-pressed'), 'true');
+  await tab.locator('#turn').tap();
+  await tab.locator('[data-camera=film]').tap();
+  assert.equal(await tab.locator('#pause').textContent(), 'Resume');
+  assert.equal(await tab.locator('#side-b').getAttribute('aria-pressed'), 'true');
+  const repeat = tab.getByRole('button', { name: 'Replay last turn' });
+  assert.ok(await repeat.isVisible());
+  await tab.locator('#no-score').tap();
+  await repeat.tap();
+  await tab.waitForFunction(() => document.querySelector('#mode').textContent.startsWith('Replay'));
+  assert.equal(await tab.locator('#no-score').getAttribute('aria-pressed'), 'true');
+  assert.ok(await tab.locator('figure').evaluate(node => node.getBoundingClientRect().top >= -1));
+  await tab.locator('#side-b').tap();
+  const [download] = await Promise.all([tab.waitForEvent('download'), tab.getByRole('button', { name: 'Camera kit with B' }).tap()]);
+  assert.equal(download.suggestedFilename(), 'the-second-bell-score-B.zip');
+  for (const [width, height] of [[320, 812], [844, 390], [1280, 800]]) {
+    await tab.setViewportSize({ width, height });
+    assert.ok(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  }
+  await tab.getByRole('link', { name: 'Remove score' }).click();
+  await tab.waitForURL(origin + camera);
+  assert.equal(await tab.locator('#comparison').count(), 0);
+  assert.deepEqual(errors, []);
+});

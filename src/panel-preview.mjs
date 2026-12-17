@@ -3,6 +3,8 @@ import { panelPlaces, panelSizes } from './panel-pair.mjs';
 import { stageOptions } from './animatic.mjs';
 import { e } from './studio-pages.mjs';
 import { StudioError } from './studio-fields.mjs';
+import { scoreFile } from './score-output.mjs';
+import { scoreSketch } from './score-sketch.mjs';
 import { cameraKit } from './cast/camera-kit.mjs';
 import { bellFile, framingScene } from './cast/gust.mjs';
 
@@ -22,30 +24,59 @@ function switches(shots) {
   </div>`;
 }
 
-export function framePreview(base, action, entry, hasArt=false) {
+// Include only the requested take in an editable kit. A portable rehearsal
+// needs both takes so the creator can compare them on the very same turn.
+function selector(base,action,selected,choices) {
+  if(selected) {
+    const music=scoreSketch(selected.params);
+    return `<div><p class="label">Score Composer · ${e(music.key)}</p>
+      <p>${e(music.change)}. ${e(music.question)}</p>
+      <p><a href="${action}">Remove score</a> · <a href="${base}/content/score/${selected.id}">Listen to the notes</a></p></div>`;
+  }
+  if(!choices.length) return '';
+  return `<div><form class="score-pick" method="get" action="${action}">
+    <label for="score-pick">Try a score on this turn</label>
+    <select id="score-pick" name="score" required><option value="">Choose a completed sketch</option>
+      ${choices.map(row=>`<option value="${row.id}">${e(row.goal)}</option>`).join('')}</select>
+    <button>Rehearse with score</button></form></div>`;
+}
+
+export function framePreview(base,action,entry,hasArt=false,{selected,choices=[]}={}) {
   const {id,page,missionId,title,cues,shots}=entry;
   const back=base+'/team/storyboard-artist'+(page===1?'':'?page='+page)+'#message-'+id;
-  const stamp=createHash('sha256').update(JSON.stringify([id,missionId,shots])).digest('hex');
+  const info=[id,missionId,shots];
+  if(selected) info.push(selected.stamp);
+  const stamp=createHash('sha256').update(JSON.stringify(info)).digest('hex');
   const controls=switches(shots);
+  const query=selected?'?score='+selected.id:'';
+  const layers=()=>selected && {placement:'score',
+    a:scoreFile(selected.params,'A','wav').toString('base64'),
+    b:scoreFile(selected.params,'B','wav').toString('base64')};
   return {
     page() {
       const context=`<div class="lesson board-source">
         <div><p class="label">Storyboard Artist · ${e(title)}</p>
-        <p>${e(cues.film)}</p><p>${e(cues.play)}</p></div>
-        <div><p>Mina stands in for your subject. The film uses the second bell. Play waits for Turn now. Only the camera settings come from your project.</p>
-        ${hasArt?`<p><a href="${action}/stills">Try these cameras on project art</a></p>`:''}
-        <a href="${base}/missions/${missionId}">Review the original brief</a></div></div>
-        <div class="studio"><form method="post" action="${action}">
+        <p>${e(cues.film)}</p><p>${e(cues.play)}</p>
+        <a href="${base}/missions/${missionId}">Review the original brief</a></div>
+        <div><p>Mina stands in for your subject. The film uses the second bell. Play waits for Turn now. ${selected?'Switch scores to compare the same turn.':'Only the camera settings come from your project.'}</p>
+        ${hasArt?`<p><a href="${action}/stills">Try these cameras on project art</a></p>`:''}</div>
+        ${selector(base,action,selected,choices)}</div>
+        <div class="studio"><form method="post" action="${action}${query}">
           <input type="hidden" name="stamp" value="${stamp}">
-          <button>Download both cameras</button>
+          ${selected?`<button>Download scene with A and B</button>
+          <button name="side" value="A" formaction="${action}/kit${query}">Camera kit with A</button>
+          <button name="side" value="B" formaction="${action}/kit${query}">Camera kit with B</button>
+          <small>The HTML compares both scores. Each Blender and Godot ZIP includes both cameras, one score as WAV and MIDI, and the film mix. Your brief, replies, references and turns stay in Studio.</small>`:
+          `<button>Download both cameras</button>
           <button formaction="${action}/kit">Download Blender and Godot kit</button>
-          <small>Choose a standalone HTML rehearsal or a ZIP with an editable GLB, sound and a Godot project. Both include the camera settings. Your title, cues, notes and recorded turns stay out.</small></form>
+          <small>Choose a standalone HTML rehearsal or a ZIP with an editable GLB, sound and a Godot project. Both include the camera settings. Your title, cues, notes and recorded turns stay out.</small>`}</form>
           <a href="${back}">Back to the artist</a></div>`;
-      return framingScene(back,controls,context);
+      return framingScene(back,controls,context,layers());
     },
     async download(input,kit=false) {
       if (stamp!==input.stamp) throw new StudioError('Check the latest camera pair before downloading.',409);
-      return kit ? cameraKit(shots) : bellFile(undefined,controls);
+      if (kit && selected && !['A','B'].includes(input.side)) throw new StudioError('Choose a score for the kit.',409);
+      return kit ? cameraKit(shots,selected && {params:selected.params,side:input.side}) : bellFile(layers(),controls);
     }
   };
 }

@@ -53,7 +53,7 @@ export async function serveScore(target,{request,response,url,store,runner,libra
     if(!asset && method==='GET') {
       response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
         "; media-src 'self'; script-src 'self'");
-      return page(response,sketchesPage(project,job,Boolean(libraryFiles)));
+      return page(response,sketchesPage(project,job,Boolean(libraryFiles),store.missions.consultations.recentPanels(projectId)));
     }
     if(asset==='library' && method==='POST') {
       if(!libraryFiles) throw new StudioError('Configure the Studio Library on the host.',409);
