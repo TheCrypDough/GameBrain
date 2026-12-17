@@ -3754,10 +3754,22 @@ test('the Project Lead can propose an editable crew without dispatching it', {ti
   const review=phone.getByRole('button',{name:'Review suggested crew'});
   const startCrew=dialog.getByRole('button',{name:'Suggest a crew'});
   const duties=phone.locator('details[data-option="crew-duties"]');
-  // The crew is below the player. Scroll to the control before tapping,
-  // then verify that the browser actually opened it before the feed updates.
+  // The control is inside two scrollable areas. Let both reach the finger
+  // before issuing a single tap, then check it stays open across a reply.
   const orderControl=duties.locator('summary');
   await orderControl.scrollIntoViewIfNeeded();
+  await phone.waitForFunction(async ()=>{
+    const control=document.querySelector('details[data-option="crew-duties"] summary');
+    if(!control)return false;
+    const center=()=>{
+      const {x,y,width,height}=control.getBoundingClientRect();
+      return [x+width/2,y+height/2];
+    };
+    const [x,y]=center();
+    await new Promise(requestAnimationFrame);
+    const [nextX,nextY]=center();
+    return x===nextX && y===nextY && control.contains(document.elementFromPoint(x,y));
+  });
   await orderControl.tap();
   await duties.locator('li').first().waitFor();
   assert.deepEqual(await duties.locator('li').allTextContents(),[

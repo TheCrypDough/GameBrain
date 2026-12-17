@@ -9582,8 +9582,12 @@ async function exercise(t, delegate, guideId = 'film', game = guideId === 'game'
     team.setDefaultTimeout(7000);
     if (guideId === 'audience') assert.equal(await team.getByLabel(/assign the work/u).isChecked(), true);
     await team.getByRole('link', { name: 'Playable film', exact: true }).tap();
+    await team.waitForURL(url => url.searchParams.get('guide') === 'interactive');
     assert.equal(await team.getByLabel('Your question').inputValue(), creativeGuides.interactive.question);
-    if (guideId !== 'interactive') await team.getByRole('link', { name: guide.name, exact: true }).tap();
+    if (guideId !== 'interactive') {
+      await team.getByRole('link', { name: guide.name, exact: true }).tap();
+      await team.waitForURL(url => url.searchParams.get('guide') === guideId);
+    }
     assert.equal(await team.getByLabel('Your question').inputValue(), guide.question);
     assert.equal(await team.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     assert.equal(await team.locator('input[name^="role-"]:checked').count(), guide.team.length);
