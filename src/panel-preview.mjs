@@ -21,7 +21,7 @@ function switches(shots) {
   </div>`;
 }
 
-export function framePreview(base, action, entry) {
+export function framePreview(base, action, entry, hasArt=false) {
   const {id,page,missionId,title,cues,shots}=entry;
   const back=base+'/team/storyboard-artist'+(page===1?'':'?page='+page)+'#message-'+id;
   const stamp=createHash('sha256').update(JSON.stringify([id,missionId,shots])).digest('hex');
@@ -32,6 +32,7 @@ export function framePreview(base, action, entry) {
         <div><p class="label">Storyboard Artist · ${e(title)}</p>
         <p>${e(cues.film)}</p><p>${e(cues.play)}</p></div>
         <div><p>Mina stands in for your subject. The film uses the second bell. Play waits for Turn now. Only the camera settings come from your project.</p>
+        ${hasArt?`<p><a href="${action}/stills">Try these cameras on project art</a></p>`:''}
         <a href="${base}/missions/${missionId}">Review the original brief</a></div></div>
         <div class="studio"><form method="post" action="${action}">
           <input type="hidden" name="stamp" value="${stamp}">
