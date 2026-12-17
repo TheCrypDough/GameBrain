@@ -968,7 +968,7 @@ test('design a course, fly it offline and count only finished flights on Discove
     await otherTargets.tap();
     const previewTarget = projects.getByRole('link', { name: 'Download Unreal 5.9 Preview flight project' });
     await previewTarget.waitFor();
-    assert.deepEqual(await targets(), [...defaults, link('unity&version=' + previousEditors.unity),
+    assert.deepEqual(await targets(), [...defaults, link('unity&version=6000.7.0f1'), link('unity&version=6000.6.12f1'),
       link('unreal&version=' + previousEditors.unreal + '&channel=stable'),
       link('unreal-preview&version=' + unrealEnvironmentPreview + '&channel=preview'), link('godot&version=' + previousEditors.godot)]);
     await otherTargets.tap();
