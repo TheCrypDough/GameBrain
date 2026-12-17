@@ -4,7 +4,8 @@ import { findSpecialist, specialistTeams, studioLeadership } from '../src/specia
 import { matchBrief, roleTerms } from '../src/crew-vocabulary.mjs';
 import { roleSearch } from '../src/crew-search.mjs';
 import { suggestCrew } from '../src/crew-suggestions.mjs';
-import { leadPerspective } from '../src/creative-guide.mjs';
+import { guidedCrewLimit, handoffLeads, leadPerspective } from '../src/creative-guide.mjs';
+import { lineups } from '../src/team-directory.mjs';
 
 // Creator language. A combined request can have two owners. The repeated
 // tasks in a long brief must never create duplicate recipients.
@@ -92,6 +93,20 @@ const requests=[
   ['cheats fixes','workarounds-and-fixes-specialist'],
   ['opensource projects','open-source-scout']
 ];
+
+test('starting lineups use real specialists and keep their lead separate',()=>{
+  assert.equal(lineups.length,6);
+  for(const [title,lead,...roles] of lineups){
+    assert.ok(handoffLeads.includes(findSpecialist(lead)),title);
+    assert.ok(roles.length>=2 && roles.length<=guidedCrewLimit,title);
+    assert.ok(roles.every(findSpecialist),title);
+    assert.equal(new Set([lead,...roles]).size,roles.length+1,title);
+  }
+  const matches=roleSearch('NPCs');
+  for(const role of ['npc-writer','npc-behavior-engineer','live-ai-character-engineer']){
+    assert.ok(matches(roleTerms(findSpecialist(role))),role);
+  }
+});
 
 test('each studio title resolves to its actual lead or specialist',()=>{
   for(const lead of [...studioLeadership,...specialistTeams.map(t=>t.lead)]) {

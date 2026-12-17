@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import { guidedCrewLimit, handoffLeads } from './creative-guide.mjs';
 import { pairOfCues, panelArtist, panelPlan, panelRequest } from './panel-pair.mjs';
 import { requestedWords } from './short-replies.mjs';
 import { canConsultSpecialists, findSpecialist, specialistConsultant } from './specialist-roster.mjs';
@@ -82,6 +83,36 @@ export function createSpecialistConversations(db, write, { project, scope, creat
   }
 
   return {
+    directoryHistory(projectId) {
+      project(projectId);
+      const activity = new Map(db.prepare(`SELECT role_id, COUNT(*) questions
+        FROM specialist_message WHERE project_id=? GROUP BY role_id`).all(projectId)
+        .map(({role_id,questions})=>[role_id,{questions}]));
+      for (const {role_id,guides} of db.prepare(`SELECT role_id, COUNT(*) guides
+          FROM specialist_guide WHERE project_id=? GROUP BY role_id`).all(projectId)) {
+        activity.set(role_id,{...activity.get(role_id),guides});
+      }
+      // Reuse identities and order only. Look at a bounded set of recent
+      // missions. Earlier instructions, inputs and answers stay on the job.
+      const recent=db.prepare(`SELECT m.id, m.state, t.input ->> '$.specialistWork.roleId' AS lead,
+          t.input -> '$.specialistWork.crew' AS crew
+        FROM mission m JOIN mission_task t ON t.mission_id=m.id AND t.position=1
+        WHERE m.project_id=? AND t.agent_id=? AND t.action='plan'
+          AND t.input ->> '$.canvasQuestion.delegate'='custom'
+        ORDER BY m.rowid DESC LIMIT 24`).all(projectId,specialistConsultant.id);
+      const crews=[],seen=new Set();
+      for(const {id,state,lead,crew} of recent) {
+        const members=JSON.parse(crew);
+        if(!Array.isArray(members) || !handoffLeads.some(role=>role.id===lead) || members.length<2 || members.length>guidedCrewLimit ||
+            !members.every(findSpecialist) || new Set([lead,...members]).size!==members.length+1) continue;
+        const key=[lead,...members].join(',');
+        if(seen.has(key)) continue;
+        seen.add(key);
+        crews.push({id,state,lead,members});
+        if(crews.length===4) break;
+      }
+      return {activity,crews};
+    },
     guides,
     guideReferences,
     modelReference,

@@ -144,6 +144,8 @@ function titles(role) {
 // Related tasks may need two specialists in a search, while a proposal
 // assigns only the craft named at that point in the brief.
 const related = {
+  'npc-writer': 'npcs',
+  'live-ai-character-engineer': 'npcs',
   'music-specialist': 'music sfx',
   'sound-effects-designer': 'music sfx earshot skill for sound',
   'asset-librarian': 'assets and free assets',

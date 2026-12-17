@@ -1,8 +1,10 @@
 # GameBrain specialist roster
 
-The owner directs four studio leaders and thirteen departments. As of December 16, 2026, the Team directory includes 153 craft specialists and 13 department leads alongside those four leaders. Every craft has a distinct assignment and review focus. Engine coverage includes 21 named workflows and a custom engine specialist. A specialist can advise on a platform before a build worker has been qualified there.
+The owner directs four studio leaders and thirteen departments. As of December 17, 2026, the Team directory includes 153 craft specialists and 13 department leads alongside those four leaders. Every craft has a distinct assignment and review focus. Engine coverage includes 21 named workflows and a custom engine specialist. A specialist can advise on a platform before a build worker has been qualified there.
 
 ## Studio organization
+
+Start from [Studio team](first-release.md#assemble-a-crew-in-studio-team) to choose a lead, build an ordered crew across departments and bring back a recent lineup. Choose an engine specialist for troubleshooting. Open a source review separately to bring evidence to the researchers. The review councils stay attached to a particular revision.
 
 If you have a direction but no crew in mind, [ask the Project Lead](first-release.md#ask-the-project-lead-to-suggest-a-crew). Studio matches names and common terms in your brief. A local model picks a lead and additional specialists, proposes the order and gives each person a task. You can adjust the proposal before asking the crew.
 

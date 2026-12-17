@@ -3957,6 +3957,126 @@ test('the Project Lead can propose an editable crew without dispatching it', {ti
   assert.deepEqual(errors,[]);
 });
 
+test('a project can assemble and reuse a crew before the first build without inheriting a brief or approval',
+  { skip:!chrome }, async t => {
+  const {store,project,other,root,base,origin,request,page}=await fixture(t);
+  const {missions}=store;
+  const policy={workspace:root,mode:'mission',agentIds:[specialistConsultant.id],actions:['plan']};
+  const directory=base+'/team';
+  assert.notEqual((await request(directory,undefined,{Cookie:''})).status,200);
+  const tab=await page(375);
+  const errors=[];
+  tab.on('pageerror',err=>errors.push(err.message));
+  const at=id=>tab.locator('#team-'+id);
+  const order=()=>tab.locator('#team-order li').evaluateAll(rows=>rows.map(row=>row.dataset.chosen));
+  const fit=async()=>assert.ok(await tab.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  const add=id=>tab.locator('[data-person="'+id+'"] [data-add]');
+  await tab.goto(origin+directory+'?q=Blender');
+  await at('compose').waitFor();
+  assert.equal(await tab.locator('[data-person]').count(),170);
+  assert.equal(await tab.locator('[data-group]').count(),13);
+  assert.equal(await at('lead').locator('option').count(),17);
+  assert.equal(await at('send').count(),0);
+  assert.ok(await add('npc-writer').isHidden());
+  const question='Should a ferry captain answer a call on the second bell?';
+  await at('question').fill(question);
+  await at('query').fill('NPCs');
+  await add('npc-writer').tap();
+  await at('query').fill('Creative Director');
+  await add('creative-director').tap();
+  await tab.locator('[data-person="creative-director"] [data-lead]').tap();
+  assert.deepEqual(await order(),['npc-writer','project-lead']);
+  await at('query').fill('earshot');
+  await add('sound-effects-designer').tap();
+  await at('clear').tap();
+  await at('jump').tap();
+  assert.equal(await at('lead').inputValue(),'creative-director');
+  await tab.getByLabel('Move Sound Effects Designer earlier').tap();
+  await tab.getByLabel('Remove Project Lead from crew').tap();
+  const people=['npc-writer','sound-effects-designer'];
+  assert.deepEqual(await order(),people);
+  await at('split').check();
+  await tab.getByLabel('Film cue').fill('The second bell');
+  await tab.getByLabel('Player action').fill('When I turn');
+  for(const [width,height] of [[320,700],[844,390],[1024,768],[1350,920],[375,812]]) {
+    await tab.setViewportSize({width,height});
+    await fit();
+  }
+  missions.saveScope(project,policy);
+  await at('check').tap();
+  await at('send').waitFor();
+  assert.equal(await at('send').textContent(),'Draft mission');
+  missions.saveScope(project,{...policy,mode:'yolo'});
+  await at('send').tap();
+  await at('check').waitFor();
+  assert.equal(missions.list(project).length,0);
+  assert.equal(await at('question').inputValue(),question);
+  assert.deepEqual(await order(),people);
+  await at('check').tap();
+  await tab.getByRole('button',{name:'Start crew now'}).waitFor();
+  assert.equal(missions.list(project).length,0);
+  await at('send').tap();
+  await tab.waitForURL(origin+base+'/missions/*');
+  const id=tab.url().split('/').at(-1);
+  const sent=missions.details(project,id);
+  assert.equal(sent.state,'ready');
+  assert.deepEqual(sent.canvasQuestion.watchPlay,{film:'The second bell',play:'When I turn'});
+  assert.deepEqual(sent.tasks.map(x=>x.specialist),['Creative Director','NPC Writer','Sound Effects Designer']);
+  assert.ok(!sent.canvasReference);
+  missions.saveScope(project,policy);
+  await tab.goto(origin+directory);
+  await at('preset').selectOption('recent-0');
+  await at('load').tap();
+  assert.deepEqual(await order(),people);
+  assert.equal(await at('question').inputValue(),'');
+  assert.ok(!await at('split').isChecked());
+  assert.equal(await tab.getByLabel('Film cue').inputValue(),'');
+  assert.equal(await tab.locator('.tr-recent a').getAttribute('href'),base+'/missions/'+id);
+  await at('question').fill('Try a different answer.');
+  await at('send').tap();
+  await tab.waitForURL(origin+base+'/missions/*');
+  assert.equal(missions.details(project,tab.url().split('/').at(-1)).state,'draft');
+  assert.equal(missions.consultations.directoryHistory(project).crews.length,1);
+  assert.deepEqual(missions.consultations.directoryHistory(other).crews,[]);
+  assert.deepEqual(errors,[]);
+});
+
+test('engine lineups distinguish planning from a study of cited material',
+  { skip:!chrome }, async t=>{
+  const {store,project,root,origin,base,page}=await fixture(t);
+  store.missions.saveScope(project,{workspace:root,mode:'mission',agentIds:[specialistConsultant.id],actions:['plan']});
+  const view=await page(375);
+  const errors=[];
+  view.on('pageerror',error=>errors.push(error.message));
+  view.context().on('request',req=>{if(!req.url().startsWith(origin+'/')) errors.push(req.url());});
+  const target=origin+base+'/team';
+  const at=id=>view.locator('#team-'+id);
+  await view.goto(target);
+  await at('preset').selectOption({label:'Engine problem'});
+  assert.ok(await at('load').isDisabled());
+  assert.equal(await at('platform').locator('option').count(),25);
+  await at('platform').selectOption('godot-specialist');
+  await at('question').fill('The door opens twice. What should I check?');
+  await at('load').tap();
+  assert.equal(await at('size').innerText(),'6 of 6');
+  assert.ok(await view.locator('[data-person="animator"] [data-add]').isDisabled());
+  const next=view.waitForEvent('popup');
+  await at('study').tap();
+  const study=await next;
+  await study.waitForURL(target+'/godot-specialist#research');
+  await study.locator('#research [name=docs]').waitFor({timeout:3500});
+  await study.close();
+  assert.deepEqual(store.missions.list(project),[]);
+  await at('send').tap();
+  await view.waitForURL(origin+base+'/missions/*');
+  const job=store.missions.details(project,view.url().split('/').at(-1));
+  assert.equal(job.state,'draft');
+  assert.deepEqual(job.tasks.map(t=>JSON.parse(t.input).specialistWork.roleId),
+    ['engineering-lead','documentation-researcher','forum-researcher','reddit-researcher','open-source-scout',
+      'godot-specialist','workarounds-and-fixes-specialist']);
+  assert.deepEqual(errors,[]);
+});
+
 test('cross-department handoff on a phone keeps its draft, order and open game when a crew returns',
   { skip:!chrome }, async t => {
   const { store, project, root, path, origin, page, build } = await fixture(t, () => ({

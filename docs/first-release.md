@@ -2708,6 +2708,20 @@ Studio includes up to eight current decisions with new local specialist work and
 
 Schema 109 adds a private link to the original reply. It leaves existing decisions unchanged. Before upgrading an existing host, [back up the stopped Studio](../README.md#back-up-and-restore-studio). For rollback, use the earlier executable with its matching pre-upgrade backup in a separate location. Preserve newer work for reconciliation.
 
+#### Assemble a crew in Studio team
+
+Open **Team** in a project. You can start before you have a game build or footage. Search by name, craft or department. Open a name for a private conversation. The directory shows counts of that person's questions and attached guides in this project.
+
+Use a starting team for a first game loop, a short film, a playable scene, a living character, an engine problem or a launch plan. Or choose **Add** beside two to six people across departments. A separate lead assigns their work. If you promote someone already in the order, the old lead takes their place. Move people up or down to decide whose idea each person receives.
+
+For a playable scene, try *The ferry returns empty. What should the sound give away about the violin?* Turn on **Separate film and player cues**. Enter *At the second bell* and *Only when I turn*. The Storyboard Artist frames the image. The Gameplay Designer describes feedback, the Sound Effects Designer proposes a sound for each version and the Editor gives you a cut and a test. These are suggestions until you try them.
+
+For an engine problem, select a specialist before choosing **Use**. The planning team works from the information you supply. To work with evidence, open **Review sources** in a separate tab. Check the exact version and passages there before sending a research mission. Choosing the lineup makes no external request.
+
+**Draft mission** waits for approval. **Start crew now** runs in scoped YOLO. If planning permissions change, **Check permissions again** refreshes the action and keeps your unsent work in the open page. A refresh never submits a brief.
+
+**Previous handoffs** links to the latest mission for each of up to four distinct orders among the last 24 custom handoffs in this project. Reusing a lineup sets only the lead and order. You supply the brief and cues. The project’s current decisions, guides and permissions still apply.
+
 #### Ask the Project Lead to suggest a crew
 
 On **Live Canvas**, choose **Ask the team** and **Suggest a crew**. Write what you want to make or fix. You can name a craft, an engine, a platform or the feeling you want the audience to have. Choose **Draft request** and approve the mission. In Scoped YOLO, **Ask lead** starts the Project Lead’s turn immediately. Only the lead gets this first request.
