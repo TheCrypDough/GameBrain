@@ -48,6 +48,8 @@ function crewOptions(base,post) {
   const {lead,people,split,later=[],namedLeads=[],reviews=[]} = JSON.parse(post.suggested_crew);
   const source = post.canvas_reference && JSON.parse(post.canvas_reference);
   const revision = source?.revisionId ? source : null;
+  const heads = namedLeads.map(id => findSpecialist(id).name);
+  const audience = heads.length <= 3 ? heads.join(' · ') : heads.slice(0,2).join(' · ')+' + '+(heads.length-2);
   const launch = (label,crew) => `<button type="button" aria-haspopup="dialog"
     data-recommendation="${e(JSON.stringify(crew))}">${e(label)}</button>`;
   const groups = [];
@@ -58,7 +60,7 @@ function crewOptions(base,post) {
   }
   return `<div class="lc-crew-options" data-source-id="${e(post.id)}" data-source-goal="${e(post.reply_goal)}">
     ${launch('Review suggested crew',{lead,people,split})}
-    ${namedLeads.length > 1 ? launch('Ask the named leads', { people:namedLeads, parallel:true }) : ''}
+    ${namedLeads.length > 1 ? launch('Ask the named leads · '+audience, { people:namedLeads, parallel:true }) : ''}
     ${reviews.length ? `<a ${open} class="lc-study-link" href="${revision ? base+'/revisions/'+e(revision.revisionId)+'/council' : base+'#revisions'}">${revision ? 'Review '+e(revision.label)+' with the councils' : 'Choose a revision for the councils'} ↗</a>` : ''}
     ${researchRoles({people,later}).map(role=>`<a ${open} class="lc-study-link" href="${base}/team/${e(role.id)}?crewSource=${e(post.id)}#research">Research with ${e(role.name)} ↗</a>`).join('')}
     ${groups.length ? `<details data-option="crew-groups"><summary>More roles in your brief · ${later.length}</summary>
@@ -70,6 +72,7 @@ function postRow(base, post, { leads, roundtable, scopeId, mode, prototypes, fil
   const id = e(post.id);
   const brief = post.kind === 'brief';
   const handoff = post.kind === 'handoff';
+  const suggested = Boolean(chat && post.suggested_crew && post.reply_goal);
   const role = chat && handoff && (findSpecialist(post.reply_role) ?? specialistNamed(post.author)
     ?? findSpecialist(leadReviewTeam.find(item => item.name === post.author)?.guideRoleId));
   const mission = post.mission_id && `${base}/missions/${e(post.mission_id)}`;
@@ -87,7 +90,7 @@ function postRow(base, post, { leads, roundtable, scopeId, mode, prototypes, fil
       ? proposalCard(JSON.parse(post.lead_proposal), base + '/missions', post.mission_id, post.id, post.proposal_missions, true,
         post.canvas_option, post.comparison_id, post.canvas_reference && JSON.parse(post.canvas_reference)) : ''}
     <div class="lc-tools">
-      ${chat && post.suggested_crew && post.reply_goal ? crewOptions(base,post) : ''}
+      ${suggested ? crewOptions(base,post)+'<details data-option="crew-reply"><summary>Reply or check this advice</summary><div class="lc-tools">' : ''}
       ${chat && post.canvas_crew ? `<button type="button" data-reuse-crew="${e(post.canvas_crew)}">Reuse this crew</button>` : ''}
       ${chat && post.check_lead && post.launch_revision && !post.rehearsal_path ? `<button type="button" hidden data-observe="${id}"
         data-revision="${e(post.launch_revision)}" data-lead="${e(post.check_lead)}"
@@ -113,6 +116,7 @@ function postRow(base, post, { leads, roundtable, scopeId, mode, prototypes, fil
         <button>${mode === 'yolo' ? 'Run studio leads · Scoped YOLO' : 'Ask studio leads'}</button>
         ${roundtable ? `<button name="group" value="roundtable">${mode === 'yolo' ? 'Run roundtable · Scoped YOLO' : 'Convene roundtable'}</button>` : ''}
       </form>` : ''}
+      ${suggested ? '</div></details>' : ''}
     </div>
   </li>`;
 }

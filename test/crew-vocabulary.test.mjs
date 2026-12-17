@@ -4,6 +4,7 @@ import { findSpecialist, specialistTeams, studioLeadership } from '../src/specia
 import { matchBrief, roleTerms } from '../src/crew-vocabulary.mjs';
 import { roleSearch } from '../src/crew-search.mjs';
 import { suggestCrew } from '../src/crew-suggestions.mjs';
+import { leadPerspective } from '../src/creative-guide.mjs';
 
 // Creator language. A combined request can have two owners. The repeated
 // tasks in a long brief must never create duplicate recipients.
@@ -132,6 +133,46 @@ test('product names, discipline names, exclusions and ordinary gameplay stay dis
   assert.deepEqual(matchBrief('Technical Art Lead and Concept Art').namedLeads,['technical-art-lead']);
   assert.deepEqual(matchBrief('3D sims style with a 3D avatar.').matches,['3d-life-simulation-specialist','3d-modeler']);
   assert.ok(!roleSearch('rpg')('MMORPG Specialist'));
+});
+
+test('a request to invite leads cannot become a scene in the rehearsal',()=>{
+  const brief='Ask the Producer and Director. The ferry is empty. In the film, reveal a violin at the bell. '+
+    'In play, let the player turn to discover it. How should editing and score work together? Save it for the Council of Judges.';
+  const request=suggestCrew(brief);
+  assert.deepEqual(Object.values(request.packet.beats),['The ferry is empty','In the film, reveal a violin at the bell',
+    'In play, let the player turn to discover it']);
+  for (const timing of ['3 seconds','12 frames','500ms','three seconds']) {
+    assert.throws(()=>request.read(JSON.stringify({lead:'creative-director',rationale:'Make the choice visible.',
+      editor:{order:1,why:'Reveal the violin '+timing+' after the second bell.'},
+      'score-composer':{order:2,why:'Hold one note over the cut.'},others:[],beat:1,method:'choice'})),/timing/u);
+  }
+  const empty=suggestCrew('Ask the Director about a playable film.');
+  assert.deepEqual(empty.packet.beats,{});
+  assert.equal(empty.format.properties.beat,undefined);
+  const answer=empty.read(JSON.stringify({ lead:'creative-director',rationale:'Join the shot and its playable response.',method:'choice',
+    others:[{role:'editor',order:1,why:'Propose a short cut that makes the decision visible.'},
+      {role:'gameplay-designer',order:2,why:'Sketch how the player can try the other path.'}] }));
+  assert.match(answer.answer,/Choose a moment/u);
+  assert.doesNotMatch(answer.answer,/Your beat/u);
+});
+
+test('group replies offer a proposal, its reason and a check without manufactured evidence',()=>{
+  const director=leadPerspective(findSpecialist('creative-director'));
+  const producer=leadPerspective(findSpecialist('producer-coordinator'));
+  assert.throws(()=>leadPerspective(findSpecialist('animator')));
+  assert.notEqual(director.guidance,producer.guidance);
+  const idea='Cut from the empty seat to the moving bow.';
+  const read=patch=>producer.read(JSON.stringify({firstPass:'Play the note when the bell rings.',
+    secondPass:'Mute the note until the turn.',fixed:'Use the same empty seat.',check:'Wait before looking at the seat.',...patch}));
+  assert.match(read({}).answer,/^A · .+\nB · .+\nKeep fixed · .+\nTry this · /u);
+  assert.throws(()=>read({secondPass:'Play the note when the bell rings!'}));
+  const select=patch=>director.read(JSON.stringify({firstImage:idea,reveal:'The player uncovers the violin.',reason:'The bow suggests the missing musician.',
+    check:'Watch once on mute and identify the change.',...patch}));
+  assert.match(select({}).answer,/^Frame · .+\nReveal · .+\nWhy · .+\nTry this · /u);
+  for(const patch of [{firstImage:'We heard it on the last screening.'},{reason:idea},{role:'creator'},{firstImage:'*a name*'},
+    {check:'See missionGoal for details.'},{check:'x'.repeat(170)},{reason:null},{firstImage:'First line\nthen another'}]){
+    assert.throws(()=>select(patch));
+  }
 });
 
 test('a lead and councils each have their own job and cannot be invented by a model',()=>{

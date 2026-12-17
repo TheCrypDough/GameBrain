@@ -15,8 +15,8 @@ const checks={
     'Watch without pressing anything. Then act late. Which movement waits for you?'],
   sound:['Listen with your eyes closed. What tells you the moment has arrived?',
     'Wait past that sound, then act. Which sound follows your input?'],
-  choice:['Replay the cut. When can you first tell what the character decided?',
-    'Hold off, then choose. What still belongs to the player after the film cue passes?']
+  choice:['Pause just before the cut. What does the next shot let you discover?',
+    'Wait past the film cue. What stays hidden until you act?']
 };
 const object = properties => ({ type:'object',properties,required:Object.keys(properties),additionalProperties:false });
 const list = values => ({type:'string',enum:values});
@@ -24,6 +24,19 @@ const sentence = {type:'string',minLength:10,maxLength:132};
 const duty = {order:{type:'integer',minimum:1,maximum:guidedCrewLimit},why:sentence};
 const validShape=(v,shape)=>v && typeof v==='object' && !Array.isArray(v) &&
   shape.required.length===Object.keys(v).length && shape.required.every(key=>Object.hasOwn(v,key));
+
+// The Project Lead can quote an action or image. A request to call a
+// colleague or open a review is a direction to the studio, not a scene.
+function sceneBeats(brief) {
+  const passages=brief.split(/(?:[!?。！？;\n]|\.(?!\d))+/u).map(line=>line.trim()).filter(line=>line.length>=3).slice(0,36);
+  return passages.filter(line=>{
+    const { namedLeads, reviews }=matchBrief(line);
+    if(reviews.length) return false;
+    if(namedLeads.length && /^(?:please )?(?:ask|bring|call|have|invite|let|use|work with|talk to|run this by|name|assign|check with)\b/iu.test(line)) return false;
+    if(/^(?:how (?:should|can|would) .+ (?:work together|collaborate)|who should .+|suggest a crew|choose a lead)$/iu.test(line)) return false;
+    return true;
+  }).slice(0,12).map(line=>line.slice(0,120).trim());
+}
 
 export function suggestCrew(brief) {
   const {matches,split,omitted,namedLeads,reviews}=matchBrief(brief);
@@ -37,13 +50,16 @@ export function suggestCrew(brief) {
   if(!candidates.length) throw new Error('Allow one studio or department lead to propose the team.');
   const available=ids.filter(id=>!named.includes(id) && !omitted.includes(id));
   const optional=object({role:list(available),...duty});
-  const passages=brief.split(/[.!?。！？;\n]+/u).map(value=>value.trim()).filter(value=>value.length>=3);
-  const beats=(passages.length ? passages : [brief]).slice(0,12).map(value=>value.slice(0,120).trim());
+  const beats=split ? sceneBeats(brief) : [];
+  const timing=line=>[...line.toLowerCase().matchAll(/\b(?:\d+(?:[.,]\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|twelve|twenty|thirty)\s*(?:milliseconds?|ms|seconds?|secs?|s|frames?|fps|minutes?)\b/gu)]
+    .map(m=>m[0].replace(/\s+/gu,''));
+  const suppliedTiming=new Set(timing(brief));
   const format=object({
     lead:list(candidates), rationale:sentence,
     ...Object.fromEntries(named.map(id=>[id,object(duty)])),
     ...(extra && {others:{type:'array',minItems:min,maxItems:extra,items:optional}}),
-    ...(split ? {beat:{type:'integer',minimum:1,maximum:beats.length},method:list(Object.keys(checks))} : {check:sentence})
+    ...(beats.length && {beat:{type:'integer',minimum:1,maximum:beats.length}}),
+    ...(split ? {method:list(Object.keys(checks))} : {check:sentence})
   });
   const packet={
     leads:candidates, named:Object.fromEntries(named.map(id=>[id,findSpecialist(id).name])),
@@ -55,9 +71,10 @@ export function suggestCrew(brief) {
     (reviews.length?'The requested councils work separately after a revision is saved. Do not invent council findings. ':'')+
     (extra?'Pick '+min+' to '+extra+' other distinct specialists only if needed. Use only IDs in availableTeams. ':'')+
     'Use order for the sequence of work starting at 1. In each why give one different, concrete task for this brief in that specialty. '+
-    (split?'Pick the number of one beat from the creator’s brief. Use motion for visual timing, sound for audio or choice for decisions. ':
+    (beats.length?'Pick the number of one action or image from beats. Prefer a specific film cue or player action. ':'')+
+    (split?'Use motion for visual timing, sound for audio or choice for decisions. ':
       'In check give one simple question about a result the creator can observe. ')+
-    'End questions with a question mark. Start each task with a verb. Write proposals only. No tools, no research or results have occurred. Keep the creator’s meaning. Do not add props, characters or deadlines. Use plain language. Each field under 14 words. No IDs in prose. JSON only.';
+    'End questions with a question mark. Start each task with a verb. Write proposals only. No tools, no research or results have occurred. Keep the creator’s meaning. Do not add props, characters or deadlines. Use plain language. Each field under 14 words. No IDs in prose. Never invent a timing, delay or frame count. JSON only.';
   return {packet,guidance,format,read(raw){
     const invalid=()=>new Error('Keep the named roles. Select distinct people and give everyone a different short concrete task. Return only the required fields.');
     let data;
@@ -71,6 +88,9 @@ export function suggestCrew(brief) {
         throw new Error('Speak directly to the creator. Leave field names out of the response.');
       }
       checkProposalVoice(line);
+      if (split && timing(line).some(value=>!suppliedTiming.has(value))) {
+        throw new Error('Use only the timing in the creator’s brief. Do not add delays or frame counts.');
+      }
       const key=normalized(line);
       if(line.length<sentence.minLength || line.length>sentence.maxLength || key.trim().length<6 || seen.has(key)) throw invalid();
       seen.add(key);
@@ -96,12 +116,12 @@ export function suggestCrew(brief) {
       if(!/[?？]$/u.test(question)) throw new Error('Every check must be a short question ending with a question mark.');
       return question;
     };
-    if(split && (!Number.isInteger(data.beat) || data.beat<1 || data.beat>beats.length ||
+    if(split && ((beats.length && (!Number.isInteger(data.beat) || data.beat<1 || data.beat>beats.length)) ||
         typeof data.method!=='string' || !Object.hasOwn(checks,data.method))) throw invalid();
     const answer=[
       findSpecialist(data.lead).name+' — '+rationale,
       ...plan.map(({id,why},i)=>(i+1)+'. '+findSpecialist(id).name+' — '+why),
-      ...(split ? ['Your beat · “'+beats[data.beat-1]+'”',
+      ...(split ? [beats.length ? 'Your beat · “'+beats[data.beat-1]+'”' : 'Choose a moment · What should wait for the player?',
         'Film check · '+checks[data.method][0],'Play check · '+checks[data.method][1]] : ['Try this · '+check(data.check)])
     ];
     const people=plan.map(p=>p.id);

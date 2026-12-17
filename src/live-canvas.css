@@ -193,7 +193,12 @@ details.lc-crew { padding-block: 0 4px; }
 .lc-thread .prose { margin: 6px 0; line-height: 1.55; }
 .lc-tools, .lc-tools form { gap: 5px 12px; font-size: .81rem; }
 .lc-tools button { min-height: 30px; }
-.lc-crew-options { flex-basis: 100%; min-width: 0; }
+.lc-crew-options { flex-basis: 100%; min-width: 0; display: grid; grid-template-columns: minmax(0,1fr); gap: 6px; }
+.lc-crew-options > button[data-recommendation]:first-child { color: #102822; background: var(--mint); border-color: var(--mint); font-weight: 650; }
+.lc-crew-options > button[data-recommendation]:first-child:hover { color: #102822; background: var(--ink); }
+.lc-tools [data-option="crew-reply"] { width: 100%; }
+.lc-tools [data-option="crew-reply"] summary { cursor: pointer; padding: 10px 0; color: var(--muted); }
+.lc-roster [data-council] a { display: inline-flex; align-items: center; min-height: 44px; color: var(--mint); }
 .lc-crew-options .lc-study-link { display: flex; align-items: center; min-height: 44px; color: var(--mint); }
 .lc-recommendation p { margin: 7px 0; line-height: 1.45; }
 .lc-recommendation strong { color: var(--mint); margin-right: 4px; }
