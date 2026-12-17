@@ -2669,6 +2669,14 @@ On 13 December 2026, three private rehearsals used one local Qwen2.5 7B model in
 
 Windows Chrome checked the lead presets, draft and Scoped YOLO behavior, a live game, a marked preview and a gameplay clip in a phone-sized viewport. Native Omarchy and physical phones remain unverified. [Live Canvas tests](../test/live-canvas.test.mjs) · [Question, privacy and comparison tests](../test/canvas-questions.test.mjs)
 
+#### Turn a reply into a project decision
+
+In **Live Canvas**, choose **Use in a decision** under a shared specialist reply. The proposal opens separately, so you can keep the game or film and your unsent text in place. Add a line or both of your film and play cues to the direction if useful. Edit the wording, title the decision, choose **Accepted** or **Rejected** and give your reason. Recording a decision starts no mission. A private specialist conversation stays out of this workflow until you share its reply on Canvas.
+
+Studio includes up to eight current decisions with new local specialist work and lead reviews. The original proposal and its link stay out of that decision packet. A specialist’s own conversation history, if applicable, is separate. New versions keep the source link and replace the prior decision for future work. Already drafted tasks retain the version captured at drafting.
+
+Schema 109 adds a private link to the original reply. It leaves existing decisions unchanged. Before upgrading an existing host, [back up the stopped Studio](../README.md#back-up-and-restore-studio). For rollback, use the earlier executable with its matching pre-upgrade backup in a separate location. Preserve newer work for reconciliation.
+
 #### Ask the Project Lead to suggest a crew
 
 On **Live Canvas**, choose **Ask the team** and **Suggest a crew**. Write what you want to make or fix. You can name a craft, an engine, a platform or the feeling you want the audience to have. Choose **Draft request** and approve the mission. In Scoped YOLO, **Ask lead** starts the Project Lead’s turn immediately. Only the lead gets this first request.

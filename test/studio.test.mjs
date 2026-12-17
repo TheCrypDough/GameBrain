@@ -20,6 +20,36 @@ const first = { label: '0.1', destination: 'browser', url: 'https://example.com/
 const approval = { reviewer: 'QA lead', decision: 'accepted', evidence: 'Checked the identified build.' };
 const loginKey = 'test-local-key-for-studio-only';
 
+test('schema 108 preserves existing decisions without attaching an invented source', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'gb-decision-upgrade-'));
+  const file = join(root, 'studio.sqlite');
+  t.after(() => rm(root, { recursive:true, force:true }));
+  const store = openStudio(file);
+  const id = store.createProject(project);
+  const choice = { id:randomUUID(), title:'Quiet beacon', outcome:'accepted',
+    direction:'Turn the lens without a chime.', rationale:'The sand is loud enough.' };
+  try { store.projectDecisions.record(id, choice); } finally { store.close(); }
+  const old = new DatabaseSync(file);
+  try { old.exec('DROP TABLE project_decision_source; PRAGMA user_version = 108;'); } finally { old.close(); }
+  const upgraded = openStudio(file);
+  try {
+    assert.deepEqual(upgraded.projectDecisions.context(id), [choice]);
+    assert.equal(upgraded.projectDecisions.history(id,1).decisions[0].origin, undefined);
+    const full = { ...choice, id:randomUUID(), direction:'a'.repeat(238) + '\r\nb' };
+    assert.throws(() => upgraded.projectDecisions.record(id, { ...full, direction:full.direction+'c' }),/240/u);
+    upgraded.projectDecisions.record(id, full);
+    const normalized = full.direction.replace('\r\n', '\n');
+    assert.equal(upgraded.projectDecisions.context(id)[0].direction, normalized);
+    assert.equal(upgraded.projectDecisions.record(id, { ...full, direction:normalized }), full.id);
+  } finally { upgraded.close(); }
+  const check = new DatabaseSync(file, {readOnly:true});
+  try {
+    assert.equal(check.prepare('PRAGMA user_version').get().user_version,109);
+    assert.equal(check.prepare('SELECT COUNT(*) AS n FROM project_decision_source').get().n,0);
+    assert.deepEqual(check.prepare('PRAGMA foreign_key_check').all(),[]);
+  } finally { check.close(); }
+});
+
 for (const version of [101, 103, 104, 105, 106]) test(`schema ${version} adds private review tables without changing or publishing revisions`, async t => {
   const root = await mkdtemp(join(tmpdir(), 'gb-crew-test-'));
   const file = join(root, 'studio.sqlite');
@@ -44,7 +74,7 @@ for (const version of [101, 103, 104, 105, 106]) test(`schema ${version} adds pr
   } finally { upgraded.close(); }
   const check = new DatabaseSync(file, { readOnly: true });
   try {
-    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 108);
+    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 109);
     assert.equal(check.prepare('SELECT COUNT(*) AS n FROM crew_test_result').get().n, 0);
     assert.equal(check.prepare('SELECT COUNT(*) AS n FROM crew_test_direction').get().n, 0);
     assert.equal(check.prepare('SELECT COUNT(*) AS n FROM invitation_draft').get().n, 0);

@@ -1473,7 +1473,7 @@ test('a release observation saves the open version and asks the original team wi
     } finally { restored.close(); }
     const check = new DatabaseSync(db);
     try {
-      assert.equal(check.prepare('PRAGMA user_version').get().user_version, 108);
+      assert.equal(check.prepare('PRAGMA user_version').get().user_version, 109);
       for (const table of ['teaser_kit', 'teaser_response', 'impression_edit', 'retest_response', 'impression_retest', 'impression_review', 'first_screening', 'first_play', 'playable_origin', 'studio_idea', 'comparison_option_note', 'experiment_contribution', 'experiment_direction', 'screening_copy', 'screening_assembly']) {
         assert.equal(check.prepare('SELECT count(*) AS n FROM ' + table).get().n, 0);
       }
@@ -3446,6 +3446,144 @@ test('roles after the first six are available to review separately on the origin
   assert.equal(extra.goal,brief);
 });
 
+test('a decision from a shared reply follows the creator through later work, revision and restore', { timeout: 75_000 }, async t => {
+  const packets = [];
+  const answer = 'The ferryman folds the ticket into a bird.\nThe copper key stays hidden under the bench.';
+  const { store, project, other, base, root, origin, page, path, request, runner, libraryFiles } = await fixture(t, host =>
+    createProductionRunner({ openBot: { async listAgents() { return []; } },
+      localText: createLocalTextRunner({ jobs: host.ollamaJobs, backend: {
+        provider: 'ollama', model: 'studio:decision', async installedDigest() { return 'a'.repeat(64); },
+        async complete({ messages }) {
+          packets.push(JSON.parse(messages[1].content));
+          return { complete: true, message: { role: 'assistant', content: answer } };
+        }
+      } }) }));
+  const { missions, projectDecisions } = store;
+  const worker = createMissionWorker({ missions, runner, interval: 0 });
+  t.after(async () => { await worker.stop(); await runner.stop(); });
+  missions.saveScope(project, { workspace: root, mode: 'yolo', agentIds: [specialistConsultant.id], actions: ['plan'] });
+  async function ask(member, message) {
+    const id = randomUUID();
+    const response = await request(base + '/team/' + member, { id, message });
+    assert.equal(response.status, 303, await response.text());
+    const missionId = missions.list(project)[0].id;
+    assert.equal(await worker.tick(), true);
+    await runner.stop();
+    assert.equal(await worker.tick(), true);
+    const detail = missions.details(project, missionId);
+    assert.equal(detail.tasks[0].answer, answer, detail.tasks[0].last_error);
+    return { id, detail, task: detail.tasks[0].id };
+  }
+  const proposal = await ask('npc-writer', 'A private prompt for a quiet departure at the ferry.');
+  const route = base + '/decisions';
+  const source = route + '?reply=' + proposal.task;
+  assert.equal((await request(source)).status, 404);
+  assert.equal((await request(source, { id: randomUUID(), digest: '0'.repeat(64), title: 'No', direction: 'No',
+    rationale: 'No', outcome: 'accepted' })).status, 404);
+  assert.equal((await request(base + '/team/npc-writer/' + proposal.id + '/share', {})).status, 303);
+  assert.equal((await request(source.replace(project, other))).status, 404);
+  assert.match(await (await request(path)).text(), new RegExp('decisions\\?reply=' + proposal.task));
+  const review = await (await request(source)).text();
+  assert.ok(review.includes(answer));
+  assert.ok(!review.includes('A private prompt'));
+  const fields = { id: review.match(/name="id" value="([^"]+)"/u)?.[1],
+    digest: review.match(/name="digest" value="([a-f0-9]{64})"/u)?.[1], title: 'A quiet farewell',
+    direction: 'The ferryman folds the ticket into a bird.', outcome: 'accepted', rationale: 'A gesture is easier to read.\nLeave the destination visible.' };
+  assert.ok(fields.id && fields.digest);
+  for (const [change, status] of [[{ outcome:'' },400],[{ rationale:'' },400],[{ digest:'a'.repeat(64) },409],
+    [{ digest:'' },400],[{ supersedes:randomUUID() },400],[{ reply:proposal.task },400]]) {
+    assert.equal((await request(source, { ...fields, ...change })).status, status, JSON.stringify(change));
+  }
+  assert.equal((await request(source.replace(project, other), fields)).status, 404);
+  assert.deepEqual(projectDecisions.context(project), []);
+  const anchor = base + '/missions/' + proposal.detail.id + '#task-' + proposal.task;
+  if (chrome) {
+    const tab = await page(320);
+    await tab.goto(origin + path);
+    const link = tab.locator('a[href="' + source + '"]');
+    assert.equal(await link.getAttribute('target'), '_blank');
+    await tab.goto(origin + source);
+    assert.equal(await tab.getByLabel('Outcome').inputValue(), '');
+    const direction = tab.getByLabel('Direction or option');
+    const add = tab.getByRole('button', { name: 'Add to direction' });
+    assert.equal(await direction.inputValue(), '');
+    await direction.fill('My own draft');
+    await add.tap();
+    await add.tap();
+    assert.equal(await direction.inputValue(), 'My own draft\n' + fields.direction);
+    await direction.fill('d'.repeat(237));
+    await add.tap();
+    assert.equal(await direction.inputValue(), 'd'.repeat(237));
+    await direction.fill('');
+    await add.tap();
+    assert.equal(await direction.inputValue(), fields.direction);
+    await tab.getByLabel('Decision title').fill(fields.title);
+    await tab.getByLabel('Outcome').selectOption(fields.outcome);
+    await tab.getByLabel('Reason for deciding').fill(fields.rationale);
+    fields.id = await tab.locator('[name=id]').inputValue();
+    for (const width of [320, 375, 1280]) {
+      await tab.setViewportSize({width, height:812});
+      assert.ok(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    }
+    await tab.getByRole('button',{ name:'Record decision' }).click();
+    await tab.waitForURL(origin + route + '#decision-' + fields.id);
+    await tab.locator('a[href="'+anchor+'"]').first().waitFor();
+  }
+  assert.equal((await request(source, fields)).headers.get('location'), route + '#decision-' + fields.id);
+  assert.equal((await request(source, fields)).status, 303);
+  assert.equal((await request(source, { ...fields, direction:'Change the reply.' })).status, 409);
+  const { digest, ...entry } = fields;
+  assert.equal((await request(route, entry)).status, 409);
+  assert.deepEqual(projectDecisions.context(project), [entry]);
+  assert.deepEqual(projectDecisions.context(other), []);
+  assert.equal(missions.list(project).length, 1);
+  const next = await ask('screenwriter', 'How can I stage a farewell?');
+  assert.deepEqual(packets.at(-1).projectDecisions, [entry]);
+  assert.doesNotMatch(JSON.stringify(packets.at(-1)), /private prompt|copper key/u);
+  const revised = { ...entry, id:randomUUID(), supersedes:entry.id, outcome:'rejected',
+    rationale:'Folding the ticket hides the destination.' };
+  assert.equal((await request(route, revised)).status, 303);
+  const { supersedes, ...current } = revised;
+  assert.deepEqual(projectDecisions.context(project), [current]);
+  assert.deepEqual(missions.details(project, next.detail.id).projectDecisions, [entry]);
+  await ask('storyboard-artist', 'What should the audience see?');
+  assert.deepEqual(packets.at(-1).projectDecisions, [current]);
+  assert.ok((await (await request(route)).text()).includes(anchor));
+  const history = projectDecisions.history(project, 1);
+  assert.equal(history.decisions.length, 2);
+  assert.ok(history.decisions.every(d => d.origin.taskId === proposal.task));
+  const script = 'Departure, draft one. The punched destination must be readable.';
+  await writeFile(join(root,'farewell.md'),script);
+  const pinned = await libraryFiles.attach('farewell.md', file =>
+    store.library.save(null,{title:'Farewell',label:'First reading'}, file));
+  store.library.pin(project,pinned.assetId,pinned.versionId);
+  const recovery = await mkdtemp(join(tmpdir(), 'gamebrain-decision-restore-'));
+  t.after(() => rm(recovery, {recursive:true,force:true}));
+  const { backupStudio, restoreStudioBackup } = await import('../src/studio-recovery.mjs');
+  const snapshot = join(recovery, 'snapshot');
+  const target = join(recovery, 'relocated');
+  assert.equal((await backupStudio(root, snapshot)).schema, 109);
+  assert.equal((await restoreStudioBackup(snapshot, target)).schema, 109);
+  const restored = openStudio(join(target, 'studio.sqlite'));
+  try {
+    assert.deepEqual(restored.projectDecisions.context(project), [current]);
+    assert.deepEqual(restored.projectDecisions.history(project, 1).decisions, history.decisions);
+    assert.equal(restored.projectDecisions.fromReply(project, proposal.task).body, answer);
+    assert.equal(restored.projectDecisions.fromReply(project, proposal.task).digest, fields.digest);
+    assert.equal(restored.library.details(pinned.assetId).versions[0].id,pinned.versionId);
+    assert.equal(await readFile(join(target,'library',pinned.versionId),'utf8'),script);
+    // Change only this throwaway copy. The earlier decision must never point to
+    // replacement text, and a stale form must not save against it.
+    const altered = new DatabaseSync(join(target, 'studio.sqlite'));
+    try {
+      altered.prepare('UPDATE mission_run SET answer = ? WHERE task_id = ?').run('A different idea.', proposal.task);
+    } finally { altered.close(); }
+    assert.equal(restored.projectDecisions.history(project,1).decisions[0].origin.unavailable,true);
+    assert.throws(() => restored.projectDecisions.record(project,{...fields,id:randomUUID(),reply:proposal.task}),/reply changed/u);
+    assert.deepEqual(restored.projectDecisions.context(project), [current]);
+  } finally { restored.close(); }
+});
+
 test('the Project Lead can propose an editable crew without dispatching it', {timeout:60000}, async t => {
   const packets=[];
   const brief='Plan the cloth and animation for a playable film. Ask the Technical Art Lead and Producer. Council of Judges and Improvement Council.';
@@ -3708,6 +3846,25 @@ test('the Project Lead can propose an editable crew without dispatching it', {ti
     await runner.stop();
   }
   assert.notEqual(replies().tasks[0].answer,replies().tasks[1].answer);
+  const source=base+'/decisions?reply='+replies().tasks[0].id;
+  const otherTab=await page(375);
+  await otherTab.goto(origin+source);
+  const use=otherTab.getByRole('button',{name:'Add to direction'});
+  await use.tap();
+  assert.equal(await otherTab.getByLabel('Direction or option').inputValue(),'Film · The first gust\nPlay · Only on my turn');
+  assert.equal(await otherTab.getByLabel('Outcome').inputValue(),'');
+  assert.ok(await otherTab.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  assert.equal(missions.list(project).length,4);
+  assert.deepEqual(store.projectDecisions.context(project),[]);
+  await otherTab.getByLabel('Decision title').fill('A hood in the wind');
+  await otherTab.getByLabel('Outcome').selectOption('accepted');
+  await otherTab.getByLabel('Reason for deciding').fill('Wait until the audience can see it.');
+  const chosenId=await otherTab.locator('[name=id]').inputValue();
+  await otherTab.getByRole('button',{name:'Record decision'}).click();
+  await otherTab.waitForURL(origin+base+'/decisions#decision-'+chosenId);
+  assert.equal(store.projectDecisions.context(project)[0].direction,'Film · The first gust\nPlay · Only on my turn');
+  assert.equal(replies().projectDecisions,undefined);
+  await otherTab.close();
   const unrelated=await request(path,{...invalid,replyTo:replies().tasks[0].id});
   assert.equal(unrelated.status,409);
   assert.match(await unrelated.text(),/original crew suggestion/u);

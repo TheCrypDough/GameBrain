@@ -3976,12 +3976,60 @@ function decisionEntry(decision) {
     <p class="prose">${e(decision.direction)}</p><p class="muted prose">${e(decision.rationale)}</p>`;
 }
 
-function decisionForm(path, decision) {
+function sourceNotes(reply) {
+  // Keep the entire proposal available for judgment. Offer a short list of
+  // complete, intact lines as optional starting points for the owner's text.
+  const parts = reply.body.split(/\r?\n/u).map(line => line.trim())
+    .filter(line => line && line.length <= decisionLimits.direction).slice(0, 12);
+  const defaults = reply.cues ? 'Film · ' + reply.cues.film + '\nPlay · ' + reply.cues.play : '';
+  return `<input type="hidden" name="digest" value="${e(reply.digest)}">
+    ${parts.length || defaults ? `<div data-excerpts hidden>
+      <label>Start from the reply<select data-passage>
+        ${defaults ? `<option value="${e(defaults)}">My film cue and player action</option>` : ''}
+        ${parts.map(part => `<option value="${e(part)}">${e(part)}</option>`).join('')}
+      </select></label>
+      <button class="quiet" type="button" data-add-passage>Add to direction</button>
+      <span role="status"></span>
+    </div><script type="module" src="/reply-decision.js"></script>` : ''}`;
+}
+
+function replyDecision(project, reply) {
+  const base = projectPath(project.id);
+  const path = base + '/decisions';
+  return layout('Decision from a reply', `<div class="hero"><a class="back" href="${base}/canvas">← Live Canvas</a>
+    <h1>Decide what to carry forward</h1>
+    <p>${e(project.title)} · <a href="${path}">Project decisions</a></p></div>
+    <div class="detail-grid studio-grid reply-decision">
+      <section class="panel">
+        <h2>${e(reply.author)}</h2>
+        <a href="${base}/missions/${e(reply.missionId)}#task-${e(reply.taskId)}">Open original reply${reply.label ? ' · ' + e(reply.label) : ''}</a>
+        ${reply.question ? `<details><summary>Your original question</summary><p class="prose">${e(reply.question)}</p></details>` : ''}
+        <div class="prose decision-excerpt" role="region" aria-label="Original proposal" tabindex="0">${e(reply.body)}</div>
+        ${reply.current.length ? `<h3>Already recorded from this reply</h3>
+          <ul>${reply.current.map(d => `<li>${e(d.title)} · ${e(decisionOutcomes[d.outcome])}</li>`).join('')}</ul>
+          <a href="${path}">Revise a decision</a>` : ''}
+      </section>
+      <section class="panel"><h2>Your decision</h2>
+        <p>New specialists can use your latest ${decisionLimits.context} decisions, including ideas you rejected.
+          They get what you save below. Saving won’t start a mission.</p>
+        ${decisionForm(path + '?reply=' + e(reply.taskId), null, reply)}
+      </section>
+    </div>`, 'studio');
+}
+
+function decisionOrigin(base, origin) {
+  if (!origin) return '';
+  if (origin.unavailable) return '<p class="muted">The original reply changed or is unavailable.</p>';
+  return `<p><a href="${base}/missions/${e(origin.missionId)}#task-${e(origin.taskId)}">Original reply · ${e(origin.author)}${origin.label ? ' · ' + e(origin.label) : ''}</a></p>`;
+}
+
+function decisionForm(path, decision, reply) {
   return `<form method="post" action="${path}">
     <input type="hidden" name="id" value="${randomUUID()}">
     ${decision ? `<input type="hidden" name="supersedes" value="${e(decision.id)}">` : ''}
     <label>Decision title<input name="title" maxlength="${decisionLimits.title}" value="${e(decision?.title ?? '')}" required></label>
     <label>Outcome<select name="outcome" required><option value="">Choose an outcome</option>${options(decisionOutcomes, decision?.outcome)}</select></label>
+    ${reply ? sourceNotes(reply) : ''}
     ${area('direction', 'Direction or option', decisionLimits.direction, decision?.direction)}
     ${area('rationale', 'Reason for deciding', decisionLimits.rationale, decision?.rationale)}
     <button class="${decision ? 'quiet' : 'action'}">${decision ? 'Save new version' : 'Record decision'}</button>
@@ -4112,14 +4160,15 @@ export function canvasQuestionPage(project, source, scope, guideId, configured =
     </section></div>`, 'studio');
 }
 
-export function projectDecisionsPage({ project, page, hasOlder, decisions }) {
+export function projectDecisionsPage({ project, page, hasOlder, decisions, reply }) {
+  if (reply) return replyDecision(project, reply);
   const back = projectPath(project.id);
   const path = back + '/decisions';
   return layout('Project decisions', `<div class="hero"><a class="back" href="${back}#canvas">← ${e(project.title)}</a>
     <h1>Project decisions</h1><p>Studio includes up to ${decisionLimits.context} recent current decisions in new lead reviews and local specialist work.</p></div>
     <div class="detail-grid studio-grid"><section class="panel"><h2>Decision history</h2>
       ${decisions.length ? `<ol class="index">${decisions.map(item => `<li class="review" id="decision-${e(item.id)}">
-        ${decisionEntry(item)}<p class="muted">${utcTime(item.created_at)} · ${item.replaced_by ? 'Superseded' : 'Current'}${item.prior_title ? ` · Revises ${e(item.prior_title)}` : ''}</p>
+        ${decisionEntry(item)}${decisionOrigin(back, item.origin)}<p class="muted">${utcTime(item.created_at)} · ${item.replaced_by ? 'Superseded' : 'Current'}${item.prior_title ? ` · Revises ${e(item.prior_title)}` : ''}</p>
         ${item.replaced_by ? '' : `<details><summary>Revise ${e(item.title)}</summary>${decisionForm(path, item)}</details>`}</li>`).join('')}</ol>` : '<p>Record the first decision for this project.</p>'}
       ${page > 1 || hasOlder ? `<nav class="row" aria-label="Decision history pages">
         ${page > 1 ? `<a href="${path}?page=${page - 1}">Newer decisions</a>` : ''}
