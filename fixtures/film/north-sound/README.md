@@ -50,3 +50,19 @@ In [Sound effects](../../../docs/first-release.md#local-sound-effects-with-earsh
 | The water answers | 4.720 | 1.280 | 55% | 0.500 |
 
 Caption the first pair together from 2.950 to 4.220 seconds. Leave a gap before the answer at 4.710 seconds. The remaining two cue slots can carry rain with a short crossfade under the edit.
+
+## Test a camera cut in Godot
+
+A player jumps from the first dock to the second. The camera should keep its normal tracking on a walk and cut instantly on a teleport. Which node needs the reset?
+
+The [small test scene](pier/camera.gd) measures three real Camera3D positions. Each camera follows a Node3D using its interpolated transform. The camera itself has automatic interpolation disabled. The target moves one meter on a walk, then 40 meters in a single teleport. At ten physics ticks per second and 60 display samples per second we get six samples per tick.
+
+From the repository root with Godot 4.8 on the path, run
+
+```sh
+godot --headless --fixed-fps 60 --path fixtures/film/north-sound/pier --script res://camera.gd
+```
+
+Read the `PIER` line in order. Each `walk` row should have five intermediate positions and end at 1. In the first two `cut` rows five samples cross the gap. In the third all six positions should equal 41. Remove the reset after moving the target to bring back the sweep. Resetting the camera alone has no effect here because it reads the same interpolated target each frame.
+
+This measures transforms on a synthetic rig. Rendered pixels, other camera hierarchies and your game need their own checks. See the [Godot 4.8 interpolation guide](https://docs.godotengine.org/en/4.8/tutorials/physics/interpolation/physics_interpolation_quick_start_guide.html) and [interpolated transforms](https://docs.godotengine.org/en/4.8/classes/class_node3d.html#class-node3d-method-get-global-transform-interpolated).
