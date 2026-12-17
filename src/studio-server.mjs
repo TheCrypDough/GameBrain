@@ -146,6 +146,7 @@ import { withPinnedEnvironment } from './environment-source.mjs';
 import { cameraExport, cameraScene, flightInputs, hasFlightCourse, hasRescue, hasSeaLaunch, seaInputs } from './flight-source.mjs';
 import { stageGodotFlight, stageGodotLaunch } from './godot-flight.mjs';
 import { downloadStoryProject, storyProject } from './story-project.mjs';
+import { writeProjectZip } from './library-kit.mjs';
 import { stageUnityEnvironment } from './environment-unity.mjs';
 import { stageUnrealEnvironment } from './environment-unreal.mjs';
 import { downloadTarget } from './engine-releases.mjs';
@@ -278,7 +279,7 @@ const canvasReplyPlanRoute = new RegExp(`^/studio/projects/(${uuid})/conversatio
 const gameDesignRoute = new RegExp(`^/studio/projects/(${uuid})/game-design(?:/([1-9][0-9]{0,14})(?:/(download|plan))?)?$`);
 const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share|/(guides|model|research|topic|release))?)?$`);
 const projectToolsRoute = new RegExp(`^/studio/projects/(${uuid})/tools(?:/(?:(suggest)|(${uuid})(?:/(review))?))?$`);
-const portraitRoute = new RegExp(`^/studio/projects/(${uuid})/characters/([a-z][a-z0-9-]{0,31})/studio(?:/(timing|screen|play|voice|sync))?$`);
+const portraitRoute = new RegExp(`^/studio/projects/(${uuid})/characters/([a-z][a-z0-9-]{0,31})/studio(?:/(timing|screen|play|voice|sync|godot))?$`);
 const castingRoute = new RegExp(`^/studio/projects/(${uuid})/casting(?:/(${uuid})(?:/(timing))?)?$`);
 const charactersRoute = new RegExp(`^/studio/projects/(${uuid})/characters(?:/([a-z][a-z0-9-]{0,31}))?$`);
 const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(versions)(?:/(${uuid})/(preview|download|pin))?)?$`);
@@ -6875,6 +6876,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return page(response, result.page);
           }
           if (result.levels) return canvasReply(response, result);
+          if (result.rehearsal) {
+            response.setHeader('Content-Type', 'application/zip');
+            response.setHeader('Content-Disposition', 'attachment; filename="gamebrain-godot-performance.zip"');
+            return await writeProjectZip(response, result.rehearsal);
+          }
           if (result.conversation) return redirect(response, back + '/play?' + new URLSearchParams(result.conversation));
           if (result.mission) return redirect(response, base + '/missions/' + result.mission);
           const studio = result.cardId ? base + '/characters/' + result.cardId + '/studio' : back;

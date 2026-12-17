@@ -1724,6 +1724,15 @@ The Lip-Sync Timing Specialist picks a measured frame. The implementation specia
 
 Try it with a one-frame lip closure. Duplicate the import, then compare the shape at the same time in the source and target. Frame 9 is one third of a second from the start. In the Godot rehearsal, importing on the source clock preserved that brief closure. Other engines need their own checks. [Godot import](https://docs.godotengine.org/en/stable/classes/class_gltfdocument.html#class-gltfdocument-method-generate-scene) · [Three.js clock](https://threejs.org/docs/pages/AnimationMixer.html) · [Unity Animation window](https://docs.unity3d.com/6000.0/Documentation/Manual/animeditor-UsingAnimationEditor.html) · [Unreal Sequencer](https://dev.epicgames.com/documentation/en-us/unreal-engine/sequencer-cinematic-editor-unreal-engine)
 
+#### Rehearse the saved take in Godot
+
+1. Open the team's **Check frame** link, or choose any pinned design. Expand **Rehearse in Godot**. The selected mark follows the review. You can pick a different mark before downloading.
+2. **Download Godot project** makes a private copy of the animated model, frame measurements and editable scene. Sound is off by default. To include up to four seconds from the matching pinned recording, check the box. This requires local FFmpeg. The ZIP leaves out card text, dialogue scripts and team messages.
+3. Unzip into a new folder, import **project.godot** in Godot 4.8 and press F5. The first screen waits at your mark. Try **Close-up** and step one frame either side. **Play twice** returns to your mark. With a silent gesture, follow the head turn.
+4. Gold ticks show where switching the import rate changes the measured mouth. Jump to the largest change, then switch between the two rates. The frame clock stays at 24 fps. Studio shows the saved movement and Godot reads the resulting transforms. Judge the performance yourself. A numerical match alone cannot tell you if the line feels right.
+
+This is a runtime import in an editable local project. It does not change your editor presets or write back to the saved model. The included smoke test checks all 96 frames at the source rate. See [Godot rehearsal controls](../src/cast/godot/README.md) and [audio timing in Godot](https://docs.godotengine.org/en/stable/tutorials/audio/sync_with_audio.html).
+
 #### Design and export a character
 
 1. Open **Team → Live characters**, or **Content Studio → Live characters and 3D designs**. Save a card. Open the card and choose **Character studio**. No model or voice service is required for a silent take.

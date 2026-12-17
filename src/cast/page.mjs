@@ -8,6 +8,7 @@ import { acting } from './model.mjs';
 import { mouthMarks } from './cues.mjs';
 import { canConsultSpecialists } from '../specialist-roster.mjs';
 import { concerns, reviewMarks, syncTargets } from './sync.mjs';
+import { rehearsalMarks } from './rehearsal.mjs';
 
 export const wardrobeCss = await readFile(new URL('./stage.css', import.meta.url), 'utf8');
 const jobs = {
@@ -74,7 +75,28 @@ function syncForm(base, saved, scope) {
   </details>`;
 }
 
-function savedFiles(base, saved, allowed, scope, stale, voiceReady) {
+function godotForm(base, saved, selected, canIncludeVoice) {
+  const marks = rehearsalMarks(saved.settings);
+  return `<details class="cast-review">
+    <summary>Rehearse in Godot</summary>
+    <p>Check three frames around a mark, try a different import rate and replay the take twice.
+      The editable project opens paused in Godot 4.8.</p>
+    <form method="post" action="${base}/characters/${e(saved.character_id)}/studio/godot">
+      <input type="hidden" name="take" value="${e(saved.id)}">
+      <label>Start on<select name="mark">
+        ${marks.map(({ label, frame }) => `<option value="${frame}"${frame === selected ? ' selected' : ''}>${label} · frame ${frame}</option>`).join('')}
+      </select></label>
+      ${canIncludeVoice ? `<label class="cast-audio"><input type="checkbox" name="recording" value="${e(saved.voice_id)}">
+        Include the pinned recording (up to 4 seconds)</label>` : ''}
+      <button class="quiet">Download Godot project</button>
+      <p class="muted">The ZIP includes your saved model and 96 frames of movement.
+        ${canIncludeVoice ? 'Only include audio you can use.' : 'The project is silent.'}
+        Unzip it, import project.godot and press F5.</p>
+    </form>
+  </details>`;
+}
+
+function savedFiles(base, saved, { allowed, scope, stale, voiceReady, selected, canIncludeVoice }) {
   if (!saved) return '';
   const { settings } = saved;
   const version = (asset, id) => '/studio/library/assets/' + e(asset) + '/versions/' + e(id) + '/download';
@@ -94,6 +116,7 @@ function savedFiles(base, saved, allowed, scope, stale, voiceReady) {
         <a href="${base}/characters/${e(saved.character_id)}/studio/voice?take=${e(saved.id)}">Voice the scene</a>
       </div>` : ''}
     ${!stale && saved.hasModel && voiceReady && reviewMarks(settings).length ? syncForm(base, saved, scope) : ''}
+    ${!stale && saved.hasModel ? godotForm(base, saved, selected, canIncludeVoice) : ''}
     ${saved.hasScene && allowed ? `<form method="post" action="${base}/characters/${e(saved.character_id)}/studio/screen">
       <input type="hidden" name="take" value="${e(saved.id)}">
       <input type="hidden" name="scopeId" value="${e(scope.id)}">
@@ -130,7 +153,8 @@ export function characterStudio({ projectId, card, history, saved, voices, runne
   const allowed = Boolean(scope?.agents.includes(blenderSpecialist.id) && scope.actions.includes('render'));
   const native = allowed && runner.portraitScene;
   const fields = keys => `<div class="cast-fields">${keys.map(key => select(key, looks[key], appearance[key])).join('')}</div>`;
-  const files = savedFiles(base, saved, allowed && runner.portraitScene, scope, stale, voiceReady);
+  const files = savedFiles(base, saved, { allowed: native, scope, stale, voiceReady,
+    selected: entry?.frame, canIncludeVoice: Boolean(voice && runner.portraitWave) });
   const framing = `<button type="button" class="quiet" data-home disabled>Center</button>
     <button type="button" class="quiet" data-png disabled>Transparent PNG</button>`;
   return layout('Character studio · ' + card.name, `<div class="cast-room">

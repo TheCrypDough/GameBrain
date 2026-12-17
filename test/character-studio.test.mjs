@@ -9,6 +9,8 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
+import yauzl from 'yauzl';
+import { runGodotSmoke } from '../src/godot-smoke.mjs';
 import { blenderSpecialist, createBlenderRunner } from '../src/blender-runner.mjs';
 import { castAdvice, castCrew, castPacket, castStep } from '../src/cast/crew.mjs';
 import { defaultLook, looks, readLook } from '../src/cast/look.mjs';
@@ -307,6 +309,114 @@ test('save an exact card and look once, reject stale updates and reopen with int
   assert.deepEqual(old, first);
   assert.equal(store.catalog().length, 0);
 });
+
+async function readRehearsal(response, privateValues = []) {
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-type'), 'application/zip');
+  assert.match(response.headers.get('content-disposition'), /attachment; filename="gamebrain-godot-performance.zip"/u);
+  const archive = await yauzl.fromBufferPromise(Buffer.from(await response.arrayBuffer()), { strictFileNames: true });
+  const files = new Map();
+  try {
+    for await (const entry of archive.eachEntry()) {
+      const stream = await promisify(archive.openReadStream.bind(archive))(entry);
+      const parts = [];
+      for await (const part of stream) parts.push(part);
+      const body = Buffer.concat(parts);
+      assert.ok(!files.has(entry.fileName));
+      for (const value of ['private-voice-name', 'Mina & Kai', 'PRIVATE station', character.greeting, ...privateValues]) {
+        assert.ok(!body.includes(value), entry.fileName);
+      }
+      files.set(entry.fileName, body);
+    }
+  } finally { archive.close(); }
+  const expected = ['README.md', 'actor.gd', 'actor.glb', 'main.tscn', 'main.gd', 'performance.json',
+    'gamebrain-godot.json', 'project.godot', 'smoke.gd'];
+  if (JSON.parse(files.get('performance.json')).sound) expected.push('take.wav');
+  assert.deepEqual([...files.keys()].sort(), expected.sort());
+  return files;
+}
+
+async function rehearse(root, files) {
+  const directory = await mkdtemp(join(root, 'godot-performance-'));
+  for (const [name, bytes] of files) await writeFile(join(directory, name), bytes);
+  const { smokeScript, startupMarker } = JSON.parse(files.get('gamebrain-godot.json'));
+  const { output } = await runGodotSmoke({ directory, executable: godot, entry: smokeScript });
+  assert.ok(output.includes(startupMarker));
+  assert.match(output, /96 frames checked at 24 fps/u);
+  return output;
+}
+
+test('a silent gesture opens without an audio tool and an old or damaged model cannot enter a rehearsal', async t => {
+  const { path, root, store, project, storageDirectory, send, post } = await fixture(t);
+  const fields = design({ design: 'PRIVATE wardrobe choice' });
+  const view = await post(path, fields);
+  const saved = store.designs.get(project, character.id, fields.requestId);
+  const page = await (await send(view)).text();
+  assert.match(page, /Rehearse in Godot/u);
+  assert.doesNotMatch(page, /name="recording"/u);
+  const route = path + '/godot';
+  const request = { take: fields.requestId, mark: '48' };
+  assert.equal((await send(route)).status, 405);
+  assert.equal((await send(route, request, false)).status, 401);
+  assert.equal((await send(route, { ...request, take:randomUUID() })).status, 404);
+  assert.equal((await send(route, { ...request, mark:'9' })).status, 400);
+  assert.equal((await send(route, { ...request, recording:randomUUID() })).status, 409);
+  const files = await readRehearsal(await send(route, request), [fields.design, project, root, request.take]);
+  assert.deepEqual(JSON.parse(files.get('performance.json')), { schema:1, fps:24, frames:96, sound:false,
+    marks:[{frame:48,label:'Gesture'}], start:0, opening:[], width:[] });
+  const model = join(storageDirectory, saved.model_id);
+  assert.deepEqual(files.get('actor.glb'), await readFile(model));
+  if (godot) assert.match(await rehearse(root, files), /Two passes returned to frame 48/u);
+  store.library.unpin(project, saved.model_id);
+  assert.equal((await send(route, request)).status, 409);
+  store.library.pin(project, saved.modelAsset, saved.model_id);
+  const bad = Buffer.from(files.get('actor.glb'));
+  bad[17] ^= 1;
+  await writeFile(model, bad);
+  assert.equal((await send(route, request)).status, 409);
+  await writeFile(model, files.get('actor.glb'));
+  store.npcCards.save(project, { ...character, version:'1', greeting:'Are you there?' }, character.id);
+  assert.equal((await send(route, request)).status, 409);
+});
+
+test('the editable Godot rehearsal preserves all lip shapes and requires separate consent for the matching audio',
+  { skip: !process.env.GAMEBRAIN_TEST_FFMPEG, timeout: 90000 }, async t => {
+    const { path, voice, root, store, project, runner, send, post, storageDirectory } = await fixture(t, { withVoice:true });
+    t.mock.method(store.content, 'voiceArticulation', () => '....eeeepouuuoaa....');
+    const source = design({ voiceId:voice.versionId });
+    const saved = await post(path, source);
+    const model = store.designs.get(project, character.id, source.requestId);
+    const route = path + '/godot';
+    const request = { take:source.requestId, mark:'9' };
+    const include = { ...request, recording:voice.versionId };
+    const secrets = [root, project, voice.versionId, source.requestId, model.model_id, model.settings.voice.articulation];
+    const silent = await readRehearsal(await send(route, request), secrets);
+    assert.ok(!silent.has('take.wav'));
+    assert.equal((await send(route, { ...request, recording:randomUUID() })).status, 409);
+    const files = await readRehearsal(await send(route, include), secrets);
+    assert.deepEqual(files.get('actor.glb'), silent.get('actor.glb'));
+    const data = JSON.parse(files.get('performance.json'));
+    assert.deepEqual(data.marks[data.start], { label:'Closed', frame:9 });
+    assert.deepEqual(data.opening, model.settings.levels.opening);
+    assert.deepEqual(data.width, model.settings.levels.width);
+    assert.equal(data.sound, true);
+    assert.equal(files.get('take.wav').length, 192044);
+    readVoiceWave(files.get('take.wav'));
+    if (godot) assert.match(await rehearse(root, files), /30 fps: [1-9]\d*\. Two passes returned to frame 9/u);
+    const original = runner.portraitWave;
+    t.mock.method(runner, 'portraitWave', async recording => {
+      const bytes = await original(recording);
+      store.library.unpin(project, voice.versionId);
+      return bytes;
+    });
+    assert.equal((await send(route, include)).status, 409);
+    assert.equal((await send(route, include)).status, 409);
+    assert.doesNotMatch(await (await send(saved)).text(), /name="recording"/u);
+    assert.deepEqual(await readRehearsal(await send(route, request)), silent);
+    store.library.pin(project, voice.assetId, voice.versionId);
+    await writeFile(join(storageDirectory, voice.versionId), 'Corrupted');
+    assert.equal((await send(route, include)).status, 409);
+  });
 
 test('timing requires a pinned recording and tracks the right frames through a real export',
   { skip: !process.env.GAMEBRAIN_TEST_FFMPEG }, async t => {
@@ -688,6 +798,22 @@ test('the timing team hands a saved mark to the target engine and returns to it 
       await tab.getByRole('link',{name:/Check frame 10/u}).click();
       await tab.locator('[data-lip-check][open]').waitFor();
       assert.equal(await tab.locator('[data-scrub]').inputValue(),'10');
+      assert.ok(await tab.locator('[data-take]').evaluate(el=>el.paused));
+      await tab.getByText('Rehearse in Godot').click();
+      const start = tab.getByRole('combobox', { name:'Start on' });
+      assert.equal(await start.inputValue(), '10');
+      await start.evaluate(node => node.scrollIntoView({ block:'start', behavior:'instant' }));
+      assert.ok(await start.evaluate(node => {
+        const rect = node.getBoundingClientRect();
+        return document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2) === node;
+      }));
+      assert.equal(await tab.getByLabel(/Include the pinned recording/u).isChecked(), false);
+      const received = tab.waitForEvent('download');
+      await tab.getByRole('button',{name:'Download Godot project'}).click();
+      const file = await received;
+      assert.equal(file.suggestedFilename(),'gamebrain-godot-performance.zip');
+      assert.equal(await file.failure(),null);
+      assert.ok(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       assert.ok(await tab.locator('[data-take]').evaluate(el=>el.paused));
     }
     const other = await post(route, { ...fields, requestId:randomUUID(), scopeId:scope('yolo') });
