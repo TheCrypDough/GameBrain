@@ -1858,6 +1858,9 @@ async function tryChoiceHold({ screen, store, project, revision, origin, send, n
   await film.locator('#start-film').tap();
   await film.locator('#screen[data-scene=s3]').waitFor({ timeout: 12000 });
   const chooseCopy = compare.getByRole('button', { name: /Copy · hold 3s/ });
+  // The movie scrolls to its ending inside the iframe. Bring the comparison
+  // controls back above it before dispatching a real touch in the parent.
+  await chooseCopy.scrollIntoViewIfNeeded();
   await chooseCopy.tap();
   await screen.locator('iframe[title^="Copy"]').waitFor();
   assert.ok(await chooseCopy.evaluate(el => getComputedStyle(el).color !== getComputedStyle(el).backgroundColor));
@@ -1869,7 +1872,9 @@ async function tryChoiceHold({ screen, store, project, revision, origin, send, n
   await film.getByRole('button', { name: 'Stay outside', exact: true }).tap();
   await film.locator('#screen[data-scene=s3]').waitFor();
   await film.getByRole('heading', { name: 'The end' }).waitFor();
-  await compare.getByRole('button', { name: /Original ·/ }).tap();
+  const originalButton = compare.getByRole('button', { name: /Original ·/ });
+  await originalButton.scrollIntoViewIfNeeded();
+  await originalButton.tap();
   await screen.locator('iframe[title^="Original"]').waitFor();
   assert.equal((await readFilm()).scenes[0].timing.mode, 'during');
   await compare.getByRole('link', { name: 'Invite a viewer to the copy →' }).tap();
@@ -5281,6 +5286,8 @@ for (const kind of ['film', 'game event', 'playable film']) test('teaser reactio
   assert.ok(await screen.locator('#cut-b video').evaluate(v => v.muted));
   await screen.locator('#cut-a [data-reaction]').first().tap();
   assert.ok(await screen.locator('#cut-b video').evaluate(v => v.paused));
+  await screen.waitForFunction(() => !document.querySelector('#cut-a video').paused);
+  assert.ok(await screen.locator('#cut-b video').evaluate(v => v.paused));
   assert.equal(await screen.locator('input:checked').count(), 0);
   for (const name of ['note_a', 'note_b']) await screen.locator('[name=' + name + ']').first().check();
   await screen.locator('[name=startingCut]').selectOption('b');
@@ -6300,6 +6307,9 @@ test('an imported Three.js game connects a rehearsed event to a private cut, the
   await steer(gameFrame, '1', 'On the reef');
   await dialog.locator('option[value=Reef]').waitFor({ state: 'attached' });
   assert.deepEqual(await dialog.locator('option:enabled').allTextContents(), ['Light.1', 'Light.2', 'Harbor.arrival', 'Reef']);
+  await screen.setViewportSize({width:320,height:740});
+  assert.ok(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth && node.scrollHeight <= node.clientHeight + 1));
+  await screen.setViewportSize({width:375,height:812});
   assert.ok(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth && node.scrollHeight <= node.clientHeight + 1));
   assert.equal(await screen.inputValue('[name=event0]'), '');
   await dialog.locator('select').selectOption('Light.1');

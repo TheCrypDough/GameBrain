@@ -2,16 +2,20 @@ import { promoFrame } from './promo-frame.js';
 
 const clips = document.querySelectorAll('.teaser-comparison video');
 for (const clip of clips) {
-  clip.addEventListener('play', () => {
+  const solo = () => {
     for (const other of clips) if (other !== clip) other.pause();
-  });
+  };
+  // Native controls can also start playback. Ignore queued play events for
+  // a clip that a later tap has already stopped.
+  clip.addEventListener('play', () => { if (!clip.paused) solo(); });
   for (const button of clip.closest('section').querySelectorAll('[data-reaction]')) {
     button.hidden = false;
     button.onclick = async () => {
+      solo();
       clip.muted = button.dataset.muted === '1';
       clip.currentTime = Math.max(0, Number(button.dataset.reaction) / 1000 - 0.75);
       clip.scrollIntoView({ block: 'nearest' });
-      try { await clip.play(); } catch { clip.focus(); }
+      try { await clip.play(); } catch (error) { if (error.name !== 'AbortError') clip.focus(); }
     };
   }
 }

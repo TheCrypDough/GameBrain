@@ -3016,6 +3016,7 @@ test('mobile group chat selects every lead or individual roles and continues a l
     const send = phone.locator('[data-send]');
     const draft = 'How do we keep the flags readable in a gale?';
     await text.fill(draft);
+    await team.scrollIntoViewIfNeeded();
     await team.tap();
     await picker.getByText('All leads').tap();
     assert.equal(await picker.locator('[data-member]:checked').count(), studioLeadership.length + specialistTeams.length);
@@ -3062,7 +3063,9 @@ test('mobile group chat selects every lead or individual roles and continues a l
     assert.equal(store.missions.list(project).length, 1);
     await desktop.goto(origin + path);
     const player = desktop.frameLocator('iframe');
+    await desktop.locator('iframe').scrollIntoViewIfNeeded();
     await player.getByText('Signal').click();
+    assert.equal(await player.locator('output').textContent(), '1');
     await desktop.locator('#lc-text').fill('Which flags need shelter?');
     await desktop.locator('[data-address]').click();
     await desktop.getByRole('searchbox').fill('wind');
