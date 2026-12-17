@@ -183,6 +183,7 @@ import { rehearsalMoments } from './rehearsal-review.mjs';
 import { crewComparisonPanel, crewVerdictPanel, productionTrialPanel, rehearsalPanel, rehearsalThread, reviewLink } from './rehearsal-panel.mjs';
 import { publicTopic, researchFields } from './engine-research.mjs';
 import { fetchEngineRelease } from './engine-release-reader.mjs';
+import { readControlReference } from './control-reference.mjs';
 import { readTimingReference } from './engine-timing-reference.mjs';
 import { issueSources, readIssue, searchIssues } from './engine-issues.mjs';
 import { clueSummary, ideaPage, storyEditorPage, videoIdeaPage, writingSummary } from './idea-page.mjs';
@@ -293,7 +294,7 @@ const releaseCheckInRoute = new RegExp(`^/studio/projects/(${uuid})/conversation
 const canvasReplyPlanRoute = new RegExp(`^/studio/projects/(${uuid})/conversation/plan/(${uuid})$`);
 const gameDesignRoute = new RegExp(`^/studio/projects/(${uuid})/game-design(?:/([1-9][0-9]{0,14})(?:/(download|plan))?)?$`);
 const panelRoute = new RegExp(`^/studio/projects/(${uuid})/team/storyboard-artist/(${uuid})/camera(/stills|/kit|/blender|/blender/keep)?$`);
-const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share|/(guides|model|research|topic|release|timing|issues|discussion))?)?$`);
+const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share|/(guides|model|research|topic|release|timing|control|issues|discussion))?)?$`);
 const projectToolsRoute = new RegExp(`^/studio/projects/(${uuid})/tools(?:/(?:(suggest)|(${uuid})(?:/(review))?))?$`);
 const portraitRoute = new RegExp(`^/studio/projects/(${uuid})/characters/([a-z][a-z0-9-]{0,31})/studio(?:/(timing|screen|play|voice|sync|godot|comparison))?$`);
 const castingRoute = new RegExp(`^/studio/projects/(${uuid})/casting(?:/(${uuid})(?:/(timing))?)?$`);
@@ -407,7 +408,7 @@ function cityCompanionVersions(city, selected) {
   return source;
 }
 
-async function formData(request, limit = 64 * 1024, expected) {
+async function formData(request, limit = 64 * 1024, expected, optional = []) {
   if (request.headers['content-type']?.split(';')[0] !== 'application/x-www-form-urlencoded') {
     throw new StudioError('Form submissions must be URL-encoded.', 415);
   }
@@ -420,7 +421,8 @@ async function formData(request, limit = 64 * 1024, expected) {
     chunks.push(chunk);
   }
   const fields = new URLSearchParams(Buffer.concat(chunks).toString('utf8'));
-  if (expected && (fields.size !== expected.length || !expected.every(key => fields.has(key)))) {
+  const extra = optional.filter(key => fields.has(key)).length;
+  if (expected && (fields.size !== expected.length + extra || !expected.every(key => fields.has(key)))) {
     throw new StudioError('Review the selected fields again.', 400);
   }
   return Object.fromEntries(fields);
@@ -805,7 +807,7 @@ function canConveneDesktopStartup(runner, scope) {
 
 export function createStudioServer({ store, accessKey, runner = createOpenBotClient(), privateOrigin, publicPlayerOrigin, reviewMedia, webBuilds, prototypeWorkspace,
   libraryFiles, workbenchFiles, npcPreview, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, earth, terrain, city, nedo, nedoRunner, genie, motion, gameplay, environmentScratchRoot, blenderSequence,
-  githubToolSearch = createGitHubToolSearch(), forumRequest, releaseRequest, timingRequest, issueRequest, polyHaven = createPolyHaven(),
+  githubToolSearch = createGitHubToolSearch(), forumRequest, releaseRequest, timingRequest, controlRequest, issueRequest, polyHaven = createPolyHaven(),
   missionDispatch = true, publicNpcs = false, screeningClock = Date.now, dictationModel }) {
   if (typeof accessKey !== 'string' || accessKey.length < 20 || accessKey.length > 256) {
     throw new Error('The Studio access key must be 20–256 characters.');
@@ -7240,7 +7242,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (check() !== repo) throw new StudioError('Review the current repository selection.',409);
             return canvasReply(response,result);
           }
-          if (method === 'POST' && ['topic', 'release', 'timing'].includes(settings)) {
+          if (method === 'POST' && ['topic', 'release', 'timing', 'control'].includes(settings)) {
+            if (settings === 'control' && url.search) throw new StudioError('Choose a fixed reference.');
             const fixed = settings !== 'topic';
             const channels = url.searchParams.getAll('channel');
             if (settings === 'release' && channels.length > 1) throw new StudioError('Choose one release channel.');
@@ -7251,6 +7254,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             };
             check();
             const result = settings === 'timing' ? await readTimingReference(role.id, timingRequest)
+              : settings === 'control' ? await readControlReference(role.id, controlRequest)
               : settings === 'release' ? await fetchEngineRelease(role.id, releaseRequest, channels[0])
               : { posts: await publicTopic(role, topic, forumRequest) };
             check();
@@ -7258,7 +7262,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           if (method === 'POST' && settings === 'research') {
             const fields = await formData(request, 48 * 1024, role.id === 'custom-engine-specialist' ?
-              [...researchFields, 'engineName'] : role.id === 'unreal-specialist' ? [...researchFields, 'editorChannel'] : researchFields);
+              [...researchFields, 'engineName'] : role.id === 'unreal-specialist' ? [...researchFields, 'editorChannel'] : researchFields, ['handoff']);
             if (performance !== undefined) fields.performanceReview = performance;
             if (crewSource !== undefined) fields.crewSource = crewSource;
             if (!enabled || !runner.validateTask || !await runner.localTextReady?.()) {

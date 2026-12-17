@@ -1,4 +1,5 @@
 import { engineReference, findSpecialist } from './specialist-roster.mjs';
+import { controlExercise } from './control-reference.mjs';
 import { releaseReference } from './engine-releases.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 import { providerJson } from './provider-http.mjs';
@@ -77,13 +78,19 @@ export function engineStudy(role, fields) {
     if (excerpt.trim()) sources[key] = required(excerpt, researchSources[key][0], 800);
   }
   if (!Object.keys(sources).length) throw new StudioError('Include one source with the detail you want checked.');
+  let handoff;
+  if (fields.handoff !== undefined) {
+    if (fields.handoff !== 'yes' || fields.performanceReview !== undefined || !(handoff = controlExercise(role.id))) {
+      throw new StudioError('Choose a separate transition study for this specialist.');
+    }
+  }
   const engine = role.id === 'custom-engine-specialist' ? required(fields.engineName, 'Engine', 80)
     : engineReference(role).product ?? role.name.replace(/ Specialist$/u, '');
   const release = role.id !== 'custom-engine-specialist' && releaseReference(engine);
   if (fields.editorChannel && (role.id !== 'unreal-specialist' || !['stable', 'preview'].includes(fields.editorChannel))) {
     throw new StudioError('Choose a supported Unreal target channel.');
   }
-  return { roleId: role.id, engine, version: required(fields.version, 'Version', 80), ...(release && { release }),
+  return { roleId: role.id, engine, ...(handoff && { handoff }), version: required(fields.version, 'Version', 80), ...(release && { release }),
     ...(fields.editorChannel && { editorChannel: fields.editorChannel }),
     target: required(fields.target, 'Target platform', 100), problem: required(notes(fields.problem), 'Question', 600), sources };
 }
@@ -93,6 +100,10 @@ export function researchCrew(study) {
     const [label, roleId, instructions] = researchSources[source];
     return { role: findSpecialist(roleId), instructions, sources: { [label]: excerpt }, stage: 'source' };
   });
+  if (study.handoff) {
+    readers.push({ role: findSpecialist(study.handoff.roleId), stage: 'handoff', sources: {},
+      instructions: 'Independently propose one transition test for this target and what to measure. No playback has been observed.' });
+  }
   return [...readers,
     { role: findSpecialist(study.roleId), stage: 'engine', instructions: 'Compare the source reports against the exact target. Identify conflicts and the smallest check that would resolve them.' },
     { role: findSpecialist('workarounds-and-fixes-specialist'), stage: 'experiment', instructions: 'Turn the engine assessment into one reversible experiment with expected behavior, rollback and a regression test.' },
