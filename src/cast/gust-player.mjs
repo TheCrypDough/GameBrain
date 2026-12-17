@@ -10,7 +10,7 @@ const cueWord = text => comparison ? text.replace(/\bbells?\b/gu,word=>word==='b
 const label=(id,text)=>{ const value=cueWord(text); if(el(id).textContent!==value) el(id).textContent=value; };
 const now=()=>performance.now();
 const player=timing();
-let stage, frameRequest, previous, secured=true;
+let stage, frameRequest, previous, refreshChecks, secured=true;
 const pair=comparison && {
   placement:comparison.dataset.placement,
   A:cueChannels(el('wave-a').content.textContent),
@@ -39,10 +39,12 @@ const stamp=n=>String(n).padStart(2,'0');
 function draw({mode,state,cue,frame,length},force=false){
   const running=state==='running';
   const ready=state==='ready', end=state==='ended';
-  const waiting=cue===null;
+  const exercise=mode==='exercise';
+  const waiting=cue===null && !exercise;
   const changed=!previous || previous.mode!==mode || previous.cue!==cue || previous.state!==state;
   if (!changed && frame===previous.frame && !force) return;
   if(stage) stage.draw(frame,cue,secured);
+  if (changed || force) refreshChecks?.(exercise,cue);
   const marker=placement==='signals' ?
     [firstBell,secondBell].some(n=>frame>=n && frame<n+24) :
     placement==='turn' && cue!==null && frame>=cue && frame<cue+24;
@@ -54,19 +56,21 @@ function draw({mode,state,cue,frame,length},force=false){
     rail.max=String(length-1);
     el('one').style.left=100*firstBell/(length-1)+'%';
     el('two').style.left=100*secondBell/(length-1)+'%';
-    el('cut').hidden=waiting;
-    if(!waiting) el('cut').style.left=100*cue/(length-1)+'%';
+    el('cut').hidden=cue===null;
+    if(cue!==null) el('cut').style.left=100*cue/(length-1)+'%';
   }
   rail.value=String(frame);
   rail.setAttribute('aria-valuetext',Math.floor(frame/fps)+' seconds, frame '+(frame%fps));
   if(changed){
-    label('mode',ready?'Blocking · 24 fps':(mode==='film'?'Film':mode==='game'?'Play':'Replay')+' · '+
+    label('mode',ready?'Blocking · 24 fps':(exercise?'Directed check':mode==='film'?'Film':mode==='game'?'Play':'Replay')+' · '+
       (running?'24 fps':end?'End of take':'Paused'));
-    label('prompt',ready?'Who calls the turn?':waiting?'You choose the moment.':mode==='film'?'On the second bell':offsetLabel(cue));
+    label('prompt',ready?'Who calls the turn?':waiting?'You choose the moment.':cue===null?'No turn':mode==='film'?'On the second bell':offsetLabel(cue));
     label('guide',ready?'In the film, Mina turns on the second bell. Play the same scene and choose her moment.':
+      exercise?'This is a directed replay. It leaves your two most recent turns intact.':
       waiting?(running?'Press Turn now or wait. Mina turns only when you ask.':'Resume to take the turn. Mina is waiting for you.'):
       mode==='film'?'Listen for two bells. The second starts Mina’s turn, 2.25 seconds into the shot.':
       'Your turn is marked with a triangle. The time difference is from the second bell.');
+    if (el('mark-sound')) el('mark-sound').disabled=ready || exercise;
     label('pause',end?'Replay':running || ready?'Pause':'Resume');
     label('play',mode==='game' || mode==='replay'?'Play again':'Play scene');
     el('play').hidden=!ready && waiting;
@@ -139,6 +143,67 @@ if (pair) {
   label('advice','Play and turn once. Switch sounds and replay the same turn. What changed?');
   if (stage) label('tip','Pause to compare how the hood moves. Sound stops at the cut.');
   select(side,placement);
+  const trials=[...document.querySelectorAll('[data-sound-check]')].map(control=>({
+    control, settings:JSON.parse(control.dataset.soundCheck)
+  }));
+  if (trials.length===2) {
+    const bar=document.createElement('div');
+    bar.id='try-again';
+    bar.hidden=true;
+    bar.setAttribute('role','group');
+    bar.setAttribute('aria-label','Replay the team’s comparison');
+    const link=document.createElement('a');
+    link.href='#team-check';
+    link.textContent='The test';
+    bar.append(link);
+    document.querySelector('.scene').append(bar);
+    for (const [i,{control,settings:trial}] of trials.entries()) {
+      const next=document.createElement('button');
+      next.type='button';
+      next.setAttribute('aria-label',control.textContent.trim());
+      const other=trials[1-i].settings;
+      const difference=trial.side!==other.side ? 'Sound '+trial.side :
+        trial.placement!==other.placement ? (trial.placement==='turn'?'Turn':'Signals') :
+        trial.cue===null?'Wait':'Frame '+trial.cue;
+      next.textContent=(i+1)+' · '+difference;
+      bar.append(next);
+      trials[i].next=next;
+      control.onclick=next.onclick=()=>{
+        pause();
+        showFit(trial.fit==='secured');
+        select(trial.side,trial.placement);
+        start(player.exercise(now(),trial.cue));
+        document.querySelector('figure').scrollIntoView({block:'start'});
+        if (document.activeElement!==next) el('pause').focus({preventScroll:true});
+      };
+    }
+    refreshChecks=(practice,cue)=>{
+      bar.hidden=!practice;
+      for (const {control,next,settings:v} of trials) {
+        const selected=practice && v.side===side && v.placement===placement && v.cue===cue && (v.fit==='secured')===secured;
+        for (const button of [control,next]) button.setAttribute('aria-pressed',String(selected));
+      }
+    };
+  }
+  const mark=el('mark-sound');
+  if (mark) mark.onclick=()=>{
+    pause();
+    const view=player.at(now());
+    if (view.state==='ready' || view.mode==='exercise') return;
+    const form=el('listening-note');
+    const audioState=el('sound').hidden?'unavailable':el('sound').getAttribute('aria-pressed')==='true'?'on':'muted';
+    const {frame,cue}=view;
+    const mode=view.mode==='game' && cue!==null && cue>frame?'replay':view.mode;
+    const record={mode,frame,cue:cue??'wait',fit:secured?'secured':'loose',side,placement,audio:audioState};
+    for (const [key,value] of Object.entries(record)) form.elements.namedItem(key).value=String(value);
+    const title=mode==='film'?'Film':mode==='game'?'Play':'Replay of your turn';
+    label('marked-sound',[title,'frame '+frame,cue===null?'no turn':'turn at '+cue,
+      side+(placement==='turn'?' on the turn':' on both signals'),record.fit+' hood','audio '+audioState].join(' · '));
+    label('listening-crew','Sound Effects Designer → '+(mode==='film'?'Editor':'Gameplay Designer')+' → Audio & Performance Lead');
+    form.querySelector('button').disabled=false;
+    el('sound-team').scrollIntoView({block:'start'});
+    form.elements.namedItem('observation').focus({preventScroll:true});
+  };
 }
 el('watch').onclick=()=>start(player.play(now(),'film'));
 el('play').onclick=()=>{
@@ -147,7 +212,7 @@ el('play').onclick=()=>{
 };
 el('turn').onclick=()=>{
   const current=player.at(now());
-  if (current.state!=='running' || current.cue!==null) return;
+  if (current.mode!=='game' || current.state!=='running' || current.cue!==null) return;
   const view=player.turn(now(),secured);
   audio.turn();
   draw(view);

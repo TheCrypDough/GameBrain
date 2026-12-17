@@ -22,6 +22,7 @@ function hearing({a,b,placement}) {
       <button type="button" id="on-turn" aria-pressed="${placement==='turn'}">Turn</button>
     </div>
     <p class="coach" id="compare-tip" aria-live="polite"></p>
+    <!-- mark-sound -->
     <template id="wave-a">${a}</template>
     <template id="wave-b">${b}</template>
   </div>`;
@@ -32,10 +33,13 @@ function sceneTemplate(pair) {
   return html.replace('<!-- cue-selector -->',()=>hearing(pair));
 }
 
-export function listeningScene({back,action,stamp},pair) {
+export function listeningScene({back,action,stamp},pair,{marker,checks,note}) {
   return sceneTemplate(pair).replace('./player.css','/cast/gust.css').replace('./scene.mjs','/cast/gust-player.mjs')
     .replace('<!-- studio-navigation -->','<a href="'+back+'">Compare</a>')
-    .replace('<!-- studio-note -->',()=>`<div class="studio">
+    .replace('</head>', '<link rel="stylesheet" href="/cast/gust-return.css"></head>')
+    .replace('<!-- mark-sound -->',()=>marker)
+    .replace('<!-- team-check -->',()=>checks)
+    .replace('<!-- studio-note -->',()=>note+`<div class="studio">
       <form method="post" action="${action}">
         <input type="hidden" name="stamp" value="${stamp}">
         <button>Download scene with A and B</button>

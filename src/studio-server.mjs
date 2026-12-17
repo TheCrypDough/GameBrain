@@ -123,7 +123,9 @@ import { iconPage, iconStyle } from './icon-page.mjs';
 import { iconPack } from './icon-pack.mjs';
 import { createPolyHaven, stationMaterial } from './poly-haven.mjs';
 import { createEarshotRunner } from './earshot-runner.mjs';
-import { effectBriefPage, effectAuditionPage } from './effect-page.mjs';
+import { pairStamp } from './effect-missions.mjs';
+import { listeningFields } from './effect-review.mjs';
+import { effectBriefPage, effectAuditionPage, listeningPanel } from './effect-page.mjs';
 import { createLyriaRunner } from './lyria-runner.mjs';
 import { createTripoRunner } from './tripo-runner.mjs';
 import { createHiggsfieldRunner } from './higgsfield-runner.mjs';
@@ -311,7 +313,7 @@ const voiceRoute = new RegExp(`^/studio/projects/(${uuid})/content/voice(?:/([a-
 const recordingRoute = new RegExp(`^/studio/projects/(${uuid})/content/(?:cuts/(${uuid})/)?record-voice$`);
 const promoRoute = new RegExp(`^/studio/projects/(${uuid})/content/cuts/(${uuid})/trailers/([a-f0-9]{64})$`);
 const materialsRoute = new RegExp(`^/studio/projects/(${uuid})/content/materials(?:/(search|inspect|import)|/preview/([a-zA-Z0-9_-]{1,96}))?$`);
-const effectRoute = new RegExp(`^/studio/projects/(${uuid})/content/sounds/design(?:/(${uuid})(?:/(scene))?)?$`);
+const effectRoute = new RegExp(`^/studio/projects/(${uuid})/content/sounds/design(?:/(${uuid})(?:/(scene|review))?)?$`);
 const soundRoute = new RegExp(`^/studio/projects/(${uuid})/content/sounds(?:/([a-f0-9]{64})/(preview|library))?$`);
 const musicRoute = new RegExp(`^/studio/projects/(${uuid})/content/music(?:/([a-f0-9]{64})/(preview|library))?$`);
 const blenderShotsRoute = new RegExp(`^/studio/projects/(${uuid})/content/shots$`);
@@ -5065,8 +5067,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const {effects} = store.missions;
           back = base + '/content/sounds';
           const query = Object.fromEntries(url.searchParams);
-          const names = !planId ? ['decision','crewSource'] : scene || method === 'GET' ? ['takes'] : [];
-          if (url.searchParams.size > 1 || Object.keys(query).some(name => !names.includes(name))) {
+          const view = scene==='scene' && method==='GET';
+          const names = !planId ? ['decision','crewSource'] : view ? ['takes','review'] : scene || method === 'GET' ? ['takes'] : [];
+          if (url.searchParams.size > (view?2:1) || url.searchParams.size!==Object.keys(query).length ||
+              Object.keys(query).some(name => !names.includes(name))) {
             throw new StudioError('Choose one sound brief or pair.');
           }
           if (scene) {
@@ -5074,10 +5078,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (method !== 'GET' && method !== 'POST') throw new StudioError('Open the rehearsal first.', 405);
             const pair = effects.audition(projectId, planId, query.takes);
             const [first,second] = pair.takes.sounds.map(side=>side.take);
-            if (!first || !second) throw new StudioError('Finish both sounds before trying them in a scene.', 409);
-            const stamp = digest(JSON.stringify([pair.digest,pair.takes.id,first.audio.sha256,second.audio.sha256])).toString('hex');
-            if (method === 'POST' && (await formData(request,128,['stamp'])).stamp !== stamp) {
-              throw new StudioError('These takes changed. Check the scene again before downloading.', 409);
+            const stamp = pairStamp(pair);
+            const discussing = scene==='review';
+            if (discussing && method!=='POST') throw new StudioError('Mark a moment in the scene first.',405);
+            const submission = method==='POST' && (discussing ? await formData(request,8192,listeningFields) : await formData(request,128,['stamp']));
+            if (submission && submission.stamp !== stamp) {
+              throw new StudioError('These takes changed. Open the scene again to check both recordings.', 409);
             }
             const room = back + '/design/' + planId;
             back = room + '?takes=' + pair.takes.id;
@@ -5085,7 +5091,16 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const layers = { placement:pair.selected.pair === 'bell' ? 'signals' : 'turn',
               a:await verifiedRecording(first.audio, reviewMedia, 'audio/wav'),
               b:await verifiedRecording(second.audio, reviewMedia, 'audio/wav') };
-            const output = method === 'GET' ? listeningScene({back, action, stamp}, layers) : await bellFile(layers);
+            if (discussing) {
+              if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before reviewing.',401);
+              const id=effects.discuss(projectId,planId,pair.takes.id,submission,(task,input)=>runner.validateTask(task,input));
+              return redirect(response,base+'/missions/'+id);
+            }
+            const output = view ? listeningScene({back, action, stamp}, layers,
+              listeningPanel(base,room+'/review?takes='+pair.takes.id,stamp,
+                effects.reviewHistory(projectId,planId,pair.takes.id),
+                query.review===undefined ? undefined : effects.suggestion(projectId,pair,query.review),
+                store.missions.scope(projectId),missionDispatch)) : await bellFile(layers);
             if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before listening.', 401);
             if (method === 'GET') {
               response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy') + "; script-src 'self'");
