@@ -13,7 +13,11 @@ for(const audio of players) {
     if(!audio.paused && !audio.ended) frame=requestAnimationFrame(follow);
   }
   audio.onplay=()=>{
-    for(const other of players) if(other!==audio) other.pause();
+    if(audio.paused) return;
+    for(const other of players) if(other!==audio) {
+      other.pause();
+      other.closest('.sc-take').removeAttribute('data-active');
+    }
     take.setAttribute('data-active','');
     cancelAnimationFrame(frame);
     follow();

@@ -12,7 +12,7 @@ function sourceFields(ref) {
     <input type="hidden" name="stamp" value="${ref.stamp}">
     ${ref.replies.map(row=>`<div class="sc-reply"><label><input type="radio" name="reply" value="${e(row.task)}" required> Include ${e(row.name)}</label>
       <details><summary>Read reply</summary><blockquote>${e(row.answer)}</blockquote></details></div>`).join('')}
-    <p>The composer receives the brief above, any timing cues and this one reply.</p>
+    <p>The composer receives the brief above, any timing cues and this one reply from the crew.</p>
     <a href="score">Start without a handoff</a>
   </fieldset>`;
 }
@@ -32,7 +32,7 @@ export function composerPage(project,scope,history,ref,dispatch) {
         <input type="hidden" name="requestId" value="${randomUUID()}">
         ${sourceFields(ref)}
         <label>Direction<textarea required name="brief" maxlength="500" rows="4" placeholder="A ferry returns empty. Let a bowed string hint at the missing passenger. Leave the ending unresolved."></textarea></label>
-        <p class="muted">Try a mood, an instrument and a question. A local text model writes the notes. Studio synthesizes three seconds of sound on this computer.</p>
+        <p class="muted">Try a mood, an instrument and a question. The local model sees the project title, format and your direction. It chooses the notes. Studio plays them with synthesized instruments.</p>
         <button class="action">${scope.mode==='mission'?'Draft score mission':dispatch?'Ask the composer now':'Queue score mission'}</button>
         ${scope.mode==='mission'?'':'<p>Scoped YOLO · Plan only</p>'}
       </form>`:`<p><a href="${base}/missions?agents=1#scope">Set up Local specialist conversations</a> with a text model and allow Plan.</p>`}
@@ -95,7 +95,7 @@ export function sketchesPage(project,job,canPin) {
       <details><summary>Direction and export notes</summary>
         <p>${e(job.brief)}</p>
         ${job.source?`<p><a href="${base}/missions/${e(job.source.handoff)}">${e(job.source.text.author)} · Original handoff</a></p>`:''}
-        <p>Pin the WAV to use it as music in a film cut. These are synthesized sketches. WAV keeps the sound. MIDI keeps editable notes, timing and instrument suggestions. Your instruments may sound different.</p>
+        <p>${canPin?'Pin the WAV to use it as music in a film cut. ':''}WAV keeps the synthesized sound. MIDI keeps editable notes, timing and instrument suggestions. Your instruments may sound different.</p>
         <p>The rehearsal uses a separate example. To score your own scene, line up the first note with a film cue or play it from a gameplay event.</p>
         <a href="${base}/missions/${e(job.id)}">View score mission</a>
       </details>
