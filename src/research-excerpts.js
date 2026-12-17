@@ -68,7 +68,7 @@ for (const search of document.querySelectorAll('[data-release-check], [data-read
       add.hidden = link.hidden = false;
       notice.textContent = 'Release ' + date + '. Confirm your project version separately.';
     } catch {
-      notice.textContent = reference ? 'Couldn’t check this reference. Open the page or paste your own source.'
+      notice.textContent = reference ? 'Couldn’t confirm this reference. Open the page or paste your own source.'
         : 'Couldn’t check this release. Open the release page or paste your own notes.';
     } finally {
       search.disabled = false;
