@@ -62,9 +62,34 @@ export function mix(trigger=secondBell, frames=endFrame) {
   return mixdown;
 }
 
+// The host has already checked Earshot's complete stereo PCM file. Unpack
+// synchronously so a first gesture can start audio and picture together.
+export function cueChannels(text) {
+  const bytes=atob(text);
+  const frames=(bytes.length-44)/6;
+  if (frames<1 || frames>12*rate || !Number.isInteger(frames) ||
+      bytes.slice(0,4)!=='RIFF' || bytes.slice(8,16)!=='WAVEfmt ' || bytes.slice(36,40)!=='data') {
+    throw new Error('Invalid cue.');
+  }
+  const read=(index)=>bytes.charCodeAt(index)|(bytes.charCodeAt(index+1)<<8);
+  const value=i=>(read(i)<<8 | bytes.charCodeAt(i+2)<<24)/2147483648;
+  if (read(20)!==1 || read(22)!==2 || read(24)!==rate || read(26)!==0 ||
+      read(32)!==6 || read(34)!==24 || read(40)+read(42)*65536!==frames*6) throw new Error('Invalid cue format.');
+  const left=new Float32Array(frames), right=new Float32Array(frames);
+  for(let i=0;i<frames;i++){
+    left[i]=value(44+6*i);
+    right[i]=value(47+6*i);
+  }
+  return [left,right];
+}
+
 // Make the audio context inside a user gesture. The deck keeps working
 // with visible cues if this machine has no Web Audio output.
-export function soundDesk(unavailable) {
+export function soundDesk(unavailable, pair) {
+  let side = 'A', placement = pair?.placement;
+  // At most two selected strikes can overlap. Leave headroom for the
+  // continuous sea and the unchanged part of the original score.
+  const level = pair ? .4 : 1;
   let context, buffers, mute=false, disabled=false, gain;
   const active=new Set();
   function stop() {
@@ -76,7 +101,7 @@ export function soundDesk(unavailable) {
     disabled=true;
     unavailable();
   }
-  function hit(key,seconds=0,wait=0) {
+  function hit(key,seconds=0,wait=0,at=context?.currentTime) {
     if (!buffers || disabled) return;
     const loop=key==='sea';
     const buffer=buffers[key];
@@ -87,7 +112,7 @@ export function soundDesk(unavailable) {
     node.connect(gain);
     active.add(node);
     node.onended=()=>{active.delete(node);node.disconnect();};
-    node.start(context.currentTime+wait,seconds%buffer.duration);
+    node.start(at+wait,seconds%buffer.duration);
   }
   function start({seconds,cue}) {
     stop();
@@ -96,7 +121,7 @@ export function soundDesk(unavailable) {
       if (!context) {
         context=new AudioContext();
         gain=context.createGain();
-        gain.gain.value=mute?0:1;
+        gain.gain.value=mute?0:level;
         gain.connect(context.destination);
         buffers={};
         for(const [key, track] of Object.entries(score())){
@@ -104,22 +129,39 @@ export function soundDesk(unavailable) {
           b.copyToChannel(track,0);
           buffers[key]=b;
         }
+        if(pair) for (const id of ['A','B']) {
+          const [left,right] = pair[id];
+          const stereo=context.createBuffer(2,left.length,rate);
+          stereo.copyToChannel(left,0);
+          stereo.copyToChannel(right,1);
+          buffers[id]=stereo;
+        }
       }
       if (context.state!=='running') context.resume().catch(fail);
-      hit('sea',seconds);
-      hit('bells',seconds);
-      if(cue!==null) {
-        const offset=seconds-cue/fps;
-        hit('wind',Math.max(0,offset),Math.max(0,-offset));
-      }
+      const at=context.currentTime;
+      const place=(key,frame)=>{
+        const offset=seconds-frame/fps;
+        hit(key,Math.max(0,offset),Math.max(0,-offset),at);
+      };
+      hit('sea',seconds,0,at);
+      if (placement==='signals') {
+        place(side,firstBell);
+        place(side,secondBell);
+      } else hit('bells',seconds,0,at);
+      if(cue!==null) place(placement==='turn' ? side : 'wind',cue);
     } catch { fail(); }
   }
   return {
     start,stop,
-    turn(){ hit('wind'); },
+    turn(){ hit(placement==='turn' ? side : 'wind'); },
+    select(next,where) {
+      if (!pair || !['A','B'].includes(next) || !['signals','turn'].includes(where)) return;
+      side=next;
+      placement=where;
+    },
     toggle(){
       mute=!mute;
-      if(gain) gain.gain.setTargetAtTime(mute?0:1,context.currentTime,.009);
+      if(gain) gain.gain.setTargetAtTime(mute?0:level,context.currentTime,.009);
       return !mute;
     },
     close(){ stop(); context?.close(); }
