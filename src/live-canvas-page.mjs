@@ -177,7 +177,9 @@ export function liveCanvasFeed(projectId, { recent }, missions, permissions, bri
     firstSteps: firstSteps(base, brief, permissions),
     posts: recent.map(post => postRow(base, post, permissions)).join('') ||
       '<li class="lc-empty">Share your first brief. Describe what the player or viewer should experience.</li>',
-    queue: missions.map(item => `<li><a ${open} href="${base}/missions/${e(item.id)}">${e(item.title)}</a>
+    queue: missions.map(item => `<li data-mission-state="${e(item.state)}" data-receipt-id="${e(item.id)}"
+      data-queued="${item.state==='ready' && !item.completed && !item.prototype_result && !item.roundtable_paused}"
+      data-finished="${item.tasks>0 && item.completed===item.tasks}"><a ${open} href="${base}/missions/${e(item.id)}">${e(item.title)}</a>
       <span>${e(missionProgress(item))}</span></li>`).join('') ||
       '<li class="lc-empty">Draft a mission from a message to give the team its first assignment.</li>'
   };
@@ -224,10 +226,10 @@ function teamPicker(chat) {
       <label>Who assigns the work?
         <select data-lead>${handoffLeads.map(lead => `<option value="${lead.id}">${e(lead.name)}</option>`).join('')}</select>
       </label>
-      <p>Each person checks the last reply against your brief. The final person gives you a test.</p>
+      <p>Each person builds on the last reply. The final person gives you a test.</p>
       <label class="lc-split"><input type="checkbox" data-watch-play>Give separate film and gameplay advice</label>
       <div data-handoff-cues hidden>
-        <p>Pin the timing for this question. The team proposes what happens at each cue.</p>
+        <p>Choose what triggers each version.</p>
         <label>Film cue<input data-film-cue maxlength="72" placeholder="At the film cue"></label>
         <label>Player action<input data-play-cue maxlength="72" placeholder="When the player acts"></label>
       </div>

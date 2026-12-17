@@ -40,6 +40,8 @@ test('named roles cannot be substituted, and specialists beyond the first six st
   assert.equal(advice.format.properties.others,undefined);
   const read=change=>advice.read(JSON.stringify({...direction,...assignments,...change}));
   const {answer,data}=read({});
+  assert.ok(read({rationale:'Use missionGoal to define the desired result.'}).answer.includes('Use your brief'));
+  assert.throws(()=>read({rationale:'Use availableTeams for the work.'}));
   assert.ok(answer.includes('For a later handoff · Blender Camera and Shots Specialist, Casting Director'));
   assert.deepEqual(data.crewSuggestion,{lead:'engineering-lead',people:research,split:false,
     later:['blender-camera-and-shots-specialist','casting-director']});

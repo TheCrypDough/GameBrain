@@ -3221,6 +3221,7 @@ test('OpenBot recommends a lead, waits for direction and lets that crew answer',
   assert.equal(missions.list(project).length,1);
   const review=phone.getByRole('button',{name:'Review suggested crew'});
   await review.waitFor({timeout:15000});
+  assert.match(await phone.locator('[data-result]').innerText(),/Crew suggestion ready/u);
   const proposal=JSON.parse(await review.getAttribute('data-recommendation'));
   assert.ok(proposal.split);
   for(const id of ['fashion-and-costume-designer','cloth-and-deformation-specialist','animator'])assert.ok(proposal.people.includes(id));
@@ -3439,6 +3440,14 @@ test('the Project Lead can propose an editable crew without dispatching it', {ti
   assert.equal(question.state,'ready');
   assert.deepEqual(question.canvasQuestion.recipients,['Project Lead']);
   assert.equal(JSON.parse(question.tasks[0].input).specialistWork.suggestCrew,true);
+  await field.fill('Leave this thought for later.');
+  for(let step=0;step<2;step++){
+    assert.equal(await worker.tick(),true);
+    await runner.stop();
+  }
+  await phone.locator('[data-result]').filter({hasText:'Crew suggestion ready'}).waitFor();
+  assert.equal(await field.inputValue(),'Leave this thought for later.');
+  assert.equal(await phone.locator('[data-result] a').getAttribute('href'),base+'/missions/'+question.id);
   assert.deepEqual(errors,[]);
 });
 

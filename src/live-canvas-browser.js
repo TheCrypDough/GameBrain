@@ -254,6 +254,7 @@ async function refresh(own = false) {
         }
       }
       if (feed.queue !== previous?.queue) find('[data-queue]').innerHTML = feed.queue;
+      updateReceipt();
       const guide = find('[data-release-step]');
       if (feed.releaseStep !== previous?.releaseStep && feed.releaseStep !== guide.innerHTML) {
         const expanded = guide.firstElementChild?.open;
@@ -306,7 +307,27 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('online', () => refresh());
 refresh();
 
+// Match this tab’s last question. A background reply must not replace
+// feedback about a newer draft, a permission change or another project.
+function updateReceipt() {
+  const id = result.dataset.question;
+  if (!id) return;
+  const row = [...find('[data-queue]').children].find(item => item.dataset.receiptId === id);
+  const link = result.querySelector('a');
+  if (!row || !link || row.dataset.missionState === 'draft') return;
+  if (row.dataset.queued === 'true' && result.dataset.sentState === 'ready') return;
+  const complete = row.dataset.finished === 'true';
+  const progress = row.querySelector('span').textContent;
+  const text = complete && result.dataset.recommendation === 'true'
+    ? 'Crew suggestion ready in the conversation.' : progress;
+  if (result.firstChild.textContent !== text) result.firstChild.textContent = text;
+  if (link.textContent !== 'Open mission ↗') link.textContent = 'Open mission ↗';
+  if (complete) delete result.dataset.question;
+}
+
 function notice(node, text, path, label) {
+  delete node.dataset.question;
+  delete node.dataset.recommendation;
   delete node.dataset.recheckNotice;
   delete node.dataset.crewReceipt;
   delete node.dataset.sentState;
@@ -830,6 +851,9 @@ root.addEventListener('submit', async event => {
         const ready = data.mode === 'yolo';
         notice(output, ready ? 'Team queued under Scoped YOLO.' : 'Question drafted. Approve it to start replies.',
           '/missions/' + data.id, ready ? 'Open mission ↗' : 'Review mission ↗');
+        output.dataset.question = data.id;
+        output.dataset.recommendation = String(fields.has('suggestCrew'));
+        output.dataset.sentState = ready ? 'ready' : 'draft';
       } else if (fields.get('standalone') === 'yes') notice(output, 'New brief saved.', '/prototype/' + data.id, 'Build prototype ↗');
       else if (data.revise) notice(output, 'Note saved.', '/prototype/' + data.id, 'Revise this game ↗');
       else if (data.recut) notice(output, 'Note saved.', '/content?note=' + data.id, 'Revise this moment ↗');
