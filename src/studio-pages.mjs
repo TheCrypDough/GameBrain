@@ -56,6 +56,8 @@ import { unityBuildSpecialist } from './unity-desktop.mjs';
 import { unrealBuildSpecialist } from './unreal-desktop.mjs';
 import { editorTarget, legacyUnrealPreview, previousEditors, previousUnityEditors, releaseReference } from './engine-releases.mjs';
 import { releaseSource } from './engine-release-reader.mjs';
+import { roleSearch } from './crew-search.mjs';
+import { roleTerms } from './crew-vocabulary.mjs';
 import { timingReference } from './engine-timing-reference.mjs';
 import { frameFinding } from './cast/import-study.mjs';
 import { repeatFinding } from './cast/import-result.mjs';
@@ -7611,12 +7613,9 @@ export function charactersPage(project, cards, available) {
 export function specialistDirectory(project, query, enabled, latest) {
   const base = projectPath(project.id);
   const path = `${base}/team`;
-  const normalize = text => text.toLowerCase().replace(/[’'.-]/gu, '');
-  const needle = normalize(query);
-  const matches = role => {
-    const text = normalize([role.name, role.team, engineReference(role) ? 'game engine' : '', role.focus].join(' '));
-    return needle.split(/\s+/u).every(term => text.includes(term));
-  };
+  const needle = query.trim();
+  const search = roleSearch(query);
+  const matches = role => search([roleTerms(role),role.team,role.focus].join(' '));
   const memberList = members => `<ul class="role-links">${members.map(role =>
     `<li><a href="${path}/${e(role.id)}">${e(role.name)}</a></li>`).join('')}</ul>`;
   const leadership = studioLeadership.filter(matches);

@@ -215,7 +215,7 @@ const cameraCrewScript = await readFile(new URL('./camera-crew-browser.js', impo
 const filmProgressScript = await readFile(new URL('./film-progress.js', import.meta.url), 'utf8');
 const outcomeReplayScript = await readFile(new URL('./film-outcome-browser.js', import.meta.url), 'utf8');
 const filmMomentScript = await readFile(new URL('./film-moment.js', import.meta.url), 'utf8');
-const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'stage-player.js', 'replay-render.js', 'crew-comparison.js', 'rehearsal-crew.js', 'plan-stage-player.js',
+const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'crew-search.mjs', 'stage-player.js', 'replay-render.js', 'crew-comparison.js', 'rehearsal-crew.js', 'plan-stage-player.js',
   'sound-audition.js', 'film-sound-editor.js', 'sound-room.js', 'listening-room.js', 'icon-workshop.js', 'voice-audition.js', 'shot-playback.js', 'research-excerpts.js', 'research-frames.js'].map(async file =>
   ['/' + file, await readFile(new URL('./' + file, import.meta.url), 'utf8')])));
 const comparisonGuideScript = await readFile(new URL('./comparison-guide.js', import.meta.url), 'utf8');
