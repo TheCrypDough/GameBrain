@@ -41,7 +41,7 @@ function selector(base,action,selected,choices) {
     <button>Rehearse with score</button></form></div>`;
 }
 
-export function framePreview(base,action,entry,hasArt=false,{selected,choices=[]}={}) {
+export function framePreview(base,action,entry,hasArt=false,{selected,choices=[],blender=false}={}) {
   const {id,page,missionId,title,cues,shots}=entry;
   const back=base+'/team/storyboard-artist'+(page===1?'':'?page='+page)+'#message-'+id;
   const info=[id,missionId,shots];
@@ -70,6 +70,15 @@ export function framePreview(base,action,entry,hasArt=false,{selected,choices=[]
           `<button>Download both cameras</button>
           <button formaction="${action}/kit">Download Blender and Godot kit</button>
           <small>Choose a standalone HTML rehearsal or a ZIP with an editable GLB, sound and a Godot project. Both include the camera settings. Your title, cues, notes and recorded turns stay out.</small>`}</form>
+          ${blender?`<form class="blend-export" method="post" action="${action}/blender${query}">
+            <input type="hidden" name="stamp" value="${stamp}">
+            ${selected?`<label for="blend-score">Pack score</label>
+              <select id="blend-score" name="side" required>
+                <option value="">Choose a take</option><option value="A">A</option><option value="B">B</option>
+              </select>`:''}
+            <button>Build and download .blend</button>
+            <small>Blender on the Studio host packs both cameras and ${selected?'four':'three'} editable sound strips in a new file. No open scene or Library asset changes.</small>
+          </form>`:''}
           <a href="${back}">Back to the artist</a></div>`;
       return framingScene(back,controls,context,layers());
     },

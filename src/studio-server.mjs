@@ -104,6 +104,7 @@ import { radioScene } from './radio-film/scene.mjs';
 import { castModule, openCasting, openPortrait } from './cast/route.mjs';
 import { frameArt } from './panel-art.mjs';
 import { framePreview } from './panel-preview.mjs';
+import { packedTake } from './cast/packed-take.mjs';
 import { bellFile, bellPage, listeningScene } from './cast/gust.mjs';
 import { exerciseCrew, exerciseForm, returnKeys, returnQuestion } from './cast/gust-return.mjs';
 import { openScene } from './cast/play-page.mjs';
@@ -290,7 +291,7 @@ const bellRoute = new RegExp(`^/studio(?:/projects/(${uuid})/missions/(${uuid}))
 const releaseCheckInRoute = new RegExp(`^/studio/projects/(${uuid})/conversation/release-check$`);
 const canvasReplyPlanRoute = new RegExp(`^/studio/projects/(${uuid})/conversation/plan/(${uuid})$`);
 const gameDesignRoute = new RegExp(`^/studio/projects/(${uuid})/game-design(?:/([1-9][0-9]{0,14})(?:/(download|plan))?)?$`);
-const panelRoute = new RegExp(`^/studio/projects/(${uuid})/team/storyboard-artist/(${uuid})/camera(/stills|/kit)?$`);
+const panelRoute = new RegExp(`^/studio/projects/(${uuid})/team/storyboard-artist/(${uuid})/camera(/stills|/kit|/blender)?$`);
 const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share|/(guides|model|research|topic|release|timing|issues|discussion))?)?$`);
 const projectToolsRoute = new RegExp(`^/studio/projects/(${uuid})/tools(?:/(?:(suggest)|(${uuid})(?:/(review))?))?$`);
 const portraitRoute = new RegExp(`^/studio/projects/(${uuid})/characters/([a-z][a-z0-9-]{0,31})/studio(?:/(timing|screen|play|voice|sync|godot|comparison))?$`);
@@ -7110,8 +7111,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy') + "; script-src 'self'");
             return page(response,board);
           }
-          const kit=part==='/kit';
+          const blend=part==='/blender';
+          const kit=part==='/kit' || blend;
           if (kit && method!=='POST') throw new StudioError('Download the kit from the camera rehearsal.',405);
+          const blender=typeof runner.rehearsalScene==='function';
+          if (blend && !blender) throw new StudioError('Set up native Blender on the Studio host first.',409);
           const scoreId=url.searchParams.get('score');
           if (url.search && (url.searchParams.size!==1 || !/^[a-f0-9-]{36}$/u.test(scoreId))) {
             throw new StudioError('Choose one completed score in this project.');
@@ -7119,17 +7123,28 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const scores=store.missions.scores;
           const selected=scoreId ? scores.proposal(projectId,scoreId) : null;
           const choices=method==='GET' && !selected ? scores.recent(projectId).filter(row=>row.result==='completed') : [];
-          const preview=framePreview(`/studio/projects/${projectId}`,path,entry,Boolean(libraryFiles),{selected,choices});
+          const preview=framePreview(`/studio/projects/${projectId}`,path,entry,Boolean(libraryFiles),{selected,choices,blender});
           if (method==='GET') {
             response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy') + "; script-src 'self'");
             return page(response,preview.page());
           }
           if (method!=='POST') throw new StudioError('Open a camera rehearsal to download it.',405);
           const form=await formData(request,128,selected && kit ? ['stamp','side'] : ['stamp']);
+          const check=()=>{
+            if (sessions.find(origin,request.headers.cookie)?.id!==session.id) throw new StudioError('Sign in again to download.',401);
+          };
+          check();
           const output=await preview.download(form,kit);
-          if (sessions.find(origin,request.headers.cookie)?.id!==session.id) throw new StudioError('Sign in again to download.',401);
+          check();
           if (kit) {
             const file=selected?'the-second-bell-score-'+form.side:'the-second-bell-cameras';
+            if (blend) {
+              const {bytes}=await packedTake(runner.rehearsalScene,output,selected?form.side:'off',check);
+              check();
+              response.setHeader('Content-Type','application/octet-stream');
+              response.setHeader('Content-Disposition',`attachment; filename="${file}.blend"`);
+              return response.end(bytes);
+            }
             response.setHeader('Content-Type','application/zip');
             response.setHeader('Content-Disposition',`attachment; filename="${file}.zip"`);
             return await writeProjectZip(response,output);

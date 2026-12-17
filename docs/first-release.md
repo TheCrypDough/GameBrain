@@ -3036,6 +3036,12 @@ Choose **Try both cameras in 3D** on a completed pair. Studio uses the two frami
 
 Switch cameras mid-motion to pause. Compare the same frame. Try reading her eyes and then the horizon. Replaying your turn starts with the Play camera. **Download both cameras** saves a standalone HTML exercise with the artist’s camera settings. Your title, cue lines, briefing, messages and recorded turns stay in Studio or the current browser session. The exercise does not render or change your production scene.
 
+With `GAMEBRAIN_BLENDER` set to Blender on the Studio host, choose **Build and download .blend**. If you rehearsed with a composer, select **Pack score** A or B first. The new file contains the two animated cameras, the sea, both bells and the gust. A scored file adds a fourth sound strip. All sounds are packed, so you can move the file on its own. The download leaves your Library and any open Blender project alone.
+
+Open it in Blender. Press **Shift + Left Arrow** to return to frame 0, then **Space**. The 144 frames run at 24 fps. Watch for the first bell at 16 and the turn at 54. Open the Video Sequencer and mute the score. Can you still read Mina's decision? Select PlayCamera and press **Ctrl + Numpad 0** over the viewport to compare the same timing through the other lens. For a player-controlled turn, use the Godot project below. Studio's picture renderer leaves the audio to the film mix.
+
+To check the native handoff locally, set `GAMEBRAIN_TEST_BLENDER` to the executable and `GAMEBRAIN_TEST_FFMPEG=1`, then run `node --test test/camera-kit.test.mjs test/score.test.mjs`. The test reopens both files away from the temporary stems, checks the strip positions and compares each stereo sample to the rehearsal.
+
 **Download Blender and Godot kit** takes the two cameras into an editable scene. Unzip it into a new folder. Both cameras use a single performance at 24 fps. The package contains original practice geometry and sound. Your title, private instructions, stills, cue lines and recorded turns stay behind.
 
 - In Godot 4.8, import `project.godot` and run the main scene. Watch (F), play (P), then use **Turn now** or Space. Let both bells ring before you turn. **Replay turn** (R) should wait just as long. The mix keeps the sea, bells and gust separate so the wind only starts on the turn.

@@ -19,6 +19,18 @@ def is_bundled_asset(path, datafiles):
 
 def open_packed_source(path):
     bpy.ops.wm.open_mainfile(filepath=str(path), load_ui=False, use_scripts=False)
+    # Shot rendering and model export both use the picture only. Blender
+    # lists the sequencer's copy of every audio path even when the sound
+    # itself is packed. Drop just those packed strips from this in-memory
+    # render copy, then check all remaining paths normally. Never save it.
+    if not bpy.data.libraries:
+        for scene in bpy.data.scenes:
+            editor = scene.sequence_editor
+            if editor:
+                strips = editor.strips if hasattr(editor, "strips") else editor.sequences
+                for strip in list(strips):
+                    if strip.type == "SOUND" and strip.sound and strip.sound.packed_file:
+                        strips.remove(strip)
     bundled = bpy.utils.system_resource("DATAFILES")
     trusted = Path(bundled).resolve() if bundled else None
     external = [

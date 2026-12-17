@@ -225,6 +225,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     canMeasurePerformance: Boolean(godot?.canMeasure),
     prepareCameraLesson: blender?.prepareCameraLesson,
     portraitScene: blender?.portraitScene,
+    rehearsalScene: blender?.rehearsalScene,
     measureVoice: ffmpeg?.measureVoice,
     portraitWave: ffmpeg?.portraitWave,
     kimodoConfigured: Boolean(kimodo),
