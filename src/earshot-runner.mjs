@@ -38,7 +38,7 @@ export function draftEarshotCue(input) {
 
 // Accept the single stereo PCM layout written by the reviewed CLI. Derive
 // duration and levels from the same buffer that becomes the private preview.
-function measureEarshotCue(bytes) {
+export function measureEarshotCue(bytes) {
   if (bytes.length <= 44 || bytes.length > waveLimit || (bytes.length - 44) % 6 ||
       bytes.toString('latin1', 0, 4) !== 'RIFF' || bytes.readUInt32LE(4) !== bytes.length - 8 ||
       bytes.toString('latin1', 8, 16) !== 'WAVEfmt ' || bytes.readUInt32LE(16) !== 16 ||

@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { readChunks } from './studio-files.mjs';
 import { StudioError } from './studio-fields.mjs';
+import { measureEarshotCue } from './earshot-runner.mjs';
 import { cueTime } from './stage-sound.mjs';
 import { captionTrack, e, layout, projectPath } from './studio-pages.mjs';
 
@@ -12,7 +13,7 @@ const controls = (await readFile(new URL('./listening-room.js', import.meta.url)
 // cue times. No project graph, local URLs, agent text or viewer telemetry.
 export async function verifiedRecording(media, reviewMedia, type = 'video/mp4') {
   return reviewMedia.withVerified(media, async (handle, info) => {
-    const limit = type === 'video/mp4' ? 16 : type === 'audio/mpeg' ? 8 : 0;
+    const limit = type === 'video/mp4' ? 16 : type === 'audio/mpeg' ? 8 : type === 'audio/wav' ? 4 : 0;
     if (!limit || info.size > limit * 1024 * 1024 || media.type !== type) {
       throw new StudioError('This scene is too large or unavailable for an offline sound comparison.', 409);
     }
@@ -21,6 +22,10 @@ export async function verifiedRecording(media, reviewMedia, type = 'video/mp4') 
     const data = Buffer.concat(chunks);
     if (data.length !== media.size || createHash('sha256').update(data).digest('hex') !== media.sha256) {
       throw new StudioError('The scene changed. Open the comparison again.', 409);
+    }
+    if (type === 'audio/wav') {
+      try { measureEarshotCue(data); }
+      catch { throw new StudioError('This recording does not match the Earshot WAV format.', 409); }
     }
     return data.toString('base64');
   });

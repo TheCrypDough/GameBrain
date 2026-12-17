@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { stageThreeFiles } from '../environment-three.mjs';
@@ -6,6 +6,44 @@ import { portableWorld } from '../portable-world.mjs';
 
 const files=['model.mjs','look.mjs','set.mjs','gust-stage.mjs','gust-clock.mjs','gust-motion.mjs','gust-sound.mjs','oilskin.mjs'];
 const html=await readFile(new URL('./gust.html',import.meta.url),'utf8');
+
+// The offline scene has no route, titles from the project, job data or
+// listening notes. A and B contain only verified private WAVs.
+function hearing({a,b,placement}) {
+  return `<div id="comparison" data-placement="${placement}">
+    <div role="group" aria-label="Choose a sound" class="fit">
+      <strong>Sound</strong>
+      <button type="button" id="side-a" aria-pressed="true">A</button>
+      <button type="button" id="side-b" aria-pressed="false">B</button>
+    </div>
+    <div role="group" aria-label="Place the sound" class="fit">
+      <strong>Play on</strong>
+      <button type="button" id="signals" aria-pressed="${placement==='signals'}">Both signals</button>
+      <button type="button" id="on-turn" aria-pressed="${placement==='turn'}">Turn</button>
+    </div>
+    <p class="coach" id="compare-tip" aria-live="polite"></p>
+    <template id="wave-a">${a}</template>
+    <template id="wave-b">${b}</template>
+  </div>`;
+}
+
+function sceneTemplate(pair) {
+  if (!pair) return html;
+  return html.replace('<!-- cue-selector -->',()=>hearing(pair));
+}
+
+export function listeningScene({back,action,stamp},pair) {
+  return sceneTemplate(pair).replace('./player.css','/cast/gust.css').replace('./scene.mjs','/cast/gust-player.mjs')
+    .replace('<!-- studio-navigation -->','<a href="'+back+'">Compare</a>')
+    .replace('<!-- studio-note -->',()=>`<div class="studio">
+      <form method="post" action="${action}">
+        <input type="hidden" name="stamp" value="${stamp}">
+        <button>Download scene with A and B</button>
+        <small>Anyone with this HTML file can hear both sounds. No brief or recorded turns are included.</small>
+      </form>
+      <a href="${back}">Back to both takes</a>
+    </div>`);
+}
 
 // Only the private Studio wrapper knows where to return. The shot contains
 // no creator text, project identifiers, imported content or remote assets.
@@ -19,13 +57,14 @@ export function bellPage(back, note='') {
       <a href="${back}">Back to ${back==='/studio'?'Studio':'this crew'}</a></div>`);
 }
 
-export async function bellFile() {
+export async function bellFile(pair) {
   const scratch=await mkdtemp(join(tmpdir(),'gamebrain-second-bell-'));
   try {
     const modules=[];
     const stage=[['gust.html','index.html'],['gust.css','player.css'],['gust-player.mjs','scene.mjs'],
       ...files.map(name=>[name,name])];
     await stageThreeFiles(scratch,stage.map(([name,target])=>[new URL(name,import.meta.url),target]),modules);
+    if (pair) await writeFile(join(scratch,'index.html'),sceneTemplate(pair));
     const output=await portableWorld({directory:scratch,scratch,modules,files:[]});
     return await readFile(join(output,'index.html'));
   } finally {

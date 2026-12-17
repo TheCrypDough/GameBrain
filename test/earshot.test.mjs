@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { exec, execFile } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
+import { cueChannels } from '../src/cast/gust-sound.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
@@ -301,6 +303,7 @@ for (const live of [false,true]) {
     const heard=room+'?takes='+toId(render);
     assert.equal((await send(room+'?takes='+toId(plan))).status,404);
     assert.match(await (await send(heard)).text(),/Check the render mission/u);
+    assert.equal((await send(room+'/scene?takes='+toId(render))).status,409);
     assert.doesNotMatch(await (await send(render)).text(),/Add specialist task|Remove task/u);
     assert.equal(await worker.tick(),false);
     await authorize(render);
@@ -319,6 +322,51 @@ for (const live of [false,true]) {
     assert.equal((await send(heard.replace(project,other))).status,404);
     assert.equal((await send(room+'?takes='+randomUUID())).status,404);
     assert.equal(made.tasks.length,2);
+    const scene=room+'/scene?takes='+toId(render);
+    assert.ok((await (await send(heard)).text()).includes(scene));
+    assert.equal((await send(room+'/scene')).status,409);
+    assert.equal((await send(scene+'&takes='+toId(render))).status,400);
+    assert.equal((await send(scene.replace(project,other))).status,404);
+    assert.equal((await send(scene.replace(toId(render),toId(plan)))).status,404);
+    assert.equal((await send(scene,undefined,true)).headers.get('location'),'/studio/sign-in');
+    const sceneResponse=await send(scene);
+    assert.equal(sceneResponse.status,200);
+    const html=await sceneResponse.text();
+    const stamp=/name="stamp" value="([a-f0-9]{64})"/u.exec(html)?.[1];
+    assert.ok(stamp);
+    assert.ok(html.includes('href="'+heard+'"'));
+    assert.ok(html.includes('action="'+scene+'"'));
+    assert.ok(!html.includes(brief));
+    assert.ok(!html.includes(choice.title));
+    assert.equal((await send(scene,{stamp},true)).status,401);
+    assert.equal((await send(scene,{stamp,seed:'22'})).status,400);
+    assert.equal((await send(scene,{stamp:'0'.repeat(64)})).status,409);
+    const result=await send(scene,{stamp});
+    assert.equal(result.status,200);
+    assert.equal(result.headers.get('content-disposition'),'attachment; filename="the-second-bell-sound-comparison.html"');
+    const portable=await result.text();
+    assert.match(portable,/third-party-licenses/u);
+    assert.doesNotMatch(portable,/\/studio\/|\/cast\/|<form |name="stamp"|Private harbor notes|private-tool-data/iu);
+    for(const value of [stamp,project,choice.id,choice.title,brief,a.id,b.id,toId(plan),toId(render),accessKey]) {
+      assert.ok(!portable.includes(value));
+    }
+    for(const text of [html,portable]) {
+      const waves=Array.from(text.matchAll(/<template id="wave-([ab])">([A-Za-z0-9+/=]+)<\/template>/gu));
+      assert.deepEqual(waves.map(m=>m[1]),['a','b']);
+      for(const [index,take] of [a,b].entries()) {
+        const encoded=waves[index][2];
+        const bytes=Buffer.from(encoded,'base64');
+        assert.equal(digest(bytes),take.audio.sha256);
+        const channels=cueChannels(encoded);
+        for (let offset=44;offset<bytes.length;offset+=3) {
+          const n=(offset-44)/3;
+          if (channels[n%2][Math.floor(n/2)]!==bytes.readIntLE(offset,3)/8388608) assert.fail('Changed PCM sample '+n);
+        }
+      }
+    }
+    const filename=join(root,'two-sounds.html');
+    await writeFile(filename,portable);
+
     t.diagnostic(answer+'\n'+[a,b].map(t=>[t.sound,t.durationSeconds,t.peakDbfs,t.audio.sha256.slice(0,12)].join(' · ')).join('\n'));
     if (chrome) {
       const {chromium}=await import('playwright-core');
@@ -356,8 +404,88 @@ for (const live of [false,true]) {
       assert.deepEqual(errors,[]);
       await page.getByRole('button',{name:'Pin B to Library'}).click();
       await page.waitForURL('**/studio/library/assets/**');
+      const rehearsal=await context.newPage();
+      rehearsal.setDefaultTimeout(12000);
+      rehearsal.on('pageerror',err=>errors.push(err.message));
+      rehearsal.on('console',msg=>{if(/shader error|content security policy/iu.test(msg.text())) errors.push(msg.text());});
+      await rehearsal.addInitScript(()=>{
+        // Observe the real Web Audio graph, including first input on a phone.
+        const begin=AudioBufferSourceNode.prototype.start;
+        const sounds=[];
+        window.starts=[];
+        AudioBufferSourceNode.prototype.start=function(when,offset,...rest) {
+          if (this.buffer?.numberOfChannels===2) {
+            if (!sounds.includes(this.buffer)) sounds.push(this.buffer);
+            window.starts.push({side:sounds.indexOf(this.buffer),loop:this.loop,at:when,offset});
+          }
+          return begin.call(this,when,offset,...rest);
+        };
+      });
+      const attempts=[];
+      rehearsal.on('request',request=>{if (/^https?:/.test(request.url())) attempts.push(request.url());});
+      for (const offline of [false,true]) {
+        attempts.length=0;
+        if (offline) await context.setOffline(true);
+        await rehearsal.goto(offline?pathToFileURL(filename).href:origin+scene);
+        await rehearsal.waitForFunction(()=>document.querySelector('#position')?.max==='143');
+        assert.equal(await rehearsal.locator('canvas').isVisible(),true);
+        assert.equal(await rehearsal.locator('.studio form').count(),offline?0:1);
+        assert.equal(await rehearsal.locator('#side-a').getAttribute('aria-pressed'),'true');
+        assert.equal(await rehearsal.locator('#signals').getAttribute('aria-pressed'),'true');
+        for (const width of [320,844,1280,375]) {
+          await rehearsal.setViewportSize({width,height:width===844?390:812});
+          assert.ok(await rehearsal.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),String(width));
+        }
+        const actions=()=>rehearsal.evaluate(()=>window.starts);
+        assert.deepEqual(await actions(),[]);
+        await rehearsal.locator('#watch').tap();
+        const initialStarts=await actions();
+        assert.equal(initialStarts.length,2);
+        assert.ok(initialStarts.every(hit=>hit.side===0 && !hit.loop && hit.offset===0));
+        assert.ok(Math.abs(initialStarts[1].at-initialStarts[0].at-38/24)<.00001);
+        await rehearsal.locator('#pause').tap();
+        const stopped=await rehearsal.locator('#position').inputValue();
+        await rehearsal.locator('#side-b').tap();
+        assert.equal(await rehearsal.locator('#position').inputValue(),stopped);
+        assert.equal((await actions()).length,2);
+        await rehearsal.locator('#on-turn').tap();
+        await rehearsal.locator('#play').tap();
+        await rehearsal.waitForFunction(()=>document.querySelector('#position').valueAsNumber>54);
+        assert.equal((await actions()).length,2);
+        await rehearsal.locator('#turn').tap();
+        const turned=await actions();
+        assert.equal(turned.length,3);
+        assert.equal(turned.at(-1).side,1);
+        const replay=rehearsal.locator('#records button').first();
+        await replay.waitFor();
+        const saved=await replay.textContent();
+        await rehearsal.locator('#pause').tap();
+        await rehearsal.locator('#side-a').tap();
+        await replay.tap();
+        assert.equal((await actions()).at(-1).side,0);
+        assert.equal((await actions()).length,4);
+        assert.equal(await replay.textContent(),saved);
+        assert.equal(await rehearsal.locator('#audio-note').isVisible(),false);
+        await rehearsal.locator('#pause').tap();
+        if (offline) assert.deepEqual(attempts,[]);
+        assert.deepEqual(errors,[]);
+      }
+      await rehearsal.close();
+      await context.setOffline(false);
     }
     if (!live) {
+      const voice=join(root,'review',a.audio.id);
+      const original=await readFile(voice);
+      const changed=Buffer.from(original);
+      changed[changed.length-1]^=1;
+      try {
+        await writeFile(voice,changed);
+        for (const body of [undefined,{stamp}]) {
+          const unavailable=await send(scene,body);
+          assert.equal(unavailable.status,409);
+          assert.ok(!(await unavailable.text()).includes('wave-a'));
+        }
+      } finally { await writeFile(voice,original); }
       const saved=effectStudies.bell;
       try {
         effectStudies.bell={...saved,sounds:['desk bell','church bell']};

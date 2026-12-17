@@ -101,7 +101,7 @@ import { directShot } from './shot-route.mjs';
 import { radioPage } from './radio-film/page.mjs';
 import { radioScene } from './radio-film/scene.mjs';
 import { castModule, openCasting, openPortrait } from './cast/route.mjs';
-import { bellFile, bellPage } from './cast/gust.mjs';
+import { bellFile, bellPage, listeningScene } from './cast/gust.mjs';
 import { exerciseCrew, exerciseForm, returnKeys, returnQuestion } from './cast/gust-return.mjs';
 import { openScene } from './cast/play-page.mjs';
 import { openReadings } from './cast/readings-page.mjs';
@@ -311,7 +311,7 @@ const voiceRoute = new RegExp(`^/studio/projects/(${uuid})/content/voice(?:/([a-
 const recordingRoute = new RegExp(`^/studio/projects/(${uuid})/content/(?:cuts/(${uuid})/)?record-voice$`);
 const promoRoute = new RegExp(`^/studio/projects/(${uuid})/content/cuts/(${uuid})/trailers/([a-f0-9]{64})$`);
 const materialsRoute = new RegExp(`^/studio/projects/(${uuid})/content/materials(?:/(search|inspect|import)|/preview/([a-zA-Z0-9_-]{1,96}))?$`);
-const effectRoute = new RegExp(`^/studio/projects/(${uuid})/content/sounds/design(?:/(${uuid}))?$`);
+const effectRoute = new RegExp(`^/studio/projects/(${uuid})/content/sounds/design(?:/(${uuid})(?:/(scene))?)?$`);
 const soundRoute = new RegExp(`^/studio/projects/(${uuid})/content/sounds(?:/([a-f0-9]{64})/(preview|library))?$`);
 const musicRoute = new RegExp(`^/studio/projects/(${uuid})/content/music(?:/([a-f0-9]{64})/(preview|library))?$`);
 const blenderShotsRoute = new RegExp(`^/studio/projects/(${uuid})/content/shots$`);
@@ -5059,15 +5059,41 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         }
         const effect = path.match(effectRoute);
         if (effect) {
-          const [, projectId, planId] = effect;
+          const [, projectId, planId, scene] = effect;
           const base = '/studio/projects/' + projectId;
           const project = store.project(projectId);
           const {effects} = store.missions;
           back = base + '/content/sounds';
           const query = Object.fromEntries(url.searchParams);
-          const names = !planId ? ['decision','crewSource'] : method === 'GET' ? ['takes'] : [];
+          const names = !planId ? ['decision','crewSource'] : scene || method === 'GET' ? ['takes'] : [];
           if (url.searchParams.size > 1 || Object.keys(query).some(name => !names.includes(name))) {
             throw new StudioError('Choose one sound brief or pair.');
+          }
+          if (scene) {
+            if (!reviewMedia || !query.takes) throw new StudioError('Choose one completed pair to rehearse.', 409);
+            if (method !== 'GET' && method !== 'POST') throw new StudioError('Open the rehearsal first.', 405);
+            const pair = effects.audition(projectId, planId, query.takes);
+            const [first,second] = pair.takes.sounds.map(side=>side.take);
+            if (!first || !second) throw new StudioError('Finish both sounds before trying them in a scene.', 409);
+            const stamp = digest(JSON.stringify([pair.digest,pair.takes.id,first.audio.sha256,second.audio.sha256])).toString('hex');
+            if (method === 'POST' && (await formData(request,128,['stamp'])).stamp !== stamp) {
+              throw new StudioError('These takes changed. Check the scene again before downloading.', 409);
+            }
+            const room = back + '/design/' + planId;
+            back = room + '?takes=' + pair.takes.id;
+            const action = room + '/scene?takes=' + pair.takes.id;
+            const layers = { placement:pair.selected.pair === 'bell' ? 'signals' : 'turn',
+              a:await verifiedRecording(first.audio, reviewMedia, 'audio/wav'),
+              b:await verifiedRecording(second.audio, reviewMedia, 'audio/wav') };
+            const output = method === 'GET' ? listeningScene({back, action, stamp}, layers) : await bellFile(layers);
+            if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before listening.', 401);
+            if (method === 'GET') {
+              response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy') + "; script-src 'self'");
+              return page(response,output);
+            }
+            response.setHeader('Content-Type', 'text/html; charset=utf-8');
+            response.setHeader('Content-Disposition', 'attachment; filename="the-second-bell-sound-comparison.html"');
+            return response.end(output);
           }
           const scope = store.missions.scope(projectId);
           if (method === 'GET') {
