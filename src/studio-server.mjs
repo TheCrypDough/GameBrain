@@ -106,6 +106,7 @@ import { frameArt } from './panel-art.mjs';
 import { cameraStamp, framePreview } from './panel-preview.mjs';
 import { keepRehearsal } from './cast/rehearsal-library.mjs';
 import { packedTake } from './cast/packed-take.mjs';
+import { storyBiblePage } from './story-bible-page.mjs';
 import { privateComparison } from './cast/input-view.mjs';
 import { bellFile, bellPage, listeningScene } from './cast/gust.mjs';
 import { exerciseCrew, exerciseForm, returnKeys, returnQuestion } from './cast/gust-return.mjs';
@@ -230,7 +231,7 @@ const filmProgressScript = await readFile(new URL('./film-progress.js', import.m
 const outcomeReplayScript = await readFile(new URL('./film-outcome-browser.js', import.meta.url), 'utf8');
 const filmMomentScript = await readFile(new URL('./film-moment.js', import.meta.url), 'utf8');
 const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'crew-search.mjs', 'team-room.js', 'score-player.js', 'stage-player.js', 'replay-render.js', 'crew-comparison.js', 'rehearsal-crew.js', 'plan-stage-player.js',
-  'sound-audition.js', 'film-sound-editor.js', 'sound-room.js', 'listening-room.js', 'icon-workshop.js', 'voice-audition.js', 'shot-playback.js', 'research-excerpts.js', 'research-frames.js', 'reply-decision.js', 'effect-players.js'].map(async file =>
+  'sound-audition.js', 'film-sound-editor.js', 'sound-room.js', 'listening-room.js', 'icon-workshop.js', 'voice-audition.js', 'shot-playback.js', 'research-excerpts.js', 'research-frames.js', 'reply-decision.js', 'story-bible.js', 'effect-players.js'].map(async file =>
   ['/' + file, await readFile(new URL('./' + file, import.meta.url), 'utf8')])));
 const comparisonGuideScript = await readFile(new URL('./comparison-guide.js', import.meta.url), 'utf8');
 const comparisonPracticeScript = await readFile(new URL('./comparison-practice.js', import.meta.url), 'utf8');
@@ -290,7 +291,7 @@ const moderationRoute = new RegExp(`^/studio/moderation(?:/(reports|revisions)/(
 const spotlightRoute = new RegExp(`^/spotlight(?:/(${uuid})(?:/vote/(${uuid}))?)?$`);
 const spotlightStudioRoute = new RegExp(`^/studio/spotlight(?:/(${uuid})(?:/(enter|certify|withdraw|cancel))?)?$`);
 const guestReviewRoute = new RegExp(`^/studio/projects/(${uuid})/guest-review$`);
-const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation|decisions|assets|web-import|release-history)(?:/(${uuid})/(review|publish|destination|web-download|public-dialogue|release-details|listing-preview|release-cover|release-draft|discard-release-draft|desktop-startup|android-startup|google-play-test))?)?$`);
+const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation|decisions|bible|assets|web-import|release-history)(?:/(${uuid})/(review|publish|destination|web-download|public-dialogue|release-details|listing-preview|release-cover|release-draft|discard-release-draft|desktop-startup|android-startup|google-play-test))?)?$`);
 const canvasQuestionRoute = new RegExp(`^/studio/projects/(${uuid})/conversation/question/(brief|handoff)/(${uuid})$`);
 const bellRoute = new RegExp(`^/studio(?:/projects/(${uuid})/missions/(${uuid}))?/second-bell$`);
 const releaseCheckInRoute = new RegExp(`^/studio/projects/(${uuid})/conversation/release-check$`);
@@ -8107,12 +8108,32 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               writingReport: store.missions.clueReport(projectId, revisionId, null, 'writing') }));
           }
           back = `/studio/projects/${projectId}`;
+          if (resource==='bible' && !revisionId) {
+            back+='/bible';
+            if (method==='GET') {
+              const allowed=new Set(['v','focus','decision','edit']);
+              const query=Object.fromEntries(url.searchParams);
+              if (Object.keys(query).length!==url.searchParams.size || Object.keys(query).some(key=>!allowed.has(key))) {
+                throw new StudioError('Check the story bible link.');
+              }
+              const model=store.storyBible.page(projectId,query);
+              response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'");
+              return page(response,storyBiblePage(model));
+            }
+            if (method==='POST') {
+              const fields=await formData(request,4096,['action','requestId','version','entry'],['decision','topic','medium','where','name']);
+              const version=store.storyBible.save(projectId,fields);
+              const target=fields.action==='retire'?'changes':'fact-'+(fields.entry||fields.requestId);
+              return redirect(response,`${back}?v=${version}#${target}`);
+            }
+            throw new StudioError('Open the story bible to edit a fact.',405);
+          }
           if (resource === 'decisions' && !revisionId) {
             back += '/decisions';
             const reply = url.searchParams.get('reply');
             if (method === 'GET') {
               const model = reply !== null ? { project: store.project(projectId), reply: store.projectDecisions.fromReply(projectId, reply) }
-                : store.projectDecisions.history(projectId, Number(url.searchParams.get('page') ?? 1));
+                : store.projectDecisions.history(projectId, Number(url.searchParams.get('page') ?? 1),url.searchParams.get('saved'));
               if (model.reply) response.setHeader('Content-Security-Policy',
                 response.getHeader('Content-Security-Policy') + "; script-src 'self'");
               return page(response, projectDecisionsPage(model));

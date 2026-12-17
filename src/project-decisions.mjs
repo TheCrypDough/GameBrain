@@ -128,8 +128,14 @@ export function createProjectDecisions(db, write, project, sharedReply) {
         WHERE d.project_id = ? AND NOT EXISTS(SELECT 1 FROM project_decision newer WHERE newer.supersedes = d.id)
         ORDER BY d.rowid DESC LIMIT ?`).all(projectId, decisionLimits.context).map(decision => ({ ...decision }));
     },
-    history(projectId, page) {
+    history(projectId, page, saved) {
       const ownerProject = project(projectId);
+      if (saved!=null) {
+        const row = db.prepare('SELECT rowid FROM project_decision WHERE project_id=? AND id=?').get(projectId,saved);
+        if (!row) throw new StudioError('Decision not found in this project.',404);
+        const newer = db.prepare('SELECT count(*) AS n FROM project_decision WHERE project_id=? AND rowid>?').get(projectId,row.rowid);
+        page=1+Math.floor(newer.n/pageSize);
+      }
       const offset = (page - 1) * pageSize;
       if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(offset)) throw new StudioError('Choose a valid decision history page.');
       const rows = db.prepare(`SELECT d.*, newer.id AS replaced_by, prior.title AS prior_title FROM project_decision d

@@ -15,6 +15,7 @@ import { audienceSchema, createAudienceStore, destinationActivitySchema, experie
 import { createSteamCampaignStore, steamCampaignSchema } from './steam-campaign.mjs';
 import { artDirectionSchema, artReplacementSchema, createArtDirectionStore } from './art-direction-store.mjs';
 import { createGameDesignStore, gameDesignSchema } from './game-design-store.mjs';
+import { createStoryBible, storyBibleSchema } from './story-bible.mjs';
 import { createProjectDecisions, projectDecisionSchema, decisionSourceSchema } from './project-decisions.mjs';
 import { readStudioOverview } from './studio-overview.mjs';
 import { automaticToolSearchSchema, createToolSearchStore, toolSearchSchema } from './tool-search.mjs';
@@ -274,7 +275,7 @@ const conversationPageSize = 30;
 const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const now = () => new Date().toISOString();
 
-export const studioSchemaVersion = 110;
+export const studioSchemaVersion = 111;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -420,6 +421,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 107) db.exec(characterDesignSchema);
       if (version <= 108) db.exec(decisionSourceSchema);
       if (version <= 109) db.exec(rehearsalLibrarySchema);
+      if (version <= 110) db.exec(storyBibleSchema);
     });
   } catch (error) {
     db.close();
@@ -696,6 +698,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const artDirection = createArtDirectionStore(db, write, project);
   const releaseCovers = createReleaseCoverStore(db, write, revision);
   const gameDesign = createGameDesignStore(db, write, project);
+  const storyBible = createStoryBible(db,write,project);
   const projectDecisions = createProjectDecisions(db, write, project,
     (projectId, taskId) => missions.canvasQuestionSource(projectId, 'handoff', taskId));
   const toolSearch = createToolSearchStore(db, write, project);
@@ -1048,6 +1051,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     artDirection,
     releaseCovers,
     gameDesign,
+    storyBible,
     projectDecisions,
     toolSearch,
     storyboards,
