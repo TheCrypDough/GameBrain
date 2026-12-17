@@ -3247,6 +3247,150 @@ test('OpenBot recommends a lead, waits for direction and lets that crew answer',
   assert.deepEqual(errors,[]);
 });
 
+test('a saved crew suggestion opens a private, editable investigation for the right engine', {timeout:90000},async t=>{
+  const calls=[];
+  const {store,project,other,root,base,path,request,runner,page,origin,build}=await fixture(t,studio=>
+    createProductionRunner({openBot:{async listAgents(){return [];}},
+      localText:createLocalTextRunner({jobs:studio.ollamaJobs,backend:{
+        provider:'ollama',model:'crew:study',async installedDigest(){return 'b'.repeat(64);},
+        async complete({messages}){
+          const packet=JSON.parse(messages[1].content);
+          calls.push(packet);
+          const stage=packet.engineStudy?.stage;
+          const content=stage==='review' ? JSON.stringify({weakestSource:'forum',nextCheck:'regression'}) :
+            stage ? 'Compare the camera jitter in a small test case.' : JSON.stringify({
+              lead:'engineering-lead',rationale:'Isolate the change in lift movement and camera timing.',
+              ...Object.fromEntries(Object.keys(packet.named).map((id,i)=>[id,{order:i+1,why:'Propose one check for jitter in situation '+(i+1)+'.'}])),
+              check:'Does the camera still shake while you leave the lift?'
+            });
+          return {complete:true,message:{role:'assistant',content}};
+        }
+      }})}));
+  const {missions}=store;
+  const worker=createMissionWorker({missions,runner,interval:0});
+  t.after(async()=>{await worker.stop();await runner.stop();});
+  const policy={workspace:root,mode:'mission',agentIds:[specialistConsultant.id],actions:['plan']};
+  const scopeId=missions.saveScope(project,policy);
+  const revisionId=await build();
+  const enable=async id=>{
+    const mission=()=>missions.details(project,id);
+    if(mission().state==='draft')assert.equal((await request(base+'/missions/'+id+'/authorize',
+      {mode:'mission',reviewed:mission().reviewKey})).status,303);
+    for(let i=0;i<mission().tasks.length*2;i++){
+      assert.equal(await worker.tick(),true);
+      await runner.stop();
+    }
+    for(const task of mission().tasks)assert.equal(task.run_state,'completed',task.last_error??task.answer);
+    return mission();
+  };
+  const engine=base+'/team/godot-specialist';
+  const brief='In Godot 4.8 on Linux our secret <stage> jitters when the lift stops. Check docs, Reddit, forums, fixes and open source.';
+  const prepare=async (brief,active=scopeId)=>{
+    const reply=await request(path,{askTeam:'yes',scopeId:active,brief,revisionId,source:'web',
+      id:randomUUID(),suggestCrew:'yes','role-project-lead':'yes'});
+    assert.equal(reply.status,201);
+    return (await reply.json()).id;
+  };
+  const initial=await prepare(brief);
+  const taskId=missions.details(project,initial).tasks[0].id;
+  const suffix='?crewSource='+taskId;
+  const source=engine+suffix;
+  const action=engine+'/research'+suffix;
+  assert.equal((await request(source)).status,404);
+  await enable(initial);
+  assert.equal((await request(source.replace(project,other))).status,404);
+  assert.equal((await request(source.replace('godot','unity'))).status,404);
+  assert.equal((await request(source+'&crewSource='+taskId)).status,400);
+  assert.equal((await request(source+'&performance='+initial)).status,400);
+  const html=await (await request(path)).text();
+  assert.ok(html.includes('href="'+source+'#research"'));
+  assert.ok(!html.includes('unity-specialist'+suffix));
+  const study=await (await request(source)).text();
+  assert.ok(study.includes('action="'+action+'"'));
+  assert.match(study,/From your crew request · First light/u);
+  assert.ok(study.includes('secret &lt;stage&gt;'));
+  assert.ok(!study.includes('secret <stage>'));
+  assert.match(study,/name="version"[^>]+value="4\.8"/u);
+  assert.match(study,/name="target"[^>]+value="Linux"/u);
+  assert.equal(missions.list(project).length,1);
+  const input={scopeId,requestId:randomUUID(),version:'4.8',target:'Windows',problem:'Check the door jitter on a second platform.',
+    docs:'Manual dated yesterday. Observe the fixed timestep.',forum:'Public thread. Reproduce after stopping.',reddit:'',repository:''};
+  assert.equal((await request(action,{...input,docs:'',forum:''})).status,400);
+  assert.equal((await request(action.replace('godot','unity'),input)).status,404);
+  assert.equal((await request(action+'&performance='+initial,input)).status,400);
+  assert.equal((await request(action,{...input,crewSource:taskId})).status,400);
+  const result=await request(action,input);
+  assert.equal(result.status,303);
+  const location=result.headers.get('location');
+  assert.equal((await request(action,input)).headers.get('location'),location);
+  assert.equal((await request(engine+'/research',input)).status,409);
+  const id=location.split('/').pop();
+  const mission=missions.details(project,id);
+  assert.equal(mission.state,'draft');
+  assert.equal(mission.engineStudy.problem,input.problem);
+  assert.equal(mission.engineStudy.target,input.target);
+  assert.deepEqual(mission.crewSource,{taskId,missionId:initial});
+  assert.deepEqual(mission.tasks.map(task=>task.specialist),['Documentation Researcher','Forum Researcher','Godot Specialist',
+    'Workarounds and Fixes Specialist','Independent Evidence Reviewer']);
+  assert.ok((await (await request(location)).text()).includes('href="'+base+'/missions/'+initial+'#task-'+taskId+'"'));
+  const db=new DatabaseSync(join(root,'studio.sqlite'));
+  try {
+    const receipt=db.prepare('SELECT result FROM local_job WHERE task_id=?').get(taskId);
+    const write=db.prepare('UPDATE local_job SET result=? WHERE task_id=?');
+    write.run('{}',taskId);
+    assert.equal((await request(source)).status,404);
+    assert.equal((await request(location+'/authorize',{mode:'mission',reviewed:mission.reviewKey})).status,404);
+    assert.equal(missions.details(project,id).state,'draft');
+    write.run(receipt.result,taskId);
+  } finally {db.close();}
+  await enable(id);
+  const research=calls.slice(1);
+  assert.equal(research.length,5);
+  assert.ok(!JSON.stringify(research).includes('secret'));
+  assert.ok(!JSON.stringify(research).includes(taskId));
+  assert.ok(!JSON.stringify(research).includes(who.title));
+  assert.deepEqual(Object.values(research[0].engineStudy.sources),[input.docs]);
+  assert.deepEqual(Object.values(research[1].engineStudy.sources),[input.forum]);
+  assert.ok(!JSON.stringify(research).includes('Isolate the change'));
+  const automatic=missions.saveScope(project,{...policy,mode:'yolo'});
+  assert.equal((await request(action,{...input,requestId:randomUUID()})).status,409);
+  const long=brief+' Keep the supporting detail. '.repeat(23);
+  const next=await enable(await prepare(long,automatic));
+  const nextUrl=engine+'?crewSource='+next.tasks[0].id;
+  const full=await (await request(nextUrl)).text();
+  assert.match(full,/Choose one problem from this longer brief/u);
+  assert.match(full,/name="problem"[^>]*><\/textarea>/u);
+  if(!chrome)return;
+  const phone=await page(375);
+  await phone.goto(origin+path);
+  const launch=phone.locator('a[href="'+source+'#research"]');
+  const otherTab=phone.context().waitForEvent('page');
+  await launch.tap();
+  const form=await otherTab;
+  form.setDefaultTimeout(6500);
+  await form.waitForURL(origin+source+'#research');
+  const field=name=>form.locator('#research [name='+name+']');
+  assert.equal(await field('problem').inputValue(),brief);
+  assert.equal(await field('version').inputValue(),'4.8');
+  assert.equal(await field('forum').inputValue(),'');
+  assert.equal(await field('docs').inputValue(),'');
+  assert.ok(await form.locator('#research').evaluate(el=>el.open));
+  assert.ok(await field('problem').evaluate(el=>el.getBoundingClientRect().bottom <= innerHeight));
+  assert.equal(await form.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0);
+  await field('target').fill('Windows');
+  await field('problem').fill(input.problem);
+  await field('docs').fill(input.docs);
+  await form.getByRole('button',{name:'Ask the research team now'}).tap();
+  await form.waitForURL(url=>url.pathname.startsWith(base+'/missions/'));
+  const saved=missions.details(project,new URL(form.url()).pathname.split('/').pop());
+  assert.equal(saved.state,'ready');
+  assert.deepEqual(saved.crewSource,mission.crewSource);
+  assert.deepEqual(Object.keys(saved.engineStudy.sources),['docs']);
+  assert.equal(saved.engineStudy.target,'Windows');
+  assert.equal(saved.tasks.length,4);
+  assert.equal(calls.length,7);
+});
+
 test('roles after the first six are available to review separately on the original brief', {skip:!chrome}, async t=>{
   const {store,project,root,path,origin,page,runner}=await fixture(t,studio=>createProductionRunner({
     openBot:{async listAgents(){return [];}},

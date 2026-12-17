@@ -7022,7 +7022,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (!role) throw new StudioError('Specialist not found.', 404);
           const conversations = store.missions.consultations;
           const [performance, duplicate] = url.searchParams.getAll('performance');
+          const [crewSource,otherSource] = url.searchParams.getAll('crewSource');
           if (duplicate !== undefined) throw new StudioError('Open one timing review.');
+          if (otherSource !== undefined || (crewSource !== undefined && (performance !== undefined || !crewSource ||
+              (method === 'GET' ? messageId || settings : settings !== 'research')))) {
+            throw new StudioError('Open one crew suggestion or one timing review.');
+          }
           if (method === 'GET' && !messageId && !settings) {
             const history = conversations.thread(projectId, roleId, Number(url.searchParams.get('page') ?? 1));
             const voice = enabled && enableDictation(response);
@@ -7032,7 +7037,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               active: conversations.guides(projectId, roleId), available: store.library.references(projectId)
             }, { selected: conversations.modelReference(projectId, roleId), options: runner.specialistModelOptions?.() ?? [] },
             voice, performance !== undefined ? store.missions.syncReviews.research(projectId, performance, roleId) : undefined,
-            enabled ? issueSources(role,store.toolSearch,projectId) : []));
+            enabled ? issueSources(role,store.toolSearch,projectId) : [],
+            crewSource && store.missions.researchFromCrew(projectId,crewSource,role)));
           }
           if (method === 'POST' && ['issues','discussion'].includes(settings)) {
             const search = settings === 'issues';
@@ -7067,6 +7073,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const fields = await formData(request, 48 * 1024, role.id === 'custom-engine-specialist' ?
               [...researchFields, 'engineName'] : role.id === 'unreal-specialist' ? [...researchFields, 'editorChannel'] : researchFields);
             if (performance !== undefined) fields.performanceReview = performance;
+            if (crewSource !== undefined) fields.crewSource = crewSource;
             if (!enabled || !runner.validateTask || !await runner.localTextReady?.()) {
               throw new StudioError('Check local specialist planning access and the text model.', 409);
             }

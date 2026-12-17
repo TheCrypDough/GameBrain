@@ -7753,7 +7753,7 @@ function issueReader(path, trackers, performance) {
   </details>`;
 }
 
-function researchPanel(base, role, scope, performance, trackers) {
+function researchPanel(base, role, scope, performance, trackers, crew) {
   const engine = engineReference(role);
   if (!engine) return '';
   const feed = releaseSource(role.id);
@@ -7770,8 +7770,22 @@ function researchPanel(base, role, scope, performance, trackers) {
       <select aria-label="Choose ${key} post" hidden></select>
       <button class="quiet" type="button" data-excerpt hidden>Add excerpt</button><p role="status"></p></details>` : ''}
     <label>${e(label)}<textarea name="${key}" rows="3" maxlength="800" placeholder="Source, date and relevant excerpt"></textarea></label></div>`;
-  return `<details class="panel engine-study" id="research"${performance ? ' open' : ''}>
+  const references = `    ${releaseLink(release)}
+    <p>Bring a version and at least one source. Each researcher reads their own excerpt. The specialist compares findings, a fixes specialist designs a reversible test and an independent reviewer checks the claims.</p>
+    <div class="row">${engine.docs ? `<a target="_blank" rel="noreferrer" href="${e(engine.docs)}">${role.id === 'brutal-specialist' ? 'Integration guide' : 'Documentation'} ↗</a>` : ''}
+      ${feed ? `<a target="_blank" rel="noreferrer" href="${e(feed.url)}">${e(feed.label)} ↗</a>` : ''}
+      ${engine.forum ? `<a target="_blank" rel="noreferrer" href="${e(engine.forum)}">Engine forum ↗</a>` : ''}
+      <a target="_blank" rel="noreferrer" href="https://www.reddit.com/search/">Reddit ↗</a>
+      <a target="_blank" rel="noopener" href="${base}/tools">Search GitHub ↗</a></div>`;
+  return `<details class="panel engine-study" id="research"${performance || crew ? ' open' : ''}>
     <summary>Investigate a problem with the team</summary>
+    ${crew ? `<div class="study-evidence">
+      <strong>From your crew request${crew.label ? ' · '+e(crew.label) : ''}</strong>
+      <p>Check your question and add a source. The lead’s suggestion stays separate.</p>
+      ${crew.brief.length>600 ? '<p>Choose one problem from this longer brief.</p><p class="prose">'+e(crew.brief)+'</p>' : ''}
+      <div class="row"><a href="${base}/missions/${e(crew.missionId)}#task-${e(crew.taskId)}">Project Lead’s suggestion</a>
+        <a href="${path}#research">Start a blank study</a></div>
+    </div>` : ''}
     ${performance ? `<div class="study-evidence">
       <strong>Frame ${e(focus.frame)} · ${e(focus.label)}</strong>
       <p>${e(focus.comparison)}</p>
@@ -7781,25 +7795,20 @@ function researchPanel(base, role, scope, performance, trackers) {
           <a href="${path}#research">Start without these results</a></div>
       </details>
     </div><details><summary>More sources and team roles</summary>` : ''}
-    ${releaseLink(release)}
-    <p>Bring a version and at least one source. Each researcher reads their own excerpt. The specialist compares findings, a fixes specialist designs a reversible test and an independent reviewer checks the claims.</p>
-    <div class="row">${engine.docs ? `<a target="_blank" rel="noreferrer" href="${e(engine.docs)}">${role.id === 'brutal-specialist' ? 'Integration guide' : 'Documentation'} ↗</a>` : ''}
-      ${feed ? `<a target="_blank" rel="noreferrer" href="${e(feed.url)}">${e(feed.label)} ↗</a>` : ''}
-      ${engine.forum ? `<a target="_blank" rel="noreferrer" href="${e(engine.forum)}">Engine forum ↗</a>` : ''}
-      <a target="_blank" rel="noreferrer" href="https://www.reddit.com/search/">Reddit ↗</a>
-      <a target="_blank" rel="noopener" href="${base}/tools">Search GitHub ↗</a></div>
+    ${crew && canConsultSpecialists(scope) ? '' : references}
     ${performance ? '</details>' : ''}
-    ${canConsultSpecialists(scope) ? `<form action="${path}/research${performance ? '?performance=' + e(performance.id) : ''}" method="post">
+    ${canConsultSpecialists(scope) ? `<form action="${path}/research${performance ? '?performance=' + e(performance.id) : crew ? '?crewSource='+e(crew.taskId) : ''}" method="post">
       <input type="hidden" name="requestId" value="${randomUUID()}"><input type="hidden" name="scopeId" value="${scope.id}">
       <div class="research-fields">
         ${role.id === 'custom-engine-specialist' ? '<label>Engine name<input name="engineName" maxlength="80" required></label>' : ''}
-        <label>${engine.product ?? 'Engine'} version<input name="version" maxlength="80" value="${e(performance?.version ?? '')}" required${release ? ' list="release-versions"' : ''}></label>
+        <label>${engine.product ?? 'Engine'} version<input name="version" maxlength="80" value="${e(performance?.version ?? crew?.version ?? '')}" required${release ? ' list="release-versions"' : ''}></label>
         ${release ? `<datalist id="release-versions"><option value="${e(release.version)}">${e(release.label)}</option></datalist>` : ''}
         ${role.id === 'unreal-specialist' ? `<label>Unreal project target<select name="editorChannel">
           <option value="">Any channel</option><option value="stable">Stable</option><option value="preview">Preview</option></select></label>` : ''}
-        <label>${performance ? 'Target setup' : 'Target platform'}<input name="target" placeholder="Windows, Linux, macOS…" maxlength="100" value="${e(performance?.target ?? '')}" required></label>
+        <label>${performance ? 'Target setup' : 'Target platform'}<input name="target" placeholder="Windows, Linux, macOS…" maxlength="100" value="${e(performance?.target ?? crew?.target ?? '')}" required></label>
       </div>
-      ${area('problem', performance ? 'Your question for the team' : 'What happened and what did you expect?', 600, performance?.problem)}
+      ${area('problem', performance ? 'Your question for the team' : 'What happened and what did you expect?', 600, performance?.problem ?? (crew?.brief.length<=600 ? crew.brief : ''))}
+      ${crew ? references : ''}
       ${timing ? `<details data-timing-reference${performance ? ' open' : ''}>
         <summary>Animation timing reference</summary>
         <a target="_blank" rel="noreferrer" href="${e(timing.source)}">${e(timing.label)} ↗</a>
@@ -7827,7 +7836,7 @@ function researchPanel(base, role, scope, performance, trackers) {
   </details>`;
 }
 
-export function specialistConversationPage(project, role, history, scope, guides, modelSelection, voice, performance, trackers) {
+export function specialistConversationPage(project, role, history, scope, guides, modelSelection, voice, performance, trackers, crew) {
   const base = projectPath(project.id);
   const path = `${base}/team/${e(role.id)}`;
   const voiceRole = ['voice-specialist', 'narrator', 'dialogue-performance-director', 'audio-performance-lead'].includes(role.id);
@@ -7850,7 +7859,7 @@ export function specialistConversationPage(project, role, history, scope, guides
       ${['sound-effects-designer', 'audio-performance-lead'].includes(role.id) ? `<a class="quiet" href="${base}/content/sounds">Sound effects</a>` : ''}
       ${musicRole ? `<a class="quiet" href="${base}/content/music">Generate music</a>` : ''}
       ${['3d-modeler', 'art-assets-lead'].includes(role.id) ? `<a class="quiet" href="${base}/content/tripo">Generate a 3D model</a>` : ''}</div></div>
-    ${researchPanel(base, role, scope, performance, trackers)}
+    ${researchPanel(base, role, scope, performance, trackers, crew)}
     ${guides ? specialistGuidePanel(path, guides) : ''}
     ${modelSelection ? specialistModelPanel(path, modelSelection) : ''}
     <section class="panel" aria-labelledby="specialist-conversation"><h2 id="specialist-conversation">Conversation</h2>
@@ -9505,6 +9514,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
       ${researchResults(project, mission, scope)}
       ${mission.engineStudy && !mission.research?.review ? `<details class="review" ${mission.complete ? '' : 'open'}><summary>${e(mission.engineStudy.engine)} · ${e(mission.engineStudy.version)}${mission.engineStudy.editorChannel ? ' ' + e(mission.engineStudy.editorChannel) : ''} · ${e(mission.engineStudy.target)}</summary>
         ${releaseLink(mission.engineStudy.release)}
+        ${mission.crewSource ? `<p><a href="${index}/${e(mission.crewSource.missionId)}#task-${e(mission.crewSource.taskId)}">Original Project Lead suggestion</a></p>` : ''}
         ${mission.performanceReview ? `<p>Measured on the Studio host · ${e(mission.engineStudy.measurement)}</p>
           <a href="${index}/${e(mission.performanceReview)}">Original timing review</a>` : ''}
         <p>These are the excerpts supplied to the team. Proposed fixes still need a test.</p>

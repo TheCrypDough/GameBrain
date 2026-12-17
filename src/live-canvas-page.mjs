@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { browserQaStep } from './browser-qa-plan.mjs';
 import { creativeGuides, guidedCrewLimit, handoffLeads } from './creative-guide.mjs';
+import { researchRoles } from './crew-research.mjs';
 import { testVerdicts } from './crew-tests.mjs';
 import { voiceDraft } from './voice-draft.mjs';
 import { noteLimit } from './live-canvas.mjs';
@@ -42,7 +43,7 @@ function crewRecommendation(post) {
   </div>`;
 }
 
-function crewOptions(post) {
+function crewOptions(base,post) {
   const {lead,people,split,later=[]} = JSON.parse(post.suggested_crew);
   const launch = (label,crew) => `<button type="button" aria-haspopup="dialog"
     data-recommendation="${e(JSON.stringify(crew))}">${e(label)}</button>`;
@@ -54,6 +55,7 @@ function crewOptions(post) {
   }
   return `<div class="lc-crew-options" data-source-id="${e(post.id)}" data-source-goal="${e(post.reply_goal)}">
     ${launch('Review suggested crew',{lead,people,split})}
+    ${researchRoles({people,later}).map(role=>`<a ${open} class="lc-study-link" href="${base}/team/${e(role.id)}?crewSource=${e(post.id)}#research">Research with ${e(role.name)} ↗</a>`).join('')}
     ${groups.length ? `<details data-option="crew-groups"><summary>More roles in your brief · ${later.length}</summary>
       <p>These people have no assignments yet. Start a separate question using the same brief.</p>${groups.join('')}</details>` : ''}
   </div>`;
@@ -80,7 +82,7 @@ function postRow(base, post, { leads, roundtable, scopeId, mode, prototypes, fil
       ? proposalCard(JSON.parse(post.lead_proposal), base + '/missions', post.mission_id, post.id, post.proposal_missions, true,
         post.canvas_option, post.comparison_id, post.canvas_reference && JSON.parse(post.canvas_reference)) : ''}
     <div class="lc-tools">
-      ${chat && post.suggested_crew && post.reply_goal ? crewOptions(post) : ''}
+      ${chat && post.suggested_crew && post.reply_goal ? crewOptions(base,post) : ''}
       ${chat && post.canvas_crew ? `<button type="button" data-reuse-crew="${e(post.canvas_crew)}">Reuse this crew</button>` : ''}
       ${chat && post.check_lead && post.launch_revision && !post.rehearsal_path ? `<button type="button" hidden data-observe="${id}"
         data-revision="${e(post.launch_revision)}" data-lead="${e(post.check_lead)}"

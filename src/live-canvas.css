@@ -194,6 +194,7 @@ details.lc-crew { padding-block: 0 4px; }
 .lc-tools, .lc-tools form { gap: 5px 12px; font-size: .81rem; }
 .lc-tools button { min-height: 30px; }
 .lc-crew-options { flex-basis: 100%; min-width: 0; }
+.lc-crew-options .lc-study-link { display: flex; align-items: center; min-height: 44px; color: var(--mint); }
 .lc-recommendation p { margin: 7px 0; line-height: 1.45; }
 .lc-recommendation strong { color: var(--mint); margin-right: 4px; }
 .lc-recommendation ol { margin: 0 0 12px; padding-left: 22px; }
