@@ -242,6 +242,7 @@ function start(dialogue) {
   pending = 0;
   selectVoice();
   rebuild();
+  if (scrub.hasAttribute('data-marked')) find('lip-check').open = true;
   form.addEventListener('change', event => {
     if (event.target === voice) void timing();
     else if (event.target.matches('select:not([name="output"])')) rebuild();

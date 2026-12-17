@@ -41,7 +41,14 @@ export async function openPortrait({ projectId, cardId, operation, fields, query
       (!saved || saved.card_version === card.version);
     const opening = manual && missions.casting.source(projectId, cardId).greeting;
     return { page: characterStudio({ projectId, card, history, saved, voices: content.filmScores(projectId),
-      scope: missions.scope(projectId), runner, opening }) };
+      scope: missions.scope(projectId), runner, opening, mark:query.get('mark') }) };
+  }
+  if (operation === 'sync') {
+    if (!runner.validateTask || !await runner.localTextReady?.()) {
+      throw new StudioError('Start a local text model to ask the timing team.', 409);
+    }
+    authorize();
+    return { mission: missions.syncReviews.draft(projectId, cardId, fields, (task, input) => runner.validateTask(task, input)) };
   }
   if (operation === 'timing') return checkTiming({ projectId, fields, store, runner, authorize });
   if (operation === 'screen') {

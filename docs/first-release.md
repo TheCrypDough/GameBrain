@@ -1716,6 +1716,16 @@ Give a character one look you can recognize in a dialogue box, an engine and a c
 
 With a timed Kokoro recording, try **Closed** and watch the transition into the next vowel. With an imported track, compare **Open** and **Rest** when available. These marks help you check the take. They do not change it. In a conversation, return to the greeting to see the opening take again.
 
+#### Check the same frame with your team
+
+Open a saved design with its model and voice pinned. Under **Check this take with the team**, choose a question, your engine or Blender, and enter the version and platform you are testing. Use **Draft timing review** to see the assignments before authorizing. With scoped YOLO, **Run timing review** starts the discussion. Both need a local text model and **Plan** for **Local specialist conversations**.
+
+The Lip-Sync Timing Specialist picks a measured frame. The implementation specialist names one thing to compare. Your target specialist proposes a reversible test. The Cinematics & Editorial Lead gives you a playback question. They work from the timing marks, target and earlier replies. Only you see and hear the performance. **Check frame** reopens the same design at the chosen mark without playing it. Changing a pin stops the next handoff.
+
+Try it with a one-frame lip closure. Duplicate the import, then compare the shape at the same time in the source and target. Frame 9 is one third of a second from the start. In the Godot rehearsal, importing on the source clock preserved that brief closure. Other engines need their own checks. [Godot import](https://docs.godotengine.org/en/stable/classes/class_gltfdocument.html#class-gltfdocument-method-generate-scene) · [Three.js clock](https://threejs.org/docs/pages/AnimationMixer.html) · [Unity Animation window](https://docs.unity3d.com/6000.0/Documentation/Manual/animeditor-UsingAnimationEditor.html) · [Unreal Sequencer](https://dev.epicgames.com/documentation/en-us/unreal-engine/sequencer-cinematic-editor-unreal-engine)
+
+#### Design and export a character
+
 1. Open **Team → Live characters**, or **Content Studio → Live characters and 3D designs**. Save a card. Open the card and choose **Character studio**. No model or voice service is required for a silent take.
 2. Pick a jacket, headwear and accessory. Try a marigold storm jacket against blue water. Now switch it to midnight. Which version can you recognize on a phone? Open **Face and hair** for the features you want. Drag the character or use **Turn** to inspect the silhouette.
 3. Play a listening turn, a nod or a search. Scrub the 96 frames and try three lights. **Transparent PNG** captures that view at 1024 × 1024 for a portrait or icon. The light and angle on this monitor affect the still. The game model comes with its own four-second gesture, independent of the preview angle.

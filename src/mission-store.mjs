@@ -63,6 +63,7 @@ import { createVoiceAuditions } from './voice-auditions.mjs';
 import { createShotDirections } from './shot-missions.mjs';
 import { createRadioFilms } from './radio-film/missions.mjs';
 import { createCasting } from './cast/mission.mjs';
+import { createSyncReviews } from './cast/sync-mission.mjs';
 import { createEpisodes } from './private-episode.mjs';
 import { createCharacterScenes } from './cast/episode.mjs';
 import { iconSize } from './icon-workshop.mjs';
@@ -900,7 +901,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
 
   function checkEditableTasks(projectId, missionId) {
     checkDraft(projectId, missionId);
-    if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND coalesce(input -> '$.casting', input -> '$.characterScene') IS NOT NULL").get(missionId)) {
+    if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND coalesce(input -> '$.casting', input -> '$.syncReview', input -> '$.characterScene') IS NOT NULL").get(missionId)) {
       throw new StudioError('Return to the character to change this conversation or playtest.', 409);
     }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND coalesce(input -> '$.radioFilm', input -> '$.radioTeam') IS NOT NULL").get(missionId)) {
@@ -2719,6 +2720,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
   }
   const casting = createCasting({ db, write, scope, create, insertTask, startReady, batchIdPattern, repairResult,
     mission, tasks, experimentWork, npcCards });
+  const syncReviews = createSyncReviews({ db, write, scope, create, insertTask, startReady, batchIdPattern, repairResult,
+    designs, tasks, experimentWork });
 
   function saveHiggsfieldDraft(projectId, current, higgsfieldShot, shotSource) {
     if (!current?.agents.includes(higgsfieldSpecialist.id) || !current.actions.includes('render')) {
@@ -2770,6 +2773,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     shotDirections,
     radioFilms,
     casting,
+    syncReviews,
     characterScenes,
     teamChecks,
     revisionCrew,
@@ -7013,6 +7017,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         shotStudy: firstInput?.shotStudy,
         radioTeam: firstInput?.radioTeam,
         casting: firstInput?.casting,
+        syncReview: firstInput?.syncReview && syncReviews.summary(missionId, firstInput.syncReview),
         radioFilm: episodeStatus(projectId, missionId, firstInput?.radioFilm),
         characterScene: episodeStatus(projectId, missionId, firstInput?.characterScene),
         shotSource: firstInput?.shotSource,
@@ -7262,6 +7267,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           if (input?.radioFilm) radioFilms.verify(projectId, input.radioFilm);
           if (input?.radioTeam) radioFilms.verify(projectId, input.radioTeam);
           if (input?.casting) casting.current(projectId, input.casting);
+          if (input?.syncReview) syncReviews.check(projectId, input.syncReview);
           if (input?.characterScene) characterScenes.verify(projectId, input.characterScene);
           if (input?.comparisonQa && input.comparisonQa.scopeId !== current.id) {
             throw new StudioError('Draft another comparison playtest under the current scope.', 409);
@@ -7424,6 +7430,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       if (input?.researchTrial) {
         try { trials.verify(claim.project_id, claim.agent_id, claim.action, claim.position, input); }
         catch (error) { return { blockedReason: error.message }; }
+      }
+      if (input?.syncReview) {
+        try { syncReviews.prepare(claim, input); }
+        catch { return { blockedReason: 'Recheck the pinned model, recording, earlier timing advice and planning access.' }; }
       }
       if (input?.casting) {
         try { casting.prepare(claim, input); }
@@ -7798,7 +7808,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const researchStage = input?.specialistWork?.engineStudy?.stage ?? input?.specialistWork?.engineEvidence?.stage;
       const researchReports = ['engine', 'review', 'lead'].includes(researchStage);
       const auditionLead = input?.voiceAudition && claim.position === 5;
-      const shotTeam = (input?.shotStudy || input?.radioTeam || input?.casting) && claim.position > 1;
+      const shotTeam = (input?.shotStudy || input?.radioTeam || input?.casting || input?.syncReview) && claim.position > 1;
       const collate = shotTeam || auditionLead || researchReports || rehearsalLead || readerReview || releaseTeam || input?.leadReview || input?.council?.seat === 'improvement' || compareLead;
       const launch = input?.specialistWork?.launch;
       const useLaunchLead = Boolean(launch?.channel && !launch.followUp);

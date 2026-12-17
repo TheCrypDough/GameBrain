@@ -13,6 +13,7 @@ import { blenderSpecialist, createBlenderRunner } from '../src/blender-runner.mj
 import { castAdvice, castCrew, castPacket, castStep } from '../src/cast/crew.mjs';
 import { defaultLook, looks, readLook } from '../src/cast/look.mjs';
 import { acting } from '../src/cast/model.mjs';
+import { reviewMarks, syncAdvice, syncCrew, syncTargets } from '../src/cast/sync.mjs';
 import { mouthMarks, cueWindow } from '../src/cast/cues.mjs';
 import { buildPortrait, dialogueWave, exportPortrait, speechMotion, voiceLevels } from '../src/cast/render.mjs';
 import { browserQaSpecialist } from '../src/browser-qa-plan.mjs';
@@ -564,6 +565,13 @@ function castingFixture(t, { model, withVoice, invalid, withGame, speech } = {})
       async installedDigest() { return live ? live.installedDigest() : 'b'.repeat(64); },
       async complete(request) {
         const packet = JSON.parse(request.messages[1].content);
+        if (packet.comparison.kind === 'lip-sync') {
+          packets.push(packet);
+          assert.match(request.messages[0].content, /cannot see the actor/u);
+          const pick = ['peak','sampling','tool','quiet'][packet.comparison.choices.length];
+          assert.ok(request.format.properties.pick.enum.includes(pick));
+          return { complete:true, message:{ role:'assistant', content:JSON.stringify({ pick }) } };
+        }
         if (speech && packet.comparison.kind === 'voice') {
           const stock = Boolean(speech.kokoroPython);
           const first = stock ? { pace:'measured' } : { pace:'steady', pitch:'low', spacing:'light' };
@@ -614,6 +622,85 @@ function castingFixture(t, { model, withVoice, invalid, withGame, speech } = {})
     return { ...context, missions, call: base + '/casting', scope, finish, complete, tick, packets };
   });
 }
+
+test('a timing handoff selects a measurable frame before an engine and lead propose a test', () => {
+  const marks = reviewMarks({ levels:speechMotion(Array(96).fill(60), 'eppouaooe'), voice:{articulation:'eppouaooe'} });
+  assert.ok(marks.length >= 2);
+  assert.throws(() => syncCrew('voice-specialist'), /Choose an engine/u);
+  assert.ok(syncTargets.some(target => target.name === 'Custom Engine Specialist'));
+  for (const target of syncTargets) {
+    const choices = [];
+    const packet = { target:target.id, shapes:true, marks, choices };
+    const crew = syncCrew(target.id);
+    assert.equal(crew[2][0].id, target.id);
+    assert.throws(() => syncAdvice(crew[2][0].id, packet));
+    for (const [role] of crew) {
+      const step = syncAdvice(role.id, packet);
+      assert.throws(() => step.read('{"pick":"__proto__"}'));
+      assert.throws(() => step.read('{"pick":"clock","invented":true}'));
+      const pick = step.format.properties.pick.enum[0];
+      choices.push(step.read(JSON.stringify({pick})).data.syncPick);
+    }
+  }
+});
+
+test('the timing team hands a saved mark to the target engine and returns to it without sharing the script',
+  { skip: !process.env.GAMEBRAIN_TEST_FFMPEG, timeout: 90000 }, async t => {
+    const { path, voice, store, project, post, send, open, origin, complete, scope, tick, missions, packets } =
+      await castingFixture(t, { withVoice:true });
+    const source = design({ voiceId:voice.versionId });
+    const view = await post(path, source);
+    const route = path + '/sync';
+    const fields = { requestId:randomUUID(), take:source.requestId, scopeId:scope('mission'), target:'godot-specialist',
+      version:'4.8 on Linux', concern:'missing' };
+    const link = await post(route, fields);
+    assert.equal(await post(route, fields), link);
+    assert.equal((await send(route, { ...fields, concern:'sound' })).status, 409);
+    assert.equal((await send(route, { ...fields, target:'dreamer' })).status, 400);
+    assert.equal((await send(route, { ...fields, take:randomUUID() })).status, 404);
+    assert.equal((await send(route, fields, false)).status,401);
+    assert.equal(packets.length,0);
+    assert.doesNotMatch(await (await send(link)).text(), /Add specialist task/u);
+    const done = await complete(link);
+    assert.deepEqual(done.tasks.map(item=>item.specialist),['Lip-Sync Timing Specialist',
+      'Lip-Sync Implementation Specialist','Godot Specialist','Cinematics & Editorial Lead']);
+    assert.match(done.tasks[2].answer,/generate_scene/u);
+    assert.equal(done.syncReview.mark.frame,10);
+    assert.equal(packets.length,4);
+    for (const [i, data] of packets.entries()) {
+      assert.equal(data.comparison.choices.length,i);
+      assert.equal(data.comparison.shapes,false);
+      assert.equal(data.specialistReports?.length ?? 0,i);
+      for (const secret of ['PRIVATE','Mina','Three boats','private-voice-name',voice.versionId,source.requestId,character.greeting]) {
+        assert.ok(!JSON.stringify(data).includes(secret), secret);
+      }
+    }
+    const html = await (await send(link)).text();
+    assert.match(html,/mark=10#screen-test/u);
+    if (chrome) {
+      const tab = await open();
+      await tab.setViewportSize({width:320,height:812});
+      await tab.goto(origin + view);
+      await tab.getByText('Check this take with the team').click();
+      assert.equal(await tab.locator('[name=target] option').count(),syncTargets.length);
+      assert.ok(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await tab.goto(origin + link);
+      await tab.getByRole('link',{name:/Check frame 10/u}).click();
+      await tab.locator('[data-lip-check][open]').waitFor();
+      assert.equal(await tab.locator('[data-scrub]').inputValue(),'10');
+      assert.ok(await tab.locator('[data-take]').evaluate(el=>el.paused));
+    }
+    const other = await post(route, { ...fields, requestId:randomUUID(), scopeId:scope('yolo') });
+    assert.ok(await tick());
+    assert.ok(await tick());
+    store.library.unpin(project,voice.versionId);
+    assert.ok(await tick());
+    const stopped = missions.details(project, other.split('/').at(-1));
+    assert.ok(['blocked','failed'].includes(stopped.tasks[1].run_state));
+    assert.equal(packets.length, 5);
+    assert.equal(store.designs.history(project, character.id).length,1);
+    assert.equal(store.catalog().length,0);
+  });
 
 test('casting requires each earlier handoff and keeps the creator’s own words out of the model response schema', () => {
   assert.equal(new Set(castCrew.map(row => row.member.id)).size, 10);
