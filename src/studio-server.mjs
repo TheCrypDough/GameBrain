@@ -123,6 +123,7 @@ import { iconPage, iconStyle } from './icon-page.mjs';
 import { iconPack } from './icon-pack.mjs';
 import { createPolyHaven, stationMaterial } from './poly-haven.mjs';
 import { createEarshotRunner } from './earshot-runner.mjs';
+import { effectBriefPage, effectAuditionPage } from './effect-page.mjs';
 import { createLyriaRunner } from './lyria-runner.mjs';
 import { createTripoRunner } from './tripo-runner.mjs';
 import { createHiggsfieldRunner } from './higgsfield-runner.mjs';
@@ -216,7 +217,7 @@ const filmProgressScript = await readFile(new URL('./film-progress.js', import.m
 const outcomeReplayScript = await readFile(new URL('./film-outcome-browser.js', import.meta.url), 'utf8');
 const filmMomentScript = await readFile(new URL('./film-moment.js', import.meta.url), 'utf8');
 const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'crew-search.mjs', 'stage-player.js', 'replay-render.js', 'crew-comparison.js', 'rehearsal-crew.js', 'plan-stage-player.js',
-  'sound-audition.js', 'film-sound-editor.js', 'sound-room.js', 'listening-room.js', 'icon-workshop.js', 'voice-audition.js', 'shot-playback.js', 'research-excerpts.js', 'research-frames.js', 'reply-decision.js'].map(async file =>
+  'sound-audition.js', 'film-sound-editor.js', 'sound-room.js', 'listening-room.js', 'icon-workshop.js', 'voice-audition.js', 'shot-playback.js', 'research-excerpts.js', 'research-frames.js', 'reply-decision.js', 'effect-players.js'].map(async file =>
   ['/' + file, await readFile(new URL('./' + file, import.meta.url), 'utf8')])));
 const comparisonGuideScript = await readFile(new URL('./comparison-guide.js', import.meta.url), 'utf8');
 const comparisonPracticeScript = await readFile(new URL('./comparison-practice.js', import.meta.url), 'utf8');
@@ -310,6 +311,7 @@ const voiceRoute = new RegExp(`^/studio/projects/(${uuid})/content/voice(?:/([a-
 const recordingRoute = new RegExp(`^/studio/projects/(${uuid})/content/(?:cuts/(${uuid})/)?record-voice$`);
 const promoRoute = new RegExp(`^/studio/projects/(${uuid})/content/cuts/(${uuid})/trailers/([a-f0-9]{64})$`);
 const materialsRoute = new RegExp(`^/studio/projects/(${uuid})/content/materials(?:/(search|inspect|import)|/preview/([a-zA-Z0-9_-]{1,96}))?$`);
+const effectRoute = new RegExp(`^/studio/projects/(${uuid})/content/sounds/design(?:/(${uuid}))?$`);
 const soundRoute = new RegExp(`^/studio/projects/(${uuid})/content/sounds(?:/([a-f0-9]{64})/(preview|library))?$`);
 const musicRoute = new RegExp(`^/studio/projects/(${uuid})/content/music(?:/([a-f0-9]{64})/(preview|library))?$`);
 const blenderShotsRoute = new RegExp(`^/studio/projects/(${uuid})/content/shots$`);
@@ -5053,6 +5055,38 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               return store.library.saveMaterialMaps(projectId, bundle, snapshots, verified);
             });
             return redirect(response, back + '?map=' + saved[0].versionId + '#map-' + saved[0].versionId);
+          }
+        }
+        const effect = path.match(effectRoute);
+        if (effect) {
+          const [, projectId, planId] = effect;
+          const base = '/studio/projects/' + projectId;
+          const project = store.project(projectId);
+          const {effects} = store.missions;
+          back = base + '/content/sounds';
+          const query = Object.fromEntries(url.searchParams);
+          const names = !planId ? ['decision','crewSource'] : method === 'GET' ? ['takes'] : [];
+          if (url.searchParams.size > 1 || Object.keys(query).some(name => !names.includes(name))) {
+            throw new StudioError('Choose one sound brief or pair.');
+          }
+          const scope = store.missions.scope(projectId);
+          if (method === 'GET') {
+            if (!planId) return page(response, effectBriefPage(project, scope, effects.source(projectId, query),
+              effects.recent(projectId), missionDispatch));
+            const pair = effects.audition(projectId, planId, query.takes);
+            response.setHeader('Content-Security-Policy',
+              response.getHeader('Content-Security-Policy') + "; media-src 'self'; script-src 'self'");
+            return page(response, effectAuditionPage(project, scope, pair, Boolean(reviewMedia && await runner.soundReady?.()), missionDispatch));
+          }
+          if (method === 'POST') {
+            const validate = (task,input) => runner.validateTask(task,input);
+            if (planId && (!reviewMedia || !await runner.soundReady?.())) throw new StudioError('Check the local Earshot installation.', 409);
+            const fields = await formData(request, 8192, ['scopeId','requestId',
+              ...(planId ? ['digest','seconds','seed'] : ['brief'])]);
+            if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before starting sound work.', 401);
+            const id = planId ? effects.render(projectId, planId, fields, validate)
+              : effects.plan(projectId, {...fields, ...query}, validate);
+            return redirect(response, base + '/missions/' + id);
           }
         }
         if (soundTarget) {

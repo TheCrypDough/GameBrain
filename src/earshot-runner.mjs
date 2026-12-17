@@ -23,7 +23,7 @@ function validate(cue) {
   }
 }
 
-function draft(input) {
+export function draftEarshotCue(input) {
   const seconds = required(input.seconds, 'Requested duration', 6);
   const seed = required(input.seed, 'Seed', 6);
   if (!/^(?:[0-9]|10)(?:\.[0-9]{1,3})?$/u.test(seconds) || !/^\d+$/u.test(seed)) {
@@ -142,5 +142,5 @@ export function createEarshotRunner({ jobs, scratchRoot, reviewMedia, executable
         answer: `Rendered ${details.sound} locally · ${details.durationSeconds.toFixed(3)} s · ${details.peakDbfs} dBFS. Listen before pinning.${details.approximate || details.missing.length ? ' Check the match against your brief.' : ''}` };
     } finally { await rm(cwd, { recursive: true, force: true }); }
   }
-  return { ...createLocalWorker({ jobs, perform }), draft, validate, ready };
+  return { ...createLocalWorker({ jobs, perform }), draft: draftEarshotCue, validate, ready };
 }

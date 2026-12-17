@@ -1201,6 +1201,19 @@ The worker uses `earshot make`. It allows one 48 kHz stereo, 24-bit PCM WAV of u
 
 Windows rendered the platform bell with seed 21. It requested 2.5 seconds and returned 1.879354 seconds. The measured sample peak was −9.64 dBFS at 0.013 seconds. Chrome played the private preview at 375 CSS pixels. FFmpeg decoded the cue at the selected time, and a private Three.js build played the same pinned bytes on restoration. The [sound tests](../test/earshot.test.mjs) use `GAMEBRAIN_TEST_EARSHOT` for a real executable, `GAMEBRAIN_TEST_CHROMIUM` for the browser and `GAMEBRAIN_TEST_FFMPEG=1` and `GAMEBRAIN_TEST_VITE=1` for the cut and game. No physical phone or native Omarchy acceptance is implied.
 
+#### Compare two sounds with the designer
+
+Ask a question that gives the sound a job. For example, “On the empty ferry, a bell calls across the fog. Should it feel close and private or reach the whole harbor?”
+
+1. Open **Compare two sounds** in Sound effects or on the Sound Effects Designer’s team page. You can start with a current accepted project decision, or use a Project Lead recommendation that includes the designer. Check the direction displayed above the brief.
+2. Allow **Plan** for **Local specialist conversations**. The designer sees the question, the selected direction, project name and medium, and any configured specialist guides. The designer picks a contrast, which sound to try first and a listening exercise. The [14 pairs](../src/effect-design.mjs) cover signals, discovery, action, weather, objects, controls and music. If none fits, try a single cue or a recording.
+3. Open **Review the sound proposal** from the completed mission. To make the two private WAVs, enable **Render** for **Sound Effects Designer (Earshot)**. Check the common seed and requested duration. **Review both renders** creates a separate two-task mission. With scoped YOLO, submitting the pair starts both tasks in order. A planning request alone never creates audio.
+4. Open **Listen to A and B**. Try both sounds at a comfortable level. The two takes may have different loudness and length. Starting one pauses the other when scripting is available. Pin either take to use it in a cut or game. **Vary** opens a single take and **Make another pair** preserves the comparison with a new seed. Recent proposals and pairs link back to their missions.
+
+Changing an attached decision or retiring a recipe stops new renders from the old selection. Existing takes keep their labels and listening exercise. A proposal describes what to listen for. The creator judges what they hear.
+
+On December 17 a local Qwen3 4B model through OpenBot chose a hand bell and a church bell for the ferry. Earshot returned distinct 48 kHz stereo WAVs of 3.297 and 3.391 seconds. [The sound tests](../test/earshot.test.mjs) cover scripted choices, a real local executable with `GAMEBRAIN_TEST_EARSHOT`, and an optional local OpenBot run with `GAMEBRAIN_TEST_SOUND_LM_STUDIO` and `GAMEBRAIN_TEST_CODEX_EXECUTABLE`. [The Canvas test](../test/live-canvas.test.mjs) starts from a Project Lead suggestion.
+
 ### Google Lyria music
 
 Studio drafts a single request to Google Lyria 3.5. The mission presents the exact prompt and requires approval to send it and use paid API access in both execution modes. Studio verifies the returned stereo MP3 with FFmpeg, then offers a private audition and a Library pin with a link to the source mission. A cut can use an excerpt of the exact pinned version. Studio keeps the Gemini API key in a host-only file and does not automatically retry generation.

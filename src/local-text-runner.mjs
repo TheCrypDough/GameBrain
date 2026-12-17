@@ -1,3 +1,4 @@
+import { designEffects, soundDesignerId } from './effect-design.mjs';
 import { browserQaProposal, browserQaProposalFormat, qaPlanningRole } from './browser-qa-plan.mjs';
 import { readGodotTuning, tuningFormat, tuningProposal } from './godot-tuning.mjs';
 import { audienceComparison, audienceGuidance, canvasComparison, creativeDirector, cueComparison, departmentAdvice, departmentAdviceFormat, experimentCheck, experimentDelegation, experimentHandoff, experimentRevision, experimentSpecialist, leadProposal, leadProposalFormat, playableComparison, playableGuidance, repeatComparison, repeatGuidance, roundtableSeat, studioLead, transitionComparison } from './lead-review.mjs';
@@ -195,7 +196,9 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       : work?.engineStudy?.stage === 'review' ? independentReview(work.engineStudy)
       : work?.engineStudy?.measurement ? timingAdvice(work.engineStudy, work.roleId)
       : work?.engineStudy && studyAdvice(work.engineStudy, work.roleId);
-    const creator = work?.suggestCrew ? suggestCrew(input.context.goal)
+    if (work?.effectBrief && work.roleId !== soundDesignerId) throw new Error('Use the Sound Effects Designer for this proposal.');
+    const creator = work?.effectBrief ? designEffects(work.effectBrief)
+      : work?.suggestCrew ? suggestCrew(input.context.goal)
       : work?.leadPerspective ? leadPerspective(role,matchBrief(canvasSource.previousQuestion).split,work.leadCues)
       : work?.creatorHandoff && creatorHandoff(work,role);
     const practice = work?.creatorHandoff?.practice;
@@ -223,7 +226,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       ...(work.crew && { crew: work.crew.map(id => ({ id, role: findSpecialist(id).name,
         ...(work.creatorHandoff && { craft: findSpecialist(id).focus }) })) }),
       ...(work.delegatedTask && { delegatedTask: work.delegatedTask }),
-      ...(work.suggestCrew && creator.packet),
+      ...((work.suggestCrew || work.effectBrief) && creator.packet),
       ...(work.leadCues && { creatorCues: work.leadCues }),
       ...(work.creatorHandoff && { craft: role.focus, creatorCues: work.creatorHandoff.watchPlay,
         ...(practice && { practice }) }),

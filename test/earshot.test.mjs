@@ -8,6 +8,11 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { browserBuildSpecialist, createBrowserBuildRunner } from '../src/browser-build-runner.mjs';
+import { effectStudies, soundProposal } from '../src/effect-design.mjs';
+import { createLmStudioModel } from '../src/lm-studio-model.mjs';
+import { createOpenBotTextBackend } from '../src/openbot-text-backend.mjs';
+import { createLocalTextRunner } from '../src/local-text-runner.mjs';
+import { specialistConsultant } from '../src/specialist-roster.mjs';
 import { createEarshotRunner, soundSpecialist } from '../src/earshot-runner.mjs';
 import { createFilmRunner, ffmpegSpecialist } from '../src/film-runner.mjs';
 import { inspectMedia } from '../src/inspect-media.mjs';
@@ -137,6 +142,280 @@ test('a cue accepts one literal request and measures the returned samples', asyn
   assert.equal(note.data.durationSeconds, .5);
   assert.equal(note.data.sound, 'note/church_bell');
 });
+
+test('each designer choice offers two distinct prompts, never command text', () => {
+  const pairs = new Set();
+  for (const [pair,study] of Object.entries(effectStudies)) {
+    assert.equal(study.sounds.length,2);
+    for (const prompt of study.sounds) {
+      assert.ok(!pairs.has(prompt));
+      pairs.add(prompt);
+      assert.match(prompt,/^[a-z ]+$/u);
+    }
+    assert.ok(study.seconds>=0.1 && study.seconds<=10);
+    const result=soundProposal({pair,first:'B',listen:'action'});
+    assert.ok(result.answer.includes('Try B first · '+study.sounds[1]));
+  }
+  for (const bad of [null, '', {pair:'toString'}, {pair:'--out path'}, {listen:'I heard the bell'}, {first:'both'},
+    {prompt:'use this program'}]) {
+    assert.throws(()=>soundProposal(bad && {...{pair:'bell',first:'A',listen:'action'},...bad}),/Return one named/u);
+  }
+  assert.match(soundProposal({pair:'other',first:'A',listen:'space'}).answer,/beyond these pairs/u);
+});
+
+const soundModel = process.env.GAMEBRAIN_TEST_SOUND_LM_STUDIO;
+for (const live of [false,true]) {
+  const label = live ? (soundModel ? 'OpenBot and native Earshot' : 'the scripted designer and native Earshot') :
+    'the Sound Effects Designer and Earshot';
+  test(label + ' carry an approved decision into two private takes',
+    {skip:live && !earshot, timeout:live ? 360000 : 65000}, async t => {
+    const root = await mkdtemp(join(tmpdir(), 'gamebrain-two-sounds-'));
+    const store = openStudio(join(root,'studio.sqlite'));
+    const reviewMedia = createReviewMedia({storageDirectory:join(root,'review')});
+    const libraryFiles = createLibraryFiles({storageDirectory:join(root,'library'),sourceDirectory:join(root,'sources')});
+    const calls = [], prompts = [];
+    const pick = {pair:'bell', first:'B', listen:'space'};
+    const fake = {provider:'ollama', model:'sound:fixture', async installedDigest() {return 'c'.repeat(64);},
+      async complete({messages,format}) {
+        calls.push(JSON.parse(messages[1].content));
+        assert.deepEqual(format.required,['pair','first','listen']);
+        // The first reply attempts to add a custom prompt. Only the constrained retry can be used.
+        return {complete:true,message:{role:'assistant',content:JSON.stringify(calls.length===1 ? {...pick,prompt:'do something else'} : pick)}};
+      }};
+    const backend = live && soundModel ? createOpenBotTextBackend({
+      backend:createLmStudioModel({model:soundModel,address:process.env.GAMEBRAIN_LM_STUDIO_ORIGIN}),
+      executable:process.env.GAMEBRAIN_TEST_CODEX_EXECUTABLE, scratchRoot:join(root,'plans')
+    }) : fake;
+    const localText = createLocalTextRunner({jobs:store.ollamaJobs,backend});
+    const sound = createEarshotRunner({jobs:store.soundJobs,scratchRoot:join(root,'render'),reviewMedia,
+      executable:live ? earshot : process.execPath, async execute(file, argv, options) {
+        if (argv[0]==='make') prompts.push(argv.at(-1));
+        if (live) return run(file,argv,options);
+        if (argv[0]==='--version') return {stdout:'earshot 1.0.0'};
+        const bytes=sample();
+        bytes.writeIntLE(prompts.length, 44, 3);
+        await writeFile(join(options.cwd,'cue.wav'),bytes);
+        return {stdout:JSON.stringify(report(Number(argv[4])))};
+      }});
+    const runner = createProductionRunner({openBot:{async listAgents(){return [];}}, localText, sound});
+    const accessKey='test-only-hear-the-pair';
+    const server=createStudioServer({store,runner,accessKey,reviewMedia,libraryFiles});
+    const {missions,projectDecisions}=store;
+    let now=Date.now(),browser;
+    const worker=createMissionWorker({missions,runner,clock:()=>now});
+    t.after(async()=>{
+      await browser?.close();
+      await worker.stop();
+      await runner.stop();
+      if(server.listening) await new Promise(resolve=>server.close(resolve));
+      store.close();
+      await rm(root,{recursive:true,force:true});
+    });
+    server.listen(0,'127.0.0.1');
+    await once(server,'listening');
+    const origin='http://127.0.0.1:'+server.address().port;
+    let cookie;
+    const send=(path,fields,anon=false)=>fetch(origin+path,{method:fields?'POST':'GET',redirect:'manual',
+      body:fields?new URLSearchParams(fields):undefined,headers:{Origin:origin,Cookie:anon?'':cookie??''}});
+    cookie=(await send('/studio/sign-in',{key:accessKey},true)).headers.get('set-cookie').split(';')[0];
+    const post=async(path,fields)=>{
+      const response=await send(path,fields);
+      assert.equal(response.status,303,(await response.text()).slice(-450));
+      return response.headers.get('location');
+    };
+    const make=media=>store.createProject({title:'North Sound',media,creator:'Studio',description:'Private harbor notes'});
+    const project=make('film'), other=make('game');
+    const base='/studio/projects/'+project;
+    const path=base+'/content/sounds/design';
+    const toId=url=>url.split('/').at(-1);
+    const details=url=>missions.details(project,toId(url));
+    const authorize=url=>post(url+'/authorize',{mode:'mission',reviewed:details(url).reviewKey});
+    const complete=async(url,count)=>{
+      for(let i=0;i<count;i++) {
+        assert.equal(await worker.tick(),true,JSON.stringify(details(url).tasks.map(task=>task.run_state)));
+        await runner.stop();
+        now+=4000;
+        assert.equal(await worker.tick(),true);
+        await runner.stop();
+        now+=4000;
+      }
+      const mission=details(url);
+      assert.ok(mission.complete,JSON.stringify(mission.tasks.map(task=>[task.run_state,task.answer])));
+      return mission;
+    };
+    const scope=(mode,render=true)=>{
+      missions.saveScope(project,{workspace:root,mode,agentIds:[specialistConsultant.id,...(render?[soundSpecialist.id]:[])],
+        actions:render?['plan','render']:['plan']});
+      return missions.scope(project).id;
+    };
+    const choice={id:randomUUID(),title:'The missing violin',direction:'Film · At the second bell\nPlay · Only when I turn',
+      rationale:'The player can wait.',outcome:'accepted'};
+    projectDecisions.record(project,choice);
+    const rejected={...choice,id:randomUUID(),direction:'Unrelated rejected idea',outcome:'rejected'};
+    projectDecisions.record(project,rejected);
+    const initial=path+'?decision='+choice.id;
+    const brief='Compare a hand bell with a church bell for the empty ferry. How far away does the call feel?';
+    const fields={brief,requestId:randomUUID(),scopeId:scope('mission',false)};
+    const start=await (await send(initial)).text();
+    assert.match(start,/The missing violin/u);
+    assert.ok(!start.includes(rejected.direction));
+    assert.ok((await (await send(base+'/decisions')).text()).includes(initial));
+    assert.equal((await send(initial,fields,true)).status,401);
+    assert.equal((await send(initial.replace(project,other))).status,404);
+    assert.equal((await send(initial.replace(choice.id,rejected.id))).status,404);
+    assert.equal((await send(initial+'&crewSource='+randomUUID())).status,400);
+    assert.equal((await send(path+'?crewSource='+randomUUID())).status,404);
+    assert.equal((await send(initial,{...fields,prompt:'arbitrary'})).status,400);
+    const plan=await post(initial,fields);
+    const room=path+'/'+toId(plan);
+    assert.equal(await post(initial,fields),plan);
+    assert.equal((await send(initial,{...fields,brief:'Different'})).status,409);
+    assert.equal((await send(room)).status,404);
+    assert.doesNotMatch(await (await send(plan)).text(),/Add specialist task|Remove task/u);
+    assert.equal(await worker.tick(),false);
+    await authorize(plan);
+    const designed=await complete(plan,1);
+    const answer=designed.tasks[0].answer;
+    assert.match(answer,/A · hand bell\nB · church bell/u);
+    if (!live) {
+      assert.equal(calls.length,2);
+      assert.deepEqual(calls[1].soundBrief,{question:brief,direction:{title:choice.title,direction:choice.direction,rationale:choice.rationale}});
+      assert.doesNotMatch(JSON.stringify(calls),/Private harbor notes|Unrelated rejected idea/u);
+      assert.doesNotMatch(answer,/do something else/u);
+    }
+    assert.equal(prompts.length,0);
+    assert.ok((await (await send(plan)).text()).includes(room));
+    assert.match(await (await send(room)).text(),/Allow Render/u);
+    assert.equal((await send(room.replace(project,other))).status,404);
+    const draft={scopeId:scope('mission'),requestId:randomUUID(),seconds:'3',seed:'21'};
+    const review=await (await send(room)).text();
+    draft.digest=review.match(/name="digest" value="([a-f0-9]{64})"/u)?.[1];
+    assert.ok(draft.digest,review.slice(-480));
+    for(const [change,expected] of [[{scopeId:fields.scopeId},409],[{digest:'0'.repeat(64)},409],
+      [{seconds:'14'},400],[{prompt:'arbitrary'},400]]) {
+      assert.equal((await send(room,{...draft,...change})).status,expected);
+    }
+    const render=await post(room,draft);
+    assert.equal(await post(room,draft),render);
+    assert.equal((await send(room,{...draft,seed:'23'})).status,409);
+    const heard=room+'?takes='+toId(render);
+    assert.equal((await send(room+'?takes='+toId(plan))).status,404);
+    assert.match(await (await send(heard)).text(),/Check the render mission/u);
+    assert.doesNotMatch(await (await send(render)).text(),/Add specialist task|Remove task/u);
+    assert.equal(await worker.tick(),false);
+    await authorize(render);
+    const made=await complete(render,2);
+    assert.deepEqual(prompts,['hand bell','church bell']);
+    assert.ok((await (await send(render)).text()).includes(heard));
+    const pair=missions.effects.audition(project,toId(plan),toId(render));
+    const [a,b]=pair.takes.sounds.map(s=>s.take);
+    assert.notEqual(a.audio.sha256,b.audio.sha256);
+    assert.equal(a.seed,b.seed);
+    assert.ok((await (await send(path)).text()).includes(room));
+    const privatePage=await send(heard,undefined,true);
+    assert.equal(privatePage.status,303);
+    assert.equal(privatePage.headers.get('location'),'/studio/sign-in');
+    assert.equal((await send(base+'/content/sounds/'+a.id+'/preview',undefined,true)).status,401);
+    assert.equal((await send(heard.replace(project,other))).status,404);
+    assert.equal((await send(room+'?takes='+randomUUID())).status,404);
+    assert.equal(made.tasks.length,2);
+    t.diagnostic(answer+'\n'+[a,b].map(t=>[t.sound,t.durationSeconds,t.peakDbfs,t.audio.sha256.slice(0,12)].join(' · ')).join('\n'));
+    if (chrome) {
+      const {chromium}=await import('playwright-core');
+      browser=await chromium.launch({executablePath:chrome,headless:true});
+      const context=await browser.newContext({viewport:{width:375,height:812},hasTouch:true});
+      const [name,value]=cookie.split('=');
+      await context.addCookies([{name,value,url:origin}]);
+      const page=await context.newPage();
+      page.setDefaultTimeout(8000);
+      const errors=[];
+      page.on('pageerror',err=>errors.push(err.message));
+      for(const view of [initial,room,heard]) {
+        await page.goto(origin+view);
+        await page.locator('.effect-room').waitFor();
+        for(const width of [320,375,1280]) {
+          await page.setViewportSize({width,height:812});
+          assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),view+' '+width);
+          if (view===heard && width===1280) {
+            const tops=await page.locator('.effect-sides audio').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().top));
+            assert.equal(tops.length,2);
+            assert.equal(tops[0],tops[1]);
+          }
+        }
+      }
+      const players=page.locator('.effect-sides audio');
+      assert.equal(await players.count(),2);
+      assert.equal(await players.evaluateAll(async ([first,second])=>{
+        if (!first.paused || !second.paused) return false;
+        first.muted=true;second.muted=true;
+        first.loop=true;
+        await first.play();
+        await second.play();
+        return first.paused && !second.paused;
+      }),true);
+      assert.deepEqual(errors,[]);
+      await page.getByRole('button',{name:'Pin B to Library'}).click();
+      await page.waitForURL('**/studio/library/assets/**');
+    }
+    if (!live) {
+      const saved=effectStudies.bell;
+      try {
+        effectStudies.bell={...saved,sounds:['desk bell','church bell']};
+        const archived=missions.effects.audition(project,toId(plan),toId(render));
+        assert.equal(archived.study.sounds[0],'hand bell');
+        assert.equal(archived.current,false);
+        assert.equal(archived.takes.sounds[0].take.audio.sha256,a.audio.sha256);
+        assert.equal((await send(room,{...draft,requestId:randomUUID()})).status,409);
+      } finally { effectStudies.bell=saved; }
+    }
+    const pin=base+'/content/sounds/'+b.id+'/library';
+    assert.equal(await post(pin,{}),await post(pin,{}));
+    assert.equal(store.catalog().length,0);
+    const next={...draft,requestId:randomUUID(),seed:'22'};
+    const waiting=await post(room,next);
+    const held=await post(room,{...next,requestId:randomUUID()});
+    await authorize(held);
+    projectDecisions.record(project,{...choice,id:randomUUID(),supersedes:choice.id,outcome:'rejected'});
+    assert.equal((await send(initial)).status,404);
+    assert.equal((await send(room,{...next,requestId:randomUUID()})).status,409);
+    assert.equal((await send(waiting+'/authorize',{mode:'mission',reviewed:details(waiting).reviewKey})).status,409);
+    assert.equal(await worker.tick(),true);
+    await runner.stop();
+    assert.equal(prompts.length,2);
+    assert.equal(details(held).tasks[0].run_state,'failed');
+    assert.match(details(held).tasks[0].last_error,/sound brief/u);
+    assert.equal(missions.effects.audition(project,toId(plan),toId(render)).current,false);
+    const past=await (await send(heard)).text();
+    assert.match(past,/source has changed/u);
+    assert.ok(past.includes(b.id+'/preview'));
+    if (!live) {
+      const automatic=scope('yolo',false);
+      const fresh=await post(path,{brief,requestId:randomUUID(),scopeId:automatic});
+      await complete(fresh,1);
+      const another=path+'/'+toId(fresh);
+      const offer=missions.effects.audition(project,toId(fresh));
+      const params={...draft,digest:offer.digest,scopeId:automatic,requestId:randomUUID()};
+      assert.equal((await send(another,params)).status,409);
+      params.scopeId=scope('yolo');
+      const queued=await post(another,params);
+      assert.equal(details(queued).state,'ready');
+      assert.equal(await post(another,params),queued);
+      await complete(queued,2);
+      assert.equal(prompts.length,4);
+      assert.equal(missions.effects.audition(project,toId(fresh)).takes.sounds.length,2);
+      assert.equal((await send(room+'?takes='+toId(queued))).status,404);
+      pick.pair='other';
+      const yolo=await post(path,{brief:'A personal recording of my grandmother singing.',requestId:randomUUID(),scopeId:scope('yolo')});
+      assert.equal(details(yolo).state,'ready');
+      await complete(yolo,1);
+      const fallback=path+'/'+toId(yolo);
+      assert.match(await (await send(fallback)).text(),/beyond these pairs/u);
+      const noPair=missions.effects.audition(project,toId(yolo));
+      assert.equal((await send(fallback,{...draft,digest:noPair.digest,scopeId:missions.scope(project).id})).status,409);
+      assert.equal(prompts.length,4);
+    }
+  });
+}
 
 for (const live of [false, true]) {
   test((live ? 'native Earshot' : 'local sound mission') + ' gives games and films a private, pinnable WAV',
