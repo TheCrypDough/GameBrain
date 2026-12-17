@@ -58,6 +58,13 @@ section h2 { margin:10px 0; }
 .fit button[aria-pressed=true] { border-color:var(--ocean); color:var(--ocean); background:#183a43; }
 .fit strong { margin-right:auto; }
 .coach { font-size:.94rem; color:var(--text); margin-top:12px; }
+#comparison { margin-bottom:12px; }
+#comparison .fit { padding-top:9px; border-top:0; flex-wrap:wrap; }
+#comparison button { min-width:54px; }
+#comparison button[aria-pressed=true] { background:var(--gold); border-color:var(--gold); color:#15171c; }
+#compare-tip { min-height:2.9em; margin-top:9px; }
+section:has(#comparison) { padding-block:12px; }
+section:has(#comparison) .actions { margin-block:10px; }
 .lesson { padding-top:24px; gap:16px; flex-wrap:wrap; justify-content:space-between; }
 .lesson h2 { font-size:1.14rem; margin-bottom:6px; }
 .lesson p { color:var(--text); max-width:53ch; }

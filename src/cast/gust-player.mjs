@@ -1,18 +1,26 @@
 import { deck } from './gust-stage.mjs';
 import { timing, caption, offsetLabel } from './gust-clock.mjs';
-import { soundDesk, score } from './gust-sound.mjs';
+import { cueChannels, soundDesk, score } from './gust-sound.mjs';
 import { firstBell, secondBell, fps } from './gust-motion.mjs';
 
 const el=id=>document.getElementById(id);
 const canvas=document.querySelector('canvas');
-const label=(id,text)=>{ if(el(id).textContent!==text) el(id).textContent=text; };
+const comparison=el('comparison');
+const cueWord = text => comparison ? text.replace(/\bbells?\b/gu,word=>word==='bells'?'signals':'signal') : text;
+const label=(id,text)=>{ const value=cueWord(text); if(el(id).textContent!==value) el(id).textContent=value; };
 const now=()=>performance.now();
 const player=timing();
 let stage, frameRequest, previous, secured=true;
+const pair=comparison && {
+  placement:comparison.dataset.placement,
+  A:cueChannels(el('wave-a').content.textContent),
+  B:cueChannels(el('wave-b').content.textContent)
+};
+let side='A', placement=pair?.placement;
 const audio=soundDesk(()=>{
   el('sound').hidden=true;
   el('audio-note').hidden=false;
-});
+},pair);
 function fallback(){
   canvas.hidden=true;
   el('fallback').hidden=false;
@@ -35,7 +43,11 @@ function draw({mode,state,cue,frame,length},force=false){
   const changed=!previous || previous.mode!==mode || previous.cue!==cue || previous.state!==state;
   if (!changed && frame===previous.frame && !force) return;
   if(stage) stage.draw(frame,cue,secured);
-  label('caption',caption(frame,cue));
+  const marker=placement==='signals' ?
+    [firstBell,secondBell].some(n=>frame>=n && frame<n+24) :
+    placement==='turn' && cue!==null && frame>=cue && frame<cue+24;
+  const detail=placement==='turn' ? side+' on turn' : side;
+  label('caption',(marker ? detail+' · ' : '') + caption(frame,cue));
   label('clock',stamp(Math.floor(frame/fps))+':'+stamp(frame%fps));
   const rail=el('position');
   if (length!==previous?.length || cue!==previous.cue){
@@ -91,7 +103,7 @@ function renderTakes() {
     button.type='button';
     const title=document.createElement('small');
     title.textContent='Replay '+take.number+' · '+(take.secured?'Secured':'Loose');
-    button.append(title,offsetLabel(take.frame));
+    button.append(title,cueWord(offsetLabel(take.frame)));
     button.addEventListener('click',()=>{
       showFit(take.secured);
       start(player.play(now(),'replay',take));
@@ -103,6 +115,30 @@ function renderTakes() {
     (a.frame<secondBell && b.frame>secondBell || b.frame<secondBell && a.frame>secondBell) ?
       'You turned on both sides of the second bell. Replay each take. Does the gust follow you?' :
       'Try one turn before the second bell and one after. Your two latest turns stay here.');
+}
+if (pair) {
+  const select=(choice,where)=>{
+    side=choice;
+    placement=where;
+    audio.select(side,placement);
+    for (const [id,active] of [['side-a',side==='A'],['side-b',side==='B'],['signals',placement==='signals'],['on-turn',placement==='turn']]) {
+      el(id).setAttribute('aria-pressed',String(active));
+    }
+    label('compare-tip',placement==='signals'
+      ? side+' replaces both signals. Listen while Mina waits.'
+      : side+' replaces the wind when Mina turns. Try a late turn.');
+    const current=player.at(now());
+    if (current.state==='running') audio.start(current);
+    draw(current,true);
+  };
+  el('side-a').onclick=()=>select('A',placement);
+  el('side-b').onclick=()=>select('B',placement);
+  el('signals').onclick=()=>select(side,'signals');
+  el('on-turn').onclick=()=>select(side,'turn');
+  label('notes','Replay the same turn');
+  label('advice','Play and turn once. Switch sounds and replay the same turn. What changed?');
+  if (stage) label('tip','Pause to compare how the hood moves. Sound stops at the cut.');
+  select(side,placement);
 }
 el('watch').onclick=()=>start(player.play(now(),'film'));
 el('play').onclick=()=>{

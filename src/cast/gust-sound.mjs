@@ -85,7 +85,7 @@ export function cueChannels(text) {
 
 // Make the audio context inside a user gesture. The deck keeps working
 // with visible cues if this machine has no Web Audio output.
-export function soundDesk(unavailable, pair) {
+export function soundDesk(unavailable, pair, open=()=>new AudioContext()) {
   let side = 'A', placement = pair?.placement;
   // At most two selected strikes can overlap. Leave headroom for the
   // continuous sea and the unchanged part of the original score.
@@ -119,7 +119,7 @@ export function soundDesk(unavailable, pair) {
     if(disabled) return;
     try {
       if (!context) {
-        context=new AudioContext();
+        context=open();
         gain=context.createGain();
         gain.gain.value=mute?0:level;
         gain.connect(context.destination);

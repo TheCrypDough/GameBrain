@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { beat, shotLength, motion, clothTrack, age, rest, columns, jaw, firstBell, secondBell, endFrame, fps } from '../src/cast/gust-motion.mjs';
 import { caption, offsetLabel, timing } from '../src/cast/gust-clock.mjs';
-import { mix, rate, score } from '../src/cast/gust-sound.mjs';
+import { mix, rate, score, soundDesk } from '../src/cast/gust-sound.mjs';
 
 test('the second bell belongs to the film and never steals the player turn', () => {
   const watch=timing();
@@ -81,6 +81,63 @@ test('hood edges can move independently while the jaw toggles stay fixed to the 
       assert.ok(Math.abs(displacement[0]-displacement[1])>.01);
     }
   }
+});
+
+test('stereo cues follow the clock or the actor and do not repeat during a long wait', () => {
+  const starts=[];
+  const levels=[];
+  const context={state:'running',currentTime:6,
+    createGain(){ return {connect(){}, gain:{setTargetAtTime:value=>levels.push(value)}}; },
+    createBuffer(channels,length,sampleRate){
+      assert.equal(sampleRate,48000);
+      return {channels, duration:length/sampleRate, samples:[],copyToChannel(track,ch){this.samples[ch]=track;}};
+    },
+    createBufferSource(){
+      return {connect(){},disconnect(){},start(at,offset){starts.push({at,offset,node:this});},stop(){this.stopped=true;}};
+    },
+    close(){}
+  };
+  const stereo = index => Array.from({length:2},(_,ch)=>new Float32Array(rate*3).fill(index+ch/100));
+  const pair={placement:'signals',A:stereo(0.125),B:stereo(-0.25)};
+  const desk=soundDesk(()=>assert.fail('unexpected audio fallback'),pair,()=>context);
+  const cues=()=>starts.filter(({node})=>node.buffer.channels===2);
+  desk.start({seconds:0,cue:secondBell});
+  assert.deepEqual(cues().map(hit=>hit.at),[6+firstBell/fps,6+secondBell/fps]);
+  assert.deepEqual(cues()[0].node.buffer.samples,pair.A);
+  assert.equal(starts.filter(s=>s.node.loop).length,1);
+  assert.ok(starts.filter(s=>s.node.loop).every(s=>s.node.buffer.channels===1));
+  desk.select('B','signals');
+  const earlier=starts.splice(0);
+  desk.start({seconds:1,cue:null});
+  assert.ok(earlier.every(event=>event.node.stopped));
+  assert.equal(cues()[0].at,6);
+  assert.equal(cues()[0].offset,1-firstBell/fps);
+  assert.equal(cues()[1].at,6+secondBell/fps-1);
+  assert.deepEqual(cues()[1].node.buffer.samples,pair.B);
+  starts.length=0;
+  desk.start({seconds:181,cue:null});
+  assert.equal(cues().length,0);
+  desk.select('A','turn');
+  desk.start({seconds:181,cue:null});
+  assert.equal(cues().length,0);
+  desk.turn();
+  assert.deepEqual(cues().map(s=>s.at),[6]);
+  starts.length=0;
+  desk.select('B','turn');
+  desk.start({seconds:0,cue:170});
+  assert.deepEqual(cues().map(s=>s.at),[6+170/fps]);
+  assert.deepEqual(cues()[0].node.buffer.samples,pair.B);
+  starts.length=0;
+  desk.start({seconds:secondBell/fps+.4,cue:secondBell});
+  assert.ok(Math.abs(cues()[0].offset-.4)<1e-6);
+  assert.equal(desk.toggle(),false);
+  assert.equal(desk.toggle(),true);
+  const peak=track=>track.reduce((v,n)=>Math.max(v,Math.abs(n)),0);
+  const {bells,sea,wind}=score();
+  for (const bound of [peak(sea)+2+peak(wind),peak(sea)+peak(bells)+1]) {
+    assert.ok(levels[1]>0 && levels[1]*bound<1);
+  }
+  desk.close();
 });
 
 test('both bells play once in a long wait and the gust follows the recorded turn', () => {

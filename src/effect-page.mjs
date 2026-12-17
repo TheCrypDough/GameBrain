@@ -86,7 +86,9 @@ export function effectAuditionPage(project, scope, pair, ready, dispatch) {
         <h2>${e(pair.study.question)}</h2><p>${e(pair.selected.test)}</p></div>
       ${mix ? `<p>${mix.seconds} s requested · seed ${mix.seed} · <a href="${base}/missions/${e(mix.id)}">Render mission</a></p>` : ''}
       <div class="effect-sides">${pair.study.sounds.map((prompt,i) => playSide(base,pair,prompt,i)).join('')}</div>
-      ${both ? '<p class="muted">Play either take to pause the other. Their levels may differ. Start with the volume low.</p>' : ''}
+      ${both ? `<p class="muted">Play either take to pause the other. Their levels may differ. Start with the volume low.</p>
+        <div class="row"><a href="${path}/scene?takes=${e(mix.id)}" class="action">Hear both in The Second Bell</a>
+        <span>Watch the film, then choose when Mina turns.</span></div>` : ''}
       ${makePair(base, path, pair, scope, ready, dispatch)}
       ${pair.versions.length > 1 ? `<details><summary>Recent pairs</summary>
         <ol>${pair.versions.map(v=>`<li><a href="${path}?takes=${e(v.id)}">${e(formatPostTime.format(new Date(v.created_at)))}</a>${v.id===mix.id?' · Selected':''}</li>`).join('')}</ol></details>` : ''}

@@ -1214,6 +1214,16 @@ Changing an attached decision or retiring a recipe stops new renders from the ol
 
 On December 17 a local Qwen3 4B model through OpenBot chose a hand bell and a church bell for the ferry. Earshot returned distinct 48 kHz stereo WAVs of 3.297 and 3.391 seconds. [The sound tests](../test/earshot.test.mjs) cover scripted choices, a real local executable with `GAMEBRAIN_TEST_EARSHOT`, and an optional local OpenBot run with `GAMEBRAIN_TEST_SOUND_LM_STUDIO` and `GAMEBRAIN_TEST_CODEX_EXECUTABLE`. [The Canvas test](../test/live-canvas.test.mjs) starts from a Project Lead suggestion.
 
+##### Hear a pair in a playable scene
+
+Choose **Hear both in The Second Bell** after the two WAVs finish. The scene is an original rehearsal with Mina on a ferry. It leaves your project's shots and timing unchanged.
+
+- **Watch film** to see Mina turn on the second signal, 2.25 seconds into the shot. **Play scene** waits for **Turn now**. Leave her waiting past the second signal and notice what happens to the sound.
+- **Both signals** puts the selected WAV on frames 16 and 54. **Turn** replaces the gust sound when Mina turns and keeps the original signals. A long recording ends at the cut. Switch A and B on the same replay to keep the turn and the hood still under your control.
+- **Download scene with A and B** saves the rehearsal as one HTML file. Anyone with the file can extract **both** recordings. The Studio links, creative brief, team replies and recorded turns stay out. The original exercise remains available without your sounds.
+
+[Playback timing](../test/cue-rehearsal.test.mjs) and [the disconnected browser](../test/earshot.test.mjs) cover a long wait, resuming inside a sound, changing sides, a corrupted take, and offline replay with both stereo sample streams.
+
 ### Google Lyria music
 
 Studio drafts a single request to Google Lyria 3.5. The mission presents the exact prompt and requires approval to send it and use paid API access in both execution modes. Studio verifies the returned stereo MP3 with FFmpeg, then offers a private audition and a Library pin with a link to the source mission. A cut can use an excerpt of the exact pinned version. Studio keeps the Gemini API key in a host-only file and does not automatically retry generation.
