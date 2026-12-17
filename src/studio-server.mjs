@@ -173,6 +173,7 @@ import { rehearsalMoments } from './rehearsal-review.mjs';
 import { crewComparisonPanel, crewVerdictPanel, productionTrialPanel, rehearsalPanel, rehearsalThread, reviewLink } from './rehearsal-panel.mjs';
 import { publicTopic, researchFields } from './engine-research.mjs';
 import { fetchEngineRelease } from './engine-release-reader.mjs';
+import { readTimingReference } from './engine-timing-reference.mjs';
 import { clueSummary, ideaPage, storyEditorPage, videoIdeaPage, writingSummary } from './idea-page.mjs';
 import { firstSequence, firstStory } from './idea-rehearsal.mjs';
 import { ideaAction, ideaDiscussion, ideaPath, ideaRoom, meetingReport, planReport } from './idea-room.mjs';
@@ -277,7 +278,7 @@ const canvasQuestionRoute = new RegExp(`^/studio/projects/(${uuid})/conversation
 const releaseCheckInRoute = new RegExp(`^/studio/projects/(${uuid})/conversation/release-check$`);
 const canvasReplyPlanRoute = new RegExp(`^/studio/projects/(${uuid})/conversation/plan/(${uuid})$`);
 const gameDesignRoute = new RegExp(`^/studio/projects/(${uuid})/game-design(?:/([1-9][0-9]{0,14})(?:/(download|plan))?)?$`);
-const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share|/(guides|model|research|topic|release))?)?$`);
+const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share|/(guides|model|research|topic|release|timing))?)?$`);
 const projectToolsRoute = new RegExp(`^/studio/projects/(${uuid})/tools(?:/(?:(suggest)|(${uuid})(?:/(review))?))?$`);
 const portraitRoute = new RegExp(`^/studio/projects/(${uuid})/characters/([a-z][a-z0-9-]{0,31})/studio(?:/(timing|screen|play|voice|sync|godot))?$`);
 const castingRoute = new RegExp(`^/studio/projects/(${uuid})/casting(?:/(${uuid})(?:/(timing))?)?$`);
@@ -787,7 +788,7 @@ function canConveneDesktopStartup(runner, scope) {
 
 export function createStudioServer({ store, accessKey, runner = createOpenBotClient(), privateOrigin, publicPlayerOrigin, reviewMedia, webBuilds, prototypeWorkspace,
   libraryFiles, workbenchFiles, npcPreview, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, earth, terrain, city, nedo, nedoRunner, genie, motion, gameplay, environmentScratchRoot, blenderSequence,
-  githubToolSearch = createGitHubToolSearch(), forumRequest, releaseRequest, polyHaven = createPolyHaven(),
+  githubToolSearch = createGitHubToolSearch(), forumRequest, releaseRequest, timingRequest, polyHaven = createPolyHaven(),
   missionDispatch = true, publicNpcs = false, screeningClock = Date.now, dictationModel }) {
   if (typeof accessKey !== 'string' || accessKey.length < 20 || accessKey.length > 256) {
     throw new Error('The Studio access key must be 20–256 characters.');
@@ -6963,6 +6964,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const role = findSpecialist(roleId);
           if (!role) throw new StudioError('Specialist not found.', 404);
           const conversations = store.missions.consultations;
+          const [performance, duplicate] = url.searchParams.getAll('performance');
+          if (duplicate !== undefined) throw new StudioError('Open one timing review.');
           if (method === 'GET' && !messageId && !settings) {
             const history = conversations.thread(projectId, roleId, Number(url.searchParams.get('page') ?? 1));
             const voice = enabled && enableDictation(response);
@@ -6971,23 +6974,26 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return page(response, specialistConversationPage(project, role, history, scope, libraryFiles && {
               active: conversations.guides(projectId, roleId), available: store.library.references(projectId)
             }, { selected: conversations.modelReference(projectId, roleId), options: runner.specialistModelOptions?.() ?? [] },
-            voice));
+            voice, performance !== undefined ? store.missions.syncReviews.research(projectId, performance, roleId) : undefined));
           }
-          if (method === 'POST' && (settings === 'topic' || settings === 'release')) {
-            const release = settings === 'release';
-            const { topic, scopeId } = await formData(request, 128, [release ? 'scopeId' : 'topic']);
+          if (method === 'POST' && ['topic', 'release', 'timing'].includes(settings)) {
+            const fixed = settings !== 'topic';
+            const { topic, scopeId } = await formData(request, 128, [fixed ? 'scopeId' : 'topic']);
             const check = () => {
-              if (!enabled || (release && scopeId !== scope.id) || store.missions.scope(projectId)?.id !== scope.id ||
+              if (!enabled || (fixed && scopeId !== scope.id) || store.missions.scope(projectId)?.id !== scope.id ||
                   sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Reopen the specialist.', 409);
             };
             check();
-            const result = release ? await fetchEngineRelease(role.id, releaseRequest) : { posts: await publicTopic(role, topic, forumRequest) };
+            const result = settings === 'timing' ? await readTimingReference(role.id, timingRequest)
+              : settings === 'release' ? await fetchEngineRelease(role.id, releaseRequest)
+              : { posts: await publicTopic(role, topic, forumRequest) };
             check();
             return canvasReply(response, result);
           }
           if (method === 'POST' && settings === 'research') {
             const fields = await formData(request, 48 * 1024, role.id === 'custom-engine-specialist' ?
               [...researchFields, 'engineName'] : role.id === 'unreal-specialist' ? [...researchFields, 'editorChannel'] : researchFields);
+            if (performance !== undefined) fields.performanceReview = performance;
             if (!enabled || !runner.validateTask || !await runner.localTextReady?.()) {
               throw new StudioError('Check local specialist planning access and the text model.', 409);
             }

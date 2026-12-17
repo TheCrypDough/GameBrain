@@ -152,16 +152,32 @@ export function createSyncReviews({ db, write, scope, create, insertTask, startR
   }
   // Reopen a measured frame only on the original saved design. The review can
   // remain useful after the owner changes their current execution scope.
-  function resultFor(projectId, cardId, take, id) {
-    if (!batchIdPattern.test(id ?? '')) throw changed();
+  function measured(projectId, id) {
+    if (typeof id !== 'string' || !batchIdPattern.test(id)) throw changed();
     const row = db.prepare(`SELECT t.input FROM mission m JOIN mission_task t ON m.id = t.mission_id
       WHERE m.id = ? AND m.project_id = ? AND t.position = 1`).get(id, projectId);
     const review = row?.input && JSON.parse(row.input).syncReview;
-    if (!review?.runtime || review.source.cardId !== cardId || review.source.take !== take ||
-        !isDeepStrictEqual(review.source, snapshot(projectId, cardId, take))) throw changed();
+    if (review?.runtime !== performanceRuntime || review.target !== 'godot-specialist' ||
+        !isDeepStrictEqual(review.source, snapshot(projectId, review.source.cardId, review.source.take))) throw changed();
     const result = summary(projectId, id, review);
     if (!result.measurement || !result.mark) throw changed();
     return result;
   }
-  return { check, draft, prepare, summary, verifyJob, resultFor };
+  function resultFor(projectId, cardId, take, id) {
+    const result = measured(projectId, id);
+    if (result.cardId !== cardId || result.take !== take) throw changed();
+    return result;
+  }
+  function research(projectId, id, roleId) {
+    const result = measured(projectId, id);
+    if (roleId !== result.target) throw changed();
+    if (!result.question) throw new StudioError('Finish the timing review first.', 409);
+    const { measurement, version:target } = result;
+    const frame = measurement.peak?.frame ?? measurement.selected.frame;
+    const problem = measurement.changed
+      ? 'At frame ' + frame + ', what could explain the difference between the 24 and 30 fps imports? How can I preserve the original motion without editing the model?'
+      : 'The silent import matched at both rates. How should I check the timing against the recording without changing the model?';
+    return { id, version:measurement.version, target, problem, measurement, evidence:importSummary(measurement) };
+  }
+  return { check, draft, prepare, summary, verifyJob, resultFor, research };
 }

@@ -1732,6 +1732,18 @@ After the first three specialists agree on a frame and a test, the worker stages
 
 The table shows the team mark and, when different, the frame with the largest change. Choose **Inspect frame** to replay the original with the lead's question. **Shift** marks the largest change when it falls outside the usual speech marks. Both review links also set the starting frame for the editable download.
 
+#### Investigate a changed frame
+
+After the lead replies, choose **Investigate with Godot Specialist**. Start with the largest difference. **Full reading** shows what the worker measured and links back to the frames. Change the target setup or the question to test a different theory. The team still gets the original reading, including the actual host version.
+
+Choose **Check timing reference** to ask for one public page. Check the version yourself before using **Add timing note to sources**. This adds an editable citation and a short explanation. It leaves any earlier notes intact. You can also provide your own source. The public request sends no question, project text or performance data.
+
+For example, a brief mouth closure can fall between samples. The [Godot runtime reference](https://github.com/godotengine/godot/blob/4.8-stable/modules/gltf/doc_classes/GLTFDocument.xml) explains which rate a method uses by default. A different rate could change the pose. One silent run cannot tell you the cause or whether the sound fits.
+
+With the measured handoff, each local reader chooses a check for their own source. Godot chooses an explanation to explore, the fixes specialist selects a reversible test and the reviewer highlights what needs verifying. Studio supplies the frame numbers and percentages. If you change a pin, finish a fresh timing review before continuing. The completed investigation keeps its original reading.
+
+Both Blender specialists, Three.js, Unity and Unreal also offer a [timing reference](../src/engine-timing-reference.mjs) in their own research panel. Each checks one version and topic. If the page changes, open it directly and include the relevant detail.
+
 #### Rehearse the saved take in Godot
 
 1. Open the team's **Check frame** link, or choose any pinned design. Expand **Rehearse in Godot**. The selected mark follows the review. You can pick a different mark before downloading.

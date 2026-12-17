@@ -1,24 +1,35 @@
 // Check a fixed publisher feed only when asked. Keep the creator's target and
 // source notes intact. Plain text enters a study only after a second choice.
-for (const search of document.querySelectorAll('[data-release-check]')) {
-  const block = search.closest('[data-public-release]');
+for (const search of document.querySelectorAll('[data-release-check], [data-read-timing]')) {
+  const timing = search.dataset.readTiming;
+  const block = search.closest('[data-public-release], [data-timing-reference]');
   const notice = block.querySelector('[role=status]');
   const link = block.querySelector('[data-release-link]');
-  const add = block.querySelector('[data-add-release]');
+  const add = block.querySelector('[data-add-release], [data-add-timing]');
   const form = search.form;
   const docs = form.elements.namedItem('docs');
   let citation = '';
   search.onclick = async () => {
     search.disabled = true;
-    add.hidden = link.hidden = true;
-    link.removeAttribute('href');
+    add.hidden = true;
+    if (link) {
+      link.hidden = true;
+      link.removeAttribute('href');
+    }
     citation = '';
-    notice.textContent = 'Checking the publisher’s release list…';
+    notice.textContent = timing ? 'Reading the publisher’s reference…' : 'Checking the publisher’s release list…';
     try {
-      const response = await fetch(search.dataset.releaseCheck, { method: 'POST', redirect: 'error',
+      const response = await fetch(timing ?? search.dataset.releaseCheck, { method: 'POST', redirect: 'error',
         body: new URLSearchParams({ scopeId: form.elements.namedItem('scopeId').value }) });
       if (!response.ok) throw new Error();
-      const { label, source, published } = await response.json();
+      const { label, source, published, checked, fact } = await response.json();
+      if (timing) {
+        if (!fact || !label || !checked || block.querySelector('a').href !== source) throw new Error();
+        citation = label + ' · checked ' + checked + '\n' + source + '\n' + fact;
+        notice.textContent = fact + ' Checked ' + checked + '.';
+        add.hidden = false;
+        return;
+      }
       const date = 'published ' + published;
       link.href = source;
       link.textContent = label + ' ↗';
@@ -26,7 +37,8 @@ for (const search of document.querySelectorAll('[data-release-check]')) {
       add.hidden = link.hidden = false;
       notice.textContent = 'Release ' + date + '. Confirm your project version separately.';
     } catch {
-      notice.textContent = 'Couldn’t check this release. Open the release page or paste your own notes.';
+      notice.textContent = timing ? 'Couldn’t confirm this version. Open the reference or paste your own source.'
+        : 'Couldn’t check this release. Open the release page or paste your own notes.';
     } finally {
       search.disabled = false;
     }
@@ -34,16 +46,18 @@ for (const search of document.querySelectorAll('[data-release-check]')) {
   add.onclick = () => {
     if (!citation) return;
     if (docs.value.includes(citation)) {
-      notice.textContent = 'That release is already in your notes.';
+      notice.textContent = timing ? 'That note is already included.' : 'That release is already in your notes.';
       return;
     }
     const next = [docs.value, citation].filter(Boolean).join('\n');
     if (next.length > docs.maxLength) {
-      notice.textContent = 'Shorten your existing notes to fit the release. All your text is intact.';
+      notice.textContent = timing ? 'Shorten your notes to fit the reference. Your text is intact.'
+        : 'Shorten your existing notes to fit the release. All your text is intact.';
       return;
     }
     docs.value = next;
-    notice.textContent = 'Source added. Include details about the issue so the team can check the behavior.';
+    notice.textContent = timing ? 'Added to the source notes. Review before sending to your team.'
+      : 'Source added. Include details about the issue so the team can check the behavior.';
     docs.focus();
   };
 }

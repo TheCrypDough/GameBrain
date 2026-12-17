@@ -56,6 +56,8 @@ import { unityBuildSpecialist } from './unity-desktop.mjs';
 import { unrealBuildSpecialist } from './unreal-desktop.mjs';
 import { editorTarget, legacyUnrealPreview, previousEditors, releaseReference } from './engine-releases.mjs';
 import { releaseSource } from './engine-release-reader.mjs';
+import { timingReference } from './engine-timing-reference.mjs';
+import { frameFinding } from './cast/import-study.mjs';
 import { canScreenFilm, filmChoiceLimit, filmPlayerBody, filmSceneLimit, filmScreeningIdentity, filmWaitLimit } from './playable-film.mjs';
 import { canRenderCut, cutFrameCount, cutFrameRates } from './film-runner.mjs';
 import { stageOptions, stageSummary, timingExperiment } from './animatic.mjs';
@@ -7714,10 +7716,12 @@ function releaseLink(release) {
     · checked ${e(release.checked)}. Use the version in your project. This reference only confirms availability.</p>`;
 }
 
-function researchPanel(base, role, scope) {
+function researchPanel(base, role, scope, performance) {
   const engine = engineReference(role);
   if (!engine) return '';
   const feed = releaseSource(role.id);
+  const timing = timingReference(role.id);
+  const focus = performance && frameFinding(performance.measurement);
   const release = releaseReference(engine.product ?? role.name.replace(/ Specialist$/u, ''));
   const path = base + '/team/' + role.id;
   const excerpt = (key, label) => `<div>
@@ -7729,8 +7733,17 @@ function researchPanel(base, role, scope) {
       <select aria-label="Choose ${key} post" hidden></select>
       <button class="quiet" type="button" data-excerpt hidden>Add excerpt</button><p role="status"></p></details>` : ''}
     <label>${e(label)}<textarea name="${key}" rows="3" maxlength="800" placeholder="Source, date and relevant excerpt"></textarea></label></div>`;
-  return `<details class="panel engine-study" id="research">
+  return `<details class="panel engine-study" id="research"${performance ? ' open' : ''}>
     <summary>Investigate a problem with the team</summary>
+    ${performance ? `<div class="study-evidence">
+      <strong>Frame ${e(focus.frame)} · ${e(focus.label)}</strong>
+      <p>${e(focus.comparison)}</p>
+      <details><summary>Full reading · silent host test</summary>
+        <p>${e(performance.evidence)}</p>
+        <div class="row"><a href="${base}/missions/${e(performance.id)}">Review the frames</a>
+          <a href="${path}#research">Start without these results</a></div>
+      </details>
+    </div><details><summary>More sources and team roles</summary>` : ''}
     ${releaseLink(release)}
     <p>Bring a version and at least one source. Each researcher reads their own excerpt. The specialist compares findings, a fixes specialist designs a reversible test and an independent reviewer checks the claims.</p>
     <div class="row">${engine.docs ? `<a target="_blank" rel="noreferrer" href="${e(engine.docs)}">${role.id === 'brutal-specialist' ? 'Integration guide' : 'Documentation'} ↗</a>` : ''}
@@ -7738,17 +7751,28 @@ function researchPanel(base, role, scope) {
       ${engine.forum ? `<a target="_blank" rel="noreferrer" href="${e(engine.forum)}">Engine forum ↗</a>` : ''}
       <a target="_blank" rel="noreferrer" href="https://www.reddit.com/search/">Reddit ↗</a>
       <a target="_blank" rel="noopener" href="${base}/tools">Search GitHub ↗</a></div>
-    ${canConsultSpecialists(scope) ? `<form action="${path}/research" method="post">
+    ${performance ? '</details>' : ''}
+    ${canConsultSpecialists(scope) ? `<form action="${path}/research${performance ? '?performance=' + e(performance.id) : ''}" method="post">
       <input type="hidden" name="requestId" value="${randomUUID()}"><input type="hidden" name="scopeId" value="${scope.id}">
       <div class="research-fields">
         ${role.id === 'custom-engine-specialist' ? '<label>Engine name<input name="engineName" maxlength="80" required></label>' : ''}
-        <label>${engine.product ?? 'Engine'} version<input name="version" maxlength="80" required${release ? ' list="release-versions"' : ''}></label>
+        <label>${engine.product ?? 'Engine'} version<input name="version" maxlength="80" value="${e(performance?.version ?? '')}" required${release ? ' list="release-versions"' : ''}></label>
         ${release ? `<datalist id="release-versions"><option value="${e(release.version)}">${e(release.label)}</option></datalist>` : ''}
         ${role.id === 'unreal-specialist' ? `<label>Unreal project target<select name="editorChannel">
           <option value="">Any channel</option><option value="stable">Stable</option><option value="preview">Preview</option></select></label>` : ''}
-        <label>Target platform<input name="target" placeholder="Windows, Linux, macOS…" maxlength="100" required></label>
+        <label>${performance ? 'Target setup' : 'Target platform'}<input name="target" placeholder="Windows, Linux, macOS…" maxlength="100" value="${e(performance?.target ?? '')}" required></label>
       </div>
-      ${area('problem', 'What happened and what did you expect?', 600)}
+      ${area('problem', performance ? 'Your question for the team' : 'What happened and what did you expect?', 600, performance?.problem)}
+      ${timing ? `<details data-timing-reference${performance ? ' open' : ''}>
+        <summary>Animation timing reference</summary>
+        <a target="_blank" rel="noreferrer" href="${e(timing.source)}">${e(timing.label)} ↗</a>
+        <p>Studio only requests this page from ${e(timing.host)}. Your question and results stay here.</p>
+        <button class="quiet" type="button" data-read-timing="${path}/timing">Check timing reference</button>
+        <p role="status"></p>
+        <button class="quiet" type="button" data-add-timing hidden>Add timing note to sources</button>
+      </details>` : ''}
+      ${performance ? `${excerpt('docs', researchSources.docs[0])}
+        <details><summary>Include other public sources</summary>` : ''}
       ${feed?.host ? `<div data-public-release>
         <button class="quiet" type="button" data-release-check="${path}/release">${feed.host === 'Unity' ? 'Check latest Unity LTS' : 'Check latest GitHub release'}</button>
         <p class="muted">Studio contacts ${e(feed.host)} for this public release only. Your project details stay here.</p>
@@ -7757,14 +7781,15 @@ function researchPanel(base, role, scope) {
         <button class="quiet" type="button" data-add-release hidden>Add release to notes</button>
       </div>` : ''}
       <p>Include public material you can share. Remove credentials and personal details. Links stay as text. The team works from the excerpts you send.</p>
-      <div class="research-fields">${Object.entries(researchSources).map(([key, [label]]) => excerpt(key, label)).join('')}</div>
+      <div class="research-fields">${Object.entries(researchSources).map(([key, [label]]) => performance && key === 'docs' ? '' : excerpt(key, label)).join('')}</div>
+      ${performance ? '</details><p>Include at least one source. Only send material you can share. The team gets these notes and the silent measurements.</p>' : ''}
       <button class="action">${scope.mode === 'yolo' ? 'Ask the research team now' : 'Draft research for approval'}</button>
     </form><script type="module" src="/research-excerpts.js"></script>` :
     `<p><a href="${base}/missions?agents=1#scope">Allow Plan for local specialist conversations</a></p>`}
   </details>`;
 }
 
-export function specialistConversationPage(project, role, history, scope, guides, modelSelection, voice) {
+export function specialistConversationPage(project, role, history, scope, guides, modelSelection, voice, performance) {
   const base = projectPath(project.id);
   const path = `${base}/team/${e(role.id)}`;
   const voiceRole = ['voice-specialist', 'narrator', 'dialogue-performance-director', 'audio-performance-lead'].includes(role.id);
@@ -7787,7 +7812,7 @@ export function specialistConversationPage(project, role, history, scope, guides
       ${['sound-effects-designer', 'audio-performance-lead'].includes(role.id) ? `<a class="quiet" href="${base}/content/sounds">Sound effects</a>` : ''}
       ${musicRole ? `<a class="quiet" href="${base}/content/music">Generate music</a>` : ''}
       ${['3d-modeler', 'art-assets-lead'].includes(role.id) ? `<a class="quiet" href="${base}/content/tripo">Generate a 3D model</a>` : ''}</div></div>
-    ${researchPanel(base, role, scope)}
+    ${researchPanel(base, role, scope, performance)}
     ${guides ? specialistGuidePanel(path, guides) : ''}
     ${modelSelection ? specialistModelPanel(path, modelSelection) : ''}
     <section class="panel" aria-labelledby="specialist-conversation"><h2 id="specialist-conversation">Conversation</h2>
@@ -8265,12 +8290,13 @@ function syncSummary(projectId, { id, cardId, take, target, version, mark, testi
       <div class="row">
         ${another ? `<a class="action" href="${inspect(peak.frame)}">Inspect frame ${e(peak.frame)} · Largest change</a>` : ''}
         <a class="${another ? 'quiet' : 'action'}" href="${inspect(mark.frame)}">Check frame ${e(mark.frame)} · ${e(mark.label)}</a>
+        ${question ? `<a href="${base}/team/${e(target)}?performance=${e(id)}#research">Investigate with ${e(role.name)}</a>` : ''}
       </div>
       <details><summary>What did Godot test?</summary>
         <p>${targetName}<br>Studio host · Godot ${e(measurement.version)}</p>
         <p>The worker imported the same model at two rates and measured the mouth at the original frame times.
           Opening and width are rounded to whole percentages. Compare with sound in the saved take.</p>
-        ${research}
+        ${question ? '' : research}
       </details>
     </section>`;
   }
@@ -9394,6 +9420,8 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
       ${researchResults(project, mission, scope)}
       ${mission.engineStudy && !mission.research?.review ? `<details class="review" ${mission.complete ? '' : 'open'}><summary>${e(mission.engineStudy.engine)} · ${e(mission.engineStudy.version)}${mission.engineStudy.editorChannel ? ' ' + e(mission.engineStudy.editorChannel) : ''} · ${e(mission.engineStudy.target)}</summary>
         ${releaseLink(mission.engineStudy.release)}
+        ${mission.performanceReview ? `<p>Measured on the Studio host · ${e(mission.engineStudy.measurement)}</p>
+          <a href="${index}/${e(mission.performanceReview)}">Original timing review</a>` : ''}
         <p>These are the excerpts supplied to the team. Proposed fixes still need a test.</p>
         ${Object.entries(mission.engineStudy.sources).map(([key, excerpt]) => `<h4>${e(researchSources[key][0])}</h4><p class="prose">${e(excerpt)}</p>`).join('')}
         <a href="${projectPath(project.id)}/team/${e(mission.engineStudy.roleId)}#research">Back to research</a></details>` : ''}
