@@ -828,7 +828,8 @@ export function studioHome(overview, groups, missionDispatch = true, voice = fal
       </form>` : '<p>Track revisions, review builds and cuts, and publish accepted work.</p>'}
       ${missionDispatch ? '' : '<p class="notice">Mission dispatch is held. You can still review projects, releases and saved assets.</p>'}
       <div class="row studio-starts"><a href="/studio/idea">Start a game</a>
-      <a href="/studio/idea/video">Start a film or video</a></div>
+      <a href="/studio/idea/video">Start a film or video</a>
+      ${start ? '<a href="/studio/second-bell">Try a playable film</a>' : ''}</div>
       <div class="row studio-utilities">
       <a class="quiet" href="/studio/library">Library</a><a class="quiet" href="/studio/moderation">Moderation</a>
       <a class="quiet" href="/studio/spotlight">Spotlight</a>
@@ -9460,6 +9461,9 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
       </details>` : ''}
       ${mission.canvasReference?.filmOutcome ? `<p><a class="quiet" href="${outcomeUrl(projectPath(project.id), mission.canvasReference.revisionId, mission.canvasReference.filmOutcome.noteId)}">Review outcome and compare revisions</a></p>` : ''}
       ${mission.canvasQuestion?.delegate ? `<p class="prose"><strong>Handoff order${mission.canvasQuestion.watchPlay?.film ? ' · Film · ' + e(mission.canvasQuestion.watchPlay.film) + ' · Play · ' + e(mission.canvasQuestion.watchPlay.play) : ''}</strong><br>${mission.canvasQuestion.recipients.map(e).join(' → ')}</p>` : ''}
+      ${mission.complete && mission.canvasQuestion?.delegate === 'custom' && mission.canvasQuestion.watchPlay ? `
+        <p class="prose"><a href="${index}/${e(mission.id)}/second-bell">Practice both timings in The Second Bell</a>
+          · A separate example. Your project stays unchanged.</p>` : ''}
       ${cinematic?.canvasReference ? `<section class="review"><h3>Test both exits · ${e(cinematic.transition)}</h3>
         ${cinematic.returnLabels?.sound ? `<p>Keep “${e(cinematic.returnLabels.landmark)}” on both paths. Use ${e(storySounds[cinematic.returnLabels.sound])} for the sound version.</p>` : ''}
         <p>Skip the entire clip first. What in the game tells you what to do next? Restart, watch to the end and try the same action. A hint in the last frame alone misses everyone who skips.</p>

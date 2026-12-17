@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>The Second Bell · GameBrain</title>
+<link rel="stylesheet" href="./player.css">
+</head>
+<body>
+<main>
+  <header>
+    <div class="heading">
+      <span class="sign" aria-hidden="true"><svg viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="2.1"><circle cx="18" cy="18" r="16"/><path d="M6 22q3-4 6 0t6 0 6 0 6 0M13 18l2-8h6l2 8M12 11h12M18 5v3"/></svg></span>
+      <div><p class="label">North Sound <span> / </span> Studio exercise</p>
+      <h1>The Second Bell</h1></div>
+    </div>
+    <!-- studio-navigation -->
+    <button id="sound" type="button" aria-pressed="true">Sound on</button>
+  </header>
+  <div class="desk">
+    <div class="scene">
+      <figure aria-label="Mina on the night watch">
+        <canvas width="800" height="450" role="img" aria-label="Mina wears a yellow hood on the rain deck. A lighthouse shines behind her."></canvas>
+        <p id="fallback" hidden>3D is unavailable. The two bells and turn controls still work.</p>
+        <figcaption id="caption" aria-live="polite" aria-atomic="true">Rain on deck</figcaption>
+      </figure>
+      <div class="transport">
+        <button id="pause" type="button" disabled>Pause</button>
+        <div class="strip">
+          <input type="range" id="position" min="0" max="144" value="0" step="1" aria-label="Inspect a frame">
+          <div class="marks" aria-hidden="true"><span id="one">I</span><span id="two">II</span><i id="cut"></i></div>
+        </div>
+        <span class="time" title="Seconds and frames at 24 fps" id="clock">00:00</span>
+      </div>
+    </div>
+    <section aria-labelledby="prompt">
+      <p class="label" id="mode">Blocking · 24 fps</p>
+      <h2 id="prompt">Who calls the turn?</h2>
+      <p id="guide">In the film, Mina turns on the second bell. Play the same scene and choose her moment.</p>
+      <div class="actions">
+        <button class="primary" id="watch" type="button">Watch film</button>
+        <button class="primary" id="play" type="button">Play scene</button>
+        <button class="primary" id="turn" type="button" hidden>Turn now</button>
+      </div>
+      <div class="fit" role="group" aria-label="Hood fasteners">
+        <strong>Hood</strong>
+        <button type="button" id="secured" aria-pressed="true">Secured</button>
+        <button type="button" id="loose" aria-pressed="false">Loose</button>
+      </div>
+      <p class="coach" id="tip">Pause in the gust. Switch the hood and watch the edge by her cheek.</p>
+    </section>
+  </div>
+  <div class="lesson" role="region" aria-labelledby="notes">
+    <div>
+      <h2 id="notes">Animator’s test</h2>
+      <p id="advice">Play twice. Turn right away, then wait past the second bell. Does Mina wait for you?</p>
+    </div>
+    <div class="records" id="records"></div>
+  </div>
+  <p class="notice" id="audio-note" hidden>Sound is unavailable. Follow the captions.</p>
+  <details class="crew">
+    <summary>How the crew shaped this shot</summary>
+    <ol>
+      <li><h3>Technical Art Lead</h3><p>Keep the turn readable. Try changing just the hood so you can tell what made the difference.</p><button type="button" data-inspect="0">Opening pose</button></li>
+      <li><h3>Fashion and Costume Designer</h3><p>Yellow oilskin stands out at dusk. Let the edge lift in the gust to reveal Mina’s cheek.</p><button type="button" data-inspect="68" data-fit="loose">See the loose edge</button></li>
+      <li><h3>Cloth and Deformation Specialist</h3><p>Secure two points by the jaw. Look for the dark toggles, then switch to Loose at this exact frame.</p><button type="button" data-inspect="68" data-fit="secured">Check the anchors</button></li>
+      <li><h3>Animator</h3><p>Lead with the eyes and let the shoulders follow. From the second bell, step forward with the arrow keys.</p><button type="button" data-inspect="54">Find the turn</button></li>
+    </ol>
+    <p>A local team proposed the blocking and wardrobe. This example uses a small cloth simulation built for the shot. Try the same timing test in your own project.</p>
+  </details>
+  <!-- studio-note -->
+  <noscript><p>Enable JavaScript in a browser to run the rehearsal.</p></noscript>
+</main>
+<script type="module" src="./scene.mjs"></script>
+</body>
+</html>

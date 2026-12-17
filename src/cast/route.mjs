@@ -9,6 +9,10 @@ import { rehearsal } from './rehearsal.mjs';
 import { comparisonFile } from './comparison.mjs';
 
 const modules = new Map([
+  ...['gust.css','gust-stage.mjs','gust-clock.mjs','gust-player.mjs','gust-motion.mjs','gust-sound.mjs','oilskin.mjs','set.mjs']
+    .map(name => ['/cast/' + name, new URL(name, import.meta.url)]),
+  ['/cast/vendor/three.module.js', new URL('./three.module.js', import.meta.resolve('three'))],
+  ['/cast/vendor/three.core.js', new URL('./three.core.js', import.meta.resolve('three'))],
   ['/cast/recordings.mjs', new URL('./recordings.mjs', import.meta.url)],
   ['/cast/stage.mjs', new URL('./stage.mjs', import.meta.url)],
   ['/cast/cues.mjs', new URL('./cues.mjs', import.meta.url)],

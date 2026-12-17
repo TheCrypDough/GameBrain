@@ -2679,6 +2679,17 @@ Use a handoff when one person needs to make a decision for someone else. For exa
 4. Read the lead’s assignments and follow the named replies. A specialist can keep or challenge a suggestion. Check the proposals against your brief before using them. The team only gets text and saved evidence. The discussion cannot edit the project or confirm the result of a test.
 5. Choose **Reuse this crew** on the question to return to that lineup. The dialog keeps your unsent message and current preview. Older cues stay with the earlier mission, so set any timing you need for the new question.
 
+#### Watch and play the same turn
+
+In Studio choose **Try a playable film**. You can also open *The Second Bell* after a crew handoff with separate film and gameplay cues. This is an original training scene, separate from your project. No model, project or editor is required.
+
+- Choose **Watch film**. Listen for the second bell, 2.25 seconds into the six-second shot. That is offset 54 in the 24 fps timeline. The clock shows elapsed seconds and frames starting at zero.
+- Choose **Play scene** and **Turn now**. Play again and wait past both bells before acting. Waiting never stands in for a choice. Replay either of your two latest turns with its original hood. The triangle marks the turn. The two ticks mark the bells.
+- Open **How the crew shaped this shot**. Compare **See the loose edge** and **Check the anchors** at offset 68. Use the arrow keys on the timeline to step one frame. The two fasteners hold the edge of the hood beside Mina’s jaw while the unpinned fabric moves. A small local cloth simulation drives this example. It does not run NeDO.
+- **Download offline exercise** gives you a fresh copy with the shot, sound, captions, lesson and replay controls. Your choices stay in memory on this page. The download contains no saved turns or project data. Without WebGL the captions, audio and timing controls remain available.
+
+A local OpenBot handoff supplied the wardrobe suggestions and test. The Technical Art Lead assigned the Fashion and Costume Designer, the Cloth and Deformation Specialist and the Animator. The implementation and measurements are separate from their text proposals. [Cloth, sound and timing tests](../test/cue-rehearsal.test.mjs) · [Studio and offline checks](../test/live-canvas.test.mjs)
+
 #### Check advice
 
 Use **Check advice** on a specialist's shared Canvas answer. Select the numbered passage containing the recommendation and the one describing its test. The first two passages are preselected. You can choose the same passage for both if needed. The reviewer gets up to the first 1,600 characters of the reply, the original question and that answer's saved version evidence. Keep your current preview and unsent message open.
