@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { rehearsalLibrary } from './cast/rehearsal-library.mjs';
 import { isBrowserAsset } from './browser-assets.mjs';
 import { assetKinds, maxReferenceBytes } from './library-files.mjs';
 import { liveFittingInputs } from './nedo-live-data.mjs';
@@ -409,6 +410,7 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
     return value;
   }
   return {
+    rehearsals: rehearsalLibrary(db, write, saveVersion, pinVersion),
     list({ search = '', kind = '', page = 1 } = {}) {
       const offset = (page - 1) * pageSize;
       if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(offset)) throw new StudioError('Choose a valid Library page.');
@@ -432,6 +434,8 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
           json_extract(j.input, '$.blenderModel.motion.source.version_id') AS blender_motion_version,
           json_extract(j.input, '$.blenderModel.motion.source.title') AS blender_motion_title,
           json_extract(j.input, '$.blenderModel.motion.source.rights') AS blender_motion_rights,
+          take.project_id AS rehearsal_project, take.camera_message, take.score_mission,
+          take.scene_version, take.mix_version, scene.asset_id AS scene_asset, mix.asset_id AS mix_asset,
           gameplay.revision_id AS gameplay_revision_id, gameplay_source.project_id AS gameplay_project_id,
           gameplay_source.label AS gameplay_revision_label, gameplay.duration AS gameplay_duration,
           art_source.project_id AS art_project_id,
@@ -440,6 +444,9 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
           motion_source.asset_id AS motion_source_asset, motion_source.id AS motion_source_version,
           nedo_kit.asset_id AS nedo_kit_asset, nedo_kit.id AS nedo_kit_version
           FROM library_version v
+          LEFT JOIN library_rehearsal take ON take.scene_version = v.id OR take.mix_version = v.id
+          LEFT JOIN library_version scene ON scene.id = take.scene_version
+          LEFT JOIN library_version mix ON mix.id = take.mix_version
           LEFT JOIN library_handoff h ON h.version_id = v.id
           LEFT JOIN library_render r ON r.version_id = v.id LEFT JOIN local_job j ON j.id = r.render_id
           LEFT JOIN mission_task t ON t.id = COALESCE(h.task_id, j.task_id) LEFT JOIN mission m ON m.id = t.mission_id

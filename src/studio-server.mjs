@@ -103,7 +103,8 @@ import { radioPage } from './radio-film/page.mjs';
 import { radioScene } from './radio-film/scene.mjs';
 import { castModule, openCasting, openPortrait } from './cast/route.mjs';
 import { frameArt } from './panel-art.mjs';
-import { framePreview } from './panel-preview.mjs';
+import { cameraStamp, framePreview } from './panel-preview.mjs';
+import { keepRehearsal } from './cast/rehearsal-library.mjs';
 import { packedTake } from './cast/packed-take.mjs';
 import { bellFile, bellPage, listeningScene } from './cast/gust.mjs';
 import { exerciseCrew, exerciseForm, returnKeys, returnQuestion } from './cast/gust-return.mjs';
@@ -291,7 +292,7 @@ const bellRoute = new RegExp(`^/studio(?:/projects/(${uuid})/missions/(${uuid}))
 const releaseCheckInRoute = new RegExp(`^/studio/projects/(${uuid})/conversation/release-check$`);
 const canvasReplyPlanRoute = new RegExp(`^/studio/projects/(${uuid})/conversation/plan/(${uuid})$`);
 const gameDesignRoute = new RegExp(`^/studio/projects/(${uuid})/game-design(?:/([1-9][0-9]{0,14})(?:/(download|plan))?)?$`);
-const panelRoute = new RegExp(`^/studio/projects/(${uuid})/team/storyboard-artist/(${uuid})/camera(/stills|/kit|/blender)?$`);
+const panelRoute = new RegExp(`^/studio/projects/(${uuid})/team/storyboard-artist/(${uuid})/camera(/stills|/kit|/blender|/blender/keep)?$`);
 const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share|/(guides|model|research|topic|release|timing|issues|discussion))?)?$`);
 const projectToolsRoute = new RegExp(`^/studio/projects/(${uuid})/tools(?:/(?:(suggest)|(${uuid})(?:/(review))?))?$`);
 const portraitRoute = new RegExp(`^/studio/projects/(${uuid})/characters/([a-z][a-z0-9-]{0,31})/studio(?:/(timing|screen|play|voice|sync|godot|comparison))?$`);
@@ -5061,7 +5062,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 verified.add(prior.id);
               }
             }
-            const saved = await libraryFiles.retainMaterialMaps(bundle.files, snapshots => {
+            const saved = await libraryFiles.retainGeneratedSet(bundle.files, snapshots => {
               checkSession();
               return store.library.saveMaterialMaps(projectId, bundle, snapshots, verified);
             });
@@ -5308,12 +5309,16 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const followup = storyboardShot(projectId, fields);
           if (method === 'GET') {
             response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; media-src 'self'`);
+            if (url.searchParams.has('rehearsal') && (url.searchParams.size !== 1 || !fields.rehearsal)) {
+              throw new StudioError('Choose one saved camera rehearsal.');
+            }
+            const rehearsal = fields.rehearsal ? store.library.rehearsals.preview(projectId, fields.rehearsal) : null;
             return page(response, blenderShotsPage(store.project(projectId), store.content.blenderSources(projectId),
               store.content.blenderRenders(projectId), store.missions.scope(projectId), followup,
               !followup && fields.sequence ? store.library.cameraSequencePreview(projectId, fields.sequence) : null,
               !followup && fields.sequence ? store.content.filmScores(projectId) : [],
-              !followup && !fields.sequence && { available: Boolean(runner.prepareCameraLesson),
-                mission: store.missions.cameraLesson(projectId)?.id }));
+              !followup && !fields.sequence && !rehearsal && { available: Boolean(runner.prepareCameraLesson),
+                mission: store.missions.cameraLesson(projectId)?.id }, rehearsal));
           }
           if (followup && fields.renderFilm) throw new StudioError('Choose a storyboard preview or a complete film.');
           const shot = fields.renderFilm === 'yes' ? store.content.blenderFilm(projectId, fields)
@@ -7111,11 +7116,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy') + "; script-src 'self'");
             return page(response,board);
           }
-          const blend=part==='/blender';
+          const keep=part==='/blender/keep';
+          const blend=part==='/blender' || keep;
           const kit=part==='/kit' || blend;
           if (kit && method!=='POST') throw new StudioError('Download the kit from the camera rehearsal.',405);
           const blender=typeof runner.rehearsalScene==='function';
-          if (blend && !blender) throw new StudioError('Set up native Blender on the Studio host first.',409);
+          if (blend && !keep && !blender) throw new StudioError('Set up native Blender on the Studio host first.',409);
+          if (keep && !libraryFiles) throw new StudioError('Connect the Studio Library first.',409);
           const scoreId=url.searchParams.get('score');
           if (url.search && (url.searchParams.size!==1 || !/^[a-f0-9-]{36}$/u.test(scoreId))) {
             throw new StudioError('Choose one completed score in this project.');
@@ -7126,7 +7133,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const preview=framePreview(`/studio/projects/${projectId}`,path,entry,Boolean(libraryFiles),{selected,choices,blender});
           if (method==='GET') {
             response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy') + "; script-src 'self'");
-            return page(response,preview.page());
+            return page(response,preview.page(store.library.rehearsals.forCamera(projectId,preview.stamp)));
           }
           if (method!=='POST') throw new StudioError('Open a camera rehearsal to download it.',405);
           const form=await formData(request,128,selected && kit ? ['stamp','side'] : ['stamp']);
@@ -7134,6 +7141,29 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (sessions.find(origin,request.headers.cookie)?.id!==session.id) throw new StudioError('Sign in again to download.',401);
           };
           check();
+          if (keep) {
+            preview.validate(form,true);
+            const side=selected?form.side:'off';
+            back=path.slice(0,-part.length)+url.search;
+            await keepRehearsal({
+              library:store.library,files:libraryFiles,projectId,
+              selection:{stamp:preview.stamp,camera:id,score:scoreId,side},
+              check() {
+                check();
+                const latest=store.missions.consultations.panelPair(projectId,id);
+                if (cameraStamp(latest,scoreId?scores.proposal(projectId,scoreId):null)!==preview.stamp) {
+                  throw new StudioError('The rehearsal changed. Choose the scene again.',409);
+                }
+              },
+              async produce() {
+                if (!blender) throw new StudioError('Set up native Blender on the Studio host first.',409);
+                const output=await preview.download(form,true);
+                const result=await packedTake(runner.rehearsalScene,output,side,check);
+                return {scene:result.bytes,mix:output['film.wav'],blender:result.version};
+              }
+            });
+            return redirect(response,back+'#library-'+side);
+          }
           const output=await preview.download(form,kit);
           check();
           if (kit) {

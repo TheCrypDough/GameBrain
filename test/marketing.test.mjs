@@ -19,7 +19,7 @@ import { exportedFiles, releaseManifestName, releaseManifestText } from '../src/
 import { createSteamInstallCheck } from '../src/steam-install.mjs';
 import { specialistConsultant } from '../src/specialist-roster.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
-import { openStudio } from '../src/studio-store.mjs';
+import { openStudio, studioSchemaVersion } from '../src/studio-store.mjs';
 import { createWebBuilds } from '../src/web-build.mjs';
 
 async function desktopFixture(directory, platform, architecture = 'x64') {
@@ -1047,7 +1047,7 @@ test('plans a channel handoff before launch and attributes activity to the exact
   } finally { upgraded.close(); }
   const check = new DatabaseSync(prior, { readOnly: true });
   try {
-    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 109);
+    assert.equal(check.prepare('PRAGMA user_version').get().user_version, studioSchemaVersion);
     assert.deepEqual(check.prepare('PRAGMA foreign_key_check').all(), []);
   } finally { check.close(); }
   store.marketing.retireMedia(project, selected.id);

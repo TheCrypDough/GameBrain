@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { createStudioServer } from '../src/studio-server.mjs';
-import { openStudio } from '../src/studio-store.mjs';
+import { openStudio, studioSchemaVersion } from '../src/studio-store.mjs';
 import { createWorkbenchFiles } from '../src/workbench-files.mjs';
 
 test('upgrading keeps manual evidence on schema 81 projects without inventing team checks', async t => {
@@ -34,7 +34,7 @@ test('upgrading keeps manual evidence on schema 81 projects without inventing te
   } finally { upgraded.close(); }
   const db = new DatabaseSync(file);
   try {
-    assert.equal(db.prepare('PRAGMA user_version').get().user_version, 109);
+    assert.equal(db.prepare('PRAGMA user_version').get().user_version, studioSchemaVersion);
     assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
   } finally { db.close(); }
 });

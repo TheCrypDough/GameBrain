@@ -1118,6 +1118,11 @@ export function artReviewPage(project, { asset, history, original, replacements 
     </section>`, 'studio');
 }
 
+function rehearsalPath(projectId, cameraId, scoreId) {
+  const path = projectPath(projectId) + '/team/storyboard-artist/' + e(cameraId) + '/camera';
+  return scoreId ? path + '?score=' + e(scoreId) : path;
+}
+
 function assetVersion(asset, version, projects, pins) {
   const path = `${assetPath(asset.id)}/versions/${e(version.id)}`;
   const linked = pins.filter(pin => pin.version_id === version.id);
@@ -1126,6 +1131,12 @@ function assetVersion(asset, version, projects, pins) {
     <header><h3>${e(version.label)}</h3><p class="muted">${e(version.filename)}</p></header>
     ${assetPreview(asset, version, path)}
     <p><a class="quiet" href="${path}/download">Download this version</a></p>
+    ${version.rehearsal_project ? `<p>
+      <a href="${rehearsalPath(version.rehearsal_project, version.camera_message, version.score_mission)}">Reopen camera rehearsal</a>
+      · ${version.id === version.scene_version
+        ? `<a href="${assetPath(version.mix_asset)}#version-${e(version.mix_version)}">Hear the matching film mix</a>`
+        : `<a href="${assetPath(version.scene_asset)}#version-${e(version.scene_version)}">Open the matching Blender scene</a>`}
+    </p>` : ''}
     ${version.art_project_id ? `<p><a href="${projectPath(version.art_project_id)}/art-direction/${e(version.id)}">Open Art Direction comparison</a></p>` : ''}
     ${version.task_id ? `<p><a href="${projectPath(version.project_id)}/missions/${e(version.mission_id)}#task-${e(version.task_id)}">${
       ({ handoff: 'Source specialist handoff', voice: 'Source voice mission', lyria: 'Source music mission', earshot: 'Source sound mission',
@@ -5231,7 +5242,7 @@ function fullFilmForm(base, sequence, scope, format, scores) {
     </form></details>`;
 }
 
-export function blenderShotsPage(project, sources, renders, scope, followup, sequence, scores = [], lesson) {
+export function blenderShotsPage(project, sources, renders, scope, followup, sequence, scores = [], lesson, rehearsal) {
   const format = { wide: 'landscape', tall: 'portrait', square: 'square' }[sequence?.frame];
   const base = projectPath(project.id);
   const enabled = scope?.agents.includes(blenderSpecialist.id) && scope.actions.includes('render');
@@ -5245,6 +5256,11 @@ export function blenderShotsPage(project, sources, renders, scope, followup, seq
       <p>Cameras start at frames 1, ${sequence.second_start} and ${sequence.third_start}.${enabled ? ' The preview below spans the first cut.' : ''}</p>
       <div class="row"><a class="action" href="${assetPath(sequence.asset_id)}/versions/${e(sequence.version_id)}/download">Download editable .blend</a>
       <a href="${base}/revisions/${e(sequence.revision_id)}/play">Return to the world</a></div></section>` : ''}
+    ${rehearsal ? `<section class="panel"><h2>The Second Bell · ${rehearsal.side === 'off' ? 'Without music' : 'Score ' + e(rehearsal.side)}</h2>
+      <p>At frame 54 the bell rings and Mina turns. Look for the moment she commits. Can you read her eyes before her shoulders move?</p>
+      <p>FilmCamera follows the film. Try PlayCamera on the same frames for the other lens. These previews use the film timing and render the picture only.</p>
+      <p><a href="${rehearsalPath(project.id, rehearsal.camera_message, rehearsal.score_mission)}#library-${e(rehearsal.side)}">Return to the rehearsal</a>
+        · <a href="${assetPath(rehearsal.mix_asset)}#version-${e(rehearsal.mix_version)}">Listen to the six-second mix</a></p></section>` : ''}
     ${sequence && enabled ? fullFilmForm(base, sequence, scope, format, scores) : ''}
     ${lesson?.mission ? `<p><a href="${base}/missions/${e(lesson.mission)}">Resume Last Train · Practice framing</a></p>` :
       lesson?.available && enabled ? `<details class="panel engine-study"${!sources.length ? ' open' : ''}>
@@ -5261,15 +5277,17 @@ export function blenderShotsPage(project, sources, renders, scope, followup, seq
           ${source ? `<input type="hidden" name="boardId" value="${e(followup.board.id)}">
             <input type="hidden" name="boardVersion" value="${followup.board.version}">
             <input type="hidden" name="shotId" value="${e(followup.shot.id)}">` : sequence
-            ? '<label>Shot title<input name="title" maxlength="100" value="First cut" required></label>' : input('title', 'Shot title', 100)}
+            ? '<label>Shot title<input name="title" maxlength="100" value="First cut" required></label>' : rehearsal
+            ? '<label>Shot title<input name="title" maxlength="100" value="The Second Bell · The turn" required></label>'
+            : input('title', 'Shot title', 100)}
           <label>Pinned Blender version<select name="versionId">${options(Object.fromEntries(sources.map(source =>
-            [source.version_id, `${source.title} · ${source.label}`])), sequence?.version_id)}</select></label>
+            [source.version_id, `${source.title} · ${source.label}`])), sequence?.version_id ?? rehearsal?.scene_version)}</select></label>
           <label>Scene name (optional)<input name="scene" maxlength="128" placeholder="Use the saved scene"></label>
-          <label>Camera name (optional)<input name="camera" maxlength="128" placeholder="Use the scene camera"></label>
+          <label>Camera name (optional)<input name="camera" maxlength="128" placeholder="Use the scene camera"${rehearsal ? ' value="FilmCamera"' : ''}></label>
           <label><input type="checkbox" name="timelineCameras" value="yes"${sequence ? ' checked' : ''}> Follow timeline camera cuts (leave camera name blank)</label>
           ${source ? '' : `<label>Frame format<select name="format">${options(blenderFormats, format)}</select></label>`}
-          <label>First frame<input name="startFrame" type="number" min="1" max="9999" step="1" value="${sequence ? sequence.second_start - 12 : 1}" required></label>
-          <label>Last frame<input name="endFrame" type="number" min="1" max="9999" step="1" value="${sequence ? sequence.second_start + 11 : 24}" required></label>
+          <label>First frame<input name="startFrame" type="number" min="1" max="9999" step="1" value="${sequence ? sequence.second_start - 12 : rehearsal ? 54 : 1}" required></label>
+          <label>Last frame<input name="endFrame" type="number" min="1" max="9999" step="1" value="${sequence ? sequence.second_start + 11 : rehearsal ? 77 : 24}" required></label>
           <p class="muted">Use a packed scene and up to ${maxBlenderFrames} frames. The CPU preview has at least eight minutes to run. Longer shots can run for up to 49 minutes.</p>
           <button class="action">Draft render mission</button></form>`
         : '<p>Pin an exact .blend version from the <a href="/studio/library?kind=model">Library</a>.</p>'}

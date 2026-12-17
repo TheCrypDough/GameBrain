@@ -297,7 +297,7 @@ for (const live of [false, true]) {
       assert.equal((await send(path + '/import', fields)).status, 409);
       fake.maps.Rough['1k'].png.md5 = before;
       const fail = await polyHaven.download(id, digest, ['nor_gl']);
-      await assert.rejects(libraryFiles.retainMaterialMaps(fail.files, () => { throw new Error('Aborted transaction'); }), /Aborted/u);
+      await assert.rejects(libraryFiles.retainGeneratedSet(fail.files, () => { throw new Error('Aborted transaction'); }), /Aborted/u);
       assert.equal((await readdir(storageDirectory)).length, 2);
       const otherPath = path.replace(project, other);
       await writeFile(join(storageDirectory, maps[0].id), Buffer.alloc(maps[0].size));

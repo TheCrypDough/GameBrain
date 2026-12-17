@@ -37,7 +37,7 @@ import { specialistConsultant, specialistTeams, studioLeadership } from '../src/
 import { StudioError } from '../src/studio-fields.mjs';
 import { e as escapeHTML } from '../src/studio-pages.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
-import { openStudio } from '../src/studio-store.mjs';
+import { openStudio, studioSchemaVersion } from '../src/studio-store.mjs';
 import { createWebBuilds } from '../src/web-build.mjs';
 import { createWorkbenchFiles } from '../src/workbench-files.mjs';
 
@@ -1473,7 +1473,7 @@ test('a release observation saves the open version and asks the original team wi
     } finally { restored.close(); }
     const check = new DatabaseSync(db);
     try {
-      assert.equal(check.prepare('PRAGMA user_version').get().user_version, 109);
+      assert.equal(check.prepare('PRAGMA user_version').get().user_version, studioSchemaVersion);
       for (const table of ['teaser_kit', 'teaser_response', 'impression_edit', 'retest_response', 'impression_retest', 'impression_review', 'first_screening', 'first_play', 'playable_origin', 'studio_idea', 'comparison_option_note', 'experiment_contribution', 'experiment_direction', 'screening_copy', 'screening_assembly']) {
         assert.equal(check.prepare('SELECT count(*) AS n FROM ' + table).get().n, 0);
       }
@@ -3636,8 +3636,8 @@ test('a decision from a shared reply follows the creator through later work, rev
   const { backupStudio, restoreStudioBackup } = await import('../src/studio-recovery.mjs');
   const snapshot = join(recovery, 'snapshot');
   const target = join(recovery, 'relocated');
-  assert.equal((await backupStudio(root, snapshot)).schema, 109);
-  assert.equal((await restoreStudioBackup(snapshot, target)).schema, 109);
+  assert.equal((await backupStudio(root, snapshot)).schema, studioSchemaVersion);
+  assert.equal((await restoreStudioBackup(snapshot, target)).schema, studioSchemaVersion);
   const restored = openStudio(join(target, 'studio.sqlite'));
   try {
     assert.deepEqual(restored.projectDecisions.context(project), [current]);
