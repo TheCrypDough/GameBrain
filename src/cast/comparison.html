@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Performance review · GameBrain</title>
+  <link rel="stylesheet" href="./player.css">
+</head>
+<body>
+  <main>
+    <header>
+      <div class="identity"><svg width="27" height="27" viewBox="0 0 28 28" aria-hidden="true">
+        <path d="M3 9V4h5m12 0h5v5m0 10v5h-5M8 24H3v-5" fill="none" stroke="currentColor" stroke-width="2.5"/>
+        <path d="M11 8v12l9-6z" fill="currentColor"/>
+      </svg>GameBrain</div>
+      <span>Performance review</span>
+      <span id="version"></span>
+    </header>
+    <section aria-labelledby="title">
+      <div class="heading">
+        <h1 id="title">Compare the imports</h1>
+        <button type="button" id="view" aria-pressed="false">Close-up</button>
+      </div>
+      <div class="screen">
+        <canvas aria-label="3D comparison at the same moment. The 24 fps import is on the left and the 30 fps import is on the right."></canvas>
+        <span class="tag left">24 fps</span><span class="tag right">30 fps</span>
+      </div>
+      <div class="readings">
+        <div><span class="rate">24 fps </span><strong id="a"></strong><span id="aw"></span></div>
+        <div><span class="rate">30 fps </span><strong id="b"></strong><span id="bw"></span></div>
+      </div>
+      <div class="track">
+        <svg id="wave" viewBox="0 0 960 64" preserveAspectRatio="none" aria-hidden="true"><path id="baseline"/><path id="different"/></svg>
+        <input aria-label="Frame" id="frame" type="range" min="1" max="96" step="1" value="1">
+      </div>
+      <div class="transport">
+        <button type="button" id="play" class="action">Play take</button>
+        <button type="button" id="back" aria-label="Previous frame">−1</button>
+        <span id="counter"></span>
+        <button type="button" id="next" aria-label="Next frame">+1</button>
+        <button type="button" id="clip">Replay 1 second</button>
+        <button type="button" id="sound" hidden>Mute</button>
+      </div>
+      <div class="note">
+        <p id="direction"></p>
+        <div class="jumps">
+          <button type="button" id="peak"></button>
+          <button type="button" id="mark"></button>
+        </div>
+      </div>
+      <p id="notice" role="status"></p>
+    </section>
+    <details>
+      <summary>How to read the test</summary>
+      <p>Both faces use the same 24 fps playback clock. The import rates tell you how often Godot sampled the original motion. This viewer applies the measured poses to the Studio character.</p>
+      <p id="difference"></p>
+      <p id="audio-help"></p>
+      <p id="build"></p>
+    </details>
+    <audio preload="metadata"></audio>
+  </main>
+  <script type="module" src="./scene.mjs"></script>
+</body>
+</html>
