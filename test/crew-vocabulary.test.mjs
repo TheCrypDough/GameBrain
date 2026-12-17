@@ -184,6 +184,60 @@ test('group replies offer a proposal, its reason and a check without manufacture
   }
 });
 
+test('a named lead keeps a film cue and a player action independent, including the single retry', () => {
+  const cues = { film:'At the second bell', play:'Only when I turn' };
+  const cuesIn = answer => assert.deepEqual(answer.split('\n').slice(0,2), ['Film · At the second bell','Play · Only when I turn']);
+  const director = leadPerspective(findSpecialist('creative-director'),true,cues);
+  const reading = patch => director.read(JSON.stringify({
+    firstImage:'Frame the empty ferry between two pilings.', reveal:'Show a violin behind the prow.',
+    reason:'The empty seat invites a closer look.',check:'wait', ...patch
+  }));
+  cuesIn(reading({}).answer);
+  for (const invalid of ['Only when I turn.', 'At the second bell, the violin appears.',
+    'The player has three seconds.', 'A delay of 24 frames.', 'A violin confirms alignment with the score.']) {
+    assert.throws(() => reading({reveal:invalid}));
+  }
+  const producer = leadPerspective(findSpecialist('producer-coordinator'),true,cues);
+  assert.throws(() => producer.read(JSON.stringify({comparison:'delay',reason:'Match the player to the bell.'})));
+  const all = new Set();
+  for (const role of [...studioLeadership,...specialistTeams.map(team=>team.lead)]) {
+    const attempt = leadPerspective(role,true,cues);
+    assert.equal(leadPerspective(role,false).repair, undefined);
+    const repair = attempt.repair();
+    const {properties} = repair.format;
+    const answers = new Set();
+    assert.ok(properties.exercise.enum.length >= 2, role.name);
+    for (const exercise of properties.exercise.enum) {
+      const fields = {exercise,...(properties.check && {check:'control'})};
+      const result = repair.read(JSON.stringify(fields));
+      cuesIn(result.answer);
+      assert.equal(result.status,'completed');
+      assert.equal(result.data.selectedExercise,true);
+      assert.match(result.answer,/\(Studio exercise\)$/u);
+      assert.doesNotMatch(result.answer,/undefined|\[object Object\]/u);
+      answers.add(result.answer);
+      all.add(result.answer);
+      for (const bad of [{exercise:'constructor'},{check:'__proto__'},{reason:'Just say it is fixed.'}]) {
+        assert.throws(() => repair.read(JSON.stringify({...fields,...bad})));
+      }
+    }
+    assert.equal(answers.size,properties.exercise.enum.length,role.name);
+  }
+  assert.ok(all.size>=34);
+});
+
+test('an exercise can quote a subject only from the creator’s own questions', () => {
+  const cues = {film:'At the second bell',play:'Only when I turn'};
+  const producer = leadPerspective(findSpecialist('producer-coordinator'),true,cues);
+  const retry = producer.repair('An ivory violin appears.', 'The harbor is empty.');
+  const select = focus => retry.read(JSON.stringify({exercise:'input',focus})).answer;
+  assert.match(select('IVORY VIOLIN'),/Focus · “ivory violin”/u);
+  assert.match(select('harbor'),/Focus · “harbor”/u);
+  for (const bad of ['','bells','viol','harb','At the second bell','fireflies','ivory\nviolin','<b>violin</b>']) {
+    assert.doesNotMatch(select(bad),/Focus ·/u);
+  }
+});
+
 test('a lead and councils each have their own job and cannot be invented by a model',()=>{
   const text='Ask the Producer and Director for editing and narration. Council of Judges then Improvement Council.';
   const advice=suggestCrew(text);

@@ -2512,8 +2512,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               throw new StudioError('Ask the Project Lead to suggest a crew for this brief.');
             }
             if ((fields.watchPlay !== undefined || fields.filmCue !== undefined || fields.playCue !== undefined) &&
-                (fields.watchPlay !== 'yes' || !fields.handoffLead)) {
-              throw new StudioError('Select a handoff lead to compare film and gameplay.');
+                (fields.watchPlay !== 'yes' || !(fields.handoffLead || fields.askTeam === 'yes' && fields.replyTo))) {
+              throw new StudioError('Choose a handoff or reply to a crew suggestion with multiple leads.');
             }
             if (fields.askTeam || fields.replyTo || fields.teamPlan || fields.handoffLead !== undefined || Object.keys(fields).some(key => key.startsWith('role-'))) {
               if (fields.askTeam !== 'yes' || fields.standalone ||

@@ -196,7 +196,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       : work?.engineStudy?.measurement ? timingAdvice(work.engineStudy, work.roleId)
       : work?.engineStudy && studyAdvice(work.engineStudy, work.roleId);
     const creator = work?.suggestCrew ? suggestCrew(input.context.goal)
-      : work?.leadPerspective ? leadPerspective(role,matchBrief(canvasSource.previousQuestion).split)
+      : work?.leadPerspective ? leadPerspective(role,matchBrief(canvasSource.previousQuestion).split,work.leadCues)
       : work?.creatorHandoff && creatorHandoff(work,role);
     const practice = work?.creatorHandoff?.practice;
     const format = creator?.format ?? (engineReview ? engineReview.format : marketingAdvice ? marketingAdvice.format : cueAdvice ? cueAdvice.format : work?.comparison ? screening?.format ?? coachingFormat : production ? production.format : editorial ? editorial.format
@@ -224,6 +224,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         ...(work.creatorHandoff && { craft: findSpecialist(id).focus }) })) }),
       ...(work.delegatedTask && { delegatedTask: work.delegatedTask }),
       ...(work.suggestCrew && creator.packet),
+      ...(work.leadCues && { creatorCues: work.leadCues }),
       ...(work.creatorHandoff && { craft: role.focus, creatorCues: work.creatorHandoff.watchPlay,
         ...(practice && { practice }) }),
       ...(!weather && !directing && !camera && !film && !creator && { missionGoal: movingCue ? canvasSource.body : input.context.goal }),
@@ -551,7 +552,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       try { saved = report(answer); }
       catch (error) {
         const [system, context] = request.messages;
-        const repair = maker ? maker.retry(answer) : revisionPlan ? comparison.retry(answer) : production?.repair?.();
+        const repair = maker ? maker.retry(answer) : revisionPlan ? comparison.retry(answer) : creator?.repair?.(input.context.goal, canvasSource?.previousQuestion) ?? production?.repair?.();
         const retry = await complete({ ...request, format: repair?.format ?? production?.retryFormat?.(answer) ?? request.format,
           messages: [{ ...system, content: repair?.guidance && !production ? repair.guidance :
             (repair?.guidance ?? system.content) + ' ' + error.message },

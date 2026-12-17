@@ -60,7 +60,7 @@ function crewOptions(base,post) {
   }
   return `<div class="lc-crew-options" data-source-id="${e(post.id)}" data-source-goal="${e(post.reply_goal)}">
     ${launch('Review suggested crew',{lead,people,split})}
-    ${namedLeads.length > 1 ? launch('Ask the named leads · '+audience, { people:namedLeads, parallel:true }) : ''}
+    ${namedLeads.length > 1 ? launch('Ask the named leads · '+audience, { people:namedLeads, parallel:true, split }) : ''}
     ${reviews.length ? `<a ${open} class="lc-study-link" href="${revision ? base+'/revisions/'+e(revision.revisionId)+'/council' : base+'#revisions'}">${revision ? 'Review '+e(revision.label)+' with the councils' : 'Choose a revision for the councils'} ↗</a>` : ''}
     ${researchRoles({people,later}).map(role=>`<a ${open} class="lc-study-link" href="${base}/team/${e(role.id)}?crewSource=${e(post.id)}#research">Research with ${e(role.name)} ↗</a>`).join('')}
     ${groups.length ? `<details data-option="crew-groups"><summary>More roles in your brief · ${later.length}</summary>
@@ -928,6 +928,15 @@ export function liveCanvasPage(project, settings) {
             <div class="lc-targets" hidden><div><span data-selected></span>
               <details data-recipients><summary>Recipients</summary><p></p></details></div>
               <button type="button" data-clear-team>Clear</button></div>
+            <details class="lc-lead-cues" data-lead-cues hidden>
+              <summary>Film and play cues</summary>
+              <label><input type="checkbox" data-use-cues> Keep two different triggers</label>
+              <div data-triggers>
+                <p>The leads get your exact cues and reply separately.</p>
+                <label>Film cue<input data-lead-film maxlength="72" placeholder="At the film cue"></label>
+                <label>Player action<input data-lead-play maxlength="72" placeholder="When the player acts"></label>
+              </div>
+            </details>
             ${settings.filmPaths ? `<label data-observation-path hidden>Which path did you try?
               <select data-manifest="${e(settings.filmPaths[0].manifest)}"><option value="">Whole film</option>
                 ${settings.filmPaths.map(path => `<option value="${e(path.key)}"${path.key === settings.checkIn?.anchor?.route ? ' selected' : ''}>${e(path.label)}</option>`).join('')}

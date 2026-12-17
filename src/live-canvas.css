@@ -220,6 +220,15 @@ details.lc-crew { padding-block: 0 4px; }
 .lc-recipient a, .lc-recipient button, .lc-targets button, .lc-presets button {
   color: var(--mint); background: transparent; border: 0; min-height: 36px; padding: 0; flex-shrink: 0; font-weight: 600;
 }
+.lc-lead-cues { min-width: 0; margin-bottom: 6px; }
+.lc-lead-cues > label { display: flex; align-items: center; gap: 10px; cursor: pointer; min-height: 44px; }
+.lc-lead-cues input[type="checkbox"] { width: 18px; min-height: 18px; flex-shrink: 0; margin: 0 3px; accent-color: var(--mint); }
+.lc-lead-cues summary { color: var(--mint); font-weight: 600; cursor: pointer; padding: 10px 0; }
+.lc-lead-cues [data-triggers] p { margin: 4px 0 10px; font-size: .9rem; color: var(--muted); }
+.lc-lead-cues [data-triggers] label { display: grid; gap: 4px; min-width: 0; }
+.lc-lead-cues [data-triggers] input { width: 100%; min-width: 0; font-size: 1rem; }
+.lc [data-compose]:has(.lc-lead-cues[open]) { min-height: 210px; overflow-y: auto; scroll-padding-block: 14px; }
+
 .lc-targets { font-size: .82rem; color: var(--muted); }
 .lc-targets summary { color: var(--mint); padding: 5px 0; }
 .lc-targets p { max-height: 6em; overflow-y: auto; white-space: pre-line; }

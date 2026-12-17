@@ -383,6 +383,27 @@ function teamComposer(picker) {
   let handoff;
   let suggesting = false;
   let recommendation;
+  const triggers = find('[data-lead-cues]');
+  const useCues = triggers.querySelector('[data-use-cues]');
+  const film = triggers.querySelector('[data-lead-film]');
+  const play = triggers.querySelector('[data-lead-play]');
+  function showTriggers() {
+    triggers.querySelector('[data-triggers]').hidden = !useCues.checked;
+    triggers.querySelector('summary').textContent = useCues.checked ? 'Film and play · Edit cues' : 'Set separate film and play cues';
+  }
+  useCues.addEventListener('change', showTriggers);
+  function setTriggers() {
+    // Preserve local edits across picker changes on the same conversation.
+    // A new suggestion, a comparison or an ordered handoff owns its own timing.
+    const peers = reply?.crewSuggestion && !handoff && !plan && selected.length > 1 && selected.every(input => input.dataset.group);
+    triggers.hidden = !peers;
+    if (peers && triggers.dataset.source === reply.id) return;
+    triggers.dataset.source = peers ? reply.id : '';
+    triggers.open = false;
+    useCues.checked = Boolean(peers && reply.split);
+    film.value = play.value = '';
+    showTriggers();
+  }
 
   function showRoster() {
     picker.classList.remove('is-ordering');
@@ -453,6 +474,7 @@ function teamComposer(picker) {
     selected = roles;
     plan = teamPlan;
     reply = parent;
+    setTriggers();
     const observing = Boolean(reply?.checkInTask);
     const active = observing || roles.length > 0;
     if (resume) resume.hidden = reply?.checkInTask === saved.dataset.savedCheck;
@@ -531,7 +553,7 @@ function teamComposer(picker) {
     text.focus();
   });
   function openPicker(crew, source) {
-    recommendation = source;
+    recommendation = source && { sourceId:source.sourceId, sourceGoal:source.sourceGoal, split:crew.split };
     // A remote permission change never upgrades a draft on its own. Only
     // accept the mode shown when the creator explicitly confirms the picker.
     offered = previous ? previous.chat : scope;
@@ -581,7 +603,8 @@ function teamComposer(picker) {
     const roles = order.hidden ? checked() : sequence.slice();
     if (scope.scopeId !== offered.scopeId) notice(result, '');
     scope = offered;
-    const parent = recommendation ? { id:recommendation.sourceId, role:'project-lead', author:'Project Lead' } : reply;
+    const parent = recommendation ? { id:recommendation.sourceId, role:'project-lead', author:'Project Lead',
+      crewSuggestion:true, split:recommendation.split } : reply;
     commit(roles, compare.checked, roles.length && !parent?.checkInTask ? parent : undefined,
       order.hidden ? undefined : { id:lead.value, label:lead.selectedOptions[0].textContent, split:split.checked,
         filmCue:filmCue.value.trim(), playCue:playCue.value.trim() });
@@ -638,6 +661,10 @@ function teamComposer(picker) {
         fields.set('watchPlay','yes');
         fields.set('filmCue',handoff.filmCue);
         fields.set('playCue',handoff.playCue);
+      } else if (!triggers.hidden && useCues.checked) {
+        fields.set('watchPlay','yes');
+        fields.set('filmCue',film.value.trim());
+        fields.set('playCue',play.value.trim());
       }
       for (const input of selected) fields.set('role-' + input.dataset.member, 'yes');
       if (reply) fields.set('replyTo', reply.id);
