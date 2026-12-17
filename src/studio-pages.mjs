@@ -56,8 +56,7 @@ import { unityBuildSpecialist } from './unity-desktop.mjs';
 import { unrealBuildSpecialist } from './unreal-desktop.mjs';
 import { editorTarget, legacyUnrealPreview, previousEditors, previousUnityEditors, releaseReference } from './engine-releases.mjs';
 import { releaseSource } from './engine-release-reader.mjs';
-import { roleSearch } from './crew-search.mjs';
-import { roleTerms } from './crew-vocabulary.mjs';
+import { studioTeam } from './team-directory.mjs';
 import { timingReference } from './engine-timing-reference.mjs';
 import { frameFinding } from './cast/import-study.mjs';
 import { repeatFinding } from './cast/import-result.mjs';
@@ -7666,38 +7665,8 @@ export function charactersPage(project, cards, available) {
     </div>`, 'studio');
 }
 
-export function specialistDirectory(project, query, enabled, latest) {
-  const base = projectPath(project.id);
-  const path = `${base}/team`;
-  const needle = query.trim();
-  const search = roleSearch(query);
-  const matches = role => search([roleTerms(role),role.team,role.focus].join(' '));
-  const memberList = members => `<ul class="role-links">${members.map(role =>
-    `<li><a href="${path}/${e(role.id)}">${e(role.name)}</a></li>`).join('')}</ul>`;
-  const leadership = studioLeadership.filter(matches);
-  const council = matches({ name: 'Council of Judges Improvement Council independent review' });
-  const teams = specialistTeams.map(team => ({ ...team, specialists: team.specialists.filter(matches) }))
-    .filter(team => matches(team.lead) || team.specialists.length);
-  return layout('Studio team', `<div class="hero"><a class="back" href="${base}#conversation">← Project conversation</a>
-    <h1>Studio team</h1><p>${e(project.title)}</p><a class="quiet" href="${base}/characters">Live characters</a>
-    <form class="search" method="get" action="${path}">
-      <label>Find a specialist, department or skill<input name="q" type="search" maxlength="120" value="${e(query)}" placeholder="Try cloth, Poly Haven or voice"></label>
-      <button class="quiet">Search</button>${query ? `<a href="${path}">Clear</a>` : ''}</form>
-    <div class="row"><a href="${path}?q=game+engine">Game engines</a><a href="${path}?q=film">Film</a>
-      <a href="${path}?q=research">Research</a><a href="${base}/tools">Find open source tools</a></div>
-    ${enabled ? '' : `<p><a href="${base}/missions?agents=1#scope">Configure specialist conversations</a></p>`}
-    </div>
-    ${leadership.length ? `<section class="panel"><h2>Project leadership</h2>${memberList(leadership)}</section>` : ''}
-    ${teams.length ? `<section class="panel feedback"><h2>Departments</h2><div class="departments">
-      ${teams.map(team => `<details${needle ? ' open' : ''}><summary>${e(team.name)}</summary>
-        <p><a href="${path}/${e(team.lead.id)}">${e(team.lead.name)}</a></p>
-        ${team.specialists.length ? memberList(team.specialists) : ''}</details>`).join('')}
-      </div></section>` : ''}
-    ${council ? `<section class="panel"><h2>Review councils</h2>
-      <p>The Council of Judges checks the same work independently. The Improvement Council compares their findings and proposes a retest.</p>
-      ${latest ? `<a href="${base}/revisions/${e(latest.id)}/council">Review ${e(latest.label)}</a> · ` : ''}
-      <a href="${base}#revisions">${latest ? 'Choose a revision' : 'Save a revision to start a review'}</a></section>` : ''}
-    ${leadership.length || teams.length || council ? '' : '<p class="empty">No specialists match your search.</p>'}`, 'studio');
+export function specialistDirectory(project, query, context) {
+  return layout('Studio team',studioTeam(project,query,context,e),'studio');
 }
 
 function specialistGuidePanel(path, { active, available }) {

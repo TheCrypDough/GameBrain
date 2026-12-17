@@ -208,7 +208,8 @@ import { copyReviewPage, invitationPage, releaseStep } from './studio-pages.mjs'
 const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), 'utf8') + '\n' +
   wardrobeCss + '\n' + listeningStyle + '\n' + iconStyle + '\n' + auditionStyle + '\n' + shotPageStyle + '\n' +
   await readFile(new URL('./flight-report.css', import.meta.url), 'utf8') + '\n' +
-  await readFile(new URL('./rescue-report.css', import.meta.url), 'utf8');
+  await readFile(new URL('./rescue-report.css', import.meta.url), 'utf8') + '\n' +
+  await readFile(new URL('./team-room.css', import.meta.url), 'utf8');
 const canvasStyle = await readFile(new URL('./live-canvas.css', import.meta.url), 'utf8');
 const canvasScript = await readFile(new URL('./live-canvas-browser.js', import.meta.url), 'utf8');
 const copyReviewScript = await readFile(new URL('./copy-review-browser.js', import.meta.url), 'utf8');
@@ -220,7 +221,7 @@ const cameraCrewScript = await readFile(new URL('./camera-crew-browser.js', impo
 const filmProgressScript = await readFile(new URL('./film-progress.js', import.meta.url), 'utf8');
 const outcomeReplayScript = await readFile(new URL('./film-outcome-browser.js', import.meta.url), 'utf8');
 const filmMomentScript = await readFile(new URL('./film-moment.js', import.meta.url), 'utf8');
-const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'crew-search.mjs', 'stage-player.js', 'replay-render.js', 'crew-comparison.js', 'rehearsal-crew.js', 'plan-stage-player.js',
+const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'crew-search.mjs', 'team-room.js', 'stage-player.js', 'replay-render.js', 'crew-comparison.js', 'rehearsal-crew.js', 'plan-stage-player.js',
   'sound-audition.js', 'film-sound-editor.js', 'sound-room.js', 'listening-room.js', 'icon-workshop.js', 'voice-audition.js', 'shot-playback.js', 'research-excerpts.js', 'research-frames.js', 'reply-decision.js', 'effect-players.js'].map(async file =>
   ['/' + file, await readFile(new URL('./' + file, import.meta.url), 'utf8')])));
 const comparisonGuideScript = await readFile(new URL('./comparison-guide.js', import.meta.url), 'utf8');
@@ -7126,8 +7127,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const enabled = canConsultSpecialists(scope);
           back = roleId ? `${directory}/${roleId}` : directory;
           if (method === 'GET' && !roleId) {
-            return page(response, specialistDirectory(project, (url.searchParams.get('q') ?? '').trim().slice(0, 120), enabled,
-              store.latestRevision(projectId)));
+            response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy') + "; script-src 'self'; connect-src 'self'");
+            return page(response, specialistDirectory(project, (url.searchParams.get('q') ?? '').trim().slice(0, 120), {
+              enabled: enabled && runner.localTextConfigured!==false && typeof runner.validateTask==='function',
+              scope, latest:store.latestRevision(projectId), history:store.missions.consultations.directoryHistory(projectId)
+            }));
           }
           const role = findSpecialist(roleId);
           if (!role) throw new StudioError('Specialist not found.', 404);

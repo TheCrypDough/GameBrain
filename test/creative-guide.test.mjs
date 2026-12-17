@@ -97,6 +97,33 @@ test('a directed handoff keeps the film cue and player action distinct and binds
   }
 });
 
+test('each role gets its own decision and cannot put a player instruction in the film cut',()=>{
+  const work={
+    creatorHandoff:{watchPlay:{film:'At the second bell',play:'Only when I turn'},next:'editor'},
+    delegatedTask:{lead:'Creative Director',previous:{author:'Gameplay Designer',text:'Keep the instrument out of sight.'}}
+  };
+  const sound=creatorHandoff(work,findSpecialist('sound-effects-designer'));
+  const edit=creatorHandoff({...work,creatorHandoff:{watchPlay:work.creatorHandoff.watchPlay}},findSpecialist('editor'));
+  assert.match(sound.guidance,/audible choices only/u);
+  assert.match(edit.guidance,/edit decisions/u);
+  assert.match(sound.format.properties.filmDirection.description,/sound/u);
+  assert.doesNotMatch(sound.guidance,/visible result/u);
+  const read=changes=>sound.read(JSON.stringify({
+    response:'change',reason:'A sustained high note could hide the bow scraping.',
+    filmDirection:'Let a single pluck die away into the engine hum.',
+    playerResponse:'A dry scrape of the bow cuts through the hum.',
+    next:'Hold the wide shot across the scrape.',...changes
+  }));
+  assert.match(read({}).answer,/For Editor · Hold the wide shot/u);
+  for (const data of [
+    {filmDirection:'Fade to silence only upon player turn.'},
+    {filmDirection:'Let the note swell when I turn.'},
+    {playerResponse:'Make the bow audible at second-bell.'},
+    {playerResponse:'Bring in the bow on the SECOND BELL.'}
+  ]) assert.throws(()=>read(data),/cues separate/u);
+  assert.match(read({filmDirection:'Cut to the record player in the empty cabin.'}).answer,/record player/u);
+});
+
 test('a practice return applies the lesson to a different check on the original project', () => {
   const proposal={response:'keep',reason:'A closed collar can hide the turn of the chin.',
     filmDirection:'Raise the chin above the edge of the coat.',
@@ -9555,8 +9582,12 @@ async function exercise(t, delegate, guideId = 'film', game = guideId === 'game'
     team.setDefaultTimeout(7000);
     if (guideId === 'audience') assert.equal(await team.getByLabel(/assign the work/u).isChecked(), true);
     await team.getByRole('link', { name: 'Playable film', exact: true }).tap();
+    await team.waitForURL(url => url.searchParams.get('guide') === 'interactive');
     assert.equal(await team.getByLabel('Your question').inputValue(), creativeGuides.interactive.question);
-    if (guideId !== 'interactive') await team.getByRole('link', { name: guide.name, exact: true }).tap();
+    if (guideId !== 'interactive') {
+      await team.getByRole('link', { name: guide.name, exact: true }).tap();
+      await team.waitForURL(url => url.searchParams.get('guide') === guideId);
+    }
     assert.equal(await team.getByLabel('Your question').inputValue(), guide.question);
     assert.equal(await team.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     assert.equal(await team.locator('input[name^="role-"]:checked').count(), guide.team.length);

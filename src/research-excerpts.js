@@ -1,3 +1,13 @@
+// A link from the Studio team goes directly to the study, leaving its
+// opening tab and any unsent planning brief untouched.
+if (location.hash === '#research') {
+  const study = document.getElementById('research');
+  if (study && !study.open) {
+    study.open = true;
+    study.scrollIntoView();
+  }
+}
+
 // Check a fixed publisher feed only when asked. Keep the creator's target and
 // source notes intact. Plain text enters a study only after a second choice.
 for (const search of document.querySelectorAll('[data-release-check], [data-read-timing]')) {
