@@ -48,6 +48,8 @@ function castLabel(settings) {
 }
 
 function syncForm(base, saved, scope) {
+  const labels = { sound:'Voice feels out of sync', missing:'Lost shape on export',
+    start:'Drift after replay', learn:'Show me what to check' };
   if (!canConsultSpecialists(scope)) return `<p>To check lip sync with the team, allow Plan for
     <a href="${base}/missions?agents=1">Local specialist conversations</a>.</p>`;
   return `<details class="cast-review">
@@ -59,12 +61,12 @@ function syncForm(base, saved, scope) {
       <input type="hidden" name="scopeId" value="${e(scope.id)}">
       <input type="hidden" name="requestId" value="${randomUUID()}">
       <label>What should we check?<select name="concern">
-        ${Object.entries(concerns).map(([id, label]) => `<option value="${id}"${id === 'learn' ? ' selected' : ''}>${e(label)}</option>`).join('')}
+        ${Object.keys(concerns).map(id => `<option value="${id}"${id === 'learn' ? ' selected' : ''}>${e(labels[id])}</option>`).join('')}
       </select></label>
       <label>Target specialist<select name="target">
-        ${syncTargets.map(role => `<option value="${e(role.id)}"${role.id === (saved.hasScene ? 'blender-build-specialist' : 'three-js-specialist') ? ' selected' : ''}>${e(role.name)}</option>`).join('')}
+        ${syncTargets.map(role => `<option value="${e(role.id)}"${role.id === (saved.hasScene ? 'blender-build-specialist' : 'three-js-specialist') ? ' selected' : ''}>${e(role.name.replace(/ Specialist$/u, ''))}</option>`).join('')}
       </select></label>
-      <label>Version and platform<input name="version" required maxlength="96" placeholder="For example, 4.8 on Linux"></label>
+      <label>Version and platform<input name="version" required maxlength="96" placeholder="4.8 on Linux"></label>
       <p class="muted">The local team reads the question, target and timing marks from this save.
         The audio and pictures stay out of the discussion. You’ll check the result in your tool.</p>
       <button class="quiet">${scope.mode === 'yolo' ? 'Run timing review' : 'Draft timing review'}</button>
