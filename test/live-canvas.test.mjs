@@ -2913,6 +2913,134 @@ test('a creator directs an ordered Canvas handoff across departments and each ro
   assert.equal(cross.canvasQuestion.source.body,done.tasks.at(-1).answer);
 });
 
+test('a finished dual handoff opens its crew exercise without moving the revision or exporting the conversation', async t => {
+  const { store, project, other, root, base, path, request, build, runner } = await fixture(t, studio =>
+    createProductionRunner({ openBot:{ async listAgents() { return []; } },
+      localText:createLocalTextRunner({ jobs:studio.ollamaJobs, backend:{
+        provider:'ollama', model:'bell:fixture', async installedDigest(){ return 'b'.repeat(64); },
+        async complete({messages}){
+          const packet=JSON.parse(messages[1].content);
+          const first=!packet.delegatedTask?.previous;
+          const response=packet.crew ? {
+            'cloth-and-deformation-specialist':'Try a pinned edge with a loose hem.',
+            animator:'Test the turn while keeping the cloth fixed.'
+          } : {
+            response:'keep',
+            reason:first?'The brim might cover the eyes in the gust.':'The angle can make the gaze hard to see.',
+            playerResponse:first?'Expose one cheek and let the edge rise.':'Keep the gaze on the horizon as the shoulders turn.',
+            filmDirection:first?'Pin the fabric at both sides of the chin.':'Turn the eyes before the shoulders.',
+            next:first?'Check that the head stays clear of the collar.':'wait'
+          };
+          return {complete:true,message:{role:'assistant',content:JSON.stringify(response)}};
+        }
+      }}) }));
+  const {missions}=store;
+  const revisionId=await build();
+  const worker=createMissionWorker({missions,runner,interval:0});
+  t.after(async()=>{ await worker.stop(); await runner.stop(); });
+  const scopeId=missions.saveScope(project,{ workspace:root,mode:'mission',agentIds:[specialistConsultant.id],actions:['plan'] });
+  const body={ askTeam:'yes',scopeId,brief:'An unshared cue on the quay.',revisionId,source:'web',
+    id:randomUUID(),handoffLead:'technical-art-lead','role-cloth-and-deformation-specialist':'yes','role-animator':'yes',
+    watchPlay:'yes',filmCue:'A private signal',playCue:'A private gesture' };
+  const draft=await request(path,body);
+  assert.equal(draft.status,201);
+  const {id}=await draft.json();
+  const url=base+'/missions/'+id;
+  const detail=()=>missions.details(project,id);
+  const exercise=url+'/second-bell';
+  assert.doesNotMatch(await (await request(url)).text(),/Practice both timings/u);
+  assert.equal((await request(exercise)).status,409);
+  assert.equal((await request(url+'/authorize',{mode:'mission',reviewed:detail().reviewKey})).status,303);
+  for(let i=0;i<6;i++){
+    assert.equal(await worker.tick(),true);
+    await runner.stop();
+  }
+  for(const task of detail().tasks) assert.equal(task.run_state,'completed',task.last_error ?? task.answer);
+  assert.ok((await (await request(url)).text()).includes('href="'+exercise+'"'));
+  assert.equal((await request(exercise.replace(project,other))).status,404);
+  const practice=await request(exercise);
+  assert.equal(practice.status,200);
+  assert.match(practice.headers.get('content-security-policy'),/script-src 'self'/u);
+  const html=await practice.text();
+  assert.ok(html.includes('href="'+url+'"'));
+  assert.doesNotMatch(html,/unshared cue|private signal|private gesture/iu);
+  assert.equal((await request(exercise,{})).status,405);
+  const direct='/studio/second-bell';
+  assert.equal((await request(direct,undefined,{Cookie:''})).headers.get('location'),'/studio/sign-in');
+  assert.equal((await request(direct,{}, {Cookie:''})).status,401);
+  assert.equal((await request(direct,{project})).status,400);
+  const file=await request(direct,{});
+  assert.equal(file.status,200);
+  assert.equal(file.headers.get('content-disposition'),'attachment; filename="the-second-bell.html"');
+  const source=await file.text();
+  assert.ok(source.includes('connect-src blob:'));
+  assert.match(source,/third-party-licenses/u);
+  assert.doesNotMatch(source,/unshared cue|private signal|private gesture|\/studio\/|\/cast\//iu);
+  for (const value of [project,id,scopeId,revisionId]) assert.ok(!source.includes(value));
+  assert.equal(store.latestRevision(project).id,revisionId);
+  assert.equal(missions.list(project).length,1);
+});
+
+test('watch, wait, act and replay work inside Studio and in a disconnected browser', {skip:!chrome,timeout:60000},async t=>{
+  const {request,page,origin,root}=await fixture(t);
+  const tab=await page(375);
+  const errors=[];
+  tab.on('pageerror',error=>errors.push(error.message));
+  tab.on('console',msg=>{if(/shader error|content security policy/iu.test(msg.text())) errors.push(msg.text());});
+  const entry='/studio/second-bell';
+  await tab.goto(origin+'/studio');
+  await tab.locator('a[href="'+entry+'"]').tap();
+  await tab.waitForURL(origin+entry);
+  await tab.waitForFunction(()=>document.querySelector('#position')?.max==='143');
+  assert.equal(await tab.locator('canvas').isVisible(),true);
+  const pause=tab.locator('#pause'),rail=tab.locator('#position');
+  await tab.locator('#watch').tap();
+  await tab.waitForFunction(()=>document.querySelector('#position').valueAsNumber>=54);
+  await pause.tap();
+  assert.equal(await tab.locator('#prompt').textContent(),'On the second bell');
+  const hold=await rail.inputValue();
+  await tab.locator('#loose').tap();
+  assert.equal(await rail.inputValue(),hold);
+  await tab.locator('#play').tap();
+  await tab.locator('#turn').tap();
+  await tab.getByText('Replay 1 · Loose',{exact:true}).waitFor();
+  await tab.locator('#secured').tap();
+  await tab.locator('#play').tap();
+  await tab.waitForFunction(()=>document.querySelector('#position').valueAsNumber>145,null,{timeout:12000});
+  assert.equal(await tab.locator('#caption').textContent(),'Mina waits');
+  assert.ok(await rail.isDisabled());
+  await tab.locator('#turn').press('Space');
+  await tab.getByText('Replay 2 · Secured',{exact:true}).waitFor();
+  assert.match(await tab.locator('#prompt').textContent(),/frames after/u);
+  await tab.getByText('Replay 1 · Loose',{exact:true}).tap();
+  assert.equal(await tab.locator('#loose').getAttribute('aria-pressed'),'true');
+  await tab.locator('summary').tap();
+  await tab.locator('[data-fit="secured"]').tap();
+  assert.equal(await rail.inputValue(),'68');
+  await rail.press('ArrowRight');
+  assert.equal(await rail.inputValue(),'69');
+  assert.equal(await tab.locator('#records button').count(),2);
+  for(const [width,height] of [[320,680],[375,812],[720,360],[1024,768]]){
+    await tab.setViewportSize({width,height});
+    assert.ok(await tab.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  }
+  const offline=join(root,'exercise.html');
+  await writeFile(offline,await (await request(entry,{})).text());
+  const outbound=[];
+  tab.on('request',r=>{ if(/^https?:/u.test(r.url())) outbound.push(r.url()); });
+  await tab.context().setOffline(true);
+  const {pathToFileURL}=await import('node:url');
+  await tab.goto(pathToFileURL(offline).href);
+  await tab.waitForFunction(()=>document.querySelector('#position')?.max==='143');
+  assert.equal(await tab.locator('canvas').isVisible(),true);
+  assert.equal(await tab.locator('form, a, #records button').count(),0);
+  await tab.locator('#play').click();
+  await tab.locator('#turn').click();
+  await tab.locator('#records button').waitFor();
+  assert.deepEqual(outbound,[]);
+  assert.deepEqual(errors,[]);
+});
+
 test('cross-department handoff on a phone keeps its draft, order and open game when a crew returns',
   { skip:!chrome }, async t => {
   const { store, project, root, path, origin, page, build } = await fixture(t, () => ({

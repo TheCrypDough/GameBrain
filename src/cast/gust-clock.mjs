@@ -1,0 +1,69 @@
+import { fps, firstBell, secondBell, endFrame, shotLength } from './gust-motion.mjs';
+
+export const offsetLabel = frame => {
+  const delta=frame-secondBell;
+  if (delta===0) return 'On the second bell';
+  const n=Math.abs(delta);
+  return n+(n===1?' frame ':' frames ')+(delta<0?'before':'after');
+};
+
+export function caption(frame,trigger) {
+  const chime=frame>=secondBell ? (frame<secondBell+28 ? 'Second bell' : '') :
+    (frame>=firstBell && frame<firstBell+28 ? 'First bell' : '');
+  const turn=trigger===null ? -1 : frame-trigger;
+  const pose=turn<0 ? (frame>=secondBell ? 'Mina waits' : '') : turn<26 ? 'Mina turns in a gust' : 'Mina looks to starboard';
+  return [chime,pose].filter(Boolean).join(' · ') || 'Rain on deck';
+}
+
+export function timing() {
+  let mode='film', state='ready', cue=secondBell, start=0, offset=0;
+  let number=0;
+  const takes=[];
+  function at(now) {
+    const seconds=offset+(state==='running' ? Math.max(0,now-start)/1000 : 0);
+    const elapsed=Math.floor(seconds*fps+1e-7);
+    const length=cue===null ? Math.max(elapsed+1,endFrame) : shotLength(cue);
+    if(state==='running' && cue!==null && elapsed>=length){
+      offset=(length-1)/fps;
+      state='ended';
+    }
+    return {mode,state,cue,length,frame:Math.min(elapsed,length-1),seconds:state==='ended'?offset:seconds};
+  }
+  function play(now, kind, take) {
+    if (kind==='replay' && !takes.includes(take)) return at(now);
+    mode=kind;
+    cue=mode==='film' ? secondBell : mode==='replay' ? take.frame : null;
+    state='running'; start=now; offset=0;
+    return at(now);
+  }
+  function pause(now) {
+    const current=at(now);
+    if(state==='running'){
+      offset=current.seconds;
+      state='paused';
+    }
+    return at(now);
+  }
+  function resume(now) {
+    if(state==='ended') offset=0;
+    state='running';
+    start=now;
+    return at(now);
+  }
+  function seek(now,frame) {
+    if (cue!==null && Number.isInteger(frame) && frame>=0 && frame<shotLength(cue)) {
+      state='paused';
+      offset=frame/fps;
+    }
+    return at(now);
+  }
+  function turn(now,secured) {
+    if (mode==='game' && cue===null && state==='running') {
+      cue=at(now).frame;
+      takes.push({number:++number,frame:cue,secured});
+      if (takes.length>2) takes.shift();
+    }
+    return at(now);
+  }
+  return {at, play, turn, pause, resume, seek, takes};
+}

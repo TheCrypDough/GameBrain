@@ -1,9 +1,9 @@
-import * as T from 'three';
+import * as T from './vendor/three.module.js';
 import { makeCharacter, mouth, performance as animate } from './model.mjs';
 
 // The camera is just inside the cabin. Keep the horizon and tower behind
 // the actor at the narrowest camera angle, with room for the reply motion.
-function locationSet(scene, setting) {
+export function locationSet(scene, setting, skySource) {
   const stage = setting === 'stage';
   const morning = setting === 'daylight';
   const box = new T.BoxGeometry();
@@ -22,7 +22,7 @@ function locationSet(scene, setting) {
       time: { value:0 }, curtain: { value:stage }
     },
     vertexShader: 'varying vec2 point; void main(){point=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: `
+    fragmentShader: skySource ?? `
       varying vec2 point;
       uniform vec3 top,line,low;
       uniform float time;

@@ -101,6 +101,7 @@ import { directShot } from './shot-route.mjs';
 import { radioPage } from './radio-film/page.mjs';
 import { radioScene } from './radio-film/scene.mjs';
 import { castModule, openCasting, openPortrait } from './cast/route.mjs';
+import { bellFile, bellPage } from './cast/gust.mjs';
 import { openScene } from './cast/play-page.mjs';
 import { openReadings } from './cast/readings-page.mjs';
 import { wardrobeCss } from './cast/page.mjs';
@@ -276,6 +277,7 @@ const spotlightStudioRoute = new RegExp(`^/studio/spotlight(?:/(${uuid})(?:/(ent
 const guestReviewRoute = new RegExp(`^/studio/projects/(${uuid})/guest-review$`);
 const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation|decisions|assets|web-import|release-history)(?:/(${uuid})/(review|publish|destination|web-download|public-dialogue|release-details|listing-preview|release-cover|release-draft|discard-release-draft|desktop-startup|android-startup|google-play-test))?)?$`);
 const canvasQuestionRoute = new RegExp(`^/studio/projects/(${uuid})/conversation/question/(brief|handoff)/(${uuid})$`);
+const bellRoute = new RegExp(`^/studio(?:/projects/(${uuid})/missions/(${uuid}))?/second-bell$`);
 const releaseCheckInRoute = new RegExp(`^/studio/projects/(${uuid})/conversation/release-check$`);
 const canvasReplyPlanRoute = new RegExp(`^/studio/projects/(${uuid})/conversation/plan/(${uuid})$`);
 const gameDesignRoute = new RegExp(`^/studio/projects/(${uuid})/game-design(?:/([1-9][0-9]{0,14})(?:/(download|plan))?)?$`);
@@ -1288,7 +1290,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       if (method === 'GET' && path.startsWith('/cast/')) {
         const script = castModule(path);
         if (script) {
-          response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+          response.setHeader('Content-Type', path.endsWith('.css') ? 'text/css; charset=utf-8' : 'text/javascript; charset=utf-8');
           response.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
           return response.end(await script);
         }
@@ -1740,6 +1742,28 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           });
           if (!response.destroyed) return canvasReply(response, result);
           return;
+        }
+        const bell = path.match(bellRoute);
+        if (bell) {
+          const [, projectId, missionId] = bell;
+          if (projectId) {
+            const detail = store.missions.details(projectId, missionId);
+            if (!detail.complete || detail.canvasQuestion?.delegate !== 'custom' || !detail.canvasQuestion.watchPlay) {
+              throw new StudioError('Open a completed crew handoff with both cues.', 409);
+            }
+            back = `/studio/projects/${projectId}/missions/${missionId}`;
+          }
+          if (method === 'GET') {
+            response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'");
+            return page(response, bellPage(back));
+          }
+          if (method !== 'POST' || projectId) throw new StudioError('Open the exercise to download it.', 405);
+          await formData(request, 128, []);
+          const output = await bellFile();
+          if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.', 401);
+          response.setHeader('Content-Type', 'text/html; charset=utf-8');
+          response.setHeader('Content-Disposition', 'attachment; filename="the-second-bell.html"');
+          return response.end(output);
         }
         const example = path.match(/^\/studio\/idea\/example\/([a-z]+)$/u);
         if (example && Object.hasOwn(threeStarters, example[1])) {
