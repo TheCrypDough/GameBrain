@@ -86,7 +86,7 @@ test('specialists can question a choice without changing the action or asserting
     watchPlay:{film:'Cut to the ferry',play:'Fresh press'}, next:'independent-evidence-reviewer' },
     delegatedTask:{ lead:'Project Lead',previous:{author:'Controls Designer',text:'Does the glow disappear?'} } });
   const pick = (question, extra) => job.read(JSON.stringify({response:'change',pick:'rapid',question,...extra}));
-  for (const value of ['Does Input.is_action_pressed work?', 'Which frame 50?', 'Could we say we tested this?',
+  for (const value of ['Does Input.is_action_pressed work?', 'Which frame 50?', 'Could we say we tested this?', 'Could Mina have missed the cue?',
     'Does the glow disappear?', 'Use this new API.']) assert.throws(()=>pick(value));
   const good = 'Would a held button count twice?';
   assert.throws(()=>pick(good,{pick:'globalState'}));
@@ -289,6 +289,10 @@ test('a private Godot study hands its question to a separate, approval-bound sam
     await tab.getByRole('link', { name: 'Try Watch & play in The Second Bell' }).tap();
     await tab.waitForURL(origin + practice);
     const live = tab.locator('#takeover');
+    await live.evaluate(el=>{
+      window.phases=[];
+      el.addEventListener('handoff', e=>window.phases.push(e.detail));
+    });
     await live.tap();
     await tab.keyboard.down('Space');
     await tab.getByText('Turn now', { exact:true }).filter({ visible:true }).waitFor({ timeout:5000 });
@@ -296,6 +300,7 @@ test('a private Godot study hands its question to a separate, approval-bound sam
     assert.equal(await tab.locator('#records button').count(), 0);
     await tab.keyboard.up('Space');
     assert.equal(await tab.locator('#records button').count(), 0, 'Releasing Skip must not turn the character');
+    assert.deepEqual(await tab.evaluate(()=>window.phases.map(e=>[e.phase,e.cause??null])),[['watch',null],['control','skip']]);
     const mark=tab.locator('#input-mark');
     await mark.tap();
     const note=tab.locator('#input-note [name=note]');
@@ -382,6 +387,7 @@ test('a private Godot study hands its question to a separate, approval-bound sam
     if (i>1) assert.equal(call.delegatedTask.previous.author,debrief.tasks[i-1].specialist);
   }
   assert.match(debrief.tasks.at(-1).answer,/Hold Skip across the cut/u);
+  assert.equal((await send(waitingPath+'/second-bell',{})).status,409);
   assert.deepEqual(get(checkId).controlTrial.result,result);
   const zero = await send(practice,{ ...info, requestId:randomUUID(), cause:'skip', handover:'0', turn:'0', through:'0' });
   assert.equal(zero.status,303);

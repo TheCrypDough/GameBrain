@@ -143,6 +143,10 @@ function draw({mode,state,cue,frame,length,change},force=false){
     label('takeover',intro?'Skip to play':combined?'Turn now':'Watch & play');
     el('takeover').disabled=Boolean(combined && !running);
     el('takeover').classList.toggle('live',Boolean(combined));
+    // Let an optional cue comparison change presentation without driving the clock.
+    el('takeover').dispatchEvent(new CustomEvent('handoff',{detail:{
+      phase:intro?'watch':combined?'control':'other',cause:change?.cause
+    }}));
     el('turn').disabled=!running;
     el('pause').disabled=ready;
     rail.disabled=waiting;

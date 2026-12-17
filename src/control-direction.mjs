@@ -57,6 +57,12 @@ const brief = {
   'godot-specialist':'Choose which events to trace on a copy. No input changes or diagnosis.',
   'independent-evidence-reviewer':'Choose a test that could expose a problem in the earlier advice.'
 };
+const inquiry = {
+  editor:'Ask about one visible detail at the edge of the picture. Begin with Which or What.',
+  'controls-designer':'Ask about the words on the new control. Begin with How or Could.',
+  'godot-specialist':'Ask about the path of one input event through the scene. Begin with Which or Where.',
+  'independent-evidence-reviewer':'Ask how to disprove the proposal in a future playtest. Begin with What or Would.'
+};
 const schema = properties => ({ type:'object', properties, required:Object.keys(properties), additionalProperties:false });
 const select = options => ({type:'string', enum:Object.keys(options)});
 const guidance = 'Use the creator’s problem, target, cues and practice note. The Godot scores are for a simulated sample only. ' +
@@ -87,8 +93,8 @@ export function inputDirection(work) {
     packet:{ options },
     guidance: guidance+'You are the '+findSpecialist(roleId).name+'. '+brief[roleId]+' '+
       'Read your assignment and the preceding suggestion. Choose keep to extend or change to challenge. '+
-      'In question ask one short, original question about how a person might read this moment in the creator’s scene. '+
-      'Begin with Can, Could, Does, How, What, Which, When or Would. No instructions, code, numbers, diagnoses or results.',
+      'Write one question for a FUTURE test of the proposed change in the original project. '+inquiry[roleId]+' '+
+      'No speculation about past experience. Do not repeat the previous question. No instructions, code, numbers, diagnoses or results.',
     format:schema({ response:select(reactions), pick:select(options),
       question:{type:'string',minLength:10,maxLength:170} }),
     read(raw) {
@@ -101,10 +107,10 @@ export function inputDirection(work) {
       checkProposalVoice(question);
       checkTransfer(question);
       if (question.length>170 || question.length<10 ||
-          !/^(?:can|could|does|how|what|which|when|would)\b[^\d?!<>{}_()\[\];]+\?$/iu.test(question) ||
-          /\b(?:input\.|api\b|frame[s]?\b|fps\b|code\b|script\b)/iu.test(question) ||
+          !/^(?:can|could|does|how|what|which|when|where|would)\b[^\d?!<>{}_()\[\];]+\?$/iu.test(question) ||
+          /\b(?:input\.|api\b|frames?\b|fps\b|code\b|script\b|missed\b|noticed\b|was\b|were\b|did\b|had\b|have (?:been|seen|felt|thought|mistaken|heard|waited)\b)/iu.test(question) ||
           work.delegatedTask.previous?.text.includes(question)) {
-        throw new Error('Ask one new question in plain language about what the player notices. Start with Could and end with a question mark. No technical terms.');
+        throw new Error(inquiry[roleId]+' End with a question mark. No past tense or code.');
       }
       const {watchPlay, next} = work.creatorHandoff;
       const previous = work.delegatedTask.previous?.author ?? work.delegatedTask.lead;
