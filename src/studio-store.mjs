@@ -14,7 +14,7 @@ import { audienceSchema, createAudienceStore, destinationActivitySchema, experie
 import { createSteamCampaignStore, steamCampaignSchema } from './steam-campaign.mjs';
 import { artDirectionSchema, artReplacementSchema, createArtDirectionStore } from './art-direction-store.mjs';
 import { createGameDesignStore, gameDesignSchema } from './game-design-store.mjs';
-import { createProjectDecisions, projectDecisionSchema } from './project-decisions.mjs';
+import { createProjectDecisions, projectDecisionSchema, decisionSourceSchema } from './project-decisions.mjs';
 import { readStudioOverview } from './studio-overview.mjs';
 import { automaticToolSearchSchema, createToolSearchStore, toolSearchSchema } from './tool-search.mjs';
 import { createStoryboardStore, storyboardSchema } from './storyboard-store.mjs';
@@ -292,7 +292,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 108) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > 109) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -415,6 +415,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 105) db.exec(rehearsalSaveSchema);
       if (version <= 106) db.exec(crewComparisonSchema);
       if (version <= 107) db.exec(characterDesignSchema);
+      if (version <= 108) db.exec(decisionSourceSchema);
     });
   } catch (error) {
     db.close();
@@ -691,7 +692,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const artDirection = createArtDirectionStore(db, write, project);
   const releaseCovers = createReleaseCoverStore(db, write, revision);
   const gameDesign = createGameDesignStore(db, write, project);
-  const projectDecisions = createProjectDecisions(db, write, project);
+  const projectDecisions = createProjectDecisions(db, write, project,
+    (projectId, taskId) => missions.canvasQuestionSource(projectId, 'handoff', taskId));
   const toolSearch = createToolSearchStore(db, write, project);
   const rehearsalSaves = createRehearsalSaves(db, (...args) => missions.rehearsalReview(...args));
   const storyboards = createStoryboardStore(db, write, project, projectBrief, rehearsalSaves);

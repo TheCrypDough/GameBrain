@@ -156,8 +156,8 @@ test('a 107 card survives upgrade, relocated recovery and rollback with its own 
   } finally { upgraded.close(); }
   const snapshot = join(workspace, 'snapshot');
   const other = join(workspace, 'other');
-  assert.equal((await backupStudio(host, snapshot)).schema, 108);
-  assert.equal((await restoreStudioBackup(snapshot, other)).schema, 108);
+  assert.equal((await backupStudio(host, snapshot)).schema, 109);
+  assert.equal((await restoreStudioBackup(snapshot, other)).schema, 109);
   const copy = openStudio(join(other, 'studio.sqlite'));
   try {
     const design = copy.designs.get(project, character.id, saved.id);

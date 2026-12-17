@@ -216,7 +216,7 @@ const filmProgressScript = await readFile(new URL('./film-progress.js', import.m
 const outcomeReplayScript = await readFile(new URL('./film-outcome-browser.js', import.meta.url), 'utf8');
 const filmMomentScript = await readFile(new URL('./film-moment.js', import.meta.url), 'utf8');
 const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'crew-search.mjs', 'stage-player.js', 'replay-render.js', 'crew-comparison.js', 'rehearsal-crew.js', 'plan-stage-player.js',
-  'sound-audition.js', 'film-sound-editor.js', 'sound-room.js', 'listening-room.js', 'icon-workshop.js', 'voice-audition.js', 'shot-playback.js', 'research-excerpts.js', 'research-frames.js'].map(async file =>
+  'sound-audition.js', 'film-sound-editor.js', 'sound-room.js', 'listening-room.js', 'icon-workshop.js', 'voice-audition.js', 'shot-playback.js', 'research-excerpts.js', 'research-frames.js', 'reply-decision.js'].map(async file =>
   ['/' + file, await readFile(new URL('./' + file, import.meta.url), 'utf8')])));
 const comparisonGuideScript = await readFile(new URL('./comparison-guide.js', import.meta.url), 'utf8');
 const comparisonPracticeScript = await readFile(new URL('./comparison-practice.js', import.meta.url), 'utf8');
@@ -7862,9 +7862,20 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           back = `/studio/projects/${projectId}`;
           if (resource === 'decisions' && !revisionId) {
             back += '/decisions';
-            if (method === 'GET') return page(response, projectDecisionsPage(store.projectDecisions.history(projectId, Number(url.searchParams.get('page') ?? 1))));
+            const reply = url.searchParams.get('reply');
+            if (method === 'GET') {
+              const model = reply !== null ? { project: store.project(projectId), reply: store.projectDecisions.fromReply(projectId, reply) }
+                : store.projectDecisions.history(projectId, Number(url.searchParams.get('page') ?? 1));
+              if (model.reply) response.setHeader('Content-Security-Policy',
+                response.getHeader('Content-Security-Policy') + "; script-src 'self'");
+              return page(response, projectDecisionsPage(model));
+            }
             if (method === 'POST') {
-              const id = store.projectDecisions.record(projectId, await formData(request));
+              const fields = await formData(request);
+              if (fields.reply !== undefined || (reply === null && fields.digest !== undefined)) {
+                throw new StudioError('Reopen the reply to record a decision.');
+              }
+              const id = store.projectDecisions.record(projectId, reply === null ? fields : { ...fields, reply });
               return redirect(response, `${back}#decision-${id}`);
             }
           }

@@ -1200,6 +1200,17 @@ section#render-copy { margin-top: 24px; border-top: 1px solid var(--rule); paddi
 [data-add-asset][hidden] { display: none; }
 [data-asset-rows] fieldset { min-width: 0; margin: 0 0 1rem; }
 .finding-capture [data-capture], .finding-capture [data-image-preview] { margin-bottom: 12px; }
+.reply-decision > section { min-width: 0; overflow-wrap: anywhere; }
+.reply-decision details { margin: 12px 0; }
+.reply-decision summary { cursor: pointer; }
+.reply-decision .decision-excerpt { margin: 16px 0; padding: 0 14px; border-left: 3px solid var(--accent);
+  max-height: clamp(10rem, 42dvh, 26rem); overflow-y: auto; }
+.reply-decision form { margin-top: 16px; }
+.reply-decision :is(form, label, select, input, textarea, [data-excerpts]) { min-width: 0; max-width: 100%; }
+.reply-decision [data-excerpts]:not([hidden]) { display: grid; gap: 8px; grid-template-columns: minmax(0,1fr); }
+.reply-decision [data-add-passage] { justify-self: start; min-height: 44px; margin-bottom: 12px; }
+.reply-decision [role=status]:empty { display: none; }
+
 .prose { white-space: pre-wrap; overflow-wrap: anywhere; }
 .artifact-list li, .revision details code { overflow-wrap: anywhere; }
 .review-video { display: block; width: 100%; max-height: 65vh; background: #000; }

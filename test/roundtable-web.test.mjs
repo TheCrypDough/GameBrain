@@ -874,7 +874,7 @@ async function firstTimePlayer({ app, page, browser, fixed, fault, returnPath, p
   const relocated = join(app.root, 'restored');
   await backupStudio(app.state, archive);
   const manifest = await restoreStudioBackup(archive, relocated);
-  assert.equal(manifest.schema, 108);
+  assert.equal(manifest.schema, 109);
   const restored = openStudio(join(relocated, 'studio.sqlite'), { stateDirectory: relocated });
   try {
     const report = restored.browserQaJobs.get(project, fixed.id);

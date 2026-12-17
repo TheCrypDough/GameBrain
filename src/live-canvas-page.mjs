@@ -104,6 +104,7 @@ function postRow(base, post, { leads, roundtable, scopeId, mode, prototypes, fil
       ${mission ? `<a ${open} href="${mission}${handoff ? '#task-' + id : ''}">${post.lead_proposal ? 'Compare proposals' : e(post.mission_title)}</a>` : ''}
       ${post.automatic_tool_search_mission ? `<a ${open} href="${base}/missions/${e(post.automatic_tool_search_mission)}">Tool search</a>` : ''}
       ${brief || handoff ? `<a ${open} href="${canvasQuestionLink(base, post.kind, post.id)}">Ask specialists</a>` : ''}
+      ${handoff && post.reply_role && !post.lead_proposal ? `<a ${open} href="${base}/decisions?reply=${id}">Use in a decision</a>` : ''}
       ${handoff && !post.lead_proposal ? `<a ${open} href="${canvasReplyPlanLink(base, post.id)}">Plan from reply</a>` : ''}
       ${brief && prototypes && !post.note_revision ? `<a ${open} href="${base}/prototype/${id}">Build prototype</a>` : ''}
       ${filmProject ? filmBriefLinks(base, post, open) : ''}
