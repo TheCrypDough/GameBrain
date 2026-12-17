@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
+import { rehearsalLibrarySchema } from './cast/rehearsal-library.mjs';
 import { pairedIdeaSchema, readIdea } from './idea-paths.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { matchesPreviewCheck } from './browser-qa-plan.mjs';
@@ -273,6 +274,8 @@ const conversationPageSize = 30;
 const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const now = () => new Date().toISOString();
 
+export const studioSchemaVersion = 110;
+
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
   db.exec('PRAGMA busy_timeout = 3000');
@@ -292,7 +295,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   try {
     write(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      if (version > 109) throw new Error(`Unsupported Studio database version ${version}.`);
+      if (version > studioSchemaVersion) throw new Error(`Unsupported Studio database version ${version}.`);
       if (version === 0) db.exec(schema);
       if (version <= 1) db.exec(missionSchema);
       if (version <= 2) db.exec(buildEvidenceSchema);
@@ -416,6 +419,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 106) db.exec(crewComparisonSchema);
       if (version <= 107) db.exec(characterDesignSchema);
       if (version <= 108) db.exec(decisionSourceSchema);
+      if (version <= 109) db.exec(rehearsalLibrarySchema);
     });
   } catch (error) {
     db.close();

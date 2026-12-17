@@ -18,7 +18,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { checkCueReview, checkFilmTime, cueStudy, editorialAdvice } from '../src/film-feedback.mjs';
-import { openStudio } from '../src/studio-store.mjs';
+import { openStudio, studioSchemaVersion } from '../src/studio-store.mjs';
 import { comparisonReceipt } from '../src/studio-pages.mjs';
 
 test('a first choice invitation belongs to one host, closes with its assets and saves only on send', () => {
@@ -588,7 +588,7 @@ test('schema 95 upgrades a playable idea and its edited draft without inventing 
   } finally { upgraded.close(); }
   const check = new DatabaseSync(file);
   try {
-    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 109);
+    assert.equal(check.prepare('PRAGMA user_version').get().user_version, studioSchemaVersion);
     assert.deepEqual(check.prepare('PRAGMA foreign_key_check').all(), []);
   } finally { check.close(); }
 });
@@ -619,7 +619,7 @@ test('an upgrade preserves an existing untimed audience note, finding and listin
     assert.deepEqual(upgraded.comparisons.forFinding(project, finding), []);
   } finally { upgraded.close(); }
   const check = new DatabaseSync(file, { readOnly: true });
-    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 109);
+    assert.equal(check.prepare('PRAGMA user_version').get().user_version, studioSchemaVersion);
   assert.deepEqual(check.prepare('PRAGMA foreign_key_check').all(), []);
   check.close();
 });

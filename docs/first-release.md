@@ -3040,6 +3040,12 @@ With `GAMEBRAIN_BLENDER` set to Blender on the Studio host, choose **Build and d
 
 Open it in Blender. Press **Shift + Left Arrow** to return to frame 0, then **Space**. The 144 frames run at 24 fps. Watch for the first bell at 16 and the turn at 54. Open the Video Sequencer and mute the score. Can you still read Mina's decision? Select PlayCamera and press **Ctrl + Numpad 0** over the viewport to compare the same timing through the other lens. For a player-controlled turn, use the Godot project below. Studio's picture renderer leaves the audio to the film mix.
 
+**Save scene and mix to Library** creates two linked versions for the take you choose. The Blender file keeps the editable tracks. The WAV is the six-second film mix from the same camera kit. A, B and the version without music are separate choices. On a repeat save Studio checks the existing files and pins them again. If only one is pinned, **Pin both again** reunites them. Either Library entry links back to its partner and the original rehearsal.
+
+Choose **Frame the turn in Blender shots** to work with the Blender Camera and Shots Specialist. The form opens on the saved scene, FilmCamera and frames 54 to 77. Try PlayCamera on those frames to compare the same turn. Draft the render under the project's current scope. The render is a silent picture preview. Open **Film mix** for the full soundtrack. A save alone never starts a render or publishes the result.
+
+Studio schema 110 records each pair against its own storyboard message, optional score mission and selected take. Existing pins keep their identities. Studio never infers links from a filename. Stop the Studio and back up its database and managed assets together before upgrading a populated host. For rollback, restore the previous backup into a separate directory and use the matching older Studio version.
+
 To check the native handoff locally, set `GAMEBRAIN_TEST_BLENDER` to the executable and `GAMEBRAIN_TEST_FFMPEG=1`, then run `node --test test/camera-kit.test.mjs test/score.test.mjs`. The test reopens both files away from the temporary stems, checks the strip positions and compares each stereo sample to the rehearsal.
 
 **Download Blender and Godot kit** takes the two cameras into an editable scene. Unzip it into a new folder. Both cameras use a single performance at 24 fps. The package contains original practice geometry and sound. Your title, private instructions, stills, cue lines and recorded turns stay behind.

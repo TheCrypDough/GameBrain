@@ -184,7 +184,7 @@ export function createLibraryFiles({ sourceDirectory, storageDirectory }) {
         await handle.close();
       }
     },
-    async retainMaterialMaps(files, save) {
+    async retainGeneratedSet(files, save) {
       // Stage the whole set before the Library transaction. On a retry, an
       // existing verified version wins and its new duplicate is disposable.
       const staged = [];
@@ -193,7 +193,7 @@ export function createLibraryFiles({ sourceDirectory, storageDirectory }) {
         for (const { filename, bytes } of files) {
           staged.push(await retainBuffer(filename, bytes, snapshot => ({ ...snapshot, versionId: snapshot.id })));
         }
-        saved = save(staged);
+        saved = await save(staged);
         return saved;
       } finally {
         for (const item of staged) {

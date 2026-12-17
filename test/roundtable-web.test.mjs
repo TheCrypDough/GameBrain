@@ -26,7 +26,7 @@ import { draftAssignments, proposeTogether, validateSourceProposal } from '../sr
 import { readSelected } from '../src/source-files.mjs';
 import { applyReviewedSource, createSourceReviewRunner, sourceSpecialist } from '../src/source-review.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
-import { openStudio } from '../src/studio-store.mjs';
+import { openStudio, studioSchemaVersion } from '../src/studio-store.mjs';
 import { backupStudio, restoreStudioBackup } from '../src/studio-recovery.mjs';
 import { createWebBuilds, webBuildFingerprint } from '../src/web-build.mjs';
 import { createWorkbenchFiles } from '../src/workbench-files.mjs';
@@ -874,7 +874,7 @@ async function firstTimePlayer({ app, page, browser, fixed, fault, returnPath, p
   const relocated = join(app.root, 'restored');
   await backupStudio(app.state, archive);
   const manifest = await restoreStudioBackup(archive, relocated);
-  assert.equal(manifest.schema, 109);
+  assert.equal(manifest.schema, studioSchemaVersion);
   const restored = openStudio(join(relocated, 'studio.sqlite'), { stateDirectory: relocated });
   try {
     const report = restored.browserQaJobs.get(project, fixed.id);

@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { createStudioServer } from '../src/studio-server.mjs';
-import { openStudio } from '../src/studio-store.mjs';
+import { openStudio, studioSchemaVersion } from '../src/studio-store.mjs';
 
 const testChromium = process.env.GAMEBRAIN_TEST_CHROMIUM;
 
@@ -47,7 +47,7 @@ test('schema 81 preserves existing linked releases without assuming a player con
   } finally { upgraded.close(); }
   const check = new DatabaseSync(file, { readOnly: true });
   try {
-    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 109);
+    assert.equal(check.prepare('PRAGMA user_version').get().user_version, studioSchemaVersion);
     assert.equal(check.prepare('SELECT count(*) AS total FROM feedback_result').get().total, 1);
     assert.deepEqual(check.prepare('PRAGMA foreign_key_check').all(), []);
   } finally { check.close(); }

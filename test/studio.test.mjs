@@ -9,7 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { createStudioSessions } from '../src/studio-sessions.mjs';
-import { openStudio } from '../src/studio-store.mjs';
+import { openStudio, studioSchemaVersion } from '../src/studio-store.mjs';
 import { releaseManifestName } from '../src/release-artifacts.mjs';
 import { verifyRevisionBuild } from '../src/revision-build-evidence.mjs';
 
@@ -19,6 +19,41 @@ const project = {
 const first = { label: '0.1', destination: 'browser', url: 'https://example.com/beacon/1', notes: 'First build.' };
 const approval = { reviewer: 'QA lead', decision: 'accepted', evidence: 'Checked the identified build.' };
 const loginKey = 'test-local-key-for-studio-only';
+
+test('schema 109 preserves existing pins without guessing rehearsal links from names', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'gb-rehearsal-upgrade-'));
+  const file = join(root, 'studio.sqlite');
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const store = openStudio(file);
+  const id = store.createProject(project);
+  let assets;
+  try {
+    for (const [kind, ext] of [['model', 'blend'], ['audio', 'wav']]) {
+      const pin = store.library.save(null, { title: 'The Second Bell', label: 'Score A', tool: 'GameBrain · Blender 5.3.1' },
+        { id: randomUUID(), filename: 'the-second-bell-score-A.' + ext, kind, preview: null, size: 10, sha256: 'a'.repeat(64) });
+      store.library.pin(id, pin.assetId, pin.versionId);
+    }
+    assets = store.library.projectAssets(id);
+  } finally { store.close(); }
+  const previous = new DatabaseSync(file);
+  try { previous.exec('DROP TABLE library_rehearsal; PRAGMA user_version = 109;'); } finally { previous.close(); }
+  const current = openStudio(file);
+  try {
+    assert.deepEqual(current.library.projectAssets(id), assets);
+    for (const item of assets) {
+      assert.throws(() => current.library.rehearsals.preview(id, item.version_id), { status: 409 });
+      assert.equal(current.library.details(item.id).versions[0].rehearsal_project, null);
+    }
+  } finally { current.close(); }
+  const check = new DatabaseSync(file);
+  try {
+    assert.equal(check.prepare('PRAGMA user_version').get().user_version, studioSchemaVersion);
+    assert.equal(check.prepare('SELECT COUNT(*) AS n FROM library_rehearsal').get().n, 0);
+    assert.deepEqual(check.prepare('PRAGMA foreign_key_check').all(), []);
+    check.exec('PRAGMA user_version = ' + (studioSchemaVersion + 1));
+  } finally { check.close(); }
+  assert.throws(() => openStudio(file), /Unsupported Studio database version/u);
+});
 
 test('schema 108 preserves existing decisions without attaching an invented source', async t => {
   const root = await mkdtemp(join(tmpdir(), 'gb-decision-upgrade-'));
@@ -44,7 +79,7 @@ test('schema 108 preserves existing decisions without attaching an invented sour
   } finally { upgraded.close(); }
   const check = new DatabaseSync(file, {readOnly:true});
   try {
-    assert.equal(check.prepare('PRAGMA user_version').get().user_version,109);
+    assert.equal(check.prepare('PRAGMA user_version').get().user_version,studioSchemaVersion);
     assert.equal(check.prepare('SELECT COUNT(*) AS n FROM project_decision_source').get().n,0);
     assert.deepEqual(check.prepare('PRAGMA foreign_key_check').all(),[]);
   } finally { check.close(); }
@@ -74,7 +109,7 @@ for (const version of [101, 103, 104, 105, 106]) test(`schema ${version} adds pr
   } finally { upgraded.close(); }
   const check = new DatabaseSync(file, { readOnly: true });
   try {
-    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 109);
+    assert.equal(check.prepare('PRAGMA user_version').get().user_version, studioSchemaVersion);
     assert.equal(check.prepare('SELECT COUNT(*) AS n FROM crew_test_result').get().n, 0);
     assert.equal(check.prepare('SELECT COUNT(*) AS n FROM crew_test_direction').get().n, 0);
     assert.equal(check.prepare('SELECT COUNT(*) AS n FROM invitation_draft').get().n, 0);

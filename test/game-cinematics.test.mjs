@@ -32,7 +32,7 @@ import { specialistConsultant } from '../src/specialist-roster.mjs';
 import { storyGame, storyVersion } from '../src/story-game.mjs';
 import { storyProject } from '../src/story-project.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
-import { openStudio } from '../src/studio-store.mjs';
+import { openStudio, studioSchemaVersion } from '../src/studio-store.mjs';
 import { threeGame, threeVersion } from '../src/three-game.mjs';
 import { threeStarters } from '../src/three-starters.mjs';
 import { courierGame, courierVersion } from '../src/sky-courier.mjs';
@@ -149,7 +149,7 @@ test('schema 99 keeps a saved project and starts with no invented player respons
   try { assert.deepEqual(migrated.latestRevision(project), revision); } finally { migrated.close(); }
   const db = new DatabaseSync(file, { readOnly: true });
   try {
-    assert.equal(db.prepare('PRAGMA user_version').get().user_version, 109);
+    assert.equal(db.prepare('PRAGMA user_version').get().user_version, studioSchemaVersion);
     assert.equal(db.prepare('SELECT count(*) AS n FROM return_response').get().n, 0);
     assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
   } finally { db.close(); }

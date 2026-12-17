@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -11,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import yauzl from 'yauzl';
 import { mix as ambientMix, score as soundBed } from '../src/cast/gust-sound.mjs';
-import { createBlenderRunner } from '../src/blender-runner.mjs';
+import { blenderSpecialist, createBlenderRunner } from '../src/blender-runner.mjs';
 import { createFilmRunner, ffmpegSpecialist } from '../src/film-runner.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
@@ -22,6 +22,7 @@ import { scoreFile } from '../src/score-output.mjs';
 import { instruments, scoreSketch, melodyText } from '../src/score-sketch.mjs';
 import { specialistConsultant } from '../src/specialist-roster.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
+import { backupStudio, restoreStudioBackup } from '../src/studio-recovery.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 
 const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
@@ -146,10 +147,11 @@ async function studio(t, media = 'film', withRender = false, native = false) {
     }
   } });
   const film = withRender ? createFilmRunner({ jobs: store.ffmpegJobs, scratchRoot: join(root, 'work'), libraryFiles, reviewMedia }) : undefined;
-  const blender = native && blenderPath ? createBlenderRunner({
+  const blender = native === true && blenderPath ? createBlenderRunner({
     executable: blenderPath, libraryFiles, reviewMedia, scratchRoot: join(root, 'blender'), jobs: store.blenderJobs
   }) : undefined;
   const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, localText, ffmpeg: film, blender });
+  if (typeof native === 'function') runner.rehearsalScene = native;
   const worker = createMissionWorker({ missions, runner, interval: 0 });
   const key = randomUUID();
   const server = createStudioServer({ store, runner, reviewMedia, libraryFiles, accessKey: key }).listen(0, '127.0.0.1');
@@ -180,8 +182,8 @@ async function studio(t, media = 'film', withRender = false, native = false) {
   const base = '/studio/projects/' + project;
   const path = base + '/content/score';
   const scope = mode => missions.saveScope(project, { workspace: root, mode,
-    agentIds: [specialistConsultant.id, ...(film ? [ffmpegSpecialist.id] : [])],
-    actions: ['plan', ...(film ? ['render'] : [])] });
+    agentIds: [specialistConsultant.id, ...(film ? [ffmpegSpecialist.id] : []), ...(blender ? [blenderSpecialist.id] : [])],
+    actions: ['plan', ...(film || blender ? ['render'] : [])] });
   const scopeId = scope('mission');
   const complete = async (id, approve = true) => {
     const get = () => missions.details(project, id);
@@ -221,7 +223,7 @@ async function studio(t, media = 'film', withRender = false, native = false) {
     return missions.scores.handoff(project, id);
   };
   return { root, store, database, storageDirectory, missions, packets, scope, scopeId, project, other,
-    origin, base, path, send, post, page, complete, crew };
+    origin, base, path, send, post, page, complete, crew, shutdown: async () => { await cleanup(); cleanup = undefined; } };
 }
 
 const brief = 'Try bowed strings in D minor. What if the last note stays unresolved?';
@@ -511,7 +513,11 @@ test('combine only a selected in-project score and storyboard pair into an edita
   assert.equal((await send(build, { stamp: original, side: 'B' })).status, 409);
   assert.equal((await send(build, { stamp, side: 'off' })).status, 409);
   assert.equal(both.includes('Build and download .blend'), Boolean(blenderPath));
-  if (!blenderPath) assert.equal((await send(build, { stamp, side: 'B' })).status, 409);
+  if (!blenderPath) {
+    assert.equal((await send(build, { stamp, side: 'B' })).status, 409);
+    assert.equal((await send(camera + '/blender/keep?score=' + id, { stamp, side: 'B' })).status, 409);
+    assert.ok(!both.includes('Save scene and mix to Library'));
+  }
   const bundle = await send(kit, { stamp, side: 'B' });
   assert.equal(bundle.status, 200);
   assert.match(bundle.headers.get('content-disposition'), /score-B\.zip/u);
@@ -639,8 +645,158 @@ test('combine only a selected in-project score and storyboard pair into an edita
     await tab.setViewportSize({ width, height });
     assert.ok(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   }
+  if (blenderPath) {
+    await tab.setViewportSize({ width: 320, height: 812 });
+    await tab.getByRole('button', { name: 'Save scene and mix to Library' }).tap();
+    await tab.waitForURL(origin + linked + '#library-B', { timeout: 45000 });
+    const [take] = store.library.rehearsals.forCamera(project, stamp);
+    const scene = await readFile(join(root, 'library', take.scene_version));
+    assert.ok(scene.includes(music) && !scene.includes(scoreFile(choices, 'A', 'wav')));
+    assert.ok((await readFile(join(root, 'library', take.mix_version))).equals(files['film.wav']));
+    assert.equal(await tab.locator('#library-B').count(), 1);
+    assert.ok(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await tab.getByRole('link', { name: 'Frame the turn in Blender shots' }).tap();
+    await tab.waitForURL(origin + base + '/content/shots?rehearsal=' + take.scene_version);
+    assert.equal(await tab.locator('select[name=versionId]').inputValue(), take.scene_version);
+    assert.equal(await tab.locator('input[name=camera]').inputValue(), 'FilmCamera');
+    assert.equal(await tab.locator('input[name=startFrame]').inputValue(), '54');
+    assert.equal(await tab.locator('input[name=endFrame]').inputValue(), '77');
+    assert.equal(await tab.locator('select[name=format]').inputValue(), 'landscape');
+    if (ffmpeg) {
+      const shotMission = await post(base + '/content/shots', {
+        versionId: take.scene_version, title: 'The second bell', camera: 'FilmCamera', scene: '',
+        format: 'landscape', startFrame: '54', endFrame: '55'
+      });
+      assert.equal(store.content.blenderRenders(project).length, 0);
+      const result = await complete(shotMission.split('/').at(-1));
+      assert.equal(result.complete, true);
+      const [render] = store.content.blenderRenders(project);
+      assert.equal(render.blender.startFrame, 54);
+      assert.equal(render.blender.endFrame, 55);
+      assert.equal(render.blender.cuts[0].camera, 'FilmCamera');
+      assert.equal(render.preview.type, 'video/mp4');
+    }
+    await tab.getByRole('link', { name: 'Return to the rehearsal' }).tap();
+    await tab.waitForURL(origin + linked + '#library-B');
+  }
   await tab.getByRole('link', { name: 'Remove score' }).click();
   await tab.waitForURL(origin + camera);
   assert.equal(await tab.locator('#comparison').count(), 0);
   assert.deepEqual(errors, []);
+});
+
+test('a private rehearsal saves two exact versions, reuses verified files and travels with its project', { timeout: 90000 }, async t => {
+  const builds = [];
+  const compile = async (dir, file, [, side]) => {
+    builds.push(side);
+    const tracks = ['sea', 'wind', 'bells', ...(side === 'off' ? [] : ['music'])];
+    const data = await Promise.all(tracks.map(name => readFile(join(dir, name + '.wav'))));
+    await writeFile(file, Buffer.concat([Buffer.from('BLENDER' + side), ...data]), { flag: 'wx' });
+    return '5.3.1';
+  };
+  const { root, store, project, other, base, path, send, post, scopeId, complete, shutdown } = await studio(t, 'film', false, compile);
+  const board = randomUUID(), message = randomUUID();
+  const artist = base + '/team/storyboard-artist';
+  store.projectDecisions.record(project, { id: board, title: 'Keep these directions private', outcome: 'accepted',
+    direction: 'Film · At the second bell\nPlay · Only when I turn\nKeep the violin hidden.', rationale: 'Wait.' });
+  await post(artist, { id: message, panel: board, message: 'Give one board panel each for Film and Play. Under 35 words.' });
+  await complete(store.missions.consultations.thread(project, 'storyboard-artist', 1).messages[0].mission_id);
+  const camera = artist + '/' + message + '/camera';
+  const score = (await post(path, { scopeId, requestId: randomUUID(), brief })).split('/').at(-1);
+  await complete(score);
+  const linked = camera + '?score=' + score;
+  const keep = camera + '/blender/keep';
+  const scored = keep + '?score=' + score;
+  const token = async link => /name="stamp" value="([0-9a-f]{64})"/u.exec(await (await send(link)).text())?.[1];
+  const plain = await token(camera), stamp = await token(linked);
+  assert.ok(plain && stamp && plain !== stamp);
+  const fields = { stamp, side: 'A' };
+  const assets = () => store.library.projectAssets(project);
+  assert.equal((await send(scored)).status, 405);
+  assert.equal((await send(scored, fields, { Cookie: '' })).status, 401);
+  assert.equal((await send(scored.replace(project, other), fields)).status, 404);
+  assert.equal((await send(scored, { ...fields, stamp: plain })).status, 409);
+  assert.equal((await send(scored, { stamp })).status, 400);
+  assert.equal((await send(scored, { ...fields, side: 'C' })).status, 409);
+  assert.equal((await send(keep, { ...fields, stamp: plain })).status, 400);
+  assert.deepEqual(builds, []);
+  assert.deepEqual(assets(), []);
+  assert.equal(await post(scored, fields), linked + '#library-A');
+  assert.equal(assets().length, 2);
+  assert.deepEqual(store.library.rehearsals.forCamera(other, stamp), []);
+  const [pair] = store.library.rehearsals.forCamera(project, stamp);
+  const { scene_asset: scene, scene_version: take, mix_asset: mix, mix_version: audio } = pair;
+  assert.equal(pair.score_mission, score);
+  assert.equal(pair.camera_message, message);
+  assert.equal(pair.blender, '5.3.1');
+  const stem = join(root, 'library');
+  const read = id => readFile(join(stem, id));
+  const original = await read(take);
+  const wave = await read(audio);
+  assert.ok(original.includes(scoreFile(choices, 'A', 'wav')));
+  assert.ok(!original.includes(scoreFile(choices, 'B', 'wav')));
+  assert.ok(!original.includes('Keep these directions'));
+  assert.equal(wave.readUInt16LE(22), 2);
+  assert.equal(wave.readUInt32LE(24), 48000);
+  assert.equal(wave.length, 44 + 6 * 48000 * 6);
+  const asset = '/studio/library/assets/';
+  for (const [id, url] of [[scene, asset + mix + '#version-' + audio], [mix, asset + scene + '#version-' + take]]) {
+    const page = await (await send(asset + id)).text();
+    assert.ok(page.includes(url) && page.includes(linked));
+  }
+  const shot = base + '/content/shots?rehearsal=' + take;
+  assert.equal((await send(shot)).status, 200);
+  assert.equal((await send(shot.replace(project, other))).status, 409);
+  assert.equal((await send(shot.replace(take, audio))).status, 409);
+  assert.equal((await send(shot + '&sequence=' + take)).status, 400);
+  assert.equal(await post(scored, fields), linked + '#library-A');
+  store.library.unpin(project, take);
+  assert.equal((await send(shot)).status, 409);
+  assert.match(await (await send(linked)).text(), /Pin both again/u);
+  assert.equal(await post(scored, fields), linked + '#library-A');
+  assert.equal(assets().length, 2);
+  assert.deepEqual(builds, ['A']);
+  assert.deepEqual((await readdir(stem)).sort(), [take, audio].sort());
+  // An interrupted pair must leave neither a new asset nor an orphaned file.
+  const database = new DatabaseSync(join(root, 'studio.sqlite'));
+  try {
+    database.exec("CREATE TRIGGER interrupt_pin BEFORE INSERT ON library_rehearsal BEGIN SELECT RAISE(ABORT, 'Test interruption'); END;");
+    assert.equal((await send(scored, { stamp, side: 'B' })).status, 500);
+    assert.equal(assets().length, 2);
+    assert.deepEqual((await readdir(stem)).sort(), [take, audio].sort());
+    assert.equal(database.prepare('SELECT COUNT(*) AS n FROM library_version').get().n, 2);
+    database.exec('DROP TRIGGER interrupt_pin;');
+  } finally { database.close(); }
+  await post(scored, { stamp, side: 'B' });
+  await post(keep, { stamp: plain });
+  assert.equal(assets().length, 6);
+  assert.deepEqual(builds, ['A', 'B', 'B', 'off']);
+  assert.deepEqual(store.library.rehearsals.forCamera(project, stamp).map(row => row.side), ['A', 'B']);
+  assert.equal(store.library.rehearsals.forCamera(project, plain)[0].score_mission, null);
+  store.library.unpin(project, audio);
+  const altered = Buffer.from(wave);
+  altered[104] ^= 1;
+  await writeFile(join(stem, audio), altered);
+  assert.equal((await send(scored, fields)).status, 409);
+  assert.equal(assets().length, 5);
+  assert.deepEqual(builds, ['A', 'B', 'B', 'off']);
+  await writeFile(join(stem, audio), wave);
+  await post(scored, fields);
+  assert.equal(assets().length, 6);
+  assert.equal((await readdir(stem)).length, 6);
+  await shutdown();
+
+  const recovery = await mkdtemp(join(tmpdir(), 'gamebrain-recover-take-'));
+  t.after(() => rm(recovery, { recursive: true, force: true }));
+  const backup = join(recovery, 'backup'), target = join(recovery, 'new-host');
+  await backupStudio(root, backup);
+  await restoreStudioBackup(backup, target);
+  const again = openStudio(join(target, 'studio.sqlite'));
+  try {
+    assert.deepEqual(again.library.rehearsals.preview(project, take), pair);
+    assert.equal(again.missions.consultations.panelPair(project, message).id, message);
+    assert.equal(again.missions.scores.proposal(project, score).id, score);
+    assert.ok((await readFile(join(target, 'library', audio))).equals(wave));
+    assert.ok((await readFile(join(target, 'library', take))).equals(original));
+  } finally { again.close(); }
 });

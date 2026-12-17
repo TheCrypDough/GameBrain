@@ -39,7 +39,7 @@ import { createReviewMedia } from '../src/review-media.mjs';
 import { specialistConsultant } from '../src/specialist-roster.mjs';
 import { backupStudio, restoreStudioBackup } from '../src/studio-recovery.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
-import { openStudio } from '../src/studio-store.mjs';
+import { openStudio, studioSchemaVersion } from '../src/studio-store.mjs';
 
 const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
 const native = process.env.GAMEBRAIN_TEST_BLENDER;
@@ -156,8 +156,8 @@ test('a 107 card survives upgrade, relocated recovery and rollback with its own 
   } finally { upgraded.close(); }
   const snapshot = join(workspace, 'snapshot');
   const other = join(workspace, 'other');
-  assert.equal((await backupStudio(host, snapshot)).schema, 109);
-  assert.equal((await restoreStudioBackup(snapshot, other)).schema, 109);
+  assert.equal((await backupStudio(host, snapshot)).schema, studioSchemaVersion);
+  assert.equal((await restoreStudioBackup(snapshot, other)).schema, studioSchemaVersion);
   const copy = openStudio(join(other, 'studio.sqlite'));
   try {
     const design = copy.designs.get(project, character.id, saved.id);

@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createOpenBotClient } from '../src/openbot.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
-import { openStudio } from '../src/studio-store.mjs';
+import { openStudio, studioSchemaVersion } from '../src/studio-store.mjs';
 
 const projectFields = { title: 'Beacon', media: 'game', creator: 'Studio', description: 'Repair a signal.' };
 const taskFields = { agentId: 'planner', action: 'plan', specialist: 'Producer', instructions: 'Write one acceptance check.' };
@@ -92,7 +92,7 @@ test('preserves v1 release tables and adds mission evidence during migration', a
     assert.equal(migrated.prepare('SELECT count(*) AS count FROM library_city').get().count, 0);
     assert.equal(migrated.prepare('SELECT count(*) AS count FROM library_nedo').get().count, 0);
     assert.equal(migrated.prepare('SELECT count(*) AS count FROM library_environment').get().count, 0);
-    assert.equal(migrated.prepare('PRAGMA user_version').get().user_version, 109);
+    assert.equal(migrated.prepare('PRAGMA user_version').get().user_version, studioSchemaVersion);
   } finally {
     migrated.close();
   }

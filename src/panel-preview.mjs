@@ -41,19 +41,44 @@ function selector(base,action,selected,choices) {
     <button>Rehearse with score</button></form></div>`;
 }
 
+export function cameraStamp({id,missionId,shots},selected) {
+  const info=[id,missionId,shots];
+  if(selected) info.push(selected.stamp);
+  return createHash('sha256').update(JSON.stringify(info)).digest('hex');
+}
+
+function libraryTakes(base,action,query,stamp,rows) {
+  const asset=(row,key,name)=>`<a href="/studio/library/assets/${e(row[key+'_asset'])}#version-${e(row[key+'_version'])}">${name}</a>${row[key+'_pinned']?'':' (unpinned)'}`;
+  return rows.map(row=>{
+    const name=row.side==='off'?'Without music':'Score '+row.side;
+    return `<div class="saved-take" id="library-${e(row.side)}">
+      <p class="label">In Library · ${e(name)} · Blender ${e(row.blender)}</p>
+      <p>${asset(row,'scene','Two cameras')} · ${asset(row,'mix','Film mix')}</p>
+      ${row.scene_pinned?`<a href="${base}/content/shots?rehearsal=${e(row.scene_version)}">Frame the turn in Blender shots</a>`:''}
+      ${row.scene_pinned && row.mix_pinned?'':`<form method="post" action="${action}/blender/keep${query}">
+        <input type="hidden" name="stamp" value="${stamp}">
+        ${row.side==='off'?'':`<input type="hidden" name="side" value="${e(row.side)}">`}
+        <button>Pin both again</button></form>`}
+    </div>`;
+  }).join('');
+}
+
 export function framePreview(base,action,entry,hasArt=false,{selected,choices=[],blender=false}={}) {
   const {id,page,missionId,title,cues,shots}=entry;
   const back=base+'/team/storyboard-artist'+(page===1?'':'?page='+page)+'#message-'+id;
-  const info=[id,missionId,shots];
-  if(selected) info.push(selected.stamp);
-  const stamp=createHash('sha256').update(JSON.stringify(info)).digest('hex');
+  const stamp=cameraStamp(entry,selected);
   const controls=switches(shots);
   const query=selected?'?score='+selected.id:'';
   const layers=()=>selected && {placement:'score',
     a:scoreFile(selected.params,'A','wav').toString('base64'),
     b:scoreFile(selected.params,'B','wav').toString('base64')};
+  function validate(input,kit) {
+    if (stamp!==input.stamp) throw new StudioError('Check the latest camera pair before downloading.',409);
+    if (kit && selected && !['A','B'].includes(input.side)) throw new StudioError('Choose a score for the kit.',409);
+  }
   return {
-    page() {
+    stamp,validate,
+    page(saved=[]) {
       const context=`<div class="lesson board-source">
         <div><p class="label">Storyboard Artist · ${e(title)}</p>
         <p>${e(cues.film)}</p><p>${e(cues.play)}</p>
@@ -77,14 +102,15 @@ export function framePreview(base,action,entry,hasArt=false,{selected,choices=[]
                 <option value="">Choose a take</option><option value="A">A</option><option value="B">B</option>
               </select>`:''}
             <button>Build and download .blend</button>
-            <small>Blender on the Studio host packs both cameras and ${selected?'four':'three'} editable sound strips in a new file. No open scene or Library asset changes.</small>
+            ${hasArt?`<button formaction="${action}/blender/keep${query}">Save scene and mix to Library</button>`:''}
+            <small>Blender packs both cameras and ${selected?'four':'three'} sound strips. A download leaves your project alone.${hasArt?' Saving pins the scene and a six-second WAV to this project. Each take is kept once.':''}</small>
           </form>`:''}
+          ${libraryTakes(base,action,query,stamp,saved)}
           <a href="${back}">Back to the artist</a></div>`;
       return framingScene(back,controls,context,layers());
     },
     async download(input,kit=false) {
-      if (stamp!==input.stamp) throw new StudioError('Check the latest camera pair before downloading.',409);
-      if (kit && selected && !['A','B'].includes(input.side)) throw new StudioError('Choose a score for the kit.',409);
+      validate(input,kit);
       return kit ? cameraKit(shots,selected && {params:selected.params,side:input.side}) : bellFile(layers(),controls);
     }
   };

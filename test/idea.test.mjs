@@ -22,7 +22,7 @@ import { createPlaytestFootage } from '../src/playtest-footage.mjs';
 import { createReviewMedia } from '../src/review-media.mjs';
 import { preferredPrototypeTest, prototypeRepairInput, readPrototypePatch, repairablePrototype } from '../src/prototype-repair.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
-import { openStudio } from '../src/studio-store.mjs';
+import { openStudio, studioSchemaVersion } from '../src/studio-store.mjs';
 import { createWebBuilds, webBuildFingerprint } from '../src/web-build.mjs';
 import { storyGame, storySounds } from '../src/story-game.mjs';
 import { repeatedMoves } from '../src/story-review.mjs';
@@ -562,7 +562,7 @@ test('one idea retains its private revision on upgrade and adds a standalone cut
   } finally { saved.close(); }
   const check = new DatabaseSync(file, { readOnly: true });
   try {
-    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 109);
+    assert.equal(check.prepare('PRAGMA user_version').get().user_version, studioSchemaVersion);
     assert.deepEqual(check.prepare('PRAGMA foreign_key_check').all(), []);
   } finally { check.close(); }
 });
