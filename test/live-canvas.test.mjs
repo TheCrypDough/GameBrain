@@ -3463,14 +3463,14 @@ test('the Project Lead can propose an editable crew without dispatching it', {ti
           const packet=JSON.parse(messages[1].content);
           packets.push(packet);
           assert.ok(structured);
-          if (format.properties.idea || format.properties.firstPass) {
+          if (format.properties.idea || format.properties.comparison?.enum?.includes('delay')) {
             const producer=messages[0].content.includes('Producer / Coordinator');
-            assert.deepEqual(format.required,producer?['firstPass','secondPass','fixed','check']:['idea','reason','check']);
+            assert.deepEqual(format.required,producer?['comparison','reason','check']:['idea','reason','check']);
             assert.equal(packet.sourcePost.precedingQuestion,brief);
             assert.equal(packet.missionGoal,'Give me one test for the loose hood.');
             return {complete:true,message:{role:'assistant',content:JSON.stringify({
-              ...(producer ? {firstPass:'Pin the hem of the hood.',secondPass:'Let the hem move freely.',
-                fixed:'Keep the wind and the pose unchanged.'} : {idea:'Keep one cheek visible when the hood rises.',reason:'The fabric could hide the reaction.'}),
+              ...(producer ? {comparison:'delay'} : {idea:'Keep one cheek visible when the hood rises.'}),
+              reason:'The fabric could hide the reaction.',
               check:'Pause on the turn to see which expression reads.'
             })}};
           }
@@ -3663,7 +3663,7 @@ test('the Project Lead can propose an editable crew without dispatching it', {ti
   }
   assert.notEqual(replies().tasks[0].answer,replies().tasks[1].answer);
   for(const row of replies().tasks) {
-    const labels=row.specialist==='Producer / Coordinator'?['A','B','Keep fixed','Try this']:['Idea','Why','Try this'];
+    const labels=row.specialist==='Producer / Coordinator'?['A','B','Keep fixed','Why','Try this']:['Idea','Why','Try this'];
     assert.deepEqual(row.answer.split('\n').map(line=>line.split(' · ')[0]),labels);
   }
   assert.ok(await responses.locator('[data-option="crew-reply"]').evaluate(el=>el.open));

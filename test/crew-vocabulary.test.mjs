@@ -162,10 +162,19 @@ test('group replies offer a proposal, its reason and a check without manufacture
   assert.throws(()=>leadPerspective(findSpecialist('animator')));
   assert.notEqual(director.guidance,producer.guidance);
   const idea='Cut from the empty seat to the moving bow.';
-  const read=patch=>producer.read(JSON.stringify({firstPass:'Play the note when the bell rings.',
-    secondPass:'Mute the note until the turn.',fixed:'Use the same empty seat.',check:'Wait before looking at the seat.',...patch}));
-  assert.match(read({}).answer,/^A · .+\nB · .+\nKeep fixed · .+\nTry this · /u);
-  assert.throws(()=>read({secondPass:'Play the note when the bell rings!'}));
+  const read=(guide,comparison)=>guide.read(JSON.stringify({comparison,reason:'The bow suggests a hidden musician.',
+    check:'When do you notice the bow?'}));
+  assert.throws(()=>read(producer,'delay'));
+  const both=leadPerspective(findSpecialist('producer-coordinator'),true);
+  assert.throws(()=>read(both,'constructor'));
+  for(const id of both.format.properties.comparison.enum) {
+    const result=read(both,id);
+    assert.equal(result.data.leadComparison,id);
+    const [a,b]=result.answer.split('\n');
+    assert.notEqual(a.slice(4),b.slice(4));
+    assert.match(result.answer,/^A · .+\nB · .+\nKeep fixed · .+\nWhy · .+\nTry this · /u);
+  }
+  assert.match(read(both,'delay').answer,/Wait through the cue/u);
   const select=patch=>director.read(JSON.stringify({firstImage:idea,reveal:'The player uncovers the violin.',reason:'The bow suggests the missing musician.',
     check:'Watch once on mute and identify the change.',...patch}));
   assert.match(select({}).answer,/^Frame · .+\nReveal · .+\nWhy · .+\nTry this · /u);
