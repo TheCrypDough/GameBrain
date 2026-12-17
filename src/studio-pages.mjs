@@ -87,6 +87,7 @@ import { androidRetestResults, browserRetestResults, desktopRetestResults, findi
 import { specialistMessageLimit } from './specialist-conversations.mjs';
 import { toolCandidateLimit, toolQueryLimit, toolQuestionLimit, toolResearchRoleId } from './tool-search.mjs';
 import { canConsultSpecialists, engineReference, findSpecialist, leadershipNames, specialistConsultant, specialistTeams, studioLeadership } from './specialist-roster.mjs';
+import { noteScope } from './study-advice.mjs';
 import { researchSources } from './engine-research.mjs';
 import { changes, runLabel } from './research-evidence.mjs';
 import { creativeGuides, guidedCrewLimit } from './creative-guide.mjs';
@@ -9518,7 +9519,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
         ${mission.performanceReview ? `<p>Measured on the Studio host · ${e(mission.engineStudy.measurement)}</p>
           <a href="${index}/${e(mission.performanceReview)}">Original timing review</a>` : ''}
         <p>These are the excerpts supplied to the team. Proposed fixes still need a test.</p>
-        ${Object.entries(mission.engineStudy.sources).map(([key, excerpt]) => `<h4>${e(researchSources[key][0])}</h4><p class="prose">${e(excerpt)}</p>`).join('')}
+        ${Object.entries(mission.engineStudy.sources).map(([key, excerpt]) => `<h4>${e(researchSources[key][0])}</h4><p>${e(noteScope(mission.engineStudy, excerpt))}</p><p class="prose">${e(excerpt)}</p>`).join('')}
         <a href="${projectPath(project.id)}/team/${e(mission.engineStudy.roleId)}#research">Back to research</a></details>` : ''}
       ${mission.toolResearch ? `<details><summary>Selected tool evidence</summary>
         <p><a href="${projectPath(project.id)}/tools/${e(mission.toolResearch.id)}">Saved search · ${e(mission.toolResearch.query)}</a></p>

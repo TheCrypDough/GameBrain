@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { researchReply } from '../fixtures/engine-investigation.mjs';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
@@ -219,9 +220,10 @@ test('specialist conversations are scoped, persist across reopen and share only 
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
     calls.push(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+    const note = researchReply(calls.at(-1).format?.properties);
     response.end(JSON.stringify({ done: true, done_reason: 'stop',
       message: { role: 'assistant', content: calls.at(-1).format?.properties?.weakestSource ?
-        '{"weakestSource":"forum","nextCheck":"isolate"}' : `Specialist fixture reply ${calls.length}` } }));
+        '{"weakestSource":"forum","nextCheck":"isolate"}' : note ? JSON.stringify(note) : `Specialist fixture reply ${calls.length}` } }));
   }).listen(0, '127.0.0.1');
   await once(modelServer, 'listening');
   let at = Date.now();
@@ -585,7 +587,7 @@ test('specialist conversations are scoped, persist across reopen and share only 
     assert.ok(!reports[i].priorHandoff && !reports[i].specialistReports);
   }
   assert.equal(reports[4].specialistReports.length, 4);
-  assert.ok(reports[5].priorHandoff.includes('Specialist fixture reply'));
+  assert.ok(reports[5].priorHandoff.includes('Does the change line up with the original cue?'));
   assert.equal(reports[6].specialistReports.length, 6);
   assert.ok(!JSON.stringify(reports).includes(first.message));
   assert.ok(missions.details(one, studyId).complete);

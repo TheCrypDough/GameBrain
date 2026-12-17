@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { researchReply } from '../fixtures/engine-investigation.mjs';
 import { exec, execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -3253,12 +3254,12 @@ test('a saved crew suggestion opens a private, editable investigation for the ri
     createProductionRunner({openBot:{async listAgents(){return [];}},
       localText:createLocalTextRunner({jobs:studio.ollamaJobs,backend:{
         provider:'ollama',model:'crew:study',async installedDigest(){return 'b'.repeat(64);},
-        async complete({messages}){
+        async complete({messages,format}){
           const packet=JSON.parse(messages[1].content);
           calls.push(packet);
           const stage=packet.engineStudy?.stage;
           const content=stage==='review' ? JSON.stringify({weakestSource:'forum',nextCheck:'regression'}) :
-            stage ? 'Compare the camera jitter in a small test case.' : JSON.stringify({
+            stage ? JSON.stringify(researchReply(format?.properties)) : JSON.stringify({
               lead:'engineering-lead',rationale:'Isolate the change in lift movement and camera timing.',
               ...Object.fromEntries(Object.keys(packet.named).map((id,i)=>[id,{order:i+1,why:'Propose one check for jitter in situation '+(i+1)+'.'}])),
               check:'Does the camera still shake while you leave the lift?'

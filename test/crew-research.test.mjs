@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { researchRoles, researchSetup } from '../src/crew-research.mjs';
+import { researchSetup } from '../src/engine-mentions.mjs';
+import { researchRoles } from '../src/crew-research.mjs';
 import { engineReference, findSpecialist, specialistTeams } from '../src/specialist-roster.mjs';
 
 test('the crew offers each eligible research role once, including extra engine and film specialists', () => {

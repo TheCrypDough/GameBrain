@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { researchReply } from '../fixtures/engine-investigation.mjs';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
@@ -121,7 +122,7 @@ test('a measured failure stays a failure and a build never counts as a passing p
 function fixture(request) {
   const expected = request.format?.properties;
   const reply = expected?.weakestSource ? { weakestSource: 'docs', nextCheck: 'isolate' }
-    : expected?.pick ? { pick: expected.pick.enum[0], undo: 'Remove all signal connections.' } : null;
+    : expected?.pick ? { pick: expected.pick.enum[0], undo: 'Remove all signal connections.' } : researchReply(expected);
   return { complete: true, message: { role: 'assistant', content: reply ? JSON.stringify(reply) : 'Investigate a single cue.' } };
 }
 
