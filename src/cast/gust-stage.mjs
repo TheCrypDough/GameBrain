@@ -1,12 +1,8 @@
 import * as T from './vendor/three.module.js';
-import { makeCharacter } from './model.mjs';
-import { defaultLook } from './look.mjs';
 import { locationSet } from './set.mjs';
-import { rainHood } from './oilskin.mjs';
-import { age, fps, motion, panelCamera } from './gust-motion.mjs';
+import { aim, bridgeConsole, rehearsalLook, span, stageActor } from './blocking.mjs';
 
-const { sin, cos, min, exp } = Math;
-const pulse = (x,c,w) => exp(-(((x-c)/w)**2));
+const { sin, min } = Math;
 
 const harbor = `
   varying vec2 point;
@@ -57,51 +53,6 @@ const harbor = `
   }
 `;
 
-// An original blocking exercise. Wardrobe and props are stage copies.
-export const rehearsalLook = {
-  ...defaultLook, hair:'ink', skin:'ochre', eyes:'pine', makeup:'wind', expression:'soft', accent:'oyster',
-  cut:'crop', detail:'none', hat:'none', wardrobe:'slicker', dye:'marigold'
-};
-
-// The close study uses a portrait bust. Put the bridge console between
-// the camera and the bust mount when the artist pulls back far enough.
-function bridgeConsole() {
-  const desk=new T.Group();
-  const wood=new T.MeshStandardMaterial({color:'#6c3f2b',metalness:.07,roughness:.43});
-  const enamel=new T.MeshStandardMaterial({color:'#12343d',metalness:.34,roughness:.55});
-  const brass=new T.MeshStandardMaterial({color:'#dba568',metalness:.6,roughness:.33});
-  const inset=new T.MeshStandardMaterial({color:'#07181e',roughness:.39});
-  const box=new T.BoxGeometry();
-  const shaft=new T.CylinderGeometry(1,1,1,16);
-  function block(material,x,y,z,w,h,d) {
-    const mesh=new T.Mesh(box,material);
-    mesh.position.set(x,y,z);
-    mesh.scale.set(w,h,d);
-    desk.add(mesh);
-  }
-  function rail(material,x,y,z,w,r) {
-    const mesh=new T.Mesh(shaft,material);
-    mesh.position.set(x,y,z);
-    mesh.rotation.z=Math.PI/2;
-    mesh.scale.set(r,w,r);
-    desk.add(mesh);
-  }
-  block(enamel,0,-.56,1.27,36,1.86,.78);
-  block(wood,0,.368,1.28,36,.10,.82);
-  rail(wood,0,.388,1.69,36,.067);
-  rail(brass,0,.287,1.676,36,.013);
-  for (let i=-3;i<=3;i++) {
-    const x=i*2.22;
-    block(inset,x,-.088,1.67,2.13,.56,.03);
-    block(enamel,x,-.09,1.69,2.045,.49,.025);
-    for(const side of [-1,1]) {
-      rail(brass,x+side*1.06,.388,1.69,.05,.072);
-      block(brass,x+side*.966,.108,1.708,.035,.035,.016);
-    }
-  }
-  return desk;
-}
-
 export function deck(canvas, look=rehearsalLook) {
   const renderer = new T.WebGLRenderer({canvas,antialias:true,alpha:false});
   renderer.toneMapping=T.ACESFilmicToneMapping;
@@ -109,12 +60,7 @@ export function deck(canvas, look=rehearsalLook) {
   const scene=new T.Scene();
   const camera=new T.PerspectiveCamera(22,1,.1,70);
   const setting=locationSet(scene,'night',harbor);
-  const actor=makeCharacter(T,look);
-  const hood=rainHood(actor.head);
-  const eyes=[];
-  actor.lids.traverse(node=>{
-    if(node.isMesh && /^(Iris|Pupil|Glint|Catchlight)/u.test(node.name)) eyes.push([node,node.position.x]);
-  });
+  const {actor,hood,pose}=stageActor(T,look);
   scene.add(actor.base,new T.HemisphereLight('#e0f2ff','#826379',.91));
   function beam(color,power,x,y,z) {
     const lamp=new T.DirectionalLight(color,power);
@@ -135,10 +81,6 @@ export function deck(canvas, look=rehearsalLook) {
   scene.add(drops);
   let lastWidth=0,lastHeight=0,consolePanel;
   function draw(frame,trigger,secured,shot) {
-    const elapsed=age(frame,trigger);
-    const t=frame/fps;
-    const direction=motion(elapsed);
-    const {neck,dip,tilt,chest,gaze,lid,gust}=direction;
     const scale=min(2,window.devicePixelRatio||1,1920/Math.max(canvas.clientWidth,1));
     const width=Math.max(1,Math.round(canvas.clientWidth*scale)),height=Math.max(1,Math.round(canvas.clientHeight*scale));
     if(lastWidth!==width || lastHeight!==height) {
@@ -147,27 +89,20 @@ export function deck(canvas, look=rehearsalLook) {
       lastWidth=width;
       lastHeight=height;
     }
-    const framing=min(1,Math.max(0,(camera.aspect-.84)/.86));
-    actor.base.position.x=.53*framing;
+    const {gust,t,elapsed}=pose(camera.aspect,frame,trigger);
     if (shot && !consolePanel) {
-      consolePanel=bridgeConsole();
+      consolePanel=bridgeConsole(T);
       scene.add(consolePanel);
     }
     if (consolePanel) consolePanel.visible=Boolean(shot);
     if (shot) {
-      const lens=panelCamera(shot,frame,trigger,camera.aspect,actor.base.position.x);
-      camera.position.set(lens.x,lens.y,lens.z);
-      camera.lookAt(lens.aimX,lens.aimY,lens.aimZ);
+      aim(camera,shot,actor,frame,trigger);
     } else {
+      const framing=span(camera.aspect);
       camera.position.set(.48*framing,1.98,8.7-.52*framing-.19*min(1,t/6));
       camera.lookAt(0,1.945,.24);
     }
     camera.updateProjectionMatrix();
-    actor.body.position.y=.009*sin(t*2.9)+.013*cos(t*1.87);
-    actor.body.rotation.set(.025,chest,.014*sin(2.34*t),'YXZ');
-    actor.head.rotation.set(dip+.006*sin(2.69*t),neck,tilt,'YXZ');
-    for (const eye of actor.lids.children) eye.scale.y=min(lid,1-.93*pulse(t%4,1.31,.049));
-    for (const [mesh,x] of eyes) mesh.position.x=x+gaze;
     hood(elapsed,secured);
     key.intensity=2.47+.16*sin(1.99*t);
     setting(t);

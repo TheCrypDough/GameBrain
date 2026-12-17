@@ -1,0 +1,14 @@
+[remap]
+
+importer="scene"
+type="PackedScene"
+
+[params]
+
+animation/import=true
+animation/fps=24
+animation/trimming=false
+animation/remove_immutable_tracks=false
+meshes/generate_lods=false
+meshes/force_disable_compression=true
+meshes/ensure_tangents=false

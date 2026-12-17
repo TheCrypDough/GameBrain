@@ -3,6 +3,7 @@ import { panelPlaces, panelSizes } from './panel-pair.mjs';
 import { stageOptions } from './animatic.mjs';
 import { e } from './studio-pages.mjs';
 import { StudioError } from './studio-fields.mjs';
+import { cameraKit } from './cast/camera-kit.mjs';
 import { bellFile, framingScene } from './cast/gust.mjs';
 
 // Only the enumerated camera settings cross into the portable rehearsal.
@@ -37,13 +38,14 @@ export function framePreview(base, action, entry, hasArt=false) {
         <div class="studio"><form method="post" action="${action}">
           <input type="hidden" name="stamp" value="${stamp}">
           <button>Download both cameras</button>
-          <small>One offline rehearsal. Includes the camera settings. Leaves out your title, cues, notes and recorded turns.</small></form>
+          <button formaction="${action}/kit">Download Blender and Godot kit</button>
+          <small>Choose a standalone HTML rehearsal or a ZIP with an editable GLB, sound and a Godot project. Both include the camera settings. Your title, cues, notes and recorded turns stay out.</small></form>
           <a href="${back}">Back to the artist</a></div>`;
       return framingScene(back,controls,context);
     },
-    async download(input) {
+    async download(input,kit=false) {
       if (stamp!==input.stamp) throw new StudioError('Check the latest camera pair before downloading.',409);
-      return bellFile(undefined,controls);
+      return kit ? cameraKit(shots) : bellFile(undefined,controls);
     }
   };
 }

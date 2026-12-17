@@ -13,9 +13,14 @@ globalThis.FileReader ??= class {
     });
   }
 };
-const rig = makeCharacter(T, workerData.look);
-const clip = performance(T, rig, workerData.pose, workerData.voice);
-const exported = await new GLTFExporter().parseAsync(rig.base, {
+function portrait() {
+  const rig = makeCharacter(T, workerData.look);
+  return { scene: rig.base, clip: performance(T, rig, workerData.pose, workerData.voice) };
+}
+const { scene, clip } = workerData.shots
+  ? (await import('./blocking-take.mjs')).blockingTake(workerData.shots)
+  : portrait();
+const exported = await new GLTFExporter().parseAsync(scene, {
   binary: true, animations: [clip], trs: true, onlyVisible: true
 });
 parentPort.postMessage(exported, [exported]);

@@ -3007,6 +3007,12 @@ Choose **Try both cameras in 3D** on a completed pair. Studio uses the two frami
 
 Switch cameras mid-motion to pause. Compare the same frame. Try reading her eyes and then the horizon. Replaying your turn starts with the Play camera. **Download both cameras** saves a standalone HTML exercise with the artist’s camera settings. Your title, cue lines, briefing, messages and recorded turns stay in Studio or the current browser session. The exercise does not render or change your production scene.
 
+**Download Blender and Godot kit** takes the two cameras into an editable scene. Unzip it into a new folder. Both cameras use a single performance at 24 fps. The package contains original practice geometry and sound. Your title, private instructions, stills, cue lines and recorded turns stay behind.
+
+- In Godot 4.8, import `project.godot` and run the main scene. Watch (F), play (P), then use **Turn now** or Space. Let both bells ring before you turn. **Replay turn** (R) should wait just as long. The mix keeps the sea, bells and gust separate so the wind only starts on the turn.
+- In Blender, set 24 fps, frames 0 through 143 and 1920 × 1080, then import `harbor.glb` into an empty scene. Choose FilmCamera and add `film.wav` at frame 0. Compare frame 54 and frame 102. Switch to PlayCamera to check the same pose from the player’s angle. Save a new `.blend` to keep your changes.
+- Other glTF editors can use the GLB as a timed reference. Check the two lenses and import settings in that editor. The [camera kit tests](../test/camera-kit.test.mjs) cover all 144 samples and include optional native Blender and Godot checks. The editable harbor uses simpler geometry and sampled cloth shapes in place of the browser weather effects.
+
 **Try these cameras on project art** opens the image picker when the Studio Library is configured. Pin a PNG, JPEG or WebP up to 4 MiB to this project. Select its exact version and tap the subject in the source image. On a keyboard, focus that image and use the arrow keys. Hold Shift for bigger steps.
 
 Compare the two crops **On cue** and **Two seconds later**. Try a phone frame. Can the viewer see both the person and what they’re looking at? **At image edge** means the source ends before the subject can reach the intended place. Try a wider source or change the format. This is a framing test on a still. Check perspective and motion in the 3D rehearsal.
