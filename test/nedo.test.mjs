@@ -606,6 +606,7 @@ async function checkImport(t, { providerRun = false } = {}) {
     await page.getByRole('button', { name: 'Import and pin in Library' }).click();
     await page.getByRole('link', { name: 'Download deformation kit' }).waitFor();
     await page.getByText('Animated glTF included', { exact: true }).waitFor();
+    await page.waitForLoadState('load');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
     anchor = new URL(page.url()).hash;
   } else {
@@ -800,6 +801,18 @@ np.savez(sequence / "garment.npz", rest=cloth, triangles=triangles, cloth_positi
 np.savez(sequence / "body.npz", vertices=body_frames, body_triangles=faces, timestamps=[0, 0.15, 0.3])
 `;
 
+async function checkNedoReviewWidth(page) {
+  const review = page.getByRole('heading', { name: 'Reviewed NeDO inputs' });
+  await review.waitFor();
+  // Navigation can expose the heading before the stylesheet wraps long hashes.
+  await page.waitForLoadState('load');
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+  const files = review.locator('..').locator('details');
+  await files.getByText('Source files', { exact: true }).click();
+  await files.locator('code').first().waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+}
+
 async function checkMission(t, live = false) {
   const root = await mkdtemp(join(tmpdir(), 'gamebrain-nedo-mission-test-'));
   const store = openStudio(join(root, 'studio.sqlite'));
@@ -917,8 +930,7 @@ def run_rollout(plan, weights, output):
     await page.getByLabel('Simulation source credit').fill(fields.credit);
     await page.getByLabel('Simulation usage rights').fill(fields.rights);
     await page.getByRole('button', { name: 'Draft NeDO simulation' }).click();
-    await page.getByRole('heading', { name: 'Reviewed NeDO inputs' }).waitFor();
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+    await checkNedoReviewWidth(page);
     mission = new URL(page.url()).pathname;
   } else mission = await post(path + '/generate', draftFields());
   const details = url => store.missions.details(project, url.split('/').at(-1));
@@ -1227,8 +1239,7 @@ np.savez(output/"rollout.npz", positions=positions, body_positions=frames, faces
     }
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
     await page.getByRole('button', { name: 'Draft garment simulation' }).click();
-    await page.getByRole('heading', { name: 'Reviewed NeDO inputs' }).waitFor();
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+    await checkNedoReviewWidth(page);
     mission = new URL(page.url()).pathname;
   } else mission = await post(path + '/generate-assets', payload());
   assert.match(await (await send(mission)).text(), /Fitted skirt[\s\S]+Walking proxy[\s\S]+Start frame 3/u);
