@@ -2664,7 +2664,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return { kind, postId, briefId: row.brief_id, missionId: row.id, author: row.specialist, body: row.answer,
       canvasReference: input?.specialistWork?.canvasSource?.canvasReference ?? input?.leadReview?.canvasReference
         ?? input?.canvasReplyPlan?.source.canvasReference,
-      ...(roleId && { roleId }), ...(input?.specialistWork?.canvasSource && { previousQuestion: row.goal }) };
+      ...(roleId && { roleId }), ...(input?.specialistWork?.canvasSource && { previousQuestion: row.goal }),
+      ...(roleId==='project-lead' && input?.specialistWork?.suggestCrew===true && { crewProposal:true }) };
   }
 
   function canvasTeamSource(projectId, missionId, postId) {
@@ -3976,6 +3977,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             : { ...source, body: source.body.slice(0, specialistMessageLimit), excerpt: source.body.length > specialistMessageLimit };
           if (checkAdvice) input.specialistWork.checkAdvice = selectAdvice(input.specialistWork.canvasSource.body, checkAdvice);
           if (suggestCrew) input.specialistWork.suggestCrew = true;
+          if (direct && source.crewProposal && !delegate && !teamPlan && !checkAdvice && roles.length>1 &&
+              roles.every(recipient=>handoffLeads.includes(recipient))) input.specialistWork.leadPerspective=true;
           if (handoffLead) input.specialistWork.creatorHandoff = { watchPlay, ...(practice && { practice }), next: roles[index+1]?.id ?? null };
           input.canvasQuestion = { scopeId, ...(!index && { requestId, signature, recipients: roles.map(role => role.name),
             ...(direct && { direct: true }), ...(teamPlan && { teamPlan: true, planningFocus }) }) };

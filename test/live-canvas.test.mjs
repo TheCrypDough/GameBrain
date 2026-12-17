@@ -3448,7 +3448,7 @@ test('roles after the first six are available to review separately on the origin
 
 test('the Project Lead can propose an editable crew without dispatching it', {timeout:60000}, async t => {
   const packets=[];
-  const brief='Plan the cloth and animation for a playable film.';
+  const brief='Plan the cloth and animation for a playable film. Ask the Technical Art Lead and Producer. Council of Judges and Improvement Council.';
   const response={
     lead:'technical-art-lead',rationale:'The wind needs one shared pose for character and cloth.',
     'cloth-and-deformation-specialist':{order:2,why:'Use two anchor points and leave the back loose.'},
@@ -3463,6 +3463,17 @@ test('the Project Lead can propose an editable crew without dispatching it', {ti
           const packet=JSON.parse(messages[1].content);
           packets.push(packet);
           assert.ok(structured);
+          if (format.properties.idea || format.properties.comparison?.enum?.includes('delay')) {
+            const producer=messages[0].content.includes('Producer / Coordinator');
+            assert.deepEqual(format.required,producer?['comparison','reason','check']:['idea','reason','check']);
+            assert.equal(packet.sourcePost.precedingQuestion,brief);
+            assert.equal(packet.missionGoal,'Give me one test for the loose hood.');
+            return {complete:true,message:{role:'assistant',content:JSON.stringify({
+              ...(producer ? {comparison:'delay'} : {idea:'Keep one cheek visible when the hood rises.'}),
+              reason:'The fabric could hide the reaction.',
+              check:'Pause on the turn to see which expression reads.'
+            })}};
+          }
           assert.ok(format.properties.lead.enum.includes('technical-art-lead'));
           return {complete:true,message:{role:'assistant',content:JSON.stringify(packets.length===1 ? {...response,lead:'bad-id'} : response)}};
         }
@@ -3538,6 +3549,36 @@ test('the Project Lead can propose an editable crew without dispatching it', {ti
   await player.evaluate(el=>el.dataset.playing='same');
   const unsent='Keep my new ending. Let the hood fall.';
   await field.fill(unsent);
+  const councils=phone.locator('.lc-crew-options a[href$="/council"]');
+  const councilUrl=base+'/revisions/'+revisionId+'/council';
+  assert.equal(await councils.getAttribute('href'),councilUrl);
+  assert.equal(await councils.getAttribute('target'),'_blank');
+  const councilPage=await request(councilUrl);
+  assert.equal(councilPage.status,200);
+  assert.match(await councilPage.text(),/Council of Judges/u);
+  assert.equal(missions.list(project).length,1);
+  await phone.getByRole('button',{name:'Ask the named leads'}).tap();
+  assert.ok(await dialog.locator('.lc-order').isHidden());
+  assert.deepEqual((await dialog.locator('[data-member]:checked').evaluateAll(inputs=>inputs.map(el=>el.dataset.member))).sort(),
+    ['producer-coordinator','technical-art-lead']);
+  const search=dialog.getByRole('searchbox');
+  for (const [query,who] of [['3d sims style','3d-life-simulation-specialist'],['GDD BMAD?','gdd-specialist'],
+    ['Earshot','sound-effects-designer'],['QA','qa-playtest-lead'],['Polyhaven','texture-and-materials-artist'],
+    ['metal gear solid type','stealth-action-specialist'],['UI/UX / Menus','menu-and-hud-specialist']]) {
+    await search.fill(query);
+    assert.ok(await dialog.locator('[data-member="'+who+'"]').isVisible(),query);
+  }
+  for(const title of ['Council of Judges','Improvement Council']){
+    await search.fill(title);
+    const council=dialog.locator('[data-council]');
+    assert.ok(await council.isVisible());
+    assert.equal(await council.locator('a').getAttribute('href'),councilUrl);
+    assert.ok(await dialog.locator('[data-no-match]').isHidden());
+    assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  }
+  await dialog.locator('[data-cancel]').tap();
+  assert.equal(missions.list(project).length,1);
+  assert.equal(await field.inputValue(),unsent);
   await review.tap();
   assert.deepEqual(await dialog.locator('[data-order] li strong').allTextContents(),['Animator','Cloth and Deformation Specialist']);
   assert.equal(await dialog.locator('[data-lead]').inputValue(),'technical-art-lead');
@@ -3598,6 +3639,35 @@ test('the Project Lead can propose an editable crew without dispatching it', {ti
   await phone.locator('[data-result]').filter({hasText:'Crew suggestion ready'}).waitFor();
   assert.equal(await field.inputValue(),'Leave this thought for later.');
   assert.equal(await phone.locator('[data-result] a').getAttribute('href'),base+'/missions/'+question.id);
+  const responses=phone.locator('[data-post="handoff-'+lead.id+'"]');
+  await responses.locator('[data-option="crew-reply"] summary').click();
+  assert.ok(await responses.locator('[data-check-advice]').isVisible());
+  await responses.getByRole('button',{name:'Ask the named leads'}).click();
+  await dialog.locator('[data-apply]').click();
+  assert.equal(await field.inputValue(),'Leave this thought for later.');
+  const follow='Give me one test for the loose hood.';
+  await field.fill(follow);
+  await send.click();
+  await phone.waitForFunction(()=>!document.querySelector('#lc-text').value);
+  const peers=missions.list(project).find(row=>![id,next.id,question.id].includes(row.id));
+  const replies=()=>missions.details(project,peers.id);
+  assert.equal(replies().state,'ready');
+  assert.equal(replies().canvasQuestion.source.postId,lead.id);
+  assert.equal(replies().tasks.length,2);
+  for(const task of replies().tasks){
+    assert.equal(JSON.parse(task.input).specialistWork.leadPerspective,true);
+    assert.equal(await worker.tick(),true);
+    await runner.stop();
+    assert.equal(await worker.tick(),true);
+    await runner.stop();
+  }
+  assert.notEqual(replies().tasks[0].answer,replies().tasks[1].answer);
+  for(const row of replies().tasks) {
+    const labels=row.specialist==='Producer / Coordinator'?['A','B','Keep fixed','Why','Try this']:['Idea','Why','Try this'];
+    assert.deepEqual(row.answer.split('\n').map(line=>line.split(' · ')[0]),labels);
+  }
+  assert.ok(await responses.locator('[data-option="crew-reply"]').evaluate(el=>el.open));
+  assert.equal(await player.getAttribute('data-playing'),'same');
   assert.deepEqual(errors,[]);
 });
 

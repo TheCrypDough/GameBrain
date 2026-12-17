@@ -317,7 +317,10 @@ test('specialist conversations are scoped, persist across reopen and share only 
   assert.match(filtered, /Blender Build Specialist|Blender Camera and Shots Specialist/u);
   assert.doesNotMatch(filtered, /NPC Writer/u);
   for (const [query, expected] of [['Earshot', 'Sound Effects Designer'], ['transparent png', 'Icon Artist'],
-    ['Poly Haven', 'Texture and Materials Artist'], ['forum fixes', 'Forum Researcher'], ['threejs', 'Three.js Specialist']]) {
+    ['Poly Haven', 'Texture and Materials Artist'], ['forum fixes', 'Forum Researcher'], ['threejs', 'Three.js Specialist'],
+    ['metal gear solid type', 'Stealth-Action Specialist'], ['3d sims style', '3D Life Simulation Specialist'],
+    ['fp shooter', 'First-Person Shooter Specialist'], ['GDD bmad?', 'GDD Specialist'], ['Improvement Council', 'Council of Judges'],
+    ['Polyhaven', 'Texture and Materials Artist'], ['QA', 'QA &amp; Playtest Lead']]) {
     assert.ok((await (await send(directory + '?q=' + encodeURIComponent(query))).text()).includes(expected), query);
   }
   assert.equal((await send(`${directory}/invented-role`)).status, 404);

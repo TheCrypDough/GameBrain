@@ -1,3 +1,5 @@
+import { roleSearch } from './crew-search.mjs';
+
 const root = document.querySelector('.lc');
 const find = selector => root.querySelector(selector);
 const posts = find('[data-posts]');
@@ -504,10 +506,14 @@ function teamComposer(picker) {
     apply.textContent = !order.hidden ? 'Use handoff' : n ? 'Use team' : 'Post only';
   }
   function filter() {
-    const term = search.value.trim().toLowerCase();
-    for (const group of roster.querySelectorAll('section')) {
-      const all = group.querySelector('h3').textContent.toLowerCase().includes(term);
-      for (const label of group.querySelectorAll('label')) label.hidden = !all && !label.textContent.toLowerCase().includes(term);
+    const matches = roleSearch(search.value);
+    const council = roster.querySelector('[data-council]');
+    council.hidden = !search.value.trim() || !matches(council.textContent);
+    for (const group of roster.querySelectorAll('section:not([data-council])')) {
+      const team = group.querySelector('h3').textContent;
+      for (const label of group.querySelectorAll('label')) {
+        label.hidden = !matches(team + ' ' + label.dataset.terms);
+      }
       group.hidden = !group.querySelector('label:not([hidden])');
     }
     find('[data-no-match]').hidden = Boolean(roster.querySelector('section:not([hidden])'));
@@ -548,7 +554,7 @@ function teamComposer(picker) {
     filter();
     showRoster();
     picker.showModal();
-    if (crew || handoff) organize(crew?.lead ?? handoff?.id);
+    if (!crew?.parallel && (crew || handoff)) organize(crew?.lead ?? handoff?.id);
   }
   address.addEventListener('click', () => openPicker());
   picker.querySelector('[data-suggest-crew]').addEventListener('click', () => {

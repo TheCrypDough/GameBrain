@@ -10,8 +10,8 @@ import { timingAdvice } from './cast/import-study.mjs';
 import { stageRequest } from './animatic.mjs';
 import { replayLimit } from './replay-coach.mjs';
 import { reviewConstraint } from './film-outcomes.mjs';
-import { suggestCrew } from './crew-suggestions.mjs';
-import { checkProposalVoice, checkTransfer, creatorHandoff, delegationFormat, delegationReport } from './creative-guide.mjs';
+import { matchBrief, suggestCrew } from './crew-suggestions.mjs';
+import { checkProposalVoice, checkTransfer, creatorHandoff, leadPerspective, delegationFormat, delegationReport } from './creative-guide.mjs';
 import { invitationAdvice } from './invitation-advice.mjs';
 import { teaserAdvice } from './teaser-advice.mjs';
 import { kitAdvice } from './kit-conversation.mjs';
@@ -195,7 +195,9 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       : work?.engineStudy?.stage === 'review' ? independentReview(work.engineStudy)
       : work?.engineStudy?.measurement ? timingAdvice(work.engineStudy, work.roleId)
       : work?.engineStudy && studyAdvice(work.engineStudy, work.roleId);
-    const creator = work?.suggestCrew ? suggestCrew(input.context.goal) : work?.creatorHandoff && creatorHandoff(work,role);
+    const creator = work?.suggestCrew ? suggestCrew(input.context.goal)
+      : work?.leadPerspective ? leadPerspective(role,matchBrief(canvasSource.previousQuestion).split)
+      : work?.creatorHandoff && creatorHandoff(work,role);
     const practice = work?.creatorHandoff?.practice;
     const format = creator?.format ?? (engineReview ? engineReview.format : marketingAdvice ? marketingAdvice.format : cueAdvice ? cueAdvice.format : work?.comparison ? screening?.format ?? coachingFormat : production ? production.format : editorial ? editorial.format
       : work?.crew ? (publicDetail ? launchAngleFormat(work.crew) : delegationFormat(work.crew))

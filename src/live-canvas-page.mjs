@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { browserQaStep } from './browser-qa-plan.mjs';
 import { creativeGuides, guidedCrewLimit, handoffLeads } from './creative-guide.mjs';
 import { researchRoles } from './crew-research.mjs';
+import { roleTerms } from './crew-vocabulary.mjs';
 import { testVerdicts } from './crew-tests.mjs';
 import { voiceDraft } from './voice-draft.mjs';
 import { noteLimit } from './live-canvas.mjs';
@@ -44,7 +45,11 @@ function crewRecommendation(post) {
 }
 
 function crewOptions(base,post) {
-  const {lead,people,split,later=[]} = JSON.parse(post.suggested_crew);
+  const {lead,people,split,later=[],namedLeads=[],reviews=[]} = JSON.parse(post.suggested_crew);
+  const source = post.canvas_reference && JSON.parse(post.canvas_reference);
+  const revision = source?.revisionId ? source : null;
+  const heads = namedLeads.map(id => findSpecialist(id).name);
+  const audience = heads.length <= 3 ? heads.join(' · ') : heads.slice(0,2).join(' · ')+' + '+(heads.length-2);
   const launch = (label,crew) => `<button type="button" aria-haspopup="dialog"
     data-recommendation="${e(JSON.stringify(crew))}">${e(label)}</button>`;
   const groups = [];
@@ -55,6 +60,8 @@ function crewOptions(base,post) {
   }
   return `<div class="lc-crew-options" data-source-id="${e(post.id)}" data-source-goal="${e(post.reply_goal)}">
     ${launch('Review suggested crew',{lead,people,split})}
+    ${namedLeads.length > 1 ? launch('Ask the named leads · '+audience, { people:namedLeads, parallel:true }) : ''}
+    ${reviews.length ? `<a ${open} class="lc-study-link" href="${revision ? base+'/revisions/'+e(revision.revisionId)+'/council' : base+'#revisions'}">${revision ? 'Review '+e(revision.label)+' with the councils' : 'Choose a revision for the councils'} ↗</a>` : ''}
     ${researchRoles({people,later}).map(role=>`<a ${open} class="lc-study-link" href="${base}/team/${e(role.id)}?crewSource=${e(post.id)}#research">Research with ${e(role.name)} ↗</a>`).join('')}
     ${groups.length ? `<details data-option="crew-groups"><summary>More roles in your brief · ${later.length}</summary>
       <p>These people have no assignments yet. Start a separate question using the same brief.</p>${groups.join('')}</details>` : ''}
@@ -65,6 +72,7 @@ function postRow(base, post, { leads, roundtable, scopeId, mode, prototypes, fil
   const id = e(post.id);
   const brief = post.kind === 'brief';
   const handoff = post.kind === 'handoff';
+  const suggested = Boolean(chat && post.suggested_crew && post.reply_goal);
   const role = chat && handoff && (findSpecialist(post.reply_role) ?? specialistNamed(post.author)
     ?? findSpecialist(leadReviewTeam.find(item => item.name === post.author)?.guideRoleId));
   const mission = post.mission_id && `${base}/missions/${e(post.mission_id)}`;
@@ -82,7 +90,7 @@ function postRow(base, post, { leads, roundtable, scopeId, mode, prototypes, fil
       ? proposalCard(JSON.parse(post.lead_proposal), base + '/missions', post.mission_id, post.id, post.proposal_missions, true,
         post.canvas_option, post.comparison_id, post.canvas_reference && JSON.parse(post.canvas_reference)) : ''}
     <div class="lc-tools">
-      ${chat && post.suggested_crew && post.reply_goal ? crewOptions(base,post) : ''}
+      ${suggested ? crewOptions(base,post)+'<details data-option="crew-reply"><summary>Reply or check this advice</summary><div class="lc-tools">' : ''}
       ${chat && post.canvas_crew ? `<button type="button" data-reuse-crew="${e(post.canvas_crew)}">Reuse this crew</button>` : ''}
       ${chat && post.check_lead && post.launch_revision && !post.rehearsal_path ? `<button type="button" hidden data-observe="${id}"
         data-revision="${e(post.launch_revision)}" data-lead="${e(post.check_lead)}"
@@ -108,6 +116,7 @@ function postRow(base, post, { leads, roundtable, scopeId, mode, prototypes, fil
         <button>${mode === 'yolo' ? 'Run studio leads · Scoped YOLO' : 'Ask studio leads'}</button>
         ${roundtable ? `<button name="group" value="roundtable">${mode === 'yolo' ? 'Run roundtable · Scoped YOLO' : 'Convene roundtable'}</button>` : ''}
       </form>` : ''}
+      ${suggested ? '</div></details>' : ''}
     </div>
   </li>`;
 }
@@ -204,8 +213,8 @@ export function workingPanel(projectId, working, selectedId) {
   </div>`;
 }
 
-function teamPicker(chat) {
-  const member = (role, group = '') => `<label><input type="checkbox" data-member="${e(role.id)}" data-group="${group}">${e(role.name)}</label>`;
+function teamPicker(chat, target, saved) {
+  const member = (role, group = '') => `<label data-terms="${e(roleTerms(role))}"><input type="checkbox" data-member="${e(role.id)}" data-group="${group}">${e(role.name)}</label>`;
   return `<dialog class="lc-picker" aria-labelledby="lc-team-title" data-scope="${e(chat.scopeId)}" data-mode="${e(chat.mode)}"
       data-limit="${maxMissionTasks}" data-length="${specialistMessageLimit}" data-crew-limit="${guidedCrewLimit}">
     <div class="row"><h2 id="lc-team-title">Ask the team</h2><button type="button" class="quiet" data-cancel>Cancel</button></div>
@@ -221,6 +230,11 @@ function teamPicker(chat) {
       <section><h3>Project leadership</h3>${studioLeadership.map(role => member(role, 'studio')).join('')}</section>
       ${specialistTeams.map(team => `<section><h3>${e(team.name)}</h3>${member(team.lead, 'lead')}
         ${team.specialists.map(role => member(role)).join('')}</section>`).join('')}
+      <section hidden data-council>
+        <h3>Review councils</h3><p>Council of Judges · Improvement Council</p>
+        <p>Two judges check one saved version. The Improvement Council compares their findings and proposes a retest.</p>
+        <a ${open} href="${target}">${saved ? 'Review this revision' : 'Choose a revision'} ↗</a>
+      </section>
       <p hidden data-no-match>No matching roles</p>
     </div>
     <button type="button" class="lc-arrange" data-arrange hidden>Set a lead and handoff order →</button>
@@ -930,6 +944,6 @@ export function liveCanvasPage(project, settings) {
         <section class="lc-queue"><header><h2>Recent missions</h2><span data-state>Connecting…</span>
           <a ${open} href="${base}/missions">All missions</a></header><ul data-queue>${feed.queue}</ul></section>
       </div>
-      ${feed.chat ? teamPicker(feed.chat) + adviceDialog() : ''}
+      ${feed.chat ? teamPicker(feed.chat, selected ? target+'/council' : base+'#revisions', Boolean(selected)) + adviceDialog() : ''}
     </section><script type="module" src="/live-canvas.js"></script>`, 'studio', undefined, true);
 }
