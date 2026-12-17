@@ -2679,7 +2679,9 @@ Open **Proposed order** to read each person’s task, then choose **Review sugge
 
 A handoff fits six specialists plus a lead. **More roles in your brief** lets you review additional matches as separate questions. Check every suggestion, especially ambiguous terms and unusually long briefs. No automatic tool calls, media inspection or posting happens in either discussion.
 
-[Role matching and checks](../test/crew-suggestions.test.mjs) · [Phone-sized interaction and optional local handoff](../test/live-canvas.test.mjs)
+If an engine or Blender specialist appears, choose **Research with** that person. For example, try “In Godot 4.8 on Windows the camera sweeps across the pier during a teleport. Check the docs and the forum.” Check the suggested fields, narrow the question and add [sources](#research-an-engine-problem). You can revisit the lead’s proposal from the research mission. Its opinions stay out of the source notes.
+
+[Role matching and checks](../test/crew-suggestions.test.mjs) · [Engine suggestions](../test/crew-research.test.mjs) · [Phone-sized interaction and optional local handoff](../test/live-canvas.test.mjs)
 
 #### Direct a handoff in Live Canvas
 
@@ -2945,6 +2947,8 @@ On December 5, 2026, a 390-pixel Chrome session used the installed Qwen model in
 Open **Team** and search by a craft, tool or task. Try **transparent PNG**, **Earshot**, **forum fixes** or **game engine**. Each specialist describes what they will check. The review councils work from a saved revision.
 
 #### Research an engine problem
+
+Starting from [a crew suggestion](#ask-the-project-lead-to-suggest-a-crew) opens this form with your original question. For briefs over 600 characters the full text appears above a blank question. Choose one problem. Version and platform hints come from your words and can miss context, especially across systems. Edit them before sending. Opening the form makes no public request. Public searches below use the fields you choose. The local team sees your submitted question and source notes.
 
 1. Choose an engine specialist or either Blender specialist and open **Investigate a problem with the team**. Enter the actual software version, target and what went wrong. For a custom engine, use the name in the project's portable pipeline. The Unity, Unreal, Godot, Three.js and Blender teams can also see a dated public [release reference](production-connections.md#host-and-engines). Each mission retains its reference and your version separately. Studio never fills in an installed version from a release page.
 2. Include one or more short excerpts with a source, date and relevant detail. Use **Check latest GitHub release** on a supported role or **Check latest Unity LTS**. These buttons request only the named publisher’s public feed. Confirm the tag, publication date and link, then choose **Add release to notes**. Your entered version stays in place. A publisher date cannot establish a fix or an installed version. Use **Search GitHub** for public repositories. The Unity, Unreal, Godot and Three.js specialists can request the first public posts by topic number from their listed forums. This sends a request to the named forum. It does not send the project question.

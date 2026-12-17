@@ -102,6 +102,7 @@ import { copyTeam } from './copy-review.mjs';
 import { announcementLimits } from './project-announcement-store.mjs';
 import { canDebrief, debriefQuestionLimit, defaultDebriefQuestion, productionDebrief } from './production-debrief.mjs';
 import { toolQuestionLimit, toolResearchRoleId, toolSearchPlanLimit } from './tool-search.mjs';
+import { fromCrew } from './crew-research.mjs';
 import { engineStudy, evidenceCrew, researchCrew } from './engine-research.mjs';
 import { researchRecords } from './research-evidence.mjs';
 import { researchTrials } from './research-trials.mjs';
@@ -2396,6 +2397,15 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
 
   function checkStudy(projectId, { engineResearch: source, specialistWork }) {
     const study = specialistWork?.engineStudy;
+    if (source?.crewSource !== undefined) {
+      const role = findSpecialist(study?.roleId);
+      const origin = source.crewSource;
+      if (!origin?.taskId || !role || source.performanceReview !== undefined || study.measurement !== undefined ||
+          source.scopeId !== scope(projectId)?.id || source.study && source.study.roleId !== role.id ||
+          fromCrew(db, projectId, origin.taskId, role).missionId !== origin.missionId) {
+        throw new StudioError('Reopen the original crew suggestion under the current planning permissions.', 409);
+      }
+    }
     if (source?.performanceReview === undefined && study?.measurement === undefined) return;
     const current = scope(projectId);
     if (!canConsultSpecialists(current) || source.scopeId !== current.id) {
@@ -2409,14 +2419,20 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return verified.measurement;
   }
 
-  function startResearch(projectId, { requestId, scopeId, performanceReview }, validateTask, study, crew, review) {
+  function startResearch(projectId, { requestId, scopeId, performanceReview, crewSource }, validateTask, study, crew, review) {
     const current = scope(projectId);
     if (!batchIdPattern.test(requestId ?? '') || !canConsultSpecialists(current) || current.id !== scopeId) {
       throw new StudioError('Reopen the specialist under the current planning permissions.', 409);
     }
     const prior = db.prepare(`SELECT m.id, t.input FROM mission m JOIN mission_task t ON t.mission_id = m.id
       WHERE m.project_id = ? AND t.position = 1 AND t.input ->> '$.engineResearch.requestId' = ?`).get(projectId, requestId);
-    const reference = { requestId, scopeId, ...(performanceReview && { performanceReview }) };
+    let origin;
+    if (crewSource !== undefined) {
+      if (performanceReview !== undefined || review) throw new StudioError('Use one study source.');
+      const {taskId,missionId}=fromCrew(db,projectId,crewSource,findSpecialist(study.roleId));
+      origin={taskId,missionId};
+    }
+    const reference = { requestId, scopeId, ...(performanceReview && { performanceReview }), ...(origin && { crewSource:origin }) };
     const request = { ...reference, study, ...(review && { review }) };
     if (prior) {
       if (isDeepStrictEqual(JSON.parse(prior.input).engineResearch, request)) return prior.id;
@@ -2427,7 +2443,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const task = { specialist: role.name, agentId: specialistConsultant.id, action: 'plan', instructions };
       const input = experimentWork(projectId, role, current);
       input.engineResearch = index ? reference : request;
-      if (performanceReview) delete input.specialistWork.project.title;
+      if (performanceReview || origin) delete input.specialistWork.project.title;
       if (review) input.specialistWork.engineEvidence = { stage, packet };
       else input.specialistWork.engineStudy = { ...study, stage, sources: sources ?? study.sources };
       validateTask(task, input);
@@ -4151,6 +4167,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const suggestion = step && JSON.parse(step.tool_search_plan)[index];
       if (!suggestion) throw new StudioError('Choose a saved tool search suggestion.', 404);
       return { ...suggestion, missionId };
+    },
+    researchFromCrew(projectId,taskId,role) {
+      return fromCrew(db,projectId,taskId,role);
     },
     draftEngineResearch(projectId, role, fields, validateTask) {
       const study = engineStudy(role, fields);
@@ -7017,6 +7036,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         automaticToolSearchScopeId: firstInput?.specialistWork?.toolSearchPlan?.automaticScopeId,
         toolResearch: firstInput?.specialistWork?.toolResearch,
         engineStudy: firstInput?.engineResearch?.study,
+        crewSource: firstInput?.engineResearch?.crewSource,
         performanceReview: firstInput?.engineResearch?.performanceReview,
         researchTrial: Boolean(firstInput?.researchTrial),
         cameraLesson: firstInput?.blenderShot?.lesson === 'last-train-v1',
@@ -7488,7 +7508,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           const measured = checkStudy(claim.project_id, input);
           if (measured) input.specialistWork.engineStudy.importResult = measured;
         }
-        catch { return { blockedReason: 'Recheck the measured import, pinned model, recording and planning access.' }; }
+        catch { return { blockedReason: input.engineResearch.crewSource
+          ? 'Recheck the Project Lead suggestion and current planning access.'
+          : 'Recheck the measured import, pinned model, recording and planning access.' }; }
       }
       if (input?.researchTrial) {
         try { trials.verify(claim.project_id, claim.agent_id, claim.action, claim.position, input); }
