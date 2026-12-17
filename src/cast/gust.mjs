@@ -9,10 +9,11 @@ const html=await readFile(new URL('./gust.html',import.meta.url),'utf8');
 
 // Only the private Studio wrapper knows where to return. The shot contains
 // no creator text, project identifiers, imported content or remote assets.
-export function bellPage(back) {
+export function bellPage(back, note='') {
   return html.replace('./player.css','/cast/gust.css').replace('./scene.mjs','/cast/gust-player.mjs')
     .replace('<!-- studio-navigation -->','<a href="'+back+'">'+(back==='/studio'?'Studio':'Crew handoff')+'</a>')
-    .replace('<!-- studio-note -->',()=>`<div class="studio">
+    .replace('</head>',note ? '<link rel="stylesheet" href="/cast/gust-return.css"></head>' : '</head>')
+    .replace('<!-- studio-note -->',()=>note+`<div class="studio">
       <form method="post" action="/studio/second-bell"><button>Download offline exercise</button>
       <small>Fresh copy · One HTML file · No project data or takes</small></form>
       <a href="${back}">Back to ${back==='/studio'?'Studio':'this crew'}</a></div>`);

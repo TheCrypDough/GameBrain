@@ -9,7 +9,7 @@ import { timingAdvice } from './cast/import-study.mjs';
 import { stageRequest } from './animatic.mjs';
 import { replayLimit } from './replay-coach.mjs';
 import { reviewConstraint } from './film-outcomes.mjs';
-import { creatorHandoff, delegationFormat, delegationReport } from './creative-guide.mjs';
+import { checkTransfer, creatorHandoff, delegationFormat, delegationReport } from './creative-guide.mjs';
 import { invitationAdvice } from './invitation-advice.mjs';
 import { teaserAdvice } from './teaser-advice.mjs';
 import { kitAdvice } from './kit-conversation.mjs';
@@ -193,6 +193,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       : work?.engineStudy?.stage === 'review' ? independentReview(work.engineStudy)
       : work?.engineStudy?.measurement && timingAdvice(work.engineStudy, work.roleId);
     const creator = work?.creatorHandoff && creatorHandoff(work,role);
+    const practice = work?.creatorHandoff?.practice;
     const format = creator?.format ?? (engineReview ? engineReview.format : marketingAdvice ? marketingAdvice.format : cueAdvice ? cueAdvice.format : work?.comparison ? screening?.format ?? coachingFormat : production ? production.format : editorial ? editorial.format
       : work?.crew ? (publicDetail ? launchAngleFormat(work.crew) : delegationFormat(work.crew))
       : film ? filmPathFormat(film) : work?.checkAdvice ? adviceFormat : coordination ? coordination.format : camera ? crewFormat(camera) : promoBrief ? promoCopyFormat : directing ? editFormat(directing) : weather ? weatherFormat(weather) : qa ? browserQaProposalFormat(qa.controls, qa.visual, qa.previewGoal)
@@ -217,7 +218,8 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       ...(work.crew && { crew: work.crew.map(id => ({ id, role: findSpecialist(id).name,
         ...(work.creatorHandoff && { craft: findSpecialist(id).focus }) })) }),
       ...(work.delegatedTask && { delegatedTask: work.delegatedTask }),
-      ...(work.creatorHandoff && { craft: role.focus, creatorCues: work.creatorHandoff.watchPlay }),
+      ...(work.creatorHandoff && { craft: role.focus, creatorCues: work.creatorHandoff.watchPlay,
+        ...(practice && { practice }) }),
       ...(!weather && !directing && !camera && !film && !creator && { missionGoal: movingCue ? canvasSource.body : input.context.goal }),
       ...(canvasSource && { sourcePost: { author: canvasSource.author, excerpt: canvasSource.excerpt,
         ...(canvasSource.previousView && { previousView: canvasSource.previousView }),
@@ -256,7 +258,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       priorHandoff: evidence || ((work.comparison || work.engineStudy) && input.context.reports) ? undefined : input.context.previousReport,
       instructions: publicDetail ? undefined : input.context.instructions,
       // Put the owner's new cues after the original scene so a local model doesn't simply repeat the source.
-      ...((weather || directing || camera || film || creator) && { missionGoal: input.context.goal }) };
+      ...((weather || directing || camera || film || creator) && { missionGoal: practice?.brief ?? input.context.goal }) };
     const councilContext = council && { evidence: council.packet,
       ...(judging ? { rubric: councilRubric } : { assignments, audienceNotes: council.audienceNotes, judges: input.context.reports }) };
     if (simulation) councilContext.nextTest = simulation.nextTest;
@@ -524,6 +526,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         : creator?.read ? creator.read
         : work?.crew ? text => {
           const lead = delegationReport(work.crew, text);
+          if (practice) checkTransfer(lead.answer);
           if (publicDetail) checkLaunchAngles(lead.data.delegation);
           if (movingCue) checkCueReview(lead.data.delegation.map(job => job.assignment), Boolean(placement));
           return lead;

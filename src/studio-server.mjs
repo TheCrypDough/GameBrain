@@ -102,6 +102,7 @@ import { radioPage } from './radio-film/page.mjs';
 import { radioScene } from './radio-film/scene.mjs';
 import { castModule, openCasting, openPortrait } from './cast/route.mjs';
 import { bellFile, bellPage } from './cast/gust.mjs';
+import { exerciseCrew, exerciseForm, returnKeys, returnQuestion } from './cast/gust-return.mjs';
 import { openScene } from './cast/play-page.mjs';
 import { openReadings } from './cast/readings-page.mjs';
 import { wardrobeCss } from './cast/page.mjs';
@@ -1746,21 +1747,31 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         const bell = path.match(bellRoute);
         if (bell) {
           const [, projectId, missionId] = bell;
+          const checkSession = () => {
+            if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.', 401);
+          };
+          let form = '';
           if (projectId) {
-            const detail = store.missions.details(projectId, missionId);
-            if (!detail.complete || detail.canvasQuestion?.delegate !== 'custom' || !detail.canvasQuestion.watchPlay) {
-              throw new StudioError('Open a completed crew handoff with both cues.', 409);
-            }
             back = `/studio/projects/${projectId}/missions/${missionId}`;
+            const crew = exerciseCrew(store.missions.details(projectId, missionId));
+            if (method === 'POST') {
+              const input = await formData(request, 8192, returnKeys);
+              const {fields, source} = returnQuestion(crew, input);
+              const result = await askCanvas(runner, store, projectId, fields, { ...source, checkSession });
+              if (request.headers.accept === 'application/json') return canvasReply(response, { id:result.id }, 201);
+              return redirect(response, `/studio/projects/${projectId}/missions/${result.id}`);
+            }
+            form = exerciseForm(crew, store.missions.scope(projectId), runner.localTextConfigured);
           }
           if (method === 'GET') {
-            response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'");
-            return page(response, bellPage(back));
+            const reviewPolicy = form ? "; connect-src 'self'" : '';
+            response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'" + reviewPolicy);
+            return page(response, bellPage(back, form));
           }
           if (method !== 'POST' || projectId) throw new StudioError('Open the exercise to download it.', 405);
           await formData(request, 128, []);
           const output = await bellFile();
-          if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.', 401);
+          checkSession();
           response.setHeader('Content-Type', 'text/html; charset=utf-8');
           response.setHeader('Content-Disposition', 'attachment; filename="the-second-bell.html"');
           return response.end(output);

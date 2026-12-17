@@ -84,6 +84,7 @@ function pause(){
 function renderTakes() {
   const records=el('records');
   const [a,b]=player.takes;
+  if (el('return-crew')) records.dispatchEvent(new CustomEvent('turns',{detail:player.takes.map(take=>({...take}))}));
   records.replaceChildren();
   for(const take of player.takes){
     const button=document.createElement('button');

@@ -3639,7 +3639,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     directQuestion(projectId, requestId) {
       return Boolean(questionRequest(projectId, requestId)?.direct);
     },
-    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds, handoffLead, watchPlay, teamPlan, focus, assignments, compareAction = '', view, checkAdvice, delegate, playableGuide, audienceGuide, productionGuide, outcomeReview, cueDelay, filmFindingId, screening, impressions, study, cueBrief, cueRequest, repeat, repeatAction, focusDetail, observation, comparison, transition, transitionClue, exitReportId, exitReplyId, returnComparisonId, firstPlayId, ideaMeeting, crewReview }, validateTask) {
+    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds, handoffLead, watchPlay, practice, teamPlan, focus, assignments, compareAction = '', view, checkAdvice, delegate, playableGuide, audienceGuide, productionGuide, outcomeReview, cueDelay, filmFindingId, screening, impressions, study, cueBrief, cueRequest, repeat, repeatAction, focusDetail, observation, comparison, transition, transitionClue, exitReportId, exitReplyId, returnComparisonId, firstPlayId, ideaMeeting, crewReview }, validateTask) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the Canvas question before sending.');
       const goal = required(question, 'Canvas question', specialistMessageLimit);
       const roles = [...new Set(roleIds)].map(findSpecialist);
@@ -3656,6 +3656,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const firstReport = repeat?.kind === 'first';
       const investigation = firstReport && { detail: required(focusDetail, 'Detail to check', 60),
         roles: repeat.roles, changes: repeat.changes };
+      if (practice && (!handoffLead || !watchPlay || !postId || view)) {
+        throw new StudioError('Open the exercise from a finished handoff.', 409);
+      }
       if (handoffLead !== undefined) {
         // The creator's handoff order is part of the question signature. The
         // lead can assign each task once and cannot add or swap recipients.
@@ -3763,6 +3766,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         const signature = createHash('sha256').update(JSON.stringify([kind, postId, scopeId, goal, roles.map(role => role.id),
           ...(delegate ? ['delegate', delegate] : []),
           ...(watchPlay ? ['watch-play', watchPlay] : []),
+          ...(practice ? ['second-bell', practice] : []),
           ...(playable ? ['playable-opening'] : []),
           ...(audiencePlan ? ['first-audience'] : []),
           ...(productionKind ? ['production', productionKind] : []),
@@ -3949,7 +3953,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           input.specialistWork.canvasSource = source.returnComparisonId || source.exitReplyId || source.impressionId ? { ...source, excerpt: false }
             : { ...source, body: source.body.slice(0, specialistMessageLimit), excerpt: source.body.length > specialistMessageLimit };
           if (checkAdvice) input.specialistWork.checkAdvice = selectAdvice(input.specialistWork.canvasSource.body, checkAdvice);
-          if (handoffLead) input.specialistWork.creatorHandoff = { watchPlay, next: roles[index+1]?.id ?? null };
+          if (handoffLead) input.specialistWork.creatorHandoff = { watchPlay, ...(practice && { practice }), next: roles[index+1]?.id ?? null };
           input.canvasQuestion = { scopeId, ...(!index && { requestId, signature, recipients: roles.map(role => role.name),
             ...(direct && { direct: true }), ...(teamPlan && { teamPlan: true, planningFocus }) }) };
           if (delegate && !index) {
