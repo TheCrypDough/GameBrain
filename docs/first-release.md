@@ -3062,6 +3062,19 @@ Compare the two crops **On cue** and **Two seconds later**. Try a phone frame. C
 
 [Conversation checks](../test/specialist-conversations.test.mjs) cover role and project isolation, the phone layout, older decisions, replies after a revision, rejection of extra cues and the short answer limit.
 
+#### Give control back after a cut
+
+Ask the engine specialist to investigate a problem. Enter your actual version and target. In **Give control back after a cut**, start with the suggested test for that engine. **Add test to question** keeps your words and appends the proposal once if it fits. Describe the behavior you actually saw. A proposed test is not a result.
+
+For example, when a player holds Skip through the last film frame, the first game frame might read the same press. The [Godot 4.8 Input manual](https://docs.godotengine.org/en/4.8/classes/class_input.html) distinguishes global polling from event handling. Compare the menu event with the first input poll. Release the button and press it once more. Count the turns and check that Skip still works during the film.
+
+- **Check the reference** asks the Studio host to look for specific terms on one fixed public page. No question, notes, source file, cookie or version field goes out. Compare the page to your build. **Add to manual notes** copies a short Studio summary, its source and the date. You can edit it before submitting. A change to the document or an unavailable page can prevent a match.
+- Construct 3 uses its linked manual directly. A custom engine needs its own material. Enter a short, shareable excerpt. The [reference list](../src/control-reference.mjs) covers every current engine role. Public documentation, sample code and actual behavior on your target are different kinds of evidence.
+- Choose **Include the Controls Designer** to get an independent test. The designer starts from the question and transition exercise without reading the source excerpts or other replies. The engine specialist receives both the test and the researchers’ readings. The fixes specialist proposes a change and rollback, then a reviewer identifies what needs proof. The study follows your existing planning approvals.
+- On either Blender team, use **Switch cameras on a cut** to include the Cutaway and Sequence Planner. A camera marker can change the active view. Verify player input in the receiving engine separately. Measured import reviews keep their own timing check.
+
+Run `node --test test/control-reference.test.mjs`. Set `GAMEBRAIN_TEST_CHROMIUM` for the touch flow. `GAMEBRAIN_TEST_CONTROL_PAGES=1` contacts each connected documentation source once.
+
 #### Research an engine problem
 
 Starting from [a crew suggestion](#ask-the-project-lead-to-suggest-a-crew) opens this form with your original question. For briefs over 600 characters the full text appears above a blank question. Choose one problem. Version and platform hints come from your words and can miss context, especially across systems. Edit them before sending. Opening the form makes no public request. Public searches below use the fields you choose. The local team sees your submitted question and source notes.

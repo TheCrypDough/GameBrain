@@ -57,6 +57,7 @@ import { unrealBuildSpecialist } from './unreal-desktop.mjs';
 import { editorTarget, legacyUnrealPreview, previousEditors, previousUnityEditors, releaseReference } from './engine-releases.mjs';
 import { releaseSource } from './engine-release-reader.mjs';
 import { studioTeam } from './team-directory.mjs';
+import { controlReference } from './control-reference.mjs';
 import { timingReference } from './engine-timing-reference.mjs';
 import { frameFinding } from './cast/import-study.mjs';
 import { repeatFinding } from './cast/import-result.mjs';
@@ -7797,6 +7798,32 @@ function issueReader(path, trackers, performance) {
   </details>`;
 }
 
+function controlPanel(path, roleId) {
+  const guide = controlReference(roleId);
+  if (!guide) return '';
+  const planner = findSpecialist(guide.roleId);
+  const camera = planner.id === 'cutaway-and-sequence-planner';
+  return `<details data-control-reference>
+    <summary>${camera ? 'Switch cameras on a cut' : 'Give control back after a cut'}</summary>
+    <div class="control-lesson"><div>
+      <p><strong>${camera ? 'Compare two frames' : 'Try this on a copy'}</strong></p>
+      <p data-control-trial>${e(guide.trial)}</p>
+      <button type="button" class="quiet" data-control-question>Add test to question</button>
+      <p role="status" data-control-status></p>
+    </div>
+    ${guide.source ? `<div data-guide-page><a href="${e(guide.source)}" target="_blank" rel="noreferrer">${e(guide.label)} ↗</a>
+      ${guide.host ? `<p>Only the public page is requested from ${e(guide.host)}. Your question stays here.</p>
+        <button class="quiet" type="button" data-read-control="${path}/control">Check the reference</button>
+        <p role="status"></p>
+        <button class="quiet" type="button" data-add-control hidden>Add to manual notes</button>`
+      : '<p>Check this page in your browser. Paste one useful passage, its link and the date in the manual notes.</p>'}</div>`
+    : '<p>Use your engine’s manual or a local input trace. Remove private details before adding the excerpt.</p>'}
+    </div>
+    <label class="extra-reader"><input type="checkbox" name="handoff" value="yes"> Include the ${e(planner.name)}</label>
+    <p>${camera ? 'The planner' : 'The designer'} proposes a test independently. The specialist compares it with the source reports.</p>
+  </details>`;
+}
+
 function researchPanel(base, role, scope, performance, trackers, crew) {
   const engine = engineReference(role);
   if (!engine) return '';
@@ -7860,6 +7887,7 @@ function researchPanel(base, role, scope, performance, trackers, crew) {
       </div>
       ${area('problem', performance ? 'Your question for the team' : 'What happened and what did you expect?', 600, performance?.problem ?? (crew?.brief.length<=600 ? crew.brief : ''))}
       ${crew ? references : ''}
+      ${performance ? '' : controlPanel(path, role.id)}
       ${timing ? `<details data-timing-reference${performance ? ' open' : ''}>
         <summary>Animation timing reference</summary>
         <a target="_blank" rel="noreferrer" href="${e(timing.source)}">${e(timing.label)} ↗</a>
@@ -9644,6 +9672,8 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
         ${mission.crewSource ? `<p><a href="${index}/${e(mission.crewSource.missionId)}#task-${e(mission.crewSource.taskId)}">Original Project Lead suggestion</a></p>` : ''}
         ${mission.performanceReview ? `<p>Measured on the Studio host · ${e(mission.engineStudy.measurement)}</p>
           <a href="${index}/${e(mission.performanceReview)}">Original timing review</a>` : ''}
+        ${mission.engineStudy.handoff ? `<h4>${e(mission.engineStudy.handoff.label)} · Proposed test</h4>
+          <p>${e(mission.engineStudy.handoff.trial)}</p>` : ''}
         <p>These are the excerpts supplied to the team. Proposed fixes still need a test.</p>
         ${Object.entries(mission.engineStudy.sources).map(([key, excerpt]) => `<h4>${e(researchSources[key][0])}</h4><p>${e(noteScope(mission.engineStudy, excerpt))}</p><p class="prose">${e(excerpt)}</p>`).join('')}
         <a href="${projectPath(project.id)}/team/${e(mission.engineStudy.roleId)}#research">Back to research</a></details>` : ''}

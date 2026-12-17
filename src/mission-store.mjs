@@ -7933,7 +7933,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const collate = shotTeam || auditionLead || researchReports || rehearsalLead || readerReview || releaseTeam || input?.leadReview || input?.council?.seat === 'improvement' || compareLead;
       const launch = input?.specialistWork?.launch;
       const useLaunchLead = Boolean(launch?.channel && !launch.followUp);
-      const priorLimit = ['source', 'qa'].includes(researchStage) || input?.canvasQuestion || input?.launchLead || input?.filmPaths || input?.cameraCrew || input?.weatherPass || input?.editPlan || input?.editInspection ? 0 : input?.leadReview ? input.leadReview.priorReports ?? leadReviewTeam.length - 1
+      const priorLimit = ['source', 'qa', 'handoff'].includes(researchStage) || input?.canvasQuestion || input?.launchLead || input?.filmPaths || input?.cameraCrew || input?.weatherPass || input?.editPlan || input?.editInspection ? 0 : input?.leadReview ? input.leadReview.priorReports ?? leadReviewTeam.length - 1
         : shotTeam || auditionLead || researchReports || releaseTeam || readerReview ? claim.position - 1 : compareLead || rehearsalLead ? 2 : collate ? Object.keys(councilSeats).length - 1 : input?.council ? 0 : 1;
       // Both crafts and the department lead get the same Project Lead brief.
       // Only the two craft replies are alternatives for the final decision.

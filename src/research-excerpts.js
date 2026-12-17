@@ -8,14 +8,35 @@ if (location.hash === '#research') {
   }
 }
 
+// Only the local draft changes. A suggested exercise is not evidence of a run.
+for (const add of document.querySelectorAll('[data-control-question]')) {
+  const panel = add.closest('[data-control-reference]');
+  const trial = panel.querySelector('[data-control-trial]').textContent;
+  const notice = panel.querySelector('[data-control-status]');
+  const question = add.form.elements.namedItem('problem');
+  add.onclick = () => {
+    if (question.value.includes(trial)) {
+      notice.textContent = 'The question already includes this test.';
+      return;
+    }
+    const next = [question.value, 'Proposed test · ' + trial].filter(Boolean).join('\n');
+    if (next.length > question.maxLength) {
+      notice.textContent = 'Shorten the question to fit the test. Your question is intact.';
+      return;
+    }
+    question.value = next;
+    notice.textContent = 'Added to the question. Include what you observed separately.';
+  };
+}
+
 // Check a fixed publisher feed only when asked. Keep the creator's target and
 // source notes intact. Plain text enters a study only after a second choice.
-for (const search of document.querySelectorAll('[data-release-check], [data-read-timing]')) {
-  const timing = search.dataset.readTiming;
-  const block = search.closest('[data-public-release], [data-timing-reference]');
+for (const search of document.querySelectorAll('[data-release-check], [data-read-timing], [data-read-control]')) {
+  const reference = search.dataset.readTiming ?? search.dataset.readControl;
+  const block = search.closest('[data-public-release], [data-timing-reference], [data-guide-page]');
   const notice = block.querySelector('[role=status]');
   const link = block.querySelector('[data-release-link]');
-  const add = block.querySelector('[data-add-release], [data-add-timing]');
+  const add = block.querySelector('[data-add-release], [data-add-timing], [data-add-control]');
   const form = search.form;
   const docs = form.elements.namedItem('docs');
   let citation = '';
@@ -27,13 +48,13 @@ for (const search of document.querySelectorAll('[data-release-check], [data-read
       link.removeAttribute('href');
     }
     citation = '';
-    notice.textContent = timing ? 'Reading the publisher’s reference…' : 'Checking the publisher’s release list…';
+    notice.textContent = reference ? 'Reading the publisher’s reference…' : 'Checking the publisher’s release list…';
     try {
-      const response = await fetch(timing ?? search.dataset.releaseCheck, { method: 'POST', redirect: 'error',
+      const response = await fetch(reference ?? search.dataset.releaseCheck, { method: 'POST', redirect: 'error',
         body: new URLSearchParams({ scopeId: form.elements.namedItem('scopeId').value }) });
       if (!response.ok) throw new Error();
       const { label, source, published, checked, fact } = await response.json();
-      if (timing) {
+      if (reference) {
         if (!fact || !label || !checked || block.querySelector('a').href !== source) throw new Error();
         citation = label + ' · checked ' + checked + '\n' + source + '\n' + fact;
         notice.textContent = fact + ' Checked ' + checked + '.';
@@ -47,7 +68,7 @@ for (const search of document.querySelectorAll('[data-release-check], [data-read
       add.hidden = link.hidden = false;
       notice.textContent = 'Release ' + date + '. Confirm your project version separately.';
     } catch {
-      notice.textContent = timing ? 'Couldn’t confirm this version. Open the reference or paste your own source.'
+      notice.textContent = reference ? 'Couldn’t check this reference. Open the page or paste your own source.'
         : 'Couldn’t check this release. Open the release page or paste your own notes.';
     } finally {
       search.disabled = false;
@@ -56,17 +77,17 @@ for (const search of document.querySelectorAll('[data-release-check], [data-read
   add.onclick = () => {
     if (!citation) return;
     if (docs.value.includes(citation)) {
-      notice.textContent = timing ? 'That note is already included.' : 'That release is already in your notes.';
+      notice.textContent = reference ? 'That note is already included.' : 'That release is already in your notes.';
       return;
     }
     const next = [docs.value, citation].filter(Boolean).join('\n');
     if (next.length > docs.maxLength) {
-      notice.textContent = timing ? 'Shorten your notes to fit the reference. Your text is intact.'
+      notice.textContent = reference ? 'Shorten your notes to fit the reference. Your text is intact.'
         : 'Shorten your existing notes to fit the release. All your text is intact.';
       return;
     }
     docs.value = next;
-    notice.textContent = timing ? 'Added to the source notes. Review before sending to your team.'
+    notice.textContent = reference ? 'Added to the source notes. Review before sending to your team.'
       : 'Source added. Include details about the issue so the team can check the behavior.';
     docs.focus();
   };
