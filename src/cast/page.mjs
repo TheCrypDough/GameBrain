@@ -23,13 +23,20 @@ function select(key, values, picked) {
   </select></label>`;
 }
 
-function lipCheck() {
+function lipCheck(review, base) {
   return `<details class="cast-cues" data-lip-check hidden>
     <summary>Check lip sync</summary>
     <div class="cast-cue-readout">
       <span data-cue-time></span>
       <label><input type="checkbox" data-face> Close-up</label>
     </div>
+    ${review?.alternative ? `<div data-import-poses="${e(JSON.stringify(review.alternative))}">
+      <div class="cast-rates" role="group" aria-label="Preview measured Godot poses">
+        <button type="button" class="quiet" aria-pressed="true" data-bake="24">24 fps</button>
+        <button type="button" class="quiet" aria-pressed="false" data-bake="30">30 fps</button>
+      </div>
+      <div class="cast-sample"><span data-shape></span><a href="${base}/missions/${e(review.id)}">Godot test</a></div>
+    </div>` : ''}
     <svg aria-hidden="true" viewBox="0 0 960 68" preserveAspectRatio="none">
       <path data-cue-chart></path><path data-cue-current></path>
     </svg>
@@ -40,6 +47,7 @@ function lipCheck() {
       <button class="action" type="button" data-loop-cue>Replay 1 second</button>
       <button class="quiet" type="button" aria-label="Next frame" data-step="1">+1</button>
     </div>
+    ${review?.alternative ? '<small data-rate-help>Preview the measured poses on the same 24 fps clock. Switching rates leaves the saved take unchanged.</small>' : ''}
   </details>`;
 }
 
@@ -185,7 +193,7 @@ export function characterStudio({ projectId, card, history, saved, voices, runne
           ${showScene ? '' : framing}
         </div>
         </div>
-        ${lipCheck()}
+        ${lipCheck(review, base)}
         ${showScene ? dialoguePanel(scene) : ''}
         ${showScene ? `<div class="row cast-frame-buttons">${framing}</div>` : ''}
         <div class="cast-strip"><label>Lighting<select data-light><option value="dusk">Harbor dusk</option><option value="sun">Daylight</option>

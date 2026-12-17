@@ -58,6 +58,7 @@ import { editorTarget, legacyUnrealPreview, previousEditors, releaseReference } 
 import { releaseSource } from './engine-release-reader.mjs';
 import { timingReference } from './engine-timing-reference.mjs';
 import { frameFinding } from './cast/import-study.mjs';
+import { repeatFinding } from './cast/import-result.mjs';
 import { canScreenFilm, filmChoiceLimit, filmPlayerBody, filmSceneLimit, filmScreeningIdentity, filmWaitLimit } from './playable-film.mjs';
 import { canRenderCut, cutFrameCount, cutFrameRates } from './film-runner.mjs';
 import { stageOptions, stageSummary, timingExperiment } from './animatic.mjs';
@@ -8262,7 +8263,45 @@ function mappedEditorReceipt({ passed, warnings, reportSha256, testsSha256 }) {
     <p>Executed test set SHA-256 <code class="preview-hash">${e(testsSha256)}</code></p></details>`;
 }
 
-function syncSummary(projectId, { id, cardId, take, target, version, mark, testing, measurement, question, unavailable }) {
+function repeatPanel(index, id, scope, offer) {
+  const { key, focus, history, connected } = offer;
+  const canRepeat = connected && canConsultSpecialists(scope) &&
+    scope.actions.includes('test') && scope.agents.includes(godotSpecialist.id);
+  return `<section class="review engine-study" id="repeat"><h2>Does it happen again?</h2>
+    ${history.length ? `<ul class="index">${history.map((run,i) => `<li>
+      <a href="${index}/${e(run.id)}">${i ? 'Earlier repeat' : 'Latest repeat'} · ${e(run.id.slice(0,8))}</a>
+      · ${run.finished ? 'completed' : e(run.state)}</li>`).join('')}</ul>` : ''}
+    ${key ? `<p>Frame ${e(focus.frame)} · ${e(focus.label)} · ${e(focus.comparison)}</p>
+      <p>Studio will compare all 96 frames with a fresh Godot import at both rates. The Test Engineer will review the differences.
+        The Cinematics lead will suggest what to replay. The recording stays out of the test.</p>
+      ${canRepeat ? `<form action="${index}/${e(id)}/repeat-import" method="post">
+        <input type="hidden" name="requestId" value="${randomUUID()}"><input type="hidden" name="scopeId" value="${scope.id}">
+        <input type="hidden" name="key" value="${e(key)}">
+        <button class="action">${scope.mode === 'yolo' ? 'Repeat the Godot test now' : 'Draft a fresh Godot test'}</button>
+      </form>` : connected ? `<a href="${index}?agents=1#scope">Allow Godot tests and local specialist planning for this project</a>`
+        : '<p>Connect a local Godot worker to repeat this test.</p>'}`
+      : '<p>The original result or the current pins could not be verified. Return to the saved performance for a new test.</p>'}
+  </section>`;
+}
+
+function repeatReadings(index, studyId, comparison, shapes) {
+  const format = ([open,width]) => e(open) + '%' + (shapes ? ' / ' + e(width) + '%' : '');
+  return `<div class="repeat-reading">
+    <h3>Two passes at the same frame</h3>
+    <p>First run · Godot ${e(comparison.version)}. Compare the same instant on each pass.
+      Numbers show mouth opening${shapes ? ' / width' : ''}, rounded to whole percentages.</p>
+    <table aria-label="Mouth movement across two runs">
+      <thead><tr><th scope="col">Frame</th><th scope="col">Both<br>24 fps</th>
+        <th scope="col">First<br>30 fps</th><th scope="col">Repeat<br>30 fps</th></tr></thead>
+      <tbody>${comparison.neighborhood.map(({ frame, source, before, after }) => `<tr>
+        <th scope="row">${e(frame)}</th><td>${format(source)}</td><td>${format(before)}</td><td>${format(after)}</td>
+      </tr>`).join('')}</tbody>
+    </table>
+    <a href="${index}/${e(studyId)}#repeat">Back to the investigation</a>
+  </div>`;
+}
+
+function syncSummary(projectId, { id, cardId, take, target, version, mark, testing, measurement, question, unavailable, comparison, studyId }) {
   const base = projectPath(projectId);
   const role = findSpecialist(target);
   const view = base + '/characters/' + e(cardId) + '/studio?take=' + e(take);
@@ -8279,8 +8318,9 @@ function syncSummary(projectId, { id, cardId, take, target, version, mark, testi
     </tbody>`;
     const another = peak && peak.frame !== mark.frame;
     return `<section class="panel feedback cast-result">
-      <h2>${changed ? `${e(changed)} of 96 frames changed at 30 fps` : 'Both rates matched the take'}</h2>
-      <p>Godot matched all 96 frames at 24 fps. The test used a silent copy.</p>
+      <h2>${comparison ? e(repeatFinding(comparison)) : changed ? `${e(changed)} of 96 frames changed at 30 fps` : 'Both rates matched the take'}</h2>
+      <p>Godot matched all 96 frames at 24 fps. ${comparison ?
+        (changed ? `At 30 fps, ${e(changed)} differed from the original. ` : 'At 30 fps, all 96 also matched. ') : ''}The test used a silent copy.</p>
       <table aria-label="Godot import comparison">
         <thead><tr><th scope="col">Lip movement</th><th scope="col">24 fps</th><th scope="col">30 fps</th></tr></thead>
         ${readout(selected,'Team mark')}
@@ -8288,10 +8328,13 @@ function syncSummary(projectId, { id, cardId, take, target, version, mark, testi
       </table>
       ${question ? `<p class="cast-question"><strong>Cinematics &amp; Editorial Lead</strong><br>${e(question)}</p>` : ''}
       <div class="row">
+        ${comparison?.first && ![peak?.frame, mark.frame].includes(comparison.first) ?
+          `<a class="quiet" href="${inspect(comparison.first)}">First difference between runs · frame ${e(comparison.first)}</a>` : ''}
         ${another ? `<a class="action" href="${inspect(peak.frame)}">Inspect frame ${e(peak.frame)} · Largest change</a>` : ''}
         <a class="${another ? 'quiet' : 'action'}" href="${inspect(mark.frame)}">Check frame ${e(mark.frame)} · ${e(mark.label)}</a>
-        ${question ? `<a href="${base}/team/${e(target)}?performance=${e(id)}#research">Investigate with ${e(role.name)}</a>` : ''}
+        ${question && !studyId ? `<a href="${base}/team/${e(target)}?performance=${e(id)}#research">Investigate with ${e(role.name)}</a>` : ''}
       </div>
+      ${comparison ? repeatReadings(base + '/missions', studyId, comparison, measurement.shapes) : ''}
       <details><summary>What did Godot test?</summary>
         <p>${targetName}<br>Studio host · Godot ${e(measurement.version)}</p>
         <p>The worker imported the same model at two rates and measured the mouth at the original frame times.
@@ -9175,9 +9218,11 @@ function researchResults(project, mission, scope) {
       </details>
       <a href="${index}/${e(sourceId)}#evidence">Back to ${sourceId === run.missionId ? 'the original run' : 'the investigation'}</a></section>`;
   }
+  const repeat = mission.research.repeat && repeatPanel(index, mission.id, scope, mission.research.repeat);
+  if (repeat && !records.length && !discussions.length) return repeat;
   const destination = study?.engine === 'Blender' ? base + '/content/' +
     (study.roleId === 'blender-build-specialist' ? 'models' : 'shots') : index;
-  return `<section class="review engine-study" id="evidence"><h2>${study ? 'Check the proposal against a run' : 'Ask the team about a result'}</h2>
+  return `${repeat ?? ''}<section class="review engine-study" id="evidence"><h2>${study ? 'Check the proposal against a run' : 'Ask the team about a result'}</h2>
     ${discussions.length ? `<ul class="index">${discussions.map(d => `<li><a href="${index}/${e(d.id)}">${e(d.goal)}</a>
       · Run ${e(d.run.slice(0, 8))} · ${e(d.state)}</li>`).join('')}</ul>` : ''}
     ${!records.length ? `<p>No recent result matches this version and platform. Run a configured check or render, then return here.</p>

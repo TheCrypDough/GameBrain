@@ -4137,6 +4137,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const research = first?.engineResearch;
       if (research?.review) return { review: research.review, offer: trials.offer(projectId, missionId) };
       if (research && !steps.every(step => step.run_state === 'completed')) return;
+      const repeat = research?.performanceReview && syncReviews.offer(projectId, missionId);
       const records = measurements.records(projectId, research?.study, research ? undefined : missionId);
       const trial = first?.researchTrial && trials.comparison(projectId, missionId, first.researchTrial, steps);
       if (!records.length && !research && !trial) return;
@@ -4146,7 +4147,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
         WHERE m.project_id = ? AND t.input ->> '$.engineResearch.review.sourceId' = ?
         ORDER BY m.rowid DESC LIMIT 8`).all(projectId, missionId);
-      return { records, discussions, ...(trial && { trial }) };
+      return { records, discussions, ...(trial && { trial }), ...(repeat && { repeat }) };
     },
     draftResearchTrial(projectId, missionId, fields, validateTask) {
       mission(projectId, missionId);

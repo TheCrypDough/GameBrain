@@ -137,6 +137,9 @@ function start(dialogue) {
   const stage = portrait();
   let levels = audio.dataset.levels ? JSON.parse(audio.dataset.levels) : null;
   let marks = audio.dataset.cueList ? JSON.parse(audio.dataset.cueList) : [];
+  const poses = find('import-poses');
+  let second = poses && JSON.parse(poses.dataset.importPoses);
+  let rate = '24';
   let clip;
   let startTime, pending, cursor, animation, playing;
   const controls = cueControls({
@@ -196,11 +199,30 @@ function start(dialogue) {
     }
     tick();
   });
+  function applyPose() {
+    const track = dialogue.reaction ? null : rate === '30' ? second : levels;
+    if (poses) {
+      poses.hidden = find('rate-help').hidden = !second || Boolean(dialogue.reaction);
+      for (const button of poses.querySelectorAll('[data-bake]')) {
+        button.setAttribute('aria-pressed', String(button.dataset.bake === rate));
+      }
+    }
+    controls.set(track, marks);
+    stage.build(track, dialogue.reaction || pose.value, dialogue.expression);
+    stage.render();
+  }
+  for (const button of poses?.querySelectorAll('[data-bake]') ?? []) {
+    button.addEventListener('click', () => {
+      if (!second || dialogue.reaction || button.dataset.bake === rate) return;
+      // Only the measured mouth tracks change. The voice and clip clock
+      // keep running, including during a one-second replay.
+      rate = button.dataset.bake;
+      applyPose();
+    });
+  }
   const rebuild = () => {
     pause();
-    controls.set(dialogue.reaction ? null : levels, marks);
-    stage.build(dialogue.reaction ? null : levels, dialogue.reaction || pose.value, dialogue.expression);
-    stage.render();
+    applyPose();
   };
   dialogue.onChange?.(() => {
     scrub.value = '1';
@@ -242,8 +264,22 @@ function start(dialogue) {
   pending = 0;
   selectVoice();
   rebuild();
-  if (scrub.hasAttribute('data-marked')) find('lip-check').open = true;
+  const lipCheck = find('lip-check');
+  if (scrub.hasAttribute('data-marked')) {
+    if (poses) face.checked = true;
+    lipCheck.open = true;
+  }
+  if (poses) lipCheck.addEventListener('toggle', () => {
+    if (!lipCheck.open && rate !== '24') {
+      rate = '24';
+      rebuild();
+    }
+  });
   form.addEventListener('change', event => {
+    if (second && event.target.matches('select:not([name="output"])')) {
+      second = null;
+      rate = '24';
+    }
     if (event.target === voice) void timing();
     else if (event.target.matches('select:not([name="output"])')) rebuild();
   });

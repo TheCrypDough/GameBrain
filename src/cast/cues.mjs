@@ -43,6 +43,8 @@ export function cueControls({ box, scrub, face, seek, replay, redraw, stop }) {
   const time = find('cue-time');
   const cursor = find('cue-current');
   const listen = find('loop-cue');
+  const shape = find('shape');
+  let track;
   let selected;
   let advice = '';
   function update() {
@@ -56,9 +58,14 @@ export function cueControls({ box, scrub, face, seek, replay, redraw, stop }) {
       hint.textContent = marker?.dataset.tip ?? advice;
     }
     time.textContent = 'Frame ' + frame + ' · ' + ((frame-1)/24).toFixed(3) + ' s';
+    if (shape && track) {
+      const opening = (track.opening ?? track)[frame - 1];
+      shape.textContent = opening + '% open' + (track.width ? ' · ' + track.width[frame - 1] + '% wide' : '');
+    }
     cursor.setAttribute('d', 'M' + (frame*10-5) + ' 0v68');
   }
   function set(levels, cues) {
+    track = levels;
     box.hidden = !levels || !cues?.length;
     if (box.hidden) {
       box.open = false;

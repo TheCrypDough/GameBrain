@@ -63,3 +63,30 @@ export function resultChoices({ changed, peak, selected }) {
     ...(!changed && { same: 'All 96 sampled mouth shapes matched at both rates. Check the sound start and replay timing separately.' })
   };
 }
+
+// Only compare independently verified reports. Keep host build drift
+// separate from numeric drift, including on frames outside the two marks.
+export function compareImports(original, current) {
+  const before = original.report[1];
+  const after = current.report[1];
+  if (original.report[0] !== current.report[0] || before.length !== 96 || after.length !== 96) throw invalid();
+  const differences = [];
+  for (const [i, row] of after.entries()) {
+    if (!isDeepStrictEqual(row, before[i])) differences.push(i + 1);
+  }
+  const frame = differences[0] ?? original.summary.peak?.frame ?? original.report[0];
+  const neighborhood = [];
+  for (let at = Math.max(1, frame - 1); at <= Math.min(96, frame + 1); at++) {
+    neighborhood.push({ frame:at, source:after[at-1].slice(0,2),
+      before:before[at-1].slice(2), after:after[at-1].slice(2) });
+  }
+  return { version:original.version, sameBuild:original.version === current.version,
+    count:differences.length, first:differences[0] ?? null, frame, neighborhood };
+}
+
+export function repeatFinding({ sameBuild, first, count }) {
+  const message = count === 0 ? 'At each rate, both runs agreed on all 96 frames.' :
+    count === 1 ? 'The runs differ at frame ' + first + '.' :
+      'The runs differ on ' + count + ' frames, starting at frame ' + first + '.';
+  return (sameBuild ? '' : 'Different Godot builds. ') + message;
+}
