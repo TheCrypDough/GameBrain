@@ -16,6 +16,11 @@ const changed = () => new StudioError('Reopen the saved performance and check it
 export function savedCues(settings, result) {
   const marks = mouthMarks(settings.levels, settings.voice?.articulation);
   const peak = result?.measurement?.peak;
+  const first = result?.comparison?.first;
+  if (first && first !== peak?.frame && !marks.some(item => item.frame === first)) {
+    marks.push({ key:'repeat', frame:first, label:'Repeat', hint:'First difference between the two runs at the same import rate.' });
+    marks.sort((a,b) => a.frame - b.frame);
+  }
   if (peak && !marks.some(item => item.frame === peak.frame)) {
     marks.push({ key:'import', frame:peak.frame, label:'Shift', hint:'Largest change at 30 fps. Check the sound against the original shape here.' });
     marks.sort((a,b) => a.frame - b.frame);

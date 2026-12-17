@@ -1,7 +1,7 @@
 import { engineReference, findSpecialist, specialistNamed, specialistTeams } from '../specialist-roster.mjs';
 import { StudioError } from '../studio-fields.mjs';
 import { mouthMarks } from './cues.mjs';
-import { resultChoices } from './import-result.mjs';
+import { repeatFinding, resultChoices } from './import-result.mjs';
 
 export const godotHostTarget = 'godot-host';
 
@@ -66,7 +66,20 @@ function options(index, packet) {
     const target = surfaces[packet.target];
     return { ...delivery, ...(target && { tool:target }) };
   }
-  if (index === 3 && packet.testing) return resultChoices(packet.measurement);
+  if (index === 3 && packet.testing) {
+    const { repeat } = packet.measurement;
+    if (!repeat) return resultChoices(packet.measurement);
+    const finding = repeatFinding(repeat) + ' ';
+    const frame = repeat.first ?? repeat.frame;
+    const start = Math.max(1, frame - 1);
+    const end = Math.min(96, frame + 1);
+    return {
+      compare: finding + 'Step through frames ' + start + '–' + end + ' before judging the change at full speed.',
+      ...(repeat.sameBuild ? {
+        sound: finding + 'The test used a silent model. Check the original voice and the face together around frame ' + frame + '.'
+      } : { build: finding + 'Run both on the same build before treating either rate as the cause.' })
+    };
+  }
   if (index === 4 && packet.measurement?.peak) {
     const { peak } = packet.measurement;
     return {

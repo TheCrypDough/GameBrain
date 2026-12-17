@@ -12,7 +12,7 @@ import { promisify } from 'node:util';
 import yauzl from 'yauzl';
 import { runGodotSmoke } from '../src/godot-smoke.mjs';
 import { createGodotRunner, godotSpecialist } from '../src/godot-runner.mjs';
-import { measureImport, resultChoices } from '../src/cast/import-result.mjs';
+import { compareImports, measureImport, repeatFinding, resultChoices } from '../src/cast/import-result.mjs';
 import { blenderSpecialist, createBlenderRunner } from '../src/blender-runner.mjs';
 import { castAdvice, castCrew, castPacket, castStep } from '../src/cast/crew.mjs';
 import { defaultLook, looks, readLook } from '../src/cast/look.mjs';
@@ -1087,6 +1087,154 @@ test('a creator can bring an exact import measurement to the engine research tea
     assert.ok(['blocked','failed'].includes(missions.details(project,activeId).tasks[1].run_state));
     assert.equal(packets.length,10);
     assert.ok((await (await send(link)).text()).includes('96 frames at 24 fps'));
+  });
+
+test('an unmarked pose change is counted even when the team mark, peak, and number of changed frames agree', () => {
+  const rows = Array.from({ length:96 }, () => [30,100,30,100]);
+  rows[0][2] = 40;
+  rows[75][2] = 31;
+  const first = { version:'4.8', report:[7,rows], summary:{ peak:{ frame:1 } } };
+  const next = structuredClone(first);
+  next.report[1][75][2] = 32;
+  const comparison = compareImports(first,next);
+  assert.equal(comparison.first,76);
+  assert.deepEqual(comparison.neighborhood.map(row=>row.frame),[75,76,77]);
+  assert.deepEqual(compareImports(first,first).neighborhood.map(row=>row.frame),[1,2]);
+  assert.equal(comparison.count,1);
+  assert.match(repeatFinding(comparison),/frame 76/u);
+  next.version = '4.8.1';
+  next.report[1][88][2] = 34;
+  assert.match(repeatFinding(compareImports(first,next)),/Different Godot builds.+2 frames/u);
+  next.report[1].pop();
+  assert.throws(()=>compareImports(first,next));
+});
+
+test('the investigation can repeat an isolated Godot import, compare unmarked frames and reopen the original take',
+  {skip:!godot || !process.env.GAMEBRAIN_TEST_FFMPEG,timeout:90000}, async t => {
+    const { root, store, project, base, path, voice, send, post, complete, tick, scope, packets, missions, open, origin } =
+      await castingFixture(t, { withVoice:true, withEngine:true });
+    t.mock.method(store.content,'voiceArticulation', () => '....eeeepouuuoapaa....');
+    const take = design({ voiceId:voice.versionId });
+    await post(path,take);
+    const configure = mode => missions.saveScope(project,{ mode,workspace:root,
+      agentIds:[specialistConsultant.id,godotSpecialist.id],actions:['plan','test'] });
+    const scopeId = configure('mission');
+    const parent = await post(path + '/sync', { requestId:randomUUID(), target:'godot-host', take:take.requestId,
+      concern:'missing', version:'Godot 4.8 on desktop', scopeId });
+    const original = await complete(parent);
+    const { syncReview:{ measurement, id:sourceId } } = original;
+    const research = base + '/team/godot-specialist/research?performance=' + sourceId;
+    const fields = { reddit:'Small closure change', forum:'Changed after reimport', repository:'Retiming test',
+      docs:'Read the runtime import settings',requestId:randomUUID(),scopeId,version:'4.8',
+      target:'PC', problem:'How can I preserve that closure?' };
+    const study = await post(research,fields);
+    const studyId = study.split('/').at(-1);
+    const again = study + '/repeat-import';
+    const cmd = { requestId:randomUUID(), key:'stale', scopeId };
+    assert.equal((await send(again,cmd)).status,409);
+    assert.doesNotMatch(await (await send(study)).text(),/Draft a fresh Godot test/u);
+    const finished = await complete(study);
+    assert.equal(finished.tasks.length,7);
+    assert.equal((await send(again,cmd)).status,409);
+    const { repeat } = missions.researchOptions(project,studyId);
+    assert.equal(repeat.focus.frame,measurement.peak.frame);
+    assert.equal(repeat.history.length,0);
+    assert.match(repeat.key,/^[0-9a-f]{64}$/u);
+    cmd.key = repeat.key;
+    const report = await (await send(study)).text();
+    assert.ok(report.includes('value="' + repeat.key + '"'));
+    assert.ok(report.includes('Draft a fresh Godot test'));
+    assert.equal((await send(parent + '/repeat-import',cmd)).status,409);
+    assert.equal((await send(again,{...cmd,frame:'1'})).status,400);
+    assert.equal((await send(again,{...cmd,scopeId:randomUUID()})).status,409);
+    const other = store.createProject({ ...projectDetails, media:'game' });
+    assert.equal((await send(again.replace(project,other),cmd)).status,409);
+    const duplicate = await post(again,cmd);
+    assert.equal(await post(again,cmd),duplicate);
+    assert.equal(missions.researchOptions(project,studyId).repeat.history.length,1);
+    const result = await complete(duplicate);
+    assert.deepEqual(result.tasks.map(row=>row.specialist),[godotSpecialist.name,'Test Engineer','Cinematics & Editorial Lead']);
+    const { comparison, studyId:back } = result.syncReview;
+    assert.equal(back,studyId);
+    assert.equal(comparison.count,0);
+    assert.equal(comparison.first,null);
+    assert.equal(comparison.sameBuild,true);
+    assert.equal(comparison.frame,measurement.peak.frame);
+    assert.equal(comparison.neighborhood.find(row=>row.frame===comparison.frame).after[0],measurement.peak.resampled[0]);
+    assert.match(result.tasks[1].answer,/all 96 frames/u);
+    for (const packet of packets.slice(-2)) {
+      assert.equal(packet.comparison.measurement.repeat.frame,comparison.frame);
+      for (const hidden of [project,root,take.requestId,voice.versionId,sourceId,studyId,cmd.key,projectDetails.title,'actor.glb']) {
+        assert.ok(!JSON.stringify(packet).includes(hidden),hidden);
+      }
+    }
+    const html = await (await send(duplicate)).text();
+    assert.ok(html.includes(study + '#repeat'));
+    assert.match(html,/Mouth movement across two runs/u);
+    assert.equal((await send(research.replace(sourceId,result.syncReview.id),{...fields,requestId:randomUUID()})).status,409);
+    if (chrome) {
+      const tab = await open();
+      await tab.setViewportSize({ width:320, height:780 });
+      await tab.goto(origin + duplicate);
+      await tab.getByRole('table',{ name:'Mouth movement across two runs' }).waitFor();
+      assert.ok(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await tab.getByRole('link',{name:'Back to the investigation'}).click();
+      await tab.getByRole('link',{name:/Latest repeat/u}).click();
+      await tab.getByRole('link',{name:new RegExp('frame ' + comparison.frame + ' ·')}).click();
+      await tab.locator('[data-lip-check][open]').waitFor();
+      assert.equal(await tab.locator('[data-scrub]').inputValue(),String(comparison.frame));
+      const original = tab.locator('[data-bake="24"]');
+      const resampled = tab.locator('[data-bake="30"]');
+      const hint = tab.locator('[data-cue-hint]');
+      const canvas = tab.locator('#portrait');
+      assert.equal(await tab.locator('[data-face]').isChecked(),true);
+      assert.equal(await original.getAttribute('aria-pressed'),'true');
+      const before = await canvas.screenshot();
+      const lead = await hint.textContent();
+      await resampled.click();
+      assert.equal(await resampled.getAttribute('aria-pressed'),'true');
+      assert.equal(await tab.locator('[data-scrub]').inputValue(),String(comparison.frame));
+      assert.equal(await hint.textContent(),lead);
+      assert.ok((await tab.locator('[data-shape]').textContent()).startsWith(measurement.peak.resampled[0] + '% open'));
+      assert.ok(!before.equals(await canvas.screenshot()));
+      await original.click();
+      assert.ok(before.equals(await canvas.screenshot()));
+      await resampled.click();
+      await tab.locator('[data-loop-cue]').click();
+      await tab.waitForFunction(()=>document.querySelector('[data-loop-cue]').textContent === 'Replay 1 second');
+      assert.equal(await tab.locator('[data-scrub]').inputValue(),String(comparison.frame));
+      assert.equal(await resampled.getAttribute('aria-pressed'),'true');
+      await tab.locator('[data-lip-check] summary').click();
+      await tab.waitForFunction(()=>document.querySelector('[data-bake="24"]').getAttribute('aria-pressed') === 'true');
+      await tab.locator('select[name=voiceId]').selectOption('');
+      assert.equal(await tab.locator('[data-import-poses]').isVisible(),false);
+    }
+    const pending = await post(again,{...cmd,requestId:randomUUID()});
+    const pendingId = pending.split('/').at(-1);
+    const reviewed = missions.details(project,pendingId).reviewKey;
+    const database = new DatabaseSync(join(root,'studio.sqlite'));
+    try {
+      const alter = database.prepare('UPDATE mission_run SET answer = ? WHERE task_id = ?');
+      const reader = finished.tasks[0];
+      alter.run('Changed after proposal',reader.id);
+      assert.equal((await send(again,{...cmd,requestId:randomUUID()})).status,409);
+      assert.equal((await send(pending + '/authorize',{mode:'mission',reviewed})).status,409);
+      alter.run(reader.answer,reader.id);
+    } finally { database.close(); }
+    assert.equal(missions.researchOptions(project,studyId).repeat.key,cmd.key);
+    cmd.scopeId = scope('mission');
+    assert.equal((await send(again,{...cmd,requestId:randomUUID()})).status,409);
+    assert.doesNotMatch(await (await send(study)).text(),/Draft a fresh Godot test/u);
+    cmd.scopeId = configure('yolo');
+    const running = await post(again,{...cmd,requestId:randomUUID()});
+    assert.ok(await tick());
+    assert.ok(await tick());
+    store.library.unpin(project,voice.versionId);
+    assert.ok(await tick());
+    assert.ok(['blocked','failed'].includes(missions.details(project,running.split('/').at(-1)).tasks[1].run_state));
+    assert.equal(missions.researchOptions(project,studyId).repeat.key,undefined);
+    assert.equal((await send(again,{...cmd,requestId:randomUUID()})).status,409);
+    assert.deepEqual(await readdir(join(root,'checks')),[]);
   });
 
 test('casting requires each earlier handoff and keeps the creator’s own words out of the model response schema', () => {

@@ -357,7 +357,7 @@ const privateAssetsRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/(.*)$/u;
 const npcDialogueRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/\.gamebrain\/characters(?:\/([a-z][a-z0-9-]{0,31}))?$/u;
 const publicNpcAssetsRoute = /^\/live-play\/([A-Za-z0-9_-]{22})\/(.*)$/u;
 const characterEndpoint = /^\.gamebrain\/characters(?:\/([a-z][a-z0-9-]{0,31}))?$/u;
-const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-web|godot-scene|godot-desktop-check|godot-android-check|editor-check|portable-engine|unity-desktop|unreal-desktop|network-build|network-matrix|browser-assets|model-trial|(${uuid})(?:/(authorize|pause|resume|tasks|evidence|trial|debrief|release-candidate|screening)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|undo-source|apply-browser-repair|apply-preview|browser-build|source-preview|browser-candidate|desktop-finding|desktop-repair|android-repair|editor-repair|editor-build|qa-playtest|library))?)?))?$`);
+const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-web|godot-scene|godot-desktop-check|godot-android-check|editor-check|portable-engine|unity-desktop|unreal-desktop|network-build|network-matrix|browser-assets|model-trial|(${uuid})(?:/(authorize|pause|resume|tasks|evidence|trial|repeat-import|debrief|release-candidate|screening)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|undo-source|apply-browser-repair|apply-preview|browser-build|source-preview|browser-candidate|desktop-finding|desktop-repair|android-repair|editor-repair|editor-build|qa-playtest|library))?)?))?$`);
 const readersRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/assets/(${uuid})/readers$`);
 const invitationRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/invitations/(${uuid})$`);
 const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(brief|mission|assets)|/assets/(${uuid})/(save|approve|retire|review)|/releases/(${uuid})/export)?$`);
@@ -7105,6 +7105,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             if (details.engineStudy || details.researchTrial || details.tasks.some(t => t.run_state === 'completed' && ['build', 'test', 'render'].includes(t.action))) {
               details.research = missions.researchOptions(projectId, missionId);
+              if (details.research?.repeat) details.research.repeat.connected = Boolean(runner.canMeasurePerformance);
             }
             const framing = details.research?.review?.run.kind === 'Camera render' || details.research?.trial?.original.kind === 'Camera render' ||
               details.research?.records?.some(run => run.kind === 'Camera render');
@@ -7180,6 +7181,15 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               return redirect(response, `/studio/projects/${projectId}/revisions/${revisionId}/listing-preview?${params}`);
             }
             if (method === 'GET') return page(response, candidateReviewPage(project, review));
+          }
+          if (missionId && operation === 'repeat-import' && !taskId && method === 'POST') {
+            const fields = await formData(request, 2048, ['scopeId', 'requestId', 'key']);
+            if (!runner.canMeasurePerformance || !runner.validateTask || !await runner.localTextReady?.()) {
+              throw new StudioError('Check the local text model and Godot worker first.', 409);
+            }
+            if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.', 401);
+            const id = missions.syncReviews.repeat(projectId, missionId, fields, (task, input) => runner.validateTask(task, input));
+            return redirect(response, index + '/' + id);
           }
           if (missionId && operation === 'trial' && !taskId && method === 'POST') {
             const fields = await formData(request, 2048, ['scopeId', 'requestId', 'key', 'action']);

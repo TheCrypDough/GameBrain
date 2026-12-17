@@ -1744,6 +1744,16 @@ With the measured handoff, each local reader chooses a check for their own sourc
 
 Both Blender specialists, Three.js, Unity and Unreal also offer a [timing reference](../src/engine-timing-reference.mjs) in their own research panel. Each checks one version and topic. If the page changes, open it directly and include the relevant detail.
 
+#### Repeat the import and hear the difference
+
+In the finished investigation, choose **Draft a fresh Godot test**. With scoped YOLO, choose **Repeat the Godot test now**. The same planning and Godot test permissions apply. Studio stages a fresh copy, checks all 96 frames against the first run and reports any change of Godot build. The Test Engineer and Cinematics lead use the result to guide your replay.
+
+Two comparisons answer different questions. The 24 and 30 fps columns show what the import rate changed. The two runs show whether the same rate produced the same readings again. A three-frame table shows the first difference between runs, or the largest original change if both runs agree. The comparison uses rounded percentages and a silent model.
+
+Choose **Inspect frame** or **Check frame**. Switch between **24 fps** and **30 fps** to preview the measured mouth poses on the Studio character. Both versions use the same recording and clock. Try **Replay 1 second** and switch rates as it plays. Closing **Check lip sync** returns to the original poses. Changing the voice or look removes the comparison until you reopen the saved take from the report.
+
+This preview changes the pose tracks only. Saving or downloading the character still uses its original timing. For native playback, open the editable project below.
+
 #### Rehearse the saved take in Godot
 
 1. Open the team's **Check frame** link, or choose any pinned design. Expand **Rehearse in Godot**. The selected mark follows the review. You can pick a different mark before downloading.
