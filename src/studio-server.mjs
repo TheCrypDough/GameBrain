@@ -2505,6 +2505,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               }
               return redirect(response, `${back}/missions/${id}`);
             }
+            if (fields.suggestCrew !== undefined && (fields.suggestCrew !== 'yes' || fields.askTeam !== 'yes' ||
+                fields['role-project-lead'] !== 'yes' || Object.keys(fields).some(name=>![
+                  'id','brief','askTeam','suggestCrew','role-project-lead','scopeId','revisionId','source','clipId','positionMs'
+                ].includes(name)))) {
+              throw new StudioError('Ask the Project Lead to suggest a crew for this brief.');
+            }
             if ((fields.watchPlay !== undefined || fields.filmCue !== undefined || fields.playCue !== undefined) &&
                 (fields.watchPlay !== 'yes' || !fields.handoffLead)) {
               throw new StudioError('Select a handoff lead to compare film and gameplay.');
@@ -2516,7 +2522,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               }
               const question = await askCanvas(runner, store, projectId, fields, { kind: 'direct', postId: fields.replyTo,
                 question: fields.brief, requestId: fields.id, view: fields.revisionId ? fields : undefined,
-                handoffLead: fields.handoffLead, watchPlay: fields.watchPlay && {
+                suggestCrew: fields.suggestCrew === 'yes', handoffLead: fields.handoffLead, watchPlay: fields.watchPlay && {
                   film: fields.filmCue?.trim() || 'At the film cue', play: fields.playCue?.trim() || 'When the player acts'
                 },
                 checkSession() {

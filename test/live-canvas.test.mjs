@@ -3170,6 +3170,278 @@ test('watch, wait, act and replay work inside Studio and in a disconnected brows
   assert.deepEqual(errors,[]);
 });
 
+test('OpenBot recommends a lead, waits for direction and lets that crew answer', {
+  skip:!chrome || !process.env.GAMEBRAIN_TEST_CREW_LM_STUDIO_MODEL, timeout:1200000
+},async t=>{
+  const {createLmStudioModel}=await import('../src/lm-studio-model.mjs');
+  const model=process.env.GAMEBRAIN_TEST_CREW_LM_STUDIO_MODEL;
+  const backend=createLmStudioModel({model,address:process.env.GAMEBRAIN_LM_STUDIO_ORIGIN});
+  const {store,project,root,path,base,origin,build,page,runner,request}=await fixture(t,(studio,directory)=>
+    createProductionRunner({openBot:{async listAgents(){return [];}},
+      localText:createLocalTextRunner({jobs:studio.ollamaJobs,backend:createOpenBotTextBackend({
+        backend,executable:process.env.GAMEBRAIN_TEST_CODEX_EXECUTABLE,scratchRoot:join(directory,'crew')
+      })})}));
+  const {missions}=store;
+  const worker=createMissionWorker({missions,runner,interval:0});
+  t.after(async()=>{await worker.stop();await runner.stop();});
+  const revisionId=await build();
+  missions.saveScope(project,{workspace:root,mode:'mission',agentIds:[specialistConsultant.id],actions:['plan']});
+  const approve=async id=>{
+    const details=()=>missions.details(project,id);
+    const draft=details();
+    assert.equal(draft.state,'draft');
+    assert.equal(draft.canvasReference.revisionId,revisionId);
+    assert.equal((await request(base+'/missions/'+id+'/authorize',{mode:'mission',reviewed:draft.reviewKey})).status,303);
+    for(const task of draft.tasks){
+      assert.equal(await worker.tick(),true);
+      await runner.stop();
+      assert.equal(await worker.tick(),true);
+      await runner.stop();
+      const done=details().tasks.find(item=>item.id===task.id);
+      assert.equal(done.run_state,'completed',done.last_error??done.answer);
+      console.log(done.specialist,done.answer);
+    }
+    return details();
+  };
+  const phone=await page(375);
+  const errors=[];
+  phone.on('pageerror',error=>errors.push(error.message));
+  await phone.goto(origin+path);
+  const field=phone.locator('#lc-text');
+  const send=phone.locator('[data-send]');
+  const brief='In the film Mina faces the wind at the second bell. In play she waits for the player to turn. Keep her cheek visible as the raincoat hood lifts. How should costume, cloth and animation work together?';
+  await field.fill(brief);
+  await phone.locator('[data-address]').tap();
+  await phone.getByRole('button',{name:'Suggest a crew'}).tap();
+  await send.tap();
+  await phone.waitForFunction(()=>!document.querySelector('#lc-text').value);
+  const [first]=missions.list(project);
+  const suggestion=await approve(first.id);
+  assert.equal(suggestion.tasks.length,1);
+  assert.equal(missions.list(project).length,1);
+  const review=phone.getByRole('button',{name:'Review suggested crew'});
+  await review.waitFor({timeout:15000});
+  const proposal=JSON.parse(await review.getAttribute('data-recommendation'));
+  assert.ok(proposal.split);
+  for(const id of ['fashion-and-costume-designer','cloth-and-deformation-specialist','animator'])assert.ok(proposal.people.includes(id));
+  await review.tap();
+  const dialog=phone.getByRole('dialog');
+  await dialog.locator('[data-film-cue]').fill('At the second bell');
+  await dialog.locator('[data-play-cue]').fill('When I choose to turn');
+  await dialog.locator('[data-apply]').tap();
+  assert.equal(await field.inputValue(),brief);
+  assert.equal(missions.list(project).length,1);
+  await send.tap();
+  await phone.waitForFunction(()=>!document.querySelector('#lc-text').value);
+  const next=missions.list(project).find(row=>row.id!==first.id);
+  const crew=await approve(next.id);
+  assert.equal(crew.canvasQuestion.source.postId,suggestion.tasks[0].id);
+  assert.equal(crew.tasks.length,proposal.people.length+1);
+  for(const task of crew.tasks.slice(1)){
+    assert.ok(task.answer.includes('Film · At the second bell'));
+    assert.ok(task.answer.includes('Play · When I choose to turn'));
+  }
+  assert.match(crew.tasks.at(-1).answer,/Try this ·/u);
+  assert.equal(missions.list(project).length,2);
+  assert.deepEqual(errors,[]);
+});
+
+test('roles after the first six are available to review separately on the original brief', {skip:!chrome}, async t=>{
+  const {store,project,root,path,origin,page,runner}=await fixture(t,studio=>createProductionRunner({
+    openBot:{async listAgents(){return [];}},
+    localText:createLocalTextRunner({jobs:studio.ollamaJobs,backend:{
+      provider:'ollama',model:'lead:overflow',async installedDigest(){return 'a'.repeat(64);},
+      async complete({messages}){
+        const {named}=JSON.parse(messages[1].content);
+        assert.equal(Object.keys(named).length,6);
+        const jobs=Object.fromEntries(Object.keys(named).map((id,i)=>[id,{order:i+1,why:'Compare setup and results for study '+(i+1)+'.'}]));
+        return {complete:true,message:{role:'assistant',content:JSON.stringify({lead:'project-lead',
+          rationale:'The departments need one setup for comparing motion.',...jobs,check:'Can you see the leaves move in the wind?'})}};
+      }
+    }})}));
+  const {missions}=store;
+  const worker=createMissionWorker({missions,runner,interval:0});
+  t.after(async()=>{await worker.stop();await runner.stop();});
+  missions.saveScope(project,{workspace:root,mode:'yolo',agentIds:[specialistConsultant.id],actions:['plan']});
+  const phone=await page(375);
+  await phone.goto(origin+path);
+  const brief='Three.js, voxels, lighting, wind physics, water physics, weather physics and foliage physics.';
+  await phone.locator('[data-address]').tap();
+  await phone.locator('[data-suggest-crew]').tap();
+  await phone.locator('#lc-text').fill(brief);
+  await phone.locator('[data-send]').tap();
+  await phone.waitForFunction(()=>!document.querySelector('#lc-text').value);
+  const [original]=missions.list(project);
+  for(let step=0;step<2;step++){
+    assert.equal(await worker.tick(),true);
+    await runner.stop();
+  }
+  const lead=missions.details(project,original.id).tasks[0];
+  assert.equal(lead.run_state,'completed',lead.last_error??lead.answer);
+  await phone.getByText('More roles in your brief · 1').tap();
+  await phone.getByRole('button',{name:'Review Foliage Physics Specialist'}).tap();
+  const dialog=phone.getByRole('dialog');
+  assert.equal(await dialog.locator('[data-member]:checked').count(),1);
+  assert.ok(await dialog.getByLabel('Foliage Physics Specialist').isChecked());
+  await dialog.locator('[data-apply]').tap();
+  assert.equal(await phone.locator('#lc-text').inputValue(),brief);
+  assert.equal(missions.list(project).length,1);
+  await phone.locator('[data-send]').tap();
+  await phone.waitForFunction(()=>!document.querySelector('#lc-text').value);
+  const extra=missions.details(project,missions.list(project).find(row=>row.id!==original.id).id);
+  assert.deepEqual(extra.canvasQuestion.recipients,['Foliage Physics Specialist']);
+  assert.equal(extra.canvasQuestion.source.postId,lead.id);
+  assert.equal(extra.state,'ready');
+  assert.equal(extra.goal,brief);
+});
+
+test('the Project Lead can propose an editable crew without dispatching it', {timeout:60000}, async t => {
+  const packets=[];
+  const brief='Plan the cloth and animation for a playable film.';
+  const response={
+    lead:'technical-art-lead',rationale:'The wind needs one shared pose for character and cloth.',
+    'cloth-and-deformation-specialist':{order:2,why:'Use two anchor points and leave the back loose.'},
+    animator:{order:1,why:'Turn the shoulders before the head comes around.'},
+    others:[],beat:1,method:'motion'
+  };
+  const {store,project,other,root,path,base,origin,build,request,page,runner}=await fixture(t,studio=>
+    createProductionRunner({openBot:{async listAgents(){return [];}},
+      localText:createLocalTextRunner({jobs:studio.ollamaJobs,backend:{
+        provider:'ollama',model:'lead:fixture',async installedDigest(){return 'a'.repeat(64);},
+        async complete({messages,format,structured}){
+          const packet=JSON.parse(messages[1].content);
+          packets.push(packet);
+          assert.ok(structured);
+          assert.ok(format.properties.lead.enum.includes('technical-art-lead'));
+          return {complete:true,message:{role:'assistant',content:JSON.stringify(packets.length===1 ? {...response,lead:'bad-id'} : response)}};
+        }
+      }})}));
+  const {missions}=store;
+  const worker=createMissionWorker({missions,runner,interval:0});
+  t.after(async()=>{await worker.stop();await runner.stop();});
+  const revisionId=await build();
+  const policy={workspace:root,mode:'mission',agentIds:[specialistConsultant.id],actions:['plan']};
+  const scopeId=missions.saveScope(project,policy);
+  const fields={askTeam:'yes',suggestCrew:'yes','role-project-lead':'yes',scopeId,brief,id:randomUUID(),revisionId,source:'web'};
+  for(const bad of [
+    {askTeam:''},{suggestCrew:'true'},{'role-project-lead':'no'},{'role-animator':'yes'},
+    {teamPlan:'yes'},{replyTo:randomUUID()},{handoffLead:'project-lead'},{delegate:'film'},
+    {practice:'yes'},{watchPlay:'yes'},{checkAdvice:'yes'},{'role-project-lead':'','role-animator':'yes'}
+  ])assert.equal((await request(path,{...fields,...bad})).status,400,JSON.stringify(bad));
+  assert.equal(missions.list(project).length,0);
+  const start=await request(path,fields);
+  assert.equal(start.status,201);
+  const {id}=await start.json();
+  assert.equal((await (await request(path,fields)).json()).id,id);
+  const ordinary={...fields};
+  delete ordinary.suggestCrew;
+  assert.equal((await request(path,ordinary)).status,409);
+  const draft=missions.details(project,id);
+  assert.equal(draft.state,'draft');
+  assert.deepEqual(draft.canvasQuestion.recipients,['Project Lead']);
+  assert.equal(draft.tasks.length,1);
+  assert.equal(draft.tasks[0].action,'plan');
+  assert.equal(await worker.tick(),false);
+  assert.ok(!(await (await request(path)).text()).includes('data-recommendation='));
+  const authorization=await request(base+'/missions/'+id+'/authorize',{mode:'mission',reviewed:draft.reviewKey});
+  assert.equal(authorization.status,303);
+  for(let phase=0;phase<2;phase++){
+    assert.equal(await worker.tick(),true);
+    await runner.stop();
+  }
+  const lead=missions.details(project,id).tasks[0];
+  assert.equal(lead.run_state,'completed',lead.last_error??lead.answer);
+  assert.equal(packets.length,2);
+  assert.deepEqual(packets[0],packets[1]);
+  assert.deepEqual(Object.keys(packets[0].named),['cloth-and-deformation-specialist','animator']);
+  assert.equal(packets[0].missionGoal,brief);
+  assert.equal(packets[0].canvasReference.revisionId,revisionId);
+  assert.match(lead.answer,/1\. Animator/u);
+  assert.equal(missions.list(project).length,1);
+  const html=await (await request(path)).text();
+  assert.match(html,/Review suggested crew/u);
+  assert.doesNotMatch(await (await request(path.replace(project,other))).text(),/Review suggested crew|wind needs/u);
+  if(!chrome)return;
+  const phone=await page(320);
+  const errors=[];
+  phone.on('pageerror',error=>errors.push(error.message));
+  await phone.goto(origin+path);
+  const dialog=phone.getByRole('dialog');
+  const field=phone.locator('#lc-text');
+  const send=phone.locator('[data-send]');
+  const open=phone.locator('[data-address]');
+  const review=phone.getByRole('button',{name:'Review suggested crew'});
+  const startCrew=dialog.getByRole('button',{name:'Suggest a crew'});
+  const duties=phone.locator('details[data-option="crew-duties"]');
+  // The crew is below the player. Scroll to the control before tapping,
+  // then verify that the browser actually opened it before the feed updates.
+  const orderControl=duties.locator('summary');
+  await orderControl.scrollIntoViewIfNeeded();
+  await orderControl.tap();
+  await duties.locator('li').first().waitFor();
+  assert.deepEqual(await duties.locator('li').allTextContents(),[
+    'Animator — '+response.animator.why,
+    'Cloth and Deformation Specialist — '+response['cloth-and-deformation-specialist'].why
+  ]);
+  const player=phone.locator('iframe.web-player');
+  await player.evaluate(el=>el.dataset.playing='same');
+  const unsent='Keep my new ending. Let the hood fall.';
+  await field.fill(unsent);
+  await review.tap();
+  assert.deepEqual(await dialog.locator('[data-order] li strong').allTextContents(),['Animator','Cloth and Deformation Specialist']);
+  assert.equal(await dialog.locator('[data-lead]').inputValue(),'technical-art-lead');
+  assert.ok(await dialog.locator('[data-watch-play]').isChecked());
+  await dialog.locator('[data-cancel]').tap();
+  assert.equal(await field.inputValue(),unsent);
+  assert.equal(await send.textContent(),'Post to chat');
+  await review.tap();
+  await dialog.getByLabel('Move Animator later').tap();
+  await dialog.locator('[data-lead]').selectOption('creative-director');
+  await dialog.locator('[data-film-cue]').fill('Second bell');
+  await dialog.locator('[data-play-cue]').fill('When I turn');
+  await dialog.locator('[data-apply]').tap();
+  assert.equal(await field.inputValue(),unsent);
+  assert.equal(missions.list(project).length,1);
+  await send.tap();
+  await phone.getByRole('button',{name:'Reuse this crew'}).first().waitFor();
+  assert.ok(await duties.evaluate(details=>details.open));
+  const next=missions.details(project,missions.list(project).find(row=>row.id!==id).id);
+  assert.equal(next.state,'draft');
+  assert.equal(next.goal,unsent);
+  assert.deepEqual(next.canvasQuestion.recipients,['Creative Director','Cloth and Deformation Specialist','Animator']);
+  assert.equal(next.canvasQuestion.source.body,lead.answer);
+  assert.equal(next.canvasQuestion.source.postId,lead.id);
+  assert.deepEqual(next.canvasQuestion.watchPlay,{film:'Second bell',play:'When I turn'});
+  await review.tap();
+  await dialog.locator('[data-apply]').tap();
+  assert.equal(await field.inputValue(),brief);
+  await phone.locator('[data-clear-team]').tap();
+  for(const [width,height] of [[320,670],[820,370],[1280,780]]){
+    await phone.setViewportSize({width,height});
+    await open.tap();
+    assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await startCrew.tap();
+    assert.equal(await field.inputValue(),brief);
+    assert.equal(await send.textContent(),'Draft request');
+  }
+  assert.equal(await player.getAttribute('data-playing'),'same');
+  missions.saveScope(project,{...policy,mode:'yolo'});
+  await send.click();
+  await phone.getByRole('status').filter({hasText:/permissions changed|scope changed/iu}).first().waitFor();
+  assert.equal(await field.inputValue(),brief);
+  assert.equal(missions.list(project).length,2);
+  await open.click();
+  await startCrew.click();
+  assert.equal(await send.textContent(),'Ask lead · Scoped YOLO');
+  await send.click();
+  await phone.waitForFunction(()=>!document.querySelector('#lc-text').value);
+  const question=missions.details(project,missions.list(project).find(row=>row.id!==id&&row.id!==next.id).id);
+  assert.equal(question.state,'ready');
+  assert.deepEqual(question.canvasQuestion.recipients,['Project Lead']);
+  assert.equal(JSON.parse(question.tasks[0].input).specialistWork.suggestCrew,true);
+  assert.deepEqual(errors,[]);
+});
+
 test('cross-department handoff on a phone keeps its draft, order and open game when a crew returns',
   { skip:!chrome }, async t => {
   const { store, project, root, path, origin, page, build } = await fixture(t, () => ({

@@ -358,6 +358,8 @@ function teamComposer(picker) {
   const maximum = Number(picker.dataset.crewLimit);
   let sequence = [];
   let handoff;
+  let suggesting = false;
+  let recommendation;
 
   function showRoster() {
     picker.classList.remove('is-ordering');
@@ -422,7 +424,8 @@ function teamComposer(picker) {
     if (input.checked) sequence.push(input);
   });
 
-  function commit(roles, teamPlan = false, parent, coordinator) {
+  function commit(roles, teamPlan = false, parent, coordinator, requestCrew = false) {
+    suggesting = requestCrew;
     handoff = coordinator;
     selected = roles;
     plan = teamPlan;
@@ -463,6 +466,10 @@ function teamComposer(picker) {
     const total = roles.length + Number(Boolean(handoff));
     send.textContent = !active ? 'Post to chat' : scope.mode === 'yolo'
       ? 'Ask ' + total + ' · Scoped YOLO' : (handoff ? 'Draft handoff · ' : 'Draft question · ') + total;
+    if (suggesting) {
+      find('[data-selected]').textContent = 'Project Lead · Suggest a crew';
+      send.textContent = scope.mode === 'yolo' ? 'Ask lead · Scoped YOLO' : 'Draft request';
+    }
     text.maxLength = active ? Math.min(originalLength, Number(picker.dataset.length)) : originalLength;
   }
   function count() {
@@ -496,7 +503,8 @@ function teamComposer(picker) {
     notice(result, current.mode === 'yolo' ? 'Scoped YOLO will start both replies when you send.' : 'You can review the draft before agents start.');
     text.focus();
   });
-  function openPicker(crew) {
+  function openPicker(crew, source) {
+    recommendation = source;
     // A remote permission change never upgrades a draft on its own. Only
     // accept the mode shown when the creator explicitly confirms the picker.
     offered = previous ? previous.chat : scope;
@@ -515,13 +523,20 @@ function teamComposer(picker) {
     playCue.value = crew ? '' : handoff?.playCue ?? '';
     compare.parentElement.hidden = !offered.compare;
     compare.checked = !crew && offered.compare && plan;
-    search.value = '';
+    search.value = crew && sequence.length === 1 ? name(sequence[0]) : '';
     filter();
     showRoster();
     picker.showModal();
-    if (crew || handoff) organize(crew?.lead ?? handoff.id);
+    if (crew || handoff) organize(crew?.lead ?? handoff?.id);
   }
   address.addEventListener('click', () => openPicker());
+  picker.querySelector('[data-suggest-crew]').addEventListener('click', () => {
+    scope = offered;
+    commit([members.find(input => input.dataset.member === 'project-lead')], false, undefined, undefined, true);
+    picker.close();
+    notice(result, 'Describe what you want to make. Only the Project Lead will reply. You can edit the crew before asking anyone else.');
+    text.focus();
+  });
   search.addEventListener('input', filter);
   picker.addEventListener('change', count);
   picker.addEventListener('click', event => {
@@ -539,14 +554,23 @@ function teamComposer(picker) {
     const roles = order.hidden ? checked() : sequence.slice();
     if (scope.scopeId !== offered.scopeId) notice(result, '');
     scope = offered;
-    commit(roles, compare.checked, roles.length && !reply?.checkInTask ? reply : undefined,
+    const parent = recommendation ? { id:recommendation.sourceId, role:'project-lead', author:'Project Lead' } : reply;
+    commit(roles, compare.checked, roles.length && !parent?.checkInTask ? parent : undefined,
       order.hidden ? undefined : { id:lead.value, label:lead.selectedOptions[0].textContent, split:split.checked,
         filmCue:filmCue.value.trim(), playCue:playCue.value.trim() });
+    if (recommendation && roles.length) {
+      if (!text.value && recommendation.sourceGoal.length <= text.maxLength) text.value = recommendation.sourceGoal;
+      notice(result, 'Review your brief and recipients before sending. The crew will also get the Project Lead’s suggestion.');
+    }
     picker.close();
     text.focus();
   });
   find('[data-clear-team]').addEventListener('click', () => { commit([]); text.focus(); });
   posts.addEventListener('click', event => {
+    const buttonForCrew = event.target.closest('[data-recommendation]');
+    if (buttonForCrew && compose.getAttribute('aria-busy') !== 'true') {
+      return openPicker(JSON.parse(buttonForCrew.dataset.recommendation), buttonForCrew.closest('[data-source-id]').dataset);
+    }
     const reuse = event.target.closest('[data-reuse-crew]');
     if (reuse && compose.getAttribute('aria-busy') !== 'true') return openPicker(JSON.parse(reuse.dataset.reuseCrew));
     const observe = event.target.closest('[data-observe]');
@@ -581,6 +605,7 @@ function teamComposer(picker) {
       if (!selected.length) return;
       fields.set('askTeam', 'yes');
       fields.set('scopeId', scope.scopeId);
+      if (suggesting) fields.set('suggestCrew','yes');
       if (handoff) fields.set('handoffLead', handoff.id);
       if (handoff?.split) {
         fields.set('watchPlay','yes');

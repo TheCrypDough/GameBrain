@@ -109,6 +109,9 @@ test('a practice return applies the lesson to a different check on the original 
   assert.match(first,/Both the hood and the timing changed/u);
   assert.match(first,/Try this · Keep the action/u);
   assert.throws(()=>read({next:'wait'}),/listed timing check/u);
+  for(const reason of ['I watched the clip twice.','We can hear the chime.','Match the seam observed in film.']){
+    assert.throws(()=>read({reason}),/firsthand inspection/u);
+  }
   for(const time of ['offset 54','frame #54','24 fps','54 frames']){
     assert.throws(()=>read({playerResponse:'Start at '+time+' and lift the chin.'}),/exercise timing/u);
   }

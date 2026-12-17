@@ -1410,12 +1410,12 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
           NULL AS lead_proposal, NULL AS role_id, NULL AS message_id, NULL AS proposal_missions, NULL AS handoff_hold,
           (SELECT mission_id FROM brief_tool_search_plan WHERE brief_id = project_brief.id) AS automatic_tool_search_mission,
           NULL AS canvas_recipients, NULL AS canvas_question_mission, NULL AS canvas_reference, NULL AS canvas_option,
-          NULL AS question_source, NULL AS reply_role, NULL AS reply_goal, NULL AS delegation, NULL AS comparison_id, NULL AS kit_lead
+          NULL AS question_source, NULL AS reply_role, NULL AS reply_goal, NULL AS delegation, NULL AS comparison_id, NULL AS kit_lead, NULL AS suggested_crew
         FROM project_brief WHERE project_id = ?
         UNION ALL
         SELECT m.id, m.goal, m.created_at, 'question', 'You', m.id, m.title,
           NULL, NULL, NULL, NULL, NULL, NULL, json_extract(t.input, '$.canvasQuestion.recipients'), m.id, NULL, NULL,
-          CASE WHEN json_extract(t.input, '$.canvasQuestion.direct') = 1 THEN json_extract(t.input, '$.specialistWork.canvasSource') END, NULL, NULL, NULL, NULL, NULL
+          CASE WHEN json_extract(t.input, '$.canvasQuestion.direct') = 1 THEN json_extract(t.input, '$.specialistWork.canvasSource') END, NULL, NULL, NULL, NULL, NULL, NULL
         FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
         WHERE m.project_id = ? AND json_type(t.input, '$.canvasQuestion.recipients') = 'array'
         UNION ALL
@@ -1435,7 +1435,9 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
             'previous', json_extract(j.input, '$.specialistWork.delegatedTask.previous.author'),
             'previousId', json_extract(t.input, '$.canvasQuestion.previousTask'),
             'leadId', json_extract(t.input, '$.canvasQuestion.leadTask')) END,
-          json_extract(t.input, '$.canvasTeamReview.comparisonId'), coalesce(j.result ->> '$.rehearsalLead', j.result ->> '$.kitLead')
+          json_extract(t.input, '$.canvasTeamReview.comparisonId'), coalesce(j.result ->> '$.rehearsalLead', j.result ->> '$.kitLead'),
+          CASE WHEN t.input ->> '$.specialistWork.suggestCrew' = 1 AND j.status = 'completed' AND j.answer = r.answer
+            THEN j.result -> '$.crewSuggestion' END
         FROM mission m JOIN mission_task t ON t.mission_id = m.id JOIN mission_run r ON r.task_id = t.id
         LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.provider = 'ollama'
         LEFT JOIN specialist_message c ON c.mission_id = m.id
