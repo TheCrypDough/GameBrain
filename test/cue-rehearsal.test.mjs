@@ -1,8 +1,26 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { beat, shotLength, motion, clothTrack, age, rest, columns, jaw, firstBell, secondBell, endFrame, fps } from '../src/cast/gust-motion.mjs';
+import { beat, shotLength, panelCamera, motion, clothTrack, age, rest, columns, jaw, firstBell, secondBell, endFrame, fps } from '../src/cast/gust-motion.mjs';
 import { caption, offsetLabel, timing } from '../src/cast/gust-clock.mjs';
 import { mix, rate, score, soundDesk } from '../src/cast/gust-sound.mjs';
+
+test('each shot holds for the player, then dollies over 48 frames with a stable focus', () => {
+  for (const size of ['wide','medium','close','detail']) {
+    for (const focus of ['left','center','right']) for (const move of ['still','push','pull']) {
+      const lens=(frame,cue)=>panelCamera({size,focus,move},frame,cue,16/9,.53);
+      const waiting=lens(500,null);
+      assert.deepEqual(lens(0,null),waiting);
+      assert.deepEqual(lens(500,500),waiting);
+      assert.deepEqual(lens(501,501),waiting);
+      const end=lens(548,500);
+      assert.deepEqual(lens(2500,500),end);
+      assert.deepEqual(lens(102,54),end);
+      assert.equal(Math.sign(end.z-waiting.z),move==='still'?0:move==='push'?-1:1);
+      assert.equal(lens(524,500).fraction,move==='still'?0:.5);
+      assert.equal(Math.sign(end.aimX-.53),focus==='left'?1:focus==='right'?-1:0);
+    }
+  }
+});
 
 test('the second bell belongs to the film and never steals the player turn', () => {
   const watch=timing();

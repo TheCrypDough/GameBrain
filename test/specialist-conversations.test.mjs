@@ -162,6 +162,92 @@ test('the Storyboard Artist uses the exact accepted cue lines from this project,
   }
   assert.equal(completed.answer,'The violin on the empty ferry\nFilm · At the second bell\nMedium · Center · Pull back\nPlay · Only when I turn\nClose · Left · Hold');
   assert.equal(replyWords(completed.answer),23);
+  const camera=artist+'/'+post.id+'/camera';
+  const view=await send(camera);
+  assert.equal(view.status,200);
+  const scene=await view.text();
+  assert.ok(scene.includes('At the second bell') && scene.includes('Only when I turn'));
+  assert.ok(!scene.includes('After the fog'));
+  assert.match(scene,/Medium · Center · Pull back/u);
+  assert.match(scene,/Close · Left · Hold/u);
+  assert.equal((await send(camera,undefined,true)).headers.get('location'),'/studio/sign-in');
+  assert.equal((await send(camera.replace(project,other))).status,404);
+  assert.equal((await send(camera+'?camera=edit')).status,400);
+  assert.equal((await send(camera,{stamp:'0'.repeat(64)})).status,409);
+  const stamp=/name="stamp" value="([a-f0-9]{64})"/u.exec(scene)?.[1];
+  const response=await send(camera,{stamp});
+  assert.equal(response.status,200);
+  const offline=await response.text();
+  for(const key of [post.id,post.mission_id,project,d.id,d.title,d.rationale,'Only when I turn','/studio/','/cast/',fields.message,stamp]) {
+    assert.ok(!offline.includes(key),'Portable camera study leaked '+key);
+  }
+  assert.match(offline,/Medium · Center · Pull back/u);
+  if (browser) {
+    const local=join(workspace,'cameras.html');
+    await writeFile(local,offline);
+    const ctx=browser.contexts()[0];
+    const screen=await ctx.newPage();
+    const errors=[];
+    screen.on('pageerror',reason=>errors.push(reason.message));
+    await screen.goto(origin+artist);
+    await screen.getByRole('link',{name:'Try both cameras in 3D'}).tap();
+    await screen.waitForURL(origin+camera);
+    for(const standalone of [false,true]) {
+      if (standalone) {
+        await ctx.setOffline(true);
+        screen.on('request',r=>{if(/^https?:/u.test(r.url())) errors.push(r.url());});
+        await screen.goto((await import('node:url')).pathToFileURL(local).href);
+      }
+      await screen.waitForFunction(()=>document.querySelector('#position')?.max==='143');
+      const picture=screen.locator('canvas');
+      assert.ok(await picture.isVisible());
+      for (const width of [320,844,1280,375]) {
+        await screen.setViewportSize({width,height:width===844?390:812});
+        assert.ok(await screen.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),String(width));
+      }
+      const film=screen.locator('[data-camera=film]');
+      const play=screen.locator('[data-camera=play]');
+      const selected=button=>button.getAttribute('aria-pressed');
+      const seek=()=>screen.locator('#position').evaluate(node=>{
+        node.value='75';
+        node.dispatchEvent(new Event('input',{bubbles:true}));
+      });
+      assert.equal(await selected(film),'true');
+      await screen.locator('#watch').tap();
+      await seek();
+      assert.match(await screen.locator('#camera-tip').textContent(),/Film camera · Frame 75/u);
+      const shot=await picture.screenshot();
+      await play.tap();
+      assert.equal(await selected(play),'true');
+      assert.match(await screen.locator('#camera-tip').textContent(),/Play camera · Frame 75/u);
+      assert.equal(await screen.locator('#position').inputValue(),'75');
+      const alternate=await picture.screenshot();
+      assert.notDeepEqual(shot,alternate);
+      await film.tap();
+      assert.equal(await screen.locator('#position').inputValue(),'75');
+      assert.deepEqual(await picture.screenshot(),shot);
+      await screen.locator('#play').tap();
+      assert.equal(await selected(play),'true');
+      await screen.waitForFunction(()=>document.querySelector('#position').valueAsNumber>54);
+      await film.tap();
+      assert.equal(await screen.locator('#turn').isDisabled(),true);
+      assert.equal(await screen.locator('#cut').isVisible(),false);
+      const records=screen.locator('#records button');
+      assert.equal(await records.count(),0);
+      await screen.locator('#pause').tap();
+      await screen.locator('#turn').tap();
+      await screen.locator('#pause').tap();
+      const take=await records.first().innerText();
+      await play.tap();
+      await film.tap();
+      assert.equal(await records.count(),1);
+      assert.equal(await records.first().innerText(),take);
+      await records.first().tap();
+      assert.equal(await selected(play),'true');
+      await screen.locator('#pause').tap();
+      assert.deepEqual(errors,[]);
+    }
+  }
   assert.equal(store.conversation(project).recent.filter(m=>m.role_id).length,0);
   assert.equal((await send(artist+'/'+post.id+'/share',{})).status,303);
   assert.equal(store.conversation(project).recent.filter(m=>m.role_id)[0].body,completed.answer);

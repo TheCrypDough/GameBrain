@@ -16,7 +16,7 @@ export const age = (f,trigger) => trigger === null ? 0 : max(0,min(rest,f-trigge
 // The actor follows exactly the same animation under either camera. Lens
 // distance changes for two seconds after that performance's turn. A waiting
 // player holds the establishing frame for as long as they like.
-const lenses = { wide:[11.3,1.68], medium:[8.6,1.98], close:[6.8,2.24], detail:[4.35,2.39] };
+const lenses = { wide:[11.3,1.68], medium:[8.6,1.98], close:[6.8,2.11], detail:[4.35,2.025] };
 export function panelCamera(shot, frame, trigger, aspect, actorX) {
   const [distance,height]=lenses[shot.size];
   const eased=trigger===null ? 0 : smooth((frame-trigger)/(2*fps));

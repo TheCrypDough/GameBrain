@@ -61,14 +61,29 @@ export function bellPage(back, note='') {
       <a href="${back}">Back to ${back==='/studio'?'Studio':'this crew'}</a></div>`);
 }
 
-export async function bellFile(pair) {
+function withCameras(controls) {
+  return html.replace('<!-- panel-cameras -->',()=>controls)
+    .replace('<title>The Second Bell', '<title>Camera rehearsal · The Second Bell')
+    .replace('Studio exercise</p>', 'Camera rehearsal</p>')
+    .replace('Animator’s test','Read the movement')
+    .replace('Play twice. Turn right away, then wait past the second bell. Does Mina wait for you?',
+      'Freeze the turn. Which framing lets you see her eyes first? Switch cameras and check what disappears from the edges.');
+}
+
+export function framingScene(back,controls,context) {
+  return withCameras(controls).replace('./player.css','/cast/gust.css').replace('./scene.mjs','/cast/gust-player.mjs')
+    .replace('<!-- studio-navigation -->',()=>'<a href="'+back+'">Artist</a>')
+    .replace('<!-- team-check -->',()=>context);
+}
+
+export async function bellFile(pair,controls) {
   const scratch=await mkdtemp(join(tmpdir(),'gamebrain-second-bell-'));
   try {
     const modules=[];
     const stage=[['gust.html','index.html'],['gust.css','player.css'],['gust-player.mjs','scene.mjs'],
       ...files.map(name=>[name,name])];
     await stageThreeFiles(scratch,stage.map(([name,target])=>[new URL(name,import.meta.url),target]),modules);
-    if (pair) await writeFile(join(scratch,'index.html'),sceneTemplate(pair));
+    if (pair || controls) await writeFile(join(scratch,'index.html'),pair ? sceneTemplate(pair) : withCameras(controls));
     const output=await portableWorld({directory:scratch,scratch,modules,files:[]});
     return await readFile(join(output,'index.html'));
   } finally {

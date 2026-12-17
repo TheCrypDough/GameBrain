@@ -34,6 +34,20 @@ figure { flex:auto; position:relative; min-height:360px; aspect-ratio:16 / 9; wi
 canvas { width:100%; height:100%; position:absolute; inset:0; display:block; }
 figcaption { position:absolute; bottom:4%; left:3%; background:#08121ceb; border-radius:4px; font-size:.92rem; padding:6px 11px; max-width:94%; }
 #fallback { position:absolute; left:10%; top:25%; max-width:80%; text-align:center; }
+#panel-cameras { padding:4px 16px 12px; background:#0e202b; }
+.camera-switch { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.camera-switch button { display:grid; text-align:left; gap:3px; padding:10px 12px; background:transparent; }
+.camera-switch button[aria-pressed="true"] { border-color:var(--gold); color:var(--gold); background:#302b20; }
+.camera-switch span { text-wrap:balance; font-size:.86rem; line-height:1.35; font-weight:450; color:var(--ink); }
+#camera-tip { margin-top:8px; font-size:.92rem; color:var(--text); line-height:1.4; }
+.board-source { border-block:1px solid var(--line); padding-bottom:20px; }
+.board-source > div { flex:1 1 310px; overflow-wrap:anywhere; }
+.board-source a { display:inline-block; margin-top:8px; }
+@media (max-width:530px) {
+  #panel-cameras { padding-inline:4%; }
+  .camera-switch button { padding:7px 9px; }
+  #camera-tip { font-size:.85rem; min-height:2.8em; }
+}
 .transport { gap:18px; background:#0e202b; padding:12px 20px; }
 .transport button { font-size:.94rem; width:5.5rem; padding-inline:6px; }
 .strip { position:relative; flex:1; }

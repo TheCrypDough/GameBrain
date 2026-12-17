@@ -101,6 +101,7 @@ import { directShot } from './shot-route.mjs';
 import { radioPage } from './radio-film/page.mjs';
 import { radioScene } from './radio-film/scene.mjs';
 import { castModule, openCasting, openPortrait } from './cast/route.mjs';
+import { framePreview } from './panel-preview.mjs';
 import { bellFile, bellPage, listeningScene } from './cast/gust.mjs';
 import { exerciseCrew, exerciseForm, returnKeys, returnQuestion } from './cast/gust-return.mjs';
 import { openScene } from './cast/play-page.mjs';
@@ -285,6 +286,7 @@ const bellRoute = new RegExp(`^/studio(?:/projects/(${uuid})/missions/(${uuid}))
 const releaseCheckInRoute = new RegExp(`^/studio/projects/(${uuid})/conversation/release-check$`);
 const canvasReplyPlanRoute = new RegExp(`^/studio/projects/(${uuid})/conversation/plan/(${uuid})$`);
 const gameDesignRoute = new RegExp(`^/studio/projects/(${uuid})/game-design(?:/([1-9][0-9]{0,14})(?:/(download|plan))?)?$`);
+const panelRoute = new RegExp(`^/studio/projects/(${uuid})/team/storyboard-artist/(${uuid})/camera$`);
 const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share|/(guides|model|research|topic|release|timing|issues|discussion))?)?$`);
 const projectToolsRoute = new RegExp(`^/studio/projects/(${uuid})/tools(?:/(?:(suggest)|(${uuid})(?:/(review))?))?$`);
 const portraitRoute = new RegExp(`^/studio/projects/(${uuid})/characters/([a-z][a-z0-9-]{0,31})/studio(?:/(timing|screen|play|voice|sync|godot|comparison))?$`);
@@ -7080,6 +7082,24 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               { candidates: choices, question: fields.question, availableWorkers, scopeId: scope.id }, (task, input) => runner.validateTask(task, input));
             return redirect(response, `${base}/missions/${missionId}`);
           }
+        }
+        const panelTarget = path.match(panelRoute);
+        if (panelTarget) {
+          const [,projectId,id] = panelTarget;
+          if (url.search) throw new StudioError('Open a camera pair without additional fields.');
+          back=`/studio/projects/${projectId}/team/storyboard-artist`;
+          const entry=store.missions.consultations.panelPair(projectId,id);
+          const preview=framePreview(`/studio/projects/${projectId}`,path,entry);
+          if (method==='GET') {
+            response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy') + "; script-src 'self'");
+            return page(response,preview.page());
+          }
+          if (method!=='POST') throw new StudioError('Open a camera rehearsal to download it.',405);
+          const output=await preview.download(await formData(request,128,['stamp']));
+          if (sessions.find(origin,request.headers.cookie)?.id!==session.id) throw new StudioError('Sign in again to download.',401);
+          response.setHeader('Content-Type','text/html; charset=utf-8');
+          response.setHeader('Content-Disposition','attachment; filename="the-second-bell-cameras.html"');
+          return response.end(output);
         }
         const teamTarget = path.match(teamRoute);
         if (teamTarget) {
