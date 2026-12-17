@@ -210,7 +210,7 @@ import { observationQuestion } from './team-check.mjs';
 import { checkFilmTime, editorialQuestion, filmComparisonTime, timelineKey } from './film-feedback.mjs';
 import { canRepairPrototype, repairablePrototype } from './prototype-repair.mjs';
 import { editablePrototype } from './prototype-edit.mjs';
-import { editStory, isStoryBuild, readStory, storyVersion, storyRehearsal } from './story-game.mjs';
+import { editStory, isStoryBuild, readStory, storyVersion, storyPlayerVersion, storyRehearsal } from './story-game.mjs';
 import { courierOf } from './sky-courier.mjs';
 import { isThreeGame, threeGame } from './three-game.mjs';
 import { threeStarters } from './three-starters.mjs';
@@ -2090,7 +2090,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const { story: edited, content } = editStory(story, fields);
           const id = await webBuilds.assemble([{ path: 'index.html', content }], candidate => {
             if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before saving.', 401);
-            return store.saveStoryEdit(projectId, fields, { ...candidate, storyEdit: { revisionId, sha256, storyVersion,
+            return store.saveStoryEdit(projectId, fields, { ...candidate, storyEdit: { revisionId, sha256, storyVersion: storyPlayerVersion(edited),
               ...(build.storyEdit?.briefId && { briefId: build.storyEdit.briefId }) } }, edited);
           });
           return redirect(response, `/studio/projects/${projectId}/canvas?revision=${id}`);

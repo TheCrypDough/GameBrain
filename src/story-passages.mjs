@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { isStoryBuild, readStory, validateStory } from './story-game.mjs';
+import { advanceButton } from './story-playtest.mjs';
 import { StudioError } from './studio-fields.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 
@@ -32,7 +33,12 @@ export function editPassage(story,name,text) {
   const {index,field}=passageInfo(name);
   const copy=structuredClone(story);
   if (index===undefined) copy[field]=text;
-  else copy.turns[index][field]=text;
+  else {
+    const turn=copy.turns[index];
+    const before=advanceButton(turn,index);
+    turn[field]=text;
+    if (field==='scene' && advanceButton(turn,index)!==before) turn.advanceButton=before;
+  }
   return validateStory(copy);
 }
 

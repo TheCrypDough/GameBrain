@@ -17,7 +17,7 @@ function rehearse() {
   const cue = name => field(name) === 'none' ? undefined : field(name);
   const game = { title: field('title'), objective: field('objective'), theme: field('theme'),
     ending: field('ending'), endingSound: cue('endingSound'),
-    turns: sections.map((_, i) => ({ scene: field('scene' + i), advance: field('advance' + i),
+    turns: sections.map((section, i) => ({ advanceButton: section.dataset.advanceButton, scene: field('scene' + i), advance: field('advance' + i),
       mistake: field('mistake' + i), setback: field('setback' + i), sound: cue('sound' + i) })) };
   if (theme !== game.theme) {
     // The offline renderer creates its palette once, when the player loads.

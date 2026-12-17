@@ -132,7 +132,7 @@ export function storyEditorPage(project, revisionId, label, build, story, { repo
     <form method="post" class="idea-form story-edit" action="${starter ? base + '/idea/rehearse' : base + '/revisions/' + revisionId + '/story'}">
       ${starter ? `<input type="hidden" name="briefId" value="${starter.brief_id}">` :
         `<input type="hidden" name="sha256" value="${e(build.files[0].sha256)}">`}
-      <div>${story.turns.map((turn, i) => `<section class="panel" id="decision-${i + 1}">
+      <div>${story.turns.map((turn, i) => `<section class="panel" id="decision-${i + 1}"${turn.advanceButton ? ` data-advance-button="${e(turn.advanceButton)}"` : ''}>
         <div class="clue-header"><h2>Decision ${i + 1}</h2>
           <button type="button" class="quiet" hidden data-try="${i}">Play from here</button></div>
         ${clueDetails(report?.decisions[i])}

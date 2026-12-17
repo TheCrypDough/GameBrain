@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { StudioError, required } from './studio-fields.mjs';
 import { editPassage, normalizedScene, passage, passageInfo } from './story-passages.mjs';
-import { isStoryBuild, readStory, storyGame, storyVersion } from './story-game.mjs';
+import { isStoryBuild, readStory, storyGame, storyPlayerVersion } from './story-game.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 import { proposedScene, sceneLines } from './story-direction.mjs';
 
@@ -148,7 +148,7 @@ export function createStoryEdits({db,write,missions,storyboards,webBuild,insertR
           if (verified.token!==plan.token || candidate.files.length!==1 || candidate.files[0].path!=='index.html' ||
               candidate.files[0].sha256!==expected) throw changed();
           const revision=insertRevision(projectId,{label,destination:'browser',notes:'Private copy of a choice game. Playtest before release.'},
-            null,null,{...candidate,storyEdit:{revisionId:id,sha256:source,storyVersion,
+            null,null,{...candidate,storyEdit:{revisionId:id,sha256:source,storyVersion:storyPlayerVersion(updated),
               ...(build.storyEdit?.briefId && {briefId:build.storyEdit.briefId})}});
           return record(projectId,missionId,fields,edited,{revision});
         });

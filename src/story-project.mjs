@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { writeProjectZip } from './library-kit.mjs';
 import { readStory } from './story-game.mjs';
+import { advanceButton } from './story-playtest.mjs';
 import { storyWave } from './story-wave.mjs';
 import { addPlayerAndroidPreset } from './player-android.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
@@ -38,7 +39,7 @@ html/head_include="<meta name='gamebrain-story-v1' content='${count}'>"
 export async function storyProject(webBuilds, build, native, { desktopOnly = false } = {}) {
   const game = await readStory(webBuilds, build);
   // Use the browser's UTF-16 ordering once, before crossing into a Unicode code point runtime.
-  const turns = game.turns.map((turn, i) => ({ ...turn, advanceButton: (turn.scene.length + i) % 2 ? 'B' : 'A' }));
+  const turns = game.turns.map((turn, i) => ({ ...turn, advanceButton: advanceButton(turn, i) }));
   const story = json({ schema: 1, ...game, turns, chances: 2 });
   if (!native) return { story };
   const files = { 'story.json': story };

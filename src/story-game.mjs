@@ -74,9 +74,19 @@ export const storyDirection = 'Write an original, playable short choice game bas
   'Treat specialist handoffs as advice. Keep the owner’s objective and this format. No markup or code.';
 export const storyVersion = createHash('sha256').update(withSound).digest('hex');
 
+// Only copies with a saved button position use the alternate player.
+// All other revisions must keep their original bytes for targeted edits.
+function withPositions(html) {
+  return html.replace('side === (turn.scene.length + index) % 2',
+    "turn.advanceButton ? turn.advanceButton === (side ? 'B' : 'A') : side === (turn.scene.length + index) % 2");
+}
+const hasPositions = game => game.turns.some(turn => turn.advanceButton);
+const positionedVersion = createHash('sha256').update(withPositions(withSound)).digest('hex');
+export const storyPlayerVersion = game => hasPositions(game) ? positionedVersion : storyVersion;
+
 // Only trusted player code enters this sandbox. Draft text travels over a
 // private port after load and uses the exported player's textContent path.
-const player = withSound.slice(withSound.indexOf('<script>') + '<script>'.length, withSound.lastIndexOf('</script>'))
+const player = withPositions(withSound.slice(withSound.indexOf('<script>') + '<script>'.length, withSound.lastIndexOf('</script>')))
   .replace("const game = JSON.parse(document.getElementById('game').textContent);", '')
   .replace("if (ended) get('reset').focus", "if (ended && document.hasFocus()) get('reset').focus")
   .replace('</script><script>', '\n');
@@ -111,7 +121,8 @@ export function validateStoryTurn(turn) {
   const advance = required(turn?.advance, 'Advance', 70), mistake = required(turn?.mistake, 'Mistake', 70);
   if (advance.toLowerCase() === mistake.toLowerCase()) throw new StudioError('Give the two moves different labels.');
   return { scene: required(turn.scene, 'Scene', 280), advance, mistake, setback: required(turn.setback, 'Setback', 220),
-    ...sound(turn.sound) };
+    ...sound(turn.sound), ...(turn.advanceButton !== undefined && {
+      advanceButton: choice(turn.advanceButton, { A:1, B:1 }, 'advance button') }) };
 }
 
 export function validateStory(input) {
@@ -131,7 +142,7 @@ function renderStory(game) {
   // Model text only enters a JSON data block. The player renders it through textContent.
   const json = JSON.stringify(game).replaceAll('<', '\\u003c');
   const player = game.endingSound || game.turns.some(turn => turn.sound) ? withSound : template;
-  return player.replace('<!--GAME-->', () => json);
+  return (hasPositions(game) ? withPositions(player) : player).replace('<!--GAME-->', () => json);
 }
 
 export function isStoryBuild(build) {
@@ -156,7 +167,7 @@ export async function readStory(webBuilds, build) {
 export function editStory(original, fields) {
   const { title, objective, theme, ending } = fields;
   const story = validateStory({ title, objective, theme, ending, endingSound: fields.endingSound ?? original.endingSound,
-    turns: original.turns.map((turn, i) => ({ scene: fields['scene' + i], advance: fields['advance' + i], sound: fields['sound' + i] ?? turn.sound,
+    turns: original.turns.map((turn, i) => ({ advanceButton: turn.advanceButton, scene: fields['scene' + i], advance: fields['advance' + i], sound: fields['sound' + i] ?? turn.sound,
       mistake: fields['mistake' + i], setback: fields['setback' + i] })) });
   return { story, content: Buffer.from(renderStory(story)) };
 }

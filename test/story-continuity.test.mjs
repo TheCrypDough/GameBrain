@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import {randomUUID} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {once} from 'node:events';
-import {mkdtemp,rm,readdir,readFile,writeFile} from 'node:fs/promises';
+import {mkdir,mkdtemp,rm,readdir,readFile,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {dirname,join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {test} from 'node:test';
 import {createLocalTextRunner} from '../src/local-text-runner.mjs';
@@ -12,9 +12,13 @@ import {createProductionRunner} from '../src/production-runner.mjs';
 import {specialistConsultant} from '../src/specialist-roster.mjs';
 import {continuityCrew,continuityDirection,proposedScene,storyLead} from '../src/story-direction.mjs';
 import {storyTarget} from '../src/story-checks.mjs';
-import {createWebBuilds} from '../src/web-build.mjs';
-import {readStory,storyGame,storyVersion} from '../src/story-game.mjs';
-import {openPassage,passage,passageInfo} from '../src/story-passages.mjs';
+import {reviewClues} from '../src/clue-review.mjs';
+import {runGodotSmoke} from '../src/godot-smoke.mjs';
+import {advanceButton,storyChecks} from '../src/story-playtest.mjs';
+import {storyProject} from '../src/story-project.mjs';
+import {createWebBuilds,webBuildFingerprint} from '../src/web-build.mjs';
+import {editStory,readStory,storyGame,storyPlayerVersion,storyVersion} from '../src/story-game.mjs';
+import {editPassage,openPassage,passage,passageInfo} from '../src/story-passages.mjs';
 import {createStudioServer} from '../src/studio-server.mjs';
 import {backupStudio,restoreStudioBackup,verifyStudioBackup} from '../src/studio-recovery.mjs';
 import {openStudio,studioSchemaVersion} from '../src/studio-store.mjs';
@@ -864,4 +868,116 @@ test('a phone creator can shorten a proposal that would overflow the shot withou
   assert.equal(saved.shots[1].picture,action+'\n'+line);
   assert.equal(saved.shots[0].picture,original);
   assert.equal(await page.getByRole('link',{name:'Compare with the original'}).getAttribute('href'),base+'/missions/'+mission+'#continuity');
+});
+
+async function changedClue(t) {
+  const studio=await choiceGame(t);
+  const {store,project,rev,path,webBuilds,checks,form,fact,draft,finish}=studio;
+  const target='revision/'+rev;
+  const offer=await openPassage(store,webBuilds,project,checks.offer(project,{medium:'play',target}),'scene0');
+  const id=await draft(form(offer,[fact],{scene:offer.picture,line:'L1'}),path+'?medium=play&target='+target+'&field=scene0');
+  await finish(id);
+  const {token}=store.storyEdits.plans(project,id);
+  const line=offer.picture.replace('waits','stands');
+  const result=await store.storyEdits.saveGame(project,id,{token,line,label:'Different length'},webBuilds,()=>{});
+  const saved=result.revision_id;
+  return {...studio,saved,build:store.revisionWebBuild(project,saved).build};
+}
+
+test('a one-character change to a scene preserves player input, QA and the exported answer key',async t=>{
+  const {read,webBuilds,build,saved}=await changedClue(t);
+  const game=await read(saved);
+  const first=game.turns[0];
+  const original=keyGame.turns[0];
+  const button=advanceButton(original,0);
+  assert.equal(first.scene.length,original.scene.length+1);
+  assert.equal(first.advanceButton,button);
+  assert.equal(advanceButton({...first,advanceButton:undefined},0)===button,false);
+  assert.notEqual(build.storyEdit.storyVersion,storyVersion);
+  assert.equal(build.storyEdit.storyVersion,storyPlayerVersion(game));
+  assert.throws(()=>storyGame({...game,turns:[{...first,advanceButton:'toString'},...game.turns.slice(1)]}));
+  const {story}=await storyProject(webBuilds,build,true);
+  assert.equal(JSON.parse(story).turns[0].advanceButton,button);
+  for (const profile of ['desktop','phone']) {
+    for (const mode of ['setbacks','victory']) {
+      const actions=g=>storyChecks(g,mode,profile).filter(step=>['click','tap'].includes(step.operation));
+      assert.deepEqual(actions(game),actions(keyGame));
+    }
+  }
+  const calls=[];
+  await reviewClues({revisionId:saved,manifestSha256:webBuildFingerprint(build),build},{
+    async installedDigest(){return 'b'.repeat(64);},
+    async complete({messages,format}) {
+      calls.push(JSON.parse(messages[1].content));
+      const p=format.properties;
+      const data=p.pick?{pick:'X',reason:'Check the clue'}:p.action?{action:'Try the key',sound:'none'}:{sound:'none'};
+      return {complete:true,message:{role:'assistant',content:JSON.stringify(data)}};
+    }
+  },'b'.repeat(64),webBuilds);
+  assert.equal(calls[1][button],original.advance);
+  assert.equal(calls[2][button],original.mistake);
+  assert.ok(!JSON.stringify(calls).includes('advanceButton'));
+  const fields={title:game.title,objective:game.objective,theme:game.theme,ending:game.ending};
+  game.turns.forEach((turn,i)=>{for (const k of ['scene','advance','mistake','setback']) fields[k+i]=turn[k];});
+  assert.deepEqual(editStory(game,fields).story,game);
+  for(const [i,turn] of keyGame.turns.entries()){
+    const replacement=turn.scene+'!';
+    const revised=editPassage(keyGame,'scene'+i,replacement);
+    assert.equal(advanceButton(revised.turns[i],i),advanceButton(turn,i));
+    assert.equal(advanceButton(editPassage(revised,'scene'+i,turn.scene).turns[i],i),advanceButton(turn,i));
+  }
+});
+
+test('the A and B keys select the same actions in the editor and private game after a clue changes length', {skip:!chrome},async t=>{
+  const {open,saved,origin,base,read}=await changedClue(t);
+  const page=await open(390);
+  const key=advanceButton(keyGame.turns[0],0);
+  const selector=key==='A'?'#action':'#other';
+  const losing=key==='A'?'b':'a';
+  await page.goto(origin+base+'/revisions/'+saved+'/story');
+  await page.locator('[data-try="0"]').tap();
+  const preview=page.frameLocator('iframe[title="Playable draft"]');
+  const check=async player=>{
+    const advance=player.locator(selector);
+    assert.equal(await advance.textContent(),keyGame.turns[0].advance);
+    await advance.press(losing);
+    assert.equal(await player.locator('#feedback').textContent(),keyGame.turns[0].setback);
+    await advance.press(key.toLowerCase());
+    assert.equal(await player.locator('#scene').textContent(),keyGame.turns[1].scene);
+  };
+  await check(preview);
+  const game=await read(saved);
+  for (const silent of [false,true]) {
+    if (silent) { delete game.endingSound; delete game.turns[0].sound; }
+    const local=await page.context().browser().newPage();
+    local.setDefaultTimeout(5000);
+    await local.setContent(storyGame(game));
+    await check(local);
+    await local.close();
+  }
+});
+
+test('Godot plays the edited scene with the original buttons', {skip:!process.env.GAMEBRAIN_TEST_GODOT_MODEL},async t=>{
+  const {webBuilds,build,root}=await changedClue(t);
+  const {files}=await storyProject(webBuilds,build,true);
+  const directory=join(root,'godot');
+  for(const [name,content] of Object.entries(files)){
+    const path=join(directory,name);
+    await mkdir(dirname(path),{recursive:true});
+    await writeFile(path,content,{flag:'wx'});
+  }
+  assert.equal(JSON.parse(files['story.json']).turns[0].advanceButton,advanceButton(keyGame.turns[0],0));
+  const config=JSON.parse(files['gamebrain-godot.json']);
+  const result=await runGodotSmoke({directory,entry:config.smokeScript,executable:process.env.GAMEBRAIN_TEST_GODOT_MODEL});
+  assert.ok(result.output.includes(config.startupMarker));
+});
+
+test('the existing silent and scored games still reproduce their original files for Canvas edits',()=>{
+  // Fingerprints of the two saved fixtures before explicit button placement.
+  const hash=game=>createHash('sha256').update(storyGame(game)).digest('hex');
+  const silent=structuredClone(keyGame);
+  delete silent.endingSound;
+  delete silent.turns[0].sound;
+  assert.equal(hash(keyGame),'8c9b4db1c5a8bbfc3dc65a4ba11a96d0c9bb8d835af79db6ecdc2b50d84ccb71');
+  assert.equal(hash(silent),'ab3b277fbd58c7d8e2e35b8afb543b3a3240f7edaea93229b3ca6fc0a00ff202');
 });
