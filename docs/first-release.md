@@ -2669,6 +2669,16 @@ On 13 December 2026, three private rehearsals used one local Qwen2.5 7B model in
 
 Windows Chrome checked the lead presets, draft and Scoped YOLO behavior, a live game, a marked preview and a gameplay clip in a phone-sized viewport. Native Omarchy and physical phones remain unverified. [Live Canvas tests](../test/live-canvas.test.mjs) · [Question, privacy and comparison tests](../test/canvas-questions.test.mjs)
 
+#### Direct a handoff in Live Canvas
+
+Use a handoff when one person needs to make a decision for someone else. For example, with a sailor in a rainstorm, the Fashion and Costume Designer can propose the shape of her hood. The Cloth and Deformation Specialist can check how it might move, then the Animator can propose a way to check the turn.
+
+1. On **Live Canvas**, choose **Ask the team**. Select two to six people, even from different departments. Choose **Set a lead and handoff order**. Pick a studio leader or department head who is outside that group. Use the arrow buttons to change who goes first or last. **Back to separate replies** lets you change people or ask each person independently.
+2. If you are directing both formats, choose **Give separate film and gameplay advice**. Pin a film cue such as *Second bell* and a player action such as *Turn whenever I choose*. Leaving either field blank uses a general timing label. The crew proposes the effects. The last specialist chooses a test that varies the time of input, compares against no input or checks consistency.
+3. Choose **Use handoff**. Review **Handoff order** in the composer and ask your question. You can include an open revision or mark the moment as usual. **Draft handoff** waits for approval. In **Scoped YOLO** sending starts the planning discussion. The optional Main Studio Agent comparison still needs its own planning scope.
+4. Read the lead’s assignments and follow the named replies. A specialist can keep or challenge a suggestion. Check the proposals against your brief before using them. The team only gets text and saved evidence. The discussion cannot edit the project or confirm the result of a test.
+5. Choose **Reuse this crew** on the question to return to that lineup. The dialog keeps your unsent message and current preview. Older cues stay with the earlier mission, so set any timing you need for the new question.
+
 #### Check advice
 
 Use **Check advice** on a specialist's shared Canvas answer. Select the numbered passage containing the recommendation and the one describing its test. The first two passages are preselected. You can choose the same passage for both if needed. The reviewer gets up to the first 1,600 characters of the reply, the original question and that answer's saved version evidence. Keep your current preview and unsent message open.

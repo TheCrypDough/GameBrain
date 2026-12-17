@@ -31,7 +31,7 @@ import { createLibraryFiles } from '../src/library-files.mjs';
 import { browserQaPlan, browserQaSpecialist } from '../src/browser-qa-plan.mjs';
 import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
 import { createWorkbenchFiles } from '../src/workbench-files.mjs';
-import { creativeGuides, delegationReport } from '../src/creative-guide.mjs';
+import { creativeGuides, creatorHandoff, delegationReport } from '../src/creative-guide.mjs';
 import { audienceComparison, playableComparison, repeatComparison, studioLead } from '../src/lead-review.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
@@ -66,6 +66,36 @@ function campaignOptions() {
     { audience: 'Short film clubs', hook: 'What will you see when the doors open?', cue: 'A bell rings', check: 'image', tradeoff: 'The clue may give away the ending.' }
   ] };
 }
+
+test('a directed handoff keeps the film cue and player action distinct and binds names to the crew', () => {
+  const prior = 'Start the turn at the bell in both versions.';
+  const advice = creatorHandoff({ creatorHandoff:{ watchPlay:{ film:'Second bell',play:'Turn at will' } }, project:{ title:'The second bell' },
+    delegatedTask:{ lead:'Creative Director', previous:{ author:'Film Director',text:prior } } },findSpecialist('animator'));
+  const proposal = { response:'change',reason:'The player can wait so the bell cannot force a turn.',
+    filmDirection:'Turn on the second bell.', playerResponse:'Let the player turn after the bell has faded.',
+    next:'wait' };
+  const good = advice.read(JSON.stringify(proposal));
+  assert.equal(good.answer, 'Adjust Film Director · ' + proposal.reason + '\nFilm · Second bell — ' + proposal.filmDirection +
+    '\nPlay · Turn at will — ' + proposal.playerResponse + '\nTry this · Play once right away and once after waiting. Wait before the input. Does the response follow your action both times?');
+  for (const next of [prior,'What value should I use?','toString']) {
+    assert.throws(() => advice.read(JSON.stringify({ ...proposal,next })),/listed timing check/u);
+  }
+  assert.throws(() => advice.read(JSON.stringify({ ...proposal, playerResponse:'Force the player to move on the second bell.' })),/cues separate/u);
+  const keeping = creatorHandoff({ creatorHandoff:{ watchPlay:{ film:'Second bell',play:'Turn at will' },next:'editor' },
+    delegatedTask:{ lead:'Creative Director',previous:{ author:'Animator',text:good.answer } } },findSpecialist('rigging-specialist'));
+  const newStep = { ...proposal, response:'keep', next:'Check the hood on an extreme turn.' };
+  assert.throws(() => keeping.read(JSON.stringify(newStep)), /new creative decision/u);
+  const partial = keeping.read(JSON.stringify({ ...newStep, filmDirection:'Anchor the hood at the collar.' })).answer;
+  assert.match(partial,/faded\. \(kept from Animator\)/u);
+  assert.match(partial,/For Editor · Check the hood/u);
+  const exact = 'a'.repeat(319);
+  assert.ok(advice.read(JSON.stringify({ ...proposal,reason:exact + '.' })).answer.includes(exact));
+  assert.throws(() => advice.read(JSON.stringify({ ...proposal,reason:exact + 'a' })), /concrete directions/u);
+  for (const bad of [{ filmDirection:'The second bell' },{ filmDirection:'?' },{ response:'approved' },{ playerResponse:null },
+    { playerResponse:proposal.filmDirection },{ grant:'yes' }]) {
+    assert.throws(() => advice.read(JSON.stringify({ ...proposal,...bad })),/Give concrete directions/u);
+  }
+});
 
 test('first audience suggestions need two distinct pitches and permit planning only', () => {
   const roles = ['audience-researcher', 'positioning-strategist'];

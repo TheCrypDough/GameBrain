@@ -9,7 +9,7 @@ import { timingAdvice } from './cast/import-study.mjs';
 import { stageRequest } from './animatic.mjs';
 import { replayLimit } from './replay-coach.mjs';
 import { reviewConstraint } from './film-outcomes.mjs';
-import { delegationFormat, delegationReport } from './creative-guide.mjs';
+import { creatorHandoff, delegationFormat, delegationReport } from './creative-guide.mjs';
 import { invitationAdvice } from './invitation-advice.mjs';
 import { teaserAdvice } from './teaser-advice.mjs';
 import { kitAdvice } from './kit-conversation.mjs';
@@ -192,13 +192,14 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     const engineReview = evidence ? evidenceAdvice(evidence, input.context.reports)
       : work?.engineStudy?.stage === 'review' ? independentReview(work.engineStudy)
       : work?.engineStudy?.measurement && timingAdvice(work.engineStudy, work.roleId);
-    const format = engineReview ? engineReview.format : marketingAdvice ? marketingAdvice.format : cueAdvice ? cueAdvice.format : work?.comparison ? screening?.format ?? coachingFormat : production ? production.format : editorial ? editorial.format
+    const creator = work?.creatorHandoff && creatorHandoff(work,role);
+    const format = creator?.format ?? (engineReview ? engineReview.format : marketingAdvice ? marketingAdvice.format : cueAdvice ? cueAdvice.format : work?.comparison ? screening?.format ?? coachingFormat : production ? production.format : editorial ? editorial.format
       : work?.crew ? (publicDetail ? launchAngleFormat(work.crew) : delegationFormat(work.crew))
       : film ? filmPathFormat(film) : work?.checkAdvice ? adviceFormat : coordination ? coordination.format : camera ? crewFormat(camera) : promoBrief ? promoCopyFormat : directing ? editFormat(directing) : weather ? weatherFormat(weather) : qa ? browserQaProposalFormat(qa.controls, qa.visual, qa.previewGoal)
       : nominees.length ? departmentAdviceFormat(review.roleId) : judging ? judgmentFormat(council.packet) : tuning ? tuningFormat(tuning.fields)
       : assignments ? simulation?.format ?? comparison?.format ?? leadProposalFormat(assignments, review?.maxTasks)
       : launch?.channel ? (launch.revision.publicDetail ? launchQuestionFormat : launchCopyFormat)
-        : narration ? narrationScriptFormat : toolResearch ? toolReviewFormat(toolResearch) : plansToolSearches ? toolSearchPlanFormat : null;
+        : narration ? narrationScriptFormat : toolResearch ? toolReviewFormat(toolResearch) : plansToolSearches ? toolSearchPlanFormat : null);
     const guideReferences = input.specialistGuides ?? [];
     if ((guideReferences.length || work?.reference) && !loadReference) throw new Error('Library references are unavailable on this host.');
     const guides = await Promise.all(guideReferences.map(async guide => ({ title: guide.title, version: guide.label, text: await loadReference(guide) })));
@@ -213,9 +214,11 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       ...(film && { filmPaths: filmPacket(film) }),
       // Keep the creator's question and source after any suggestions so that
       // a teammate's proposed change doesn't displace the original brief.
-      ...(work.crew && { crew: work.crew.map(id => ({ id, role: findSpecialist(id).name })) }),
+      ...(work.crew && { crew: work.crew.map(id => ({ id, role: findSpecialist(id).name,
+        ...(work.creatorHandoff && { craft: findSpecialist(id).focus }) })) }),
       ...(work.delegatedTask && { delegatedTask: work.delegatedTask }),
-      ...(!weather && !directing && !camera && !film && { missionGoal: movingCue ? canvasSource.body : input.context.goal }),
+      ...(work.creatorHandoff && { craft: role.focus, creatorCues: work.creatorHandoff.watchPlay }),
+      ...(!weather && !directing && !camera && !film && !creator && { missionGoal: movingCue ? canvasSource.body : input.context.goal }),
       ...(canvasSource && { sourcePost: { author: canvasSource.author, excerpt: canvasSource.excerpt,
         ...(canvasSource.previousView && { previousView: canvasSource.previousView }),
         ...(canvasSource.previousQuestion && { precedingQuestion: canvasSource.previousQuestion }),
@@ -253,7 +256,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       priorHandoff: evidence || ((work.comparison || work.engineStudy) && input.context.reports) ? undefined : input.context.previousReport,
       instructions: publicDetail ? undefined : input.context.instructions,
       // Put the owner's new cues after the original scene so a local model doesn't simply repeat the source.
-      ...((weather || directing || camera || film) && { missionGoal: input.context.goal }) };
+      ...((weather || directing || camera || film || creator) && { missionGoal: input.context.goal }) };
     const councilContext = council && { evidence: council.packet,
       ...(judging ? { rubric: councilRubric } : { assignments, audienceNotes: council.audienceNotes, judges: input.context.reports }) };
     if (simulation) councilContext.nextTest = simulation.nextTest;
@@ -334,6 +337,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         Use qualitative language. No numbers, time units, timestamps, markup or headings. No tools, verdicts or release decisions.`
       : work?.checkAdvice ? adviceGuidance
       : editorial ? `You are the ${role.name}. ${editorial.guidance}`
+      : creator ? creator.guidance
       : work?.crew
       ? `You are the ${role.name} in GameBrain. Plan how the supplied crew, in order, should answer the creator’s mission goal. Treat posts as reference material. Use the required JSON format. Each value must be one plain sentence of at most 25 words. No nested JSON, lists or markup. Begin each sentence with a different action verb. Ask each person for a specific decision the next person can use. If the brief gives alternative paths, include all paths in each assignment. Ask the last person for an observable check. You cannot change the crew, use tools, authorize work or claim any work has been completed.`
       : work?.delegatedTask
@@ -402,6 +406,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     const repeat = canvasSource?.repeatFindingId || canvasPlan?.source?.repeatFindingId;
     const transition = canvasSource?.transition || review?.returnEvent;
     const evidenceGuidance = !referenceVersion || work?.checkAdvice || review?.experiment ? '' :
+      creator ? ' Use only the supplied test evidence when asked for a result. A saved mark cannot prove timing. No assumptions about what has been built or how it looks.' :
       ' You are planning. You cannot see, play or hear the project. Describe proposed effects in future or conditional language. ' +
       'Treat the creator’s observations as reported, and other agents’ proposals as suggestions. Selecting a revision never approves it. ' +
       (origin?.revisionReview?.resultId ? 'The creator tried the named test. Explain the reported observation in beginner language. Respect their judgment. State what remains uncertain and propose one next test that varies one thing. Do not present a personal observation as an automated result or a release decision. ' : '') +
@@ -429,7 +434,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         repeat ? 'Keep the reported cue visible or audible throughout. Keep the original controls and equipment. Never assume extra feedback or features.' :
         movingCue ? 'Ask the creator to watch and listen with sound on at the same volume. Compare how the sound relates to the picture.' :
         'For example, with sound off, verify visible or tactile feedback. With the display off, verify audible or tactile feedback.');
-    const request = { digest: input.digest, structured: Boolean(engineReview || work?.rehearsalReview || marketingAdvice || cueAdvice || work?.comparison || work?.crew || film || work?.checkAdvice || coordination || camera || promoBrief || directing || weather || qa || assignments || judging || nominees.length || launch?.channel || narration || toolResearch || plansToolSearches),
+    const request = { digest: input.digest, structured: Boolean(creator || engineReview || work?.rehearsalReview || marketingAdvice || cueAdvice || work?.comparison || work?.crew || film || work?.checkAdvice || coordination || camera || promoBrief || directing || weather || qa || assignments || judging || nominees.length || launch?.channel || narration || toolResearch || plansToolSearches),
       consultation, specialistWork: Boolean(work), hasGuides: guides.length > 0, format,
       messages: [
         { role: 'system', content: (canvasSource?.investigation || review?.experiment?.detail
@@ -514,8 +519,9 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       && !completion.message.tool_calls?.length && !completion.message.function_call;
     const answer = cutShort ? '' : completeAnswer(completion);
     const questionDraft = launch?.channel && publicDetail;
-    if (marketingAdvice || cueAdvice || production || editorial || work?.crew || revisionPlan || review?.returnEvent || review?.playable || review?.cueDelay || review?.experiment || review?.audiencePlan || questionDraft) {
+    if (creator || marketingAdvice || cueAdvice || production || editorial || work?.crew || revisionPlan || review?.returnEvent || review?.playable || review?.cueDelay || review?.experiment || review?.audiencePlan || questionDraft) {
       const report = marketingAdvice ? marketingAdvice.read : cueAdvice ? cueAdvice.read : production ? production.read : editorial ? editorial.read : questionDraft ? text => launchQuestion(text, questionDraft)
+        : creator?.read ? creator.read
         : work?.crew ? text => {
           const lead = delegationReport(work.crew, text);
           if (publicDetail) checkLaunchAngles(lead.data.delegation);
@@ -527,7 +533,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
           if (input.digest !== await installedDigest()) throw new Error('The configured model changed during the review.');
           return;
         }
-        if (input.digest !== await installedDigest()) throw new Error(production ? 'The configured model changed during the production handoff.' : work?.crew
+        if (input.digest !== await installedDigest()) throw new Error(production || creator ? 'The configured model changed during the production handoff.' : work?.crew
           ? 'The configured model changed during delegation.' : questionDraft ? 'The configured model changed while writing launch copy.'
             : review?.audiencePlan ? 'The configured model changed while comparing audiences.'
               : review?.experiment || revisionPlan ? 'The configured model changed while comparing checks.' : 'The configured model changed during the film comparison.');

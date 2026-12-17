@@ -2470,13 +2470,23 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               }
               return redirect(response, `${back}/missions/${id}`);
             }
-            if (fields.askTeam || fields.replyTo || fields.teamPlan || Object.keys(fields).some(key => key.startsWith('role-'))) {
+            if ((fields.watchPlay !== undefined || fields.filmCue !== undefined || fields.playCue !== undefined) &&
+                (fields.watchPlay !== 'yes' || !fields.handoffLead)) {
+              throw new StudioError('Select a handoff lead to compare film and gameplay.');
+            }
+            if (fields.askTeam || fields.replyTo || fields.teamPlan || fields.handoffLead !== undefined || Object.keys(fields).some(key => key.startsWith('role-'))) {
               if (fields.askTeam !== 'yes' || fields.standalone ||
                   (!fields.revisionId && (fields.source || fields.clipId || fields.positionMs))) {
                 throw new StudioError('Choose a team question or a new brief.');
               }
               const question = await askCanvas(runner, store, projectId, fields, { kind: 'direct', postId: fields.replyTo,
-                question: fields.brief, requestId: fields.id, view: fields.revisionId ? fields : undefined });
+                question: fields.brief, requestId: fields.id, view: fields.revisionId ? fields : undefined,
+                handoffLead: fields.handoffLead, watchPlay: fields.watchPlay && {
+                  film: fields.filmCue?.trim() || 'At the film cue', play: fields.playCue?.trim() || 'When the player acts'
+                },
+                checkSession() {
+                  if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.', 401);
+                } });
               if (request.headers.accept === 'application/json') return canvasReply(response, { ...question, nextId: randomUUID() }, 201);
               return redirect(response, `${back}/missions/${question.id}`);
             }

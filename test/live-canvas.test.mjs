@@ -2833,6 +2833,164 @@ test('team posts keep one identity, validate every recipient and never silently 
   assert.ok(store.missions.details(project, second.id).tasks.every(task => task.action === 'plan'));
 });
 
+test('a creator directs an ordered Canvas handoff across departments and each role receives the approved task', async t => {
+  const packets = [];
+  const people = ['fashion-and-costume-designer','cloth-and-deformation-specialist','animator'];
+  const names = ['Fashion and Costume Designer','Cloth and Deformation Specialist','Animator'];
+  const jobs = ['Choose a hem length.','Check the hem against the boots.','Test one step and a turn.'];
+  const replies = ['Above the ankle.','Allow space for the boot.','Check the left boot on the turn.'];
+  const { store, project, root, base, path, request, build, runner } = await fixture(t, studio =>
+    createProductionRunner({ openBot: { async listAgents() { return []; } },
+      localText: createLocalTextRunner({ jobs: studio.ollamaJobs, backend: {
+        provider:'ollama', model:'crew:fixture', async installedDigest() { return 'a'.repeat(64); },
+        async complete({ messages, format }) {
+          const packet = JSON.parse(messages[1].content);
+          packets.push(packet);
+          const content = packet.crew ? JSON.stringify(Object.fromEntries(people.map((id,i) => [id,jobs[i]])))
+            : JSON.stringify({ response:packets.length === 3 ? 'change' : 'keep',
+              reason:jobs[packets.length - 2], proposal:replies[packets.length - 2],
+              next:'Try take ' + packets.length + ' with movement before the bell.' });
+          if (packet.crew) assert.deepEqual(format.required, people);
+          return { complete:true, message:{ role:'assistant', content } };
+        }
+      } }) }));
+  const { missions } = store;
+  const worker = createMissionWorker({ missions, runner, interval:0 });
+  const scope = { workspace:root, mode:'mission', agentIds:[specialistConsultant.id,...leadReviewTeam.map(role=>role.id)], actions:['plan'] };
+  const revisionId = await build();
+  const scopeId = missions.saveScope(project, scope);
+  const envelope = { askTeam:'yes', scopeId, brief:'Can she turn in a long coat?', revisionId, source:'web',
+    id:randomUUID(), handoffLead:'technical-art-lead' };
+  const recipients = roles => Object.fromEntries(roles.map(id => ['role-' + id,'yes']));
+  const fields = { ...envelope, ...recipients(people) };
+  for (const bad of [ { handoffLead:'unknown' }, { handoffLead:'npc-writer' }, { handoffLead:'' },
+    { 'role-technical-art-lead':'yes' }, { delegate:'game' }, { askTeam:'' },
+    { watchPlay:'true' }, { playCue:'No handoff' }, { watchPlay:'yes',filmCue:'x'.repeat(73) }, { watchPlay:'yes',playCue:'a\nb' },
+    { 'role-animator':'no', 'role-cloth-and-deformation-specialist':'no' },
+    recipients(['npc-writer','editor','rigging-specialist','makeup-designer']) ]) {
+    assert.equal((await request(path,{ ...fields,...bad })).status,400,JSON.stringify(bad));
+  }
+  assert.equal(missions.list(project).length,0);
+  const start = await request(path,fields);
+  assert.equal(start.status,201);
+  const { id } = await start.json();
+  assert.equal((await (await request(path,fields)).json()).id,id);
+  assert.equal((await request(path,{ ...envelope, ...recipients([...people].reverse()) })).status,409);
+  assert.equal((await request(path,{ ...fields,handoffLead:'producer-coordinator' })).status,409);
+  assert.equal((await request(path,{ ...fields,watchPlay:'yes' })).status,409);
+  const draft = missions.details(project,id);
+  assert.equal(draft.state,'draft');
+  assert.deepEqual(draft.canvasQuestion.recipients, ['Technical Art Lead',...names]);
+  assert.equal(draft.canvasReference.revisionId,revisionId);
+  assert.ok(draft.tasks.every(task => task.action === 'plan'));
+  assert.equal(await worker.tick(),false);
+  const url = base + '/missions/' + id;
+  assert.match(await (await request(url)).text(), /Handoff order/u);
+  assert.equal((await request(url + '/authorize',{ mode:'mission', reviewed:draft.reviewKey })).status,303);
+  for (let i=0;i<8;i++) {
+    assert.equal(await worker.tick(),true);
+    await runner.stop();
+  }
+  const done = missions.details(project,id);
+  for (const task of done.tasks) assert.equal(task.run_state,'completed',task.last_error ?? task.answer);
+  assert.deepEqual(packets[0].crew.map(job => job.id),people);
+  for (const [i,packet] of packets.slice(1).entries()) {
+    assert.equal(packet.delegatedTask.assignment,jobs[i]);
+    assert.equal(packet.delegatedTask.lead,'Technical Art Lead');
+    assert.equal(packet.delegatedTask.previous?.text,i ? done.tasks[i].answer : undefined);
+    assert.ok(done.tasks[i+1].answer.includes(replies[i]));
+    assert.equal(packet.priorHandoff,undefined);
+    assert.equal(packet.canvasReference.revisionId,revisionId);
+  }
+  const again = { ...fields, replyTo:done.tasks.at(-1).id, brief:'What should we try next?', id:randomUUID(), teamPlan:'yes' };
+  const automatic = missions.saveScope(project, { ...scope,mode:'yolo' });
+  assert.equal((await request(path,again)).status,409);
+  const second = await request(path,{ ...again,scopeId:automatic });
+  assert.equal(second.status,201);
+  const cross = missions.details(project,(await second.json()).id);
+  assert.equal(cross.state,'ready');
+  assert.equal(cross.tasks.length,5);
+  assert.equal(cross.canvasQuestion.source.body,done.tasks.at(-1).answer);
+});
+
+test('cross-department handoff on a phone keeps its draft, order and open game when a crew returns',
+  { skip:!chrome }, async t => {
+  const { store, project, root, path, origin, page, build } = await fixture(t, () => ({
+    localTextConfigured:true, validateTask() {}, async listAgents() { return []; }
+  }));
+  const scope = { workspace:root,mode:'mission',agentIds:[specialistConsultant.id],actions:['plan'] };
+  await build();
+  store.missions.saveScope(project,scope);
+  const phone = await page(320);
+  const errors = [];
+  phone.on('pageerror',e => errors.push(e.message));
+  await phone.goto(origin + path);
+  const dialog = phone.getByRole('dialog');
+  const field = phone.locator('#lc-text');
+  const open = phone.locator('[data-address]');
+  const send = phone.locator('[data-send]');
+  const roster = dialog.getByRole('searchbox');
+  const lead = dialog.locator('[data-lead]');
+  const apply = dialog.locator('[data-apply]');
+  const arranged = dialog.locator('[data-order] li strong');
+  const names = ['Fashion and Costume Designer','Cloth and Deformation Specialist','Animator'];
+  const draft = 'Can the sailor turn in a long coat?';
+  const player = phone.locator('iframe.web-player');
+  await player.waitFor();
+  await player.evaluate(el=>el.dataset.playing='same');
+  await field.fill(draft);
+  await open.tap();
+  for (const name of [names[0], names[2], names[1]]) {
+    await roster.fill(name);
+    await dialog.getByLabel(name,{ exact:true }).check();
+  }
+  await dialog.locator('[data-arrange]').tap();
+  assert.equal(await lead.inputValue(),'project-lead');
+  await lead.selectOption('technical-art-lead');
+  await dialog.getByLabel('Give separate film and gameplay advice').check();
+  await dialog.getByLabel('Film cue').fill('Second bell');
+  await dialog.getByLabel('Player action').fill('Turn whenever I choose');
+  await dialog.getByLabel('Move Animator later').tap();
+  assert.deepEqual(await arranged.allTextContents(),names);
+  assert.equal(await dialog.evaluate(el=>el.scrollWidth <= el.clientWidth),true);
+  await apply.tap();
+  assert.equal(await field.inputValue(),draft);
+  assert.equal(await send.textContent(),'Draft handoff · 4');
+  await open.tap();
+  assert.deepEqual(await arranged.allTextContents(),names);
+  await dialog.locator('[data-roster]').tap();
+  await dialog.getByText('Clear',{exact:true}).tap();
+  await dialog.locator('[data-cancel]').tap();
+  assert.equal(await send.textContent(),'Draft handoff · 4');
+  await send.tap();
+  const reuse = phone.locator('[data-reuse-crew]').first();
+  await reuse.waitFor();
+  const [record] = store.missions.list(project);
+  const mission = store.missions.details(project,record.id);
+  assert.deepEqual(mission.canvasQuestion.recipients,['Technical Art Lead',...names]);
+  assert.equal(mission.state,'draft');
+  assert.equal(await field.inputValue(),'');
+  await field.fill('How about climbing onto the boat?');
+  await reuse.tap();
+  assert.equal(await lead.inputValue(),'technical-art-lead');
+  assert.ok(await dialog.locator('[data-watch-play]').isChecked());
+  assert.deepEqual(mission.canvasQuestion.watchPlay, { film:'Second bell',play:'Turn whenever I choose' });
+  assert.equal(await dialog.getByLabel('Film cue').inputValue(),'');
+  assert.equal(await dialog.getByLabel('Player action').inputValue(),'');
+  assert.deepEqual(await arranged.allTextContents(),names);
+  await dialog.getByLabel('Move Animator earlier').press('Enter');
+  await lead.selectOption('creative-director');
+  await apply.tap();
+  assert.equal(await field.inputValue(),'How about climbing onto the boat?');
+  assert.equal(store.missions.list(project).length,1);
+  assert.equal(await player.getAttribute('data-playing'),'same');
+  assert.equal(await phone.locator('[data-recipients] p').textContent(),[ 'Creative Director',names[0],names[2],names[1] ].join(' → ') +
+    '\nFilm · At the film cue\nPlay · When the player acts');
+  await phone.locator('[data-clear-team]').tap();
+  assert.equal(await send.textContent(),'Post to chat');
+  assert.deepEqual(errors,[]);
+});
+
 test('mobile group chat selects every lead or individual roles and continues a live answer without restarting play',
   { skip: !chrome }, async t => {
   const { store, project, origin, path, page, root, runner, build } = await fixture(t, studio =>
