@@ -118,6 +118,9 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
         action !== 'test' || input.smokeReplay?.platform !== godot.desktopPlatform)) {
       throw new StudioError('Enable staged Godot tests on the original host platform.', 409);
     }
+    if (agentId === godotSpecialist.id && input?.controlTrial && (!godot.canCheckControls || action !== 'test')) {
+      throw new StudioError('Enable the local Godot worker for the input sample.', 409);
+    }
     if (agentId === godotSpecialist.id && (input?.syncReview || input?.performanceCheck) &&
         (!godot.canMeasure || action !== 'test' || !input.syncReview?.runtime || !input.performanceCheck)) {
       throw new StudioError('Enable the local Godot worker for a silent performance test.', 409);
@@ -222,6 +225,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     freezePlayerGame: godot?.freezePlayerGame,
     freezePlayerAndroid: godot?.freezePlayerAndroid,
     godotConfigured: Boolean(godot),
+    canCheckControls: Boolean(godot?.canCheckControls),
     canMeasurePerformance: Boolean(godot?.canMeasure),
     prepareCameraLesson: blender?.prepareCameraLesson,
     portraitScene: blender?.portraitScene,

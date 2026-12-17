@@ -15,6 +15,7 @@ import { releaseManifestText } from './release-artifacts.mjs';
 import { verifyRevisionBuild } from './revision-build-evidence.mjs';
 import { required } from './studio-fields.mjs';
 import { testMeasurements } from './test-measurements.mjs';
+import { runControlTest } from './control-measure.mjs';
 import { runImportCheck } from './cast/import-runner.mjs';
 
 const simulationNote = result => result.fixedFps
@@ -32,8 +33,14 @@ export function createGodotRunner({ jobs, outputRoot, executable = process.env.G
   const stagePlayer = desktopChecks && playerGames && ((source, use, mobile = false) =>
     withPlayerProject({ ...playerGames, scratchRoot: desktopChecks.scratchRoot, android: mobile }, source, use));
   const canMeasure = Boolean(stagePlayer && desktopChecks.scratchRoot && playerGames.libraryFiles && playerGames.store?.missions?.syncReviews);
+  const canCheckControls = Boolean(desktopChecks?.scratchRoot && playerGames?.store?.missions?.controlChecks);
 
   async function perform(job) {
+    if (job.input.controlTrial) {
+      if (!canCheckControls || job.action !== 'test') throw new Error('Enable the local Godot input sample.');
+      return runControlTest(job, { verify: playerGames.store.missions.controlChecks.verifyJob,
+        scratchRoot: desktopChecks.scratchRoot, executable, platform });
+    }
     if (job.input.syncReview || job.input.performanceCheck) {
       if (!canMeasure || job.action !== 'test' || !job.input.syncReview?.runtime || !job.input.performanceCheck?.frame) {
         throw new Error('Start a new timing review with the local Godot test enabled.');
@@ -139,7 +146,7 @@ export function createGodotRunner({ jobs, outputRoot, executable = process.env.G
     ].join('\n') };
   }
 
-  return { ...createLocalWorker({ jobs, perform, clock }), canMeasure, canBuildAndroid: Boolean(android), canCheckAndroid: Boolean(android && desktopChecks), canBuildWeb: Boolean(web),
+  return { ...createLocalWorker({ jobs, perform, clock }), canMeasure, canCheckControls, canBuildAndroid: Boolean(android), canCheckAndroid: Boolean(android && desktopChecks), canBuildWeb: Boolean(web),
     ...(web && { freezeWeb: (workspace, preset) => freezeGodotWeb({ ...web, workspace, preset, executable }) }),
     ...(desktopChecks && { freezeDesktop: (workspace, preset) => freezeGodotPackage({ ...desktopChecks, workspace, platform, preset, executable }) }),
     ...(stagePlayer && { freezePlayerGame: source => stagePlayer(source, workspace =>

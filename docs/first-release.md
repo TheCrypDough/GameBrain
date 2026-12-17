@@ -3075,6 +3075,20 @@ For example, when a player holds Skip through the last film frame, the first gam
 
 Run `node --test test/control-reference.test.mjs`. Set `GAMEBRAIN_TEST_CHROMIUM` for the touch flow. `GAMEBRAIN_TEST_CONTROL_PAGES=1` contacts each connected documentation source once.
 
+##### Try the Godot input sample
+
+On a completed investigation with the Godot Specialist and Controls Designer, open **Does Skip also turn the character?** You can download the [three sample files](../src/control-test/README.md) even without a connected worker. The ZIP contains no project files or notes.
+
+1. Allow local planning and Godot tests. **Draft a Godot input test** creates a separate mission for approval. With scoped YOLO, **Run the Godot sample now** starts it immediately.
+2. The local Godot 4 worker runs the same sample in a temporary folder at 60 simulated frames per second. The focused overlay consumes the first press. The player should turn once, on the next press.
+3. Compare polling the button, waiting for a sampled release, and handling unconsumed events. Each method gets four trials. Both Space and gamepad A have a regular release and a release followed by a press between frames.
+4. Read the Controls Designer’s next check, the Godot Specialist’s suggested change in a duplicate scene and the Independent Evidence Reviewer’s challenge. Open **Compare with the original proposal** to see why the team might change course. The specialists receive the question, version, target, the first proposed step and its prediction alongside the measurements. Studio omits the appended manual notes.
+5. Try it on a copy of your real scene. Check a held button, quick taps, remapping and focus on the target export. A sample score measures those four simulations only.
+
+On Windows and Ubuntu under WSL with Godot 4.8, checking the global state acted early on all four trials. Waiting for a sampled release missed both rapid presses. Handling `_unhandled_input` after the overlay accepted Skip gave one turn on the fresh press in all four trials. A successful simulation does not establish device latency or how your game routes events.
+
+Run `node --test test/control-check.test.mjs` for a deterministic local rehearsal. Set `GAMEBRAIN_TEST_GODOT` to a Godot 4 executable for the native run and `GAMEBRAIN_TEST_CHROMIUM` for the page checks.
+
 #### Research an engine problem
 
 Starting from [a crew suggestion](#ask-the-project-lead-to-suggest-a-crew) opens this form with your original question. For briefs over 600 characters the full text appears above a blank question. Choose one problem. Version and platform hints come from your words and can miss context, especially across systems. Edit them before sending. Opening the form makes no public request. Public searches below use the fields you choose. The local team sees your submitted question and source notes.

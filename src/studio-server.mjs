@@ -156,6 +156,7 @@ import { withPinnedEnvironment } from './environment-source.mjs';
 import { cameraExport, cameraScene, flightInputs, hasFlightCourse, hasRescue, hasSeaLaunch, seaInputs } from './flight-source.mjs';
 import { stageGodotFlight, stageGodotLaunch } from './godot-flight.mjs';
 import { downloadStoryProject, storyProject } from './story-project.mjs';
+import { controlFiles } from './control-measure.mjs';
 import { writeProjectZip } from './library-kit.mjs';
 import { stageUnityEnvironment } from './environment-unity.mjs';
 import { stageUnrealEnvironment } from './environment-unreal.mjs';
@@ -375,7 +376,7 @@ const privateAssetsRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/(.*)$/u;
 const npcDialogueRoute = /^\/screen-assets\/([A-Za-z0-9_-]{22})\/\.gamebrain\/characters(?:\/([a-z][a-z0-9-]{0,31}))?$/u;
 const publicNpcAssetsRoute = /^\/live-play\/([A-Za-z0-9_-]{22})\/(.*)$/u;
 const characterEndpoint = /^\.gamebrain\/characters(?:\/([a-z][a-z0-9-]{0,31}))?$/u;
-const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-web|godot-scene|godot-desktop-check|godot-android-check|editor-check|portable-engine|unity-desktop|unreal-desktop|network-build|network-matrix|browser-assets|model-trial|(${uuid})(?:/(authorize|pause|resume|tasks|evidence|trial|repeat-import|debrief|release-candidate|screening)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|undo-source|apply-browser-repair|apply-preview|browser-build|source-preview|browser-candidate|desktop-finding|desktop-repair|android-repair|editor-repair|editor-build|qa-playtest|library))?)?))?$`);
+const missionsRoute = new RegExp(`^/studio/projects/(${uuid})/missions(?:/(scope|lead-review|godot-android|godot-web|godot-scene|godot-desktop-check|godot-android-check|editor-check|portable-engine|unity-desktop|unreal-desktop|network-build|network-matrix|browser-assets|model-trial|(${uuid})(?:/(authorize|pause|resume|tasks|evidence|trial|repeat-import|control-kit|check-controls|debrief|release-candidate|screening)(?:/(${uuid})/(remove|handoff|close|tuning|proposal|source-change|undo-source|apply-browser-repair|apply-preview|browser-build|source-preview|browser-candidate|desktop-finding|desktop-repair|android-repair|editor-repair|editor-build|qa-playtest|library))?)?))?$`);
 const readersRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/assets/(${uuid})/readers$`);
 const invitationRoute = new RegExp(`^/studio/projects/(${uuid})/marketing/invitations/(${uuid})$`);
 const marketingRoute = new RegExp(`^/studio/projects/(${uuid})/marketing(?:/(brief|mission|assets)|/assets/(${uuid})/(save|approve|retire|review)|/releases/(${uuid})/export)?$`);
@@ -7374,6 +7375,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               return canvasReply(response, { state: task.run_state, total,
                 completed: task.run_state === 'completed' ? total : task.film_frames ?? 0 });
             }
+            if (details.complete && details.engineStudy?.roleId === 'godot-specialist' &&
+                details.engineStudy.handoff?.roleId === 'controls-designer') {
+              try { details.controlOffer = { ...missions.controlChecks.offer(projectId, missionId), connected: runner.canCheckControls }; }
+              catch { details.controlOffer = { unavailable: true }; }
+            }
             if (details.engineStudy || details.researchTrial || details.tasks.some(t => t.run_state === 'completed' && ['build', 'test', 'render'].includes(t.action))) {
               details.research = missions.researchOptions(projectId, missionId);
               if (details.research?.repeat) details.research.repeat.connected = Boolean(runner.canMeasurePerformance);
@@ -7452,6 +7458,23 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               return redirect(response, `/studio/projects/${projectId}/revisions/${revisionId}/listing-preview?${params}`);
             }
             if (method === 'GET') return page(response, candidateReviewPage(project, review));
+          }
+          if (missionId && operation === 'control-kit' && !taskId && method === 'POST') {
+            const { key } = await formData(request, 2048, ['key']);
+            if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.', 401);
+            if (missions.controlChecks.offer(projectId, missionId).key !== key) throw new StudioError('Reopen the original investigation.', 409);
+            response.setHeader('Content-Type', 'application/zip');
+            response.setHeader('Content-Disposition', 'attachment; filename="godot-input-sample.zip"');
+            return await writeProjectZip(response, Object.fromEntries(Object.entries(controlFiles).map(([name, text]) => [name, Buffer.from(text)])));
+          }
+          if (missionId && operation === 'check-controls' && !taskId && method === 'POST') {
+            const fields = await formData(request, 2048, ['scopeId', 'requestId', 'key']);
+            if (!runner.canCheckControls || !runner.validateTask || !await runner.localTextReady?.()) {
+              throw new StudioError('Check the local text model and Godot worker first.', 409);
+            }
+            if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.', 401);
+            const id = missions.controlChecks.draft(projectId, missionId, fields, (task, input) => runner.validateTask(task, input));
+            return redirect(response, index + '/' + id);
           }
           if (missionId && operation === 'repeat-import' && !taskId && method === 'POST') {
             const fields = await formData(request, 2048, ['scopeId', 'requestId', 'key']);

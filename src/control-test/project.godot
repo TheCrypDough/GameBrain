@@ -1,0 +1,14 @@
+config_version=5
+
+[application]
+config/name="The Second Bell - Input rehearsal"
+
+[display]
+window/size/viewport_width=640
+window/size/viewport_height=360
+
+[debug]
+file_logging/enable_file_logging=false
+
+[rendering]
+renderer/rendering_method="gl_compatibility"

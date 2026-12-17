@@ -107,6 +107,7 @@ import { toolQuestionLimit, toolResearchRoleId, toolSearchPlanLimit } from './to
 import { fromCrew } from './crew-research.mjs';
 import { engineStudy, evidenceCrew, researchCrew } from './engine-research.mjs';
 import { researchRecords } from './research-evidence.mjs';
+import { createControlChecks } from './control-mission.mjs';
 import { researchTrials } from './research-trials.mjs';
 
 const requiresVoiceCredits = steps => steps.some(task => task.agent_id === voiceSpecialist.id && task.input &&
@@ -948,7 +949,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     }
     if (db.prepare(`SELECT 1 FROM mission_task WHERE mission_id = ?
       AND coalesce(json_extract(input, '$.specialistWork.toolResearch'), json_extract(input, '$.specialistWork.toolSearchPlan'),
-        json_extract(input, '$.engineResearch'), json_extract(input, '$.researchTrial')) IS NOT NULL`).get(missionId)) {
+        json_extract(input, '$.engineResearch'), json_extract(input, '$.researchTrial'), json_extract(input, '$.controlTrial')) IS NOT NULL`).get(missionId)) {
       throw new StudioError('Start another tool mission to change the brief, candidates or assignments.', 409);
     }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.slicePlan') IS NOT NULL").get(missionId)) {
@@ -2762,6 +2763,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
   }
   const casting = createCasting({ db, write, scope, create, insertTask, startReady, batchIdPattern, repairResult,
     mission, tasks, experimentWork, npcCards });
+  const controlChecks = createControlChecks({ db, write, scope, create, insertTask, startReady, batchIdPattern, repairResult,
+    mission, tasks, experimentWork });
   const syncReviews = createSyncReviews({ db, write, scope, create, insertTask, startReady, batchIdPattern, repairResult,
     designs, tasks, experimentWork });
 
@@ -2816,6 +2819,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     radioFilms,
     casting,
     syncReviews,
+    controlChecks,
     characterScenes,
     teamChecks,
     revisionCrew,
@@ -7065,6 +7069,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         crewSource: firstInput?.engineResearch?.crewSource,
         performanceReview: firstInput?.engineResearch?.performanceReview,
         researchTrial: Boolean(firstInput?.researchTrial),
+        controlTrial: firstInput?.controlTrial && controlChecks.summary(projectId, missionId, firstInput.controlTrial),
         cameraLesson: firstInput?.blenderShot?.lesson === 'last-train-v1',
         storyboardBlenderShot: Boolean(firstInput?.blenderShot?.storyboard),
         blenderFilm: Boolean(firstInput?.blenderShot?.film),
@@ -7212,6 +7217,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
               throw new StudioError('Check the current project scope and select the responses again.', 409);
             }
           }
+          if (input?.controlTrial) controlChecks.verify(projectId, missionId, input.controlTrial);
           if (input?.researchTrial) trials.verify(projectId, task.agent_id, task.action, task.position, input);
           if (input?.scorePlan) scores.verify(projectId,input,task.position);
           if (input?.effectPlan || input?.effectPair || input?.effectReview) effects.verify(projectId,input,task.position);
@@ -7547,6 +7553,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         catch { return { blockedReason: input.engineResearch.crewSource
           ? 'Recheck the Project Lead suggestion and current planning access.'
           : 'Recheck the measured import, pinned model, recording and planning access.' }; }
+      }
+      if (input?.controlTrial) {
+        try { controlChecks.prepare(claim, input); }
+        catch { return { blockedReason: 'Check the original Godot study, input sample, earlier reports and project access.' }; }
       }
       if (input?.researchTrial) {
         try { trials.verify(claim.project_id, claim.agent_id, claim.action, claim.position, input); }
@@ -7927,7 +7937,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       }
       const rehearsalLead = input?.rehearsalRequest && claim.position === (input.rehearsalRequest.comparisonId ? 4 : 3);
       const researchStage = input?.specialistWork?.engineStudy?.stage ?? input?.specialistWork?.engineEvidence?.stage;
-      const researchReports = ['engine', 'review', 'lead'].includes(researchStage);
+      const researchReports = ['engine', 'review', 'lead', 'control-result'].includes(researchStage);
       const auditionLead = input?.voiceAudition && claim.position === 5;
       const shotTeam = (input?.shotStudy || input?.radioTeam || input?.casting || input?.syncReview) && claim.position > 1;
       const collate = shotTeam || auditionLead || researchReports || rehearsalLead || readerReview || releaseTeam || input?.leadReview || input?.council?.seat === 'improvement' || compareLead;
