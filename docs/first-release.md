@@ -3003,6 +3003,10 @@ The artist chooses the shot size, focus area and movement for each panel. Studio
 
 In a conversation with the Storyboard Artist, you can also ask for “one board panel each for Film and Play” when there’s one current pair among the recent decisions. With multiple pairs, select one by name. Choose **Open reply** for general advice. The question keeps the approved decision as it stood when drafted. Check the direction and word limit on the mission before approval. If you revise the decision, use it for a new question. Only selected replies go to Canvas.
 
+Choose **Try both cameras in 3D** on a completed pair. Studio uses the two framing plans in The Second Bell. Mina stands in for the subject in your board. Her body, eyes, rain hood and the harbor use the same animation under both cameras. Film cues her on the second bell. Play waits for **Turn now**, even if both bells have sounded. A push or pull starts at the turn and takes two seconds.
+
+Switch cameras mid-motion to pause. Compare the same frame. Try reading her eyes and then the horizon. Replaying your turn starts with the Play camera. **Download both cameras** saves a standalone HTML exercise with the artist’s camera settings. Your title, cue lines, briefing, messages and recorded turns stay in Studio or the current browser session. The exercise does not render or change your production scene.
+
 [Conversation checks](../test/specialist-conversations.test.mjs) cover role and project isolation, the phone layout, older decisions, replies after a revision, rejection of extra cues and the short answer limit.
 
 #### Research an engine problem

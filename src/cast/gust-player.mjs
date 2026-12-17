@@ -6,6 +6,22 @@ import { firstBell, secondBell, fps } from './gust-motion.mjs';
 const el=id=>document.getElementById(id);
 const canvas=document.querySelector('canvas');
 const comparison=el('comparison');
+const options=[...document.querySelectorAll('[data-camera]')];
+let lens=options[0]?.dataset;
+function cameraFor(mode) {
+  for (const button of options) {
+    const selected=button.dataset.camera===mode;
+    button.setAttribute('aria-pressed',String(selected));
+    if (selected) lens=button.dataset;
+  }
+}
+for (const button of options) {
+  button.onclick=()=>{
+    pause();
+    cameraFor(button.dataset.camera);
+    draw(player.at(now()),true);
+  };
+}
 const cueWord = text => comparison ? text.replace(/\bbells?\b/gu,word=>word==='bells'?'signals':'signal') : text;
 const label=(id,text)=>{ const value=cueWord(text); if(el(id).textContent!==value) el(id).textContent=value; };
 const now=()=>performance.now();
@@ -43,7 +59,13 @@ function draw({mode,state,cue,frame,length},force=false){
   const waiting=cue===null && !exercise;
   const changed=!previous || previous.mode!==mode || previous.cue!==cue || previous.state!==state;
   if (!changed && frame===previous.frame && !force) return;
-  if(stage) stage.draw(frame,cue,secured);
+  if(stage) stage.draw(frame,cue,secured,lens);
+  if (lens && !running) {
+    const view=lens.camera==='film'?'Film':'Play';
+    const tip=ready ? 'Watch film or play. Switch cameras to pause on the same frame.' :
+      view+' camera · Frame '+frame+'. Switch to compare this pose.';
+    label('camera-tip',stage?tip:'3D preview unavailable. Camera changes need a browser with WebGL.');
+  }
   if (changed || force) refreshChecks?.(exercise,cue);
   const marker=placement==='signals' ?
     [firstBell,secondBell].some(n=>frame>=n && frame<n+24) :
@@ -70,6 +92,8 @@ function draw({mode,state,cue,frame,length},force=false){
       waiting?(running?'Press Turn now or wait. Mina turns only when you ask.':'Resume to take the turn. Mina is waiting for you.'):
       mode==='film'?'Listen for two bells. The second starts Mina’s turn, 2.25 seconds into the shot.':
       'Your turn is marked with a triangle. The time difference is from the second bell.');
+    if (stage && lens && running) label('camera-tip',lens.move==='still' ? 'The camera holds. Switch cameras to freeze this pose.' :
+      'The camera moves for two seconds from Mina’s turn. Switch to pause.');
     if (el('mark-sound')) el('mark-sound').disabled=ready || exercise;
     label('pause',end?'Replay':running || ready?'Pause':'Resume');
     label('play',mode==='game' || mode==='replay'?'Play again':'Play scene');
@@ -86,6 +110,12 @@ function tick(){
   const view=player.at(now());
   draw(view);
   if(view.state==='running') frameRequest=requestAnimationFrame(tick);
+}
+function perform(kind,take){
+  cameraFor(kind==='film'?'film':'play');
+  const view=player.play(now(),kind,take);
+  start(view);
+  if (lens) draw(player.at(now()),true);
 }
 function start(view) {
   cancelAnimationFrame(frameRequest);
@@ -110,7 +140,7 @@ function renderTakes() {
     button.append(title,cueWord(offsetLabel(take.frame)));
     button.addEventListener('click',()=>{
       showFit(take.secured);
-      start(player.play(now(),'replay',take));
+      perform('replay',take);
       draw(player.at(now()),true);
     });
     records.append(button);
@@ -205,9 +235,9 @@ if (pair) {
     form.elements.namedItem('observation').focus({preventScroll:true});
   };
 }
-el('watch').onclick=()=>start(player.play(now(),'film'));
+el('watch').onclick=()=>perform('film');
 el('play').onclick=()=>{
-  start(player.play(now(),'game'));
+  perform('game');
   el('turn').focus({preventScroll:true});
 };
 el('turn').onclick=()=>{

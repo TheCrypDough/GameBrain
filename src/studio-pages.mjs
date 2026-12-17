@@ -7939,6 +7939,7 @@ export function specialistConversationPage(project, role, history, scope, guides
             <p class="prose">${e(message.body)}</p>
             ${finished ? `<div class="review"><strong>${e(role.name)}</strong><p class="prose">${e(message.answer)}</p>
               ${message.max_words ? `<p class="muted">${replyWords(message.answer)} of ${e(message.max_words)} ${message.max_words===1?'word':'words'}</p>` : ''}
+              ${message.panel_id ? `<p><a class="action" href="${path}/${e(message.id)}/camera">Try both cameras in 3D</a></p>` : ''}
               ${message.shared_at === null ? `<form method="post" action="${path}/${e(message.id)}/share">
                 <button class="quiet">Share reply to Canvas</button></form>`
               : `<a href="${base}#conversation">Shared to Canvas</a>`}</div>`

@@ -13,6 +13,23 @@ export const shotLength = frame => frame === null ? endFrame : max(endFrame,fram
 export const beat = f => f < firstBell ? 0 : f < secondBell ? 1 : 2;
 export const age = (f,trigger) => trigger === null ? 0 : max(0,min(rest,f-trigger));
 
+// The actor follows exactly the same animation under either camera. Lens
+// distance changes for two seconds after that performance's turn. A waiting
+// player holds the establishing frame for as long as they like.
+const lenses = { wide:[11.3,1.68], medium:[8.6,1.98], close:[6.8,2.11], detail:[4.35,2.025] };
+export function panelCamera(shot, frame, trigger, aspect, actorX) {
+  const [distance,height]=lenses[shot.size];
+  const eased=trigger===null ? 0 : smooth((frame-trigger)/(2*fps));
+  const dolly=shot.move==='push' ? 1-eased : shot.move==='pull' ? eased : .5;
+  const z=distance*(.91+.18*dolly);
+  // The focal plane runs through the eyes. Anchor the subject horizontally
+  // even as a dolly changes the width of the scene at that depth.
+  const focus=shot.focus==='left' ? 1 : shot.focus==='right' ? -1 : 0;
+  const aimX=actorX+focus*min(.16*aspect,.28)*2*(z-.48)*Math.tan(11*PI/180);
+  const fraction=shot.move==='still'?0:eased;
+  return {x:actorX-.08,y:height,z,aimX,aimY:height,aimZ:.48,fraction};
+}
+
 // Eyes lead the turn, shoulders follow. The character holds the final look.
 export function motion(frame) {
   const s = min(rest,max(0,frame)) / fps;

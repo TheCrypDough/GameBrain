@@ -3,7 +3,7 @@ import { makeCharacter } from './model.mjs';
 import { defaultLook } from './look.mjs';
 import { locationSet } from './set.mjs';
 import { rainHood } from './oilskin.mjs';
-import { age, fps, motion } from './gust-motion.mjs';
+import { age, fps, motion, panelCamera } from './gust-motion.mjs';
 
 const { sin, cos, min, exp } = Math;
 const pulse = (x,c,w) => exp(-(((x-c)/w)**2));
@@ -63,6 +63,45 @@ export const rehearsalLook = {
   cut:'crop', detail:'none', hat:'none', wardrobe:'slicker', dye:'marigold'
 };
 
+// The close study uses a portrait bust. Put the bridge console between
+// the camera and the bust mount when the artist pulls back far enough.
+function bridgeConsole() {
+  const desk=new T.Group();
+  const wood=new T.MeshStandardMaterial({color:'#6c3f2b',metalness:.07,roughness:.43});
+  const enamel=new T.MeshStandardMaterial({color:'#12343d',metalness:.34,roughness:.55});
+  const brass=new T.MeshStandardMaterial({color:'#dba568',metalness:.6,roughness:.33});
+  const inset=new T.MeshStandardMaterial({color:'#07181e',roughness:.39});
+  const box=new T.BoxGeometry();
+  const shaft=new T.CylinderGeometry(1,1,1,16);
+  function block(material,x,y,z,w,h,d) {
+    const mesh=new T.Mesh(box,material);
+    mesh.position.set(x,y,z);
+    mesh.scale.set(w,h,d);
+    desk.add(mesh);
+  }
+  function rail(material,x,y,z,w,r) {
+    const mesh=new T.Mesh(shaft,material);
+    mesh.position.set(x,y,z);
+    mesh.rotation.z=Math.PI/2;
+    mesh.scale.set(r,w,r);
+    desk.add(mesh);
+  }
+  block(enamel,0,-.56,1.27,36,1.86,.78);
+  block(wood,0,.368,1.28,36,.10,.82);
+  rail(wood,0,.388,1.69,36,.067);
+  rail(brass,0,.287,1.676,36,.013);
+  for (let i=-3;i<=3;i++) {
+    const x=i*2.22;
+    block(inset,x,-.088,1.67,2.13,.56,.03);
+    block(enamel,x,-.09,1.69,2.045,.49,.025);
+    for(const side of [-1,1]) {
+      rail(brass,x+side*1.06,.388,1.69,.05,.072);
+      block(brass,x+side*.966,.108,1.708,.035,.035,.016);
+    }
+  }
+  return desk;
+}
+
 export function deck(canvas, look=rehearsalLook) {
   const renderer = new T.WebGLRenderer({canvas,antialias:true,alpha:false});
   renderer.toneMapping=T.ACESFilmicToneMapping;
@@ -94,8 +133,8 @@ export function deck(canvas, look=rehearsalLook) {
   const drops=new T.LineSegments(sheet,new T.LineBasicMaterial({color:'#cbf0ff',transparent:true,opacity:.124,depthWrite:false}));
   drops.frustumCulled=false;
   scene.add(drops);
-  let lastWidth=0,lastHeight=0;
-  function draw(frame,trigger,secured) {
+  let lastWidth=0,lastHeight=0,consolePanel;
+  function draw(frame,trigger,secured,shot) {
     const elapsed=age(frame,trigger);
     const t=frame/fps;
     const direction=motion(elapsed);
@@ -109,11 +148,21 @@ export function deck(canvas, look=rehearsalLook) {
       lastHeight=height;
     }
     const framing=min(1,Math.max(0,(camera.aspect-.84)/.86));
-    const center=.48*framing;
-    camera.position.set(center,1.98,8.7-.52*framing-.19*min(1,t/6));
-    camera.lookAt(0,1.945,.24);
-    camera.updateProjectionMatrix();
     actor.base.position.x=.53*framing;
+    if (shot && !consolePanel) {
+      consolePanel=bridgeConsole();
+      scene.add(consolePanel);
+    }
+    if (consolePanel) consolePanel.visible=Boolean(shot);
+    if (shot) {
+      const lens=panelCamera(shot,frame,trigger,camera.aspect,actor.base.position.x);
+      camera.position.set(lens.x,lens.y,lens.z);
+      camera.lookAt(lens.aimX,lens.aimY,lens.aimZ);
+    } else {
+      camera.position.set(.48*framing,1.98,8.7-.52*framing-.19*min(1,t/6));
+      camera.lookAt(0,1.945,.24);
+    }
+    camera.updateProjectionMatrix();
     actor.body.position.y=.009*sin(t*2.9)+.013*cos(t*1.87);
     actor.body.rotation.set(.025,chest,.014*sin(2.34*t),'YXZ');
     actor.head.rotation.set(dip+.006*sin(2.69*t),neck,tilt,'YXZ');

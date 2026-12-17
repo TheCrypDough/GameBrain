@@ -1,4 +1,5 @@
-import { pairOfCues, panelArtist, panelRequest } from './panel-pair.mjs';
+import { isDeepStrictEqual } from 'node:util';
+import { pairOfCues, panelArtist, panelPlan, panelRequest } from './panel-pair.mjs';
 import { requestedWords } from './short-replies.mjs';
 import { canConsultSpecialists, findSpecialist, specialistConsultant } from './specialist-roster.mjs';
 import { required, StudioError } from './studio-fields.mjs';
@@ -166,7 +167,8 @@ export function createSpecialistConversations(db, write, { project, scope, creat
       const offset = (page - 1) * pageSize;
       if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(offset)) throw new StudioError('Choose a valid conversation page.');
       const messages = db.prepare(`
-        SELECT c.*, m.state, m.scope_id, r.state AS run_state, r.answer, r.last_error, t.input ->> '$.consultation.maxWords' AS max_words
+        SELECT c.*, m.state, m.scope_id, r.state AS run_state, r.answer, r.last_error, t.input ->> '$.consultation.maxWords' AS max_words,
+          t.input ->> '$.consultation.panelId' AS panel_id
         ${replies} WHERE c.project_id = ? AND c.role_id = ? ORDER BY c.rowid DESC LIMIT ? OFFSET ?
       `).all(projectId, roleId, pageSize + 1, offset);
       const result = { page, messages: messages.slice(0, pageSize).reverse(), hasOlder: messages.length > pageSize };
@@ -178,6 +180,29 @@ export function createSpecialistConversations(db, write, { project, scope, creat
         }
       }
       return result;
+    },
+    panelPair(projectId, id) {
+      const row = db.prepare(`SELECT c.mission_id,t.input,r.answer,j.result -> '$.panelPair' AS pair,
+        (SELECT COUNT(*) FROM specialist_message n WHERE n.project_id=c.project_id AND n.role_id=c.role_id
+          AND n.rowid>c.rowid) AS newer
+        FROM specialist_message c JOIN mission m ON m.id=c.mission_id AND m.project_id=c.project_id
+        JOIN mission_task t ON t.mission_id=c.mission_id AND t.position=1
+        JOIN mission_run r ON r.task_id=t.id JOIN local_job j ON j.id=r.delivery_id AND j.task_id=t.id
+        WHERE c.project_id=? AND c.role_id=? AND c.id=? AND t.agent_id=? AND t.action='plan'
+          AND r.state='completed' AND j.provider='ollama' AND j.status='completed' AND j.answer=r.answer`)
+        .get(projectId,panelArtist,id,specialistConsultant.id);
+      if (!row?.pair) throw new StudioError('Choose a completed pair from the Storyboard Artist.',404);
+      const {consultation,projectDecisions:decisions}=JSON.parse(row.input);
+      const packet=panelPlan(consultation,decisions);
+      const data=JSON.parse(row.pair);
+      const {film,play}=data;
+      const checked=packet.read(JSON.stringify({film,play}));
+      if (checked.answer!==row.answer || !isDeepStrictEqual(data,checked.data.panelPair)) {
+        throw new StudioError('Check the two original camera plans.',409);
+      }
+      const source=decisions.find(d=>d.id===data.source);
+      return {id, missionId:row.mission_id, page:Math.floor(row.newer/pageSize)+1, title:source.title,
+        cues:pairOfCues(source), shots:{film,play}};
     },
     byMission(missionId) {
       return db.prepare(`SELECT c.id,c.role_id,t.input ->> '$.consultation.panelId' AS panel_id,
