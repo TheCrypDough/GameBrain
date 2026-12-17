@@ -3,6 +3,7 @@ import { endFrame, firstBell, secondBell, fps, rest } from './gust-motion.mjs';
 // A repeating sea bed, two one-shot bronze strikes and the rush past the hood.
 // The mix can wait indefinitely for input without repeating either strike.
 export const rate = 48000;
+export const scoredGain = .71;
 const { sin, exp, PI, min, max } = Math;
 const tau = 2*PI;
 const samples = frame => Math.round(frame*rate/fps);
@@ -62,7 +63,7 @@ export function mix(trigger=secondBell, frames=endFrame) {
   return mixdown;
 }
 
-// The host has already checked Earshot's complete stereo PCM file. Unpack
+// The host supplies a verified effect or synthesized stereo PCM. Unpack
 // synchronously so a first gesture can start audio and picture together.
 export function cueChannels(text) {
   const bytes=atob(text);
@@ -90,7 +91,7 @@ export function soundDesk(unavailable, pair, open=()=>new AudioContext()) {
   // At most two selected strikes can overlap. Leave headroom for the
   // continuous sea and the unchanged part of the original score.
   const music=pair?.placement==='score';
-  const level = music ? .71 : pair ? .4 : 1;
+  const level = music ? scoredGain : pair ? .4 : 1;
   let context, buffers, mute=false, disabled=false, gain;
   const active=new Set();
   function stop() {

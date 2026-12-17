@@ -4,7 +4,9 @@ import { waveBlob } from '../voice-wave.js';
 import { StudioError } from '../studio-fields.mjs';
 import { renderGlb } from './glb-worker.mjs';
 import { endFrame, fps, firstBell, secondBell } from './gust-motion.mjs';
-import { mix, rate, score } from './gust-sound.mjs';
+import { mix, rate, score, scoredGain } from './gust-sound.mjs';
+import { scoreFile } from '../score-output.mjs';
+import { instruments, melodyText, scoreSketch } from '../score-sketch.mjs';
 
 const originals = ['main.gd','main.tscn','project.godot','coast.gdshader','harbor.glb.import'];
 async function wave(track) {
@@ -59,8 +61,56 @@ bells and wind. Use these stems or the mixed film track, never both together.
 `;
 }
 
+// Keep the composer's unmodified stereo take and editable notes alongside
+// the film mix. The game starts this separate stream only on the turn.
+function addMusic(files,{params,side}) {
+  const music=scoreFile(params,side,'wav');
+  const notes=scoreFile(params,side,'mid');
+  const sketch=scoreSketch(params);
+  const take=sketch[side];
+  files['music.wav']=music;
+  files['music.mid']=notes;
+
+  const scene=files['main.tscn'].toString();
+  const header='[gd_scene load_steps=6 format=3]';
+  if(!scene.startsWith(header)) throw new Error('Check the number of Godot resources.');
+  files['main.tscn']=Buffer.from(scene.replace(header,
+    '[gd_scene load_steps=7 format=3]\n\n[ext_resource type="AudioStream" path="res://music.wav" id="6"]')+
+    '\n[node name="Music" type="AudioStreamPlayer" parent="."]\nstream = ExtResource("6")\n');
+
+  // Use the rehearsal clock and master gain for both channels. Do not
+  // clip or downmix the ambient tracks before adding the music.
+  const {sea,bells,wind}=score();
+  const start=secondBell*rate/fps;
+  const film=Buffer.alloc(44+sea.length*6);
+  music.copy(film,0,0,44);
+  film.writeUInt32LE(film.length-8,4);
+  film.writeUInt32LE(film.length-44,40);
+  for(let i=0;i<sea.length;i++) {
+    const ambient=sea[i]+bells[i]+(wind[i-start]??0);
+    const source=44+(i-start)*6;
+    for(const ch of [0,3]) {
+      const value=i>=start && source<music.length ? music.readIntLE(source+ch,3) : 0;
+      const pcm=Math.round(scoredGain*(ambient*8388608+value));
+      film.writeIntLE(Math.min(8388607,Math.max(-8388608,pcm)),44+i*6+ch,3);
+    }
+  }
+  files['film.wav']=film;
+  files['README.md']=Buffer.concat([files['README.md'],Buffer.from(`
+## Score ${side} · ${instruments[take.instrument].title}
+
+${sketch.key} · ${melodyText(take)}
+
+film.wav contains the stereo mix, with music starting on frame ${secondBell}.
+For a separate Blender music strip, use music.wav at ${secondBell} and the three
+ambient stems instead of film.wav. Use music.mid to edit the notes.
+In Godot, replace the Music node's stream to try a different cue. The
+film, player turn and replay all use the same three seconds of music.
+`)]);
+}
+
 let active=false;
-export async function cameraKit(shots) {
+export async function cameraKit(shots,music) {
   if(active) throw new StudioError('A camera kit is already being prepared. Try again shortly.',429);
   active=true;
   try {
@@ -78,7 +128,9 @@ export async function cameraKit(shots) {
       const src=await readFile(new URL('./second-bell/'+name,import.meta.url),'utf8');
       files[name]=Buffer.from(src.replaceAll('\r\n','\n'));
     }
-    for(const [name,track] of Object.entries({...score(),film:mix()})) files[name+'.wav']=await wave(track);
+    for(const [name,track] of Object.entries(score())) files[name+'.wav']=await wave(track);
+    if(music) addMusic(files,music);
+    else files['film.wav']=await wave(mix());
     return files;
   } finally {
     active=false;

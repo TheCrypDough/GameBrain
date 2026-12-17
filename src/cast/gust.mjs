@@ -78,17 +78,19 @@ export function bellPage(back, note='') {
       <a href="${back}">Back to ${back==='/studio'?'Studio':'this crew'}</a></div>`);
 }
 
-function withCameras(controls) {
+function withCameras(controls,pair) {
+  const both=pair?.placement==='score';
   return html.replace('<!-- panel-cameras -->',()=>controls)
-    .replace('<title>The Second Bell', '<title>Camera rehearsal · The Second Bell')
-    .replace('Studio exercise</p>', 'Camera rehearsal</p>')
+    .replace('<!-- cue-selector -->',()=>both?hearing(pair):'<!-- cue-selector -->')
+    .replace('<title>The Second Bell', both?'<title>Camera and score · The Second Bell':'<title>Camera rehearsal · The Second Bell')
+    .replace('Studio exercise</p>', both?'Camera and score</p>':'Camera rehearsal</p>')
     .replace('Animator’s test','Read the movement')
     .replace('Play twice. Turn right away, then wait past the second bell. Does Mina wait for you?',
       'Freeze the turn. Which framing lets you see her eyes first? Switch cameras and check what disappears from the edges.');
 }
 
-export function framingScene(back,controls,context) {
-  return withCameras(controls).replace('./player.css','/cast/gust.css').replace('./scene.mjs','/cast/gust-player.mjs')
+export function framingScene(back,controls,context,pair) {
+  return withCameras(controls,pair).replace('./player.css','/cast/gust.css').replace('./scene.mjs','/cast/gust-player.mjs')
     .replace('<!-- studio-navigation -->',()=>'<a href="'+back+'">Artist</a>')
     .replace('<!-- team-check -->',()=>context);
 }
@@ -100,7 +102,7 @@ export async function bellFile(pair,controls) {
     const stage=[['gust.html','index.html'],['gust.css','player.css'],['gust-player.mjs','scene.mjs'],
       ...files.map(name=>[name,name])];
     await stageThreeFiles(scratch,stage.map(([name,target])=>[new URL(name,import.meta.url),target]),modules);
-    if (pair || controls) await writeFile(join(scratch,'index.html'),pair ? sceneTemplate(pair) : withCameras(controls));
+    if (pair || controls) await writeFile(join(scratch,'index.html'),controls ? withCameras(controls,pair) : sceneTemplate(pair));
     const output=await portableWorld({directory:scratch,scratch,modules,files:[]});
     return await readFile(join(output,'index.html'));
   } finally {

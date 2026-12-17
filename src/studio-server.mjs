@@ -7100,7 +7100,6 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         const panelTarget = path.match(panelRoute);
         if (panelTarget) {
           const [,projectId,id,part] = panelTarget;
-          if (part!=='/stills' && url.search) throw new StudioError('Open a camera pair without additional fields.');
           back=`/studio/projects/${projectId}/team/storyboard-artist`;
           const entry=store.missions.consultations.panelPair(projectId,id);
           if (part==='/stills') {
@@ -7113,21 +7112,31 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           const kit=part==='/kit';
           if (kit && method!=='POST') throw new StudioError('Download the kit from the camera rehearsal.',405);
-          const preview=framePreview(`/studio/projects/${projectId}`,path,entry,Boolean(libraryFiles));
+          const scoreId=url.searchParams.get('score');
+          if (url.search && (url.searchParams.size!==1 || !/^[a-f0-9-]{36}$/u.test(scoreId))) {
+            throw new StudioError('Choose one completed score in this project.');
+          }
+          const scores=store.missions.scores;
+          const selected=scoreId ? scores.proposal(projectId,scoreId) : null;
+          const choices=method==='GET' && !selected ? scores.recent(projectId).filter(row=>row.result==='completed') : [];
+          const preview=framePreview(`/studio/projects/${projectId}`,path,entry,Boolean(libraryFiles),{selected,choices});
           if (method==='GET') {
             response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy') + "; script-src 'self'");
             return page(response,preview.page());
           }
           if (method!=='POST') throw new StudioError('Open a camera rehearsal to download it.',405);
-          const output=await preview.download(await formData(request,128,['stamp']),kit);
+          const form=await formData(request,128,selected && kit ? ['stamp','side'] : ['stamp']);
+          const output=await preview.download(form,kit);
           if (sessions.find(origin,request.headers.cookie)?.id!==session.id) throw new StudioError('Sign in again to download.',401);
           if (kit) {
+            const file=selected?'the-second-bell-score-'+form.side:'the-second-bell-cameras';
             response.setHeader('Content-Type','application/zip');
-            response.setHeader('Content-Disposition','attachment; filename="the-second-bell-cameras.zip"');
+            response.setHeader('Content-Disposition',`attachment; filename="${file}.zip"`);
             return await writeProjectZip(response,output);
           }
           response.setHeader('Content-Type','text/html; charset=utf-8');
-          response.setHeader('Content-Disposition','attachment; filename="the-second-bell-cameras.html"');
+          const name=selected?'the-second-bell-cameras-and-score':'the-second-bell-cameras';
+          response.setHeader('Content-Disposition',`attachment; filename="${name}.html"`);
           return response.end(output);
         }
         const teamTarget = path.match(teamRoute);

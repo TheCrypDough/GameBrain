@@ -27,6 +27,8 @@ var elapsed = 0.0
 var playing = false
 var held = false
 var windy = false
+var tracks = []
+@onready var music = get_node_or_null("Music")
 var headline = Label.new()
 var note = Label.new()
 var counter = Label.new()
@@ -40,6 +42,11 @@ var progress = ColorRect.new()
 var marks = [ColorRect.new(), ColorRect.new()]
 
 func _ready():
+    tracks = [$Sea, $Bells, $Wind]
+    if music:
+        tracks.append(music)
+        for player in tracks:
+            player.volume_db = linear_to_db(.71)
     # glTF directional intensity is in lux. These scenes use the default
     # nonphysical Godot lights, while Blender imports the original values.
     for light in stage.find_children("*", "DirectionalLight3D", true, false):
@@ -150,7 +157,7 @@ func _timeline():
 func start(kind):
     if kind == Mode.REPLAY and last_input < 0:
         return
-    for player in [$Sea, $Bells, $Wind]:
+    for player in tracks:
         player.stop()
         player.stream_paused = false
     mode = kind
@@ -181,7 +188,7 @@ func act():
         last_input = turn
     else:
         held = not held
-        for player in [$Sea, $Bells, $Wind]:
+        for player in tracks:
             player.stream_paused = held
     _show_frame(offset)
 
@@ -195,10 +202,13 @@ func _show_frame(at: int):
     anim.seek(float(sample) / FPS, true)
     if reached and not windy and at - turn < TAIL:
         windy = true
-        $Wind.play(float(at - turn) / FPS)
+        var head = float(at - turn) / FPS
+        $Wind.play(head)
+        if music and head < music.stream.get_length():
+            music.play(head)
     if ended:
         playing = false
-        for player in [$Sea, $Bells, $Wind]:
+        for player in tracks:
             player.stop()
     var waiting = mode == Mode.PLAY and turn < 0
     if mode == Mode.READY:
