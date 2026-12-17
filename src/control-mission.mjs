@@ -1,5 +1,8 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
+import { bellScene } from './cast/gust.mjs';
+import { checkPracticeContent, debriefQuestion, inputCrew } from './control-feedback.mjs';
+import { inputDirection, inputLeadReport } from './control-direction.mjs';
 import { controlAnswer, controlDigest, controlSummary } from './control-measure.mjs';
 import { researchCrew } from './engine-research.mjs';
 import { godotSpecialist } from './godot-runner.mjs';
@@ -161,10 +164,96 @@ export function createControlChecks({ db, write, scope, create, insertTask, star
       if (trial.key !== key || trial.digest !== controlDigest) throw changed();
       const [first] = tasks(id);
       const result = first.run_state === 'completed' ? measurement(id, first) : undefined;
-      return { sourceId: trial.sourceId, initialProposal: study.initialProposal, result };
+      const latest = result && db.prepare(`SELECT m.id FROM mission m JOIN mission_task t ON t.mission_id=m.id AND t.position=1
+        WHERE m.project_id=? AND t.input ->> '$.canvasQuestion.inputReview'=? ORDER BY m.rowid DESC LIMIT 1`).get(projectId,id);
+      return { sourceId: trial.sourceId, initialProposal: study.initialProposal, result, latestDebrief: latest?.id };
     } catch {
       return { unavailable: true };
     }
   }
-  return { draft, verify, prepare, verifyJob, offer, summary };
+  function review(projectId, id) {
+    mission(projectId, id);
+    const rows = tasks(id);
+    const trial = rows[0]?.input && JSON.parse(rows[0].input).controlTrial;
+    if (rows.length !== crew.length || !trial || trial.digest !== controlDigest) throw changed();
+    const original = source(projectId, trial.sourceId);
+    if (trial.key !== original.key) throw changed();
+    const control = measurement(id, rows[0]);
+    const study = { ...question(original.study), control };
+    const evidence = rows.map((row,i) => {
+      const task = JSON.parse(row.input);
+      if (row.position !== i+1 || row.specialist !== crew[i][0].name ||
+          !isDeepStrictEqual(task.controlTrial,trial)) throw changed();
+      if (i === 0) {
+        if (row.agent_id !== godotSpecialist.id || row.action !== 'test') throw changed();
+      } else {
+        completed(row,'ollama');
+        if (row.agent_id !== specialistConsultant.id || row.action !== 'plan' ||
+            task.specialistWork?.roleId !== crew[i][0].id) throw changed();
+        const choice = repairResult(id,row.id,'ollama')?.controlDecision;
+        if (studyAdvice(study,crew[i][0].id).read(JSON.stringify(choice)).answer !== row.answer) throw changed();
+      }
+      return [row.id,row.delivery_id,row.answer];
+    });
+    const key = createHash('sha256').update(JSON.stringify([id,trial,control,evidence,bellScene])).digest('hex');
+    const { poll,wait,event } = control.counts;
+    const score = `Godot sample · ${control.version} · ${control.platform} · Simulated inputs · State ${poll}/4, sampled release ${wait}/4, unhandled events ${event}/4.`;
+    return { id, key, scene:bellScene, score, problem:study.problem, version:study.version, target:study.target };
+  }
+
+  function verifyPractice(projectId, practice, missionId) {
+    const ticket = review(projectId, practice.report);
+    const expected = checkPracticeContent(ticket, practice);
+    if (!isDeepStrictEqual(practice,expected)) throw changed();
+    if (missionId) {
+      if (mission(projectId,missionId).goal !== debriefQuestion(expected)) throw changed();
+      const team = ['project-lead',...inputCrew];
+      const rows = tasks(missionId);
+      if (rows.length !== team.length) throw changed();
+      const head = JSON.parse(rows[0].input);
+      if (!isDeepStrictEqual(head.specialistWork.crew,inputCrew) || head.canvasQuestion.inputReview !== ticket.id) throw changed();
+      for (const [index,row] of rows.entries()) {
+        const work = JSON.parse(row.input).specialistWork;
+        if (row.action !== 'plan' || row.agent_id !== specialistConsultant.id || work.roleId !== team[index] ||
+            work.canvasSource.body !== expected.brief || row.specialist !== findSpecialist(team[index]).name ||
+            work.creatorHandoff.next !== (team[index+1] ?? null) ||
+            !isDeepStrictEqual(work.creatorHandoff.watchPlay, head.canvasQuestion.watchPlay) ||
+            !isDeepStrictEqual(work.creatorHandoff.practice, practice)) throw changed();
+      }
+    }
+  }
+
+  function rehearsal(projectId,missionId) {
+    mission(projectId,missionId);
+    try {
+      const rows = tasks(missionId);
+      const head = JSON.parse(rows[0].input);
+      const practice = head.specialistWork.creatorHandoff.practice;
+      verifyPractice(projectId,practice,missionId);
+      const picks = [];
+      for (const [index,row] of rows.entries()) {
+        completed(row,'ollama');
+        const result = repairResult(missionId,row.id,'ollama');
+        if (!index) {
+          if (inputLeadReport(result.delegation).answer !== row.answer) throw changed();
+          continue;
+        }
+        const { specialistWork:work } = JSON.parse(row.input);
+        const previous = rows[index-1];
+        const task = { ...work, delegatedTask:{lead:rows[0].specialist, ...(index>1 && {
+          previous:{author:previous.specialist,text:previous.answer} })} };
+        const model = result.inputDecision;
+        const checked = inputDirection(task).read(JSON.stringify(model));
+        if (checked.answer !== row.answer || !isDeepStrictEqual(checked.data.inputDecision,model)) throw changed();
+        picks.push(model.pick);
+      }
+      const [picture,prompt] = picks;
+      return { picture, prompt, editor:rows[1].id, designer:rows[2].id,
+        report:practice.report };
+    } catch {
+      throw new StudioError('Open the original input report and check the completed debrief before trying this proposal.',409);
+    }
+  }
+
+  return { draft, verify, prepare, verifyJob, offer, summary, review, verifyPractice, rehearsal };
 }

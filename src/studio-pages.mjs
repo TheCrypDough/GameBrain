@@ -8457,7 +8457,8 @@ function controlCheckPanel(index, mission, scope) {
       </details>` : sample}
     ${proposal}
     ${mission.complete && result ? `<p><a href="${index}/${e(id)}/second-bell">Try Watch &amp; play in The Second Bell</a></p>
-      <p>Hold Skip across the cut, then press again. Compare the camera change with the turn. This browser exercise is separate from the Godot run.</p>` : ''}
+      <p>Mark a wait or a turn to get advice from the crew. The browser exercise leaves the Godot scores unchanged.</p>
+      ${check.latestDebrief ? `<p><a href="${index}/${e(check.latestDebrief)}">Open the latest crew debrief</a></p>` : ''}` : ''}
     <a href="${index}/${e(check.sourceId)}#control-check">Original investigation and sample files</a></section>`;
 }
 
@@ -9674,7 +9675,12 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
           <br>Play · ${e(mission.canvasQuestion.watchPlay.play)}</p>` : ''}
       ${mission.canvasQuestion?.delegate ? `<p class="prose"><strong>Handoff order${mission.canvasQuestion.watchPlay?.film ? ' · Film · ' + e(mission.canvasQuestion.watchPlay.film) + ' · Play · ' + e(mission.canvasQuestion.watchPlay.play) : ''}</strong><br>${mission.canvasQuestion.recipients.map(e).join(' → ')}</p>` : ''}
       ${mission.complete && mission.canvasQuestion?.delegate === 'custom' ? `<p class="prose"><a href="${projectPath(project.id)}/content/score?handoff=${e(mission.id)}">Bring a reply to the Score Composer</a></p>` : ''}
-      ${mission.complete && mission.canvasQuestion?.delegate === 'custom' && mission.canvasQuestion.watchPlay ? `
+      ${mission.complete && mission.canvasQuestion?.inputReview ? `<p class="prose">
+          <a href="${index}/${e(mission.id)}/second-bell">Try the crew’s picture and button</a>
+          · Compare one cue at a time in The Second Bell.</p>` : ''}
+      ${mission.canvasQuestion?.inputReview ? `<p class="prose"><a href="${index}/${e(mission.canvasQuestion.inputReview)}#control-check">Original Godot input report</a>
+          · <a href="${index}/${e(mission.canvasQuestion.inputReview)}/second-bell">Try another handoff</a></p>` : ''}
+      ${mission.complete && mission.canvasQuestion?.delegate === 'custom' && mission.canvasQuestion.watchPlay && !mission.canvasQuestion.inputReview ? `
         <p class="prose"><a href="${index}/${e(mission.id)}/second-bell">Practice both timings in The Second Bell</a>
           · A separate example. Your project stays unchanged.</p>` : ''}
       ${cinematic?.canvasReference ? `<section class="review"><h3>Test both exits · ${e(cinematic.transition)}</h3>

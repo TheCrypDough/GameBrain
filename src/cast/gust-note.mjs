@@ -1,3 +1,4 @@
+import { submitReview } from './send-stage-note.mjs';
 import { offsetLabel } from './gust-clock.mjs';
 
 const form=document.getElementById('return-crew');
@@ -8,7 +9,6 @@ const review=document.getElementById('pair-review');
 const status=document.getElementById('review-status');
 const submit=review.querySelector('button');
 let pending=false;
-let leaving=false;
 let recent=[];
 let selected=0;
 const records=document.getElementById('records');
@@ -53,54 +53,4 @@ function lock(value) {
   form.elements.observation.readOnly=value;
   pick.disabled=value || recent.length<2 || recent[1].number===selected;
 }
-form.addEventListener('submit',async event=>{
-  event.preventDefault();
-  if (pending || review.hidden) return;
-  if (!form.elements.observation.value.trim()) {
-    status.textContent='Write a short observation before asking the crew.';
-    form.elements.observation.focus();
-    return;
-  }
-  const body=new URLSearchParams(new FormData(form));
-  lock(true);
-  status.textContent='Saving your review…';
-  try {
-    const response=await fetch(location.pathname,{
-      method:'POST',body,mode:'same-origin',redirect:'error',headers:{Accept:'application/json'},
-      signal:AbortSignal.timeout?.(30000)
-    });
-    if (response.status===401) {
-      status.textContent='Your note is still here. Sign in to Studio in another tab and try again.';
-      return;
-    }
-    if (response.status===409) {
-      status.textContent='Studio settings or the saved request changed. Copy your note, then reopen the handoff and check Missions.';
-      return;
-    }
-    if (response.status===400) {
-      status.textContent='Check your two turns and note, then try again.';
-      return;
-    }
-    if (!response.ok) throw new Error();
-    const {id}=await response.json();
-    if (typeof id!=='string' || !/^[a-f0-9-]{36}$/u.test(id)) throw new Error();
-    leaving=true;
-    location.assign('../'+id);
-  } catch {
-    leaving=false;
-    status.textContent='Studio could not confirm the review. Your note is still here. Retry with the same details to avoid a second request.';
-  } finally {
-    if (!leaving) lock(false);
-  }
-});
-window.addEventListener('pageshow',()=>{
-  leaving=false;
-  lock(false);
-  status.textContent='';
-});
-window.addEventListener('beforeunload',event=>{
-  if(!leaving && form.elements.observation.value.trim()){
-    event.preventDefault();
-    event.returnValue=true;
-  }
-});
+submitReview(form,form.elements.observation,status,lock,()=>!review.hidden);

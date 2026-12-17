@@ -1,4 +1,7 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { fps, secondBell } from './gust-motion.mjs';
+import { comparisonView } from './input-view.mjs';
+import { appendFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { stageThreeFiles } from '../environment-three.mjs';
@@ -6,6 +9,14 @@ import { portableWorld } from '../portable-world.mjs';
 
 const files=['model.mjs','look.mjs','set.mjs','gust-stage.mjs','gust-clock.mjs','gust-motion.mjs','gust-sound.mjs','oilskin.mjs','blocking.mjs'];
 const html=await readFile(new URL('./gust.html',import.meta.url),'utf8');
+
+// Identify this exercise independently of any project or Director board.
+// Normalize line endings so the same checkout travels between hosts.
+const digest=createHash('sha256');
+for (const name of ['gust.html','gust.css','gust-player.mjs',...files]) {
+  digest.update(name+'\0').update((await readFile(new URL(name,import.meta.url),'utf8')).replaceAll('\r\n','\n'));
+}
+export const bellScene=Object.freeze({id:'second-bell',placement:'deck',fps,filmCue:secondBell,revision:digest.digest('hex')});
 
 // The offline scene has no route, titles from the project, job data or
 // listening notes. A and B contain only verified private WAVs.
@@ -69,13 +80,15 @@ export function listeningScene({back,action,stamp},pair,{marker,checks,note}) {
 
 // Only the private Studio wrapper knows where to return. The shot contains
 // no creator text, project identifiers, imported content or remote assets.
-export function bellPage(back, note='') {
-  return html.replace('./player.css','/cast/gust.css').replace('./scene.mjs','/cast/gust-player.mjs')
+export function bellPage(back, note='',comparison) {
+  const stage = comparison ? comparisonView(html,comparison,true) : html;
+  const download = comparison ? '' : `<form method="post" action="/studio/second-bell"><button>Download offline exercise</button>
+      <small>Fresh copy · One HTML file · No project data or takes</small></form>`;
+  return stage.replace('./player.css','/cast/gust.css').replace('./scene.mjs','/cast/gust-player.mjs')
     .replace('<!-- studio-navigation -->','<a href="'+back+'">'+(back==='/studio'?'Studio':'Crew handoff')+'</a>')
     .replace('</head>',note ? '<link rel="stylesheet" href="/cast/gust-return.css"></head>' : '</head>')
     .replace('<!-- studio-note -->',()=>note+`<div class="studio">
-      <form method="post" action="/studio/second-bell"><button>Download offline exercise</button>
-      <small>Fresh copy · One HTML file · No project data or takes</small></form>
+      ${download}
       <a href="${back}">Back to ${back==='/studio'?'Studio':'this crew'}</a></div>`);
 }
 
@@ -96,13 +109,20 @@ export function framingScene(back,controls,context,pair) {
     .replace('<!-- team-check -->',()=>context);
 }
 
-export async function bellFile(pair,controls) {
+export async function bellFile(pair,controls,comparison) {
   const scratch=await mkdtemp(join(tmpdir(),'gamebrain-second-bell-'));
   try {
     const modules=[];
     const stage=[['gust.html','index.html'],['gust.css','player.css'],['gust-player.mjs','scene.mjs'],
       ...files.map(name=>[name,name])];
+    if (comparison) stage.push(['input-look.mjs','input-look.mjs']);
     await stageThreeFiles(scratch,stage.map(([name,target])=>[new URL(name,import.meta.url),target]),modules);
+    if (comparison) {
+      if (pair || controls) throw new Error('Open the cue comparison in its own exercise.');
+      await writeFile(join(scratch,'index.html'),comparisonView(html,comparison));
+      await appendFile(join(scratch,'scene.mjs'),"\nimport './input-look.mjs';\n");
+      await appendFile(join(scratch,'player.css'),await readFile(new URL('./input-look.css',import.meta.url),'utf8'));
+    }
     if (pair || controls) await writeFile(join(scratch,'index.html'),controls ? withCameras(controls,pair) : sceneTemplate(pair));
     const output=await portableWorld({directory:scratch,scratch,modules,files:[]});
     return await readFile(join(output,'index.html'));

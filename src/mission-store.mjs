@@ -107,6 +107,7 @@ import { toolQuestionLimit, toolResearchRoleId, toolSearchPlanLimit } from './to
 import { fromCrew } from './crew-research.mjs';
 import { engineStudy, evidenceCrew, researchCrew } from './engine-research.mjs';
 import { researchRecords } from './research-evidence.mjs';
+import { inputCrew } from './control-feedback.mjs';
 import { createControlChecks } from './control-mission.mjs';
 import { researchTrials } from './research-trials.mjs';
 
@@ -3690,7 +3691,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           postId || ideaMeeting || crewReview || cueRequest || impressions || transition || comparison || review || screening)) {
         throw new StudioError('Ask the Project Lead for one crew suggestion on a new brief.');
       }
-      if (practice && (!handoffLead || !watchPlay || !postId || view)) {
+      const controlPractice = practice?.kind === 'control';
+      if (controlPractice && (handoffLead !== 'project-lead' || !isDeepStrictEqual(inputCrew,roleIds) ||
+          !watchPlay || teamPlan || postId || view)) throw new StudioError('Return to the original input rehearsal.', 409);
+      if (practice && !controlPractice && (!handoffLead || !watchPlay || !postId || view)) {
         throw new StudioError('Open the exercise from a finished handoff.', 409);
       }
       if (watchPlay) {
@@ -3788,6 +3792,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (current?.id !== scopeId || !canConsultSpecialists(current)) {
           throw new StudioError('Reopen the Canvas question and allow Plan for Local specialist conversations.', 409);
         }
+        if (controlPractice) controlChecks.verifyPractice(projectId,practice);
         const direct = kind === 'direct';
         if (direct && db.prepare('SELECT 1 FROM project_brief WHERE project_id = ? AND id = ?').get(projectId, requestId)) {
           throw new StudioError('Already posted. Start a new question.', 409);
@@ -3954,7 +3959,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           }
           reviewed = comparisonPlanSource(pair, snapshot, comparison.revisionId);
         }
-        const source = reviewed ?? (observation ? { kind: 'direct', author: 'Chosen check', body: observation.goal + '\n' + observation.reference.evidence,
+        const source = controlPractice ? { kind:'direct', author:'Private browser rehearsal', body:practice.brief } :
+          reviewed ?? (observation ? { kind: 'direct', author: 'Chosen check', body: observation.goal + '\n' + observation.reference.evidence,
           canvasReference: observation.reference, repeatFindingId: observation.findingId, checkMissionId: observation.id }
           : repeat ? { kind: 'direct', author: firstReport ? 'Creator summary' : 'Studio check', body: repeat.reference.evidence,
           ...(investigation && { investigation }),
@@ -3974,7 +3980,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (checkAdvice && (!source.previousQuestion || source.roleId === 'independent-evidence-reviewer')) {
           throw new StudioError('Select a shared specialist answer to a Canvas question.');
         }
-        const title = suggestCrew ? 'Recommend a crew' : impressions ? 'Plan a fair retest' : comparison?.recheckMissionId ? 'Discuss the unchanged version' : comparison ? 'Plan another revision' : observation ? 'Review the creator’s observations' :
+        const title = controlPractice ? 'Debrief the return to play' : suggestCrew ? 'Recommend a crew' : impressions ? 'Plan a fair retest' : comparison?.recheckMissionId ? 'Discuss the unchanged version' : comparison ? 'Plan another revision' : observation ? 'Review the creator’s observations' :
           firstReport ? 'Check the audience report' : repeat ? 'What did the check miss?' :
           cueEdit ? 'Compare sound timing' : viewer ? 'Review a first screening' : moment ? 'Review a film moment' : returnComparisonId ? 'Review the return to play' :
             transition ? 'Plan the return to play' : ideaMeeting && !delegate ? 'Explore the idea with the leads' :
@@ -3984,8 +3990,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (moment || review) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, review?.findingId ?? moment.id);
         const taskIds = [];
         for (const [index, role] of roles.entries()) {
-          const input = source.experimentNoteId || source.pathNoteId || source.revisionReview?.resultId || cueEdit ? experimentWork(projectId, role, current)
+          const input = controlPractice || source.experimentNoteId || source.pathNoteId || source.revisionReview?.resultId || cueEdit ? experimentWork(projectId, role, current)
             : specialistWork(projectId, source.briefId, role, current);
+          if (controlPractice) delete input.specialistWork.project.title;
           if (moment || cueEdit || viewer) input.specialistWork.editorialReview = { movingCue: Boolean(study || cueEdit),
             ...(viewer && { firstScreening: { muted: viewer.muted, captions: viewer.captions } }),
             ...(cueEdit && { placement: cueEdit.placement }) };
@@ -4008,6 +4015,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             if (cueEdit) input.canvasQuestion.cueEdit = cueEdit;
             input.canvasQuestion.delegate = delegate;
             if (watchPlay) input.canvasQuestion.watchPlay = watchPlay;
+            if (controlPractice) input.canvasQuestion.inputReview = practice.report;
             input.specialistWork.crew = roles.slice(1).map(member => member.id);
           } else if (delegate) {
             input.canvasQuestion.leadTask = taskIds[0];
@@ -7293,6 +7301,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             if (input.weatherPass.scopeId !== current.id) throw new StudioError('The scope changed. Start a new weather pass.', 409);
             weatherSource(projectId, input.weatherPass);
           }
+          const practice = input?.specialistWork?.creatorHandoff?.practice;
+          if (practice?.kind === 'control') controlChecks.verifyPractice(projectId,practice,missionId);
           if (input?.canvasQuestion && input.canvasQuestion.scopeId !== current.id) {
             throw new StudioError('The project scope changed. Open the source post to send a new Canvas question.', 409);
           }
@@ -7873,6 +7883,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         const expected = inventory?.manifestSha256 === input.qaPlanning.manifestSha256;
         input.qaPlanning.controls = expected ? inventory.controls : [];
         if (expected && input.qaPlanning.visual) input.qaPlanning.frame = inventory.frame;
+      }
+      const practice = input?.specialistWork?.creatorHandoff?.practice;
+      if (practice?.kind === 'control') {
+        try { controlChecks.verifyPractice(claim.project_id,practice,claim.mission_id); }
+        catch { return { blockedReason:'Check the original input report, the selected scene and the four handoffs.' }; }
       }
       if (input?.canvasQuestion?.leadTask || input?.launchLead) {
         const leadTask = input.launchLead ?? input.canvasQuestion.leadTask;

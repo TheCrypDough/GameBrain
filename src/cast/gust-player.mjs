@@ -55,7 +55,30 @@ function showFit(fit) {
   el('loose').setAttribute('aria-pressed',String(!fit));
 }
 const stamp=n=>String(n).padStart(2,'0');
+function captureAllowed(view) {
+  return view.mode==='game' && view.change && (view.cue===null || view.frame>=view.cue);
+}
+const captureInput=el('capture-input');
+let canCapture=false;
+function offerMoment(view) {
+  const enabled=Boolean(captureAllowed(view));
+  if (captureInput && enabled!==canCapture) {
+    canCapture=enabled;
+    captureInput.dispatchEvent(new CustomEvent('availability',{detail:enabled}));
+  }
+}
+if (captureInput) captureInput.onclick=()=>{
+  const current=player.at(now());
+  if (!captureAllowed(current)) return;
+  pause();
+  const { change,frame,cue }=player.at(now());
+  captureInput.dispatchEvent(new CustomEvent('marked',{ detail:{
+    cause:change.cause, handover:change.frame, turn:cue, through:frame
+  }}));
+};
+
 function draw({mode,state,cue,frame,length,change},force=false){
+  if (captureInput) offerMoment({mode,change,cue,frame});
   const intro=mode==='intro';
   const combined=intro || (mode==='game' && change && cue===null);
   const beforeCut=mode==='replay' && change && frame<change.frame;
@@ -125,7 +148,14 @@ function draw({mode,state,cue,frame,length,change},force=false){
     rail.disabled=waiting;
     if(end) audio.stop();
   }
-  previous={mode,cue,state,length,frame,beforeCut,change};
+  // Comparison layers follow the actual handoff on a replay, including
+  // when scrubbing backwards. The live button never controls a replay.
+  const replay=Boolean(mode==='replay' && change);
+  const phase=intro || beforeCut?'watch':combined || replay && frame<cue?'control':'other';
+  if (changed || previous.phase!==phase || previous.change!==change) {
+    el('takeover').dispatchEvent(new CustomEvent('handoff',{detail:{phase,cause:change?.cause,replay}}));
+  }
+  previous={mode,cue,state,length,frame,beforeCut,change,phase};
 }
 function tick(){
   const view=player.at(now());
@@ -327,6 +357,11 @@ takeover.onkeydown=event=>{
   if ((event.key!==' ' && event.key!=='Enter') || event.altKey || event.ctrlKey || event.metaKey) return;
   event.preventDefault();
   if(!event.repeat) activate(currentAction());
+};
+// Touch can leave the focused button active. A Space keyup would then
+// generate a second click after the keydown has already changed modes.
+takeover.onkeyup=event=>{
+  if (event.key===' ') event.preventDefault();
 };
 el('sound').onclick=()=>{
   const audible=audio.toggle();

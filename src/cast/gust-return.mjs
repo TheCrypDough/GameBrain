@@ -11,7 +11,7 @@ const escape=text=>String(text).replaceAll('&','&amp;').replaceAll('<','&lt;').r
 export function exerciseCrew(detail) {
   const q=detail.canvasQuestion;
   const unavailable=()=>new StudioError('Open a completed crew handoff with both cues.',409);
-  if(!detail.complete || q?.delegate!=='custom' || !q.watchPlay) throw unavailable();
+  if(!detail.complete || q?.delegate!=='custom' || !q.watchPlay || q.inputReview) throw unavailable();
   const {roleId:lead,crew,creatorHandoff}=JSON.parse(detail.tasks[0].input).specialistWork;
   if(!Array.isArray(crew) || crew.length<2 || crew.length>6) throw unavailable();
   const ids=[lead,...crew];

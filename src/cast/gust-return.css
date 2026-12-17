@@ -26,3 +26,12 @@ section.return #pair-review button { background:var(--gold); color:#101a1b; }
 section.return summary { padding:10px 0; color:var(--ocean); cursor:pointer; }
 section.return li { overflow-wrap:anywhere; }
 section.return #return-crew { scroll-margin-block:20px; }
+
+#input-mark { margin-block:6px; min-height:44px; color:var(--ocean); }
+#input-details, #input-review fieldset { min-width:0; padding:0; border:none; }
+#input-review fieldset { display:grid; gap:0 1rem; grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr)); }
+#input-review fieldset label { min-width:0; }
+#input-review input { display:block; min-width:0; padding:10px; margin-top:8px; font:inherit; width:100%; border:1px solid #839ca9; background:var(--wash); color:var(--ink); }
+#input-review input:focus-visible { outline:3px solid white; outline-offset:3px; }
+#selected-input { white-space:pre-line; color:var(--gold); }
+#input-review [type=submit] { background:var(--gold); color:#101a1b; margin-top:1rem; }

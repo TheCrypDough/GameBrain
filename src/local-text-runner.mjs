@@ -16,6 +16,8 @@ import { stageRequest } from './animatic.mjs';
 import { replayLimit } from './replay-coach.mjs';
 import { reviewConstraint } from './film-outcomes.mjs';
 import { matchBrief, suggestCrew } from './crew-suggestions.mjs';
+import { inputDirection } from './control-direction.mjs';
+import { inputLesson } from './control-feedback.mjs';
 import { checkProposalVoice, checkTransfer, creatorHandoff, leadPerspective, delegationFormat, delegationReport } from './creative-guide.mjs';
 import { invitationAdvice } from './invitation-advice.mjs';
 import { teaserAdvice } from './teaser-advice.mjs';
@@ -203,12 +205,13 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       : work?.engineStudy && studyAdvice(work.engineStudy, work.roleId);
     if (work?.effectBrief && work.roleId !== soundDesignerId) throw new Error('Use the Sound Effects Designer for this proposal.');
     if (work?.scoreBrief && work.roleId!==scoreComposerId) throw new Error('Use the Score Composer for this music sketch.');
-    const creator = work?.scoreBrief ? composeScore(work.scoreBrief)
+    const practice = work?.creatorHandoff?.practice;
+    const creator = practice?.kind === 'control' ? inputDirection(work)
+      : work?.scoreBrief ? composeScore(work.scoreBrief)
       : work?.effectBrief ? designEffects(work.effectBrief)
       : work?.suggestCrew ? suggestCrew(input.context.goal)
       : work?.leadPerspective ? leadPerspective(role,matchBrief(canvasSource.previousQuestion).split,work.leadCues)
       : work?.creatorHandoff && creatorHandoff(work,role);
-    const practice = work?.creatorHandoff?.practice;
     const format = creator?.format ?? (engineReview ? engineReview.format : marketingAdvice ? marketingAdvice.format : cueAdvice ? cueAdvice.format : work?.comparison ? screening?.format ?? coachingFormat : production ? production.format : editorial ? editorial.format
       : work?.crew ? (publicDetail ? launchAngleFormat(work.crew) : delegationFormat(work.crew))
       : film ? filmPathFormat(film) : work?.checkAdvice ? adviceFormat : coordination ? coordination.format : camera ? crewFormat(camera) : promoBrief ? promoCopyFormat : directing ? editFormat(directing) : weather ? weatherFormat(weather) : qa ? browserQaProposalFormat(qa.controls, qa.visual, qa.previewGoal)
@@ -236,10 +239,10 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       ...(work.crew && { crew: work.crew.map(id => ({ id, role: findSpecialist(id).name,
         ...(work.creatorHandoff && { craft: findSpecialist(id).focus }) })) }),
       ...(work.delegatedTask && { delegatedTask: work.delegatedTask }),
-      ...((work.suggestCrew || work.effectBrief || work.scoreBrief) && creator.packet),
+      ...((work.suggestCrew || work.effectBrief || work.scoreBrief || practice?.kind === 'control') && creator.packet),
       ...(work.leadCues && { creatorCues: work.leadCues }),
       ...(work.creatorHandoff && { craft: role.focus, creatorCues: work.creatorHandoff.watchPlay,
-        ...(practice && { practice }) }),
+        ...(practice && { practice: practice.kind === 'control' ? inputLesson(practice) : practice }) }),
       ...(!weather && !directing && !camera && !film && !creator && { missionGoal: movingCue ? canvasSource.body : input.context.goal }),
       ...(canvasSource && { sourcePost: { author: canvasSource.author, excerpt: canvasSource.excerpt,
         ...(canvasSource.previousView && { previousView: canvasSource.previousView }),

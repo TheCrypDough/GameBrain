@@ -1,0 +1,57 @@
+.cue-view #watch,
+.cue-view .actions #play { background:var(--wash); color:var(--text); border:1px solid var(--line); }
+.cue-view .actions #takeover { color:#15171c; background:var(--gold); border-color:var(--gold); }
+.cue-view .actions #takeover:disabled { color:var(--text); background:var(--wash); border-color:var(--line); }
+.cue-view .actions button:hover:enabled { background:white; color:#15171c; }
+.cue-view .actions { margin:10px 0 8px; }
+.cue-view #guide { min-height:4.4em; }
+#cue-compare { margin:0 0 18px; }
+#cue-summary { display:block; color:var(--text); font-size:.94rem; margin-bottom:8px; }
+.cue-views { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; }
+.cue-views button { padding:6px 2px; min-height:44px; font-size:.91rem; }
+.cue-views button[aria-pressed=true] { background:var(--ocean); color:#081824; border-color:var(--ocean); }
+#crew-cue { position:absolute; pointer-events:none; }
+#crew-cue[data-shape=border] { inset:0; border:4px solid #ffda83; box-shadow:inset 0 0 0 2px #171a1e; }
+#crew-cue[data-shape=title] {
+  top:4%; left:3%; padding:6px 11px; border-radius:4px;
+  background:#08121ceb; color:white; font-size:.92rem; font-weight:650;
+}
+#crew-cue[data-phase=control][data-shape=title] { color:#121921; background:#ffda83; }
+#crew-cue[data-shape=corners] { top:5%; inset-inline:4%; }
+#crew-cue[data-shape=corners]::before,
+#crew-cue[data-shape=corners]::after {
+  content:''; position:absolute; top:0; width:clamp(20px,5vw,46px); aspect-ratio:1;
+  border-top:4px solid #ffda83; filter:drop-shadow(0 1px 2px #08121c);
+}
+#crew-cue[data-shape=corners]::before { left:0; border-left:4px solid #ffda83; }
+#crew-cue[data-shape=corners]::after { right:0; border-right:4px solid #ffda83; }
+@media(max-width:890px){
+  .cue-view #guide { font-size:.94rem; min-height:4.4em; }
+  .cue-view #cue-compare { margin-bottom:8px; }
+  .cue-view .actions { margin:0; }
+}
+@media(max-width:380px), (orientation:landscape) and (max-height:525px) {
+  .cue-views button { font-size:.85rem; }
+  .cue-view .coach { font-size:.88rem; }
+}
+@media (forced-colors:active) {
+  #crew-cue, #crew-cue::before, #crew-cue::after { border-color:Highlight !important; }
+  .cue-views button[aria-pressed=true] { outline:2px solid Highlight; outline-offset:-4px; }
+}
+.look-notes { border-top:1px solid var(--line); padding:22px 0; }
+.look-notes h2 { font-size:1.3rem; }
+.look-notes p { max-width:70ch; color:var(--text); margin:12px 0; }
+.look-notes nav { display:flex; flex-wrap:wrap; gap:12px; margin-bottom:14px; }
+@media(max-width:530px){ .look-notes { margin-inline:4%; } }
+
+@media (orientation:landscape) and (min-width:610px) and (max-height:525px) {
+  .cue-view .scene { align-self:flex-start; position:sticky; top:0; }
+  .cue-view figure { flex:none; height:clamp(160px,calc(100dvh - 112px),55vw); min-height:0; }
+  .cue-view #guide { font-size:.88rem; min-height:3.1em; }
+  .cue-view .actions { margin-block:6px; }
+  .cue-view .desk section { align-self:flex-start; }
+  .cue-view #cue-summary { font-size:.84rem; margin-bottom:4px; }
+}
+@media(max-width:530px) {
+  .cue-view header { gap:6px; }
+}
