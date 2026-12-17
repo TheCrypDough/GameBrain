@@ -109,6 +109,14 @@ const projectChecks = {
   still: 'Pause just before the action and again just after. Which detail tells you what changed?'
 };
 
+// Crew proposals use text context only. Ask the local model for a new
+// direction when it claims first-hand inspection of media or a test.
+export function checkProposalVoice(value) {
+  if (/\b(?:i|we) (?:have |can |already |just )*(?:saw|see|hear|heard|watched|listened|played|observed|verified|confirmed|tested|measured|ran|inspected|reviewed)\b|\b(?:observed|seen|heard|measured|confirmed|verified) (?:in|on|from) (?:the |this |your )?(?:film|cut|video|clip|shot|scene|build|game|gameplay|mix|soundtrack|recording|replay)\b/iu.test(value)) {
+    throw new Error('No firsthand inspection. Give a proposed action and a risk. You cannot see, hear or test the project.');
+  }
+}
+
 export function creatorHandoff(work, role) {
   const { watchPlay, next, practice } = work.creatorHandoff;
   const purpose = 'You are the ' + role.name + '. Help the creator design an experiment that is easy to try. ' +
@@ -164,6 +172,7 @@ export function creatorHandoff(work, role) {
         continue;
       }
       const value = data[key].trim().replace(/\s+/gu,' ');
+      checkProposalVoice(value);
       if (practice) checkTransfer(value);
       const identity = value.toLowerCase().replace(/[\p{P}\s]/gu,'');
       if (!identity || value.length < fields[key].minLength || value.length > fields[key].maxLength ||

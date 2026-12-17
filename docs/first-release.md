@@ -2669,6 +2669,18 @@ On 13 December 2026, three private rehearsals used one local Qwen2.5 7B model in
 
 Windows Chrome checked the lead presets, draft and Scoped YOLO behavior, a live game, a marked preview and a gameplay clip in a phone-sized viewport. Native Omarchy and physical phones remain unverified. [Live Canvas tests](../test/live-canvas.test.mjs) · [Question, privacy and comparison tests](../test/canvas-questions.test.mjs)
 
+#### Ask the Project Lead to suggest a crew
+
+On **Live Canvas**, choose **Ask the team** and **Suggest a crew**. Write what you want to make or fix. You can name a craft, an engine, a platform or the feeling you want the audience to have. Choose **Draft request** and approve the mission. In Scoped YOLO, **Ask lead** starts the Project Lead’s turn immediately. Only the lead gets this first request.
+
+Try *The camera jitters when I leave an elevator in Godot 4.8. Check the docs, Reddit, forums, fixes and open source projects.* Studio matches familiar terms to the roster. The lead chooses who coordinates, orders the work, proposes a task for each person and suggests a test. This request only plans the work. Use the [engine research tools](#research-an-engine-problem) to collect actual sources.
+
+Open **Proposed order** to read each person’s task, then choose **Review suggested crew**. Change the lead, people and order before sending. With a playable film the lead can choose a line from your brief and a way to compare watching with playing. Check **Give separate film and gameplay advice** and enter your own cues. Clear it for a single format. **Use handoff** returns to your unsent text. An empty draft can start with the original brief. Sending creates a second mission with the lead’s answer as context.
+
+A handoff fits six specialists plus a lead. **More roles in your brief** lets you review additional matches as separate questions. Check every suggestion, especially ambiguous terms and unusually long briefs. No automatic tool calls, media inspection or posting happens in either discussion.
+
+[Role matching and checks](../test/crew-suggestions.test.mjs) · [Phone-sized interaction and optional local handoff](../test/live-canvas.test.mjs)
+
 #### Direct a handoff in Live Canvas
 
 Use a handoff when one person needs to make a decision for someone else. For example, with a sailor in a rainstorm, the Fashion and Costume Designer can propose the shape of her hood. The Cloth and Deformation Specialist can check how it might move, then the Animator can propose a way to check the turn.

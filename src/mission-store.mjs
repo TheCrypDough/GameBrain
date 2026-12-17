@@ -3639,7 +3639,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     directQuestion(projectId, requestId) {
       return Boolean(questionRequest(projectId, requestId)?.direct);
     },
-    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds, handoffLead, watchPlay, practice, teamPlan, focus, assignments, compareAction = '', view, checkAdvice, delegate, playableGuide, audienceGuide, productionGuide, outcomeReview, cueDelay, filmFindingId, screening, impressions, study, cueBrief, cueRequest, repeat, repeatAction, focusDetail, observation, comparison, transition, transitionClue, exitReportId, exitReplyId, returnComparisonId, firstPlayId, ideaMeeting, crewReview }, validateTask) {
+    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds, suggestCrew, handoffLead, watchPlay, practice, teamPlan, focus, assignments, compareAction = '', view, checkAdvice, delegate, playableGuide, audienceGuide, productionGuide, outcomeReview, cueDelay, filmFindingId, screening, impressions, study, cueBrief, cueRequest, repeat, repeatAction, focusDetail, observation, comparison, transition, transitionClue, exitReportId, exitReplyId, returnComparisonId, firstPlayId, ideaMeeting, crewReview }, validateTask) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the Canvas question before sending.');
       const goal = required(question, 'Canvas question', specialistMessageLimit);
       const roles = [...new Set(roleIds)].map(findSpecialist);
@@ -3656,6 +3656,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const firstReport = repeat?.kind === 'first';
       const investigation = firstReport && { detail: required(focusDetail, 'Detail to check', 60),
         roles: repeat.roles, changes: repeat.changes };
+      if (suggestCrew && (kind !== 'direct' || roleIds.length !== 1 || roles[0]?.id !== 'project-lead' ||
+          handoffLead !== undefined || watchPlay || teamPlan || checkAdvice || delegate !== undefined || compareAction ||
+          postId || ideaMeeting || crewReview || cueRequest || impressions || transition || comparison || review || screening)) {
+        throw new StudioError('Ask the Project Lead for one crew suggestion on a new brief.');
+      }
       if (practice && (!handoffLead || !watchPlay || !postId || view)) {
         throw new StudioError('Open the exercise from a finished handoff.', 409);
       }
@@ -3767,6 +3772,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           ...(delegate ? ['delegate', delegate] : []),
           ...(watchPlay ? ['watch-play', watchPlay] : []),
           ...(practice ? ['second-bell', practice] : []),
+          ...(suggestCrew ? ['suggest-crew'] : []),
           ...(playable ? ['playable-opening'] : []),
           ...(audiencePlan ? ['first-audience'] : []),
           ...(productionKind ? ['production', productionKind] : []),
@@ -3933,7 +3939,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (checkAdvice && (!source.previousQuestion || source.roleId === 'independent-evidence-reviewer')) {
           throw new StudioError('Select a shared specialist answer to a Canvas question.');
         }
-        const title = impressions ? 'Plan a fair retest' : comparison?.recheckMissionId ? 'Discuss the unchanged version' : comparison ? 'Plan another revision' : observation ? 'Review the creator’s observations' :
+        const title = suggestCrew ? 'Recommend a crew' : impressions ? 'Plan a fair retest' : comparison?.recheckMissionId ? 'Discuss the unchanged version' : comparison ? 'Plan another revision' : observation ? 'Review the creator’s observations' :
           firstReport ? 'Check the audience report' : repeat ? 'What did the check miss?' :
           cueEdit ? 'Compare sound timing' : viewer ? 'Review a first screening' : moment ? 'Review a film moment' : returnComparisonId ? 'Review the return to play' :
             transition ? 'Plan the return to play' : ideaMeeting && !delegate ? 'Explore the idea with the leads' :
@@ -3953,6 +3959,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           input.specialistWork.canvasSource = source.returnComparisonId || source.exitReplyId || source.impressionId ? { ...source, excerpt: false }
             : { ...source, body: source.body.slice(0, specialistMessageLimit), excerpt: source.body.length > specialistMessageLimit };
           if (checkAdvice) input.specialistWork.checkAdvice = selectAdvice(input.specialistWork.canvasSource.body, checkAdvice);
+          if (suggestCrew) input.specialistWork.suggestCrew = true;
           if (handoffLead) input.specialistWork.creatorHandoff = { watchPlay, ...(practice && { practice }), next: roles[index+1]?.id ?? null };
           input.canvasQuestion = { scopeId, ...(!index && { requestId, signature, recipients: roles.map(role => role.name),
             ...(direct && { direct: true }), ...(teamPlan && { teamPlan: true, planningFocus }) }) };

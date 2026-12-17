@@ -23,6 +23,42 @@ const open = 'target="_blank" rel="noopener"';
 const stamp = ms => (ms / 1000).toFixed(3) + ' s';
 const noteText = body => body.slice(body.indexOf('\n') + 1);
 
+function crewRecommendation(post) {
+  const {people} = JSON.parse(post.suggested_crew);
+  // Display the same saved reply in the thread. Only the validated IDs
+  // from the local job can populate a picker, never text in this answer.
+  const [lead,...lines] = post.body.split('\n');
+  const jobs = lines.splice(0,people.length);
+  const checks = lines.map(line => {
+    const at = line.indexOf(' · ');
+    return at < 0 ? '<p>'+e(line)+'</p>' : '<p><strong>'+e(line.slice(0,at))+'</strong> '+e(line.slice(at+3))+'</p>';
+  });
+  return `<div class="lc-recommendation">
+    <p>${e(lead)}</p>
+    <details data-option="crew-duties"><summary>Proposed order · ${people.length} specialists</summary>
+      <ol>${jobs.map(text => `<li>${e(text.replace(/^\d+\. /u,''))}</li>`).join('')}</ol>
+    </details>
+    ${checks.join('')}
+  </div>`;
+}
+
+function crewOptions(post) {
+  const {lead,people,split,later=[]} = JSON.parse(post.suggested_crew);
+  const launch = (label,crew) => `<button type="button" aria-haspopup="dialog"
+    data-recommendation="${e(JSON.stringify(crew))}">${e(label)}</button>`;
+  const groups = [];
+  for (let i=0;i<later.length;i+=guidedCrewLimit) {
+    const group = later.slice(i,i+guidedCrewLimit);
+    const names = group.map(id=>findSpecialist(id).name).join(', ');
+    groups.push(launch('Review ' + names, { lead:'project-lead',people:group,split }));
+  }
+  return `<div class="lc-crew-options" data-source-id="${e(post.id)}" data-source-goal="${e(post.reply_goal)}">
+    ${launch('Review suggested crew',{lead,people,split})}
+    ${groups.length ? `<details data-option="crew-groups"><summary>More roles in your brief · ${later.length}</summary>
+      <p>These people have no assignments yet. Start a separate question using the same brief.</p>${groups.join('')}</details>` : ''}
+  </div>`;
+}
+
 function postRow(base, post, { leads, roundtable, scopeId, mode, prototypes, filmProject, chat }) {
   const id = e(post.id);
   const brief = post.kind === 'brief';
@@ -38,11 +74,13 @@ function postRow(base, post, { leads, roundtable, scopeId, mode, prototypes, fil
     ${questionContext(base, post)}
     ${planningEvidence(base, post)}
     ${releaseHandoff(base, post, open)}
-    <p class="prose">${e(post.note_revision ? noteText(post.body) : post.body)}</p>
+    ${post.suggested_crew ? crewRecommendation(post) :
+      `<p class="prose">${e(post.note_revision ? noteText(post.body) : post.body)}</p>`}
     ${post.lead_proposal && !post.handoff_hold
       ? proposalCard(JSON.parse(post.lead_proposal), base + '/missions', post.mission_id, post.id, post.proposal_missions, true,
         post.canvas_option, post.comparison_id, post.canvas_reference && JSON.parse(post.canvas_reference)) : ''}
     <div class="lc-tools">
+      ${chat && post.suggested_crew && post.reply_goal ? crewOptions(post) : ''}
       ${chat && post.canvas_crew ? `<button type="button" data-reuse-crew="${e(post.canvas_crew)}">Reuse this crew</button>` : ''}
       ${chat && post.check_lead && post.launch_revision && !post.rehearsal_path ? `<button type="button" hidden data-observe="${id}"
         data-revision="${e(post.launch_revision)}" data-lead="${e(post.check_lead)}"
@@ -139,7 +177,9 @@ export function liveCanvasFeed(projectId, { recent }, missions, permissions, bri
     firstSteps: firstSteps(base, brief, permissions),
     posts: recent.map(post => postRow(base, post, permissions)).join('') ||
       '<li class="lc-empty">Share your first brief. Describe what the player or viewer should experience.</li>',
-    queue: missions.map(item => `<li><a ${open} href="${base}/missions/${e(item.id)}">${e(item.title)}</a>
+    queue: missions.map(item => `<li data-mission-state="${e(item.state)}" data-receipt-id="${e(item.id)}"
+      data-queued="${item.state==='ready' && !item.completed && !item.prototype_result && !item.roundtable_paused}"
+      data-finished="${item.tasks>0 && item.completed===item.tasks}"><a ${open} href="${base}/missions/${e(item.id)}">${e(item.title)}</a>
       <span>${e(missionProgress(item))}</span></li>`).join('') ||
       '<li class="lc-empty">Draft a mission from a message to give the team its first assignment.</li>'
   };
@@ -170,6 +210,7 @@ function teamPicker(chat) {
     <p class="muted" data-team-mode></p>
     <input type="search" aria-label="Find a role or department" placeholder="Find a role or department" autofocus>
     <div class="row lc-presets">
+      <button type="button" data-suggest-crew>Suggest a crew</button>
       <button type="button" data-preset="studio">Studio leaders</button>
       <button type="button" data-preset="all">All leads</button>
       <button type="button" data-preset="none">Clear</button>
@@ -185,10 +226,10 @@ function teamPicker(chat) {
       <label>Who assigns the work?
         <select data-lead>${handoffLeads.map(lead => `<option value="${lead.id}">${e(lead.name)}</option>`).join('')}</select>
       </label>
-      <p>Each person checks the last reply against your brief. The final person gives you a test.</p>
+      <p>Each person builds on the last reply. The final person gives you a test.</p>
       <label class="lc-split"><input type="checkbox" data-watch-play>Give separate film and gameplay advice</label>
       <div data-handoff-cues hidden>
-        <p>Pin the timing for this question. The team proposes what happens at each cue.</p>
+        <p>Choose what triggers each version.</p>
         <label>Film cue<input data-film-cue maxlength="72" placeholder="At the film cue"></label>
         <label>Player action<input data-play-cue maxlength="72" placeholder="When the player acts"></label>
       </div>

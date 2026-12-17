@@ -193,6 +193,18 @@ details.lc-crew { padding-block: 0 4px; }
 .lc-thread .prose { margin: 6px 0; line-height: 1.55; }
 .lc-tools, .lc-tools form { gap: 5px 12px; font-size: .81rem; }
 .lc-tools button { min-height: 30px; }
+.lc-crew-options { flex-basis: 100%; min-width: 0; }
+.lc-recommendation p { margin: 7px 0; line-height: 1.45; }
+.lc-recommendation strong { color: var(--mint); margin-right: 4px; }
+.lc-recommendation ol { margin: 0 0 12px; padding-left: 22px; }
+.lc-recommendation li { padding-block: 4px; }
+.lc-crew-options summary, .lc-recommendation summary { padding: 8px 0; cursor: pointer; }
+.lc-crew-options [data-recommendation] {
+  color: var(--mint); max-width: 100%; min-height: 44px; text-align: left; overflow-wrap: anywhere;
+}
+.lc-crew-options > [data-recommendation] {
+  padding: 6px 12px; border: 1px solid #648c82; border-radius: 4px; font-size: .9rem;
+}
 .lc [data-compose] { padding: 14px; border-top: 1px solid var(--rule); }
 .lc [data-compose] label { margin-bottom: 7px; }
 .lc [data-compose] textarea { display: block; line-height: 1.4; font-size: 1rem; }
@@ -258,6 +270,7 @@ details.lc-crew { padding-block: 0 4px; }
 }
 .lc-picker .row { justify-content: space-between; }
 .lc-picker .lc-presets { justify-content: start; gap: 6px 18px; }
+.lc-picker .lc-presets [data-suggest-crew] { color: var(--mint); font-weight: 650; }
 .lc-picker .lc-presets button:last-child { margin-left: auto; }
 .lc-picker input[type="search"] { font-size: 1rem; }
 .lc-roster {

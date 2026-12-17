@@ -4,6 +4,8 @@ The owner directs four studio leaders and thirteen departments. As of December 1
 
 ## Studio organization
 
+If you have a direction but no crew in mind, [ask the Project Lead](first-release.md#ask-the-project-lead-to-suggest-a-crew). Studio matches names and common terms in your brief. A local model picks a lead and additional specialists, proposes the order and gives each person a task. You can adjust the proposal before asking the crew.
+
 On [Live Canvas](first-release.md#direct-a-handoff-in-live-canvas), choose any two to six people and a separate lead from the four studio leaders or thirteen department heads. You set the order. The lead assigns the work. Each person reviews the preceding idea and proposes a decision for the next. The final person gives you a test. For a scene with both film and gameplay, you can pin a separate cue for each.
 
 The studio owner sets direction. The main studio agent orchestrates work across the Project Lead, Producer, Creative Director and department heads. The Project Lead owns the state of one project. The Creative Director owns the artistic brief and the Producer/Coordinator handles schedules, handoffs and delivery. Each department lead assigns and reviews its work. The directory shows every named specialist, including those without an active assignment. Shared role templates can supply common practices while each specialist remains individually callable. [Studio direction](studio-direction.md)
