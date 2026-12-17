@@ -2914,12 +2914,14 @@ test('a creator directs an ordered Canvas handoff across departments and each ro
 });
 
 test('a finished dual handoff opens its crew exercise without moving the revision or exporting the conversation', async t => {
-  const { store, project, other, root, base, path, request, build, runner } = await fixture(t, studio =>
+  const packets=[];
+  const { store, project, other, root, base, origin, path, request, build, runner, page } = await fixture(t, studio =>
     createProductionRunner({ openBot:{ async listAgents() { return []; } },
       localText:createLocalTextRunner({ jobs:studio.ollamaJobs, backend:{
         provider:'ollama', model:'bell:fixture', async installedDigest(){ return 'b'.repeat(64); },
         async complete({messages}){
           const packet=JSON.parse(messages[1].content);
+          packets.push(packet);
           const first=!packet.delegatedTask?.previous;
           const response=packet.crew ? {
             'cloth-and-deformation-specialist':'Try a pinned edge with a loose hem.',
@@ -2929,7 +2931,7 @@ test('a finished dual handoff opens its crew exercise without moving the revisio
             reason:first?'The brim might cover the eyes in the gust.':'The angle can make the gaze hard to see.',
             playerResponse:first?'Expose one cheek and let the edge rise.':'Keep the gaze on the horizon as the shoulders turn.',
             filmDirection:first?'Pin the fabric at both sides of the chin.':'Turn the eyes before the shoulders.',
-            next:first?'Check that the head stays clear of the collar.':'wait'
+            next:first?'Check that the head stays clear of the collar.':packet.practice?'isolate':'wait'
           };
           return {complete:true,message:{role:'assistant',content:JSON.stringify(response)}};
         }
@@ -2963,9 +2965,12 @@ test('a finished dual handoff opens its crew exercise without moving the revisio
   assert.match(practice.headers.get('content-security-policy'),/script-src 'self'/u);
   const html=await practice.text();
   assert.ok(html.includes('href="'+url+'"'));
-  assert.doesNotMatch(html,/unshared cue|private signal|private gesture/iu);
-  assert.equal((await request(exercise,{})).status,405);
+  assert.doesNotMatch(html,/unshared cue/iu);
+  assert.match(html,/Film · A private signal<br>Play · A private gesture/u);
+  assert.match(html,/Draft crew review/u);
+  assert.equal((await request(exercise,{})).status,400);
   const direct='/studio/second-bell';
+  assert.doesNotMatch(await (await request(direct)).text(),/unshared cue|private signal|private gesture|return-crew/iu);
   assert.equal((await request(direct,undefined,{Cookie:''})).headers.get('location'),'/studio/sign-in');
   assert.equal((await request(direct,{}, {Cookie:''})).status,401);
   assert.equal((await request(direct,{project})).status,400);
@@ -2979,6 +2984,130 @@ test('a finished dual handoff opens its crew exercise without moving the revisio
   for (const value of [project,id,scopeId,revisionId]) assert.ok(!source.includes(value));
   assert.equal(store.latestRevision(project).id,revisionId);
   assert.equal(missions.list(project).length,1);
+  const report={scopeId,requestId:randomUUID(),frameA:'0',frameB:'171',fitA:'loose',fitB:'secured',
+    observation:'The second turn felt like a decision because the actor waited.'};
+  if (chrome) {
+    const phone=await page(375);
+    const errors=[];
+    phone.on('pageerror',e=>errors.push(e.message));
+    await phone.goto(origin+exercise);
+    await phone.waitForFunction(()=>document.querySelector('#position').max==='143');
+    const turns=phone.locator('#choose-turns');
+    const note=phone.locator('[name=observation]');
+    const act=async ()=>{
+      await phone.locator('#play').tap();
+      await phone.locator('#turn').tap();
+      await phone.locator('#pause').tap();
+    };
+    await act();
+    assert.ok(await turns.isDisabled());
+    await phone.locator('#loose').tap();
+    await act();
+    await phone.getByRole('link',{name:'Review with this crew'}).tap();
+    await turns.tap();
+    const selected=phone.locator('#pair-summary');
+    const original=await selected.innerText();
+    assert.match(original,/Turn 1 · secured/u);
+    assert.match(original,/Turn 2 · loose/u);
+    await note.fill(report.observation);
+    await act();
+    assert.equal(await selected.innerText(),original);
+    assert.equal(await note.inputValue(),report.observation);
+    await turns.tap();
+    assert.match(await selected.innerText(),/Turn 3 · loose/u);
+    assert.equal(await note.inputValue(),report.observation);
+    const preview=await phone.locator('#return-crew').evaluate(form=>Object.fromEntries(new FormData(form)));
+    assert.ok(Number.isInteger(Number(preview.frameA)));
+    assert.equal(preview.fitA,'loose');
+    assert.equal(preview.fitB,'loose');
+    assert.deepEqual(errors,[]);
+    await phone.close();
+  }
+  assert.equal((await request(exercise.replace(project,other), report)).status,404);
+  for(const bad of [
+    {frameA:'-1'}, {frameB:'1.5'}, {frameA:'03'}, {frameB:'9007199254740992'}, {fitA:'dark'},
+    {observation:' '}, {observation:'a'.repeat(261)}, {postId:randomUUID()},
+    {handoffLead:'project-lead'}, {teamPlan:'yes'}, {film:'Signal'}, {'role-author':'yes'}
+  ]){
+    assert.equal((await request(exercise,{...report,...bad})).status,400,JSON.stringify(bad));
+  }
+  assert.equal(missions.list(project).length,1);
+  await build();
+  const response=await request(exercise,report,{Accept:'text/html'});
+  assert.equal(response.status,303);
+  const location=response.headers.get('location');
+  const retry=await request(exercise,report);
+  assert.equal(retry.status,201);
+  assert.equal((await retry.json()).id,location.split('/').pop());
+  assert.equal((await request(exercise,{...report,frameB:'54'})).status,409);
+  const review=missions.details(project,location.split('/').pop());
+  assert.equal(review.state,'draft');
+  assert.deepEqual(review.canvasQuestion.recipients,detail().canvasQuestion.recipients);
+  assert.deepEqual(review.canvasQuestion.watchPlay,detail().canvasQuestion.watchPlay);
+  assert.deepEqual(review.canvasReference,detail().canvasReference);
+  assert.equal(review.canvasReference.revisionId,revisionId);
+  assert.equal(review.canvasQuestion.source.missionId,id);
+  assert.equal(review.canvasQuestion.source.postId,detail().tasks.at(-1).id);
+  assert.equal(review.canvasQuestion.source.body,detail().tasks.at(-1).answer);
+  assert.ok(review.goal.includes(report.observation));
+  assert.match(review.goal,/offset 0 \(54 frames before\).*offset 171 \(117 frames after\)/u);
+  assert.ok(review.tasks.every(task=>task.action==='plan'));
+  assert.equal((await request(location+'/authorize',{mode:'mission',reviewed:review.reviewKey})).status,303);
+  for(let i=0;i<6;i++){
+    assert.equal(await worker.tick(),true);
+    await runner.stop();
+  }
+  const finished=missions.details(project,location.split('/').pop());
+  for(const task of finished.tasks) assert.equal(task.run_state,'completed',task.last_error ?? task.answer);
+  assert.match(finished.tasks.at(-1).answer,/Try this · Keep the action/u);
+  assert.equal(packets.length,6);
+  for(const packet of packets.slice(3)){
+    assert.equal(packet.missionGoal,body.brief);
+    assert.equal(packet.practice.note,report.observation);
+    assert.deepEqual(packet.practice.turns,[{fit:'loose',frame:0},{fit:'secured',frame:171}]);
+    assert.ok(packet.practice.timingChanged && packet.practice.fitChanged);
+  }
+  assert.equal(missions.list(project).length,2);
+  const nextScope=missions.saveScope(project,{ workspace:root,mode:'yolo',agentIds:[specialistConsultant.id],actions:['plan'] });
+  assert.equal((await request(exercise,{...report,requestId:randomUUID()})).status,409);
+  assert.equal(missions.list(project).length,2);
+  assert.match(await (await request(exercise)).text(),/Queue crew review · Scoped YOLO/u);
+  const automatic=await request(exercise,{...report,requestId:randomUUID(),scopeId:nextScope},{Accept:'text/html'});
+  assert.equal(missions.details(project,automatic.headers.get('location').split('/').pop()).state,'ready');
+  if (chrome) {
+    const phone=await page(375);
+    const follow=origin+location+'/second-bell';
+    await phone.goto(follow);
+    await phone.waitForFunction(()=>document.querySelector('#position').max==='143');
+    for(const i of [1,2]) {
+      await phone.locator('#play').tap();
+      await phone.locator('#turn').tap();
+      await phone.locator('#pause').tap();
+    }
+    await phone.locator('#choose-turns').tap();
+    const submit=phone.getByRole('button',{name:/Queue crew review/u});
+    const note=phone.locator('[name=observation]');
+    await note.fill('My quiet replay made the turn easier to see.');
+    const pair=await phone.locator('#pair-summary').innerText();
+    let saved;
+    await phone.route(follow,async route=>{
+      // The server commits, but a phone can lose the reply on its way back.
+      saved=(await (await route.fetch()).json()).id;
+      await route.abort();
+    },{times:1});
+    await submit.tap();
+    await phone.getByText(/could not confirm the review/u).waitFor();
+    assert.equal(await note.inputValue(),'My quiet replay made the turn easier to see.');
+    assert.equal(await phone.locator('#pair-summary').innerText(),pair);
+    assert.equal(missions.list(project).length,4);
+    await submit.tap();
+    await phone.waitForURL(origin+base+'/missions/'+saved);
+    assert.equal(missions.list(project).length,4);
+    const repeat=missions.details(project,saved);
+    assert.equal(repeat.state,'ready');
+    assert.equal(JSON.parse(repeat.tasks[0].input).specialistWork.creatorHandoff.practice.brief,body.brief);
+    await phone.close();
+  }
 });
 
 test('watch, wait, act and replay work inside Studio and in a disconnected browser', {skip:!chrome,timeout:60000},async t=>{

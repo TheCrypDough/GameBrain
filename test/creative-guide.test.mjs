@@ -97,6 +97,30 @@ test('a directed handoff keeps the film cue and player action distinct and binds
   }
 });
 
+test('a practice return applies the lesson to a different check on the original project', () => {
+  const proposal={response:'keep',reason:'A closed collar can hide the turn of the chin.',
+    filmDirection:'Raise the chin above the edge of the coat.',
+    playerResponse:'Lift the chin as the player starts to turn.',next:'isolate'};
+  const work={creatorHandoff:{watchPlay:{film:'A chime',play:'Turn at will'},
+    practice:{note:'The fabric covered her cheek.',timingChanged:true,fitChanged:true}},delegatedTask:{lead:'Technical Art Lead'}};
+  const advice=()=>creatorHandoff(work,findSpecialist('animator'));
+  const read=patch=>advice().read(JSON.stringify({...proposal,...patch})).answer;
+  const first=read({});
+  assert.match(first,/Both the hood and the timing changed/u);
+  assert.match(first,/Try this · Keep the action/u);
+  assert.throws(()=>read({next:'wait'}),/listed timing check/u);
+  for(const time of ['offset 54','frame #54','24 fps','54 frames']){
+    assert.throws(()=>read({playerResponse:'Start at '+time+' and lift the chin.'}),/exercise timing/u);
+  }
+  work.canvasSource={body:first};
+  work.creatorHandoff.practice.fitChanged=false;
+  assert.deepEqual(advice().format.properties.next.enum,['mute','still']);
+  assert.throws(()=>read({}),/listed timing check/u);
+  const again=read({next:'mute'});
+  assert.match(again,/sound off/u);
+  assert.doesNotMatch(again,/Both the hood/u);
+});
+
 test('first audience suggestions need two distinct pitches and permit planning only', () => {
   const roles = ['audience-researcher', 'positioning-strategist'];
   const assignments = roles.map((roleId, i) => ({ roleId, actions: ['plan', 'build'], number: i + 1 }));

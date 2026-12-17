@@ -1,0 +1,11 @@
+section.return { display:block; padding:20px 0; max-width:690px; border-top:1px solid var(--line); margin-top:10px; }
+section.return h2 { font-size:1.4rem; }
+section.return p,section.return label { display:block; overflow-wrap:anywhere; margin:12px 0; }
+section.return p { color:var(--text); }
+section.return #pair-summary { white-space:pre-line; color:var(--gold); }
+section.return textarea { display:block; padding:10px; width:100%; margin-top:8px; font:inherit; color:var(--ink); background:var(--wash); border:1px solid #839ca9; }
+section.return textarea:focus-visible { outline:3px solid white; outline-offset:3px; }
+section.return #pair-review button { background:var(--gold); color:#101a1b; }
+@media (max-width:530px){ section.return { margin-inline:4%; } }
+
+section.return #return-crew { scroll-margin-block:20px; }
