@@ -3,7 +3,7 @@ import { makeCharacter } from './model.mjs';
 import { defaultLook } from './look.mjs';
 import { locationSet } from './set.mjs';
 import { rainHood } from './oilskin.mjs';
-import { age, fps, motion } from './gust-motion.mjs';
+import { age, fps, motion, panelCamera } from './gust-motion.mjs';
 
 const { sin, cos, min, exp } = Math;
 const pulse = (x,c,w) => exp(-(((x-c)/w)**2));
@@ -95,7 +95,7 @@ export function deck(canvas, look=rehearsalLook) {
   drops.frustumCulled=false;
   scene.add(drops);
   let lastWidth=0,lastHeight=0;
-  function draw(frame,trigger,secured) {
+  function draw(frame,trigger,secured,shot) {
     const elapsed=age(frame,trigger);
     const t=frame/fps;
     const direction=motion(elapsed);
@@ -109,11 +109,16 @@ export function deck(canvas, look=rehearsalLook) {
       lastHeight=height;
     }
     const framing=min(1,Math.max(0,(camera.aspect-.84)/.86));
-    const center=.48*framing;
-    camera.position.set(center,1.98,8.7-.52*framing-.19*min(1,t/6));
-    camera.lookAt(0,1.945,.24);
-    camera.updateProjectionMatrix();
     actor.base.position.x=.53*framing;
+    if (shot) {
+      const lens=panelCamera(shot,frame,trigger,camera.aspect,actor.base.position.x);
+      camera.position.set(lens.x,lens.y,lens.z);
+      camera.lookAt(lens.aimX,lens.aimY,lens.aimZ);
+    } else {
+      camera.position.set(.48*framing,1.98,8.7-.52*framing-.19*min(1,t/6));
+      camera.lookAt(0,1.945,.24);
+    }
+    camera.updateProjectionMatrix();
     actor.body.position.y=.009*sin(t*2.9)+.013*cos(t*1.87);
     actor.body.rotation.set(.025,chest,.014*sin(2.34*t),'YXZ');
     actor.head.rotation.set(dip+.006*sin(2.69*t),neck,tilt,'YXZ');
