@@ -50,6 +50,7 @@ import { canConveneLeads, canPlanCanvasReply, leadReviewTeam, leadScopeMessage, 
 import { canConveneCouncil, councilSeats, councilSpecialist } from './review-council.mjs';
 import { createSpecialistConversations, specialistMessageLimit } from './specialist-conversations.mjs';
 import { selectAdvice } from './advice-check.mjs';
+import { scoreMissions } from './score-missions.mjs';
 import { effectMissions } from './effect-missions.mjs';
 import { canConsultSpecialists, departmentNominees, findSpecialist, specialistConsultant, specialistNamed } from './specialist-roster.mjs';
 import { creativeGuides, guidedCrewLimit, handoffLeads, transitionTeam } from './creative-guide.mjs';
@@ -224,6 +225,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
   const teamChecks = createTeamChecks(db, canvasOption, browserReports);
   const revisionCrew = createRevisionCrew(db, canvas, playableFilms, canvasOption);
   const crewTests = createCrewTests(db, write, canvasOption, revisionCrew);
+  const scores = scoreMissions({db,write,scope,mission,tasks,experimentWork,create,insertTask,startReady,batchIdPattern});
   const effects = effectMissions({ db, write, scope, create, insertTask, experimentWork, startReady, content, batchIdPattern });
   const measurements = researchRecords(db);
   const trials = researchTrials({ db, scope, measurements, content, create, insertTask, startReady });
@@ -938,8 +940,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       throw new StudioError('Start a new weather pass to change its direction or source.', 409);
     }
     if (db.prepare(`SELECT 1 FROM mission_task WHERE mission_id = ? AND
-      coalesce(input -> '$.effectPlan', input -> '$.effectPair', input -> '$.effectReview') IS NOT NULL`).get(missionId)) {
-      throw new StudioError('Open Sound effects to change the brief or the two takes.', 409);
+      coalesce(input -> '$.scorePlan', input -> '$.effectPlan', input -> '$.effectPair', input -> '$.effectReview') IS NOT NULL`).get(missionId)) {
+      throw new StudioError('Open the original sound or score project to draft a different brief.', 409);
     }
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND json_extract(input, '$.canvasQuestion') IS NOT NULL").get(missionId)) {
       throw new StudioError('Send a new Canvas question to change the source post or recipients.', 409);
@@ -6793,6 +6795,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         return draft;
       });
     },
+    scores,
     effects,
     draftSoundCue(projectId, soundCue, { scopeId, requestId }) {
       return write(() => {
@@ -7055,6 +7058,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         automaticToolSearchScopeId: firstInput?.specialistWork?.toolSearchPlan?.automaticScopeId,
         toolResearch: firstInput?.specialistWork?.toolResearch,
         effectReview: firstInput?.effectReview,
+        scorePlan: firstInput?.scorePlan,
         effectPlan: firstInput?.effectPlan,
         effectPair: firstInput?.effectPair,
         engineStudy: firstInput?.engineResearch?.study,
@@ -7209,6 +7213,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             }
           }
           if (input?.researchTrial) trials.verify(projectId, task.agent_id, task.action, task.position, input);
+          if (input?.scorePlan) scores.verify(projectId,input,task.position);
           if (input?.effectPlan || input?.effectPair || input?.effectReview) effects.verify(projectId,input,task.position);
           if (input?.engineResearch && input.engineResearch.scopeId !== current.id) {
             throw new StudioError('Permissions changed. Reopen the engine specialist.', 409);
@@ -7526,6 +7531,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     },
     dispatchInput(claim) {
       const input = claim.input ? JSON.parse(claim.input) : undefined;
+      if (input?.scorePlan) {
+        try { scores.verify(claim.project_id,input,claim.position); }
+        catch { return {blockedReason:'Check the score brief, selected reply and planning permissions before continuing.'}; }
+      }
       if (input?.effectPlan || input?.effectPair || input?.effectReview) {
         try { effects.verify(claim.project_id,input,claim.position,claim.mission_id); }
         catch { return {blockedReason:'Check the sound brief, its source and current permissions before continuing.'}; }

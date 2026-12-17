@@ -10,6 +10,17 @@ const html=await readFile(new URL('./gust.html',import.meta.url),'utf8');
 // The offline scene has no route, titles from the project, job data or
 // listening notes. A and B contain only verified private WAVs.
 function hearing({a,b,placement}) {
+  if(placement==='score') return `<div id="comparison" data-placement="score">
+    <div role="group" aria-label="Score" class="fit">
+      <strong>Score</strong>
+      <button type="button" id="side-a" aria-pressed="true">A</button>
+      <button type="button" id="side-b" aria-pressed="false">B</button>
+      <button type="button" id="no-score" aria-pressed="false">Off</button>
+    </div>
+    <p class="coach" id="compare-tip" aria-live="polite"></p>
+    <template id="wave-a">${a}</template>
+    <template id="wave-b">${b}</template>
+  </div>`;
   return `<div id="comparison" data-placement="${placement}">
     <div role="group" aria-label="Choose a sound" class="fit">
       <strong>Sound</strong>
@@ -30,7 +41,13 @@ function hearing({a,b,placement}) {
 
 function sceneTemplate(pair) {
   if (!pair) return html;
-  return html.replace('<!-- cue-selector -->',()=>hearing(pair));
+  const page=html.replace('<!-- cue-selector -->',()=>hearing(pair));
+  if(pair.placement!=='score') return page;
+  return page.replace('Studio exercise</p>', 'Score rehearsal</p>')
+    .replace('<title>The Second Bell','<title>Score rehearsal · The Second Bell')
+    .replace('Animator’s test','Try a late turn')
+    .replace('Play twice. Turn right away, then wait past the second bell. Does Mina wait for you?',
+      'Let the bells finish. Turn to start the music. Does the score change what her turn means?');
 }
 
 export function listeningScene({back,action,stamp},pair,{marker,checks,note}) {

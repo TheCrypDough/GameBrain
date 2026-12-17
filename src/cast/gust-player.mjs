@@ -6,6 +6,7 @@ import { firstBell, secondBell, fps } from './gust-motion.mjs';
 const el=id=>document.getElementById(id);
 const canvas=document.querySelector('canvas');
 const comparison=el('comparison');
+const music=comparison?.dataset.placement==='score';
 const options=[...document.querySelectorAll('[data-camera]')];
 let lens=options[0]?.dataset;
 function cameraFor(mode) {
@@ -22,7 +23,7 @@ for (const button of options) {
     draw(player.at(now()),true);
   };
 }
-const cueWord = text => comparison ? text.replace(/\bbells?\b/gu,word=>word==='bells'?'signals':'signal') : text;
+const cueWord = text => comparison && !music ? text.replace(/\bbells?\b/gu,word=>word==='bells'?'signals':'signal') : text;
 const label=(id,text)=>{ const value=cueWord(text); if(el(id).textContent!==value) el(id).textContent=value; };
 const now=()=>performance.now();
 const player=timing();
@@ -69,8 +70,9 @@ function draw({mode,state,cue,frame,length},force=false){
   if (changed || force) refreshChecks?.(exercise,cue);
   const marker=placement==='signals' ?
     [firstBell,secondBell].some(n=>frame>=n && frame<n+24) :
+    music ? side!=='off' && cue!==null && frame>=cue && frame<cue+72 :
     placement==='turn' && cue!==null && frame>=cue && frame<cue+24;
-  const detail=placement==='turn' ? side+' on turn' : side;
+  const detail=music?'Score '+side:placement==='turn' ? side+' on turn' : side;
   label('caption',(marker ? detail+' · ' : '') + caption(frame,cue));
   label('clock',stamp(Math.floor(frame/fps))+':'+stamp(frame%fps));
   const rail=el('position');
@@ -145,6 +147,10 @@ function renderTakes() {
     });
     records.append(button);
   }
+  if(music) {
+    label('advice','Choose a score or turn it off, then replay the same turn. What changes?');
+    return;
+  }
   label('advice',!b ? (a.frame<secondBell?'Now let both bells ring before you turn.':'Now try turning before the second bell.') :
     (a.frame<secondBell && b.frame>secondBell || b.frame<secondBell && a.frame>secondBell) ?
       'You turned on both sides of the second bell. Replay each take. Does the gust follow you?' :
@@ -156,9 +162,13 @@ if (pair) {
     placement=where;
     audio.select(side,placement);
     for (const [id,active] of [['side-a',side==='A'],['side-b',side==='B'],['signals',placement==='signals'],['on-turn',placement==='turn']]) {
-      el(id).setAttribute('aria-pressed',String(active));
+      el(id)?.setAttribute('aria-pressed',String(active));
     }
-    label('compare-tip',placement==='signals'
+    if (music) {
+      el('no-score').setAttribute('aria-pressed',String(side==='off'));
+      label('compare-tip',side==='off'?'Music off. Listen to the bells, the water and the gust.':
+        'Score '+side+' enters with her turn. In play, wait as long as you want.');
+    } else label('compare-tip',placement==='signals'
       ? side+' replaces both signals. Listen while Mina waits.'
       : side+' replaces the wind when Mina turns. Try a late turn.');
     const current=player.at(now());
@@ -167,10 +177,14 @@ if (pair) {
   };
   el('side-a').onclick=()=>select('A',placement);
   el('side-b').onclick=()=>select('B',placement);
-  el('signals').onclick=()=>select(side,'signals');
-  el('on-turn').onclick=()=>select(side,'turn');
+  if(music) el('no-score').onclick=()=>select('off','score');
+  else {
+    el('signals').onclick=()=>select(side,'signals');
+    el('on-turn').onclick=()=>select(side,'turn');
+  }
   label('notes','Replay the same turn');
-  label('advice','Play and turn once. Switch sounds and replay the same turn. What changed?');
+  label('advice',music?'Try A, then B, then the same turn with no music.':
+    'Play and turn once. Switch sounds and replay the same turn. What changed?');
   if (stage) label('tip','Pause to compare how the hood moves. Sound stops at the cut.');
   select(side,placement);
   const trials=[...document.querySelectorAll('[data-sound-check]')].map(control=>({

@@ -89,7 +89,8 @@ export function soundDesk(unavailable, pair, open=()=>new AudioContext()) {
   let side = 'A', placement = pair?.placement;
   // At most two selected strikes can overlap. Leave headroom for the
   // continuous sea and the unchanged part of the original score.
-  const level = pair ? .4 : 1;
+  const music=pair?.placement==='score';
+  const level = music ? .71 : pair ? .4 : 1;
   let context, buffers, mute=false, disabled=false, gain;
   const active=new Set();
   function stop() {
@@ -148,13 +149,24 @@ export function soundDesk(unavailable, pair, open=()=>new AudioContext()) {
         place(side,firstBell);
         place(side,secondBell);
       } else hit('bells',seconds,0,at);
-      if(cue!==null) place(placement==='turn' ? side : 'wind',cue);
+      if(cue!==null) {
+        place(placement==='turn' ? side : 'wind',cue);
+        if(music && side!=='off') place(side,cue);
+      }
     } catch { fail(); }
   }
   return {
     start,stop,
-    turn(){ hit(placement==='turn' ? side : 'wind'); },
+    turn(){
+      const now=context?.currentTime;
+      hit(placement==='turn' ? side : 'wind',0,0,now);
+      if(music && side!=='off') hit(side,0,0,now);
+    },
     select(next,where) {
+      if (music) {
+        if(where==='score' && ['A','B','off'].includes(next)) side=next;
+        return;
+      }
       if (!pair || !['A','B'].includes(next) || !['signals','turn'].includes(where)) return;
       side=next;
       placement=where;

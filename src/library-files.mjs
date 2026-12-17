@@ -271,6 +271,9 @@ export function createLibraryFiles({ sourceDirectory, storageDirectory }) {
       const stem = basename(filename, extname(filename)).replace(/[^\p{L}\p{N}_ -]+/gu, '_').trim().slice(0, 100);
       return retainBuffer((stem || 'replacement') + extension, bytes, save);
     },
+    retainScore(bytes, save) {
+      return retainBuffer('score.wav',bytes,save);
+    },
     retainRecording(bytes, save) {
       return retainBuffer('voice-take.wav', bytes, save);
     },
