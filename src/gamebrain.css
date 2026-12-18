@@ -1331,6 +1331,14 @@ section#render-copy { margin-top: 24px; border-top: 1px solid var(--rule); paddi
 .engine-study .study-evidence p { max-width: 68ch; font-variant-numeric: tabular-nums; }
 .engine-study .study-evidence + details, .engine-study [data-timing-reference] { padding-block: 4px; border-block: 1px solid var(--rule); }
 .engine-study :is([data-timing-reference], [data-control-reference]) p { max-width: 70ch; margin-block: 8px; }
+.engine-study.trial-notes, #target-report { overflow-wrap:anywhere; }
+.trial-notes .trial-next { border-inline-start:3px solid var(--accent); padding-inline-start:15px; margin-block:16px; }
+.trial-notes .trial-next p { white-space:pre-line; margin-top:6px; }
+.trial-notes dt { color:var(--muted); }
+.trial-notes dd { margin:1px 0 12px; white-space:pre-wrap; }
+.trial-notes a { display:inline-block; padding-block:10px; }
+#target-report small { display:block; color:var(--muted); }
+#target-report :is(textarea,select) { font-size:1rem; font-weight:400; }
 .engine-study [data-delivery-guide] { margin-block: 0; }
 .engine-study [data-delivery-guide] [data-guide-page] { display: grid; gap: 8px; overflow-wrap: anywhere; }
 .engine-study [data-delivery-guide] [role=status]:empty { display: none; }

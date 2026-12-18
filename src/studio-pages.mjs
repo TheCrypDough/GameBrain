@@ -93,6 +93,7 @@ import { pairOfCues, panelArtist } from './panel-pair.mjs';
 import { replyWords } from './short-replies.mjs';
 import { specialistMessageLimit } from './specialist-conversations.mjs';
 import { toolCandidateLimit, toolQueryLimit, toolQuestionLimit, toolResearchRoleId } from './tool-search.mjs';
+import { observationRoutes, trialImpressions, otherChecks } from './delivery-reports.mjs';
 import { deliveryReference, deliveryRoles, researchReference } from './delivery-research.mjs';
 import { canConsultSpecialists, findSpecialist, leadershipNames, specialistConsultant, specialistTeams, studioLeadership } from './specialist-roster.mjs';
 import { noteScope } from './study-advice.mjs';
@@ -9459,11 +9460,61 @@ function testReadings(run, lead) {
     (other.length ? `<ul>${other.map(m => `<li>${e(readingName(m.name))} · ${e(m.value)} ${e(m.unit)}</li>`).join('')}</ul>` : '');
 }
 
+function deliveryPanel(index, mission, scope) {
+  const { delivery, observation } = mission.research;
+  if (observation) {
+    const { sourceId, account, check, product, exercise } = observation;
+    const study = mission.engineStudy;
+    return `<section id="evidence" class="review engine-study trial-notes">
+      <h2>Your comparison · ${e(product)}</h2>
+      <p>${e(study.engine)} ${e(study.version)} · ${e(study.target)} · ${e(observationRoutes[account.route])}</p>
+      ${mission.complete ? `<div class="trial-next"><h3>Project Lead</h3>
+        <p>${e(mission.tasks.at(-1).answer)}</p></div>` : ''}
+      <p>${e(check)}</p>
+      <dl><dt>Original</dt><dd>${e(account.original)}</dd>
+        <dt>Trial</dt><dd>${e(account.trial)}</dd>
+        <dt>Your assessment</dt><dd>${e(trialImpressions[account.impression])}</dd>
+        <dt>${e(exercise.regression)}</dt><dd>${e(otherChecks[account.control])}</dd></dl>
+      <p class="muted">These are your observations. The team has no independent playback or device result.</p>
+       <a href="${index}/${e(sourceId)}#target-report">Return to the test and compare again</a>
+    </section>`;
+  }
+  if (!delivery) return '';
+  const { stamp, exercise, product, history, study } = delivery;
+  const items = labels => Object.entries(labels).map(([key,label]) => `<option value="${e(key)}">${e(label)}</option>`).join('');
+  const people = [findSpecialist(study.delivery ?? study.roleId).name,
+    ...(study.delivery ? [findSpecialist(study.roleId).name] : [])];
+  return `<section class="review engine-study" id="target-report">
+    <h2>Compare a trial · ${e(product)}</h2>
+    <p>${e(exercise.step)} ${e(exercise.watch)}</p>
+    <p>Keep a copy of your original settings. Put them back after the test.</p>
+    ${history.length ? `<h3>Your recent comparisons</h3><ul class="index">${history.map(entry =>
+      `<li><a href="${index}/${e(entry.id)}#evidence">${e(trialImpressions[entry.impression])} · ${e(observationRoutes[entry.route])}</a>
+          <small>${e(entry.state)} · ${e(entry.trial.length > 100 ? entry.trial.slice(0,99)+'…' : entry.trial)}</small></li>`).join('')}</ul>` : ''}
+    ${canConsultSpecialists(scope) ? `<details><summary>Tell the team what happened</summary>
+      <p>The ${e(people.join(' and '))} will review your comparison. QA reads it separately. The Project Lead picks one next check.</p>
+      <p class="muted">The local team sees your question, setup and observations. Leave out private logs and partner details.</p>
+      <form action="${index}/${mission.id}/delivery-report" method="post">
+        <input type="hidden" name="scopeId" value="${e(scope.id)}"><input type="hidden" name="requestId" value="${randomUUID()}">
+        <input type="hidden" name="stamp" value="${e(stamp)}">
+        <label>Where did you try it?<select required name="route"><option value="">Choose a setting</option>${items(observationRoutes)}</select></label>
+        <label>What happened in the original?<textarea rows="2" name="original" required maxlength="320"></textarea></label>
+        <label>What changed in the trial?<textarea rows="2" name="trial" required maxlength="320"></textarea></label>
+        <label>How did it compare?<select required name="impression"><option value="">Choose your impression</option>${items(trialImpressions)}</select></label>
+        <label>${e(exercise.regression)}<select name="control">${items(otherChecks)}</select></label>
+        <button>${scope.mode === 'yolo' ? 'Ask about this comparison now' : 'Draft comparison review'}</button>
+      </form>
+    </details>` : `<a href="${index}?agents=1#scope">Enable local specialist planning</a>`}
+  </section>`;
+}
+
 function researchResults(project, mission, scope) {
   if (!mission.research) return '';
   const base = projectPath(project.id);
   const index = base + '/missions';
   const study = mission.engineStudy;
+  const field = deliveryPanel(index, mission, scope);
+  if (mission.research.observation) return field;
   const { records, review, discussions, trial } = mission.research;
   const script = (trial ? [trial.original] : review ? [review.run] : records).some(r => r.kind === 'Camera render')
     ? '<script type="module" src="/research-frames.js"></script>' : '';
@@ -9504,12 +9555,12 @@ function researchResults(project, mission, scope) {
     <h2>Try it on the target</h2><p>${e(study.engine)} · ${e(study.version)} · ${e(study.target)}</p>
     <p>The team worked from your notes. This study did not run a build, play a video or verify delivery.</p>
     <p>Use an unchanged copy first. Repeat the same steps after the proposed change, then undo it. Record what you observed.</p>
-    <a href="${base}/team/${study.roleId}">Discuss the result with the ${e(findSpecialist(study.roleId).name)}</a></section>`;
+    <a href="${base}/team/${study.roleId}">Discuss the result with the ${e(findSpecialist(study.roleId).name)}</a></section>${field}`;
   const repeat = mission.research.repeat && repeatPanel(index, mission.id, scope, mission.research.repeat);
   if (repeat && !records.length && !discussions.length) return repeat;
   const destination = study?.engine === 'Blender' ? base + '/content/' +
     (study.roleId === 'blender-build-specialist' ? 'models' : 'shots') : index;
-  return `${repeat ?? ''}<section class="review engine-study" id="evidence"><h2>${study ? 'Check the proposal against a run' : 'Ask the team about a result'}</h2>
+  return `${field}${repeat ?? ''}<section class="review engine-study" id="evidence"><h2>${study ? 'Check the proposal against a run' : 'Ask the team about a result'}</h2>
     ${discussions.length ? `<ul class="index">${discussions.map(d => `<li><a href="${index}/${e(d.id)}">${e(d.goal)}</a>
       · Run ${e(d.run.slice(0, 8))} · ${e(d.state)}</li>`).join('')}</ul>` : ''}
     ${!records.length ? `<p>No recent result matches this version and platform. Run a configured check or render, then return here.</p>
@@ -9778,7 +9829,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
       ${mission.effectPlan && mission.complete ? `<p><a class="action" href="${projectPath(project.id)}/content/sounds/design/${e(mission.id)}">Review the sound proposal</a></p>` : ''}
       ${mission.effectPair ? `<p><a class="action" href="${projectPath(project.id)}/content/sounds/design/${e(mission.effectPair.planId)}?takes=${e(mission.id)}">${mission.complete ? 'Listen to A and B' : 'Open the sound comparison'}</a></p>` : ''}
       ${controlCheckPanel(index, mission, scope)}
-      ${mission.engineStudy && !mission.research?.review ? `<details class="review" ${mission.complete ? '' : 'open'}><summary>${e(mission.engineStudy.engine)} · ${e(mission.engineStudy.version)}${mission.engineStudy.editorChannel ? ' ' + e(mission.engineStudy.editorChannel) : ''} · ${e(mission.engineStudy.target)}</summary>
+      ${mission.engineStudy && !mission.research?.review && !mission.research?.observation ? `<details class="review" ${mission.complete ? '' : 'open'}><summary>${e(mission.engineStudy.engine)} · ${e(mission.engineStudy.version)}${mission.engineStudy.editorChannel ? ' ' + e(mission.engineStudy.editorChannel) : ''} · ${e(mission.engineStudy.target)}</summary>
         ${releaseLink(mission.engineStudy.release)}
         ${mission.engineStudy.delivery ? `<p>Checking delivery with the ${e(findSpecialist(mission.engineStudy.delivery).name)}.</p>` : ''}
         ${mission.engineStudy.deliveryCheck ? `<p>Requested check · ${e(deliveryReference(findSpecialist(mission.engineStudy.delivery ?? mission.engineStudy.roleId)).checks[mission.engineStudy.deliveryCheck])}</p>` : ''}

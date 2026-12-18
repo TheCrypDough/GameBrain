@@ -1,7 +1,7 @@
 import { choice, StudioError } from './studio-fields.mjs';
 import { namedVersions } from './engine-mentions.mjs';
 import { findSpecialist } from './specialist-roster.mjs';
-import { deliveryExercise } from './delivery-exercises.mjs';
+import { deliveryExercise, deliveryOrders, deliveryInstructions } from './delivery-exercises.mjs';
 import { deliveryReference, deliveryLine, filmDeliveryStudy } from './delivery-research.mjs';
 import { researchSources } from './engine-research.mjs';
 
@@ -179,12 +179,6 @@ function assess(study, roleId) {
 }
 
 const callsIn = text => [...text.matchAll(/\b([a-z_][a-z_0-9]*)\(/giu)].map(match => match[1]);
-const deliveryOrders = {
-  once: 'Start with the unchanged version, then change one condition on your test copy.',
-  reverse: 'Repeat in reverse order to test whether the first run changes the second.',
-  fresh: 'Use a fresh start for each comparison to rule out state left by a previous run.'
-};
-
 function deliveryExperiment(profile, key) {
   const test = deliveryExercise(profile.product, key);
   return {
@@ -194,15 +188,7 @@ function deliveryExperiment(profile, key) {
     material: { test },
     read(answer) {
       const order = choice(JSON.parse(answer)?.order, deliveryOrders, 'comparison order');
-      return { status: 'completed', data: { deliveryTest: { key, order } }, answer: [
-        'Proposed experiment · Not run',
-        'Before testing · Record the current settings. Keep the original and work on a separate copy.',
-        'Try · ' + test.step,
-        'Order · ' + deliveryOrders[order],
-        'Watch for · ' + test.watch,
-        'Undo · Reopen the unchanged copy and restore the exact settings you recorded before the test.',
-        'Regression check · ' + test.regression
-      ].join('\n') };
+      return { status: 'completed', data: { deliveryTest: { key, order } }, answer: deliveryInstructions(test, order) };
     }
   };
 }
