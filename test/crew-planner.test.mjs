@@ -325,6 +325,11 @@ test('an offline creator can find each craft, arrange handoffs and round-trip a 
   const plain=await browser.newPage({javaScriptEnabled:false,offline:true,viewport:{width:360,height:720}});
   await plain.goto(url);
   assert.equal(await plain.locator('#team-compare').isVisible(),false);
+  assert.deepEqual(await plain.locator('#team-preset option').allTextContents(),
+    ['Choose a lineup',...lineups.map(([name])=>name)]);
+  assert.deepEqual(await plain.locator('#team-lead option').allTextContents(),handoffLeads.map(r=>r.name));
+  assert.equal(await plain.locator('#team-lead').inputValue(),'project-lead');
+  assert.equal(await plain.locator('#team-problem option:disabled').textContent(),'Custom pair');
   const sample=plain.locator('[data-person="main-studio-agent"] .tr-method');
   await sample.locator('> summary').click();
   await sample.locator('.skill-practice > summary').click();

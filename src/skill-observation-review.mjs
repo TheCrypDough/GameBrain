@@ -1,5 +1,6 @@
 import { checkSheet } from './skill-checks.mjs';
-import { debriefOffer, purposeOffer, separateStudy, studyOffer } from './skill-study.mjs';
+import { controlTask } from './skill-first-check-topics.mjs';
+import { controlStudy, debriefOffer, purposeOffer, separateStudy, studyOffer } from './skill-study.mjs';
 
 // Only advise on first attempts and unaided readings. A pitch, a scene,
 // a requested output format or work with project evidence needs its own reply.
@@ -72,4 +73,41 @@ export function observationReview(roleId,question,{limit,brief,guides,decisions,
     failure:'The reply included unsupported test results. Ask for a test plan without reporting a finding.',
     ...(!paired&&!broad&&!/\d/u.test(question)&&{fallback:'Studio test plan · '+task+
       '\n\nGive everyone the same neutral goal without hints. For a comparison, randomly assign each new person to one version. Change only the detail being tested. Record first attempts before asking for comments. Compare counts out of everyone in each group. Leave the results blank until you have observations.'})};
+}
+
+// Private conversations cannot inspect a running build. Protect the first
+// request for an input investigation, including a specialist who declined
+// the proposed test and wrote an open reply. A supplied trace is a different
+// assignment and can contain real results.
+const controlsCrew=new Set(['controls-designer','gameplay-systems-engineer','debugging-specialist','test-engineer','qa-playtest-lead']);
+const ownTest=/\b(?:i|we)(?:['’]ve| have| had| just| already| also)? (?:actually |already |just )?(?:ran|tested|verified|reproduced|measured|inspected|confirmed|checked|reviewed|captured|played|simulated|observed|saw|validated)\b/iu;
+const asserted=/\b(?:(?:verified|proven|confirmed|reproduced|validated|observed) (?:by|using|during|in|from|through|via|with) (?:the |our |these |actual |recorded |input |debug |runtime |test |event )*(?:test\w*|traces?|logs?|data|recordings?|captures?|measurements?)|(?:tests?|results?|captures?|traces?|logs?) (?:clearly |also )?(?:show\w*|confirm(?:ed|s)?|prove[ds]?|passed|failed|revealed|demonstrated))\b/iu;
+const conditional=/^(?:if|assuming|suppose|when|unless|check (?:if|whether)|see (?:if|whether)|verify (?:whether|that)|test whether)\b/iu;
+const propose='Give a proposed input check and describe what to look for. You cannot inspect the running build or device. This question includes no test results. Do not report running a check or claim a trace proved a result.';
+
+function unsupportedInput(answer){
+  for(const part of clauses(answer)){
+    const line=part.trim().replace(/^(?:[-•>]+\s*|\d+[.)]\s*)/u,'');
+    if(ownTest.test(line))return propose;
+    const claim=line.replace(/\b(?:not|never) (?:yet )?(?:been )?(?:confirmed|verified|validated|proven)\b/giu,'unverified');
+    if(asserted.test(claim)&&!conditional.test(claim))return propose;
+  }
+}
+
+export function inputReview(roleId,q,{brief,guides,decisions,history,limit}={}) {
+  if(!controlsCrew.has(roleId)||brief||guides?.length||decisions?.length||history?.length||q.length>500)return;
+  if(roleId==='controls-designer'&&!limit){
+    const study=controlStudy(controlTask(q),q);
+    if(study)return {offer:study,omitProject:true,allowFirstCheck:true,
+      guidance:'Keep the binding and the requested format. Do not invent test results.',check:unsupportedInput};
+  }
+  if(!/\b(?:buttons?|input\w*|press\w*|held|hold\w*|release\w*|keys?|keypress\w*|sticks?|click\w*|triggers?|bindings?|chords?|taps?)\b/iu.test(q)||
+    !/\b(?:experiment\w*|verify|test\w*|check\w*|trac\w*|reproduc\w*|diagnos\w*|log\w*|debug\w*|record|tell|measure|investigate|isolate|show whether|identify|prevent\w*|fix\w*|stop|keep)\b/iu.test(q)||
+    /\b(?:example|fiction\w*|roleplay|script|rewrite|dialogue line|mock|headline|story|caption\w*|labels?|code|translation|interview|draft|paste\w*|attached|our (?:logs?|trace)|my (?:logs?|trace)|logs? (?:report\w*|say\w*|contain\w*)|already (?:ran|tested))\b|[={}<>:\n]/iu.test(q)||
+    asserted.test(q)||ownTest.test(q))return;
+  return {
+    allowFirstCheck:true, guidance:propose,
+    check:unsupportedInput,
+    failure:'The proposed input check claimed an unverified test or trace. No project was run.'
+  };
 }

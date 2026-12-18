@@ -334,3 +334,45 @@ test('the signed-in specialist shows the local reference and can follow a handof
     assert.deepEqual(external,[]);
     assert.deepEqual(store.missions.list(project),[]);
   });
+
+test('when Controls declines a suggested test, unsupported log claims cannot enter the private conversation',async t=>{
+  const workspace=await realpath(await mkdtemp(join(tmpdir(),'gamebrain-input-review-')));
+  const store=openStudio(':memory:');
+  const {missions}=store;
+  const requests=[];
+  const unverified='Verified by testing the two keys. Confirmed via debug logs.';
+  const revised='Log both key presses and test them alone and in both orders. Compare the winner against the agreed priority.';
+  const backend={provider:'ollama',model:'fixture:controls',async installedDigest(){return 'b'.repeat(64);},
+    async complete({messages,format}){
+      requests.push(structuredClone(messages));
+      if(requests.length===1)assert.ok(format.properties.test.enum.includes('Answer separately'));
+      else assert.ok(format==null);
+      const content=requests.length===1?'{"test":"Answer separately"}':requests.length===2?unverified:revised;
+      return {complete:true,message:{role:'assistant',content}};
+    }};
+  const runner=createProductionRunner({openBot:{async listAgents(){return [];}},
+    localText:createLocalTextRunner({jobs:store.ollamaJobs,backend})});
+  t.after(async()=>{
+    await runner.stop();
+    store.close();
+    await rm(workspace,{recursive:true,force:true,maxRetries:3});
+  });
+  const project=store.createProject({title:'Orders',media:'game',creator:'Studio',description:'Two doors.'});
+  const scopeId=missions.saveScope(project,{workspace,mode:'yolo',agentIds:[specialistConsultant.id],actions:['plan']});
+  const message='When I hold both keys the wrong action wins. What should I log?';
+  const roleId='controls-designer';
+  missions.consultations.ask(project,roleId,{id:randomUUID(),message,scopeId});
+  const worker=createMissionWorker({missions,runner,interval:0});
+  for(let n=0;n<2;n++){
+    assert.equal(await worker.tick(),true);
+    await runner.stop();
+  }
+  assert.equal(requests.length,3);
+  assert.ok(requests.every(([,context])=>JSON.parse(context.content).question===message));
+  assert.ok(requests[2][0].content.includes('input check'));
+  assert.ok(!JSON.stringify(requests).includes(unverified));
+  const thread=missions.consultations.thread(project,roleId,1);
+  assert.ok(!JSON.stringify(thread).includes(unverified));
+  assert.equal(thread.messages.at(-1).answer,revised);
+  assert.equal(thread.messages.at(-1).shared_at,null);
+});

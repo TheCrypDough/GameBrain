@@ -254,7 +254,7 @@ test('a second problem has its own method and stays separate from the original c
   assert.equal(twice.length,10);
   const seen=new Set();
   for(const {roleId,pin,steps,check,example,firstChecks,relatedChecks:related} of twice) {
-    assert.equal(pin.version,'1.3.0');
+    assert.equal(pin.version,roleId==='controls-designer'?'1.3.1':'1.3.0');
     assert.equal(related.options.length,2);
     assert.ok([related,related.options,related.steps,...related.options].every(Object.isFrozen));
     const request='What should I test first in this situation? '+related.scope;
@@ -378,4 +378,61 @@ test('creator intent and requested writing keep a deliberate effect out of the r
   const id='sound-effects-designer';
   assert.ok(firstCheck(id,'The sound is not supposed to disappear under the music. What should I change first?'));
   assert.ok(firstCheck(id,'The sound is unexpectedly buried under the music. What should I change first?'));
+});
+
+test('controls separate a conflict inside an update from one event crossing a boundary',()=>{
+  const role='controls-designer',skill=roleSkill(role);
+  const order=[
+    'Two controller buttons in the same update send the wrong action. What should I record?',
+    'My keys are mapped separately. Pressing both sometimes triggers the wrong move. Which test comes first?',
+    'A flick and a press together trigger quick use when I steer with either stick. How should I test it?'
+  ];
+  const crossing=[
+    'A opens inventory and instantly confirms the first item. Is one press doing this twice?',
+    'Space advances a dialogue and also selects an answer. What can I trace for the same keypress?',
+    'Holding the trigger to close a store makes my character dive as play resumes. Can I prove where this happens?',
+    'A button fires again on entering the menu. How could we test whether it comes from the original input?',
+    'When I press skip to leave a film overlay the same button fires a weapon on return. How do I test a fast second tap?'
+  ];
+  for(const [prompts,method,avoid] of [[order,skill,skill.relatedChecks],[crossing,skill.relatedChecks,skill]]){
+    for(const q of prompts) {
+      const offer=firstCheck(role,q);
+      assert.ok(offer,q);
+      assert.deepEqual(offer.read('{"test":"Answer separately"}'),{custom:true});
+      const advice=skillAdvice(skill.pin,role,true,false,q);
+      assert.ok(method.steps.every(line=>advice.includes(line)),q);
+      for(const {title}of (method.options??skill.firstChecks.options)){
+        const {answer}=offer.read(JSON.stringify({test:title}));
+        assert.ok(method.steps.every(line=>answer.includes(line)));
+        assert.ok(!avoid.steps.some(line=>answer.includes(line)));
+        if(method===skill){
+          assert.match(answer,/each input alone.*both orders.*priority.*single press/su);
+          assert.match(answer,/preserve all steering.*remappable press/su);
+          assert.doesNotMatch(answer,/stick|flick|flare/iu);
+        }else{
+          assert.match(answer,/event ID.*held state.*until release.*one frame.*exactly once/su);
+          assert.doesNotMatch(answer,/steer|quick use|priority/iu);
+        }
+      }
+      for(const prior of [{brief:'Keep the current chord'},{guides:[{}]},{decisions:[{}]},{history:[{}]}])
+        assert.equal(firstCheck(role,q,prior),undefined);
+      assert.equal(firstCheck(role,q+' Give me pseudocode.'),undefined);
+    }
+  }
+});
+
+test('a timing question or an intended chord does not presume an extra action',()=>{
+  const id='controls-designer',skill=roleSkill(id);
+  const duration='What would you check with players before changing the duration of a press to open the map?';
+  for(const q of [
+    duration,
+    'Opening the map takes a single button. How can I show its icon beside the action?',
+    'Give me two short labels for the combination. Pressing two buttons together intentionally triggers a third action.',
+    'Both keys trigger a special attack together by design. How can I teach that to a player?',
+    'Which button should open the menu when both hands are busy?',
+    'The same character opens the door twice and enters the store. How can I change that animation?'
+  ])assert.equal(firstCheck(id,q),undefined,q);
+  const advice=skillAdvice(skill.pin,id,true,false,duration);
+  assert.match(advice,/current and proposed times.*missed holds.*accidental activations/u);
+  assert.doesNotMatch(advice,/held state|quick use/u);
 });

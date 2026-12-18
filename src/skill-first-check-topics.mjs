@@ -6,6 +6,23 @@ const naming=/\b(?:what (?:can|could|should|would) (?:I|we|you) (?:call|name)|(?
 const rename=/(?:^|[.?!]\s+|\b(?:want to|help(?: me)?|need to|please) )rename\b/iu;
 const deliberate=/\b(?:intentional(?:ly)?|deliberate(?:ly)?|on purpose|by design|supposed to|meant to|want (?:it|this|that) to (?:stay|remain|happen)|keep (?:it|this|that) (?:as is|that way))\b/iu;
 const writing=/\b(?:punch ?lines?|one[- ]liners?|subtitles?|captions?|catchphrases?|quips?|epithets?|barks?|banter|taglines?)\b/iu;
+
+export function controlTask(question) {
+  if(/\b(?:rebind\w*|remap\w*|reassign\w*)\b/iu.test(question)&&
+    /\b(?:instructions?|sentence|tooltips?|line|explain\w*)\b/iu.test(question)&&
+    !/\b(?:problem|unwanted|wrong|conflict\w*|broken|caus\w*|mistake\w*|code|implementation)\b/iu.test(question))
+    return 'mapping';
+  if(naming.test(question)&&
+    /\b(?:chords?|two[- ]button|together|combination)\b/iu.test(question))
+    return 'labels';
+  // A shorter hold and an accidental second action need different tests.
+  if(/\b(?:hold\w*|held|press\w*)\b/iu.test(question)&&
+    /\b(?:less time|shorter|longer|duration|hold time|long press|short press)\b/iu.test(question)&&
+    /\b(?:ease|players?|comfort|accessib\w*|fatigue|reach)\b/iu.test(question)&&
+    !/\b(?:duplicate\w*|twice|two actions|second (?:action|binding)|write|draft|feedback text|deliberate\w*|intentional\w*|title\w*|label\w*|name\w*|caption\w*|rename)\b/iu.test(question))
+    return 'duration';
+}
+
 export function assignmentAdvice(role, question) {
   if(!question)return;
   if(role==='makeup-designer' && question.split(/[.!?;\n]/u).some(line=>image.test(line) && unavailable.test(line)))
@@ -22,6 +39,12 @@ export function assignmentAdvice(role, question) {
   if(role==='level-designer' && /\b(?:want|meant|designed|supposed|intend\w*)\b[^.!?]{0,75}\bto (?:mislead|fool|draw|lure|deceive|trick|distract|confuse|hide|misdirect|tempt)\b/iu.test(question)&&
       !/\b(?:don['’]t|do not|never|no longer|unwanted|instead|stop|avoid|fix|remove)\b/iu.test(question))
     return 'Preserve the requested misdirection. Give the requested creative detail directly. When asked for one placement and one change, name one precise location and describe only one effect on the specified source. No added voices, props or changes to lighting. Do not solve the decoy, run a navigation test or invent results.';
+  if(role==='controls-designer'){
+    const task=controlTask(question);
+    if(task==='mapping')return 'Give the requested player-facing wording for remapping. Select each named action in the controls settings and assign a replacement using the player’s preferred input. Keep to the requested length. Avoid inventing a specific button, gesture or menu sequence.';
+    if(task==='labels')return 'Offer the requested number of brief distinct controller labels, one per line. Describe pressing both buttons together. Keep the intended chord. Avoid inventing functions for the buttons, test plans or explanations unless requested.';
+    if(task==='duration')return 'For a hold duration study, compare the current and proposed times on the same task and device. Vary which comes first. Observe intentional completion, missed holds and accidental activations during ordinary use. Ask about fatigue and ease after each. Keep a remappable alternative available. Avoid assuming a double activation or reporting outcomes.';
+  }
   if(!related.has(role))return;
   if(naming.test(question) || rename.test(question))
     return 'Answer the naming request. Respect the requested count, order, theme and any other requested details. Leave intentional choices intact. Avoid unsolicited troubleshooting, claims about testing and invented audience reactions.';
@@ -38,7 +61,7 @@ export function assignmentAdvice(role, question) {
 const topics=new Map([
   ['controls-designer',[
     /\b(?:simultaneous\w*|together|same (?:tick|frame|update)|both|conflict\w*|at once)\b/iu,
-    /\b(?:sticks?|buttons?|press\w*|flick\w*|binding\w*|inputs?)\b/iu,
+    /\b(?:sticks?|buttons?|keys?|press\w*|flick\w*|binding\w*|inputs?)\b/iu,
     /\b(?:accident\w*|unwanted|wrong|inadvertent\w*|unintended|fire\w*|trigger\w*|quick use|misfire\w*)\b/iu
   ]],
   ['map-designer',[
@@ -335,8 +358,8 @@ const related = new Map([
     /\b(?:unlock\w*|progress\w*|grind\w*|spen[dt]\w*|earning\w*|bought|afford\w*|saving|rewards?|currency|exp|xp|ranks?|levels?|cost\w*|gate\w*)\b/iu
   ]],
   ['controls-designer', [
-    /\b(?:menu\w*|inventor(?:y|ies)|maps?|focus|screens?|overlay\w*|ui|contexts?|paus\w*|dialog\w*)\b/iu,
-    /\b(?:press\w*|held|hold\w*|release\w*|button\w*|keys?|triggers?|axis|sticks?|bindings?)\b/iu,
+    /\b(?:menu\w*|inventor(?:y|ies)|maps?|shops?|stores?|focus|screens?|overlay\w*|ui|contexts?|paus\w*|dialog\w*)\b/iu,
+    /\b(?:press\w*|keypress\w*|inputs?|held|hold\w*|release\w*|button\w*|keys?|tap\w*|triggers?|axis|sticks?|bindings?)\b/iu,
     /\b(?:leav\w*|exit\w*|clos\w*|resum\w*|regain\w*|switch\w*|return\w*|unpaus\w*|dismiss\w*|transition\w*|back)\b/iu
   ]],
   ['sidescroller-specialist', [
@@ -372,5 +395,12 @@ const related = new Map([
 ]);
 
 export function matchesRelatedCheck(role,question) {
-  return related.get(role)?.every(pattern=>pattern.test(question)) ?? false;
+  const patterns=related.get(role);
+  if(!patterns)return false;
+  if(patterns.every(pattern=>pattern.test(question)))return true;
+  // Opening a menu with a button is ordinary. Look for a second dispatch
+  // across the switch, including reports that state the symptom first.
+  return role==='controls-designer' && patterns[0].test(question) && patterns[1].test(question) &&
+    /\b(?:open\w*|enter\w*|advance\w*|reveal\w*)\b/iu.test(question) &&
+    /\b(?:twice|double[- ]?(?:fire\w*|input|activation)|second (?:action|binding)|same (?:key)?press|another action|(?:also|immediately|instantly|accidentally|then|and) (?:activat\w*|select\w*|confirms?|accepts?|fires?|triggers?)|fires? again|triggers? again)\b/iu.test(question);
 }
