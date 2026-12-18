@@ -118,7 +118,7 @@ function cueCheck(data) {
   demand(start + change >= 0,'The proposed start falls before sequence frame 0.');
   const current = start + offset;
   const headline = `Audition frame ${current}` + (change ? ` now and frame ${current + change} in the proposed cut.` : '.');
-  const basis = `Source frame ${sourceCue} minus ${sourceIn} gives local offset ${offset} in a ${duration}-frame shot. ` +
+  const basis = `Source frame ${sourceCue} minus ${sourceIn} gives local offset ${offset} in this ${duration}-frame shot. ` +
     `Earlier lengths (${previous.join(' + ')}) put its start at ${start}` + (change ? `, moving to ${start+change}.` : '.');
   return { headline, basis, note: 'Check the same gesture and sound at normal speed. These are zero-based frames at matching rates.' };
 }

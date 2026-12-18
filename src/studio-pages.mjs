@@ -5472,7 +5472,11 @@ export function earthCamerasPage(project, ready, cameras) {
   return layout('Google Earth cameras', `<div class="hero"><a class="back" href="${base}/content">← Content Studio</a>
     <h1>Google Earth cameras</h1>
     <p>Convert an Earth Studio camera and its track points to a metric Blender scene for ${e(project.title)}.</p>
-    <a class="quiet" href="https://earth.google.com/studio/docs/advanced-features/3d-camera-export/" rel="noreferrer" target="_blank">Earth Studio export guide ↗</a></div>
+    <p>Use the tracking file for the shot. Don’t reconstruct models or copy textures from Google Earth imagery.
+      Build the ground from <a href="${base}/content/terrain">separate elevation data</a> and use
+      <a href="${base}/content/city">your own building footprints or an original district</a>. Check the rights for each layer.</p>
+    <div class="row"><a class="quiet" href="https://earth.google.com/studio/docs/advanced-features/3d-camera-export/" rel="noreferrer" target="_blank">Earth Studio export guide ↗</a>
+    <a class="quiet" href="https://about.google/brand-resource-center/products-and-services/geo-guidelines/" rel="noreferrer" target="_blank">Google’s usage guidelines ↗</a></div></div>
     <div class="detail-grid studio-grid"><section class="panel"><h2>Import a camera</h2>
       ${ready ? `<form method="post" enctype="multipart/form-data" action="${path}">
         ${input('title', 'Scene title', 100)}
