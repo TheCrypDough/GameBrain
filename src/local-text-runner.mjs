@@ -1,4 +1,5 @@
-import { replayAdvice } from './skill-replay-review.mjs';
+import { briefReview } from './skill-briefs.mjs';
+import { claimReview, replayAdvice, ruleReview } from './skill-replay-review.mjs';
 import { traceReview } from './skill-trace-review.mjs';
 import { choiceReview } from './skill-choices.mjs';
 import { draftReview } from './skill-drafts.mjs';
@@ -242,13 +243,17 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     const guideContext = guides.length ? { guides } : {};
     const board = consultation?.panelId && panelPlan(consultation,input.projectDecisions);
     const shortLimit = consultation?.maxWords;
+    const context={limit:shortLimit,guides,decisions:input.projectDecisions,brief:consultation?.brief};
     const replyReview = method && consultation && !board
-      ? traceReview(role.id, input.context.instructions, {limit:shortLimit,guides,decisions:input.projectDecisions}) ??
+      ? ruleReview(role.id,input.context.instructions,context) ??
+        claimReview(role.id,input.context.instructions,context) ??
+        traceReview(role.id, input.context.instructions, context) ??
         sourceReview(role, input.context.instructions, guides, shortLimit) ??
-        choiceReview(role, input.context.instructions, {limit:shortLimit,guides,decisions:input.projectDecisions}) ??
+        choiceReview(role, input.context.instructions, context) ??
+        briefReview(role.id,input.context.instructions,context) ??
         draftReview(role, input.context.instructions, shortLimit) : undefined;
-    // An unnamed screening can use the invitation brief without introducing
-    // a working title or project description. Keep the other context intact.
+    // A self-contained invitation or one-line draft can stand on its
+    // own without adding the project title and pitch to the writing brief.
     const consultationContext = consultation && { ...(!replyReview?.omitProject && {project:consultation.project}),
       ...guideContext, canvasBrief: consultation.brief,
       history: input.context.specialistHistory, question: input.context.instructions,

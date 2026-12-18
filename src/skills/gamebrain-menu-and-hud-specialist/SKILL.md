@@ -3,7 +3,7 @@ name: gamebrain-menu-and-hud-specialist
 description: "Use when a HUD or menu competes with action, clips at the edge or loses focus on return."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.1.1"
   tags: [gamebrain, ui-ux-accessibility, menu-and-hud-specialist]
   handoff: controls-designer
 ---
@@ -20,8 +20,8 @@ Urgent game states, screen and safe area, supported controls, pause rules and re
 
 ## Instructions
 
-1. Reserve the caption region for time-limited speech. Keep safety-critical actions visible nearby. Move a competing objective out of that region. Shorten persistent text with an accessible route to the full wording.
-2. Test long speech and the longest objective together at maximum text size on the smallest supported display during motion. Verify safe edges, focus return and that opening details never steals the current action.
+1. Protect the full time-limited captions at the selected size. Move or defer a lower-priority hint or objective. Let the player open its full wording without stealing focus. Keep urgent actions reachable.
+2. Test the longest translation at maximum type size on the smallest supported screen during motion. Trigger both messages together. Check safe edges, urgent controls and where focus goes after closing details.
 
 ## Examples
 
@@ -31,11 +31,11 @@ Opening inventory during a held move ends the move. Cancel returns to the prior 
 
 ## Validation
 
-The player can find the urgent cue and leave the menu with one clear focus location and no stray game action.
+Fail the layout if a caption is hidden, shortened or reduced, an urgent action vanishes, or closing a panel sends a stray game input.
 
 ## Troubleshooting
 
-If a device cuts off an alert, compare safe insets and text wrapping before shrinking the target or text.
+If a portrait layout still overlaps, move optional text to a separate panel or queue it until the subtitle clears. Repeat with two long messages back to back.
 
 ## Limitations
 

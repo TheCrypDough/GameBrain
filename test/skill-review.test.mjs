@@ -359,3 +359,66 @@ test('an engine adviser can ask for the missing observation without inventing an
   assert.equal((await ask(id,'How would you block a small cave?',plain)).answer,plain);
   assert.ok(!calls[0].format);
 });
+
+test('a private one-line writing pass presents the checked reading without the working title, other takes or invented features',async t=>{
+  const {calls,ask,thread}=await room(t);
+  const writer='store-copywriter', role='narrator';
+  const store='Write one store sentence for a solo game in development where you pick berries near the lake.';
+  const bad=JSON.stringify({verb:'sell',opening:'status'});
+  const copy=await ask(writer,store,bad,JSON.stringify({verb:'pick',opening:'action'}));
+  assert.equal(copy.answer,'Pick berries near the lake in this solo game in development.');
+  assert.equal(calls.length,2);
+  assert.equal(calls[0].structured,true);
+  assert.deepEqual(calls[1].format.properties.verb.enum,['pick']);
+  assert.doesNotMatch(JSON.stringify(calls.map(call=>call.messages)),/Pier|ferryman|sell"/u);
+  assert.doesNotMatch(JSON.stringify(thread(writer)),/sell|opening|ferryman/u);
+  const fact='She last heard from her daughter four months ago.';
+  const q='A woman locks the front door. '+fact+' Write a single line of voiceover.';
+  const direct='Four months ago, she last heard from her daughter.';
+  assert.equal((await ask(role,q,JSON.stringify({reading:direct}))).answer,direct);
+  assert.equal(calls.length,1);
+  assert.match(calls[0].messages[1].content,/front door/u);
+  assert.doesNotMatch(JSON.stringify(thread(role)),/"reading"/u);
+  const failure=await ask(role,q,bad,bad);
+  assert.equal(thread(role).at(-1).run_state,'failed');
+  assert.match(failure.last_error??failure.answer,/couldn’t verify that one line/u);
+  assert.doesNotMatch(JSON.stringify(thread(role)),/sell|opening/u);
+  const open=await ask(writer,'Write a sentence describing our project.','Meet the ferryman.');
+  assert.equal(open.answer,'Meet the ferryman.');
+  assert.match(calls[0].messages[1].content,/ferryman/u);
+});
+
+test('the MMORPG specialist checks claims without granting anything or changing a creator’s custom rule',async t=>{
+  const {calls,ask,thread}=await room(t);
+  const id='mmorpg-specialist';
+  const claim='Two players completed a quest and share one reward. One disconnects. Who owns it?';
+  const invalid='{"test":"host","player":"give the host everything"}';
+  const a=await ask(id,claim,invalid,'{"test":"restore"}');
+  assert.match(a.answer,/team owns one claim per event/u);
+  assert.match(a.answer,/Restore an offline member/u);
+  assert.doesNotMatch(a.answer,/earned in total/u);
+  assert.deepEqual(calls.map(c=>c.structured),[true,true]);
+  assert.doesNotMatch(calls[1].messages[0].content,/give the host everything/u);
+  const duplicate='Five players qualified for one prize each. One got a reward twice after reconnect. Keep your answer under twenty words.';
+  const b=await ask(id,duplicate,'{"test":"display"}');
+  assert.match(b.answer,/Compare inventory changes/u);
+  assert.doesNotMatch(JSON.stringify(thread(id)),/give the host everything/u);
+  const custom='Our two players finished a quest and share one reward. Our rules require a vote. What now?';
+  const c=await ask(id,custom,'Hold the award until both can vote.');
+  assert.equal(c.answer,'Hold the award until both can vote.');
+});
+
+test('unsupported award records are withheld without contaminating the next answer',async t=>{
+  const {calls,ask,thread}=await room(t);
+  const id='mmorpg-specialist';
+  const q='Our rules give this prize to the MVP. We have no agreed MVP yet. Who gets it?';
+  const bad='The server logs show Sol won at 08:32.';
+  const next='Keep the prize unassigned until you agree on the MVP.';
+  assert.equal((await ask(id,q,bad,next)).answer,next);
+  assert.equal(calls.length,2);
+  assert.doesNotMatch(JSON.stringify(calls[1].messages),/Sol won|08:32|ferryman/u);
+  const held=await ask(id,q,bad,bad);
+  assert.match(held.last_error??held.answer,/couldn’t verify this award/u);
+  assert.equal(thread(id).at(-1).run_state,'failed');
+  assert.doesNotMatch(JSON.stringify(thread(id)),/Sol won|08:32/u);
+});

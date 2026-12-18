@@ -4,9 +4,11 @@
 const openingLeads = new Set(['main-studio-agent','creative-director','project-lead']);
 const performance = new Set(['voice-specialist','dialogue-performance-director']);
 
-function options(fields, guidance, render) {
+// A null field accepts a short string. Its renderer must validate the text
+// against the submitted brief. All other fields are exact choices.
+export function options(fields, guidance, render) {
   const required=Object.keys(fields);
-  const properties=Object.fromEntries(required.map(k=>[k,{type:'string',enum:fields[k]}]));
+  const properties=Object.fromEntries(required.map(k=>[k,fields[k]===null?{type:'string'}:{type:'string',enum:fields[k]}]));
   return {
     format:{type:'object',additionalProperties:false,required,properties},
     guidance:guidance+' Choose only listed values. Return one JSON object.',
@@ -15,8 +17,9 @@ function options(fields, guidance, render) {
     read(raw) {
       let choice;
       try {choice=JSON.parse(raw);} catch {return;}
-      if (!choice || typeof choice!=='object' || Object.keys(choice).length!==required.length ||
-          !required.every(key=>fields[key].includes(choice[key]))) return;
+      if (!choice || typeof choice!=='object' || Array.isArray(choice) || Object.keys(choice).length!==required.length ||
+          !required.every(key=>Object.hasOwn(choice,key) && typeof choice[key]==='string' && (fields[key]===null
+            ? choice[key].length<=80 && choice[key].trim() : fields[key].includes(choice[key])))) return;
       return render(choice);
     }
   };

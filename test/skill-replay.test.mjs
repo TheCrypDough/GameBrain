@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { checkSheet, measureSkill } from '../src/skill-checks.mjs';
 import { bellRun } from '../src/skill-replay.mjs';
-import { replayAdvice } from '../src/skill-replay-review.mjs';
+import { replyWords, requestedWords } from '../src/short-replies.mjs';
+import { claimReview, replayAdvice, ruleReview } from '../src/skill-replay-review.mjs';
 import { rolePractice } from '../src/role-skills.mjs';
 
 const party='mmorpg-specialist', service='online-services-engineer', clients='multiplayer-engineer';
@@ -194,4 +195,59 @@ test('two writers, a lost reply and a cold restart leave one test receipt per ac
   const restored=connect();
   assert.equal(restored.prepare('SELECT COUNT(*) AS n FROM receipt').get().n,5);
   assert.deepEqual(restored.prepare('SELECT total FROM inventory ORDER BY person').all().map(x=>x.total),[1,1,1,2]);
+});
+
+test('one team claim and an observed duplicate cannot become individual award calculations',()=>{
+  const shared='Three players finished a race. The team shares one trophy. Only the host is connected. Who keeps it?';
+  const double='Five crew members earned a badge each. One got the same badge twice on reconnect.';
+  const short=double+' Keep your reply under twenty words.';
+  for (const q of [shared,double+' What should I check?',short,shared+' 20 words max.']) {
+    assert.equal(replayAdvice(party,q),undefined);
+    const limit=requestedWords(q);
+    const plan=claimReview(party,q,{limit});
+    const tests=plan.format.properties.test.enum;
+    assert.ok(tests.length>=2);
+    for (const name of tests) {
+      const answer=plan.read(JSON.stringify({test:name}));
+      if (q.startsWith(shared)) {
+        assert.match(answer,/team claim|team owns one claim/iu);
+        assert.match(answer,/priority|verify ownership/iu);
+      } else {
+        assert.match(answer,/one receipt per (?:eligible )?player and event/u);
+        assert.match(answer,/duplicate/iu);
+      }
+      assert.doesNotMatch(answer,/earned in total|split|evenly|delivered to the host/u);
+      if (limit) assert.ok(replyWords(answer)<=limit);
+    }
+    for(const bad of ['null','{}','[]','{"test":"constructor"}',JSON.stringify({test:tests[0],recipient:'host'})])
+      assert.equal(plan.read(bad),undefined);
+    for(const extra of [{guides:['brief']},{decisions:['voted']},{brief:'canvas'}])
+      assert.equal(claimReview(party,q,{limit,...extra}),undefined);
+  }
+  for (const rest of [' The recipient is chosen by a vote.', ' The trophy belongs to the MVP.',
+    ' Show the SQL schema.', ' Draw the winner.', ' Include sources.', ' A medal per player too.'])
+    assert.equal(claimReview(party,shared+rest),undefined,rest);
+  assert.equal(claimReview(party,double+' Under 8 words.',{limit:7}),undefined);
+  assert.equal(claimReview(clients,shared),undefined);
+  assert.equal(claimReview(party,crossing),undefined);
+  assert.equal(claimReview(party,lanterns),undefined);
+  assert.equal(claimReview(party,'A group shares a chest. What if nobody has finished?'),undefined);
+});
+
+test('a supplied winner rule never provides a log, a time or an extra deciding vote',()=>{
+  const tied='Our team gives one trophy by vote. The vote is tied. Can the host decide?';
+  const review=ruleReview(party,tied);
+  assert.equal(review.check('Who is allowed to break ties? Keep the trophy pending until that rule is agreed.'),undefined);
+  assert.equal(review.check('Check the record of the vote before deciding.'),undefined);
+  for (const bad of ['The logs show that Rae won.','I checked receipts.','Rae finished at 03:12.',
+    'It was verified by the server.','Flip a coin.','The host wins by default.'])
+    assert.ok(review.check(bad),bad);
+  const race=ruleReview(party,'Our rules award one prize to the fastest runner. A takes 11 seconds, B takes 14. Who wins?');
+  assert.equal(race.check('A wins in 11 seconds.'),undefined);
+  assert.ok(race.check('B wins in 10 seconds.'));
+  assert.equal(ruleReview(clients,tied),undefined);
+  for (const context of [{guides:['a']},{decisions:['assigned']},{brief:'The ceremony'}])
+    assert.equal(ruleReview(party,tied,context),undefined);
+  for (const extra of [' Suggest two rules.',' Include links.',' This concerns a previous vote.', ' We need SQL.'])
+    assert.equal(ruleReview(party,tied+extra),undefined,extra);
 });

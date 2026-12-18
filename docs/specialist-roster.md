@@ -71,6 +71,8 @@ The 21 named engine roles and both Blender roles link to a related manual or sou
 
 Edition 1.1.0 changes all 173 skill documents. Previously queued work pinned to a different edition needs a fresh request. Completed replies remain in history. Each [skill](../src/skills/gamebrain-editor/SKILL.md) links to a fixed `references/practice.md` under its own directory. Only the skill document is pinned for execution. Practice pages are read for display.
 
+Edition 1.1.1 revises the [MMORPG Specialist](../src/skills/gamebrain-mmorpg-specialist/SKILL.md), [Film Director](../src/skills/gamebrain-film-director/SKILL.md) and [Menu and HUD Specialist](../src/skills/gamebrain-menu-and-hud-specialist/SKILL.md). Ask how a shared claim survives a disconnect, how the audience sees a clue that a second actor misses, or where an optional tip should go when large captions need the space. Earlier editions of these three roles also need a fresh request for pending work.
+
 ### Rehearsing a choice
 
 Ask the Main Studio Agent, Project Lead or Creative Director something like “Should we open with a shot of the hangar or let the player steer immediately? The radio must stay silent. We have twenty minutes.” The lead can select a first version and one observation. Studio keeps the stated constraint with both openings. Have different people try each version. You can choose either, revise both or stop.
@@ -107,9 +109,20 @@ In **Team**, open a private conversation with one of these three specialists. Yo
 
 A matching retry question can include editable examples. In a simple single-group payout Studio can also read a stated number of eligible players and explicit delivery evidence. Check those values and the amount due per player. Use this only if everyone earns the same amount and each receipt covers it in full. An attached guide, saved project decision or short answer limit keeps the ordinary conversation. These are local exercises with synthetic values. A server and two real clients need their own measurements.
 
+Keep a shared prize separate from those calculations. For a short English question like *Three players completed the crossing and share one banner. One disconnects. Who owns it?* the MMORPG Specialist can select a check for changing hosts, reconnecting a member or making simultaneous claims. Keep completion per eligible member and a single team claim for that event. Agree on an assignment rule if someone has to hold the item. An observed duplicate personal delivery instead calls for a check against receipts before any correction. No game account is read or changed. For an explicit allocation rule, check the winner against the supplied facts. Studio can flag a new number, a made-up log check or a proposed tie-break. It can still miss an assumption. With attached direction or a project guide, review the regular advice against your own rules.
+
 ### Checking a private answer
 
 New private requests can ask for a draft directly. For example, ask for three lines of dialogue with an implied apology, or one line each at refusal, return and a later visit from the character who asked for the item back. For some explicit requests in English, Studio checks the form, line count, speaker or an exclusion such as readable labels. A retry receives the original brief and the missed condition. It never gets the rejected draft. These checks can miss a contradiction or flag valid phrasing. Read the work before using it.
+
+For a firm word limit, put it in the last sentence by itself. *Keep your reply under twenty words.* allows nineteen words. *At most 20 words.* allows twenty. Studio counts the whole reply, including headings. It recognizes English numbers and digits for limits of 1–150 words. A line of quoted dialogue or a per-item limit does not set a reply budget.
+
+For short, self-contained English writing requests, the role can work from your question without adding the working title and project pitch.
+
+- Ask the **Narrator** something like *The crowd rises. She last played here eight years ago. Write one line of voiceover.* Give one off-screen fact in its own sentence. For simple time phrases Studio prepares two readings from those words. The narrator chooses whether to lead with the time or keep the line as written. Read it over the picture and check the meaning. A selected reading can be verbatim.
+- Ask the **Store Copywriter** something like *Write one store sentence for a solo prototype about restoring old bicycles.* Give the activity, solo or single-player scope and current development status. The specialist chooses the opening and first verb. Studio checks that verb and keeps the supplied object and setting. This makes a draft, with no announcement or publication.
+
+Other requests, including a different voice or style, a word budget, a Canvas brief, a project guide or an accepted decision, can use the regular conversation. Check the reply yourself. The language checks can miss a constraint or reject a valid reading.
 
 For one undated private screening of a silent film, the Social Media Specialist can choose a private invitation and draft a viewer question. A single stated weekday can be retained. A tight word limit can leave out the question. A labeled Studio starter is available if neither response fits the format and the starter fits the limit. Review all details before sharing. This is a private writing task.
 
