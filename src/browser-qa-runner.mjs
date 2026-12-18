@@ -388,8 +388,9 @@ async function playtest(chromium, executable, origin, plan, footage, guard) {
   const logs = [];
   return usePlaytest(chromium, executable, origin, plan.profile, async ({ frame, page, errors, browserVersion }) => {
     let passed = 0;
-    let stopRecording = plan.record && await footage?.capture(page).catch(() => null);
+    let recording = plan.record && await footage?.capture(page).catch(() => null);
     let capture, inputs = 0;
+    const hold = ms => recording && inputs ? recording.hold(ms) : wait(ms);
     let observedText, observedOption, layoutProblem, layoutIssue, sceneProblem;
     const pixels = [];
     for (const step of plan.steps) {
@@ -419,11 +420,11 @@ async function playtest(chromium, executable, origin, plan, footage, guard) {
               sceneProblem = await beforeMove(frame, page, plan.cinematicReturn);
               if (sceneProblem) break;
             }
-            if (plan.record && (!plan.opening || inputs < 2)) await wait(plan.pauseMs ?? 700);
-            if (plan.opening && inputs === 1 && stopRecording) {
+            if (plan.record && (!plan.opening || inputs < 2)) await hold(plan.pauseMs ?? 700);
+            if (plan.opening && inputs === 1 && recording) {
               // Stop before the second move, then finish testing the remaining decisions off camera.
-              capture = await stopRecording().catch(() => null);
-              stopRecording = null;
+              capture = await recording.stop().catch(() => null);
+              recording = null;
             }
             inputs++;
             if (origin.eventName || origin.sceneUrl) await frame.evaluate(operation => {
@@ -457,8 +458,8 @@ async function playtest(chromium, executable, origin, plan, footage, guard) {
       passed++;
       if (errors.length) break;
     }
-    if (plan.record && !plan.opening && passed === plan.steps.length && !errors.length) await wait(Math.max(1100, plan.pauseMs ?? 700));
-    if (stopRecording) capture = await stopRecording().catch(() => null);
+    if (plan.record && !plan.opening && passed === plan.steps.length && !errors.length) await hold(Math.max(1100, plan.pauseMs ?? 700));
+    if (recording) capture = await recording.stop().catch(() => null);
     const screenshot = await page.screenshot({ type: 'png', timeout: 5000 });
     return { outcome: passed === plan.steps.length && !errors.length ? 'passed' : 'failed', passed,
       capture, ...(sceneProblem && { sceneProblem }),

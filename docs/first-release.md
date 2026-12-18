@@ -1512,6 +1512,8 @@ Studio looks for up to three connected approaches in the first 180 m around the 
 
 Use the arrows, WASD or the touch pad. **Reset** or **R** returns to launch. **Boat tools** includes a view from in front of the bow, motor and spray audio, weather playback, a manual camera where recording is supported and **Leave boat**. From the explorer choose **Pilot boat** or **Sea rescue** to board again. Weather controls change the conditions while the boat continues to move. For a planned camera path, leave the boat first.
 
+If the open sea is slow, choose **Boat tools → Sea detail → Faster play**. This draws a simpler ocean at 65% of the original width and height. The instruments and touch controls keep their size. **Auto** starts at full detail and can switch down after a series of slow frames. Reset the rescue to try full detail again. **Full** keeps the original view. The in-game camera always switches to full detail for preview and recording. This setting does not change the speed of the current, the way the hull moves or the test for taking a crew aboard.
+
 The launch samples the authored wave surface at six positions and integrates buoyancy, damping, pitch, roll, propulsion, drag, current and wind at 90 steps per simulated second. A separate 97 × 97 grid follows the boat and carries the wake with the current. The wake displaces the rendered surface and fades after passage. Hull buoyancy uses the authored waves alone.
 
 For a visible shoreline response, enable **Depth-aware coastal waves** or **Extend water across connected terrain** before saving. Build a new Three.js revision or download its Godot boat project. Run parallel to the bank, then slow down to watch the wake arrive. It slows in shallows, reflects off dry cells and leaves foam on the water side. A dark wet strip, sand and exposed rock mark the still-water elevation and steep slopes. The colors come from terrain height and slope.
@@ -3278,6 +3280,8 @@ For an existing game, open a passing step-based browser report in Workbench. Cho
 | Quick, also used on new custom code games | 0.7 s | 1.1 s |
 | Measured | 1.8 s | 1.8 s |
 | Story | 3.5 s | 3.5 s |
+
+If Chromium stops sending frames between moves, the recorder checks the game view during the existing pause. This can preserve a change that would disappear on the next tap. A busy machine can still miss fast action.
 
 Studio offers paces that leave room under 25 seconds. Actual page and assertion delays also count. Capture buffers up to 48 MiB of compressed frames. A failed test keeps its screenshot and report. Only a pass can produce a silent H.264 MP4, limited to 32 MiB. A recording problem leaves the test result intact and the report offers a fresh attempt. Watch the clip before using it. A passing test does not evaluate how well the footage tells the story.
 

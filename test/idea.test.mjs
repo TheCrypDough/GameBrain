@@ -1948,6 +1948,32 @@ const badReset = game.replace('count.textContent = 0', 'count.textContent = 2');
 const resetPatch = (before, after) => ({ summary: 'Reset starts at the wrong count.', check: 'Tap restart.',
   before: 'count.textContent = ' + before, after: 'count.textContent = ' + after });
 
+test('a quiet browser still records the visible result between two moves', async () => {
+  // The compositor never sends a screencast frame. The middle screen must
+  // survive even though the final screen is back at the start.
+  const sent = [];
+  const session = { on() {}, async send(method) { sent.push(method); }, async detach() { sent.push('detach'); } };
+  let screen = 'Start';
+  const page = {
+    context: () => ({ newCDPSession: async () => session }),
+    evaluate: async () => {},
+    viewportSize: () => ({ width: 390, height: 844 }),
+    async screenshot() {
+      if (screen === 'late') throw new Error('Late sample');
+      return Buffer.from(screen);
+    }
+  };
+  const recording = await createPlaytestFootage({}).capture(page);
+  screen = 'Crew aboard';
+  await recording.hold(480);
+  screen = 'late';
+  await recording.hold(480);
+  screen = 'Start';
+  const { frames } = await recording.stop();
+  assert.deepEqual([...frames.values()].map(value => value.toString()), ['Start', 'Crew aboard', 'Start']);
+  assert.deepEqual(sent, ['Page.startScreencast', 'Page.stopScreencast', 'detach']);
+});
+
 const recordTests = Boolean(executable && process.env.GAMEBRAIN_TEST_FFMPEG === '1');
 test('Illustrated games record a complete six-move win without retries and protect the saved mission inputs',
   { skip: !recordTests }, async t => {

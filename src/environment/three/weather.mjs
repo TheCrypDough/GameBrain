@@ -4,6 +4,7 @@ import clouds from './storm-clouds.mjs';
 import waveSurface from './water-surface.mjs';
 import shore from './shore.mjs';
 import { directedFov, shotCamera } from './shot-camera.mjs';
+import { seaDetail } from './sea-detail.mjs';
 import { launchWake, wakeBed, wakeSide } from './launch-wake.mjs';
 
 const tau = 2 * Math.PI;
@@ -294,10 +295,13 @@ function waterSurface(scene, size, profile, waves, coast, region) {
   surface.computeBoundingSphere();
   surface.boundingSphere.radius += 6;
   scene.add(sea);
-  function launch(hull, state, delta, offshore) {
+  function launch(hull, state, delta, offshore, subdivisions) {
     uniforms.underway.value = Boolean(hull);
     uniforms.open_sea.value = Boolean(hull && offshore);
-    if (hull && offshore && !ocean) ocean = new THREE.PlaneGeometry(2, 2, 280, 280).rotateX(-Math.PI / 2);
+    if (hull && offshore && ocean?.parameters.widthSegments !== subdivisions) {
+      ocean?.dispose();
+      ocean = new THREE.PlaneGeometry(2, 2, subdivisions, subdivisions).rotateX(-Math.PI / 2);
+    }
     sea.geometry = hull && offshore ? ocean : surface;
     sea.frustumCulled = !region && !uniforms.open_sea.value;
     if (!hull) { wake.reset(); return; }
@@ -359,6 +363,7 @@ export function weather(renderer, scene, profile, landscape, coast, region) {
   rain.frustumCulled = false;
   scene.add(rain);
   const cloudsPass = profile.storm && stormPass(renderer, scene, profile);
+  const detail = seaDetail(renderer, () => cloudsPass?.resize(), document.getElementById('sea-detail'));
   const thunder = profile.storm?.thunder && thunderAudio(profile.seed);
   const flashLine = thunder && new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xbbd5ff }));
   if (flashLine) scene.add(flashLine);
@@ -453,7 +458,11 @@ export function weather(renderer, scene, profile, landscape, coast, region) {
   }
 
   return {
-    update, waveAt, launch: surface.launch,
+    update, waveAt,
+    launch(hull, state, delta, offshore) {
+      const subdivisions = detail(Boolean(hull && offshore), cameraRoll?.active, performance.now());
+      surface.launch(hull, state, delta, offshore, subdivisions);
+    },
     draw(camera) {
       if (poseForShot) camera = filmCamera;
       else landscape.traffic?.frame(camera);
