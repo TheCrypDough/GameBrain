@@ -31,12 +31,37 @@ for (const add of document.querySelectorAll('[data-control-question]')) {
 
 // Check a fixed publisher feed only when asked. Keep the creator's target and
 // source notes intact. Plain text enters a study only after a second choice.
-for (const search of document.querySelectorAll('[data-release-check], [data-read-timing], [data-read-control]')) {
-  const reference = search.dataset.readTiming ?? search.dataset.readControl;
+for (const panel of document.querySelectorAll('[data-delivery-guide]')) {
+  const focus=panel.querySelector('[name=deliveryCheck]');
+  const showChecks=()=>{
+    for (const row of panel.querySelectorAll('[data-check-key]')) {
+      row.hidden=Boolean(focus.value && row.dataset.checkKey!==focus.value);
+    }
+  };
+  focus.addEventListener('change',showChecks);
+  window.addEventListener('pageshow',showChecks);
+  showChecks();
+}
+
+const invite=document.querySelector('#research select[name=delivery]');
+if (invite) {
+  const showChoice=()=>{
+    for (const panel of invite.form.querySelectorAll('[data-delivery-guide]')) {
+      panel.hidden=panel.dataset.deliveryGuide!==invite.value;
+      panel.querySelector('[name=deliveryCheck]').disabled=panel.hidden;
+    }
+  };
+  invite.addEventListener('change',showChoice);
+  window.addEventListener('pageshow',showChoice);
+  showChoice();
+}
+
+for (const search of document.querySelectorAll('[data-release-check], [data-read-timing], [data-read-control], [data-read-delivery]')) {
+  const reference = search.dataset.readTiming ?? search.dataset.readControl ?? search.dataset.readDelivery;
   const block = search.closest('[data-public-release], [data-timing-reference], [data-guide-page]');
   const notice = block.querySelector('[role=status]');
   const link = block.querySelector('[data-release-link]');
-  const add = block.querySelector('[data-add-release], [data-add-timing], [data-add-control]');
+  const add = block.querySelector('[data-add-release], [data-add-timing], [data-add-control], [data-add-delivery]');
   const form = search.form;
   const docs = form.elements.namedItem('docs');
   let citation = '';

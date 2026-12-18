@@ -93,7 +93,8 @@ import { pairOfCues, panelArtist } from './panel-pair.mjs';
 import { replyWords } from './short-replies.mjs';
 import { specialistMessageLimit } from './specialist-conversations.mjs';
 import { toolCandidateLimit, toolQueryLimit, toolQuestionLimit, toolResearchRoleId } from './tool-search.mjs';
-import { canConsultSpecialists, engineReference, findSpecialist, leadershipNames, specialistConsultant, specialistTeams, studioLeadership } from './specialist-roster.mjs';
+import { deliveryReference, deliveryRoles, researchReference } from './delivery-research.mjs';
+import { canConsultSpecialists, findSpecialist, leadershipNames, specialistConsultant, specialistTeams, studioLeadership } from './specialist-roster.mjs';
 import { noteScope } from './study-advice.mjs';
 import { researchSources } from './engine-research.mjs';
 import { changes, runLabel } from './research-evidence.mjs';
@@ -7831,8 +7832,32 @@ function controlPanel(path, roleId) {
   </details>`;
 }
 
+function deliveryGuide(base,role,invite) {
+  const {product,guide,docs,checks}=deliveryReference(role);
+  const label = key => key === 'deck' ? 'Steam Deck' : key[0].toUpperCase() + key.slice(1);
+  return `<details data-delivery-guide="${e(role.id)}" class="study-evidence"${invite?' hidden':''}>
+    <summary>${e(product)} · Reference and tests</summary>
+    <div data-guide-page>
+      <a target="_blank" rel="noreferrer" href="${e(docs)}">${e(guide)} ↗</a>
+      <p>Check a note against ${e(new URL(docs).hostname)}. Your project details stay in Studio.</p>
+      <button class="quiet" type="button" data-read-delivery="${base}/team/${e(role.id)}/delivery">Check guide</button>
+      <p role="status"></p>
+      <button class="quiet" type="button" data-add-delivery hidden>Add note to sources</button>
+    </div>
+    <label>Focus for this study
+      <select name="deliveryCheck"${invite?' disabled':''}>
+        <option value="">Let the specialist choose</option>
+        ${Object.keys(checks).map(key=>`<option value="${e(key)}">${e(label(key))}</option>`).join('')}
+      </select>
+    </label>
+    <ul aria-label="Checks you can try" aria-live="polite">${Object.entries(checks).map(([key,line])=>
+      `<li data-check-key="${e(key)}"><strong>${e(label(key))}</strong> ${e(line)}</li>`).join('')}</ul>
+  </details>`;
+}
+
 function researchPanel(base, role, scope, performance, trackers, crew) {
-  const engine = engineReference(role);
+  const engine = researchReference(role);
+  const delivery = deliveryReference(role);
   if (!engine) return '';
   const feed = releaseSource(role.id);
   const timing = timingReference(role.id);
@@ -7857,13 +7882,15 @@ function researchPanel(base, role, scope, performance, trackers, crew) {
       </div>`;
   const references = `    ${releaseLink(release)}
     <p>Bring a version and at least one source. Each researcher reads their own excerpt. The specialist compares findings, a fixes specialist designs a reversible test and an independent reviewer checks the claims.</p>
-    <div class="row">${engine.docs ? `<a target="_blank" rel="noreferrer" href="${e(engine.docs)}">${role.id === 'brutal-specialist' ? 'Integration guide' : 'Documentation'} ↗</a>` : ''}
+    <div class="row">${engine.docs ? `<a target="_blank" rel="noreferrer" href="${e(engine.docs)}">${delivery ? e(delivery.guide) : role.id === 'brutal-specialist' ? 'Integration guide' : 'Documentation'} ↗</a>` : ''}
       ${feed ? `<a target="_blank" rel="noreferrer" href="${e(feed.url)}">${e(feed.label)} ↗</a>` : ''}
       ${engine.forum ? `<a target="_blank" rel="noreferrer" href="${e(engine.forum)}">Engine forum ↗</a>` : ''}
       <a target="_blank" rel="noreferrer" href="https://www.reddit.com/search/">Reddit ↗</a>
       <a target="_blank" rel="noopener" href="${base}/tools">Search GitHub ↗</a></div>`;
   return `<details class="panel engine-study" id="research"${performance || crew ? ' open' : ''}>
     <summary>Investigate a problem with the team</summary>
+    ${delivery ? `<p>Bring a build or export and the setup where you noticed the problem. The team will suggest a check.
+      Leave out credentials, confidential partner materials and private device identifiers.</p>` : ''}
     ${crew ? `<div class="study-evidence">
       <strong>From your crew request${crew.label ? ' · '+e(crew.label) : ''}</strong>
       <p>Check your question and add a source. The lead’s suggestion stays separate.</p>
@@ -7886,15 +7913,20 @@ function researchPanel(base, role, scope, performance, trackers, crew) {
       <input type="hidden" name="requestId" value="${randomUUID()}"><input type="hidden" name="scopeId" value="${scope.id}">
       <div class="research-fields">
         ${role.id === 'custom-engine-specialist' ? '<label>Engine name<input name="engineName" maxlength="80" required></label>' : ''}
-        <label>${engine.product ?? 'Engine'} version<input name="version" maxlength="80" value="${e(performance?.version ?? crew?.version ?? '')}" required${release ? ' list="release-versions"' : ''}></label>
+        <label>${delivery ? e(delivery.label) : e(engine.product ?? 'Engine')+' version'}<input name="version" maxlength="80" value="${e(performance?.version ?? crew?.version ?? '')}" required${release ? ' list="release-versions"' : ''}></label>
         ${release ? `<datalist id="release-versions"><option value="${e(release.version)}">${e(release.label)}</option></datalist>` : ''}
         ${role.id === 'unreal-specialist' ? `<label>Unreal project target<select name="editorChannel">
           <option value="">Any channel</option><option value="stable">Stable</option><option value="preview">Preview</option></select></label>` : ''}
-        <label>${performance ? 'Target setup' : 'Target platform'}<input name="target" placeholder="Windows, Linux, macOS…" maxlength="100" value="${e(performance?.target ?? crew?.target ?? '')}" required></label>
+        <label>${performance || delivery ? 'Target setup' : 'Target platform'}<input name="target" placeholder="${delivery ? 'Device or player and build' : 'Windows, Linux, macOS…'}" maxlength="100" value="${e(performance?.target ?? crew?.target ?? '')}" required></label>
       </div>
       ${area('problem', performance ? 'Your question for the team' : 'What happened and what did you expect?', 600, performance?.problem ?? (crew?.brief.length<=600 ? crew.brief : ''))}
       ${crew ? references : ''}
-      ${performance ? '' : controlPanel(path, role.id)}
+      ${performance || delivery ? '' : `<label>Invite a delivery specialist
+        <select name="delivery"><option value="">Use the engine team alone</option>
+          ${deliveryRoles.map(person => `<option value="${person.id}">${e(person.name)}</option>`).join('')}</select></label>
+        <p class="muted">Optional. This person reads the same notes and suggests a platform or playback check before the engine team replies.</p>
+        ${deliveryRoles.map(person=>deliveryGuide(base,person,true)).join('')}`}
+      ${performance ? '' : delivery ? deliveryGuide(base,role,false) : controlPanel(path, role.id)}
       ${timing ? `<details data-timing-reference${performance ? ' open' : ''}>
         <summary>Animation timing reference</summary>
         <a target="_blank" rel="noreferrer" href="${e(timing.source)}">${e(timing.label)} ↗</a>
@@ -9467,6 +9499,12 @@ function researchResults(project, mission, scope) {
       </details>
       <a href="${index}/${e(sourceId)}#evidence">Back to ${sourceId === run.missionId ? 'the original run' : 'the investigation'}</a></section>`;
   }
+  const target = study && deliveryReference(findSpecialist(study.roleId));
+  if (target) return `<section id="evidence" class="review engine-study">
+    <h2>Try it on the target</h2><p>${e(study.engine)} · ${e(study.version)} · ${e(study.target)}</p>
+    <p>The team worked from your notes. This study did not run a build, play a video or verify delivery.</p>
+    <p>Use an unchanged copy first. Repeat the same steps after the proposed change, then undo it. Record what you observed.</p>
+    <a href="${base}/team/${study.roleId}">Discuss the result with the ${e(findSpecialist(study.roleId).name)}</a></section>`;
   const repeat = mission.research.repeat && repeatPanel(index, mission.id, scope, mission.research.repeat);
   if (repeat && !records.length && !discussions.length) return repeat;
   const destination = study?.engine === 'Blender' ? base + '/content/' +
@@ -9742,6 +9780,8 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
       ${controlCheckPanel(index, mission, scope)}
       ${mission.engineStudy && !mission.research?.review ? `<details class="review" ${mission.complete ? '' : 'open'}><summary>${e(mission.engineStudy.engine)} · ${e(mission.engineStudy.version)}${mission.engineStudy.editorChannel ? ' ' + e(mission.engineStudy.editorChannel) : ''} · ${e(mission.engineStudy.target)}</summary>
         ${releaseLink(mission.engineStudy.release)}
+        ${mission.engineStudy.delivery ? `<p>Checking delivery with the ${e(findSpecialist(mission.engineStudy.delivery).name)}.</p>` : ''}
+        ${mission.engineStudy.deliveryCheck ? `<p>Requested check · ${e(deliveryReference(findSpecialist(mission.engineStudy.delivery ?? mission.engineStudy.roleId)).checks[mission.engineStudy.deliveryCheck])}</p>` : ''}
         ${mission.crewSource ? `<p><a href="${index}/${e(mission.crewSource.missionId)}#task-${e(mission.crewSource.taskId)}">Original Project Lead suggestion</a></p>` : ''}
         ${mission.performanceReview ? `<p>Measured on the Studio host · ${e(mission.engineStudy.measurement)}</p>
           <a href="${index}/${e(mission.performanceReview)}">Original timing review</a>` : ''}

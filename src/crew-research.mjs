@@ -1,4 +1,5 @@
-import { engineReference, findSpecialist } from './specialist-roster.mjs';
+import { findSpecialist } from './specialist-roster.mjs';
+import { researchReference } from './delivery-research.mjs';
 import { researchSetup } from './engine-mentions.mjs';
 import { StudioError } from './studio-fields.mjs';
 
@@ -6,7 +7,7 @@ import { StudioError } from './studio-fields.mjs';
 // never become a source, a version choice or a request to a public service.
 export function researchRoles(crew) {
   if (!Array.isArray(crew?.people) || (crew.later !== undefined && !Array.isArray(crew.later))) return [];
-  return [...new Set([...crew.people, ...(crew.later ?? [])])].map(findSpecialist).filter(role => role && engineReference(role));
+  return [...new Set([...crew.people, ...(crew.later ?? [])])].map(findSpecialist).filter(role => role && researchReference(role));
 }
 
 export function completedCrew(db,projectId,taskId) {
@@ -23,7 +24,7 @@ export function completedCrew(db,projectId,taskId) {
 export function fromCrew(db,projectId,taskId,role) {
   const row = completedCrew(db, projectId, taskId);
   if(!role || !researchRoles(row?.crew).includes(role)) {
-    throw new StudioError('Open an engine from a completed Project Lead suggestion in this project.',404);
+    throw new StudioError('Open a research specialist from a completed Project Lead suggestion in this project.',404);
   }
   return {taskId,missionId:row.id,label:row.label,brief:row.goal,...researchSetup(role,row.goal)};
 }

@@ -70,7 +70,8 @@ import { releaseTarget } from './release-targets.mjs';
 import { steamCampaignUrl } from './steam-campaign.mjs';
 import { downloadSteamKit, prepareSteamDepot, steamKitInput } from './steam-kit.mjs';
 import { createSteamInstallCheck, steamInstallSelection } from './steam-install.mjs';
-import { canConsultSpecialists, departments, engineReference, findSpecialist, specialistConsultant } from './specialist-roster.mjs';
+import { researchReference, readDeliveryReference } from './delivery-research.mjs';
+import { canConsultSpecialists, departments, findSpecialist, specialistConsultant } from './specialist-roster.mjs';
 import { createSourceReviewRunner, sourceSpecialist } from './source-review.mjs';
 import { listSourceFolder, readSelected, suggestSourceFiles } from './source-files.mjs';
 import { createStudioSessions } from './studio-sessions.mjs';
@@ -303,7 +304,7 @@ const releaseCheckInRoute = new RegExp(`^/studio/projects/(${uuid})/conversation
 const canvasReplyPlanRoute = new RegExp(`^/studio/projects/(${uuid})/conversation/plan/(${uuid})$`);
 const gameDesignRoute = new RegExp(`^/studio/projects/(${uuid})/game-design(?:/([1-9][0-9]{0,14})(?:/(download|plan))?)?$`);
 const panelRoute = new RegExp(`^/studio/projects/(${uuid})/team/storyboard-artist/(${uuid})/camera(/stills|/kit|/blender|/blender/keep)?$`);
-const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share|/(guides|model|research|topic|release|timing|control|issues|discussion))?)?$`);
+const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share|/(guides|model|research|topic|release|timing|control|delivery|issues|discussion))?)?$`);
 const projectToolsRoute = new RegExp(`^/studio/projects/(${uuid})/tools(?:/(?:(suggest)|(${uuid})(?:/(review))?))?$`);
 const portraitRoute = new RegExp(`^/studio/projects/(${uuid})/characters/([a-z][a-z0-9-]{0,31})/studio(?:/(timing|screen|play|voice|sync|godot|comparison))?$`);
 const castingRoute = new RegExp(`^/studio/projects/(${uuid})/casting(?:/(${uuid})(?:/(timing))?)?$`);
@@ -816,7 +817,7 @@ function canConveneDesktopStartup(runner, scope) {
 
 export function createStudioServer({ store, accessKey, runner = createOpenBotClient(), privateOrigin, publicPlayerOrigin, reviewMedia, webBuilds, prototypeWorkspace,
   libraryFiles, workbenchFiles, npcPreview, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, earth, terrain, city, nedo, nedoRunner, genie, motion, gameplay, environmentScratchRoot, blenderSequence,
-  githubToolSearch = createGitHubToolSearch(), forumRequest, releaseRequest, timingRequest, controlRequest, issueRequest, polyHaven = createPolyHaven(),
+  githubToolSearch = createGitHubToolSearch(), forumRequest, releaseRequest, timingRequest, controlRequest, deliveryRequest, issueRequest, polyHaven = createPolyHaven(),
   missionDispatch = true, publicNpcs = false, screeningClock = Date.now, dictationModel }) {
   if (typeof accessKey !== 'string' || accessKey.length < 20 || accessKey.length > 256) {
     throw new Error('The Studio access key must be 20–256 characters.');
@@ -7311,7 +7312,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             const history = conversations.thread(projectId, roleId, Number(url.searchParams.get('page') ?? 1),panel);
             const voice = enabled && enableDictation(response);
-            if (enabled && !voice && engineReference(role)) response.setHeader('Content-Security-Policy',
+            if (enabled && !voice && researchReference(role)) response.setHeader('Content-Security-Policy',
               response.getHeader('Content-Security-Policy') + "; script-src 'self'; connect-src 'self'");
             return page(response, specialistConversationPage(project, role, history, scope, libraryFiles && {
               active: conversations.guides(projectId, roleId), available: store.library.references(projectId)
@@ -7335,8 +7336,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (check() !== repo) throw new StudioError('Review the current repository selection.',409);
             return canvasReply(response,result);
           }
-          if (method === 'POST' && ['topic', 'release', 'timing', 'control'].includes(settings)) {
-            if (settings === 'control' && url.search) throw new StudioError('Choose a fixed reference.');
+          if (method === 'POST' && ['topic', 'release', 'timing', 'control', 'delivery'].includes(settings)) {
+            if (['control', 'delivery'].includes(settings) && url.search) throw new StudioError('Choose a fixed reference.');
             const fixed = settings !== 'topic';
             const channels = url.searchParams.getAll('channel');
             if (settings === 'release' && channels.length > 1) throw new StudioError('Choose one release channel.');
@@ -7348,6 +7349,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             check();
             const result = settings === 'timing' ? await readTimingReference(role.id, timingRequest)
               : settings === 'control' ? await readControlReference(role.id, controlRequest)
+              : settings === 'delivery' ? await readDeliveryReference(role.id, deliveryRequest)
               : settings === 'release' ? await fetchEngineRelease(role.id, releaseRequest, channels[0])
               : { posts: await publicTopic(role, topic, forumRequest) };
             check();
@@ -7355,7 +7357,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           if (method === 'POST' && settings === 'research') {
             const fields = await formData(request, 48 * 1024, role.id === 'custom-engine-specialist' ?
-              [...researchFields, 'engineName'] : role.id === 'unreal-specialist' ? [...researchFields, 'editorChannel'] : researchFields, ['handoff']);
+              [...researchFields, 'engineName'] : role.id === 'unreal-specialist' ? [...researchFields, 'editorChannel'] : researchFields, ['handoff', 'delivery', 'deliveryCheck']);
             if (performance !== undefined) fields.performanceReview = performance;
             if (crewSource !== undefined) fields.crewSource = crewSource;
             if (!enabled || !runner.validateTask || !await runner.localTextReady?.()) {

@@ -4,7 +4,7 @@ The owner directs four studio leaders and thirteen departments. As of December 1
 
 ## Studio organization
 
-Start from [Studio team](first-release.md#assemble-a-crew-in-studio-team) to choose a lead, build an ordered crew across departments and bring back a recent lineup. Choose an engine specialist for troubleshooting. Open a source review separately to bring evidence to the researchers. The review councils stay attached to a particular revision.
+Start from [Studio team](first-release.md#assemble-a-crew-in-studio-team) to choose a lead, build an ordered crew across departments and bring back a recent lineup. For troubleshooting, choose the engine or [delivery specialist](first-release.md#investigate-delivery-on-a-device-or-in-a-film-player) for your setup. A source review can bring the two together with researchers, a fixes specialist and an independent reviewer. The review councils stay attached to a particular revision.
 
 If you have a direction but no crew in mind, [ask the Project Lead](first-release.md#ask-the-project-lead-to-suggest-a-crew). Studio matches names and common terms in your brief. A local model picks a lead and additional specialists, proposes the order and gives each person a task. You can adjust the proposal before asking the crew.
 

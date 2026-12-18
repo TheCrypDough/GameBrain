@@ -1,19 +1,27 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { namedVersions, researchSetup } from '../src/engine-mentions.mjs';
+import { researchReference, deliveryRoles } from '../src/delivery-research.mjs';
 import { researchRoles } from '../src/crew-research.mjs';
 import { engineReference, findSpecialist, specialistTeams } from '../src/specialist-roster.mjs';
 
 test('the crew offers each eligible research role once, including extra engine and film specialists', () => {
   const roles = specialistTeams.flatMap(team => team.specialists);
-  const eligible = roles.filter(engineReference);
+  const eligible = roles.filter(researchReference);
   const people = roles.map(role => role.id);
   assert.ok(eligible.length >= 24);
   assert.deepEqual(researchRoles({ people: people.slice(0, 6), later: [...people.slice(6), ...people, 'unknown'] }), eligible);
   assert.deepEqual(researchRoles({ people: ['dreamer'], why: 'Godot 4.8' }), []);
   assert.deepEqual(researchRoles({ people: 'godot-specialist' }), []);
   assert.throws(() => researchSetup(findSpecialist('dreamer'), 'Use UE5.'), /engine specialist/u);
-  for (const role of eligible) {
+  for (const role of deliveryRoles) {
+    assert.ok(eligible.includes(role));
+    assert.deepEqual(researchSetup(role,'Godot 4.8 and PlayStation 5 on Windows'),{version:'',target:''});
+  }
+  assert.deepEqual(namedVersions(findSpecialist('playstation-release-specialist'),'On PlayStation 5'),[]);
+  assert.deepEqual(namedVersions(findSpecialist('nintendo-switch-release-specialist'),'On Nintendo Switch 2'),[]);
+  assert.deepEqual(namedVersions(findSpecialist('ios-release-specialist'),'For iOS 19.1 only'),['19.1']);
+  for (const role of eligible.filter(engineReference)) {
     const name = engineReference(role).product ?? role.name.replace(/ Specialist$/u, '');
     const check = researchSetup(role, name + ' v1.2.3 on Android');
     assert.deepEqual(check, { version: name === 'Custom Engine' ? '' : '1.2.3', target: 'Android' }, role.name);

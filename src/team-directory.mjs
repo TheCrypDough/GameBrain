@@ -3,6 +3,7 @@ import { roleSearch } from './crew-search.mjs';
 import { roleTerms } from './crew-vocabulary.mjs';
 import { guidedCrewLimit, handoffLeads } from './creative-guide.mjs';
 import { specialistMessageLimit } from './specialist-conversations.mjs';
+import { deliveryReference } from './delivery-research.mjs';
 import { engineReference, findSpecialist, specialistTeams, studioLeadership } from './specialist-roster.mjs';
 
 // These are starting orders the creator can change. No task is drafted
@@ -13,6 +14,7 @@ export const lineups = [
   ['Playable scene','creative-director','storyboard-artist','gameplay-designer','sound-effects-designer','editor'],
   ['Living character','narrative-worlds-lead','npc-writer','dialogue-specialist','voice-specialist','npc-behavior-engineer','animator'],
   ['Engine problem','engineering-lead','documentation-researcher','forum-researcher','reddit-researcher','open-source-scout','custom-engine-specialist','workarounds-and-fixes-specialist'],
+  ['Platform or film delivery','release-distribution-lead','documentation-researcher','forum-researcher','reddit-researcher','open-source-scout','steam-release-specialist','workarounds-and-fixes-specialist'],
   ['Launch plan','marketing-audience-lead','audience-researcher','trailer-and-shorts-producer','store-copywriter','launch-producer']
 ];
 
@@ -36,7 +38,7 @@ export function studioTeam(project, query, { scope, enabled, latest, history }, 
     const info=activity.get(id);
     const signals=[info?.questions && info.questions+(info.questions===1?' question':' questions'),
       info?.guides && info.guides+(info.guides===1?' guide':' guides')].filter(Boolean);
-    return `<li class="tr-member" data-person="${id}"${engineReference(role)?' data-research':''} data-terms="${e(terms(role))}">
+    return `<li class="tr-member" data-person="${id}"${engineReference(role)?' data-research="engine"':deliveryReference(role)?' data-research="delivery"':''} data-terms="${e(terms(role))}">
       <div><a href="${path}/${id}">${e(name)}</a>
         ${signals.length?`<small>${e(signals.join(' · '))}</small>`:''}
         <p>${e(focus)}</p></div>
@@ -115,7 +117,7 @@ export function studioTeam(project, query, { scope, enabled, latest, history }, 
             </select><button type="button" id="team-load" disabled>Use</button>
           </div>
           <div id="team-engine" hidden>
-            <label for="team-platform">Who knows your engine?</label>
+            <label for="team-platform">Choose your research specialist</label>
             <select id="team-platform"><option value="">Choose a specialist</option></select>
             <p>Here the crew plans a test without searching outside Studio.</p>
             <a id="team-study" target="_blank" rel="noopener" hidden>Investigate with sources ↗</a>

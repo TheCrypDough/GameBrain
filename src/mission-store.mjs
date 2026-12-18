@@ -105,6 +105,7 @@ import { announcementLimits } from './project-announcement-store.mjs';
 import { canDebrief, debriefQuestionLimit, defaultDebriefQuestion, productionDebrief } from './production-debrief.mjs';
 import { toolQuestionLimit, toolResearchRoleId, toolSearchPlanLimit } from './tool-search.mjs';
 import { fromCrew } from './crew-research.mjs';
+import { deliveryReference, deliveryAssessment } from './delivery-research.mjs';
 import { engineStudy, evidenceCrew, researchCrew } from './engine-research.mjs';
 import { researchRecords } from './research-evidence.mjs';
 import { inputCrew } from './control-feedback.mjs';
@@ -2455,7 +2456,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const task = { specialist: role.name, agentId: specialistConsultant.id, action: 'plan', instructions };
       const input = experimentWork(projectId, role, current);
       input.engineResearch = index ? reference : request;
-      if (performanceReview || origin) delete input.specialistWork.project.title;
+      if (performanceReview || origin || study.delivery || deliveryReference(findSpecialist(study.roleId))) delete input.specialistWork.project.title;
       if (review) input.specialistWork.engineEvidence = { stage, packet };
       else input.specialistWork.engineStudy = { ...study, stage, sources: sources ?? study.sources };
       validateTask(task, input);
@@ -7574,6 +7575,13 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         catch { return {blockedReason:'Check the sound brief, its source and current permissions before continuing.'}; }
       }
       if (input?.engineResearch) {
+        const study = input.specialistWork?.engineStudy;
+        if (study?.stage === 'experiment') {
+          try {
+            const selected = deliveryAssessment(db, claim.project_id, claim.mission_id, study);
+            if (selected) study.deliveryCheck = selected.key;
+          } catch { return { blockedReason: 'Recheck the delivery specialist’s completed assessment.' }; }
+        }
         try {
           const measured = checkStudy(claim.project_id, input);
           if (measured) input.specialistWork.engineStudy.importResult = measured;
@@ -7976,7 +7984,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       }
       const rehearsalLead = input?.rehearsalRequest && claim.position === (input.rehearsalRequest.comparisonId ? 4 : 3);
       const researchStage = input?.specialistWork?.engineStudy?.stage ?? input?.specialistWork?.engineEvidence?.stage;
-      const researchReports = ['engine', 'review', 'lead', 'control-result'].includes(researchStage);
+      const researchReports = ['engine', 'delivery', 'review', 'lead', 'control-result'].includes(researchStage);
       const auditionLead = input?.voiceAudition && claim.position === 5;
       const shotTeam = (input?.shotStudy || input?.radioTeam || input?.casting || input?.syncReview) && claim.position > 1;
       const collate = shotTeam || auditionLead || researchReports || rehearsalLead || readerReview || releaseTeam || input?.leadReview || input?.council?.seat === 'improvement' || compareLead;

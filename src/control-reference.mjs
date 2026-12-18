@@ -1,4 +1,4 @@
-import { limitedBody } from './provider-http.mjs';
+import { checkManual } from './manual-check.mjs';
 import { StudioError } from './studio-fields.mjs';
 
 // One public reference per engine. The Studio host only checks for the
@@ -177,30 +177,10 @@ export function controlReference(roleId) {
     host: card.anchors && new URL(card.url).hostname };
 }
 
-const compact = text => text.toLowerCase().replace(/\s+/gu, '');
-
 export async function readControlReference(roleId, request = fetch) {
   const card = guide(roleId);
   if (!card?.anchors) throw new StudioError('Open the manual for this engine and select an excerpt yourself.');
-  try {
-    const response = await request(card.url, {
-      method: 'GET', redirect: 'error', credentials: 'omit',
-      headers: { 'User-Agent': 'GameBrain Studio', Accept: 'text/html,text/plain' },
-      signal: AbortSignal.timeout(10000)
-    });
-    if (!response.ok || response.redirected ||
-        !/^(?:text\/(?:html|plain)|application\/xhtml\+xml)(?:;|$)/iu.test(response.headers.get('content-type') ?? '')) {
-      await response.body?.cancel();
-      throw new Error();
-    }
-    const chunks = [];
-    for await (const part of limitedBody(response.body, 2 * 1024 * 1024, 'Input reference')) chunks.push(part);
-    const page = compact(Buffer.concat(chunks).toString('utf8').replace(/<[^<>]{1,768}>/gu, ''));
-    if (!card.anchors.every(term => page.includes(compact(term)))) throw new Error();
-    return { label: card.label, source: card.source ?? card.url, fact: card.fact, checked: new Date().toISOString().slice(0, 10) };
-  } catch {
-    throw new StudioError('The input reference was unavailable or changed. Open the manual before adding a note.', 502);
-  }
+  return checkManual(card, request);
 }
 
 export function controlExercise(roleId) {

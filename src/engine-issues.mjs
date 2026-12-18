@@ -1,13 +1,13 @@
 import { providerJson } from './provider-http.mjs';
 import { StudioError } from './studio-fields.mjs';
-import { engineReference } from './specialist-roster.mjs';
+import { researchReference } from './delivery-research.mjs';
 import { issueRepository } from './engine-release-reader.mjs';
 import { repositoryName } from './tool-search.mjs';
 
 // A public engine tracker or a result this project already saved. Do not
 // interpret a form value, issue, model response or redirect as a repository.
 export function issueSources(role, tools, projectId) {
-  if (!engineReference(role)) return [];
+  if (!researchReference(role)) return [];
   const choices = [];
   const primary = issueRepository(role.id);
   if (primary) choices.push({ key:'engine', name:primary });
