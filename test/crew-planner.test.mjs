@@ -33,7 +33,7 @@ test('each example pairs two installed skills with different work', () => {
       tasks.add(work);
     }
   }
-  assert.equal(names.size,34);
+  assert.equal(names.size,36);
   assert.equal(pairs.size,situations.length);
   assert.equal(tasks.size,2*situations.length);
 });
@@ -64,11 +64,15 @@ test('portable lineups only carry active roster names in order, with one separat
 test('the offline planner includes a fixed directory, two protected inline resources and no project client',async()=>{
   const [html,second]=await Promise.all([crewPlanner(),crewPlanner()]);
   assert.ok(html===second);
-  // Keep the original directory's size limit. Ten additional, script-free
-  // examples have a separate allowance of less than 900 bytes each on average.
+  // Keep the original directory's size limit. Allow 9 kB more for ten
+  // script-free methods and the two new crew comparisons together.
   const extra=html.match(/<dt>Another situation<dd>[\s\S]*?(?=<dt>Handoff<dd>)/gu)??[];
   assert.equal(extra.length,10);
-  const expansion=Buffer.byteLength(extra.join(''));
+  const comparisons=situations.filter(([,a,b])=>
+    (a==='gameplay-designer' && b==='npc-behavior-engineer') ||
+    (a==='cinematics-editorial-lead' && b==='continuity-editor'));
+  assert.equal(comparisons.length,2);
+  const expansion=Buffer.byteLength(extra.join('')+comparisons.flat().join(''));
   assert.ok(expansion<9000);
   assert.ok(Buffer.byteLength(html)-expansion<440000);
   assert.equal((html.match(/class="tr-method"/gu)??[]).length,people.length+3);

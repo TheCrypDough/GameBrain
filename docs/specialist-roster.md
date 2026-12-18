@@ -132,6 +132,8 @@ Edition 1.3.0 updates 14 guides. Ten offer **Another situation** with a separate
 
 For a game, ask the NPC Behavior Engineer “Two attendants both claim the only chair. How can I test who gets to sit down?” Check whether the losing character waits and whether the winner can leave without stranding the seat. For a film, ask the Cutaway and Sequence Planner “We cut away as a package changes hands. How do I match the frame where the package comes back into view?” Use an uninterrupted take to work out how far the gesture should have advanced.
 
+Open **Team → Compare two roles** to see why two people can work on the same problem. In **Who gets the last seat?**, the Gameplay Designer gives the player a choice while the NPC Behavior Engineer verifies a single claim. In **The courier changes direction**, the Cinematics & Editorial Lead preserves screen travel while the Continuity Editor checks the satchel and grip.
+
 Four other specialists cover more of the same job. The Casting Director separates performance from recording quality. The Makeup Designer works in story order. The Cloth and Deformation Specialist distinguishes skinning from simulation. The World Model and Backdrop Specialist compares relative movement across depth layers.
 
 These are suggestions for the first question. The model can choose to answer separately. A request with its own format can still use the relevant method without receiving the prepared answer. An existing project brief, earlier messages or a saved decision keep the ordinary conversation path. As with any changed skill, a queued job pinned to the earlier edition needs a new request. Previous answers stay as recorded.
