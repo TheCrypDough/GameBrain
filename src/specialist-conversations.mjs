@@ -8,6 +8,7 @@ import { pairOfCues, panelArtist, panelPlan, panelRequest } from './panel-pair.m
 import { requestedWords } from './short-replies.mjs';
 import { canConsultSpecialists, findSpecialist, specialistConsultant } from './specialist-roster.mjs';
 import { required, StudioError } from './studio-fields.mjs';
+import { modelRouting, updateRouting } from './subscriptions/routing.mjs';
 
 export const specialistConversationSchema = `
   CREATE TABLE specialist_message (
@@ -152,20 +153,20 @@ export function createSpecialistConversations(db, write, { project, scope, creat
     guideReferences,
     modelReference,
     taskSettings,
-    changeModel(projectId, roleId, model) {
-      if (!findSpecialist(roleId)) throw new StudioError('Specialist not found.', 404);
+    routing(projectId) {
+      project(projectId);
+      return modelRouting(projectId, db);
+    },
+    assignModels(projectId, review, model, stamp) {
       return write(() => {
         project(projectId);
-        if (!model) {
-          db.prepare('DELETE FROM specialist_model WHERE project_id = ? AND role_id = ?').run(projectId, roleId);
-          return;
-        }
-        const { id, provider, model: name, digest } = model;
-        if (!/^[a-z][a-z0-9-]{0,31}$/u.test(id) || typeof provider !== 'string' || typeof name !== 'string' ||
-            !/^[a-f0-9]{64}$/u.test(digest)) throw new StudioError('Choose a verified local model for this specialist.', 409);
-        db.prepare(`INSERT INTO specialist_model VALUES (?, ?, ?)
-          ON CONFLICT(project_id, role_id) DO UPDATE SET model_ref = excluded.model_ref`)
-          .run(projectId, roleId, JSON.stringify({ id, provider, model: name, digest }));
+        updateRouting(projectId,db,review.changes.map(r=>r.id),model,{stamp,replace:review.replace});
+      });
+    },
+    changeModel(projectId, roleId, model, stamp) {
+      return write(() => {
+        project(projectId);
+        updateRouting(projectId,db,[roleId],model,{stamp,replace:true});
       });
     },
     changeGuide(projectId, roleId, versionId, operation) {
@@ -249,6 +250,7 @@ export function createSpecialistConversations(db, write, { project, scope, creat
       if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(offset)) throw new StudioError('Choose a valid conversation page.');
       const messages = db.prepare(`
         SELECT c.*, m.state, m.scope_id, r.state AS run_state, r.answer, r.last_error, t.input ->> '$.consultation.maxWords' AS max_words,
+          t.input ->> '$.specialistModel.provider' AS model_provider, t.input ->> '$.specialistModel.model' AS model_name,
           t.input ->> '$.consultation.panelId' AS panel_id, t.input ->> '$.consultation.opinion' AS opinion,
           CASE WHEN t.input -> '$.consultation.opinion' IS NOT NULL THEN
             (SELECT j.result -> '$.opinionEvidence' FROM local_job j WHERE j.id=r.delivery_id AND j.task_id=t.id

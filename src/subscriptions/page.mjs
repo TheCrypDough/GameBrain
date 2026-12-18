@@ -1,0 +1,94 @@
+import { allRoles, teams } from './routing.mjs';
+import { isSubscription, messages, providers } from './host.mjs';
+
+export const consent = 'I allow this service to receive future Plan text for the selected roles in this project, including automatic assignments.';
+export const privacy = 'The service can receive questions, project briefs, design notes, decisions, relevant history, guide and reference text, and other crew replies. Its account limits, data handling and any enabled extra usage apply.';
+const shortName = {codex:'ChatGPT',claude:'Claude Code',antigravity:'Google'};
+const stateText = {ready:'Signed in',unchecked:'Check sign-in',account:'Check account',login:'Sign in',missing:'Client missing',off:'Off'};
+export const clientName = provider => isSubscription(provider) ? providers[provider].name : undefined;
+
+function badge(client,base,e) {
+  const {kind,name,version,code,login,url,models}=client;
+  return `<article class="panel client" id="client-${kind}">
+    <div class="row"><h3>${e(name)}</h3>
+      <strong class="provider-state${code==='ready'?' ready':''}">${stateText[code]??'Check client'}</strong></div>
+    ${code==='ready'?`<p>${models.length} ${models.length===1?'model':'models'} · v${e(version)}</p>
+      <details><summary>Available models</summary><ul>${models.map(m=>`<li><code>${e(m.model)}</code></li>`).join('')}</ul></details>`
+      :`<p>${code==='off'?'Enable this client on the Studio host to check its sign-in.':e(messages[code]??'Check the client on this host.')}</p>
+        <p><a href="${url}" rel="noreferrer">Set up on the host ↗</a> · <code>${e(login)}</code></p>`}
+    ${code!=='off'?`<form method="post" action="${base}/providers/refresh"><input type="hidden" name="provider" value="${kind}">
+      <button class="quiet" aria-label="Refresh ${e(name)}">Refresh models</button></form>`:''}
+  </article>`;
+}
+
+export function providerContent(project,{clients,available,routing,requiresChoice,review,saved},nameOf,e) {
+  const base='/studio/projects/'+project.id;
+  const {selected,stamp}=routing;
+  const online=clients.some(c=>c.models.length);
+  const onlineCount=[...selected.values()].filter(m=>isSubscription(m.provider)).length;
+  const groups=[...teams,{id:'all',name:'All named roles',roles:allRoles}];
+  const assignments=teams.map(group=>{
+    const count=group.roles.filter(role=>selected.has(role.id)).length;
+    return `<details><summary>${e(group.name)} <span class="muted">· ${count} of ${group.roles.length}</span></summary>
+      <ul class="provider-list">${group.roles.map(({id,name})=>{
+        const choice=selected.get(id);
+        const missing=choice&&!available.some(x=>x.id===choice.id&&x.provider===choice.provider&&x.model===choice.model);
+        return `<li><a href="${base}/team/${id}#specialist-model">${e(name)}</a>
+          <span>${choice?e(nameOf(choice)):requiresChoice?'Unassigned':'Studio default'}${missing?' · unavailable':''}</span></li>`;
+      }).join('')}</ul></details>`;
+  }).join('');
+  const menu = (label,items)=>items.length?`<optgroup label="${e(label)}">${items.map(c=>
+    `<option value="${e(c.id)}">${e(nameOf(c))}</option>`).join('')}</optgroup>`:'';
+  const defaults=requiresChoice?'Clear assignment':'Studio default';
+  const action=review?`<section class="panel provider-form" id="confirm">
+      <h2>Review assignments</h2>
+      <p><strong>${e(review.group.name)}</strong> · ${review.changes.length} ${review.changes.length===1?'role':'roles'} will change.</p>
+      <p class="provider-destination">${review.option?e(nameOf(review.option)):defaults}</p>
+      <details open><summary>Included roles</summary><p>${review.changes.map(r=>e(r.name)).join(', ')}</p></details>
+      <p>Only future assignments change. Queued work keeps its original selection.</p>
+      <form method="post" action="${base}/providers/save">
+      <input type="hidden" name="modelId" value="${e(review.option?.id??'')}">
+      <input type="hidden" name="group" value="${e(review.group.id)}">
+      <input type="hidden" name="stamp" value="${stamp}">
+      <input type="hidden" name="receipt" value="${review.receipt}">
+      ${review.replace?'<input type="hidden" name="replace" value="yes">':''}
+      ${isSubscription(review.option?.provider)?`<p>${privacy}</p>
+        <label class="provider-consent"><input type="checkbox" name="allow" value="yes" required>${consent}</label>`:''}
+      <div class="row"><button class="action">Confirm assignments</button><a href="${base}/providers">Cancel</a></div></form></section>`
+    :`<section class="panel provider-form" id="assign"><h2>Assign a model</h2>
+      <p>Pick a team below or <a href="${base}/team">choose one specialist</a>.</p>
+      ${available.length||selected.size?`<form method="post" action="${base}/providers/review#confirm">
+      <input type="hidden" name="stamp" value="${stamp}">
+      <label>Team<select required name="group"><option value="">Choose a team</option>${groups.map(group=>
+        `<option value="${group.id}">${e(group.name)} · ${group.roles.length}</option>`).join('')}</select></label>
+      <label>Text model<select name="modelId"><option disabled selected value="_">Choose a model</option>
+      ${selected.size?`<option value="">${defaults}</option>`:''}
+      ${menu('Local',available.filter(c=>!isSubscription(c.provider)))}
+      ${clients.map(c=>menu(c.name,c.models)).join('')}</select></label>
+      ${selected.size?'<label class="provider-consent"><input type="checkbox" name="replace" value="yes">Replace existing choices for this team</label>':''}
+      <button class="action">Review assignments</button></form>`
+        :'<p class="muted">Check a client below to see model choices.</p>'}
+      <p class="muted">Changes apply to new work in this project. Queued tasks keep their original model.</p>
+      </section>`;
+  return `<div class="provider-desk">
+    <header class="stage-heading"><a class="back" href="${base}/team">← ${e(project.title)} · Studio team</a>
+      <h1>Providers &amp; models</h1>
+      <p>${selected.size?`${onlineCount} on subscriptions · ${selected.size-onlineCount} on selected local models · `:''}${allRoles.length-selected.size} ${selected.size?'':'roles '}${requiresChoice?'unassigned':'on Studio default'}</p>
+    </header>
+    <div class="provider-strip">${clients.map(({kind,code,models})=>`<a href="#client-${kind}"><strong>${shortName[kind]}</strong>
+      <span class="provider-state${code==='ready'?' ready':''}">${code==='ready'?models.length+(models.length===1?' model':' models'):stateText[code]??'Check client'}</span></a>`).join('')}</div>
+    ${saved?'<p role="status" class="provider-saved">Assignments saved for new tasks. Existing missions are unchanged.</p>':''}
+    <div class="provider-grid">${action}
+      <section class="panel" id="assignments"><h2>Current assignments</h2>
+        <p>Open a team to change one role.</p>${assignments}</section>
+    <section class="provider-clients"><h2>Accounts on the Studio host</h2>
+      <p>Sign in through the official clients. Refreshing models sends no question.</p>
+      <div class="provider-cards">${clients.map(c=>badge(c,base,e)).join('')}</div>
+      ${clients.some(c=>c.code==='off')?`<details><summary>Enable clients on this computer</summary>
+        <p>Start with <code>npm run start:subscriptions</code> in the GameBrain folder. To limit which clients Studio checks, set <code>GAMEBRAIN_SUBSCRIPTIONS</code> to a list such as <code>codex,claude</code> on the host.</p></details>`:''}
+      <p>${online?privacy+' ':''}GameBrain never asks for your provider passwords or API keys. If a client goes offline, its assignments stop. Review any enabled extra usage in the official account settings.</p>
+      <p class="muted">Each supported Plan task can send one text request. Second opinions, panel reviews, file inspections and the review council need local models. Builds and publishing keep their own workflows.</p>
+    </section>
+    </div>
+  </div>`;
+}

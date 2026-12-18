@@ -125,7 +125,8 @@ function renderTeam(project, query, { scope, enabled, latest, history }, e) {
     </div>${portable?`<div class="cp-intro"><h2>Plan a handoff offline</h2>
       <p>Try a starting team or choose your own crew. Follow their handoffs, then save the lineup to use in Studio.</p></div>`:`<nav aria-label="Project">
       <a href="${base}/canvas">Live Canvas</a>
-      <a href="${base}/characters">Characters</a>
+      <a href="${base}/providers">Providers &amp; models</a>
+      <a href="${base}/characters">Live characters</a>
       <a href="${base}/tools">Find open source tools</a>
       <a href="/studio/crew-planner.html" download>Download offline planner ↓</a>
     </nav>`}</header>
