@@ -210,7 +210,20 @@ async function exercise(t, native) {
       await page.context().addCookies([{ name, value, url: origin }]);
       await page.goto(origin + revisionPath + '/play');
       const relay = page.frameLocator('iframe');
-      await relay.getByRole('button', { name: 'Restore relay' }).tap();
+      const restore = relay.getByRole('button', { name: 'Restore relay' });
+      // Give Chromium a painted child frame with a live handler before the
+      // single real touch. A visible DOM node can precede the hit-test surface.
+      await relay.owner().scrollIntoViewIfNeeded();
+      await restore.evaluate(button => new Promise((resolve, reject) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          const rect = button.getBoundingClientRect();
+          if (typeof button.onclick !== 'function' ||
+              document.elementFromPoint(rect.x + rect.width/2, rect.y + rect.height/2) !== button) {
+            reject(new Error('The embedded relay control is not ready for touch.'));
+          } else resolve();
+        }));
+      }));
+      await restore.tap();
       await relay.getByText('Signal restored', { exact: true }).waitFor();
     } finally { await browser.close(); }
   }

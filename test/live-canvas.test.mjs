@@ -4610,3 +4610,211 @@ test('a local crew repairs an incomplete pair privately before the next speciali
   assert.ok(tasks[1].answer.includes('Film · '+fields.filmCue+' — '+pair.filmDirection));
   assert.ok(tasks[1].answer.includes('Play · '+fields.playCue+' — '+pair.playerResponse));
 });
+
+async function rehearseClarification(t,{paired=true}={}) {
+  const packets=[];
+  const crew=['storyboard-artist','gameplay-designer'];
+  const revised='The receiver stays on. Look behind me. What should a player who keeps looking ahead miss?';
+  const f=await fixture(t,studio=>createProductionRunner({
+    openBot:{async listAgents(){return [];}},
+    localText:createLocalTextRunner({jobs:studio.ollamaJobs,backend:{
+      provider:'ollama',model:'crew:clarify',async installedDigest(){return 'f'.repeat(64);},
+      async complete({messages}){
+        const packet=JSON.parse(messages[1].content);
+        const change=packet.missionGoal===revised;
+        const image=change?'Put a second coat behind the listening chair.':'Put the switch beside the dial.';
+        const response=change?'A shadow moves on the wall behind the chair.':'Turn on the radio to hear the voice.';
+        const lead={[crew[0]]:image,[crew[1]]:change?'Decide how the shadow reacts.':'Describe the switch.'};
+        const first=packet.delegatedTask?.assignment===image;
+        const choice=first?image:response;
+        packets.push({packet,system:messages[0].content});
+        const body=packet.crew?lead:{response:'change',reason:first?'A bright dial might draw attention.':'The voice could disclose the surprise.',
+          ...(paired?{filmDirection:first?'Show the dial against the empty cabin.':'A thin whistle follows the voice.',playerResponse:choice}:{proposal:choice}),
+          next:first?'Choose a signal the listener can discover.':paired?'control':'Try a second run without touching the switch.'};
+        return {complete:true,message:{role:'assistant',content:JSON.stringify(body)}};
+      }
+    }})
+  }));
+  const {store,project,root,base,path,runner,request}=f;
+  const { missions }=store;
+  const worker=createMissionWorker({missions,runner,interval:0});
+  t.after(async()=>{await worker.stop();await runner.stop();});
+  const scope=mode=>missions.saveScope(project,{workspace:root,mode,agentIds:[specialistConsultant.id],actions:['plan']});
+  const open=id=>missions.details(project,id);
+  const run=async id=>{
+    for(let i=0;i<6;i++){
+      if(!await worker.tick()) break;
+      await runner.stop();
+    }
+    const result=open(id);
+    for(const task of result.tasks) assert.equal(task.run_state,'completed',task.last_error??task.answer);
+    return result;
+  };
+  const scopeId=scope('yolo');
+  const fields={scopeId,id:randomUUID(),brief:'What happens if I turn near the radio? <outside>',
+    handoffLead:'creative-director',askTeam:'yes','role-storyboard-artist':'yes','role-gameplay-designer':'yes',
+    ...(paired&&{revisionId:await f.build(),source:'web',watchPlay:'yes',filmCue:'As the radio falls silent',playCue:'When I turn'})};
+  const start=await request(path,fields);
+  assert.equal(start.status,201);
+  const {id}=await start.json();
+  const link=base+'/missions/'+id;
+  const target=link+'/clarify/'+open(id).tasks[2].id;
+  assert.equal((await request(target)).status,409);
+  const original=await run(id);
+  const post=original.tasks[2];
+  const form=async()=>{
+    const response=await request(target);
+    assert.equal(response.status,200);
+    const body=await response.text();
+    const hidden=name=>body.match(new RegExp('name="'+name+'" value="([^"]+)"','u'))[1];
+    return {requestId:hidden('requestId'),stamp:hidden('stamp'),scopeId:hidden('scopeId'),question:revised};
+  };
+  return {...f,revised,link,target,post,worker,scope,open,run,packets,original,form};
+}
+
+test('clarify with this crew protects the chosen post, cues, scope and exact earlier revision',async t=>{
+  const {project,other,request,build,base,link,target,open,run,scope,packets,original,post,form,store,worker,revised}=await rehearseClarification(t);
+  const fields=await form();
+  const later=await build();
+  assert.equal((await request(target,undefined,{Cookie:''})).headers.get('location'),'/studio/sign-in');
+  assert.equal((await request(target,fields,{Cookie:''})).status,401);
+  assert.equal((await request(target.replace(project,other))).status,404);
+  assert.equal((await request(target.replace(project,other),fields)).status,404);
+  assert.equal((await request(link+'/clarify/'+original.tasks[1].id,fields)).status,409);
+  for(const invalid of [{question:original.goal},{question:original.goal.replace(' ','    ')},{question:' '},
+      {question:'k'.repeat(1601)},{filmCue:'New cue'},{handoffLead:'main-studio-agent'},
+      {teamPlan:'yes'},{'role-editor':'yes'},{postId:post.id},{revisionId:later}]){
+    assert.equal((await request(target,{...fields,...invalid})).status,400,JSON.stringify(Object.keys(invalid)));
+  }
+  assert.equal((await request(target,{...fields,stamp:'0'.repeat(64)})).status,409);
+  scope('mission');
+  assert.equal((await request(target,fields)).status,409);
+  assert.equal(store.missions.list(project).length,1);
+  const ready=await form();
+  const reply=await request(target,ready);
+  assert.equal(reply.status,303);
+  const url=reply.headers.get('location');
+  assert.ok(url.startsWith(base+'/missions/'));
+  assert.equal((await request(target,ready)).headers.get('location'),url);
+  assert.equal((await request(target,{...ready,question:'Another direction.'})).status,409);
+  const id=url.split('/').at(-1);
+  const draft=open(id);
+  assert.equal(draft.state,'draft');
+  assert.equal(await worker.tick(),false);
+  assert.equal(draft.goal,revised);
+  assert.equal(draft.canvasQuestion.source.postId,post.id);
+  assert.equal(draft.canvasQuestion.source.missionId,original.id);
+  assert.equal(draft.canvasQuestion.source.body,post.answer);
+  assert.deepEqual(draft.canvasQuestion.watchPlay,original.canvasQuestion.watchPlay);
+  assert.deepEqual(draft.canvasQuestion.recipients,original.canvasQuestion.recipients);
+  assert.deepEqual(draft.canvasReference,original.canvasReference);
+  assert.notEqual(draft.canvasReference.revisionId,later);
+  assert.ok(draft.tasks.every(task=>task.action==='plan'));
+  assert.match(await (await request(url)).text(),/No new reply yet/u);
+  assert.equal((await request(url+'/authorize',{mode:'mission',reviewed:draft.reviewKey})).status,303);
+  const updated=await run(id);
+  const after=packets.slice(3);
+  assert.equal(after.length,3);
+  for(const {packet,system} of after){
+    assert.equal(packet.missionGoal,revised);
+    assert.equal(packet.sourcePost.precedingQuestion,original.goal);
+    assert.equal(packet.sourcePost.text,post.answer);
+    assert.deepEqual(packet.creatorCues,original.canvasQuestion.watchPlay);
+    assert.match(system,/revised missionGoal/u);
+    assert.ok(!JSON.stringify(packet).includes(ready.stamp));
+  }
+  assert.equal(after[2].packet.delegatedTask.previous.text,updated.tasks[1].answer);
+  assert.match(updated.tasks[2].answer,/shadow moves/u);
+  const page=await (await request(url)).text();
+  assert.ok(page.includes(link+'#task-'+post.id));
+  assert.ok(page.includes('#task-'+updated.tasks[2].id));
+  assert.ok(!page.includes('<outside>'));
+  assert.deepEqual(open(original.id).tasks.map(task=>task.answer),original.tasks.map(task=>task.answer));
+  assert.equal(store.missions.list(project).length,2);
+});
+
+test('a single-format crew clarification honors automatic planning and can be clarified again',async t=>{
+  const {original,request,post,form,run,target,store,project}=await rehearseClarification(t,{paired:false});
+  const fields=await form();
+  const url=(await request(target,fields)).headers.get('location');
+  assert.ok(url);
+  assert.equal((await request(target,fields)).headers.get('location'),url);
+  const saved=await run(url.split('/').at(-1));
+  assert.equal(saved.canvasQuestion.watchPlay,undefined);
+  assert.equal(saved.canvasQuestion.source.postId,post.id);
+  assert.deepEqual(saved.canvasQuestion.recipients,original.canvasQuestion.recipients);
+  assert.equal((await request(url+'/clarify/'+saved.tasks[0].id)).status,200);
+  assert.equal(store.missions.list(project).length,2);
+});
+
+test('clarifying a reply stops on changed history at submission, approval and dispatch',async t=>{
+  const {form,open,request,target,post,root,scope,worker,packets}=await rehearseClarification(t);
+  scope('mission');
+  const body=await form();
+  const alter=answer=>{
+    const db=new DatabaseSync(join(root,'studio.sqlite'));
+    try{ db.prepare('UPDATE mission_run SET answer = ? WHERE task_id = ?').run(answer,post.id); }
+    finally{ db.close(); }
+  };
+  alter('Another answer.');
+  assert.equal((await request(target,body)).status,409);
+  alter(post.answer);
+  const url=(await request(target,body)).headers.get('location');
+  const draft=()=>open(url.split('/').at(-1));
+  const approve=()=>request(url+'/authorize',{mode:'mission',reviewed:draft().reviewKey});
+  alter('Another answer.');
+  assert.equal((await approve()).status,409);
+  assert.equal(draft().state,'draft');
+  alter(post.answer);
+  assert.equal((await approve()).status,303);
+  alter('An answer from another run.');
+  assert.equal(await worker.tick(),true);
+  assert.equal(draft().tasks[0].run_state,'failed');
+  assert.match(draft().tasks[0].last_error,/earlier reply/u);
+  assert.equal(packets.length,3);
+});
+
+test('a phone creator clarifies the exact specialist reply and can return to it after comparing', {skip:!chrome},async t=>{
+  const {original,post,page,origin,link,open,run,revised,target,base}=await rehearseClarification(t);
+  const phone=await page(375);
+  const errors=[];
+  phone.on('pageerror',error=>errors.push(error.message));
+  const onScreen=async()=>assert.ok(await phone.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
+  await phone.goto(origin+link);
+  const card=phone.locator('#task-'+post.id);
+  await card.getByRole('link',{name:'Clarify with this crew'}).tap();
+  await phone.waitForURL(origin+target);
+  await onScreen();
+  const question=phone.getByLabel('Revised brief');
+  assert.equal(await question.inputValue(),original.goal);
+  assert.ok((await phone.locator('.clarify-crew').innerText()).includes('Turn on the radio'));
+  await question.fill(revised);
+  await phone.getByRole('button',{name:'Ask crew now · Scoped YOLO'}).tap();
+  await phone.waitForURL(origin+base+'/missions/*');
+  const id=phone.url().split('/').at(-1);
+  assert.equal(open(id).state,'ready');
+  const current=await run(id);
+  await phone.reload();
+  const pair=phone.getByRole('region',{name:'Gameplay Designer · Compare replies'});
+  await pair.waitFor();
+  const panels=pair.locator('.crew-pair > div');
+  assert.ok((await panels.first().innerText()).includes('Turn on the radio'));
+  assert.ok((await panels.last().innerText()).includes('A shadow moves'));
+  assert.ok(!(await panels.first().innerText()).includes('thin whistle'));
+  await pair.getByText('Unchanged lines',{exact:true}).tap();
+  assert.ok((await pair.innerText()).includes('A thin whistle'));
+  assert.equal(await pair.getByRole('link',{name:'Go to Gameplay Designer'}).getAttribute('href'),'#task-'+current.tasks[2].id);
+  await onScreen();
+  for(const width of [320,1280]) {
+    await phone.setViewportSize({width,height:800});
+    const [first,last]=await Promise.all([panels.first().boundingBox(),panels.last().boundingBox()]);
+    if(width===320) assert.ok(first.y+first.height<=last.y);
+    else assert.ok(first.x+first.width<=last.x);
+    await onScreen();
+  }
+  await phone.setViewportSize({width:375,height:812});
+  await pair.getByRole('link',{name:'Original handoff'}).tap();
+  await phone.waitForURL(origin+link+'#task-'+post.id);
+  assert.ok((await card.innerText()).includes('Turn on the radio'));
+  assert.deepEqual(errors,[]);
+});

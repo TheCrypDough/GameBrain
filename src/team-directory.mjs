@@ -21,7 +21,7 @@ export const lineups = [
 const examples = {
   'First game loop': 'A courier can ring a bell or stay quiet. What changes on the first tap? Give me one rule, a visible response and a test a new player can try.',
   'Short film': 'The ferry leaves with one passenger missing. How can a single shot and an offscreen sound reveal who stayed behind without dialogue? Give me a cut point.',
-  'Playable scene': 'A voice on the radio says “wait” as control returns. What should everyone hear, what should only happen if I turn, and how can we test both paths?',
+  'Playable scene': 'Everyone hears the radio say “wait” as control returns. The radio stays on. What extra detail can I discover only by looking behind me? How do we test what happens if I keep looking ahead?',
   'Living character': 'A dock worker recognizes the missing passenger. What will they hide? Give me a short line, how to perform it and one gesture that changes if I ask again.',
   'Engine problem': 'A single button press opens a door twice after a scene change. Which two events should I log? Suggest a minimal reproduction and one reversible change.',
   'Platform or film delivery': 'The bell lands late on the target device. How can we separate an export issue from playback? Give me one comparison and one check for side effects.',
@@ -196,7 +196,7 @@ function renderTeam(project, query, { scope, enabled, latest, history }, e) {
           <fieldset id="team-cues" disabled hidden>
             <legend>Keep these two moments distinct</legend>
             <label>Film cue<input name="filmCue" required maxlength="72" placeholder="At the second bell"></label>
-            <label>Player action<input name="playCue" required maxlength="72" placeholder="Only when I turn"></label>
+            <label>Player action<input name="playCue" required maxlength="72" placeholder="Only when I look behind me"></label>
           </fieldset>
           <p class="tr-disclosure">The brief and replies stay in the project conversation. Saved decisions and guides apply.</p>
           <div id="team-permission">${enabled?`<button id="team-send" type="submit" disabled>${auto?'Start crew now':'Draft mission'}</button>
