@@ -357,3 +357,25 @@ test('requested work and reference restrictions take priority over a familiar pr
   const [id,names]=cases[0];
   assert.doesNotMatch(skillAdvice(roleSkill(id).pin,id,true,false,names),/time to unlock/iu);
 });
+
+test('creator intent and requested writing keep a deliberate effect out of the repair menu',()=>{
+  const cases=[
+    ['level-designer','Our visitors follow the wrong path on purpose. What should they discover beyond the detour?'],
+    ['sound-effects-designer','The sound is deliberately buried under the music. How would you indicate this for someone playing silently?'],
+    ['sound-effects-designer','What caption describes the whistle disappearing under the sound of the wind?'],
+    ['npc-behavior-engineer','Two characters grab the only ball together. Could you suggest a quip for the referee?'],
+    ['cinematics-editorial-lead','After a cut the vehicle appears to reverse direction. It is meant to be a surprise. What detail might make the twist pay off?']
+  ];
+  for(const [id,q]of cases) {
+    const skill=roleSkill(id);
+    assert.equal(firstCheck(id,q),undefined,id);
+    for(const detailed of [true,false]){
+      const advice=skillAdvice(skill.pin,id,detailed,false,q);
+      assert.match(advice,/deliberate/u);
+      assert.ok(!skill.relatedChecks.steps.some(s=>advice.includes(s)));
+    }
+  }
+  const id='sound-effects-designer';
+  assert.ok(firstCheck(id,'The sound is not supposed to disappear under the music. What should I change first?'));
+  assert.ok(firstCheck(id,'The sound is unexpectedly buried under the music. What should I change first?'));
+});

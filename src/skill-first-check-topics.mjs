@@ -4,12 +4,21 @@ const image=/\b(?:photo\w*|images?|pictures?|stills?|video|recordings?|filming|l
 const unavailable=/\b(?:no|not|won['’]t|can['’]t|cannot|without|unavailable|avoid\w*|restrict\w*|declin\w*|refus\w*|forbid\w*|banned)\b/iu;
 const naming=/\b(?:what (?:can|could|should|would) (?:I|we|you) (?:call|name)|(?:suggest|propose|pick|give|need|want|find|choose|supply|offer|invent|provide|recommend|looking for) (?:[\w’-]+ ){0,4}(?:names?|titles?|labels?)|(?:one|two|three|four|five|\d+)[ -]word (?:name|title)|names? for)\b/iu;
 const rename=/(?:^|[.?!]\s+|\b(?:want to|help(?: me)?|need to|please) )rename\b/iu;
+const deliberate=/\b(?:intentional(?:ly)?|deliberate(?:ly)?|on purpose|by design|supposed to|meant to|want (?:it|this|that) to (?:stay|remain|happen)|keep (?:it|this|that) (?:as is|that way))\b/iu;
+const writing=/\b(?:punch ?lines?|one[- ]liners?|subtitles?|captions?|catchphrases?|quips?|epithets?|barks?|banter|taglines?)\b/iu;
 export function assignmentAdvice(role, question) {
   if(!question)return;
   if(role==='makeup-designer' && question.split(/[.!?;\n]/u).some(line=>image.test(line) && unavailable.test(line)))
     return 'For a photo-free record, agree with the performer on access and retention. Use a private blank chart with a scene and story day. Record materials, placement on the performer’s own left or right, two landmarks, measurements and changes. Check the chart with the performer. Do not ask for a capture or an upload.';
-  if(related.has(role) && (naming.test(question) || rename.test(question)))
+  if(!related.has(role))return;
+  if(naming.test(question) || rename.test(question))
     return 'Answer the naming request. Respect the requested count, order, theme and any other requested details. Leave intentional choices intact. Avoid unsolicited troubleshooting, claims about testing and invented audience reactions.';
+  if(writing.test(question))
+    return 'When asked for text, write the requested words directly. Keep the supplied action and sound intact. For sound captions, name the sound and the change a listener hears using the creator’s terms. Preserve deliberate effects. Do not add a repair, a test or production notes to a creative draft.';
+  // “This is not supposed to happen” describes a fault.
+  const intent=question.replace(/\b(?:not|never|isn['’]t|wasn['’]t|aren['’]t|weren['’]t|far from) (?:an? )?(?:intentional(?:ly)?|deliberate(?:ly)?|on purpose|by design|supposed to|meant to)\b/giu,'');
+  if(deliberate.test(intent))
+    return 'Distinguish what the creator wants to keep from what they want to change. Preserve the deliberate effect. Give the requested creative detail or evaluation directly. Do not correct the intended behavior or claim testing or audience responses.';
 }
 
 // A role or one familiar noun is insufficient. These groups only decide
