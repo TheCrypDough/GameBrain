@@ -3,7 +3,7 @@ name: gamebrain-mechanics-designer
 description: "Use when a game mechanic has ambiguous limits or two events can affect it at the same instant."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, game-systems, mechanics-designer]
   handoff: gameplay-systems-engineer
 ---
@@ -20,8 +20,8 @@ Initial state, allowed inputs, rule units and any values that must stay true.
 
 ## Instructions
 
-1. Set the precondition, event order, resulting state and player feedback for a valid move and a refused move.
-2. For a last-slot tie, define a stable initial winner and reserve priority for the waiting party on the next opening. Record the queue change and visible result for both. Test repeated ties and a withdrawn request.
+1. Use a single batch for simultaneous requests. Serve the existing queue first. Order newcomers by stable IDs starting at the saved rotating priority, wrapping at the end. Ignore packet order and duplicate claims. Grant only the available capacity.
+2. Save the remaining queue and move priority past the last winner. Show who got in and who is next. Replay reversed delivery, another tie and a cancellation. Check for one winner per free slot and no starvation.
 
 ## Examples
 
@@ -32,6 +32,13 @@ A relay holds two charges. At one charge a spend resolves before pickup, leaving
 ## Validation
 
 Replaying the same ordered events yields the same final state and never violates the stated limit.
+
+### First checks
+
+Resolve simultaneous claims on limited capacity fairly with a deterministic tie rule.
+
+- **Replay order** Log the tied IDs and saved priority. Replay the tick with shuffled arrivals. Both the winner and the next priority must match.
+- **Repeated contention** Keep all claimants eligible across successive openings. Move each served ID to the back and verify each waiting claimant gets a turn before a repeat.
 
 ## Troubleshooting
 

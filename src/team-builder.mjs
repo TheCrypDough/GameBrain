@@ -51,7 +51,7 @@ function compareRoles(groups, members, name, include) {
     handoff.textContent = card.querySelector('dd:last-child').textContent;
     const practice = card.querySelector('.skill-practice').cloneNode(true);
     for (const el of [practice,...practice.querySelectorAll('details')]) el.open = false;
-    out.replaceChildren(card.querySelector('.tr-when').cloneNode(true), handoff, practice);
+    out.replaceChildren(card.querySelector(':scope > p').cloneNode(true), handoff, practice);
     syncAction(select);
   };
   const distinguish = () => {

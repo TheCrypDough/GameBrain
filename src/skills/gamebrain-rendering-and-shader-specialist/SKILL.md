@@ -3,7 +3,7 @@ name: gamebrain-rendering-and-shader-specialist
 description: "Use when a shader pass, sampling method or material changes cost or breaks appearance at the target resolution."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, technical-art, rendering-and-shader-specialist]
   handoff: performance-qa-specialist
 ---
@@ -20,8 +20,8 @@ Target renderer and version, resolution, repeatable view, hardware, baseline and
 
 ## Instructions
 
-1. Keep camera motion, light, scale, seed and output transform fixed. For flickering glints, isolate specular response, normal detail, texture filtering and temporal sampling in separate runs. Restore between runs.
-2. Compare moving edges beside the original on the affected target. Separate warm-up from repeated timings and identify whether a measurement covers CPU, GPU, memory or offline sampling.
+1. Record a baseline on the affected hardware. Keep the same camera path, light, scale, seed and resolution. Compare a constant roughness, a flat normal map, a filter change and a temporal sampling change in separate replays.
+2. Restore the baseline between runs. Compare the first unstable highlight across frames and against the reference device. A change that suppresses the symptom identifies a contributor to test further.
 
 ## Examples
 
@@ -31,7 +31,14 @@ For shimmer on a moving roof, repeat a locked camera path. Substitute constant r
 
 ## Validation
 
-The comparison identifies a measured cost and visible compromise at the intended resolution. Missing profiler data is explicit.
+Tie every observation to a single changed setting on a named device. Leave causes open where several explanations fit.
+
+### First checks
+
+Isolate a moving surface shimmer that differs across devices.
+
+- **Fine surface detail** Compare one copy with the fine normal layer flattened. If that alone quiets the sparkle, check normal filtering at the problem distance.
+- **The sampling history** Repeat the camera move with only temporal accumulation changed. If the glint trails across frames, inspect the motion data and history rejection.
 
 ## Troubleshooting
 

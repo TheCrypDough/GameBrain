@@ -3,7 +3,7 @@ name: gamebrain-map-designer
 description: "Use when a map must preserve direction, scale and reachable destinations across zoom or fast travel."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, game-systems, map-designer]
   handoff: level-designer
 ---
@@ -16,7 +16,7 @@ Distinguish paths, boundaries and destinations at each zoom level. Check orienta
 
 ## Prerequisites
 
-Level routes, orientation convention, discovery state, map scales and arrival heading.
+The walkable graph, floor boundaries, cardinal reference, label priorities, zoom levels and the actual facing direction at each arrival point.
 
 ## Instructions
 
@@ -35,7 +35,7 @@ A player can name the next reachable junction after travel with labels hidden an
 
 ## Troubleshooting
 
-If the route appears to cross a wall, separate floors or add a transition marker where the path actually changes elevation.
+If the drawn route cuts through a wall, trace every edge from the current floor to the destination. Mark both ends of each stair, lift or portal with a matching symbol. Suppress other floors at street scale and test the first turn after arrival. If the player exits facing south, verify the arrow against the world heading before changing the legend.
 
 ## Limitations
 

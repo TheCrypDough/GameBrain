@@ -3,7 +3,7 @@ name: gamebrain-test-engineer
 description: "Use when a requirement or bug needs a reproducible pass or failure on a specific build."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, qa-playtest, test-engineer]
   handoff: qa-playtest-lead
 ---
@@ -16,7 +16,7 @@ Turn a requirement into setup, inputs, expected results and a repeatable regress
 
 ## Prerequisites
 
-Build identity, environment, initial state, inputs, expected observable change and reset procedure.
+A minimal disposable fixture, the exact input sequence, the externally observable success condition, a known failing variant and the required cleanup state.
 
 ## Instructions
 
@@ -35,7 +35,7 @@ A second tester can tell whether both the action and its side effects are correc
 
 ## Troubleshooting
 
-If a case is flaky, replace an arbitrary delay with the observable readiness condition and record the first missing event.
+If an intermittent test waits an arbitrary number of seconds, replace the delay with the event that makes the next action legal. Capture the first missing event on timeout. Break the expected behavior in a test double to confirm that the assertion actually fails. Then restore the fixture and run the same case twice to detect leaked state.
 
 ## Limitations
 

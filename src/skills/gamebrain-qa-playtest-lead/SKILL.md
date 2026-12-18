@@ -3,7 +3,7 @@ name: gamebrain-qa-playtest-lead
 description: "Use when triaging incoming defects and assigning a limited test window to the most consequential failure."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, qa-playtest, qa-playtest-lead]
   handoff: independent-evidence-reviewer
 ---
@@ -16,7 +16,7 @@ Write observable checks tied to a specific build or cut and distinguish evidence
 
 ## Prerequisites
 
-Exact artifact and revision, audience promise, changed paths, available environments and release decision.
+Incoming defects, severity to the player, paths changed in this revision, time available, named testers, environments and the decision waiting on the next test.
 
 ## Instructions
 
@@ -35,7 +35,7 @@ The first test covers the highest credible impact. A player who cannot proceed n
 
 ## Troubleshooting
 
-If two verdicts conflict, compare revisions, environments and success criteria before rerunning the contested path.
+When reports conflict, draw a small grid of revision, device and starting state. Put an owner and a time limit on the cell with the greatest irreversible loss. For a possible save failure, first reproduce on a disposable slot and reopen after a cold start. Then vary one disputed condition with a second tester. List what the remaining time cannot cover.
 
 ## Limitations
 

@@ -306,6 +306,8 @@ test('the actor receives the original line twice and the two actions in their or
     '{"word":"Don’t","firstDelivery":"press"}');
   assert.equal(same.answer.match(/a peace offering\n“Don’t wait\.”/gu).length,2);
   assert.match(same.answer,/more weight[^]+quieter/u);
+  assert.match(same.answer,/a way back in[^]+how much you want them to stay/u);
+  assert.doesNotMatch(r.answer,/way back in|stand to lose/u);
   const oneWord=await ask('voice-specialist','Give two readings of "Go." as a dare and a plea.','{}','{}');
   assert.match(oneWord.answer,/^Studio starter.*a dare\n"Go\."[^]+a plea\n"Go\."/u);
 });
@@ -531,4 +533,25 @@ test('a pair of short inputs produces a shortage decision instead of an impossib
     '{"proposal":"extend"}');
   assert.match(result.answer,/^No\. .*8 seconds.*short by 4 seconds.*4 seconds of additional usable material/u);
   assert.doesNotMatch(result.answer,/^Yes|replay|repeat|stretch/iu);
+});
+
+test('a specialist can choose a first test, pass on both and handle follow-ups in their own words',async t=>{
+  const {ask,calls,thread}=await room(t);
+  const id='terrain-generation-specialist';
+  const q='Two tiles have different heights at a seam. What should I measure to isolate the detail switch?';
+  const picked=await ask(id,q,'{"test":"The shared samples"}');
+  assert.equal(calls.length,1);
+  assert.match(picked.answer,/^First check · The shared samples\nCompare the two boundary rows/u);
+  assert.match(picked.answer,/world units/u);
+  const follow='Hold position and mark the first change in the coarser edge.';
+  assert.equal((await ask(id,'How would that check change if the seam only appeared in a distant shot?',follow)).answer,follow);
+  assert.equal(calls.length,1);
+  const other='Check the root scale and the two parent axes first.';
+  const edit=await ask('rigging-specialist','How can I test a wrist jump at an IK handoff with two different parents?',
+    '{"test":"Answer separately"}',other);
+  assert.equal(edit.answer,other);
+  assert.equal(calls.length,2);
+  assert.equal(calls[1].format,null);
+  assert.doesNotMatch(JSON.stringify(calls[1].messages),/Answer separately/u);
+  assert.doesNotMatch(JSON.stringify(thread('rigging-specialist')),/Answer separately/u);
 });

@@ -3,7 +3,7 @@ name: gamebrain-debugging-specialist
 description: "Use when a bug report has a symptom but the cause is uncertain."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, engineering, debugging-specialist]
   handoff: workarounds-and-fixes-specialist
 ---
@@ -16,7 +16,7 @@ Reduce a bug to the smallest reproducible case. Rank causes by evidence and prop
 
 ## Prerequisites
 
-Observed behavior, expected result, exact revision, environment and the last known working path.
+A minimal failing case, the nearest passing build or input, starting state, expected behavior, actual symptom and any recent changes that might distinguish competing causes.
 
 ## Instructions
 
@@ -35,7 +35,7 @@ The reproduction fails for the original reason, the comparison passes and the pr
 
 ## Troubleshooting
 
-If the bug vanishes under inspection, preserve timestamps and compare a low-overhead trace across repeated attempts before changing timing.
+If a breakpoint hides the bug, record an ordered sequence of event IDs and timestamps with minimal tracing. Run the smallest failing input repeatedly alongside a control. Find the first divergence that predicts the symptom. Disable one suspected cause in a disposable copy, then restore it to see whether the symptom returns. Report a hypothesis separately from a demonstrated cause.
 
 ## Limitations
 

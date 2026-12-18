@@ -3,7 +3,7 @@ name: gamebrain-sidescroller-specialist
 description: "Use when a side-scrolling jump or chase hides its destination, especially on a narrow screen."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, game-systems, sidescroller-specialist]
   handoff: level-designer
 ---
@@ -20,8 +20,8 @@ Movement speed, jump envelope, camera bounds, viewport sizes and foreground laye
 
 ## Instructions
 
-1. Compare the same move facing each direction in world coordinates. Use a fixed camera, then re-enable tracking. Separate any change in trajectory from a visibility issue.
-2. Check takeoff, apex, collision margins and landing from both approaches. Test the same action at two display rates. Preserve a readable landing and recovery route.
+1. Replay the same input mirrored left and right. Record launch, apex and landing in world coordinates first with a fixed camera, then with tracking. Compare the reflected paths and collision contacts.
+2. Separately mark the first frame the destination is visible before commitment in each replay. If paths match but that frame differs, test camera lead or occlusion. If paths differ, inspect movement or collision first.
 
 ## Examples
 
@@ -31,7 +31,14 @@ A hanging banner covers the landing only at full speed. Lift it above the arc an
 
 ## Validation
 
-The destination appears before the commitment point and remains legible through the landing at the tested widths.
+The comparison distinguishes a changed trajectory from a hidden landing. Repeat at a second display rate and narrow width.
+
+### First checks
+
+Distinguish one-sided jump failures from a side-scrolling camera or movement error.
+
+- **The takeoff point** Mark both launches at mirrored world positions. If the first mismatch is already in the launch velocity, keep the camera locked while checking input and motion.
+- **The first clear view** Freeze both runs at the last frame when the player could still adjust. If just one landing is hidden, mirror the camera lead and repeat the test.
 
 ## Troubleshooting
 

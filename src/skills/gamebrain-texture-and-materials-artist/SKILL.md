@@ -3,7 +3,7 @@ name: gamebrain-texture-and-materials-artist
 description: "Use when a PBR material looks wrong after tiling or transfer between tools."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, art-assets, texture-and-materials-artist]
   handoff: lighting-artist
 ---
@@ -20,8 +20,8 @@ Asset origin, physical dimensions, UV coverage, target renderer, channel layout 
 
 ## Instructions
 
-1. Trace the affected property from the original file into the shader. For packed masks view each channel alone. Check the actual channel, linear data import and whether the target expects roughness or its inverse.
-2. Use one test object under the same grazing light. Compare a known constant against the isolated map, then restore the packed version. Change only one binding or interpretation at a time.
+1. Use one test object, view and grazing light in both tools. Drive roughness directly with a low then high constant. Lower roughness should produce a sharper reflection. If the input is smoothness the direction reverses.
+2. Display each packed channel alone. Compare it with the original map, check the binding and linear data import, then restore the packing. Change just one setting at a time.
 
 ## Examples
 
@@ -31,7 +31,14 @@ A Poly Haven plank repeats twice across a door. Align the grain to the board wid
 
 ## Validation
 
-Patterns stay the intended size across adjacent surfaces. Grooves and highlights respond consistently in the source and target views.
+The intended channel varies the highlight in the expected direction in both views. The map and packing revision are recorded.
+
+### First checks
+
+Find a roughness or packed-mask mismatch between an authoring tool and a game engine.
+
+- **The channel binding** Bypass the packed texture and feed the original roughness into the same slot. If the shine settles, compare the intended channel with the sampled one.
+- **The value direction** Try a simple ramp in the material slot. A reversed reflection pattern suggests a gloss or smoothness input. Confirm the slot before inverting any data.
 
 ## Troubleshooting
 

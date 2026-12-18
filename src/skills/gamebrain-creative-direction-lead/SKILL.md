@@ -3,7 +3,7 @@ name: gamebrain-creative-direction-lead
 description: "Use when multiple departments want to lead the same beat and need a cue order, a shared target and a reason for each layer to enter."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, creative-direction, creative-direction-lead]
   handoff: creative-director
 ---
@@ -16,7 +16,7 @@ Identify aesthetic goals, creative options and the reasons behind a recommendati
 
 ## Prerequisites
 
-The director’s intent, available senses and the audience’s point of attention.
+A short cue sheet with the beat before, the reveal and its aftermath. Mark where you want the audience to look or listen, the sensory channels available and the director’s protected details.
 
 ## Instructions
 
@@ -35,7 +35,7 @@ The first detail audiences mention supports the intended feeling. A second craft
 
 ## Troubleshooting
 
-If every layer signals the same reveal, mute the loudest one and ask which remaining detail still leads the eye.
+If several departments underline the reveal, rehearse the sequence with only the leading cue. For a face behind a window, try the eye movement alone. Restore the light sweep before it, then the bass accent afterward. Ask a viewer to point to the first signal that drew attention. Give each department its entrance and the cue it must leave exposed.
 
 ## Limitations
 

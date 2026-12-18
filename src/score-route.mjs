@@ -2,10 +2,10 @@ import { bellFile, listeningScene } from './cast/gust.mjs';
 import { byteRange } from './private-media.mjs';
 import { composerPage, sketchesPage } from './score-page.mjs';
 import { scoreSketch, instruments, melodyText } from './score-sketch.mjs';
-import { scoreFile } from './score-output.mjs';
+import { motifFile, scoreFile } from './score-output.mjs';
 import { StudioError } from './studio-fields.mjs';
 
-function sendMusic(request,response,side,kind,bytes) {
+function sendMusic(request,response,side,kind,bytes,name='score') {
   const size=bytes.length;
   const range=byteRange(request.headers.range,size);
   response.setHeader('Accept-Ranges','bytes');
@@ -17,10 +17,17 @@ function sendMusic(request,response,side,kind,bytes) {
   if(range) response.setHeader('Content-Range',`bytes ${start}-${end}/${size}`);
   response.setHeader('Content-Type',kind==='mid'?'audio/midi':'audio/wav');
   response.setHeader('Content-Disposition',(kind==='mid'?'attachment':'inline')+
-    '; filename="score-'+side+'.'+kind+'"');
+    '; filename="'+name+'-'+side+'.'+kind+'"');
   response.setHeader('Content-Length',end+1-start);
   response.writeHead(range?206:200);
   response.end(request.method==='HEAD'?undefined:bytes.subarray(start,end+1));
+}
+
+export function serveMotif(target,{request,response,store}) {
+  if (!['GET','HEAD'].includes(request.method))throw new StudioError('Open a score recording.',405);
+  const [,projectId,id,side,kind]=target;
+  const pair=store.missions.consultations.motif(projectId,id);
+  return sendMusic(request,response,side,kind,motifFile(pair,side,kind),'motif');
 }
 
 export async function serveScore(target,{request,response,url,store,runner,libraryFiles,missionDispatch,checkSession,formData,page,redirect}) {

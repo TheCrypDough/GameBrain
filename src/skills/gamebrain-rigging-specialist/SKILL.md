@@ -3,7 +3,7 @@ name: gamebrain-rigging-specialist
 description: "Use when a character deforms poorly, slips on contact or needs an animation retarget."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, technical-art, rigging-specialist]
   handoff: animator
 ---
@@ -16,12 +16,12 @@ Define skeleton, joint limits, skin weights and controls. Check a challenging po
 
 ## Prerequisites
 
-Rest pose, units, skeleton hierarchy, joint range, target clip and important contacts.
+Rest skeleton, joint axes, bind matrices, deformation weights, constraint order, source and target proportions and a short pose that exposes the failure.
 
 ## Instructions
 
-1. At a control switch, use the same frame and space to compare the driven joint, target and attached prop before and after. Trace parent transforms, offsets, constraint weights and rotation order.
-2. Match the incoming control to the outgoing pose before changing influence. Repeat in reverse and scrub adjacent frames. For deformation faults also check skin weights, twist and volume at joint limits.
+1. Compare the driven joint, its target, parent and attached prop in the same world space on the switch frame. Include local offsets, rotation order and constraint influence. Match the incoming control to the outgoing pose before transferring weight.
+2. Run the switch both ways. Step through one frame before, on and after each handoff. Check that the contact point, joint orientation and attached prop remain continuous. Then test the return to rest.
 3. For fixed film and play cues, use this direction instead. Give both versions a common support point. Show one additional joint movement while keeping the contact planted.
 
 ## Examples
@@ -32,11 +32,18 @@ A wrist folds during a reach. Separate forearm twist from the wrist hinge and in
 
 ## Validation
 
-Returning to rest reproduces the original pose. The retarget keeps intended contacts without drift or an unexpected scale change.
+Both directions preserve the intended pose at the switch without a snap, scale change or sliding contact.
+
+### First checks
+
+Find a wrist or prop jump during a switch between free and constrained animation.
+
+- **The incoming target** Snap a duplicate target to the outgoing wrist pose including its offset. If the jump goes away, repair the match before changing any animation keys.
+- **The attachment** Keep the wrist fixed across the switch on a copy. If the prop still moves, compare its parent inverse and constraint weights on each side of the handoff.
 
 ## Troubleshooting
 
-If the whole limb jumps, compare rest orientations and root transforms before touching local skin weights.
+If a limb jumps, compare root transforms and joint orientation in the bind pose with constraints disabled on a copy. Rotate one joint at a time to separate a flipped axis from a collapsing skin fold. Restore the parent space, then the pole target and the remaining constraints. Paint weights only after the chain holds its expected orientation at both extremes.
 
 ## Limitations
 

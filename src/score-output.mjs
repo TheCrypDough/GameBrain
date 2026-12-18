@@ -64,7 +64,7 @@ function voice(dry,timbre,event) {
   }
 }
 
-function synth(take) {
+function synth(take,ringUntil=length) {
   const dry=new Float32Array(length);
   for(const note of take.events) voice(dry,note.part==='bass'?'bass':take.instrument,note);
   // Four damped, mutually coupled room reflections. Keep one fixed mix
@@ -95,7 +95,7 @@ function synth(take) {
     b[ib]=v+.325*(w-x+y-z);
     c[ic]=v+.325*(w+x-y-z);
     d[id]=v+.325*(w-x-y+z);
-    const fade=min(1,(length-1-i)/6500);
+    const fade=max(0,min(1,(ringUntil-1-i)/6500));
     const gain=fade*fade*(3-2*fade);
     sample(44+i*6,gain*(v+.153*(w+y-.38*x)));
     sample(47+i*6,gain*(v+.153*(x+z-.38*y)));
@@ -134,4 +134,11 @@ export function scoreFile(params,side,kind) {
   if(!['A','B'].includes(side) || !['wav','mid'].includes(kind)) throw new Error('Choose a score and file type.');
   const take=scoreSketch(params)[side];
   return kind==='mid'?midi(take):synth(take);
+}
+
+// Motifs use only the first bar. Allow six frames for the release,
+// then keep the remaining 30 frames silent for a spoken cue.
+export function motifFile(pair,side,kind) {
+  if(!['A','B'].includes(side)||!['mid','wav'].includes(kind))throw new Error('Choose a take and format.');
+  return kind==='mid'?midi(pair[side]):synth(pair[side],42*step);
 }

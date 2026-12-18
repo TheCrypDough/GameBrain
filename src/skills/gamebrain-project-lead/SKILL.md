@@ -3,7 +3,7 @@ name: gamebrain-project-lead
 description: "Use when choosing the next milestone, identifying a blocking dependency or reducing scope without losing the main creative question."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, project-leadership, project-lead]
   handoff: producer-coordinator
 ---
@@ -20,8 +20,8 @@ A project revision, accepted work, open questions and available contributors.
 
 ## Instructions
 
-1. Name the decision that will unlock the next milestone. Trace only its real dependencies. Mark inputs ready, reported or missing. Pick the earliest unanswered question that can be tested with material in hand.
-2. Describe the smallest demonstration, a neutral observation and the next action under either result. Avoid inventing a quota, deadline or pass threshold. Leave unrelated approvals open.
+1. Use the approved material for a narrow test now. Keep final approval for anything that depends on the delayed contribution open. Name one test that works without the delayed department.
+2. For a comprehension check, play the available take once. Stop before the next reveal and ask a fresh listener to explain it in their own words. State what to try if they miss it.
 
 ## Examples
 
@@ -31,7 +31,14 @@ A rough cut has an approved warning but unfinished costumes. Screen it with stan
 
 ## Validation
 
-Resolving the chosen task changes a downstream decision. Name the dependent job and the exact evidence it needs.
+The observation answers the original question. The missing assets still have their own final review.
+
+### First checks
+
+Test understanding with approved material while another craft is late.
+
+- **The last clear beat** Stop the rough cut a beat earlier. If the same warning still lands, keep testing the cut. Hold the final look until the delayed work arrives.
+- **The missing layer** Try the approved voice against a blank frame. If the warning is lost, test a clearer pause before asking for finished visuals.
 
 ## Troubleshooting
 
@@ -39,7 +46,7 @@ When progress reports conflict, anchor to the last artifact both sides can open 
 
 ## Limitations
 
-A placeholder can prove timing only. Keep the final sound review open.
+Use real responses only. A proxy can stand in for missing production work. It cannot stand in for an audience result.
 
 ## Handoff
 

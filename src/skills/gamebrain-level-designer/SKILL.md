@@ -3,7 +3,7 @@ name: gamebrain-level-designer
 description: "Use when a new play space needs a meaningful route, a challenge and a path back."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, game-systems, level-designer]
   handoff: map-designer
 ---
@@ -16,12 +16,12 @@ Sketch a blockout with a landmark, challenge and recovery route. Test an unfamil
 
 ## Prerequisites
 
-Movement envelope, start and goal, intended pace and the action being taught.
+A rough floor plan, the player’s reach and movement limits, entry and exit, space for one mistake, a landmark and the intended route back.
 
 ## Instructions
 
-1. Use the existing goal, geometry and starting point. List the allowed edits and keep their number fixed. Mark the first point where the destination could be seen from the approach.
-2. Move one permitted object to open that sight line. Count first unprompted turns from spawn. Restore before comparing an alternative. Do not relocate the destination or add props.
+1. Look from the first approach where the player must choose a route. Use only the allowed edits. Move a permitted obstruction outside the sightline or aim available light at the first traversable surface.
+2. Show the original and revised approach to different first-time players without coaching. Compare their first turn, missed routes and need to backtrack. Keep the destination fixed.
 
 ## Examples
 
@@ -31,15 +31,22 @@ A lit crane marks the pier. Missing the moving platform drops the player beside 
 
 ## Validation
 
-A first-time player can identify the goal, attempt the challenge and recover without a walkthrough or forced reset.
+The intended route becomes readable before the decision while a wrong turn remains recoverable.
+
+### First checks
+
+Improve a missed entrance using a movable prop and light while keeping the destination fixed.
+
+- **Clear the view** Move the prop off the approach line, then aim the light across the first usable edge. Test the prop move on its own before combining them.
+- **Lead the eye** Let the prop frame the entrance from the decision point. Rake the light across the first step. Check that its brightest spot leads inside the route.
 
 ## Troubleshooting
 
-If players turn away on return, compare the landmark from the ladder exit and move one obstruction.
+If returning players get lost, walk the blockout backward at player eye height. At a ladder exit, pause before turning. Can you see the landmark from the landing? Lower one obstruction or rotate the arrival angle and repeat with a new player. Check that the shortcut opens an earned route home without letting an early arrival bypass the challenge.
 
 ## Limitations
 
-Use proxy geometry and label assumed dimensions until the real controller can traverse them.
+Leave unseen landmarks, compass directions and travel times unknown. Verify sightlines in the actual layout.
 
 ## Handoff
 

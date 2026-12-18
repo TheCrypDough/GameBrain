@@ -55,7 +55,7 @@ import { assembleHold, filmNote, filmOutcomes, filmPractice, holdComparisonId, h
   outcomePaths, outcomeQuestion, outcomeTeams, recordedOutcome, savedFilmPaths, selectedOutcome } from './film-outcomes.mjs';
 import { comparisonReceipt, filmOutcomePage, replayDecision, savedDirectionPanel, screeningEditPage } from './studio-pages.mjs';
 import { createPrivateStreamer } from './private-media.mjs';
-import { serveScore } from './score-route.mjs';
+import { serveScore, serveMotif } from './score-route.mjs';
 import { createPortableEngineRunner, portablePlans, portableSpecialist, readPortableTools, verifyPortableResult } from './portable-engine.mjs';
 import { unityBuildSpecialist } from './unity-desktop.mjs';
 import { unrealBuildSpecialist } from './unreal-desktop.mjs';
@@ -304,6 +304,7 @@ const storyChangeRoute = new RegExp(`^/studio/projects/(${uuid})/missions/(${uui
 const continuityRoute = new RegExp(`^/studio/projects/(${uuid})/bible/check$`);
 const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation|decisions|bible|assets|web-import|release-history)(?:/(${uuid})/(review|publish|destination|web-download|public-dialogue|release-details|listing-preview|release-cover|release-draft|discard-release-draft|desktop-startup|android-startup|google-play-test))?)?$`);
 const canvasQuestionRoute = new RegExp(`^/studio/projects/(${uuid})/conversation/question/(brief|handoff)/(${uuid})$`);
+const motifRoute = new RegExp(`^/studio/projects/(${uuid})/team/score-composer/(${uuid})/motif/([AB])\\.(wav|mid)$`);
 const spareRoute = new RegExp(`^/studio/projects/(${uuid})/team/([a-z-]+)/spare-set$`);
 const bellRoute = new RegExp(`^/studio(?:/projects/(${uuid})/missions/(${uuid}))?/second-bell$`);
 const releaseCheckInRoute = new RegExp(`^/studio/projects/(${uuid})/conversation/release-check$`);
@@ -912,10 +913,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
   }
 
   const dictate = createDictation(dictationModel);
-  function enableDictation(response, canvas = false) {
+  function enableDictation(response, canvas = false, music = false) {
     if (!dictate) return false;
     response.setHeader('Permissions-Policy', 'microphone=(self), camera=(), display-capture=()');
-    const extensions = canvas ? '' : "; script-src 'self'; connect-src 'self'; media-src blob:";
+    const extensions = canvas ? '' : "; script-src 'self'; connect-src 'self'; media-src blob:" + (music ? " 'self'" : '');
     response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + extensions);
     return true;
   }
@@ -1263,6 +1264,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const voiceTarget = path.match(voiceRoute);
       const materialsTarget = path.match(materialsRoute);
       const scoreTarget = path.match(scoreRoute);
+      const motif = path.match(motifRoute);
       const soundTarget = path.match(soundRoute);
       const musicTarget = path.match(musicRoute);
       const assetTarget = path.match(libraryAssetRoute);
@@ -1272,7 +1274,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const npcDialogue = path.match(npcDialogueRoute);
       const environmentTarget = path.match(environmentRoute);
       const iconTarget = path.match(iconRoute);
-      const privateMedia = scoreTarget?.[4] || shotDirection?.[4] === 'preview' || iconTarget?.[2] || preview?.[3] || studioPlay?.[3] || materialsTarget?.[3] || androidApk || androidBundle || revisionPackage || blenderModelsTarget?.[3] === 'download' || assetMedia || renderPreview
+      const privateMedia = motif || scoreTarget?.[4] || shotDirection?.[4] === 'preview' || iconTarget?.[2] || preview?.[3] || studioPlay?.[3] || materialsTarget?.[3] || androidApk || androidBundle || revisionPackage || blenderModelsTarget?.[3] === 'download' || assetMedia || renderPreview
         || environmentTarget?.[3] === 'course-map' || ['blend', 'bvh'].includes(motionGenerationTarget?.[4])
         || ['blend', 'cache'].includes(nedoTarget?.[4])
         || tripoModelsTarget?.[3] === 'download' || higgsfieldTarget?.[3] === 'preview' || geniePreviewTarget?.[3] === 'video' || generation?.[3] === 'preview'
@@ -1844,6 +1846,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const result = await askCanvas(runner,store,projectId,fields,{...source,checkSession});
           return redirect(response,`/studio/projects/${projectId}/missions/${result.id}`);
         }
+        if(motif)return serveMotif(motif,{request,response,store});
         const spare = path.match(spareRoute);
         if (spare || path === '/studio/spare-set') {
           const check = () => {
@@ -7373,12 +7376,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               throw new StudioError('Choose one decision for the Storyboard Artist.');
             }
             const history = conversations.thread(projectId, roleId, Number(url.searchParams.get('page') ?? 1),panel);
-            const voice = enabled && enableDictation(response);
+            const music = role.id==='score-composer' && history.messages.some(message=>message.skill_inputs);
+            const voice = enabled && enableDictation(response,false,music);
             // Every specialist has a practice page, including roles without
             // a calculator, research provider or dictation model.
             if (!voice) response.setHeader('Content-Security-Policy',
               response.getHeader('Content-Security-Policy') + "; script-src 'self'" +
-              (enabled && researchReference(role) ? "; connect-src 'self'" : ''));
+              (enabled && researchReference(role) ? "; connect-src 'self'" : '') + (music ? "; media-src 'self'" : ''));
             return page(response, specialistConversationPage(project, role, history, scope, libraryFiles && {
               active: conversations.guides(projectId, roleId), available: store.library.references(projectId)
             }, { selected: conversations.modelReference(projectId, roleId), options: runner.specialistModelOptions?.() ?? [] },

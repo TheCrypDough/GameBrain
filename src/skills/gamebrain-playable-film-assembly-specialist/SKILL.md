@@ -3,7 +3,7 @@ name: gamebrain-playable-film-assembly-specialist
 description: "Use when a film sequence gains an interactive moment, returning branch, timeout or replay path."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, cinematics-editorial, playable-film-assembly-specialist]
   handoff: test-engineer
 ---
@@ -16,7 +16,7 @@ Check how the saved scenes, choices, endings and captions fit together. Identify
 
 ## Prerequisites
 
-Saved revision or proposed sequence, available clips, caption cues, decision window, outcomes and return points.
+An ordered sequence with placement IDs, the interaction window, default outcome, branch entry points, the return point and what captions, sound and player control must do on replay.
 
 ## Instructions
 
@@ -35,7 +35,7 @@ No route dead-ends unintentionally. Waiting is recorded distinctly from choosing
 
 ## Troubleshooting
 
-If the wrong ending appears after replay, trace the prior branch flag, pending timers and media callbacks before revising the script.
+If a second viewing shows the wrong ending, replay the timeout path after a deliberate choice and then reverse the order. Trace outstanding timers, media completion callbacks and the last committed choice at each return. In a rehearsal copy, reset only state local to that viewing. Confirm that revisiting the same shot elsewhere preserves its own captions and cue positions.
 
 ## Limitations
 

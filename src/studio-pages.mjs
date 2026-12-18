@@ -99,6 +99,8 @@ import { maxScreenshotBytes } from './workbench-files.mjs';
 import { androidRetestResults, browserRetestResults, desktopRetestResults, findingLimits, replyEvidence, retestReleasePath, retestResults } from './workbench-store.mjs';
 import { pairOfCues, panelArtist } from './panel-pair.mjs';
 import { replyWords } from './short-replies.mjs';
+import { motifPlayback } from './skill-motif.mjs';
+import { instruments } from './score-sketch.mjs';
 import { specialistMessageLimit } from './specialist-conversations.mjs';
 import { toolCandidateLimit, toolQueryLimit, toolQuestionLimit, toolResearchRoleId } from './tool-search.mjs';
 import { observationRoutes, trialImpressions, otherChecks } from './delivery-reports.mjs';
@@ -7775,6 +7777,10 @@ function specialistSkillPanel(base, role) {
       <h3>Example</h3><p>${e(skill.example)}</p>
     </div><div>
       <h3>What to check</h3><p>${e(skill.check)}</p>
+      ${skill.firstChecks ? `<h3>Two ways to start</h3>
+        <p>${e(skill.firstChecks.scope)}</p>
+        <ul>${skill.firstChecks.options.map(({title,test})=>`<li><strong>${e(title)}</strong> · ${e(test)}</li>`).join('')}</ul>
+        <p class="muted">For a matching first question, your specialist can choose one of these tests. You can ask for a different approach in a follow-up.</p>` : ''}
       <h3>If it goes wrong</h3><p>${e(skill.recovery)}</p>
       <h3>Limits</h3><p>${e(skill.limit)}</p>
     </div></div>
@@ -8047,6 +8053,23 @@ export function specialistOpinionPage(project, role, scope, preview) {
   return layout('Second opinion', opinionPreview(projectPath(project.id), project.title, role, scope, preview, e), 'studio');
 }
 
+function listenToMotif(path,message) {
+  const pair=motifPlayback(message.body,message.answer,message.skill_inputs);
+  if(!pair)return '';
+  const base=path+'/'+e(message.id)+'/motif/';
+  return `<div class="motif-pair">
+    ${['A','B'].map((side,i)=>{
+      const name=(i?'Return':'First')+' · '+instruments[pair[side].instrument].title;
+      const url=base+side;
+      return `<div class="motif-take"><strong>${e(name)}</strong>
+        <audio controls preload="none" aria-label="Play ${e(name)}" src="${url}.wav"></audio>
+        <div class="row"><a href="${url}.wav" download="motif-${side}.wav" aria-label="Download ${e(name)} WAV">WAV</a>
+          <a href="${url}.mid" download="motif-${side}.mid" aria-label="Download ${e(name)} MIDI">MIDI</a></div>
+      </div>`;
+    }).join('')}
+  </div><p class="muted">The two takes use the same notes. Speak over the gap. The WAV keeps the Studio sound. Edit the MIDI in a music app to try a different instrument or extend the rest.</p>`;
+}
+
 export function specialistConversationPage(project, role, history, scope, guides, modelSelection, voice, performance, trackers, crew) {
   const base = projectPath(project.id);
   const path = `${base}/team/${e(role.id)}`;
@@ -8098,6 +8121,7 @@ export function specialistConversationPage(project, role, history, scope, guides
             <p class="prose">${e(message.body)}</p>
             ${opinionContext(base, message, e)}
             ${finished ? `<div class="review"><strong>${e(role.name)}</strong><p class="prose">${e(message.answer)}</p>
+              ${role.id==='score-composer' && message.skill_inputs ? listenToMotif(path,message) : ''}
               ${role.id==='trailer-and-shorts-producer' && message.skill_inputs ? '<p class="muted">Studio counted the frames from this request. Check the starting number and usable footage.</p>' : ''}
               ${message.skill_inputs && checkSheet(role.id) ? `<button type="button" hidden class="quiet" data-review-values="${e(message.skill_inputs)}">Check or change these numbers</button>` : ''}
               ${message.max_words ? `<p class="muted">${replyWords(message.answer)} of ${e(message.max_words)} ${message.max_words===1?'word':'words'}</p>` : ''}
@@ -8126,6 +8150,13 @@ export function specialistConversationPage(project, role, history, scope, guides
           </details>
           <p class="muted">Choose a decision or ask for “one panel each for Film and Play”. You set both triggers. The artist chooses framing, focus and movement. Choose Open reply for other advice.</p>
         </div>` : ''}
+        ${history.offerMotif ? `<details data-motif-draft>
+          <summary>Hear one melody on two instruments</summary>
+          <p>Start with two to five notes. Give the scene a turn and leave a gap for speech. The local composer can play both versions and give you WAV and MIDI files.</p>
+          <p><q>Write a three-note motif for an empty station, then make it feel welcoming as the lights come on. Leave space for dialogue.</q></p>
+          <button class="quiet" type="button" hidden>Try this question</button>
+          <p class="muted" role="status">Edit the scene before sending. Specific pitches or instruments will get a written reply.</p>
+        </details>` : ''}
         ${role.id==='community-lead'?'<p>Start with “Player report” to give the model only a symptom category and possible tests. Studio keeps your full message in the private project. Leave names, links and original clips out.</p>':''}
         ${area('message', `Message for ${e(role.name)}`, specialistMessageLimit, history.selected
           ? 'Give one panel each for Film and Play. Keep my triggers and show me two ways to frame the moment.' : '')}

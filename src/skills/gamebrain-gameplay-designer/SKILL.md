@@ -3,7 +3,7 @@ name: gamebrain-gameplay-designer
 description: "Use when shaping the feedback, timing and retry loop that connect a player’s input to an earned outcome."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, game-systems, gameplay-designer]
   handoff: playability-specialist
 ---
@@ -16,7 +16,7 @@ Describe the player’s intent, move, feedback and opportunity to retry. Show wh
 
 ## Prerequisites
 
-The player’s goal, available verbs, fixed story cues and what persists across attempts.
+A playable verb, a target, the starting state, the success condition, a cost of failure and what must persist after the player tries again.
 
 ## Instructions
 
@@ -36,7 +36,7 @@ Compare the same action on both attempts. It must still work on retry. Waiting n
 
 ## Troubleshooting
 
-If a verb has two meanings, name the physical input and the affected object before tuning the timing.
+When the result feels arbitrary, draw three state transitions for a single tap. Show what happens just before the legal window, inside it and just after it. Give a blocked tap an immediate acknowledgment distinct from success. Reset to the same starting state before the next attempt. Resolve ambiguous input or target identity before changing the timing.
 
 ## Limitations
 

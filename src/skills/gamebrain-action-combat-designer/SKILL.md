@@ -3,7 +3,7 @@ name: gamebrain-action-combat-designer
 description: "Use when an action-game combo drops inputs or behaves differently at another frame rate."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, game-systems, action-combat-designer]
   handoff: gameplay-systems-engineer
 ---
@@ -20,8 +20,8 @@ Simulation tick rate, animation events, fictional move states, input buffer and 
 
 ## Instructions
 
-1. Mark the last visible action pose, first cancellable tick, first accepted input and first repeated response on one timeline. Keep unknown durations open. Compare simulation ticks with presentation frames.
-2. Run one input just before, at and after readiness. If the pose ends early, test a recovery hold or earlier return of control on separate copies. Keep the pending input and verify one action at two display rates.
+1. Run one predictable game encounter on a loop. Mark the last recovery pose, each button press, whether it is buffered, the first simulation tick where the action works and the first visible response. Put them on the same timeline.
+2. Replay a single press one tick before, at and after the observed boundary. Then hold or repeat it. Count each response at two display rates. Compare visible readiness with actual input acceptance before proposing a change.
 
 ## Examples
 
@@ -31,7 +31,14 @@ A queued star spin becomes valid at tick 30. A press on tick 29 should trigger o
 
 ## Validation
 
-No input is consumed twice. The same timestamped sequence resolves identically across displays and shows the player why it succeeded.
+A buffered action executes once if permitted. The trace locates any gap between the animation and control.
+
+### First checks
+
+Compare the end of a game animation with the instant player input is accepted.
+
+- **A single tap** Use a single tap in each replay. A press accepted early but played late suggests a buffer. A press that vanishes points to a closed input window.
+- **The first ready pose** Mark the first pose that looks controllable without consulting the log. If it precedes input acceptance, try a clearer recovery pose before changing the rules.
 
 ## Troubleshooting
 

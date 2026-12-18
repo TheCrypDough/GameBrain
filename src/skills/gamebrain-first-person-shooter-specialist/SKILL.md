@@ -3,7 +3,7 @@ name: gamebrain-first-person-shooter-specialist
 description: "Use when a first-person game needs more legible aiming feedback, movement or camera response."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, game-systems, first-person-shooter-specialist]
   handoff: input-and-readability-specialist
 ---
@@ -20,8 +20,8 @@ Device, field-of-view convention, display shape, input method and comfort settin
 
 ## Instructions
 
-1. In a fixed game scene draw two debug paths. Use the center of the view for one and the simulated effect origin for the other. Mark each first contact without changing collision or aiming.
-2. Try the same action close to cover and in open space. For tracking issues vary only sensitivity or view motion. Compare the animation, input and simulated result without guessing latency.
+1. In a fixed toy scene, draw the view ray from the camera through the cursor to its first hit. Separately trace the game effect from the object that emits it toward that aim point. Mark the first visible obstruction on each path.
+2. Repeat beside nearby scenery and in the open with unchanged collisions. A clear view and blocked effect path can coexist. Check offsets if the paths still disagree in the open.
 
 ## Examples
 
@@ -31,7 +31,14 @@ A paint-star wand lights a floating target. Disable camera shake while leaving t
 
 ## Validation
 
-The intended object remains trackable at supported aspect ratios. Reduced motion retains the information needed to play.
+The target is the destination. Both origins, first contacts and the near and far results are visible in the comparison.
+
+### First checks
+
+Check a close-range discrepancy between the game camera and a toy projectile.
+
+- **Two hit markers** Overlay the two first contacts in different shapes. If scenery catches the second path, preview that obstruction in the aiming feedback.
+- **A fixed view** Freeze the camera and shift the toy emitter sideways in a duplicate scene. If only the effect contact changes, inspect the offset and nearby collision.
 
 ## Troubleshooting
 

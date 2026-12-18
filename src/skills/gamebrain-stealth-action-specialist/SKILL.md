@@ -3,7 +3,7 @@ name: gamebrain-stealth-action-specialist
 description: "Use when an original stealth game needs readable suspicion, discovery and recovery after a mistake."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, game-systems, stealth-action-specialist]
   handoff: npc-behavior-engineer
 ---
@@ -20,8 +20,8 @@ Fictional world rule, available player actions, character states and allowed ret
 
 ## Instructions
 
-1. Keep the identity, location and time of the last perceived sound distinct from sight. On losing contact, investigate the old clue. Never update an unseen player’s position without a new stimulus.
-2. Show a readable search and a return to routine. Use an observed search limit or leave its length for tuning. Compare movement behind cover with a genuinely new noise. Avoid inventing a duration.
+1. Keep a record of the last event the character perceived, with place, time and confidence. When contact breaks, investigate that place. Search briefly, let confidence fall and return to routine. Leave exact duration for tuning.
+2. Compare a silent change behind cover with a genuinely fresh sound or sighting. Only the new evidence can move the search. Give the player an observable reaction at each stage.
 
 ## Examples
 
@@ -31,7 +31,14 @@ A library spirit wakes when glowing words overlap. Its paper crown unfolds one l
 
 ## Validation
 
-The search is understandable from visible reactions. A memory expires predictably. The character can find the player again only from new evidence.
+With no further evidence the character searches the old location, then gives up. It cannot track an unseen player.
+
+### First checks
+
+Keep a game observer searching after lost contact without tracking unseen movement.
+
+- **A silent detour** Replay two different hidden paths after the same noise. The guard should look toward the same remembered point, check it and relax in the same order.
+- **A fresh clue** Repeat the hidden route with a new audible event. Turn the guard toward that new source only when it can be perceived. Signal the change in posture.
 
 ## Troubleshooting
 

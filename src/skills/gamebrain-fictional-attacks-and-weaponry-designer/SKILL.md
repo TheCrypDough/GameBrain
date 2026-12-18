@@ -3,7 +3,7 @@ name: gamebrain-fictional-attacks-and-weaponry-designer
 description: "Use when an original fantasy move needs anticipation, visual feedback and a readable cooldown."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, game-systems, fictional-attacks-and-weaponry-designer]
   handoff: action-combat-designer
 ---
@@ -20,8 +20,8 @@ Fictional premise, simulation rate, accessible cues and gameplay limits.
 
 ## Instructions
 
-1. Invent a playful impossible effect. Set anticipation, active and recovery intervals in ticks at the stated rate, including when cancellation is allowed.
-2. Give the player a readable dodge window, a visible result and a recovery interval. Test the whole sequence with sound off, then with reduced effects. Keep critical visuals visible in both.
+1. Design a fictional toy effect in a sequence of visible poses. Describe exactly what the player sees at windup, at the opening and closing of the safe response, and at recovery. State the permitted move during the gap.
+2. Keep the same clear shape or motion with sound on or off. Ask a player to try early, in the gap and late in silence and with reduced effects. Describe expected outcomes only.
 
 ## Examples
 
@@ -31,7 +31,7 @@ At 60 ticks per second a bubble wand swells for 12 ticks, floats a cloud for 6 a
 
 ## Validation
 
-A player can distinguish preparing, active and ready with audio muted and color removed. Early presses have a defined result.
+The visual tell predicts the opportunity. The player can distinguish the opening, the active effect and recovery without sound or hue.
 
 ## Troubleshooting
 

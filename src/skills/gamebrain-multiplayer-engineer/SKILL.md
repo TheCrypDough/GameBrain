@@ -3,7 +3,7 @@ name: gamebrain-multiplayer-engineer
 description: "Use when multiple players can change the same object or return to a session after interruption."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, engineering, multiplayer-engineer]
   handoff: online-services-engineer
 ---
@@ -16,7 +16,7 @@ Define ownership and synchronization of shared state. Check two players under la
 
 ## Prerequisites
 
-Authority model, player identities, shared and private state, expected ordering and reconnect policy.
+A contested object, the authoritative state owner, stable request identifiers, the revision seen by each peer and a trace covering disconnect, retry and resynchronization.
 
 ## Instructions
 
@@ -35,7 +35,7 @@ All participants converge on the same occupancy, neither receives duplicate cred
 
 ## Troubleshooting
 
-If a retry creates another result, compare stable operation identities and applied revisions before changing transport or animation timing.
+If an effect happens twice, line up the sender’s command, the authority’s accepted revision and each client’s presentation event. Drop one acknowledgment in a local test and resend the same operation. Expect one state transition. If the authority committed once but a client played the result twice, inspect prediction reconciliation before changing the transport.
 
 ## Limitations
 

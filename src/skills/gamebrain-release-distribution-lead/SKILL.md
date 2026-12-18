@@ -3,7 +3,7 @@ name: gamebrain-release-distribution-lead
 description: "Use when deciding which candidate can move to the next delivery check and which version still needs a launch, playback or access review."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, release-distribution, release-distribution-lead]
   handoff: publishing-coordinator
 ---
@@ -16,7 +16,7 @@ Identify the release artifact, delivery requirements and what needs independent 
 
 ## Prerequisites
 
-Pinned candidate, destinations, intended audience, rights evidence, recovery path and actual test results.
+One row per destination with artifact ID, intended audience, entitlement, rights evidence, install or playback result, recovery owner and any irreversible submission step.
 
 ## Instructions
 
@@ -35,7 +35,7 @@ Every recommendation names one item and a concrete condition that could change t
 
 ## Troubleshooting
 
-If a candidate changes, identify which checks depended on changed bytes and keep older evidence with the earlier version.
+If a package changes, compare the enclosed files with the earlier manifest. Mark each destination that consumes a changed file. Assign a fresh install, launch or playback check to that row, keeping older evidence on the prior build. Before recommending advancement, identify how each affected destination can pause availability or restore a known working release.
 
 ## Limitations
 

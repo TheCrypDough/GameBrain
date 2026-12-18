@@ -3,7 +3,7 @@ name: gamebrain-linux-release-specialist
 description: "Use when a Linux build or Studio migration needs native Omarchy, Wayland and data-path evidence."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, release-distribution, linux-release-specialist]
   handoff: independent-evidence-reviewer
 ---
@@ -20,8 +20,8 @@ Package revision, native distribution and session, architecture, graphics and au
 
 ## Instructions
 
-1. Keep dispatch stopped. Restore a consistent copy of studio.sqlite and managed assets under a new state root. On physical Omarchy record the OS, project, exact revision, pinned media hash and held work.
-2. Open the media privately. Restart with dispatch held, reopen it and verify identical bytes, unchanged paused tasks and zero deliveries. Leave unknown filenames open. Check Wayland input and audio separately.
+1. Keep dispatch stopped. Restore studio.sqlite and its managed assets together under a fresh state root on physical Omarchy. Record the OS, path, revision, pinned Library item and expected digest with the original paused task states and delivery count.
+2. Open the saved revision and its attachment privately, compare bytes, then fully quit and restart Studio with dispatch held. Reopen from the new path. Compare the same digest, held work and deliveries again. Exercise Wayland controls and audio separately.
 
 ## Examples
 
@@ -31,7 +31,14 @@ A project restored under a second state root must open its pinned take from the 
 
 ## Validation
 
-Opening an attachment alone is insufficient. Require matching content, a second private reopen, the same held task state and zero dispatches. An actual resume is outside this test.
+The exact attachment opens without the old root. Paused work stays paused across process restart with zero new deliveries. An actual resume is outside this test.
+
+### First checks
+
+Verify a relocated native Omarchy restore with Library attachments and paused work.
+
+- **The offline attachment** Make the previous root unavailable to the rehearsal copy. The known revision must still load the same media locally. Record original and restored hashes side by side.
+- **The cold restart** With workers held, quit the rehearsal copy completely. Restart just that copy and compare task IDs, state and delivery history before opening the project.
 
 ## Troubleshooting
 

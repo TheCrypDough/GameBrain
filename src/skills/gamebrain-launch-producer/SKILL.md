@@ -3,7 +3,7 @@ name: gamebrain-launch-producer
 description: "Use when a campaign needs a sequence of deliverables from first reveal to post-release learning."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, marketing-audience, launch-producer]
   handoff: marketing-audience-lead
 ---
@@ -20,8 +20,8 @@ Target audience, tentative window, available builds or footage, clearances, cont
 
 ## Instructions
 
-1. Use only the approved assets for private preparation. Assign a person or role to each deliverable and a check that releases its hold. Put reproduction and repair of a blocking defect first.
-2. Separate ready material, withheld claims and fallback. Retest the exact fixed build before planning promotion. Without a confirmed date, order the work by dependencies. Keep unapproved footage, public commitments and schedules out.
+1. Prepare only already approved material in private. Give an owner and a readiness check for each item. Assign engineering the smallest reliable reproduction of a blocker and QA the same path on the exact repaired build.
+2. Hold affected claims and release dates until the fix and regression checks pass. Keep a private fallback if the issue persists. Order the work by dependency. Leave unconfirmed dates and unapproved assets out.
 
 ## Examples
 
@@ -31,7 +31,14 @@ If the interactive cut misses the screening, use an approved film excerpt labele
 
 ## Validation
 
-Every date has an accountable owner and evidence of readiness. A delayed build cannot silently trigger an inaccurate public message.
+Every release claim points to reviewed evidence on the right revision. A delayed or failing build leaves promotion on hold.
+
+### First checks
+
+Plan private launch preparation with an approved teaser while a defect blocks release.
+
+- **The failing path** Have engineering record the failing path and conditions. QA replays the same path plus a nearby case on the fixed revision. Marketing can prepare the approved teaser privately in parallel.
+- **A private package** Give marketing the approved teaser and a checklist of supported claims. Leave the release date and demo link out. Have QA return the tested build identity and replay evidence.
 
 ## Troubleshooting
 

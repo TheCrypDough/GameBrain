@@ -3,7 +3,7 @@ name: gamebrain-narrative-continuity-specialist
 description: "Use when auditing who knows a secret, who holds a prop or which earlier branch makes a later event possible."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, narrative-worlds, narrative-continuity-specialist]
   handoff: continuity-editor
 ---
@@ -20,8 +20,8 @@ Exact story revision, route, placement, disputed fact and the last confirmed sou
 
 ## Instructions
 
-1. List the ordered moments and established facts. Track location and ownership before and after each exchange separately from what characters know or the audience saw. Mark the first unsupported state.
-2. Treat a completed action as fixed. Offer a visible return between the two moments or correct the later depiction. Never undo the first exchange in secret. Keep proposed repairs outside the story until accepted.
+1. Track custody at each fixed moment. Record who held the object immediately before a transfer and who actually received it. Flag the first later appearance that lacks a path from the last known holder.
+2. Keep the completed transfer true. Propose showing the recipient hand it back between the fixed moments or remove the later appearance. Mark the repair as pending the creator’s choice.
 
 ## Examples
 
@@ -31,7 +31,14 @@ A passenger hands over the last token. A later shot puts it back in her palm. Ma
 
 ## Validation
 
-Every later use has an earlier source available to that character on the same route. Repeated shots retain their own positions.
+Every appearance follows from a witnessed or explicitly established transfer on that route. A hidden copy cannot explain a unique object.
+
+### First checks
+
+Resolve a missing transfer when an object appears with a previous holder in a fixed sequence.
+
+- **The last holder** Trace the object forward from the recipient. If the later shot needs it, stage one visible return and check that both hands and the timing match.
+- **The later shot** Cover the object in the later shot. If the action still reads, change the blocking and keep the earlier transfer intact.
 
 ## Troubleshooting
 

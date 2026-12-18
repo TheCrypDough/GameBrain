@@ -3,7 +3,7 @@ name: gamebrain-production-evidence-judge
 description: "Use when a council seat must judge workmanship, stability or access from admissible build and inspection evidence."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, revision-review, production-evidence-judge]
   handoff: improvement-council
 ---
@@ -16,7 +16,7 @@ Assess craft, reliability and access from evidence that belongs to this revision
 
 ## Prerequisites
 
-Exact revision, artifact checks, recorded QA paths, owner observations and available criteria.
+The council’s rating criteria and evidence attached to the candidate under review. Identify each observation by revision, tested path, device and witness where supplied.
 
 ## Instructions
 
@@ -35,7 +35,7 @@ Each supported judgment has an applicable source on the right revision and prese
 
 ## Troubleshooting
 
-If an attachment or test belongs to a different build, keep it out of the rating and identify the missing repeat check.
+If the packet combines builds, mark the provenance of each finding before scoring. A successful launch can support startup stability on that device. It gives no evidence about a later save or an untested input path. Retain only observations attributable to the candidate and name one missing inspection that could change the rating. Leave unsupported dimensions unrated.
 
 ## Limitations
 

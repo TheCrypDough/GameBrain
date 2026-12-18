@@ -3,7 +3,7 @@ name: gamebrain-immersiveness-specialist
 description: "Use when an audience loses its sense of place or control during a transition."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, creative-direction, immersiveness-specialist]
   handoff: playability-specialist
 ---
@@ -20,8 +20,8 @@ An observed break, camera or listener position, active input and the expectation
 
 ## Instructions
 
-1. Identify a sensory mismatch or uncertainty from the audience’s viewpoint. Keep the same location, action and conditions in both versions.
-2. Vary only one cue such as distance, light or occlusion. Keep the original recording. Ask where the source seems to be and why. Omit proposed interpretations from the question and leave responses unknown.
+1. Keep the original image and recording as a baseline. In a copy, change one physical cue, such as how much high-frequency sound a barrier lets through.
+2. Play the versions without labels in mixed order. Ask where the source seems to be and what in the scene led to that impression. Leave the listener’s answer open.
 
 ## Examples
 
@@ -31,7 +31,14 @@ After a stairwell cut, steps still echo from the previous floor. Move the echo b
 
 ## Validation
 
-The audience can point back to the previous space and predict what the next movement will do without an extra prompt.
+A neutral observation distinguishes an intentional sense of place from a sound or picture that seems disconnected.
+
+### First checks
+
+Check whether sound and picture place a source on the same side of a barrier.
+
+- **The barrier** Compare the original with a copy that softens only the high frequencies beyond the barrier. Ask what feels exposed and what feels protected.
+- **The opening** Compare the original with a copy that localizes the same recording toward a plausible opening. Ask listeners to point to the source without a hint.
 
 ## Troubleshooting
 

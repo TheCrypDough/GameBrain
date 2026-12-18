@@ -3,7 +3,7 @@ name: gamebrain-cinematics-editorial-lead
 description: "Use when a scene needs picture, sound and player attention to arrive at the same story beat."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, cinematics-editorial, cinematics-editorial-lead]
   handoff: editor
 ---
@@ -16,12 +16,12 @@ Describe what the audience sees or hears, shot continuity and the delivery crite
 
 ## Prerequisites
 
-Protected beat, ordered shot placements, frame rate, available media and any point of control transfer.
+A sequence version, shot placements in order, source in and out points, frame rate, cue offsets, any control handback and the single story beat the cut must communicate.
 
 ## Instructions
 
-1. Use one shared beat. Assign camera the readable framing and sight line, editing the minimum readable hold and return, and interaction the action window and bypass.
-2. Trace what a viewer notices and what a player can miss by walking past. Give each craft a visible acceptance check. Keep timing relative until an edit or frame count is supplied.
+1. Name a single visible detail both versions share. Camera frames it clearly from the playable approach. Editing holds the same view long enough to name the detail and returns on the same movement.
+2. Interaction assigns a separate reaction to deliberate inspection. Walk past, time out and inspect in separate runs. Keep the shared detail visible each time. Only the inspection earns the extra beat. Use relative timing until the edit is supplied.
 
 ## Examples
 
@@ -31,11 +31,18 @@ Keep the distress word in both versions. Open the turn window after the word in 
 
 ## Validation
 
-The reviewer can locate each cue by revision and placement. No cut or timeout reveals information meant to follow a deliberate action.
+A viewer can point out the detail. A passing player keeps moving. An inspecting player sees one reaction and regains control. Locate each check on its placement and revision.
+
+### First checks
+
+Assign camera, editing and interaction a shared film shot with optional inspection during play.
+
+- **The passing view** Let the player pass without stopping. The camera must keep the silhouette readable without a forced turn. Use that same clean angle in the film.
+- **The inspection** Choose one distinctive mark as the shared detail. Let an intentional look reveal a second detail, then restore the original framing and control.
 
 ## Troubleshooting
 
-If picture and sound disagree, compare source offsets with sequence positions before moving either cue.
+If a sound seems early, locate its source onset and the sequence frame where it lands. Check whether a repeated shot uses a different source trim. Hold the picture edit fixed while sound prepares a second offset. Have the editor play both through the preceding cut and ask a fresh viewer which action appeared to cause the sound.
 
 ## Limitations
 

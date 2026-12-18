@@ -3,7 +3,7 @@ name: gamebrain-3d-life-simulation-specialist
 description: "Use when a simulated household must react believably to competing needs, shared objects and interrupted routines."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, game-systems, 3d-life-simulation-specialist]
   handoff: npc-behavior-engineer
 ---
@@ -20,8 +20,8 @@ One household, resident priorities, relationships, object availability and simul
 
 ## Instructions
 
-1. Use an exclusive reservation. Pick one holder at a time and queue all others. Only the current holder can renew or release. On cancellation, expired claim or lost access, free the slot before assigning the next resident.
-2. Trace a simultaneous request, urgent need and interruption. Offer a reachable alternative while waiting. On reload and fast-forward, recheck ownership and ensure a late release cannot clear the new claim.
+1. Keep one active reservation per household object. Give it an owner, a claim ID and a progress check. Cancel an abandoned or expired claim by that ID before assigning the next resident. Ignore a late release from the old owner.
+2. Use urgency and waiting time to serve the queue fairly. Offer another reachable way to meet the need. Rehearse an interruption, a simultaneous request and a reload with one free slot.
 
 ## Examples
 
@@ -31,7 +31,14 @@ A kettle belongs to the first cook until the doorbell rings. The visitor distrac
 
 ## Validation
 
-No object has two owners at once. The interrupted resident has a legible reason to change plans and can still meet the original need.
+A stalled owner loses the claim. A waiting resident gets a turn or meets the need another way. No one silently bypasses the queue.
+
+### First checks
+
+Recover a stalled reservation on a shared object in a household simulation.
+
+- **An abandoned claim** Interrupt the current user halfway to the object. Reassign only after the old claim ends, then deliver its late cancellation and check the new owner stays booked.
+- **An urgent need** Hold the object with a legitimate user. Give the urgent resident a reachable substitute or the next safe opening. Check that older requests still progress.
 
 ## Troubleshooting
 

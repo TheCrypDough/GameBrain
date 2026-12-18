@@ -31,7 +31,16 @@ export function roleSkill(roleId) {
     if (!part.startsWith(prefix) || !value.trim()) invalid();
     return value;
   });
-  const [purpose, inputs, method, examples, check, recovery, limit, handoff] = sections;
+  const [purpose, inputs, method, examples, validation, recovery, limit, handoff] = sections;
+  const [check, comparisons, ...extra] = validation.split('\n\n### First checks\n\n');
+  if (!check || extra.length) invalid();
+  let firstChecks;
+  if (comparisons !== undefined) {
+    const parts = comparisons.match(/^([^\n]+)\n\n- \*\*([^*\n]+)\*\* ([^\n]+)\n- \*\*([^*\n]+)\*\* ([^\n]+)$/u);
+    if (!parts || parts[2]===parts[4] || parts[3]===parts[5]) invalid();
+    const choice = index => Object.freeze({title:parts[index], test:parts[index+1]});
+    firstChecks=Object.freeze({scope:parts[1], options:Object.freeze([choice(2),choice(4)])});
+  }
   const link = examples.match(/^([^\n]+)\n\n\[([^\n\]]+)\]\(references\/practice\.md\)$/u);
   if (!link) invalid();
   const [, example, practiceTitle] = link;
@@ -40,7 +49,7 @@ export function roleSkill(roleId) {
   const sha256 = createHash('sha256').update(text).digest('hex');
   const pin = Object.freeze({ id, version, sha256 });
   const skill = Object.freeze({ roleId, pin, title, when: JSON.parse(description), purpose, inputs,
-    steps: Object.freeze(match.slice(1,3)), fixedCues: match[3], example, practiceTitle, check, recovery, limit, peerId, handoff });
+    steps: Object.freeze(match.slice(1,3)), fixedCues: match[3], example, practiceTitle, check, firstChecks, recovery, limit, peerId, handoff });
   cache.set(roleId, skill);
   return skill;
 }

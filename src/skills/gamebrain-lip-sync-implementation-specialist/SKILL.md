@@ -3,7 +3,7 @@ name: gamebrain-lip-sync-implementation-specialist
 description: "Use when diagnosing a jaw snap, a lost blend shape or facial deformation after retargeting, baking or compression."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, cinematics-editorial, lip-sync-implementation-specialist]
   handoff: lip-sync-timing-specialist
 ---
@@ -16,7 +16,7 @@ Map timed speech to facial controls or sprites. Verify closures and drift after 
 
 ## Prerequisites
 
-Approved audio revision, timed speech events, viseme map, frame rate, trim offset and delivery format.
+Source facial curves, neutral mesh, control names and ranges, audio start, bake rate, export settings and the imported animation corresponding to the same take.
 
 ## Instructions
 
@@ -35,7 +35,7 @@ Closures survive interpolation, rests return to a natural pose and exported earl
 
 ## Troubleshooting
 
-For a constant shift inspect trim and preroll. For growing drift compare frame rates and sample conversions before editing individual poses.
+If a mouth snaps, mute every facial channel except the jaw. Sample the same closure on the authoring rig, the uncompressed bake and the imported clip. Restore lip shapes one at a time to catch an inverted weight or a duplicate driver. For a constant offset inspect trim and preroll. For growing drift compare sample conversions and rates before touching any keys.
 
 ## Limitations
 

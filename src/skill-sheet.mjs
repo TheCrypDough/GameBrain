@@ -107,6 +107,24 @@ if (practice && message) {
   reset();
 }
 
+const motif=document.querySelector('[data-motif-draft]');
+if (motif && message) {
+  const button=motif.querySelector('button');
+  const status=motif.querySelector('[role="status"]');
+  button.hidden=false;
+  button.addEventListener('click',()=>{
+    if (message.value) {
+      status.textContent='Your draft is still here. Clear it to try this question.';
+    } else {
+      message.value=motif.querySelector('q').textContent;
+      message.dispatchEvent(new Event('input',{bubbles:true}));
+      status.textContent='Ready to edit. Nothing has been sent.';
+    }
+    message.focus({preventScroll:true});
+    message.scrollIntoView({block:'center'});
+  });
+}
+
 // A rehearsal opens in its own tab. Its return link can suggest one of
 // the built-in practice questions. Never copy arbitrary fragment text.
 const rehearsal=document.querySelector('[data-spare-role]');

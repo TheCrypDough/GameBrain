@@ -1,4 +1,5 @@
 import { roleSkill } from './role-skills.mjs';
+import { options } from './skill-choices.mjs';
 import { researchReference } from './delivery-research.mjs';
 
 // These consultations can read the current question and pinned guide text.
@@ -48,6 +49,7 @@ function releaseReview(question) {
   return {
     guidance:'Prepare a checklist. Treat unreported tests as unknown. Use only the reported facts. A private, reviewed or working item alone does not establish permission. Avoid a send decision.'+preserve,
     check,
+    allowFirstCheck:!played && !/\b(?:playback|screening|recipients?|access|invites?|can we|who may|send|share)\b/iu.test(question),
     fallback:'I couldn’t verify a send decision.'+preserve+' For each exact file, check the recipient and the creator’s permission separately from review. Confirm the playback or launch evidence matches that file. Keep any item missing a check private.'
   };
 }
@@ -94,7 +96,25 @@ function earthSourceReview(role,question) {
     fallback:earthScope+'\n\n'+separateLayers};
 }
 
-export function sourceReview(role, question, guides = [], limit) {
+// The researcher can invent a puzzle. A reference credit or a report of
+// having watched a work must be supported separately.
+function referenceStudy(question) {
+  if(question.length>410||/[<>@{}:/\n]|\b(?:look up|browse|list|give me|title|name|rank|site|already|previous|published|sourc\w* from|translate|script|json|explain|quotes|log|words|sentences|two|three|four|five|use my)\b/iu.test(question))return;
+  if(!/\b(?:find|search|look for|study|research)\b/iu.test(question)||
+     !/\b(?:references?|examples?|inspiration)\b/iu.test(question)||
+     !/\b(?:adapt|turn|apply|transform|translate)\b/iu.test(question)||
+     !/\b(?:puzzle|playable|game|mechanic|player)\w*\b/iu.test(question))return;
+  return options({search:null,observe:null,rule:null,trial:null},
+    'Write an original research plan. Use a plain search phrase without a website or title. Propose a behavior to look for, a fresh rule in the requested setting with an action and consequence, and one quick trial. Each field has at most 11 words. No real names, links, bylines, credits or claims of results.',
+    ({search,observe,rule,trial})=>{
+      if([search,observe,rule,trial].some(s=>/[\r\n<>@{}:/]/u.test(s))||new Set([search,observe,rule,trial]).size!==4)return;
+      return 'Search for “'+search.trim()+'” in material you can study. '+observe.trim()+
+        '\n\nRecord the original creator, title, link, time or page and reuse terms. Keep unknowns open. Bring only the underlying behavior into the prototype.'+
+        '\n\nNew rule · '+rule.trim()+'\nTry it · '+trial.trim();
+    });
+}
+
+export function sourceReview(role, question, guides = [], limit, context={}) {
   const earth=earthSourceReview(role,question);
   if (earth && !limit) return earth;
   if (['release-distribution-lead','publishing-coordinator'].includes(role.id) &&
@@ -128,5 +148,11 @@ export function sourceReview(role, question, guides = [], limit) {
     }
   };
   const fallback = earth ? earth.fallback : 'I couldn’t support a specific reference with the material supplied. Here is a way to check.\n\n'+roleSkill(role.id).steps.join(' ');
-  return {guidance, check, fallback};
+  if(role.id==='inspiration-researcher'&&!guides.length&&!limit&&!context.brief&&
+    !context.decisions?.length&&!context.history?.length) {
+    const study=referenceStudy(question);
+    if(study)return {...study,check,omitProject:true,guidance:guidance+' '+study.guidance,
+      failure:'Keep a search plan separate from verified source details.'};
+  }
+  return {guidance, check, fallback, allowFirstCheck:!earth};
 }
