@@ -227,9 +227,14 @@ details.lc-crew { padding-block: 0 4px; }
 .lc-lead-cues [data-triggers] p { margin: 4px 0 10px; font-size: .9rem; color: var(--muted); }
 .lc-lead-cues [data-triggers] label { display: grid; gap: 4px; min-width: 0; }
 .lc-lead-cues [data-triggers] input { width: 100%; min-width: 0; font-size: 1rem; }
-.lc [data-compose]:has(.lc-lead-cues[open]) { min-height: 210px; overflow-y: auto; scroll-padding-block: 14px; }
+.lc [data-compose]:has(.lc-lead-cues[open], .crew-models:not([hidden])) { min-height: 210px; overflow-y: auto; scroll-padding-block: 14px; }
 
 .lc-targets { font-size: .82rem; color: var(--muted); }
+.lc-targets > div { min-width: 0; overflow-wrap: anywhere; }
+.lc-targets [data-clear-team] { align-self: flex-start; }
+.lc-targets:not(:has([data-changed])) [data-previous-model] { display: none; }
+.lc-targets [data-previous-model] { font-weight: 600; }
+.lc-targets .crew-models button { text-decoration: underline; }
 .lc-targets summary { color: var(--mint); padding: 5px 0; }
 .lc-targets p { max-height: 6em; overflow-y: auto; white-space: pre-line; }
 .lc-thread [data-observation-path] { display: block; margin: 0 0 8px; }

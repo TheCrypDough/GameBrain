@@ -1311,6 +1311,15 @@ section#render-copy { margin-top: 24px; border-top: 1px solid var(--rule); paddi
 .provider-strip a { display:flex; gap:10px; flex-wrap:wrap; align-items:center; padding:12px 0; text-decoration:none; }
 .provider-strip a:hover strong { text-decoration:underline; }
 .provider-proof { flex-basis:100%; color:var(--muted); font-size:.85rem; }
+.crew-models, .model-choice { overflow-wrap:anywhere; }
+.crew-models { margin-block:8px; padding-block:8px; border-block:1px solid var(--rule); }
+.crew-models summary { color:var(--mint); cursor:pointer; line-height:1.5; padding-block:8px; }
+.crew-models ul { margin:4px 0; padding-left:18px; line-height:1.55; }
+.crew-models small { display:block; color:var(--muted); font-size:.82rem; line-height:1.45; }
+.crew-models button { margin-top:6px; }
+.crew-models[data-changed] button { font-weight:600; }
+.crew-models a { white-space:nowrap; }
+.crew-models [hidden] { display:none; }
 .provider-grid { display:grid; gap:18px 28px; align-items:start; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:max-content 1fr; }
 .provider-form > p, .provider-clients > p { margin-block:10px; }
 .provider-grid > #assignments { grid-area:1/2/3/3; margin-top:0; }

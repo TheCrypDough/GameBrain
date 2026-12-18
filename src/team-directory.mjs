@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { teamModelPanel } from './subscriptions/page.mjs';
 import { councilSkillIds, roleSkill } from './role-skills.mjs';
 import { practicePage } from './skill-practice.mjs';
 import { roleSearch } from './crew-search.mjs';
@@ -92,11 +93,11 @@ function renderTeam(project, query, { scope, enabled, latest, history, clients }
     const {id,name,focus}=role;
     const info=activity.get(id);
     const aliases=roleAliases(role);
-    const signals=[!portable && clients?.[id] && e(clients[id]), info?.questions && info.questions+(info.questions===1?' question':' questions'),
+    const signals=[info?.questions && info.questions+(info.questions===1?' question':' questions'),
       info?.guides && info.guides+(info.guides===1?' guide':' guides')].filter(Boolean);
     return `<li data-person="${id}"${engineReference(role)?' data-research="engine"':deliveryReference(role)?' data-research="delivery"':''}${aliases?` data-terms="${e(aliases)}"`:''}>
       <div>${portable?`<b>${e(name)}</b>`:`<a data-name href="${path}/${id}">${e(name)}</a>`}
-        ${signals.length?`<small>${e(signals.join(' · '))}</small>`:''}
+        ${portable?'':`<small data-service-for="${id}"${clients?.[id]?'':' hidden'}>${e(clients?.[id]?.service??'')}</small>`}${signals.length?`<small>${e(signals.join(' · '))}</small>`:''}
         <p>${e(focus)}</p>${methodPreview(id,e)}</div></li>`;
   }
   const heads = studioLeadership.filter(visible);
@@ -228,7 +229,8 @@ function renderTeam(project, query, { scope, enabled, latest, history, clients }
             <label>Film cue<input name="filmCue" required maxlength="72" placeholder="At the second bell"></label>
             <label>Player action<input name="playCue" required maxlength="72" placeholder="Only when I look behind me"></label>
           </fieldset>
-          <p class="tr-disclosure">${clients?`Roles with subscription models can send the brief, decisions, guides and earlier replies to their services. <a href="${base}/providers">Review assignments</a> before starting.`:'The project conversation records the brief and replies. Saved decisions and guides apply.'}</p>
+          ${teamModelPanel(clients,base,e)}
+          <p class="tr-disclosure">The project records the brief and replies. Saved decisions and guides apply${clients?', including for roles with subscription models':''}.</p>
           <div id="team-permission">${enabled?`<button id="team-send" type="submit" disabled>${auto?'Start crew now':'Draft mission'}</button>
             <small>${auto?'Scoped YOLO starts this planning mission immediately.':'Review the draft and approve it before anyone starts.'}</small>`:''}</div>
         </form>`}

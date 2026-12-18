@@ -1,6 +1,7 @@
 import { specialistTeams, studioLeadership, findSpecialist } from '../specialist-roster.mjs';
 import { StudioError } from '../studio-fields.mjs';
-import { fingerprint, isSubscription } from './host.mjs';
+import { teamChanged } from '../crew-destinations.mjs';
+import { fingerprint, isSubscription, providers } from './host.mjs';
 
 export const teams = [
   {id:'leadership', name:'Project leads', roles:studioLeadership},
@@ -41,6 +42,40 @@ export async function confirmedModel(runner, fields, routing) {
       isSubscription(model.provider) && choice.digest!==model.digest)
     throw new StudioError('The connection changed. Review the new model before saving.',409);
   return model;
+}
+
+// Snapshot just the subscription destinations. The key is scoped to a
+// project and role. Neither the account fingerprint nor the client path goes
+// into the directory, a message, a model prompt or the portable planner.
+export function clientAssignments(projectId,{selected}) {
+  const clients=[];
+  for (const [id,choice] of selected) {
+    if (!isSubscription(choice.provider)) continue;
+    const role=findSpecialist(id);
+    if(!role)continue;
+    const {model,provider,digest}=choice;
+    const key=fingerprint([projectId,id,provider,model,digest]).slice(0,32);
+    clients.push([id,{name:role.name,service:providers[provider].name,model,key}]);
+  }
+  return clients.length?Object.fromEntries(clients):undefined;
+}
+
+export class TeamModelsChanged extends StudioError {
+  constructor(current,members) {
+    super('The selected models changed. Your draft is still here. Review the updated choices before sending.',409);
+    this.models=current??{};
+    this.members=members;
+  }
+}
+
+export function reviewedTeam(fields) {
+  return Object.fromEntries(Object.entries(fields).filter(([name])=>name.startsWith('model-'))
+    .map(([name,key])=>[name.slice(6),{key}]));
+}
+
+export function verifyTeamModels(projectId,routing,members,receipt) {
+  const current=clientAssignments(projectId,routing);
+  if (teamChanged(receipt,current,members)) throw new TeamModelsChanged(current,members);
 }
 
 export function modelRouting(projectId, db) {

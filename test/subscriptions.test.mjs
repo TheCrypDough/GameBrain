@@ -453,6 +453,104 @@ test('a producer, creative director and studio lead exchange text across three p
   for(const text of replies) assert.ok(!models.includes(text));
 });
 
+const modelFields=html=>Object.fromEntries(Array.from(html.matchAll(/name="(model-[a-z0-9-]+)" value="([0-9a-f]{32})"/gu),match=>[match[1],match[2]]));
+
+test('another device can change a specialist without rerouting or duplicating a pending question',async t=>{
+  const {base,writer,director,choose,send,save,scopeId,one,two,missions,questions,origin,cookie,get,tick}=await studio(t);
+  const path=base+'/canvas';
+  const question={id:randomUUID(),scopeId,askTeam:'yes',brief:'How can the ferry feel deserted?','role-screenwriter':'yes'};
+  const preview=async(body,status)=>{
+    const response=await fetch(origin+path,{method:'POST',headers:{Origin:origin,Cookie:cookie,Accept:'application/json'},
+      body:new URLSearchParams(body)});
+    const data=await response.json();
+    assert.equal(response.status,status,json(data));
+    assert.doesNotMatch(json(data),/test@example|workspace|accountId/u);
+    return data;
+  };
+  await choose(writer,'codex');
+  const first=await preview(question,409);
+  assert.match(first.error,/updated choices/u);
+  const key=first.teamModels.screenwriter.key;
+  assert.match(key,/^[a-f0-9]{32}$/u);
+  assert.ok(!json(first).includes(get('codex').digest));
+  assert.equal(first.teamModels.screenwriter.model,modelIds.codex);
+  const foreign=writer.replace(one,two);
+  await save(foreign+'/model',{modelId:get('codex').id,stamp:missions.consultations.routing(two).stamp,allow:'yes'});
+  const other=await (await send(foreign.slice(0,foreign.indexOf('/team/'))+'/canvas')).text();
+  assert.ok(!other.includes(key));
+  const original={...question,'model-screenwriter':key};
+  await choose(writer,'claude');
+  const newer=await preview(original,409);
+  assert.equal(newer.teamModels.screenwriter.model,modelIds.claude);
+  const changed=newer.teamModels.screenwriter.key;
+  assert.notEqual(changed,key);
+  await preview({...question,'model-screenwriter':'f'.repeat(32)},409);
+  assert.equal(questions.length,0);
+  // The film director is outside this question. Changing that role is harmless.
+  await choose(director,'antigravity');
+  const reviewed={...question,'model-screenwriter':changed};
+  const result=await preview(reviewed,201);
+  await choose(writer,'codex');
+  assert.equal((await preview(reviewed,201)).id,result.id);
+  const task=missions.details(one,result.id).tasks[0];
+  assert.equal(JSON.parse(task.input).specialistModel.provider,'claude');
+  assert.ok(!task.input.includes(changed));
+  await tick();
+  assert.deepEqual(questions.map(q=>q.kind),['claude']);
+  assert.ok(!questions[0].packet.includes(changed));
+});
+
+test('handoff and comparison validate both extra leads under the mission lock',async t=>{
+  const {base,one,choose,send,save,scopeId,missions,questions}=await studio(t,{media:'game'});
+  const path=base+'/canvas';
+  const lead=base+'/team/project-lead';
+  const compare=base+'/team/main-studio-agent';
+  await choose(lead,'codex');
+  await choose(compare,'claude');
+  await choose(base+'/team/level-designer','codex');
+  await choose(base+'/team/gameplay-designer','antigravity');
+  const form={id:randomUUID(),scopeId,askTeam:'yes',brief:'Can the player find the ferry through fog?',
+    handoffLead:'project-lead',teamPlan:'yes','role-level-designer':'yes','role-gameplay-designer':'yes'};
+  const current=async()=>{
+    const doc=await (await send(base+'/team')).text();
+    const entries=JSON.parse(doc.match(/data-team-models="([^"]+)"/u)[1].replaceAll('&quot;','"'));
+    return Object.fromEntries(Object.entries(entries).map(([id,m])=>['model-'+id,m.key]));
+  };
+  const old=await current();
+  await choose(lead,'claude');
+  const handoff=await send(path,{...form,...old});
+  assert.equal(handoff.status,409);
+  assert.match(await handoff.text(),/updated choices/u);
+  const newer=await current();
+  await choose(compare,'antigravity');
+  const changed=await send(path,{...form,...newer});
+  assert.equal(changed.status,409);
+  assert.match(await changed.text(),/updated choices/u);
+  const mission=await save(path,{...form,...await current()});
+  const tasks=missions.details(one,mission.split('/').at(-1)).tasks;
+  assert.deepEqual(tasks.map(task=>JSON.parse(task.input).specialistModel.provider),
+    ['claude','codex','antigravity','antigravity']);
+  assert.equal(questions.length,0);
+});
+
+test('changing from a local model to a subscription or back requires a new look at the destinations',async t=>{
+  const backend={provider:'ollama',model:'local',async installedDigest(){return 'b'.repeat(64)},async complete(){assert.fail('held')}};
+  const {base,writer,choose,send,save,scopeId,stamp,one,missions,questions}=await studio(t,{backend});
+  const form={id:randomUUID(),scopeId,askTeam:'yes',brief:'What is left on the seat?','role-screenwriter':'yes'};
+  const path=base+'/canvas';
+  assert.ok((await (await send(path)).text()).includes('data-team-models="{}"'));
+  await choose(writer,'codex');
+  const switched=await send(path,form);
+  assert.equal(switched.status,409);
+  assert.match(await switched.text(),/updated choices/u);
+  const selected=JSON.parse((await (await send(path)).text()).match(/data-team-models="([^"]+)"/u)[1].replaceAll('&quot;','"'));
+  await save(writer+'/model',{modelId:'',stamp:stamp()});
+  assert.equal((await send(path,{...form,'model-screenwriter':selected.screenwriter.key})).status,409);
+  const location=await save(path,form);
+  assert.equal(JSON.parse(missions.details(one,location.split('/').at(-1)).tasks[0].input).specialistModel,undefined);
+  assert.equal(questions.length,0);
+});
+
 test('Canvas can ask a named game crew with subscriptions alone and flags an unassigned role before dispatch',async t=>{
   const {base,one,store,runner,choose,send,save,scopeId,questions,tick,state,missions}=await studio(t,{media:'game'});
   assert.equal(runner.localTextConfigured,false);
@@ -466,7 +564,15 @@ test('Canvas can ask a named game crew with subscriptions alone and flags an una
   assert.equal(missing.status,409);
   assert.match(await missing.text(),/Gameplay Designer/u);
   await choose(base+'/team/gameplay-designer','antigravity');
-  const url=await save(route,form);
+  const stale=await send(route,form);
+  assert.equal(stale.status,409);
+  const html=await stale.text();
+  assert.match(html,/Use updated choices/u);
+  assert.ok(html.includes(form.question));
+  assert.match(html,/name="role-gameplay-designer" value="yes" checked/u);
+  const choices=modelFields(html);
+  assert.deepEqual(Object.keys(choices).sort(),['model-gameplay-designer','model-level-designer']);
+  const url=await save(route,{...form,...choices});
   const id=url.split('/').at(-1);
   assert.equal(questions.length,0);
   state.reply='Show the draft bending a curtain before the turn.';
@@ -566,6 +672,149 @@ test('queued film questions retain their original client, later turns switch and
   assert.equal(latest().run_state,'failed');
   assert.match(latest().answer,/changed/u);
   assert.equal(questions.length,3);
+});
+
+test('a script-free film question retains custom direction and roles through a model switch',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:55000},async t=>{
+  const {chromium}=await import('playwright-core');
+  const {origin,cookie,base,one,store,missions,choose,director,questions}=await studio(t);
+  const id=store.postBrief(one,{id:randomUUID(),brief:'A passenger has disappeared. How do we show who knows?'});
+  const path=origin+base+'/conversation/question/brief/'+id;
+  await choose(director,'claude');
+  await choose(base+'/team/editor','antigravity');
+  await choose(base+'/team/cinematics-editorial-lead','codex');
+  await choose(base+'/team/main-studio-agent','codex');
+  const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const ui=await browser.newPage({viewport:{width:375,height:812},javaScriptEnabled:false});
+  ui.setDefaultTimeout(6000);
+  await ui.context().addCookies([{name:cookie.split('=')[0],value:cookie.split('=')[1],url:origin}]);
+  await ui.goto(path+'?guide=film');
+  const q=ui.locator('[name=question]');
+  const f=ui.locator('[name=focus]');
+  const unchecked=ui.locator('[name=role-sound-effects-designer]');
+  const lead=ui.locator('[name=delegate]');
+  const compare=ui.locator('[name=teamPlan]');
+  const button=ui.locator('#guided-question button.action');
+  const note='What does she hide? </textarea><b>Leave it unseen</b>';
+  const focus='Stay on the guard or cut to the mirror?';
+  await q.fill(note);
+  await f.fill(focus);
+  await unchecked.uncheck();
+  await lead.check();
+  assert.ok(await compare.isChecked());
+  const request=await ui.locator('[name=requestId]').inputValue();
+  await choose(director,'codex');
+  const response=ui.waitForResponse(r=>r.url()===path && r.request().method()==='POST');
+  await button.click();
+  assert.equal((await response).status(),409);
+  assert.equal(await q.inputValue(),note);
+  assert.equal(await f.inputValue(),focus);
+  assert.ok(await lead.isChecked());
+  assert.ok(await compare.isChecked());
+  assert.ok(!await unchecked.isChecked());
+  assert.equal(await ui.locator('[name=requestId]').inputValue(),request);
+  const review=ui.locator('.crew-models[role=alert]');
+  assert.equal(await review.locator('li').count(),4);
+  assert.match(await review.innerText(),/Film Director\s+· ChatGPT/u);
+  assert.ok(!await ui.getByText('Leave it unseen',{exact:true}).count());
+  assert.ok(await ui.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
+  await review.getByRole('checkbox').check();
+  await button.click();
+  await ui.waitForURL(origin+base+'/missions/*');
+  const tasks=missions.details(one,ui.url().split('/').at(-1)).tasks;
+  assert.deepEqual(tasks.map(t=>JSON.parse(t.input).specialistModel.provider),['codex','codex','antigravity','codex']);
+  assert.equal(questions.length,0);
+});
+
+test('phone and desktop keep a draft through a change of service on Canvas and in a team handoff',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:60000},async t=>{
+  const {chromium}=await import('playwright-core');
+  const {origin,cookie,base,writer,director,choose,questions,one,missions}=await studio(t);
+  const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const ui=await browser.newPage({viewport:{width:320,height:740},hasTouch:true});
+  ui.setDefaultTimeout(6500);
+  await ui.context().addCookies([{name:cookie.split('=')[0],value:cookie.split('=')[1],url:origin}]);
+  const post=[],errors=[];
+  ui.on('pageerror',e=>errors.push(e.message));
+  await ui.route('**/*',route=>{
+    const {origin:host,pathname}=new URL(route.request().url());
+    if(host!==origin){errors.push(host);return route.abort()}
+    if(pathname===base+'/canvas' && route.request().method()==='POST')post.push(route.request().postData());
+    return route.continue();
+  });
+  const panel=ui.locator('[data-team-models]');
+  const changed=panel.getByRole('button',{name:'Use updated choices'});
+  const fits=async()=>assert.ok(await ui.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
+  const brief='Who sees the empty seat first?';
+  const submit=async button=>{
+    const reply=ui.waitForResponse(r=>r.url()===origin+base+'/canvas' && r.request().method()==='POST');
+    await ui.locator(button).tap();
+    return reply;
+  };
+  await choose(writer,'codex');
+  await choose(director,'antigravity');
+  const lead=base+'/team/project-lead';
+  await choose(lead,'claude');
+  await ui.goto(origin+base+'/canvas');
+  await ui.locator('[data-address]').tap();
+  await ui.locator('[data-member="screenwriter"]').check();
+  await ui.locator('[data-apply]').tap();
+  const text=ui.locator('#lc-text');
+  await text.fill(brief);
+  assert.match(await panel.innerText(),/Up to 1 subscription request/u);
+  await panel.locator('summary').tap();
+  assert.ok((await panel.innerText()).includes(modelIds.codex));
+  await choose(writer,'claude');
+  assert.equal((await submit('[data-send]')).status(),409);
+  await changed.waitFor();
+  assert.equal(await ui.locator('[data-send]').isVisible(),false);
+  assert.equal(await text.inputValue(),brief);
+  assert.ok((await panel.innerText()).includes(modelIds.claude));
+  await fits();
+  await changed.tap();
+  assert.equal(post.length,1);
+  assert.equal(await text.inputValue(),brief);
+  assert.match(await ui.locator('[data-selected]').innerText(),/Claude Code/u);
+  const updated=await submit('[data-send]');
+  assert.equal(updated.status(),201);
+  const task=missions.details(one,(await updated.json()).id).tasks[0];
+  assert.equal(JSON.parse(task.input).specialistModel.provider,'claude');
+  await ui.setViewportSize({width:1280,height:800});
+  await ui.goto(origin+base+'/team');
+  for(const [name,id] of [['screenwriter','screenwriter'],['film director','film-director']]){
+    await ui.locator('#team-query').fill(name);
+    await ui.locator('[data-person="'+id+'"] [data-add]').tap();
+  }
+  await ui.locator('#team-question').fill(brief);
+  await ui.locator('#team-split').check();
+  await ui.locator('#team-cues [name=filmCue]').fill('At the bell');
+  await ui.locator('#team-cues [name=playCue]').fill('Open the gate');
+  assert.match(await panel.innerText(),/Up to 3 subscription requests/u);
+  await choose(lead,'codex');
+  assert.equal((await submit('#team-send')).status(),409);
+  await changed.waitFor();
+  assert.equal(await ui.locator('#team-send').isVisible(),false);
+  assert.ok((await panel.innerText()).includes(modelIds.codex));
+  for (const width of [1280,375,320]) {
+    await ui.setViewportSize({width,height:800});
+    await fits();
+  }
+  await changed.tap();
+  assert.match(await ui.locator('[data-service-for="project-lead"]').textContent(),/ChatGPT/u);
+  assert.equal(await ui.locator('#team-question').inputValue(),brief);
+  assert.equal(await ui.locator('#team-cues [name=filmCue]').inputValue(),'At the bell');
+  assert.equal(await ui.locator('#team-cues [name=playCue]').inputValue(),'Open the gate');
+  assert.equal(post.length,3);
+  const handed=await submit('#team-send');
+  assert.equal(handed.status(),201);
+  await ui.waitForURL(origin+base+'/missions/*');
+  const tasks=missions.details(one,ui.url().split('/').at(-1)).tasks;
+  assert.deepEqual(tasks.map(t=>JSON.parse(t.input).specialistModel.provider),['codex','claude','antigravity']);
+  assert.equal(post.length,4);
+  assert.equal(questions.length,0);
+  assert.deepEqual(errors,[]);
 });
 
 test('an owner can review a department and pick a different model for a single role on phone and desktop',

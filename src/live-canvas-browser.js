@@ -1,4 +1,5 @@
 import { roleSearch } from './crew-search.mjs';
+import { teamModels } from './crew-destinations.mjs';
 
 const root = document.querySelector('.lc');
 const find = selector => root.querySelector(selector);
@@ -382,6 +383,12 @@ function teamComposer(picker) {
   let sequence = [];
   let handoff;
   let suggesting = false;
+  const models = teamModels(root, () => {
+    if (handoff) handoff.label = [...lead.options].find(option => option.value === handoff.id).textContent;
+    commit(selected, plan, reply, handoff, suggesting);
+    notice(result, 'Models updated. Review your recipients before sending.');
+    text.focus();
+  });
   let recommendation;
   const triggers = find('[data-lead-cues]');
   const useCues = triggers.querySelector('[data-use-cues]');
@@ -479,6 +486,8 @@ function teamComposer(picker) {
     const active = observing || roles.length > 0;
     if (resume) resume.hidden = reply?.checkInTask === saved.dataset.savedCheck;
     targets.hidden = !active;
+    models.render([...(handoff ? [handoff.id] : []), ...roles.map(input => input.dataset.member),
+      ...(plan ? ['main-studio-agent'] : [])]);
     if (standalone) standalone.hidden = active;
     address.textContent = active ? 'Change team' : 'Ask the team';
     address.hidden = observing;
@@ -642,6 +651,8 @@ function teamComposer(picker) {
   });
   return {
     clear() { commit([]); },
+    reviewModels: models.review,
+    focusReview: models.focusReview,
     include(fields) {
       if (reply?.checkInTask) {
         fields.set('checkInTask', reply.checkInTask);
@@ -653,6 +664,7 @@ function teamComposer(picker) {
         return;
       }
       if (!selected.length) return;
+      models.include(fields);
       fields.set('askTeam', 'yes');
       fields.set('scopeId', scope.scopeId);
       if (suggesting) fields.set('suggestCrew','yes');
@@ -743,6 +755,7 @@ root.addEventListener('submit', async event => {
     return;
   }
   const fields = new FormData(form, event.submitter);
+  if (brief && team?.focusReview()) return;
   if (brief) team?.include(fields);
   const controls = Array.from(form.elements).filter(el => !el.disabled);
   form.setAttribute('aria-busy', 'true');
@@ -788,6 +801,7 @@ root.addEventListener('submit', async event => {
             '/missions?agents=1#scope', 'Review permissions ↗');
         }
       } else if (brief && fields.has('askTeam') && response.status === 409) {
+        if (data.teamModels) team.reviewModels(data.teamModels);
         if (running) await running;
         await refresh();
         if (previous?.chat?.scopeId !== fields.get('scopeId')) notice(output, previous?.chat
@@ -916,7 +930,7 @@ root.addEventListener('submit', async event => {
     controls.forEach(el => { el.disabled = false; });
     if (draft) draft.readOnly = false;
     form.removeAttribute('aria-busy');
-    if (brief) compose.elements.brief.focus({ preventScroll: true });
+    if (brief && !team?.focusReview()) compose.elements.brief.focus({ preventScroll: true });
   }
 });
 

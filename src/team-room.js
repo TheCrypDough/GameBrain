@@ -1,4 +1,5 @@
 import { buildTeam } from './team-builder.mjs';
+import { teamModels } from './crew-destinations.mjs';
 
 const byId=id=>document.getElementById(id);
 const search=byId('team-search');
@@ -33,9 +34,18 @@ async function directory() {
 
 function setup(groups) {
   let busy=false;
+  const models=teamModels(document,()=>{
+    status.classList.remove('tr-error');
+    status.textContent='Models updated. Review the handoff before sending.';
+    brief.focus();
+  });
   const {paint,count}=buildTeam(groups,{
     canEdit:()=>!busy,
-    updated:n=>{if(send) send.disabled=busy || n<2;}
+    updated:n=>{
+      if(send) send.disabled=busy || n<2;
+      const members=[...byId('team-people').querySelectorAll('input')].map(input=>input.name.slice(5));
+      models.render([byId('team-lead').value,...members]);
+    }
   });
   const example=byId('team-example-add');
   const keepDraft=()=>{example.hidden=Boolean(brief.value);};
@@ -82,7 +92,7 @@ function setup(groups) {
 
   form.onsubmit=async event=>{
     event.preventDefault();
-    if (!send || busy || count()<2) return;
+    if (!send || busy || count()<2 || models.focusReview()) return;
     if(!brief.value.trim() || (split.checked && [...cues.querySelectorAll('input')].some(i=>!i.value.trim()))) {
       status.classList.add('tr-error');
       status.textContent='Write a brief and complete both cues if selected.';
@@ -90,6 +100,7 @@ function setup(groups) {
       return;
     }
     const body=new URLSearchParams(new FormData(form));
+    models.include(body);
     busy=true;
     form.inert=true;
     status.textContent='Sending the brief…';
@@ -98,7 +109,8 @@ function setup(groups) {
       const data=await res.json();
       if(!res.ok || !/^[a-f0-9-]{36}$/.test(data.id)) {
         status.textContent=data.error || 'Could not confirm the handoff. Check Missions before trying again.';
-        if(res.status===409) permission.hidden=false;
+        if(data.teamModels) models.review(data.teamModels);
+        else if(res.status===409) permission.hidden=false;
       } else {
         location.assign(new URL('missions/'+data.id,form.action));
         return;
@@ -109,6 +121,7 @@ function setup(groups) {
     busy=false;
     form.inert=false;
     status.classList.add('tr-error');
+    if(models.focusReview()) return;
     send.focus();
     status.scrollIntoView({block:'nearest'});
   };
