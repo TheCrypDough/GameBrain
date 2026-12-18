@@ -1,3 +1,4 @@
+import { advanceButton } from './story-playtest.mjs';
 import { readStory, storySounds } from './story-game.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
 
@@ -54,7 +55,7 @@ export async function reviewClues(source, backend, digest, webBuilds) {
   const decisions = [];
   for (const [i, turn] of game.turns.entries()) {
     const { scene, advance, mistake } = turn;
-    const buttons = (scene.length + i) % 2 ? [mistake, advance] : [advance, mistake];
+    const buttons = advanceButton(turn, i) === 'B' ? [mistake, advance] : [advance, mistake];
     const { objective } = game;
     const { sound: expected, action } = await read(infer, { objective, scene }, { sound, action: { type: 'string' } });
     const readings = [];

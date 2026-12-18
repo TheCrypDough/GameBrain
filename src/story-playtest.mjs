@@ -5,8 +5,14 @@ export const storyRuns = {
   victory: 'Check each clue and both choices, then take the winning route and verify the ending.'
 };
 
-export function storyChoiceOrder({ scene }, index) {
-  return (scene.length + index) % 2
+// Older revisions place the winning move by text length. Keep that layout
+// when a continuity edit changes the length of a clue.
+export function advanceButton(turn, index) {
+  return turn.advanceButton ?? ((turn.scene.length + index) % 2 ? 'B' : 'A');
+}
+
+export function storyChoiceOrder(turn, index) {
+  return advanceButton(turn, index) === 'B'
     ? { advance: '#other', mistake: '#action' } : { advance: '#action', mistake: '#other' };
 }
 

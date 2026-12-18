@@ -15,6 +15,7 @@ import { audienceSchema, createAudienceStore, destinationActivitySchema, experie
 import { createSteamCampaignStore, steamCampaignSchema } from './steam-campaign.mjs';
 import { artDirectionSchema, artReplacementSchema, createArtDirectionStore } from './art-direction-store.mjs';
 import { createGameDesignStore, gameDesignSchema } from './game-design-store.mjs';
+import { createStoryEdits, storyEditSchema } from './story-edits.mjs';
 import { createStoryBible, storyBibleSchema } from './story-bible.mjs';
 import { createProjectDecisions, projectDecisionSchema, decisionSourceSchema } from './project-decisions.mjs';
 import { readStudioOverview } from './studio-overview.mjs';
@@ -275,7 +276,7 @@ const conversationPageSize = 30;
 const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const now = () => new Date().toISOString();
 
-export const studioSchemaVersion = 111;
+export const studioSchemaVersion = 112;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -422,6 +423,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 108) db.exec(decisionSourceSchema);
       if (version <= 109) db.exec(rehearsalLibrarySchema);
       if (version <= 110) db.exec(storyBibleSchema);
+      if (version <= 111) db.exec(storyEditSchema);
     });
   } catch (error) {
     db.close();
@@ -1052,6 +1054,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     releaseCovers,
     gameDesign,
     storyBible,
+    storyEdits: createStoryEdits({db,write,missions,storyboards,webBuild,insertRevision}),
     projectDecisions,
     toolSearch,
     storyboards,

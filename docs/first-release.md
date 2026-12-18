@@ -2885,6 +2885,16 @@ On **Story bible**, choose **Check continuity**. **Check here** opens the locati
 
 These are private text suggestions. The local planning crew gets the selected facts, your scene, their assigned guides and the relevant handoffs. A continuity check adds no media, rationale, unselected facts or project brief to its prompts. It changes no scene, saved decision, public release or Director exchange. A changed fact stops later work. An unrelated addition leaves the mission intact. Completed comparisons retain the text and links from the earlier version. [Checks for both workflows](../test/story-continuity.test.mjs)
 
+##### Bring a proposal back to the work
+
+For **film**, open **Check continuity** on a storyboard shot. Use the saved text for the check. From the completed comparison, choose **Try this in the shot**. Review the Screenwriter's line and any open questions. You can revise the line before choosing **Save a new storyboard version**. If another shot edit has moved the board forward, start a new check on that version. The previous board stays available. The new version keeps the order, timing, footage, stills and sound notes. Changing the action description does not render footage.
+
+For a **game**, open the editor for a saved illustrated choice game. Check the objective, scene and clue, consequence or ending. If there's a preceding player choice, you decide whether the crew gets it. The writer can only change one line of the selected text. Choose **Try this in the game**, review or edit the line and select **Save a playable copy**. Play both choices in the new revision. Their wording, paths and sound cues stay intact. Changing the length of a clue keeps both actions on the same buttons in the copy, its rehearsal and its Godot export. You can return to the comparison from the player.
+
+Each check can produce one private copy. The comparison keeps the original and the writer's proposal. If you supplied a different line, it appears separately. The crew has not reviewed your edits. A copy has its own identity. A fact limited to an earlier shot or revision stays there. The story bible, release and Director exchange stay unchanged. A new playable revision needs its own playtest and release review.
+
+In a local OpenBot rehearsal, the Screenwriter used sound to count the boats behind shutters. The Game Writer kept the door closed when the player kept the key. The second reading still raised a wording question. These were text suggestions from a local Qwen model. [Storage, privacy and touch checks](../test/story-continuity.test.mjs)
+
 ### Production roundtable
 
 In Scoped YOLO, the owner can ask the roundtable to start one recommendation based on the brief. GameBrain saves the configured local build and test commands, registered tools and source fingerprint before convening. The Main Studio Agent receives assignment names and actions, and GameBrain starts the selected option with the saved inputs. The handoff and source proposal are recorded together. Pausing or changing scope before that handoff leaves the options available to review. The worker checks the same saved inputs before executing, and a completed package can enter private revision review.

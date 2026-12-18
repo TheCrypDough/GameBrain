@@ -57,6 +57,7 @@ import { unrealBuildSpecialist } from './unreal-desktop.mjs';
 import { editorTarget, legacyUnrealPreview, previousEditors, previousUnityEditors, releaseReference } from './engine-releases.mjs';
 import { releaseSource } from './engine-release-reader.mjs';
 import { studioTeam } from './team-directory.mjs';
+import { originNote } from './story-edit-page.mjs';
 import { continuityReport } from './story-check-page.mjs';
 import { inputMethods } from './control-measure.mjs';
 import { controlReference } from './control-reference.mjs';
@@ -4805,7 +4806,7 @@ export function rehearsalPage(project, board, { crew = '', team, renders, latest
     ${crew ? '<script type="module" src="/rehearsal-crew.js"></script>' : ''}`, 'studio');
 }
 
-export function storyboardPage(project, { selected, versions, cut, stills, footage, sourceBrief }, { editing, canPlan, canPreview, reviews = [] }) {
+export function storyboardPage(project, { selected, versions, cut, stills, footage, sourceBrief }, { editing, canPlan, canPreview, reviews = [], change }) {
   const base = storyboardPath(project.id);
   const path = storyboardPath(project.id, selected.id);
   const saved = storyboardPath(project.id, selected.id, selected.version);
@@ -4816,6 +4817,7 @@ export function storyboardPage(project, { selected, versions, cut, stills, foota
   return layout(selected.title, `<div class="hero"><a class="back" href="${base}">← Storyboards</a><h1>${e(selected.title)}</h1>
       <p>${e(cutFormats[selected.format])} · Version ${selected.version}</p><p class="prose">${e(selected.intent)}</p>
       ${sourceBrief ? `<details><summary>Original Canvas brief</summary><p class="prose">${e(sourceBrief.body)}</p></details>` : ''}
+      ${originNote(projectPath(project.id),change)}
       ${selected.sourcePlanId ? `<a href="${projectPath(project.id)}/missions/${e(selected.sourcePlanId)}">Original two-shot plan</a>` : ''}
       ${selected.shots.length ? `<div class="row"><a class="action" href="${saved}/rehearse">${allFootage ? 'Rehearse the sequence' : 'Rehearse missing shots'}</a>
         <span>${allFootage ? 'Try a new take or a shorter cut.' : 'Try motion and sound alongside your clips.'}</span></div>` : ''}
@@ -9661,7 +9663,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
           : mission.canvasReference.tests.length ? '' : '<p class="muted">No browser checks were supplied to the team.</p>'}
         ${comparison ? '' : mission.canvasReference.tests.map(test => `<p><a href="${browserReportLink(projectPath(project.id), mission.canvasReference.revisionId, test.id)}">${e(test.profile)} ${e(test.storyRun ?? 'playtest')} · ${e(test.outcome)}</a> · ${e(test.passed)} checks passed</p>`).join('')}
         </div>` : ''}
-      ${mission.storyCheck ? continuityReport(projectPath(project.id),mission.storyCheck) : mission.canvasQuestion ? `<details open><summary>Canvas source post · ${e(mission.canvasQuestion.source.author)}</summary>
+      ${mission.storyCheck ? continuityReport(projectPath(project.id),mission.storyCheck,mission.id) : mission.canvasQuestion ? `<details open><summary>Canvas source post · ${e(mission.canvasQuestion.source.author)}</summary>
         ${mission.canvasQuestion.direct && mission.canvasReference?.view ? `<a href="${projectPath(project.id)}/canvas?question=${e(mission.id)}">Reopen question on ${e(mission.canvasReference.label)}${mission.canvasReference.view.ms === null ? '' : ' · ' + (mission.canvasReference.view.ms / 1000).toFixed(3) + ' s'}</a>` : ''}
         ${mission.canvasQuestion.source.previousView ? `<p>Earlier reply concerned ${e(mission.canvasQuestion.source.previousView.label)}</p>` : ''}
         ${mission.canvasQuestion.source.previousQuestion ? `<p class="muted prose">${e(mission.canvasQuestion.source.previousQuestion)}</p>` : ''}

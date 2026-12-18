@@ -106,6 +106,8 @@ import { frameArt } from './panel-art.mjs';
 import { cameraStamp, framePreview } from './panel-preview.mjs';
 import { keepRehearsal } from './cast/rehearsal-library.mjs';
 import { packedTake } from './cast/packed-take.mjs';
+import { openPassage } from './story-passages.mjs';
+import { savedPath, storyEditPage } from './story-edit-page.mjs';
 import { storyCheckPage } from './story-check-page.mjs';
 import { storyBiblePage } from './story-bible-page.mjs';
 import { privateComparison } from './cast/input-view.mjs';
@@ -208,7 +210,7 @@ import { observationQuestion } from './team-check.mjs';
 import { checkFilmTime, editorialQuestion, filmComparisonTime, timelineKey } from './film-feedback.mjs';
 import { canRepairPrototype, repairablePrototype } from './prototype-repair.mjs';
 import { editablePrototype } from './prototype-edit.mjs';
-import { editStory, isStoryBuild, readStory, storyVersion, storyRehearsal } from './story-game.mjs';
+import { editStory, isStoryBuild, readStory, storyVersion, storyPlayerVersion, storyRehearsal } from './story-game.mjs';
 import { courierOf } from './sky-courier.mjs';
 import { isThreeGame, threeGame } from './three-game.mjs';
 import { threeStarters } from './three-starters.mjs';
@@ -292,6 +294,7 @@ const moderationRoute = new RegExp(`^/studio/moderation(?:/(reports|revisions)/(
 const spotlightRoute = new RegExp(`^/spotlight(?:/(${uuid})(?:/vote/(${uuid}))?)?$`);
 const spotlightStudioRoute = new RegExp(`^/studio/spotlight(?:/(${uuid})(?:/(enter|certify|withdraw|cancel))?)?$`);
 const guestReviewRoute = new RegExp(`^/studio/projects/(${uuid})/guest-review$`);
+const storyChangeRoute = new RegExp(`^/studio/projects/(${uuid})/missions/(${uuid})/story-change$`);
 const continuityRoute = new RegExp(`^/studio/projects/(${uuid})/bible/check$`);
 const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation|decisions|bible|assets|web-import|release-history)(?:/(${uuid})/(review|publish|destination|web-download|public-dialogue|release-details|listing-preview|release-cover|release-draft|discard-release-draft|desktop-startup|android-startup|google-play-test))?)?$`);
 const canvasQuestionRoute = new RegExp(`^/studio/projects/(${uuid})/conversation/question/(brief|handoff)/(${uuid})$`);
@@ -1766,21 +1769,48 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (!response.destroyed) return canvasReply(response, result);
           return;
         }
+        const storyChange = path.match(storyChangeRoute);
+        if (storyChange) {
+          const [,projectId,missionId]=storyChange;
+          const edits=store.storyEdits;
+          const base=`/studio/projects/${projectId}`;
+          back=`${base}/missions/${missionId}#continuity`;
+          const checkSession=()=>{
+            if (sessions.find(origin,request.headers.cookie)?.id!==session.id) throw new StudioError('Sign in again.',401);
+          };
+          const {storyCheck:report}=store.missions.details(projectId,missionId);
+          if (method==='GET') {
+            if (report?.destination?.saved) return redirect(response,savedPath(base,report.destination.saved));
+            const plan=edits.plans(projectId,missionId);
+            response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'");
+            return page(response,storyEditPage(store.project(projectId),missionId,plan));
+          }
+          if (method!=='POST') throw new StudioError('Review the proposed line before saving.',405);
+          if (!report?.check) throw new StudioError('Reopen the original continuity check.',409);
+          const game=Boolean(report.check.game);
+          const fields=await formData(request,8192,game?['token','line','label']:['token','line']);
+          checkSession();
+          const result=game?await edits.saveGame(projectId,missionId,fields,webBuilds,checkSession):
+            edits.saveShot(projectId,missionId,fields);
+          return redirect(response,savedPath(base,{...result,shot:report.check.place.key.split('/')[3]}));
+        }
         const continuity = path.match(continuityRoute);
         if (continuity) {
           const [,projectId] = continuity;
           back = `/studio/projects/${projectId}/bible`;
           const query = Object.fromEntries(url.searchParams);
           if (Object.keys(query).length!==url.searchParams.size ||
-              Object.keys(query).some(key=>!['target','medium'].includes(key))) throw new StudioError('Check the continuity link.');
+              Object.keys(query).some(key=>!['target','medium','field'].includes(key))) throw new StudioError('Check the continuity link.');
           const checks = store.missions.storyChecks;
-          const model = checks.offer(projectId,query);
+          const offer = checks.offer(projectId,query);
+          const model = query.field===undefined?offer:await openPassage(store,webBuilds,projectId,offer,query.field);
+          if (sessions.find(origin,request.headers.cookie)?.id!==session.id) throw new StudioError('Sign in again.',401);
           if (method==='GET') {
             response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'");
             return page(response,storyCheckPage(model,store.missions.scope(projectId),runner.localTextConfigured));
           }
           if (method!=='POST') throw new StudioError('Open the story bible to check a scene.',405);
-          const data = await formData(request,16384,['scopeId','token','scene','requestId'],['line',...model.options.map(f=>'fact-'+f.id)]);
+          const data = await formData(request,16384,['scopeId','token','scene','requestId'],['line','includeAction',...model.options.map(f=>'fact-'+f.id)]);
           const {fields,source} = checks.source(model,data);
           const checkSession = () => {
             if (sessions.find(origin,request.headers.cookie)?.id!==session.id) throw new StudioError('Sign in again.',401);
@@ -2038,6 +2068,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method === 'GET') {
             response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'; frame-src 'self'; connect-src 'self'");
             return page(response, storyEditorPage(project, revisionId, label, build, story, {
+              change:store.storyEdits.origin(projectId,{kind:'play',id:revisionId}),
               crew: await crewPanel(),
               report: store.missions.clueReport(projectId, revisionId, url.searchParams.get('review')),
               writing: store.missions.clueReport(projectId, revisionId, url.searchParams.get('writing'), 'writing'),
@@ -2059,7 +2090,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const { story: edited, content } = editStory(story, fields);
           const id = await webBuilds.assemble([{ path: 'index.html', content }], candidate => {
             if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before saving.', 401);
-            return store.saveStoryEdit(projectId, fields, { ...candidate, storyEdit: { revisionId, sha256, storyVersion,
+            return store.saveStoryEdit(projectId, fields, { ...candidate, storyEdit: { revisionId, sha256, storyVersion: storyPlayerVersion(edited),
               ...(build.storyEdit?.briefId && { briefId: build.storyEdit.briefId }) } }, edited);
           });
           return redirect(response, `/studio/projects/${projectId}/canvas?revision=${id}`);
@@ -6203,6 +6234,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; img-src 'self'`);
             const board = store.storyboards.page(projectId, boardId, selected);
             return page(response, storyboardPage(project, board, {
+              change:store.storyEdits.origin(projectId,{kind:'film',id:boardId,version:board.selected.version}),
               reviews: store.missions.storyboardReviews(projectId, board.selected),
               editing: selected === undefined, canPlan: canConsultSpecialists(store.missions.scope(projectId)), canPreview: Boolean(libraryFiles)
             }));

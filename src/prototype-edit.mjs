@@ -105,7 +105,7 @@ function changeStory(story, target, label, file, answer) {
   const draft = structuredClone(story);
   if (decision) {
     const index = Number(target.slice(4)) - 1;
-    draft.turns[index] = { ...result.decision, sound: story.turns[index].sound };
+    draft.turns[index] = { ...result.decision, sound: story.turns[index].sound, advanceButton: story.turns[index].advanceButton };
   } else if (key === 'scene') draft.turns[Number(target.slice(4)) - 1].scene = result.scene;
   else draft[target] = result[key];
   const next = validateStory(draft);

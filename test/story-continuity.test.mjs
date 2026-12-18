@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import {randomUUID} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {once} from 'node:events';
-import {mkdtemp,rm} from 'node:fs/promises';
+import {mkdir,mkdtemp,rm,readdir,readFile,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {dirname,join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {test} from 'node:test';
 import {createLocalTextRunner} from '../src/local-text-runner.mjs';
@@ -12,8 +12,16 @@ import {createProductionRunner} from '../src/production-runner.mjs';
 import {specialistConsultant} from '../src/specialist-roster.mjs';
 import {continuityCrew,continuityDirection,proposedScene,storyLead} from '../src/story-direction.mjs';
 import {storyTarget} from '../src/story-checks.mjs';
+import {reviewClues} from '../src/clue-review.mjs';
+import {runGodotSmoke} from '../src/godot-smoke.mjs';
+import {advanceButton,storyChecks} from '../src/story-playtest.mjs';
+import {storyProject} from '../src/story-project.mjs';
+import {createWebBuilds,webBuildFingerprint} from '../src/web-build.mjs';
+import {editStory,readStory,storyGame,storyPlayerVersion,storyVersion} from '../src/story-game.mjs';
+import {editPassage,openPassage,passage,passageInfo} from '../src/story-passages.mjs';
 import {createStudioServer} from '../src/studio-server.mjs';
-import {openStudio} from '../src/studio-store.mjs';
+import {backupStudio,restoreStudioBackup,verifyStudioBackup} from '../src/studio-recovery.mjs';
+import {openStudio,studioSchemaVersion} from '../src/studio-store.mjs';
 
 const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
 const original='The clock strikes six.\nMina looks through the glass and counts three boats by sight.';
@@ -49,14 +57,21 @@ async function setup(t,backend) {
     localText:createLocalTextRunner({jobs:store.ollamaJobs,backend})});
   const worker=createMissionWorker({missions,runner,interval:0});
   const accessKey=randomUUID();
-  const app=createStudioServer({store,runner,accessKey}).listen(0,'127.0.0.1');
+  const webBuilds=createWebBuilds({storageDirectory:join(root,'web-builds')});
+  const app=createStudioServer({store,runner,accessKey,webBuilds}).listen(0,'127.0.0.1');
   let browser;
-  t.after(async()=>{
+  let stopped=false;
+  async function stop(){
+    if (stopped) return;
+    stopped=true;
     await browser?.close();
     await new Promise(done=>{app.close(done);app.closeAllConnections();});
     await worker.stop();
     await runner.stop();
     store.close();
+  }
+  t.after(async()=>{
+    await stop();
     await rm(root,{recursive:true,force:true,maxRetries:3});
   });
   await once(app,'listening');
@@ -101,7 +116,7 @@ async function setup(t,backend) {
     await page.context().addCookies([{name,value,url:origin}]);
     return page;
   };
-  return {root,file,store,missions,book,checks,project,other,base,path,origin,send,scope,form,draft,detail,approve,worker,runner,step,finish,open};
+  return {root,file,store,missions,book,checks,project,other,base,path,origin,send,scope,form,draft,detail,approve,worker,runner,step,finish,open,webBuilds,stop};
 }
 
 test('the crew receives only the selected current facts for this format and exact location',async t=>{
@@ -459,4 +474,513 @@ test('a second reading must cite both sources for a possible conflict, and disag
     assert.doesNotMatch(html,/Not in the scene|rule the reviewer made up/u);
     assert.equal(html.includes('Compare exact words'),i===0);
   }
+});
+
+async function shotPlan(t) {
+  const studio=await setup(t,localModel());
+  const {store,project,checks,scope,form,draft,finish,path,base}=studio;
+  const {id:storyboard,shots,keys}=board(store,project);
+  const fact=keep(store,project,'world',rule,{where:keys[1]});
+  scope('yolo');
+  const offer=checks.offer(project,{target:keys[1]});
+  const mission=await draft(form(offer,[fact],{line:'L2'}),path+'?target='+keys[1]);
+  const report=await finish(mission);
+  assert.equal(report.storyCheck.destination?.kind,'film');
+  const plan=store.storyEdits.plans(project,mission);
+  const url=base+'/missions/'+mission+'/story-change';
+  return {...studio,storyboard,shots,mission,plan,url,fact};
+}
+
+test('carry exactly one reviewed line to a new storyboard version, keep the earlier version and link both ways',async t=>{
+  const {store,project,other,storyboard,mission,plan,shots,url,base,send,book,detail,file}=await shotPlan(t);
+  const before=store.storyboards.get(project,storyboard,3);
+  const fields={token:plan.token,line:'Mina marks the slate at each horn.'};
+  assert.equal(plan.original,original.split('\n')[1]);
+  assert.equal((await send(url,null,true)).status,303);
+  assert.equal((await send(url,fields,true)).status,401);
+  assert.equal((await send(url.replace(project,other),fields)).status,404);
+  const preview=await (await send(url)).text();
+  assert.ok(preview.includes(proposal));
+  assert.ok(preview.includes('Save a new storyboard version'));
+  for(const bad of [{line:' '},{token:'not-the-token'},{line:plan.original},{line:'New\nsequence'},
+    {line:'x'.repeat(plan.space+1)},{label:'Game'},{decision:'accept'}]) {
+    assert.ok([400,409].includes((await send(url,{...fields,...bad})).status));
+  }
+  assert.equal(store.storyboards.get(project,storyboard).version,3);
+  const expected=base+'/content/storyboards/'+storyboard+'/4#shot-'+shots[1];
+  const first=await send(url,fields);
+  assert.equal(first.status,303,(await first.text()).slice(-500));
+  assert.equal(first.headers.get('location'),expected);
+  assert.equal((await send(url,fields)).headers.get('location'),expected);
+  assert.equal((await send(url)).headers.get('location'),expected);
+  assert.equal((await send(url,{...fields,line:proposal})).status,409);
+  const after=store.storyboards.get(project,storyboard);
+  assert.equal(after.version,4);
+  assert.deepEqual(store.storyboards.get(project,storyboard,3),before);
+  const copy=structuredClone(before.shots);
+  copy[1].picture='The clock strikes six.\n'+fields.line;
+  assert.deepEqual(after.shots,copy);
+  assert.equal(book.read(project).version,1);
+  assert.equal(detail(mission).storyCheck.destination.saved.changed,1);
+  const resultHTML=await (await send(expected)).text();
+  assert.ok(resultHTML.includes('/missions/'+mission+'#continuity'));
+  assert.ok(resultHTML.includes('You edited the proposal'));
+  const reportHTML=await (await send(base+'/missions/'+mission)).text();
+  assert.ok(reportHTML.includes('Open storyboard v4'));
+  const another=openStudio(file);
+  try {
+    assert.equal(another.storyEdits.origin(project,{kind:'film',id:storyboard,version:4}).mission_id,mission);
+    assert.equal(another.storyEdits.origin(other,{kind:'film',id:storyboard,version:4}),undefined);
+  }finally {another.close();}
+});
+
+test('a reordered shot cannot quietly move an earlier suggestion to a new placement',async t=>{
+  const {store,project,storyboard,shots,mission,plan,url,send,detail}=await shotPlan(t);
+  assert.equal(store.storyboards.update(project,storyboard,'up',shots[1],{expected:'3'}),4);
+  assert.match(detail(mission).storyCheck.destination.reason,/newer version/u);
+  assert.equal((await send(url)).status,409);
+  assert.equal((await send(url,{token:plan.token,line:proposal})).status,409);
+  assert.equal(store.storyboards.get(project,storyboard).shots[0].picture,original);
+  assert.equal(store.storyboards.get(project,storyboard).version,4);
+});
+
+const keyRule='Ravi can only unlock the door after the player gives him the key.';
+const keyAction='Keep the key';
+const keyDraft='Ravi tugs his red coat tighter. The door stays shut.';
+const keyGame={title:'Harbor office',theme:'harbor',objective:'Raise the signal.',ending:'Three boats come home.',endingSound:'bell',
+  turns:[
+    {scene:'A locked door. Ravi waits in the rain.',advance:'Give Ravi the key',mistake:keyAction,setback:'Ravi opens the door anyway.',sound:'knock'},
+    {scene:'The radio is cold.',advance:'Turn the dial',mistake:'Unplug the radio',setback:'The harbor falls silent.'},
+    {scene:'A lamp flashes at sea.',advance:'Raise the signal',mistake:'Shut the blinds',setback:'The light disappears.'}]};
+
+async function choiceGame(t) {
+  const calls=[];
+  const studio=await setup(t,localModel(calls,v=>v.replacement?{line:'L1',replacement:keyDraft}:v.idea?{...v,line:'L1'}:v));
+  const {store,project,scope,webBuilds,path,base,checks,form}=studio;
+  const rev=await webBuilds.assemble([{path:'index.html',content:Buffer.from(storyGame(keyGame))}],build=>
+    store.addRevision(project,{label:'Night office',notes:'Private first play',destination:'browser'},null,null,
+      {...build,storyEdit:{storyVersion}}));
+  const target='revision/'+rev;
+  const fact=keep(store,project,'action',keyRule,{medium:'play',where:target});
+  scope('yolo');
+  const source=checks.offer(project,{medium:'play',target});
+  const offer=await openPassage(store,webBuilds,project,source,'setback0');
+  const url=path+'?medium=play&target='+target+'&field=setback0';
+  const editor=base+'/revisions/'+rev+'/story';
+  const request=form(offer,[fact],{scene:offer.picture,line:'L1',includeAction:'yes'});
+  const read=id=>readStory(webBuilds,store.revisionWebBuild(project,id).build);
+  return {...studio,rev,url,editor,calls,fact,request,read};
+}
+
+test('a new playable revision changes one consequence, keeps every control and never carries planning data to the player',async t=>{
+  const {store,project,other,rev,url,editor,calls,request,send,draft,finish,base,read,root,book}=await choiceGame(t);
+  assert.equal(passage(keyGame,'scene1').action,keyGame.turns[0].advance);
+  assert.equal(passage(keyGame,'ending').action,keyGame.turns[2].advance);
+  assert.equal(passage(keyGame,'objective').action,null);
+  assert.throws(()=>passage(keyGame,'scene3'));
+  assert.throws(()=>passageInfo('constructor'));
+  const screen=await (await send(editor)).text();
+  assert.ok(screen.includes('field=setback0'));
+  assert.equal((await send(url+'&field=ending')).status,400);
+  assert.equal((await send(url.replace('setback0','advance0'))).status,409);
+  assert.equal((await send(url.replace('play','film'))).status,409);
+  assert.equal((await send(url.replace(project,other))).status,400);
+  assert.equal((await send(url.replace('setback0','scene0'),request)).status,409);
+  assert.equal((await send(url,{...request,scene:'I changed the choice.'})).status,409);
+  assert.equal((await send(url,{...request,includeAction:'override'})).status,409);
+  const id=await draft(request,url);
+  const report=await finish(id);
+  assert.equal(report.storyCheck.destination.kind,'play');
+  assert.ok(calls[0].packet.precedingPlayerChoice===keyAction);
+  for (const {packet} of calls) {
+    assert.ok(JSON.stringify(packet).includes(keyAction));
+    assert.doesNotMatch(JSON.stringify(packet),/Raise the signal|Give Ravi the key|radio|Private first play|Three boats come home|Night office/iu);
+  }
+  const change=base+'/missions/'+id+'/story-change';
+  const plan=store.storyEdits.plans(project,id);
+  assert.equal(plan.space,220);
+  const fields={token:plan.token,line:keyDraft,label:'Kept the key'};
+  assert.equal((await send(change,{...fields,label:'Night office'})).status,409);
+  assert.equal((await send(change,{...fields,line:'z'.repeat(221)})).status,400);
+  assert.equal((await send(change,{...fields,field:'scene1'})).status,400);
+  assert.equal((await send(change,{...fields,token:'stale'})).status,409);
+  assert.equal((await send(change.replace(project,other),fields)).status,404);
+  assert.equal((await readdir(join(root,'web-builds'))).length,1);
+  const [first,retry]=await Promise.all([send(change,fields),send(change,fields)]);
+  assert.equal(first.status,303,(await first.text()).slice(-550));
+  assert.equal(retry.status,303);
+  assert.equal(retry.headers.get('location'),first.headers.get('location'));
+  const saved=new URL(first.headers.get('location'),'https://example.invalid').searchParams.get('revision');
+  assert.notEqual(saved,rev);
+  assert.equal((await send(change,{...fields,line:'Changed again.'})).status,409);
+  assert.equal((await readdir(join(root,'web-builds'))).length,2);
+  const expected=structuredClone(keyGame);
+  expected.turns[0].setback=keyDraft;
+  assert.deepEqual(await read(saved),expected);
+  assert.deepEqual(await read(rev),keyGame);
+  const {build}=store.revisionWebBuild(project,saved);
+  assert.equal(build.storyEdit.revisionId,rev);
+  assert.equal(build.storyEdit.sha256,store.revisionWebBuild(project,rev).build.files[0].sha256);
+  const html=await readFile(join(root,'web-builds',build.id,'index.html'),'utf8');
+  assert.equal(html,storyGame(expected));
+  assert.ok(!html.includes(id) && !html.includes(keyRule) && !html.includes('Private answer rationale'));
+  assert.equal(book.read(project).version,1);
+  assert.equal(store.storyEdits.origin(project,{kind:'play',id:saved}).mission_id,id);
+  assert.equal(store.storyEdits.origin(other,{kind:'play',id:saved}),undefined);
+  assert.ok((await (await send(base+'/revisions/'+saved+'/story')).text()).includes('/missions/'+id+'#continuity'));
+  assert.equal((await send(change)).headers.get('location'),first.headers.get('location'));
+});
+
+test('game checks withhold the preceding choice by default and stop if the game or rule changes',async t=>{
+  const {store,project,base,rev,url,request,calls,draft,finish,send,root,book,fact}=await choiceGame(t);
+  const {includeAction,...fields}=request;
+  const id=await draft(fields,url);
+  const done=await finish(id);
+  assert.ok(!JSON.stringify(calls).includes(keyAction));
+  assert.equal(done.storyCheck.check.game.action,undefined);
+  const {token}=store.storyEdits.plans(project,id);
+  const change=base+'/missions/'+id+'/story-change';
+  const form={token,line:keyDraft,label:'A new version'};
+  const {build}=store.revisionWebBuild(project,rev);
+  const source=join(root,'web-builds',build.id,'index.html');
+  const html=await readFile(source,'utf8');
+  await writeFile(source,html.replace('Ravi','Joan'));
+  assert.equal((await send(change,form)).status,409);
+  assert.equal((await send(url)).status,409);
+  await writeFile(source,html);
+  book.save(project,{action:'retire',entry:fact.id,requestId:randomUUID(),version:'1'});
+  assert.equal((await send(change,form)).status,409);
+  assert.equal((await readdir(join(root,'web-builds'))).length,1);
+  assert.equal(store.projectDecisions.fromReply(project,done.storyCheck.writerTask).current.length,0);
+});
+
+test('a creator can take a checked line to the game editor and play both choices on a narrow screen', {skip:!chrome}, async t=>{
+  const {open,origin,editor,base,store,project,rev,finish,read}=await choiceGame(t);
+  const page=await open(375),errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  const fit=async()=>{
+    for(const width of [320,375,768,1280]){
+      await page.setViewportSize({width,height:812});
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Viewport '+width);
+    }
+    await page.setViewportSize({width:375,height:812});
+  };
+  await page.goto(origin+editor);
+  await page.locator('#decision-1').getByRole('link',{name:'Check continuity · Consequence'}).tap();
+  await page.waitForURL(url=>url.searchParams.get('field')==='setback0');
+  assert.equal(await page.locator('[name=scene]').inputValue(),keyGame.turns[0].setback);
+  assert.ok(await page.locator('[name=scene]').isEditable()===false);
+  const choice=page.locator('[name=includeAction]');
+  assert.equal(await choice.isChecked(),false);
+  await choice.check();
+  await page.locator('.story-pick input').check();
+  await fit();
+  await page.getByRole('button',{name:'Queue continuity check now'}).tap();
+  await page.waitForURL('**/missions/*');
+  const id=page.url().split('/').at(-1);
+  await finish(id);
+  await page.reload();
+  await page.getByRole('link',{name:'Try this in the game'}).tap();
+  await page.waitForURL('**/story-change');
+  const line=page.getByLabel('Your line');
+  assert.equal(await line.inputValue(),keyDraft);
+  assert.ok((await page.locator('.story-transfer').innerText()).includes(keyAction));
+  await fit();
+  await line.fill('Two\nlines');
+  assert.ok(!await line.evaluate(input=>input.checkValidity()));
+  const edited='Ravi pulls his red coat around him. The door stays locked.';
+  await line.fill(edited);
+  await page.getByRole('button',{name:'Save a playable copy'}).tap();
+  await page.waitForURL(url=>url.searchParams.has('revision'));
+  const saved=new URL(page.url()).searchParams.get('revision');
+  assert.notEqual(rev,saved);
+  assert.equal(store.storyEdits.origin(project,{kind:'play',id:saved}).changed,1);
+  assert.deepEqual(await read(rev),keyGame);
+  await page.goto(origin+base+'/revisions/'+saved+'/story');
+  await page.locator('[data-try="0"]').tap();
+  const player=page.frameLocator('iframe[title="Playable draft"]');
+  await player.getByRole('button',{name:keyAction,exact:true}).tap();
+  assert.equal(await player.locator('#feedback').textContent(),edited);
+  for (const turn of keyGame.turns) await player.getByRole('button',{name:turn.advance,exact:true}).tap();
+  assert.equal(await player.locator('#scene').textContent(),keyGame.ending);
+  await page.getByRole('link',{name:'Return to continuity check'}).tap();
+  await page.waitForURL('**/missions/'+id+'#continuity');
+  assert.ok((await page.locator('#continuity').innerText()).includes(edited));
+  assert.equal(await page.getByRole('link',{name:'Play the private copy'}).getAttribute('href'),base+'/canvas?revision='+saved);
+  assert.deepEqual(errors,[]);
+});
+
+test('a cold restore preserves a private playable edit, the source, the review and its exact destination',async t=>{
+  const {root,project,store,rev,url,request,draft,finish,stop,webBuilds}=await choiceGame(t);
+  const id=await draft(request,url);
+  await finish(id);
+  const {token}=store.storyEdits.plans(project,id);
+  const saved=await store.storyEdits.saveGame(project,id,{token,line:keyDraft,label:'Second play'},webBuilds,()=>{});
+  await stop();
+  const scratch=await mkdtemp(join(tmpdir(),'gamebrain-story-restore-'));
+  t.after(()=>rm(scratch,{recursive:true,force:true,maxRetries:3}));
+  const backup=join(scratch,'cold'),home=join(scratch,'new-location');
+  await backupStudio(root,backup);
+  await verifyStudioBackup(backup);
+  await restoreStudioBackup(backup,home);
+  const relocated=openStudio(join(home,'studio.sqlite'));
+  const copies=createWebBuilds({storageDirectory:join(home,'web-builds')});
+  try {
+    const after=relocated.missions.details(project,id).storyCheck;
+    assert.equal(after.destination.saved.revision_id,saved.revision_id);
+    assert.equal(after.destination.saved.saved_line,keyDraft);
+    assert.equal(after.check.game.action,keyAction);
+    assert.equal(after.check.facts[0].direction,keyRule);
+    assert.equal(after.stale,false);
+    const game=revision=>readStory(copies,relocated.revisionWebBuild(project,revision).build);
+    assert.deepEqual(await game(rev),keyGame);
+    assert.equal((await game(saved.revision_id)).turns[0].setback,keyDraft);
+  } finally {relocated.close();}
+});
+
+test('a schema 111 shot check can continue after upgrade without inferring an earlier edit',async t=>{
+  const {file,project,storyboard,mission,stop}=await shotPlan(t);
+  await stop();
+  const before=new DatabaseSync(file);
+  try {before.exec('DROP TABLE story_change; PRAGMA user_version=111;');} finally {before.close();}
+  const upgraded=openStudio(file);
+  try {
+    const {storyEdits}=upgraded;
+    assert.equal(storyEdits.origin(project,{kind:'film',id:storyboard,version:3}),undefined);
+    const {token}=storyEdits.plans(project,mission);
+    const result=storyEdits.saveShot(project,mission,{token,line:proposal});
+    assert.equal(result.version,4);
+    assert.equal(upgraded.storyboards.get(project,storyboard,3).shots[1].picture,original);
+  }finally {upgraded.close();}
+  const db=new DatabaseSync(file);
+  try{
+    assert.equal(db.prepare('PRAGMA user_version').get().user_version,studioSchemaVersion);
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
+  }finally{db.close();}
+});
+
+test('a film edit keeps exact Library pins, edit points and sound notes, even after a newer pin',async t=>{
+  const {store,project,scope,checks,form,path,draft,finish}=await setup(t,localModel());
+  const pin=(kind,filename,preview,hash,asset)=>{
+    const value=store.library.save(asset,{title:'Harbor '+kind,label:'Take '+hash},{
+      id:randomUUID(),filename,kind,preview,size:863,sha256:hash.repeat(64)});
+    store.library.pin(project,value.assetId,value.versionId);
+    return value;
+  };
+  const still=pin('image','shutter.png','image/png','a',null);
+  const film=pin('video','bells.mp4','video/mp4','b',null);
+  const {id,shots}=board(store,project);
+  store.storyboards.update(project,id,'save',shots[1],{expected:'3',title:'Bells',picture:original,
+    notes:'Cut to black after the third horn.',videoId:film.versionId,stillId:still.versionId,start:'1.042',end:'6.333'});
+  const before=store.storyboards.get(project,id,4);
+  const target='board/'+id+'/4/'+shots[1];
+  const fact=keep(store,project,'world',rule,{where:target});
+  scope('yolo');
+  const offer=checks.offer(project,{target});
+  const mission=await draft(form(offer,[fact],{line:'L2'}),path+'?target='+target);
+  await finish(mission);
+  const {token}=store.storyEdits.plans(project,mission);
+  pin('video','new.mp4','video/mp4','c',film.assetId);
+  const result=store.storyEdits.saveShot(project,mission,{token,line:proposal});
+  assert.equal(result.version,5);
+  const {shots:updated}=store.storyboards.get(project,id);
+  const expected=structuredClone(before.shots);
+  expected[1].picture='The clock strikes six.\n'+proposal;
+  assert.deepEqual(updated,expected);
+  assert.equal(updated[1].still.id,still.versionId);
+  assert.equal(updated[1].video.id,film.versionId);
+  assert.equal(updated[1].video.start,1042);
+  assert.equal(updated[1].video.end,6333);
+  assert.deepEqual(store.storyboards.get(project,id,4),before);
+});
+
+test('a discussion about another draft cannot replace the saved shot',async t=>{
+  const {store,project,scope,checks,form,path,draft,finish,send,base}=await setup(t,localModel());
+  const {id,keys}=board(store,project);
+  const target=keys[1];
+  const fact=keep(store,project,'world',rule,{where:target});
+  scope('yolo');
+  const offer=checks.offer(project,{target});
+  const mission=await draft(form(offer,[fact],{scene:original.replace('six','seven'),line:'L2'}),path+'?target='+target);
+  const {storyCheck}=await finish(mission);
+  assert.match(storyCheck.destination.reason,/different wording/);
+  assert.equal((await send(base+'/missions/'+mission+'/story-change')).status,409);
+  assert.equal(store.storyboards.get(project,id).version,3);
+});
+
+test('a changed source, damaged copy or signed out session during assembly leaves one working game',async t=>{
+  const {store,project,rev,url,request,draft,finish,webBuilds,root,read}=await choiceGame(t);
+  const id=await draft(request,url);
+  await finish(id);
+  const {token}=store.storyEdits.plans(project,id);
+  const archive=join(root,'web-builds');
+  const source=join(archive,store.revisionWebBuild(project,rev).build.id,'index.html');
+  const original=await readFile(source);
+  for (const fail of ['source','copy','session']) {
+    const delayed={...webBuilds,assemble(items,save) {
+      return webBuilds.assemble(items,async candidate=>{
+        if (fail!=='session') await writeFile(fail==='copy'?join(archive,candidate.id,'index.html'):source,'changed');
+        return save(candidate);
+      });
+    }};
+    const check=()=>{if (fail==='session') throw new Error('signed out');};
+    await assert.rejects(store.storyEdits.saveGame(project,id,{token,line:keyDraft,label:'Private'},delayed,check),
+      error=>fail==='session'?error.message==='signed out':error.status===409);
+    if (fail==='source') await writeFile(source,original);
+    assert.equal((await readdir(archive)).length,1);
+    assert.deepEqual(await read(rev),keyGame);
+    assert.equal(store.storyEdits.plans(project,id).token,token);
+  }
+});
+
+test('a phone creator can shorten a proposal that would overflow the shot without losing the other line', {skip:!chrome},async t=>{
+  const {store,project,scope,checks,form,path,draft,finish,base,origin,open}=await setup(t,localModel());
+  const {id,shots}=board(store,project);
+  const action='The keeper waits in the dark. '.repeat(11).trim();
+  const picture=action+'\nMina counts three boats by sight.';
+  store.storyboards.update(project,id,'save',shots[1],{expected:'3',title:'Shutters',picture});
+  const target='board/'+id+'/4/'+shots[1];
+  const fact=keep(store,project,'world',rule,{where:target});
+  scope('yolo');
+  const offer=checks.offer(project,{target});
+  const mission=await draft(form(offer,[fact],{scene:picture,line:'L2'}),path+'?target='+target);
+  await finish(mission);
+  const page=await open(360);
+  await page.goto(origin+base+'/missions/'+mission+'#continuity');
+  await page.getByRole('link',{name:'Try this in the shot'}).tap();
+  const area=page.getByLabel('Your line');
+  const status=page.locator('[data-story-transfer] [role=status]');
+  assert.ok((await status.innerText()).includes('Shorten by'));
+  assert.equal(await area.evaluate(el=>el.checkValidity()),false);
+  assert.equal(await area.inputValue(),proposal);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  const submit=page.getByRole('button',{name:'Save a new storyboard version'});
+  await submit.tap();
+  assert.equal(store.storyboards.get(project,id).version,4);
+  await area.fill('Three horns.\nMina counts.');
+  assert.equal(await status.innerText(),'Keep the change on one line.');
+  const line='Mina hears three horns.';
+  await area.fill(line);
+  assert.equal(await area.evaluate(el=>el.checkValidity()),true);
+  await submit.tap();
+  await page.waitForURL('**/content/storyboards/'+id+'/5#shot-'+shots[1]);
+  const saved=store.storyboards.get(project,id);
+  assert.equal(saved.shots[1].picture,action+'\n'+line);
+  assert.equal(saved.shots[0].picture,original);
+  assert.equal(await page.getByRole('link',{name:'Compare with the original'}).getAttribute('href'),base+'/missions/'+mission+'#continuity');
+});
+
+async function changedClue(t) {
+  const studio=await choiceGame(t);
+  const {store,project,rev,path,webBuilds,checks,form,fact,draft,finish}=studio;
+  const target='revision/'+rev;
+  const offer=await openPassage(store,webBuilds,project,checks.offer(project,{medium:'play',target}),'scene0');
+  const id=await draft(form(offer,[fact],{scene:offer.picture,line:'L1'}),path+'?medium=play&target='+target+'&field=scene0');
+  await finish(id);
+  const {token}=store.storyEdits.plans(project,id);
+  const line=offer.picture.replace('waits','stands');
+  const result=await store.storyEdits.saveGame(project,id,{token,line,label:'Different length'},webBuilds,()=>{});
+  const saved=result.revision_id;
+  return {...studio,saved,build:store.revisionWebBuild(project,saved).build};
+}
+
+test('a one-character change to a scene preserves player input, QA and the exported answer key',async t=>{
+  const {read,webBuilds,build,saved}=await changedClue(t);
+  const game=await read(saved);
+  const first=game.turns[0];
+  const original=keyGame.turns[0];
+  const button=advanceButton(original,0);
+  assert.equal(first.scene.length,original.scene.length+1);
+  assert.equal(first.advanceButton,button);
+  assert.equal(advanceButton({...first,advanceButton:undefined},0)===button,false);
+  assert.notEqual(build.storyEdit.storyVersion,storyVersion);
+  assert.equal(build.storyEdit.storyVersion,storyPlayerVersion(game));
+  assert.throws(()=>storyGame({...game,turns:[{...first,advanceButton:'toString'},...game.turns.slice(1)]}));
+  const {story}=await storyProject(webBuilds,build,true);
+  assert.equal(JSON.parse(story).turns[0].advanceButton,button);
+  for (const profile of ['desktop','phone']) {
+    for (const mode of ['setbacks','victory']) {
+      const actions=g=>storyChecks(g,mode,profile).filter(step=>['click','tap'].includes(step.operation));
+      assert.deepEqual(actions(game),actions(keyGame));
+    }
+  }
+  const calls=[];
+  await reviewClues({revisionId:saved,manifestSha256:webBuildFingerprint(build),build},{
+    async installedDigest(){return 'b'.repeat(64);},
+    async complete({messages,format}) {
+      calls.push(JSON.parse(messages[1].content));
+      const p=format.properties;
+      const data=p.pick?{pick:'X',reason:'Check the clue'}:p.action?{action:'Try the key',sound:'none'}:{sound:'none'};
+      return {complete:true,message:{role:'assistant',content:JSON.stringify(data)}};
+    }
+  },'b'.repeat(64),webBuilds);
+  assert.equal(calls[1][button],original.advance);
+  assert.equal(calls[2][button],original.mistake);
+  assert.ok(!JSON.stringify(calls).includes('advanceButton'));
+  const fields={title:game.title,objective:game.objective,theme:game.theme,ending:game.ending};
+  game.turns.forEach((turn,i)=>{for (const k of ['scene','advance','mistake','setback']) fields[k+i]=turn[k];});
+  assert.deepEqual(editStory(game,fields).story,game);
+  for(const [i,turn] of keyGame.turns.entries()){
+    const replacement=turn.scene+'!';
+    const revised=editPassage(keyGame,'scene'+i,replacement);
+    assert.equal(advanceButton(revised.turns[i],i),advanceButton(turn,i));
+    assert.equal(advanceButton(editPassage(revised,'scene'+i,turn.scene).turns[i],i),advanceButton(turn,i));
+  }
+});
+
+test('the A and B keys select the same actions in the editor and private game after a clue changes length', {skip:!chrome},async t=>{
+  const {open,saved,origin,base,read}=await changedClue(t);
+  const page=await open(390);
+  const key=advanceButton(keyGame.turns[0],0);
+  const selector=key==='A'?'#action':'#other';
+  const losing=key==='A'?'b':'a';
+  await page.goto(origin+base+'/revisions/'+saved+'/story');
+  await page.locator('[data-try="0"]').tap();
+  const preview=page.frameLocator('iframe[title="Playable draft"]');
+  const check=async player=>{
+    // The rehearsal loads its scene through a MessageChannel after the
+    // buttons exist. Wait for the actual choice before reading its slot.
+    await player.getByRole('button',{name:keyGame.turns[0].advance,exact:true}).waitFor();
+    const advance=player.locator(selector);
+    assert.equal(await advance.textContent(),keyGame.turns[0].advance);
+    await advance.press(losing);
+    assert.equal(await player.locator('#feedback').textContent(),keyGame.turns[0].setback);
+    await advance.press(key.toLowerCase());
+    assert.equal(await player.locator('#scene').textContent(),keyGame.turns[1].scene);
+  };
+  await check(preview);
+  const game=await read(saved);
+  for (const silent of [false,true]) {
+    if (silent) { delete game.endingSound; delete game.turns[0].sound; }
+    const local=await page.context().browser().newPage();
+    local.setDefaultTimeout(5000);
+    await local.setContent(storyGame(game));
+    await check(local);
+    await local.close();
+  }
+});
+
+test('Godot plays the edited scene with the original buttons', {skip:!process.env.GAMEBRAIN_TEST_GODOT_MODEL},async t=>{
+  const {webBuilds,build,root}=await changedClue(t);
+  const {files}=await storyProject(webBuilds,build,true);
+  const directory=join(root,'godot');
+  for(const [name,content] of Object.entries(files)){
+    const path=join(directory,name);
+    await mkdir(dirname(path),{recursive:true});
+    await writeFile(path,content,{flag:'wx'});
+  }
+  assert.equal(JSON.parse(files['story.json']).turns[0].advanceButton,advanceButton(keyGame.turns[0],0));
+  const config=JSON.parse(files['gamebrain-godot.json']);
+  const result=await runGodotSmoke({directory,entry:config.smokeScript,executable:process.env.GAMEBRAIN_TEST_GODOT_MODEL});
+  assert.ok(result.output.includes(config.startupMarker));
+});
+
+test('the existing silent and scored games still reproduce their original files for Canvas edits',()=>{
+  // Fingerprints of the two saved fixtures before explicit button placement.
+  const hash=game=>createHash('sha256').update(storyGame(game)).digest('hex');
+  const silent=structuredClone(keyGame);
+  delete silent.endingSound;
+  delete silent.turns[0].sound;
+  assert.equal(hash(keyGame),'8c9b4db1c5a8bbfc3dc65a4ba11a96d0c9bb8d835af79db6ecdc2b50d84ccb71');
+  assert.equal(hash(silent),'ab3b277fbd58c7d8e2e35b8afb543b3a3240f7edaea93229b3ca6fc0a00ff202');
 });

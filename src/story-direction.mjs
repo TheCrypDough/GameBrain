@@ -105,7 +105,7 @@ export function continuityDirection(work) {
   const who='You are the '+findSpecialist(id).name+'. ';
   const lines=sceneLines(scene);
   const packet={ medium, selectedFacts:Object.fromEntries(facts.map((f,i)=>[ref(i),{title:f.title,rule:f.direction}])),
-    original:lines };
+    original:lines, ...(check.game?.action && { precedingPlayerChoice:check.game.action }) };
   const assignments=tasks(check);
   if (id===storyLead) {
     const options=Object.fromEntries(roles.map(role=>[role,pick(assignments[role])]));
@@ -202,7 +202,8 @@ function reading(value) {
 
 function compareScenes(check,draft) {
   const {scene,facts}=check;
-  const versions={original:scene,proposed:proposedScene(scene,draft)};
+  const context=check.game?.action?'Player choice · '+check.game.action+'\n':'';
+  const versions={original:context+scene,proposed:context+proposedScene(scene,draft)};
   function read(raw) {
     const answers=JSON.parse(raw);
     const keys=facts.map((_,i)=>ref(i));
