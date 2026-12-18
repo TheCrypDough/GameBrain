@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
+import { provisionalTransfer } from '../src/skill-handoff.mjs';
 import { choiceReview } from '../src/skill-choices.mjs';
 import { draftReview } from '../src/skill-drafts.mjs';
 import { sourceReview } from '../src/skill-sources.mjs';
@@ -437,4 +438,72 @@ test('the specialist selects an edit or a test without claiming to have inspecte
   assert.match(ui.answer,/full caption.*Wait until the dialogue/u);
   assert.match(ui.answer,/longest translated text.*unbroken name/u);
   assert.equal((await ask(trailer,'We need several versions for the project.','What are the approved sources?')).answer,'What are the approved sources?');
+});
+
+test('the producer keeps the supplied teams, material and requested check in either sentence order',()=>{
+  const producer='producer-coordinator';
+  const source='Levels can supply a greybox stair this afternoon.';
+  const request='Gameplay needs a spacing test. Plan the handoff.';
+  const first=source+' '+request, second=request+' '+source;
+  for(const q of [first,second]){
+    const plan=provisionalTransfer(producer,q);
+    assert.deepEqual(plan.format.properties.from.enum,['Levels']);
+    assert.deepEqual(plan.format.properties.focus.enum,['spacing']);
+    const selection={from:'Levels',focus:'spacing',ifUncertain:'repeat'};
+    const result=plan.read(JSON.stringify(selection));
+    assert.match(result,/Proposed handoff · Levels → Gameplay/u);
+    assert.ok(result.includes(source.slice(0,-1)));
+    assert.match(result,/starting gap.*Run it twice/u);
+    assert.match(result,/final geometry/u);
+    for(const wrong of [{from:'Art'},{focus:'collision'},{ifUncertain:'send it today'},{by:'noon'}])
+      assert.equal(plan.read(JSON.stringify({...selection,...wrong})),undefined);
+  }
+  for (const q of [
+    'Props has a temporary figure. Camera needs framing. Lighting needs a placement check. Coordinate both.',
+    'The engine team says the temporary map is not ready. Sound needs a test. Who can help?',
+    'Another crew has a rough chair. Camera needs framing. Arrange a handoff.',
+    'Animation has a rough rig. Animation wants a test. How should it work?',
+    first+' Estimate the budget.',first+' Write a script.',first+' Use the earlier project plan.',
+    first+' Include two alternatives and a schedule.',first+' Also use a second prototype.',
+    'Editorial has an animatic. Score wants to wait. Should we request a new cut?',
+    'Camera wants a framing test. No temporary material is available. What should I arrange?',
+    'Lighting wants a shadow test. We could build a proxy. Can that work?',
+    'Will we have a rough staircase? Gameplay needs a test. Plan the handoff.',
+    'Suppose Art has a proxy stage. Camera needs to check framing. Can it work?',
+    'Levels has no placeholder panel. Gameplay wants a collision test. What can we try?',
+    'Wardrobe has a temporary coat from another shop. Sound needs a test. Who supplies it?'
+  ])assert.equal(provisionalTransfer(producer,q),undefined,q);
+  for(const context of [{guides:['owner']},{decisions:['accepted']},{brief:'prior plan'},{history:[{}]},{limit:17}])
+    assert.equal(provisionalTransfer(producer,first,context),undefined);
+  assert.equal(provisionalTransfer('film-director',first),undefined);
+});
+
+test('each receiving department gets a reversible check and a later test with real material',()=>{
+  for(const [q,team,focus,expected] of [
+    ['Sound needs a rustle. Wardrobe has a temporary sleeve.','Wardrobe','movement',/clothing rustle[\s\S]*actual mix/u],
+    ['Props can offer a foam block. Camera needs to check framing.','Props','framing',/headroom[\s\S]*finished subject/u],
+    ['Lighting wants a shadow test. Art has a proxy model.','Art','shadow',/shadow edge[\s\S]*exposure/u],
+    ['Wardrobe can share a rough cape. Animation needs a test.','Wardrobe','clipping',/parts intersect[\s\S]*settling/u],
+    ['Props has foam crates. Stunts needs an aisle measurement.','Props','clearance',/plan[\s\S]*authorizes no action/u],
+    ['Editorial has an animatic. Music needs a cue.','Editorial','cue',/temporary cue[\s\S]*picture lock/u]
+  ]){
+    const plan=provisionalTransfer('producer-coordinator',q+' Coordinate the exchange.');
+    assert.match(plan.read(JSON.stringify({from:team,focus,ifUncertain:'fit'})),expected,q);
+  }
+});
+
+test('a private handoff suggestion carries no delivery or approval and the next question can use history',async t=>{
+  const {ask,calls,thread}=await room(t);
+  const producer='producer-coordinator';
+  const question='Lighting needs to test a shadow. Props has a proxy screen. Can we coordinate a rehearsal?';
+  const result=await ask(producer,question,
+    '{"from":"Props","focus":"shadow","ifUncertain":"I sent the plan by noon"}',
+    '{"from":"Props","focus":"shadow","ifUncertain":"fit"}');
+  assert.equal(calls.length,2);
+  assert.match(result.answer,/Props → Lighting[\s\S]*shadow edge[\s\S]*material/u);
+  assert.doesNotMatch(JSON.stringify(calls[1].messages),/ferryman|Pier|sent the plan/u);
+  assert.doesNotMatch(JSON.stringify(thread(producer)),/sent the plan|ifUncertain/u);
+  const follow=await ask(producer,question,'Do we have clearance for the next rehearsal?');
+  assert.equal(follow.answer,'Do we have clearance for the next rehearsal?');
+  assert.match(JSON.stringify(calls[0].messages),/shadow edge/u);
 });

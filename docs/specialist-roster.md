@@ -111,6 +111,14 @@ A matching retry question can include editable examples. In a simple single-grou
 
 Keep a shared prize separate from those calculations. For a short English question like *Three players completed the crossing and share one banner. One disconnects. Who owns it?* the MMORPG Specialist can select a check for changing hosts, reconnecting a member or making simultaneous claims. Keep completion per eligible member and a single team claim for that event. Agree on an assignment rule if someone has to hold the item. An observed duplicate personal delivery instead calls for a check against receipts before any correction. No game account is read or changed. For an explicit allocation rule, check the winner against the supplied facts. Studio can flag a new number, a made-up log check or a proposed tie-break. It can still miss an assumption. With attached direction or a project guide, review the regular advice against your own rules.
 
+### Get a test moving with a stand-in
+
+In **Team → Producer / Coordinator**, try *Levels can supply a greybox staircase. Gameplay needs a spacing test. Arrange the handoff.* Read who supplies the scene, what Gameplay can test today, when to disregard the result and what to repeat on the final geometry. In a film, try *Sound needs a rustle. Wardrobe has a temporary sleeve. Arrange a rehearsal.*
+
+For a simple first question in English, Studio can keep a named supplier, the exact description of the provisional material and one requesting team together. It recognizes Sound, Score, Camera, Lighting, Animation, Gameplay and Stunts. The model picks from craft checks and ways to handle an uncertain result. When the supplier is missing, the proposed team is a suggestion. Check the actual participants and the suitability of the material. Stunt planning stays on paper.
+
+If the material is missing, the question has multiple recipients or the conversation already has decisions, guides, earlier replies or a custom format, use the normal conversation. The advice sends nothing, assigns nobody and grants no approval. Start a crew separately on Live Canvas when you want specialists to work together.
+
 ### Try the screen before asking
 
 In **Team**, open the **Menu and HUD Specialist** and expand **Test captions against an optional hint**. Start with the translated line at 200%. End speech, restart it and try a long word on the handheld. A deferred hint stays available through **Read full hint**. Close it with Escape and check the Beacon control. If the caption alone needs more height, split the line in the actual sequence. Test again on the target device with real safe edges, font and controls.
