@@ -1,18 +1,34 @@
 import { options } from './skill-choices.mjs';
 import { roleSkill } from './role-skills.mjs';
-import { matchesFirstCheck, matchesRelatedCheck } from './skill-first-check-topics.mjs';
+import { assignmentAdvice, matchesFirstCheck, matchesRelatedCheck } from './skill-first-check-topics.mjs';
 
 // A first test offers a way to investigate, never a claim about a run.
 // Leave drafts, formats, follow-ups and questions with their own evidence to
 // the ordinary consultation. In particular, a saved decision always wins.
 const custom=/["“”{}<>@/\\=;:\n]|\b(?:code|pseudocode|scripts?|sql|commands?|api|implement\w*|patch|calculate|equation|citations?|cite|references?|(?:supply|verify|find|include|provide|give|with|list|primary|your|the|check|reliable) (?:the )?(?:links?|sources?)|official|manual|translate|in (?:french|spanish|german|japanese|english)|answer in|reply in|json|csv|markdown|steps only|bullet\w*|sentences?|paragraphs?|(?:a|one|two|three|four|five|few|ten|fifty|hundred|\d+) words?|checklists?|tables?|diagram\w*|numbered|outline|format\w*|prose|other approach|(?:different|alternative|another|custom|original) (?:test|method|approach|answer|plan|procedure)|skip (?:the )?(?:guide|method|suggestions?|first check)|templates?|first person|rewrite|draft|write|pitch|lyrics|brainstorm|storyboard|create|draw|invent|(?:previous|earlier|last) (?:message|decision|answer|plan|question|example|discussion|advice|attempt|version)|as above|already decided|history|guide|together with|ignore|rather than|except|unless|why|do not|don.t|forbid\w*|instead of|(?:a pair of|two|three|four|several|multiple|\d+) (?:alternative\w*|examples?|options?|ideas?|reasons?|approaches|ways|steps?|tests?|versions? of|plans?))\b/iu;
 const request=/\b(?:how|which|what|where|who|suggest|test\w*|compare|decide|design|give|show me|diagnos\w*|make|help|teach|check\w*|preserv\w*|verify|isolate|plan|propose|keep|fix)\b/iu;
+const quickQuestion=/(?:^|[.!]\s+)(?:is|are|can|could|does|did|do|would|will|should)\b[^?]*\?$/iu;
 const customReply='Answer separately';
+
+// A short question about the cause and a request for a test can be the same
+// job. Keep two independent asks out of the comparison.
+function asksForCheck(question,related,roleId) {
+  const parts=question.trim().split('?');
+  if(parts.length>2)
+    return (related || roleId==='cloth-and-deformation-specialist') && parts.length===3 && !parts[2] && /\b(?:can|could|might|is|are|does|did)\b/iu.test(parts[0]) &&
+      /^\s*(?:how|what|which) (?:would|can|could|should|do|will|test|check)\b/iu.test(parts[1]) &&
+      /\b(?:tell|verif\w*|check\w*|test\w*|distinguish\w*|confirm\w*|prov\w*|separate\w*)\b/iu.test(parts[1]);
+  return request.test(question) || related && (quickQuestion.test(question.trim()) ||
+    /\b(?:want|need|looking for) (?:a|one|an) (?:\w+ )?(?:change|adjustment|fix|experiment)\b/iu.test(question));
+}
 
 // A term can describe the problem itself. Keep explicit requests for
 // code, guides, diagrams, links, paths and output formats on their own route.
 function formatRequest(roleId,question) {
-  if(roleId==='casting-director')return question.replace(/\b(?:kitchen|dining|coffee) table\b/giu,'furniture');
+  if(roleId==='casting-director')return question
+    .replace(/\b(?:kitchen|dining|coffee) table\b/giu,'furniture')
+    .replace(/\b(?:do not|don.t) want (?:the )?(?:mic|sound|audio|production|recording) quality to (?:bias|influence|decide|affect)\b/giu,'want a fair comparison of');
+  if(roleId==='cinematics-editorial-lead')return question.replace(/\bstoryboard artists?\b/giu,'board artist');
   if(roleId==='engineering-lead')
     return question.replace(/\bthe source (sequence|timeline|scene|project|cue|event|marker)\b/giu,'the original $1');
   if(roleId==='launch-producer')
@@ -40,9 +56,9 @@ function formatRequest(roleId,question) {
 export function firstCheck(roleId,question,{limit,brief,guides,decisions,history}={}) {
   if(limit || brief || guides?.length || decisions?.length || history?.length ||
     question.length<52 || question.length>430 || custom.test(formatRequest(roleId,question)) ||
-    question.split('?').length>2 || !request.test(question))return;
+    assignmentAdvice(roleId,question))return;
   const related=matchesRelatedCheck(roleId,question);
-  if(!related && !matchesFirstCheck(roleId,question))return;
+  if((!related && !matchesFirstCheck(roleId,question)) || !asksForCheck(question,related,roleId))return;
   const skill=roleSkill(roleId);
   const checks=related ? skill?.relatedChecks : skill?.firstChecks;
   if(!checks)return;

@@ -313,3 +313,47 @@ test('ordinary phrasing can reach a related problem without capturing adjacent w
   assert.equal(firstCheck('world-model-and-backdrop-specialist',
     'The camera is locked and nothing moves in our flat landscape. How should we match the horizon?'),undefined);
 });
+
+test('a first test follows the failure across settings, equipment and ways of asking',()=>{
+  const cases=[
+    ['npc-behavior-engineer','A miner loses consciousness with a reservation. Another bot is stuck waiting. What needs releasing?'],
+    ['stealth-action-specialist','Is the lookout seeing us through solid rock or hearing my partner move?'],
+    ['progression-designer','Two paths feed a shared rank. One advances more slowly. Which rewards do we compare first?'],
+    ['sidescroller-specialist','Jumping on an uncapped build hits a beam that I can clear with a cap. Where should I check?'],
+    ['level-designer','Visitors keep following the wrong flag in circles. Could the flag be misleading them?'],
+    ['sound-effects-designer','My signal disappears under the crowd, but sounds great alone. I want a small adjustment.'],
+    ['cutaway-and-sequence-planner','During a reaction insert we lose eight frames. Does the foot land in the same place when we come back?'],
+    ['vfx-artist','The mist makes the sign from our dancer impossible to read. Which change should I compare?'],
+    ['cinematics-editorial-lead','The car travels left to right, then seems to head back in the next shot. What should I ask the board artist and editor to try?'],
+    ['cloth-and-deformation-specialist','The harness clips the belt. Could this come from the rig? How can we distinguish it from the solver?',true],
+    ['makeup-designer','The cut above the eyebrow is visible in the aftermath. Which look should match the scene before the fall?',true],
+    ['casting-director','I do not want mic quality to affect my choice of two voice auditions. Which check would be fair?',true]
+  ];
+  for(const [role,q,primary]of cases) {
+    const skill=roleSkill(role);
+    const checks=primary?skill.firstChecks:skill.relatedChecks;
+    assert.deepEqual(firstCheck(role,q)?.format.properties.test.enum, [...checks.options.map(c=>c.title),'Answer separately'],role);
+    assert.equal(firstCheck(role,q+' Give me a table.'),undefined);
+    assert.equal(firstCheck(role,q,{history:[{}]}),undefined);
+  }
+});
+
+test('requested work and reference restrictions take priority over a familiar problem',()=>{
+  const cases=[
+    ['progression-designer','Veterans spend hours unlocking levels. Rename the ranks to suit a cooking game.'],
+    ['npc-behavior-engineer','Two guards carry the same token at once. Suggest names for the guards and a motive for each.'],
+    ['sound-effects-designer','A sound is deliberately buried by traffic. What should I call this effect?'],
+    ['makeup-designer','The performer cannot share face photos. How can we record the makeup for a pickup?'],
+    ['makeup-designer','What would a private makeup continuity record look like without images of our actor?'],
+    ['casting-director','Two actors spoke the same line. I do not want a second read. Which test would be fair?'],
+    ['cutaway-and-sequence-planner','The insert holds for six frames. Which hand movement matches? What are three alternatives?'],
+    ['cinematics-editorial-lead','After a cut our actor moves in the opposite direction. Can you draw the storyboard?']
+  ];
+  for(const [id,q]of cases)assert.equal(firstCheck(id,q),undefined,id);
+  const [,privateBrief]=cases[3],role='makeup-designer';
+  const advice=skillAdvice(roleSkill(role).pin,role,true,false,privateBrief);
+  assert.match(advice,/without (?:a |any )?(?:photos|images)|photo-free/iu);
+  assert.doesNotMatch(advice,/camera test|shots? under|face photos?/iu);
+  const [id,names]=cases[0];
+  assert.doesNotMatch(skillAdvice(roleSkill(id).pin,id,true,false,names),/time to unlock/iu);
+});

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { findSpecialist } from './specialist-roster.mjs';
-import { matchesRelatedCheck } from './skill-first-check-topics.mjs';
+import { assignmentAdvice, matchesRelatedCheck } from './skill-first-check-topics.mjs';
 
 // These seats have a different evidence boundary from conversations. They
 // participate only in revision review and cannot be added to a creator's crew.
@@ -99,12 +99,13 @@ export function skillAdvice(pin, roleId, detailed = false, fixedCues = false, qu
   }
   // Even a formatted reply that cannot offer a first test should use the
   // relevant craft instructions. Never reuse the unrelated validation step.
-  const related = skill.relatedChecks && matchesRelatedCheck(roleId, question) ? skill.relatedChecks : null;
-  const method = (related ?? skill).steps.join(' ');
+  const task = assignmentAdvice(roleId, question);
+  const related = !task && skill.relatedChecks && matchesRelatedCheck(roleId, question) ? skill.relatedChecks : null;
+  const method = task ?? (related ?? skill).steps.join(' ');
   if (!detailed) return ' Apply this craft method when relevant. ' + method +
     ' Preserve the assigned scope, evidence limits, response format and creator’s constraints.';
   return '\nAnswer the creator’s exact question. Preserve constraints, roles and counts. Treat a reported bug as a failure. Allow hypothetical questions.' +
     '\nUse the relevant parts of this method. ' + method +
-    '\nCheck silently. ' + (related?.scope ?? skill.check) + ' ' + skill.limit +
+    '\nCheck silently. ' + (task ? '' : (related?.scope ?? skill.check) + ' ') + skill.limit +
     '\nIf a form or count is requested, give only that. Otherwise use about 75 words. Follow the owner’s approved guides. Never invent evidence, versions, measurements or citations.';
 }

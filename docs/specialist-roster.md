@@ -117,6 +117,8 @@ In a fresh question the 2D Artist can distinguish a painted outline from an outl
 
 Edition 1.3.0 updates 14 guides. Ten offer **Another situation** with a separate method and two starting tests. Open **Team**, choose the person, then open **Installed skill**. With planning enabled, use **Prepare this question** under the second situation to try a new example. You can edit it in the conversation. An existing draft stays in place. The offline crew planner shows both situations under the same person.
 
+Describe the symptom and ask what to compare. For example, a player who hears a shot when leaving a menu needs an input trace. A player struggling to hold the button needs a different answer. The suggested checks use the words in the request and can miss a paraphrase. If the comparison does not fit, add **Give me a custom answer** or ask a follow-up. For a private makeup pickup, state any restrictions on performer images. The specialist can work from a chart with scene, placement, materials and access details.
+
 | Ask this specialist | For one kind of problem | For a different problem |
 | --- | --- | --- |
 | [NPC Behavior Engineer](../src/skills/gamebrain-npc-behavior-engineer/SKILL.md) | An actor keeps walking into a blocked passage | Two actors walk off with the same object |
