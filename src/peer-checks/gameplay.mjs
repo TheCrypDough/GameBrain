@@ -112,8 +112,8 @@ export default [
       attempt: 'Trace item creation, trade and consumption through a normal session and a repeated one. Reconcile currency and inventory per participant before changing prices or rewards.' },
   ]]],
   ['monsters-and-enemies-designer', ['animator', [
-    { theme: 'motive', question: 'Which gesture lets a newcomer predict what the creature wants before approaching?',
-      attempt: 'Show the resting creature and then one familiar stimulus with sound and labels off. Ask what it might do next. Compare that prediction with its actual first response.' },
+    { theme: 'motive', question: 'Can a player read what a creature protects, fears or wants before approaching it?',
+      attempt: 'Show its resting posture, then introduce a disturbance and an attraction separately. Pause at the first reaction. Ask a new player what the creature might do next and compare the prediction with the outcome.' },
     { theme: 'senses', question: 'What does this creature perceive when the player is behind cover or outside its attention?',
       attempt: 'Replay one approach in view, one hidden and one with only a sound cue. Record the first change of state and the last evidence available to the creature.' },
     { theme: 'recovery', question: 'Can the player recognize when an encounter has ended or the creature is open to another approach?',
@@ -136,8 +136,8 @@ export default [
       attempt: 'Replay the same encounter with contrasting allegiances and prior conduct. Compare greeting, available actions and consequences. Flag a response based on information the character cannot have.' },
   ]]],
   ['sidescroller-specialist', ['level-designer', [
-    { theme: 'landing', question: 'Is the landing visible before the last moment the player can correct the jump?',
-      attempt: 'Record a normal jump and a midair reversal. Mark the last useful input, first visible landing and safe contact interval in both. Check the narrowest target screen.' },
+    { theme: 'landing', question: 'If the player reverses in midair, does the side camera show the landing before the player commits to the jump?',
+      attempt: 'Replay a normal jump and a change of direction in midair. Mark the last useful correction, the first visible platform frame and the safe landing interval. Repeat on the narrowest screen.' },
     { theme: 'edge', question: 'Which part of the sprite actually collides with the ledge or hazard?',
       attempt: 'Overlay the collision shape on a test run. Approach the edge slowly and at speed from both directions. Compare the last supported position with the picture.' },
     { theme: 'camera', question: 'When does the side camera hide the next decision or lose the character?',

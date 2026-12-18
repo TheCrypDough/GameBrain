@@ -75,7 +75,7 @@ Open **See all 3 checks** before submitting. The reviewer selects from this exac
 2. The reviewer selects a line from your brief and a test without seeing the proposed answer.
 3. The reviewer reads the proposal without seeing the previous selection. They choose a line and a check on that reply. The last two passes each include both roles’ methods, the reviewer’s selected guides and applicable project decisions.
 
-When the concerns differ, each keeps its own question and test. Either pass may find no match. Studio displays the passages using your actual saved text. Both roles can use the same model. It may miss a suitable test or pick the wrong one. Try the check yourself and judge the result. Reviews already approved before the three checks were added retain their earlier two-pass format.
+If you see **Two different checks**, the pass on the brief and the pass on the reply picked different tests. Read the condition in each question. For example, a jump that happens twice on a second scene visit calls for counting callbacks at the same canvas size. A check for missed taps after resizing can wait. Either pass may find no match. Studio displays the passages using your actual saved text. Both roles can use the same model. It may miss a suitable test or pick the wrong one. Try the check yourself and judge the result. Reviews already approved before the three checks were added retain their earlier two-pass format.
 
 The reviewer’s private thread keeps a copy of the exchange beside the result. Reviews cannot forward themselves. Sharing the new reply to Canvas leaves the original in its private thread. Read the reply first because it can quote the source. The three council seats still review specific revisions separately.
 

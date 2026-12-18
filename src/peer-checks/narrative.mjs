@@ -48,8 +48,8 @@ export default [
       attempt: 'Hide the names and read the lines aloud with the intended pauses. Ask what the speaker wants from the other person and where the listener first understood it.' },
   ]]],
   ['quest-writer', ['gameplay-systems-engineer', [
-    { theme: 'early', question: 'What happens if the player has already completed the objective before accepting the quest?',
-      attempt: 'Try a fresh introduction, an early completion and a return visit on separate saves. Compare dialogue, available actions and reward count. Check that the old objective cannot reopen accidentally.' },
+    { theme: 'early', question: 'How should dialogue change if a player returns an item or completes the goal before meeting the person who asks for help?',
+      attempt: 'Compare a fresh save with one where the task is already done. Play the first conversation and revisit twice. Count offers, acknowledgments and rewards. Flag a repeated task or duplicate payout.' },
     { theme: 'interrupted', question: 'Can the player resume the quest after a missed line, lost response or interrupted handover?',
       attempt: 'Stop just before and after the handoff and reopen each state. Compare held objects, journal, dialogue and pending grant. Follow a recovery path from the first incomplete state.' },
     { theme: 'branch', question: 'Which choice closes a later route and when can the player understand that cost?',

@@ -1,7 +1,7 @@
 export default [
   ['audience-researcher', ['positioning-strategist', [
-    { theme: 'interest', question: 'Would the same volunteer choose to watch, play or stop when the subject stays the same?',
-      attempt: 'Draft a private comparison of two versions with the same subject and length. Vary only the interaction. Record what a consenting participant actually chooses before asking why.' },
+    { theme: 'interest', question: 'Does interest in a film or story carry over to playing a game about the same subject?',
+      attempt: 'Plan a private test with matched passive and interactive versions. Keep subject, duration and presentation the same. Compare voluntary starts and returns with the same chance to decline. Ask what made each activity appealing.' },
     { theme: 'sampling', question: 'Which people or choices are missing from the sample behind this conclusion?',
       attempt: 'Separate prior followers from newcomers using anonymous groups and a shared question. Compare denominators and include people who declined. Make no new contact from this review.' },
     { theme: 'permission', question: 'What exactly can the study collect and who may see it?',

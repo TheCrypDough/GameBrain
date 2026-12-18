@@ -1,7 +1,7 @@
 export default [
   ['audio-mixer', ['film-delivery-specialist', [
-    { theme: 'speech', question: 'Which word becomes harder to understand in the delivered version?',
-      attempt: 'Align the same phrase and match playback levels. Audition one version at a time in hidden order on the affected speaker. Mark the first word that changes.' },
+    { theme: 'speech', question: 'Where does speech first change between the voice stem, stereo mix, decoded export and mono playback?',
+      attempt: 'Align the same phrase across the available stages. Match playback levels. Play one version at a time in hidden order on the affected speaker. Transcribe the word that changes and locate the first stage that loses it.' },
     { theme: 'mask', question: 'Can the listener recover both the critical line and the cue competing with it?',
       attempt: 'Compare a private mix with and without one competing layer at the same playback level. Identify the exact masked moment before changing a stem.' },
     { theme: 'translation', question: 'Does the balance survive the playback system the audience will actually use?',

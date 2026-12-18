@@ -108,6 +108,15 @@ test('each of the 170 callable specialists hands one proposal to a different nam
   assert.equal(attempts.size, 510);
 });
 
+test('an editor preview preserves locks and a prefab activation follows receivers', () => {
+  const pick = (author, theme) => reviewTests(author, roleSkill(author).peerId).find(t => t.theme === theme);
+  const scope = pick('editor-automation-specialist', 'scope');
+  assert.match(scope.attempt, /Keep every lock in place.+Exclude locked objects.+world transforms/u);
+  const prefab = pick('o3de-specialist', 'prefab');
+  assert.match(prefab.attempt, /sender and receiver IDs.+overrides.+reopening/u);
+  assert.doesNotMatch(prefab.attempt, /missing|launcher/u);
+});
+
 test('quotation choices preserve the original words even with duplicate or very long passages', () => {
   assert.deepEqual(opinionLines('Two. Two. Three?\n\nLast!', 'Q'), {
     Q1: 'Two.', Q2: 'Two.', Q3: 'Three?', Q4: 'Last!'
@@ -334,6 +343,7 @@ test('a signed-in creator previews, cancels and sends one review on a phone with
     assert.equal(mission.status, 200);
     assert.match(await mission.text(), /A &lt;script&gt;silhouette/u);
     const reply = page.locator('#message-' + only[0].id);
+    assert.match(await reply.innerText(), /Two different checks.+skip either/u);
     assert.ok((await reply.innerText()).includes('From your brief · ' + options[2].question));
     assert.ok((await reply.innerText()).includes(options[2].attempt));
     assert.ok((await reply.innerText()).includes('On the reply · ' + options[0].question));

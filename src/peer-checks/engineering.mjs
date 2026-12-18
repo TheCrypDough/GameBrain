@@ -24,8 +24,8 @@ export default [
       attempt: 'Place the two claims beside their dates, release channels, language bindings and operating systems. Trace deprecations or renames to a primary source and flag the remaining ambiguity.' },
   ]]],
   ['editor-automation-specialist', ['test-engineer', [
-    { theme: 'scope', question: 'Can a locked, unselected or linked object move when the selection changes?',
-      attempt: 'Preview in a disposable copy. Compare stable object IDs and before-and-after transforms for targets, parents and unselected dependents. Resolve any lock before applying a change.' },
+    { theme: 'scope', question: 'Which marked objects can move together without changing a locked or unselected object?',
+      attempt: 'Preview stable IDs on a disposable copy. Keep every lock in place. Exclude locked objects. Compare world transforms before and after for targets, parents, locked objects and unselected dependents.' },
     { theme: 'undo', question: 'Could one undo restore every affected object and reference?',
       attempt: 'On a duplicate, record selected and dependent state. Preview a single bounded operation, undo it and reopen the duplicate. Compare the original values before using any live workspace.' },
     { theme: 'stale', question: 'What stops the approved selection from changing between preview and apply?',
@@ -48,8 +48,8 @@ export default [
       attempt: 'Describe a baseline, one reversible change on a disposable fixture and a restored run. Check the source and risk of the proposed change first. Leave untrusted instructions unexecuted.' },
   ]]],
   ['gameplay-systems-engineer', ['test-engineer', [
-    { theme: 'ownership', question: 'Which state owns the triggering input before, during and after the transition?',
-      attempt: 'Record the active state, accepted command and visible effect on each side of the transition. Compare holding the control with releasing and pressing again. Check for a second consumer.' },
+    { theme: 'ownership', question: 'Can pressing resume or holding a control across a pause, menu or cinematic also skip or move the player?',
+      attempt: 'Trace who owns each input as control changes. Hold a direction while resuming. Count which actions actually run on the transition frame and the next fresh press. Compare with a release before resuming.' },
     { theme: 'ordering', question: 'Can an identical action lead to different outcomes at a different rendering rate?',
       attempt: 'Replay an input trace on the same initial state with two frame cadences. Compare state after matched simulation ticks and find the first different transition.' },
     { theme: 'retry', question: 'Can interruption, retry or restoration apply one gameplay event twice?',

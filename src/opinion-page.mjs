@@ -39,10 +39,15 @@ export function opinionContext(base, message, e) {
   const source = JSON.parse(message.opinion);
   let lines = '';
   let assessed = '';
+  let split = '';
   if (message.opinion_evidence) {
-    const { requirement, claim, fit } = JSON.parse(message.opinion_evidence);
+    const { requirement, claim, fit, fromBrief, fromReply } = JSON.parse(message.opinion_evidence);
     if (fit === 'no') assessed = 'Only the question and review focus were compared with the available checks. The proposed reply stayed out of the model.';
     if (fit === 'yes') assessed = 'Studio wrote the checks. The reviewer selected the passages and considered each check.';
+    if (fit === 'yes' && fromBrief !== fromReply &&
+        [fromBrief, fromReply].every(id => source.tests?.some(t => t.theme === id))) {
+      split = '<p class="opinion-split"><b>Two different checks.</b> One came from the reply and one from your brief. Choose the test that fits your situation. You can skip either.</p>';
+    }
     const q = opinionLines(source.question, 'Q');
     const a = opinionLines(source.answer, 'A');
     if (Object.values(q).includes(requirement) && Object.values(a).includes(claim)) {
@@ -58,7 +63,7 @@ export function opinionContext(base, message, e) {
         ${passages(a, 'Line under review', claim)}${extra.join('')}</div>`;
     }
   }
-  return `${lines}${assessed ? `<p class="muted">${e(assessed)}</p>` : ''}
+  return `${split}${lines}${assessed ? `<p class="muted">${e(assessed)}</p>` : ''}
     ${reviewChoices(source, e)}
     <details class="review"><summary>Second opinion on ${e(findSpecialist(source.author).name)}’s reply</summary>
     ${reviewedExchange(base, source, e)}</details>`;
