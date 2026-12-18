@@ -2753,6 +2753,14 @@ For example, choose **Living character**. Ask the NPC Writer to decide what a do
 
 The file carries no question, project, guide, credential, permission, prior work or approval. Check the roles and cues before you draft the mission or start the crew under the receiving project’s settings.
 
+#### Clarify an answer with the same people
+
+Open a finished crew handoff and choose **Clarify with this crew** under the reply that misunderstood you. Revise the full question. The lead, handoff order, original revision and any film and player cues stay fixed. You can clarify the lead’s assignments too.
+
+For example, “turn” could mean turn on the radio. Try “The radio stays on. I turn to look behind me. What can I discover that someone facing forward would miss?” The creator’s new wording guides the whole crew. Everyone gets the earlier question and selected reply as context. After the first specialist, each receives the preceding new decision. A long selected answer is marked as an excerpt. Use the original handoff to read it in full.
+
+**Draft for approval** creates a new planning mission. **Ask crew now** queues it under the current Scoped YOLO permissions. Compare the same person’s two answers and return to the exact earlier post. The earlier discussion stays unchanged. To change who answers, a cue or the revision, start a new handoff. Story checks, input reports and practice sessions have their own follow-up actions.
+
 #### Ask the Project Lead to suggest a crew
 
 On **Live Canvas**, choose **Ask the team** and **Suggest a crew**. Write what you want to make or fix. You can name a craft, an engine, a platform or the feeling you want the audience to have. Choose **Draft request** and approve the mission. In Scoped YOLO, **Ask lead** starts the Project Lead’s turn immediately. Only the lead gets this first request.

@@ -100,7 +100,9 @@ test('an offline creator can find each craft, arrange handoffs and round-trip a 
     await at('preset').selectOption({label});
     if(!await at('engine').isHidden()) await at('platform').selectOption({index:1});
     await at('load').tap();
-    assert.ok((await at('sample').innerText()).length>45,label);
+    const sample=await at('sample').innerText();
+    assert.ok(sample.length>45,label);
+    if(label==='Playable scene')assert.match(sample,/radio stays on.*looking behind me.*looking ahead/u);
     assert.ok(await at('example').isVisible());
     assert.equal(await at('example-add').count(),0);
     await fit();

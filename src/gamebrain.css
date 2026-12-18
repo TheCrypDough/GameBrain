@@ -1952,3 +1952,23 @@ textarea { resize: vertical; }
 
 .story-origin a { display:inline-flex; min-height:44px; align-items:center; text-underline-offset:4px; }
 #rehearsal .story-link { padding-inline:10px; }
+
+.clarify-crew { max-width: 44rem; margin: clamp(24px,5vw,68px) auto; overflow-wrap:anywhere; }
+.clarify-crew h1 { font-size:clamp(1.6rem,5vw,2.35rem); line-height:1.15; margin:20px 0 10px; }
+.clarify-crew h2, .crew-change h2 { font-size:1.15rem; margin:0 0 10px; }
+.clarify-crew section, .crew-change .crew-pair > div { border-left:2px solid var(--rule); padding:4px 0 4px 14px; }
+.clarify-crew section { margin:24px 0; }
+.clarify-crew form, .crew-change { margin:24px 0; max-width:62rem; }
+.clarify-crew textarea { line-height:1.5; font-size:1rem; resize:vertical; }
+.clarify-crew .action, .clarify-crew summary { min-height:44px; }
+.clarify-crew summary { padding-block:10px; }
+.crew-change { overflow-wrap:anywhere; }
+.crew-change h3 { font-size:1rem; margin:0; }
+.crew-change .crew-pair { margin-top:18px; }
+.crew-change .crew-pair > div + div { border-color:var(--accent); }
+.clarify-crew button.action { margin-top:12px; }
+.clarify-crew form p, .hero .crew-change p { font-size:1rem; margin:10px 0; }
+.crew-change .row { column-gap:20px; }
+.crew-change .row a, .crew-change summary { line-height:1.5; padding:10px 0; }
+.crew-change > details { margin:10px 0; }
+.crew-change .crew-pair > div { min-width:0; }

@@ -97,7 +97,7 @@ import { createModelTrial, modelTrialSpecialist, readTrialModels } from './model
 import { sceneRoles } from './scene-team.mjs';
 import { createGitHubToolSearch, toolQuery } from './tool-search.mjs';
 import { readLocalModelOptions } from './local-model-options.mjs';
-import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, creatorLeaderboardPage, cutPage, editComparisonPage, editorRegressionPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, moderationPage, playPage, playableFilmPage, playableTeaserPage, previewPage, productionDebriefPage, projectDecisionsPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, exitRetestPage, specialistConversationPage, specialistDirectory, spotlightPage, spotlightRoundPage, steamKitPage, studioHome, studioSpotlightPage, transcriptPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
+import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, creatorLeaderboardPage, cutPage, editComparisonPage, editorRegressionPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, clarificationPage, moderationPage, playPage, playableFilmPage, playableTeaserPage, previewPage, productionDebriefPage, projectDecisionsPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, exitRetestPage, specialistConversationPage, specialistDirectory, spotlightPage, spotlightRoundPage, steamKitPage, studioHome, studioSpotlightPage, transcriptPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
 import { shotPageStyle } from './shot-page.mjs';
 import { directShot } from './shot-route.mjs';
 import { radioPage } from './radio-film/page.mjs';
@@ -110,6 +110,7 @@ import { packedTake } from './cast/packed-take.mjs';
 import { openPassage } from './story-passages.mjs';
 import { savedPath, storyEditPage } from './story-edit-page.mjs';
 import { storyCheckPage } from './story-check-page.mjs';
+import { selectedReply, clarifyQuestion, clarifyKeys } from './crew-clarification.mjs';
 import { storyBiblePage } from './story-bible-page.mjs';
 import { privateComparison } from './cast/input-view.mjs';
 import { bellFile, bellPage, listeningScene } from './cast/gust.mjs';
@@ -296,6 +297,7 @@ const moderationRoute = new RegExp(`^/studio/moderation(?:/(reports|revisions)/(
 const spotlightRoute = new RegExp(`^/spotlight(?:/(${uuid})(?:/vote/(${uuid}))?)?$`);
 const spotlightStudioRoute = new RegExp(`^/studio/spotlight(?:/(${uuid})(?:/(enter|certify|withdraw|cancel))?)?$`);
 const guestReviewRoute = new RegExp(`^/studio/projects/(${uuid})/guest-review$`);
+const clarifyRoute = new RegExp(`^/studio/projects/(${uuid})/missions/(${uuid})/clarify/(${uuid})$`);
 const storyChangeRoute = new RegExp(`^/studio/projects/(${uuid})/missions/(${uuid})/story-change$`);
 const continuityRoute = new RegExp(`^/studio/projects/(${uuid})/bible/check$`);
 const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation|decisions|bible|assets|web-import|release-history)(?:/(${uuid})/(review|publish|destination|web-download|public-dialogue|release-details|listing-preview|release-cover|release-draft|discard-release-draft|desktop-startup|android-startup|google-play-test))?)?$`);
@@ -1817,6 +1819,25 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const checkSession = () => {
             if (sessions.find(origin,request.headers.cookie)?.id!==session.id) throw new StudioError('Sign in again.',401);
           };
+          const result = await askCanvas(runner,store,projectId,fields,{...source,checkSession});
+          return redirect(response,`/studio/projects/${projectId}/missions/${result.id}`);
+        }
+        const clarify = path.match(clarifyRoute);
+        if (clarify) {
+          const [,projectId,missionId,postId] = clarify;
+          back = `/studio/projects/${projectId}/missions/${missionId}#task-${postId}`;
+          const checkSession = () => {
+            if (sessions.find(origin,request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.',401);
+          };
+          if (method === 'GET') {
+            const mission = store.missions.details(projectId,missionId);
+            return page(response,clarificationPage(mission,selectedReply(mission,postId),back,
+              store.missions.scope(projectId),runner.localTextConfigured !== false));
+          }
+          if (method !== 'POST') throw new StudioError('Open the reply you want to clarify.',405);
+          const data = await formData(request,16384,clarifyKeys);
+          checkSession();
+          const {fields,source} = clarifyQuestion(store.missions.details(projectId,missionId),postId,data);
           const result = await askCanvas(runner,store,projectId,fields,{...source,checkSession});
           return redirect(response,`/studio/projects/${projectId}/missions/${result.id}`);
         }

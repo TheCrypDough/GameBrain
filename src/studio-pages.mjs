@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { finishedCrew } from './crew-clarification.mjs';
 import { proposedEdit } from './release-experiment.mjs';
 import { openingId } from './creator-choice.mjs';
 import { reactions } from './first-play.mjs';
@@ -8732,7 +8733,7 @@ function sourcePreviewForm(path, task, scope, tools) {
     </form></details>`;
 }
 
-function taskCard(task, mission, path, scope, { canSaveDocuments, documents, previewTools, canRetestProposal, canRetestMappedGodot, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid,
+function taskCard(task, mission, path, scope, { previousCrew, canSaveDocuments, documents, previewTools, canRetestProposal, canRetestMappedGodot, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid,
   editorRepairEngines, testedBuildEngines }) {
   const edit = task.input ? JSON.parse(task.input) : null;
   const delegated = task.delegated_task && JSON.parse(task.delegated_task);
@@ -8868,6 +8869,7 @@ function taskCard(task, mission, path, scope, { canSaveDocuments, documents, pre
     ${task.council_judgment ? councilRatings(JSON.parse(task.council_judgment))
       : task.answer ? `<div class="review"><h4>Specialist report</h4><p class="prose">${e(task.answer)}</p>
         ${mission.canvasQuestion && task.run_state === 'completed' ? `<div class="row">
+          ${previousCrew && previousCrew.posts.some(post=>post.id===task.id) ? `<a href="${path}/clarify/${e(task.id)}">Clarify with this crew</a>` : ''}
           <a href="${canvasQuestionLink(project, 'handoff', task.id)}">Ask about this reply</a>
           <a href="${canvasReplyPlanLink(project, task.id)}">Plan from this reply</a></div>` : ''}</div>` : ''}
     ${task.lead_proposal && task.run_state === 'completed' && edit?.canvasTeamReview?.experiment
@@ -9590,6 +9592,65 @@ function researchResults(project, mission, scope) {
     }).join('')}</section>`;
 }
 
+export function clarificationPage(mission,team,back,scope,configured) {
+  const { post, posts, watchPlay } = team;
+  const excerpt = post.answer.length > specialistMessageLimit;
+  return layout('Clarify with this crew', `
+    <article class="clarify-crew">
+      <a class="back" href="${e(back)}">← Back to ${e(post.author)}</a>
+      <h1>Clarify with this crew</h1>
+      <p>Which part of the reply would you change? Name the action you mean and what should stay the same.</p>
+      <section aria-labelledby="prior-reply">
+        <h2 id="prior-reply">${e(post.author)} · Earlier reply${excerpt ? ' · Excerpt' : ''}</h2>
+        <p class="prose">${e(post.answer.slice(0,specialistMessageLimit))}</p>
+        ${excerpt ? `<a href="${e(back)}">Read the full reply</a>` : ''}
+      </section>
+      ${configured && canConsultSpecialists(scope) ? `<form method="post">
+        <input type="hidden" name="stamp" value="${team.stamp}">
+        <input type="hidden" name="scopeId" value="${e(scope.id)}">
+        <input type="hidden" name="requestId" value="${randomUUID()}">
+        <label>Revised brief<textarea maxlength="${specialistMessageLimit}" rows="5" name="question" required>${e(mission.goal)}</textarea></label>
+        <details><summary>Example of a clearer direction</summary>
+          <p>“Turn” means look behind me. Leave the radio on. If I keep looking ahead, which clue should I miss?</p>
+        </details>
+        ${watchPlay ? `<p class="prose"><strong>Same cues</strong><br>Film · ${e(watchPlay.film)}<br>Play · ${e(watchPlay.play)}</p>` : ''}
+        ${mission.canvasReference ? `<p>Same revision · ${e(mission.canvasReference.label)}</p>` : ''}
+        <p><strong>Same team</strong><br>${posts.map(item=>e(item.author)).join(' → ')}</p>
+        <p>The lead will reassign the work using your new brief. Everyone gets the earlier question and the reply above for context. Your original discussion stays intact.</p>
+        <button class="action">${scope.mode==='yolo' ? 'Ask crew now · Scoped YOLO' : 'Draft for approval'}</button>
+      </form>` : '<p>Enable local specialist conversations and Plan in Missions to use this crew.</p>'}
+    </article>`,'studio');
+}
+
+function clarificationReport(mission,index) {
+  const { source } = mission.canvasQuestion;
+  const next = mission.tasks.find(t => t.input && JSON.parse(t.input).specialistWork?.roleId === source.roleId);
+  const reply = next?.run_state === 'completed' && next.answer;
+  const first = source.body.split('\n');
+  const second = reply ? reply.split('\n') : [];
+  const same = !source.excerpt && first.length===second.length ? first.map((line,i)=>line===second[i]) : [];
+  const all = same.length && same.every(Boolean);
+  const shared = first.filter((_,i)=>same[i]).join('\n');
+  const changes = lines=>e(lines.filter((_,i)=>!same[i]).join('\n'));
+  return `<section class="crew-change" aria-labelledby="clarify-title">
+    <h2 id="clarify-title">${e(source.author)} · Compare replies</h2>
+    <details><summary>Earlier brief</summary><p class="prose">${e(source.previousQuestion)}</p></details>
+    ${all ? `<h3>Same reply to both briefs</h3><p class="prose">${e(shared)}</p>` :
+      `<div class="crew-pair">
+        <div><h3>Earlier reply${source.excerpt ? ' · Excerpt' : ''}</h3><p class="prose">${changes(first)}</p></div>
+        <div><h3>New reply</h3>${reply ?
+          `<p class="prose">${changes(second)}</p>` : '<p>No new reply yet.</p>'}</div>
+      </div>
+      ${shared ? `<details><summary>Unchanged lines</summary><p class="prose">${e(shared)}</p></details>` : ''}`}
+    <div class="row">
+      <a href="${index}/${e(source.missionId)}#task-${e(source.postId)}">Original handoff</a>
+      ${next ? `<a href="#task-${e(next.id)}">Go to ${e(next.specialist)}</a>` : ''}
+    </div>
+    ${mission.canvasReference ? `<p>Same revision · ${e(mission.canvasReference.label)}${mission.canvasReference.view ?
+        ` · <a href="${projectPath(mission.project_id)}/canvas?question=${e(mission.id)}">Reopen on Canvas</a>` : ''}</p>` : ''}
+  </section>`;
+}
+
 export function missionPage(project, mission, scope, groups, { experiment, canContinueRepair = false, canSaveDocuments = false, documents = [], references = [], previewTools, canRetestProposal = false, canRetestMappedGodot = false, canRetestGodotRepair = false,
   godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines = [], testedBuildEngines = [] } = {}) {
   const index = `${projectPath(project.id)}/missions`;
@@ -9624,6 +9685,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
   const councilScopeChanged = mission.automaticCouncilScopeId && mission.automaticCouncilScopeId !== scope?.id;
   const toolPlanScopeChanged = mission.automaticToolSearchScopeId && mission.automaticToolSearchScopeId !== scope?.id;
   const canControlRoundtable = mission.isProductionRoundtable && mission.state !== 'draft' && (!mission.stale || mission.complete);
+  const previousCrew = mission.canvasQuestion?.delegate === 'custom' && mission.complete && finishedCrew(mission);
   return layout(mission.title, `
     <div class="hero${mission.production ? ' production-mission' : ''}"><a class="back" href="${index}">← Missions</a>
       ${mission.projectTeam ? `<a class="back" href="${projectPath(project.id)}?team=${e(mission.projectTeam)}#project-team">Return to the team discussion</a>` : ''}
@@ -9753,7 +9815,8 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
           : mission.canvasReference.tests.length ? '' : '<p class="muted">No browser checks were supplied to the team.</p>'}
         ${comparison ? '' : mission.canvasReference.tests.map(test => `<p><a href="${browserReportLink(projectPath(project.id), mission.canvasReference.revisionId, test.id)}">${e(test.profile)} ${e(test.storyRun ?? 'playtest')} · ${e(test.outcome)}</a> · ${e(test.passed)} checks passed</p>`).join('')}
         </div>` : ''}
-      ${mission.storyCheck ? continuityReport(projectPath(project.id),mission.storyCheck,mission.id) : mission.canvasQuestion ? `<details open><summary>Canvas source post · ${e(mission.canvasQuestion.source.author)}</summary>
+      ${mission.storyCheck ? continuityReport(projectPath(project.id),mission.storyCheck,mission.id) :
+        mission.canvasQuestion?.clarification ? clarificationReport(mission,index) : mission.canvasQuestion ? `<details open><summary>Canvas source post · ${e(mission.canvasQuestion.source.author)}</summary>
         ${mission.canvasQuestion.direct && mission.canvasReference?.view ? `<a href="${projectPath(project.id)}/canvas?question=${e(mission.id)}">Reopen question on ${e(mission.canvasReference.label)}${mission.canvasReference.view.ms === null ? '' : ' · ' + (mission.canvasReference.view.ms / 1000).toFixed(3) + ' s'}</a>` : ''}
         ${mission.canvasQuestion.source.previousView ? `<p>Earlier reply concerned ${e(mission.canvasQuestion.source.previousView.label)}</p>` : ''}
         ${mission.canvasQuestion.source.previousQuestion ? `<p class="muted prose">${e(mission.canvasQuestion.source.previousQuestion)}</p>` : ''}
@@ -9959,7 +10022,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
     </div>
     <div class="detail-grid studio-grid"><section id="mission-reports"><h2>Specialist sequence</h2>
       ${mission.tasks.length ? `<ol class="mission-steps">${mission.tasks.map(task => taskCard(task, mission, path, scope,
-        { canSaveDocuments, documents, previewTools, canRetestProposal, canRetestMappedGodot, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines, testedBuildEngines })).join('')}</ol>`
+        { previousCrew, canSaveDocuments, documents, previewTools, canRetestProposal, canRetestMappedGodot, canRetestGodotRepair, godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines, testedBuildEngines })).join('')}</ol>`
         : '<p class="empty">Add the first specialist task to this draft.</p>'}
       ${mission.state === 'draft' && !mission.cameraCrew && !mission.filmPaths && !mission.weatherPass && !mission.promo && !mission.clueReview && !mission.editScan && !mission.transcription && !mission.canvasQuestion && !mission.teaserReview && !mission.invitationReview && !mission.copyReview && !mission.releaseCheckIn && !mission.releaseObservation && !mission.announcementReview && !mission.scorePlan && !mission.effectPlan && !mission.effectReview && !mission.engineStudy && !mission.researchTrial && !mission.controlTrial && !mission.cameraLesson && !mission.toolResearch && !mission.toolSearchPlan && !mission.slicePlan && !mission.comparisonCoach && !mission.soundReview && !mission.listeningReview && !mission.cueTrial && !mission.iconRequest && !mission.voiceAudition && !mission.shotStudy && !mission.radioFilm && !mission.radioTeam && !mission.casting && !mission.syncReview && !mission.characterScene && !mission.storyboardReview && !mission.planStage && !mission.animatic && !mission.storyboardBlenderShot && !mission.blenderFilm && !mission.artDecision && !mission.artInspection && !mission.narratedCut && !mission.playableTeaser && !mission.leadReview && !mission.consultation && !mission.council && !mission.sourceReview && !mission.browserQa && !mission.godotWeb && !mission.godotPackage && !mission.editorCheck && !mission.testedEditorBuild && !mission.networkTestPipeline && !mission.desktopStartup && !mission.androidStartup && !mission.soundCue && !mission.musicCredits && !mission.tripoCredits && !mission.sorceressCredits && !mission.googleImageCredits && !mission.genieCredits && !mission.motionbricksTransition && !mission.nedoSimulation && !mission.higgsfieldShot && !mission.modelTrial && !mission.launch ? `<section class="panel feedback"><h2>Add specialist task</h2>
         <form method="post" action="${path}/tasks"><label>Specialist role<select name="specialist">${roleOptions(groups)}</select></label>
