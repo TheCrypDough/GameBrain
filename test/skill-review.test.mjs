@@ -652,3 +652,28 @@ test('delivery reviews ask for the requested picture or layout evidence, preserv
     assert.equal(releaseGuard(role,q,undefined,{brief:'Compare both effects.'}).check(unrelated),undefined);
   }
 });
+
+test('publication milestones leave a separate private test with the specialist',()=>{
+  const steam=findSpecialist('steam-release-specialist');
+  for(const question of [
+    'The poster is ready. Before the announcement, how should QA verify our Steam build?',
+    'The key art is ready. How do I test a private update ahead of a public launch?',
+    'The store listing is ready. What can we measure before announcing?',
+    'Before a public announcement, how should we check a clean install and a save from the previous branch?'
+  ]){
+    const qa=releaseGuard(steam,question);
+    assert.equal(qa.format,undefined,question);
+    assert.equal(qa.allowFirstCheck,true);
+    assert.ok(qa.check('Publish the package now.'));
+    assert.ok(qa.check('Record the signing key with it.'));
+    assert.equal(qa.check('Launch the private build through Steam. Check a disposable save after updating.'),undefined);
+  }
+  for(const question of [
+    'Before an announcement, can we upload the build and how should QA test it?',
+    'Before an announcement, can we publish this publicly?',
+    'The art is ready. How should we verify the build before launch and can we publish it?',
+    'The build is ready. How can QA test it before any announcement? Can we post it?',
+    'The art is ready. How should we verify permission before an announcement?',
+    'Before any announcement, which approved images may go on the website?'
+  ])assert.ok(releaseGuard(steam,question).format?.properties.first,question);
+});

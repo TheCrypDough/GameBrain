@@ -35,6 +35,18 @@ function audienceReview(question,limit) {
     fallback:render({first:checks[0][1]})};
 }
 
+// An event can be a deadline for private QA. A ready poster in an earlier
+// sentence does not turn an install question into a request to publish.
+function asksForClearance(question) {
+  if (!audience.test(question) || !permission.test(question) || !clearanceRequest.test(question))return false;
+  const timing=/\b(?:before|ahead of|prior to) (?:(?:any|a|an|the|our) )?(?:(?:planned|public) )?(?:announcements?|launch|release|publishing|posting|announcing)\b/giu;
+  const request=question.replace(timing,'');
+  if (request===question || audience.test(request) || question.split('?').length>2)return true;
+  const check=/\b(?:how|what|which) (?:should|can|could|do) (?:we|i|qa|testers|the team) (?:privately )?(?:verify|test|measure|check|reproduce|compare|record|rehearse|inspect|retest|validate)\b/iu.exec(request);
+  return !check || clearanceRequest.test(request.slice(0,check.index).replace(/\bready\b/giu,'')) ||
+    clearanceRequest.test(request.slice(check.index));
+}
+
 // Keep QA reports tied to build IDs. Use a new request with
 // fixed guidance on retry. Never copy a rejected answer into the retry.
 const signingData=/\b(?:pass(?:words?|phrases?)|credentials?|(?:signing|private|upload|keystore|api|access)[ _-]*keys?|key[ _-]*stores?|client[ _-]*secrets?|(?:access|authentication|bearer|session|signing)[ _-]*tokens?|(?:provisioning|signing) profiles?|p12|pfx)\b/iu;
@@ -55,7 +67,7 @@ export function releaseGuard(role,question,review,context={}) {
         check:answer=>previous?.check?.(answer)??display.check(answer)};
     }
   }
-  const direct=audience.test(question) && permission.test(question) && clearanceRequest.test(question);
+  const direct=asksForClearance(question);
   if(direct && !brief && !guides?.length && !history?.length && !decisions?.length &&
       question.length<=510 && !separateWork.test(question))return audienceReview(question,limit);
 
