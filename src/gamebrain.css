@@ -2011,6 +2011,11 @@ textarea { resize: vertical; }
 #practice-draft [role=status] { font-size:.92rem; }
 #practice-draft[hidden] { display:none; }
 
+.review-options { margin-block: 10px; max-width: 70ch; overflow-wrap: anywhere; }
+.review-options summary { padding-block: 10px; min-height: 44px; cursor: pointer; font-weight: 650; color: var(--accent); }
+.review-options ol { padding-inline-start: 1.4em; line-height: 1.55; }
+.review-options li + li { margin-top: 14px; }
+.review-options li strong { display: block; }
 .opinion-lines { border-inline-start:3px solid var(--accent); padding-inline-start:12px; font-size:.95rem; margin-block:14px; }
 .opinion-lines p { white-space:pre-wrap; }
 .opinion-title { margin-block: 24px; }
@@ -2024,11 +2029,14 @@ textarea { resize: vertical; }
 .opinion-pair p { margin-top:6px; }
 .opinion-pair .prose { line-height:1.48; }
 .opinion-pair form { margin-top:10px; display:grid; gap:8px; }
+.opinion-pair form label { margin-bottom:0; }
+.opinion-pair form .row > * { display:inline-flex; align-items:center; min-height:44px; }
 .opinion-pair textarea { min-height:4em; font-size:1rem; }
 .opinion-pair form > * { min-width:0; overflow-wrap:anywhere; }
 .opinion-pair .muted { margin:0; font-size:.9rem; }
-.opinion-pair details { border-top:1px solid var(--rule); padding-top:9px; }
-.opinion-pair summary { font-size:.96rem; }
+.opinion-pair details { border-top:1px solid var(--rule); margin:0; }
+.opinion-pair summary { font-size:.96rem; min-height:44px; padding-block:10px; cursor:pointer; }
+.opinion-pair details + details { margin-top:-8px; }
 .opinion-pair form .row { justify-content:flex-start; }
 @media(max-width:800px){
   .opinion-title { margin-block:16px; }

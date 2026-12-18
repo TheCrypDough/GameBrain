@@ -60,7 +60,7 @@ import { releaseSource } from './engine-release-reader.mjs';
 import { checkSheet } from './skill-checks.mjs';
 import { screenPractice } from './screen-practice.mjs';
 import { roleSkill } from './role-skills.mjs';
-import { opinionContext, opinionLink, opinionPreview } from './opinion-page.mjs';
+import { opinionContext, opinionLink, opinionPreview, skillExercises } from './opinion-page.mjs';
 import { practicePage } from './skill-practice.mjs';
 import { skillReference } from './skill-references.mjs';
 import { studioTeam } from './team-directory.mjs';
@@ -7766,6 +7766,7 @@ function specialistSkillPanel(base, role) {
     <p class="muted">Version ${e(skill.pin.version)} · New questions use this method automatically. Your brief and guides take priority.</p>
     <p><strong>When to ask</strong> · ${e(skill.when.replace(/^Use when /u, 'Ask when '))}</p>
     ${practicePage(role.id, e, { conversation: true })}
+    ${skillExercises(skill, e)}
     <div class="skill-columns"><div>
       <h3 id="skill-inputs">What to bring</h3><p>${e(skill.inputs)}</p>
       <h3>How it works</h3><ol>${skill.steps.map(step=>`<li>${e(step)}</li>`).join('')}</ol>
@@ -8106,7 +8107,7 @@ export function specialistConversationPage(project, role, history, scope, guides
       ${history.messages.some(message => (message.state === 'ready' && !message.run_state)
         || ['sending', 'queued', 'starting', 'running'].includes(message.run_state))
         ? `<p><a class="quiet" href="${path}">Refresh replies</a></p>` : ''}
-      ${canConsultSpecialists(scope) ? `<form class="conversation-composer" method="post" action="${path}">
+      ${canConsultSpecialists(scope) ? `<form id="ask-specialist" class="conversation-composer" method="post" action="${path}">
         <input type="hidden" name="id" value="${randomUUID()}">
         ${history.panels?.length ? `<div id="board-question">
           <label>Two storyboard panels<select name="panel">
