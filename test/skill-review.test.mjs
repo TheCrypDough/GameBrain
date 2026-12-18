@@ -228,6 +228,8 @@ test('a viewing reference cannot become a source of editable city and terrain as
   assert.deepEqual(choices(message),['registration','routes']);
   assert.deepEqual(choices('Can I use Google Earth as a source for terrain?'),['registration','heights']);
   assert.deepEqual(choices('May I extract a 3D model from Google Earth for my film shot?'),['registration','camera']);
+  assert.deepEqual(choices('Can we take a Google Earth 3D model for a shot through town?'),['registration','camera']);
+  assert.deepEqual(choices('Can we use a Google Earth 3D mesh to walk along a camera route?'),['registration','routes','camera']);
   assert.equal(review.read(JSON.stringify({firstCheck:'camera'})),undefined);
   const good=JSON.stringify({firstCheck:'routes'});
   const bad=JSON.stringify({firstCheck:'extract',text:'Everything is publicly licensed.'});

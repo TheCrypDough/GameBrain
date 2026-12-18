@@ -76,8 +76,10 @@ function earthSourceReview(role,question) {
       !/\b(?:permission\w*|rights|extract\w*|copy|scrape|allowed|licen[cs]\w*)\b/iu.test(question)) return;
   const values=['registration'];
   if (/\b(?:terrain|elevation|landscape|mountains?|heights?|ground|hills?)\b/iu.test(question)) values.push('heights');
-  if (/\b(?:walk\w*|streets?|entrances?|cities|city|town|buildings?|footprints?|routes?)\b/iu.test(question)) values.push('routes');
-  if (/\b(?:shot|camera|lens|footage|video|film|blender|track\w*)\b/iu.test(question)) values.push('camera');
+  const shot=/\b(?:shot|camera|lens|footage|video|film|blender|track\w*)\b/iu.test(question);
+  const access=/\b(?:walk\w*|entrances?|routes?|collision|navigation|drive|driving|traffic)\b/iu.test(question);
+  if (access || (!shot && /\b(?:streets?|cities|city|town|buildings?|footprints?)\b/iu.test(question))) values.push('routes');
+  if (shot) values.push('camera');
   if (values.length===1) values.push('heights');
   const format={type:'object',additionalProperties:false,required:['firstCheck'],
     properties:{firstCheck:{type:'string',enum:values}}};
