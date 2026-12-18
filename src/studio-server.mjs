@@ -7588,7 +7588,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           if (missionId && operation === 'delivery-report' && !taskId && method === 'POST') {
             const fields = await formData(request, 12 * 1024,
-              ['scopeId', 'requestId', 'stamp', 'route', 'original', 'trial', 'impression', 'control']);
+              ['scopeId', 'requestId', 'stamp', 'route', 'original', 'trial', 'impression', 'control'], ['second']);
             if (!runner.validateTask || !await runner.localTextReady?.()) {
               throw new StudioError('Check the local text model before asking the team.', 409);
             }

@@ -9474,9 +9474,9 @@ function deliveryPanel(index, mission, scope) {
       <dl><dt>Original</dt><dd>${e(account.original)}</dd>
         <dt>Trial</dt><dd>${e(account.trial)}</dd>
         <dt>Your assessment</dt><dd>${e(trialImpressions[account.impression])}</dd>
-        <dt>${e(exercise.regression)}</dt><dd>${e(otherChecks[account.control])}</dd></dl>
+        <dt>${e(exercise.regression)}</dt><dd>${e(otherChecks[account.control])}${account.second?`<br>${e(account.second)}`:''}</dd></dl>
       <p class="muted">These are your observations. The team has no independent playback or device result.</p>
-       <a href="${index}/${e(sourceId)}#target-report">Return to the test and compare again</a>
+      <a href="${index}/${e(sourceId)}#target-report">Return to the test and compare again</a>
     </section>`;
   }
   if (!delivery) return '';
@@ -9502,6 +9502,7 @@ function deliveryPanel(index, mission, scope) {
         <label>What changed in the trial?<textarea rows="2" name="trial" required maxlength="320"></textarea></label>
         <label>How did it compare?<select required name="impression"><option value="">Choose your impression</option>${items(trialImpressions)}</select></label>
         <label>${e(exercise.regression)}<select name="control">${items(otherChecks)}</select></label>
+        <label>Notes on the second check (optional)<textarea rows="2" name="second" maxlength="220"></textarea></label>
         <button>${scope.mode === 'yolo' ? 'Ask about this comparison now' : 'Draft comparison review'}</button>
       </form>
     </details>` : `<a href="${index}?agents=1#scope">Enable local specialist planning</a>`}

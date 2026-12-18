@@ -62,7 +62,8 @@ export function deliveryReports(db, scope) {
       original: plain(fields.original, 'Original observation', 320),
       trial: plain(fields.trial, 'Trial observation', 320),
       impression: choice(fields.impression, trialImpressions, 'comparison'),
-      control: choice(fields.control, otherChecks, 'second check')
+      control: choice(fields.control, otherChecks, 'second check'),
+      ...(fields.second?.trim() && { second: plain(fields.second, 'Second check', 220) })
     };
   }
 
@@ -116,7 +117,7 @@ function reviewTeam(study, observation) {
     engine, version, target, product, check, exercise,
     setting: observationRoutes[account.route], original: account.original, trial: account.trial,
     impression: trialImpressions[account.impression], otherCheck: otherChecks[account.control],
-    withEngine: Boolean(delivery) };
+    ...(account.second && { second: account.second }), withEngine: Boolean(delivery) };
   const task = (id, stage, instructions) => ({ role: findSpecialist(id), stage, packet, instructions });
   return [
     task(delivery ?? roleId, 'craft', 'Compare the creator’s two observations. Select the next check on the intended target.'),
@@ -129,6 +130,34 @@ function reviewTeam(study, observation) {
 function reviewOptions(packet) {
   const film = packet.product === 'Film delivery';
   const { step, watch, regression } = packet.exercise;
+  const changed = packet.otherCheck === otherChecks.changed;
+  const missing = packet.otherCheck === otherChecks.untested;
+  // A gain in one action cannot cancel a new problem in another. Give
+  // each person a way to investigate the side effect before more changes.
+  if (changed || missing) {
+    const focus = changed
+      ? 'Start with the side effect you reported. '
+      : 'Check the untested case before changing anything else. ';
+    const next = text => focus + regression + '\n' + text;
+    return {
+      craft: {
+        pair: next(film
+          ? 'Use the same player, output and volume for both files. Mark the first cue that differs.'
+          : 'Use the same device and settings for both versions. Note the first action that differs.'),
+        reset: next('Restore the original, then try the changed copy again. Does the second result follow the change?')
+      },
+      ...(packet.withEngine && { engine: {
+        handoff: next(film
+          ? 'Check this passage on the source timeline before comparing both exports.'
+          : 'Check the second action in the editor and in a packaged build. Where does it first differ?'),
+        version: next('Hold the source version fixed. Compare the original and trial on one target setup.')
+      } }),
+      qa: {
+        alternate: next('Try the second check first, then the original problem. Repeat in the opposite order.'),
+        repeat: next('Start each version fresh. Record the second result separately from the first.')
+      }
+    };
+  }
   const craft = {
     isolate: step + '\n' + watch,
     sameSetup: film
@@ -178,7 +207,7 @@ export function observationAdvice({ stage, packet }, reports = []) {
       const caution = packet.otherCheck === otherChecks.changed || packet.impression === trialImpressions.worse
         ? 'Keep the original while the problem is unresolved.'
         : packet.otherCheck === otherChecks.untested
-        ? 'Keep the original. You still have a second check to do.'
+        ? 'Keep the original until you have a result for both checks.'
         : 'Keep the original until you have repeated the check.';
       return { status: 'completed', answer: lead
         ? 'Next check · ' + names[key] + '\n' + choices[key] + '\n' + caution

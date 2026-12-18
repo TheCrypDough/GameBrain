@@ -3163,7 +3163,7 @@ The team can read notes from manuals, Reddit, forums, issue threads and public p
 
 A finished platform or film delivery investigation offers **Compare a trial**. Try the exercise on a separate copy and keep your original settings. You can use this path even if Studio has no build worker for your engine.
 
-Open **Tell the team what happened**. Choose where you tried it and describe the original and trial separately. The suggested second check looks for a side effect. Use **I have not checked yet** if you skipped it. Keep private identifiers, partner details and logs out of your notes.
+Open **Tell the team what happened**. Choose where you tried it and describe the original and trial separately. The suggested second check looks for a side effect. Use **I have not checked yet** if you skipped it. If something else changed, describe it in the optional notes. When you report a side effect or a missing check, the team looks at that case first. Keep private identifiers, partner details and logs out of your notes.
 
 For example, one button press may turn the camera twice in the original Steam layout and once in the trial. Check the keyboard turn too. For film, mark a matching sound and picture near the opening and end of both exports. An early cue at both ends suggests a different test from a cue that starts together and drifts later.
 

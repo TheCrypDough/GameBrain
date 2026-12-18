@@ -8,6 +8,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { researchReply } from '../fixtures/engine-investigation.mjs';
 import { deliveryReference, deliveryRoles, readDeliveryReference } from '../src/delivery-research.mjs';
+import { deliveryExercise } from '../src/delivery-exercises.mjs';
+import { observationAdvice, otherChecks, trialImpressions } from '../src/delivery-reports.mjs';
 import { engineStudy, researchCrew } from '../src/engine-research.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
@@ -364,7 +366,7 @@ test('a creator comparison keeps manual observations private and independent fro
   const sourceId=path.split('/').at(-1);
   const report=path+'/delivery-report';
   const fields={scopeId,requestId:randomUUID(),route:'simulator',original:'One press turned twice.',trial:'One press turned once.',
-    impression:'better',control:'changed',stamp:'f'.repeat(64)};
+    impression:'better',control:'changed',second:'Wave no longer works on the other button.',stamp:'f'.repeat(64)};
   assert.equal((await send(report,fields)).status,409);
   assert.equal((await send(path+'/authorize',{mode:'mission',reviewed:detail(sourceId).reviewKey})).status,303);
   const source=await run(sourceId);
@@ -374,7 +376,7 @@ test('a creator comparison keeps manual observations private and independent fro
   assert.equal((await send(report,fields)).status,409);
   fields.stamp=offer.delivery.stamp;
   assert.ok((await send(report,fields,true)).status>=400);
-  for(const invalid of [{route:'constructor'},{control:'confirmed'},{trial:'  '},{original:'x'.repeat(321)},{impression:'certified'},{issue:'no'}]) {
+  for(const invalid of [{route:'constructor'},{control:'confirmed'},{trial:'  '},{second:'x'.repeat(221)},{original:'x'.repeat(321)},{impression:'certified'},{issue:'no'}]) {
     assert.equal((await send(report,{...fields,...invalid})).status,400);
   }
   const draft=await send(report,fields);
@@ -398,6 +400,13 @@ test('a creator comparison keeps manual observations private and independent fro
   assert.equal(lead.specialistReports.length,3);
   assert.ok(lead.engineEvidence.setting.includes('simulator'));
   assert.ok(!lead.engineEvidence.result);
+  assert.equal(qa.engineEvidence.second,fields.second);
+  assert.equal(lead.engineEvidence.second,fields.second);
+  for (const task of done.tasks) {
+    assert.match(task.answer,/Start with the side effect/u);
+    assert.match(task.answer,/keyboard-only turn/u);
+    assert.ok(!task.answer.includes(fields.second));
+  }
   for(const value of [setup.reddit,setup.forum,setup.repository,setup.docs,'Private steam house','Never share private plans']) {
     assert.ok(!JSON.stringify(records.slice(prior)).includes(value));
   }
@@ -493,12 +502,53 @@ test('a film observation survives a phone reload, tells QA what changed and neve
   const reviewPanel=page.locator('#evidence');
   assert.match(await reviewPanel.innerText(),/Bell starts <two frames> early/u);
   assert.match(await reviewPanel.innerText(),/Next check · QA/u);
+  assert.match(await reviewPanel.innerText(),/Check the untested case/u);
+  for(const [width,height] of [[320,700],[844,390],[1024,768],[375,812]]) {
+    await page.setViewportSize({width,height});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  }
+  assert.ok(await reviewPanel.locator('.trial-next').isVisible());
+  assert.ok(await reviewPanel.locator('.trial-next').evaluate(el=>el.compareDocumentPosition(el.parentElement.querySelector('dl'))&Node.DOCUMENT_POSITION_FOLLOWING));
   assert.equal(await page.locator('[action$="/trial"],[action$="/evidence"]').count(),0);
   assert.deepEqual(missions.researchOptions(project,id).records,[]);
   assert.ok(!missions.researchOptions(project,review).review);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await reviewPanel.getByText(/Return to the test/u).tap();
   await panel.locator('a[href*="'+review+'"]').waitFor();
+  assert.match(await panel.innerText(),/The last cue and the first cue now agree/u);
   assert.equal(detail(review).complete,true);
   assert.deepEqual(errors,[]);
+});
+
+test('for all delivery exercises the lead chooses an actual reply and a side effect takes priority over a better first result',()=>{
+  let cases=0;
+  const reply=(advice,key)=>advice.read(JSON.stringify({next:key})).answer;
+  for (const role of deliveryRoles) {
+    const {product,checks}=deliveryReference(role);
+    for(const key of Object.keys(checks)) {
+      const exercise=deliveryExercise(product,key);
+      for(const [control,otherCheck] of Object.entries(otherChecks)) {
+        const packet={product,engine:'Example game or film',withEngine:true,exercise,otherCheck,impression:trialImpressions.better};
+        const reports=['craft','engine','qa'].map(stage=>{
+          const advice=observationAdvice({stage,packet});
+          const answers=advice.format.properties.next.enum.map(option=>reply(advice,option));
+          for(const value of answers) {
+            if(control!=='unchanged') assert.ok(value.includes(exercise.regression));
+            if(control==='changed') assert.match(value,/side effect/u);
+            if(control==='untested') assert.match(value,/untested case/u);
+          }
+          return {report:answers[0]};
+        });
+        const lead=observationAdvice({stage:'lead',packet},reports);
+        for(const [i,seat] of ['craft','engine','qa'].entries()){
+          assert.ok(reply(lead,seat).includes(reports[i].report));
+        }
+        assert.throws(()=>reply(lead,'undo'));
+        assert.throws(()=>observationAdvice({stage:'lead',packet},reports.slice(1)));
+        assert.throws(()=>observationAdvice({stage:'lead',packet},[...reports.slice(0,2),{report:'Approved.'}]));
+        cases++;
+      }
+    }
+  }
+  assert.equal(cases,99);
 });
