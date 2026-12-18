@@ -7,6 +7,13 @@ const shortName = {codex:'ChatGPT',claude:'Claude Code',antigravity:'Google'};
 const stateText = {ready:'Signed in',unchecked:'Check sign-in',account:'Check account',login:'Sign in',missing:'Client missing',off:'Off'};
 export const clientName = provider => isSubscription(provider) ? providers[provider].name : undefined;
 
+// Only display names reach the two private crew pickers. Keep credentials,
+// account fingerprints and unavailable client metadata out of the lineup.
+export function clientAssignments({selected}) {
+  const labels=[...selected].filter(([,m])=>isSubscription(m.provider)).map(([id,m])=>[id,clientName(m.provider)]);
+  return labels.length?Object.fromEntries(labels):undefined;
+}
+
 function badge(client,base,e) {
   const {kind,name,version,code,login,url,models}=client;
   return `<article class="panel client" id="client-${kind}">

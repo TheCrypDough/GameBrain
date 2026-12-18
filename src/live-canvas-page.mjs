@@ -216,8 +216,9 @@ export function workingPanel(projectId, working, selectedId) {
   </div>`;
 }
 
-function teamPicker(chat, target, saved) {
-  const member = (role, group = '') => `<label data-terms="${e(roleTerms(role))}"><input type="checkbox" data-member="${e(role.id)}" data-group="${group}">${e(role.name)}</label>`;
+function teamPicker(chat, target, saved, clients) {
+  const destination = id => clients?.[id] ? ' · '+e(clients[id]) : '';
+  const member = (role, group = '') => `<label data-terms="${e(roleTerms(role))}"><input type="checkbox" data-member="${e(role.id)}" data-group="${group}">${e(role.name)}${destination(role.id)}</label>`;
   return `<dialog class="lc-picker" aria-labelledby="lc-team-title" data-scope="${e(chat.scopeId)}" data-mode="${e(chat.mode)}"
       data-limit="${maxMissionTasks}" data-length="${specialistMessageLimit}" data-crew-limit="${guidedCrewLimit}">
     <div class="row"><h2 id="lc-team-title">Ask the team</h2><button type="button" class="quiet" data-cancel>Cancel</button></div>
@@ -243,7 +244,7 @@ function teamPicker(chat, target, saved) {
     <button type="button" class="lc-arrange" data-arrange hidden>Set a lead and handoff order →</button>
     <section class="lc-order" aria-label="Handoff order" hidden>
       <label>Who assigns the work?
-        <select data-lead>${handoffLeads.map(lead => `<option value="${lead.id}">${e(lead.name)}</option>`).join('')}</select>
+        <select data-lead>${handoffLeads.map(lead => `<option value="${lead.id}">${e(lead.name)}${destination(lead.id)}</option>`).join('')}</select>
       </label>
       <p>Each person builds on the last reply. The final person gives you a test.</p>
       <label class="lc-split"><input type="checkbox" data-watch-play>Give separate film and gameplay advice</label>
@@ -929,6 +930,7 @@ export function liveCanvasPage(project, settings) {
               ${feed.chat ? '' : '<p>Enable local specialist planning to send a follow-up.</p>'}</details>
               ${feed.chat ? '<button type="button" data-resume-check hidden>Resume check-in</button>' : ''}` : ''}
             <div class="lc-targets" hidden><div><span data-selected></span>
+              ${settings.clients?`<small>Assigned services can receive project text and earlier replies. <a ${open} href="${base}/providers">Check models ↗</a></small>`:''}
               <details data-recipients><summary>Recipients</summary><p></p></details></div>
               <button type="button" data-clear-team>Clear</button></div>
             <details class="lc-lead-cues" data-lead-cues hidden>
@@ -956,6 +958,6 @@ export function liveCanvasPage(project, settings) {
         <section class="lc-queue"><header><h2>Recent missions</h2><span data-state>Connecting…</span>
           <a ${open} href="${base}/missions">All missions</a></header><ul data-queue>${feed.queue}</ul></section>
       </div>
-      ${feed.chat ? teamPicker(feed.chat, selected ? target+'/council' : base+'#revisions', Boolean(selected)) + adviceDialog() : ''}
+      ${feed.chat ? teamPicker(feed.chat, selected ? target+'/council' : base+'#revisions', Boolean(selected),settings.clients) + adviceDialog() : ''}
     </section><script type="module" src="/live-canvas.js"></script>`, 'studio', undefined, true);
 }

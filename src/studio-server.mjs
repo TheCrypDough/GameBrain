@@ -100,6 +100,7 @@ import { readLocalModelOptions } from './local-model-options.mjs';
 import { subscriptionRegistry } from './subscriptions/registry.mjs';
 import { isSubscription, launchClients } from './subscriptions/host.mjs';
 import { confirmedModel, reviewAssignment } from './subscriptions/routing.mjs';
+import { clientAssignments } from './subscriptions/page.mjs';
 import { providerPage } from './studio-pages.mjs';
 import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, creatorLeaderboardPage, cutPage, editComparisonPage, editorRegressionPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, clarificationPage, moderationPage, playPage, playableFilmPage, playableTeaserPage, previewPage, productionDebriefPage, projectDecisionsPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, exitRetestPage, specialistConversationPage, specialistDirectory, specialistOpinionPage, spotlightPage, spotlightRoundPage, steamKitPage, studioHome, studioSpotlightPage, transcriptPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
 import { shotPageStyle } from './shot-page.mjs';
@@ -2890,6 +2891,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (trial?.reply && (trial.recheck || trial.comparisonId)) trial.directions = await savedEdits(project, trial.reply.id, true, scene);
           const crew = !trial && selected && !view.assetId && store.missions.revisionCrew.resolve(projectId, selected.id, view.id);
           return page(response, liveCanvasPage(project, { feed, selected, revisions: store.comparisonRevisions(projectId),
+            clients: clientAssignments(store.missions.consultations.routing(projectId)),
             crew, crewReply: crew && store.missions.revisionCrew.latest(projectId, selected.id, crew.key), missionDispatch,
             releaseStep: stepFor(selected?.id),
             checkIn,
@@ -7408,6 +7410,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy') + "; script-src 'self'; connect-src 'self'");
             return page(response, specialistDirectory(project, (url.searchParams.get('q') ?? '').trim().slice(0, 120), {
               enabled: enabled && (runner.specialistTextConfigured ?? runner.localTextConfigured)!==false && typeof runner.validateTask==='function',
+              clients: clientAssignments(store.missions.consultations.routing(projectId)),
               scope, latest:store.latestRevision(projectId), history:store.missions.consultations.directoryHistory(projectId)
             }));
           }
