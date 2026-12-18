@@ -234,3 +234,91 @@ test('named actors keep distinct jobs and a last departure stays final',()=>{
   assert.ok(read(lesson('dialogue-specialist',lines),words));
   assert.ok(read(lesson('dialogue-specialist',last),{...words,A3:'We can take the next bus.'}));
 });
+
+test('a sound idea keeps its own source, place and change when a scene turns',()=>{
+  const q='Give me two sound ideas for an empty garage. Place each one. What changes when the gate opens?';
+  const pair={sound1:'A loose chain rattles.',place1:'Above the loading bay.',change1:'It snaps taut as the gate rises.',
+    sound2:'A fly buzzes.',place2:'Just inside the glass.',change2:'The buzz sweeps through the open gate.'};
+  for(const role of ['film-director','level-designer','audio-mixer','sound-effects-designer']){
+    const form=lesson(role,q);
+    assert.equal(form.omitProject,true);
+    assert.deepEqual(form.format.required,Object.keys(pair));
+    assert.equal(form.format.additionalProperties,false);
+    assert.deepEqual(read(form,pair),[
+      'Cue · when the gate opens','',
+      '1. A loose chain rattles.','Place · Above the loading bay.','Change · It snaps taut as the gate rises.','',
+      '2. A fly buzzes.','Place · Just inside the glass.','Change · The buzz sweeps through the open gate.'
+    ].join('\n'));
+    assert.ok(read(form,{...pair,place1:pair.place2,change2:pair.change1}));
+    for(const wrong of [{sound2:'THE loose chain rattles!'},{place1:' '},{change2:undefined},
+      {sound3:'An extra click.'},{sound2:'A bird.\n3. A pipe.'},{change1:'q'.repeat(81)}])
+      assert.equal(read(form,{...pair,...wrong}),undefined);
+    for(const [count,n]of [['2',2],['three',3],['4',4]]){
+      const asked=lesson(role,q.replace('two sound ideas',count+' distinct ambient sounds'));
+      assert.equal(asked.format.required.length,3*n);
+      assert.equal(asked.format.required.at(-1),'change'+n);
+      if(n!==2)assert.equal(read(asked,pair),undefined);
+    }
+  }
+});
+
+test('a sound mention stays in the requested context, medium and format',()=>{
+  const q='Suggest two sounds near a stairwell. Where does each come from and what changes as the door opens?';
+  assert.ok(lesson('sound-effects-designer',q));
+  assert.equal(lesson('screenwriter',q),undefined);
+  for(const context of [{brief:'Pinned action'},{guides:[{}]},{history:[{}]},{decisions:[{}]},{limit:35}])
+    assert.equal(sceneForm('sound-effects-designer',q,context),undefined);
+  for(const extra of [' Use my scene.', ' In a table.', ' Return only the names.', ' Use the attached track.',
+    ' Keep the same sound in both.', ' Compare the two.', ' Answer separately.', ' In a single sentence.',
+    ' Give a third sound for the opening.', ' Two options per shot.', ' Mix them together.', ' Also pitch a visual.'])
+    assert.equal(lesson('sound-effects-designer',q+extra),undefined,extra);
+  for(const other of ['Pitch two visual ideas for the kitchen. A kettle whistles off camera. Leave that sound unchanged.',
+    'I have two sounds for a stairwell. How can I test which one helps players choose the exit?',
+    'Give me three names for an ambient sound collection set in the desert.',
+    q.replace('two','five'),q.replace('two','at least two')])
+    assert.equal(sceneForm('level-designer',other),undefined,other);
+});
+
+test('a stated cue stays in the sound draft without becoming a system instruction',()=>{
+  const q='Pitch two ambient sounds inside a glasshouse. What changes when the child stops running?';
+  const reply={sound1:'A pipe ticks.',place1:'By the door.',change1:'The clicks slow down.',
+    sound2:'Water drips.',place2:'By the door.',change2:'The drops get louder.'};
+  const form=lesson('film-director',q);
+  assert.doesNotMatch(form.guidance,/glasshouse|child stops running/u);
+  assert.match(read(form,reply),/^Setting · a glasshouse\n\nCue · when the child stops running\n\n1\. A pipe ticks\./u);
+  assert.equal(lesson('film-director',q+' What changes when she starts again?'),undefined);
+  const none=lesson('film-director',q.replace('when the child stops running','during the long take'));
+  assert.doesNotMatch(read(none,reply),/Cue ·/u);
+});
+
+test('a short sentence about several sounds can keep its word limit without a placement list',()=>{
+  const q='Suggest two sounds for a night walk in one sentence, no more than eight words total.';
+  const role=findSpecialist('audio-mixer');
+  const answer='A gate rattles and the rain slows down.';
+  const form=draftReview(role,q);
+  assert.equal(form.format,undefined);
+  assert.equal(form.check(answer),undefined);
+  assert.ok(form.check(answer.replace('down','right down')));
+  assert.ok(form.check('A gate rattles. Rain slows.'));
+  assert.ok(form.check('A gate rattles\nand rain slows.'));
+  assert.ok(lesson(role.id,q.replace('no more than','under')).check(answer));
+  assert.equal(draftReview(role,q,undefined,{history:[{}]}),undefined);
+  assert.equal(lesson(role.id,q+' Then explain the choice.'),undefined);
+});
+
+test('sound prompts preserve a named space and ignore quoted or negated instructions',()=>{
+  const q='Give two sound ideas in the wrong corridor. What changes when the player walks closer?';
+  const role='level-designer';
+  for(const prefix of ['Do not ', 'Don’t ', 'Please never ', 'A teammate wrote “', 'The memo tells me to ', 'Can you avoid asking me to ']){
+    assert.equal(lesson(role,prefix+q),undefined,prefix);
+    assert.equal(lesson(role,prefix+q+' In one sentence, at most ten words.'),undefined,prefix);
+  }
+  const data={sound1:'A loose wire hums.',place1:'Above the listener.',change1:'It goes flat.',
+    sound2:'A switch snaps.',place2:'On the far left.',change2:'The click gets louder.'};
+  const prompt='Could you please '+q.toLowerCase();
+  const plan=lesson(role,prompt);
+  assert.match(read(plan,data),/^Setting · the wrong corridor\n\nCue · when the player walks closer/u);
+  assert.doesNotMatch(plan.guidance,/wrong corridor|player walks closer/u);
+  const many=lesson(role,q.replace('wrong corridor','loft and cellar'));
+  assert.doesNotMatch(read(many,data),/Setting ·/u);
+});

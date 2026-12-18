@@ -1,4 +1,5 @@
-import { sceneForm } from './skill-scenes.mjs';
+import { asksForSounds, sceneForm } from './skill-scenes.mjs';
+import { replyWords, requestedWords } from './short-replies.mjs';
 
 // Keep hand-checkable constraints local to a creative draft. Never turn a
 // failed draft into instructions. Free-form advice goes through unchanged.
@@ -115,6 +116,13 @@ export function draftReview(role,question,limit,context={}) {
   if (role.id==='social-media-specialist' && drafts.test(question) && silentFilm.test(question)) {
     const invitation=invitationReview(question,limit);
     if (invitation) return invitation;
+  }
+  if(asksForSounds(role.id,question)&&!context.guides?.length&&!context.decisions?.length&&
+    !context.history?.length&&!context.brief){
+    const tail=/\bin (?:one|a single) sentence,\s*((?:under|no more than|at most|fewer than) [a-z\d -]+ words?)(?: total)?[.!]?$/iu.exec(question);
+    const cap=tail&&requestedWords(tail[1]);
+    if(cap)rule('Write one complete sentence with the requested sounds in at most '+cap+' words total. No labels or list.',
+      a=>!a.includes('\n')&&[...sentence.segment(a)].length===1&&replyWords(a)<=cap);
   }
   if (role.id==='dialogue-specialist') {
     const raw = lines.exec(question)?.[1].toLowerCase();

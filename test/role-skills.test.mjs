@@ -376,3 +376,53 @@ test('when Controls declines a suggested test, unsupported log claims cannot ent
   assert.equal(thread.messages.at(-1).answer,revised);
   assert.equal(thread.messages.at(-1).shared_at,null);
 });
+
+test('a private sound request keeps one cue through a retry and preserves the project on follow-up',async t=>{
+  const workspace=await realpath(await mkdtemp(join(tmpdir(),'gamebrain-sound-draft-')));
+  const store=openStudio(':memory:');
+  const {missions}=store;
+  const calls=[];
+  const first={sound1:'A valve hisses.',place1:'Beside the door.',change1:'It fades away.',
+    sound2:'The valve hisses!',place2:'Beside the door.',change2:'It grows louder.'};
+  const final={...first,sound2:'The bolt rattles.'};
+  const backend={provider:'ollama',model:'fixture:ambience',async installedDigest(){return 'a'.repeat(64);},
+    async complete({messages,format}){
+      calls.push({context:JSON.parse(messages[1].content),format});
+      const content=calls.length===1?JSON.stringify(first):calls.length===2?JSON.stringify(final):'Keep the bolt.';
+      return {complete:true,message:{role:'assistant',content}};
+    }};
+  const runner=createProductionRunner({openBot:{async listAgents(){return [];}},
+    localText:createLocalTextRunner({jobs:store.ollamaJobs,backend})});
+  t.after(async()=>{
+    await runner.stop();
+    store.close();
+    await rm(workspace,{recursive:true,force:true,maxRetries:3});
+  });
+  const project=store.createProject({title:'Cove',media:'film',creator:'Studio',description:'A harbor mystery.'});
+  const scopeId=missions.saveScope(project,{workspace,mode:'yolo',agentIds:[specialistConsultant.id],actions:['plan']});
+  const worker=createMissionWorker({missions,runner,interval:0});
+  const id='film-director',q='Give two sound ideas inside a lift. Where are they? What changes when the door opens?';
+  async function ask(message){
+    missions.consultations.ask(project,id,{id:randomUUID(),message,scopeId});
+    assert.equal(await worker.tick(),true);
+    await runner.stop();
+    assert.equal(await worker.tick(),true);
+    return missions.consultations.thread(project,id,1).messages.at(-1);
+  }
+  const reply=await ask(q);
+  assert.equal(calls.length,2);
+  for(const {context,format} of calls){
+    assert.equal(context.question,q);
+    assert.equal(context.project,undefined);
+    assert.deepEqual(format.required,Object.keys(first));
+  }
+  assert.equal(reply.shared_at,null);
+  assert.match(reply.answer,/^Setting · a lift\n\nCue · when the door opens[\s\S]+2\. The bolt rattles\./u);
+  assert.doesNotMatch(JSON.stringify(reply),/The valve hisses!/u);
+  const follow=await ask(q);
+  assert.equal(follow.answer,'Keep the bolt.');
+  assert.equal(calls.length,3);
+  assert.ok(calls[2].format==null);
+  assert.ok(calls[2].context.history?.length);
+  assert.ok(JSON.stringify(calls[2].context.project).includes('Cove'));
+});

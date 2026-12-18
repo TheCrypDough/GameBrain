@@ -10,13 +10,20 @@ const audible=/["“”]|\b(?:says?|whisper\w*|shouts?|yells?|speech|voice[- ]?o
 const invisible=/\b(?:realizes?|knows?|understands?|recognizes?|remembers?|thinks?|decides?|wonders?|imagines?|feels?|reveals? that)\b/iu;
 const field=key=>({[key]:null});
 function write(keys,guide,render,accept=()=>true) {
-  const layout=Object.assign({},...keys.map(field));
   const guidance=guide+' Use just the question. Aim for 4 to 7 words per field. Each field is ONE short sentence, under 60 characters. End with punctuation. Preserve the facts. Return only the draft.';
+  return shortFields(keys,guidance,parts=>{
+    if(new Set(parts.map(s=>s.toLowerCase())).size!==keys.length || !accept(parts))return;
+    return render(parts);
+  });
+}
+
+// A scene needs different beats. Different sounds may share a location.
+function shortFields(keys,guidance,render) {
+  const layout=Object.assign({},...keys.map(field));
   const form=options(layout,guidance,values=>{
     const parts=keys.map(k=>values[k].trim());
-    if(parts.some(line=>/[\n\r<>{}]/u.test(line)||/[,;:–—-]$/u.test(line)||
-        line.length>=74&&!/[.!?…]["'”’]?$/u.test(line)) || new Set(parts.map(s=>s.toLowerCase())).size!==keys.length)return;
-    if(!accept(parts))return;
+    if(parts.some(line=>/[\x00-\x1f\u2028\u2029<>{}]/u.test(line)||/[,;:–—-]$/u.test(line)||
+        line.length>=74&&!/[.!?…]["'”’]?$/u.test(line)))return;
     return render(parts);
   });
   // A provider that follows field lengths can stop before the reader
@@ -167,6 +174,50 @@ function exchange(q) {
       [...line.matchAll(nextTrip)].some(m=>[finalTrip,'one'].includes(m[1].toLowerCase()))));
 }
 
+// For a short, self-contained sound brief, keep the event attached to its
+// original emitter. The question sets the location and the cue. All three
+// fields are original writing. A request for a test or a mix stays open.
+const soundBrief=/(?:^|[.?!,]\s+)(?:(?:can|could|would|will) you )?(?:please )?(?:give|suggest|offer|pitch|propose|invent) (?:me |us )?(?:exactly )?(two|three|four|[234]) (?:(?:different|distinct|possible|short|ambient|background) ){0,3}(?:sounds|sound (?:effects|ideas)|ideas for ambi[ea]nce)\b/iu;
+const soundContext=/\b(?:project|titles?|my|our|those|these|current|guides?|references?|attached|provided|previous|earlier)\b/iu;
+const soundProduction=/\b(?:record\w*|library|samples?|test\w*|compar\w*|choose|rank|measure|verify|review|diagnos\w*|fix|implement\w*|mix\w*|render|download|install|tools?|engine|plugins?|presets?|files?|bpm|hz|db)\b/iu;
+const otherSoundWork=/\b(?:names?|free[- ]?form|separate answer|answer separately|also|list|lines?|characters?|only|instead|rather than|no more than|at least|up to|or more|more than|per (?:scene|shot)|layer\w*|blend\w*|same sound|same (?:spot|place|position)|replace\w*|transition to|turn into|morph\w*|seconds? each)\b|["“”=]/iu;
+export function asksForSounds(role,q) {
+  return ['film-director','sound-effects-designer','audio-mixer','level-designer'].includes(role)&&soundBrief.test(q);
+}
+
+function ambience(q) {
+  const match=soundBrief.exec(q);
+  if(!match||soundContext.test(q)||soundProduction.test(q)||otherSoundWork.test(q)||
+     /\b(?:another|extra|additional|third|fourth|fifth) (?:sound|idea|cue|option)\b/iu.test(q)||
+     !/\b(?:in|inside|near|along|through|up|down|on|at|outside|where|place|position|comes? from|starts?|changes?|as|when|path|room)\b/iu.test(q)||
+     /\b(?:two|three|four|five|six|\d+)\b/iu.test(q.replace(soundBrief,'')))return;
+  const cues=[...q.matchAll(/\b(?:when|as|while|once) (?:the|we|you|I|he|she|they) [^,;:.?!]{2,70}(?=[,;:.?!]|$)/giu)];
+  if(cues.length>1)return;
+  const cue=cues[0]?.[0].trim();
+  const n=Number(match[1])||{two:2,three:3,four:4}[match[1].toLowerCase()];
+  const ids=Array.from({length:n},(_,i)=>i+1);
+  // A single named space belongs to the creator. Keep it verbatim in
+  // the draft and have the model locate sounds relative to that space.
+  const space=/^ (?:in|inside|within|along) ((?:a|an|the) [\p{L}-]+(?: [\p{L}-]+){0,3})(?=[.?!,]|$)/iu.exec(q.slice(match.index+match[0].length))?.[1];
+  const shared=space&&!/\b(?:and|or|if|for|on|to|with|as|at|from|when|while|after|before|where|that)\b/iu.test(space);
+  const guide='Compose '+n+' different sounds in the named scene. Each field needs 2 to 5 words, under 45 characters. '+
+    'Sound is one audible source. '+
+    (shared?'All sounds occupy one shared space named in the question. For place give just a position relative to the listener inside it. No other sites or room names. ':'Place is one precise spot inside this scene. ')+
+    'Change is what the listener hears that SAME source do'+
+    (cue?' at the event in the question. Studio prints the cue for you.':'.')+
+    ' Keep place and change out of sound. Use no timestamps or extra sources. Preserve exclusions. Return only these short phrases.';
+  const keys=ids.flatMap(i=>['sound'+i,'place'+i,'change'+i]);
+  const form=shortFields(keys,guide,parts=>{
+    const names=ids.map((_,i)=>parts[3*i].toLowerCase().replace(/^(?:a|the|an) /u,'').replace(/[^\p{L}\p{N}]/gu,''));
+    if(!names.every(Boolean)||new Set(names).size!==n)return;
+    const lines=ids.map((id,i)=>id+'. '+parts[3*i]+'\nPlace · '+parts[3*i+1]+'\nChange · '+parts[3*i+2]);
+    if(cue)lines.unshift('Cue · '+cue);
+    if(shared)lines.unshift('Setting · '+space);
+    return lines.join('\n\n');
+  });
+  return {...form,failure:'The sound draft needs '+n+' distinct sounds, each with a place and a change. Try one scene and one cue.'};
+}
+
 function requestedFormat(role,q) {
   if(role==='creative-direction-lead')return q.replace(/\b(?:lighting|music|score) throughout\b/giu,'one sustained layer');
   if(role==='dreamer')return q.replace(/\bone[- ]sentence (rules|pitches|ideas)\b/giu,'short $1').replace(/\bno magic words\b/giu,'no incantations');
@@ -176,7 +227,8 @@ function requestedFormat(role,q) {
 
 const sceneForms=new Map([['storyboard-artist',boards],['creative-direction-lead',pivot],
   ['creative-director',directions],['dreamer',pitch],['screenwriter',silentScene],
-  ['film-director',block],['character-development-specialist',arc],['storyline-specialist',causal],['dialogue-specialist',exchange]]);
+  ['sound-effects-designer',ambience],['audio-mixer',ambience],['level-designer',ambience],
+  ['film-director',q=>ambience(q)??block(q)],['character-development-specialist',arc],['storyline-specialist',causal],['dialogue-specialist',exchange]]);
 
 export function sceneForm(role,q,{limit,brief,guides,history,decisions}={}) {
   if(!sceneForms.has(role)||limit||brief||guides?.length||history?.length||decisions?.length||
