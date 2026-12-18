@@ -4515,6 +4515,16 @@ test('Team downloads a project-free planner, previews a lineup and keeps the cur
     await tab.getByLabel('Player action').fill('When I wave');
     await at('files').locator('summary').tap();
     const submitted=posts;
+    await at('compare').locator('> summary').tap();
+    await at('problem').selectOption('film-director+screenwriter');
+    assert.match(await at('compare').locator('.tr-task').first().innerText(),/sightline/u);
+    await at('problem').selectOption('audience-experience-judge+production-evidence-judge');
+    assert.equal(await at('compare').getByRole('button').count(),0);
+    assert.deepEqual(await order(),before);
+    assert.equal(await at('query').inputValue(),'Blender');
+    assert.equal(await at('question').inputValue(),brief);
+    assert.equal(posts,submitted);
+    await at('compare').locator('> summary').tap();
     await upload(Buffer.from(JSON.stringify({...crew,brief})));
     await at('file-message').getByText(/unchanged/u).waitFor();
     assert.deepEqual(await order(),before);

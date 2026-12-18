@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { councilSkillIds, roleSkill } from './role-skills.mjs';
 import { practicePage } from './skill-practice.mjs';
 import { roleSearch } from './crew-search.mjs';
-import { roleTerms } from './crew-vocabulary.mjs';
+import { roleAliases, roleTerms } from './crew-vocabulary.mjs';
 import { guidedCrewLimit, handoffLeads } from './creative-guide.mjs';
 import { specialistMessageLimit } from './specialist-conversations.mjs';
 import { deliveryReference } from './delivery-research.mjs';
@@ -89,7 +89,7 @@ function renderTeam(project, query, { scope, enabled, latest, history }, e) {
     const info=activity.get(id);
     const signals=[info?.questions && info.questions+(info.questions===1?' question':' questions'),
       info?.guides && info.guides+(info.guides===1?' guide':' guides')].filter(Boolean);
-    return `<li class="tr-member" data-person="${id}"${engineReference(role)?' data-research="engine"':deliveryReference(role)?' data-research="delivery"':''} data-terms="${e(keywords(role))}">
+    return `<li class="tr-member" data-person="${id}"${engineReference(role)?' data-research="engine"':deliveryReference(role)?' data-research="delivery"':''} data-terms="${e(roleAliases(role))}">
       <div>${portable?`<strong data-name>${e(name)}</strong>`:`<a data-name href="${path}/${id}">${e(name)}</a>`}
         ${signals.length?`<small>${e(signals.join(' · '))}</small>`:''}
         <p>${e(focus)}</p>${methodPreview(id,e)}</div></li>`;
@@ -135,9 +135,11 @@ function renderTeam(project, query, { scope, enabled, latest, history }, e) {
         </form>
         <details id="team-compare" data-js hidden>
           <summary>Compare two roles</summary>
-          <p>See when to ask each person and what they pass along. You can try either example here without changing your crew.</p>
+          <p>Compare any two roles. Your crew stays as it is.</p>
+          <label for="team-problem">Compare by problem</label>
+          <select id="team-problem" autocomplete="off"><option value="" disabled>Custom pair</option></select>
           <div class="tr-pair">${['First role','Second role'].map(label=>`<section><label>${label}
-            <select autocomplete="off"></select></label><div aria-live="polite"></div><button type="button" hidden>Add to crew</button></section>`).join('')}</div>
+            <select autocomplete="off"></select></label><p class="tr-task" aria-live="polite" hidden></p><details class="tr-work"><summary>Handoff and practice</summary><div class="tr-reference" aria-live="polite"></div></details><button type="button" hidden>Add to crew</button></section>`).join('')}</div>
         </details>
         <div class="tr-bar">
           <p id="team-count" role="status"></p>

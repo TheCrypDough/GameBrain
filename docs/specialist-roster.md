@@ -83,6 +83,8 @@ The reviewer’s private thread keeps a copy of the exchange beside the result. 
 
 In **Team → Compare two roles**, start with Audience Researcher and Player Researcher. Ask the first whether someone who enjoyed a short would choose to play a longer game. Ask the second where players actually stopped in a specific scene. Compare what each person would hand over, then **Add to crew** if they belong in the lineup. Review seats are available for comparison only.
 
+Use **Compare by problem** to see both jobs on the same example. For **A latecomer claims a raid prize**, the MMORPG Specialist sets eligibility. The Multiplayer Engineer checks that a retry never pays twice. For **One actor must miss a handoff**, the Screenwriter motivates the distraction and the Film Director checks sightlines. Choose any pair manually to compare other jobs. Opening a comparison leaves the lineup, search and brief alone.
+
 Each skill has a **Try it** case. Decide what you would do first, then open **See one approach**. The [Editor’s practice case](../src/skills/gamebrain-editor/references/practice.md) moves the reaction by six frames and leaves the sound fixed. Searching the directory also finds case titles. You can read all 173 cases offline. Search, side-by-side comparison and lineup editing use JavaScript.
 
 In a private project conversation with planning enabled, **Prepare a practice question** puts the setup in an empty message. You can change it or clear it. Studio sends nothing until you choose the usual action in the composer. A sent question becomes part of that project’s private conversation. A draft in progress or a selected storyboard decision stays intact. The worked answer stays outside the request.

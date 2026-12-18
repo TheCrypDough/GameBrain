@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
-import { rolePractice, roleSkill } from '../src/role-skills.mjs';
+import { situations } from '../src/crew-situations.mjs';
+import { councilSkillIds, rolePractice, roleSkill } from '../src/role-skills.mjs';
 import { crewPlanner } from '../src/crew-planner.mjs';
 import { lineupFile, lineupLimit, readLineup } from '../src/crew-file.mjs';
 import { guidedCrewLimit, handoffLeads } from '../src/creative-guide.mjs';
@@ -17,6 +18,25 @@ const people=[...studioLeadership,...specialistTeams.flatMap(group=>[group.lead,
 const roster=new Set(people.map(person=>person.id));
 const leaders=new Set(handoffLeads.map(person=>person.id));
 const read=bytes=>readLineup(bytes,roster,leaders,guidedCrewLimit);
+
+test('each example pairs two installed skills with different work', () => {
+  const names=new Set(), pairs=new Set(), tasks=new Set();
+  const available=new Set([...roster, ...Object.values(councilSkillIds)]);
+  for(const [label,a,b,first,second] of situations){
+    assert.ok(label.trim() && label===label.trim());
+    names.add(label);
+    assert.notEqual(a,b);
+    assert.ok([a,b].every(id=>available.has(id) && roleSkill(id)?.when));
+    pairs.add([a,b].sort().join('+'));
+    for(const work of [first,second]){
+      assert.ok(work.length>45 && work.length<170);
+      tasks.add(work);
+    }
+  }
+  assert.equal(names.size,26);
+  assert.equal(pairs.size,situations.length);
+  assert.equal(tasks.size,2*situations.length);
+});
 
 test('portable lineups only carry active roster names in order, with one separate lead',()=>{
   for (const [,lead,...members] of lineups) {
@@ -113,6 +133,30 @@ test('an offline creator can find each craft, arrange handoffs and round-trip a 
   assert.equal(await first.locator('option').count(),173);
   assert.equal(await first.inputValue(),'audience-researcher');
   assert.equal(await second.inputValue(),'player-researcher');
+  const problem=at('problem');
+  assert.equal(await problem.locator('option:enabled').count(),situations.length);
+  await page.setViewportSize({width:320,height:750});
+  for(const [issue,left,right,a,b] of situations){
+    await problem.selectOption({label:issue});
+    assert.equal(await first.inputValue(),left);
+    assert.equal(await second.inputValue(),right);
+    assert.deepEqual(await compare.locator('.tr-task').allInnerTexts(),[a,b]);
+    assert.equal(await compare.locator('.tr-work[open]').count(),0);
+    assert.ok(await compare.evaluate(el=>el.querySelectorAll('.tr-task')[1].getBoundingClientRect().bottom-el.getBoundingClientRect().top<750));
+    assert.equal(await compare.getByRole('button').count(),Number(roster.has(left))+Number(roster.has(right)));
+    assert.deepEqual(await order(),[]);
+    await fit();
+  }
+  await page.setViewportSize({width:375,height:812});
+  const mmorpg='mmorpg-specialist', net='multiplayer-engineer';
+  await problem.selectOption(mmorpg+'+'+net);
+  await first.selectOption('editor');
+  assert.equal(await problem.inputValue(),'');
+  assert.equal(await compare.locator('.tr-task:visible').count(),0);
+  await second.selectOption(mmorpg);
+  await first.selectOption(net);
+  assert.equal(await problem.inputValue(),mmorpg+'+'+net);
+  assert.match(await compare.locator('.tr-task').first().innerText(),/duplicate request/u);
   await first.selectOption('editor');
   assert.ok(await second.locator('option[value="editor"]').isDisabled());
   await second.selectOption('production-evidence-judge');
@@ -251,6 +295,21 @@ test('an offline creator can find each craft, arrange handoffs and round-trip a 
   await page.reload();
   await at('compose').waitFor();
   assert.deepEqual(await order(),[]);
+  await page.goto(url+'#compare-mmorpg-specialist+multiplayer-engineer');
+  await page.reload();
+  await problem.waitFor();
+  assert.equal(await first.inputValue(),mmorpg);
+  assert.equal(await second.inputValue(),net);
+  await page.goto(url+'#compare-film-director+screenwriter');
+  await compare.getByText(/Block the actors/u).waitFor();
+  assert.equal(await first.inputValue(),'film-director');
+  await compare.getByLabel('Handoff and practice · Film Director').press('Enter');
+  assert.ok((await pair.first().innerText()).includes(roleSkill('film-director').handoff));
+  assert.equal(await pair.last().locator('.tr-work[open]').count(),0);
+  await page.goto(url+'#compare-editor+unknown');
+  assert.equal(await first.inputValue(),'film-director');
+  assert.deepEqual(await order(),[]);
+  assert.deepEqual(errors,[]);
   await page.close();
 
   const plain=await browser.newPage({javaScriptEnabled:false,offline:true,viewport:{width:360,height:720}});

@@ -153,8 +153,8 @@
 .tr-tour small { color:var(--muted); display:block; margin-top:9px; font-size:.85rem; }
 
 .tr-room .skill-practice { line-height:1.5; overflow-wrap:anywhere; }
-.tr-room .skill-practice summary, #team-compare > summary { cursor:pointer; min-height:44px; padding-block:10px; color:var(--mint); font-size:.94rem; font-weight:600; }
-.tr-room .skill-practice summary:hover, #team-compare > summary:hover { text-decoration:underline; }
+.tr-room .skill-practice summary, #team-compare .tr-work > summary, #team-compare > summary { cursor:pointer; min-height:44px; padding-block:10px; color:var(--mint); font-size:.94rem; font-weight:600; }
+.tr-room .skill-practice summary:hover, #team-compare .tr-work > summary:hover, #team-compare > summary:hover { text-decoration:underline; }
 .tr-room .skill-practice details summary { color:var(--accent); }
 .tr-room .skill-practice ol { font-size:.94rem; margin:4px 0 15px; padding-inline-start:1.45em; }
 .tr-room .skill-practice li + li { margin-top:10px; }
@@ -164,5 +164,7 @@
 #team-compare .tr-when { color:var(--ink); }
 .tr-pair { display:grid; gap:14px 24px; grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr)); padding:8px 0 14px; }
 .tr-pair section { overflow-wrap:anywhere; }
-.tr-pair select { display:block; width:100%; max-width:100%; margin-block:6px 14px; min-height:44px; font-size:1rem; text-overflow:ellipsis; }
+#team-compare button { min-height:44px; }
+#team-compare .tr-task { font-weight:600; color:var(--ink); }
+#team-compare select { display:block; width:100%; max-width:100%; margin-block:6px 14px; min-height:44px; font-size:1rem; text-overflow:ellipsis; }
 .tr-pair label { color:var(--accent); }
