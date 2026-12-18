@@ -77,7 +77,7 @@ import { moderationActions, reportCategories, reportLimit } from './moderation-s
 import { spotlightNoteLimit } from './spotlight-store.mjs';
 import { briefLimit, destinations, feedbackKinds, feedbackLimits, mediaTypes } from './studio-store.mjs';
 import { actionLabels, productionActions } from './dispatch-task.mjs';
-import { canConveneCouncil, councilBases, councilNotesLimit, councilRubric, councilSeats } from './review-council.mjs';
+import { canConveneCouncil, councilBases, councilNotesLimit, councilRubric, councilSeats, councilScoreLine, councilScorePairs } from './review-council.mjs';
 import { comparisonLimits, comparisonVerdicts, cueChecks, cueVerdicts, sceneChange, sceneCheck } from './revision-comparison.mjs';
 import { noteLimit } from './live-canvas.mjs';
 import { comparisonAudio, comparisonLayouts } from './comparison-video.mjs';
@@ -8318,6 +8318,22 @@ function councilDesktopReports(checks, base) {
   </li>`).join('')}</ul>`;
 }
 
+function councilComparison(packet,tasks) {
+  const readings=tasks.slice(0,2).map(task=>({
+    seat:JSON.parse(task.input).council?.seat,
+    ratings:task.run_state==='completed' && task.council_judgment && JSON.parse(task.council_judgment)
+  }));
+  const pairs=councilScorePairs(packet,readings);
+  if (!pairs) return '';
+  const count=state=>Object.values(pairs).filter(p=>p.relation===state).length;
+  const differences=count('different');
+  return `<details class="review"><summary>Compare the judges · ${differences===1?'1 score differs':differences?differences+' scores differ':count('equal')?'Shared scores match':'No paired ratings'}</summary>
+    <p>These scores come from the saved readings for this revision. Unrated means the judge needed more evidence.</p>
+    <ul>${Object.entries(pairs).map(([key,pair])=>`<li>${e(councilScoreLine(key,pair))}</li>`).join('')}</ul>
+    <p class="muted">Matching numbers can have different reasons. Read both observations before deciding.</p>
+  </details>`;
+}
+
 function councilEvidence(packet, base) {
   return `<details class="review"><summary>Saved evidence for revision ${e(packet.revision.label)}</summary>
     ${packet.observations ? `<p class="prose">${e(packet.observations)}</p>`
@@ -9986,6 +10002,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
         : mission.proposal ? `<p><a href="${index}/${e(mission.proposal.mission_id)}#task-${e(mission.proposal.task_id)}">${mission.proposal.revision_id ? 'Source council recommendation' : 'Source lead review'}</a></p>` : ''}
       ${reviewedRevision ? `<p><a href="${projectPath(project.id)}/revisions/${e(reviewedRevision)}/council">Reviewed revision</a></p>` : ''}
       ${evidence ? councilEvidence(evidence, projectPath(mission.project_id)) : ''}
+      ${evidence ? councilComparison(evidence,mission.tasks) : ''}
       ${mission.consultation ? `<p><a href="${projectPath(project.id)}/team/${e(mission.consultation.role_id)}#message-${e(mission.consultation.id)}">Specialist conversation</a></p>` : ''}
       ${mission.workbenchFinding && !reportSource ? `<p><a href="${projectPath(project.id)}/workbench/${e(mission.workbenchFinding.finding_id)}">Source Workbench finding</a></p>` : ''}
       ${mission.launch?.followUp ? `<section aria-labelledby="saved-placement-evidence"><h2 id="saved-placement-evidence">Saved placement results</h2>
