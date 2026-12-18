@@ -21,6 +21,7 @@
 .tr-search input::placeholder,.tr-desk textarea::placeholder { color:#abaea3; opacity:1; }
 .tr-search .tr-hints { flex-wrap:wrap; gap:0 18px; margin-top:3px; }
 .tr-hints a { color:var(--muted); font-size:.9rem; }
+.tr-search .tr-hints a { display:inline-flex; align-items:center; min-height:38px; }
 .tr-hints a:is(:hover,[aria-current]),#team-clear { color:var(--accent); }
 #team-count { color:var(--mint); font-size:.92rem; }
 #team-empty { margin-top:18px; color:var(--muted); }
@@ -91,6 +92,7 @@
 .tr-recent p { margin-top:4px; }
 .tr-jump,.tr-edit { display:none; }
 @media(min-width:931px) {
+  .tr-jump:focus-visible { display:inline-block; }
   .tr-desk { position:sticky; top:16px; max-height:calc(100dvh - 32px); overflow:auto; padding-right:12px; padding-bottom:16px; }
 }
 @media(max-width:930px) {
@@ -116,3 +118,29 @@
   .tr-dept li { padding-left:12px; }
   .tr-dept summary { gap:8px; }
 }
+
+.tr-files { margin-block:14px; border-block:1px solid var(--rule); scroll-margin-top:12px; }
+.tr-files summary { cursor:pointer; color:var(--mint); font-size:.94rem; font-weight:600; padding-block:12px; }
+.tr-files[open] { padding-bottom:14px; }
+.tr-files a { display:inline-block; padding-block:7px; color:var(--mint); }
+.tr-files input[type=file] { width:100%; max-width:100%; min-height:44px; font-size:.92rem; }
+.tr-files input::file-selector-button { font:inherit; min-height:44px; padding-inline:10px; margin-right:10px; cursor:pointer; }
+.tr-files label { display:block; font-size:.9rem; }
+.tr-files button { margin-block:10px 0; min-height:44px; }
+#team-file-message:not(:empty) { margin-top:12px; color:var(--paper); }
+#team-file-preview { padding-left:22px; margin:8px 0; }
+#team-file-preview:empty { display:none; }
+#team-file-preview li { line-height:1.4; margin-bottom:5px; font-size:.94rem; }
+.tr-files p:last-child { margin-top:12px; }
+.tr-example { border-inline-start:2px solid var(--mint); margin-top:15px; padding-inline-start:12px; }
+.tr-example h3 { margin-bottom:4px; }
+.tr-example button { margin-top:9px; min-height:44px; }
+
+.tr-tour { margin-block:15px; }
+.tr-tour summary { color:var(--mint); cursor:pointer; font-weight:600; padding-block:10px; font-size:.94rem; }
+.tr-tour[open] { border-inline-start:2px solid var(--mint); padding-inline-start:12px; }
+.tr-tour p { line-height:1.44; margin:9px 0; }
+.tr-tour #team-contribute { color:var(--paper); font-size:1rem; }
+.tr-tour-steps { display:flex; gap:8px; justify-content:space-between; flex-wrap:wrap; }
+.tr-tour button { min-height:44px; }
+.tr-tour small { color:var(--muted); display:block; margin-top:9px; font-size:.85rem; }

@@ -2737,7 +2737,21 @@ For an engine problem, select a specialist before choosing **Use**. The planning
 
 **Draft mission** waits for approval. **Start crew now** runs in scoped YOLO. If planning permissions change, **Check permissions again** refreshes the action and keeps your unsent work in the open page. A refresh never submits a brief.
 
+Studio treats the two cues as your directions. For this kind of handoff the sound role picks the source and texture while you control when it starts. Check the actual proposals before using them. A writer can suggest *The worker says “I saw her leave.”* A text-only specialist cannot claim to have watched your footage.
+
+If a response ends mid-sentence, Studio can use its one correction attempt to ask for the missing decision. It asks for both film and play directions together if either is incomplete. The model gets the original request and the reason for the correction. Rejected wording stays out of that request. The next person receives a checked handoff or their step stops.
+
 **Previous handoffs** links to the latest mission for each of up to four distinct orders among the last 24 custom handoffs in this project. Reusing a lineup sets only the lead and order. You supply the brief and cues. The project’s current decisions, guides and permissions still apply.
+
+#### Take a lineup with you
+
+In **Team**, choose **Download offline planner**. Open the HTML in a browser with JavaScript enabled. You can search the same roster, choose a starting team, switch leads and put two to six people in order while the workstation is out of reach. Nothing runs in the planner. Save your lineup before closing it.
+
+For example, choose **Living character**. Ask the NPC Writer to decide what a dock worker is hiding. Have the Dialogue Specialist give them a line that hints at it. Put the Animator after the voice and behavior roles so a gesture can depend on the player's choice. Choose **Follow a handoff** to step through the crew. Move the behavior role earlier and see who will receive its suggestion. Each starting lineup offers an example. The planner shows practice questions. In an actual mission the lead creates assignments from your brief. In Studio, **Use this question** fills an empty brief. Edit it to fit your scene. A draft you already started stays in place.
+
+**Save lineup** downloads a small JSON file containing the roles in order and the lead. You can save from Studio or the offline planner. **Open a lineup file** previews the names, then **Use lineup** replaces the current crew. If a role is unavailable the current order stays in place. Your search, brief and any separate film and player cues remain on this page.
+
+The file carries no question, project, guide, credential, permission, prior work or approval. Check the roles and cues before you draft the mission or start the crew under the receiving project’s settings.
 
 #### Ask the Project Lead to suggest a crew
 

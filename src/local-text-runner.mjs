@@ -19,7 +19,7 @@ import { matchBrief, suggestCrew } from './crew-suggestions.mjs';
 import { continuityDirection } from './story-direction.mjs';
 import { inputDirection } from './control-direction.mjs';
 import { inputLesson } from './control-feedback.mjs';
-import { checkProposalVoice, checkTransfer, creatorHandoff, leadPerspective, delegationFormat, delegationReport } from './creative-guide.mjs';
+import { checkProposalVoice, checkTransfer, creatorHandoff, handoffFocus, leadPerspective, delegationFormat, delegationReport } from './creative-guide.mjs';
 import { invitationAdvice } from './invitation-advice.mjs';
 import { teaserAdvice } from './teaser-advice.mjs';
 import { kitAdvice } from './kit-conversation.mjs';
@@ -213,7 +213,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       : work?.effectBrief ? designEffects(work.effectBrief)
       : work?.suggestCrew ? suggestCrew(input.context.goal)
       : work?.leadPerspective ? leadPerspective(role,matchBrief(canvasSource.previousQuestion).split,work.leadCues)
-      : work?.creatorHandoff && creatorHandoff(work,role);
+      : work?.creatorHandoff && creatorHandoff(work,role,input.context.goal);
     const format = creator?.format ?? (engineReview ? engineReview.format : marketingAdvice ? marketingAdvice.format : cueAdvice ? cueAdvice.format : work?.comparison ? screening?.format ?? coachingFormat : production ? production.format : editorial ? editorial.format
       : work?.crew ? (publicDetail ? launchAngleFormat(work.crew) : delegationFormat(work.crew))
       : film ? filmPathFormat(film) : work?.checkAdvice ? adviceFormat : coordination ? coordination.format : camera ? crewFormat(camera) : promoBrief ? promoCopyFormat : directing ? editFormat(directing) : weather ? weatherFormat(weather) : qa ? browserQaProposalFormat(qa.controls, qa.visual, qa.previewGoal)
@@ -241,11 +241,11 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       // Keep the creator's question and source after any suggestions so that
       // a teammate's proposed change doesn't displace the original brief.
       ...(work.crew && { crew: work.crew.map(id => ({ id, role: findSpecialist(id).name,
-        ...(work.creatorHandoff && { craft: findSpecialist(id).focus }) })) }),
+        ...(work.creatorHandoff && { craft: handoffFocus(findSpecialist(id),work.creatorHandoff.watchPlay) }) })) }),
       ...(work.delegatedTask && { delegatedTask: work.delegatedTask }),
       ...((work.suggestCrew || work.effectBrief || work.scoreBrief || practice?.kind === 'control') && creator.packet),
       ...(work.leadCues && { creatorCues: work.leadCues }),
-      ...(work.creatorHandoff && { craft: role.focus, creatorCues: work.creatorHandoff.watchPlay,
+      ...(work.creatorHandoff && { craft: handoffFocus(role,work.creatorHandoff.watchPlay), creatorCues: work.creatorHandoff.watchPlay,
         ...(practice && { practice: practice.kind === 'control' ? inputLesson(practice) : practice }) }),
       ...(!weather && !directing && !camera && !film && !creator && { missionGoal: movingCue ? canvasSource.body : input.context.goal }),
       ...(canvasSource && { sourcePost: { author: canvasSource.author, excerpt: canvasSource.excerpt,
@@ -562,7 +562,8 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         : creator?.read ? creator.read
         : work?.crew ? text => {
           const lead = delegationReport(work.crew, text);
-          if (work.creatorHandoff) checkProposalVoice(lead.answer);
+          if (creator?.checkAssignments) creator.checkAssignments(lead.data.delegation);
+          else if (work.creatorHandoff) checkProposalVoice(lead.answer);
           if (practice) checkTransfer(lead.answer);
           if (publicDetail) checkLaunchAngles(lead.data.delegation);
           if (movingCue) checkCueReview(lead.data.delegation.map(job => job.assignment), Boolean(placement));

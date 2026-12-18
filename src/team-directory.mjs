@@ -18,13 +18,47 @@ export const lineups = [
   ['Launch plan','marketing-audience-lead','audience-researcher','trailer-and-shorts-producer','store-copywriter','launch-producer']
 ];
 
+const examples = {
+  'First game loop': 'A courier can ring a bell or stay quiet. What changes on the first tap? Give me one rule, a visible response and a test a new player can try.',
+  'Short film': 'The ferry leaves with one passenger missing. How can a single shot and an offscreen sound reveal who stayed behind without dialogue? Give me a cut point.',
+  'Playable scene': 'A voice on the radio says “wait” as control returns. What should everyone hear, what should only happen if I turn, and how can we test both paths?',
+  'Living character': 'A dock worker recognizes the missing passenger. What will they hide? Give me a short line, how to perform it and one gesture that changes if I ask again.',
+  'Engine problem': 'A single button press opens a door twice after a scene change. Which two events should I log? Suggest a minimal reproduction and one reversible change.',
+  'Platform or film delivery': 'The bell lands late on the target device. How can we separate an export issue from playback? Give me one comparison and one check for side effects.',
+  'Launch plan': 'Our hook is a rescue where you must slow down to save someone. Who would care, which five seconds prove it and how should we measure interest?'
+};
+
 const size = studioLeadership.length + specialistTeams.reduce((n,t)=>n+1+t.specialists.length,0);
 const councils = 'Council of Judges Improvement Council independent review';
 const hints = ['NPCs','Blender','Game engine','Voice','Research','Marketing'];
 
-export function studioTeam(project, query, { scope, enabled, latest, history }, e) {
-  const base='/studio/projects/'+project.id;
-  const path=base+'/team';
+function lineupControls(portable) {
+  return `<details class="tr-files" id="team-files"${portable?' open':''}>
+    <summary>Save or load a lineup</summary>
+    <p id="team-file-summary">One lead and two to six people in order. Only the roles go into the file.</p>
+    <button type="button" id="team-file-save" aria-describedby="team-file-summary" disabled>Save lineup</button>
+    <label for="team-file-open">Open a lineup file</label>
+    <input type="file" accept=".json,application/json" id="team-file-open">
+    <p id="team-file-message" role="status"></p>
+    <ol id="team-file-preview"></ol>
+    <button type="button" id="team-file-use" hidden>Use lineup</button>
+    ${portable?'<p>In a project, open <strong>Team → Save or load a lineup</strong> to brief your crew.</p>':
+      '<p>Loading a lineup leaves the brief and any film or player cues in place.</p>'}
+  </details>`;
+}
+
+export function offlineTeam(e) {
+  return renderTeam(null, '', { history: { activity: new Map(), crews: [] } }, e);
+}
+
+export function studioTeam(project, query, context, e) {
+  return renderTeam(project, query, context, e);
+}
+
+function renderTeam(project, query, { scope, enabled, latest, history }, e) {
+  const portable=project===null;
+  const base=portable?'':'/studio/projects/'+project.id;
+  const path=portable?'#team-directory':base+'/team';
   const searching=Boolean(query);
   const matches=roleSearch(query);
   const leads=new Set(handoffLeads.map(person=>person.id));
@@ -39,7 +73,7 @@ export function studioTeam(project, query, { scope, enabled, latest, history }, 
     const signals=[info?.questions && info.questions+(info.questions===1?' question':' questions'),
       info?.guides && info.guides+(info.guides===1?' guide':' guides')].filter(Boolean);
     return `<li class="tr-member" data-person="${id}"${engineReference(role)?' data-research="engine"':deliveryReference(role)?' data-research="delivery"':''} data-terms="${e(terms(role))}">
-      <div><a href="${path}/${id}">${e(name)}</a>
+      <div>${portable?`<strong data-name>${e(name)}</strong>`:`<a data-name href="${path}/${id}">${e(name)}</a>`}
         ${signals.length?`<small>${e(signals.join(' · '))}</small>`:''}
         <p>${e(focus)}</p></div>
       <div class="tr-select" data-js hidden>
@@ -56,7 +90,7 @@ export function studioTeam(project, query, { scope, enabled, latest, history }, 
       <ul class="tr-members">${member(lead)}${roles.map(member).join('')}</ul></details>`;
   });
   const found=heads.length || groups.some(Boolean) || matches(councils);
-  const choices=(title,ids,index)=>`<option value="${index}" data-ids="${ids.join(',')}">${e(title)}</option>`;
+  const choices=(title,ids,index)=>`<option value="${index}" data-ids="${ids.join(',')}"${examples[title]?` data-example="${e(examples[title])}"`:''}>${e(title)}</option>`;
   const options=history.crews.map(({lead,members},i)=>choices('Recent '+(i+1)+' · '+findSpecialist(lead).name,
     [lead,...members],'recent-'+i));
   const suggest=lineups.map(([title,...ids],index)=>choices(title,ids,'idea-'+index));
@@ -66,21 +100,24 @@ export function studioTeam(project, query, { scope, enabled, latest, history }, 
 
   return `<section class="tr-room" id="studio-team" data-limit="${guidedCrewLimit}">
     <header class="tr-head"><div>
-      <a class="tr-back" href="${base}#conversation">← ${e(project.title)}</a>
-      <h1>Studio team</h1>
+      ${portable?`<p class="cp-brand"><span aria-hidden="true"></span>GameBrain</p>
+      <h1>Crew planner</h1>`:`<a class="tr-back" href="${base}#conversation">← ${e(project.title)}</a>
+      <h1>Studio team</h1>`}
       <p>${studioLeadership.length} project leads <span>·</span> ${specialistTeams.length} departments <span>·</span> ${size} roles</p>
-    </div><nav aria-label="Project">
+    </div>${portable?`<div class="cp-intro"><h2>Plan a handoff offline</h2>
+      <p>Try a starting team or choose your own crew. Follow their handoffs, then save the lineup to use in Studio.</p></div>`:`<nav aria-label="Project">
       <a href="${base}/canvas">Live Canvas</a>
       <a href="${base}/characters">Characters</a>
       <a href="${base}/tools">Find open source tools</a>
-    </nav></header>
+      <a href="/studio/crew-planner.html" download>Download offline planner ↓</a>
+    </nav>`}</header>
     <div class="tr-grid">
       <div class="tr-roster" id="team-directory">
         <form method="get" action="${path}" class="tr-search" role="search" id="team-search">
           <label for="team-query">Find a specialist, department or skill</label>
           <div><input name="q" type="search" id="team-query" value="${e(query)}" placeholder="Try cloth, NPCs or Poly Haven" maxlength="120" autocomplete="off">
           <button type="submit">Find</button></div>
-          <div class="tr-hints">${hints.map(label=>`<a href="${path}?q=${encodeURIComponent(label)}" data-filter="${e(label)}">${e(label)}</a>`).join('')}
+          <div class="tr-hints">${hints.map(label=>`<a href="${portable?path:path+'?q='+encodeURIComponent(label)}" data-filter="${e(label)}">${e(label)}</a>`).join('')}
           <a href="${path}" data-filter="" id="team-clear"${searching?'':' hidden'}>Clear</a></div>
         </form>
         <div class="tr-bar">
@@ -95,19 +132,20 @@ export function studioTeam(project, query, { scope, enabled, latest, history }, 
             <h2>Review councils</h2>
             <p>The Council of Judges checks a revision independently. The Improvement Council compares their findings and proposes a retest.</p>
             ${latest?`<a href="${base}/revisions/${e(latest.id)}/council">Review ${e(latest.label)}</a> · `:''}
-            <a href="${base}#revisions">${latest?'Choose a revision':'Save a revision to start a review'}</a>
+            ${portable?'':`<a href="${base}#revisions">${latest?'Choose a revision':'Save a revision to start a review'}</a>`}
           </section>`:''}
           <p id="team-empty"${found?' hidden':''}>No specialists match. Try a craft or a shorter name.</p>
         </div>
       </div>
       <aside class="tr-desk" id="team-brief" aria-labelledby="brief-title">
         <div class="tr-top"><h2 id="brief-title">Your crew</h2>
-          <a href="#team-question" data-js hidden>Write brief ↓</a></div>
-        <noscript><p>Open any name to talk to that specialist. Enable JavaScript to brief a crew here.</p></noscript>
+          ${portable?'<a href="#team-files" id="team-save-jump" data-js hidden>Save or load ↓</a>':'<a href="#team-question" data-js hidden>Write brief ↓</a>'}</div>
+        ${portable?`<noscript><p>Enable JavaScript to search and assemble your crew offline.</p></noscript>
+        <div id="team-compose" data-js hidden>`:`<noscript><p>Open any name to talk to that specialist. Enable JavaScript to brief a crew here.</p></noscript>
         <form id="team-compose" autocomplete="off" data-js hidden action="${base}/canvas" method="post">
           <input type="hidden" name="scopeId" value="${e(scope?.id??'')}">
           <input type="hidden" name="id" value="${randomUUID()}">
-          <input type="hidden" name="askTeam" value="yes">
+          <input type="hidden" name="askTeam" value="yes">`}
           <label for="team-preset">Start with a team</label>
           <div class="tr-seed">
             <select id="team-preset">
@@ -119,8 +157,12 @@ export function studioTeam(project, query, { scope, enabled, latest, history }, 
           <div id="team-engine" hidden>
             <label for="team-platform">Choose your research specialist</label>
             <select id="team-platform"><option value="">Choose a specialist</option></select>
-            <p>Here the crew plans a test without searching outside Studio.</p>
-            <a id="team-study" target="_blank" rel="noopener" hidden>Investigate with sources ↗</a>
+            ${portable?'<p>Select the person who will interpret the research.</p>':`<p>Here the crew plans a test without searching outside Studio.</p>
+            <a id="team-study" target="_blank" rel="noopener" hidden>Investigate with sources ↗</a>`}
+          </div>
+          <div class="tr-example" id="team-example" hidden>
+            <h3>A starting question</h3><p id="team-sample"></p>
+            ${portable?'':'<button type="button" id="team-example-add">Use this question</button>'}
           </div>
           <label for="team-lead">Lead</label>
           <select id="team-lead" name="handoffLead">
@@ -129,8 +171,25 @@ export function studioTeam(project, query, { scope, enabled, latest, history }, 
           <div class="tr-order-title"><h3>Handoff order</h3><span id="team-size">0 of ${guidedCrewLimit}</span></div>
           <ol id="team-order"></ol>
           <p id="team-guide">Add two to six people. The lead assigns the work and each person sees the last reply.</p>
-          <a href="#team-directory" class="tr-edit">Choose people</a>
-          <label for="team-question">What should they figure out?</label>
+          <a href="#team-directory" class="tr-edit">Choose people ↑</a>
+          <div id="team-people"></div>
+          <details id="team-tour" class="tr-tour" hidden>
+            <summary>Follow a handoff</summary>
+            <label for="team-who">Whose turn?</label>
+            <select id="team-who"></select>
+            <div aria-live="polite" aria-atomic="true">
+              <p id="team-receive"></p>
+              <p id="team-contribute"></p>
+              <p id="team-give"></p>
+            </div>
+            <div class="tr-tour-steps">
+              <button type="button" id="team-prev">← Back</button>
+              <button type="button" id="team-next">Next step →</button>
+            </div>
+            <small>Example only. The lead assigns the work from your own brief in Studio.</small>
+          </details>
+          ${lineupControls(portable)}
+          ${portable?'</div>':`<label for="team-question">What should they figure out?</label>
           <textarea id="team-question" name="brief" required maxlength="${specialistMessageLimit}" rows="4"
             placeholder="What changes if the player waits? Give me a test I can try."></textarea>
           <label class="tr-split"><input type="checkbox" name="watchPlay" value="yes" id="team-split"> Separate film and player cues</label>
@@ -139,20 +198,19 @@ export function studioTeam(project, query, { scope, enabled, latest, history }, 
             <label>Film cue<input name="filmCue" required maxlength="72" placeholder="At the second bell"></label>
             <label>Player action<input name="playCue" required maxlength="72" placeholder="Only when I turn"></label>
           </fieldset>
-          <div id="team-people"></div>
           <p class="tr-disclosure">The brief and replies stay in the project conversation. Saved decisions and guides apply.</p>
           <div id="team-permission">${enabled?`<button id="team-send" type="submit" disabled>${auto?'Start crew now':'Draft mission'}</button>
             <small>${auto?'Scoped YOLO starts this planning mission immediately.':'Review the draft and approve it before anyone starts.'}</small>`:''}</div>
-        </form>
+        </form>`}
         <p id="team-alert" role="status"></p>
-        <div class="tr-setup" id="team-setup"${enabled?' hidden':''}>
+        ${portable?'':`<div class="tr-setup" id="team-setup"${enabled?' hidden':''}>
           <p><a href="${base}/missions?agents=1#scope" target="_blank" rel="noopener">Configure specialist conversations ↗</a> to send this brief using a local text model.</p>
           <button type="button" id="team-check" data-js hidden>Check permissions again</button>
-        </div>
+        </div>`}
         ${recent?`<details class="tr-recent"><summary>Previous handoffs</summary><ol>${recent}</ol>
           <small>Reuse an order above. Earlier briefs and replies stay with those missions.</small></details>`:''}
       </aside>
     </div>
-    <script type="module" src="/team-room.js"></script>
+    ${portable?'':'<script type="module" src="/team-room.js"></script>'}
   </section>`;
 }

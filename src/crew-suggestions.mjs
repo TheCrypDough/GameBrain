@@ -1,5 +1,5 @@
 import { findSpecialist, specialistTeams } from './specialist-roster.mjs';
-import { checkProposalVoice, handoffLeads, guidedCrewLimit } from './creative-guide.mjs';
+import { checkProposalVoice, handoffLeads, guidedCrewLimit, keepTiming } from './creative-guide.mjs';
 import { matchBrief } from './crew-vocabulary.mjs';
 import { normalized } from './crew-search.mjs';
 
@@ -51,9 +51,7 @@ export function suggestCrew(brief) {
   const available=ids.filter(id=>!named.includes(id) && !omitted.includes(id));
   const optional=object({role:list(available),...duty});
   const beats=split ? sceneBeats(brief) : [];
-  const timing=line=>[...line.toLowerCase().matchAll(/\b(?:\d+(?:[.,]\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|twelve|twenty|thirty)\s*(?:milliseconds?|ms|seconds?|secs?|s|frames?|fps|minutes?)\b/gu)]
-    .map(m=>m[0].replace(/\s+/gu,''));
-  const suppliedTiming=new Set(timing(brief));
+  const clock=keepTiming(brief);
   const format=object({
     lead:list(candidates), rationale:sentence,
     ...Object.fromEntries(named.map(id=>[id,object(duty)])),
@@ -88,9 +86,7 @@ export function suggestCrew(brief) {
         throw new Error('Speak directly to the creator. Leave field names out of the response.');
       }
       checkProposalVoice(line);
-      if (split && timing(line).some(value=>!suppliedTiming.has(value))) {
-        throw new Error('Use only the timing in the creator’s brief. Do not add delays or frame counts.');
-      }
+      if (split) clock(line);
       const key=normalized(line);
       if(line.length<sentence.minLength || line.length>sentence.maxLength || key.trim().length<6 || seen.has(key)) throw invalid();
       seen.add(key);

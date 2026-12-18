@@ -4443,3 +4443,170 @@ test('time notes reopen the exact preview frame or captured gameplay clip, inclu
     }
   }
 });
+
+test('Team downloads a project-free planner, previews a lineup and keeps the current brief, cues and permission',
+  {skip:!chrome},async t=>{
+  const {store,project,root,origin,base,request,page}=await fixture(t);
+  const {missions}=store;
+  const route='/studio/crew-planner.html';
+  assert.notEqual((await request(route,undefined,{Cookie:''})).status,200);
+  const download=await request(route);
+  assert.equal(download.status,200);
+  assert.match(download.headers.get('content-disposition'),/attachment; filename="GameBrain-Crew-planner.html"/u);
+  const html=await download.text();
+  assert.ok(!html.includes(project) && !html.includes(store.project(project).title));
+  const tab=await page(375);
+  const errors=[];
+  tab.on('pageerror',error=>errors.push(error.message));
+  let posts=0;
+  tab.on('request',req=>{if(req.method()==='POST')posts++;});
+  const at=id=>tab.locator('#team-'+id);
+  const order=()=>at('order').locator('li').evaluateAll(nodes=>nodes.map(li=>li.dataset.chosen));
+  const brief='The courier hears the bell. Does it belong to the same boat?';
+  const crew={type:'GameBrain crew',version:1,lead:'creative-director',members:['npc-writer','sound-effects-designer','editor']};
+  const exportFromPlanner=async()=>{
+    const file=join(root,'Planner.html');
+    await tab.goto(origin+base+'/team');
+    const [planner]=await Promise.all([tab.waitForEvent('download'),
+      tab.getByRole('link',{name:/Download offline planner/u}).tap()]);
+    await planner.saveAs(file);
+    assert.ok((await readFile(file,'utf8'))===html);
+    const offline=await tab.context().browser().newPage({offline:true,hasTouch:true,viewport:{width:375,height:812}});
+    offline.setDefaultTimeout(5500);
+    offline.on('pageerror',error=>errors.push(error.message));
+    try {
+      await offline.goto((await import('node:url')).pathToFileURL(file).href);
+      await offline.locator('#team-compose').waitFor();
+      await offline.locator('#team-lead').selectOption(crew.lead);
+      for (const role of crew.members) {
+        const person=offline.locator('[data-person="'+role+'"]');
+        const label=await person.locator('[data-name]').textContent();
+        await offline.locator('#team-query').fill(label);
+        await person.locator('[data-add]').tap();
+      }
+      await offline.locator('#team-files summary').tap();
+      await offline.locator('#team-save-jump').tap();
+      const [saved]=await Promise.all([offline.waitForEvent('download'),offline.locator('#team-file-save').tap()]);
+      const bytes=await readFile(await saved.path());
+      assert.deepEqual(JSON.parse(bytes),crew);
+      return bytes;
+    } finally {await offline.context().close();}
+  };
+  const fromPlanner=await exportFromPlanner();
+  const upload=buffer=>at('file-open').setInputFiles({name:'roster.json',mimeType:'application/json',buffer});
+  const policy={workspace:root,agentIds:[specialistConsultant.id],actions:['plan']};
+  for (const mode of ['mission','yolo']) {
+    const scope=missions.saveScope(project,{...policy,mode});
+    const count=missions.list(project).length;
+    await tab.goto(origin+base+'/team?q=Blender');
+    await at('compose').waitFor();
+    assert.equal(await tab.getByRole('link',{name:/Download offline planner/u}).getAttribute('href'),route);
+    await at('preset').selectOption({label:'Short film'});
+    await at('load').tap();
+    const before=await order();
+    assert.match(await at('sample').innerText(),/single shot/u);
+    await at('example-add').tap();
+    assert.equal(await at('question').inputValue(),await at('sample').textContent());
+    assert.ok(await at('example-add').isHidden());
+    assert.equal(missions.list(project).length,count);
+    await at('question').fill(brief);
+    await at('split').check();
+    await tab.getByLabel('Film cue').fill('On the foghorn');
+    await tab.getByLabel('Player action').fill('When I wave');
+    await at('files').locator('summary').tap();
+    const submitted=posts;
+    await upload(Buffer.from(JSON.stringify({...crew,brief})));
+    await at('file-message').getByText(/unchanged/u).waitFor();
+    assert.deepEqual(await order(),before);
+    await upload(fromPlanner);
+    await at('file-use').waitFor();
+    assert.deepEqual(await order(),before);
+    assert.match(await at('file-message').textContent(),/Creative Director/u);
+    assert.deepEqual(await at('file-preview').locator('li').allTextContents(),['NPC Writer','Sound Effects Designer','Editor']);
+    await at('file-use').tap();
+    assert.deepEqual(await order(),crew.members);
+    assert.ok(await at('example').isHidden());
+    assert.equal(await at('lead').inputValue(),crew.lead);
+    assert.equal(await at('question').inputValue(),brief);
+    assert.equal(await at('query').inputValue(),'Blender');
+    assert.equal(await tab.getByLabel('Film cue').inputValue(),'On the foghorn');
+    assert.equal(await tab.getByLabel('Player action').inputValue(),'When I wave');
+    assert.ok(await tab.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    const pending=tab.waitForEvent('download');
+    await at('file-save').tap();
+    const local=await pending;
+    const data=await readFile(await local.path(),'utf8');
+    assert.deepEqual(JSON.parse(data),crew);
+    for (const value of [project,scope,brief,'foghorn','wave']) assert.ok(!data.includes(value));
+    assert.ok((await request(route).then(r=>r.text()))===html);
+    assert.equal(missions.list(project).length,count);
+    assert.equal(posts,submitted);
+    assert.equal(await at('send').textContent(),mode==='mission'?'Draft mission':'Start crew now');
+    await at('send').tap();
+    await tab.waitForURL(origin+base+'/missions/*');
+    const result=missions.details(project,tab.url().split('/').at(-1));
+    assert.equal(result.state,mode==='mission'?'draft':'ready');
+    assert.equal(result.goal,brief);
+    assert.equal(result.canvasQuestion.source.body,'Watch for a signal.');
+    assert.deepEqual(result.canvasQuestion.watchPlay,{film:'On the foghorn',play:'When I wave'});
+    assert.deepEqual(result.tasks.map(task=>task.specialist),['Creative Director','NPC Writer','Sound Effects Designer','Editor']);
+    assert.equal(posts,submitted+1);
+  }
+  assert.deepEqual(errors,[]);
+});
+
+test('a local crew repairs an incomplete pair privately before the next specialist can use it',async t=>{
+  const turns=[];
+  const draft={
+    'storyboard-artist':'Frame the listener beside the radio.',
+    'sound-effects-designer':'Choose a distinct response for the listener.'
+  };
+  const assignment={...draft,'sound-effects-designer':'Start a chime at 3 seconds.'};
+  const broken='Do not forward this cut-off phrase.'.padEnd(320,'Z');
+  const pair={filmDirection:'Show the dial against the empty cabin.',playerResponse:'Reveal a coat hanging behind the cabin door.'};
+  const responses=[assignment,draft,
+    {response:'keep',...pair,playerResponse:broken,reason:'A bright dial might distract from the coat.',next:'Keep the coat movement distinct from the static.'},
+    pair,
+    {response:'change',filmDirection:'Let the last syllable fall into dry static.',playerResponse:'Let the coat buckle hit the wooden door.',
+      reason:'Loud static could hide the metallic tap.',next:'control'}];
+  const {store,project,root,path,request,runner}=await fixture(t,studio=>createProductionRunner({
+    openBot:{async listAgents(){return [];}},
+    localText:createLocalTextRunner({jobs:studio.ollamaJobs,backend:{
+      provider:'ollama',model:'cue:repair',async installedDigest(){return 'c'.repeat(64);},
+      async complete({messages,format}){
+        const packet=JSON.parse(messages[1].content);
+        turns.push({packet,format,messages});
+        return {complete:true,message:{role:'assistant',content:JSON.stringify(responses[turns.length-1])}};
+      }
+    }})
+  }));
+  const {missions}=store;
+  const worker=createMissionWorker({missions,runner,interval:0});
+  const scopeId=missions.saveScope(project,{workspace:root,mode:'yolo',agentIds:[specialistConsultant.id],actions:['plan']});
+  const fields={scopeId,id:randomUUID(),brief:'What can the listener discover when the radio goes quiet?',
+    handoffLead:'creative-director',askTeam:'yes','role-storyboard-artist':'yes','role-sound-effects-designer':'yes',
+    watchPlay:'yes',filmCue:'As the radio falls silent',playCue:'Only when I turn'};
+  const saved=await request(path,fields);
+  assert.equal(saved.status,201);
+  const {id}=await saved.json();
+  for(let turn=0;turn<6;turn++){
+    assert.equal(await worker.tick(),true);
+    await runner.stop();
+  }
+  const {tasks}=missions.details(project,id);
+  assert.equal(tasks.length,3);
+  for (const task of tasks) assert.equal(task.run_state,'completed',task.last_error??task.answer);
+  assert.equal(turns.length,5);
+  assert.equal(turns[0].packet.crew[1].id,'sound-effects-designer');
+  assert.doesNotMatch(turns[0].packet.crew[1].craft,/duration and onset/u);
+  assert.deepEqual(turns[0].packet,turns[1].packet);
+  assert.match(turns[1].messages[0].content,/only the timing/u);
+  assert.deepEqual(turns[2].packet,turns[3].packet);
+  assert.deepEqual(turns[3].format.required,['filmDirection','playerResponse']);
+  assert.equal(turns[4].packet.delegatedTask.previous.text,tasks[1].answer);
+  assert.equal(turns[4].packet.delegatedTask.assignment,draft['sound-effects-designer']);
+  assert.ok(!JSON.stringify(turns).includes('Do not forward'));
+  assert.ok(!JSON.stringify(tasks).includes('3 seconds'));
+  assert.ok(tasks[1].answer.includes('Film · '+fields.filmCue+' — '+pair.filmDirection));
+  assert.ok(tasks[1].answer.includes('Play · '+fields.playCue+' — '+pair.playerResponse));
+});
