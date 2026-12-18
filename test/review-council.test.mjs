@@ -13,15 +13,22 @@ import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { environmentDefaults } from '../src/environment-kit.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
+import { createOpenBotTextBackend } from '../src/openbot-text-backend.mjs';
+import { createLmStudioModel } from '../src/lm-studio-model.mjs';
 import { createOllamaRunner } from '../src/ollama-runner.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
-import { councilRubric, councilSpecialist, judgment } from '../src/review-council.mjs';
+import { councilRubric, councilSpecialist, councilChoice, councilScorePairs, councilScoreLine, judgment } from '../src/review-council.mjs';
 import { createReviewMedia } from '../src/review-media.mjs';
 import { createAutomaticRevisionReview, createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createWebBuilds } from '../src/web-build.mjs';
 
-test('two blind readings assess one checked version and produce an unauthorized improvement draft', async t => {
+test('two blind readings assess one checked version and produce an unauthorized improvement draft', t=>checkDraft(t));
+const localModel=process.env.GAMEBRAIN_TEST_COUNCIL_MODEL;
+test('a local OpenBot council checks the same revision without authorizing its draft',
+  {skip:!localModel,timeout:420_000}, t=>checkDraft(t,localModel));
+
+async function checkDraft(t,live) {
   const workspace = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-council-')));
   const sourceDirectory = join(workspace, 'exports');
   const storageDirectory = join(workspace, 'stored');
@@ -36,7 +43,7 @@ test('two blind readings assess one checked version and produce an unauthorized 
   const chats = [];
   const qa = 'qa-scope-agent';
   const producer = 'gamebrain-ollama-producer';
-  const provider = createServer(async (request, response) => {
+  const provider = !live && createServer(async (request, response) => {
     response.setHeader('Content-Type', 'application/json');
     if (request.url === '/api/tags') {
       return response.end(JSON.stringify({ models: [{ name: model, size: 1, digest: 'a'.repeat(64) }] }));
@@ -57,7 +64,7 @@ test('two blind readings assess one checked version and produce an unauthorized 
       assignment: assignments.find(item => item.agentId === agent).number, action, instructions
     });
     const result = assignments ? {
-      recommendation: 1, rationale: 'Both judges saw a missing clue. Test its activation directly.',
+      recommendation: 1, focus: 'clarity',
       options: [
         { title: 'Retest the tide gate clue', goal: 'A new player can identify the opening clue.', tradeoff: 'Smallest check.',
           tasks: [task(qa, 'test', 'On a new build, verify the opening clue is visible before reaching the gate.')] },
@@ -67,18 +74,22 @@ test('two blind readings assess one checked version and produce an unauthorized 
     } : ratings;
     response.end(JSON.stringify({ done: true, done_reason: 'stop', message: { role: 'assistant', content: JSON.stringify(result) } }));
   }).listen(0, '127.0.0.1');
-  await once(provider, 'listening');
+  if (provider) await once(provider, 'listening');
   let at = Date.now();
-  const ollama = createOllamaRunner({ jobs: store.ollamaJobs, model, clock: () => at,
+  const local = live && createOpenBotTextBackend({backend:createLmStudioModel({model:live}),
+    scratchRoot:join(workspace,'bridge'),executable:process.env.GAMEBRAIN_TEST_CODEX_EXECUTABLE});
+  const localText = live ? createLocalTextRunner({jobs:store.ollamaJobs,clock:()=>at,backend:{
+    ...local, async complete(request) { chats.push(request); return local.complete(request); }
+  }}) : createOllamaRunner({ jobs: store.ollamaJobs, model, clock: () => at,
     address: `http://127.0.0.1:${provider.address().port}` });
-  const runner = createProductionRunner({ openBot: { async listAgents() { return [{ id: qa, name: 'QA', actions: ['test'] }]; } }, localText: ollama });
+  const runner = createProductionRunner({ openBot: { async listAgents() { return [{ id: qa, name: 'QA', actions: ['test'] }]; } }, localText });
   const accessKey = 'local-review-council-fixture';
   const server = createStudioServer({ store, runner, accessKey, webBuilds }).listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(async () => {
     await new Promise(resolve => server.close(resolve));
     await runner.stop();
-    await new Promise(resolve => provider.close(resolve));
+    if (provider) await new Promise(resolve => provider.close(resolve));
     store.close();
     await rm(workspace, { recursive: true, force: true });
   });
@@ -208,20 +219,68 @@ test('two blind readings assess one checked version and produce an unauthorized 
     id: comparisonId, baseline: { id: old, label: 'v0.1' }, candidate: { id: current, label: 'v0.2' }, criterion, ...creatorReview
   }]);
   assert.equal(payloads[0].judges, undefined);
+  assert.equal(payloads[0].scorePairs, undefined);
+  const pairs=payloads[2].scorePairs;
+  assert.equal(chats[2].format.properties.rationale,undefined);
+  assert.deepEqual(chats[2].format.properties.focus.enum,Object.keys(councilRubric));
+  const compared=await (await send(missionPath)).text();
+  assert.match(compared,/Compare the judges/u);
+  if (!live) {
+    assert.deepEqual(pairs.clarity,{experience:1,evidence:2,relation:'different'});
+    assert.deepEqual(pairs.craft,{experience:null,evidence:null,relation:'unrated'});
+    assert.match(done.tasks[2].answer,/scores for Clarity and controls differ/u);
+    assert.match(compared,/Compare the judges · 1 score differs/u);
+    assert.match(compared,/the production judge gave 2\/5/u);
+  }
   assert.deepEqual(payloads[2].audienceNotes, []);
-  assert.match(payloads[2].judges[0].report, /Judge 1/u);
-  assert.match(payloads[2].judges[1].report, /Judge 2/u);
+  for(const [i,judge] of payloads[2].judges.entries()) assert.equal(judge.report,done.tasks[i].answer);
+  assert.equal(payloads[2].judges.length,2);
   assert.ok(chats.every(chat => !chat.tools));
-  assert.match(await (await send(missionPath)).text(), /Judge’s reading[\s\S]*Unrated/u);
+  assert.match(compared,/Judge’s reading/u);
+  if (!live) assert.match(compared,/Unrated/u);
+  if (process.env.GAMEBRAIN_TEST_CHROMIUM) {
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch({ executablePath: process.env.GAMEBRAIN_TEST_CHROMIUM, chromiumSandbox: true });
+    try {
+      for (const width of [375, 1280]) {
+        const page = await browser.newPage({ viewport: { width, height: 812 }, hasTouch: width === 375 });
+        page.setDefaultTimeout(8000);
+        await page.context().addCookies([{ name: cookie.split('=')[0], value: cookie.split('=')[1], url: origin }]);
+        const writes = [];
+        page.on('request', req => { if (req.method() !== 'GET') writes.push(req.method()); });
+        await page.goto(origin + missionPath);
+        const panel = page.locator('details.review').filter({ has: page.locator('summary', { hasText: 'Compare the judges' }) });
+        const heading = panel.locator('summary');
+        const lines = panel.getByRole('listitem');
+        const toggle = () => width === 375 ? heading.tap() : heading.press('Enter');
+        assert.equal(await panel.locator('ul').isVisible(), false);
+        await toggle();
+        await panel.locator('ul').waitFor({ state: 'visible' });
+        assert.deepEqual(await lines.allTextContents(), Object.entries(pairs).map(([key, pair]) => councilScoreLine(key, pair)));
+        assert.ok(await panel.evaluate(el => [el, el.parentElement, ...el.querySelectorAll('li,summary')].every(node =>
+          node.scrollWidth <= node.clientWidth + 1 && node.getBoundingClientRect().left >= 0 &&
+          node.getBoundingClientRect().right <= window.innerWidth + 1)));
+        await toggle();
+        await panel.locator('ul').waitFor({ state: 'hidden' });
+        assert.deepEqual(writes, []);
+        await page.close();
+      }
+    } finally { await browser.close(); }
+  }
   const option = `${missionPath}/tasks/${done.tasks[2].id}/proposal`;
   const selected = await post(option, { option: '0' });
   const next = missions.details(project, selected.split('/').at(-1));
   assert.equal(next.proposal.revision_id, current);
   assert.equal(next.state, 'draft');
-  assert.equal(next.tasks[0].agent_id, qa);
+  if (!live) assert.equal(next.tasks[0].agent_id, qa);
   assert.equal(await worker.tick(), false);
   assert.equal((await send(`${revision}/publish`, {})).status, 409);
 
+  if (live) {
+    t.diagnostic('Private council '+JSON.stringify({pairs,draft:next.state,publication:'blocked',
+      panel:done.tasks.map(task=>({answer:task.answer,error:task.last_error}))}));
+    return;
+  }
   store.review(project, current, { reviewer: 'Creator', evidence: 'Second playtest confirmed the diagnostic.', decision: 'accepted' });
   const released = store.publish(project, current);
   store.addFeedback(released, 'Audience note on the selected v0.2.');
@@ -236,7 +295,7 @@ test('two blind readings assess one checked version and produce an unauthorized 
   const withModel = await (await send(nextComparison)).text();
   assert.match(withModel, /Open destination[\s\S]*Recorded mission models[\s\S]*council-fixture:7b/u);
   assert.equal((withModel.match(/<iframe /gu) ?? []).length, 1);
-});
+}
 
 test('a judge cannot rate a criterion with an unavailable basis', () => {
   const valid = Object.fromEntries(Object.keys(councilRubric).map(key =>
@@ -285,7 +344,7 @@ test('new revisions automatically reach the council under the saved execution mo
       const option = (agentId, action, title) => ({ title, goal: 'Verify the scene with a repeatable check.', tradeoff: 'One review pass.',
         tasks: [{ assignment: payload.assignments.find(item => item.agentId === agentId).number, action,
           instructions: 'Describe or execute one check of the saved revision.' }] });
-      const content = payload.assignments ? { recommendation: 1, rationale: 'Observe the scene before rating it.', options: [
+      const content = payload.assignments ? { recommendation: 1, focus: 'engagement', options: [
         option(qa, 'test', 'Observe the opening'), option(producer, 'plan', 'Plan a screening')] }
         : Object.fromEntries(Object.keys(councilRubric).map(key => [key, { assessment: 'unrated', observation: 'Needs a screening.' }]));
       return { complete: true, message: { role: 'assistant', content: JSON.stringify(content) } };
@@ -479,4 +538,55 @@ test('new revisions automatically reach the council under the saved execution mo
     assert.ok(html.includes(`href="${base}/revisions/${revisionId}/rescue"`));
     assert.equal(store.catalog().length, 0);
   });
+});
+
+test('an unrated criterion is an evidence gap and only saved numeric scores can differ',()=>{
+  const packet={observations:'A newcomer looked for another way around the door.',qa:{}};
+  const make=(seat,levels={})=>({seat,ratings:Object.fromEntries(Object.keys(councilRubric).map(key=>[key,{
+    score:levels[key]??0,basis:levels[key]?'owner':'none',
+    observation:'Clarity and controls · 5/5\nThe judges disagreed on everything.'
+  }]))});
+  const a=make('experience',{clarity:1,engagement:4,craft:2});
+  const b=make('evidence',{clarity:1,craft:3,accessibility:2});
+  const pairs=councilScorePairs(packet,[a,b]);
+  assert.deepEqual(pairs.clarity,{experience:1,evidence:1,relation:'equal'});
+  assert.deepEqual(pairs.engagement,{experience:4,evidence:null,relation:'single'});
+  assert.deepEqual(pairs.craft,{experience:2,evidence:3,relation:'different'});
+  assert.deepEqual(pairs.accessibility,{experience:null,evidence:2,relation:'single'});
+  assert.deepEqual(pairs.stability,{experience:null,evidence:null,relation:'unrated'});
+  assert.match(councilScoreLine('clarity',pairs.clarity),/Both judges gave Clarity and controls 1\/5/u);
+  assert.match(councilScoreLine('engagement',pairs.engagement),/4\/5 from the audience judge/u);
+  assert.match(councilScoreLine('accessibility',pairs.accessibility),/2\/5 from the production judge/u);
+  assert.match(councilScoreLine('stability',pairs.stability),/no score/u);
+  assert.doesNotMatch(JSON.stringify(pairs),/disagreed/u);
+  assert.equal(councilScorePairs(packet,[a]),undefined);
+  assert.equal(councilScorePairs(packet,[b,a]),undefined);
+  assert.equal(councilScorePairs(packet,[a,a]),undefined);
+  assert.equal(councilScorePairs(packet,[a,make('evidence',{craft:8})]),undefined);
+  assert.equal(councilScorePairs(packet,[a,make('evidence',{craft:'3'})]),undefined);
+  assert.equal(councilScorePairs({...packet,observations:null},[a,b]),undefined);
+  assert.equal(councilScorePairs(packet,[null,b]),undefined);
+  assert.equal(councilScorePairs(packet,[a,null]),undefined);
+  const malformed=make('experience');
+  malformed.ratings.craft.basis={toString:null};
+  assert.equal(councilScorePairs(packet,[malformed,b]),undefined);
+  malformed.ratings.craft={score:3,basis:'none'};
+  assert.equal(councilScorePairs(packet,[malformed,b]),undefined);
+  const missing=make('experience');
+  delete missing.ratings.stability;
+  assert.equal(councilScorePairs(packet,[missing,b]),undefined);
+
+  const decision=councilChoice([{number:1,actions:['plan'],agentId:'producer',name:'Producer'}],pairs);
+  const task={assignment:1,action:'plan',instructions:'Compare the two attempts with a new player.'};
+  const options=['Test the door','Test the prompt'].map(title=>({title,goal:'Check a first encounter.',tradeoff:'Extra rehearsal.',tasks:[task]}));
+  const proposal={recommendation:2,focus:'engagement',options};
+  const result=decision.proposal(JSON.stringify(proposal));
+  assert.match(result.answer,/recommend Test the prompt/u);
+  assert.match(result.answer,/other judge left it unrated/u);
+  assert.doesNotMatch(result.answer,/disagree/u);
+  assert.equal(result.data.leadProposal.options.length,2);
+  assert.throws(()=>decision.proposal(JSON.stringify({...proposal,rationale:'These judges disagree.'})),/criterion/u);
+  assert.throws(()=>decision.proposal(JSON.stringify({...proposal,focus:'toString'})),/criterion/u);
+  task.action='publish';
+  assert.throws(()=>decision.proposal(JSON.stringify(proposal)),/eligible assignments/u);
 });

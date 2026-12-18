@@ -3,7 +3,7 @@ import { flightInputs, hasFlightCourse, hasRescue, seaInputs } from './flight-so
 import { coordinates, rehearseRescue } from './rescue-rehearsal.mjs';
 import { rehearseFlight } from './flight-rehearsal.mjs';
 import { checkFlightRuntime, checkRescueRuntime, FlightRuntimeMismatch, RescueRuntimeMismatch } from './flight-runtime.mjs';
-import { leadProposal } from './lead-review.mjs';
+import { leadProposal, leadProposalFormat } from './lead-review.mjs';
 import { verifyCaptions } from './captions.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 import { webBuildFingerprint } from './web-build.mjs';
@@ -46,7 +46,7 @@ export const councilSeats = {
   evidence: { name: 'Production Evidence Judge',
     guidance: 'Look closely at craft consistency, stability, accessibility and what the evidence can actually establish.' },
   improvement: { name: 'Improvement Council',
-    guidance: 'Reconcile both judge readings and the version-bound audience notes. Identify the main disagreement or gap in your rationale. Offer two distinct scoped improvements. Give each one a testable goal, tradeoff and ordered tasks with the evidence needed to verify the fix on a new revision.' }
+    guidance: 'Reconcile both judge readings and the version-bound audience notes. Compare the recorded scores. An absent rating is a gap in evidence. Select the criterion that most needs a retest. Offer two distinct scoped improvements. Give each one a testable goal, tradeoff and ordered tasks with the evidence needed to verify the fix on a new revision.' }
 };
 export const councilRubric = {
   clarity: 'Clarity and controls',
@@ -237,6 +237,68 @@ export function simulationReview(council) {
             instructions: `Plan a human playtest for ${weather}. ${title}. ${route}${fixed} Set a pass threshold first. Record ${plan.measure} in both runs.` }] };
       });
       return leadProposal(planners, JSON.stringify({ recommendation: result.recommendation, rationale: result.rationale, options }), 'Improvement Council');
+    }
+  };
+}
+
+// Only the saved, validated ratings can establish a score difference.
+// A free-text observation can quote a score or disagree with a peer.
+export function councilScorePairs(packet, readings) {
+  if (!Array.isArray(readings) || readings.length!==2 ||
+      readings[0]?.seat!=='experience' || readings[1]?.seat!=='evidence') return;
+  const pairs={};
+  for (const key of Object.keys(councilRubric)) {
+    const allowed=allowedAssessments(packet,key);
+    const scores=[];
+    for (const {ratings} of readings) {
+      const value=ratings?.[key];
+      if (typeof value?.basis !== 'string' || !Number.isInteger(value.score)) return;
+      const name=value.basis==='none'?'unrated':value.basis+'-'+value.score;
+      const match=allowed.get(name);
+      if (!match || match.score!==value.score || match.basis!==value.basis) return;
+      scores.push(match.score || null);
+    }
+    const [experience,evidence]=scores;
+    const relation=experience===null && evidence===null?'unrated':
+      experience===null || evidence===null?'single':experience===evidence?'equal':'different';
+    pairs[key]={experience,evidence,relation};
+  }
+  return pairs;
+}
+
+export function councilScoreLine(key, pair) {
+  const label=councilRubric[key];
+  const {experience,evidence,relation}=pair;
+  if (relation==='unrated') return label+' received no score from either judge.';
+  if (relation==='single') return `${label} received ${experience || evidence}/5 from the ${experience?'audience':'production'} judge. The other judge left it unrated.`;
+  if (relation==='equal') return `Both judges gave ${label} ${experience}/5.`;
+  return `The scores for ${label} differ. The audience judge gave ${experience}/5 and the production judge gave ${evidence}/5.`;
+}
+
+const councilRetest = {
+  clarity:'Can someone new follow the intended action without a hint?',
+  engagement:'When does a fresh audience member want to continue, pause or leave?',
+  craft:'Where, if anywhere, does the intended effect break between two moments?',
+  stability:'Can another tester repeat the result on the same build and target?',
+  accessibility:'Can someone using another input or sensory channel follow the same action?'
+};
+
+// The model owns the priority, both options and their tradeoffs. Studio
+// supplies the fact about the selected score and its follow-up question.
+export function councilChoice(assignments,pairs) {
+  const plan=leadProposalFormat(assignments);
+  const format=object({recommendation:plan.properties.recommendation,
+    focus:{type:'string',enum:Object.keys(councilRubric)},options:plan.properties.options});
+  return {
+    format,
+    proposal(answer) {
+      let result;
+      try {result=JSON.parse(answer);} catch { /* Report an invalid proposal below. */ }
+      const key=result?.focus;
+      if (typeof key!=='string' || !Object.hasOwn(councilRubric,key) || Object.hasOwn(result,'rationale'))
+        throw new Error('Choose a review criterion for these mission options. Start a new council review.');
+      const rationale=councilScoreLine(key,pairs[key])+' '+councilRetest[key];
+      return leadProposal(assignments,JSON.stringify({...result,rationale}),councilSeats.improvement.name);
     }
   };
 }

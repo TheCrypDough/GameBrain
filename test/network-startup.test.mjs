@@ -181,7 +181,7 @@ async function exercise(t, registeredRuntime) {
         const plan = payload.assignments?.find(item => item.agentId === producer).number;
         const build = payload.assignments?.find(item => item.agentId === agentId).number;
         const answer = payload.judges ? {
-          recommendation: 1, rationale: 'Confirm the startup discrepancy before repeating the check.',
+          recommendation: 1, focus: 'stability',
           options: [
             { title: 'Investigate the missing startup line', goal: 'Explain the failed assertion.', tradeoff: 'Gather context first.',
               tasks: [{ assignment: plan, action: 'plan', instructions: 'Trace when the player emits its startup log.' }] },

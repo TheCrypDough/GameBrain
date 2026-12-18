@@ -48,7 +48,7 @@ import { androidStartupSpecialist, androidStartupTarget, canRunAndroidStartup } 
 import { unrealBuildSpecialist } from './unreal-desktop.mjs';
 import { canConveneLeads, canPlanCanvasReply, leadReviewTeam, leadScopeMessage, nominatedAssignments, projectLeadId, reviewTeam, studioLead } from './lead-review.mjs';
 import { councilSkillIds, roleSkill } from './role-skills.mjs';
-import { canConveneCouncil, councilSeats, councilSpecialist } from './review-council.mjs';
+import { canConveneCouncil, councilScorePairs, councilSeats, councilSpecialist } from './review-council.mjs';
 import { createSpecialistConversations, specialistMessageLimit } from './specialist-conversations.mjs';
 import { selectedReply } from './crew-clarification.mjs';
 import { selectAdvice } from './advice-check.mjs';
@@ -8072,13 +8072,23 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const carryBrief = input?.rehearsalRequest?.comparisonId && claim.position > 2;
       const prior = db.prepare(`
         SELECT t.specialist, r.answer, json_extract(t.input, '$.leadReview.roleId') AS department,
-          json_extract(j.result, '$.departmentAdvice.nominee') AS nominee
+          json_extract(j.result, '$.departmentAdvice.nominee') AS nominee,
+          json_extract(t.input, '$.council.seat') AS council_seat,
+          json_extract(j.result, '$.councilJudgment') AS council_judgment
         FROM mission_task t JOIN mission_run r ON r.task_id = t.id
         LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.provider = 'ollama' AND j.status = 'completed'
         WHERE t.mission_id = ? AND t.position < ? AND r.state = 'completed'
           AND (NOT ? OR t.position = 1)
         ORDER BY t.position DESC LIMIT ?
       `).all(claim.mission_id, claim.position, useLaunchLead ? 1 : 0, priorLimit + (carryBrief ? 1 : 0));
+      if (input?.council?.seat==='improvement') {
+        const readings=prior.toReversed().map(row=>({
+          seat:row.council_seat, ratings:row.council_judgment && JSON.parse(row.council_judgment)
+        }));
+        const pairs=councilScorePairs(input.council.packet,readings);
+        if (!pairs) return { blockedReason:'Start a new council review with two saved judge readings.' };
+        input.council.scorePairs=pairs;
+      }
       if (carryBrief) input.specialistWork.rehearsalReview.projectBrief = prior.pop().answer;
       if (input?.leadReview?.roundtable && input.leadReview.assignments && !input.roundtableRecipes) {
         const nominees = prior.toReversed().filter(report => departmentNominees(report.department).some(role => role.id === report.nominee));
