@@ -61,13 +61,21 @@ The four studio leaders, thirteen department heads and 153 specialists each have
 
 ### Ask a colleague to check one reply
 
+Open **Installed skill → Three checks you can try** in a specialist’s conversation. Each [handoff](../src/skill-peer-tests.mjs) has three questions with a specific way to test each one. Reading them requires no model or mission. For example, the Film Director and Storyboard Artist can trace who sees a clue, test a change of intention without dialogue, or follow screen direction through a moving shot.
+
 On a completed private reply, select **Get a second opinion**. With Plan enabled, each of the 170 callable roles suggests one colleague. For example, ask the Menu and HUD Specialist about a store that triggers a dodge when you close it. If the first reply covers only the selected item, ask the Controls Designer whether keeping Back held can still trigger a roll. For a one-take film, the Film Director can ask the Storyboard Artist to check who can see the clue.
 
 The preview shows the original question and full answer, the current check and handoff for that role, and the reviewer's own skill. Expand **What goes to the local model** for the selected reviewer guides, local model setting and current project decisions. Only the selected exchange crosses conversations. Other messages, the original author’s guides and the Canvas brief stay out of the review. Put any missing constraint in **Review focus**. Cancel sends nothing.
 
 Mission mode saves a draft for your approval. Scoped YOLO can start a review when you submit. If the source or settings change before submission, reopen the preview.
 
-The reviewer makes two local passes. First they propose a test from your question and review focus without seeing the answer. Then they check the exact answer without seeing the first pass. The reviewer's own selected guides and the project's applicable decisions go to both passes. Studio displays the question and answer lines they selected using your saved text. Compare the reviewer’s question and suggested test against those lines. Studio leaves the decision to you. The two roles can use the same model and both can make the same mistake. Only a rehearsal supplies evidence.
+Open **See all 3 checks** before submitting. The reviewer selects from this exact edition of the Studio questions and tests. A new review uses up to three local passes.
+
+1. The model compares your question and review focus with the available checks. If it finds no fit, the review stops here. You can inspect the options or ask a separate question.
+2. The reviewer selects a line from your brief and a test without seeing the proposed answer.
+3. The reviewer reads the proposal without seeing the previous selection. They choose a line and a check on that reply. The last two passes each include both roles’ methods, the reviewer’s selected guides and applicable project decisions.
+
+If you see **Two different checks**, the pass on the brief and the pass on the reply picked different tests. Read the condition in each question. For example, a jump that happens twice on a second scene visit calls for counting callbacks at the same canvas size. A check for missed taps after resizing can wait. Either pass may find no match. Studio displays the passages using your actual saved text. Both roles can use the same model. It may miss a suitable test or pick the wrong one. Try the check yourself and judge the result. Reviews already approved before the three checks were added retain their earlier two-pass format.
 
 The reviewer’s private thread keeps a copy of the exchange beside the result. Reviews cannot forward themselves. Sharing the new reply to Canvas leaves the original in its private thread. Read the reply first because it can quote the source. The three council seats still review specific revisions separately.
 
