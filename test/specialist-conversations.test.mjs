@@ -225,7 +225,9 @@ test('the Storyboard Artist uses the exact accepted cue lines from this project,
     const download=screen.getByRole('button',{name:'Download Blender and Godot kit'});
     const [saved]=await Promise.all([screen.waitForEvent('download'),download.tap()]);
     assert.equal(saved.suggestedFilename(),'the-second-bell-cameras.zip');
-    assert.deepEqual(await readFile(await saved.path()),zipped);
+    // A failed deepEqual on multi-megabyte binary data can produce a
+    // prohibitively large diff. Check every byte with bounded diagnostics.
+    assert.ok((await readFile(await saved.path())).equals(zipped),'The downloaded kit changed');
     for(const standalone of [false,true]) {
       if (standalone) {
         await ctx.setOffline(true);
@@ -256,10 +258,10 @@ test('the Storyboard Artist uses the exact accepted cue lines from this project,
       assert.match(await screen.locator('#camera-tip').textContent(),/Play camera · Frame 75/u);
       assert.equal(await screen.locator('#position').inputValue(),'75');
       const alternate=await picture.screenshot();
-      assert.notDeepEqual(shot,alternate);
+      assert.ok(!shot.equals(alternate),'The two camera views must differ');
       await film.tap();
       assert.equal(await screen.locator('#position').inputValue(),'75');
-      assert.deepEqual(await picture.screenshot(),shot);
+      assert.ok((await picture.screenshot()).equals(shot),'Returning to the film camera must restore the identical image');
       await screen.locator('#play').tap();
       assert.equal(await selected(play),'true');
       await screen.waitForFunction(()=>document.querySelector('#position').valueAsNumber>54);
