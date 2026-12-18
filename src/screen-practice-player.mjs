@@ -1,4 +1,4 @@
-import { cutRate, cutLength, cutAt, splitCut, cutFrames, fitStill } from './skill-cut.mjs';
+import { cutRate, cutLength, cutAt, splitCut, cutFrames, fitStill, cutSupply, supplyNote, frameCount } from './skill-cut.mjs';
 
 function layoutPractice(root,field) {
   const view=root.querySelector('.sp-view');
@@ -119,6 +119,35 @@ function cutPractice(root,field) {
   const first=()=>order.value;
   const second=()=>order.value==='A'?'B':'A';
   const label=k=>frames[k].title.value.trim();
+  const fit=field('fit'),inventory=field('inventory');
+  let stock;
+  function checkLengths(){
+    stock=undefined;
+    fit.hidden=true;
+    inventory.textContent='';
+    if(!cut)return;
+    const boxes=[frames[first()].available,frames[second()].available];
+    if(boxes.every(el=>el.value==='' && !el.validity.badInput))return;
+    if(boxes.some(el=>el.value==='' || !el.validity.valid)){
+      inventory.textContent='Enter positive whole frame counts for both shots, or leave both blank.';
+      stock=null;
+      return;
+    }
+    const counts=boxes.map(el=>el.valueAsNumber);
+    const {nearest}=cutSupply(duration.valueAsNumber,cut.first,...counts);
+    inventory.textContent=supplyNote(duration.valueAsNumber,cut.first,...counts);
+    stock={nearest,counts};
+    if(nearest!==null && nearest!==cut.first){
+      fit.textContent='Move to frame '+nearest;
+      fit.hidden=false;
+    }
+  }
+  fit.addEventListener('click',()=>{
+    if(!stock || stock.nearest===null)return;
+    split.value=slider.value=String(stock.nearest);
+    update();
+    split.focus();
+  });
   function placeTitle(){
     const card=field('label');
     const overflow=card.scrollHeight>card.clientHeight || card.scrollWidth>card.clientWidth;
@@ -166,14 +195,14 @@ function cutPractice(root,field) {
       }
       cut=cutFrames(seconds,split.valueAsNumber);
       field('mark').textContent=cut.first+' · '+cutAt(cut.first);
-      room.textContent='Shot '+first()+' needs '+cut.first+' frames. Shot '+second()+' needs '+cut.second+
-        '. Check both have enough usable frames before cutting.';
+      room.textContent='Shot '+first()+' needs '+frameCount(cut.first)+'. Shot '+second()+' needs '+frameCount(cut.second)+'.';
     }catch(e){
       cut=undefined;
       room.textContent=e instanceof RangeError?e.message:'Check the timing.';
       field('mark').textContent='';
     }
     for(const node of [split,slider,play,join,save])node.disabled=!cut;
+    checkLengths();
     swap.hidden=other===undefined;
     swap.disabled=!cut || other===cut.first;
     swap.textContent=swap.hidden?'Switch timing':swap.disabled?'Frame '+other+' saved':'Use frame '+other;
@@ -182,7 +211,9 @@ function cutPractice(root,field) {
   for(const box of root.querySelectorAll('[data-still]')){
     const node=key=>box.querySelector('[data-'+key+']');
     const input=node('image'),pan=node('pan'),crop=node('crop'),title=node('title'),status=node('image-state');
-    const shot=frames[box.dataset.still]={title,pan,reset};
+    const available=node('available');
+    available.addEventListener('input',()=>{pause();checkLengths()});
+    const shot=frames[box.dataset.still]={title,pan,reset,available};
     let turn=0;
     function reset(){
       turn++;
@@ -263,7 +294,10 @@ function cutPractice(root,field) {
       pause();
       if(!cut || !label('A') || !label('B'))throw new Error('Fill in both descriptions and set a duration.');
       if(label('A').toLowerCase()===label('B').toLowerCase())throw new Error('Use a different description for each shot.');
-      return `Review this silent vertical cut at 24 fps for ${duration.valueAsNumber} seconds.\nFirst shot · ${label(first())}\nSecond shot · ${label(second())}\nThe second shot begins at frame ${cut.first}. Keep the order and use only these shots. Suggest another timing and a phone test.`;
+      checkLengths();
+      if(stock===null)throw new Error(inventory.textContent);
+      const limits=stock?'\nUsable frames · first '+stock.counts[0]+', second '+stock.counts[1]+'. No repeats, holds or speed changes.':'';
+      return `Review this silent vertical cut at 24 fps for ${duration.valueAsNumber} seconds.\nFirst shot · ${label(first())}\nSecond shot · ${label(second())}\nThe second shot begins at frame ${cut.first}. Keep the order and use only these shots. Suggest another timing and a phone test.`+limits;
     }
   };
 }

@@ -41,6 +41,7 @@ const caption=`<div class="sp-layout">
 function picture(side,name) {
   return `<fieldset class="sp-shot" data-still="${side}"><legend>Shot ${side}</legend>
     <label>Description<input data-title value="${name}" maxlength="72" autocomplete="off"></label>
+    <label>Usable frames at 24 fps<input type="number" min="1" max="999999" step="1" placeholder="Unknown" data-available></label>
     <label>Optional still<input data-image type="file" accept="image/png,image/jpeg,image/webp"></label>
     <div data-crop hidden>
       <label>Crop position<input type="range" min="0" max="100" value="50" data-pan></label>
@@ -69,12 +70,15 @@ const trailer=`<div class="sp-layout sp-trailer">
       <button class="quiet" type="button" data-swap hidden>Switch timing</button>
     </div>
     <p class="sp-status" role="status" data-room></p>
+    <p class="sp-inventory" role="status" data-inventory></p>
+    <button type="button" class="quiet" hidden data-fit>Fit the cut</button>
   </div>
   <div class="sp-settings">
     <div class="sp-options">
       <label>Seconds<input type="number" min="2" max="60" step="1" data-duration value="6"></label>
       <label>Opens on<select data-order><option value="A">Shot A</option><option value="B">Shot B</option></select></label>
     </div>
+    <p>Enter both usable lengths to check the edit at normal speed. Leave both blank for a timing sketch. The mockup uses stills.</p>
     <div class="sp-sources">${picture('A','An empty radio chair')}${picture('B','A light across the water')}</div>
     <p>Only choose stills you have permission to use. Preview a JPEG, PNG or WebP here, up to 8 MiB and 24 megapixels each. Neither image goes into the question.</p>
   </div>

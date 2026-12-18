@@ -1,3 +1,4 @@
+import { footageReview } from './skill-footage.mjs';
 import { provisionalTransfer } from './skill-handoff.mjs';
 import { screenReview } from './skill-screen.mjs';
 import { briefReview } from './skill-briefs.mjs';
@@ -245,19 +246,21 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     const guideContext = guides.length ? { guides } : {};
     const board = consultation?.panelId && panelPlan(consultation,input.projectDecisions);
     const shortLimit = consultation?.maxWords;
-    const context={limit:shortLimit,guides,decisions:input.projectDecisions,brief:consultation?.brief};
+    const context={limit:shortLimit,guides,decisions:input.projectDecisions,brief:consultation?.brief,
+      history:input.context.specialistHistory};
     const replyReview = method && consultation && !board
       ? ruleReview(role.id,input.context.instructions,context) ??
         claimReview(role.id,input.context.instructions,context) ??
         traceReview(role.id, input.context.instructions, context) ??
         sourceReview(role, input.context.instructions, guides, shortLimit) ??
         choiceReview(role, input.context.instructions, context) ??
-        provisionalTransfer(role.id,input.context.instructions,{...context,history:input.context.specialistHistory}) ??
+        provisionalTransfer(role.id,input.context.instructions,context) ??
+        footageReview(role.id,input.context.instructions,context) ??
         screenReview(role.id,input.context.instructions,context) ??
         briefReview(role.id,input.context.instructions,context) ??
         draftReview(role, input.context.instructions, shortLimit) : undefined;
-    // A self-contained invitation or one-line draft can stand on its
-    // own without adding the project title and pitch to the writing brief.
+    // When the owner supplies all material, keep the pitch and title
+    // from adding fictional details to the draft or the shot list.
     const consultationContext = consultation && { ...(!replyReview?.omitProject && {project:consultation.project}),
       ...guideContext, canvasBrief: consultation.brief,
       history: input.context.specialistHistory, question: input.context.instructions,

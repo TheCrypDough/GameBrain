@@ -1,5 +1,5 @@
 import { options } from './skill-choices.mjs';
-import { cutFrames, cutRate, splitCut } from './skill-cut.mjs';
+import { cutFrames, cutRate, splitCut, cutSupply, frameCount, supplyNote } from './skill-cut.mjs';
 
 // Simple closed-material briefs. For a sequence with more shots, explicit
 // timing, performance notes, a fixed order or another format, let the
@@ -58,20 +58,64 @@ export function cutBrief(q) {
 // The rehearsal offers an editable draft. Keep the supplied order if its
 // whole format survives, and never send a still or its local filename.
 export function retimeBrief(q) {
-  const parts=/^Review this silent vertical cut at 24 fps for ([1-9]\d?) seconds\.\r?\nFirst shot · ([^\r\n]{1,72})\r?\nSecond shot · ([^\r\n]{1,72})\r?\nThe second shot begins at frame ([1-9]\d{0,3})\. Keep the order and use only these shots\. Suggest another timing and a phone test\.$/u.exec(q);
-  if(!parts)return;
-  const [,duration,a,b,frame]=parts;
-  const seconds=Number(duration),cut=Number(frame);
-  if(seconds<2 || seconds>60 || cut>=seconds*cutRate || !a.trim() || !b.trim() || a.trim()===b.trim())return;
-  return {seconds,shots:[a,b],cut};
+  const lines=q.split(/\r?\n/u);
+  if(lines.length!==4 && lines.length!==5)return;
+  const header=/^Review this silent vertical cut at 24 fps for ([1-9]\d?) seconds\.$/u.exec(lines[0]);
+  const a=lines[1].match(/^First shot · (.{1,72})$/u)?.[1].trim();
+  const b=lines[2].match(/^Second shot · (.{1,72})$/u)?.[1].trim();
+  const move=/^The second shot begins at frame ([1-9]\d{0,3})\. Keep the order and use only these shots\. Suggest another timing and a phone test\.$/u.exec(lines[3]);
+  if(!header || !move || !a || !b || a.toLowerCase()===b.toLowerCase())return;
+  const seconds=Number(header[1]),cut=Number(move[1]);
+  if(seconds<2 || seconds>60 || cut>=seconds*cutRate)return;
+  const plan={seconds,shots:[a,b],cut};
+  if(lines.length===4)return plan;
+  const assets=/^Usable frames · first ([1-9]\d{0,5}), second ([1-9]\d{0,5})\. No repeats, holds or speed changes\.$/u.exec(lines[4]);
+  if(assets)return {...plan,supply:[Number(assets[1]),Number(assets[2])]};
 }
 
-function verticalCut({shots,seconds,cut}) {
+function suppliedCut({shots,seconds,cut,supply},checks){
+  const {min,max,nearest,missing}=cutSupply(seconds,cut,...supply);
+  const note=supplyNote(seconds,cut,...supply);
+  if(missing){
+    const actions={
+      shorten:'Rehearse a shorter version that fits '+frameCount(supply[0]+supply[1])+'. Keep the same two shots in order.',
+      source:'Keep the runtime and ask for at least '+frameCount(missing)+' of additional usable material from these two sources.'
+    };
+    return options({next:Object.keys(actions)},
+      'The cut is too long for the available material. Choose whether to recommend a shorter cut or ask for longer sources. Never count a hold as extra footage.',
+      ({next})=>'This cut cannot fit.\n'+note+'\n\n'+actions[next]+' Once it fits, play it on a phone to check both crops.');
+  }
+  // Clamp three rhythms to the legal interval. If the current cut is the
+  // only plausible suggestion, try its closest legal neighbors first.
+  const picks=new Map();
+  for(const [key,position] of [
+    ['nearest',nearest],['even',splitCut(seconds,'even')],['longerOpening',splitCut(seconds,'start')],
+    ['longerEnding',splitCut(seconds,'end')],['earlier',cut-1],['later',cut+1]
+  ]){
+    const frame=Math.max(min,Math.min(max,position));
+    if(frame!==cut && ![...picks.values()].includes(frame))picks.set(key,frame);
+  }
+  if(!picks.size)picks.set('unchanged',cut);
+  const timings=[...picks].map(([k,n])=>k+' starts the second image at frame '+n).join('. ');
+  return options({timing:[...picks.keys()],check:Object.keys(checks)},
+    'Choose a change in rhythm from the available timings and a phone test. Keep the existing order. '+timings+'.',
+    ({timing,check})=>{
+      const {first,second,total}=cutFrames(seconds,picks.get(timing));
+      const shift=first===cut?'No other timing fits.':'Move the cut '+frameCount(Math.abs(first-cut))+(first<cut?' earlier.':' later.');
+      return shift+'\nSilent 9:16 proposal · '+seconds+' seconds at '+cutRate+' fps\nFrames 0–'+(first-1)+' · '+shots[0]+' ('+frameCount(first)+')\nFrames '+
+        first+'–'+(total-1)+' · '+shots[1]+' ('+frameCount(second)+')\n\n'+
+        'Usable source lengths · '+frameCount(supply[0])+' and '+frameCount(supply[1])+'. '+
+        (Math.min(first,second)<cutRate?'One image lasts less than a second. Check that viewers can read it. ':'')+checks[check];
+    });
+}
+
+function verticalCut({shots,seconds,cut,supply}) {
   const checks={
     recognition:'At phone size, pause on each side of the cut. Can a new viewer name both images?',
     mystery:'On a phone, stop after the cut and ask what the viewer now wants to know. Leave the answer out.',
     framing:'On a phone, compare both portrait crops with the originals. If an edge hides the point, move the crop or reject the cut.'
   };
+  if(supply)return suppliedCut({shots,seconds,cut,supply},checks);
   const timing=['start','even','end'].filter(h=>splitCut(seconds,h)!==cut);
   const opening=cut?'Keep the supplied shot order. ':'Choose which of the two supplied images opens the teaser. ';
   return options({lead:cut?['first']:['first','second'],hold:timing,check:Object.keys(checks)},

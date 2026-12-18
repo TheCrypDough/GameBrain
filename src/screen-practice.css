@@ -19,6 +19,8 @@
 .sp-bench :is(.sp-status,[data-notice]) { margin:0; font-size:.94rem; overflow-wrap:anywhere; }
 .sp-bench :is([data-notice],[data-image-state]):empty { display:none; }
 .sp-bench .sp-status { padding:10px 12px; border-inline-start:3px solid var(--accent); background:var(--canvas); }
+.sp-bench .sp-inventory { margin:0; font-weight:600; }
+.sp-bench .sp-inventory:empty { display:none; }
 .sp-bench .sp-bottom { border-top:1px solid var(--rule); padding-top:14px; }
 .sp-bench .sp-time { display:flex; flex-wrap:wrap; gap:8px; justify-content:space-between; color:var(--accent); font:500 .95rem/1.3 var(--mono); }
 .sp-bench .sp-frame { width:min(100%,202px); justify-self:center; position:relative; overflow:hidden; aspect-ratio:9/16; border:1px solid var(--rule); border-radius:10px; background:#182738; }
