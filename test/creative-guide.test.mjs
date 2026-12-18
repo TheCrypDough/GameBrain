@@ -197,7 +197,7 @@ test('the lead and each specialist preserve the creator’s clock for a paired h
   assert.doesNotMatch(proposal.guidance,/duration and onset/u);
   const send=next=>proposal.read(JSON.stringify({response:'keep',filmDirection:'Leave a light burning next to the old radio.',
     playerResponse:'Reveal the second dial in the broken mirror.',reason:'The light might draw attention away from the speaker.',next}));
-  for(const note of ['Activate the speaker at 3 seconds.', 'Add a pause of 0.8s.', 'Hold for ten frames.',
+  for(const note of ['Activate the speaker at 3 seconds.', 'Add a pause of 0.8s.', 'Delay by 5 s.', 'Hold for ten frames.',
     'Switch on frame #54.', 'Put 400 ms between the words.', 'Start eleven seconds late.']){
     assert.throws(()=>check(note),/only the timing/u);
     assert.throws(()=>send(note),/only the timing/u);
@@ -226,6 +226,40 @@ test('a writer can propose a character’s spoken memory without claiming a real
     assert.throws(()=>tryLine('npc-writer',change),/firsthand/u);
   }
   assert.throws(()=>tryLine('editor',{next}),/firsthand/u);
+  const watchPlay={film:'At the dock',play:'When I point to the boat'};
+  const pair=creatorHandoff({...work,creatorHandoff:{watchPlay}},findSpecialist('dialogue-specialist'));
+  const say=playerResponse=>pair.read(JSON.stringify({response:'keep',reason:'She might reveal too much.',
+    filmDirection:'Mina says “I heard a distant bell.”',playerResponse,next:'control'}));
+  assert.match(say('Mina says “I saw her leave.”').answer,/I saw her leave/u);
+  assert.throws(()=>say('Mina says “I saw the render.”'),/firsthand/u);
+  assert.throws(()=>say('I saw her leave.'),/firsthand/u);
+});
+
+test('a costume handoff needs a design choice in each format, beyond the creator’s cue',()=>{
+  const watchPlay={film:'At the second bell',play:'When I choose to turn'};
+  const role=findSpecialist('fashion-and-costume-designer');
+  const plan=creatorHandoff({creatorHandoff:{watchPlay,next:'cloth-and-deformation-specialist'},
+    delegatedTask:{lead:'Main studio agent'}},role);
+  assert.match(plan.guidance,/cut and fabric/u);
+  const nextVoice=id=>creatorHandoff({creatorHandoff:{watchPlay},delegatedTask:{lead:'Creative Director'}},findSpecialist(id)).guidance;
+  assert.match(nextVoice('cloth-and-deformation-specialist'),/supporting panel on the garment/u);
+  assert.match(nextVoice('animator'),/anatomy and weight shift/u);
+  const ask=fields=>plan.read(JSON.stringify({response:'keep',reason:'A stiff hood can hide the eyes.',
+    next:'Check the lining against the cheek during a turn.',...fields}));
+  const filmDirection='A wide seam outlines Mina’s temple.';
+  const playerResponse='A short gusset lets the collar slip under her jaw.';
+  for(const detail of [watchPlay.film, 'At the SECOND bell!', 'At the second bell — ']){
+    assert.throws(()=>ask({filmDirection:detail,playerResponse}),/creative detail/u);
+    const retry=plan.repair();
+    assert.deepEqual(retry.format.required,['filmDirection','playerResponse']);
+    const response=retry.read(JSON.stringify({filmDirection,playerResponse}));
+    assert.match(response.answer,/Film · At the second bell — A wide seam/u);
+    assert.match(response.answer,/Play · When I choose to turn — A short gusset/u);
+  }
+  assert.throws(()=>ask({filmDirection,playerResponse:watchPlay.play}),/creative detail/u);
+  const first=ask({filmDirection,playerResponse}).answer;
+  assert.equal(ask({filmDirection:watchPlay.film+', '+filmDirection,playerResponse:watchPlay.play+' — '+playerResponse}).answer,first);
+  assert.ok(ask({filmDirection:'The seam catches light at the second bell.',playerResponse}).answer.includes('light at the second bell.'));
 });
 
 test('a practice return applies the lesson to a different check on the original project', () => {

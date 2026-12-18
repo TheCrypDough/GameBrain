@@ -283,6 +283,15 @@ export function leadPerspective(role,interactive=false,cues) {
 // Some cues involve several crafts at once. Give each specialist a
 // decision to own in both media, even if the previous reply was visual.
 const pairedCrafts = {
+  'fashion-and-costume-designer':['costume detail framing the face','detail revealed by movement','different choices of cut, seam, silhouette or fabric. Name the part of the garment in each view'],
+  'makeup-designer':['surface detail that reads in the key light','new feature revealed by movement','makeup decisions about color, finish or wear on a specific part of the face'],
+  'cloth-and-deformation-specialist':['fold or contact in the held pose','deformation through the motion','one cloth contact and one moving fold. Name the garment surface and what it needs to clear'],
+  'rigging-specialist':['relationship of bones in the pose','joint motion the control permits','a visible consequence of the rig in each view, such as a planted hand or a stable shoulder'],
+  animator:['pose and weight in the silhouette','change in weight or gesture','one held pose and one physical response. Name the body part and its motion'],
+  'npc-writer':['clue to a character’s motive','reaction to the player’s choice','two distinct signs of what the character wants to hide'],
+  'dialogue-specialist':['line shared with the audience','different line in response','one short, speakable line of dialogue for each case'],
+  'voice-specialist':['delivery of the shared words','audible change in the response','two distinct performance notes about breath, pitch, stress or tone'],
+  'npc-behavior-engineer':['observable default behavior','change in the character’s state','a visible idle behavior and a separate reaction tied to the choice'],
   'storyboard-artist':['picture the viewer sees','composition revealed by the action','one framing choice per view of the same space, using the foreground or background'],
   'gameplay-designer':['clue the audience can read','feedback that rewards discovery','one clue everyone gets and one extra response only the chosen action can reveal'],
   'sound-effects-designer':['sound in the film mix','sound as feedback','audible choices only. Name a sound source and shape its attack, texture or decay in each mix'],
@@ -305,7 +314,7 @@ const speakers = new Set(['game-writer','screenwriter','quest-writer','npc-write
 
 function checkContribution(text, role, field) {
   let claims=text;
-  if (speakers.has(role.id) && (field==='proposal' || field==='next' || field==='assignment')) {
+  if (speakers.has(role.id) && ['proposal','filmDirection','playerResponse','next','assignment'].includes(field)) {
     // A character may say “I saw her leave.” Keep checking surrounding
     // narration and any claims about the production or a firsthand test.
     claims=text.replace(/\b(?:says?|whispers?|replies|murmurs?|dialogue|line)\s*[:,]?\s*(?:"[^"\n]+"|“[^”\n]+”|['‘](?:[^'’\n]|['’](?=\p{L}))+['’])/giu, line =>
@@ -313,6 +322,25 @@ function checkContribution(text, role, field) {
         ? line : line.replace(/\b(?:I|we) (?:saw|see|heard|hear)\b/giu,'the character notices'));
   }
   checkProposalVoice(claims);
+}
+
+// Start with what a creator could change. A cue only names when it happens.
+const decisionStarters = {
+  'fashion-and-costume-designer':'Begin filmDirection with a cut and fabric suited to the garment in missionGoal. Begin playerResponse with a contrasting detail on the same part revealed through movement. Think binding, vent, facing or lining.',
+  'makeup-designer':'Begin filmDirection with the finish and color on one area. In playerResponse, let a different texture catch the light.',
+  'cloth-and-deformation-specialist':'Begin filmDirection with a seam or a supporting panel on the garment itself. Keep fabric free to slide against the body. Begin playerResponse with a free edge of that same part. Describe how it folds away from the body. Keep both details on the part the creator named.',
+  'rigging-specialist':'In filmDirection give a joint a stable anchor. In playerResponse say which bone leads the motion and what follows it.',
+  animator:'Begin filmDirection with a character pose that makes the requested feature readable. Begin playerResponse with an active gesture by that character. Describe the actor’s anatomy and weight shift. Leave any fabric decisions to costume.'
+};
+
+function creativeDetail(line, cue) {
+  const stem = value => value.normalize('NFKC').toLowerCase().replace(/[\p{P}\s]/gu,'');
+  if (stem(line)===stem(cue)) return '';
+  const echo=line.slice(0,cue.length);
+  if (echo.toLowerCase()!==cue.toLowerCase()) return line;
+  // Remove an echoed prefix, never delete words from inside a sentence.
+  const suffix=line.slice(cue.length);
+  return /^\s*[,.:;—–-]/u.test(suffix) ? suffix.replace(/^[\s,.:;—–-]+/u,'') : line;
 }
 
 function checkMedium(film, play, cues) {
@@ -331,7 +359,7 @@ function checkMedium(film, play, cues) {
 }
 
 const timing = line => [...line.toLowerCase().matchAll(
-  /\b(?:(?:\d+(?:[.,]\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty)(?:\s*(?:milliseconds?|ms|seconds?|secs?|frames?|fps|minutes?)|(?<=\d)s)|frames?\s*#?\s*\d+)\b/gu)]
+  /\b(?:(?:\d+(?:[.,]\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty)\s*(?:milliseconds?|ms|seconds?|secs?|frames?|fps|minutes?)|\d+(?:[.,]\d+)?\s*s|frames?\s*#?\s*\d+)\b/gu)]
   .map(m=>m[0].replace(/\s+/gu,''));
 
 export function keepTiming(brief) {
@@ -399,7 +427,8 @@ export function creatorHandoff(work, role, goal = '') {
   const prompts = watchPlay
     ? 'Give two different, short suggestions for the same moment. ' +
       'filmDirection is the ' + filmTask + ' for everyone. playerResponse is the additional ' + playTask + '. ' +
-      'Use ' + craft.replace(/\.$/u,'') + '. Keep both triggers out of the wording. No timecodes or new schedules. '
+      'Use ' + craft.replace(/\.$/u,'') + '. Keep both triggers out of the wording. No timecodes or new schedules. ' +
+      (decisionStarters[role.id] ? decisionStarters[role.id]+' Add a detail missing from the brief in each answer. ' : '')
     : 'In proposal give one action from your craft and its effect. ';
   const pass = recipient ?
     'In next pass a specific decision to the ' + recipient + '. Their job is to ' +
@@ -440,10 +469,13 @@ export function creatorHandoff(work, role, goal = '') {
         continue;
       }
       const rawValue=data[key];
-      const value = rawValue.trim().replace(/\s+/gu,' ');
+      const compact = rawValue.trim().replace(/\s+/gu,' ');
+      const cue = watchPlay && (key==='filmDirection' ? watchPlay.film : key==='playerResponse' ? watchPlay.play : null);
+      const value = cue ? creativeDetail(compact,cue) : compact;
+      if (cue && !value) revise(key,'Add a concrete creative detail. Studio supplies each cue. Do not repeat it.');
       try {
-        checkContribution(value,role,key);
-        checkProse(value);
+        checkContribution(compact,role,key);
+        checkProse(compact);
         if (practice) checkTransfer(value);
         if (clock) clock(value);
       } catch (failure) {
