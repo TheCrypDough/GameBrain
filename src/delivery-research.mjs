@@ -20,6 +20,7 @@ const profiles = new Map([
   ['android-release-specialist', {
     product: 'Android', label: 'Android version', guide: 'Android game controllers',
     docs: 'https://developer.android.com/games/sdk/game-controller',
+    url: 'https://developer.android.com/games/sdk/game-controller?hl=en',
     anchors: ['Paddleboat', 'controller connections and disconnections', 'button style and layout'],
     fact: 'Paddleboat exposes connection changes and layout information. Compare those events with the layout the game shows.',
     checks: {
