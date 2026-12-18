@@ -79,6 +79,22 @@ For a voice comparison, try *Direct two takes of “Is this a good time?” Make
 
 These private exercises cover short, direct English requests. Attached guides, recorded project decisions and explicit reply limits keep the regular conversation. Complex briefs can also use that path. A labeled Studio starter can replace two replies that miss the exercise format. Review every suggestion against the actual project.
 
+### Compare two observations
+
+The 22 engine specialists, including the custom engine role, and both Blender specialists have a worksheet in their private conversations. Open **Team**, choose a specialist and expand the comparison above the conversation. For a Godot signal, record one input at the same point on two visits. Enter each observed count and select **Compare observations**.
+
+| Observation | First visit | After reload |
+| --- | --- | --- |
+| Signal emissions | 1 | 1 |
+| Receiver calls | 1 | 2 |
+| State changes | 1 | 2 |
+
+Here the signal fires once on both visits. Check the receivers first. In the [test scene](../test/skill-traces.test.mjs), an earlier listener stayed connected after leaving the tree. Disposing of it brought the count back to one. Your project may have a different cause.
+
+Leave missing measurements blank. Enter zero only for an observed absence. For a comparison of identities or visible states, use short matching labels, such as *open* and *closed*. The worksheet works in the browser with JavaScript. It never reads the project or sends or saves your entries.
+
+For a matching investigation, the specialist can choose one measurement to start with and one of three follow-up questions. Each role has its own set. Studio supplies the comparison. This keeps unverified commands and invented signal names out of the exercise. A labeled starter is available if two attempts cannot produce a valid selection. Project decisions, attached guides and a word limit keep the regular conversation. The agent cannot inspect an editor or establish a cause from this question. Use the project’s own build and a disposable copy for a real test.
+
 ### Checking a private answer
 
 New private requests can ask for a draft directly. For example, ask for three lines of dialogue with an implied apology, or one line each at refusal, return and a later visit from the character who asked for the item back. For some explicit requests in English, Studio checks the form, line count, speaker or an exclusion such as readable labels. A retry receives the original brief and the missed condition. It never gets the rejected draft. These checks can miss a contradiction or flag valid phrasing. Read the work before using it.

@@ -253,6 +253,33 @@ test('review and change the inferred values in a narrow Studio without dispatchi
         const saved=store.missions.consultations.thread(project,role,1).messages[0];
         assert.deepEqual(saved,row);
       }
+
+      const role='godot-specialist';
+      const queueBefore=store.missions.list(project).length;
+      await page.goto(path+role);
+      await sheet.locator('summary').tap();
+      const button=sheet.getByRole('button',{name:'Compare observations'});
+      await button.tap();
+      assert.match(await sheet.getByRole('status').innerText(),/both columns/u);
+      const draft=page.locator('.conversation-composer textarea[name="message"]');
+      await draft.fill('My private draft is still mine.');
+      const values={r0c0:'1',r0c1:'1',r1c0:'1',r1c1:'2',r2c0:'1',r2c1:'2'};
+      for (const [key,v] of Object.entries(values)) await sheet.locator('[name="'+key+'"]').fill(v);
+      await sheet.getByRole('textbox',{name:'Receiver calls · After reload'}).press('Enter');
+      assert.match(await sheet.getByRole('status').innerText(),/receiver calls · 1 → 2/u);
+      await sheet.locator('[name="r0c0"]').clear();
+      assert.equal(await sheet.getByRole('status').textContent(),'');
+      await button.tap();
+      assert.match(await sheet.getByRole('status').innerText(),/unknown → 1/u);
+      await sheet.getByRole('button',{name:'Clear fields'}).tap();
+      assert.equal(await draft.inputValue(),'My private draft is still mine.');
+      for (const next of ['blender-camera-and-shots-specialist','rpg-maker-specialist','gamemaker-specialist']) {
+        await page.goto(path+next);
+        await sheet.locator('summary').tap();
+        assert.equal(await sheet.locator('input').count(),6);
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      }
+      assert.equal(store.missions.list(project).length,queueBefore);
       await page.goto(path+'dreamer');
       assert.equal(await sheet.count(),0);
       assert.deepEqual(requests,[]);

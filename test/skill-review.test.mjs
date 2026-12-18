@@ -338,3 +338,24 @@ test('a guide, an accepted decision, a constrained format or an unrelated questi
   assert.equal(directing.read('{"word":"wait","firstDelivery":"lift"}'),undefined);
   assert.match(directing.read('{"word":"wait","firstDelivery":"settle","firstIntent":"warn","secondIntent":"confide"}'),/warn\n"We wait\."[^]+confide\n"We wait\."/u);
 });
+
+test('an engine adviser can ask for the missing observation without inventing an engine command or deciding the cause',async t=>{
+  const {ask,calls,thread}=await room(t);
+  const id='godot-specialist';
+  const brief='After a visit my lift runs twice. What counts would distinguish a signal problem from a duplicate receiver?';
+  const askFor='Which node instances receive the same emission before and after re-entry?';
+  const invalid=JSON.stringify({start:'State changes',ask:'Did you call set_reconnect(2)?'});
+  const valid=JSON.stringify({start:'Receiver calls',ask:askFor});
+  const row=await ask(id,brief,invalid,valid);
+  assert.ok(calls[0].structured);
+  assert.equal(calls.length,2);
+  assert.deepEqual(calls[0].messages[1],calls[1].messages[1]);
+  assert.match(row.answer,/Signal emissions[^]+Receiver calls[^]+State changes/u);
+  assert.match(row.answer,/Start with receiver calls/u);
+  assert.ok(row.answer.endsWith(askFor));
+  assert.doesNotMatch(JSON.stringify([calls[1],thread(id)]),/set_reconnect/u);
+  assert.match((await ask(id,brief,invalid,invalid)).answer,/^Studio starter/u);
+  const plain='Try the smallest room on a copy.';
+  assert.equal((await ask(id,'How would you block a small cave?',plain)).answer,plain);
+  assert.ok(!calls[0].format);
+});
