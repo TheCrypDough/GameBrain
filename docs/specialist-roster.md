@@ -173,6 +173,14 @@ For a marked report the local model gets a possible category and a choice of QA 
 
 Studio also recognizes some unmarked reports in English. Use the prefix to make the choice explicit. Other messages use normal conversation history. If an older reply cannot be verified, start a fresh marked report before requesting review or sharing it. Existing exchanges and copies already shared stay in place.
 
+### Check the last frame
+
+In a new private **Playable Film Assembly Specialist** conversation, state the rules in separate sentences. Try *Finishing the clip opens the door. Skipping does that too. Waiting leaves it locked. How do I test the last frame?* For this kind of check, Studio keeps the stated rules together. Compare a deliberate wait with no input and watch for a second effect even when the screen looks right.
+
+Ask the **Test Engineer** to check a choice against a timeout. Try the preceding tick, the exact boundary in both event orders and the next tick. Supply the project's tie rule. If a visible timer is followed by a grace period, specify how many full ticks remain and confirm the final valid tick. The [Studio film player](first-release.md#try-the-paths-in-a-private-revision) uses its own fixed cutoff.
+
+Ask the **Gameplay Systems Engineer** who owns input if the viewer pauses while holding a direction. State whether the scene permits movement. Compare position and camera after a short and a long pause. Check for a new input before the resumed scene accepts a skip. These are proposed tests. Run them in the relevant game or player before deciding.
+
 ### Checking a private answer
 
 New private requests can ask for a draft directly. For example, ask for three lines of dialogue with an implied apology, or one line each at refusal, return and a later visit from the character who asked for the item back. For some explicit requests in English, Studio checks the form, line count, speaker or an exclusion such as readable labels. A retry receives the original brief and the missed condition. It never gets the rejected draft. These checks can miss a contradiction or flag valid phrasing. Read the work before using it.

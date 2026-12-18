@@ -3,6 +3,7 @@ import { provisionalTransfer } from './skill-handoff.mjs';
 import { screenReview } from './skill-screen.mjs';
 import { briefReview } from './skill-briefs.mjs';
 import { claimReview, replayAdvice, ruleReview } from './skill-replay-review.mjs';
+import { boundaryReview } from './skill-boundary.mjs';
 import { incidentReview } from './skill-incident.mjs';
 import { traceReview } from './skill-trace-review.mjs';
 import { secondOpinion } from './skill-opinion.mjs';
@@ -271,6 +272,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     const replyReview = method && consultation && !board
       ? ruleReview(role.id,input.context.instructions,context) ??
         claimReview(role.id,input.context.instructions,context) ??
+        boundaryReview(role.id, input.context.instructions, context) ??
         traceReview(role.id, input.context.instructions, context) ??
         sourceReview(role, input.context.instructions, guides, shortLimit) ??
         choiceReview(role, input.context.instructions, context) ??

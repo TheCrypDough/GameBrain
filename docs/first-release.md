@@ -1999,6 +1999,8 @@ For a playable film started with **Explore this idea**, return to **Idea and tea
 
 Try the lift scene three ways. Ring the bell, start over and press **Wait**, then start over again and leave the controls untouched. Keep the timer enabled for the last run. Did the viewer get a fair chance to ring before the doors opened?
 
+For a held frame in a newly built Studio player, a button handled before the countdown expires wins. At or after expiry, the automatic path wins even between timer updates. With choices on a moving clip, the last valid selection before the end counts. A later press cannot replace it while the end event is waiting. A control from an earlier visit cannot change the current decision. **Give me unlimited time to choose** removes the timer. Rebuild a new revision to use these rules in an older export.
+
 **All paths** lists the actual choices in this version. New Studio players count each distinct transition once when the destination starts playing. A last-second change of mind counts only the final selection. A button and the automatic path count separately. The count lasts for this page. You can replay freely without saving anything or affecting QA.
 
 **Note this path** opens the before and after clips for that exact transition. Write what you noticed and select **Save outcome note**. For a timing problem, choose **Choice and timing** to involve the Gameplay Designer and Playability Specialist. They receive your observation and saved path details. They cannot watch or hear the footage. Check the proposed change against the full playback before accepting it.
