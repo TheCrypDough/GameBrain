@@ -118,9 +118,13 @@ export function contributionReview(role,question,review,context={}) {
   const {limit,brief,history,guides,decisions}=context;
   if (limit || brief || history?.length || guides?.length || decisions?.length || review?.format ||
       !asksForContribution(question))return review;
-  if(!review){
+  // A general study can also match a concrete teaching problem just because
+  // the creator mentioned beginners. Keep specific studies and evidence checks.
+  const generalLesson=role.id==='onboarding-designer' && review?.nextStudy && !review.offer &&
+    !/\b(?:measure|test|study|observ\w*|compar\w*|participants?|returning|previously|already trained)\b/iu.test(question);
+  if(!review||generalLesson){
     const offer=singleCheck(role.id,question);
-    if(offer)return offer;
+    if(offer)return review?{...offer,check:review.check,guidance:offer.guidance+' '+review.guidance}:offer;
   }
   const instruction=deliverables.get(role.id);
   const writing=['screenwriter','dialogue-specialist','game-writer'].includes(role.id);

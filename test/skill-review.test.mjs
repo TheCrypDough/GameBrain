@@ -680,6 +680,18 @@ test('two people can tackle the same signal loss without prescribing each other�
     assert.equal(contributionReview(findSpecialist('accessibility-specialist'),q)?.format,undefined,q);
 });
 
+test('a named resource keeps its practice task when a new player also triggers the general study',async t=>{
+  const {ask,calls}=await room(t);
+  const q='A boost uses up the last fuel. New players try it again right away. What would you contribute?';
+  const reply=await ask('onboarding-designer',q,'{"start":"recognition"}');
+  assert.match(reply.answer,/fuel refill[^]+ready cue[^]+later obstacle[^]+unaided/u);
+  assert.deepEqual(calls[0].format.properties.start.enum,['discovery','recognition']);
+  assert.equal(calls.length,1);
+  const rule=await ask('gameplay-designer',q,'{"start":"cost"}');
+  assert.match(rule.answer,/fuel[^]+minimum[^]+spend nothing/u);
+  assert.doesNotMatch(rule.answer,/practice space|lesson prompt/u);
+});
+
 test('a depleted resource has a gameplay rule and a distinct opportunity to learn it',()=>{
   const q='A spell drains the last mana. Beginners immediately try it again. What should change first in your role?';
   const rules=contributionReview(findSpecialist('gameplay-designer'),q);
@@ -757,6 +769,54 @@ test('a missing date leaves the campaign and delivery questions with their own s
   assert.deepEqual(releaseGuard(role,problem,prior).format,prior.format);
   assert.equal(releaseGuard(role,problem,prior).guidance,prior.guidance);
   assert.doesNotMatch(releaseGuard(role,'The demo still hangs. What is next?').guidance,/Own delivery/u);
+});
+
+test('a file with a reported problem stays first even if either specialist picks the other asset',()=>{
+  const producer=findSpecialist('launch-producer'),lead=findSpecialist('release-distribution-lead');
+  for(const [request,pick,focus,second] of [
+    ['The film clip plays privately, but the web demo crashes at startup.', 'Film', /QA retest[^]+target browser/u,/editor/u],
+    ['Our poster has approval. Our Android demo stops responding after a tap.', 'Image', /QA retest[^]+Android device/u,/rights reviewer/u],
+    ['The trailer is broken on phones while the demo now runs on handhelds.', 'Handheld', /editor[^]+trailer on the phone/u,/QA retest/u],
+    ['We fixed the console demo and it no longer hangs. The trailer has no captions yet.', 'Console', /editor[^]+captions/u,/QA retest/u],
+    ['The Steam Deck demo freezes, but the teaser plays.', 'Film', /QA retest[^]+Steam Deck/u,/editor/u],
+    ['A handheld demo works. Our clip is missing subtitles.', 'Handheld', /editor[^]+subtitles/u,/QA retest/u]
+  ]){
+    for(const role of [producer,lead]){
+      const review=releaseGuard(role,request+' What is your next move?');
+      const reply=review.read(JSON.stringify({first:pick}));
+      for(const answer of [reply,review.fallback]){
+        assert.match(answer,focus,request);
+        assert.ok(answer.search(second)<0||answer.search(focus)<answer.search(second),request);
+        assert.doesNotMatch(answer,/still (?:fails|hangs|crashes)|is approved/u);
+        if(role===producer)assert.match(answer,/private and unscheduled[^]+undated fallback/u);
+        else assert.match(answer,/approval[^]+destination and audience/u);
+      }
+    }
+  }
+  const publicCase='Our playable preview freezes on the Steam Deck but the trailer looks fine. Which files can go on the public page?';
+  for(const role of [producer,lead]){
+    const review=releaseGuard(role,publicCase);
+    for(const answer of [review.read('{"first":"Film"}'),review.fallback]){
+      assert.match(answer,/Hold public sharing[^]+Handheld ·[^]+Film ·[^]+approval/u);
+    }
+  }
+});
+
+test('when a problem is fixed, conditional or shared, preserve the model’s ordering and check both items',()=>{
+  const lead=findSpecialist('release-distribution-lead');
+  for(const question of [
+    'The web demo no longer crashes and the trailer plays.',
+    'The web demo crash is fixed. The trailer looks good.',
+    'The web demo has never frozen. The trailer is ready.',
+    'The web demo crashes and our trailer is broken.',
+    'If the web demo crashes, we still have the trailer.',
+    'The web demo does not freeze. We have a trailer.',
+    'Both the web demo and trailer freeze.'
+  ]){
+    const review=releaseGuard(lead,question+' How should we proceed?');
+    assert.match(review.read('{"first":"Film"}'),/^Trailer ·[^]+Demo ·/u,question);
+    assert.match(review.read('{"first":"Browser"}'),/^Demo ·[^]+Trailer ·/u,question);
+  }
 });
 
 test('a public request keeps both promotional and playable checks despite an unknown schedule',()=>{

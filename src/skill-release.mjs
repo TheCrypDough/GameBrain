@@ -29,6 +29,27 @@ function withoutSchedule(question) {
   return /\b(?:publish|post|announc\w*|ship|upload|list|release|distribut\w*|share|send|go (?:live|out|up))\b/iu.test(request)?question:request;
 }
 
+const partsOfBrief=question=>question.split(/[.!?,;\n]|\b(?:while|and|but|whereas)\b/iu);
+
+// A priority is a request for a check, never a declaration of failure.
+// Override ordering only for a single unambiguous report about one item.
+// Keep conditional, resolved and shared problems with the specialist.
+function reportedPriority(question,checks) {
+  if(/\b(?:both|either|neither)\b/iu.test(question))return;
+  const unresolved=new Set();
+  for(const part of partsOfBrief(question)) {
+    if(/\b(?:if|unless|suppose|might|may|would|could|never|no longer|not|without issues?|fixed|resolved|repaired|stopped|(?:has|does|did|is|was|had|have)n['’]t)\b/iu.test(part))continue;
+    if(!/\b(?:crashes|crashing|freezes|freezing|frozen|hangs|hanging|unresponsive|stuck|broken|fails|failing|stops (?:responding|working|playing|at)|(?:missing|needs?|no|without) (?:captions?|subtitles?)|(?:won['’]t|cannot) (?:start|open|play|load|launch))\b/iu.test(part))continue;
+    const playable=playItem.test(part),promo=promotion.test(part);
+    if(playable===promo)continue;
+    const choices=checks.filter(([,kind])=>kind!=='Access' && kind!=='Candidate' && ['Film','Image'].includes(kind)===promo);
+    const local=choices.length===1?choices:choices.filter(([test])=>test?.test(part));
+    if(local.length!==1)return;
+    unresolved.add(local[0][1]);
+  }
+  if(unresolved.size===1)return [...unresolved][0];
+}
+
 // A simple scheduling question needs two distinct work products. The model
 // orders the available tests. It cannot create an approval or change a
 // reported outcome. Keep ambiguous briefs on the ordinary conversation path.
@@ -43,7 +64,7 @@ function privateReview(role,question) {
   const builds=checks.filter(([,kind])=>!['Access','Image','Film','Candidate'].includes(kind));
   if(checks.length!==2 || media.length!==1 || builds.length!==1)return;
   const [,kind]=media[0], [,platform]=builds[0];
-  const focus=question.split(/[.!?,;\n]|\b(?:while|and|but|whereas)\b/iu);
+  const focus=partsOfBrief(question);
   const buildContext=focus.filter(s=>playItem.test(s)).join(' ');
   if(platform!=='Playable' && !itemsToReview(buildContext).some(([,name])=>name===platform))return;
   const target=platform==='Handheld'&&/\bsteam deck\b/iu.test(buildContext)?'on the Steam Deck':({
@@ -58,22 +79,25 @@ function privateReview(role,question) {
   const campaign=role.id==='launch-producer';
   const direction=campaign?'Own the campaign.':'Own delivery.';
   const guidance=direction+' Prioritize the item with an outstanding fault. A reported fix calls for a regression test. If both items need review, put the weakest evidence first. A finished asset does not prove approval.';
+  const priority=reportedPriority(question,checks);
+  const playback=art?'Ask the rights reviewer to match the exact artwork to its permitted use and credit.':
+    'Have the editor play the exact '+asset+mobile+' and check picture, sound and '+(/\bsubtitles?\b/iu.test(question)?'subtitles':'captions')+' against the master.';
+  const build='Have QA retest the exact '+game+' '+target+'. Repeat the reported action and record the revision and result, including any fix.';
   const render=({first})=>{
-    const playback=art?'Ask the rights reviewer to match the exact artwork to its permitted use and credit.':
-      'Have the editor play the exact '+asset+mobile+' and check picture, sound and captions against the master.';
-    const build='Have QA retest the exact '+game+' '+target+'. Repeat the reported action and record the revision and result, including any fix.';
+    const mediaFirst=(priority??first)===kind;
     if(campaign){
-      return 'Keep the campaign private and unscheduled. '+(first===kind?playback:build)+
+      // Preserve the specialist's suggested check alongside the reported blocker.
+      const also=priority===first?'':' In parallel, '+(mediaFirst?build:playback).replace(/^./u,c=>c.toLowerCase());
+      return 'Keep the campaign private and unscheduled. '+(mediaFirst?playback:build)+also+
         '\n\nPrepare an undated fallback without the unverified claim. Use only cleared material. If the check fails, send the fault back for correction and retest. Bring the result to the creator before making any promise.';
     }
     const delivery=asset[0].toUpperCase()+asset.slice(1)+' · '+playback;
     const playable=game[0].toUpperCase()+game.slice(1)+' · '+build;
-    return (first===kind?[delivery,playable]:[playable,delivery]).join('\n')+
+    return (mediaFirst?[delivery,playable]:[playable,delivery]).join('\n')+
       '\n\nKeep both private. Distinguish reported results from missing checks. Verify the creator’s approval of each exact file for its destination and audience separately.';
   };
   return {...options({first:checks.map(([,name])=>name)},guidance,render),
-    fallback:campaign?'Keep the campaign private and unscheduled. Ask QA to retest the exact candidate '+target+'. Prepare an undated fallback without a release promise.':
-      'Keep both private. Check the exact '+asset+' independently of the '+game+' '+target+'. Verify the creator’s approval for each destination and audience.'};
+    fallback:render({first:priority??platform})};
 }
 const portableTargets=[
   [/\b(?:hand[- ]?helds?|steam decks?)\b/iu, 'Handheld', 'Have QA retest the exact game build on the affected handheld. Record the steps and results for any reported failure.'],
@@ -95,12 +119,14 @@ function itemsToReview(question) {
 
 function audienceReview(role,question,limit) {
   const checks=itemsToReview(question);
+  const priority=reportedPriority(question,checks);
   const instructions='Choose the item with the most urgent missing evidence. Give a known failure priority over an untested item. No approval can be inferred.';
   const render=({first})=>{
     const header=role.id==='launch-producer'?
       'Hold public sharing here. Keep the campaign unscheduled. Prepare an undated fallback for the creator while QA checks any blocker.':
       'Hold public sharing here. Check each item privately.';
-    const tasks=[...checks].sort((a,b)=>Number(b[1]===first)-Number(a[1]===first));
+    const rank=kind=>kind===priority?2:kind===first?1:0;
+    const tasks=[...checks].sort((a,b)=>rank(b[1])-rank(a[1]));
     const steps=tasks.map(([,kind,test])=>kind+' · '+test).join('\n');
     const close='Keep reported results tied to their own revision. Leave missing evidence open. Verify rights and the creator’s approval for each exact file, destination and audience before release.';
     const candidates=[header+'\n\n'+steps+'\n\n'+close,header+' '+tasks[0][1]+' · '+tasks[0][2]+' Check creator approval for each file and audience.',
