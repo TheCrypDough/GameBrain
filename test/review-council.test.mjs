@@ -1,3 +1,4 @@
+import { roleSkill } from '../src/role-skills.mjs';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -197,6 +198,10 @@ test('two blind readings assess one checked version and produce an unauthorized 
   assert.equal(done.complete, true);
   const payloads = chats.map(chat => JSON.parse(chat.messages[1].content));
   assert.deepEqual(payloads[0], payloads[1]);
+  const methods = ['audience-experience-judge','production-evidence-judge','improvement-council'].map(id => roleSkill(id).steps[0]);
+  for (const [i, method] of methods.entries()) {
+    assert.deepEqual(methods.filter(text=>chats[i].messages[0].content.includes(text)),[method]);
+  }
   assert.equal(payloads[0].evidence.revision.id, current);
   assert.equal(payloads[0].evidence.observations, observations);
   assert.deepEqual(payloads[0].evidence.creatorComparisons, [{

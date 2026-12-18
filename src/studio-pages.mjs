@@ -57,6 +57,8 @@ import { unityBuildSpecialist } from './unity-desktop.mjs';
 import { unrealBuildSpecialist } from './unreal-desktop.mjs';
 import { editorTarget, legacyUnrealPreview, previousEditors, previousUnityEditors, releaseReference } from './engine-releases.mjs';
 import { releaseSource } from './engine-release-reader.mjs';
+import { roleSkill } from './role-skills.mjs';
+import { skillReference } from './skill-references.mjs';
 import { studioTeam } from './team-directory.mjs';
 import { originNote } from './story-edit-page.mjs';
 import { continuityReport } from './story-check-page.mjs';
@@ -7699,6 +7701,34 @@ export function specialistDirectory(project, query, context) {
   return layout('Studio team',studioTeam(project,query,context,e),'studio');
 }
 
+function specialistSkillPanel(base, role) {
+  const skill = roleSkill(role.id);
+  const next = findSpecialist(skill.peerId);
+  const reference = skillReference(role.id);
+  return `<details class="panel installed-skill" id="installed-skill">
+    <summary>Installed skill · ${e(skill.title)}</summary>
+    <p class="muted">Version ${e(skill.pin.version)} · New questions use this method automatically. Your brief and guides take priority.</p>
+    <div class="skill-columns"><div>
+      <h3 id="skill-inputs">What to bring</h3><p>${e(skill.inputs)}</p>
+      <h3>How it works</h3><ol>${skill.steps.map(step=>`<li>${e(step)}</li>`).join('')}</ol>
+      ${skill.fixedCues ? `<h3>When film and play cues are fixed</h3><p>${e(skill.fixedCues)}</p>` : ''}
+      <h3>Example</h3><p>${e(skill.example)}</p>
+    </div><div>
+      <h3>What to check</h3><p>${e(skill.check)}</p>
+      <h3>If it goes wrong</h3><p>${e(skill.recovery)}</p>
+      <h3>Limits</h3><p>${e(skill.limit)}</p>
+    </div></div>
+    <div class="review"><h3>Suggested handoff</h3><p>${e(skill.handoff)}</p>
+      ${next ? `<a href="${base}/team/${e(next.id)}#skill-inputs">See how ${e(next.name)} would use it →</a>` : ''}
+    </div>
+    ${reference ? `<details class="review skill-source"><summary>Local reference · ${e(reference.title)}</summary>
+      <p>${e(reference.note)}</p><p class="muted">These examples are for reading. Check settings against your project version.
+        <a href="${e(reference.source)}" target="_blank" rel="noreferrer">Original source · ${e(reference.license)} ↗</a></p>
+      ${reference.pages.map(page=>`<details><summary>${e(page.file)}</summary><pre class="prose">${e(page.text)}</pre></details>`).join('')}
+    </details>` : ''}
+  </details>`;
+}
+
 function specialistGuidePanel(path, { active, available }) {
   const choices = available.filter(version => !active.some(guide => guide.id === version.id));
   return `<details class="panel" id="specialist-guides"${active.length ? ' open' : ''}><summary>Specialist guides</summary>
@@ -7978,6 +8008,7 @@ export function specialistConversationPage(project, role, history, scope, guides
       ${musicRole ? `<a class="quiet" href="${base}/content/score">Compose a score sketch</a><a class="quiet" href="${base}/content/music">Generate music</a>` : ''}
       ${['3d-modeler', 'art-assets-lead'].includes(role.id) ? `<a class="quiet" href="${base}/content/tripo">Generate a 3D model</a>` : ''}</div></div>
     ${researchPanel(base, role, scope, performance, trackers, crew)}
+    ${specialistSkillPanel(base, role)}
     ${guides ? specialistGuidePanel(path, guides) : ''}
     ${modelSelection ? specialistModelPanel(path, modelSelection) : ''}
     <section class="panel" aria-labelledby="specialist-conversation"><h2 id="specialist-conversation">Conversation</h2>
@@ -9141,6 +9172,8 @@ function taskCard(task, mission, path, scope, { previousCrew, canSaveDocuments, 
       <p class="prose">${e(edit.specialistWork.artReview.answer)}</p>
       <a href="${project}/missions/${e(edit.specialistWork.artReview.missionId)}#task-${e(edit.specialistWork.artReview.taskId)}">Open specialist review</a>
     </details>` : ''}
+    ${edit?.specialistSkill ? `<details class="review"><summary>Assigned skill · ${e(edit.specialistSkill.id)} · v${e(edit.specialistSkill.version)}</summary>
+      <p>SHA-256 <code class="preview-hash">${e(edit.specialistSkill.sha256)}</code></p></details>` : ''}
     ${edit?.specialistGuides?.length ? `<div class="review"><h4>Specialist guide versions</h4><ul>
       ${edit.specialistGuides.map(guide => `<li>
         <a href="${assetPath(guide.assetId)}#version-${e(guide.id)}">${e(guide.title)} · ${e(guide.label)}</a>

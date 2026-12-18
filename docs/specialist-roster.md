@@ -51,6 +51,18 @@ The Studio **Team** directory exposes the named craft specialists, department le
 | Release & Distribution Lead | Steam and other platforms, packaging requirements, rollout, publishing and creator pages. | Release candidate package, platform checklist and approved listing. |
 | Marketing & Audience Lead | Audience research, positioning, campaigns, store copy, trailers and Shorts, promotion, feedback intake and performance. | Campaign brief, approved media drafts, launch plan and measured results tied to a release. |
 
+## Skills for each role
+
+Open **Team** and expand **Skill** under a person’s name to read how they approach the work. The offline crew planner carries the same methods. Select the person in a project and open **Installed skill** to see what to bring, an example, a check, a recovery step and the limits of the advice. The suggested handoff opens the next person’s method. You choose whether to share a reply or send them work.
+
+The four studio leaders, thirteen department heads and 153 specialists each have one [versioned skill](../src/skills). The Audience Experience Judge, Production Evidence Judge and Improvement Council have three more, used only for revision review. Two people may look at the same moment for different reasons. The Editor can compare the position of a sound cue across cuts. The Lip-Sync Timing Specialist measures two mouth closures against the audio clock. The Implementation Specialist checks the rig after the timing is known.
+
+[Studio’s reader](../src/role-skills.mjs) loads an exact role from this collection. It can never search a creator’s workspace or a global skills folder. New conversation and planning tasks pin the role, version and content digest. Direct advice uses the method, validation and limits. A short response, lead, crew or judge gets the compact method and its own task instructions. When film and play cues are fixed, 17 roles have an alternative instruction for that situation. For example, the Editor keeps the shared track continuous instead of recalculating the cue position. The creator’s brief and selected project guides take precedence. The fictional example and suggested recipient stay outside the prompt. A skill cannot grant access, change a project, add a teammate, claim an engine qualification or authorize release.
+
+Nine [additional manuals](../third_party/skill-references/README.md) are available to read in the matching specialist panels. Studio escapes the text. It never runs examples or supplies these third-party files as instructions to a model.
+
+To maintain this collection, change the file for the intended role, preserve the section order, update its version for a new edition and test the behavior on a fresh scenario. The [roster tests](../test/role-skills.test.mjs) verify all 170 conversation routes, three review identities and pinned references. A static quality score checks the document. Check answers separately against evidence and a real task before relying on a method.
+
 ## Genre lenses
 
 Genre lenses specify what the specialists should check. They can be composed with one another and with a visual specialty such as voxel.

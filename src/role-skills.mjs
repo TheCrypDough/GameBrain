@@ -1,0 +1,65 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { findSpecialist } from './specialist-roster.mjs';
+
+// These seats have a different evidence boundary from conversations. They
+// participate only in revision review and cannot be added to a creator's crew.
+export const councilSkillIds = Object.freeze({
+  experience: 'audience-experience-judge',
+  evidence: 'production-evidence-judge',
+  improvement: 'improvement-council'
+});
+const seatIds = new Set(Object.values(councilSkillIds));
+const cache = new Map();
+const headings = ['Purpose', 'Prerequisites', 'Instructions', 'Examples', 'Validation', 'Troubleshooting', 'Limitations', 'Handoff'];
+
+// Read only GameBrain's own small, fixed Markdown form. Never discover files
+// in a project, user profile or provider folder. No script or link execution.
+export function roleSkill(roleId) {
+  if (!findSpecialist(roleId) && !seatIds.has(roleId)) return undefined;
+  if (cache.has(roleId)) return cache.get(roleId);
+  const id = 'gamebrain-' + roleId;
+  const text = readFileSync(new URL(`./skills/${id}/SKILL.md`, import.meta.url), 'utf8').replaceAll('\r\n','\n');
+  const [intro, ...parts] = text.trimEnd().split('\n\n## ');
+  const header = intro.match(/^---\nname: ([a-z0-9-]+)\ndescription: ("[^\n]+")\nmetadata:\n  author: GameBrain\n  version: "(\d+\.\d+\.\d+)"\n  tags: \[gamebrain, [a-z0-9-]+, [a-z0-9-]+\]\n  handoff: ([a-z0-9-]+)\n---\n\n# ([^\n]+)$/u);
+  const invalid = () => { throw new Error(`Check the installed GameBrain skill for ${roleId}.`); };
+  if (!header || header[1] !== id || parts.length !== headings.length || Buffer.byteLength(text) > 4096) invalid();
+  const [, , description, version, peerId, title] = header;
+  const sections = parts.map((part, index) => {
+    const prefix = headings[index] + '\n\n';
+    const value = part.slice(prefix.length);
+    if (!part.startsWith(prefix) || !value.trim()) invalid();
+    return value;
+  });
+  const [purpose, inputs, method, example, check, recovery, limit, handoff] = sections;
+  const match = method.match(/^1\. ([^\n]+)\n2\. ([^\n]+)(?:\n3\. For fixed film and play cues, use this direction instead\. ([^\n]+))?$/u);
+  if (!match || (!findSpecialist(peerId) && !seatIds.has(peerId)) || peerId === roleId) invalid();
+  const sha256 = createHash('sha256').update(text).digest('hex');
+  const pin = Object.freeze({ id, version, sha256 });
+  const skill = Object.freeze({ roleId, pin, title, when: JSON.parse(description), purpose, inputs,
+    steps: Object.freeze(match.slice(1,3)), fixedCues: match[3], example, check, recovery, limit, peerId, handoff });
+  cache.set(roleId, skill);
+  return skill;
+}
+
+// No skill was attached to tasks created before this release. Replaying them
+// must not retroactively add instructions. New tasks bind the exact edition.
+export function skillAdvice(pin, roleId, detailed = false, fixedCues = false) {
+  if (pin === undefined) return '';
+  const skill = roleSkill(roleId);
+  if (!skill || !pin || !Object.keys(skill.pin).every(key => skill.pin[key] === pin[key])) {
+    throw new Error('The assigned Studio skill changed. Start a new request with the current specialist.');
+  }
+  // Keep fictional examples, suggested recipients and third-party manuals out
+  // of model context. Only the creator's actual assignments determine routing.
+  if (fixedCues && skill.fixedCues) {
+    return ' For this paired cue only. ' + skill.fixedCues + ' Follow the creator’s constraints and required fields.';
+  }
+  const method = skill.steps.join(' ');
+  if (!detailed) return ' Apply this craft method when relevant. ' + method +
+    ' Preserve the assigned scope, evidence limits, response format and creator’s constraints.';
+  return '\nCraft method for the question\n' + method +
+    '\nBefore answering, check silently. ' + skill.check + ' ' + skill.limit +
+    '\nAnswer the exact question first. Keep every condition and who owns each action. No invented facts, tools, events or results.' +
+    ' Use the project brief and creator’s guides over general advice. Write plainly in about 90 words.';
+}

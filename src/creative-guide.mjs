@@ -343,6 +343,15 @@ function creativeDetail(line, cue) {
   return /^\s*[,.:;—–-]/u.test(suffix) ? suffix.replace(/^[\s,.:;—–-]+/u,'') : line;
 }
 
+// The next specialist receives one craft target. Even when the two
+// directions are valid, their handoff must not make an existing cue wait
+// for the player. A failed handoff retries just that field.
+function checkCueHandoff(value) {
+  if (/\b(?:hold|delay|postpone|defer|save|reserve|wait|start|play|trigger|schedule|move)\b[^.!?]{0,110}\b(?:until|only (?:when|if|once|after)) (?:the )?(?:player|user|viewer|you|they|I|turning|pressing|clicking|moving|looking)\b/iu.test(value)) {
+    throw new Error('Pass a creative detail alone. Leave all timing to the creator. The shared cue must reach everyone.');
+  }
+}
+
 function checkMedium(film, play, cues) {
   // A generated direction may paraphrase "at the second bell" as
   // "on second bell". Compare the words of the cue itself as well.
@@ -436,7 +445,8 @@ export function creatorHandoff(work, role, goal = '') {
   const pass = recipient ?
     'In next pass a specific decision to the ' + recipient + '. Their job is to ' +
       receivingCraft[0].toLowerCase() + receivingCraft.slice(1) +
-      ' Give them a creative target in their own craft. Leave how to achieve it to them.' :
+      ' Give them a creative target in their own craft. Leave how to achieve it to them.' +
+      (watchPlay ? ' Keep the shared event available on both paths. Pass only a detail, leaving timing to the creator.' : '') :
     checkTiming && practice ?
       'Choose a new check from next based on their note. isolate changes one detail, mute removes sound, still compares poses.' : checkTiming ?
       'In next choose wait to vary when the player acts, control to compare with no action, or repeat to check consistency.' :
@@ -478,6 +488,7 @@ export function creatorHandoff(work, role, goal = '') {
       if (cue && !value) revise(key,'Add a concrete creative detail. Studio supplies each cue. Do not repeat it.');
       try {
         checkContribution(compact,role,key);
+        if (watchPlay && key==='next' && recipient) checkCueHandoff(compact);
         checkProse(compact);
         if (practice) checkTransfer(value);
         if (clock) clock(value);
