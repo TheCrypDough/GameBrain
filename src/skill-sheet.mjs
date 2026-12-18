@@ -1,9 +1,24 @@
 import { measureSkill } from './skill-checks.mjs';
 
+import { bellListening } from './skill-hear.mjs';
+
 const sheet = document.getElementById('skill-check');
 if (sheet) {
   const inputs = [...sheet.querySelectorAll('input')];
   const result = sheet.querySelector('.skill-result');
+  const audio = sheet.querySelector('[data-bell]');
+  let stop;
+  if (audio) {
+    window.addEventListener('pagehide',()=>stop?.());
+    sheet.addEventListener('toggle',()=>{ if (!sheet.open) stop?.(); });
+    document.addEventListener('visibilitychange',()=>{ if (document.hidden) stop?.(); });
+  }
+  function resetResult() {
+    stop?.();
+    stop=undefined;
+    audio?.replaceChildren();
+    result.replaceChildren();
+  }
   const read = () => Object.fromEntries(inputs.map(node=>[node.name, node.value]));
   const line = (tag,text) => {
     const node = document.createElement(tag);
@@ -11,9 +26,11 @@ if (sheet) {
     return node;
   };
   function calculate() {
+    resetResult();
     try {
       const {headline, basis, note} = measureSkill(sheet.dataset.role,read());
       result.replaceChildren(line('strong',headline), line('p',basis), line('p',note));
+      if (audio) stop=bellListening(audio,read());
     } catch (error) {
       result.replaceChildren(line('strong',error instanceof RangeError ? error.message : 'Check the entered values.'));
     }
@@ -23,13 +40,13 @@ if (sheet) {
     result.scrollIntoView({block:'nearest'});
   }
   sheet.querySelector('[data-measure]').addEventListener('click',showResult);
-  sheet.addEventListener('input',()=>result.replaceChildren());
+  sheet.addEventListener('input',resetResult);
   sheet.addEventListener('keydown',event=>{
     if (event.key === 'Enter' && !event.isComposing && inputs.includes(event.target)) showResult();
   });
   sheet.querySelector('[data-clear]').addEventListener('click',()=>{
     for (const node of inputs) node.value='';
-    result.replaceChildren();
+    resetResult();
     inputs[0].focus();
   });
   for (const button of document.querySelectorAll('[data-review-values]')) {

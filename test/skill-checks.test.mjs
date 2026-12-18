@@ -151,7 +151,8 @@ async function makeStudio(t) {
   const backend={ provider:'ollama',model:'test:check',async installedDigest(){return 'a'.repeat(64);},
     async complete({messages,format,structured}) {
       jobs.push({messages,format,structured});
-      const reply={ [editor]:picked,[analyst]:links,[sync]:landmarks,'rpg-specialist':{test:'source'},'crafting-designer':{test:'reservation'} }[thisRole];
+      const reply={ [editor]:picked,[analyst]:links,[sync]:landmarks,'rpg-specialist':{test:'source'},'crafting-designer':{test:'reservation'},
+        'mmorpg-specialist':{test:'committed'},'online-services-engineer':{test:'restart'},'multiplayer-engineer':{test:'restore'} }[thisRole];
       return {complete:true,message:{role:'assistant',content:format ? JSON.stringify(reply) : 'A small test.'}};
     }};
   let thisRole;
@@ -225,7 +226,10 @@ test('review and change the inferred values in a narrow Studio without dispatchi
         [sync,syncQuestion,'frames','105 195',/line up/u],
         [analyst,traffic,'linked','0',/^0%/u],
         ['rpg-specialist','How should I track the bonus when I remove the second item?','bonuses','7 4',/21 → 14/u],
-        ['crafting-designer','Can I cancel a crafting recipe at the last tick?','stock','4',/4 units and no output/u]
+        ['crafting-designer','Can I cancel a crafting recipe at the last tick?','stock','4',/4 units and no output/u],
+        ['mmorpg-specialist','Four crew members qualify for a lantern each. The server records a delivery for the fourth, loses the reply and gets two retries after reconnect. How many are owed and what should we keep track of?','open','3',/3 confirmed missing · 0 to check/u],
+        ['online-services-engineer','Submitting a score times out, then retrying creates a duplicate leaderboard row. Specify one retry rule and a recovery test.','copies','0',/0 rows/u],
+        ['multiplayer-engineer','Two clients touch the same bell at once. Everyone should hear one strike. How do we test this with latency and a reconnect?','a','21',/A wins at 21 ms/u]
       ];
       const sheet=page.locator('#skill-check');
       for (const [role,q,field,input,expected] of checks) {
@@ -233,7 +237,7 @@ test('review and change the inferred values in a narrow Studio without dispatchi
         const before=store.missions.list(project).length;
         await page.goto(path+role);
         await page.getByRole('button',{name:'Check or change these numbers'}).tap();
-        const result=sheet.getByRole('status');
+        const result=sheet.locator('.skill-result[role=status]');
         assert.ok(row.answer.includes(await result.locator('strong').innerText()));
         const value=sheet.locator(`[name="${field}"]`);
         assert.equal(await value.inputValue(),JSON.parse(row.skill_inputs)[field]);
@@ -243,7 +247,20 @@ test('review and change the inferred values in a narrow Studio without dispatchi
         assert.match(await result.innerText(),expected);
         assert.ok(await result.evaluate(el=>el.getBoundingClientRect().top < innerHeight));
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+        if (role==='multiplayer-engineer') {
+          const listen=sheet.locator('[data-bell]');
+          const status=listen.getByRole('status');
+          await listen.getByRole('button',{name:'Listen as B'}).tap();
+          await status.filter({hasText:/strike → quiet → strike/u}).waitFor();
+          await listen.getByRole('button',{name:'Try without history'}).tap();
+          await status.filter({hasText:/strike → strike → strike/u}).waitFor();
+          await listen.getByRole('button',{name:'Listen as B'}).tap();
+          await listen.getByRole('button',{name:'Stop listening'}).tap();
+          assert.match(await status.innerText(),/Compare the middle beat/u);
+          assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+        }
         await value.fill('-1042');
+        assert.equal(await sheet.locator('[data-bell] button').count(),0);
         await sheet.getByRole('button',{name:'Calculate'}).tap();
         assert.match(await result.innerText(),/Check|before sequence/u);
         await sheet.getByRole('button',{name:'Clear fields'}).tap();

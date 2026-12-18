@@ -95,6 +95,18 @@ Leave missing measurements blank. Enter zero only for an observed absence. For a
 
 For a matching investigation, the specialist can choose one measurement to start with and one of three follow-up questions. Each role has its own set. Studio supplies the comparison. This keeps unverified commands and invented signal names out of the exercise. A labeled starter is available if two attempts cannot produce a valid selection. Project decisions, attached guides and a word limit keep the regular conversation. The agent cannot inspect an editor or establish a cause from this question. Use the project’s own build and a disposable copy for a real test.
 
+### Rehearsing a lost reply
+
+In **Team**, open a private conversation with one of these three specialists. You can run the exercise by hand without a model. Expand the worksheet above the conversation, enter the numbers and choose **Calculate**. Try the specialist’s own **Try it** question to get a suggested starting check with a local model.
+
+| Ask | Try | Watch for |
+| --- | --- | --- |
+| MMORPG Specialist | Four people qualified for one lantern each. One has a receipt. Start with 4 eligible, 1 per person, 1 delivered and 0 confirmed missing. Try 2 per person next. | The other three still need checking. One receipt accounts for that player’s full amount. A lost reply cannot earn a second lantern. Read a receipt by event occurrence and player. |
+| Online Services Engineer | Submit 860 points. Try zero retries, then two. Change the value under the same ID after acceptance. | A dropped request can stay pending. A dropped reply may hide an accepted score. A conflicting score must leave the receipt intact. |
+| Multiplayer Engineer | Give A and B delays of 85 and 30 ms. Let two copies arrive after B reconnects. Select **Listen as B**, then **Try without history**. | Compare the middle beat. Restoring the last event number leaves silence between two live strikes. Losing it lets an old copy ring again. Captions describe the expected sound. |
+
+A matching retry question can include editable examples. In a simple single-group payout Studio can also read a stated number of eligible players and explicit delivery evidence. Check those values and the amount due per player. Use this only if everyone earns the same amount and each receipt covers it in full. An attached guide, saved project decision or short answer limit keeps the ordinary conversation. These are local exercises with synthetic values. A server and two real clients need their own measurements.
+
 ### Checking a private answer
 
 New private requests can ask for a draft directly. For example, ask for three lines of dialogue with an implied apology, or one line each at refusal, return and a later visit from the character who asked for the item back. For some explicit requests in English, Studio checks the form, line count, speaker or an exclusion such as readable labels. A retry receives the original brief and the missed condition. It never gets the rejected draft. These checks can miss a contradiction or flag valid phrasing. Read the work before using it.

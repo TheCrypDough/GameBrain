@@ -1,3 +1,4 @@
+import { replayAdvice } from './skill-replay-review.mjs';
 import { traceReview } from './skill-trace-review.mjs';
 import { choiceReview } from './skill-choices.mjs';
 import { draftReview } from './skill-drafts.mjs';
@@ -528,7 +529,8 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       ]
     };
     const calculation = method && consultation && !shortLimit && !board &&
-      skillCalculation(role.id, consultationContext.question);
+      (replayAdvice(role.id, consultationContext.question, {guides,decisions}) ??
+        skillCalculation(role.id, consultationContext.question));
     if (calculation) {
       const [system, user] = request.messages;
       const result = await complete({ ...request, format:calculation.format, structured:true, messages:[

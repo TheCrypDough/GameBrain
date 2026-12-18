@@ -1,3 +1,4 @@
+import { replaySheet, awardSheet, resultSheet, bellSheet, awardCheck, resultCheck, bellCheck } from './skill-replay.mjs';
 import { traceSheet, compareTrace } from './skill-traces.mjs';
 
 // The Studio page and the local specialist use the same arithmetic. Values
@@ -60,7 +61,7 @@ export function checkSheet(roleId) {
   if (roleId === 'editor') return edit;
   if (roleId === 'lip-sync-timing-specialist') return sync;
   if (roleId === 'campaign-analyst') return starts;
-  return traceSheet(roleId);
+  return replaySheet(roleId) ?? traceSheet(roleId);
 }
 
 // Keep input integers comfortably within safe ranges, including sums and
@@ -217,6 +218,9 @@ export function measureSkill(roleId, data) {
     Object.keys(data).every(key=>spec.fields.some(([name])=>name===key)) &&
     Object.values(data).every(value=>typeof value==='string' && value.length <= 240),
     'Check the fields for this specialist.');
+  if (spec === awardSheet) return awardCheck(data);
+  if (spec === resultSheet) return resultCheck(data);
+  if (spec === bellSheet) return bellCheck(data);
   if (spec.trace) return compareTrace(spec.trace,data);
   if (spec === modifiers) return equipmentCheck(data);
   if (spec === recipe) return recipeCheck(data);

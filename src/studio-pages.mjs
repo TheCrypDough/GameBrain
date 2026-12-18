@@ -7750,6 +7750,7 @@ function skillWorksheet(role) {
     <div class="row"><button type="button" class="action" data-measure>Calculate</button>
       <button type="button" class="quiet" data-clear>Clear fields</button></div>
     <div class="skill-result" role="status" aria-live="polite"></div>
+    ${role.id==='multiplayer-engineer' ? '<div data-bell></div>' : ''}
     <p class="muted">Calculate here without sending a message. Changing a value leaves saved replies and the project untouched.</p>
   </details>`;
 }
