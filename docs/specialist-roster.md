@@ -59,6 +59,18 @@ The four studio leaders, thirteen department heads and 153 specialists each have
 
 [Studio’s reader](../src/role-skills.mjs) loads an exact role from this collection. It can never search a creator’s workspace or a global skills folder. New conversation and planning tasks pin the role, version and content digest. Direct advice uses the method, validation and limits. A short response, lead, crew or judge gets the compact method and its own task instructions. When film and play cues are fixed, 17 roles have an alternative instruction for that situation. For example, the Editor keeps the shared track continuous instead of recalculating the cue position. The creator’s brief and selected project guides take precedence. The fictional example and suggested recipient stay outside the prompt. A skill cannot grant access, change a project, add a teammate, claim an engine qualification or authorize release.
 
+### Ask a colleague to check one reply
+
+On a completed private reply, select **Get a second opinion**. With Plan enabled, each of the 170 callable roles suggests one colleague. For example, ask the Menu and HUD Specialist about a store that triggers a dodge when you close it. If the first reply covers only the selected item, ask the Controls Designer whether keeping Back held can still trigger a roll. For a one-take film, the Film Director can ask the Storyboard Artist to check who can see the clue.
+
+The preview shows the original question and full answer, the current check and handoff for that role, and the reviewer's own skill. Expand **What goes to the local model** for the selected reviewer guides, local model setting and current project decisions. Only the selected exchange crosses conversations. Other messages, the original author’s guides and the Canvas brief stay out of the review. Put any missing constraint in **Review focus**. Cancel sends nothing.
+
+Mission mode saves a draft for your approval. Scoped YOLO can start a review when you submit. If the source or settings change before submission, reopen the preview.
+
+The reviewer makes two local passes. First they propose a test from your question and review focus without seeing the answer. Then they check the exact answer without seeing the first pass. The reviewer's own selected guides and the project's applicable decisions go to both passes. Studio displays the question and answer lines they selected using your saved text. Compare the reviewer’s question and suggested test against those lines. Studio leaves the decision to you. The two roles can use the same model and both can make the same mistake. Only a rehearsal supplies evidence.
+
+The reviewer’s private thread keeps a copy of the exchange beside the result. Reviews cannot forward themselves. Sharing the new reply to Canvas leaves the original in its private thread. Read the reply first because it can quote the source. The three council seats still review specific revisions separately.
+
 ### Try the work before choosing a specialist
 
 In **Team → Compare two roles**, start with Audience Researcher and Player Researcher. Ask the first whether someone who enjoyed a short would choose to play a longer game. Ask the second where players actually stopped in a specific scene. Compare what each person would hand over, then **Add to crew** if they belong in the lineup. Review seats are available for comparison only.

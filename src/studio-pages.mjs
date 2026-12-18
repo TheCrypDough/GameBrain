@@ -60,6 +60,7 @@ import { releaseSource } from './engine-release-reader.mjs';
 import { checkSheet } from './skill-checks.mjs';
 import { screenPractice } from './screen-practice.mjs';
 import { roleSkill } from './role-skills.mjs';
+import { opinionContext, opinionLink, opinionPreview } from './opinion-page.mjs';
 import { practicePage } from './skill-practice.mjs';
 import { skillReference } from './skill-references.mjs';
 import { studioTeam } from './team-directory.mjs';
@@ -8040,6 +8041,10 @@ function researchPanel(base, role, scope, performance, trackers, crew) {
   </details>`;
 }
 
+export function specialistOpinionPage(project, role, scope, preview) {
+  return layout('Second opinion', opinionPreview(projectPath(project.id), project.title, role, scope, preview, e), 'studio');
+}
+
 export function specialistConversationPage(project, role, history, scope, guides, modelSelection, voice, performance, trackers, crew) {
   const base = projectPath(project.id);
   const path = `${base}/team/${e(role.id)}`;
@@ -8085,10 +8090,12 @@ export function specialistConversationPage(project, role, history, scope, guides
           return `<li id="${anchor}"><header class="row"><strong>You</strong>
             <time datetime="${e(message.created_at)}">${e(formatPostTime.format(new Date(message.created_at)))}</time></header>
             <p class="prose">${e(message.body)}</p>
+            ${opinionContext(base, message, e)}
             ${finished ? `<div class="review"><strong>${e(role.name)}</strong><p class="prose">${e(message.answer)}</p>
               ${message.skill_inputs && checkSheet(role.id) ? `<button type="button" hidden class="quiet" data-review-values="${e(message.skill_inputs)}">Check or change these numbers</button>` : ''}
               ${message.max_words ? `<p class="muted">${replyWords(message.answer)} of ${e(message.max_words)} ${message.max_words===1?'word':'words'}</p>` : ''}
               ${message.panel_id ? `<p><a class="action" href="${path}/${e(message.id)}/camera">Try both cameras in 3D</a></p>` : ''}
+              ${canConsultSpecialists(scope) ? opinionLink(base, role, message, e) : ''}
               ${message.shared_at === null ? `<form method="post" action="${path}/${e(message.id)}/share">
                 <button class="quiet">Share reply to Canvas</button></form>`
               : `<a href="${base}#conversation">Shared to Canvas</a>`}</div>`
@@ -10039,6 +10046,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
       ${reviewedRevision ? `<p><a href="${projectPath(project.id)}/revisions/${e(reviewedRevision)}/council">Reviewed revision</a></p>` : ''}
       ${evidence ? councilEvidence(evidence, projectPath(mission.project_id)) : ''}
       ${evidence ? councilComparison(evidence,mission.tasks) : ''}
+      ${mission.consultation?.opinion ? opinionContext(projectPath(project.id), mission.consultation, e) : ''}
       ${mission.consultation ? `<p><a href="${projectPath(project.id)}/team/${e(mission.consultation.role_id)}#message-${e(mission.consultation.id)}">Specialist conversation</a></p>` : ''}
       ${mission.workbenchFinding && !reportSource ? `<p><a href="${projectPath(project.id)}/workbench/${e(mission.workbenchFinding.finding_id)}">Source Workbench finding</a></p>` : ''}
       ${mission.launch?.followUp ? `<section aria-labelledby="saved-placement-evidence"><h2 id="saved-placement-evidence">Saved placement results</h2>
