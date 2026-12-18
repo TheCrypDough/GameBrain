@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { councilSkillIds, roleSkill } from './role-skills.mjs';
 import { roleSearch } from './crew-search.mjs';
 import { roleTerms } from './crew-vocabulary.mjs';
 import { guidedCrewLimit, handoffLeads } from './creative-guide.mjs';
@@ -47,6 +48,19 @@ function lineupControls(portable) {
   </details>`;
 }
 
+// These are the installed methods, independent of any private guide or team
+// history. Only show examples in the interface, never in a model request.
+function methodPreview(id, e, seat = '') {
+  const { title, steps, example, check, handoff } = roleSkill(id);
+  const label = seat || 'Skill';
+  return `<details class="tr-method"><summary>${e(label)} · ${e(title)}</summary>
+    <dl><dt>Method</dt><dd>${e(steps.join(' '))}</dd>
+      <dt>Example</dt><dd>${e(example)}</dd>
+      <dt>Review</dt><dd>${e(check)}</dd>
+      <dt>Handoff</dt><dd>${e(handoff)}</dd></dl>
+  </details>`;
+}
+
 export function offlineTeam(e) {
   return renderTeam(null, '', { history: { activity: new Map(), crews: [] } }, e);
 }
@@ -62,7 +76,7 @@ function renderTeam(project, query, { scope, enabled, latest, history }, e) {
   const searching=Boolean(query);
   const matches=roleSearch(query);
   const leads=new Set(handoffLeads.map(person=>person.id));
-  const terms=role=>[roleTerms(role),role.team,role.focus].join(' ');
+  const terms=role=>[roleTerms(role),role.team,role.focus,roleSkill(role.id).title].join(' ');
   const visible=role=>matches(terms(role));
   const auto=scope?.mode==='yolo';
   const activity=history.activity;
@@ -75,7 +89,7 @@ function renderTeam(project, query, { scope, enabled, latest, history }, e) {
     return `<li class="tr-member" data-person="${id}"${engineReference(role)?' data-research="engine"':deliveryReference(role)?' data-research="delivery"':''} data-terms="${e(terms(role))}">
       <div>${portable?`<strong data-name>${e(name)}</strong>`:`<a data-name href="${path}/${id}">${e(name)}</a>`}
         ${signals.length?`<small>${e(signals.join(' · '))}</small>`:''}
-        <p>${e(focus)}</p></div>
+        <p>${e(focus)}</p>${methodPreview(id,e)}</div>
       <div class="tr-select" data-js hidden>
         ${lead?`<button type="button" data-lead aria-label="Make ${e(name)} the lead">Lead</button>`:''}
         <button type="button" data-add aria-label="Add ${e(name)}" aria-pressed="false">Add</button>
@@ -131,6 +145,9 @@ function renderTeam(project, query, { scope, enabled, latest, history }, e) {
           ${matches(councils)?`<section class="tr-councils" data-terms="${councils}">
             <h2>Review councils</h2>
             <p>The Council of Judges checks a revision independently. The Improvement Council compares their findings and proposes a retest.</p>
+            ${methodPreview(councilSkillIds.experience,e,'Audience Experience Judge')}
+            ${methodPreview(councilSkillIds.evidence,e,'Production Evidence Judge')}
+            ${methodPreview(councilSkillIds.improvement,e,'Improvement Council')}
             ${latest?`<a href="${base}/revisions/${e(latest.id)}/council">Review ${e(latest.label)}</a> · `:''}
             ${portable?'':`<a href="${base}#revisions">${latest?'Choose a revision':'Save a revision to start a review'}</a>`}
           </section>`:''}

@@ -1,0 +1,44 @@
+---
+name: gamebrain-blender-build-specialist
+description: "Use when a Blender build must reopen or export with the same scale, materials and organization."
+metadata:
+  author: GameBrain
+  version: "1.0.0"
+  tags: [gamebrain, technical-art, blender-build-specialist]
+  handoff: asset-import-and-performance-specialist
+---
+
+# Make a Blender scene portable
+
+## Purpose
+
+Describe scene structure, assets, scale and export checks for Blender.
+
+## Prerequisites
+
+Blender version, scene units, destination axes, required objects, source assets and intended export.
+
+## Instructions
+
+1. Group source, working, render and export objects in named collections. Keep one dimensioned reference and identify linked data, textures, modifiers and dependencies.
+2. Specify a selected-object export and clean reopen or reimport. Compare bounds, pivots, transforms, normals, material slots, actions and external file availability.
+
+## Examples
+
+A door rotates around its hinge in Blender. Import it beside a two-meter reference and verify that the exported pivot still opens it in place.
+
+## Validation
+
+A fresh workspace can locate every dependency, match dimensions and reproduce the intended motion with the documented settings.
+
+## Troubleshooting
+
+If scale changes, inspect scene units, object scale and exporter conversion in order. Correct a copy before touching shared data.
+
+## Limitations
+
+Keep source objects editable and avoid executing embedded scripts. Distinguish a proposed recipe from an observed render or import.
+
+## Handoff
+
+For Asset Import and Performance Specialist, prepare the scene manifest, units, export selection, settings and clean import comparison.

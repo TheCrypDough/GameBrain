@@ -47,6 +47,7 @@ import { canCheckDesktopRecipe, desktopRecipeStartupAssignment, desktopStartupMa
 import { androidStartupSpecialist, androidStartupTarget, canRunAndroidStartup } from './android-startup.mjs';
 import { unrealBuildSpecialist } from './unreal-desktop.mjs';
 import { canConveneLeads, canPlanCanvasReply, leadReviewTeam, leadScopeMessage, nominatedAssignments, projectLeadId, reviewTeam, studioLead } from './lead-review.mjs';
+import { councilSkillIds, roleSkill } from './role-skills.mjs';
 import { canConveneCouncil, councilSeats, councilSpecialist } from './review-council.mjs';
 import { createSpecialistConversations, specialistMessageLimit } from './specialist-conversations.mjs';
 import { selectedReply } from './crew-clarification.mjs';
@@ -184,6 +185,8 @@ export const missionSchema = `
   PRAGMA user_version = 2;
 `;
 
+const planningFields = new Set(['roleId', 'project', 'brief', 'gameDesign', 'reference', 'canvasSource', 'crew',
+  'creatorHandoff', 'leadPerspective', 'leadCues', 'delegatedTask', 'playtest']);
 const requestWindow = 23 * 60 * 60 * 1000;
 const leaseDuration = 60_000;
 const now = () => new Date().toISOString();
@@ -1083,12 +1086,32 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return id;
   }
 
+  // Attach the role's method only to open planning and review. Narrow tool,
+  // vision, artifact and evidence protocols already have dedicated prompts.
+  function assignedSkill(agentId, data) {
+    if (!data) return;
+    let role;
+    if (agentId === councilSpecialist.id && data.council) role = councilSkillIds[data.council.seat];
+    else if (data.leadReview && !data.leadReview.experiment && !data.leadReview.playable && !data.leadReview.audiencePlan) {
+      role = agentId === specialistConsultant.id ? data.leadReview.roleId
+        : leadReviewTeam.find(member => member.id === agentId)?.guideRoleId;
+    } else if (agentId === specialistConsultant.id) {
+      if (data.consultation && !data.consultation.panelId) role = data.consultation.roleId;
+      const work = data.specialistWork;
+      if (work && !data.artInspection && !data.editInspection && !data.qaPlanning && !data.canvasReplyPlan &&
+          Object.keys(work).every(key => planningFields.has(key))) role = work.roleId;
+    }
+    return roleSkill(role)?.pin;
+  }
+
   function insertTask(missionId, position, input, metadata = null) {
+    const specialistSkill = assignedSkill(input.agentId, metadata);
+    const settings = specialistSkill ? { ...metadata, specialistSkill } : metadata;
     const id = randomUUID();
     db.prepare(`INSERT INTO mission_task (id, mission_id, position, specialist, agent_id, action, instructions, input)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(id, missionId, position, required(input.specialist, 'Specialist role', 80), input.agentId, input.action,
-        required(input.instructions, 'Task instructions', 2800), metadata && JSON.stringify(metadata));
+        required(input.instructions, 'Task instructions', 2800), settings && JSON.stringify(settings));
     return id;
   }
 

@@ -44,6 +44,9 @@ test('the offline planner includes a fixed directory, two protected inline resou
   const [html,second]=await Promise.all([crewPlanner(),crewPlanner()]);
   assert.ok(html===second);
   assert.ok(Buffer.byteLength(html)<440000);
+  assert.equal((html.match(/class="tr-method"/gu)??[]).length,people.length+3);
+  assert.ok(html.includes('Audition a cut against a sound cue'));
+  assert.ok(html.includes('Frame the creator’s next decision'));
   assert.ok(!/\bfetch\s*\(|XMLHttpRequest|WebSocket|localStorage|sessionStorage|document\.cookie|\/studio\/|\b(?:scopeId|requestId)\b/u.test(html));
   assert.ok(!/id=["']team-(?:question|send|setup)["']/u.test(html));
   assert.ok(!/\b(?:src|action|href)=["'](?!#)/iu.test(html));
@@ -83,6 +86,14 @@ test('an offline creator can find each craft, arrange handoffs and round-trip a 
   await at('compose').waitFor();
   await fit();
   assert.equal(await page.locator('[data-person]').count(),170);
+  const skill=page.locator('[data-person="editor"] .tr-method');
+  await at('query').fill('audition a cut');
+  await skill.locator('summary').tap();
+  assert.match(await skill.innerText(),/offset 7|Offset 7/u);
+  assert.ok((await skill.innerText()).includes('Audio Mixer'));
+  await fit();
+  await at('query').fill('');
+  assert.deepEqual(await order(),[]);
   assert.equal(await page.locator('[data-group]').count(),13);
   assert.equal(await at('lead').locator('option').count(),17);
   assert.equal(await at('preset').locator('option').count(),lineups.length+1);

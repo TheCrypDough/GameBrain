@@ -3082,6 +3082,10 @@ On December 5, 2026, a 390-pixel Chrome session used the installed Qwen model in
 
 Open **Team** and search by a craft, tool or task. Try **transparent PNG**, **Earshot**, **forum fixes** or **game engine**. Each specialist describes what they will check. The review councils work from a saved revision.
 
+In a project, open **Installed skill** on a person’s page. For example, ask the Blender Camera and Shots Specialist how to keep a parcel hidden until the camera clears a doorframe. Test the advice on simple shapes. The skill explains what to compare at the opening, middle and end of the shot. Follow the handoff link to see what the next specialist would need. The link never sends a message.
+
+New open planning assignments pin the [selected specialist’s method](specialist-roster.md#skills-for-each-role). Check the version and fingerprint on the mission. A pending request cannot silently adopt an edited method. Start a fresh request for the new edition. Older tasks without a pin keep their original instructions. Separate procedures continue to handle tools, file edits, camera panel pairs and restricted evidence checks. Review advice before acting on it.
+
 For a short private reply, end your question with a separate sentence such as **Under 35 words.** or **At most 50 words.** The first allows 34 words and the second allows 50. Studio saves that limit with the question and counts the entire answer, including labels. The supported maximum is 150 words. If the first draft runs long, the same local model can try once more. Only a complete answer within the limit is available to share. Instructions about a character’s lines or the size of a particular panel stay in the creative brief.
 
 #### Board one moment for film and play
