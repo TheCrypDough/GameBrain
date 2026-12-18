@@ -54,8 +54,13 @@ function playScene(id, trigger = 'button') {
   });
 }
 
+function cancelHold() {
+  if (countdown) clearInterval(countdown.handle);
+  countdown = undefined;
+}
+
 function clearDecision() {
-  clearInterval(countdown);
+  cancelHold();
   selected = undefined;
   decision.hidden = true;
   timer.hidden = true;
@@ -67,14 +72,24 @@ function addChoice(label, id, moving = false) {
   button.type = 'button';
   button.className = 'action';
   button.textContent = label;
-  if (moving) {
-    button.setAttribute('aria-pressed', 'false');
-    button.addEventListener('click', () => {
+  if (moving) button.setAttribute('aria-pressed', 'false');
+  button.addEventListener('click', () => {
+    // The same scene can return on another visit. Only the controls
+    // attached to this decision can change its outcome.
+    if (button.parentNode !== actions || decision.hidden || document.hidden || video.error || video.seeking) return;
+    if (moving) {
+      if (untimed.checked || video.ended || !(video.currentTime < video.duration) ||
+          video.duration - video.currentTime > current.timing.seconds) return;
       selected = id;
       for (const option of actions.children) option.setAttribute('aria-pressed', String(option === button));
       updateMoving();
-    });
-  } else button.addEventListener('click', () => playScene(id));
+      return;
+    }
+    if (!video.ended) return;
+    // Expiration is a clock boundary even between timer notifications.
+    if (countdown && performance.now() >= countdown.deadline) return playScene(current.timing.next, 'wait');
+    playScene(id);
+  });
   actions.append(button);
 }
 
@@ -104,15 +119,17 @@ function updateMoving() {
 }
 
 function holdFrame() {
-  clearInterval(countdown);
+  cancelHold();
   timer.hidden = true;
   if (current?.timing?.mode !== 'after' || untimed.checked || !video.ended || document.hidden || video.error) return;
   const { seconds, next } = current.timing;
-  const deadline = performance.now() + seconds * 1000;
+  const hold = { deadline: performance.now() + seconds * 1000 };
+  countdown = hold;
   showTimer(seconds);
-  countdown = setInterval(() => {
-    if (!video.ended || document.hidden || untimed.checked || video.error) return clearInterval(countdown);
-    const remaining = deadline - performance.now();
+  hold.handle = setInterval(() => {
+    if (countdown !== hold) return;
+    if (!video.ended || document.hidden || untimed.checked || video.error) return cancelHold();
+    const remaining = hold.deadline - performance.now();
     if (remaining <= 0) playScene(next, 'wait');
     else showTimer(remaining / 1000);
   }, 100);
@@ -131,7 +148,7 @@ video.addEventListener('timeupdate', updateMoving);
 video.addEventListener('seeking', () => {
   if (current?.timing && !video.ended) clearDecision();
 });
-start.addEventListener('click', () => playScene(film.opening));
+start.addEventListener('click', () => playScene(film.opening), { once: true });
 video.addEventListener('playing', () => {
   // Only the private Studio frame reports a path. A selection can change
   // before the cut, and a failed media load never reaches this point.
