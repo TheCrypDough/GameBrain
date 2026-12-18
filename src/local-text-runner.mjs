@@ -1,6 +1,6 @@
 import { footageReview, frameRequest } from './skill-footage.mjs';
 import { deliveryRequest, firstAttemptRequest } from './skill-checks.mjs';
-import { observationReview } from './skill-observation-review.mjs';
+import { inputReview, observationReview } from './skill-observation-review.mjs';
 import { provisionalTransfer } from './skill-handoff.mjs';
 import { screenReview } from './skill-screen.mjs';
 import { briefReview } from './skill-briefs.mjs';
@@ -292,6 +292,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         factReview(role.id,input.context.instructions,context) ??
         briefReview(role.id,input.context.instructions,context) ??
         draftReview(role, input.context.instructions, shortLimit, context) ??
+        inputReview(role.id, input.context.instructions, context) ??
         observationReview(role.id, input.context.instructions, context) : undefined;
     // When the owner supplies all material, keep the pitch and title
     // from adding fictional details to the draft or the shot list.

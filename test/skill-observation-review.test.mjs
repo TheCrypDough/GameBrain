@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { observationReview } from '../src/skill-observation-review.mjs';
+import { inputReview, observationReview } from '../src/skill-observation-review.mjs';
 import { shortReply } from '../src/short-replies.mjs';
 import { assignmentAdvice } from '../src/skill-first-check-topics.mjs';
 
@@ -252,4 +252,76 @@ test('repeat screenings preserve the observed reaction through a change in order
     assert.match(answer,focus==='Order'?/A then B.*B then A/u:/fresh viewer/u);
     assert.equal(review.check(answer),undefined);
   }
+});
+
+test('a request for a trace does not count as evidence that the test ran',async()=>{
+  const q='When two keys land in the same frame, the wrong one wins. What should I log?';
+  const old='Verified by testing press-and-flick combinations on both sticks. Confirmed via debug logs showing event dispatch order.';
+  const advice='Log both key presses and action dispatch in order. If the trace shows two handlers, repeat with just one binding.';
+  for(const role of ['controls-designer','gameplay-systems-engineer','debugging-specialist','test-engineer','qa-playtest-lead']){
+    const review=inputReview(role,q);
+    assert.equal(review.allowFirstCheck,true);
+    assert.ok(inputReview(role,'How can I keep a new button press working after I dismiss a dialog?').check(old));
+    for (const bad of [old,'We tested this on a controller.','Test results confirmed the cause.',
+      'Log the time. Debug logs show two entries.','**Verified** by testing the input twice.',
+      'If it happens, record it. I ran both orders.','No result yet but the trace confirmed two actions.'])
+      assert.ok(review.check(bad),bad);
+    for (const valid of [advice,'Record which actions fire during the next run.',
+      'Verify that the logs show only one activation.','The priority rule has not been verified by testing.',
+      'Check whether the trace confirms the suspected order.', 'If the logs show the same event twice, log its owner.'])
+      assert.equal(review.check(valid),undefined,valid);
+    for(const context of [{brief:'Reference test'},{history:[{}]},{decisions:[{}]},{guides:[{}]}])
+      assert.equal(inputReview(role,q,context),undefined);
+    for(const supplied of ['Our debug logs show two key events. What should we check next?',
+      'I tested the key presses and saw the wrong response. How can we trace it?',
+      'Draft an example bug log for the key bindings.','The film shows two events. Can we test the cut?'])
+      assert.equal(inputReview(role,supplied),undefined);
+  }
+  assert.equal(inputReview('screenwriter',q),undefined);
+  const review=inputReview('controls-designer',q);
+  const calls=[];
+  const request={digest:'model',messages:[{role:'system',content:'Reply.'},{role:'user',content:q}]};
+  const attempt=second=>shortReply({request,review,installedDigest:async()=>'model',
+    complete:async req=>{
+      calls.push(req);
+      return {message:{role:'assistant',content:calls.length%2===1?old:second}};
+    },completeAnswer:v=>v.message.content});
+  assert.deepEqual(await attempt(advice),{status:'completed',answer:advice});
+  assert.equal(calls.length,2);
+  assert.equal(calls[1].messages[1],request.messages[1]);
+  assert.doesNotMatch(calls[1].messages[0].content,/both sticks/u);
+  await assert.rejects(attempt(old),/unverified test/u);
+  assert.equal(calls.length,4);
+});
+
+test('labels describe the chord and hold studies compare effort with accidental activations',()=>{
+  const role='controls-designer';
+  const labels='Press both buttons together. Give me two labels for that combination.';
+  const times='We want a shorter press for players. What would you test?';
+  for(const [q,names]of [[labels,['Buttons','Gesture']],[times,['Effort','Errors']]]){
+    const review=inputReview(role,q);
+    assert.ok(review?.allowFirstCheck&&review.omitProject);
+    assert.deepEqual(review.offer.read('{"focus":"Answer separately"}'),{custom:true});
+    assert.deepEqual(review.offer.format.properties.focus.enum,[...names,'Answer separately']);
+    for(const focus of names){
+      const {answer}=review.offer.read(JSON.stringify({focus}));
+      assert.equal(review.check(answer),undefined);
+      if(q===labels){
+        assert.equal(new Set(answer.split('\n')).size,2);
+        assert.ok(answer.split('\n').every(line=>line && line.length<22));
+        assert.doesNotMatch(answer,/test|check|map|jump|unlock/iu);
+      }else{
+        assert.match(answer,/current hold time.*proposed.*Alternate.*misses.*accidental activations.*comfort.*fatigue/su);
+        assert.doesNotMatch(answer,/\d/u);
+      }
+    }
+    for(const changed of [q+' Also show my bindings.',q+' Use German.',q+' Give me a custom answer.'])
+      assert.equal(inputReview(role,changed)?.offer,undefined);
+    for(const context of [{limit:40},{guides:[{}]},{decisions:[{}]},{history:[{}]},{brief:'My control scheme'}])
+      assert.equal(inputReview(role,q,context)?.offer,undefined);
+  }
+  for(const q of [labels.replace('two labels','three labels'),labels.replace('together','in order'),
+    labels.replace('combination','action'),times+' How long?',times+' We tested 0.5 seconds.'])
+    assert.equal(inputReview(role,q)?.offer,undefined);
+  assert.equal(inputReview('test-engineer',times)?.offer,undefined);
 });

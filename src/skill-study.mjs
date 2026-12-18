@@ -196,3 +196,27 @@ export function purposeOffer(role,q){
     });
   return offer('Identify the purpose of the study. '+intent.get(role)+' Decline for creative work, multiple tasks, real edits or requests outside these choices.',purposes.get(role));
 }
+
+// A binding label describes the gesture. The action name, button names and
+// any requested style belong to the creator. Only offer generic pairs on
+// short, unqualified requests for the gesture itself.
+export function controlStudy(task,q){
+  if(!task||q.length>280||q.split('?').length>2||
+    /\b(?:custom|skip|different test|sources?|official|code|translate|in (?:french|english|spanish|german|portuguese|japanese|italian)|table|example|also|previous|instead|without|avoid|only|must|never|no|except|explain|names? of|theme\w*|style\w*|use|add|mention|include|words?|lines?|sentences?|characters?|game title)\b|[{}="\n“”@:;]/iu.test(q))return;
+  if(task==='labels' &&
+    /\b(?:two[- ]button chord|both buttons (?:together|at once)|two buttons (?:together|at once|simultaneously))\b/iu.test(q)&&
+    /(?:^|[.?!]\s+)(?:give me|suggest|propose|draft|write|offer) (?:two|2) (?:short |brief )?(?:labels|names) for (?:its binding|(?:that|this|the|a) (?:chord|binding|combination|two[- ]button chord))(?: (?:on|in) (?:a|the) (?:controller|controls|gamepad|settings)(?: menu| screen)?)?[.?!]?$/iu.test(q)&&
+    !/\b(?:hold|long|sequence|press then|attack|jump|dodge|ability|action|called|named)\b|[+]/iu.test(q))
+    return offer('Give two short alternatives for a simultaneous press. Use Buttons for a binding or Gesture for an instruction. Decline if names or a particular style are supplied.',{
+      Buttons:'Both at Once\nTwo-Button Press',
+      Gesture:'Press Both\nPress Together'
+    });
+  if(task==='duration' &&
+    /\b(?:compare|test\w*|check|measure|playtest\w*|observe|try|verify)\b/iu.test(q)&&
+    !/\d|\b(?:already|studied|tested|seconds?|milliseconds?|version|current results?|intentionally|both buttons|in order|same group|why|how long|how much|what (?:value|number|time|duration))\b/iu.test(q))
+    return offer('Compare the usability of two hold times. Choose what to look for first.',{
+      Effort:'Watch for early releases and retries on deliberate holds.',
+      Errors:'Watch for unwanted activation while doing an ordinary neighboring action.'
+    },focus=>'Compare the current hold time with the proposed one on the same task and device. Alternate which length people try first. Keep other bindings fixed.\n\n'+
+      focus+' For each length, count deliberate successes and misses out of attempted holds. Separately count accidental activations during the same ordinary tasks. Ask about comfort and fatigue afterward. Preserve a remappable alternative. Leave counts blank until tested.');
+}

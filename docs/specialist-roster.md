@@ -124,7 +124,7 @@ Describe the symptom and ask what to compare. For example, a player who hears a 
 | [NPC Behavior Engineer](../src/skills/gamebrain-npc-behavior-engineer/SKILL.md) | An actor keeps walking into a blocked passage | Two actors walk off with the same object |
 | Stealth-Action Specialist | A search follows a hidden player after contact breaks | A guard sees through a wall |
 | Progression Designer | A player missed a skill needed later | Two players earn very different progress in equal time |
-| Controls Designer | Movement accidentally triggers quick use | A held input fires again after a menu closes |
+| Controls Designer | Two inputs together trigger an unintended action | A held input fires again when the active screen changes |
 | Sidescroller Specialist | A jump fails in one direction | A jump falls short on a faster display |
 | Level Designer | Players overlook an entrance | A tempting wrong turn traps newcomers |
 | Sound Effects Designer | An impact needs more weight | A sound disappears when other layers play |
@@ -139,6 +139,19 @@ Open **Team → Compare two roles** to see why two people can work on the same p
 Four other specialists cover more of the same job. The Casting Director separates performance from recording quality. The Makeup Designer works in story order. The Cloth and Deformation Specialist distinguishes skinning from simulation. The World Model and Backdrop Specialist compares relative movement across depth layers.
 
 These are suggestions for the first question. The model can choose to answer separately. A request with its own format can still use the relevant method without receiving the prepared answer. An existing project brief, earlier messages or a saved decision keep the ordinary conversation path. As with any changed skill, a queued job pinned to the earlier edition needs a new request. Previous answers stay as recorded.
+
+### Check one physical press
+
+In **Team**, open the [Controls Designer](../src/skills/gamebrain-controls-designer/SKILL.md). Edition 1.3.1 keeps the two situations separate.
+
+* *Two keys for parry and heal arrive in the same update. What should I log when the wrong action wins?* Try each key separately and then both orders together. Log which action took priority and why.
+* *Space advances the dialogue and also selects the first reply. How do I trace that keypress?* Follow that press from the first handler into the next screen. Compare holding it with a release and fresh press in the same frame. A blanket delay can drop a valid second tap.
+
+For a button combination that works as intended, ask for two short labels for the chord. For a hold that feels too long, ask what to check with players. A good comparison varies which duration people try first and counts accidental activations separately from deliberate attempts. A binding name or an adjustment to comfort needs no bug diagnosis.
+
+Keep the engine version and device with the trace. [Godot input events](https://docs.godotengine.org/en/stable/tutorials/inputs/inputevent.html) travel through handlers that can consume them. Check the order of mapping contexts in [Unreal Enhanced Input](https://dev.epicgames.com/documentation/en-us/unreal-engine/enhanced-input-in-unreal-engine). For hold timing, compare the phases of the binding in [Unity Input System interactions](https://docs.unity3d.com/Packages/com.unity.inputsystem@1.14/manual/Interactions.html).
+
+The first private reply from Controls, Gameplay Systems, Debugging, Test Engineering and the QA lead can propose a check. It cannot run your game. For a short English input investigation with no supplied results, Studio asks for a correction if the reply claims a test ran or a trace proved the diagnosis. After a second rejected claim it reports the problem. These wording checks can miss a claim or flag a valid example. Review the actual event log with a specialist before changing a binding. Prior discussion, supplied evidence and creative writing can need their own answer.
 
 ### Ask about release readiness
 
