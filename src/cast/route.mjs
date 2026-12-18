@@ -7,8 +7,10 @@ import { characterStudio } from './page.mjs';
 import { mouthMarks } from './cues.mjs';
 import { rehearsal } from './rehearsal.mjs';
 import { comparisonFile } from './comparison.mjs';
+import { spareModules } from './spare.mjs';
 
 const modules = new Map([
+  ...spareModules.map(name => ['/cast/' + name, new URL(name, import.meta.url)]),
   ...['board.css','board.mjs','panel-crop.mjs','gust.css','gust-return.css','gust-note.mjs','input-note.mjs','send-stage-note.mjs','input-look.css','input-look.mjs','gust-stage.mjs','gust-clock.mjs','gust-player.mjs','gust-motion.mjs','gust-sound.mjs','oilskin.mjs','blocking.mjs','set.mjs']
     .map(name => ['/cast/' + name, new URL(name, import.meta.url)]),
   ['/cast/vendor/three.module.js', new URL('./three.module.js', import.meta.resolve('three'))],

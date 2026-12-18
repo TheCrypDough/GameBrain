@@ -3,6 +3,7 @@ import { measureSkill } from './skill-checks.mjs';
 
 import { bellListening } from './skill-hear.mjs';
 import { startPractice } from './screen-practice-player.mjs';
+import { practiceNote } from './cast/spare-notes.mjs';
 
 const exercise=document.querySelector('details[data-screen]');
 if(exercise)startPractice(exercise,document.querySelector('.conversation-composer'));
@@ -104,4 +105,30 @@ if (practice && message) {
   panels?.addEventListener('change', reset);
   window.addEventListener('pageshow', reset);
   reset();
+}
+
+// A rehearsal opens in its own tab. Its return link can suggest one of
+// the built-in practice questions. Never copy arbitrary fragment text.
+const rehearsal=document.querySelector('[data-spare-role]');
+if(rehearsal) {
+  const received=()=>{
+    const draft=practiceNote(location.hash.slice(1),rehearsal.dataset.spareRole);
+    if(!draft)return;
+    const status=rehearsal.querySelector('#spare-return');
+    const panels=message?.form.querySelector('[name="panel"]');
+    status.hidden=false;
+    if(!message)status.textContent='Allow Plan for specialist conversations to prepare a draft.';
+    else if(message.value||panels?.value&&panels.value!=='open') {
+      status.textContent='Your work is still here. The practice question has not replaced it.';
+    } else {
+      message.value=draft;
+      message.dispatchEvent(new Event('input',{bubbles:true}));
+      message.focus({preventScroll:true});
+      message.scrollIntoView({block:'center'});
+      status.textContent='A practice question is ready to edit. Nothing has been sent.';
+    }
+    history.replaceState(history.state,'',location.pathname+location.search);
+  };
+  window.addEventListener('pageshow',received);
+  window.addEventListener('hashchange',received);
 }

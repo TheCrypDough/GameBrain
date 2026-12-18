@@ -89,6 +89,8 @@ Each skill has a **Try it** case. Decide what you would do first, then open **Se
 
 In a private project conversation with planning enabled, **Prepare a practice question** puts the setup in an empty message. You can change it or clear it. Studio sends nothing until you choose the usual action in the composer. A sent question becomes part of that project’s private conversation. A draft in progress or a selected storyboard decision stays intact. The worked answer stays outside the request.
 
+For a shared film and game exercise, open **The Spare Set · Watch or play** from Film Director, Playable Film Assembly Specialist, Audio & Performance Lead, Gameplay Systems Engineer, Test Engineer, Accessibility Specialist, Playability Specialist or Positioning Strategist. [Watch the same scene twice](../fixtures/film/north-sound/README.md#watch-and-play-the-spare-set) and change who controls the camera. At the end, choose a crew member in **Review with the crew**. You can prepare a private draft in Studio or select the question in the offline copy. The crew cannot see your screen.
+
 The 21 named engine roles and both Blender roles link to a related manual or source page in the private lesson. Choose the link to open it and check its version. For a custom engine, bring the build notes for the project revision. Trying a case never installs an engine, qualifies a build or publishes work.
 
 Edition 1.1.0 changes all 173 skill documents. Previously queued work pinned to a different edition needs a fresh request. Completed replies remain in history. Each [skill](../src/skills/gamebrain-editor/SKILL.md) links to a fixed `references/practice.md` under its own directory. Only the skill document is pinned for execution. Practice pages are read for display.

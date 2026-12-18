@@ -225,10 +225,14 @@ test('the signed-in specialist shows the local reference and can follow a handof
     t.after(()=>rm(root,{recursive:true,force:true,maxRetries:3}));
     const writes=[];
     page.on('request',request=>{if(request.method()!=='GET')writes.push(request.method());});
-    for (const mode of ['mission','yolo']) {
+    for (const [mode,role] of [['mission','editor'],['yolo','unity-specialist'],['mission','test-engineer']]) {
       store.missions.saveScope(project,{workspace:root,mode,agentIds:[specialistConsultant.id],actions:['plan']});
-      const role = mode==='mission' ? 'editor' : 'unity-specialist';
-      await page.goto(team+role);
+      const opened=await page.goto(team+role);
+      if(role==='test-engineer') {
+        const policy=opened.headers()['content-security-policy'];
+        assert.match(policy,/script-src 'self'/u);
+        assert.doesNotMatch(policy,/connect-src 'self'/u);
+      }
       await skill.locator('> summary').tap();
       await skill.locator('.skill-practice > summary').tap();
       const question=page.locator('.conversation-composer [name=message]');
